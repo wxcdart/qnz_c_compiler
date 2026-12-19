@@ -102,6 +102,7 @@ typedef struct ZeroCCDiagState {
 typedef struct ZeroCCAsmState {
     bool emit;                             /* Emit assembly (-S flag) */
     FILE *out;                             /* Assembly output file (NULL = stdout) */
+    bool debug_file_emitted;               /* .file 1 registered for this text output */
     /* Current OP_CALL metadata (IRCallMeta *) during -S emission. */
     const void *cur_call_meta;
     uint32_t san_check_seq;

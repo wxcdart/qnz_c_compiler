@@ -48,6 +48,19 @@ static void x86asm_emit_san_report_block(ZeroCCCompiler *c, const char *reg,
     fprintf(out, "\tcall\t__zerocsan_report\n");
 }
 
+/* A prototype can occupy symbol index zero without emitting code. Give
+ * the first location in this assembly output its source file regardless
+ * of which function or instruction supplies that location. */
+static void emit_source_location_asm(ZeroCCCompiler *c, FILE *out, unsigned line, unsigned col) {
+    if (!c->dwarf.enabled || line == 0) return;
+    if (!c->asm_st.debug_file_emitted) {
+        const char *filename = c->lex.source_filename ? c->lex.source_filename : "source.c";
+        fprintf(out, "\t.file 1 \"%s\"\n", filename);
+        c->asm_st.debug_file_emitted = true;
+    }
+    fprintf(out, "\t.loc 1 %u %u\n", line, col);
+}
+
 /* Emit function label (.globl and func:) */
 void emit_function_label_asm(ZeroCCCompiler *c) {
     FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
@@ -60,14 +73,8 @@ void emit_function_label_asm(ZeroCCCompiler *c) {
         } else if (c->opts.function_sections) {
             fprintf(out, "\t.section\t.text.%s,\"ax\",@progbits\n", zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]));
         }
-        if (c->dwarf.enabled) {
-            if (func_idx == 0 && c->lex.source_filename) {
-                fprintf(out, "\t.file 1 \"%s\"\n", c->lex.source_filename);
-            }
-            if (c->syms.functions[func_idx].line > 0) {
-                fprintf(out, "\t.loc 1 %u %u\n", (unsigned)c->syms.functions[func_idx].line, (unsigned)c->syms.functions[func_idx].col);
-            }
-        }
+        emit_source_location_asm(c, out, c->syms.functions[func_idx].line,
+                                 c->syms.functions[func_idx].col);
         /* Definition label is the emission symbol: nested functions are
          * defined under their mangled __zf<idx>_<name> (calls already
          * target it) and __asm-labeled functions under their label;
@@ -3261,9 +3268,7 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
         if (i + 1 < count && zc_a64_struct_ldp(c, &instrs[i], &instrs[i + 1], out)) {
             written.valid = false; ++i; continue;
         }
-        if (c->dwarf.enabled && instrs[i].line > 0) {
-            fprintf(out, "\t.loc 1 %u %u\n", (unsigned)instrs[i].line, (unsigned)instrs[i].col);
-        }
+        emit_source_location_asm(c, out, instrs[i].line, instrs[i].col);
         asm_emit_instruction_with_spill(c, &instrs[i], i, func_idx, &written);
     }
 

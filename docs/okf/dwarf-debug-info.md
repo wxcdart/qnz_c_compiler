@@ -25,6 +25,8 @@ The line table tracks machine code offsets throughout AST lowering and machine c
 - **Prologue end marker**: `DW_LNS_set_prologue_end` is emitted at the first instruction after the function prologue, ensuring breakpoints placed on function names land directly on the first executable statement after argument stores.
 - **Line program opcodes**: Generates standard DWARF 4/5 opcodes (`DW_LNE_set_address`, `DW_LNS_advance_pc`, `DW_LNS_advance_line`, `DW_LNS_set_column`, `DW_LNS_copy`, special opcodes, `DW_LNS_set_file`, and `DW_LNE_end_sequence`).
 
+The separate `-S` text path registers `.file 1` before its first `.loc 1`, independent of symbol order. The assembler writes the line table; this does not change the raw ELF DWARF writer.
+
 ## 2. Debug Information Tree (`.debug_info`, `.debug_abbrev`, & `.debug_rnglists`)
 
 The `.debug_info` section encodes the compilation unit DIE and its children using abbreviated encodings defined in `.debug_abbrev`:

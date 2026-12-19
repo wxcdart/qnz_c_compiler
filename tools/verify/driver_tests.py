@@ -525,8 +525,7 @@ def check_signed_comparator(scratch):
     modes += [("debug", ["-O2", "-g"], False), ("san", ["-O2", "-fsanitize=undefined"], False),
               ("frame", ["-O2", "-fno-omit-frame-pointer"], False)]
     for label, flags, matched in modes:
-        # Debug GNU assembly already has a baseline .file/.loc issue.
-        for path in ("raw",) if label == "debug" else ("raw", "text"):
+        for path in ("raw", "text"):
             name = f"threeway-{path}-{label}"
             args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
             rc, _, err = run_zerocc([*flags, *args])
@@ -1388,6 +1387,37 @@ def main():
                 "    return y;\n"
                 "}\n"
             )
+
+        # The first definition need not be the first symbol. Register the
+        # file before any location, once per assembly output, then let GNU
+        # as build the line table and verify that it names the source file.
+        forward = os.path.join(tmp, "dwarf_forward.c")
+        with open(forward, "w") as f:
+            f.write("int twice(int value);\n"
+                    "int twice(int value) { return value * 2; }\n"
+                    "int main(void) { return twice(21) != 42; }\n")
+        gcc, readelf = shutil.which("gcc"), shutil.which("readelf")
+        for level in range(4):
+            for flag in ("-g", "-gdwarf-5"):
+                name = f"dwarf-text-forward-{flag[1:]}-O{level}"
+                asm, obj = os.path.join(tmp, name + ".s"), os.path.join(tmp, name + ".o")
+                rc, _, err = run_zerocc([f"-O{level}", flag, "-S", forward, "-o", asm])
+                if rc or not gcc or not readelf:
+                    check(name, False, err or "requires gcc and readelf")
+                    continue
+                text = Path(asm).read_text()
+                files = list(re.finditer(r"(?m)^\s*\.file\s+1\s", text))
+                loc = re.search(r"(?m)^\s*\.loc\s+1\s", text)
+                if len(files) != 1 or not loc or files[0].start() >= loc.start():
+                    check(name, False, "expected one .file 1 before the first .loc 1")
+                    continue
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+                if p.returncode:
+                    check(name, False, p.stderr)
+                    continue
+                p = subprocess.run([readelf, "--debug-dump=decodedline", obj],
+                                   capture_output=True, text=True, timeout=30)
+                check(name, p.returncode == 0 and "dwarf_forward.c" in p.stdout, p.stdout + p.stderr)
 
         # 1. -g -c produces .debug_* sections
         dwarf_obj = os.path.join(tmp, "dwarf_test.o")
