@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T01:32:34Z
+timestamp: 2026-12-19T01:31:44Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3489,3 +3489,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18 — Updated `optimization-passes.md`
 - Sprint 708: AVX-512BW unsigned-byte max (OP_V512_PMAXUB) for proved-disjoint unit-stride arrays
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 761: pinned libffi 3.4.6 x86-64 O0/O2/O3 smoke gate + trailing typedef __mode__ fix

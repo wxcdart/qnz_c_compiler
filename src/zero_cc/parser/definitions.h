@@ -1043,7 +1043,9 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
                 if (vec_attr_size == 0 && zero_cc_parse_vector_attr(c, &c->lex.token_pos, &probe)) {
                     vec_attr_size = probe;
                 }
-                zero_cc_skip_mode_attr(c);
+                size_t mbytes = 0;
+                if (zero_cc_parse_mode_attr(c, &c->lex.token_pos, &mbytes) && mbytes)
+                    ttype = zero_cc_type_apply_mode(ttype, mbytes);
             }
             /* C99 6.7.8: array typedef `typedef T name[N];` / `typedef char A28[28];`
              * Non-constant dimensions are VLA typedefs (C99 6.7.8p5):
