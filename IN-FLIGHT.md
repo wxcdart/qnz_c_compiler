@@ -17,6 +17,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 779 | Develop lead | Pinned BusyBox x86-64 O0/O2/O3 build + applet smoke gate (`tools/verify/busybox_smoke.py`, `make test-busybox-smoke`); bugs-first compiler fixes if exposed; no vendor/release/workflow changes. | `28f6066f` | Claimed | After 778; preserve 739, 768 |
 | Develop | 780 | Develop lead | Pinned suckless sbase/ubase x86-64 O0/O2/O3 build + utility smoke gate (`tools/verify/suckless_smoke.py`, `make test-suckless-smoke`); bugs-first compiler fixes if exposed; no vendor/release/workflow changes. | `28f6066f` | Claimed | After 779; preserve 739, 768 |
 | Develop | 781 | Develop lead | Pinned nginx x86-64 O0/O2/O3 build + config/HTTP smoke gate (`tools/verify/nginx_smoke.py`, `make test-nginx-smoke`); bugs-first compiler fixes if exposed; no vendor/release/workflow changes. | `28f6066f` | Claimed | After 780; preserve 739, 768 |
+| AArch64 leaf frames | 782 | Instinct compiler lane | O2/O3 only: omit the x30 save/restore for small fixed SP-based frames on proved scalar leaves. Keep stack geometry, ABI and debug/hardened paths. Paired raw/text emitters and focused GCC/QEMU regressions; other ISAs unchanged and no inlining changes. | `c23d054c` | Implementing | After eligible correctness fixes; independent of libcurl, parser, GNU cleanup and smoke lanes |
 
 <details>
 <summary>Landed history (145 rows)</summary>
