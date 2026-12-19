@@ -473,6 +473,30 @@ static void cpp_scan_hash_params(const ZeroCCMacro *m, bool *used, int max_param
     }
 }
 
+/* C11 6.10.3.2: escape double quotes and backslashes in the spelling
+ * of literal tokens, including inside character constants. */
+static void cpp_stringify_arg(ZeroCCBuffer *out, const char *arg) {
+    char quote = 0;
+    zero_cc_buf_putc(out, '"');
+    for (const char *p = arg; *p; p++) {
+        char ch = *p;
+        if (ch == '"' || (ch == '\\' && quote)) zero_cc_buf_putc(out, '\\');
+        zero_cc_buf_putc(out, ch);
+        if (quote) {
+            if (ch == '\\' && p[1]) {
+                ch = *++p;
+                if (ch == '"' || ch == '\\') zero_cc_buf_putc(out, '\\');
+                zero_cc_buf_putc(out, ch);
+            } else if (ch == quote) {
+                quote = 0;
+            }
+        } else if (ch == '"' || ch == '\'') {
+            quote = ch;
+        }
+    }
+    zero_cc_buf_putc(out, '"');
+}
+
 /* A char that can JOIN with an adjacent char into one token: identifier
  * chars, pp-number chars (digit . e E p P x X suffixes), plus '/' to
  * block accidental // and / * comment starts. Used to keep substitution
@@ -1944,17 +1968,13 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                 if (pending_paste) {
                                     /* Paste then stringify */
                                     paste_len += snprintf(paste_buf + paste_len, sizeof(paste_buf) - paste_len, "%s", args[match]);
-                                    zero_cc_buf_putc(&temp_buf, '"');
-                                    zero_cc_buf_puts(&temp_buf, paste_buf);
-                                    zero_cc_buf_putc(&temp_buf, '"');
+                                    cpp_stringify_arg(&temp_buf, paste_buf);
                                     paste_len = 0;
                                     paste_buf[0] = '\0';
                                     pending_paste = false;
                                 } else {
                                     /* Stringification: emit a string literal */
-                                    zero_cc_buf_putc(&temp_buf, '"');
-                                    zero_cc_buf_puts(&temp_buf, args[match]);
-                                    zero_cc_buf_putc(&temp_buf, '"');
+                                    cpp_stringify_arg(&temp_buf, args[match]);
                                 }
                             } else {
                                 if (pending_paste) {

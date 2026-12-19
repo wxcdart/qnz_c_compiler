@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T16:22:57Z
+timestamp: 2026-12-19T17:16:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -49,6 +49,10 @@ following source active. The tail scanner counts physical newlines inside
 comments and splices for `__LINE__`. The GCC `-E` comparison covers active and
 inactive branches, nested-looking directive text in comments, and a spliced
 line comment.
+
+## Macro stringification of literals
+
+Sprint 802 preserves raw argument spelling for `#` and escapes the quotes and backslashes of literal tokens in the resulting string. Literal contents are not expanded, normalized, or decoded during stringification. The GCC `-E` and runtime checks cover string and character literal spellings and mixed expanded/raw occurrences.
 
 ## Static complex initializers
 
