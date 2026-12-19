@@ -101,6 +101,7 @@ static ZeroCCType zc_member_array_elem_type(ZeroCCStructMember *m, size_t base_s
     else { memset(&elem_t, 0, sizeof(elem_t)); elem_t.tag = m->tag; elem_t.align = base_align;
            elem_t.size = is_complex ? base_size / 2 : base_size; } /* base_size is doubled */
     elem_t.is_const = is_const; elem_t.is_volatile = is_volatile;
+    elem_t.is_atomic |= m->is_atomic;
     /* Sprint 527: long double array member element keeps the LD flavor
      * (16B stride, x87 variadic class); without it a[1] read at +8. */
     if (m->is_long_double) elem_t.is_long_double = true;
@@ -1306,10 +1307,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     ZeroCCType *tdq = zero_cc_find_typedef(c, type_ident);
                     if (tdq && tdq->is_float128) member_is_float128 = true;
                 }
-                /* A typedef of long double carries the flag likewise. */
+                /* Preserve long-double and atomic flags on a typedef base. */
                 {
                     ZeroCCType *tdq = zero_cc_find_typedef(c, type_ident);
                     if (tdq && tdq->is_long_double) member_is_long_double = true;
+                    if (tdq && tdq->is_atomic) member_is_atomic = true;
                 }
                 /* C23 _Decimal32/64/128 member, by spelling or typedef. */
                 if (strcmp(type_ident, "_Decimal32") == 0) member_decimal = 32;

@@ -1407,7 +1407,10 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 }
                 base_decl.is_const = is_const;
                 base_decl.is_volatile = is_volatile;
-                base_decl.is_atomic = is_atomic; zero_cc_type_atomic_complex_align(&base_decl);
+                /* An atomic typedef already qualifies the base. Declarator
+                 * stars wrap that qualified type; they do not replace it. */
+                base_decl.is_atomic |= is_atomic;
+                zero_cc_type_atomic_complex_align(&base_decl);
                 if (vec_attr_size > 0) {
                     base_decl = zero_cc_type_vector(&base_decl, vec_attr_size);
                 }
@@ -1730,7 +1733,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     }
                     next_base.is_const = is_const;
                     next_base.is_volatile = is_volatile;
-                    next_base.is_atomic = is_atomic;
+                    next_base.is_atomic |= is_atomic;
                     if (vec_attr_size > 0) {
                         next_base = zero_cc_type_vector(&next_base, vec_attr_size);
                     }

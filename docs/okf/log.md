@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T21:25:31Z
+timestamp: 2026-12-19T21:30:12Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
 timestamp: 2026-12-19T20:05:58Z
@@ -3707,3 +3707,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `frontend-and-types.md`
 - Sprint 836: accept base qualifiers written after a tagged member type.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 837: preserve atomic typedef bases in local declarations and atomic array element types in members.

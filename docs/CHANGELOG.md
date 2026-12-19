@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 837: retain `_Atomic` on local typedef bases and on the elements of atomic array members.
+
 - Sprint 836: accept `const` and `volatile` after a tagged member type specifier, as in `struct Resampler const *p`.
 
 - Sprint 835: place both return registers at native word strides when materializing a small aggregate for member access.

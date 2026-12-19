@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T21:25:31Z
+timestamp: 2026-12-19T21:30:12Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -840,3 +840,7 @@ The floating constant parser accepts enumerators as numeric operands for static 
 ## Qualifiers on tagged member types
 
 `struct S const *p` and `const struct S *p` declare the same member type. A `const` or `volatile` between the tagged type specifier and `*` qualifies the pointee, not the pointer.
+
+## Atomic typedefs and array members
+
+A local declarator preserves an atomic qualifier already present on its typedef base. An array member declared with an atomic element type retains the qualifier on its elements, including when used through array-to-pointer conversion.
