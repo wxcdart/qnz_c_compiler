@@ -23,6 +23,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | GNU cleanup | 786 | Instinct compiler lane | Support cleanup callbacks for automatic locals, including Jansson auto-decref. Verify native scope exit ordering, return preservation, and direct control flow against GCC. No unrelated optimizer, vendoring or gate-policy changes. | `28ac1523` | Validating | Correctness, independent of frame and header lanes |
 | QuickJS runtime | 787 | Instinct compiler lane | Reduce and fix the O2 QuickJS-NG UTF-16 API failure exposed by quickjs.c; keep the fix to the proven compiler cause with a focused regression and the pinned smoke gate. | `35c4a972` | Investigating | After Sprint 784; independent of smoke-gate additions |
 | Atomics parser | 790 | Instinct compiler lane | Recognize _Atomic struct or union qualifier in typedef declarations as used by GCC stdatomic.h. Preserve atomic qualifier on aliases/pointees and test named and unnamed prototypes. No __auto_type or backend atomic changes. | `0eefe1b8` | Landed as `b2b686e1` | After Sprint 783; first foreign GCC header gap |
+| GNU auto type | 791 | Instinct compiler lane | Support initialized block-scope GNU __auto_type declarations used by GCC atomic macros, with single declarator and initializer scope checks. Keep C23 auto and typeof/comma parsing unchanged. | `36a3e8f4` | Implementing | After Sprint 790; second foreign GCC header gap |
 
 <details>
 <summary>Landed history (148 rows)</summary>
