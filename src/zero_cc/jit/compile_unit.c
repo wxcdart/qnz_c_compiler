@@ -1087,14 +1087,14 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                      * their product. */
                     size_t q = c->lex.token_pos + 2;
                     int64_t commas = 0;
-                    int depth = 1;
+                    int depth = 1, paren = 0, bracket = 0;
                     bool empty = true;
                     bool trailing_comma = false;
                     bool top_level_baced = false;
                     while (q < c->lex.token_count && depth > 0) {
                         ZeroCCTokType qt = c->lex.tokens[q].type;
                         if (qt == TK_LBRACE) {
-                            if (depth == 1) {
+                            if (depth == 1 && paren == 0 && bracket == 0) {
                                 top_level_baced = true;
                                 trailing_comma = false; /* a new element follows */
                             }
@@ -1104,11 +1104,15 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             if (depth == 0) break;
                         } else if (depth == 1) {
                             empty = false;
-                            if (qt == TK_COMMA) {
+                            if (qt == TK_COMMA && paren == 0 && bracket == 0) {
                                 commas++;
                                 trailing_comma = true;
                             } else {
                                 trailing_comma = false;
+                                if (qt == TK_LPAREN) paren++;
+                                else if (qt == TK_RPAREN && paren > 0) paren--;
+                                else if (qt == TK_LBRACKET) bracket++;
+                                else if (qt == TK_RBRACKET && bracket > 0) bracket--;
                             }
                         }
                         q++;

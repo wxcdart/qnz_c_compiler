@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 828: count only top-level initializer commas when inferring file-scope array bounds, so commas inside offsetof calls do not add elements.
+
 - Sprint 827: skip aggressive dead-code elimination for a function whose reachable control flow cannot reach a modeled exit, preserving branches into non-returning loops.
 
 - Sprint 817: honor bare x86-64 inline `.p2align 5` with NOP padding and 32-byte text placement across JIT translation units and ELF objects, including function sections.

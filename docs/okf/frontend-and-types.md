@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T18:10:59Z
+timestamp: 2026-12-19T19:29:42Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -65,6 +65,10 @@ Sprint 810 routes scalar-base file-scope typedefs such as `typedef int (*Row)[16
 ## File-scope function typedef calls
 
 Sprint 816 records a file-scope scalar-base function typedef's parameter types even when the typedef name is parenthesized. A pointer parameter to that alias keeps the function identity and argument types in the `ZeroCCType` and semantic type paths. A call in a local initializer therefore receives the same type and ABI as a direct return call; a function-pointer typedef with an explicit star inside its group retains its existing spelling and behavior.
+
+## File-scope initializer comma depth
+
+Sprint 828 counts elements of an unsized file-scope array only at the outermost initializer depth, outside parentheses and brackets. For example, the comma inside `__builtin_offsetof(T, member)` is part of one element, not a separator. Trailing commas, braced rows, and a designated maximum index still follow their existing rules.
 
 ## Static complex initializers
 
