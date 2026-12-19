@@ -6,7 +6,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Grouped address brace initializers | 839 | Instinct compiler lane | Consume tracked outer parentheses after a scaled plus/minus address offset in static brace initializers. Verify accepted forms, signed addends, and unmatched parentheses in JIT/raw/text. No general constant-expression or relocation redesign. | `feb05e32` | Implementing | Product follows maintainer landing window. |
 | Own-linker archive identity | 818 | Instinct compiler lane | Coalesce repeated references to the same physical archive during the existing greedy extraction fixpoint. Preserve distinct object/archive duplicate errors and verify stock PCRE2 tools link. No order-sensitive redesign or partial linking. | `5f051022` | Implementing | Independent of the separate pcre2grep CLI behavior. |
 | ADCE reachability | 827 | Instinct compiler lane | Skip ADCE for functions with a reachable block that has no CFG path to a modeled exit. Preserve live branches before non-returning backedges. Verify the clean standalone reduction and stock PCRE2 grep. | `b565426c` | Implementing | Separate correctness fix, maintainer landing window. |
 | File-scope array bound inference | 828 | Instinct compiler lane | Ignore commas inside parenthesized or bracketed subexpressions when counting unsized brace elements; preserve trailing commas and designator behavior. Verify offsetof reduction and stock PCRE2 error table API. | `b565426c` | Implementing | Separate correctness fix, maintainer landing window. |
@@ -18,10 +17,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | File-scope alignment specifier ordering | 838 | Instinct compiler lane | Accept _Alignas before or among storage and type qualifiers on file-scope object declarations. Verify alignment/linkage and untouched FFmpeg swscale.c and swscale_unscaled.c. | `d8f658cb` | Implementing | Product follows maintainer landing window. |
 
 <details>
-<summary>Landed history (207 rows)</summary>
+<summary>Landed history (208 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Grouped address brace initializers | 839 | Instinct compiler lane | Consume tracked outer parentheses after a scaled plus/minus address offset in static brace initializers. Verify accepted forms, signed addends, and unmatched parentheses in JIT/raw/text. No general constant-expression or relocation redesign. | `feb05e32` | Landed as `8b47a8e6` | Native 542/542, driver 414/414, preprocessor 22/22, grouped offsets and invalid delimiters verified in JIT/raw/text. |
 | Develop | 834 | Develop lead | Fix AArch32 _Complex float return lane interop residual from Sprint 830 (zc s0,s2 vs GCC s0,s1); focused GCC split-TU regression and ILP32 gates. | `79771a0b` | Landed as `ce50feda` | Landed; probe 18/18, test 540/540, driver 405/405, isa aarch32 130/130 |
 | Develop | 830 | Develop lead | Fix AArch32 HFA return interop residual from Sprint 825 (flat/nested HFA returns in s/d lanes vs sret); focused GCC split-TU regression and ILP32 gates. Half-HFA return excluded if GCC self-inconsistent. | `772d02a0` | Landed as `8965a0d6` | Landed; probe 18/18 + sibling 18/18, test 536/536, driver 403/403, isa aarch32 129/129 |
 | Develop | 831 | Develop lead | Reduce and fix ZeroCC miscompile exposed by PCRE2 10.50 pcre2test POSIX test group on x86-64 (GCC-built library passes); smallest standalone GCC differential O0-O3, focused regression, confirm untouched POSIX group with fixed zerocc-built library. | `c900aef8` | Landed as `6b1becad` | Landed; test 536/536, driver 403/403, PCRE2 POSIX 18/19 + pcre2posix_test pass |
