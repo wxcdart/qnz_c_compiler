@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-19T02:50:30Z
+timestamp: 2026-12-19T04:45:59Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -727,6 +727,14 @@ python3 tools/verify/xz_smoke.py --levels 0 2 3
 # path (tracked separately).
 make test-zstd-smoke
 python3 tools/verify/zstd_smoke.py --levels 0 3
+
+# Pinned Lua 5.4.9 x86-64 O0/O2/O3 smoke gate (Sprint 778):
+# builds core+library sources and lua/luac with --bundled-sysroot
+# (LUA_USE_POSIX) at -O0, -O2, -O3 and runs a deterministic script
+# (strings/tables/metatables/coroutines/math/io/os) plus a luac
+# bytecode round-trip, exact-stdout compared.
+make test-lua-smoke
+python3 tools/verify/lua_smoke.py --levels 0 2 3
 
 # External ABI interop gate (Verification & Scale #5, Sprint 158):
 # bidirectional zerocc.o <-> gcc.o linking over 13 calling-convention
