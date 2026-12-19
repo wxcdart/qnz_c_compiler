@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T03:37:45Z
+timestamp: 2026-12-19T03:41:35Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -3510,3 +3510,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `frontend-and-types.md`
 - Sprint 770: document multiline conditional directive comments and physical line tracking
+
+## 2026-12-19 — Updated `multi-tu.md`
+- Sprint 771: document -MD system-inclusive and -MMD user-only dependency output

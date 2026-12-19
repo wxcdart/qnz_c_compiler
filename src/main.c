@@ -106,7 +106,7 @@ char *read_file(const char *path) {
 /* Run the preprocessor with the CLI-provided -I include dirs and -D
  * defines (Sprint 41).  Both are optional; with neither present this
  * is exactly the old `zero_cc_preprocess(source, NULL)` behavior.
- * Also handles dependency generation for -MMD/-MF/-MT (Toolchain T0). */
+ * Also handles dependency generation for -MD/-MMD/-MF/-MT (Toolchain T0). */
 char *preprocess_with_options(const char *source, const CompileOptions *opts,
                                      const char *main_file, const char *dep_target) {
     ZeroCCIncludeDirs inc_dirs;
@@ -114,6 +114,7 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
     memset(&inc_dirs, 0, sizeof(inc_dirs));
     for (int d = 0; d < opts->include_count; d++) {
         if (inc_dirs.count < ZERO_CC_MAX_INCLUDE_PATHS) {
+            inc_dirs.system[inc_dirs.count] = opts->include_is_system[d];
             inc_dirs.paths[inc_dirs.count++] = opts->include_dirs[d];
         }
     }
@@ -337,7 +338,7 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         const char *ref = opts->output_file;
         if (ref) {
             const char *slash = strrchr(ref, '/');
-            final_dep_target = slash ? slash + 1 : ref;
+            final_dep_target = slash && opts->gen_deps != ZC_DEPS_ALL ? slash + 1 : ref;
         } else if (main_file) {
             const char *slash = strrchr(main_file, '/');
             const char *base = slash ? slash + 1 : main_file;
@@ -810,8 +811,8 @@ int compile_object_single(CompileOptions *opts, const char *input,
                opts->target_arch ? opts->target_arch : "x86-64");
     }
 
-    /* Determine dep_target for -MMD/-MF/-MT: defaults to the output
-     * basename, ".s" under -S (matching gcc's default target). */
+    /* Preserve the output path for -MD; keep the historical basename for
+     * the other dependency modes. Both use ".s" under -S. */
     const char *dep_target = opts->dep_target;
     if (!dep_target) {
         static char dep_target_buf[512];
@@ -820,7 +821,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
                                                 dep_target_buf,
                                                 sizeof(dep_target_buf));
         const char *slash = strrchr(ref, '/');
-        dep_target = slash ? slash + 1 : ref;
+        dep_target = slash && opts->gen_deps != ZC_DEPS_ALL ? slash + 1 : ref;
     }
 
     /* Create compiler */
@@ -2072,7 +2073,7 @@ int main(int argc, char **argv) {
         }
         char inc[1100];
         snprintf(inc, sizeof inc, "%s/include", opts.sysroot_path);
-        add_include_dir_opt(&opts, inc);
+        add_include_dir_opt(&opts, inc, true);
         zero_cc_cpp_set_no_host_includes(1);
         if (!opts.emit_object && !opts.emit_asm && !opts.emit_preproc && !opts.run_mode)
             opts.zerocc_link = 1;

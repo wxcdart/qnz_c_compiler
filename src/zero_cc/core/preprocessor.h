@@ -55,7 +55,7 @@ typedef struct {
 /* Preprocessor lifecycle and configuration */
 void zero_cc_cpp_init(ZeroCCPreprocessor *cpp);
 void zero_cc_cpp_destroy(ZeroCCPreprocessor *cpp);
-void zero_cc_cpp_add_include_dir(ZeroCCPreprocessor *cpp, const char *path);
+void zero_cc_cpp_add_include_dir(ZeroCCPreprocessor *cpp, const char *path, bool system);
 ZeroCCMacro* zero_cc_cpp_find_macro(ZeroCCPreprocessor *cpp, const char *name);
 void zero_cc_cpp_define_obj(ZeroCCPreprocessor *cpp, const char *name, const char *value);
 void zero_cc_cpp_undefine(ZeroCCPreprocessor *cpp, const char *name);
@@ -70,7 +70,7 @@ void zero_cc_cpp_push_macro(ZeroCCPreprocessor *cpp, const char *name);
 void zero_cc_cpp_pop_macro(ZeroCCPreprocessor *cpp, const char *name);
 char* zero_cc_read_file(const char *filepath);
 char* zero_cc_cpp_resolve_include(ZeroCCPreprocessor *cpp, const char *filename, bool is_system,
-                                  char *out_path, size_t out_cap);
+                                  char *out_path, size_t out_cap, bool *out_system);
 int zero_cc_cpp_push_include_dir(ZeroCCPreprocessor *cpp, const char *resolved_path);
 void zero_cc_cpp_pop_include_dir(ZeroCCPreprocessor *cpp, int saved_depth);
 void zero_cc_cpp_add_dependency(ZeroCCPreprocessor *cpp, const char *path);
@@ -94,7 +94,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
                               ZeroCCDefines *defines, const char *main_file,
                               char *err_out, size_t err_cap,
                               const char *dep_target, const char *dep_file,
-                              int gen_deps, int emit_phony,
+                              ZCDependencyMode gen_deps, int emit_phony,
                               const char **force_includes,
                               int force_include_count,
                               const char *std_version,

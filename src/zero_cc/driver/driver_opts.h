@@ -7,6 +7,7 @@
 #include <stdbool.h>
 
 #include "zero_cc/types/types.h"
+#include "zero_cc/core/compiler_state.h"
 
 #define VERSION "0.1.0-dev"
 #define ZERO_CC_MAX_INPUTS 512
@@ -25,7 +26,8 @@ typedef struct {
     int dwarf_version;    /* 4 (default) or 5 (-gdwarf-5) */
     int opt_level;        /* 0-3 for -O0 to -O3 */
     int omit_frame_pointer; /* -1 = default (omit at -O1+), 0 = keep, 1 = omit */
-    char *include_dirs[32]; /* -I directories (Sprint 41: real search paths) */
+    char *include_dirs[32]; /* -I/-isystem and sysroot search paths */
+    bool include_is_system[32];
     int include_count;
     char *macro_opts[128];   /* -D/-U macro arguments, in command-line order */
     char macro_opt_kind[128];/* 'D' or 'U' per macro_opts entry */
@@ -61,7 +63,7 @@ typedef struct {
     const char *lib_paths[32]; /* -L<dir> */
     int lib_path_count;
     const char *target_arch; /* --target */
-    int gen_deps;           /* -MMD: generate dependency file */
+    ZCDependencyMode gen_deps; /* -MD or -MMD dependency file */
     int emit_phony;         /* -MP: emit phony targets for each dependency */
     const char *dep_file;   /* -MF: dependency output file */
     const char *dep_target; /* -MT: target name in dependency file */
@@ -196,7 +198,8 @@ static void print_usage(const char *prog) {
     fprintf(stderr, "  --sysroot=<dir> Same with an explicit sysroot (<dir>/<arch> or <dir>); also $ZC_SYSROOT\n");
     fprintf(stderr, "  --ar [options]  Archive tool (create/update static archive, e.g. --ar rcs lib.a obj...)\n");
     fprintf(stderr, "  --zerocc-link-pie  Static-PIE (ET_DYN, self-relocating _start) variant of --zerocc-link (x86-64)\n");
-    fprintf(stderr, "  -MMD            Generate dependency file\n");
+    fprintf(stderr, "  -MD             Generate dependency file, including system headers\n");
+    fprintf(stderr, "  -MMD            Generate dependency file, excluding system headers\n");
     fprintf(stderr, "  -MP             Emit phony targets for each dependency\n");
     fprintf(stderr, "  -MF <file>      Write dependency output to <file>\n");
     fprintf(stderr, "  -MT <target>    Set target name in dependency file\n");
@@ -220,8 +223,9 @@ static void add_macro_opt(CompileOptions *opts, char kind, const char *name) {
     }
 }
 
-static void add_include_dir_opt(CompileOptions *opts, const char *dir) {
+static void add_include_dir_opt(CompileOptions *opts, const char *dir, bool system) {
     if (opts->include_count < 32) {
+        opts->include_is_system[opts->include_count] = system;
         opts->include_dirs[opts->include_count++] = strdup(dir);
     } else {
         fprintf(stderr, "zerocc: warning: more than 32 -I options; ignoring '%s'\n", dir);
@@ -709,8 +713,12 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             if (opts->undefined_sym_count < 32)
                 opts->undefined_syms[opts->undefined_sym_count++] = arg + 7;
         }
+        else if (strcmp(arg, "-MD") == 0) {
+            /* GCC chooses user-only when both switches are present. */
+            if (opts->gen_deps != ZC_DEPS_USER) opts->gen_deps = ZC_DEPS_ALL;
+        }
         else if (strcmp(arg, "-MMD") == 0) {
-            opts->gen_deps = 1;
+            opts->gen_deps = ZC_DEPS_USER;
         }
         else if (strcmp(arg, "-MP") == 0) {
             opts->emit_phony = 1;
@@ -728,22 +736,21 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             opts->dep_target = arg + 3;
         }
         else if (strcmp(arg, "-I") == 0 && i + 1 < argc) {
-            add_include_dir_opt(opts, argv[++i]);
+            add_include_dir_opt(opts, argv[++i], false);
         }
         else if (strncmp(arg, "-I", 2) == 0 && arg[2]) {
-            add_include_dir_opt(opts, arg + 2);
+            add_include_dir_opt(opts, arg + 2, false);
         }
         else if (strcmp(arg, "-I") == 0) {
             fprintf(stderr, "zerocc: error: '-I' requires a directory argument\n");
             return 1;
         }
         else if (strcmp(arg, "-isystem") == 0 && i + 1 < argc) {
-            /* zerocc does not yet distinguish system headers in diagnostics;
-             * -isystem behaves like -I. */
-            add_include_dir_opt(opts, argv[++i]);
+            /* Preserve search order and diagnostics; mark dependency kind. */
+            add_include_dir_opt(opts, argv[++i], true);
         }
         else if (strncmp(arg, "-isystem", 8) == 0 && arg[8]) {
-            add_include_dir_opt(opts, arg + 8);
+            add_include_dir_opt(opts, arg + 8, true);
         }
         else if (strcmp(arg, "-D") == 0 && i + 1 < argc) {
             add_macro_opt(opts, 'D', argv[++i]);

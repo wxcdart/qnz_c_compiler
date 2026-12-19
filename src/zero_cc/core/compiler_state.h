@@ -59,8 +59,15 @@ typedef struct {
 
 typedef struct {
     char *paths[ZERO_CC_MAX_INCLUDE_PATHS];
+    bool system[ZERO_CC_MAX_INCLUDE_PATHS];
     size_t count;
 } ZeroCCIncludeDirs;
+
+typedef enum {
+    ZC_DEPS_NONE,
+    ZC_DEPS_USER, /* -MMD */
+    ZC_DEPS_ALL   /* -MD */
+} ZCDependencyMode;
 
 typedef struct {
     ZeroCCMacro *macros;
@@ -127,7 +134,9 @@ typedef struct {
         int disabled_warning_count_stack[16];
     } diagnostic_state;
 
-    /* Dependency tracking for -MMD/-MF/-MT (Toolchain T0) */
+    /* Dependency tracking for -MD/-MMD/-MF/-MT (Toolchain T0) */
+    ZCDependencyMode dep_mode;
+    bool dep_system_header;  /* Current include chain passes through a system header */
     char **dep_files;         /* Array of included file paths */
     size_t dep_file_count;    /* Number of included files */
     size_t dep_file_capacity; /* Capacity of dep_files array */

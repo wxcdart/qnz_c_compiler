@@ -78,8 +78,9 @@ void zero_cc_cpp_destroy(ZeroCCPreprocessor *cpp) {
     if (cpp->dep_target) free(cpp->dep_target);
 }
 
-void zero_cc_cpp_add_include_dir(ZeroCCPreprocessor *cpp, const char *path) {
+void zero_cc_cpp_add_include_dir(ZeroCCPreprocessor *cpp, const char *path, bool system) {
     if (cpp->include_dirs.count < ZERO_CC_MAX_INCLUDE_PATHS && path) {
+        cpp->include_dirs.system[cpp->include_dirs.count] = system;
         cpp->include_dirs.paths[cpp->include_dirs.count++] = strdup(path);
     }
 }
@@ -701,10 +702,14 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
 
                     char resolved_path[PATH_MAX];
                     int saved_inc_depth = 0;
-                    char *inc_content = zero_cc_cpp_resolve_include(cpp, inc_name, is_sys, resolved_path, sizeof(resolved_path));
+                    bool inc_system;
+                    char *inc_content = zero_cc_cpp_resolve_include(cpp, inc_name, is_sys,
+                                                                     resolved_path, sizeof(resolved_path), &inc_system);
                     if (inc_content) {
                         saved_inc_depth = zero_cc_cpp_push_include_dir(cpp, resolved_path);
-                        /* Track dependency for -MMD/-MF/-MT */
+                        /* -MMD drops system headers and everything included by them. */
+                        bool saved_system = cpp->dep_system_header;
+                        cpp->dep_system_header = saved_system || inc_system;
                         zero_cc_cpp_add_dependency(cpp, resolved_path);
                         /* Track the file being processed (Sprint 41):
                          * #pragma once dedup and __FILE__ expansion both
@@ -717,6 +722,7 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                         cpp->line_num = 1; /* included file starts at line 1 */
                         zero_cc_cpp_process_text(cpp, inc_content, out);
                         cpp->line_num = saved_line;
+                        cpp->dep_system_header = saved_system;
                         cpp->filename = saved_filename;
                         zero_cc_cpp_pop_include_dir(cpp, saved_inc_depth);
                         free(inc_content);
@@ -2017,7 +2023,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
                                             ZeroCCDefines *defines, const char *main_file,
                                             char *err_out, size_t err_cap,
                                             const char *dep_target, const char *dep_file,
-                                            int gen_deps, int emit_phony,
+                                            ZCDependencyMode gen_deps, int emit_phony,
                                             const char **force_includes,
                                             int force_include_count,
                                             const char *std_version,
@@ -2041,6 +2047,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
         cpp->dep_target = strdup(dep_target);
     }
     cpp->emit_phony = emit_phony;
+    cpp->dep_mode = gen_deps;
     if (defines) {
         for (size_t i = 0; i < defines->count; i++) {
             if (defines->defs[i].name) {
@@ -2054,7 +2061,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
     }
     if (inc_dirs) {
         for (size_t i = 0; i < inc_dirs->count; i++) {
-            zero_cc_cpp_add_include_dir(cpp, inc_dirs->paths[i]);
+            zero_cc_cpp_add_include_dir(cpp, inc_dirs->paths[i], inc_dirs->system[i]);
         }
     }
     if (main_file && main_file[0]) {
@@ -2073,10 +2080,12 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
      * freestanding headers resolve first, so '-include stdarg.h' works. */
     for (int fi = 0; force_includes && fi < force_include_count; fi++) {
         char resolved_path[PATH_MAX];
+        bool inc_system;
         char *inc_content = zero_cc_cpp_resolve_include(cpp, force_includes[fi], false,
-                                                        resolved_path, sizeof(resolved_path));
+                                                        resolved_path, sizeof(resolved_path), &inc_system);
         if (inc_content) {
             int saved_inc_depth = zero_cc_cpp_push_include_dir(cpp, resolved_path);
+            cpp->dep_system_header = inc_system;
             zero_cc_cpp_add_dependency(cpp, resolved_path);
             char *saved_filename = cpp->filename;
             size_t finc_saved_line = cpp->line_num;
@@ -2084,6 +2093,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
             cpp->line_num = 1; /* forced include: main file still starts at 1 */
             zero_cc_cpp_process_text(cpp, inc_content, &out);
             cpp->line_num = finc_saved_line;
+            cpp->dep_system_header = false;
             cpp->filename = saved_filename;
             zero_cc_cpp_pop_include_dir(cpp, saved_inc_depth);
             free(inc_content);
@@ -2125,7 +2135,7 @@ char* zero_cc_preprocess_ext2(const char *source, ZeroCCIncludeDirs *inc_dirs,
                                             char *err_out, size_t err_cap,
                                             const char *std_version) {
     return zero_cc_preprocess_ext3(source, inc_dirs, defines, main_file, err_out, err_cap,
-                                   NULL, NULL, 0, 0, NULL, 0, std_version, false);
+                                   NULL, NULL, ZC_DEPS_NONE, 0, NULL, 0, std_version, false);
 }
 
 char* zero_cc_preprocess_ext(const char *source, ZeroCCIncludeDirs *inc_dirs, ZeroCCDefines *defines,

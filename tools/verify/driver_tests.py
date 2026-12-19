@@ -1062,6 +1062,55 @@ def main():
             ok = "main.s:" in d_content and "main.c" in d_content
         check("dep-mmd-asm", ok, f"rc={rc} err={err!r} d={d_content!r}")
 
+        # Sprint 771: system dependency classification follows where the
+        # file was found (not quote/angle spelling) and the include chain.
+        for dirname in ("system", "obj"):
+            os.makedirs(os.path.join(dep_dir, dirname))
+        dep_root = Path(dep_dir)
+        (dep_root / "system/system_dep.h").write_text("#include <nested_dep.h>\n")
+        (dep_root / "include/nested_dep.h").write_text("#define NESTED_DEP 6\n")
+        (dep_root / "dep_modes.c").write_text(
+            '#include <dep_hdr.h>\n#include "system_dep.h"\n'
+            'int dep_probe(void) { return answer + NESTED_DEP; }\n'
+        )
+        dep_compile = ["-Iinclude", "-isystem", "system", "-c", "dep_modes.c",
+                       "-o", "obj/dep_modes.o"]
+        for label, flags, want_system in (
+            ("md", ["-MD"], True),
+            ("mmd", ["-MMD"], False),
+            ("md-mmd", ["-MD", "-MMD"], False),
+            ("mmd-md", ["-MMD", "-MD"], False),
+        ):
+            dep_path = dep_root / (label + ".d")
+            rc, out, err = run_zerocc(
+                dep_compile + flags + ["-MT", "obj/dep_modes.o", "-MF", dep_path.name, "-MP"],
+                cwd=dep_dir,
+            )
+            actual = dep_path.read_text().replace("\\\n", " ").splitlines() if dep_path.exists() else []
+            expected = ["dep_modes.c", "include/dep_hdr.h"]
+            if want_system:
+                expected += ["system/system_dep.h", "include/nested_dep.h"]
+            ok = (rc == 0 and bool(actual) and
+                  actual[0].split() == ["obj/dep_modes.o:", *expected] and
+                  actual[1:] == [d + ":" for d in expected[1:]])
+            check(f"dep-system-{label}", ok, f"rc={rc} err={err!r} d={actual!r}")
+        rc, out, err = run_zerocc(dep_compile + ["-MD"], cwd=dep_dir)
+        dep_path = dep_root / "obj/dep_modes.d"
+        actual = dep_path.read_text() if dep_path.exists() else ""
+        check("dep-md-default-output", rc == 0 and actual.startswith("obj/dep_modes.o:") and
+              "system/system_dep.h" in actual, f"rc={rc} err={err!r} d={actual!r}")
+
+        for flag in ("-MD", "-MMD"):
+            name = flag[1:].lower() + "-sysroot.d"
+            (dep_root / "dep_sysroot.c").write_text('#include <errno.h>\nint dep_errno(void) { return errno; }\n')
+            rc, out, err = run_zerocc(["--bundled-sysroot", flag, "-MF", name,
+                                       "-c", "dep_sysroot.c"], cwd=dep_dir)
+            dep_path = dep_root / name
+            actual = dep_path.read_text() if dep_path.exists() else ""
+            check("dep-sysroot-" + flag[1:].lower(), rc == 0 and "dep_sysroot.c" in actual and
+                  ("/include/errno.h" in actual) == (flag == "-MD"),
+                  f"rc={rc} err={err!r} d={actual!r}")
+
         # -- -E preprocess-only ------------------------------------------------
         # 7. -E to stdout: includes expanded, no #include lines remain
         rc, out, err = run_zerocc(["-E", "-Iinclude", "main.c"], cwd=dep_dir)
