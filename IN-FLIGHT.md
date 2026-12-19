@@ -12,6 +12,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Assembly debug line tables | 815 | Instinct compiler lane | Register the source file before the first text assembly location row whether the first emitted definition has a prior declaration or a nonzero symbol index. Preserve raw DWARF. | `aaecd136` | Claimed | Product push after gates in maintainer window. |
 | Own-linker archive identity | 818 | Instinct compiler lane | Coalesce repeated references to the same physical archive during the existing greedy extraction fixpoint. Preserve distinct object/archive duplicate errors and verify stock PCRE2 tools link. No order-sensitive redesign or partial linking. | `5f051022` | Implementing | Independent of the separate pcre2grep CLI behavior. |
 | Alpha | 826 | Instinct verification lane | Pinned mbedTLS 3.6.2 x86-64 O0/O2/O3 build + SHA-256/AES-128-GCM smoke gate (`tools/verify/mbedtls_smoke.py`, `make test-mbedtls-smoke`); no vendor/release/workflow changes. | `c7b86e49` | Claimed | Independent; preserve active claims |
+| ADCE reachability | 827 | Instinct compiler lane | Skip ADCE for functions with a reachable block that has no CFG path to a modeled exit. Preserve live branches before non-returning backedges. Verify the clean standalone reduction and stock PCRE2 grep. | `b565426c` | Implementing | Separate correctness fix, maintainer landing window. |
 
 <details>
 <summary>Landed history (198 rows)</summary>
