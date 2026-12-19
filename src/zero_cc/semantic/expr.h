@@ -129,6 +129,9 @@ TypeInfo *expr_handle_va_arg(SemContext *ctx, ZeroCCASTNode *node);
 TypeInfo *expr_handle_member(SemContext *ctx, ZeroCCASTNode *node);
 TypeInfo *expr_handle_index(SemContext *ctx, ZeroCCASTNode *node);
 TypeInfo *expr_handle_ternary(SemContext *ctx, ZeroCCASTNode *node);
+TypeInfo *expr_conditional_type(SemContext *ctx, const ZeroCCASTNode *then_n,
+                                TypeInfo *then_t, const ZeroCCASTNode *else_n,
+                                TypeInfo *else_t);
 
 #ifdef __cplusplus
 }

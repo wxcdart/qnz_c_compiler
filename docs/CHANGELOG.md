@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 799: a pointer paired with literal integer zero in a conditional keeps the pointer type in evaluated and unevaluated expressions, regardless of arm order. This fixes the pointer-width truncation during SQLite startup.
+
 - Sprint 793: the x86-64 integrated assembler accepts register `cmova` for 16-, 32-, and 64-bit operands, including the pointer-select template used by zstd. No other condition codes or asm operands changed.
 
 - Sprint 781: pinned nginx 1.28.3 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/nginx_smoke.py`, `make test-nginx-smoke`; configure probes through a `--bundled-sysroot` wrapper, no PCRE/OpenSSL/zlib, stub_status HTTP smoke). Bugs fixed: virtual `sys/types.h` gains BSD `u_char`/`u_short`/`u_int`/`u_long`/`caddr_t` and virtual `pwd.h` gains `getpwnam`/`getpwnam_r`/`getpwuid_r`; preprocessor blue-paints self-referential macro residues through function-like macro argument substitution (musl `si_pid` via `ngx_log_error_core`); block-scope inline enum definitions with declarators declare locals, not globals (`enum { ... } state;` in two TUs); static-local brace initializers resolve other static locals (`static uint32_t *map[] = { uri, args }`, address elements included); extern struct assignment copies bytes instead of storing the source address (`ngx_event_actions = ctx.actions`).

@@ -35,6 +35,17 @@ static inline bool zero_cc_generic_select_span(ZeroCCCompiler *c, size_t *pos,
                                                size_t *out_sel_pos, size_t *out_end_pos);
 static inline ZeroCCType zc_type_from_function(const ZeroCCFunction *fn);
 
+static inline bool zc_type_span_literal_zero(ZeroCCCompiler *c, size_t first, size_t end)
+{
+    while (end > first + 2 && c->lex.tokens[first].type == TK_LPAREN &&
+           c->lex.tokens[end - 1].type == TK_RPAREN) {
+        first++;
+        end--;
+    }
+    return end == first + 1 && c->lex.tokens[first].type == TK_NUM &&
+           c->lex.tokens[first].num_val == 0 && !(c->lex.tokens[first].int_suffix & 8);
+}
+
 static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos)
 {
     ZeroCCType left = zero_cc_type_of_relational(c, pos);
@@ -52,11 +63,17 @@ static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos
      * (`sizeof ((c ? a : b).c)`).  Both operands must be compatible;
      * the result type is that of the (struct/union) operands. */
     if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_QUESTION) {
-        (*pos)++;
+        size_t t_start = ++(*pos);
         ZeroCCType t = zero_cc_type_of_equality(c, pos);
+        size_t t_end = *pos;
         if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_COLON) (*pos)++;
+        size_t f_start = *pos;
         ZeroCCType f = zero_cc_type_of_equality(c, pos);
-        if ((t.tag == TYPE_STRUCT && f.tag == TYPE_STRUCT) ||
+        if (f.tag == TYPE_PTR && zc_type_span_literal_zero(c, t_start, t_end)) {
+            left = f;
+        } else if (t.tag == TYPE_PTR && zc_type_span_literal_zero(c, f_start, *pos)) {
+            left = t;
+        } else if ((t.tag == TYPE_STRUCT && f.tag == TYPE_STRUCT) ||
             (t.tag == TYPE_UNION && f.tag == TYPE_UNION)) {
             left = t;
         } else if (t.tag == f.tag && t.is_long_double == f.is_long_double && t.is_complex == f.is_complex) left = t;
