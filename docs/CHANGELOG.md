@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 800: accept a pointer to const function-pointer entries in a parameter declarator, including unnamed parameters. The declarator stack preserves the callback prototype and the const layer, as needed by FFmpeg.
+
 - Sprint 799: a pointer paired with literal integer zero in a conditional keeps the pointer type in evaluated and unevaluated expressions, regardless of arm order. This fixes the pointer-width truncation during SQLite startup.
 
 - Sprint 803: parse comma expressions inside `typeof` and `typeof_unqual` without evaluating their operands. Use the last operand after value conversions, preserving existing behavior for type names and operands without a comma. Fixes the GNU `typeof((void)0, *p)` form in GCC-preprocessed libcurl atomics.

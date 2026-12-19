@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T16:17:05Z
+timestamp: 2026-12-19T16:22:57Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -28,6 +28,7 @@ ZeroCC synchronizes its parser/lowering type representation (`ZeroCCType`) and s
    - **Constant array bounds (Sprint 784):** `zc_typedef_dim_is_const` recognizes a bare integer typedef in a cast type group and still scans its operand for runtime expressions, allowing fixed-size union members such as SQLite's `Bitvec` arrays.
    - **Pointer-member qualifiers (Sprint 792):** Plain star runs preserve qualifiers in each pointee layer, and the final star supplies the member's own qualifiers. A nested function parameter list does not qualify the surrounding member.
    - **Pointer conditionals (Sprint 799):** Both evaluated semantic paths share conditional result typing. Pairing a pointer with literal integer zero keeps the pointer type regardless of arm order, also in the unevaluated type walker.
+   - **Callback table parameters (Sprint 800):** The grouped pointer prescan accepts stars after qualifiers, then the canonical declarator stack records each qualifier and the actual callback prototype.
 4. **Symmetric Classification Predicates**:
    - `ZeroCCType` (`src/zero_cc/types/type_funcs.h`) and `TypeInfo` (`src/zero_cc/semantic/type.h`) share symmetric, inline classification predicates: `is_void`, `is_bool`, `is_integer`, `is_floating`, `is_arithmetic`, `is_pointer`, `is_array`, `is_struct`, `is_union`, `is_struct_or_union`, `is_unsigned`, `is_signed`, `is_scalar`, `is_aggregate`, `is_complex`, `is_vector`, `is_func_ptr`, and structural equality (`zero_cc_type_equal` vs `type_equal`).
    - Struct member lookup is unified via `zero_cc_type_find_member_info` / `zero_cc_type_get_member_offset` (`ZeroCCType`) and `type_find_field_info` / `type_get_field_offset` (`TypeInfo`).

@@ -569,10 +569,11 @@ static inline void zero_cc_parse_param_list(
             size_t decl_start = c->lex.token_pos; /* '(*' - declarator re-parse anchor */
             bool fp_wrapped_name = false;
             c->lex.token_pos += (c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR) ? 2 : 1;
-            while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STAR) c->lex.token_pos++;
-            /* Qualifiers between the star run and the name: `(*const f)`. */
+            /* Qualifiers can follow each star: `(*const *f)`. The full
+             * re-parse below assigns them to the correct pointer layers. */
             while (c->lex.token_pos < c->lex.token_count &&
-                   (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                   (c->lex.tokens[c->lex.token_pos].type == TK_STAR ||
+                    c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
                     c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
                     c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) c->lex.token_pos++;
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
