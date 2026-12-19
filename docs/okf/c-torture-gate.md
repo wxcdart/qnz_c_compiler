@@ -4,7 +4,7 @@ title: GCC c-torture Conformance Gate
 description: Differential conformance gate against the vendored GCC gcc.c-torture corpus (~3,940 tests), sweeping execute tests across -O0..-O3 in JIT and AOT and compile tests at -O0/-O2 with a ratcheting baseline.
 resource: workflows/c-torture-gate
 tags: [testing, verification, conformance, c-torture, gcc, differential, baseline]
-timestamp: 2026-12-19T00:16:38Z
+timestamp: 2026-12-19T00:18:42Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -40,6 +40,13 @@ An early `gcc -std=c11 -Wpedantic` pre-filter was rejected because GCC's pedanti
    - If GCC `-pedantic-errors` also rejects the file in both C99 and C11 modes, it is classified as **`SKIP-C89`** (K&R definitions, implicit `int`, obsolete GNU extensions) rather than a ZeroCC conformance failure. (Note: In Sprint 247, the SKIP-C89 bucket was fully burned down from 3 to 0!).
    - If the file has a `dg-error` directive, it is classified as **`EXPECTED-REJECT`**.
    - Otherwise it remains **`REJECT` (`[clean -std=c11]`)** — a true C99/C11 frontend/semantic gap.
+
+A failed ZeroCC AOT link is recorded as `LINK-FAIL` per configuration. A
+nonzero AOT build without clear phase evidence is `AOT-FAIL`. Both stay in
+the gate-failing `REJECT` class unless an execution mismatch already takes
+precedence; neither reaches C99/C11 skip triage. Genuine front-end rejects
+still reach the same triage. Compile-only `compile_failures` reporting is
+unchanged.
 
 ---
 

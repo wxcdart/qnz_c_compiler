@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T00:16:38Z
+timestamp: 2026-12-19T00:18:42Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -3465,3 +3465,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-18: Updated `c-torture-gate.md`
 - Sprint 757: make the existing x86-64 runtime archive a cold torture-gate prerequisite.
+
+## 2026-12-18: Updated `c-torture-gate.md`
+- Sprint 758: separate AOT link/build failures from frontend dialect triage without changing the baseline.

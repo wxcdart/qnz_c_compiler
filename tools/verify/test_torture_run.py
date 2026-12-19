@@ -161,3 +161,77 @@ class CompileFailureTelemetryTest(unittest.TestCase):
         full = json.loads(self.report.read_text())
         self.assertEqual(full["tests"], {self.CASE: basic, minor: basic})
         self.assertEqual(full["compile_failures"], {minor: telemetry})
+
+
+class AotLinkClassificationTest(unittest.TestCase):
+    CASE = "execute/sample.c"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "execute").mkdir()
+        (self.root / self.CASE).write_text("int main(void) { return 0; }\n")
+        cc = self.root / "zerocc"
+        cc.touch()
+        self.baseline = self.root / "baseline.json"
+        patches = patch.multiple(
+            gate, REPO=self.root, CORPUS=self.root, BASELINE_PATH=self.baseline,
+            ZEROC=cc, WORK=self.root / "work", RUN_LEVELS=[0], RUN_MODES=["jit", "aot"],
+        )
+        self.addCleanup(patches.stop)
+        patches.start()
+
+    def mock_execute(self, aot, triage=()):
+        with patch.object(gate, "gcc_ref", return_value=(True, None, "", "")), patch.object(
+            gate, "run_reference", return_value=(0, "")
+        ), patch.object(gate, "run", side_effect=[(0, "", ""), aot, *triage]) as run:
+            result = gate.run_one(self.CASE)
+        self.assertEqual(result["configs"]["O0-jit"], "OK")
+        self.assertIn("-v", run.call_args_list[1].args[0])
+        self.assertEqual(run.call_count, 2 + len(triage))
+        self.assertNotIn("compile_failures", result)
+        return result
+
+    def test_linker_stage_wins_and_never_enters_dialect_triage(self):
+        for out, err in (
+            ("Linking with system linker...\n", "missing symbol\n"),
+            ("Linking with ZeroCC's own linker...\n", "missing archive\n"),
+            ("", "Error: Linking failed\n"),
+            ("", "Error: linking failed: missing symbol\n"),
+            ("Linking with system linker...\n", "Compile error: linker detail\n"),
+        ):
+            with self.subTest(out=out, err=err):
+                result = self.mock_execute((1, out, err))
+                self.assertEqual(result["configs"]["O0-aot"], "LINK-FAIL")
+                self.assertEqual(result["class"], "REJECT")
+                self.assertIn("AOT link failed: O0-aot", result["note"])
+
+    def test_unconfirmed_build_failure_does_not_enter_dialect_triage(self):
+        for rc in (1, -15):
+            with self.subTest(rc=rc):
+                result = self.mock_execute((rc, "", ""))
+                self.assertEqual(result["configs"]["O0-aot"], "AOT-FAIL")
+                self.assertEqual(result["class"], "REJECT")
+
+    def test_genuine_frontend_rejection_keeps_dialect_triage(self):
+        reject = (1, "", "unsupported dialect\n")
+        result = self.mock_execute((1, "", "Compile error: unsupported dialect\n"),
+                                   triage=(reject, reject))
+        self.assertEqual(result["configs"]["O0-aot"], "REJECT")
+        self.assertEqual(result["class"], "SKIP-C89")
+
+    def test_aot_link_regression_fails_gate_without_changing_baseline(self):
+        basic = {"class": "PASS", "configs": {"O0-aot": "OK"}, "note": ""}
+        before = json.dumps({"tests": {self.CASE: basic}})
+        self.baseline.write_text(before)
+        result = self.mock_execute((1, "Linking with system linker...\n", "Error: Linking failed\n"))
+        with patch.object(gate, "run_one", return_value=result), patch.object(
+            sys, "argv", ["torture_run.py", "--only", self.CASE]
+        ), contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as failure:
+            gate.main()
+        self.assertEqual(failure.exception.code, 1)
+        self.assertEqual(self.baseline.read_text(), before)
+        report = json.loads((self.root / "last_run.json").read_text())
+        self.assertEqual(report["tests"][self.CASE]["class"], "REJECT")
+        self.assertEqual(report["compile_failures"], {})

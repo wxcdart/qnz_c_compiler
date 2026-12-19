@@ -776,15 +776,17 @@ def run_one(rel_path):
                     continue
             else:
                 binp = WORK / ("bin_%s_O%d" % (tid, lvl))
-                rc, _o, err = run(
-                    [str(ZEROC), *fl, path, *extra, "-o", str(binp)], BUILD_TIMEOUT)
+                # The driver emits the link-stage marker only after object
+                # generation; its build output is separate from test stdout.
+                rc, build_out, err = run(
+                    [str(ZEROC), *fl, "-v", path, *extra, "-o", str(binp)], BUILD_TIMEOUT)
                 if rc == "TIMEOUT":
                     keep_or_unlink(binp)
                     res["configs"][tag] = "TIMEOUT"
                     continue
                 if rc != 0:
                     keep_or_unlink(binp)
-                    res["configs"][tag] = "REJECT"
+                    res["configs"][tag] = _aot_failure_kind(rc, build_out, err)
                     if not res["note"]:
                         errl = [l for l in err.splitlines() if l.strip()]
                         res["note"] = "; ".join(errl[-2:])[:200]
@@ -822,6 +824,19 @@ def run_one(rel_path):
     return res
 
 
+def _aot_failure_kind(rc, build_out, err):
+    """Distinguish confirmed frontend rejects from failed AOT links/builds."""
+    link_markers = {"Linking with system linker...", "Linking with ZeroCC's own linker..."}
+    if any(line.strip() in link_markers for line in build_out.splitlines()) or any(
+            line == "Error: Linking failed" or line.startswith("Error: linking failed:")
+            for line in err.splitlines()):
+        return "LINK-FAIL"
+    if rc == 1 and any(line.startswith("Compile error:") for line in err.splitlines()):
+        return "REJECT"
+    # A silent or unknown AOT build error is not evidence of a C dialect gap.
+    return "AOT-FAIL"
+
+
 def _triage_reject(path, res):
     """Split conformance REJECTs from C89-obsolescent / GNU-extension files."""
     for std in ("c11", "c99"):
@@ -839,11 +854,19 @@ def _finalize(res, path):
     cfgs = res["configs"]
     bad = {k for k, v in cfgs.items() if v == "MISCOMPILE"}
     rej = {k for k, v in cfgs.items() if v == "REJECT"}
+    link = {k for k, v in cfgs.items() if v == "LINK-FAIL"}
+    aot = {k for k, v in cfgs.items() if v == "AOT-FAIL"}
     tout = {k for k, v in cfgs.items() if v == "TIMEOUT"}
     refbug = {k for k, v in cfgs.items() if v == "REFBUG"}
     if bad:
         res["class"] = "MISCOMPILE"
         res["note"] += " | cfgs: %s" % ",".join(sorted(bad))
+    elif link or aot:
+        # Reuse the existing gate-failing class without calling C89 triage.
+        res["class"] = "REJECT"
+        for label, failures in (("AOT link failed", link), ("AOT build failed (phase unconfirmed)", aot)):
+            if failures:
+                res["note"] += " | %s: %s" % (label, ",".join(sorted(failures)))
     elif rej:
         _triage_reject(path, res)
         res["note"] += " | cfgs: %s" % ",".join(sorted(rej))

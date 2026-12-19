@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 758: keep ZeroCC AOT link failures and unconfirmed AOT build failures out of `SKIP-C89`. They fail through the existing `REJECT` gate; compile-only telemetry and baseline schema/data are unchanged.
+
 - Sprint 757: provision the existing x86-64 runtime archive before a cold `make test-torture` so AOT links can resolve compiler support such as `zc_udiv128`. Compiler, runtime math, classifier and baseline are unchanged.
 
 - Sprint 755: generate one historical native result from a pinned, completed TAP run. Preserve the prior snapshot counts and existing verification and CI policies.
