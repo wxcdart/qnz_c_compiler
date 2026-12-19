@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T17:18:39Z
+timestamp: 2026-12-19T17:20:55Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:43:38Z
@@ -3628,3 +3628,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `frontend-and-types.md`
 - Sprint 806: keep the extern initializer probe inside one declaration.
+
+## 2026-12-19 — Updated `ir-and-regalloc.md`
+- Sprint 808: verify scalar lowering for four bundled SSE2 compatibility intrinsics.

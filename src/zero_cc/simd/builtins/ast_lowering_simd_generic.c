@@ -3,6 +3,69 @@
  * blocks below are verbatim moves inside this handler wrapper. */
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
 
+typedef enum {
+    ZC_SSE2_CMPLT_W, ZC_SSE2_UNPACKLO_B, ZC_SSE2_MIN_W, ZC_SSE2_PACKUS_W
+} ZcSse2ScalarOp;
+
+static int zc_sse2_load_word(ZeroCCCompiler *c, int addr, size_t lane) {
+    int value = zc_alloc_temp(c);
+    ir_emit_load_16(c, value, zc_simd_lane_addr(c, addr, lane * 2));
+    ir_emit_sext(c, value, 2);
+    return value;
+}
+
+/* Cmp and make an all-bits mask of the result, for comparisons and selects. */
+static int zc_sse2_cmp_mask(ZeroCCCompiler *c, int a, int b, int cond) {
+    int pred = zc_alloc_temp(c), mask = zc_alloc_temp(c);
+    ir_emit_cmp(c, a, b);
+    ir_emit_cond_set(c, pred, cond);
+    ir_emit_neg(c, mask, pred);
+    return mask;
+}
+
+/* Select on a full-width all-ones or all-zero mask. */
+static int zc_sse2_select(ZeroCCCompiler *c, int mask, int on_true, int on_false) {
+    int diff = zc_alloc_temp(c), bits = zc_alloc_temp(c), result = zc_alloc_temp(c);
+    ir_emit_xor(c, diff, on_true, on_false);
+    ir_emit_and(c, bits, diff, mask);
+    ir_emit_xor(c, result, bits, on_false);
+    return result;
+}
+
+static int zc_sse2_lower_scalar_pair(ZeroCCCompiler *c, int a, int b, ZcSse2ScalarOp op) {
+    int out = zc_simd_alloc_res128(c, NULL);
+    if (op == ZC_SSE2_UNPACKLO_B) {
+        for (size_t lane = 0; lane < 8; lane++) {
+            int x = zc_alloc_temp(c), y = zc_alloc_temp(c);
+            ir_emit_load_byte(c, x, zc_simd_lane_addr(c, a, lane));
+            ir_emit_load_byte(c, y, zc_simd_lane_addr(c, b, lane));
+            ir_emit_store_byte(c, x, zc_simd_lane_addr(c, out, lane * 2));
+            ir_emit_store_byte(c, y, zc_simd_lane_addr(c, out, lane * 2 + 1));
+        }
+    } else if (op == ZC_SSE2_PACKUS_W) {
+        int zero = zc_alloc_temp(c), cap = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, zero, 0);
+        ir_emit_mov_imm(c, cap, 255);
+        for (size_t lane = 0; lane < 16; lane++) {
+            int x = zc_sse2_load_word(c, lane < 8 ? a : b, lane & 7);
+            int mask = zc_sse2_cmp_mask(c, x, zero, CC_GE);
+            int nonnegative = zc_alloc_temp(c);
+            ir_emit_and(c, nonnegative, x, mask);
+            int over = zc_sse2_cmp_mask(c, nonnegative, cap, CC_GT);
+            int clamped = zc_sse2_select(c, over, cap, nonnegative);
+            ir_emit_store_byte(c, clamped, zc_simd_lane_addr(c, out, lane));
+        }
+    } else {
+        for (size_t lane = 0; lane < 8; lane++) {
+            int x = zc_sse2_load_word(c, a, lane), y = zc_sse2_load_word(c, b, lane);
+            int less = zc_sse2_cmp_mask(c, x, y, CC_LT);
+            int value = op == ZC_SSE2_MIN_W ? zc_sse2_select(c, less, x, y) : less;
+            ir_emit_store_16(c, value, zc_simd_lane_addr(c, out, lane * 2));
+        }
+    }
+    return out;
+}
+
 bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                           ZeroCCASTNode *node, const char *suf, int *out_temp) {
     ASTRef refs[5];
@@ -149,6 +212,20 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         }
 
         return false;
+    }
+
+    static const struct { const char *name; ZcSse2ScalarOp op; } sse2_scalar[] = {
+        {"cmplt_epi16", ZC_SSE2_CMPLT_W}, {"unpacklo_epi8", ZC_SSE2_UNPACKLO_B},
+        {"min_epi16", ZC_SSE2_MIN_W}, {"packus_epi16", ZC_SSE2_PACKUS_W},
+    };
+    for (size_t i = 0; i < sizeof(sse2_scalar) / sizeof(sse2_scalar[0]); i++) {
+        if (strcmp(suf, sse2_scalar[i].name) != 0) continue;
+        if (!arg0_ref || !arg1_ref || c->tgt.isa != ISA_X86_64) return false;
+        int a = lower_expr(c, arena, arg0_ref);
+        int b = lower_expr(c, arena, arg1_ref);
+        *out_temp = zc_sse2_lower_scalar_pair(c, a, b, sse2_scalar[i].op);
+        c->expr.is_float = 0;
+        return true;
     }
 
     if (strcmp(suf, "avg_epu8") == 0) {

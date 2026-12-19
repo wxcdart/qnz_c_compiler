@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-19T16:27:39Z
+timestamp: 2026-12-19T17:20:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -292,6 +292,10 @@ The IR is a flat, non-SSA linear array with implicit control flow (`OP_LABEL`/`O
 ### Bundled SSE2 rounded unsigned byte average (Sprint 801)
 
 The x86-64 `_mm_avg_epu8` wrapper lowers through the SIMD builtin path rather than GNU vector operators. It computes `(a | b) - ((a ^ b) / 2)` per byte, using a `0xfe` mask in each byte before the logical dword shift to prevent bits crossing lanes. Both raw and text emitters reuse existing vector ops, including `OP_V128_SHR_IMM` and `OP_VPSUBB`.
+
+### SSE2 word and byte compatibility (Sprint 808)
+
+The x86-64 virtual header lowers `_mm_cmplt_epi16`, `_mm_unpacklo_epi8`, `_mm_min_epi16`, and `_mm_packus_epi16` lane by lane. Word operands are explicitly sign-extended, compares return all-ones masks for true lanes, and packing saturates to unsigned byte range before narrowing. Low-byte interleave does not read the upper eight bytes. These paths use existing scalar IR and do not require packed instruction encoders.
 
 ## VLA Hybrid Rules, Goto-Crossing Rejection & Block-Scope Symbol Resolution (Sprint 61)
 
