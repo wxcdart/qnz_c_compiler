@@ -10,6 +10,8 @@
 #include "zero_cc/isa/isa_backend_simd256.h"
 #include "zero_cc/isa/isa_backend_sve.h"
 #include "zero_cc/ir/lowering/mc/internal.h"
+#include "zero_cc/isa/aarch32/aarch32_internal.h"
+#include "zero_cc/isa/riscv/riscv_internal.h"
 
 /* Sprint 372: opcode groups split out of emit_ir_to_machine_code. */
 
@@ -171,7 +173,12 @@ int zc_mc_emit_control(ZeroCCCompiler *c, MCEmitCtx *m) {
                     case OP_JLE: patch_pos = BE(c)->core.emit_jle(c, ""); break;
                     case OP_JG:  patch_pos = BE(c)->core.emit_jgt(c, ""); break;
                     case OP_JCOND:
-                        patch_pos = BE(c)->core.emit_jcond(c, (int)instr->cond, "");
+                        if (!ir_is_pair_jcond(instr))
+                            patch_pos = BE(c)->core.emit_jcond(c, instr->cond, "");
+                        else if (c->tgt.isa == ISA_AARCH32)
+                            patch_pos = aarch32_emit_pair_jcond(c, instr->cond);
+                        else
+                            patch_pos = riscv_emit_pair_jcond(c, instr->cond);
                         break;
                     default: break;
                 }

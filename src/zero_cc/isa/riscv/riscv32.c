@@ -14,6 +14,7 @@
  * ========================================================================= */
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/isa/riscv/riscv_common.h"
+#include "zero_cc/isa/riscv/riscv_pair_branch.h"
 #include "zero_cc/isa/isa_backend_int128.h"
 #include "zero_cc/isa/isa_backend_rvv.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
@@ -554,4 +555,18 @@ void riscv32_init_backend(void) {
     riscv32_backend.int128->emit_umod64 = riscv32_emit_umod64;
     /* Sprint 174 (rv32 i64 Phase 4): 64-bit overflow check. */
     riscv32_backend.int128->emit_ovf_trap64 = riscv32_emit_ovf_trap64;
+}
+
+size_t riscv_emit_pair_jcond(ZeroCCCompiler *c, int cond) {
+    RiscvPairBranch steps[3];
+    const int n = riscv_pair_branches(c, cond, steps);
+    c->lowering.cmp_is_64 = 0;
+    for (int i = 0; i < n; ++i) {
+        const RiscvPairBranch b = steps[i];
+        const int skip = 4 * (n - i + !b.taken);
+        riscv_emit_u32(c, rv64_B(RV_REG(b.lhs), RV_REG(b.rhs), b.funct3, skip));
+    }
+    const size_t patch_pos = me_get_offset(c);
+    riscv_emit_u32(c, rv64_J(0, 0));
+    return patch_pos;
 }

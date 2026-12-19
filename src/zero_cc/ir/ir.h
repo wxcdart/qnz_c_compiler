@@ -867,6 +867,13 @@ typedef struct __attribute__((packed)) {
     uint16_t col;         /* 1-based source column */
 } Instr;
 
+/* Late ILP32 JCOND consumes the adjacent CMP64's allocated operand pair
+ * snapshot. Keep both temps in IR for analysis, but do not reload them as
+ * scalar operands at the branch. No other JCOND uses the width field. */
+static inline bool ir_is_pair_jcond(const Instr *in) {
+    return in->op == OP_JCOND && in->width == 8;
+}
+
 /* IR Access Functions - Arena-based (per-compiler-instance) */
 
 

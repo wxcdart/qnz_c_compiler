@@ -187,8 +187,8 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
         /* Check for spilled temps that need reloading / storing.
          * OP_CALL / OP_SYSCALL / OP_CLONE pack arg_count in temp_dest and resolve their
          * argument temps themselves (from the side table). */
-        int spill_src1 = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_src1);
-        int spill_src2 = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_src2);
+        int spill_src1 = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE || ir_is_pair_jcond(instr)) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_src1);
+        int spill_src2 = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE || ir_is_pair_jcond(instr)) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_src2);
         int spill_dst  = (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE) ? -1 : regalloc_get_spill_slot_for_temp(&c->regalloc, instr->temp_dest);
 
         /* Sprint 574: 128-bit CAS bypasses the generic spill reloads

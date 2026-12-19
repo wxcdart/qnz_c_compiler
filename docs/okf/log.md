@@ -3533,3 +3533,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `isa-backends.md`
 - Sprint 774: x86-64 SysV signed argument guards can return an immediate before frame setup on both emitters. Keep the framed call arm and ABI, with no change for debug, hardening, and unsupported guard shapes.
+## 2026-12-18: Sprint 775 ILP32 pair compare branches
+
+- AArch32 ARM mode and RV32 branch on 64-bit word pairs without making a separate boolean when no other use reaches the definition. Both emitters use the existing allocated pair snapshot; Thumb and LP64 are unchanged.

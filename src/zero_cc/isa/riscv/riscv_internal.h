@@ -8,6 +8,9 @@
 #include <stdio.h>
 #include "zero_cc/isa/isa_backend.h"
 
+size_t riscv_emit_pair_jcond(ZeroCCCompiler *c, int cond);
+void riscv_emit_pair_jcond_asm(ZeroCCCompiler *c, int cond, const char *label, FILE *out);
+
 void riscv_emit_vload_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
 void riscv_emit_vstore_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out);
 void riscv_emit_vaddss_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out);

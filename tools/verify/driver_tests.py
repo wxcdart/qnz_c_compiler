@@ -2058,6 +2058,20 @@ def main():
         check(f"loop_idiom_jit_{level[1:]}", rc == 0 and out == expected,
               f"rc={rc} out={out!r} err={err!r}")
 
+    # Sprint 775: the late pair branch is visible in IR only at optimized
+    # levels and on the two admitted targets. This check needs no cross GCC.
+    with tempfile.TemporaryDirectory(prefix="zc_pair_fuse_") as tmp:
+        pair_source = Path(ROOT) / "test" / "isa_qemu" / "123_ilp32_i64_cmp_branch.c"
+        assembly = Path(tmp) / "pair.s"
+        for target in ("aarch32", "riscv32"):
+            opt_ok = True
+            for level in (0, 2):
+                rc, _, ir = run_zerocc(["--target", target, f"-O{level}", "-dump-ir", "-S",
+                                         str(pair_source), "-o", str(assembly)])
+                marked = bool(re.search(r"(?m)^\s*\d+: JCOND [^\n]*\[w=8\]", ir))
+                opt_ok &= rc == 0 and marked == (level == 2)
+            check(f"{target}_pair_branch_shape", opt_ok, "unexpected late CMP64 branch shape")
+
     # Sprint 525: unsigned relational compares fuse to a direct branch on
     # every target - no setb/cset/sltu materialization for the selu shape.
     with tempfile.TemporaryDirectory(prefix="zc_ufuse_") as tmp:
