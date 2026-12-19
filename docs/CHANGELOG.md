@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 788: support GCC `-Wp,-MD,FILE` dependency output, including system headers. The source-derived default target, explicit `-MT`, and interaction with driver dependency options follow GCC.
+
 - Sprint 785: prefer bundled musl `limits.h` when a sysroot is requested. POSIX builds such as sbase get `SSIZE_MAX` from that header; the virtual header remains the fallback without a sysroot.
 
 - Sprint 784: recognize a bare integer typedef cast in constant array bounds without treating the cast operand as constant. SQLite's `Bitvec` union no longer mistakes a fixed pointer-array bound for a VLA.

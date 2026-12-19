@@ -335,7 +335,7 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
     }
     char default_target_buf[512];
     if (!final_dep_target || !final_dep_target[0]) {
-        const char *ref = opts->output_file;
+        const char *ref = opts->dep_source_target ? NULL : opts->output_file;
         if (ref) {
             const char *slash = strrchr(ref, '/');
             final_dep_target = slash && opts->gen_deps != ZC_DEPS_ALL ? slash + 1 : ref;
@@ -814,7 +814,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     /* Preserve the output path for -MD; keep the historical basename for
      * the other dependency modes. Both use ".s" under -S. */
     const char *dep_target = opts->dep_target;
-    if (!dep_target) {
+    if (!dep_target && !opts->dep_source_target) {
         static char dep_target_buf[512];
         const char *ref = derive_default_output(input, output,
                                                 opts->emit_asm ? ".s" : ".o",

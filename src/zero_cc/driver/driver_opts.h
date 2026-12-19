@@ -64,6 +64,7 @@ typedef struct {
     int lib_path_count;
     const char *target_arch; /* --target */
     ZCDependencyMode gen_deps; /* -MD or -MMD dependency file */
+    bool dep_source_target; /* -Wp,-MD without a driver dependency mode: source basename */
     int emit_phony;         /* -MP: emit phony targets for each dependency */
     const char *dep_file;   /* -MF: dependency output file */
     const char *dep_target; /* -MT: target name in dependency file */
@@ -199,6 +200,7 @@ static void print_usage(const char *prog) {
     fprintf(stderr, "  --ar [options]  Archive tool (create/update static archive, e.g. --ar rcs lib.a obj...)\n");
     fprintf(stderr, "  --zerocc-link-pie  Static-PIE (ET_DYN, self-relocating _start) variant of --zerocc-link (x86-64)\n");
     fprintf(stderr, "  -MD             Generate dependency file, including system headers\n");
+    fprintf(stderr, "  -Wp,-MD,FILE    Send dependency output to FILE via the preprocessor\n");
     fprintf(stderr, "  -MMD            Generate dependency file, excluding system headers\n");
     fprintf(stderr, "  -MP             Emit phony targets for each dependency\n");
     fprintf(stderr, "  -MF <file>      Write dependency output to <file>\n");
@@ -237,6 +239,7 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
     opts->opt_level = 1; /* Default -O1 */
     opts->omit_frame_pointer = -1; /* Default: omit for fixed frames at -O1+ */
     opts->std_dialect = ZC_STD_GNU11; /* Default: gnu11 (C11 + GNU extensions) */
+    const char *wp_dep_file = NULL;
 
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
@@ -713,6 +716,13 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             if (opts->undefined_sym_count < 32)
                 opts->undefined_syms[opts->undefined_sym_count++] = arg + 7;
         }
+        else if (strncmp(arg, "-Wp,-MD,", 8) == 0) {
+            if (!arg[8] || strchr(arg + 8, ',')) {
+                fprintf(stderr, "zerocc: error: -Wp,-MD requires one dependency file name\n");
+                return -1;
+            }
+            wp_dep_file = arg + 8;
+        }
         else if (strcmp(arg, "-MD") == 0) {
             /* GCC chooses user-only when both switches are present. */
             if (opts->gen_deps != ZC_DEPS_USER) opts->gen_deps = ZC_DEPS_ALL;
@@ -949,6 +959,15 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             fprintf(stderr, "Unknown option: %s\n", arg);
             return -1;
         }
+    }
+
+    if (wp_dep_file) {
+        /* GCC forwards these preprocessor options after its own dependency
+         * options. In the absence of -MD/-MMD, cpp derives the target from
+         * the source, regardless of the driver's -o. Explicit -MT wins. */
+        opts->dep_source_target = opts->gen_deps == ZC_DEPS_NONE;
+        opts->gen_deps = ZC_DEPS_ALL;
+        opts->dep_file = wp_dep_file;
     }
 
     if (opts->output_file) {

@@ -1100,6 +1100,25 @@ def main():
         check("dep-md-default-output", rc == 0 and actual.startswith("obj/dep_modes.o:") and
               "system/system_dep.h" in actual, f"rc={rc} err={err!r} d={actual!r}")
 
+        # GCC's preprocessor option does not inherit the -o target unless
+        # the driver dependency mode is also present. It overrides -MF and
+        # -MMD's system-header filter, while still honoring explicit -MT.
+        for label, extra, want_target in (
+            ("source-target", [], "dep_modes.o"),
+            ("explicit-mt", ["-MT", "explicit"], "explicit"),
+            ("mixed-mmd-mf", ["-MMD", "-MF", "ignored.d"], "obj/dep_modes.o"),
+        ):
+            dep_path = dep_root / ("wp-" + label + ".d")
+            rc, out, err = run_zerocc(dep_compile + extra + ["-Wp,-MD," + dep_path.name], cwd=dep_dir)
+            actual = dep_path.read_text().replace("\\\n", " ").split() if dep_path.exists() else []
+            expected = [want_target + ":", "dep_modes.c", "include/dep_hdr.h",
+                        "system/system_dep.h", "include/nested_dep.h"]
+            check(f"dep-wp-md-{label}", rc == 0 and actual == expected and not (dep_root / "ignored.d").exists(),
+                  f"rc={rc} err={err!r} d={actual!r}")
+        rc, out, err = run_zerocc(dep_compile + ["-Wp,-MD,"], cwd=dep_dir)
+        check("dep-wp-md-missing-file", rc != 0 and "requires one dependency file name" in err,
+              f"rc={rc} err={err!r}")
+
         for flag in ("-MD", "-MMD"):
             name = flag[1:].lower() + "-sysroot.d"
             (dep_root / "dep_sysroot.c").write_text('#include <errno.h>\nint dep_errno(void) { return errno; }\n')
