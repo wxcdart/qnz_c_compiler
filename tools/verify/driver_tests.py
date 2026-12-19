@@ -84,6 +84,46 @@ def expect_program(name, sources, expect_out=None, expect_rc=0):
 
 
 
+def check_preprocessed_assembly(tmp):
+    """Build GNU assembly through ZeroCC, then link and run its object."""
+    work = Path(tmp) / "assembly input with spaces"
+    work.mkdir()
+    fixture = src("asm_stage.S")
+    options = ["-I", src("asm_include"), "-DASM_ADD=2", "-DUNUSED_MACRO=1", "-UUNUSED_MACRO"]
+    rc, _, err = run_zerocc(["-c", fixture, *options], cwd=work)
+    default = work / "asm_stage.o"
+    check("asm-S-default-object", rc == 0 and default.is_file(), f"rc={rc} err={err!r}")
+
+    obj = work / "explicit output.o"
+    dep = work / "assembly.d"
+    rc, _, err = run_zerocc(["-c", fixture, *options, "-MD", "-MF", str(dep), "-o", str(obj)], cwd=work)
+    ok = rc == 0 and obj.is_file() and dep.is_file()
+    if ok:
+        ok = obj.read_bytes()[:4] == b"\x7fELF" and "asm_stage_value.h" in dep.read_text()
+    check("asm-S-flags-and-output", ok, f"rc={rc} err={err!r}")
+
+    main_c = Path(tmp) / "asm_stage_main.c"
+    main_c.write_text("extern int zc_asm_stage_value(void);\n"
+                      "int main(void) { return zc_asm_stage_value() != 42; }\n")
+    exe = Path(tmp) / "asm_stage"
+    link_obj = Path(tmp) / "asm-stage-link.o"
+    if default.is_file():
+        shutil.copyfile(default, link_obj)
+    rc, _, err = run_zerocc(["--bundled-sysroot", "-static", str(main_c), str(link_obj), "-o", str(exe)])
+    check("asm-S-object-runs", rc == 0 and run_exe(exe).returncode == 0, f"rc={rc} err={err!r}")
+
+    empty_path = str(work / "empty-path")
+    env = dict(os.environ, PATH=empty_path)
+    unavailable = subprocess.run([BIN, "-c", fixture, *options, "-o", str(work / "missing.o")],
+                                 env=env, capture_output=True, text=True, timeout=10)
+    check("asm-S-missing-assembler", unavailable.returncode == 1 and
+          "cannot run GNU assembler" in unavailable.stderr, unavailable.stderr)
+    ordinary = work / "ordinary C.o"
+    raw = subprocess.run([BIN, "-c", str(main_c), "-o", str(ordinary)],
+                         env=env, capture_output=True, text=True, timeout=10)
+    check("asm-S-no-new-C-assembler-dependency", raw.returncode == 0 and ordinary.is_file(), raw.stderr)
+
+
 def check_jit_phase_reporting():
     """The verbose trace must be ordered and kept out of ordinary output."""
     single = os.path.join(DRIVER, "dlopen_embedded.c")
@@ -881,6 +921,7 @@ def main():
         # dispatch; help and parse-error exits must release it too.
         scratch = Path(tmp)
         check_jit_phase_reporting()
+        check_preprocessed_assembly(tmp)
         check_member_load_width(scratch)
         check_fib_edge_loop(scratch)
         check_scalar_reduce(scratch)

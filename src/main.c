@@ -47,6 +47,7 @@ void __zc_pgo_dump(void);
 #include "zero_cc/driver/driver_sysroot.h"
 #include "zero_cc/driver/driver_asm.h"
 #include "zero_cc/driver/link_pipeline.h"
+#include "zero_cc/driver/driver_asm_input.h"
 #include "zero_cc/dwarf/dwarf.h"
 
 
@@ -119,6 +120,11 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         }
     }
     memset(&defines, 0, sizeof(defines));
+    if (main_file && zc_is_asm_cpp_input(main_file)) {
+        defines.defs[defines.count].name = strdup("__ASSEMBLER__");
+        defines.defs[defines.count].value = strdup("1");
+        defines.undef[defines.count++] = 0;
+    }
 
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     if (target_isa == ISA_AARCH64) {
@@ -760,6 +766,9 @@ static inline void resolve_data_reloc_loc(ZeroCCCompiler *comp,
     *out_sec_offset = patch_offset;
 }
 
+static const char *derive_default_output(const char *input, const char *output,
+                                         const char *ext, char *buf, size_t cap);
+
 static int compile_object(CompileOptions *opts) {
     if (opts->output_file && opts->input_count > 1) {
         fprintf(stderr, "zerocc: error: cannot specify -o with -c/-S and multiple input files\n");
@@ -769,8 +778,23 @@ static int compile_object(CompileOptions *opts) {
      * input does not stop the rest (matching gcc's batch behavior). */
     int rc = 0;
     for (int i = 0; i < opts->input_count; i++) {
-        int r = compile_object_single(opts, opts->input_files[i],
-                                      opts->output_file);
+        const char *input = opts->input_files[i];
+        int r;
+        if (opts->emit_object && zc_is_asm_cpp_input(input)) {
+            char output_buf[512];
+            const char *base = strrchr(input, '/');
+            base = base ? base + 1 : input;
+            const char *output = derive_default_output(base, opts->output_file, ".o",
+                                                       output_buf, sizeof(output_buf));
+            const char *dep_target = opts->dep_target;
+            if (!dep_target && !opts->dep_source_target) {
+                const char *slash = strrchr(output, '/');
+                dep_target = slash && opts->gen_deps != ZC_DEPS_ALL ? slash + 1 : output;
+            }
+            r = zc_assemble_cpp_input(opts, input, output, dep_target);
+        } else {
+            r = compile_object_single(opts, input, opts->output_file);
+        }
         if (r != 0) rc = r;
     }
     return rc;

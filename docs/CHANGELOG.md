@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 812: x86-64 ELF `-c file.S` preprocesses GNU assembly and invokes GNU `as --64` for the object. Ordinary C still uses ZeroCC's raw emitter.
+
 - Sprint 819: build the Sprint 739 `_Decimal32` regression with the existing decimal-capable native test compiler so it remains in the Bootlin-based native suite.
 
 - Sprint 739: preserve exact 32-bit BID bit patterns on x86-64 `_Decimal32` unary dereference (`*p`, `*(p + i)`) by loading with `ir_emit_load_32` and `c->expr.is_float = 0` in `src/zero_cc/ir/lowering/unop.c` after the ASan/null-pointer sanitizer checks, instead of widening through `vloadss`/`cvtss2sd` (`test/jit/decimal32_deref_bits.c`).

@@ -4,7 +4,7 @@ title: Hermetic Toolchain and Release Roadmap
 description: Stream 7 status, release tiers, and default-readiness criteria.
 resource: roadmap/hermetic-toolchain
 tags: [toolchain, release, scorecard, sysroot, bootstrap]
-timestamp: 2026-12-19T03:49:56Z
+timestamp: 2026-12-19T18:42:36Z
 status: active
 ---
 
@@ -36,6 +36,10 @@ hosted headers. The empty-PATH sysroot test checks the musl prototype,
 Sprint 773 does the same for `sys/time.h`, allowing its musl `sys/select.h`
 include to supply the `fd_set`, `FD_*` and `select` interfaces. Both keep
 the original virtual headers outside bundled mode.
+
+### Preprocessed assembly inputs (Sprint 812)
+
+For an x86-64 ELF `-c file.S` input, the driver runs the ZeroCC preprocessor (`__ASSEMBLER__` plus command-line defines and includes) and explicitly invokes GNU `as --64` on the result. `-E` on `.S` uses the same assembler macro. This input mode needs the assembler on `PATH`; normal raw C object generation still does not. LuaJIT’s generated `lj_vm.S` is covered as an unmodified compile-only oracle.
 
 ## Release readiness tiers (task 7.10)
 
