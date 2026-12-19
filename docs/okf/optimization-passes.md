@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-18T13:35:38Z
+timestamp: 2026-12-19T12:37:30Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -383,6 +383,7 @@ Sprint 219 extends the loop auto-vectorizer (`src/zero_cc/simd/vectorize/opt_vec
 - **Gate**: `make test-asm` (`tools/asm_diff.py`) differential-tests the `-S` path at `-O0..-O3` against a host-`gcc -O2` reference; `test/jit/inline_asm_barrier.c` sweeps the JIT-safe empty-template forms in `make test-opt`.
 
 ### Tail Call Optimization (TCO & General Sibling Calls, Sprint 229 & 234)
+- **Inlined sibling fallback (Sprint 787):** If no sibling call is emitted, return the inlined result through the caller's shared epilogue. A bare mid-body `OP_RET` does not exit in the raw emitter and skips frame teardown in the text emitter.
 - Automatically detects self-tail calls in `return fn(...);` and void tail calls in `lowering/stmt.c`.
 - Emits a dedicated entry label (`tail_call_entry_label`) at the start of the function body following parameter initialization.
 - Evaluates arguments into temporary virtual registers and assigns them directly into parameter slots or promoted vregs (`arg_temps`).

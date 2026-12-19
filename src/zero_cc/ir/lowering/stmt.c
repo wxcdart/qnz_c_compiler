@@ -289,7 +289,7 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
             }
         }
         if (!found) {
-            /* Call was inlined! Emit the return of the inlined result */
+            /* The call was inlined. Return through the normal epilogue. */
             if (cur_fn->return_type.tag == TYPE_FLOAT || cur_fn->return_type.tag == TYPE_DOUBLE) {
                 /* Float result belongs in the FP return register,
                  * narrowed for a `float` return (not VREG_0). */
@@ -310,7 +310,7 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
                     ir_emit_mov_reg(c, VREG_0, val_temp);
                 }
             }
-            ir_emit_ret(c);
+            ir_emit_jmp(c, c->lowering.epilogue_label);
             return true;
         }
         return true;

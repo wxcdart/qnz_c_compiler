@@ -7,6 +7,7 @@
 - Sprint 790: parse `_Atomic struct` and `_Atomic union` typedefs on the aggregate path at file and block scope. The qualifier belongs to the alias or its pointee, not the unqualified tag. Fixes declaration parsing in GCC-preprocessed `stdatomic.h`; no aggregate atomic lowering change.
 
 - Sprint 788: support GCC `-Wp,-MD,FILE` dependency output, including system headers. The source-derived default target, explicit `-MT`, and interaction with driver dependency options follow GCC.
+- Sprint 787: use the shared function epilogue when a non-FP sibling-tail-call candidate is inlined. The original early return no longer falls into QuickJS's UTF-16 error path in raw output or bypasses frame teardown in text output.
 
 - Sprint 785: prefer bundled musl `limits.h` when a sysroot is requested. POSIX builds such as sbase get `SSIZE_MAX` from that header; the virtual header remains the fallback without a sysroot.
 
