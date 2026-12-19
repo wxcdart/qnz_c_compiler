@@ -94,6 +94,17 @@ static ZeroCCGlobalVar *idiom_array(ZeroCCCompiler *c, int def, int width) {
 
 #define IDIOM_MIN_BYTES 128u
 
+static unsigned idiom_chunk_bytes(const ZeroCCCompiler *c) {
+    if (c->tgt.isa == ISA_AARCH64) return 16;
+    if (c->tgt.isa == ISA_RISCV64) return 8;
+    return 0;
+}
+
+/* RV64 does not assume that a misaligned doubleword access works. */
+static bool idiom_byte_alignment(const ZeroCCCompiler *c, const ZeroCCGlobalVar *gv) {
+    return c->tgt.isa != ISA_RISCV64 || (gv->type.align >= 8 && gv->data_offset % 8 == 0);
+}
+
 static int idiom_base(ZeroCCCompiler *c, int h, int pos, uint32_t t, uint32_t counter, int width) {
     t = idiom_trace(c, h, &pos, t, false);
     int a = idiom_find_def(c, h, pos - 1, t);
@@ -316,7 +327,9 @@ static bool idiom_analyze_loop(ZeroCCCompiler *c, const LoopInfo *loop, IdiomPla
     /* Skip small loops and do not widen the known address footprint. */
     uint64_t bytes = (uint64_t)p->bound_const * p->elem_size;
     if (bytes < IDIOM_MIN_BYTES || bytes > dst->size) return false;
-    if (c->tgt.isa == ISA_AARCH64 && (p->elem_size != 1 || bytes % 16)) return false;
+    unsigned chunk = idiom_chunk_bytes(c);
+    if (chunk && (p->elem_size != 1 || bytes % chunk)) return false;
+    if (!idiom_byte_alignment(c, dst)) return false;
     if (dst->type.is_const || dst->type.base->is_const) return false;
     if (load >= 0) {
         Instr *l = ir_get(c, load);
@@ -338,7 +351,7 @@ static bool idiom_analyze_loop(ZeroCCCompiler *c, const LoopInfo *loop, IdiomPla
         p->src_base_def = idiom_base(c, p->H, load, l->temp_src1, p->counter_temp, p->elem_size);
         if (p->src_base_def < 0) return false;
         ZeroCCGlobalVar *src = idiom_array(c, p->src_base_def, p->elem_size);
-        if (!src || src == dst || bytes > src->size) return false;
+        if (!src || src == dst || bytes > src->size || !idiom_byte_alignment(c, src)) return false;
         p->kind = IDIOM_MEMCPY;
         return true;
     }
@@ -367,7 +380,51 @@ static void idiom_imm(IRArena *ir, int temp, int64_t n) {
         .imm64 = n, .flags_out = 0xFF, .flags_in = 0xFF});
 }
 
+static uint32_t idiom_rv64_address(ZeroCCCompiler *c, IRArena *ir, int def, uint32_t index) {
+    Instr base = *ir_get(c, def);
+    base.temp_dest = zc_alloc_temp(c);
+    zc_temp_tag_set(c, base.temp_dest, ZC_TAG_PTR);
+    ir_arena_emit(ir, base);
+    uint32_t addr = zc_alloc_temp(c);
+    zc_temp_tag_set(c, addr, ZC_TAG_PTR);
+    ir_arena_emit(ir, (Instr){.op = OP_ADD, .temp_dest = addr, .temp_src1 = base.temp_dest,
+        .temp_src2 = index, .flags_in = 0xff, .flags_out = 0xff});
+    return addr;
+}
+
+/* Keep the proven signed counter and exit; each iteration handles eight
+ * aligned bytes via existing IR shared by the raw and text backends. */
+static bool idiom_apply_rv64(ZeroCCCompiler *c, const IdiomPlan *p) {
+    size_t count = ir_get_count(c);
+    IRArena ir;
+    ir_arena_init(&ir, count + 12);
+    for (int i = 0; i <= p->bh_end; ++i) ir_arena_emit(&ir, *ir_get(c, i));
+    uint32_t index = zc_alloc_temp(c), value = zc_alloc_temp(c);
+    zc_temp_tag_set(c, index, ZC_TAG_INT(ZC_TAGW_8));
+    zc_temp_tag_set(c, value, ZC_TAG_INT(ZC_TAGW_8));
+    ir_arena_emit(&ir, (Instr){.op = OP_SEXT32, .temp_dest = index,
+        .temp_src1 = p->counter_temp, .temp_src2 = TEMP_NONE, .flags_in = 0xff, .flags_out = 0xff});
+    uint32_t dst = idiom_rv64_address(c, &ir, p->dest_base_def, index);
+    if (p->kind == IDIOM_MEMCPY) {
+        uint32_t src = idiom_rv64_address(c, &ir, p->src_base_def, index);
+        ir_arena_emit(&ir, (Instr){.op = OP_DEREF, .temp_dest = value, .temp_src1 = src,
+            .temp_src2 = TEMP_NONE, .flags_in = 0xff, .flags_out = 0xff});
+    } else {
+        uint64_t splat = (uint8_t)p->val_const * UINT64_C(0x0101010101010101);
+        idiom_imm(&ir, value, (int64_t)splat);
+    }
+    ir_arena_emit(&ir, (Instr){.op = OP_STORE_64, .temp_dest = TEMP_NONE,
+        .temp_src1 = value, .temp_src2 = dst, .flags_in = 0xff, .flags_out = 0xff});
+    ir_arena_emit(&ir, (Instr){.op = OP_ADD, .temp_dest = p->counter_temp, .temp_src1 = index,
+        .temp_src2 = TEMP_NONE, .imm64 = 8, .flags_in = 0xff, .flags_out = 0xff});
+    for (size_t i = p->E; i < count; ++i) ir_arena_emit(&ir, *ir_get(c, i));
+    ir_arena_free(&c->ir.arena);
+    c->ir.arena = ir;
+    return true;
+}
+
 static bool idiom_apply_plan(ZeroCCCompiler *c, const IdiomPlan *p) {
+    if (c->tgt.isa == ISA_RISCV64) return idiom_apply_rv64(c, p);
     if (c->tgt.isa == ISA_AARCH64) {
         size_t count = ir_get_count(c);
         IRArena ir;
@@ -439,7 +496,7 @@ static bool idiom_apply_plan(ZeroCCCompiler *c, const IdiomPlan *p) {
 }
 
 static bool idiom_enabled(const ZeroCCCompiler *c) {
-    return c && (c->tgt.isa == ISA_X86_64 || c->tgt.isa == ISA_AARCH64) &&
+    return c && (c->tgt.isa == ISA_X86_64 || idiom_chunk_bytes(c)) &&
            !c->is_win64_abi && !c->lowering.has_setjmp &&
            !c->label_patcher.user_label_count && !c->opts.no_builtin_all && !c->opts.sanitize_address &&
            !c->opts.sanitize_overflow && !c->opts.sanitize_null && !c->opts.sanitize_ptr_overflow &&
@@ -449,18 +506,22 @@ static bool idiom_enabled(const ZeroCCCompiler *c) {
 bool opt_loop_idiom_byte_copy_candidate(ZeroCCCompiler *c, const char *src_name,
                                        const char *dst_name, uint64_t bytes) {
     if (!idiom_enabled(c) || bytes < IDIOM_MIN_BYTES || bytes > INT32_MAX) return false;
-    if (c->tgt.isa == ISA_AARCH64 && bytes % 16) return false;
+    unsigned chunk = idiom_chunk_bytes(c);
+    if (chunk && bytes % chunk) return false;
     ZeroCCGlobalVar *src = idiom_array_named(c, src_name, 1);
     ZeroCCGlobalVar *dst = idiom_array_named(c, dst_name, 1);
     return src && dst && src != dst && !dst->type.base->is_const && bytes <= src->size &&
-           bytes <= dst->size && idiom_unqualified_source(c);
+           bytes <= dst->size && idiom_byte_alignment(c, src) && idiom_byte_alignment(c, dst) &&
+           idiom_unqualified_source(c);
 }
 
-bool opt_loop_idiom_a64_byte_fill_candidate(ZeroCCCompiler *c, const char *dst_name, uint64_t bytes) {
-    if (!idiom_enabled(c) || c->tgt.isa != ISA_AARCH64 || bytes < IDIOM_MIN_BYTES ||
-        bytes > INT32_MAX || bytes % 16) return false;
+bool opt_loop_idiom_byte_fill_candidate(ZeroCCCompiler *c, const char *dst_name, uint64_t bytes) {
+    unsigned chunk = c ? idiom_chunk_bytes(c) : 0;
+    if (!idiom_enabled(c) || !chunk || bytes < IDIOM_MIN_BYTES ||
+        bytes > INT32_MAX || bytes % chunk) return false;
     ZeroCCGlobalVar *dst = idiom_array_named(c, dst_name, 1);
-    return dst && !dst->type.base->is_const && bytes <= dst->size && idiom_unqualified_source(c);
+    return dst && !dst->type.base->is_const && bytes <= dst->size &&
+           idiom_byte_alignment(c, dst) && idiom_unqualified_source(c);
 }
 
 void opt_loop_idiom(ZeroCCCompiler *c) {

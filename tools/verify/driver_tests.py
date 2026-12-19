@@ -2026,6 +2026,30 @@ def main():
                                       body[1].count("st1\t{v31.16b}")) == want.get(fn, (0, 0))
             check(f"aarch64_loop_idiom_shape_O{level}", ok, err or "unexpected byte-lane shape")
 
+    # RV64's widened loop uses ordinary integer accesses, not RVV. Stack
+    # save/restore also uses ld/sd, so check only zero-offset data operands.
+    with tempfile.TemporaryDirectory(prefix="zc_rv64_idiom_") as tmp:
+        source = Path(ROOT) / "test" / "isa_qemu" / "122_rv64_byte_idiom.c"
+        asm = Path(tmp) / "loops.s"
+        for level in range(4):
+            rc, _, err = run_zerocc(["--target", "riscv64", f"-O{level}", "-S", str(source), "-o", str(asm)])
+            text = asm.read_text() if rc == 0 else ""
+            want = {"aligned_fill": (0, 1), "aligned_copy": (1, 1)} if level >= 2 else {}
+            ok = rc == 0
+            for fn in ("aligned_fill", "aligned_copy", "partial_copy", "forward_overlap",
+                       "reverse_overlap", "variable_copy", "unproven_alignment"):
+                body = re.search(rf"^{fn}:\n(.*?)(?=^[A-Za-z_]\w*:|\Z)", text, re.M | re.S)
+                if not body:
+                    ok = False
+                    continue
+                mem = r"\s+\w+,\s*0\((?!sp\)|s0\)|fp\))\w+\)"
+                counts = tuple(len(re.findall(rf"^\s*{op}" + mem, body[1], re.M)) for op in ("ld", "sd"))
+                ok &= counts == want.get(fn, (0, 0))
+                if fn in want:
+                    ok &= bool(re.search(r"^\s*addi\s+\w+,\s*\w+,\s*8\s*$", body[1], re.M))
+                    ok &= not re.search(r"^\s+v(?:set|le|se)", body[1], re.M)
+            check(f"rv64_loop_idiom_shape_O{level}", ok, err or "unexpected RV64 byte-loop shape")
+
     # Exercise the same proven idioms through native execution, not just -S.
     source = Path(ROOT) / "test" / "isa_qemu" / "62_loop_idiom_proof.c"
     expected = "4103 | 23 59 23 23\n0 0 1000 | 7 505 | 5 31 7 7 47 8 33\n"

@@ -1205,7 +1205,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                     /* Sprint 613: leave fixed-trip byte copies for the
                      * target-aware post-promotion loop-idiom matcher. */
                     if (sl_pure_copy && store_count == 1 && elem_size == 1 && byte_idiom_trip > 0 &&
-                        (state->target_isa != ISA_AARCH64 || !nested) &&
+                        ((state->target_isa != ISA_AARCH64 && state->target_isa != ISA_RISCV64) || !nested) &&
                         !vinfo->has_cond_select && !vinfo->has_strided_access && !has_indexed_store &&
                         end - start <= 64 && ir_get(c, end)->op == OP_JMP &&
                         lb.kind == 1 && sb.kind == 1 && !lb.off && !sb.off &&
@@ -1234,7 +1234,8 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         }
     }
     int64_t fill_constant;
-    if (!nested && strides_ok && chains_ok && state->target_isa == ISA_AARCH64 && is_store_const &&
+    if (!nested && strides_ok && chains_ok && is_store_const &&
+        (state->target_isa == ISA_AARCH64 || state->target_isa == ISA_RISCV64) &&
         elem_size == 1 && byte_idiom_trip > 0 && sl_store_n == 1 &&
         resolve_const(c, sl_store_pos[0], sl_store_val[0], &fill_constant) &&
         !vinfo->has_cond_select && !vinfo->has_strided_access && !has_indexed_store &&
@@ -1242,9 +1243,9 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         VecBaseId sb = vec_base_identity(c, start, end, sl_store_pos[0], skip_mask,
                                          sl_store_addr[0], loop_var, counter_slot);
         if (sb.kind == 1 && !sb.off &&
-            opt_loop_idiom_a64_byte_fill_candidate(c, sb.name, (uint64_t)byte_idiom_trip)) {
+            opt_loop_idiom_byte_fill_candidate(c, sb.name, (uint64_t)byte_idiom_trip)) {
             if (skip_mask != skip_buf) free(skip_mask);
-            ZC_VEC_REFUSE("analysis: preserve AArch64 byte-fill loop idiom");
+            ZC_VEC_REFUSE("analysis: preserve target byte-fill loop idiom");
             return;
         }
     }

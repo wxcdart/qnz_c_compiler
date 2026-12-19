@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-18: Sprint 777 RV64 fixed byte loops
+
+Use ordinary aligned eight-byte loads/stores for proven full chunks on RV64. Keep untouched paths for overlap, unknown alignment, tails and runtime counts. See [Optimization Passes](./optimization-passes.md#loop-idiom-recognition-sprints-232-486-474-489-756).
+
 ## 2026-12-18: Sprint 769 FP to __int128 full range
 
 FP→`__int128` conversion uses the zero_rt `zc_fp_bits_to_i128` helper at every conversion site; compound assignment with an FP RHS follows the usual arithmetic conversions. See [ISA Backends](./isa-backends.md).
