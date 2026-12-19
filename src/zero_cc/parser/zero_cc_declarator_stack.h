@@ -326,7 +326,7 @@ static inline void zero_cc_parse_param_list(
                 } else if (zero_cc_tok_is_type_start(c, c->lex.token_pos)) {
                     param_typeof_type = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
                 } else {
-                    param_typeof_type = zero_cc_type_of_equality(c, &c->lex.token_pos);
+                    param_typeof_type = zero_cc_type_of_comma(c, &c->lex.token_pos);
                 }
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
                     c->lex.token_pos++;

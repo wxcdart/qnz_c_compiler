@@ -97,6 +97,24 @@ static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos
     return left;
 }
 
+/* Use only where a comma is an operator, not a list separator. Without a
+ * comma the original operand type (including qualifiers) must survive. */
+static inline ZeroCCType zero_cc_type_of_comma(ZeroCCCompiler *c, size_t *pos)
+{
+    ZeroCCType ty = zero_cc_type_of_equality(c, pos);
+    if (*pos >= c->lex.token_count || c->lex.tokens[*pos].type != TK_COMMA) return ty;
+    do {
+        (*pos)++;
+        ty = zero_cc_type_of_equality(c, pos);
+    } while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_COMMA);
+    /* The right operand undergoes value conversions; no operand is evaluated. */
+    if (ty.tag == TYPE_ARRAY && ty.base) {
+        ty = zero_cc_type_normalize_array_qualifiers(ty);
+        return zero_cc_type_ptr(ty.base);
+    }
+    return zero_cc_type_strip_qualifiers(zero_cc_type_adjust_function_param(ty));
+}
+
 static inline ZeroCCType zero_cc_type_of_relational(ZeroCCCompiler *c, size_t *pos)
 {
     ZeroCCType left = zero_cc_type_of_additive(c, pos);
@@ -464,12 +482,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
             }
             return cast_ty;
         }
-        /* Parenthesized expression: a comma keeps its last operand's type. */
-        ZeroCCType ty = zero_cc_type_of_equality(c, pos);
-        while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_COMMA) {
-            (*pos)++;
-            ty = zero_cc_type_of_equality(c, pos);
-        }
+        ZeroCCType ty = zero_cc_type_of_comma(c, pos);
         if (c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
         /* Grouping does not terminate a postfix operand: `(a)[i]`,
          * `((c ? a : b).c)` or `(x)++` keep the suffix inside sizeof. */

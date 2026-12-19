@@ -883,7 +883,7 @@ static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_
             if (zero_cc_tok_is_type_start(c, *pos)) {
                 ty = zero_cc_parse_type_name_at_pos(c, pos);
             } else {
-                ty = zero_cc_type_of_equality(c, pos);
+                ty = zero_cc_type_of_comma(c, pos);
             }
             if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_RPAREN) {
                 (*pos)++;
