@@ -11,6 +11,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | Develop | 753 | Develop lead | Fix _Complex _Float16 arithmetic construction wrong locals residual; sibling probe, focused regression | `289553b5` | Implementing | Bugs first; preserve 712, 738, 739 |
 | AArch64 performance | 756 | Instinct performance lane | Restore the proven fixed-trip loop-idiom fast path on AArch64 only (raw and text); preserve forward-overlap behavior and bounds/alias proof. Compare native speed and both emitter sizes against the fallback. No other ISA, ABI, baseline, or gate-policy changes. | `dcfb76f1` | Validating | Bugs first; preserve active claims |
+| Torture link classification | 758 | Instinct verification lane | Keep failed ZeroCC AOT links out of SKIP-C89 and on the failed gate path. Preserve compile-only telemetry, baseline schema/data, vendor files, compiler and CI workflow. Focused runner tests and docs. | `8587d587` | Implementing | After 757; preserve active claims |
 
 <details>
 <summary>Landed history (126 rows)</summary>
