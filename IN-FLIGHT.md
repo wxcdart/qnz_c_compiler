@@ -11,6 +11,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | File-scope array bound inference | 828 | Instinct compiler lane | Ignore commas inside parenthesized or bracketed subexpressions when counting unsized brace elements; preserve trailing commas and designator behavior. Verify offsetof reduction and stock PCRE2 error table API. | `b565426c` | Implementing | Separate correctness fix, maintainer landing window. |
 | Static floating initializers | 832 | Instinct compiler lane | Accept enum constants in the static floating-constant parser. Verify designated and positional aggregate fields and untouched FFmpeg buffersrc.c. No broader constant-expression rewrite. | `2ddb442a` | Implementing | Product follows maintainer landing window. |
 | Preprocessor driver compatibility | 833 | Instinct compiler lane | Accept GCC-style -P for marker-free -E output without changing default preprocessing. Verify the untouched FFmpeg 9.0.3 configure header probe and libavformat/file.o. | `b12e716d` | Implementing | Product follows maintainer landing window. |
+| Develop | 834 | Develop lead | Fix AArch32 _Complex float return lane interop residual from Sprint 830 (zc s0,s2 vs GCC s0,s1); focused GCC split-TU regression and ILP32 gates. | `79771a0b` | Implementing | Bugs first; preserve 818/827/828/832/833 |
 
 <details>
 <summary>Landed history (206 rows)</summary>
