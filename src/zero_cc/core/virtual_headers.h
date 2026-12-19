@@ -617,7 +617,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
              * them too (glibc exposes both). Linux x86-64 values:
              * F_RDLCK=0/F_WRLCK=1/F_UNLCK=2, F_GETLK=5/F_SETLK=6/F_SETLKW=7. */
             "#ifndef F_RDLCK\n#define F_RDLCK 0\n#define F_WRLCK 1\n#define F_UNLCK 2\n"
-            "#define F_GETLK 5\n#define F_SETLK 6\n#define F_SETLKW 7\n#endif\n"
+            "#define F_GETLK 5\n#define F_SETLK 6\n#define F_SETLKW 7\n#define LOCK_SH 1\n#define LOCK_EX 2\n#define LOCK_NB 4\n#define LOCK_UN 8\n#endif\n"
             "struct flock { short l_type; short l_whence; long long l_start;\n"
             "  long long l_len; int l_pid; };\n"
             "int flock(int fd, int operation);\n"

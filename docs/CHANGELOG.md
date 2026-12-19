@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 767: add pinned `util-linux` 2.40.2 `libuuid` x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/libuuid_smoke.py`, `make test-libuuid-smoke`), support parenthesized function-type parameters `(ident)(params)` in `src/zero_cc/parser/zero_cc_declarator_stack.h` (`test/jit/param_paren_fn_type.c`), and add `LOCK_SH`/`LOCK_EX`/`LOCK_NB`/`LOCK_UN` to virtual `<sys/file.h>` (`src/zero_cc/core/virtual_headers.h`).
+
 - Sprint 766: add pinned GNU `readline` 8.2 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/readline_smoke.py`, `make test-readline-smoke`) and fix three compiler bugs: (1) stop directive whitespace scan at `\n` so C99 null directives (`#\n`) do not swallow the next line's directive (`src/zero_cc/core/preprocessor.c`, `test/jit/pp_null_directive.c`), (2) preserve leading `const`/`volatile` qualifiers on `extern` object declarations (`src/zero_cc/jit/compile_unit.c`, `test/jit/extern_const_ptr.c`), and (3) let local variables shadow file-scope enum constants in primary expressions + guard `zc_assign_ident_store` on `NODE_IDENT` (`src/zero_cc/parser/ast_expr.c`, `src/zero_cc/ir/lowering/assign/ident.c`, `test/jit/local_shadows_enum_const.c`).
 
 - Sprint 764: fix riscv32 `ll_holes` named `long long` placement. Caller, callee save and `va_start` accounting applied the AAPCS32 even-register-pair/no-split rule to named riscv32 arguments, so zerocc agreed with itself but not GCC ilp32d (`int,long long,...` arg2 wrong in both interop directions). Named riscv32 64-bit integers now pack into the next two a-registers and split between a7 and the stack; anonymous variadic arguments keep the even-pair rule. Regression: `test/isa_qemu/119_rv32_ll_holes.c`.

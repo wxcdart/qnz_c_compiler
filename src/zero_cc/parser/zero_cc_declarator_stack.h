@@ -532,14 +532,8 @@ static inline void zero_cc_parse_param_list(
         bool is_param_func_ptr = false;
         bool ptype_full = false; /* set when the declarator re-parse rebuilt ptype */
 
-        /* Consume the plain star run FIRST so the function-pointer
-         * branches below are also reachable after pointer prefixes:
-         * `T * (*f)(params)` (a function pointer whose POINTEE RETURNS a
-         * pointer - c-torture 921208-1 shapes) used to record `T *` as an
-         * anonymous parameter and leave the `(*)` group behind, aborting
-         * the param list (incomplete) and forcing the legacy fallback.
-         * Mirrors the legacy prototype parser, which checks the `(*` shape
-         * after its own star loop. */
+        /* Consume the plain star run FIRST so function-pointer branches are
+         * reachable after pointer prefixes (`T * (*f)(params)`). */
         while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STAR &&
                param_ptr_depth < 16) {
             ppc_const[param_ptr_depth] = false;
@@ -561,11 +555,15 @@ static inline void zero_cc_parse_param_list(
         const char *pname = NULL;
         if (c->lex.token_pos + 1 < c->lex.token_count &&
             c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
-            c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR) {
+            (c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR ||
+             (c->lex.token_pos + 3 < c->lex.token_count &&
+              c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT &&
+              c->lex.tokens[c->lex.token_pos + 2].type == TK_RPAREN &&
+              c->lex.tokens[c->lex.token_pos + 3].type == TK_LPAREN))) {
             is_param_func_ptr = true;
             size_t decl_start = c->lex.token_pos; /* '(*' - declarator re-parse anchor */
             bool fp_wrapped_name = false;
-            c->lex.token_pos += 2;
+            c->lex.token_pos += (c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR) ? 2 : 1;
             while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STAR) c->lex.token_pos++;
             /* Qualifiers between the star run and the name: `(*const f)`. */
             while (c->lex.token_pos < c->lex.token_count &&
@@ -639,7 +637,7 @@ static inline void zero_cc_parse_param_list(
              * quick-built type below.  The re-parse base carries the
              * leading star run (the re-parse starts at `(*`, so its own
              * declarator covers only the fn-ptr level and the pointee). */
-            {
+            if (c->lex.tokens[decl_start + 1].type == TK_STAR) {
                 size_t saved_pos = c->lex.token_pos;
                 c->lex.token_pos = decl_start;
                 ZeroCCDeclarator dp;
