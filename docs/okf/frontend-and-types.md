@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T17:18:39Z
+timestamp: 2026-12-19T17:23:07Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -57,6 +57,10 @@ Sprint 802 preserves raw argument spelling for `#` and escapes the quotes and ba
 ## Extern initializer probe boundaries
 
 Sprint 806 stops the file-scope extern initializer probe at the first function body or top-level semicolon. Only an equals sign in the current declaration, outside nested parentheses, brackets, and tag bodies, sends the declaration to the initialized-global path. Inline struct, union, and enum bodies still permit an initializer on their own declaration.
+
+## File-scope pointer-to-array typedefs
+
+Sprint 810 routes scalar-base file-scope typedefs such as `typedef int (*Row)[16];` to the declarator stack when the grouped pointer is followed by an array suffix. The stack attaches dimensions and qualifiers at their declaration layers instead of treating the grouped name as a function pointer. The legacy function-pointer typedef path is unchanged.
 
 ## Static complex initializers
 

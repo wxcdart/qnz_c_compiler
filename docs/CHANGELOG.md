@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 810: parse file-scope scalar-base pointer-to-array typedefs with the canonical declarator stack, including multiple dimensions and pointer levels.
 - Sprint 808: add bundled x86-64 SSE2 compatibility for signed word compare/min, low-byte interleave and signed-word-to-unsigned-byte saturated pack using existing scalar IR.
 - Sprint 806: stop the file-scope extern initializer probe at a function body, preventing an initializer on the next declaration from misclassifying the preceding function.
 - Sprint 802: escape quotes and backslashes in macro-stringified string and character literal tokens, preserving raw argument spelling.

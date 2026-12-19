@@ -5,6 +5,7 @@
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/parser/const_eval.h"
+#include "zero_cc/parser/zero_cc_declarator_stack.h"
 
 /* Forward declaration */
 #include "zero_cc/parser/decl_enum.h"
@@ -699,6 +700,21 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
 }
 
 /* Scalar Typedef */
+/* Keep the dedicated legacy function-pointer typedef path unchanged. */
+static inline bool zc_typedef_group_has_array_suffix(const ZeroCCCompiler *c) {
+    size_t p = c->lex.token_pos;
+    if (p + 1 >= c->lex.token_count || c->lex.tokens[p].type != TK_LPAREN ||
+        c->lex.tokens[p + 1].type != TK_STAR) return false;
+    for (int depth = 0; p < c->lex.token_count; p++) {
+        ZeroCCTokType t = c->lex.tokens[p].type;
+        if (t == TK_LPAREN) depth++;
+        else if (t == TK_RPAREN && --depth == 0)
+            return p + 1 < c->lex.token_count && c->lex.tokens[p + 1].type == TK_LBRACKET;
+        if (t == TK_SEMI || t == TK_EOF) break;
+    }
+    return false;
+}
+
 static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     c->lex.token_pos++; /* consume TK_TYPEDEF */
     size_t td_align = 0;
@@ -1004,6 +1020,18 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
     int ttype_star_count = 0;
     while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) { ttype_star_count++; c->lex.token_pos++; }
     for (int ts = 0; ts < ttype_star_count; ts++) ttype = zero_cc_type_ptr(&ttype);
+
+    if (arena == c->tu_ast_arena && zc_typedef_group_has_array_suffix(c)) {
+        ZeroCCDeclarator decl;
+        if (zero_cc_parse_declarator(c, arena, NULL, &decl, false) && decl.name &&
+            zero_cc_declarator_validate(c, &decl)) {
+            ZeroCCType result = zero_cc_declarator_apply(&decl, ttype);
+            zero_cc_register_typedef(c, decl.name, result);
+        }
+        zero_cc_declarator_free(&decl);
+        if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
+        return;
+    }
 
     /* Function pointer typedef: typedef RetType (*Alias)(params...);
      * C99 6.7.5.3 spiral rule: the stars BEFORE `(` belong to the RETURN
