@@ -20,6 +20,12 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-19: Sprint 831 brace-initializer parenthesized addresses
+
+Cast/grouping parentheses around a brace-initializer address leaf now
+emit a data reloc (PCRE2 `pcre2posix_test` fix). See
+[Frontend and Types](./frontend-and-types.md).
+
 ## 2026-12-19: Sprint 793 x86-64 inline register cmova
 
 Encode the register-only unsigned-above conditional move used by zstd, preserving existing text-assembler behavior. See [ISA Backends](./isa-backends.md).

@@ -70,6 +70,18 @@ Sprint 816 records a file-scope scalar-base function typedef's parameter types e
 
 Sprint 828 counts elements of an unsized file-scope array only at the outermost initializer depth, outside parentheses and brackets. For example, the comma inside `__builtin_offsetof(T, member)` is part of one element, not a separator. Trailing commas, braced rows, and a designated maximum index still follow their existing rules.
 
+## Brace-initializer parenthesized addresses
+
+Sprint 831: casts and grouping parentheses may wrap an address leaf in a
+brace initializer in any order (`(char **)(&data)`, `(&scalar)`,
+`((&scalar))`). The address probe in `parser/init_common.c` skips both
+spellings before `&`/`&&label`; before, only a cast immediately followed
+by `&` matched, so PCRE2's `pcre2posix_test` tables held garbage bytes
+instead of a data reloc and segfaulted. Grouping depth closes interleaved
+with member/index steps, and a trailing `+/-` constant is scaled by the
+cast pointee size (or the addressed object's size without a cast).
+Regression: `test/jit/brace_init_cast_paren_addr.c`.
+
 ## Static complex initializers
 
 Sprint 738 encodes static x86-64 `_Complex long double` using the existing
