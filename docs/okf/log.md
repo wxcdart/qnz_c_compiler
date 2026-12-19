@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-19: Sprint 785 bundled POSIX limits
+
+Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; preserve the virtual fallback. See [Build and Verification](./build-and-verification.md).
+
 ## 2026-12-18: Sprint 777 RV64 fixed byte loops
 
 Use ordinary aligned eight-byte loads/stores for proven full chunks on RV64. Keep untouched paths for overlap, unknown alignment, tails and runtime counts. See [Optimization Passes](./optimization-passes.md#loop-idiom-recognition-sprints-232-486-474-489-756).

@@ -70,7 +70,8 @@ char* zero_cc_cpp_resolve_include(ZeroCCPreprocessor *cpp, const char *filename,
          strcmp(filename, "unistd.h") == 0 || strcmp(filename, "sys/ioctl.h") == 0 ||
          strcmp(filename, "poll.h") == 0 || strcmp(filename, "sys/stat.h") == 0 ||
          strcmp(filename, "fcntl.h") == 0 || strcmp(filename, "sys/time.h") == 0 ||
-         strcmp(filename, "stdio.h") == 0 || strcmp(filename, "stdlib.h") == 0)) {
+         strcmp(filename, "stdio.h") == 0 || strcmp(filename, "stdlib.h") == 0 ||
+         strcmp(filename, "limits.h") == 0)) {
         char *real = zc_resolve_explicit_include(cpp, filename, out_path, out_cap, out_system);
         if (real) return real;
     }

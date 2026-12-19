@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 785: prefer bundled musl `limits.h` when a sysroot is requested. POSIX builds such as sbase get `SSIZE_MAX` from that header; the virtual header remains the fallback without a sysroot.
+
 - Sprint 784: recognize a bare integer typedef cast in constant array bounds without treating the cast operand as constant. SQLite's `Bitvec` union no longer mistakes a fixed pointer-array bound for a VLA.
 
 - Sprint 778: add pinned Lua 5.4.9 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/lua_smoke.py`, `make test-lua-smoke`: core+library sources and `lua`/`luac` built with `--bundled-sysroot`, deterministic interpreter script covering strings/tables/metatables/coroutines/math/integer ops/io/os/utf8/goto, plus `luac` bytecode round-trip) and fix three compiler bugs it exposed: (1) unevaluated type walker now decays array operands of `+`/`-` to pointers and consumes assignment/call postfixes after a parenthesized operand, so `sizeof ((b + 1)[0])` parses and `sizeof (b + 1)` is pointer-sized (`src/zero_cc/parser/type_parser.h`, `test/jit/sizeof_paren_array_decay_subscript.c`); (2) array-parameter star qualifiers qualify the element type, not the decay pointer, so `const char *const lst[]` accepts a `const char *const opts[]` argument (`src/zero_cc/parser/zero_cc_declarator_stack.h`, `test/jit/array_param_const_ptr_elem.c`); (3) peephole double-NEG/NOT cancellation refuses when the inner op's source temp was redefined in between, which had zeroed Lua `TAILCALL` operands at `-O2` (`src/zero_cc/opt/opt_peephole.c`, `test/jit/peephole_double_not_redefined_src.c`). Split the unevaluated type walker into `src/zero_cc/parser/type_walker.h` and the K&R declaration parser into `src/zero_cc/parser/declarator_kr.h` (SIZ001, verbatim moves).

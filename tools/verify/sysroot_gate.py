@@ -119,7 +119,8 @@ def main():
 
         # Pair each hosted header's declarations with the installed runtime.
         for name, flags in (("pthread_attr", ["-pthread"]), ("posix_headers", []),
-                            ("posix_host_headers", []), ("posix_time", [])):
+                            ("posix_host_headers", []), ("posix_time", []),
+                            ("posix_limits", [])):
             for level in ("-O0", "-O2"):
                 exe = os.path.join(work, name + level)
                 rc, o, e = sh([Z, "--bundled-sysroot", level] + flags +
