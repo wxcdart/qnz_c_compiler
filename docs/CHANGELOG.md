@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 801: add the x86-64 bundled SSE2 `_mm_avg_epu8` intrinsic with correctly rounded unsigned byte lanes in JIT, raw AOT, and assembly output. No new backend opcode.
 - Sprint 800: accept a pointer to const function-pointer entries in a parameter declarator, including unnamed parameters. The declarator stack preserves the callback prototype and the const layer, as needed by FFmpeg.
 
 - Sprint 799: a pointer paired with literal integer zero in a conditional keeps the pointer type in evaluated and unevaluated expressions, regardless of arm order. This fixes the pointer-width truncation during SQLite startup.

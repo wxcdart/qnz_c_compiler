@@ -151,6 +151,37 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         return false;
     }
 
+    if (strcmp(suf, "avg_epu8") == 0) {
+        if (!arg0_ref || !arg1_ref || c->tgt.isa != ISA_X86_64 || !zc_simd_has_hw128(c)) return false;
+        int a_addr = lower_expr(c, arena, arg0_ref);
+        int b_addr = lower_expr(c, arena, arg1_ref);
+        int res_addr = zc_simd_alloc_res128(c, NULL);
+        int mask = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, mask, (int64_t)UINT64_C(0xfefefefefefefefe));
+        ir_emit_store_64(c, mask, res_addr);
+        ir_emit_store_64(c, mask, zc_simd_lane_addr(c, res_addr, 8));
+        int va = zc_alloc_temp(c), vb = zc_alloc_temp(c), vm = zc_alloc_temp(c);
+        zc_simd_emit_vload(c, va, a_addr);
+        zc_simd_emit_vload(c, vb, b_addr);
+        zc_simd_emit_vload(c, vm, res_addr);
+
+        /* Per byte, ceil((a+b)/2) == (a|b) - ((a^b)>>1).
+         * Clear each byte's low bit so the dword shift cannot mix lanes. */
+        int diff = zc_alloc_temp(c), even = zc_alloc_temp(c), half = zc_alloc_temp(c);
+        int either = zc_alloc_temp(c), avg = zc_alloc_temp(c);
+        zc_simd_emit_vbin(c, OP_VXORPS, diff, va, vb);
+        zc_simd_emit_vbin(c, OP_VANDPS, even, diff, vm);
+        ir_emit(c, (Instr){.op = OP_V128_SHR_IMM, .temp_dest = (uint32_t)half,
+                           .temp_src1 = (uint32_t)even, .temp_src2 = TEMP_NONE,
+                           .imm = 1, .flags_out = 0xFF, .flags_in = 0xFF});
+        zc_simd_emit_vbin(c, OP_VORPS, either, va, vb);
+        zc_simd_emit_vbin(c, OP_VPSUBB, avg, either, half);
+        zc_simd_emit_vstore(c, res_addr, avg);
+        c->expr.is_float = 0;
+        *out_temp = res_addr;
+        return true;
+    }
+
     /* 1. Packed binary hardware SIMD operations (+ 32-bit scalar fallback). */
     static const struct {
         const char *suffix;
