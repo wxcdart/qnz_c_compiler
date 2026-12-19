@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 792: keep struct pointer-member qualifiers on their own pointer layers, and do not treat qualifiers inside nested function-parameter lists as member qualifiers. Fix assignment diagnostics in SQLite's VFS shell and libjpeg-turbo's message table without weakening actual const checks.
+
 - Sprint 786: run GNU `cleanup` callbacks for fixed-size automatic locals, in reverse declaration order on C scope exits. Preserve the value of return expressions before callbacks, and check scope entry on direct goto and switch edges. This restores Jansson's `json_auto_t` auto-decref. No exception unwinding or indirect goto support.
 
 - Sprint 790: parse `_Atomic struct` and `_Atomic union` typedefs on the aggregate path at file and block scope. The qualifier belongs to the alias or its pointee, not the unqualified tag. Fixes declaration parsing in GCC-preprocessed `stdatomic.h`; no aggregate atomic lowering change.

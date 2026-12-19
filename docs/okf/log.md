@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T12:37:30Z
+timestamp: 2026-12-19T12:43:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -3562,3 +3562,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `optimization-passes.md`
 - Sprint 787: use the shared epilogue for inlined sibling-return fallbacks.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 792: preserve pointer-member qualifier scope in struct and union declarators.
