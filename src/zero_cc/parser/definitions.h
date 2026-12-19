@@ -10,6 +10,18 @@
 #include "zero_cc/parser/decl_enum.h"
 #include "zero_cc/parser/decl_struct.h"
 
+/* Keep qualified aggregate typedefs out of the scalar typedef parser,
+ * without reclassifying the distinct _Atomic(T) spelling. */
+static inline bool zc_typedef_has_aggregate_base(const ZeroCCCompiler *c, size_t pos) {
+    while (pos < c->lex.token_count) {
+        ZeroCCTokType t = c->lex.tokens[pos].type;
+        if (t != TK_ATOMIC && t != TK_CONST && t != TK_VOLATILE && t != TK_RESTRICT)
+            return t == TK_STRUCT || t == TK_UNION;
+        pos++;
+    }
+    return false;
+}
+
 /* Typedef or Standalone Struct/Union Definition */
 static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
     /* Sprint 68: storage-class prefixes on file-scope struct/union
@@ -24,7 +36,7 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
         else if (st == TK_INLINE || st == TK_CONST || st == TK_VOLATILE || st == TK_RESTRICT) c->lex.token_pos++;
         else break;
     }
-    bool is_typedef = false;
+    bool is_typedef = false, td_atomic = false;
     if (c->lex.tokens[c->lex.token_pos].type == TK_TYPEDEF) {
         is_typedef = true;
         c->lex.token_pos++; /* consume TK_TYPEDEF */
@@ -32,12 +44,14 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
                 c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
                 c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT ||
+                c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC ||
                 (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
                  strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__zc_aligned__") == 0))) {
             if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
                 size_t dummy_align = 0;
                 (void)zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &dummy_align);
             } else {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) td_atomic = true;
                 c->lex.token_pos++;
             }
         }
@@ -187,6 +201,7 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                         zero_cc_sync_typedefs_with_struct(c, st.struct_name, &st);
                         zero_cc_sync_globals_with_struct(c, st.struct_name, &st);
                         ZeroCCType tt = st;
+                        tt.is_atomic |= td_atomic;
                         for (int pd = 0; pd < dcl_ptr_depth; pd++) tt = zero_cc_type_ptr(&tt);
                         /* Array suffixes on the declarator (C99 6.7.5): the
                          * typedef names an array of the (pointer) type. */
@@ -557,6 +572,7 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                     c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) {
                 c->lex.token_pos++;
             }
+            st.is_atomic |= td_atomic;
             int ptr_depth = 0;
             while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
                 ptr_depth++;

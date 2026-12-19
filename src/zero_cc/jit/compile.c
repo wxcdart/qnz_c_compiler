@@ -1968,9 +1968,7 @@ bool zero_cc_compile_top_level_decl(ZeroCCCompiler *c) {
                 while (tp < c->lex.token_count && pd > 0) { pd += (c->lex.tokens[tp].type == TK_LPAREN) - (c->lex.tokens[tp].type == TK_RPAREN); tp++; }
             }
         }
-        if (tp < c->lex.token_count &&
-            (c->lex.tokens[tp].type == TK_STRUCT ||
-             c->lex.tokens[tp].type == TK_UNION)) {
+        if (zc_typedef_has_aggregate_base(c, tp)) {
             zero_cc_stmt_typedef_struct(c);
             return true;
         } else if (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_ENUM) {
