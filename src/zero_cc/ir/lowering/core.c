@@ -603,9 +603,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                      * passed in 2 consecutive XMM registers. The promoted
                      * vreg model has no (lo,hi) pair form for FP registers
                      * - use the frame path (PARAM_SAVE_FP x2) like __int128. */
-                    if (zc_zt_is_quad(c, &sym->type)) {
-                        can_promote_params = false; break;
-                    }
+                    if (zc_zt_is_quad(c, &sym->type)) { can_promote_params = false; break; }
                     /* Sprint 526: fixed long double arrives in a SysV
                      * memory-class stack slot, not an FP register - the
                      * promoted-vreg model has no stack-slot form. */

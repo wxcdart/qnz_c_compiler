@@ -437,9 +437,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                     a_temp = hb;
                     c->expr.is_float = 0;
                 } else if (zc_zt_is_quad(c, ipt)) {
-                    /* __float128 param (quad model): the body
-                     * reads the ADDRESS of a 16-byte object. The scalar chain below would cvtsi2sd the
-                     * address; convert like the real call path (a no-op for an address-form argument). */
+                    /* __float128 param: body reads 16B object address. */
                     ZeroCCASTNode *qan = zero_cc_ast_get(arena, a_ref);
                     TypeInfo *qti = qan ? ast_node_get_typeinfo(c, qan) : NULL;
                     a_temp = zc_f128_convert_temp(c, a_temp, qti);
@@ -482,12 +480,8 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                     }
                     zero_cc_emit_int_extend(c, a_temp, ipt);
                 }
-                /* A quad-model param temp is an object ADDRESS,
-                 * not an FP value: body reads must not see the
-                 * float flag. Same for _Decimal32 (GPR bits) and _Decimal128 (object address) params;
-                 * _Decimal64 params ARE FP temps (raw bits). */
-                inlined_param_is_float[p_idx] = ((zc_zt_is_quad(c, ipt)) ||
-                                                 (p_dec_w && p_dec_w != 64)) ? false : p_is_fp;
+                /* Quad/decimal32/128 params are addresses/GPR bits; _Decimal64 is FP. */
+                inlined_param_is_float[p_idx] = ((zc_zt_is_quad(c, ipt)) || (p_dec_w && p_dec_w != 64)) ? false : p_is_fp;
                 inlined_param_temps[p_idx++] = a_temp;
                 ZeroCCASTNode *an = zero_cc_ast_get(arena, a_ref);
                 a_ref = an ? an->next : AST_NULL;

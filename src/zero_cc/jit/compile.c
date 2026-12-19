@@ -1962,25 +1962,10 @@ bool zero_cc_compile_top_level_decl(ZeroCCCompiler *c) {
 
     if (t == TK_TYPEDEF) {
         size_t tp = c->lex.token_pos + 1;
-        while (tp < c->lex.token_count &&
-               (c->lex.tokens[tp].type == TK_CONST ||
-                c->lex.tokens[tp].type == TK_VOLATILE ||
-                c->lex.tokens[tp].type == TK_RESTRICT ||
-                (c->lex.tokens[tp].type == TK_IDENT &&
-                 strcmp(c->lex.tokens[tp].str_val, "__zc_aligned__") == 0))) {
-            if (c->lex.tokens[tp].type == TK_IDENT) {
-                tp++;
-                if (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_LPAREN) {
-                    int pd = 1;
-                    tp++;
-                    while (tp < c->lex.token_count && pd > 0) {
-                        if (c->lex.tokens[tp].type == TK_LPAREN) pd++;
-                        else if (c->lex.tokens[tp].type == TK_RPAREN) pd--;
-                        tp++;
-                    }
-                }
-            } else {
-                tp++;
+        while (tp < c->lex.token_count && (c->lex.tokens[tp].type == TK_CONST || c->lex.tokens[tp].type == TK_VOLATILE || c->lex.tokens[tp].type == TK_RESTRICT || (c->lex.tokens[tp].type == TK_IDENT && strcmp(c->lex.tokens[tp].str_val, "__zc_aligned__") == 0))) {
+            if (c->lex.tokens[tp++].type == TK_IDENT && tp < c->lex.token_count && c->lex.tokens[tp].type == TK_LPAREN) {
+                int pd = 1; tp++;
+                while (tp < c->lex.token_count && pd > 0) { pd += (c->lex.tokens[tp].type == TK_LPAREN) - (c->lex.tokens[tp].type == TK_RPAREN); tp++; }
             }
         }
         if (tp < c->lex.token_count &&

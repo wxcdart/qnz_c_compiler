@@ -633,12 +633,9 @@ static void aarch64_emit_param_save_fp(ZeroCCCompiler *c, int param_idx, int32_t
     int base = zero_cc_frame_base_reg(c);
     int32_t imm = zero_cc_frame_disp(c, -offset); /* [base, #imm] */
     if (is_single == 5) {
-        /* _Float16 parameter (FP-register ABI): store only the low 16
-         * bits (the binary16 pattern) into the parameter's 2-byte slot. */
+        /* _Float16 parameter: store low 16 bits. */
         aarch64_emit_store_half_fp(c, src_reg, base, imm);
-    } else if (is_single == 2) {
-        /* 128-bit vector / binary128 parameter: save all 16 bytes from qN. */
-        aarch64_emit_vstore(c, src_reg, base, imm);
+    } else if (is_single == 2) { aarch64_emit_vstore(c, src_reg, base, imm); /* 16B qN */
     } else if (is_single) {
         /* Sprint 115m: raw low-32 store - an external caller's float param
          * arrives as a float pattern in the low 32 of the register; the old

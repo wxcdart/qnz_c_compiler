@@ -264,12 +264,10 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
         uint32_t val_temp = lower_expr(c, arena, call_ref);
         size_t after_count = ir_get_count(c);
 
-        /* Mark the outermost OP_CALL as sibling tail call (search backward),
-         * but NEVER when lower_expr inlined the call (an internal call inside
-         * the inlined body would be hijacked into a sibling jmp). */
+        /* Mark outermost OP_CALL as sibling tail call unless inlined. */
         bool found = false;
-        if (c->lowering.inlining.inline_count == before_inlines) {
-            for (size_t i = after_count; i > before_count; i--) {
+        if (c->lowering.inlining.inline_count == before_inlines)
+        for (size_t i = after_count; i > before_count; i--) {
             Instr *ins = (Instr*)&ir_get_buffer(c)[i - 1];
             if (ins->op == OP_CALL) {
                 ins->alias_group |= ZC_CALL_FLAG_SIBLING;
@@ -289,7 +287,6 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
                 found = true;
                 break;
             }
-        }
         }
         if (!found) {
             /* Call was inlined! Emit the return of the inlined result */
@@ -608,16 +605,10 @@ static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 pool = r; break;
             }
             if (BE(c)->isa == ISA_X86_64 && hw_n) {
-                if (cb[0] == 'e' && hw_n[0] == 'r' && strcmp(cb + 1, hw_n + 1) == 0) {
-                    pool = r; break;
-                }
+                if (cb[0] == 'e' && hw_n[0] == 'r' && strcmp(cb + 1, hw_n + 1) == 0) { pool = r; break; }
                 if (cb[0] == 'r' && hw_n[0] == 'r') {
                     size_t hlen = strlen(hw_n);
-                    if (strncmp(cb, hw_n, hlen) == 0 &&
-                        (cb[hlen] == 'd' || cb[hlen] == 'w' || cb[hlen] == 'b') &&
-                        cb[hlen + 1] == '\0') {
-                        pool = r; break;
-                    }
+                    if (strncmp(cb, hw_n, hlen) == 0 && (cb[hlen] == 'd' || cb[hlen] == 'w' || cb[hlen] == 'b') && cb[hlen + 1] == '\0') { pool = r; break; }
                 }
             }
         }
