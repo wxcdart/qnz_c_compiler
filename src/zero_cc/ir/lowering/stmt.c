@@ -1979,10 +1979,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                  * Without the widen, `return 5;` in an inlined
                  * `__int128 f()` leaves a 64-bit temp that the caller
                  * misclassifies as GPR128 (garbage high half). */
-                bool ret128 = (c->lowering.inlining.return_type.tag == TYPE_INT128 ||
-                               c->lowering.inlining.return_type.tag == TYPE_UINT128);
-                bool ret64 = (zc_target_is_32bit(c) &&
-                              (c->lowering.inlining.return_type.tag == TYPE_INT64 || c->lowering.inlining.return_type.tag == TYPE_UINT64));
+                bool ret128 = (c->lowering.inlining.return_type.tag == TYPE_INT128 || c->lowering.inlining.return_type.tag == TYPE_UINT128);
+                bool ret64 = (zc_target_is_32bit(c) && (c->lowering.inlining.return_type.tag == TYPE_INT64 || c->lowering.inlining.return_type.tag == TYPE_UINT64));
                 /* Quad model: a __float128 return value is the ADDRESS
                  * of its 16-byte object (res already holds it); it moves
                  * with a plain integer move, never an FMOV, and takes no
@@ -1992,10 +1990,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                  * in an FP temp); _Decimal32 (GPR bits) and _Decimal128
                  * (object address) move by integer move and take no
                  * int extension. */
-                bool retdec = (c->lowering.inlining.return_type.is_decimal &&
-                               zc_dec_active(c));
-                bool retdec_bits = retdec &&
-                    zc_dec_width_zt(&c->lowering.inlining.return_type) != 64;
+                bool retdec = (c->lowering.inlining.return_type.is_decimal && zc_dec_active(c));
+                bool retdec_bits = retdec && zc_dec_width_zt(&c->lowering.inlining.return_type) != 64;
                 if (!c->expr.is_float) {
                     if (retf128 || retdec) {
                         /* address-form: nothing to widen */
@@ -2007,28 +2003,25 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                              * must zero-extend). */
                             int src_u = 0;
                             zero_cc_expr_int_info(c, arena, node->left, &src_u);
-                            int d = zc_alloc_temp(c);
-                            if (src_u)
-                                ir_emit_zext64_128(c, d, res);
-                            else
-                                ir_emit_sext64_128(c, d, res);
-                            res = d;
+                            if (zc_target_is_32bit(c)) { res = zc_w32_i128_from_scalar(c, res, c->expr.is_64 != 0, src_u != 0); c->expr.is_64 = 0; }
+                            else { int d = zc_alloc_temp(c); if (src_u) ir_emit_zext64_128(c, d, res); else ir_emit_sext64_128(c, d, res); res = d; }
                         }
                     } else if (ret64) {
-                        if (!c->expr.is_64) {
-                            int d = zc_alloc_temp(c);
-                            if (zero_cc_type_is_unsigned(&c->lowering.inlining.return_type))
-                                ir_emit_zext32_64(c, d, res);
-                            else
-                                ir_emit_sext32_64(c, d, res);
-                            res = d;
-                        }
+                        if (!c->expr.is_64) { int d = zc_alloc_temp(c);
+                            if (zero_cc_type_is_unsigned(&c->lowering.inlining.return_type)) ir_emit_zext32_64(c, d, res); else ir_emit_sext32_64(c, d, res);
+                            res = d; }
                     } else {
                         zero_cc_emit_int_extend(c, res, &c->lowering.inlining.return_type);
                     }
+                } else if (ret128) { /* Sprint 765: FP returned as __int128 (inlined): convert first. */
+                    if (zc_target_is_32bit(c)) { res = zc_w32_i128_from_scalar(c, zc_wide32_fp_to_i64(c, res), true, false); c->expr.is_64 = 0; }
+                    else { int i64 = zc_alloc_temp(c); ir_emit_cvttsd2si(c, (uint32_t)i64, (uint32_t)res); int d = zc_alloc_temp(c); ir_emit_sext64_128(c, d, i64); res = d; c->expr.is_float = 0; }
+                    c->expr.is_128 = 1;
                 }
                 if (c->lowering.inlining.return_target_temp >= 0 && res >= 0 && res != c->lowering.inlining.return_target_temp) {
-                    if (ret128) ir_emit_mov128(c, c->lowering.inlining.return_target_temp, res);
+                    if (ret128 && zc_target_is_32bit(c))
+                        ir_emit_mov_reg(c, c->lowering.inlining.return_target_temp, res);
+                    else if (ret128) ir_emit_mov128(c, c->lowering.inlining.return_target_temp, res);
                     else if (ret64) ir_emit_mov64(c, c->lowering.inlining.return_target_temp, res);
                     else if (!retf128 && !retdec_bits && (c->expr.is_float ||
                              c->lowering.inlining.return_type.tag == TYPE_FLOAT ||
@@ -2159,22 +2152,25 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             ir_emit_jmp(c, c->lowering.epilogue_label);
             return;
         }
-        /* GNU 128-bit return: a __int128/__uint128_t result is returned across
-         * the (VREG_0, VREG_2) = (rax, rdx) pair, low then high (System V AMD64
-         * ABI, same pair as the 9-16 byte struct return). */
+        /* GNU 128-bit return: (VREG_0, VREG_2) = (rax, rdx) pair, low then high (SysV AMD64). */
         if (cur_fn2 && (cur_fn2->return_type.tag == TYPE_INT128 ||
                         cur_fn2->return_type.tag == TYPE_UINT128)) {
             int res = lower_expr(c, arena, node->left);
+            if (zc_target_is_32bit(c)) { /* Sprint 765: sret copy into the caller's buffer. */
+                if (!c->expr.is_128) { int src_u = 0; zero_cc_expr_int_info(c, arena, node->left, &src_u);
+                    if (c->expr.is_float) res = zc_wide32_fp_to_i64(c, res);
+                    res = zc_w32_i128_from_scalar(c, res, c->expr.is_64 != 0, src_u != 0); c->expr.is_64 = 0; }
+                int dst = zc_alloc_temp(c); ir_emit_load(c, dst, BE(c)->fp_reg, -cur_fn2->sret_stack_offset);
+                zc_emit_mem_copy(c, res, dst, 16); ir_emit_load(c, VREG_0, BE(c)->fp_reg, -cur_fn2->sret_stack_offset);
+                c->expr.is_float = 0; c->expr.is_128 = 0; ir_emit_jmp(c, c->lowering.epilogue_label); return;
+            }
             if (!c->expr.is_128) {
-                /* Extension kind follows the RETURNED expression's signedness,
-                 * not the return type's (C 6.3.1.3 - an unsigned 64-bit return
-                 * into a signed __int128 zero-extends; keying off the target
-                 * sign-extended it with an all-ones high half). */
+                /* Extension follows the returned expression's signedness (C 6.3.1.3), not the return type's. */
                 int src_u = 0;
                 zero_cc_expr_int_info(c, arena, node->left, &src_u);
+                if (c->expr.is_float) { int i64 = zc_alloc_temp(c); ir_emit_cvttsd2si(c, (uint32_t)i64, (uint32_t)res); res = i64; src_u = 0; }
                 int d = zc_alloc_temp(c);
-                if (src_u) ir_emit_zext64_128(c, d, res);
-                else ir_emit_sext64_128(c, d, res);
+                if (src_u) ir_emit_zext64_128(c, d, res); else ir_emit_sext64_128(c, d, res);
                 res = d;
             }
             ir_emit_mov_reg(c, VREG_0, res);   /* lo -> rax */
@@ -2852,6 +2848,12 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             }
         }
         if (cur_fn && zero_cc_abi_type_uses_sret(c, &cur_fn->return_type)) {
+            /* Sprint 765: narrow/FP returned as 32-bit __int128 widens to an address-form slot first. */
+            if (zc_target_is_32bit(c) && (cur_fn->return_type.tag == TYPE_INT128 || cur_fn->return_type.tag == TYPE_UINT128) && !c->expr.is_128) {
+                int src_u = 0; zero_cc_expr_int_info(c, arena, node->left, &src_u);
+                if (c->expr.is_float) result_temp = zc_wide32_fp_to_i64(c, result_temp);
+                result_temp = zc_w32_i128_from_scalar(c, result_temp, c->expr.is_64 != 0, src_u != 0); c->expr.is_64 = 0;
+            }
             /* Return expression (e.g., NODE_CALL or NODE_COMPOUND_LIT) evaluated to a pointer to a >16B struct buffer.
              * Copy chunks from [result_temp + i*8] to caller's sret buffer at -sret_off. */
             int32_t sret_off = cur_fn->sret_stack_offset;

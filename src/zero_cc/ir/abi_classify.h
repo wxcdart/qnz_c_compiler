@@ -249,6 +249,13 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
         if (c && ((c->tgt.isa == ISA_RISCV32 && !c->tgt.has_rvv) || c->tgt.isa == ISA_AARCH32)) return type->size > 8;
         return type->size > 16;
     }
+    /* Sprint 765: __int128 on the 32-bit targets is address-form
+     * (Sprint 716) and gcc has no such type there, so the internal
+     * ABI follows the 16-byte aggregate convention: hidden sret
+     * pointer return, hidden-pointer argument. */
+    if (c && (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32) &&
+        (type->tag == TYPE_INT128 || type->tag == TYPE_UINT128))
+        return true;
     if (type->tag == TYPE_STRUCT || type->tag == TYPE_UNION) {
         if (c && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
             zc_abi_struct_x87_return(type))

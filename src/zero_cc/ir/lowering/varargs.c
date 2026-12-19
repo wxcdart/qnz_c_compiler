@@ -988,7 +988,11 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 size_t struct_sz = (t_t && (t_t->kind == TYPE_KIND_STRUCT ||
                                             t_t->kind == TYPE_KIND_UNION))
                                        ? type_size(t_t) : 0;
-                if (struct_sz > 8) {
+                /* Sprint 765: __int128 rides the same hidden-pointer
+                 * word as a >8B aggregate; the result is the object
+                 * address (address-form). */
+                bool is_i128_va = t_t && t_t->kind == TYPE_KIND_INT128;
+                if (struct_sz > 8 || is_i128_va) {
                     zc_va32_read_word(c, addr_gp, addr_gp_end, addr_ovf, result_temp);
                 } else if (struct_sz > 4) {
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
@@ -1136,6 +1140,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             }
             c->expr.is_float = is_fp ? 1 : 0;
             c->expr.is_64 = (is_8byte && !is_fp && !is_vec8) ? 1 : 0;
+            c->expr.is_128 = (t_t && t_t->kind == TYPE_KIND_INT128) ? 1 : 0;
             return result_temp;
         }
         /* x86-64 System V / AAPCS64: va_arg(ap, _Float16) reads the FP
@@ -1201,7 +1206,12 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 struct_ld_mem = lst && lst->tag == TYPE_STRUCT && zc_type_has_ld_member(lst);
             }
             bool is_struct_hidden = (!is_fp && (struct_sz > 16 || struct_ld_mem));
-            bool is_struct2 = (!is_fp && struct_sz > 8 && struct_sz <= 16 && !struct_ld_mem);
+            /* Sprint 765: va_arg(ap, __int128) on 64-bit targets is
+             * two GP chunks like a 16-byte struct; the generic path
+             * read only the low chunk. */
+            bool is_i128_va64 = t_t && t_t->kind == TYPE_KIND_INT128;
+            bool is_struct2 = (!is_fp && struct_sz > 8 && struct_sz <= 16 && !struct_ld_mem) ||
+                              is_i128_va64;
             if (is_struct_hidden) {
                 if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                     /* Sprint 158 (System V): a >16B variadic struct
@@ -1288,6 +1298,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 ir_emit_store_64(c, ho2, addr_ovf_field);
                 ir_emit_label(c, ha_lbl);
             } else if (is_struct2) {
+                int i128_hi_temp = TEMP_NONE;
                 /* 16B (or 9-16B) struct va_arg: two 8-byte chunks, but
                  * each chunk needs its OWN GP-exhaustion check - the
                  * chunks can straddle the register-stack boundary (the
@@ -1319,7 +1330,9 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     uint16_t o_lbl = c->ir.next_label++;
                     uint16_t a_lbl = c->ir.next_label++;
                     ir_emit_je(c, (uint32_t)cd, o_lbl);
-                    int dst = (ch == 0) ? result_temp : VREG_2;
+                    int dst = (ch == 0) ? result_temp
+                                : (is_i128_va64 ? zc_alloc_temp(c) : VREG_2);
+                    if (is_i128_va64 && ch == 1) i128_hi_temp = dst;
                     ir_emit_deref(c, dst, cp);
                     int n8 = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, n8, -8);
@@ -1337,6 +1350,13 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     ir_emit_add(c, co2, co, p8);
                     ir_emit_store_64(c, co2, addr_ovf_field);
                     ir_emit_label(c, a_lbl);
+                }
+                if (is_i128_va64 && i128_hi_temp != TEMP_NONE) {
+                    /* Consumer expects a GPR128 pair temp, not the
+                     * struct convention (chunk1 in VREG_2). */
+                    int pair = zc_alloc_temp(c);
+                    ir_emit_mk128(c, pair, result_temp, i128_hi_temp);
+                    result_temp = pair;
                 }
             } else {
             int t_ptr = zc_alloc_temp(c);
@@ -1444,6 +1464,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             /* _Decimal32's result is a BID pattern in an integer temp,
              * not an FP value (its kind is FLOAT, so is_fp is set). */
             c->expr.is_float = is_fp && !is_dec32_va;
+            c->expr.is_128 = (t_t && t_t->kind == TYPE_KIND_INT128) ? 1 : 0;
+            c->expr.is_64 = 0;
         } else {
             /* No identifiable va_list - legacy single-pointer
              * behaviour (dereference and bump) as a fallback. */

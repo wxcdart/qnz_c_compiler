@@ -614,7 +614,11 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                          * not misread as K&R parameter lists. */
                         if (zero_cc_find_typedef(c, c->lex.tokens[q].str_val) ||
                             zero_cc_find_struct(c, c->lex.tokens[q].str_val) ||
-                            zero_cc_find_enum(c, c->lex.tokens[q].str_val)) {
+                            zero_cc_find_enum(c, c->lex.tokens[q].str_val) ||
+                            /* Sprint 765: builtin type names (__int128,
+                             * _Float16, _Complex, ...) are specifiers,
+                             * not bare K&R parameter names. */
+                            is_type_specifier_at(c, q, TK_IDENT)) {
                             shape = false;
                             break;
                         }

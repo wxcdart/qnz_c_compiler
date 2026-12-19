@@ -3495,16 +3495,15 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 761: pinned libffi 3.4.6 x86-64 O0/O2/O3 smoke gate + trailing typedef __mode__ fix
 
-<<<<<<< HEAD
 ## 2026-12-18: Updated `frontend-and-types.md`
 - Sprint 738: bound and encode static x86-64 complex long-double component slots; keep AArch64 binary128 unchanged.
-=======
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 763: ncurses 6.5 pinned x86-64 smoke gate and 5 compiler fixes
->>>>>>> ec2cae87 (feat(verify): Sprint 763 ncurses 6.5 pinned x86-64 smoke gate and 5 compiler fixes)
 
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 766: GNU readline 8.2 pinned x86-64 smoke gate and 3 compiler fixes
 
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 767: util-linux 2.40.2 libuuid pinned x86-64 smoke gate, parenthesized fn-type param fix, sys/file.h LOCK_* constants
+## 2026-12-18 — Updated `isa-backends.md`
+- Sprint 765: by-value `__int128` argument/return ABI on AArch32/RISC-V32 (hidden pointer + sret), nested `__int128` parameter parse, raw `cmp_is_64` flag-state clear.

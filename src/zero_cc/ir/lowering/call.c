@@ -457,13 +457,13 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                                           k == TYPE_KIND_INT || k == TYPE_KIND_LONG) &&
                                          !(ati->modifiers & TYPE_MOD_UNSIGNED);
                         }
-                        if (src_signed) ir_emit_sext64_128(c, t128, a_temp);
-                        else ir_emit_zext64_128(c, t128, a_temp);
-                        a_temp = t128;
+                        if (zc_target_is_32bit(c)) a_temp = zc_w32_i128_from_scalar(c, a_temp, c->expr.is_64 != 0, !src_signed);
+                        else { if (src_signed) ir_emit_sext64_128(c, t128, a_temp); else ir_emit_zext64_128(c, t128, a_temp); a_temp = t128; }
                         a_is128 = true;
                     } else if (!p_is128 && a_is128) {
                         int t64 = zc_alloc_temp(c);
-                        ir_emit_trunc128_64(c, t64, a_temp);
+                        t64 = zc_target_is_32bit(c) ? zc_w32_i128_trunc64(c, a_temp) : t64;
+                        if (!zc_target_is_32bit(c)) ir_emit_trunc128_64(c, t64, a_temp);
                         a_temp = t64;
                         a_is128 = false;
                     }
@@ -2135,6 +2135,9 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                   eff_params[param_idx - 1].tag == TYPE_UINT128));
     bool t128 = c->expr.is_128;
     c->expr.is_128 = 0;
+    /* Sprint 765: unnamed variadic __int128 keeps 128 form; only a known narrower param truncates. */
+    bool p128_known = (eff_param_count > 0 && (param_idx - 1) < eff_param_count);
+    if (!p128_known && t128) p128 = true;
     if (p128 && !t128) {
         int t128_new = zc_alloc_temp(c);
         bool src_signed = false;
@@ -2145,13 +2148,16 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                           k == TYPE_KIND_INT || k == TYPE_KIND_LONG) &&
                          !(ati128->modifiers & TYPE_MOD_UNSIGNED);
         }
-        if (src_signed) ir_emit_sext64_128(c, t128_new, (*temp));
-        else ir_emit_zext64_128(c, t128_new, (*temp));
-        (*temp) = t128_new;
+        if (zc_target_is_32bit(c)) { /* address-form: fresh 16-byte slot */
+            if (c->expr.is_float) { (*temp) = zc_wide32_fp_to_i64(c, (*temp)); src_signed = true; }
+            (*temp) = zc_w32_i128_from_scalar(c, (*temp), c->expr.is_64 != 0, !src_signed);
+            c->expr.is_64 = 0; c->expr.is_128 = 0;
+        } else { if (src_signed) ir_emit_sext64_128(c, t128_new, (*temp)); else ir_emit_zext64_128(c, t128_new, (*temp)); (*temp) = t128_new; }
         t128 = true;
     } else if (!p128 && t128) {
         int t64 = zc_alloc_temp(c);
-        ir_emit_trunc128_64(c, t64, (*temp));
+        if (zc_target_is_32bit(c)) t64 = zc_w32_i128_trunc64(c, (*temp));
+        else ir_emit_trunc128_64(c, t64, (*temp));
         (*temp) = t64;
         if (eff_param_count > 0 && (param_idx - 1) < eff_param_count) {
             zero_cc_emit_int_extend(c, (*temp), &eff_params[param_idx - 1]);
@@ -2235,7 +2241,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     } else if (mem_arg_range_done) {
         /* Sprint 158 x86-64: a range entry (is_fp=4) covers
          * ALL of this arg's chunks - no per-chunk spill. */
-    } else if (t128) {
+    } else if (t128 && !zc_target_is_32bit(c)) {
         int hi_temp = zc_alloc_temp(c);
         ir_emit_hi128(c, hi_temp, (*temp));
         int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
@@ -3787,6 +3793,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 } else {
                     ir_emit_mov_reg(c, call_res_temp, VREG_0);
                 }
+                /* Sprint 765: 32-bit __int128 sret result is the buffer address. */
+                if (call_ret_type.tag == TYPE_INT128 || call_ret_type.tag == TYPE_UINT128) c->expr.is_128 = 1;
                 return call_res_temp;
             }
 

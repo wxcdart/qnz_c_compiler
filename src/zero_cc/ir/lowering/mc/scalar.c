@@ -430,6 +430,13 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 int cmp_fp = (rc1 == REG_CLASS_XMM || rc1 == REG_CLASS_VEC ||
                               rc2 == REG_CLASS_XMM || rc2 == REG_CLASS_VEC);
                 c->lowering.cmp_is_fp = cmp_fp;
+                c->lowering.cmp_is_64 = 0;  /* Sprint 765: a plain compare
+                                             * supersedes any earlier
+                                             * OP_CMP64 flag state (the
+                                             * text emitter already cleared
+                                             * it; raw riscv32/aarch32
+                                             * cond_set otherwise reused
+                                             * stale 64-bit operands). */
                 if (instr->temp_src2 == TEMP_NONE && BE(c)->core.emit_cmp_imm) {
                     /* Sprint 492: immediate-form compare (folded MOV_IMM). */
                     c->lowering.cmp_src2 = -1;

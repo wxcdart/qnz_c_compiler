@@ -645,6 +645,16 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             if (zc_target_is_32bit(c) && cast_ti && type_size(cast_ti) == 8) {
                 return zc_wide32_fp_to_i64(c, result);
             }
+            if (zc_target_is_32bit(c) && cast_ti &&
+                cast_ti->kind == TYPE_KIND_INT128) {
+                /* Sprint 765: FP -> __int128 cast: convert through
+                 * the 64-bit pair, then widen address-form. (Full
+                 * 128-bit range FP conversion remains open.) */
+                int i64 = zc_wide32_fp_to_i64(c, result);
+                int slot = zc_w32_i128_from_scalar(c, i64, true, false);
+                c->expr.is_64 = 0;
+                return slot;
+            }
             if (zc_target_is_32bit(c) && cast_ti && type_size(cast_ti) == 4 &&
                 (cast_ti->modifiers & TYPE_MOD_UNSIGNED) != 0) {
                 int u32 = zc_wide32_fp_to_u32(c, result);

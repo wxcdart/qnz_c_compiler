@@ -205,7 +205,10 @@ static inline ZcA32GroupPlace zc_a32_group_place(const ZeroCCType *t,
     /* Core/stack competitor or ordinary integer/pointer: word stream.
      * A 64-bit integer keeps its even pair together (registers or an
      * aligned stack pair); wider competitors split word by word. */
-    pl.words = (int)((t->size + 3) / 4);
+    /* Sprint 765: __int128 is one hidden-pointer word, like a
+     * >8B aggregate, not four value words. */
+    pl.words = (zero_cc_type_is_integer(t) && t->size == 16)
+                   ? 1 : (int)((t->size + 3) / 4);
     if (pl.words < 1) pl.words = 1;
     bool pair64 = zero_cc_type_is_integer(t) && t->size == 8;
     if (pair64) {
@@ -270,7 +273,8 @@ static inline bool zero_cc_tramp_a32_group_build(const ZeroCCFunction *nf,
      * return >4B, vector return >8B; mirrors abi_classify). */
     const ZeroCCType *rt = &nf->return_type;
     bool has_sret = (rt->tag == TYPE_STRUCT && (rt->size > 4 || rt->size == 0)) ||
-                    (zero_cc_type_is_vector(rt) && rt->size > 8);
+                    (zero_cc_type_is_vector(rt) && rt->size > 8) ||
+                    rt->tag == TYPE_INT128 || rt->tag == TYPE_UINT128;
     uint32_t used = 0;
     int gpr = has_sret ? 1 : 0, stack = 0;
     for (size_t ui = 0; ui < U; ui++)
