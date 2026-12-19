@@ -592,8 +592,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
          * past them so the branch fires, then consume them here. */
         {
             size_t st_probe = c->lex.token_pos;
-            bool st_lead_const = false;
-            bool st_lead_volatile = false;
+            bool st_base_const = false;
+            bool st_base_volatile = false;
             while (st_probe < c->lex.token_count &&
                    (c->lex.tokens[st_probe].type == TK_CONST ||
                     c->lex.tokens[st_probe].type == TK_VOLATILE ||
@@ -612,8 +612,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                    (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
                     c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
                     c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) {
-                if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) st_lead_const = true;
-                if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) st_lead_volatile = true;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) st_base_const = true;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) st_base_volatile = true;
                 c->lex.token_pos++;
             }
             c->lex.token_pos++;
@@ -672,6 +672,15 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     ZeroCCType *found = zero_cc_find_struct(c, inner_tag);
                     if (found) inner_type = *found;
                 }
+            }
+
+            /* Qualifiers after the type specifier qualify the same base
+             * as leading qualifiers; do not consume qualifiers after '*'. */
+            while (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                   c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) {
+                st_base_const |= c->lex.tokens[c->lex.token_pos].type == TK_CONST;
+                st_base_volatile |= c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE;
+                c->lex.token_pos++;
             }
 
             if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) {
@@ -802,8 +811,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
                 if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
                     ZeroCCType elem = inner_type;
-                    elem.is_const |= st_lead_const;
-                    elem.is_volatile |= st_lead_volatile;
+                    elem.is_const |= st_base_const;
+                    elem.is_volatile |= st_base_volatile;
                     for (int pi = 0; pi < ptr_depth; pi++) elem = zero_cc_type_ptr(&elem);
                     zc_parse_member_pointee_array(c, zc_ensure_tu_ast_arena(c),
                                                   dcl_paren_start, elem, &dcl_ptr_array_type);
@@ -933,15 +942,15 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     } else {
                         m->tag = is_ptr ? TYPE_PTR : (is_enum ? TYPE_ENUM : (inner_is_union ? TYPE_UNION : TYPE_STRUCT));
                     }
-                    /* A leading qualifier on a struct/union/enum member
+                    /* A base qualifier on a struct/union/enum member
                      * attaches to the BASE type (C99 6.7.3): `const struct S *p`
                      * is a pointer to const S, so the pointee must carry it
                      * (previously dropped - `t.p = &const_global` REJECTed as
                      * an incompatible assignment, c-torture 20040708-1). */
                     ZeroCCType pt = inner_type;
                     if (is_ptr) {
-                        if (st_lead_const) pt.is_const = true;
-                        if (st_lead_volatile) pt.is_volatile = true;
+                        if (st_base_const) pt.is_const = true;
+                        if (st_base_volatile) pt.is_volatile = true;
                         if (dcl_ptr_array_type.tag == TYPE_PTR) {
                             m->base = dcl_ptr_array_type.base;
                             m->is_const = dcl_ptr_array_type.is_const;
@@ -968,8 +977,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                     } else {
                         m->base = zero_cc_type_alloc_base(&inner_type);
-                        m->is_const = st_lead_const;
-                        m->is_volatile = st_lead_volatile;
+                        m->is_const = st_base_const;
+                        m->is_volatile = st_base_volatile;
                     }
                     if (!is_ptr && !is_bitfield && (is_array || is_flexible)) {
                         m->tag = TYPE_ARRAY; /* array-of-struct member in union */
@@ -1046,13 +1055,13 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->vla_elem_size = base_size * (elem_count / 2);
                     }
                     m->tag = is_ptr ? TYPE_PTR : (is_enum ? TYPE_ENUM : (inner_is_union ? TYPE_UNION : TYPE_STRUCT));
-                    /* Leading qualifier on a struct/union/enum member attaches
+                    /* A base qualifier on a struct/union/enum member attaches
                      * to the base type: `const struct S *p` = pointer to
                      * const S (see the union branch above). */
                     ZeroCCType pt = inner_type;
                     if (is_ptr) {
-                        if (st_lead_const) pt.is_const = true;
-                        if (st_lead_volatile) pt.is_volatile = true;
+                        if (st_base_const) pt.is_const = true;
+                        if (st_base_volatile) pt.is_volatile = true;
                         if (dcl_ptr_array_type.tag == TYPE_PTR) {
                             m->base = dcl_ptr_array_type.base;
                             m->is_const = dcl_ptr_array_type.is_const;
@@ -1071,8 +1080,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                     } else {
                         m->base = zero_cc_type_alloc_base(&inner_type);
-                        m->is_const = st_lead_const;
-                        m->is_volatile = st_lead_volatile;
+                        m->is_const = st_base_const;
+                        m->is_volatile = st_base_volatile;
                     }
                     if (!is_ptr && (is_array || is_flexible)) {
                         /* Array of struct/union/enum member (`struct S arr[N]`):

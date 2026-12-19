@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T20:43:18Z
+timestamp: 2026-12-19T21:25:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -836,3 +836,7 @@ This slice targets normal C control flow. It does not add exception unwinding, c
 ## Static floating-point initializers
 
 The floating constant parser accepts enumerators as numeric operands for static floating-point fields and array elements. This includes signed sentinels and simple expressions such as `COUNT - 1`.
+
+## Qualifiers on tagged member types
+
+`struct S const *p` and `const struct S *p` declare the same member type. A `const` or `volatile` between the tagged type specifier and `*` qualifies the pointee, not the pointer.
