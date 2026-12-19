@@ -10,7 +10,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Validating (independent full torture pending) | After 734; preserve 712 and 737 |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 
-| AArch32 correctness | 759 | Instinct compiler lane | Fix the AArch32-only ILP32 seed 1 expression case 164 differential failure; focused regression, raw/text AOT and 64-bit object parity. Preserve Sprint 756 and other active claims. | `d2923041` | Investigating | Bugs first; independent of 738/739/753 |
 
 <details>
 <summary>Landed history (129 rows)</summary>
@@ -147,5 +146,14 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 737 | Develop lead | Fix RISC-V32 indirect variadic call tail after named FP arguments (zerocc caller; direct passes); focused regression | `6c53ed27` | Landed as `8dbd6a78` | Landed |
 
 | Develop | 740 | Develop lead | Fix extern function-pointer variable defined in another TU segfaulting on call (all targets); focused regression | `8dbd6a78` | Landed as `09c80cfb` | Landed |
+
+</details>
+
+<details>
+<summary>Released claims (1 row)</summary>
+
+| Stream | Sprint | Owner | Scope | Base SHA | Status | Reason |
+| :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| AArch32 correctness | 759 | Instinct compiler lane | Fix the AArch32-only ILP32 seed 1 expression case 164 differential failure; focused regression, raw/text AOT and 64-bit object parity. Preserve Sprint 756 and other active claims. | `d2923041` | Released (parked) | Investigation blocked by safety checks; evidence retained privately. No fix landed. |
 
 </details>
