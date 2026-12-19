@@ -2474,8 +2474,15 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 ap++; /* past the ident */
                 size_t addoff = 0;
                 ZeroCCType cur_t = rgv ? rgv->type : (rfn ? rfn->return_type : zero_cc_type_plain_char(c));
-                while (ap < c->lex.token_count && (c->lex.tokens[ap].type == TK_DOT || c->lex.tokens[ap].type == TK_LBRACKET)) {
-                    if (c->lex.tokens[ap].type == TK_DOT) {
+                /* Parentheses may close before a member/index step:
+                 * &(head).first (TAILQ_HEAD_INITIALIZER) as well as
+                 * &(head.first). Consume ')' interleaved with steps. */
+                while (ap < c->lex.token_count && (c->lex.tokens[ap].type == TK_DOT || c->lex.tokens[ap].type == TK_LBRACKET ||
+                       (pdepth > 0 && c->lex.tokens[ap].type == TK_RPAREN))) {
+                    if (c->lex.tokens[ap].type == TK_RPAREN) {
+                        pdepth--;
+                        ap++;
+                    } else if (c->lex.tokens[ap].type == TK_DOT) {
                         ap++; /* past '.' */
                         if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_IDENT) {
                             const char *mn = c->lex.tokens[ap].str_val;

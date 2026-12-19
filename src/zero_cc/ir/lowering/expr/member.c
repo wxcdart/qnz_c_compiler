@@ -396,7 +396,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                         c->expr.is_64 = 1;
                     } else emit_member_scalar(c, val_temp, addr_temp, scalar_width);
                 }
-            } else if (sym && sym->is_capture_mirror) {
+            } else if (sym && (sym->is_capture_mirror || zc_sym_uses_data_section(sym))) {
                 /* Sprint 579: captured aggregate lives in the enclosing
                  * frame; the mirror slot holds its address. Member
                  * access goes through that pointer, not frame-relative

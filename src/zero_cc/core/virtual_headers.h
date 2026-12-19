@@ -372,6 +372,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#define LLONG_MIN (-9223372036854775807LL-1)\n#define LLONG_MAX 9223372036854775807LL\n"
             "#define ULLONG_MAX 18446744073709551615ULL\n"
             "#define SIZE_MAX ((size_t)-1)\n"
+            "#define SSIZE_MAX __LONG_MAX__\n"
             "#define PTRDIFF_MIN (-__PTRDIFF_MAX__-1)\n#define PTRDIFF_MAX __PTRDIFF_MAX__\n"
             "#define SIZE_T_MAX ((size_t)-1)\n"
             "#define INT8_MIN (-128)\n#define INT8_MAX 127\n"
@@ -570,6 +571,15 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "typedef unsigned long dev_t;\ntypedef unsigned long ino_t;\n"
             "typedef unsigned long blkdev_t;\ntypedef long blksize_t;\n"
             "typedef long pid_t;\n"
+            /* glibc sys/types.h pulls in sys/sysmacros.h; musl's does
+             * not, and ubase mknod/stat use makedev/major/minor after
+             * only sys/types.h (Sprint 780). Linux dev_t encoding,
+             * matching musl sys/sysmacros.h. */
+            "#ifndef major\n"
+            "#define major(x) ((unsigned)((((x)>>31>>1) & 0xfffff000) | (((x)>>8) & 0x00000fff)))\n"
+            "#define minor(x) ((unsigned)((((x)>>12) & 0xffffff00) | ((x) & 0x000000ff)))\n"
+            "#define makedev(x,y) ((((x)&0xfffff000ULL) << 32) | (((x)&0x00000fffULL) << 8) | (((y)&0xffffff00ULL) << 12) | ((y)&0x000000ffULL))\n"
+            "#endif\n"
             "#endif\n"
         );
     }

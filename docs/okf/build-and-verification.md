@@ -5,6 +5,9 @@ description: Practical commands and rules for building ZeroCC, running the 165-t
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
 timestamp: 2026-12-19T13:17:39Z
+timestamp: 2026-12-19T13:08:18Z
+timestamp: 2026-12-19T13:05:35Z
+timestamp: 2026-12-19T12:20:01Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -739,6 +742,14 @@ python3 tools/verify/zstd_smoke.py --levels 0 3
 # bytecode round-trip, exact-stdout compared.
 make test-lua-smoke
 python3 tools/verify/lua_smoke.py --levels 0 2 3
+
+# Pinned suckless sbase/ubase 0.1 x86-64 O0/O2/O3 smoke gate
+# (Sprint 780): builds every sbase tool except getconf (the 0.1
+# tarball omits scripts/getconf.sh) and every ubase tool with
+# --bundled-sysroot at -O0, -O2, -O3, then runs deterministic
+# utility checks (sort/grep/sed/tar/sha256sum, df/free/stat/...).
+make test-suckless-smoke
+python3 tools/verify/suckless_smoke.py --levels 0 2 3
 
 # External ABI interop gate (Verification & Scale #5, Sprint 158):
 # bidirectional zerocc.o <-> gcc.o linking over 13 calling-convention

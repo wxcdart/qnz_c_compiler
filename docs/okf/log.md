@@ -5,6 +5,12 @@ description: Sequential changelog tracking how and when the ZeroCC OKF knowledge
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
 timestamp: 2026-12-19T13:17:39Z
+timestamp: 2026-12-19T13:08:18Z
+timestamp: 2026-12-19T13:05:35Z
+timestamp: 2026-12-19T12:43:38Z
+timestamp: 2026-12-19T12:37:30Z
+timestamp: 2026-12-19T12:24:05Z
+timestamp: 2026-12-19T12:20:01Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -3564,7 +3570,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-19 — Updated `frontend-and-types.md`
 - Sprint 786: expand GNU automatic-local cleanup calls on C scope exits and preserve evaluated returns.
 
-<<<<<<< HEAD
 ## 2026-12-19 — Updated `optimization-passes.md`
 - Sprint 787: use the shared epilogue for inlined sibling-return fallbacks.
 
@@ -3575,10 +3580,8 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `isa-backends.md`
 - Sprint 782: use a single stack adjustment on small proved AArch64 integer leaves; keep the original slot geometry without saving or restoring x30. Both emitters share the final-IR eligibility decision.
-=======
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 768: expat 2.6.4 pinned x86-64 smoke gate and 3 compiler fixes
->>>>>>> e229f371 (feat: complete Sprint 768 expat 2.6.4 smoke gate and 3 compiler fixes)
 
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 794: libmpdec (mpdecimal 4.0.0) pinned x86-64 smoke gate
@@ -3588,3 +3591,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 796: libuv 1.49.2 pinned x86-64 smoke gate and 3 compiler fixes
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 780: document pinned suckless sbase/ubase smoke gate

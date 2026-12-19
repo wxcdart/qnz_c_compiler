@@ -1620,7 +1620,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                         size_t rem = sym->type.size - (size_t)i * csz;
                                         if (rem >= csz) {
                                             int chunk_temp = zc_alloc_temp(c);
-                                            ir_emit_load(c, chunk_temp, BE(c)->fp_reg, -(src_sym->stack_offset - (int)(i * csz)));
+                                            zc_sym_load(c, src_sym, (int)(i * csz), chunk_temp); /* Sprint 780: data-section statics */
                                             ir_emit_store(c, chunk_temp, BE(c)->fp_reg, -(sym->stack_offset - (int)(i * csz)));
                                         } else {
                                             /* Tail chunk (rem 1..7): copy exactly
@@ -1628,8 +1628,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                              * overwrites the bytes adjacent to
                                              * the destination slot (c-torture
                                              * execute/va-arg-22). */
-                                            int tail_a = zc_alloc_temp(c);
-                                            ir_emit_lea(c, tail_a, BE(c)->fp_reg, -(src_sym->stack_offset - (int)(i * csz)));
+                                            int tail_a = zc_sym_addr(c, src_sym, (int)(i * csz));
                                             int dst_a = zc_alloc_temp(c);
                                             ir_emit_lea(c, dst_a, BE(c)->fp_reg, -(sym->stack_offset - (int)(i * csz)));
                                             for (size_t b = 0; b < rem; b++) {
@@ -1756,7 +1755,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                         if (src_sym->is_promoted) {
                                             ch_val = src_sym->promoted_vreg;  /* 8B single-reg */
                                         } else {
-                                            ir_emit_load(c, ch_val, BE(c)->fp_reg, -(src_sym->stack_offset - i * vcsz));
+                                            zc_sym_load(c, src_sym, i * vcsz, ch_val); /* Sprint 780 */
                                         }
                                     } else {
                                         if (i == 0) {
@@ -1853,7 +1852,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                     int num_chunks = (int)((sym->type.size + 7) / 8);
                                     for (int ch = 0; ch < num_chunks; ch++) {
                                         int ch_val = zc_alloc_temp(c);
-                                        ir_emit_load(c, ch_val, BE(c)->fp_reg, -(src_sym->stack_offset - ch * 8));
+                                        zc_sym_load(c, src_sym, ch * 8, ch_val); /* Sprint 780 */
                                         ir_emit_store(c, ch_val, BE(c)->fp_reg, -(sym->stack_offset - ch * 8));
                                     }
                                 } else if (zc_target_is_32bit(c) && src_sym && !src_sym->is_promoted && !sym->is_promoted &&
@@ -1862,8 +1861,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                            sym->type.size > 4) {
                                     /* Sprint 441: 5-8B struct copy on 32-bit: a value temp holds
                                      * one word, so copy both words from the source slot. */
-                                    int sa = zc_alloc_temp(c);
-                                    ir_emit_lea(c, sa, BE(c)->fp_reg, -src_sym->stack_offset);
+                                    int sa = zc_sym_addr(c, src_sym, 0); /* Sprint 780 */
                                     zc_copy_object_words32(c, sa, sym->stack_offset, sym->type.size);
                                 } else {
                                     ir_emit_store(c, lower_local_init_value(c, result_temp, &sym->type, result_is128), BE(c)->fp_reg, -sym->stack_offset);
