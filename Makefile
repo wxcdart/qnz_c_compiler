@@ -74,6 +74,8 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/semantic/semantic.o \
 	src/zero_cc/parser/decl_struct.o \
 	src/zero_cc/parser/decl_local.o \
+	src/zero_cc/parser/decl_label.o \
+	src/zero_cc/parser/cleanup.o \
 	src/zero_cc/parser/init_measure.o \
 	src/zero_cc/parser/const_eval.o \
 	src/zero_cc/parser/const_value.o \

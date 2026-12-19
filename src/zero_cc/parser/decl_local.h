@@ -24,4 +24,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,
 size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
                                      size_t brace_pos, size_t *out_count);
 
+bool zero_cc_parse_local_labels(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                SemContext *ctx, uint32_t line, uint32_t col, ASTRef *out_ref);
+
 #endif /* ZERO_CC_PARSER_DECL_LOCAL_H */

@@ -30,6 +30,7 @@ typedef enum {
     NODE_UNOP,        /* op in aux.op, left = operand */
     NODE_BINOP,       /* op in aux.op, left = lhs, right = rhs */
     NODE_ASSIGN,      /* op in aux.op (=, +=, etc.), left = target, right = val */
+#define NODE_IDENT_CLEANUP_FN (1u << 0) /* callback, bound to the visible function */
 #define NODE_ASSIGN_EMPTY_ASM_TIE (1u << 0) /* exact x86-64 GNU register tie */
     NODE_TERNARY,     /* left = cond, right = then_expr, aux.alt = else_expr */
     NODE_CAST,        /* left = expr, aux.type_ref */
@@ -99,6 +100,7 @@ typedef enum {
                        * fallback).
                        * Lowers to a load of the definition-time capture
                        * slot (c->lowering.vla_struct_captures). */
+    NODE_CLEANUP_ADDR, /* int_val = the annotated local's zero-based symbol slot */
 } ZeroCCASTTag;
 
 /* Cache-friendly, 32-bit thin-pointer AST node (32 bytes total) */
@@ -116,9 +118,10 @@ typedef struct ZeroCCASTNode {
                            * Kept out of the payload union: aux.alt aliases the high half of
                            * s.str / int_val, so storing it there corrupted string pointers
                            * and 64-bit constants of designated initializers. */
-    const char *member_name; /* NODE_MEMBER: field name saved by semantic analysis before it
-                              * stores the offset in aux.alt (which overwrites the high half of
-                              * s.str). Lets a node be analyzed more than once. */
+    union {
+        const char *member_name; /* NODE_MEMBER: original name before aux.alt stores offset */
+        const char *cleanup_fn;  /* NODE_DECL: GNU cleanup callback, or NULL */
+    };
 
     /* Length of s.str in bytes.  Kept OUTSIDE the payload union: the aux
      * half (expr_node_set_type's aux.extra, member offsets in aux.alt) is
@@ -191,6 +194,7 @@ typedef struct {
     size_t chunk_count;
     size_t chunk_capacity;
     size_t count;
+    ASTRef first_cleanup_decl;
 } ZeroCCASTArena;
 
 /* Arena Lifecycle */

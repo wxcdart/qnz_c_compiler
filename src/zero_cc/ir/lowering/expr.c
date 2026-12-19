@@ -1660,19 +1660,21 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
     switch (node->tag) {
         case NODE_INT:
             return zc_lower_expr_int(c, arena, ref, node);
-
+        case NODE_CLEANUP_ADDR: {
+            size_t slot = (size_t)node->int_val;
+            c->expr.is_float = 0;
+            return slot < c->loc.count ? zc_sym_addr(c, &c->loc.syms[slot], 0) : TEMP_NONE;
+        }
         case NODE_VLA_SLOT:
             return zc_lower_expr_vla_slot(c, arena, ref, node);
 
         case NODE_VLA_DIM_SLOT:
             return zc_lower_expr_vla_dim_slot(c, arena, ref, node);
-
         case NODE_BOOL:
             return zc_lower_expr_bool(c, arena, ref, node);
 
         case NODE_NULLPTR:
             return zc_lower_expr_nullptr(c, arena, ref, node);
-
         case NODE_FLOAT:
             return zc_lower_expr_float(c, arena, ref, node);
 

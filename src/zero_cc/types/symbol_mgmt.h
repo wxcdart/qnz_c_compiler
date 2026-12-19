@@ -16,6 +16,10 @@ static inline uint32_t zero_cc_local_hash(const char *str) {
     return h;
 }
 
+/* Unspellable compiler temporary holding the result across cleanup calls.
+ * It is allocated after parsing, outside the source's local-index bounds. */
+#define ZC_CLEANUP_RETURN_NAME "<cleanup return>"
+
 /* Symbol & Scope Management: O(1) hashed lookup */
 /* Find a local by name, honoring the current block-scope bound
  * (c->loc.lookup_bound): symbols at index >= bound were declared in a
@@ -24,6 +28,7 @@ static inline uint32_t zero_cc_local_hash(const char *str) {
 static inline ZeroCCSym* zero_cc_find_local(ZeroCCCompiler *c, const char *name) {
     if (!c || !name || !c->loc.syms || c->loc.count == 0) return NULL;
     size_t bound = (c->loc.lookup_bound >= 0) ? (size_t)c->loc.lookup_bound : c->loc.count;
+    if (name[0] == '<' && strcmp(name, ZC_CLEANUP_RETURN_NAME) == 0) bound = c->loc.count;
     if (bound > c->loc.count) bound = c->loc.count;
     if (c->loc.hash_buckets && c->loc.hash_bucket_count > 0 && c->loc.hash_next) {
         uint32_t h = zero_cc_local_hash(name);

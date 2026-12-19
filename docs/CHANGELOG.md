@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 786: run GNU `cleanup` callbacks for fixed-size automatic locals, in reverse declaration order on C scope exits. Preserve the value of return expressions before callbacks, and check scope entry on direct goto and switch edges. This restores Jansson's `json_auto_t` auto-decref. No exception unwinding or indirect goto support.
+
 - Sprint 790: parse `_Atomic struct` and `_Atomic union` typedefs on the aggregate path at file and block scope. The qualifier belongs to the alias or its pointee, not the unqualified tag. Fixes declaration parsing in GCC-preprocessed `stdatomic.h`; no aggregate atomic lowering change.
 
 - Sprint 788: support GCC `-Wp,-MD,FILE` dependency output, including system headers. The source-derived default target, explicit `-MT`, and interaction with driver dependency options follow GCC.

@@ -15,6 +15,7 @@
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/parser/const_eval.h"
+#include "zero_cc/parser/cleanup.h"
 #include "zero_cc/semantic/decl.h"
 #include "zero_cc/semantic/type.h"
 #include "zero_cc/semantic/scope.h"
@@ -1248,11 +1249,19 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             scope_put_symbol(fn_param_scope, param_names[p], SYMBOL_VAR, pti);
         }
 
-        // Set current function return type for validation in return statements
         TypeInfo *fn_ret_ti = zero_cc_type_to_typeinfo(perm, fn_ret_type);
         ctx->current_fn_ret_type = fn_ret_ti;
 
+        bool has_nested = false;
+        for (size_t ni = c->syms.nested_fn_base; ni < c->syms.function_count; ni++) {
+            ZeroCCFunction *nf = &c->syms.functions[ni];
+            if (nf->is_nested && nf->text_offset == 0 && !nf->is_tramp_stub) {
+                has_nested = true;
+                break;
+            }
+        }
         size_t err_count_before = ctx->diags ? diag_error_count(ctx->diags) : 0;
+        bool cleanup_ok = zero_cc_expand_cleanups(c, ctx, body, fn_ret_type, has_nested);
         /* Pre-collect user labels so goto targets validate in one pass
          * (a label may textually follow its goto). */
         sem_collect_labels(ctx, body);
@@ -1265,23 +1274,14 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 fn->nl_label_count++;
             }
         }
-        (void)sem_analyze_ref(ctx, body);
+        if (cleanup_ok) (void)sem_analyze_ref(ctx, body);
         /* Only ERRORS fail the semantic pass: warnings (e.g. the gnu89
          * implicit-function-declaration warning) are advisory and must not
          * abort lowering of the function. */
-        bool sem_ok = (!ctx->diags ||
-                       diag_error_count(ctx->diags) == err_count_before);
+        bool sem_ok = cleanup_ok && (!ctx->diags ||
+                                     diag_error_count(ctx->diags) == err_count_before);
 
         if (sem_ok) {
-            bool has_nested = false;
-            for (size_t ni = c->syms.nested_fn_base; ni < c->syms.function_count; ni++) {
-                ZeroCCFunction *nf = &c->syms.functions[ni];
-                if (nf->is_nested && nf->text_offset == 0 && !nf->is_tramp_stub) {
-                    has_nested = true;
-                    break;
-                }
-            }
-
             /* Record small static/inline (or LTO-visible) function body in translation-unit arena for inlining.
              * Sprint 35 Phase 1 (inline audit) conservative candidate filters - the
              * call-site expander re-lowers the body in the CALLER's context, where the
@@ -1579,6 +1579,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                     scope_put_symbol(n_param_scope, nf->param_names[p], SYMBOL_VAR, pti);
                 }
                 ctx->current_fn_ret_type = zero_cc_type_to_typeinfo(perm, nf->return_type);
+                bool nested_cleanup_ok = zero_cc_expand_cleanups(c, ctx, n_body, nf->return_type, true);
                 sem_collect_labels(ctx, n_body);
                 /* Sprint 99: record this nested function's labels (a deeper
                  * nesting level may nonlocal-goto into it). */
@@ -1604,13 +1605,12 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                     }
                     ctx->ancestor_label_count = al;
                 }
-                (void)sem_analyze_ref(ctx, n_body);
+                if (nested_cleanup_ok) (void)sem_analyze_ref(ctx, n_body);
                 ctx->ancestor_label_count = 0;
 
-                /* Lower and emit */
                 c->syms.has_pending_lowering_fn = true;
                 c->syms.pending_lowering_fn_idx = ni;
-                zero_cc_lower_ast(c, &n_arena, n_body);
+                if (nested_cleanup_ok) zero_cc_lower_ast(c, &n_arena, n_body);
 
                 nf->text_size = c->out.text_section.length - nf->text_offset;
                 if (c->loc.count > 0) {

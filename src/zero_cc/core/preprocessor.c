@@ -1515,6 +1515,8 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                             const char *ex = NULL;
                             size_t el = 0;
                             int ex_marker = 0; /* 1 = vector_size, 2 = aligned, 3 = alias, 4 = mode, 5 = scalar_storage_order, 7 = weak */
+                            const char *cleanup_arg = NULL;
+                            size_t cleanup_len = 0;
                             int depth = 0;
                             for (const char *q = it; q < it + il; q++) {
                                 if (*q == '(') {
@@ -1548,7 +1550,11 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                                      (namelen == 10 && strncmp(nam, "__ms_abi__", 10) == 0);
                                         bool is_sysv = (namelen == 8 && strncmp(nam, "sysv_abi", 8) == 0) ||
                                                        (namelen == 12 && strncmp(nam, "__sysv_abi__", 12) == 0);
-                                        if (is_vs || is_al || is_as || is_md || is_sso || is_sec || is_wk || is_pk || is_intr || is_ms || is_sysv) {
+                                        bool is_cleanup = (strcmp(m->name, "__attribute__") == 0 || strcmp(m->name, "__attribute") == 0) &&
+                                            ((namelen == 7 && strncmp(nam, "cleanup", 7) == 0) ||
+                                             (namelen == 11 && strncmp(nam, "__cleanup__", 11) == 0));
+                                        if (is_cleanup || (!ex && (is_vs || is_al || is_as || is_md ||
+                                                is_sso || is_sec || is_wk || is_pk || is_intr || is_ms || is_sysv))) {
                                             /* find the matching ')' */
                                             int nest = 0;
                                             const char *close = NULL;
@@ -1556,12 +1562,18 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                                 if (*r == '(') nest++;
                                                 else if (*r == ')' && --nest == 0) { close = r; break; }
                                             }
-                                            if (close) {
+                                            if (close && is_cleanup) {
+                                                cleanup_arg = q + 1;
+                                                cleanup_len = (size_t)(close - cleanup_arg);
+                                            } else if (close) {
                                                 ex = q + 1;
                                                 el = (size_t)(close - ex);
                                                 ex_marker = is_vs ? 1 : (is_al ? 2 : (is_as ? 3 : (is_md ? 4 : (is_sso ? 5 : (is_sec ? 6 : (is_wk ? 7 : (is_pk ? 8 : (is_intr ? 9 : (is_ms ? 10 : 11)))))))));
                                             }
-                                            break;
+                                            if (close) {
+                                                q = close;
+                                                continue;
+                                            }
                                         }
                                     }
                                     depth++;
@@ -1637,6 +1649,19 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                     if (q == start) q++;
                                 }
                             }
+                            /* Preserve cleanup independently of the legacy marker. */
+                            if (cleanup_arg) {
+                                char cleanup_text[512];
+                                if (cleanup_len >= sizeof(cleanup_text)) cleanup_len = sizeof(cleanup_text) - 1;
+                                memcpy(cleanup_text, cleanup_arg, cleanup_len);
+                                cleanup_text[cleanup_len] = '\0';
+                                size_t saved_line = cpp->line_num;
+                                zero_cc_buf_puts(out, "__zc_cleanup__(");
+                                zero_cc_cpp_process_text(cpp, cleanup_text, out);
+                                cpp->line_num = saved_line;
+                                zero_cc_buf_puts(out, ")");
+                                vec_marker_done = true;
+                            }
                             if (!ex) continue;
                             char expr_text[512];
                             if (el > sizeof(expr_text) - 1) el = sizeof(expr_text) - 1;
@@ -1686,6 +1711,7 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                 snprintf(marker, sizeof(marker), "%s(%.*s)", mk, (int)el2, et2);
                             }
                             zero_cc_buf_free(&expr_buf);
+                            if (vec_marker_done) zero_cc_buf_puts(out, " ");
                             zero_cc_buf_puts(out, marker);
                             vec_marker_done = true;
                         }
