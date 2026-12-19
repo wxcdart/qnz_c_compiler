@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 811: refuse auto-vectorization when a loop contains an unsupported address store such as a 64-bit callback pointer store; prevent skipped scalar writes when the loop step widens.
 - Sprint 805: reuse a proven canonical 16-bit value when a separate-destination sign/zero extension would repeat it on x86-64 at `-O2`/`-O3`. Keep necessary conversions at sign changes and mixed paths. The checked signed scan drops from 41 to 39 machine instructions in both emission paths; no other widths or targets change.
 
 - Sprint 810: parse file-scope scalar-base pointer-to-array typedefs with the canonical declarator stack, including multiple dimensions and pointer levels.

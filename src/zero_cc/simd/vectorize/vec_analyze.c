@@ -2,6 +2,7 @@
 #include "zero_cc/simd/vectorize/opt_vectorize_internal.h"
 #include "zero_cc/opt/opt_pass.h"
 #include "zero_cc/opt/opt_loop_idiom.h"
+#include "zero_cc/ir/ir_opcode_class.h"
 
 /* Sprint 603: base identity of an indexed address, for the single-load
  * overlap check. kind: 0 unknown temp, 1 global/rodata, 2 stack array
@@ -334,6 +335,16 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                 has_int32_mem = true;
             }
         }
+        /* Widening the IV step also advances any unconverted store. Do not
+         * admit a loop with an address store the transform cannot lower. */
+        bool supported_store = instr->op == OP_STORE_BYTE || instr->op == OP_STORE_16 ||
+                               instr->op == OP_STORE_32 || instr->op == OP_FSTORE ||
+                               instr->op == OP_VSTORESS || instr->op == OP_VSTORESD;
+        if (!supported_store && (ir_op_flags(instr->op) & (IR_OPF_MEM_WRITE | IR_OPF_STORE64))) {
+            if (skip_mask != skip_buf) free(skip_mask);
+            ZC_VEC_REFUSE("analysis: unsupported memory store");
+            return;
+        }
         if (instr->op == OP_STORE_BYTE) {
             store_count++;
             has_int8_mem = true;
@@ -342,8 +353,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             store_count++;
             has_int16_mem = true;
             has_narrow_store = true;
-        } else if (instr->op == OP_STORE_32 || instr->op == OP_FSTORE ||
-                   instr->op == OP_VSTORESS || instr->op == OP_VSTORESD) {
+        } else if (supported_store) {
             store_count++;
             if (instr->op == OP_VSTORESD || instr->op == OP_FSTORE) {
                 has_double = true; has_fp = true; has_f64_mem = true;
