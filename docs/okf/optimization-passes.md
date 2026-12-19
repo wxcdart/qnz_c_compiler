@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-19T18:04:55Z
+timestamp: 2026-12-19T19:29:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -19,6 +19,10 @@ Optimization passes are registered in `src/zero_cc/opt/opt_pass.c` (`g_opt_passe
 IR-op properties are declared once in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `ir_op_has_flags()`): each opcode carries a property bitmask (basic/extended memory writes, memory reads, calls, atomics, barriers, traps, control flow, stack/frame ops, flag writes), and DCE, ADCE, LICM, loop deletion, loop unrolling and mem2reg compose the exact mask they need from these flags (`opt_mem2reg.c`'s `instr_invalidates_slots` includes `IR_OPF_VL_MASK_STORE`, and `src/zero_cc/simd/slp/opt_slp.c`'s `is_bb_boundary` includes `OP_V128_MASK_STORE`/`OP_V256_MASK_STORE`). Adding an IR op now assigns its properties in one place; the previous per-pass switch lists let a missing entry miscompile only at `-O2` (e.g. DCE deleting the AVX-512VL mask stores before they were registered there).
 
 Sprint 679 selects shared scalar lowering for a closed LP64 struct field-update leaf only after verifying its complete loop, field widths and offsets, access identities, and lack of other effects. The loop carries a register cursor and invariant end, reuses the same-element x/y values, and preserves store order and zero trips. Only this proof can enable the late fixed-field displacement fold in the two emitters.
+
+## ADCE and non-returning paths
+
+Sprint 827 refuses ADCE before it uses post-dominators when a reachable block has no path to a modeled CFG exit. The reverse graph describes only blocks that can reach an exit, so applying ADCE's control-dependence algorithm to a partial graph can remove the branch into a live non-returning region. Unreachable blocks do not trigger the guard.
 
 ## Active Optimization Pipeline
 

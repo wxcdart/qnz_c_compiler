@@ -156,6 +156,14 @@ bool opt_adce(ZeroCCCompiler *c) {
     int nblocks = cfg->block_count;
     if (nblocks <= 0) return false;
 
+    /* The reverse graph has no post-dominator entry for a block that
+     * cannot reach any modeled exit. If such a block is reachable in the
+     * forward CFG, deriving control dependence from only the exiting paths
+     * can drop the branch into a live non-returning region. */
+    for (int b = 0; b < nblocks; b++) {
+        if (cfg->blocks[b].reachable && pidom[b] < 0) return false;
+    }
+
     /* Map each instruction to its containing basic block */
     int *instr_to_block = (int *)malloc(n_instrs * sizeof(int));
     if (!instr_to_block) return false;
