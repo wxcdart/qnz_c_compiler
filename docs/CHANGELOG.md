@@ -6,6 +6,8 @@
 
 - Sprint 815: register the source file once before the first location directive in `-g -S` output, even when the first emitted function has a forward declaration. Raw DWARF is unchanged.
 
+- Sprint 818: treat repeated spellings of one unchanged physical static archive as a single input in the own-linker extraction fixpoint. Distinct archive or object definitions still conflict.
+
 - Sprint 814: respect fixed-register inline-asm operands when assigning an x86-64 callee-saved GPR to a value live across a call. Fix `asm_basic` text assembly at `-O0` through `-O3`; no new constraints.
 
 - Sprint 823: add pinned `libpng` 1.6.44 (+ `zlib` 1.3.1) x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/libpng_smoke.py`, `make test-libpng-smoke`: bundled-sysroot `libpng16.a` + `libz.a` build + PNG encode/decode pixel-parity smoke test) and fix three parser/header gaps: (1) recognize `typedef_name (fn)(params)` in `src/zero_cc/jit/compile.c` via `is_paren_fn_decl` + `zc_unparen_declarator` (`test/jit/typedef_ret_paren_fn.c`); (2) consume `const`/`volatile`/`restrict` after `*` in `typedef` declarations and comma-declarators in `src/zero_cc/parser/definitions.h`; (3) add `void (longjmp)(jmp_buf, int);` prototype to virtual `<setjmp.h>` in `src/zero_cc/core/virtual_headers.h`.

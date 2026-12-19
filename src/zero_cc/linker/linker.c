@@ -396,8 +396,7 @@ static int extract_archives(ZcLink *L, const char *const *archives,
     int ar_count = 0;
     int rc = -1;
     for (int i = 0; i < archive_count; i++) {
-        if (zc_ar_open(archives[i], &ar[ar_count], err, errsz) != 0) goto cleanup;
-        ar_count++;
+        if (zc_ar_open_unique(archives[i], ar, &ar_count, err, errsz) != 0) goto cleanup;
     }
 
     const void *extracted[ZC_AR_MAX_MEMBERS];

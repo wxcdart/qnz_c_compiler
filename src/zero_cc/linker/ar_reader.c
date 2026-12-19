@@ -1,10 +1,12 @@
 /* ar_reader.c - classic ar archive reader for the ZeroCC own-linker (T2). */
 #include "zero_cc/linker/ar_reader.h"
 
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <sys/stat.h>
 
 #define AR_MAGIC "!<arch>\n"
 
@@ -32,6 +34,8 @@ int zc_ar_open(const char *path, ZcAr *a, char *err, size_t errsz) {
         snprintf(err, errsz, "cannot open archive %s", path);
         return -1;
     }
+    struct stat identity;
+    bool have_identity = fstat(fileno(f), &identity) == 0 && S_ISREG(identity.st_mode);
     if (fseek(f, 0, SEEK_END) != 0) {
         snprintf(err, errsz, "cannot seek %s", path);
         fclose(f);
@@ -202,6 +206,28 @@ int zc_ar_open(const char *path, ZcAr *a, char *err, size_t errsz) {
         snprintf(err, errsz, "out of memory");
         return -1;
     }
+    if (have_identity) {
+        a->file_dev = (uint64_t)identity.st_dev;
+        a->file_ino = (uint64_t)identity.st_ino;
+    }
+    return 0;
+}
+
+int zc_ar_open_unique(const char *path, ZcAr *list, int *count, char *err, size_t errsz) {
+    ZcAr *a = &list[*count];
+    if (zc_ar_open(path, a, err, errsz) != 0) return -1;
+    for (int i = 0; i < *count; i++) {
+        const ZcAr *prior = &list[i];
+        bool same_file = a->file_ino != 0 && prior->file_ino == a->file_ino &&
+                         prior->file_dev == a->file_dev;
+        bool same_path = (a->file_ino == 0 || prior->file_ino == 0) && strcmp(prior->path, path) == 0;
+        if ((same_file || same_path) && prior->size == a->size &&
+            memcmp(prior->base, a->base, a->size) == 0) {
+            zc_ar_free(a);
+            return 0;
+        }
+    }
+    (*count)++;
     return 0;
 }
 

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T19:23:33Z
+timestamp: 2026-12-19T19:23:37Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:43:38Z
@@ -3665,3 +3665,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `inline-assembly-roadmap.md`
 - Sprint 817: preserve 32-byte x86-64 inline text alignment through JIT and ELF layout.
+
+## 2026-12-19 — Updated `own-linker.md`
+- Sprint 818: coalesce repeated physical archives in the existing extraction fixpoint.

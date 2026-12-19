@@ -27,6 +27,7 @@ typedef struct {
     const uint8_t *base;   /* archive file image */
     size_t size;
     char *path;
+    uint64_t file_dev, file_ino; /* file_ino == 0 means identity unavailable */
     ZcArMember *members;
     size_t member_count;
     /* File is mmap/read here and owned by this struct */
@@ -35,6 +36,9 @@ typedef struct {
 
 /* 0 on success (member_count may be 0 for an empty archive), -1 + err. */
 int zc_ar_open(const char *path, ZcAr *out, char *err, size_t errsz);
+
+/* Add an input once per physical archive while preserving first occurrence. */
+int zc_ar_open_unique(const char *path, ZcAr *list, int *count, char *err, size_t errsz);
 
 void zc_ar_free(ZcAr *a);
 

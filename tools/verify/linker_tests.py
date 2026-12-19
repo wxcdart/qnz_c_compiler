@@ -446,6 +446,46 @@ def case_stack_protect_run():
                 check(f"stack_smash_{arch}", ok, f"rc={p.returncode} err={p.stderr!r}")
 
 
+def case_archive_identity():
+    """Logical repeats, aliases, and real link conflicts stay distinct."""
+    with tempfile.TemporaryDirectory(prefix="zerocc_t2_ar_id_") as work:
+        root = Path(work)
+        files = {
+            "only": "int answer(void); int main(void) { return answer() != 42; }\n",
+            "both": "int answer(void); int other(void); int main(void) { return answer() != other(); }\n",
+            "one": "int clash(void) { return 1; } int answer(void) { return 42; }\n",
+            "two": "int clash(void) { return 2; } int other(void) { return 42; }\n",
+        }
+        for name, body in files.items():
+            cf, of = root / f"{name}.c", root / f"{name}.o"
+            cf.write_text(body)
+            rc, _, err = zc(["-c", str(cf), "-o", str(of)])
+            if rc:
+                check("archive_identity_setup", False, err)
+                return
+        lib, distinct, symlink = root / "first.a", root / "distinct.a", root / "alias.a"
+        for archive, member in ((lib, "one"), (distinct, "two")):
+            ok, err = make_archive(str(archive), [str(root / f"{member}.o")])
+            if not ok:
+                check("archive_identity_setup", False, err)
+                return
+        symlink.symlink_to(lib.name)
+        relative_spelling = work + "/./" + lib.name
+        for case, repeated in (("exact", str(lib)), ("path_spelling", relative_spelling),
+                               ("symlink", str(symlink))):
+            inputs = [str(root / "only.o"), str(lib), repeated]
+            own, own_err = link_own(work, inputs)
+            system, sys_err = link_system(work, inputs)
+            passed = own and system and run_exe(own) == run_exe(system) == (0, "")
+            check(f"archive_identity_{case}", bool(passed), own_err or sys_err)
+        inputs = [str(root / "both.o"), str(lib), str(distinct)]
+        own, own_err = link_own(work, inputs)
+        system, sys_err = link_system(work, inputs)
+        check("archive_identity_distinct_conflict",
+              not own and not system and "multiple definition" in own_err and "multiple definition" in sys_err,
+              own_err or sys_err)
+
+
 def case_ar_tests():
     """Test native ar writer and reader functionality."""
     with tempfile.TemporaryDirectory(prefix="zerocc_t2_ar_") as work:
@@ -875,6 +915,7 @@ def main():
     case_stack_protect_run()
 
     print("-- native ar archive writer & reader --")
+    case_archive_identity()
     case_ar_tests()
 
     print("-- error paths --")

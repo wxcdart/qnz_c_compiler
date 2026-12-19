@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-16T14:28:37Z
+timestamp: 2026-12-19T19:23:37Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -29,6 +29,10 @@ provide any runtime symbols they use.
 
 Inputs must agree on ELF class and machine type. The `--zerocc-link-pie`
 option selects the [x86-64 static PIE variant](#static-pie-on-x86-64).
+
+## Repeated static archives
+
+Sprint 818 coalesces input spellings that refer to the same physical archive and the same bytes. Identity comes from the opened file, so relative/absolute spellings and symlinks share one extraction state without suppressing same-named definitions from distinct archives. If file identity is unavailable, only identical path spellings and unchanged content are coalesced. The existing greedy fixpoint already revisits every input archive and is unchanged. The linker gate covers all three alias forms and a genuine conflict across distinct archives.
 
 ## Components (`src/zero_cc/linker/`)
 
