@@ -14,6 +14,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 834 | Develop lead | Fix AArch32 _Complex float return lane interop residual from Sprint 830 (zc s0,s2 vs GCC s0,s1); focused GCC split-TU regression and ILP32 gates. | `79771a0b` | Implementing | Bugs first; preserve 818/827/828/832/833 |
 | RV32 aggregate return | 835 | Instinct compiler lane | Isolate the raw -O2 RISC-V32 mismatch in the Sprint 830 aggregate-return fixture, verify against GCC and fix the precise cause. Preserve AArch32 HFA behavior and keep the five-ISA gate enabled. | `f930d320` | Implementing | Separate from FFmpeg driver fix; maintainer landing window. |
 | Post-tag member qualifiers | 836 | Instinct compiler lane | Accept a qualifier after a tagged struct or union type in a member declaration, preserving pointee and pointer qualifier distinction. Verify the four affected stock FFmpeg libswresample objects. | `9b067002` | Implementing | Product follows maintainer landing window. |
+| Atomic typedef members | 837 | Instinct compiler lane | Preserve atomic qualification when a struct or union member uses an atomic typedef, including array elements and pointers. Verify the untouched FFmpeg pthread_frame.c. | `359c0f40` | Implementing | Product follows maintainer landing window. |
 
 <details>
 <summary>Landed history (206 rows)</summary>
