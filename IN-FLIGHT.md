@@ -8,13 +8,14 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Validating (independent full torture pending) | After 734; preserve 712 and 737 |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
-| Alpha | 761 | Instinct verification lane | Pinned libffi 3.4.6 x86-64 O0/O2/O3 build + call/variadic/struct/closure smoke gate (`tools/verify/libffi_smoke.py`, `make test-libffi-smoke`); no vendor/release/workflow changes. | `c646bcd1` | Implementing | Independent; preserve 738, 739, 760 |
+| Alpha | 763 | Instinct verification lane | Pinned ncurses 6.5 x86-64 O0/O2/O3 build + terminfo/pad/window smoke gate (`tools/verify/ncurses_smoke.py`, `make test-ncurses-smoke`); no vendor/release/workflow changes. | `28a414f9` | Implementing | Independent; preserve 738, 739 |
 
 <details>
-<summary>Landed history (134 rows)</summary>
+<summary>Landed history (135 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Alpha | 761 | Instinct verification lane | Pinned libffi 3.4.6 x86-64 O0/O2/O3 build + call/variadic/struct/closure smoke gate (`tools/verify/libffi_smoke.py`, `make test-libffi-smoke`) + trailing typedef `__mode__` fix (`typedef_trailing_mode_attr.c`). | `64df00d2` | Landed as `28a414f9` | Landed |
 | Develop | 762 | Develop lead | Fix test-driver `c-multi`/`s-multi`/`dep-mmd-default` regressions from Sprint 712: the no-`-o` `a.out` default applies only to link mode, not `-c`/`-S`/`-E`/`--emit-zir`/`--run-pe`/`--run-macho`; focused driver regression (`link-no-o-aout`) | `c65d5567` | Landed as `31092275` | Landed |
 | Vectorizer | 708 | Vectorizer lead | AVX-512BW unsigned-byte max (`vpmaxub`) for proved-disjoint unit-stride arrays, guarded tails, raw/text parity, unchanged narrow-select refusal. | `d0e3b323` | Landed as `e26fe00b` (style follow-up `8d103e37`) | Landed |
 | AArch64 ABI | 713 | AArch64 lead | AArch64 `long double` as bit-preserving scalar IEEE 754 binary128 with `q0`–`q7`/16B stack ABI. | `634013e2` | Landed as `d0e3b323` (style follow-up `8d103e37`) | Landed |
