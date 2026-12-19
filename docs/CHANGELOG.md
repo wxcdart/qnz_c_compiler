@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 793: the x86-64 integrated assembler accepts register `cmova` for 16-, 32-, and 64-bit operands, including the pointer-select template used by zstd. No other condition codes or asm operands changed.
+
 - Sprint 781: pinned nginx 1.28.3 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/nginx_smoke.py`, `make test-nginx-smoke`; configure probes through a `--bundled-sysroot` wrapper, no PCRE/OpenSSL/zlib, stub_status HTTP smoke). Bugs fixed: virtual `sys/types.h` gains BSD `u_char`/`u_short`/`u_int`/`u_long`/`caddr_t` and virtual `pwd.h` gains `getpwnam`/`getpwnam_r`/`getpwuid_r`; preprocessor blue-paints self-referential macro residues through function-like macro argument substitution (musl `si_pid` via `ngx_log_error_core`); block-scope inline enum definitions with declarators declare locals, not globals (`enum { ... } state;` in two TUs); static-local brace initializers resolve other static locals (`static uint32_t *map[] = { uri, args }`, address elements included); extern struct assignment copies bytes instead of storing the source address (`ngx_event_actions = ctx.actions`).
 
 - Sprint 796: add pinned `libuv` 1.49.2 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/libuv_smoke.py`, `make test-libuv-smoke`: bundled-sysroot `cmake` build + `uv_loop_init`/`uv_timer_start`/`uv_idle_start`/`uv_run` smoke test) and fix three compiler gaps: (1) support `rep` (`0xF3`) in x86-64 integrated inline assembler (`src/zero_cc/isa/x86/x86_64_inline_asm.c`, `test/jit/asm_rep_nop.c`); (2) add `MAP_POPULATE` to virtual `<sys/mman.h>` (`src/zero_cc/core/virtual_headers.h`); (3) support pointer-to-array struct/union members `struct S (*prep)[N]` on the `decl_struct.c` `dcl` path (`test/jit/struct_member_ptr_to_array.c`).

@@ -353,6 +353,19 @@ static int x86_interpolate_template(ZeroCCCompiler *c, size_t idx, char *buf, si
 #undef EMIT_STR
 }
 
+/* cmova: AT&T source first; ModRM's reg field is the destination. */
+static int x86_assemble_cmova(ZeroCCCompiler *c, AsmOperand src, AsmOperand dst, int width) {
+    if (src.kind != ASM_OP_REG || dst.kind != ASM_OP_REG ||
+        src.width != width || dst.width != width ||
+        (width != 16 && width != 32 && width != 64)) return -1;
+    if (width == 16) me_emit_u8(c, 0x66);
+    x86_rex(c, width == 64, (dst.reg >> 3) & 1, 0, (src.reg >> 3) & 1);
+    me_emit_u8(c, 0x0F);
+    me_emit_u8(c, 0x47);
+    x86_modrm(c, 3, dst.reg, src.reg);
+    return 0;
+}
+
 /* Assemble a single AT&T instruction into machine code */
 static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
     stmt = asm_skip_ws(stmt);
@@ -416,7 +429,7 @@ static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
                 strcmp(base, "sar") == 0 || strcmp(base, "rol") == 0 ||
                 strcmp(base, "ror") == 0 || strcmp(base, "imul") == 0 ||
                 strcmp(base, "xchg") == 0 || strcmp(base, "cmpxchg") == 0 ||
-                strcmp(base, "xadd") == 0) {
+                strcmp(base, "xadd") == 0 || strcmp(base, "cmova") == 0) {
                 snprintf(mnem, sizeof(mnem), "%s", base);
             } else {
                 width = 0;
@@ -437,6 +450,11 @@ static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
         if (op2.kind == ASM_OP_REG) width = op2.width;
         else if (op1.kind == ASM_OP_REG) width = op1.width;
         else width = 32;
+    }
+
+    if (strcmp(mnem, "cmova") == 0) {
+        if (is_lock || (stmt && *stmt && *stmt != '#')) return -1;
+        return x86_assemble_cmova(c, op1, op2, width);
     }
 
     if (is_lock) me_emit_u8(c, 0xF0);
