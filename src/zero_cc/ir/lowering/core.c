@@ -742,7 +742,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
          * - System V AMD64 ABI (x86-64): RDI (param_idx=0), real params start at RSI (int_idx=1)
          * - RISC-V LP64D ABI: a0 (param_idx=0), real params start at a1 (int_idx=1)
          * - AArch64 AAPCS64 ABI: x8 (Indirect Result Location Register, param_idx=8), real params start at x0 (int_idx=0) */
-        bool uses_sret = zero_cc_abi_type_uses_sret_fn(c, &fn->return_type, is_ms_fn);
+        bool uses_sret = zero_cc_abi_type_uses_sret_var(c, &fn->return_type, is_ms_fn, fn->is_variadic);
         /* >16B struct/union params: pending hidden-pointer copies to run
          * after ALL param saves (see the branch below for why). */
         int32_t big_param_pt_off[64];

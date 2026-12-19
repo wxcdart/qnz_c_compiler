@@ -28,6 +28,7 @@
 #include <stdint.h>
 #include "zero_cc/types/types.h"
 #include "zero_cc/ir/lowering/abi32.h"
+#include "zero_cc/ir/hfa_return.h"
 
 /* Hard cap on the total units (sret + captures + user params) a stub
  * can re-marshal; AArch32 VFP-group stubs count 4-byte words (Sprint
@@ -323,7 +324,8 @@ static inline bool zero_cc_tramp_a32_group_build(const ZeroCCFunction *nf,
     /* Hidden sret pointer consumes r0 on both sides (AArch32 struct
      * return >4B, vector return >8B; mirrors abi_classify). */
     const ZeroCCType *rt = &nf->return_type;
-    bool has_sret = (rt->tag == TYPE_STRUCT && (rt->size > 4 || rt->size == 0)) ||
+    bool has_sret = (rt->tag == TYPE_STRUCT && (rt->size > 4 || rt->size == 0) &&
+                     !zc_a32_hfa_return_type(rt, NULL, NULL)) || /* 830: HFA lanes */
                     (zero_cc_type_is_vector(rt) && rt->size > 8) ||
                     rt->tag == TYPE_INT128 || rt->tag == TYPE_UINT128;
     uint32_t used = 0;

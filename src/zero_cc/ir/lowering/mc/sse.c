@@ -338,13 +338,13 @@ int zc_mc_emit_sse(ZeroCCCompiler *c, MCEmitCtx *m) {
              * asm_emitter.c. */
             case OP_VLOADSS_RAW:
                 if (!c->asm_st.emit && BE(c)->core.emit_vloadss_raw) {
-                    BE(c)->core.emit_vloadss_raw(c, phys_dst, phys_src1, instr->imm);
+                    BE(c)->core.emit_vloadss_raw(c, phys_dst + (instr->cond && c->tgt.isa == ISA_AARCH32 ? 16 : 0), phys_src1, instr->imm);
                 }
                 break;
 
             case OP_VSTORESS_RAW:
                 if (!c->asm_st.emit && BE(c)->core.emit_vstoress_raw) {
-                    BE(c)->core.emit_vstoress_raw(c, phys_src2, phys_src1, instr->imm);
+                    BE(c)->core.emit_vstoress_raw(c, phys_src2 + (instr->cond && c->tgt.isa == ISA_AARCH32 ? 16 : 0), phys_src1, instr->imm);
                 }
                 break;
 

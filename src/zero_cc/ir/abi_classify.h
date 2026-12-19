@@ -9,6 +9,7 @@
 #include "zero_cc/types/type_funcs.h"
 #include "zero_cc/isa/target_traits.h"
 #include "zero_cc/types/symbols.h"
+#include "zero_cc/ir/hfa_return.h"
 
 /*
  * Classify a struct/union or scalar type according to System V AMD64 ABI §3.2.3.
@@ -232,6 +233,16 @@ static inline size_t zero_cc_abi_agg_ref_threshold(const ZeroCCCompiler *c, bool
     return (c && (c->tgt.isa == ISA_RISCV32 || c->tgt.isa == ISA_AARCH32)) ? 8 : 16;
 }
 
+static inline bool zc_a32_hfa_return(const ZeroCCCompiler *c, const ZeroCCType *t,
+                                     unsigned *elem_out, unsigned *leaves_out) {
+    if (!c || c->tgt.isa != ISA_AARCH32 || !t || t->tag != TYPE_STRUCT) return false;
+    unsigned elem = 0, leaves = 0;
+    if (!zc_a32_hfa_return_type(t, &elem, &leaves)) return false;
+    if (elem_out) *elem_out = elem;
+    if (leaves_out) *leaves_out = leaves;
+    return true;
+}
+
 static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const ZeroCCType *type, bool is_ms_abi) {
     if (!type) return false;
     if (c && c->tgt.isa == ISA_X86_64 && (is_ms_abi || c->is_win64_abi)) {
@@ -259,6 +270,7 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
         (type->tag == TYPE_INT128 || type->tag == TYPE_UINT128))
         return true;
     if (type->tag == TYPE_STRUCT || type->tag == TYPE_UNION) {
+        if (zc_a32_hfa_return(c, type, NULL, NULL)) return false; /* 830: s/d lanes */
         if (c && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
             zc_abi_struct_x87_return(type))
             return false; /* ST0 return, not sret */
@@ -266,6 +278,14 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
         return cl.count == 0 || cl.classes[0] == ABI_CLASS_MEMORY;
     }
     return false;
+}
+
+/* Sprint 830: variadic AArch32 HFA return over one word is sret. */
+static inline bool zero_cc_abi_type_uses_sret_var(const ZeroCCCompiler *c,
+        const ZeroCCType *type, bool is_ms_abi, bool is_variadic) {
+    if (is_variadic && type && type->size > 4 &&
+        zc_a32_hfa_return(c, type, NULL, NULL)) return true;
+    return zero_cc_abi_type_uses_sret_fn(c, type, is_ms_abi);
 }
 
 static inline bool zero_cc_abi_vec256_in_ymm_cur(const ZeroCCCompiler *c, const ZeroCCType *type) {
@@ -288,6 +308,8 @@ static inline bool zero_cc_abi_type_uses_sret(const ZeroCCCompiler *c, const Zer
     bool is_ms = false;
     if (c && c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count) {
         is_ms = c->syms.functions[c->lowering.current_func_idx].is_ms_abi;
+        return zero_cc_abi_type_uses_sret_var(c, type, is_ms,
+            c->syms.functions[c->lowering.current_func_idx].is_variadic);
     }
     return zero_cc_abi_type_uses_sret_fn(c, type, is_ms);
 }

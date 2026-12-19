@@ -1,0 +1,122 @@
+/* Struct return-register loading and AArch32 HFA return lanes
+ * (split from stmt.c/internal.h for SIZ001, Sprint 830). Included
+ * by lowering/internal.h after abi_classify.h. */
+#ifndef ZERO_CC_IR_LOWERING_RET_REGS_H
+#define ZERO_CC_IR_LOWERING_RET_REGS_H
+
+#include "zero_cc/ir/lowering/sysv_eightbyte.h"
+
+/* Sprint 830: AArch32 HFA return lanes. Load s0-s3/d0-d3 from the
+ * object at addr (callee), store them to a fresh frame object and
+ * return its address temp (caller), or spill a single word to a slot
+ * and return the slot address. */
+static inline int zc_a32_hfa_lane_addr(ZeroCCCompiler *c, int addr, unsigned i, unsigned elem) {
+    if (!i) return addr;
+    int off = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, off, (int)(i * elem));
+    int a = zc_alloc_temp(c);
+    ir_emit_add(c, a, addr, off);
+    return a;
+}
+static inline void zc_a32_hfa_load_lanes(ZeroCCCompiler *c, unsigned elem, unsigned leaves, int addr) {
+    for (unsigned i = 0; i < leaves; i++) {
+        int a = zc_a32_hfa_lane_addr(c, addr, i, elem);
+        if (elem == 8) ir_emit_vloadsd(c, (uint32_t)(VREG_F0 + (int)i), (uint32_t)a);
+        else ir_emit_vloadss_raw_lane(c, (uint32_t)(VREG_F0 + (int)(i / 2)), (uint32_t)a, (int)(i & 1));
+    }
+}
+static inline int zc_a32_hfa_store_lanes(ZeroCCCompiler *c, const ZeroCCType *t, unsigned elem, unsigned leaves) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + (int32_t)((t->size + 7) & ~(size_t)7);
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+    for (unsigned i = 0; i < leaves; i++) {
+        int a = zc_a32_hfa_lane_addr(c, addr, i, elem);
+        if (elem == 8) ir_emit_vstoresd(c, (uint32_t)a, (uint32_t)(VREG_F0 + (int)i));
+        else ir_emit_vstoress_raw_lane(c, (uint32_t)a, (uint32_t)(VREG_F0 + (int)(i / 2)), (int)(i & 1));
+    }
+    return addr;
+}
+static inline int zc_spill_word_addr(ZeroCCCompiler *c, int word) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    ir_emit_store(c, word, BE(c)->fp_reg, -c->loc.stack_frame);
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+    return addr;
+}
+
+/* Sprint 440: load a <=16B struct from `addr` into the return registers.
+ * Mixed-class structs (x86-64 SSE/INTEGER) use the FP register for the FP
+ * eightbyte. Integer halves go through temps and the pinned registers are
+ * written last: loading VREG_0 first let the allocator hand that register to
+ * the high-half offset temp, which clobbered the low half on AArch64 and
+ * riscv64. */
+static inline void zc_emit_ret_regs_from(ZeroCCCompiler *c, const ZeroCCType *t, int addr) {
+    size_t size = t->size;
+    /* Sprint 830: AArch32 HFA return loads s0-s3 / d0-d3 from the object. */
+    {
+        unsigned elem = 0, leaves = 0;
+        bool cur_variadic = c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count &&
+            c->syms.functions[c->lowering.current_func_idx].is_variadic;
+        if (!cur_variadic && zc_a32_hfa_return(c, t, &elem, &leaves)) {
+            zc_a32_hfa_load_lanes(c, elem, leaves, addr);
+            return;
+        }
+    }
+    if (zc_target_traits(c)->struct_units_split_fp &&
+        (zc_struct_unit_is_fp(t, 0) || zc_struct_unit_is_fp(t, 1))) {
+        bool u0fp = zc_struct_unit_is_fp(t, 0);
+        bool u1fp = zc_struct_unit_is_fp(t, 1);
+        if (u0fp) ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)addr);
+        else ir_emit_deref(c, VREG_0, addr);
+        if (size > 8) {
+            int off = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, off, 8);
+            int a2 = zc_alloc_temp(c);
+            ir_emit_add(c, a2, addr, off);
+            if (u1fp) ir_emit_vloadsd(c, (uint32_t)(u0fp ? VREG_F1 : VREG_F0), (uint32_t)a2);
+            else ir_emit_deref(c, VREG_0, a2); /* SSEup return: integral unit in RAX */
+        }
+        return;
+    }
+    if (zc_target_is_32bit(c)) {
+        /* ILP32: a 5-8B struct returns in (a0,a1)/(r0,r1), one word each;
+         * deref moves one word, so load the second word at +4. */
+        int l0 = zc_alloc_temp(c);
+        ir_emit_deref(c, l0, addr);
+        int l1 = -1;
+        if (size > 4) {
+            int o4 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o4, 4);
+            int p4 = zc_alloc_temp(c);
+            ir_emit_add(c, p4, addr, o4);
+            l1 = zc_alloc_temp(c);
+            ir_emit_deref(c, l1, p4);
+        }
+        ir_emit_mov_reg(c, VREG_0, l0);
+        if (l1 >= 0) ir_emit_mov_reg(c, VREG_2, l1);
+        return;
+    }
+    int w0 = zc_alloc_temp(c);
+    ir_emit_deref(c, w0, addr);
+    int w1 = -1;
+    if (size > 8) {
+        int off = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, off, 8);
+        int a2 = zc_alloc_temp(c);
+        ir_emit_add(c, a2, addr, off);
+        w1 = zc_alloc_temp(c);
+        ir_emit_deref(c, w1, a2);
+    }
+    ir_emit_mov_reg(c, VREG_0, w0);
+    if (w1 >= 0) ir_emit_mov_reg(c, VREG_2, w1);
+}
+
+static inline bool zc_a32_hfa_materialize(ZeroCCCompiler *c, const ZeroCCType *t, int *out_temp) {
+    unsigned elem = 0, leaves = 0;
+    if (!zc_a32_hfa_return(c, t, &elem, &leaves)) return false;
+    c->expr.is_float = 0;
+    *out_temp = zc_a32_hfa_store_lanes(c, t, elem, leaves);
+    return true;
+}
+
+#endif

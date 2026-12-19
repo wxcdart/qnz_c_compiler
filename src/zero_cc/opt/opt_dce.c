@@ -285,6 +285,8 @@ static int compute_liveness_fixpoint(ZeroCCCompiler *c, int count) {
     mark_live(VREG_2);
     mark_live(VREG_F0);
     mark_live(VREG_F1);
+    mark_live(VREG_F2); /* Sprint 830: AArch32 HFA return d2 */
+    mark_live(VREG_F3); /* Sprint 830: AArch32 HFA return d3 */
     for (int sweep = 0; sweep < LIVENESS_MAX_SWEEPS; sweep++) {
         /* Mark the float/double return value (xmm0) live at exit */
         for (int i = count - 1; i >= 0; i--) {

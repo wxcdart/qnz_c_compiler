@@ -395,6 +395,14 @@ static inline void ir_emit_vloadss_raw(ZeroCCCompiler *c, uint32_t temp_dest, ui
 static inline void ir_emit_vstoress_raw(ZeroCCCompiler *c, uint32_t temp_addr, uint32_t temp_src) {
     ir_emit(c, (Instr){.op = OP_VSTORESS_RAW, .temp_dest= TEMP_NONE, .temp_src1 = temp_addr, .temp_src2 = temp_src, .imm = 0, .label_idx = 0});
 }
+/* Sprint 830: cond=1 selects the odd S lane (2*phys+1) on AArch32,
+ * for HFA returns in s0-s3 where the FP vreg model is double-width. */
+static inline void ir_emit_vloadss_raw_lane(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr, int odd_lane) {
+    ir_emit(c, (Instr){.op = OP_VLOADSS_RAW, .temp_dest = temp_dest, .temp_src1 = temp_addr, .temp_src2= TEMP_NONE, .cond = (uint8_t)(odd_lane ? 1 : 0), .imm = 0, .label_idx = 0});
+}
+static inline void ir_emit_vstoress_raw_lane(ZeroCCCompiler *c, uint32_t temp_addr, uint32_t temp_src, int odd_lane) {
+    ir_emit(c, (Instr){.op = OP_VSTORESS_RAW, .temp_dest= TEMP_NONE, .temp_src1 = temp_addr, .temp_src2 = temp_src, .cond = (uint8_t)(odd_lane ? 1 : 0), .imm = 0, .label_idx = 0});
+}
 
 static inline void ir_emit_cvttsd2ss(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_src) {
     ir_emit(c, (Instr){.op = OP_CVTTSD2SS, .temp_dest = temp_dest, .temp_src1 = temp_src, .temp_src2= TEMP_NONE, .imm = 0, .label_idx = 0});

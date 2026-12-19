@@ -2366,8 +2366,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 if (instr->imm != 0) fprintf(out, "\tldr\ts%s, [%s, #%d]\n", dst_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tldr\ts%s, [%s]\n", dst_name + 1, addr_name);
             } else if (c->tgt.isa == ISA_AARCH32) {
-                if (instr->imm != 0) fprintf(out, "\tvldr\ts%d, [%s, #%d]\n", phys_dst * 2, addr_name, instr->imm);
-                else fprintf(out, "\tvldr\ts%d, [%s]\n", phys_dst * 2, addr_name);
+                if (instr->imm != 0) fprintf(out, "\tvldr\ts%d, [%s, #%d]\n", phys_dst * 2 + (instr->cond ? 1 : 0), addr_name, instr->imm);
+                else fprintf(out, "\tvldr\ts%d, [%s]\n", phys_dst * 2 + (instr->cond ? 1 : 0), addr_name);
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_dst >= 0 && phys_dst < 32) ? BE(c)->regs->fp_regs[phys_dst] : "fa0";
                 fprintf(out, "\tflw\t%s, %d(%s)\n", fp_name, instr->imm, addr_name);
@@ -2384,8 +2384,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 if (instr->imm != 0) fprintf(out, "\tstr\ts%s, [%s, #%d]\n", val_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tstr\ts%s, [%s]\n", val_name + 1, addr_name);
             } else if (c->tgt.isa == ISA_AARCH32) {
-                if (instr->imm != 0) fprintf(out, "\tvstr\ts%d, [%s, #%d]\n", phys_src2 * 2, addr_name, instr->imm);
-                else fprintf(out, "\tvstr\ts%d, [%s]\n", phys_src2 * 2, addr_name);
+                if (instr->imm != 0) fprintf(out, "\tvstr\ts%d, [%s, #%d]\n", phys_src2 * 2 + (instr->cond ? 1 : 0), addr_name, instr->imm);
+                else fprintf(out, "\tvstr\ts%d, [%s]\n", phys_src2 * 2 + (instr->cond ? 1 : 0), addr_name);
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_src2 >= 0 && phys_src2 < 32) ? BE(c)->regs->fp_regs[phys_src2] : "fa0";
                 fprintf(out, "\tfsw\t%s, %d(%s)\n", fp_name, instr->imm, addr_name);

@@ -60,7 +60,8 @@ static bool instr_is_adce_root(Instr *instr) {
 
     /* Return value registers at function boundary */
     if (instr->temp_dest == VREG_0 || instr->temp_dest == VREG_2 ||
-        instr->temp_dest == VREG_F0 || instr->temp_dest == VREG_F1) {
+        instr->temp_dest == VREG_F0 || instr->temp_dest == VREG_F1 ||
+        instr->temp_dest == VREG_F2 || instr->temp_dest == VREG_F3) { /* 830 HFA */
         return true;
     }
 

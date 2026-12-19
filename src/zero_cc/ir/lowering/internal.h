@@ -27,6 +27,7 @@
 #include "zero_cc/types/type_info.h"
 #include "zero_cc/opt/opt_pass.h"
 #include "zero_cc/ir/abi_classify.h"
+#include "zero_cc/ir/lowering/ret_regs.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/ir/live_range.h"
 #include "zero_cc/ir/lowering_state.h"
@@ -630,6 +631,27 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
             c->tgt.isa == ISA_X86_64 && !c->is_win64_abi) {
             const ZeroCCType *st = zero_cc_find_struct(c, ti->details.record.tag);
             if (st && zc_abi_struct_x87_return(st)) return true;
+        }
+        /* Sprint 830: AArch32 HFA call returns in s/d lanes and is
+         * materialized into a frame object (address form) at any size,
+         * including the 4-byte single-float struct. */
+        if (ti && ti->kind == TYPE_KIND_STRUCT && ti->details.record.tag &&
+            c->tgt.isa == ISA_AARCH32) {
+            const ZeroCCType *st = zero_cc_find_struct(c, ti->details.record.tag);
+            bool cal_variadic = false;
+            ZeroCCASTNode *cal = zero_cc_ast_get(arena, node->left);
+            if (cal && cal->tag == NODE_IDENT && cal->s.str) {
+                const ZeroCCFunction *cf = zero_cc_find_function(c, cal->s.str);
+                if (cf && cf->is_variadic) cal_variadic = true;
+            }
+            if (!cal_variadic && cal) {
+                TypeInfo *cti = ast_node_get_typeinfo(c, cal);
+                if (cti && cti->kind == TYPE_KIND_POINTER && cti->details.pointer.base &&
+                    cti->details.pointer.base->kind == TYPE_KIND_FUNCTION &&
+                    cti->details.pointer.base->details.function.is_variadic)
+                    cal_variadic = true;
+            }
+            if (!cal_variadic && st && zc_a32_hfa_return(c, st, NULL, NULL)) return true;
         }
     } else if (node->tag == NODE_COMPOUND_LIT) {
         TypeInfo *ti = ast_node_get_typeinfo(c, node);

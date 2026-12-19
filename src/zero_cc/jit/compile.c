@@ -1113,7 +1113,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
 
         /* Hidden pointer sret return:
          * Reserve a stack slot for the hidden pointer before params. */
-        if (zero_cc_abi_type_uses_sret_fn(c, &fn->return_type, fn->is_ms_abi)) {
+        if (zero_cc_abi_type_uses_sret_var(c, &fn->return_type, fn->is_ms_abi, fn->is_variadic)) {
             c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
             c->loc.stack_frame += 8;
             fn->sret_stack_offset = c->loc.stack_frame;
@@ -1428,7 +1428,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 }
                 /* Hidden pointer sret return: reserve its slot before the params
                  * (same as the top-level function path). */
-                if (zero_cc_abi_type_uses_sret_fn(c, &nf->return_type, nf->is_ms_abi)) {
+                if (zero_cc_abi_type_uses_sret_var(c, &nf->return_type, nf->is_ms_abi, nf->is_variadic)) {
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;
                     nf->sret_stack_offset = c->loc.stack_frame;

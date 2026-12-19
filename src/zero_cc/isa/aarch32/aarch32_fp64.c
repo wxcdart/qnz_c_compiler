@@ -59,7 +59,8 @@ void aarch32_emit_store_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t
 
 /* VFP Load Single: VLDR.32 s(2*dst_reg), [Rn, #offset] */
 void aarch32_emit_load_single_fp_raw(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset) {
-    int s_reg = dst_reg * 2;
+    /* Sprint 830: dst_reg >= 16 encodes the odd lane s(2*(dst-16)+1). */
+    int s_reg = dst_reg >= 16 ? (dst_reg - 16) * 2 + 1 : dst_reg * 2;
     int D = s_reg & 1;
     int Vd = (s_reg >> 1) & 0xF;
     if (offset >= 0 && offset <= 1020 && (offset & 3) == 0) {
@@ -86,7 +87,7 @@ void aarch32_emit_load_single_fp(ZeroCCCompiler *c, int dst_reg, int base_reg, i
 
 /* VFP Store Single: VSTR.32 s(2*src_reg), [Rn, #offset] */
 void aarch32_emit_store_single_fp_raw(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset) {
-    int s_reg = src_reg * 2;
+    int s_reg = src_reg >= 16 ? (src_reg - 16) * 2 + 1 : src_reg * 2; /* 830 odd lane */
     int D = s_reg & 1;
     int Vd = (s_reg >> 1) & 0xF;
     if (offset >= 0 && offset <= 1020 && (offset & 3) == 0) {

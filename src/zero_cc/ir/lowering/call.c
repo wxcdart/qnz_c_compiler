@@ -501,6 +501,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                 int prev_ret_temp = c->lowering.inlining.return_target_temp;
                 uint16_t prev_ret_label = c->lowering.inlining.return_target_label;
                 ZeroCCType prev_ret_type = c->lowering.inlining.return_type;
+                bool prev_ret_variadic = c->lowering.inlining.return_is_variadic;
                 int prev_param_count = c->lowering.inlining.param_count;
                 const char *prev_param_names[8];
                 int prev_param_temps[8];
@@ -531,6 +532,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                 c->lowering.inlining.return_target_temp = inline_res_temp;
                 c->lowering.inlining.return_target_label = inline_exit_label;
                 c->lowering.inlining.return_type = callee_fn->return_type;
+                c->lowering.inlining.return_is_variadic = callee_fn->is_variadic;
                 c->lowering.inlining.param_count = (int)callee_fn->param_count;
                 for (int p = 0; p < (int)callee_fn->param_count && p < 8; p++) {
                     c->lowering.inlining.param_names[p] = callee_fn->param_names[p];
@@ -587,6 +589,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                 c->lowering.inlining.return_target_temp = prev_ret_temp;
                 c->lowering.inlining.return_target_label = prev_ret_label;
                 c->lowering.inlining.return_type = prev_ret_type;
+                c->lowering.inlining.return_is_variadic = prev_ret_variadic;
                 c->lowering.inlining.param_count = prev_param_count;
                 for (int p = 0; p < 8; p++) {
                     c->lowering.inlining.param_names[p] = prev_param_names[p];
@@ -864,7 +867,7 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
 }
 
 /* Sprint 400: 9-16 byte struct return: SSE-class pairs are materialized into a stack object and returned by address, integer pairs stay in the register pair. Stores the result temp in *out_temp and returns true when it applies. */
-static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_sret, int *out_temp) {
+static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_sret, bool callee_is_variadic, int *out_temp) {
     /* Sprint 527: struct { long double x; } returns in x87 ST0. */
     if (!callee_uses_sret && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
         zc_abi_struct_x87_return(&call_ret_type)) {
@@ -879,6 +882,7 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
         *out_temp = addr;
         return true;
     }
+    if (!callee_uses_sret /* Sprint 830: HFA return in s0-s3 / d0-d3 */ && !callee_is_variadic && zc_a32_hfa_materialize(c, &call_ret_type, out_temp)) return true;
     /* Check if function returns a 9-16 byte struct/union */
     if (!callee_uses_sret && (call_ret_type.tag == TYPE_STRUCT || call_ret_type.tag == TYPE_UNION) &&
         call_ret_type.size > 8 && call_ret_type.size <= 16) {
@@ -2724,7 +2728,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     }
                 }
             }
-            bool callee_uses_sret = zero_cc_abi_type_uses_sret_fn(c, &call_ret_type, callee_is_ms_abi);
+            const TypeInfo *vsig /* Sprint 830: variadic HFA return is sret */ = zc_call_pointee_typeinfo(c, zero_cc_ast_get(arena, node->left));
+            bool callee_uses_sret = zero_cc_abi_type_uses_sret_var(c, &call_ret_type, callee_is_ms_abi, (callee_fn && callee_fn->is_variadic) || (vsig && vsig->details.function.is_variadic));
             if (callee_uses_sret && zc_target_traits(c)->sret_consumes_arg0) gp_stream = 1;  /* hidden sret ptr takes GP slot 0 */
             /* A capturing nested callee's hidden params (by-reference
              * captures and nonlocal-goto pairs) take GP slots ahead of the
@@ -3776,7 +3781,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
             {
                 int ret_temp_rt = 0;
-                if (lower_call_small_struct_ret(c, node, call_ret_type, call_ir_idx, callee_uses_sret, &ret_temp_rt)) return ret_temp_rt;
+                if (lower_call_small_struct_ret(c, node, call_ret_type, call_ir_idx, callee_uses_sret, is_callee_variadic, &ret_temp_rt)) return ret_temp_rt;
             }
 
             /* If function returns >16 byte struct, return pointer to allocated buffer */

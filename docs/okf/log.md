@@ -7,6 +7,7 @@ tags: [zerocc, changelog, log, okf]
 timestamp: 2026-12-19T19:49:08Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
+timestamp: 2026-12-19T20:05:58Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:43:38Z
@@ -3692,3 +3693,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 824: assemble preprocessed x86-64 ELF input inside ZeroCC without an external assembler.
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 826: pinned mbedTLS 3.6.2 smoke gate and 3 parser/semantic fixes
+## 2026-12-19 — Updated `isa-backends.md`
+- Sprint 830 AArch32 HFA return interop: non-variadic HFA returns in s/d lanes, variadic keeps sret

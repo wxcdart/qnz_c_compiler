@@ -24,62 +24,6 @@
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/ir/label_patcher.h"
 
-/* Sprint 440: load a <=16B struct from `addr` into the return registers.
- * Mixed-class structs (x86-64 SSE/INTEGER) use the FP register for the FP
- * eightbyte. Integer halves go through temps and the pinned registers are
- * written last: loading VREG_0 first let the allocator hand that register to
- * the high-half offset temp, which clobbered the low half on AArch64 and
- * riscv64. */
-static void zc_emit_ret_regs_from(ZeroCCCompiler *c, const ZeroCCType *t, int addr) {
-    size_t size = t->size;
-    if (zc_target_traits(c)->struct_units_split_fp &&
-        (zc_struct_unit_is_fp(t, 0) || zc_struct_unit_is_fp(t, 1))) {
-        bool u0fp = zc_struct_unit_is_fp(t, 0);
-        bool u1fp = zc_struct_unit_is_fp(t, 1);
-        if (u0fp) ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)addr);
-        else ir_emit_deref(c, VREG_0, addr);
-        if (size > 8) {
-            int off = zc_alloc_temp(c);
-            ir_emit_mov_imm(c, off, 8);
-            int a2 = zc_alloc_temp(c);
-            ir_emit_add(c, a2, addr, off);
-            if (u1fp) ir_emit_vloadsd(c, (uint32_t)(u0fp ? VREG_F1 : VREG_F0), (uint32_t)a2);
-            else ir_emit_deref(c, VREG_0, a2); /* SSEup return: integral unit in RAX */
-        }
-        return;
-    }
-    if (zc_target_is_32bit(c)) {
-        /* ILP32: a 5-8B struct returns in (a0,a1)/(r0,r1), one word each;
-         * deref moves one word, so load the second word at +4. */
-        int l0 = zc_alloc_temp(c);
-        ir_emit_deref(c, l0, addr);
-        int l1 = -1;
-        if (size > 4) {
-            int o4 = zc_alloc_temp(c);
-            ir_emit_mov_imm(c, o4, 4);
-            int p4 = zc_alloc_temp(c);
-            ir_emit_add(c, p4, addr, o4);
-            l1 = zc_alloc_temp(c);
-            ir_emit_deref(c, l1, p4);
-        }
-        ir_emit_mov_reg(c, VREG_0, l0);
-        if (l1 >= 0) ir_emit_mov_reg(c, VREG_2, l1);
-        return;
-    }
-    int w0 = zc_alloc_temp(c);
-    ir_emit_deref(c, w0, addr);
-    int w1 = -1;
-    if (size > 8) {
-        int off = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, off, 8);
-        int a2 = zc_alloc_temp(c);
-        ir_emit_add(c, a2, addr, off);
-        w1 = zc_alloc_temp(c);
-        ir_emit_deref(c, w1, a2);
-    }
-    ir_emit_mov_reg(c, VREG_0, w0);
-    if (w1 >= 0) ir_emit_mov_reg(c, VREG_2, w1);
-}
 
 void lower_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 int lower_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
@@ -1976,6 +1920,13 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 c->expr.is_float = 0;
             }
             res = zc_inline_ret_to_fp(c, arena, node->left, res);
+            if (res != TEMP_NONE && !c->lowering.inlining.return_is_variadic && c->lowering.inlining.return_type.size <= 4 &&
+                zc_a32_hfa_return(c, &c->lowering.inlining.return_type, NULL, NULL) && !ast_expr_is_struct_addr(c, arena, node->left)) {
+                /* Sprint 830: inlined HFA result is address-form for the
+                 * caller; a single-word value spills to a slot. */
+                res = zc_spill_word_addr(c, res);
+                c->expr.is_float = 0;
+            }
             if (c->lowering.inlining.return_type.tag != TYPE_VOID) {
                 /* Sprint 110: 128-bit return. Mirror the non-inlined path
                  * (below): widen a narrow expression to GPR128 per the
@@ -2405,8 +2356,12 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                  * frame slot holding that pointer. */
                 int src = zc_sym_addr(c, sym, 0);
                 bool uses_sret_m = cur_fn2 && zero_cc_abi_type_uses_sret(c, &cur_fn2->return_type);
-                if (!uses_sret_m && sym->type.size <= 16 &&
-                    !zero_cc_type_is_vector(&sym->type)) {
+                if (!uses_sret_m && (sym->type.size <= 16 || zc_a32_hfa_return(c, &sym->type, NULL, NULL)) && !zero_cc_type_is_vector(&sym->type)) {
+                    if (cur_fn2 && !cur_fn2->is_variadic && zc_a32_hfa_return(c, &sym->type, NULL, NULL)) {
+                        zc_emit_ret_regs_from(c, &sym->type, src);
+                        ir_emit_jmp(c, c->lowering.epilogue_label);
+                        return;
+                    }
                     bool u0fp = zc_target_traits(c)->struct_units_split_fp &&
                                 sym->type.size > 8 && zc_struct_unit_is_fp(&sym->type, 0);
                     bool u1fp = zc_target_traits(c)->struct_units_split_fp &&
@@ -2438,6 +2393,11 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 return;
             }
             if (sym->is_promoted) {
+                if (cur_fn2 && !cur_fn2->is_variadic && zc_a32_hfa_return(c, &sym->type, NULL, NULL)) { /* spill word, load lanes */
+                    zc_emit_ret_regs_from(c, &sym->type, zc_spill_word_addr(c, sym->promoted_vreg));
+                    ir_emit_jmp(c, c->lowering.epilogue_label);
+                    return;
+                }
                 ir_emit_mov_reg(c, VREG_0, sym->promoted_vreg);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
@@ -2452,7 +2412,13 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
             }
-            if (!uses_sret && zc_target_is_32bit(c) && sym->type.size > 4 && sym->type.size <= 8) {
+            if (!uses_sret && cur_fn2 && !cur_fn2->is_variadic && zc_a32_hfa_return(c, &sym->type, NULL, NULL)) {
+                int addr = zc_alloc_temp(c);
+                ir_emit_lea(c, addr, BE(c)->fp_reg, struct_offset);
+                zc_emit_ret_regs_from(c, &sym->type, addr);
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return;
+            } else if (!uses_sret && zc_target_is_32bit(c) && sym->type.size > 4 && sym->type.size <= 8) {
                 /* ILP32 ABI: 5-8 byte struct returned across a0/r0 (VREG_0) and a1/r1 (VREG_2) */
                 ir_emit_load(c, VREG_0, BE(c)->fp_reg, struct_offset);
                 ir_emit_load(c, VREG_2, BE(c)->fp_reg, struct_offset + 4);
@@ -2611,7 +2577,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             int gaddr = zc_alloc_temp(c);
             if (gsym->is_tls && !c->jit.mode) ir_emit_tls_lea(c, gaddr, gsym->name);
             else ir_emit_mov_global(c, gaddr, gsym->name);
-            if (gsym->type.size <= 16 && !zero_cc_abi_type_uses_sret(c, &gsym->type)) {
+            if ((gsym->type.size <= 16 || (cur_fn2 && !cur_fn2->is_variadic && zc_a32_hfa_return(c, &gsym->type, NULL, NULL))) &&
+                !zero_cc_abi_type_uses_sret(c, &gsym->type)) {
                 zc_emit_ret_regs_from(c, &gsym->type, gaddr);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
@@ -2920,6 +2887,15 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         {
             ZeroCCType fn_ret_s = zero_cc_get_current_fn_ret_type(c);
             if ((fn_ret_s.tag == TYPE_STRUCT || fn_ret_s.tag == TYPE_UNION) && fn_ret_s.size > 0) {
+                if (cur_fn && !cur_fn->is_variadic && zc_a32_hfa_return(c, &fn_ret_s, NULL, NULL)) {
+                    /* Sprint 830: load lanes from object address; single-word value spills first. */
+                    int src = result_temp;
+                    if (ret_expr->tag == NODE_UNOP && (ret_expr->aux.op == '*' || ret_expr->aux.op == TK_STAR)) src = lower_expr(c, arena, ret_expr->left);
+                    else if (!ast_expr_is_struct_addr(c, arena, node->left) && fn_ret_s.size <= 4) src = zc_spill_word_addr(c, result_temp);
+                    zc_emit_ret_regs_from(c, &fn_ret_s, src);
+                    ir_emit_jmp(c, c->lowering.epilogue_label);
+                    return;
+                }
                 if (ret_expr->tag == NODE_CALL) {
                     ir_emit_jmp(c, c->lowering.epilogue_label);
                     return;
