@@ -26,6 +26,8 @@ static inline void zc_a32_hfa_load_lanes(ZeroCCCompiler *c, unsigned elem, unsig
     }
 }
 static inline int zc_a32_hfa_store_lanes(ZeroCCCompiler *c, const ZeroCCType *t, unsigned elem, unsigned leaves) {
+    if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
     c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + (int32_t)((t->size + 7) & ~(size_t)7);
     int addr = zc_alloc_temp(c);
     ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
@@ -36,7 +38,42 @@ static inline int zc_a32_hfa_store_lanes(ZeroCCCompiler *c, const ZeroCCType *t,
     }
     return addr;
 }
+/* Sprint 834: build a floating _Complex object {real, 0} at element
+ * width esz (4 or 8) from a model-double temp; return its address.
+ * Used by AArch32 _Complex float scalar returns (s0/s1 lanes) and
+ * variadic floating _Complex sret returns. */
+static inline int zc_a32_cx_scalar_object(ZeroCCCompiler *c, int model, unsigned esz) {
+    /* Promoted-param leaf functions reset stack_frame to 0; the slot
+     * must not overlap the callee-save reserve at the frame top. */
+    if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 16;
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+    if (esz == 4) {
+        ir_emit_vstoress(c, (uint32_t)addr, (uint32_t)model);
+    } else {
+        ir_emit_vstoresd(c, (uint32_t)addr, (uint32_t)model);
+    }
+    int z = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, z, 0);
+    int o = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, o, (int)esz);
+    int a2 = zc_alloc_temp(c);
+    ir_emit_add(c, a2, addr, o);
+    ir_emit_store_32(c, z, a2);
+    if (esz == 8) { /* store_64 is one word on AArch32 */
+        int o4 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, o4, 4);
+        int a3 = zc_alloc_temp(c);
+        ir_emit_add(c, a3, a2, o4);
+        ir_emit_store_32(c, z, a3);
+    }
+    return addr;
+}
 static inline int zc_spill_word_addr(ZeroCCCompiler *c, int word) {
+    if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
     c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
     ir_emit_store(c, word, BE(c)->fp_reg, -c->loc.stack_frame);
     int addr = zc_alloc_temp(c);

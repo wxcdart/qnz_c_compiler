@@ -21,6 +21,11 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-19: Sprint 834 AArch32 _Complex float return lanes
+
+_Complex float returns in s0/s1; variadic floating _Complex return is sret. See
+[ISA Backends](./isa-backends.md).
+
 ## 2026-12-19: Sprint 831 brace-initializer parenthesized addresses
 
 Cast/grouping parentheses around a brace-initializer address leaf now

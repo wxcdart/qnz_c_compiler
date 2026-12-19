@@ -9,6 +9,7 @@
 - Sprint 835: place both return registers at native word strides when materializing a small aggregate for member access.
 
 - Sprint 833: accept GCC-style `-E -P` for marker-free preprocessing, including configure probes that use `-o`. Plain `-E` output is unchanged.
+- Sprint 834: fix AArch32 _Complex float return lane interop. Fixed-prototype returns now ride s0/s1 (was s0/s2 in both caller and callee, so GCC interop failed in both directions); a variadic AArch32 floating _Complex return uses the base-PCS hidden sret pointer; scalar-operand floating _Complex returns build the {real, 0} object at element width.
 
 - Sprint 832: accept enum constants in static floating-point initializers, including aggregate fields.
 

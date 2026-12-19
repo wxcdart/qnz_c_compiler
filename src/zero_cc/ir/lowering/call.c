@@ -783,10 +783,12 @@ static void lower_call_specialize(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
 }
 
 /* Sprint 400: complex return: materialize the {real, imag} pair into an aligned stack object and hand back its address. Stores the result temp in *out_temp and returns true when the call returns a _Complex value. */
-static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_x87_long_double_abi, int *out_temp) {
-    /* C99 complex return: real in xmm0 (VREG_F0), imaginary in xmm1 (VREG_F1) for floating, or VREG_0 /
-     * (VREG_0, VREG_2) for integer. Materialize into an aligned stack object and hand back its ADDRESS
-     * (like vector returns). */
+static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_x87_long_double_abi, bool callee_uses_sret, int *out_temp) {
+    if (callee_uses_sret && call_ret_type.is_complex) { /* 834: variadic A32 sret */
+        int res = zc_alloc_temp(c); ir_emit_mov_reg(c, res, VREG_0);
+        c->expr.is_float = 0; *out_temp = res; return true;
+    }
+    /* Materialize {real, imag} into a stack object; return its address. */
     if (call_ret_type.is_complex) {
         bool is_fp = (call_ret_type.base && (call_ret_type.base->tag == TYPE_FLOAT || call_ret_type.base->tag == TYPE_DOUBLE));
         size_t cesz = (call_ret_type.base && call_ret_type.base->size > 0) ? call_ret_type.base->size : (is_fp ? 8 : 4);
@@ -798,8 +800,7 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
         ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
 
         if (is_fp) {
-            /* _Complex long double returns in x87 ST0:ST1 (SysV AMD64 ABI) for internal and external
-             * callees alike (Sprint 526; internal xmm0:xmm1 before). */
+            /* _Complex long double: x87 ST0:ST1 (526). */
             if (call_ret_type.is_long_double && callee_uses_x87_long_double_abi) {
                 c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
                 int32_t scr_off = c->loc.stack_frame;
@@ -815,16 +816,17 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
                 li->call_ret_size = (uint8_t)(csz & 0xFF);
             }
             if (cesz == 4 && zc_target_complex_float_in_single_fp_reg(c)) {
-                /* psABI: a _Complex float return arrives in ONE register: real in the low 32 bits,
-                 * imaginary in the HIGH 32 bits. The 8-byte bit pattern matches the {real, imag} object
-                 * layout, so one 8-byte store captures both halves. */
+                /* psABI: one register, real low32 / imag high32 = object layout. */
                 ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
             } else if (cesz == 4) {
-                /* RV32: two registers, float in each low 32. */
-                ir_emit_vstoress_raw(c, (uint32_t)caddr, (uint32_t)VREG_F0);
+                /* AArch32: s0/s1 lanes of d0 (834); RV32: fa0/fa1 low 32. */
+                bool a32 = c->tgt.isa == ISA_AARCH32;
+                if (a32) ir_emit_vstoress_raw_lane(c, (uint32_t)caddr, (uint32_t)VREG_F0, 0);
+                else ir_emit_vstoress_raw(c, (uint32_t)caddr, (uint32_t)VREG_F0);
                 int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 4);
                 int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
-                ir_emit_vstoress_raw(c, (uint32_t)a2, (uint32_t)VREG_F1);
+                if (a32) ir_emit_vstoress_raw_lane(c, (uint32_t)a2, (uint32_t)VREG_F0, 1);
+                else ir_emit_vstoress_raw(c, (uint32_t)a2, (uint32_t)VREG_F1);
             } else {
                 ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
                 int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)cesz);
@@ -832,10 +834,7 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
                 ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)VREG_F1);
             }
         } else {
-            /* Integer complex return */
-            /* Sprint 425: an 8-byte integer complex on a 32-bit target (_Complex long, two 4-byte halves)
-             * returns in the register pair like a 16-byte one on 64-bit; the single-register path lost the
-             * imaginary half. The second word sits at +4 there, +8 on 64-bit. */
+            /* Integer complex: 8B on 32-bit returns in the pair (425). */
             if (csz > 8 || (csz == 8 && zc_target_is_32bit(c))) {
                 const int pair_off = (csz > 8) ? 8 : 4;
                 if (call_ir_idx < ir_get_count(c)) {
@@ -3610,7 +3609,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
             {
                 int ret_temp_rt = 0;
-                if (lower_call_complex_ret(c, call_ret_type, call_ir_idx, c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi, &ret_temp_rt)) return ret_temp_rt; /* 526: ST0:ST1 any callee */
+                if (lower_call_complex_ret(c, call_ret_type, call_ir_idx, c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi, callee_uses_sret, &ret_temp_rt)) return ret_temp_rt; /* 526: ST0:ST1 any callee */
             }
 
             if ((call_ret_type.is_half || call_ret_type.is_bf16) &&
@@ -3803,6 +3802,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 /* Sprint 765: 32-bit __int128 sret result is the buffer address. */
                 if (call_ret_type.tag == TYPE_INT128 || call_ret_type.tag == TYPE_UINT128) c->expr.is_128 = 1;
+                c->expr.is_float = 0; /* 834: sret result is an address */
                 return call_res_temp;
             }
 

@@ -2162,6 +2162,12 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             size_t ret_esz = (cur_fn2->return_type.base && cur_fn2->return_type.base->size > 0)
                              ? cur_fn2->return_type.base->size : (ret_cx_is_fp ? 8 : 4);
             size_t ret_csz = cur_fn2->return_type.size ? cur_fn2->return_type.size : ret_esz * 2;
+            /* Sprint 834: AArch32 _Complex float returns in s0/s1;
+             * a variadic AArch32 floating _Complex return is sret. */
+            bool a32_cf = c->tgt.isa == ISA_AARCH32 && ret_cx_is_fp && ret_esz == 4;
+            bool a32_cx_sret = c->tgt.isa == ISA_AARCH32 && ret_cx_is_fp &&
+                               ret_esz <= 8 && cur_fn2->is_variadic;
+            bool a32_cx_scalar = c->tgt.isa == ISA_AARCH32 && ret_cx_is_fp && ret_esz <= 8;
 
             int caddr = TEMP_NONE;
             TypeInfo *r_ti = ast_node_get_typeinfo(c, ret_expr);
@@ -2176,7 +2182,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ZeroCCGlobalVar *gv = find_global_var(c, ret_expr->s.str);
                     if (gv && zero_cc_type_is_complex(&gv->type)) rhs_is_cx = true;
                 }
-                if (c->expr.is_float) {
+                if (c->expr.is_float && a32_cx_scalar) {
+                    caddr = zc_a32_cx_scalar_object(c, cval, (unsigned)ret_esz);
+                } else if (c->expr.is_float) {
                     /* Scalar float operand */
                     if (ret_cx_is_fp) {
                         /* Sprint 115m: float-complex return narrows the
@@ -2203,6 +2211,10 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     c->expr.is_float = 0;
                     ir_emit_jmp(c, c->lowering.epilogue_label);
                     return;
+                } else if (!rhs_is_cx && a32_cx_scalar) {
+                    int fv = zc_alloc_temp(c);
+                    ir_emit_cvtsi2sd(c, (uint32_t)fv, (uint32_t)cval);
+                    caddr = zc_a32_cx_scalar_object(c, fv, (unsigned)ret_esz);
                 } else if (!rhs_is_cx) {
                     /* Scalar integer operand */
                     if (ret_cx_is_fp) {
@@ -2227,7 +2239,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ir_emit_jmp(c, c->lowering.epilogue_label);
                     return;
                 }
-                caddr = cval;
+                if (caddr == TEMP_NONE) caddr = cval;
             }
 
             /* Convert the components before the ABI loads. A narrower source
@@ -2267,6 +2279,15 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 }
                 caddr = dst;
             }
+            if (a32_cx_sret) {
+                int dst = zc_alloc_temp(c);
+                ir_emit_load(c, dst, BE(c)->fp_reg, -cur_fn2->sret_stack_offset);
+                zc_emit_mem_copy(c, caddr, dst, (int)ret_csz);
+                ir_emit_load(c, VREG_0, BE(c)->fp_reg, -cur_fn2->sret_stack_offset);
+                c->expr.is_float = 0;
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return;
+            }
             if (ret_cx_is_fp) {
                 int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)ret_esz);
                 int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
@@ -2278,6 +2299,10 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                      * load (vloadsd = movsd/ldr d/fld) builds the register;
                      * gcc does the same memory round-trip. */
                     ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)caddr);
+                } else if (a32_cf) {
+                    /* Sprint 834: s0/s1 are lanes 0/1 of d0. */
+                    ir_emit_vloadss_raw_lane(c, (uint32_t)VREG_F0, (uint32_t)caddr, 0);
+                    ir_emit_vloadss_raw_lane(c, (uint32_t)VREG_F0, (uint32_t)a2, 1);
                 } else if (ret_esz == 4) {
                     /* RV32: two registers, float in each low 32. */
                     ir_emit_vloadss_raw(c, (uint32_t)VREG_F0, (uint32_t)caddr);

@@ -280,11 +280,18 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
     return false;
 }
 
-/* Sprint 830: variadic AArch32 HFA return over one word is sret. */
+/* Sprint 830: variadic AArch32 HFA return over one word is sret.
+ * Sprint 834: variadic AArch32 floating _Complex return is sret too
+ * (base PCS; fixed prototypes return _Complex float in s0/s1 and
+ * _Complex double in d0/d1). */
 static inline bool zero_cc_abi_type_uses_sret_var(const ZeroCCCompiler *c,
         const ZeroCCType *type, bool is_ms_abi, bool is_variadic) {
     if (is_variadic && type && type->size > 4 &&
         zc_a32_hfa_return(c, type, NULL, NULL)) return true;
+    if (is_variadic && c && c->tgt.isa == ISA_AARCH32 && type &&
+        type->is_complex && type->base &&
+        (type->base->tag == TYPE_FLOAT || type->base->tag == TYPE_DOUBLE))
+        return true;
     return zero_cc_abi_type_uses_sret_fn(c, type, is_ms_abi);
 }
 
