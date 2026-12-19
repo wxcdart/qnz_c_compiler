@@ -11,6 +11,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | Develop | 753 | Develop lead | Fix _Complex _Float16 arithmetic construction wrong locals residual; sibling probe, focused regression | `289553b5` | Implementing | Bugs first; preserve 712, 738, 739 |
 
+| AArch32 correctness | 759 | Instinct compiler lane | Fix the AArch32-only ILP32 seed 1 expression case 164 differential failure; focused regression, raw/text AOT and 64-bit object parity. Preserve Sprint 756 and other active claims. | `d2923041` | Investigating | Bugs first; independent of 738/739/753 |
+
 <details>
 <summary>Landed history (128 rows)</summary>
 
