@@ -9,6 +9,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Landed as `f16b24f4` | Independent full torture passed on the pre-rebase candidate; final complex-7.c passes 8/8. Sprint 762 cleared the pre-existing -E regression; final preprocessor gate passes 19/19. |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | Alpha | 763 | Instinct verification lane | Pinned ncurses 6.5 x86-64 O0/O2/O3 build + terminfo/pad/window smoke gate (`tools/verify/ncurses_smoke.py`, `make test-ncurses-smoke`); no vendor/release/workflow changes. | `28a414f9` | Implementing | Independent; preserve 738, 739 |
+| Develop | 764 | Develop lead | Fix riscv32 ll_holes variadic long long alignment external ABI mismatch (even register pair / stack alignment); interop regression | `7c91370c` | Implementing | Bugs first; preserve 739, 763 |
 
 <details>
 <summary>Landed history (135 rows)</summary>
