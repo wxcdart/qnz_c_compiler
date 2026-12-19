@@ -85,6 +85,62 @@ void zero_cc_cpp_add_include_dir(ZeroCCPreprocessor *cpp, const char *path, bool
     }
 }
 
+
+/* Sprint 781: record a macro expanded during argument pre-expansion
+ * so self-referential residues in the expanded argument can be
+ * blue-painted for the substituted-body rescan. */
+static void cpp_record_arg_expanded(ZeroCCPreprocessor *cpp, int idx) {
+    if (cpp->arg_expand_depth <= 0) return;
+    /* Append duplicates: paint ranges are [from, count) slices, and a
+     * macro expanded by an earlier sibling argument must still be in
+     * a later argument's slice. The list resets per top-level
+     * argument, bounding growth. */
+    if (cpp->arg_expanded_count < 128)
+        cpp->arg_expanded[cpp->arg_expanded_count++] = idx;
+}
+
+/* Insert a \x01 sentinel before every identifier in `text` naming a
+ * macro recorded in arg_expanded[from..count). Returns malloc'd text. */
+static char *cpp_paint_arg_residues(ZeroCCPreprocessor *cpp, const char *text,
+                                    int from) {
+    if (from >= cpp->arg_expanded_count) return strdup(text);
+    ZeroCCBuffer out;
+    zero_cc_buf_init(&out, strlen(text) + 16);
+    const char *p = text;
+    while (*p) {
+        if (*p == '"' || *p == '\'') {
+            char q = *p;
+            zero_cc_buf_putc(&out, *p++);
+            while (*p && *p != q) {
+                if (*p == '\\' && p[1]) zero_cc_buf_putc(&out, *p++);
+                zero_cc_buf_putc(&out, *p++);
+            }
+            if (*p) zero_cc_buf_putc(&out, *p++);
+            continue;
+        }
+        if (isalpha((unsigned char)*p) || *p == '_') {
+            const char *st = p;
+            while (*p && (isalnum((unsigned char)*p) || *p == '_')) p++;
+            size_t len = (size_t)(p - st);
+            bool paint = false;
+            for (int i = from; i < cpp->arg_expanded_count && !paint; i++) {
+                const char *name = cpp->macros[cpp->arg_expanded[i]].name;
+                if (strlen(name) == len && memcmp(name, st, len) == 0)
+                    paint = true;
+            }
+            if (paint && !(st > text && st[-1] == 1))
+                zero_cc_buf_putc(&out, 1);
+            for (size_t k = 0; k < len; k++) zero_cc_buf_putc(&out, st[k]);
+            continue;
+        }
+        zero_cc_buf_putc(&out, *p++);
+    }
+    zero_cc_buf_putc(&out, 0);
+    char *r = strdup(out.data ? out.data : "");
+    zero_cc_buf_free(&out);
+    return r;
+}
+
 ZeroCCMacro* zero_cc_cpp_find_macro(ZeroCCPreprocessor *cpp, const char *name) {
     if (!cpp || !name || cpp->macro_count == 0) return NULL;
     uint32_t b = (uint32_t)(zero_cc_hash64(name) & 4095);
@@ -1044,6 +1100,18 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
             continue;
         }
 
+        /* Sprint 781: blue-painted residue from argument expansion:
+         * emit the identifier literal; keep the sentinel while still
+         * inside argument pre-expansion so outer rescans stay painted,
+         * strip it on final emission. */
+        if (*p == 1 && (isalpha((unsigned char)p[1]) || p[1] == '_')) {
+            while (*p == 1) p++;
+            if (cpp->arg_expand_depth > 0) zero_cc_buf_putc(out, 1);
+            while (*p && (isalnum((unsigned char)*p) || *p == '_'))
+                zero_cc_buf_putc(out, *p++);
+            continue;
+        }
+
         /* Identifiers or macro substitutions */
         if (isalpha((unsigned char)*p) || *p == '_') {
             char ident[128]; size_t il = 0;
@@ -1256,6 +1324,7 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                     }
                 }
                 if (m->param_count < 0) {
+                    cpp_record_arg_expanded(cpp, (int)(m - cpp->macros));
                     if (cpp->expanding_top < 39) cpp->expanding_stack[++cpp->expanding_top] = (int)(m - cpp->macros);
                     cpp->expand_depth++;
                     {
@@ -1352,6 +1421,9 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                     hash_pi >= m->param_count - 1)
                                     hash_pi = m->param_count - 1;
                                 if (arg_l > 0 && hash_pi < 32 && !hash_used[hash_pi]) {
+                                    if (cpp->arg_expand_depth == 0)
+                                        cpp->arg_expanded_count = 0;
+                                    int paint_from = cpp->arg_expanded_count;
                                     ZeroCCBuffer arg_src, arg_out;
                                     zero_cc_buf_init(&arg_src, arg_l + 2);
                                     zero_cc_buf_init(&arg_out, arg_l + 16);
@@ -1368,10 +1440,10 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                                     cpp->expand_depth--;
                                     zero_cc_buf_putc(&arg_out, 0);
                                     free(arg_str);
-                                    arg_str = (char *)malloc(arg_out.length + 1);
-                                    if (arg_str) {
-                                        memcpy(arg_str, arg_out.data, arg_out.length + 1);
-                                    } else {
+                                    arg_str = cpp_paint_arg_residues(
+                                        cpp, arg_out.data ? arg_out.data : "",
+                                        paint_from);
+                                    if (!arg_str) {
                                         arg_str = (char *)malloc(1);
                                         if (arg_str) arg_str[0] = 0;
                                     }
@@ -1727,6 +1799,7 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                     /* Blue from here - AFTER argument pre-expansion, so
                      * call-site arguments that mention M still expand -
                      * through the rescan of the substituted result. */
+                    cpp_record_arg_expanded(cpp, (int)(m - cpp->macros));
                     if (cpp->expanding_top < 39) cpp->expanding_stack[++cpp->expanding_top] = (int)(m - cpp->macros);
                     cpp->expand_depth++;
                     while (*b) {

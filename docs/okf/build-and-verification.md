@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-19T13:17:39Z
+timestamp: 2026-12-19T13:54:55Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:20:01Z
@@ -750,6 +750,14 @@ python3 tools/verify/lua_smoke.py --levels 0 2 3
 # utility checks (sort/grep/sed/tar/sha256sum, df/free/stat/...).
 make test-suckless-smoke
 python3 tools/verify/suckless_smoke.py --levels 0 2 3
+
+# Pinned nginx 1.28.3 x86-64 O0/O2/O3 smoke gate (Sprint 781):
+# nginx's own ./configure probes through a zerocc --bundled-sysroot
+# wrapper (http_rewrite/http_gzip disabled, no PCRE/OpenSSL/zlib,
+# stub_status enabled), make builds objs/nginx, then nginx -t plus
+# loopback HTTP checks (static file, stub_status, 404).
+make test-nginx-smoke
+python3 tools/verify/nginx_smoke.py --levels 0 2 3
 
 # External ABI interop gate (Verification & Scale #5, Sprint 158):
 # bidirectional zerocc.o <-> gcc.o linking over 13 calling-convention

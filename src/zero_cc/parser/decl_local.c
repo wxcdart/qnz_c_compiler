@@ -211,8 +211,37 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
            /* C23 fixed underlying type: `enum e : int { ... }` */
            c->lex.tokens[c->lex.token_pos + 2].type == TK_COLON ||
            c->lex.tokens[c->lex.token_pos + 2].type == TK_SEMI)))) {
-        zero_cc_stmt_enum(c);
-        *out_ref = AST_NULL; return true;
+        /* Sprint 781 (nginx): only a bare enum definition/declaration
+         * (no declarator) takes the stmt path, which registers
+         * declarators as GLOBALS. With a declarator
+         * (`enum { ... } state;`) fall through to the normal local
+         * declaration path so the variable is a local; previously it
+         * became a global `state` in every TU (link multiple
+         * definition). Scan to the end of the enum body: a following
+         * ';' means no declarator. */
+        size_t scan = c->lex.token_pos + 1;
+        int brace_depth = 0;
+        bool bare = false;
+        while (scan < c->lex.token_count) {
+            int tt = c->lex.tokens[scan].type;
+            if (tt == TK_LBRACE) brace_depth++;
+            else if (tt == TK_RBRACE) {
+                brace_depth--;
+                if (brace_depth == 0) {
+                    bare = scan + 1 < c->lex.token_count &&
+                           c->lex.tokens[scan + 1].type == TK_SEMI;
+                    break;
+                }
+            } else if (tt == TK_SEMI && brace_depth == 0) {
+                bare = true;
+                break;
+            }
+            scan++;
+        }
+        if (bare) {
+            zero_cc_stmt_enum(c);
+            *out_ref = AST_NULL; return true;
+        }
     }
 
     /* C89 implicit-int local declaration: `register length;` / `x;` -
@@ -474,6 +503,12 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 snprintf(defines_vla_struct_tag, sizeof(defines_vla_struct_tag), "%s", tag);
             }
         }
+        /* Sprint 781: inline enum body with declarator (decl_enum.h). */
+        if (type_tok == TK_ENUM && c->lex.token_pos < c->lex.token_count &&
+            (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE ||
+             c->lex.tokens[c->lex.token_pos].type == TK_COLON) &&
+            zero_cc_parse_inline_enum_body(c, type_start_pos, &anon_struct_type))
+            has_anon_struct = true;
         /* Check _Atomic(T) or _Atomic T */
         if (type_tok == TK_ATOMIC) {
             is_atomic = true;

@@ -10,6 +10,7 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <pwd.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -57,6 +58,14 @@ int main(void) {
     if (!strsignal(9)) return 16;
 
     if (major(makedev(8, 1)) != 8 || minor(makedev(8, 1)) != 1) return 17;
+
+    /* Sprint 781 (nginx): BSD types from sys/types.h. */
+    if (sizeof(u_char) != 1 || sizeof(u_short) != 2 || sizeof(u_int) != 4
+        || sizeof(u_long) != sizeof(long)) return 18;
+    caddr_t ca = (caddr_t)0;
+    if (ca) return 19;
+    struct passwd *(*fn_getpwnam)(const char *) = getpwnam;
+    if (!fn_getpwnam) return 20;
 
     struct stat info;
     if (stat(".", &info)) return 5;

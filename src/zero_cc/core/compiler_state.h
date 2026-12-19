@@ -100,6 +100,16 @@ typedef struct {
      * line start in the argument text is a plain token (e.g. k(#),
      * k(#undef k) - c-torture compile/921227-1), NOT a directive. */
     int arg_expand_depth;
+    /* Sprint 781 (nginx siginfo si_pid): macro indices expanded while
+     * pre-expanding arguments. A self-referential residue in the
+     * expanded argument (si_pid -> __si_fields...si_pid) is blue
+     * during argument expansion but the text-based rescan of the
+     * substituted body would re-expand it; such residues are marked
+     * with a \x01 sentinel in the argument text and emitted literal
+     * (sentinel preserved while still inside argument expansion,
+     * stripped on final emission). */
+    int arg_expanded[128];
+    int arg_expanded_count;
     char *once_files[ONCE_FILES_MAX];
     size_t once_file_count;
 

@@ -42,6 +42,7 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | [`libuv_smoke.py`](./verify/libuv_smoke.py) | Pinned libuv 1.49.2 x86-64 `-O0`/`-O2`/`-O3` bundled-sysroot build + loop/timer/idle smoke gate (Sprint 796) | `python3 tools/verify/libuv_smoke.py` / `make test-libuv-smoke` |
 | [`lua_smoke.py`](./verify/lua_smoke.py) | Pinned Lua 5.4.9 x86-64 `-O0`/`-O2`/`-O3` bundled-sysroot build + interpreter/`luac` bytecode smoke gate (Sprint 778) | `python3 tools/verify/lua_smoke.py` / `make test-lua-smoke` |
 | [`suckless_smoke.py`](./verify/suckless_smoke.py) | Pinned suckless sbase/ubase 0.1 x86-64 `-O0`/`-O2`/`-O3` bundled-sysroot build (96+37 tools) + utility smoke gate (Sprint 780) | `python3 tools/verify/suckless_smoke.py` / `make test-suckless-smoke` |
+| [`nginx_smoke.py`](./verify/nginx_smoke.py) | Pinned nginx 1.28.3 x86-64 `-O0`/`-O2`/`-O3` bundled-sysroot configure+build (no PCRE/OpenSSL/zlib) + config/HTTP smoke gate (Sprint 781) | `python3 tools/verify/nginx_smoke.py` / `make test-nginx-smoke` |
 | [`san_sweep.py`](./verify/san_sweep.py) | `zero_san` (-fsanitize=undefined) flag-ON soundness sweep | `python3 tools/verify/san_sweep.py` |
 | [`torture_run.py`](./verify/torture_run.py) | GCC `gcc.c-torture` differential conformance gate | `python3 tools/verify/torture_run.py --quick` |
 | [`diag_battery.py`](./verify/diag_battery.py) | Differential diagnostics vs gcc on `test/diag/*.c` | `python3 tools/verify/diag_battery.py` |

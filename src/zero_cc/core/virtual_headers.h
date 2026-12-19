@@ -571,6 +571,14 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "typedef unsigned long dev_t;\ntypedef unsigned long ino_t;\n"
             "typedef unsigned long blkdev_t;\ntypedef long blksize_t;\n"
             "typedef long pid_t;\n"
+            /* BSD types musl/glibc expose from sys/types.h under
+             * _GNU_SOURCE/_BSD_SOURCE; nginx uses u_char pervasively
+             * after only sys/types.h (Sprint 781). */
+            "typedef unsigned char u_char;\n"
+            "typedef unsigned short u_short;\n"
+            "typedef unsigned int u_int;\n"
+            "typedef unsigned long u_long;\n"
+            "typedef char *caddr_t;\n"
             /* glibc sys/types.h pulls in sys/sysmacros.h; musl's does
              * not, and ubase mknod/stat use makedev/major/minor after
              * only sys/types.h (Sprint 780). Linux dev_t encoding,
@@ -760,6 +768,9 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             " unsigned int pw_uid; unsigned int pw_gid;"
             " char *pw_gecos; char *pw_dir; char *pw_shell; };\n"
             "struct passwd* getpwuid(unsigned int uid);\n"
+            "struct passwd* getpwnam(const char *name);\n"
+            "int getpwnam_r(const char *name, struct passwd *pwd, char *buf, unsigned long buflen, struct passwd **result);\n"
+            "int getpwuid_r(unsigned int uid, struct passwd *pwd, char *buf, unsigned long buflen, struct passwd **result);\n"
             "unsigned int getuid(void);\n"
             "unsigned int geteuid(void);\n"
             "#endif\n"
