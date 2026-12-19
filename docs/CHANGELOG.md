@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 795: add pinned `libxml2` 2.13.5 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/libxml2_smoke.py`, `make test-libxml2-smoke`: bundled-sysroot build + `xmlReadMemory`/DOM/attribute/content smoke test) and fix `#define` value capture in `src/zero_cc/core/preprocessor_directives.c` (`zero_cc_cpp_capture_define_value`) so `//` and `/* ... */` inside string/char literals are not treated as comments (`test/jit/pp_define_string_comment_chars.c`).
+
 - Sprint 794: add pinned `libmpdec` (`mpdecimal` 4.0.0) x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/libmpdec_smoke.py`, `make test-libmpdec-smoke`: bundled-sysroot `MACHINE=ansi64` build + `mpd_add`/`mpd_sqrt`/`mpd_fma` smoke test).
 
 - Sprint 768: add pinned `expat` 2.6.4 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/expat_smoke.py`, `make test-expat-smoke`: bundled-sysroot build + `XML_Parse`/element/attribute/CDATA smoke test) and fix three compiler bugs: (1) `typedef enum E Name(params);` function-type typedefs now set `et.is_func = true` (`src/zero_cc/parser/decl_enum.h`, `test/jit/typedef_enum_fn.c`); (2) forward-declaring a static function via a function-type typedef (`static Processor prologProcessor;`) sets `fn->is_prototype = true` so no stray global `T` symbol is emitted (`src/zero_cc/jit/compile_unit.c`); (3) reverse copy-coalescing hint in `src/zero_cc/ir/live_range.h` now requires `last_def_before[d] <= last_def_before[s1]` so a dead definition of `d` cannot clobber `s1`'s shared register (`test/jit/regalloc_reverse_hint_dead_def.c`).

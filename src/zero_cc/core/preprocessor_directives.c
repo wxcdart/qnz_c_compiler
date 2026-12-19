@@ -744,6 +744,34 @@ char *zero_cc_cpp_capture_define_value(ZeroCCPreprocessor *cpp, const char **pp)
     size_t vlen = 0, vcap = 1024;
     while (*p && *p != '\n') {
         if (*p == '\\' && p[1] == '\n') { p += 2; cpp->line_num++; continue; }
+        if (*p == '"' || *p == '\'') {
+            char q = *p;
+            do {
+                if (*p == '\\' && p[1] == '\n') { p += 2; cpp->line_num++; continue; }
+                if (vlen + 3 > vcap) {
+                    size_t nc = (vlen + 3) * 2;
+                    char *nv = (char *)realloc(val, nc);
+                    if (!nv) { free(val); *pp = p; return NULL; }
+                    val = nv; vcap = nc;
+                }
+                if (*p == '\\' && p[1]) {
+                    val[vlen++] = *p++;
+                    val[vlen++] = *p++;
+                } else {
+                    val[vlen++] = *p++;
+                }
+            } while (*p && *p != '\n' && *p != q);
+            if (*p == q) {
+                if (vlen + 2 > vcap) {
+                    size_t nc = (vlen + 2) * 2;
+                    char *nv = (char *)realloc(val, nc);
+                    if (!nv) { free(val); *pp = p; return NULL; }
+                    val = nv; vcap = nc;
+                }
+                val[vlen++] = *p++;
+            }
+            continue;
+        }
         if (*p == '/' && p[1] == '/') break;  /* line comment ends the value */
         if (*p == '/' && p[1] == '*') {
             p += 2;
