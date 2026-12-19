@@ -6,6 +6,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Driver | 812 | Instinct compiler lane | Route x86-64 ELF `-c file.S` through ZeroCC preprocessing and explicit GNU assembly; preserve macro/include flags and object naming. Check a reduced GCC oracle and untouched LuaJIT lj_vm.S. No cross assembler expansion, JIT changes, bswap fix, or partial linking. | `83be112f` | Implementing | LuaJIT build boundary first; independent of inline alignment. |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | Loop vectorizer legality | 811 | Instinct compiler lane | Refuse loop vectorization when an address store is outside the supported store inventory, notably OP_STORE_64 beside a supported word store. Preserve supported-loop vectorization. Verify the callback-table regression and untouched libjpeg ICC CTest. | `f492988d` | Implementing | Focused correctness fix; no new vector lowering or backend ops. |
 
