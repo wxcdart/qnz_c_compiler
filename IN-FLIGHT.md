@@ -6,6 +6,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Alpha | 820 | Instinct verification lane | Pinned lz4 1.10.0 x86-64 O0/O2/O3 build + compress/decompress/HC smoke gate (`tools/verify/lz4_smoke.py`, `make test-lz4-smoke`); no vendor/release/workflow changes. | `c58f87b1` | Claimed | Independent; preserve active claims |
 | Integrated assembler | 817 | Instinct compiler lane | Honor bare function-scope x86-64 `.p2align 5` with NOP padding. Preserve 32-byte alignment in JIT TU placement and default/named ELF text object sections. Verify GCC, JIT, text, raw object placement, and unchanged zstd lazy TU. No fill/max-skip forms, other ISAs, or non-ELF extensions. | `eba5a2f1` | Implementing | Independent of Sprint 812; no other assembler syntax changes. |
 | GNU inline assembly | 814 | Instinct compiler lane | Respect x86-64 fixed-register asm operand reservations when assigning a callee-saved GPR across a call; fix the four asm_basic text diagnostics with focused three-path GCC parity. No new constraints. | `aaecd136` | Claimed | Product push after gates in maintainer window. |
 | Assembly debug line tables | 815 | Instinct compiler lane | Register the source file before the first text assembly location row whether the first emitted definition has a prior declaration or a nonzero symbol index. Preserve raw DWARF. | `aaecd136` | Claimed | Product push after gates in maintainer window. |
