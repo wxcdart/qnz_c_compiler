@@ -2327,6 +2327,29 @@ def main():
             rc, _, err = run_zerocc(["-fsyntax-only", str(case)])
             check(name, rc == 1 and message in err, f"rc={rc} err={err!r}")
 
+    # Sprint 798: symbolic asm names are resolved before emitter selection.
+    with tempfile.TemporaryDirectory(prefix="zerocc-asm-names-") as tmp:
+        case = Path(tmp) / "bad.c"
+        for name, source, message in (
+            ("asm-name-unknown", 'void f(int a) { __asm__("nop # %[missing]" : : "r"(a)); }',
+             "unknown asm operand name 'missing'"),
+            ("asm-name-duplicate", 'void f(int a) { int b; __asm__("" : [x] "=r"(b) : [x] "r"(a)); }',
+             "duplicate asm operand name 'x'"),
+            ("asm-name-missing-bracket", 'void f(int a) { __asm__("nop # %[x" : : [x] "r"(a)); }',
+             "unclosed named asm operand reference"),
+            ("asm-name-slot-10",
+             'void f(int a) { int x, y, z; __asm__("nop # %[last]" : "=r"(x), "=r"(y), "=r"(z)'
+             ' : "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), [last] "m"(a)); }',
+             "named asm operand 'last' has slot 10; only slots 0-9 are supported"),
+        ):
+            case.write_text(source + "\n")
+            rc, _, err = run_zerocc(["-S", str(case), "-o", str(case.with_suffix(".s"))])
+            check(name, rc == 1 and message in err, f"rc={rc} err={err!r}")
+        case.write_text('void f(int a) { int x, y; __asm__("nop # %[last]" : "=r"(x), "=r"(y)'
+                        ' : "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), [last] "m"(a)); }\n')
+        rc, _, err = run_zerocc(["-S", str(case), "-o", str(case.with_suffix(".s"))])
+        check("asm-name-slot-9", rc == 0, f"rc={rc} err={err!r}")
+
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} driver tests passed")
     if failed:

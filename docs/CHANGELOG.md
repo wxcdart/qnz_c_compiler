@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 798: resolve named GNU inline-asm template operands to existing slots 0–9. Diagnose unknown, duplicate, or out-of-range names; preserve numeric operands, escaped percent signs, and named `asm goto` labels.
+
 - Sprint 797: make `-S` retain static-local data reached through pointer initializers and emit the correct symbol and element offsets. JIT and raw object output are unchanged.
 
 - Sprint 804: inline an explicitly `static inline` signed-int helper with exactly one ordinary local initialization and a return of that local at x86-64 O2/O3. Normalize the copy used for inlining only; keep other local shapes, out-of-line bodies and LTO unchanged.

@@ -4,7 +4,7 @@ title: Integrated Inline Assembly Roadmap
 description: Architectural roadmap and design for Clang-style integrated inline assembly in ZeroCC across AOT and JIT modes.
 resource: backend/inline-asm
 tags: [inline-asm, roadmap, jit, aot, register-allocation, isa, assembly]
-timestamp: 2026-12-07T11:43:22Z
+timestamp: 2026-12-19T16:54:12Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -31,6 +31,7 @@ ZeroCC currently implements the following subset of inline assembly features:
    - Parses the complete GNU extended assembly structure:
      `__asm__ [volatile] ( "template" : outputs : inputs : clobbers )`
    - Recognizes modifiers (`=`, `+`, `&`), register/memory constraints (`r`, `m`), matching digits (`0`–`9`), and clobber lists (`"memory"`, `"cc"`).
+   - Sprint 798 resolves `%[name]` and supported named register-width modifiers after the output/input lists are complete, to existing single-digit operand slots. The frontend rejects duplicate names, unknown references, and symbolic references to slots 10–15. Numeric references, `%%`, `%l[label]`, and constraint semantics stay unchanged.
 2. **Optimization & Memory Barriers**:
    - Empty templates (`"" : : : "memory"`) and constraint-only assignments (`"" : "=r"(x) : "0"(y)`) are recognized and lowered as compiler/memory barriers and identity assignments.
 3. **Symbol Redirection (`__asm__("symbol")`)**:

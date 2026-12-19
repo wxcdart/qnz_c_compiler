@@ -19,6 +19,7 @@
 #include "zero_cc/parser/zero_cc_declarator_stack.h"
 
 #include "zero_cc/parser/decl_local.h"
+#include "zero_cc/parser/ast_asm_names.h"
 
 static void zero_cc_synchronize_ast(ZeroCCCompiler *c) {
     if (c->lex.token_pos < c->lex.token_count) {
@@ -73,7 +74,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
     if (t == TK_IDENT && (strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__asm__") == 0 ||
          strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__asm") == 0 ||
          strcmp(c->lex.tokens[c->lex.token_pos].str_val, "asm") == 0)) {
-        c->lex.token_pos++;
+        size_t asm_token = c->lex.token_pos++;
         int asm_volatile = 0;
         int asm_goto = 0;
         while (c->lex.token_pos < c->lex.token_count) {
@@ -148,6 +149,9 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
         char in_constraints[8][32] = {{0}};
         int in_count = 0;
         char last_constraint[32] = {0};
+        const char *out_names[8] = {NULL}, *in_names[8] = {NULL};
+        const char *last_name = NULL;
+        bool asm_bad_name = false;
         char asm_clobbers[8][16] = {{0}};
         int asm_clobber_count = 0;
         char asm_labels[8][64] = {{0}};
@@ -158,6 +162,10 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
                c->lex.tokens[c->lex.token_pos].type != TK_SEMI &&
                !(asm_paren && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN)) {
             ZeroCCTokType ot = c->lex.tokens[c->lex.token_pos].type;
+            if (last_name && (ot == TK_COLON || ot == TK_COLONCOLON || ot == TK_COMMA)) {
+                asm_bad_name = true;
+                break;
+            }
             if (ot == TK_COLON) {
                 colon_section++;
                 last_constraint[0] = '\0';
@@ -170,14 +178,16 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
                 last_constraint[0] = '\0';
                 c->lex.token_pos++;
             } else if (ot == TK_LBRACKET && (colon_section == 1 || colon_section == 2)) {
-                /* Symbolic operand name: [name] */
-                c->lex.token_pos++;
-                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
-                    c->lex.token_pos++;
+                /* Attach [name] to the operand when its expression is recorded. */
+                size_t name_pos = c->lex.token_pos + 1;
+                if (last_name || name_pos + 1 >= c->lex.token_count ||
+                    c->lex.tokens[name_pos].type != TK_IDENT ||
+                    c->lex.tokens[name_pos + 1].type != TK_RBRACKET) {
+                    asm_bad_name = true;
+                    break;
                 }
-                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) {
-                    c->lex.token_pos++;
-                }
+                last_name = c->lex.tokens[name_pos].str_val;
+                c->lex.token_pos = name_pos + 2;
             } else if (ot == TK_IDENT && colon_section == 4) {
                 const char *s = c->lex.tokens[c->lex.token_pos].str_val;
                 if (s && asm_label_count < 8) {
@@ -204,13 +214,18 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
                 ASTRef e = parse_expr_ast_internal(c, arena);
                 if (colon_section == 1 && out_count < 8) {
                     out_exprs[out_count] = e;
+                    out_names[out_count] = last_name;
                     snprintf(out_constraints[out_count], sizeof(out_constraints[0]), "%s", last_constraint);
                     out_count++;
                 } else if (colon_section == 2 && in_count < 8) {
                     in_exprs[in_count] = e;
+                    in_names[in_count] = last_name;
                     snprintf(in_constraints[in_count], sizeof(in_constraints[0]), "%s", last_constraint);
                     in_count++;
+                } else if (last_name) {
+                    asm_bad_name = true;
                 }
+                last_name = NULL;
                 if (c->lex.token_pos < c->lex.token_count &&
                     c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
             } else {
@@ -218,7 +233,8 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
                 break;
             }
         }
-        if (asm_bail) {
+        if (last_name) asm_bad_name = true;
+        if (asm_bail || asm_bad_name) {
             /* Desynced: skip to the ';' at bracket depth 0 (an inner
              * `)` from an operand list must not end the skip). */
             int depth = 0;
@@ -234,6 +250,23 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
         }
         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
+        if (asm_bad_name || (!asm_bail && colon_section > 0)) {
+            const char *names[16];
+            for (int i = 0; i < out_count; i++) names[i] = out_names[i];
+            for (int i = 0; i < in_count; i++) names[out_count + i] = in_names[i];
+            size_t after_asm = c->lex.token_pos;
+            c->lex.token_pos = asm_token;
+            if (asm_bad_name) diag_report_error_at_token(c, "invalid asm operand name declaration");
+            bool valid = !asm_bad_name &&
+                         zc_asm_names_unique(c, names, out_count + in_count, asm_labels, asm_label_count) &&
+                         zc_asm_resolve_names(c, asm_tpl, names, out_count + in_count);
+            c->lex.token_pos = after_asm;
+            if (!valid) {
+                free(asm_tpl);
+                c->diag.had_error = 1;
+                return AST_NULL;
+            }
+        }
         ASTRef head_stmt = AST_NULL;
         ASTRef tail_stmt = AST_NULL;
         if (!asm_nonempty && !asm_bail) {

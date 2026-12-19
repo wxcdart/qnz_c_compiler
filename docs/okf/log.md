@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T16:44:38Z
+timestamp: 2026-12-19T16:54:12Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:43:38Z
@@ -3619,3 +3619,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `global-data-relocs.md`
 - Sprint 797: keep and emit text data targets reached through kind-4 static-local initializers.
+
+## 2026-12-19 — Updated `inline-assembly-roadmap.md`
+- Sprint 798: normalize named inline-asm operands to existing slots 0–9 before emission.
