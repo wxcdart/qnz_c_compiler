@@ -29,6 +29,7 @@
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/opt/opt_pgo.h"
 #include "zero_cc/jit/compile.h"
+#include "zero_cc/jit/inline_candidate.h"
 
 static inline void zero_cc_ensure_param_cap(SemContext *ctx, ZeroCCType **types, const char ***names, size_t *cap, size_t needed) {
     if (needed <= *cap) return;
@@ -1282,92 +1283,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                                      diag_error_count(ctx->diags) == err_count_before);
 
         if (sem_ok) {
-            /* Record small static/inline (or LTO-visible) function body in translation-unit arena for inlining.
-             * Sprint 35 Phase 1 (inline audit) conservative candidate filters - the
-             * call-site expander re-lowers the body in the CALLER's context, where the
-             * callee's parse-time state is unavailable or collides:
-             *  - no float/double params or return (param temps carry no FP class; the
-             *    param-substitution path forces expr.is_float=0, so FP params/
-             *    returns miscompile at -O2),
-             *  - no local declarations in the body (locals are registered at parse
-             *    time in the callee's per-function table; at the call site they lower
-             *    to TEMP_NONE and corrupt the caller),
-             *  - no labels/goto (user labels resolve through a global name-based map;
-             *    a same-named caller label would alias the inlined body's target),
-             *  - no &param (value params bind to virtual registers with no address).
-             *  Real calls from the inlined body, struct params/returns <=8B, multiple
-             *  returns, and nested inlining (depth < 2) are verified safe.
-             *  Sprint 110: 128-bit scalar params/returns are safe to inline - the
-             *  inlined param substitution sets expr.is_128, the arg loop
-             *  normalizes 128-bit width, and the inlined return widens + MOV128s
-             *  into the target temp. */
-            bool uses_va_arg_pack = fn->is_variadic && fn_inline &&
-                (zero_cc_ast_has_call(&arena, body, "__builtin_va_arg_pack") ||
-                 zero_cc_ast_has_call(&arena, body, "__builtin_va_arg_pack_len"));
-            bool ret_is_128_scalar = (fn_ret_type.tag == TYPE_INT128 ||
-                                      fn_ret_type.tag == TYPE_UINT128);
-            if (c->tu_ast_arena && (fn_inline || fn_static || (c->lto_mode && !fn->is_weak)) &&
-                (!fn->is_variadic || uses_va_arg_pack) &&
-                !fn->returns_struct && (fn->ret_struct_sz <= 8 || ret_is_128_scalar)) {
-                ZeroCCASTArena *tu_arena = (ZeroCCASTArena *)c->tu_ast_arena;
-                size_t node_count = zero_cc_ast_node_count(&arena, body);
-                size_t max_nodes = (fn_inline || c->opts.opt_level >= OPT_LEVEL_O3) ? 100 : 60;
-                if (c->opts.profile_use && c->opts.pgo_profile && fn->name[0]) {
-                    uint64_t fn_hits = zc_pgo_get_fn_count(c->opts.pgo_profile, fn->name);
-                    if (fn_hits == 0 && !fn_inline) {
-                        max_nodes = 0; /* Cold function: avoid inlining */
-                    } else if (fn_hits >= 10) {
-                        max_nodes = 250; /* Hot function: expand inline budget */
-                    }
-                }
-                bool inline_ok = (node_count > 0 && node_count <= max_nodes &&
-                                  !zero_cc_ast_has_call(&arena, body, fn->name));
-                if (inline_ok) {
-                    if (fn->param_count > 8)
-                        inline_ok = false;
-                    if (fn->returns_struct || fn->return_type.tag == TYPE_STRUCT ||
-                        fn->return_type.tag == TYPE_UNION || fn->return_type.is_complex ||
-                        (fn->return_type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&fn->return_type)))
-                        inline_ok = false;
-                    for (size_t p = 0; inline_ok && p < fn->param_count; p++) {
-                        if (fn->param_types[p].tag == TYPE_STRUCT || fn->param_types[p].tag == TYPE_UNION ||
-                            fn->param_types[p].tag == TYPE_ARRAY || fn->param_types[p].is_complex ||
-                            (fn->param_types[p].tag == TYPE_USER_0 && zero_cc_type_is_vector(&fn->param_types[p])))
-                            inline_ok = false;
-                    }
-                }
-                if (inline_ok) {
-                    if (zero_cc_ast_has_local_decl(&arena, body) ||
-                        zero_cc_ast_has_label_goto(&arena, body) ||
-                        zero_cc_ast_has_asm(&arena, body) ||
-                        /* __builtin_apply_args snapshots the CURRENT
-                         * function's parameters - an inlined body would
-                         * capture the caller's table (or none) instead of
-                         * the callee's, so such functions keep their own
-                         * frame and are never inlined. */
-                        zero_cc_ast_has_call(&arena, body, "__builtin_apply_args"))
-                        inline_ok = false;
-                }
-                if (inline_ok && fn->param_count > 0) {
-                    if (zero_cc_ast_addr_of_param(&arena, body, fn->param_names, (int)fn->param_count))
-                        inline_ok = false;
-                    /* (Sprint 41) A write to a value param (x = / x op=) has no
-                     * stack slot in the inlined body, so the store is dropped and
-                     * later reads see the stale argument. Do not inline such fns. */
-                    if (inline_ok && zero_cc_ast_assigns_to_param(&arena, body, fn->param_names, (int)fn->param_count))
-                        inline_ok = false;
-                }
-                if (inline_ok) {
-                    ASTRef cloned_body = zero_cc_ast_clone(&arena, body, tu_arena);
-                    if (cloned_body != AST_NULL) {
-                        fn->can_inline = true;
-                        fn->inline_body = cloned_body;
-                        fn->ast_arena = tu_arena;
-                        fn->perm_arena = perm;
-                        fn->lto_can_cross_inline = true;
-                    }
-                }
-            }
+            zc_record_inline_candidate(c, ctx, &arena, body, fn, &fn_ret_type,
+                                       perm, fn_static, fn_inline);
             /* No LTO/IPCP clone of GNU asm bodies: asm operand refs name the source arena. */
             if ((c->lto_mode || c->opts.opt_level >= OPT_LEVEL_O2) && !has_nested && c->tu_ast_arena &&
                 (fn_static || c->lto_mode) && !zero_cc_ast_has_asm(&arena, body)) {

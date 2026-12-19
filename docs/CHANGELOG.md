@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 804: inline an explicitly `static inline` signed-int helper with exactly one ordinary local initialization and a return of that local at x86-64 O2/O3. Normalize the copy used for inlining only; keep other local shapes, out-of-line bodies and LTO unchanged.
+
 - Sprint 807: SysV x86-64 aggregate ABI classification stops at pointer fields. Self-referential structs no longer recurse through pointees during AOT compilation (`pr113616.c`), and pointers to long-double records do not inherit the pointee's x87 classification.
 
 - Sprint 801: add the x86-64 bundled SSE2 `_mm_avg_epu8` intrinsic with correctly rounded unsigned byte lanes in JIT, raw AOT, and assembly output. No new backend opcode.

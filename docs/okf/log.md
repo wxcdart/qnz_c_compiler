@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T16:30:39Z
+timestamp: 2026-12-19T16:37:26Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:43:38Z
@@ -3613,3 +3613,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `abi-sysv-x86_64.md`
 - Sprint 807: classify stored aggregate fields without following pointer referents.
+
+## 2026-12-19 — Updated `optimization-passes.md`
+- Sprint 804: normalize a proved single signed-int local and immediate return in the inlining copy of same-TU x86-64 static inline helpers. No new caller local or LTO behavior.

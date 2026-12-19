@@ -898,6 +898,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
         return 1;
     }
 
+    comp->opts.lto_requested = opts->lto != 0;
     char *lto_prep_copy = (opts->lto && !opts->emit_asm) ? strdup(prep) : NULL;
 
     /* Tokenize */
