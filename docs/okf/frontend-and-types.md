@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T21:58:45Z
+timestamp: 2026-12-19T22:02:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -81,6 +81,12 @@ instead of a data reloc and segfaulted. Grouping depth closes interleaved
 with member/index steps, and a trailing `+/-` constant is scaled by the
 cast pointee size (or the addressed object's size without a cast).
 Regression: `test/jit/brace_init_cast_paren_addr.c`.
+
+Sprint 839 closes the groups that enclose the offset as well as those that
+close immediately after the address operand. Only tracked parentheses are
+consumed, leaving comma and brace delimiters to the initializer walker.
+The grouped plus/minus, cast-scale, string, and invalid delimiter cases are
+covered by `test/jit/grouped_brace_address_offset.c` and the driver gate.
 
 ## Static complex initializers
 

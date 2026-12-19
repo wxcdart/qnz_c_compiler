@@ -2216,6 +2216,18 @@ static void zc_addr_const_offset(ZeroCCCompiler *c, size_t *ap, size_t scale, si
     }
 }
 
+/* Existing address forms may close an operand group before +/- N and
+ * an enclosing expression group after it. Leave untracked delimiters to
+ * the brace walker, and diagnose an opener that never closed. */
+static void zc_finish_brace_addr(ZeroCCCompiler *c, size_t ap, int pdepth,
+                                int gdepth, size_t scale, size_t *addoff) {
+    zc_close_addr_parens(c, &ap, &pdepth, &gdepth);
+    zc_addr_const_offset(c, &ap, scale, addoff);
+    zc_close_addr_parens(c, &ap, &pdepth, &gdepth);
+    c->lex.token_pos = ap;
+    if (pdepth || gdepth) diag_report_error_at_token(c, "unclosed parentheses in brace address initializer");
+}
+
 static void zc_init_cursor_leaf(size_t *cursor, bool has_desig, const ZcInitTarget *tgt) {
     if (!cursor) return;
     if (has_desig) {
@@ -2489,9 +2501,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_RBRACKET) ap++;
                     if (n > 0) addoff = (size_t)n;
                 }
-                zc_close_addr_parens(c, &ap, &pdepth, &gdepth);
-                zc_addr_const_offset(c, &ap, cast_scale, &addoff);
-                c->lex.token_pos = ap;
+                zc_finish_brace_addr(c, ap, pdepth, gdepth, cast_scale, &addoff);
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                     ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                     dr->data_patch_offset = data_patch_off + tgt.abs_off;
@@ -2545,9 +2555,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                         if (cur_t.base) cur_t = *cur_t.base;
                     }
                 }
-                zc_close_addr_parens(c, &ap, &pdepth, &gdepth);
-                zc_addr_const_offset(c, &ap, cast_scale ? cast_scale : cur_t.size, &addoff);
-                c->lex.token_pos = ap;
+                zc_finish_brace_addr(c, ap, pdepth, gdepth, cast_scale ? cast_scale : cur_t.size, &addoff);
                 if (rsl) {
                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                         ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];

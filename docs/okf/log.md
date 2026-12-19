@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T21:58:45Z
+timestamp: 2026-12-19T22:02:05Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
 timestamp: 2026-12-19T20:05:58Z
@@ -3718,3 +3718,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `frontend-and-types.md`
 - Sprint 838: accept `_Alignas` interleaved with file-scope storage and type qualifiers.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 839: finish tracked brace-address groups after the scaled constant offset.

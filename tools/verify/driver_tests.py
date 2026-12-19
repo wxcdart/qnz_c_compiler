@@ -990,6 +990,48 @@ def check_x86_inline_text_alignment(scratch):
                   cc.stderr)
 
 
+def check_grouped_brace_address(scratch):
+    """Consume balanced address groups without swallowing brace delimiters."""
+    fixture = str(Path(ROOT) / "test" / "jit" / "grouped_brace_address_offset.c")
+    rc, _, err = run_zerocc(["-O2", "--run", fixture])
+    check("brace-grouped-address-jit", rc == 0, f"rc={rc} err={err!r}")
+    obj = str(scratch / "brace-address.o")
+    exe = str(scratch / "brace-address")
+    rc, _, err = run_zerocc(["-O2", "-c", fixture, "-o", obj])
+    if rc == 0:
+        rc, _, err = run_zerocc(["--bundled-sysroot", "-static", obj, "-o", exe])
+        if rc == 0:
+            rc = run_exe(exe).returncode
+    check("brace-grouped-address-raw", rc == 0, f"rc={rc} err={err!r}")
+    asm = str(scratch / "brace-address.s")
+    rc, _, err = run_zerocc(["-O2", "-S", fixture, "-o", asm])
+    gcc = shutil.which("gcc")
+    if rc == 0 and gcc:
+        text = subprocess.run([gcc, "-no-pie", asm, "-o", exe],
+                              capture_output=True, text=True, timeout=30)
+        rc, err = text.returncode, text.stderr
+        if rc == 0:
+            rc = run_exe(exe).returncode
+    check("brace-grouped-address-text", rc == 0, f"rc={rc} err={err!r}")
+
+    bad = scratch / "brace-address-bad.c"
+    for name, expr, diagnostic in (
+        ("missing-close", "((&a[0]) + 1", "unclosed parentheses in brace address initializer"),
+        ("extra-close", "((&a[0]) + 1))", "unexpected token in brace initializer"),
+    ):
+        bad.write_text("struct S { int *p; }; static int a[2];\n"
+                       f"static struct S s = {{ {expr} }};\n"
+                       "int main(void) { return s.p != &a[1]; }\n")
+        for mode, args in (
+            ("jit", ["--run"]),
+            ("raw", ["-c", "-o", str(scratch / "bad-address.o")]),
+            ("text", ["-S", "-o", str(scratch / "bad-address.s")]),
+        ):
+            rc, _, err = run_zerocc([*args, str(bad)])
+            check(f"brace-grouped-address-{name}-{mode}", rc == 1 and diagnostic in err,
+                  f"rc={rc} err={err!r}")
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -1002,6 +1044,7 @@ def main():
         scratch = Path(tmp)
         check_jit_phase_reporting()
         check_preprocessed_assembly(tmp)
+        check_grouped_brace_address(scratch)
         check_member_load_width(scratch)
         check_fib_edge_loop(scratch)
         check_scalar_reduce(scratch)
