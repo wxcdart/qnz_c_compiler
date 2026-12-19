@@ -630,7 +630,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#ifndef _SYS_MMAN_H\n#define _SYS_MMAN_H 1\n"
             "typedef unsigned long size_t;\n"
             "#define PROT_NONE 0\n#define PROT_READ 1\n#define PROT_WRITE 2\n#define PROT_EXEC 4\n"
-            "#define MAP_SHARED 1\n#define MAP_PRIVATE 2\n#define MAP_ANONYMOUS 32\n#define MAP_ANON 32\n"
+            "#define MAP_SHARED 1\n#define MAP_PRIVATE 2\n#define MAP_ANONYMOUS 32\n#define MAP_ANON 32\n#define MAP_POPULATE 0x08000\n"
             "#define MAP_FAILED ((void*)-1)\n"
             "#define MREMAP_MAYMOVE 1\n#define MREMAP_FIXED 2\n#define MREMAP_DONTUNMAP 4\n"
             "void* mmap(void *addr, size_t length, int prot, int flags, int fd, long offset);\n"

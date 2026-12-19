@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T13:08:18Z
+timestamp: 2026-12-19T13:17:39Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -3585,3 +3585,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 795: libxml2 2.13.5 pinned x86-64 smoke gate and #define string-literal comment fix
+
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 796: libuv 1.49.2 pinned x86-64 smoke gate and 3 compiler fixes

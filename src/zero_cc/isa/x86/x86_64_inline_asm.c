@@ -380,6 +380,7 @@ static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
 
     /* Check for zero-operand instructions */
     if (strcmp(mnem, "nop") == 0)     { me_emit_u8(c, 0x90); return 0; }
+    if (strcmp(mnem, "rep") == 0)     { me_emit_u8(c, 0xF3); return 0; }
     if (strcmp(mnem, "rdtsc") == 0)   { me_emit_u8(c, 0x0F); me_emit_u8(c, 0x31); return 0; }
     if (strcmp(mnem, "cpuid") == 0)   { me_emit_u8(c, 0x0F); me_emit_u8(c, 0xA2); return 0; }
     if (strcmp(mnem, "pause") == 0)   { me_emit_u8(c, 0xF3); me_emit_u8(c, 0x90); return 0; }

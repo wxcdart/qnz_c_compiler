@@ -39,6 +39,7 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | [`expat_smoke.py`](./verify/expat_smoke.py) | Pinned expat 2.6.4 x86-64 `-O0`/`-O2`/`-O3` bundled-sysroot build + XML_Parse/element/CDATA smoke gate (Sprint 768) | `python3 tools/verify/expat_smoke.py` / `make test-expat-smoke` |
 | [`libmpdec_smoke.py`](./verify/libmpdec_smoke.py) | Pinned mpdecimal (libmpdec) 4.0.0 x86-64 `-O0`/`-O2`/`-O3` bundled-sysroot (`MACHINE=ansi64`) build + add/sqrt/fma smoke gate (Sprint 794) | `python3 tools/verify/libmpdec_smoke.py` / `make test-libmpdec-smoke` |
 | [`libxml2_smoke.py`](./verify/libxml2_smoke.py) | Pinned libxml2 2.13.5 x86-64 `-O0`/`-O2`/`-O3` bundled-sysroot build + DOM/prop/content smoke gate (Sprint 795) | `python3 tools/verify/libxml2_smoke.py` / `make test-libxml2-smoke` |
+| [`libuv_smoke.py`](./verify/libuv_smoke.py) | Pinned libuv 1.49.2 x86-64 `-O0`/`-O2`/`-O3` bundled-sysroot build + loop/timer/idle smoke gate (Sprint 796) | `python3 tools/verify/libuv_smoke.py` / `make test-libuv-smoke` |
 | [`lua_smoke.py`](./verify/lua_smoke.py) | Pinned Lua 5.4.9 x86-64 `-O0`/`-O2`/`-O3` bundled-sysroot build + interpreter/`luac` bytecode smoke gate (Sprint 778) | `python3 tools/verify/lua_smoke.py` / `make test-lua-smoke` |
 | [`san_sweep.py`](./verify/san_sweep.py) | `zero_san` (-fsanitize=undefined) flag-ON soundness sweep | `python3 tools/verify/san_sweep.py` |
 | [`torture_run.py`](./verify/torture_run.py) | GCC `gcc.c-torture` differential conformance gate | `python3 tools/verify/torture_run.py --quick` |

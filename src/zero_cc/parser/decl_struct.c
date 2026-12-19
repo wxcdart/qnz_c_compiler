@@ -771,9 +771,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             ZeroCCType *dcl_fnp = NULL;
             size_t dcl_fnp_count = 0;
             bool dcl_fnp_variadic = false;
+            ZeroCCType dcl_ptr_array_type = {0};
             if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
                 c->lex.token_pos + 1 < c->lex.token_count &&
                 c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR) {
+                size_t dcl_paren_start = c->lex.token_pos;
                 c->lex.token_pos++; /* ( */
                 c->lex.token_pos++; /* * */
                 dcl_is_fnptr = true;
@@ -798,6 +800,15 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     dcl_fnptr_dims[dcl_fnptr_ndims++] = dim > 0 ? (size_t)dim : 0;
                 }
                 if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
+                if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
+                    ZeroCCType elem = inner_type;
+                    elem.is_const |= st_lead_const;
+                    elem.is_volatile |= st_lead_volatile;
+                    for (int pi = 0; pi < ptr_depth; pi++) elem = zero_cc_type_ptr(&elem);
+                    zc_parse_member_pointee_array(c, zc_ensure_tu_ast_arena(c),
+                                                  dcl_paren_start, elem, &dcl_ptr_array_type);
+                    dcl_is_fnptr = false;
+                }
                 /* Parse the pointee's parameter list so the fnptr member
                  * carries its prototype (see zc_parse_member_fn_params). */
                 if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
@@ -931,7 +942,12 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     if (is_ptr) {
                         if (st_lead_const) pt.is_const = true;
                         if (st_lead_volatile) pt.is_volatile = true;
-                        if (dcl_is_fnptr) {
+                        if (dcl_ptr_array_type.tag == TYPE_PTR) {
+                            m->base = dcl_ptr_array_type.base;
+                            m->is_const = dcl_ptr_array_type.is_const;
+                            m->is_volatile = dcl_ptr_array_type.is_volatile;
+                            m->is_atomic = dcl_ptr_array_type.is_atomic;
+                        } else if (dcl_is_fnptr) {
                             /* Function-pointer member: the member's base is
                              * the function's RETURN type - the inner type
                              * wrapped exactly once per STAR CONSUMED BEFORE
@@ -1037,7 +1053,12 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     if (is_ptr) {
                         if (st_lead_const) pt.is_const = true;
                         if (st_lead_volatile) pt.is_volatile = true;
-                        if (dcl_is_fnptr) {
+                        if (dcl_ptr_array_type.tag == TYPE_PTR) {
+                            m->base = dcl_ptr_array_type.base;
+                            m->is_const = dcl_ptr_array_type.is_const;
+                            m->is_volatile = dcl_ptr_array_type.is_volatile;
+                            m->is_atomic = dcl_ptr_array_type.is_atomic;
+                        } else if (dcl_is_fnptr) {
                             /* Function-pointer member: base = the function's
                              * RETURN type - the inner type wrapped once per
                              * pre-group star (see the union branch above). */

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 796: add pinned `libuv` 1.49.2 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/libuv_smoke.py`, `make test-libuv-smoke`: bundled-sysroot `cmake` build + `uv_loop_init`/`uv_timer_start`/`uv_idle_start`/`uv_run` smoke test) and fix three compiler gaps: (1) support `rep` (`0xF3`) in x86-64 integrated inline assembler (`src/zero_cc/isa/x86/x86_64_inline_asm.c`, `test/jit/asm_rep_nop.c`); (2) add `MAP_POPULATE` to virtual `<sys/mman.h>` (`src/zero_cc/core/virtual_headers.h`); (3) support pointer-to-array struct/union members `struct S (*prep)[N]` on the `decl_struct.c` `dcl` path (`test/jit/struct_member_ptr_to_array.c`).
+
 - Sprint 795: add pinned `libxml2` 2.13.5 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/libxml2_smoke.py`, `make test-libxml2-smoke`: bundled-sysroot build + `xmlReadMemory`/DOM/attribute/content smoke test) and fix `#define` value capture in `src/zero_cc/core/preprocessor_directives.c` (`zero_cc_cpp_capture_define_value`) so `//` and `/* ... */` inside string/char literals are not treated as comments (`test/jit/pp_define_string_comment_chars.c`).
 
 - Sprint 794: add pinned `libmpdec` (`mpdecimal` 4.0.0) x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/libmpdec_smoke.py`, `make test-libmpdec-smoke`: bundled-sysroot `MACHINE=ansi64` build + `mpd_add`/`mpd_sqrt`/`mpd_fma` smoke test).
