@@ -448,9 +448,15 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
          * names and function names share the ordinary one).  A function
          * pointer declarator opens with `(*`, so that shape keeps the
          * type-name reading (`T (*f)(...)` returns T). */
+        bool is_paren_fn_decl = (c->lex.token_pos + 4 < c->lex.token_count &&
+            c->lex.tokens[c->lex.token_pos + 1].type == TK_LPAREN &&
+            c->lex.tokens[c->lex.token_pos + 2].type == TK_IDENT &&
+            c->lex.tokens[c->lex.token_pos + 3].type == TK_RPAREN &&
+            c->lex.tokens[c->lex.token_pos + 4].type == TK_LPAREN);
         bool ident_is_fn_name = (c->lex.token_pos + 2 < c->lex.token_count &&
             c->lex.tokens[c->lex.token_pos + 1].type == TK_LPAREN &&
-            c->lex.tokens[c->lex.token_pos + 2].type != TK_STAR);
+            c->lex.tokens[c->lex.token_pos + 2].type != TK_STAR &&
+            !is_paren_fn_decl);
         if (tdef && !ident_is_fn_name) {
             fn_ret_type = *tdef;
             c->lex.token_pos++;
@@ -577,6 +583,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         for (size_t b = 0; b < c->loc.hash_bucket_count; b++) c->loc.hash_buckets[b] = -1;
     }
 
+    zc_unparen_declarator(c);
     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
         c->lex.token_pos + 1 < c->lex.token_count && c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR) {
         fn_line = (uint32_t)c->lex.tokens[c->lex.token_pos].line;

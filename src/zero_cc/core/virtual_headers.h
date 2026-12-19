@@ -466,7 +466,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#define setjmp(env) __builtin_setjmp(env)\n"
             "#define _setjmp(env) __builtin_setjmp(env)\n"
             "#define longjmp(env, val) __builtin_longjmp(env, val)\n"
-            "#define _longjmp(env, val) __builtin_longjmp(env, val)\n"
+            "#define _longjmp(env, val) __builtin_longjmp(env, val)\nvoid (longjmp)(jmp_buf, int);\n"
             "#endif\n"
         );
     }

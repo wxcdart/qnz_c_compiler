@@ -200,6 +200,12 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                         while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
                             dcl_ptr_depth++;
                             c->lex.token_pos++;
+                            while (c->lex.token_pos < c->lex.token_count &&
+                                   (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                                    c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
+                                    c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) {
+                                c->lex.token_pos++;
+                            }
                         }
                         if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_IDENT) {
                             while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
@@ -975,9 +981,18 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
         if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) ttype.is_volatile = true;
         c->lex.token_pos++;
     }
-    int ttype_star_count = 0;
-    while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) { ttype_star_count++; c->lex.token_pos++; }
-    for (int ts = 0; ts < ttype_star_count; ts++) ttype = zero_cc_type_ptr(&ttype);
+    while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
+        c->lex.token_pos++;
+        ttype = zero_cc_type_ptr(&ttype);
+        while (c->lex.token_pos < c->lex.token_count &&
+               (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
+                c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) ttype.is_const = true;
+            if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) ttype.is_volatile = true;
+            c->lex.token_pos++;
+        }
+    }
 
     /* Function pointer typedef: typedef RetType (*Alias)(params...);
      * C99 6.7.5.3 spiral rule: the stars BEFORE `(` belong to the RETURN

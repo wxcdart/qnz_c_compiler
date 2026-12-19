@@ -841,6 +841,9 @@ test-bearssl-smoke: sysroot
 test-bzip2-smoke: sysroot
 	@python3 tools/verify/bzip2_smoke.py
 
+
+test-libpng-smoke: sysroot
+	@python3 tools/verify/libpng_smoke.py
 # Project run + behavior-diff gate (Verification & Scale #2/#3): builds each
 # project's own test programs with gcc AND zerocc, runs both on identical
 # input, and diffs stdout/stderr/exit code.  `--jit` additionally drives the
