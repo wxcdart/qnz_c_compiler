@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T16:27:39Z
+timestamp: 2026-12-19T16:30:39Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:43:38Z
@@ -3610,3 +3610,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `ir-and-regalloc.md`
 - Sprint 801: lower the bundled SSE2 unsigned byte average with existing vector IR.
+
+## 2026-12-19 — Updated `abi-sysv-x86_64.md`
+- Sprint 807: classify stored aggregate fields without following pointer referents.
