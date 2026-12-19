@@ -6,7 +6,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Preprocessor | 789 | Instinct compiler lane | Implement -E -dM macro table output from the final preprocessing state, including includes and command-line macros. Keep ordinary -E unchanged; no .S input support or LuaJIT harness changes. | `4e6c103f` | Implementing | After driver dependency fix; independent of Lua 778 |
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Landed as `f16b24f4` | Independent full torture passed on the pre-rebase candidate; final complex-7.c passes 8/8. Sprint 762 cleared the pre-existing -E regression; final preprocessor gate passes 19/19. |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | Alpha | 768 | Instinct verification lane | Pinned expat 2.6.4 x86-64 O0/O2/O3 build + XML_ParserCreate/element/cdata smoke gate (`tools/verify/expat_smoke.py`, `make test-expat-smoke`); no vendor/release/workflow changes. | `e475bce1` | Implementing | Independent; preserve 738, 739, 765 |
@@ -24,10 +23,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | GNU auto type | 791 | Instinct compiler lane | Support initialized block-scope GNU __auto_type declarations used by GCC atomic macros, with single declarator and initializer scope checks. Keep C23 auto and typeof/comma parsing unchanged. | `36a3e8f4` | Implementing | After Sprint 790; second foreign GCC header gap |
 
 <details>
-<summary>Landed history (151 rows)</summary>
+<summary>Landed history (152 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Preprocessor | 789 | Instinct compiler lane | Implement -E -dM macro table output from the final preprocessing state, including includes and command-line macros. Keep ordinary -E unchanged; no .S input support or LuaJIT harness changes. | `4e6c103f` | Landed as `0fd149b3` | Required and focused gates green. |
 | Struct member qualifiers | 792 | Instinct compiler lane | Qualify individual struct/union pointer layers and keep nested function-parameter qualifiers off the member. | `ad66c9e` | Landed as `6f5619f4` | Native 498/498, GCC/JIT/AOT O0-O3, preprocessor 20/20, diagnostics and negative qualifiers. SQLite links static; libjpeg jerror.c compiles. |
 | QuickJS runtime | 787 | Instinct compiler lane | Route inlined non-FP sibling returns through the shared epilogue; preserve actual sibling jumps. | `35c4a972` | Landed as `f62ffc01` | QuickJS O0/O2 with 0/109 errors each; native 497/497, optimizer 368 matches plus one known nondeterministic case, ABI 31/31 and fuzz 112/112 defined cases. |
 | GNU cleanup | 786 | Instinct compiler lane | Support cleanup callbacks for automatic locals, including Jansson auto-decref. Verify native scope exit ordering, return preservation, and direct control flow against GCC. No unrelated optimizer, vendoring or gate-policy changes. | `28ac1523` | Landed as `d6166009` | Native 496/496; optimizer 367 matches plus known ASLR nondeterminism; ABI 31/31; five-ISA focused raw 20/20; Jansson auto-decref verified |
