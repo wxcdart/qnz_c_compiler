@@ -26,6 +26,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | GNU typeof | 803 | Instinct compiler lane | Parse comma expressions in unevaluated typeof/typeof_unqual operands, as used by GCC stdatomic.h. Verify RHS type and the foreign libcurl easy.c reproducer; no atomics backend changes. | `e16d7944` | Landed as `a3bf97a8` | After Sprint 791; product landing via maintainer queue |
 | C conformance | 807 | Instinct compiler lane | Diagnose and fix the AOT compiler crash on GCC c-torture compile/pr113616.c. Keep the case active; narrow fix, focused JIT/AOT/text checks and optimizer sweep. | `55549929` | Investigating | After Sprint 803; product landing via maintainer queue |
 | C macro stringification | 802 | Instinct compiler lane | Escape quotes and backslashes inside character and string tokens during C macro stringification; verify GCC preprocessor/runtime parity and untouched FFmpeg avfilter.c and avfiltergraph.c. | `28a36797` | Implementing | Separate from Sprint 795 and Sprint 800; maintainer landing window. |
+| Extern declaration probe | 806 | Instinct compiler lane | Keep the extern initializer probe inside the current declaration or function definition; preserve initialized extern objects and verify untouched PCRE2 context TU. | `75c58728` | Implementing | Focused PCRE2 parser correctness; maintainer landing window. |
 
 <details>
 <summary>Landed history (160 rows)</summary>
