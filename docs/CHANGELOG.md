@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 776: expose the C11 `memory_order` type and all six standard enumerators in both forms of `stdatomic.h`, aligned with the existing atomic builtin order values. Libcurl's standard atomic lock now compiles with atomics enabled; backend ordering and third-party GCC-header parsing are unchanged.
+
 - Sprint 773: prefer the configured musl `sys/time.h` under the bundled sysroot so its `sys/select.h` include makes `fd_set`, `FD_*` and `select` available to hosted sources such as libcurl. Preserve the non-sysroot virtual header.
 
 - Sprint 772: prefer the configured musl `fcntl.h` under the bundled sysroot so hosted builds see the `fcntl` prototype and POSIX descriptor flags. Keep the virtual freestanding header and non-sysroot precedence unchanged.

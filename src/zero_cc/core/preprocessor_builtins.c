@@ -200,6 +200,7 @@ void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_
     /* Atomic memory orders */
     zero_cc_cpp_define_obj(cpp, "__ATOMIC_SEQ_CST", "5");
     zero_cc_cpp_define_obj(cpp, "__ATOMIC_RELAXED", "0");
+    zero_cc_cpp_define_obj(cpp, "__ATOMIC_CONSUME", "1");
     zero_cc_cpp_define_obj(cpp, "__ATOMIC_ACQUIRE", "2");
     zero_cc_cpp_define_obj(cpp, "__ATOMIC_RELEASE", "3");
     zero_cc_cpp_define_obj(cpp, "__ATOMIC_ACQ_REL", "4");

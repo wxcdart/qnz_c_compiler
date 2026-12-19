@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T03:49:56Z
+timestamp: 2026-12-19T04:32:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -3523,3 +3523,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `hermetic-toolchain-roadmap.md`
 - Sprint 773: document bundled sys/time.h and its select interface
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 776: document the standard memory_order API in stdatomic.h
