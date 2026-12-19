@@ -6,17 +6,17 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Develop | 831 | Develop lead | Reduce and fix ZeroCC miscompile exposed by PCRE2 10.50 pcre2test POSIX test group on x86-64 (GCC-built library passes); smallest standalone GCC differential O0-O3, focused regression, confirm untouched POSIX group with fixed zerocc-built library. | `c900aef8` | Implementing | Bugs first; preserve 830 HFA and active claims |
 | Develop | 830 | Develop lead | Fix AArch32 HFA return interop residual from Sprint 825 (flat/nested HFA returns in s/d lanes vs sret); focused GCC split-TU regression and ILP32 gates. Half-HFA return excluded if GCC self-inconsistent. | `772d02a0` | Implementing | Bugs first; preserve active claims |
 | Own-linker archive identity | 818 | Instinct compiler lane | Coalesce repeated references to the same physical archive during the existing greedy extraction fixpoint. Preserve distinct object/archive duplicate errors and verify stock PCRE2 tools link. No order-sensitive redesign or partial linking. | `5f051022` | Implementing | Independent of the separate pcre2grep CLI behavior. |
 | ADCE reachability | 827 | Instinct compiler lane | Skip ADCE for functions with a reachable block that has no CFG path to a modeled exit. Preserve live branches before non-returning backedges. Verify the clean standalone reduction and stock PCRE2 grep. | `b565426c` | Implementing | Separate correctness fix, maintainer landing window. |
 | File-scope array bound inference | 828 | Instinct compiler lane | Ignore commas inside parenthesized or bracketed subexpressions when counting unsized brace elements; preserve trailing commas and designator behavior. Verify offsetof reduction and stock PCRE2 error table API. | `b565426c` | Implementing | Separate correctness fix, maintainer landing window. |
 
 <details>
-<summary>Landed history (204 rows)</summary>
+<summary>Landed history (205 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Develop | 831 | Develop lead | Reduce and fix ZeroCC miscompile exposed by PCRE2 10.50 pcre2test POSIX test group on x86-64 (GCC-built library passes); smallest standalone GCC differential O0-O3, focused regression, confirm untouched POSIX group with fixed zerocc-built library. | `c900aef8` | Landed as `6b1becad` | Landed; test 536/536, driver 403/403, PCRE2 POSIX 18/19 + pcre2posix_test pass |
 | Alpha | 826 | Instinct verification lane | Pinned mbedTLS 3.6.2 x86-64 O0/O2/O3 build + SHA-256/AES-128-GCM smoke gate (`tools/verify/mbedtls_smoke.py`, `make test-mbedtls-smoke`) + 3 parser/semantic fixes. | `533f1dc2` | Landed as `6c53e9ee` | Reconciled after push |
 | Own assembly driver | 824 | Instinct compiler lane | Replace Sprint 812 GNU as invocation for preprocessed x86-64 ELF .S with ZeroCC in-process assembly and no external fallback. Scope and test the pinned LuaJIT lj_vm.S object, including ELF and relocation parity against its exact reference. | `af25200e` | Landed as `05a92110` | Native 532/532, driver 403/403, self-host 196/196, pinned LuaJIT object byte-identical with empty PATH. |
 | Aggregate literal lowering | 829 | Instinct compiler lane | Reduce and fix the -O1 miscompile exposed by Sprint 824: nested aggregate literal initialized from a by-value aggregate loses its fields. Add an independent GCC/JIT/raw/text regression; no assembler changes. | `3bda49c5` | Landed as `5e2bb00c` | Native 532/532; optimizer 402 with known generic.c nondeterminism; ABI 31/31, fuzz and five-ISA raw green. |
