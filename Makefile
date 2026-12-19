@@ -753,7 +753,8 @@ test-baremetal: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt_baremetal.a $(BUILD_DIR)/lib/
 # GCC c-torture conformance gate (Sprint 57): runs the vendored gcc.c-torture
 # corpus (third_party/vendor/c-torture) against a gcc -O1 reference and checks
 # against the ratcheting baseline in test/torture/baseline.json.
-test-torture: $(ZC_BIN)
+# Cold AOT links need the existing compiler-support runtime archive.
+test-torture: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
 	@python3 tools/verify/torture_run.py
 	@# Heavy sub-sweep: the 6 `run_expensive_tests` tests, sequential, merged
 	@# into last_run.json (kept out of the parallel main sweep - their gcc

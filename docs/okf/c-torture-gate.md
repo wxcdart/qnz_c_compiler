@@ -4,7 +4,7 @@ title: GCC c-torture Conformance Gate
 description: Differential conformance gate against the vendored GCC gcc.c-torture corpus (~3,940 tests), sweeping execute tests across -O0..-O3 in JIT and AOT and compile tests at -O0/-O2 with a ratcheting baseline.
 resource: workflows/c-torture-gate
 tags: [testing, verification, conformance, c-torture, gcc, differential, baseline]
-timestamp: 2026-12-18T23:14:35Z
+timestamp: 2026-12-19T00:16:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -99,6 +99,17 @@ python3 tools/verify/decimal64_signed_zero.py --gcc /usr/bin/gcc-14
 ```
 
 ### Pinned Bootlin corpus
+
+`make test-torture` builds both ZeroCC and the existing x86-64 `zero_rt.a`
+archive before any AOT test links. If you run the Python gate directly in a
+cold checkout, stage the same prerequisites first:
+
+```bash
+make build/bin/zerocc build/lib/zero_rt.a
+```
+
+The archive provides compiler support such as `zc_udiv128`; a compiler-only
+build does not supply that support to a separately linked executable.
 
 ```bash
 # Full sweep (~3.5 minutes at the adaptive parallel default), gated against test/torture/baseline.json

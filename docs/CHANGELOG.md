@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 757: provision the existing x86-64 runtime archive before a cold `make test-torture` so AOT links can resolve compiler support such as `zc_udiv128`. Compiler, runtime math, classifier and baseline are unchanged.
+
 - Sprint 755: generate one historical native result from a pinned, completed TAP run. Preserve the prior snapshot counts and existing verification and CI policies.
 
 - Sprint 754: report when a producer-tagged temp ID still feeds scalar FP arithmetic but has no final tag. Existing type-tag enforcement and compiler behavior are unchanged.
