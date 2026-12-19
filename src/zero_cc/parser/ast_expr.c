@@ -871,7 +871,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 return va_start_ref;
             }
 
-            ZeroCCEnumConst *ec = zero_cc_find_enum_const(c, tok->str_val);
+            ZeroCCEnumConst *ec = zero_cc_find_local(c, tok->str_val) ? NULL : zero_cc_find_enum_const(c, tok->str_val);
             if (ec) {
                 ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_INT);
                 ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);

@@ -303,8 +303,8 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
             size_t probe = after_extern;
             for (int k = 0; k < 8 && probe < c->lex.token_count; k++) {
                 ZeroCCTokType pk = c->lex.tokens[probe].type;
-                if (pk == TK_INLINE || pk == TK_STATIC || pk == TK_CONST ||
-                    pk == TK_VOLATILE || pk == TK_NORETURN || pk == TK_THREAD_LOCAL) probe++;
+                if (pk == TK_INLINE || pk == TK_STATIC ||
+                    pk == TK_NORETURN || pk == TK_THREAD_LOCAL) probe++;
                 else break;
             }
             c->lex.token_pos = probe;

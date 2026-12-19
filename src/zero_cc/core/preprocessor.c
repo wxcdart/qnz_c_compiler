@@ -474,7 +474,7 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
             while (*look && isspace((unsigned char)*look) && *look != '\n') look++;
             if (*look == '#') {
                 p = look + 1;
-                while (*p && isspace((unsigned char)*p)) p++;
+                while (*p && isspace((unsigned char)*p) && *p != '\n') p++;
                 char directive[32]; size_t dl = 0;
                 while (*p && isalpha((unsigned char)*p) && dl < 31) directive[dl++] = *p++;
                 directive[dl] = '\0';

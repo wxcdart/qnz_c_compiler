@@ -34,6 +34,7 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | [`zstd_smoke.py`](./verify/zstd_smoke.py) | Pinned Zstandard 1.5.7 x86-64 `-O0`/`-O3` bundled-sysroot smoke gate (Sprint 712; `-O2` skipped due to pre-existing -O2 codegen bug) | `python3 tools/verify/zstd_smoke.py` / `make test-zstd-smoke` |
 | [`libffi_smoke.py`](./verify/libffi_smoke.py) | Pinned libffi 3.4.6 x86-64 `-O0`/`-O2`/`-O3` call/variadic/struct/closure smoke gate (Sprint 761) | `python3 tools/verify/libffi_smoke.py` / `make test-libffi-smoke` |
 | [`ncurses_smoke.py`](./verify/ncurses_smoke.py) | Pinned ncurses 6.5 x86-64 `-O0`/`-O2`/`-O3` bundled-sysroot build + `newterm`/`pad`/`copywin` smoke gate (Sprint 763) | `python3 tools/verify/ncurses_smoke.py` / `make test-ncurses-smoke` |
+| [`readline_smoke.py`](./verify/readline_smoke.py) | Pinned GNU readline 8.2 x86-64 `-O0`/`-O2`/`-O3` bundled-sysroot build + history/expand/bind smoke gate (Sprint 766) | `python3 tools/verify/readline_smoke.py` / `make test-readline-smoke` |
 | [`san_sweep.py`](./verify/san_sweep.py) | `zero_san` (-fsanitize=undefined) flag-ON soundness sweep | `python3 tools/verify/san_sweep.py` |
 | [`torture_run.py`](./verify/torture_run.py) | GCC `gcc.c-torture` differential conformance gate | `python3 tools/verify/torture_run.py --quick` |
 | [`diag_battery.py`](./verify/diag_battery.py) | Differential diagnostics vs gcc on `test/diag/*.c` | `python3 tools/verify/diag_battery.py` |

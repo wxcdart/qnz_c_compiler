@@ -14,7 +14,8 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
     int right_is_float = *right_is_float_p;
     (void)right_is_128;
 
-        const char *var = left_node ? left_node->s.str : "";
+        if (!left_node || left_node->tag != NODE_IDENT) return false;
+        const char *var = left_node->s.str;
         ZeroCCSym *sym = zero_cc_find_local(c, var);
         if (sym && !sym->is_extern) {
             if (sym->is_const || sym->type.is_const) {
