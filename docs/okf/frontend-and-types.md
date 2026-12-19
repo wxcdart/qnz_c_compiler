@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T01:32:33Z
+timestamp: 2026-12-19T03:37:45Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -36,6 +36,15 @@ ZeroCC synchronizes its parser/lowering type representation (`ZeroCCType`) and s
 A parameter named through a function typedef (`typedef void Hook(int); void set(Hook h);`) is adjusted to a pointer to the original function type before symbols or prototypes are recorded (Sprint 700). An already explicit pointer is not adjusted again.
 
 The unevaluated type walker handles postfix subscript chains after a grouped array/pointer expression or direct call result (Sprint 698). For example, `sizeof((a)[0])` and `sizeof(get_items()[0])` use the element type without evaluating the call or index.
+
+## Conditional directive comments
+
+Sprint 770 consumes multiline block comments on conditional directive lines
+before advancing past the directive, even when the conditional just made the
+following source active. The tail scanner counts physical newlines inside
+comments and splices for `__LINE__`. The GCC `-E` comparison covers active and
+inactive branches, nested-looking directive text in comments, and a spliced
+line comment.
 
 ## Static complex initializers
 

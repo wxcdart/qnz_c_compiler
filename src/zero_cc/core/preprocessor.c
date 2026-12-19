@@ -425,6 +425,39 @@ static bool cpp_fusion_char(char ch) {
            (ch >= '0' && ch <= '9') || ch == '_' || ch == '.' || ch == '/';
 }
 
+/* Conditional arguments can contain block comments that span physical
+ * lines. Consume the whole comment before deciding where the directive ends,
+ * even when the branch just became active and its tail would emit tokens. */
+static const char *cpp_skip_conditional_tail(ZeroCCPreprocessor *cpp, const char *p) {
+    char quote = 0;
+    bool line_comment = false;
+    while (*p && *p != '\n') {
+        if (*p == '\\' && p[1] == '\n') {
+            p += 2;
+            cpp->line_num++;
+        } else if (line_comment) {
+            p++;
+        } else if (quote) {
+            if (*p == '\\' && p[1]) p += 2;
+            else if (*p++ == quote) quote = 0;
+        } else if (*p == '\'' || *p == '"') {
+            quote = *p++;
+        } else if (*p == '/' && p[1] == '/') {
+            line_comment = true;
+            p += 2;
+        } else if (*p == '/' && p[1] == '*') {
+            p += 2;
+            while (*p && !(*p == '*' && p[1] == '/')) {
+                if (*p++ == '\n') cpp->line_num++;
+            }
+            if (*p) p += 2;
+        } else {
+            p++;
+        }
+    }
+    return p;
+}
+
 void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBuffer *out) {
     if (!src) return;
     const char *p = src;
@@ -483,6 +516,8 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                 while (*p && isspace((unsigned char)*p) && *p != '\n') p++;
 
                 bool active = (cpp->cond_depth == 0 || cpp->cond_true[cpp->cond_depth]);
+                const char *conditional_arg = p;
+                bool conditional = true;
 
                 if (strcmp(directive, "ifdef") == 0) {
                     char macro_name[128]; size_t ml = 0;
@@ -548,6 +583,12 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                     }
                 } else if (strcmp(directive, "endif") == 0) {
                     if (cpp->cond_depth > 0) cpp->cond_depth--;
+                } else {
+                    conditional = false;
+                }
+
+                if (conditional) {
+                    p = cpp_skip_conditional_tail(cpp, conditional_arg);
                 } else if (active && strcmp(directive, "define") == 0) {
                     char macro_name[128]; size_t ml = 0;
                     while (*p && (isalnum((unsigned char)*p) || *p == '_') && ml < 127) macro_name[ml++] = *p++;

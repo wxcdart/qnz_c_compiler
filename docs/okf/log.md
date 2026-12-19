@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T02:50:30Z
+timestamp: 2026-12-19T03:37:45Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -3507,3 +3507,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 767: util-linux 2.40.2 libuuid pinned x86-64 smoke gate, parenthesized fn-type param fix, sys/file.h LOCK_* constants
 ## 2026-12-18 — Updated `isa-backends.md`
 - Sprint 765: by-value `__int128` argument/return ABI on AArch32/RISC-V32 (hidden pointer + sret), nested `__int128` parameter parse, raw `cmp_is_64` flag-state clear.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 770: document multiline conditional directive comments and physical line tracking
