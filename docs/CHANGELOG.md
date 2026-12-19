@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 773: prefer the configured musl `sys/time.h` under the bundled sysroot so its `sys/select.h` include makes `fd_set`, `FD_*` and `select` available to hosted sources such as libcurl. Preserve the non-sysroot virtual header.
+
 - Sprint 772: prefer the configured musl `fcntl.h` under the bundled sysroot so hosted builds see the `fcntl` prototype and POSIX descriptor flags. Keep the virtual freestanding header and non-sysroot precedence unchanged.
 
 - Sprint 771: accept `-MD` with GCC-style system-inclusive dependency tracking and preserve the explicit output path in its default target. `-MMD` now excludes `-isystem`, bundled/host system headers and their transitive includes. `-MF`, `-MT` and `-MP` continue to work with both modes.

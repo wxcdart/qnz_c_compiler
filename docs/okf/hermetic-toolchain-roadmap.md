@@ -4,7 +4,7 @@ title: Hermetic Toolchain and Release Roadmap
 description: Stream 7 status, release tiers, and default-readiness criteria.
 resource: roadmap/hermetic-toolchain
 tags: [toolchain, release, scorecard, sysroot, bootstrap]
-timestamp: 2026-12-19T03:44:53Z
+timestamp: 2026-12-19T03:49:56Z
 status: active
 ---
 
@@ -33,7 +33,9 @@ The bundled header lookup prefers configured physical `fcntl.h` over the
 freestanding shim (Sprint 772), as it does for other explicitly covered
 hosted headers. The empty-PATH sysroot test checks the musl prototype,
 `F_GETFL` and `F_SETFL` both compile and run through zero_cc's own linker.
-Outside bundled mode the original virtual header still wins.
+Sprint 773 does the same for `sys/time.h`, allowing its musl `sys/select.h`
+include to supply the `fd_set`, `FD_*` and `select` interfaces. Both keep
+the original virtual headers outside bundled mode.
 
 ## Release readiness tiers (task 7.10)
 
