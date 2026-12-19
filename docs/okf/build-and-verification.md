@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-18T21:30:21Z
+timestamp: 2026-12-19T01:32:34Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -29,6 +29,8 @@ Hosted x86 emitter diff (Sprint 731) runs two workers across fixtures, one optim
 The CLI first links with a bootstrap symbol table and regenerates it from the result. If the generator rewrites the table, Make compiles the new table into its own object before relinking, so embedded-only symbol lookup works on the initial build. A generator or relink failure must not leave the bootstrap binary at the final path.
 
 The driver gate (`make test-driver`) stages the bundled x86_64 sysroot through `sysroot-x86_64` before running the archive-search regression. The full `make sysroot` target uses the same x86_64 target and additionally stages RV32. Linux CI runs the driver suite before any compiler build, with no `build` directory. It then verifies `build/bin/zerocc` is up to date and an ordinary build leaves the executable untouched. Later checks reuse that build.
+
+A link with no `-o` defaults to `a.out` (Sprint 712, autotools-probe parity). The default is link-mode only (Sprint 762): `-c`/`-S` derive one output name per input, `-E`/`--emit-zir` write to stdout, and `--run`/`--run-pe`/`--run-macho` execute in-process, so none of those modes may receive a synthetic `-o`. The driver gate pins both sides (`c-multi`, `s-multi`, `dep-mmd-default`, `link-no-o-aout`).
 
 Sprint 719 split predefined macros into `preprocessor_builtins.c`, expression operators into `ast_expr_ops.c`, constant-value primitives into `const_value.c`, scalar FP initializers into `init_scalar_fp.c`, and shared SysV eightbyte classification into `sysv_eightbyte.h`. The local initializer leaf-count helper lives with initializer declarations. The existing SIZ001 ceilings remain unchanged; see [size and structure](../coding_style.md#41-size-and-structure-adopted-by-the-refactor-program-stage-a).
 

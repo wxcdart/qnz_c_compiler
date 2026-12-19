@@ -931,6 +931,21 @@ def main():
             and os.path.exists(os.path.join(tmp, "hello_impl.s"))
         check("s-multi", ok, f"rc={rc} err={err!r} ls={os.listdir(tmp)!r}")
 
+        # -- link with no -o: a.out (Sprint 712), not JIT -----------------------
+        # Sprint 762: the a.out default is link-mode only; c-multi/s-multi/
+        # dep-mmd-default above pin the -c/-S derived names it must not
+        # hijack, and this pins the autotools-probe behavior it exists for.
+        aout = os.path.join(tmp, "a.out")
+        if os.path.exists(aout):
+            os.unlink(aout)
+        rc, out, err = run_zerocc(["hello_main.c", "hello_impl.c"], cwd=tmp)
+        ok = rc == 0 and os.path.exists(aout) and "result=42" not in out
+        if ok:
+            rr = run_exe(aout)
+            ok = rr.returncode == 0 and "result=42" in rr.stdout
+        check("link-no-o-aout", ok,
+              f"rc={rc} out={out!r} err={err!r} ls={os.listdir(tmp)!r}")
+
         # -- error cases ---------------------------------------------------------
         # Sprint 432: _Complex long long is rejected on 32-bit targets, accepted on 64-bit.
         for tgt, bad in (("riscv32", True), ("aarch32", True), ("riscv64", False), ("aarch64", False)):

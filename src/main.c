@@ -2080,10 +2080,15 @@ int main(int argc, char **argv) {
             fprintf(stderr, "zerocc: using sysroot %s\n", opts.sysroot_path);
     }
 
-    /* gcc parity: when no -o is given and not in --run mode, default to a.out
-     * so autotools-style configure probes (which compile without -o) produce
-     * an executable instead of entering JIT mode. */
-    if (!opts.output_file && !opts.run_mode)
+    /* gcc parity (Sprint 712): a link with no -o defaults to a.out, so
+     * autotools-style configure probes produce an executable instead of
+     * entering JIT mode.  Link mode only: -c/-S derive one output name per
+     * input, -E/--emit-zir write to stdout, and --run/--run-pe/--run-macho
+     * execute in-process; giving those modes a synthetic -o broke the
+     * driver c-multi/s-multi/dep-mmd-default cases (Sprint 762). */
+    if (!opts.output_file && !opts.run_mode && !opts.emit_object &&
+        !opts.emit_asm && !opts.emit_preproc && !opts.emit_zir &&
+        !opts.run_pe && !opts.run_macho)
         opts.output_file = "a.out";
 
     /* Determine mode: -E -> preprocess only, -c -> object file,

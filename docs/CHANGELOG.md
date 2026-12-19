@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 762: fix test-driver `c-multi`/`s-multi`/`dep-mmd-default` regressions from Sprint 712. The no-`-o` `a.out` default applied to every non-`--run` mode, so `-c`/`-S` with multiple inputs errored as if `-o` had been given and a single `-c -MMD` wrote `a.out`/`a.d` instead of the derived `main.o`/`main.d` (likewise `-E`/`--emit-zir` stdout was diverted to `a.out`). The default is now link-mode only, preserving the autotools-probe `a.out` link. Regression: driver `link-no-o-aout` plus the restored derived-name cases.
+
 - Sprint 760: fix RISC-V text-asm scalar `_Float16` conversion returning 0. The text call emitter moved kind-0 fpslot helper arguments (`__extendhfdf2`/`__truncdfhf2`, also `__truncdfbf2`) from the arg temp's register/spill instead of the frame slot lowering recorded; the extend arg temp is an integer temp holding the half bits, so no FP register held the value. It now loads `fa<a>` from the recorded slot, as the raw emitter does. Regression: `test/isa_qemu/118_scalar_float16_convert.c`.
 
 - Sprint 756: AArch64 emits an inline structured byte loop for proven fixed-trip byte fill/copy with complete 16-byte chunks. The existing bounds, alias, and forward-overlap rules remain in force. Both emitters handle the same internal operation; other ISAs and hosted ZIR are unchanged.

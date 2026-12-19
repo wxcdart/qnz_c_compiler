@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-18T13:35:38Z
+timestamp: 2026-12-19T01:32:34Z
 timestamp: 2026-12-15T22:50:05Z
 timestamp: 2026-12-15T20:53:10Z
 generated: antigravity-agent
@@ -13,6 +13,10 @@ status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-18: Sprint 762 link-mode-only a.out default
+
+The Sprint 712 no-`-o` `a.out` default now applies only to link mode; `-c`/`-S` derived output names, `-E`/`--emit-zir` stdout, and `--run`/`--run-pe`/`--run-macho` no longer receive a synthetic `-o` (driver `c-multi`/`s-multi`/`dep-mmd-default`, new `link-no-o-aout`). See [Build and Verification](./build-and-verification.md).
 
 ## 2026-12-18: Sprint 760 RISC-V text _Float16 helper argument
 
