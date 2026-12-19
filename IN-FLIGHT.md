@@ -14,6 +14,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | RV32 aggregate return | 835 | Instinct compiler lane | Isolate the raw -O2 RISC-V32 mismatch in the Sprint 830 aggregate-return fixture, verify against GCC and fix the precise cause. Preserve AArch32 HFA behavior and keep the five-ISA gate enabled. | `f930d320` | Implementing | Separate from FFmpeg driver fix; maintainer landing window. |
 | Post-tag member qualifiers | 836 | Instinct compiler lane | Accept a qualifier after a tagged struct or union type in a member declaration, preserving pointee and pointer qualifier distinction. Verify the four affected stock FFmpeg libswresample objects. | `9b067002` | Implementing | Product follows maintainer landing window. |
 | Atomic typedef members | 837 | Instinct compiler lane | Preserve atomic qualification when a struct or union member uses an atomic typedef, including array elements and pointers. Verify the untouched FFmpeg pthread_frame.c. | `359c0f40` | Implementing | Product follows maintainer landing window. |
+| File-scope alignment specifier ordering | 838 | Instinct compiler lane | Accept _Alignas before or among storage and type qualifiers on file-scope object declarations. Verify alignment/linkage and untouched FFmpeg swscale.c and swscale_unscaled.c. | `d8f658cb` | Implementing | Product follows maintainer landing window. |
 
 <details>
 <summary>Landed history (207 rows)</summary>
