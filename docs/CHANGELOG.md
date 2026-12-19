@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 805: reuse a proven canonical 16-bit value when a separate-destination sign/zero extension would repeat it on x86-64 at `-O2`/`-O3`. Keep necessary conversions at sign changes and mixed paths. The checked signed scan drops from 41 to 39 machine instructions in both emission paths; no other widths or targets change.
+
 - Sprint 810: parse file-scope scalar-base pointer-to-array typedefs with the canonical declarator stack, including multiple dimensions and pointer levels.
 - Sprint 808: add bundled x86-64 SSE2 compatibility for signed word compare/min, low-byte interleave and signed-word-to-unsigned-byte saturated pack using existing scalar IR.
 - Sprint 806: stop the file-scope extern initializer probe at a function body, preventing an initializer on the next declaration from misclassifying the preceding function.

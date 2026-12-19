@@ -308,6 +308,41 @@ def check_scan_byte_mul33(scratch):
             check(name, not errors, "; ".join(errors))
 
 
+def check_halfword_extends(scratch):
+    fixture = os.path.join(ROOT, "test", "isa_qemu", "x86_halfword_extend.c")
+    obj, asm = str(scratch / "halfword.o"), str(scratch / "halfword.s")
+    gcc, objdump = shutil.which("gcc"), shutil.which("objdump")
+    if not gcc or not objdump:
+        check("halfword-extend-tools", False, "requires gcc and GNU objdump")
+        return
+    for level in (2, 3):
+        for path in ("raw", "text"):
+            name = f"halfword-extend-{path}-O{level}"
+            args = ["-c", fixture, "-o", obj] if path == "raw" else ["-S", fixture, "-o", asm]
+            rc, _, err = run_zerocc([f"-O{level}", "-fverify-ir", *args])
+            if path == "text" and rc == 0:
+                p = subprocess.run([gcc, "-c", asm, "-o", obj], capture_output=True, text=True, timeout=30)
+                rc, err = p.returncode, p.stderr
+            if rc:
+                check(name, False, f"compile rc={rc} err={err!r}")
+                continue
+            errors = []
+            for suffix in ("signed_reuse", "unsigned_reuse", "change_kind", "mixed_join"):
+                fn = f"halfword_{suffix}"
+                p = subprocess.run([objdump, "-d", "--no-show-raw-insn", f"--disassemble={fn}", obj],
+                                   capture_output=True, text=True, timeout=30)
+                signed = len(re.findall(r"\bmovsw[lq]\s", p.stdout))
+                zero_reg = len(re.findall(r"\bmovzw[lq]\s+%", p.stdout))
+                word_load = len(re.findall(r"\bmovzw[lq]\s+[^%,]*\(", p.stdout))
+                if suffix in ("signed_reuse", "unsigned_reuse"):
+                    ok = signed == int(suffix == "signed_reuse") and zero_reg == 0 and word_load == 1
+                else:
+                    ok = zero_reg > 0  # sign-to-zero or full-width join still needs truncation
+                if p.returncode or f"<{fn}>:" not in p.stdout or not ok:
+                    errors.append(f"{fn}: sext={signed}, reg zext={zero_reg}, word loads={word_load}")
+            check(name, not errors, "; ".join(errors))
+
+
 def check_scan_cursor_oracle(scratch):
     fixture = os.path.join(ROOT, "test", "isa_qemu", "103_scan_cursor.c")
     obj, asm, exe = scratch / "scan-cursor.o", scratch / "scan-cursor.s", scratch / "scan-cursor"
@@ -850,6 +885,7 @@ def main():
         check_fib_edge_loop(scratch)
         check_scalar_reduce(scratch)
         check_scan_byte_mul33(scratch)
+        check_halfword_extends(scratch)
         check_scan_cursor_oracle(scratch)
         check_unsigned_mix(scratch)
         check_byte_zero_branch(scratch)

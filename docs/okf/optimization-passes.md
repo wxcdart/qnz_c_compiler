@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-19T16:37:26Z
+timestamp: 2026-12-19T17:35:45Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -281,6 +281,10 @@ At O2/O3, match two complete scalar loops: signed 64-bit `if (a[i] > key) sum +=
 ### Scalar byte scan and constant 33 (Sprint 664)
 
 At x86-64 O2/O3, `extend_elide` can reuse an already canonical 8-bit value when a widen writes a separate result: convert that exact operation to a copy only when the incoming CFG dataflow proof holds. The first signed byte extension uses a single qword MOVSX in both emitters. Independently, typed 64-bit integer multiplication by a literal 33 uses a five-bit machine shift plus add; the operands are not evaluated again. Signed-overflow instrumentation retains the original multiply; narrow operands and other factors retain the existing lowering. The checked-in `str_scan` benchmark has signed overflow; keep it and its gate unchanged and use a modulo-unsigned control when measuring. Regression: `test/isa_qemu/91_scan_byte_mul33.c` and raw/GNU shape checks.
+
+### Canonical halfword reuse (Sprint 805)
+
+For x86-64 O2/O3 only, extend the established `extend_elide` distinct-destination rule to unmarked 16-bit extensions between user temporaries. Keep the result definition as a copy only when the existing incoming CFG proof establishes the requested sign or zero extension on every path. Do not change 32-bit extensions, the byte rule, ABI registers or other ISAs. `test/isa_qemu/x86_halfword_extend.c` covers signed/unsigned reuse, zero/negative trip counts, sign changes and mixed incoming values, with raw and GNU-assembled instruction checks.
 
 ### Closed unsigned hash mix (Sprint 667)
 

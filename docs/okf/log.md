@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T17:23:07Z
+timestamp: 2026-12-19T17:35:45Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:43:38Z
@@ -3636,3 +3636,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 810: use the declarator stack for file-scope pointer-to-array aliases.
 ## 2026-12-19 — Updated `isa-backends.md`
 - Sprint 809: 128-bit div/mod on 32-bit targets via zero_rt address-form helper
+
+## 2026-12-19 — Updated `optimization-passes.md`
+- Sprint 805: reuse proven canonical halfwords for separate destinations on x86-64 O2/O3.
