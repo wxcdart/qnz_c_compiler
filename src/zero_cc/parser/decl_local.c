@@ -427,6 +427,14 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
         if (type_tok == TK_UNSIGNED || type_tok == TK_SIGNED) {
             decl_is_unsigned = (type_tok == TK_UNSIGNED);
             decl_is_signed = (type_tok == TK_SIGNED);
+            while (c->lex.token_pos < c->lex.token_count &&
+                   (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                    c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
+                    c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) {
+                if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) is_const = true;
+                else if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) is_volatile = true;
+                c->lex.token_pos++;
+            }
             if (c->lex.token_pos < c->lex.token_count &&
                 (c->lex.tokens[c->lex.token_pos].type == TK_INT ||
                  c->lex.tokens[c->lex.token_pos].type == TK_CHAR ||

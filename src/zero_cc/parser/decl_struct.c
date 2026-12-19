@@ -1533,10 +1533,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                  mt == TK_SIGNED || mt == TK_UNSIGNED || mt == TK_SHORT ||
                  mt == TK_CHAR || mt == TK_BOOL_KW || mt == TK_LONG ||
                  member_cx_ident);
+            size_t pointee_size = base_size, pointee_align = base_align;
             if (is_ptr) {
-                int ptr_sz = zc_target_ptr_size(c);
-                base_align = (size_t)ptr_sz;
-                base_size = (size_t)ptr_sz;
+                base_align = base_size = (size_t)zc_target_ptr_size(c);
             }
             if (member_cx_scalar) { base_size *= 2; }
             /* Sprint 524: _Atomic _Complex member aligns to the whole
@@ -1852,7 +1851,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     else m->tag = TYPE_INT32;
                     if (is_ptr) {
                         if (!m->base) {
-                            ZeroCCType dummy = zc_member_pointee(m, mt, base_size, base_align,
+                            ZeroCCType dummy = zc_member_pointee(m, mt, pointee_size, pointee_align,
                                                                  member_is_const, member_is_volatile);
                             if (member_is_complex &&
                                 (mt == TK_DOUBLE_KW || mt == TK_FLOAT_KW ||
@@ -2041,7 +2040,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         }
                         if (is_ptr) {
                             if (!m->base) {
-                                ZeroCCType dummy = zc_member_pointee(m, mt, base_size, base_align,
+                                ZeroCCType dummy = zc_member_pointee(m, mt, pointee_size, pointee_align,
                                                                      member_is_const, member_is_volatile);
                                 if (member_is_complex &&
                                     (mt == TK_DOUBLE_KW || mt == TK_FLOAT_KW ||
@@ -2281,7 +2280,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                              * with an anonymous struct broke `A *e, *f;`
                              * comma lists, c-torture pr113623). */
                             if (!m->base) {
-                                ZeroCCType dummy = zc_member_pointee(m, mt, base_size, base_align,
+                                ZeroCCType dummy = zc_member_pointee(m, mt, pointee_size, pointee_align,
                                                                      member_is_const, member_is_volatile);
                                 m->base = zero_cc_type_alloc_base(&dummy);
                             }
@@ -2451,7 +2450,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                              * with an anonymous struct broke `A *e, *f;`
                              * comma lists, c-torture pr113623). */
                             if (!m->base) {
-                                ZeroCCType dummy = zc_member_pointee(m, mt, base_size, base_align,
+                                ZeroCCType dummy = zc_member_pointee(m, mt, pointee_size, pointee_align,
                                                                      member_is_const, member_is_volatile);
                                 m->base = zero_cc_type_alloc_base(&dummy);
                             }

@@ -1457,3 +1457,22 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         }
         return result_temp;
 }
+
+bool zc_is_libc_va_list_fn(const char *name) {
+    if (!name) return false;
+    static const char *const fns[] = {
+        "vprintf", "vfprintf", "vsprintf", "vsnprintf", "vdprintf", "vasprintf",
+        "vscanf", "vfscanf", "vsscanf",
+        "vwprintf", "vfwprintf", "vswprintf",
+        "vwscanf", "vfwscanf", "vswscanf",
+        "vsyslog", "verr", "verrx", "vwarn", "vwarnx", "verrc", "vwarnc",
+        "__vprintf_chk", "__vfprintf_chk", "__vsprintf_chk", "__vsnprintf_chk",
+        "__vdprintf_chk", "__vasprintf_chk", "__vsyslog_chk",
+        "__isoc99_vscanf", "__isoc99_vfscanf", "__isoc99_vsscanf",
+        "__isoc99_vwscanf", "__isoc99_vfwscanf", "__isoc99_vswscanf",
+    };
+    for (size_t i = 0; i < sizeof(fns) / sizeof(fns[0]); i++) {
+        if (strcmp(name, fns[i]) == 0) return true;
+    }
+    return false;
+}

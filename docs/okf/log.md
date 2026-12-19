@@ -4,9 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T01:31:44Z
-timestamp: 2026-12-15T22:50:05Z
-timestamp: 2026-12-15T20:53:10Z
+timestamp: 2026-12-19T02:10:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -3497,5 +3495,10 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 761: pinned libffi 3.4.6 x86-64 O0/O2/O3 smoke gate + trailing typedef __mode__ fix
 
+<<<<<<< HEAD
 ## 2026-12-18: Updated `frontend-and-types.md`
 - Sprint 738: bound and encode static x86-64 complex long-double component slots; keep AArch64 binary128 unchanged.
+=======
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 763: ncurses 6.5 pinned x86-64 smoke gate and 5 compiler fixes
+>>>>>>> ec2cae87 (feat(verify): Sprint 763 ncurses 6.5 pinned x86-64 smoke gate and 5 compiler fixes)

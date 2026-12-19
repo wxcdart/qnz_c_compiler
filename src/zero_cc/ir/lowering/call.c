@@ -2024,7 +2024,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                       (strcmp(vati->details.record.tag, "va_list") == 0 ||
                        strcmp(vati->details.record.tag, "__builtin_va_list") == 0) &&
                       vati->details.record.size > 16);
-    bool callee_extern_vl = (callee_fn != NULL && callee_fn->is_prototype);
+    bool callee_extern_vl = (callee_fn != NULL && callee_fn->is_prototype && zc_is_libc_va_list_fn(callee_fn->name));
     bool emit_vl_shadow = (arg_is_vl && callee_extern_vl && zc_target_traits(c)->has_sysv_va_list);
     bool mem_arg_range_done = false;  /* range entry covers all chunks */
     int mem_arg_chunk_src = TEMP_NONE; /* per-chunk source address (x86-64 mem arg) */

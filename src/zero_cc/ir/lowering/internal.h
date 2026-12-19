@@ -53,6 +53,7 @@ void zc_emit_128_shift(ZeroCCCompiler *c, int dlo, int dhi, int s_lo, int s_hi,
  * not a compile-time constant. Defined in lowering/builtins/builtins.c. */
 bool zc_ast_const_eval(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                        ASTRef ref, int64_t *out);
+bool zc_is_libc_va_list_fn(const char *name);
 
 void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset);
 void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t fn_idx, bool is_ms_fn, const ISACallingConvention *orig_conv); /* Sprint 636 */

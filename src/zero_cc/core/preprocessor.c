@@ -1248,27 +1248,28 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                             const char *arg_s = p;
                             int paren_nest = 0;
                             bool in_str = false, in_chr = false;
-                            /* A comma INSIDE a string/char literal is not an
-                             * argument separator (c-torture-style F("a, b");
-                             * sqlite3.c's OpHelp("...NULL, goto P2")). The old
-                             * scan counted only parens, so the comma ended the
-                             * argument early, the arg count mismatched the
-                             * parameter count, and the invocation was left
-                             * unexpanded. The separator check must run BEFORE
-                             * the paren count is updated: the closing `)` of
-                             * the call drives a top-level nest from 0 to -1. */
+                            /* Skip string/char literals and comments before checking ',' / ')'. */
                             while (*p) {
                                 char ch = *p;
                                 if (in_str) {
                                     if (ch == '\\' && p[1]) { p += 2; continue; }
                                     if (ch == '"') in_str = false;
-                                    p++;
-                                    continue;
+                                    p++; continue;
                                 }
                                 if (in_chr) {
                                     if (ch == '\\' && p[1]) { p += 2; continue; }
                                     if (ch == '\'') in_chr = false;
-                                    p++;
+                                    p++; continue;
+                                }
+                                if (ch == '/' && p[1] == '*') {
+                                    p += 2;
+                                    while (*p && !(p[0] == '*' && p[1] == '/')) p++;
+                                    if (*p) p += 2;
+                                    continue;
+                                }
+                                if (ch == '/' && p[1] == '/') {
+                                    p += 2;
+                                    while (*p && *p != '\n') p++;
                                     continue;
                                 }
                                 if (ch == '"') { in_str = true; p++; continue; }
