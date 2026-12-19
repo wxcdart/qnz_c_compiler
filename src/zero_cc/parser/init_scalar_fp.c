@@ -63,6 +63,7 @@ double zc_eval_const_fp_primary(ZeroCCCompiler *c) {
          * present) is consumed and ignored; the call parens are optional
          * in the constant context. */
         const char *nm = c->lex.tokens[c->lex.token_pos].str_val;
+        const ZeroCCEnumConst *ec = zero_cc_find_enum_const(c, nm);
         if (strcmp(nm, "__builtin_inf") == 0 || strcmp(nm, "__builtin_inff") == 0 ||
             strcmp(nm, "__builtin_infl") == 0 ||
             strcmp(nm, "__builtin_nan") == 0 || strcmp(nm, "__builtin_nanf") == 0 ||
@@ -88,6 +89,9 @@ double zc_eval_const_fp_primary(ZeroCCCompiler *c) {
                 ZCConstVal cv = zero_cc_eval_const_expr_val(c);
                 v = (cv.kind == ZC_CV_INT) ? (double)cv.i : cv.r;
             }
+        } else if (ec) {
+            v = (double)ec->value;
+            c->lex.token_pos++;
         } else {
             /* Earlier global's value: `double d = (double) a;` where
              * `const char a = 0x42;` (Sprint 68). */

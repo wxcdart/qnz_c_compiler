@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 832: accept enum constants in static floating-point initializers, including aggregate fields.
+
 - Sprint 831: recognize cast and grouping parentheses around an address in a brace initializer (`(char **)(&data)`, `(&scalar)`), so the pointer slot gets a data reloc instead of garbage constant bytes; fixes PCRE2 10.50 `pcre2posix_test` segfaulting with the zerocc-built library. A trailing `+/-` constant offset on such an address is scaled by the cast pointee (or addressed object) size.
 
 - Sprint 824: assemble supported x86-64 ELF `.S` inputs entirely in ZeroCC, with no GNU assembler fallback. The pinned LuaJIT `lj_vm.S` object matches its reference byte-for-byte.
