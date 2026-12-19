@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T18:53:37Z
+timestamp: 2026-12-19T19:23:33Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:43:38Z
@@ -3662,3 +3662,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 822: c-ares 1.34.4 pinned x86-64 smoke gate
 ## 2026-12-19 — Updated `isa-backends.md`
 - Sprint 813: RV32 anonymous _Complex double by reference; nested variadic capture accounting.
+
+## 2026-12-19 — Updated `inline-assembly-roadmap.md`
+- Sprint 817: preserve 32-byte x86-64 inline text alignment through JIT and ELF layout.

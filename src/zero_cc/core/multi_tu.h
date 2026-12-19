@@ -92,7 +92,8 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
      * when the names differ: a same-TU FORWARD call to a static that an
      * earlier TU also defines as a static would resolve by name to the
      * first copy - rare, and unobservable in the current corpus.) */
-    size_t dup_text_base = zero_cc_align_up(base->out.text_section.length, 16);
+    size_t text_align = tu->out.text_alignment > 16 ? tu->out.text_alignment : 16;
+    size_t text_base = zero_cc_align_up(base->out.text_section.length, text_align);
     for (size_t i = 0; i < tu->syms.function_count; i++) {
         if (tu->syms.functions[i].is_prototype || tu->syms.functions[i].lto_eliminated) continue;
         ZeroCCFunction *prev = zero_cc_find_function(base, tu->syms.functions[i].name);
@@ -112,7 +113,7 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
                  * definition wins; re-point the (first-found) symbol entry
                  * at it.  Signatures match by C name-identity, so the
                  * stale param metadata on the entry stays valid. */
-                prev->text_offset = dup_text_base + tu->syms.functions[i].text_offset;
+                prev->text_offset = text_base + tu->syms.functions[i].text_offset;
                 prev->is_weak = 0;
             }
         }
@@ -136,7 +137,6 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
         return -1;
     }
 
-    size_t text_base = zero_cc_align_up(base->out.text_section.length, 16);
     size_t rodata_base = zero_cc_align_up(base->out.rodata_section.length, 8);
     size_t data_base = zero_cc_align_up(base->out.data_section.length, 8);
     size_t bss_base = zero_cc_align_up(base->out.bss_size, 8);
@@ -149,6 +149,8 @@ static inline int zero_cc_tu_merge(ZeroCCCompiler *base, ZeroCCCompiler *tu,
         return -1;
     }
     zero_cc_buf_put_bytes(&base->out.text_section, tu->out.text_section.data, tu->out.text_section.length);
+    if (tu->out.text_alignment > base->out.text_alignment)
+        base->out.text_alignment = tu->out.text_alignment;
     zero_cc_buf_put_bytes(&base->out.rodata_section, tu->out.rodata_section.data, tu->out.rodata_section.length);
     zero_cc_buf_put_bytes(&base->out.data_section, tu->out.data_section.data, tu->out.data_section.length);
 

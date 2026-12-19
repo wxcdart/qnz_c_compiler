@@ -909,6 +909,62 @@ def check_x86_scalar_copy(scratch):
             check(name, not errors, "; ".join(errors))
 
 
+def check_x86_inline_text_alignment(scratch):
+    """Keep the inline label aligned after TU merge and ELF placement."""
+    fixture = str(Path(ROOT) / "test" / "asm" / "asm_p2align5.c")
+    main_c = scratch / "align_main.c"
+    main_c.write_text("extern int zc_inline_align_check(void);\n"
+                      "int main(void) { return zc_inline_align_check(); }\n")
+    provider = ["-O2", "-DZC_ALIGN_PROVIDER", fixture]
+    rc, _, err = run_zerocc(["--run", str(main_c), *provider])
+    check("p2align5-multi-tu-jit", rc == 0, f"rc={rc} err={err!r}")
+
+    readelf = shutil.which("readelf")
+    gcc = shutil.which("gcc")
+    exe = str(scratch / "align_exe")
+    asm = str(scratch / "align.s")
+    rc, _, err = run_zerocc(["-O2", "-S", fixture, "-o", asm])
+    if rc == 0 and gcc:
+        cc = subprocess.run([gcc, "-no-pie", asm, "-o", exe],
+                            capture_output=True, text=True, timeout=30)
+        rc, err = cc.returncode, cc.stderr
+        if rc == 0:
+            rc = run_exe(exe).returncode
+    check("p2align5-text", rc == 0, f"rc={rc} err={err!r}")
+
+    for name, flags, expected in (
+        ("default", [], {".text": 32, ".text.zc_align": 32}),
+        ("split", ["-ffunction-sections"], {".text.default_address": 32,
+         ".text.zc_align": 32, ".text.zc_inline_align_check": 16}),
+    ):
+        obj = str(scratch / f"align-{name}.o")
+        cmd = [BIN, *provider, *flags, "-c", "-o", obj]
+        raw = subprocess.run(cmd, env={**os.environ, "ZC_RAW_AOT": "1"},
+                             capture_output=True, text=True, timeout=30)
+        ok = raw.returncode == 0
+        detail = raw.stderr
+        if ok and readelf:
+            sec = subprocess.run([readelf, "-WS", obj], capture_output=True,
+                                 text=True, timeout=30)
+            sections = {}
+            for line in sec.stdout.splitlines():
+                m = re.match(r"^\s*\[\s*\d+\]\s+(\.text\S*)\s+PROGBITS\s+"
+                             r"(?:\S+\s+){4}(\S+)\s+\d+\s+\d+\s+(\d+)$", line)
+                if m:
+                    sections[m[1]] = (m[2], int(m[3]))
+            ok = sec.returncode == 0 and all(sections.get(s) == ("AX", a)
+                                             for s, a in expected.items())
+            detail = repr(sections)
+        check(f"p2align5-{name}-elf", ok, detail)
+        rc, _, err = run_zerocc(["--bundled-sysroot", "-static", str(main_c), obj, "-o", exe])
+        check(f"p2align5-{name}-own-link", rc == 0 and run_exe(exe).returncode == 0, err)
+        if gcc:
+            cc = subprocess.run([gcc, "-no-pie", str(main_c), obj, "-o", exe],
+                                capture_output=True, text=True, timeout=30)
+            check(f"p2align5-{name}-gnu-link", cc.returncode == 0 and run_exe(exe).returncode == 0,
+                  cc.stderr)
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -937,6 +993,7 @@ def main():
         check_matmul_quad_env(scratch)
         check_struct_conditional_addr(scratch)
         check_x86_scalar_copy(scratch)
+        check_x86_inline_text_alignment(scratch)
         check_lp64_cross_struct_addr(scratch)
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")

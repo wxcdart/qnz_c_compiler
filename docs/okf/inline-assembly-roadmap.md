@@ -4,7 +4,7 @@ title: Integrated Inline Assembly Roadmap
 description: Architectural roadmap and design for Clang-style integrated inline assembly in ZeroCC across AOT and JIT modes.
 resource: backend/inline-asm
 tags: [inline-asm, roadmap, jit, aot, register-allocation, isa, assembly]
-timestamp: 2026-12-19T16:54:12Z
+timestamp: 2026-12-19T19:23:33Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -42,6 +42,9 @@ ZeroCC currently implements the following subset of inline assembly features:
      - **In-memory JIT execution** (`--run`)
      - **Standalone raw binary emission** (`ZC_RAW_AOT=1`)
    - AArch64/RISC-V non-empty template support is planned for Phase 3 (since asm templates contain target-specific machine instructions). Low-level OS calls across all architectures can also use the compiler's native intrinsic [`__zerocc_syscall(...)`](./zero-rt.md).
+5. **x86-64 inline `.p2align 5` (Sprint 817)**:
+   - In a function template, a bare `.p2align 5` pads the next instruction to a 32-byte address with NOPs. The GNU text path passes the directive through. JIT aligns each incoming translation unit as needed; ELF objects carry the alignment requirement in their executable sections, including explicit named sections and `-ffunction-sections`. The raw ELF writer preserves each copied function's offset modulo 32 so its internal padding continues to work after section placement.
+   - This raw-emitter support is for the bare exponent `5` only (no fill or max-skip operands). It does not extend to file-scope directives, other ISAs, COFF or Mach-O.
 
 ---
 

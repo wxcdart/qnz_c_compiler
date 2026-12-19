@@ -366,6 +366,22 @@ static int x86_assemble_cmova(ZeroCCCompiler *c, AsmOperand src, AsmOperand dst,
     return 0;
 }
 
+/* The zstd loop directive requests 32-byte alignment, no fill or skip cap. */
+static int x86_inline_p2align_5(ZeroCCCompiler *c, const char *operand) {
+    if (*operand != '5') return -1;
+    const char *end = asm_skip_ws(operand + 1);
+    if (*end && *end != '#') return -1;
+
+    const size_t align = 32;
+    size_t padding = (0 - c->out.text_section.length) & (align - 1);
+    for (size_t i = 0; i < padding; i++) me_emit_u8(c, 0x90);
+    if (c->out.text_alignment < align) c->out.text_alignment = align;
+    size_t fi = c->lowering.current_func_idx;
+    if (fi < c->syms.function_count && c->syms.functions[fi].text_alignment < align)
+        c->syms.functions[fi].text_alignment = align;
+    return 0;
+}
+
 /* Assemble a single AT&T instruction into machine code */
 static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
     stmt = asm_skip_ws(stmt);
@@ -390,6 +406,9 @@ static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
     }
     mnem[mlen] = '\0';
     stmt = asm_skip_ws(stmt);
+    if (strcmp(mnem, ".p2align") == 0) {
+        return is_lock ? -1 : x86_inline_p2align_5(c, stmt);
+    }
 
     /* Check for zero-operand instructions */
     if (strcmp(mnem, "nop") == 0)     { me_emit_u8(c, 0x90); return 0; }

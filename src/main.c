@@ -998,6 +998,11 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         printf("Writing object file: %s\n", output_path);
     }
 
+    if (!opts->emit_asm && (opts->is_pe || opts->is_macho) && comp->out.text_alignment > 16) {
+        fprintf(stderr, "zerocc: error: inline .p2align 5 requires ELF object output\n");
+        return 1;
+    }
+
     if (opts->is_pe) {
         if (!zero_cc_pe_write_coff_obj_from_comp(output_path, comp)) {
             fprintf(stderr, "zerocc: error writing COFF object file: %s\n", output_path);
@@ -1059,12 +1064,13 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         }
     }
     if (has_default_text && comp->out.text_section.length > 0) {
+        size_t text_align = comp->out.text_alignment > 16 ? comp->out.text_alignment : 16;
         elf_writer_add_section(&elf_ctx, ".text",
                                (uint8_t*)comp->out.text_section.data,
                                comp->out.text_section.length,
                                ELF_SHT_PROGBITS,
                                ELF_SHF_ALLOC | ELF_SHF_EXECINSTR,
-                               16);
+                               text_align);
     }
 
     /* Add .rodata section */
@@ -1232,6 +1238,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
     size_t max_nts = fcn + 16;
     char (*nts_names)[64] = calloc(max_nts, 64);
     size_t *nts_size = calloc(max_nts, sizeof(size_t));
+    size_t *nts_align = calloc(max_nts, sizeof(size_t));
     int nts_count = 0;
 
     size_t *extent_end = (size_t *)calloc(fcn ? fcn : 1, sizeof(size_t));
@@ -1258,7 +1265,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         extent_end[fi] = end;
     }
 
-    if (nts_names && nts_size) {
+    if (nts_names && nts_size && nts_align) {
         /* lay out sectioned functions in named sections (in text_offset order) */
         for (size_t i = 0; i < nreal; i++) {
             size_t fi = order[i];
@@ -1273,6 +1280,13 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                 strncpy(nts_names[si], f->section, 63);
                 nts_names[si][63] = '\0';
                 nts_size[si] = 0;
+                nts_align[si] = 16;
+            }
+            if (f->text_alignment > 16) {
+                /* Preserve the start's residue so padding inside the copied
+                 * function still aligns the requested instruction address. */
+                nts_size[si] += (f->text_offset - nts_size[si]) & (f->text_alignment - 1);
+                if (f->text_alignment > nts_align[si]) nts_align[si] = f->text_alignment;
             }
             f->named_text_sec_off = nts_size[si];
             nts_size[si] += extent_end[fi] - f->text_offset;
@@ -1284,6 +1298,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             if (total == 0) continue;
             uint8_t *buf = (uint8_t *)calloc(total, 1);
             if (!buf) continue;
+            if (nts_align[k] > 16) memset(buf, 0x90, total); /* x86 placement padding */
             for (size_t i = 0; i < nreal; i++) {
                 size_t fi = order[i];
                 ZeroCCFunction *f = &comp->syms.functions[fi];
@@ -1294,12 +1309,13 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                            comp->out.text_section.data + f->text_offset, sz);
             }
             elf_writer_add_section(&elf_ctx, nts_names[k], buf, total,
-                                   ELF_SHT_PROGBITS, ELF_SHF_ALLOC | ELF_SHF_EXECINSTR, 16);
+                                   ELF_SHT_PROGBITS, ELF_SHF_ALLOC | ELF_SHF_EXECINSTR, nts_align[k]);
             free(buf); /* copied into the writer */
         }
     }
     free(nts_names);
     free(nts_size);
+    free(nts_align);
 
     /* Resolve real section indices: empty sections are not emitted, so the
      * positions of later sections shift (a no-.text object has .data at 1). */

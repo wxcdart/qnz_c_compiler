@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 817: honor bare x86-64 inline `.p2align 5` with NOP padding and 32-byte text placement across JIT translation units and ELF objects, including function sections.
+
 - Sprint 815: register the source file once before the first location directive in `-g -S` output, even when the first emitted function has a forward declaration. Raw DWARF is unchanged.
 
 - Sprint 814: respect fixed-register inline-asm operands when assigning an x86-64 callee-saved GPR to a value live across a call. Fix `asm_basic` text assembly at `-O0` through `-O3`; no new constraints.

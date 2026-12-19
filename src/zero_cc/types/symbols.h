@@ -295,6 +295,7 @@ typedef struct ZeroCCTargetState {
 /* Sprint 393: output sections, sizes and relocations, grouped out of ZeroCCCompiler. */
 typedef struct ZeroCCOutputState {
     ZeroCCBuffer text_section;            /* Machine bytecode (.text) */
+    size_t text_alignment;                /* Extra base alignment requested by emitted text */
     ZeroCCBuffer rodata_section;          /* Read-only string constants (.rodata) */
     ZeroCCBuffer data_section;            /* Initialized globals (.data) */
     size_t bss_size;                      /* .bss size */
