@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-19T13:54:55Z
+timestamp: 2026-12-19T18:40:52Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:20:01Z
@@ -138,7 +138,7 @@ All project headers are included **relative to the include roots `-Isrc -Iinclud
 
 ## Native decimal fixture compiler (Sprint 547)
 
-- The GitHub `test` job checks the unchanged `test/jit/vector_member_test.c` with GCC 14 for decimal float and fixed-underlying enums. `make test` uses that compiler with the existing static-musl specs for the fixture only. The rest of the native test builds and the Bootlin reference setup are unchanged.
+- The GitHub `test` job checks the unchanged `test/jit/vector_member_test.c` with GCC 14 for decimal float and fixed-underlying enums. `make test` routes that fixture through `ZC_DFP_TEST_CC` with the existing static-musl specs. Sprint 819 uses the same route for `test/jit/decimal32_deref_bits.c`, which needs decimal float support for its reference executable. Neither change makes ordinary native test builds require a DFP-capable default compiler.
 
 ## Loop idiom coverage (Sprint 489)
 

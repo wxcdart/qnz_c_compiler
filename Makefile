@@ -557,6 +557,8 @@ $(TEST_BIN_DIR)/jit/sccp_nonlocal_goto_label_test: test/jit/support/sccp_nonloca
 ZC_DFP_TEST_CC ?= $(ZC_DFP_CC)
 ZC_TEST_CC = $(ZC_CC)
 $(TEST_BIN_DIR)/jit/vector_member_test: private ZC_TEST_CC = $(ZC_DFP_TEST_CC)
+# Sprint 819: the Sprint 739 BID regression also needs decimal support.
+$(TEST_BIN_DIR)/jit/decimal32_deref_bits: private ZC_TEST_CC = $(ZC_DFP_TEST_CC)
 # Sprint 539: host-compiled _Atomic float/double compound needs libatomic,
 # which the Bootlin static toolchain does not ship; build this fixture with
 # the runner's system gcc (same route as vector_member_test above).

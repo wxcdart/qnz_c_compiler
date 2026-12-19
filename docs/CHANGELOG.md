@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 819: build the Sprint 739 `_Decimal32` regression with the existing decimal-capable native test compiler so it remains in the Bootlin-based native suite.
+
 - Sprint 739: preserve exact 32-bit BID bit patterns on x86-64 `_Decimal32` unary dereference (`*p`, `*(p + i)`) by loading with `ir_emit_load_32` and `c->expr.is_float = 0` in `src/zero_cc/ir/lowering/unop.c` after the ASan/null-pointer sanitizer checks, instead of widening through `vloadss`/`cvtss2sd` (`test/jit/decimal32_deref_bits.c`).
 
 - Sprint 816: retain the prototype of file-scope function typedefs, including parenthesized names, and recognize a pointer to one when checking an indirect call in an initializer.
