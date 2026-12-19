@@ -6,7 +6,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Native test toolchain | 819 | Instinct compiler lane | Route Sprint 739 decimal32_deref_bits through the existing DFP-capable native test compiler. Preserve the fixture, Bootlin default for other tests, workflow, and compiler behavior. | `dfe63423` | Implementing | Before Sprint 812 to restore the native CI gate. |
 | Integrated assembler | 817 | Instinct compiler lane | Honor bare function-scope x86-64 `.p2align 5` with NOP padding. Preserve 32-byte alignment in JIT TU placement and default/named ELF text object sections. Verify GCC, JIT, text, raw object placement, and unchanged zstd lazy TU. No fill/max-skip forms, other ISAs, or non-ELF extensions. | `eba5a2f1` | Implementing | Independent of Sprint 812; no other assembler syntax changes. |
 | GNU inline assembly | 814 | Instinct compiler lane | Respect x86-64 fixed-register asm operand reservations when assigning a callee-saved GPR across a call; fix the four asm_basic text diagnostics with focused three-path GCC parity. No new constraints. | `aaecd136` | Claimed | Product push after gates in maintainer window. |
 | Assembly debug line tables | 815 | Instinct compiler lane | Register the source file before the first text assembly location row whether the first emitted definition has a prior declaration or a nonzero symbol index. Preserve raw DWARF. | `aaecd136` | Claimed | Product push after gates in maintainer window. |
@@ -15,10 +14,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Own-linker archive identity | 818 | Instinct compiler lane | Coalesce repeated references to the same physical archive during the existing greedy extraction fixpoint. Preserve distinct object/archive duplicate errors and verify stock PCRE2 tools link. No order-sensitive redesign or partial linking. | `5f051022` | Implementing | Independent of the separate pcre2grep CLI behavior. |
 
 <details>
-<summary>Landed history (190 rows)</summary>
+<summary>Landed history (191 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Native test toolchain | 819 | Instinct compiler lane | Route Sprint 739 decimal32_deref_bits through the existing DFP-capable native test compiler. Preserve the fixture, Bootlin default for other tests, workflow, and compiler behavior. | `dfe63423` | Landed as `ecfc4749` | Native 525/525 with the existing CI DFP route and no local override. |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. | `27f459ad` | Landed as `949fbd67` | Landed |
 | Develop | 809 | Develop lead | Fix 128-bit div/mod on 32-bit targets (AArch32/RISC-V32): signed/unsigned __int128 division and remainder, focused regression, ILP32 gates. Preserve 765 by-value ABI and 769 FP conversion. | `4b7c84e2` | Landed as `8c76049e` | Bugs first; preserve active claims |
 | GNU inline assembly | 798 | Instinct compiler lane | Resolve symbolic asm template operands only to slots 0–9; diagnose unknown, duplicate, and out-of-range references. Preserve numeric operands, percent escapes, named goto labels and existing constraints. | `076b1b7d` | Landed as `3dddfd36` | Independent of Sprint 797; no multi-digit operand design. |
