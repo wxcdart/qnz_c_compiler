@@ -12,6 +12,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Static floating initializers | 832 | Instinct compiler lane | Accept enum constants in the static floating-constant parser. Verify designated and positional aggregate fields and untouched FFmpeg buffersrc.c. No broader constant-expression rewrite. | `2ddb442a` | Implementing | Product follows maintainer landing window. |
 | Preprocessor driver compatibility | 833 | Instinct compiler lane | Accept GCC-style -P for marker-free -E output without changing default preprocessing. Verify the untouched FFmpeg 9.0.3 configure header probe and libavformat/file.o. | `b12e716d` | Implementing | Product follows maintainer landing window. |
 | Develop | 834 | Develop lead | Fix AArch32 _Complex float return lane interop residual from Sprint 830 (zc s0,s2 vs GCC s0,s1); focused GCC split-TU regression and ILP32 gates. | `79771a0b` | Implementing | Bugs first; preserve 818/827/828/832/833 |
+| RV32 aggregate return | 835 | Instinct compiler lane | Isolate the raw -O2 RISC-V32 mismatch in the Sprint 830 aggregate-return fixture, verify against GCC and fix the precise cause. Preserve AArch32 HFA behavior and keep the five-ISA gate enabled. | `f930d320` | Implementing | Separate from FFmpeg driver fix; maintainer landing window. |
 
 <details>
 <summary>Landed history (206 rows)</summary>
