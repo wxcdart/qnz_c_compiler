@@ -132,6 +132,7 @@ TypeInfo *expr_handle_ternary(SemContext *ctx, ZeroCCASTNode *node);
 TypeInfo *expr_conditional_type(SemContext *ctx, const ZeroCCASTNode *then_n,
                                 TypeInfo *then_t, const ZeroCCASTNode *else_n,
                                 TypeInfo *else_t);
+bool expr_complete_record(SemContext *ctx, TypeInfo *record);
 
 #ifdef __cplusplus
 }

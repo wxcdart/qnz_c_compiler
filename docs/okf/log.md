@@ -5,6 +5,8 @@ description: Sequential changelog tracking how and when the ZeroCC OKF knowledge
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
 timestamp: 2026-12-19T19:49:08Z
+timestamp: 2026-12-19T19:29:42Z
+timestamp: 2026-12-19T19:52:57Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:43:38Z
@@ -3682,3 +3684,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `hermetic-toolchain-roadmap.md`
 - Sprint 824: assemble preprocessed x86-64 ELF input inside ZeroCC without an external assembler.
+## 2026-12-19 — Updated `build-and-verification.md`
+- Sprint 826: pinned mbedTLS 3.6.2 smoke gate and 3 parser/semantic fixes

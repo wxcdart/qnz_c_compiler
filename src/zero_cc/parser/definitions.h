@@ -710,7 +710,9 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
 static inline bool zc_typedef_group_has_array_suffix(const ZeroCCCompiler *c) {
     size_t p = c->lex.token_pos;
     if (p + 1 >= c->lex.token_count || c->lex.tokens[p].type != TK_LPAREN ||
-        c->lex.tokens[p + 1].type != TK_STAR) return false;
+        (c->lex.tokens[p + 1].type != TK_STAR &&
+         c->lex.tokens[p + 1].type != TK_IDENT &&
+         c->lex.tokens[p + 1].type != TK_LPAREN)) return false;
     for (int depth = 0; p < c->lex.token_count; p++) {
         ZeroCCTokType t = c->lex.tokens[p].type;
         if (t == TK_LPAREN) depth++;

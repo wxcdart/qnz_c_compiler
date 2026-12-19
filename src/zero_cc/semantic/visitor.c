@@ -782,6 +782,11 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                             param_cnt, arg_count);
                 }
             }
+            if (res) {
+                (void)expr_complete_record(ctx, res);
+                if (type_is_pointer(res))
+                    (void)expr_complete_record(ctx, res->details.pointer.base);
+            }
             expr_node_set_type(ctx, node, res);
             /* Sprint 579: __atomic_load_n/exchange_n/fetch_* on a
              * _Complex pointee yield that complex type (mirror of

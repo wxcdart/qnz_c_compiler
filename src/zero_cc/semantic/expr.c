@@ -765,6 +765,12 @@ TypeInfo *expr_handle_call(SemContext *ctx, ZeroCCASTNode *node) {
         res = first_arg_t->details.pointer.base;
     }
 
+    if (res) {
+        (void)expr_complete_record(ctx, res);
+        if (type_is_pointer(res))
+            (void)expr_complete_record(ctx, res->details.pointer.base);
+    }
+
     expr_node_set_type(ctx, node, res);
     return res;
 }
@@ -870,7 +876,7 @@ TypeInfo *expr_handle_va_start(SemContext *ctx, ZeroCCASTNode *node) {
  * pointer to that snapshot may have been captured in another field table
  * before the definition arrived. Update the shared details, preserving the
  * qualifiers of this particular TypeInfo. */
-static bool expr_complete_record(SemContext *ctx, TypeInfo *record) {
+bool expr_complete_record(SemContext *ctx, TypeInfo *record) {
     if (!ctx->compiler || !type_is_struct_or_union(record) ||
         !record->details.record.tag || record->details.record.field_count != 0)
         return false;
@@ -881,6 +887,27 @@ static bool expr_complete_record(SemContext *ctx, TypeInfo *record) {
         return false;
     record->details = full->details;
     return true;
+}
+
+/* C99 6.7.3p8: qualifiers on an array type apply to the element type,
+ * not the array type itself; propagate through nested array dimensions. */
+static TypeInfo *expr_apply_member_qualifiers(Arena *arena, TypeInfo *t,
+                                              uint32_t quals) {
+    if (!t || !quals) return t;
+    if (t->kind == TYPE_KIND_ARRAY && t->details.array.base) {
+        TypeInfo *new_base = expr_apply_member_qualifiers(
+            arena, t->details.array.base, quals);
+        if (new_base == t->details.array.base) return t;
+        TypeInfo *copy = type_new(arena);
+        *copy = *t;
+        copy->details.array.base = new_base;
+        return copy;
+    }
+    if ((t->modifiers & quals) == quals) return t;
+    TypeInfo *copy = type_new(arena);
+    *copy = *t;
+    copy->modifiers |= quals;
+    return copy;
 }
 
 TypeInfo *expr_handle_member(SemContext *ctx, ZeroCCASTNode *node) {
@@ -993,20 +1020,10 @@ TypeInfo *expr_handle_member(SemContext *ctx, ZeroCCASTNode *node) {
     if (type_is_pointer(member_t))
         (void)expr_complete_record(ctx, member_t->details.pointer.base);
 
-    if (struct_t && (struct_t->modifiers & TYPE_MOD_CONST)) {
-        if (member_t && (member_t->modifiers & TYPE_MOD_CONST) == 0) {
-            TypeInfo *qualified_member = type_new(ctx->perm_arena);
-            *qualified_member = *member_t;
-            qualified_member->modifiers |= TYPE_MOD_CONST;
-            member_t = qualified_member;
-        }
-    }
-    if (struct_t && (struct_t->modifiers & TYPE_MOD_VOLATILE)) {
-        if (member_t && (member_t->modifiers & TYPE_MOD_VOLATILE) == 0) {
-            TypeInfo *qualified_member = type_new(ctx->perm_arena);
-            *qualified_member = *member_t;
-            qualified_member->modifiers |= TYPE_MOD_VOLATILE;
-            member_t = qualified_member;
+    if (struct_t && member_t) {
+        uint32_t mquals = struct_t->modifiers & (TYPE_MOD_CONST | TYPE_MOD_VOLATILE);
+        if (mquals) {
+            member_t = expr_apply_member_qualifiers(ctx->perm_arena, member_t, mquals);
         }
     }
 

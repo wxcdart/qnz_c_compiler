@@ -917,6 +917,9 @@ test-nginx-smoke: sysroot
 
 test-libpng-smoke: sysroot
 	@python3 tools/verify/libpng_smoke.py
+
+test-mbedtls-smoke: sysroot
+	@python3 tools/verify/mbedtls_smoke.py
 # Project run + behavior-diff gate (Verification & Scale #2/#3): builds each
 # project's own test programs with gcc AND zerocc, runs both on identical
 # input, and diffs stdout/stderr/exit code.  `--jit` additionally drives the

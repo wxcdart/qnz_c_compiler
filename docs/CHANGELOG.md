@@ -7,6 +7,7 @@
 - Sprint 829: preserve every word when a compound literal initializes a nested aggregate from a by-value local struct or union, including a parameter.
 
 - Sprint 828: count only top-level initializer commas when inferring file-scope array bounds, so commas inside offsetof calls do not add elements.
+- Sprint 826: add pinned `mbedTLS` 3.6.2 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/mbedtls_smoke.py`, `make test-mbedtls-smoke`: bundled-sysroot `libmbedcrypto.a` + `libmbedx509.a` build + NIST SHA-256/AES-128-GCM smoke test) and fix three semantic/parser gaps: (1) propagate `const`/`volatile` qualifiers from struct members recursively into array element types per C99 6.7.3p8 in `src/zero_cc/semantic/expr.c` (`test/jit/const_struct_array_member_ptr.c`); (2) complete forward-declared record return types at `NODE_CALL` in `src/zero_cc/semantic/visitor.c` and `src/zero_cc/semantic/expr.c` (`test/jit/fwd_struct_ret_after_fn.c`); (3) accept parenthesized array typedefs `typedef T (name)[N];` in `src/zero_cc/parser/definitions.h` (`test/jit/typedef_paren_array.c`).
 
 - Sprint 827: skip aggressive dead-code elimination for a function whose reachable control flow cannot reach a modeled exit, preserving branches into non-returning loops.
 
