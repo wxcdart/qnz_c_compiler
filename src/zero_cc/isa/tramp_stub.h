@@ -91,42 +91,83 @@ typedef struct {
     unsigned units;     /* number of contiguous registers, not independent args */
     unsigned words;     /* S unit = 1, D unit = 2 */
     unsigned align;     /* S-lane start alignment */
+    unsigned elem_bytes; /* OBJECT element size: 2 (half HFA), 4 or 8 */
 } A32VfpShape;
+
+/* Sprint 825: flatten an HFA candidate: homogeneous float/double/half
+ * leaves, nested structs included, at most four (AAPCS32 HFA rule).
+ * Returns leaf count, or 0 when not homogeneous; *elem gets leaf bytes. */
+static inline unsigned zc_a32_hfa_leaves(const ZeroCCType *t, unsigned *elem) {
+    if (!t || t->tag != TYPE_STRUCT || !t->members || t->is_vla_struct) return 0;
+    unsigned total = 0;
+    for (size_t i = 0; i < t->member_count; i++) {
+        const ZeroCCStructMember *m = &t->members[i];
+        if (m->is_bitfield || m->sso_be || m->is_complex || m->is_long_double ||
+            m->is_float128 || m->is_decimal || m->is_flexible) return 0;
+        unsigned e = 0, n = 1;
+        if (m->tag == TYPE_FLOAT && m->size == 4) e = 4;
+        else if (m->tag == TYPE_DOUBLE && m->size == 8) e = 8;
+        else if (m->is_half && m->size == 2) e = 2;
+        else if (m->tag == TYPE_STRUCT && m->base) {
+            n = zc_a32_hfa_leaves(m->base, &e);
+            if (!n || m->size != (size_t)e * n) return 0;
+        } else return 0;
+        if (!*elem) *elem = e;
+        if (e != *elem) return 0;
+        total += n;
+        if (total > 4) return 0;
+    }
+    return total;
+}
+
+static inline A32VfpShape zc_a32_vfp_shape(const ZeroCCType *t);
+/* Sprint 825: non-HFA composite competitor (F5, MixDF): AAPCS32 passes
+ * it by value in core registers/stack words, not zerocc's hidden
+ * pointer for >8B aggregates. */
+static inline bool zc_a32_composite_competitor(const ZeroCCType *t) {
+    if (!t || t->tag != TYPE_STRUCT || !t->members || t->is_vla_struct ||
+        t->size <= 8 || t->align > 8 || zc_a32_vfp_shape(t).kind != A32_VFP_NONE)
+        return false;
+    for (size_t i = 0; i < t->member_count; i++) {
+        const ZeroCCStructMember *m = &t->members[i];
+        if (m->is_long_double || m->is_float128 || m->is_decimal || m->is_flexible)
+            return false;
+    }
+    return true;
+}
 
 static inline A32VfpShape zc_a32_vfp_shape(const ZeroCCType *t) {
     if (t->is_long_double || t->is_decimal || t->is_float128)
         return (A32VfpShape){0};
     /* Sprint 742: __bf16 rides one S lane like _Float16; excluding it
      * forced the legacy placement whose raw callee receive dropped it. */
-    if (t->is_half || t->is_bf16) return t->size == 2 ? (A32VfpShape){A32_VFP_HALF, 1, 1, 1} : (A32VfpShape){0};
+    if (t->is_half || t->is_bf16) return t->size == 2 ? (A32VfpShape){A32_VFP_HALF, 1, 1, 1, 2} : (A32VfpShape){0};
     if (zero_cc_type_is_complex(t)) {
         if (t->base && !t->base->is_long_double &&
             (t->base->tag == TYPE_FLOAT || t->base->tag == TYPE_DOUBLE)) {
             unsigned w = t->base->tag == TYPE_FLOAT ? 1 : 2;
-            return (A32VfpShape){A32_VFP_COMPLEX, 2, w, w};
+            return (A32VfpShape){A32_VFP_COMPLEX, 2, w, w, 4 * w};
         }
         return (A32VfpShape){0};
     }
     if (zero_cc_type_is_vector(t)) {
         if (t->size == 8 || t->size == 16)
-            return (A32VfpShape){A32_VFP_OBJECT, (unsigned)t->size / 8, 2, (unsigned)t->size / 4};
+            return (A32VfpShape){A32_VFP_OBJECT, (unsigned)t->size / 8, 2, (unsigned)t->size / 4, 8};
         return (A32VfpShape){0};
     }
     if (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) {
         unsigned w = t->tag == TYPE_FLOAT ? 1 : 2;
-        return (A32VfpShape){A32_VFP_SCALAR, 1, w, w};
+        return (A32VfpShape){A32_VFP_SCALAR, 1, w, w, 4 * w};
     }
-    if (t->tag == TYPE_STRUCT && t->members && !t->is_vla_struct &&
-        t->member_count >= 1 && t->member_count <= 4) {
-        const ZeroCCStructMember *m = t->members;
-        unsigned w = m[0].tag == TYPE_FLOAT ? 1 : m[0].tag == TYPE_DOUBLE ? 2 : 0;
-        if (!w || t->align != 4 * w || t->size != 4 * w * t->member_count) return (A32VfpShape){0};
-        for (size_t i = 0; i < t->member_count; i++) {
-            if (m[i].tag != m[0].tag || m[i].size != 4 * w || m[i].offset != 4 * w * i ||
-                m[i].is_complex || m[i].is_long_double || m[i].is_float128 || m[i].is_decimal ||
-                m[i].is_bitfield || m[i].sso_be || m[i].anon_depth) return (A32VfpShape){0};
+    if (t->tag == TYPE_STRUCT) {
+        /* Sprint 825: nested HFA ({F2,F2}) and half HFA ({_Float16 x4})
+         * are VFP objects like flat float/double HFAs. */
+        unsigned elem = 0, leaves = zc_a32_hfa_leaves(t, &elem);
+        if (leaves && t->size == (size_t)elem * leaves && t->align == elem) {
+            unsigned w = elem == 8 ? 2 : 1;
+            return (A32VfpShape){A32_VFP_OBJECT, leaves, w, w, elem};
         }
-        return (A32VfpShape){A32_VFP_OBJECT, (unsigned)t->member_count, w, w};
+        return (A32VfpShape){0};
     }
     return (A32VfpShape){0};
 }
@@ -150,6 +191,7 @@ static inline bool zc_a32_vfp_supported_param(const ZeroCCType *t, A32VfpShape s
     if (zero_cc_type_is_vector(t) || t->is_float128 ||
         (zero_cc_type_is_integer(t) && t->size == 16))
         return true;
+    if (zc_a32_composite_competitor(t)) return true; /* Sprint 825 */
     return shape.kind != A32_VFP_NONE ||
            (!t->is_half && !t->is_bf16 && !t->is_decimal && !t->is_long_double && !t->is_float128 &&
             (zero_cc_type_is_pointer(t) || (zero_cc_type_is_integer(t) && t->size <= 8)));
@@ -163,7 +205,8 @@ static inline bool zc_a32_group_signature(const ZeroCCType *params, size_t n) {
         if (!zc_a32_vfp_supported_param(&params[i], shape)) return false;
         if (shape.kind > A32_VFP_SCALAR || zero_cc_type_is_complex(&params[i]) ||
             zero_cc_type_is_vector(&params[i]) || params[i].is_float128 ||
-            (zero_cc_type_is_integer(&params[i]) && params[i].size == 16)) has_group = true;
+            (zero_cc_type_is_integer(&params[i]) && params[i].size == 16) ||
+            zc_a32_composite_competitor(&params[i])) has_group = true;
     }
     return has_group;
 }
@@ -197,6 +240,8 @@ static inline ZcA32GroupPlace zc_a32_group_place(const ZeroCCType *t,
                                      t->is_float128 ? 2 : shape.align);
         if (pl.lane < 0) {
             if (!t->is_float128 && shape.words == 2) *stack = (*stack + 1) & ~1;
+            /* Sprint 825: half HFA stack form is packed object bytes. */
+            if (shape.elem_bytes == 2) pl.words = (int)((shape.units * 2 + 3) / 4);
             pl.stack = *stack;
             *stack += pl.words;
         }
@@ -209,6 +254,12 @@ static inline ZcA32GroupPlace zc_a32_group_place(const ZeroCCType *t,
      * >8B aggregate, not four value words. */
     pl.words = (zero_cc_type_is_integer(t) && t->size == 16)
                    ? 1 : (int)((t->size + 3) / 4);
+    /* Sprint 825: 8-byte-aligned composite starts on an even core
+     * register, or an even stack word once registers are closed. */
+    if (zc_a32_composite_competitor(t) && t->align >= 8) {
+        if (*gpr < 4 && (*gpr & 1)) (*gpr)++;
+        if (*gpr >= 4) *stack = (*stack + 1) & ~1;
+    }
     if (pl.words < 1) pl.words = 1;
     bool pair64 = zero_cc_type_is_integer(t) && t->size == 8;
     if (pair64) {

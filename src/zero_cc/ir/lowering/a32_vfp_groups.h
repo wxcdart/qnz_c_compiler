@@ -35,7 +35,14 @@ static inline int zc_a32_vfp_spill(ZeroCCCompiler *c, A32VfpShape shape, int tem
     int slot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + ((bytes + 7) & ~7);
     if (shape.kind == A32_VFP_OBJECT) {
         if (word_value) ir_emit_store(c, temp, BE(c)->fp_reg, -slot);
-        else zc_a32_spill_stack_words(c, temp, slot, shape.words * shape.units);
+        else if (shape.elem_bytes == 2) {
+            /* Sprint 825: half HFA expands packed halfwords to S lanes. */
+            for (unsigned i = 0; i < shape.units; i++) {
+                int tmp = zc_alloc_temp(c);
+                ir_emit_load_16(c, tmp, zc_a32_vfp_addr(c, temp, 2 * i));
+                ir_emit_store(c, tmp, BE(c)->fp_reg, -slot + (int32_t)(4 * i));
+            }
+        } else zc_a32_spill_stack_words(c, temp, slot, shape.words * shape.units);
     } else if (shape.kind == A32_VFP_HALF) {
         ir_emit_store(c, temp, BE(c)->fp_reg, -slot);
     } else if (shape.kind == A32_VFP_SCALAR) {
@@ -102,7 +109,8 @@ static inline int zc_call_half_bits(ZeroCCCompiler *c, int temp, bool a32_group_
 static inline int zc_a32_group_local_arg_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                                ASTRef ref, const ZeroCCType *param) {
     if (param->tag != TYPE_STRUCT || param->size <= 4 ||
-        zc_a32_vfp_shape(param).kind != A32_VFP_OBJECT || c->lowering.inlining.active_depth)
+        (zc_a32_vfp_shape(param).kind != A32_VFP_OBJECT &&
+         !zc_a32_composite_competitor(param)) || c->lowering.inlining.active_depth)
         return TEMP_NONE;
     ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
     while (node && node->tag == NODE_COMMA) node = zero_cc_ast_get(arena, node->right);
@@ -127,9 +135,37 @@ static inline int zc_a32_group_local_arg_addr(ZeroCCCompiler *c, ZeroCCASTArena 
 
 static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
         const ZeroCCType *param, int temp, uint32_t *used, int *stack, int *fp_stream,
-        int *ni, int32_t *ioff, uint8_t *ipos, int *nf, int32_t *foff, uint8_t *fpos) {
+        int *ni, int32_t *ioff, uint8_t *ipos, int *nf, int32_t *foff, uint8_t *fpos,
+        int *gp_stream) {
     A32VfpShape shape = zc_a32_vfp_shape(param);
-    if (shape.kind == A32_VFP_NONE) return false;
+    if (shape.kind == A32_VFP_NONE) {
+        /* Sprint 825: non-HFA composite by value in core/stack words
+         * (split allowed), not the hidden-pointer convention. */
+        if (!zc_a32_composite_competitor(param)) return false;
+        unsigned words = (unsigned)((param->size + 3) / 4);
+        int slot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) +
+                                        (int)((param->size + 7) & ~(size_t)7);
+        zc_a32_spill_stack_words(c, temp, slot, words);
+        if (param->align >= 8) {
+            if (*gp_stream < 4 && (*gp_stream & 1)) {
+                int dummy = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, dummy, 0);
+                int dslot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+                ir_emit_store(c, dummy, BE(c)->fp_reg, -dslot);
+                if (*ni + *nf < IR_CALL_MAX_ARGS) {
+                    ipos[*ni] = 255; ioff[(*ni)++] = dslot;
+                }
+                (*gp_stream)++;
+            }
+            if (*gp_stream >= 4) *stack = (*stack + 1) & ~1;
+        }
+        for (unsigned w = 0; w < words && *ni + *nf < IR_CALL_MAX_ARGS; w++) {
+            ipos[*ni] = *gp_stream < 4 ? 255 : (uint8_t)(*stack)++;
+            (*gp_stream)++;
+            ioff[(*ni)++] = slot - (int)(4 * w);
+        }
+        return true;
+    }
     ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
     const TypeInfo *arg = node ? ast_node_get_typeinfo(c, node) : NULL;
     if (shape.kind == A32_VFP_SCALAR && arg && arg->kind == TYPE_KIND_COMPLEX)
@@ -144,7 +180,16 @@ static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, ZeroCCASTArena *aren
     int slot = zc_a32_vfp_spill(c, shape, temp, arg, word_value);
     if (lane < 0) {
         *stack = zc_a32_vfp_stack_word(*stack, shape);
-        for (unsigned w = 0; w < words && *ni + *nf < IR_CALL_MAX_ARGS; w++) {
+        /* Sprint 825: half HFA stack form is packed object bytes;
+         * the expanded spill slot's low words are not that form, so
+         * re-spill packed from the source address. */
+        unsigned stack_words = words;
+        if (shape.elem_bytes == 2 && !word_value) {
+            stack_words = (shape.units * 2 + 3) / 4;
+            slot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+            zc_a32_spill_stack_words(c, temp, slot, stack_words);
+        }
+        for (unsigned w = 0; w < stack_words && *ni + *nf < IR_CALL_MAX_ARGS; w++) {
             ipos[*ni] = (uint8_t)(*stack)++;
             ioff[(*ni)++] = slot - (int)(4 * w);
         }
@@ -167,11 +212,28 @@ static inline bool zc_a32_group_save_param(ZeroCCCompiler *c, const ZeroCCSym *s
     int lane = abi32_a32_take_vfp(used, shape.units * shape.words, shape.align);
     if (lane < 0) {
         *stack = zc_a32_vfp_stack_word(*stack, shape);
-        for (unsigned w = 0; w < shape.units * shape.words; w++, (*stack)++) {
+        /* Sprint 825: half HFA stack form is packed object bytes. */
+        unsigned stack_words = shape.elem_bytes == 2
+            ? (shape.units * 2 + 3) / 4 : shape.units * shape.words;
+        for (unsigned w = 0; w < stack_words; w++, (*stack)++) {
             if (*count >= ZERO_CC_MAX_PARAMS) continue;
             src[*count] = zc_target_caller_arg_offset(c) + 4 * *stack;
             dst[*count] = sym->stack_offset - (int)(4 * w);
             mode[(*count)++] = ZC_FPSTACK_WORD;
+        }
+    } else if (shape.elem_bytes == 2) {
+        /* Sprint 825: pack S-lane half bits into the object layout. */
+        int scratch = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 16;
+        for (unsigned u = 0; u < shape.units; u++)
+            ir_emit_param_save_fp(c, lane + (int)u, scratch - (int)(4 * u), 6);
+        for (unsigned u = 0; u < shape.units; u++) {
+            int addr = zc_alloc_temp(c), tmp = zc_alloc_temp(c);
+            ir_emit_lea(c, addr, BE(c)->fp_reg, -(scratch - (int)(4 * u)));
+            ir_emit_load_16(c, tmp, addr);
+            int dst_addr = zc_alloc_temp(c);
+            ir_emit_lea(c, dst_addr, BE(c)->fp_reg,
+                        -(sym->stack_offset - (int)(2 * u)));
+            ir_emit_store_16(c, tmp, dst_addr);
         }
     } else {
         for (unsigned u = 0; u < shape.units; u++) {
@@ -183,6 +245,29 @@ static inline bool zc_a32_group_save_param(ZeroCCCompiler *c, const ZeroCCSym *s
     return true;
 }
 
+
+/* Sprint 825: callee side of the composite competitor: core/stack
+ * words in argument order, split allowed, 8-byte alignment even. */
+static inline bool zc_a32_group_save_composite(ZeroCCCompiler *c, const ZeroCCSym *sym,
+        int *int_idx, int *stack) {
+    if (!zc_a32_composite_competitor(&sym->type)) return false;
+    unsigned words = (unsigned)((sym->type.size + 3) / 4);
+    if (sym->type.align >= 8) {
+        if (*int_idx < 4 && (*int_idx & 1)) (*int_idx)++;
+        if (*int_idx >= 4) *stack = (*stack + 1) & ~1;
+    }
+    for (unsigned w = 0; w < words; w++) {
+        int32_t dst = sym->stack_offset - (int)(4 * w);
+        if (*int_idx < 4) {
+            ir_emit_param_save_int(c, (*int_idx)++, dst);
+        } else {
+            int32_t off = zc_target_caller_arg_offset(c) + 4 * (*stack)++;
+            ir_emit_load(c, VREG_0, BE(c)->fp_reg, off);
+            ir_emit_store(c, VREG_0, BE(c)->fp_reg, -dst);
+        }
+    }
+    return true;
+}
 
 /* Sprint 744: _Float128 group placement, mirrored caller/callee:
  * four S lanes (two D registers), else four stack words. */

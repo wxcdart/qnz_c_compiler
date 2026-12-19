@@ -14,6 +14,7 @@
 
 - Sprint 814: respect fixed-register inline-asm operands when assigning an x86-64 callee-saved GPR to a value live across a call. Fix `asm_basic` text assembly at `-O0` through `-O3`; no new constraints.
 
+- Sprint 825: fix AArch32 external-ABI competitor interop. Nested HFA ({F2,F2}) and half HFA ({_Float16 x4}) arguments now ride VFP S lanes (packed bytes on stack overflow), and non-HFA composites over 8 bytes (F5, MixDF) pass by value in core registers/stack words instead of legacy placement / a hidden pointer; GCC split-TU interop failed at the struct argument in both directions before.
 - Sprint 823: add pinned `libpng` 1.6.44 (+ `zlib` 1.3.1) x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/libpng_smoke.py`, `make test-libpng-smoke`: bundled-sysroot `libpng16.a` + `libz.a` build + PNG encode/decode pixel-parity smoke test) and fix three parser/header gaps: (1) recognize `typedef_name (fn)(params)` in `src/zero_cc/jit/compile.c` via `is_paren_fn_decl` + `zc_unparen_declarator` (`test/jit/typedef_ret_paren_fn.c`); (2) consume `const`/`volatile`/`restrict` after `*` in `typedef` declarations and comma-declarators in `src/zero_cc/parser/definitions.h`; (3) add `void (longjmp)(jmp_buf, int);` prototype to virtual `<setjmp.h>` in `src/zero_cc/core/virtual_headers.h`.
 
 - Sprint 822: add pinned `c-ares` 1.34.4 x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/cares_smoke.py`, `make test-cares-smoke`: bundled-sysroot `cmake` build + `ares_dns_record_create`/`ares_dns_write`/`ares_dns_parse` round-trip smoke test).

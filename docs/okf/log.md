@@ -3674,3 +3674,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `frontend-and-types.md`
 - Sprint 828: keep nested expression commas out of file-scope array bound inference.
+## 2026-12-19 — Updated `isa-backends.md`
+- Sprint 825: AArch32 nested/half HFA VFP objects and non-HFA composite core/stack competitors.
