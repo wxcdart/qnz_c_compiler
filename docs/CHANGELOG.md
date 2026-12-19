@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 835: place both return registers at native word strides when materializing a small aggregate for member access.
+
 - Sprint 833: accept GCC-style `-E -P` for marker-free preprocessing, including configure probes that use `-o`. Plain `-E` output is unchanged.
 
 - Sprint 832: accept enum constants in static floating-point initializers, including aggregate fields.

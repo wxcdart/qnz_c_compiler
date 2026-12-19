@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-19T20:05:58Z
+timestamp: 2026-12-19T20:58:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -992,3 +992,7 @@ Operation-level pilot (checks, not run results):
 | linux-riscv64 | rvv-vsetvli | raw | `rvv.emit_rvv_vsetvli` | `-mrvv` | Structural: Initialized backend probe on host (Built host probe)<br>Codegen: RV64 binary disassembly and emitted assembly (RISC-V binutils)<br>Execution: Linux QEMU user mode, VLEN 128 (QEMU RVV 1.0 and RV64 cross static linker) |
 | linux-riscv64 | rvv-vsetvli | text | `rvv.emit_rvv_vsetvli_asm` | `-mrvv` | Structural: Initialized backend probe on host (Built host probe)<br>Codegen: RV64 binary disassembly and emitted assembly (RISC-V binutils)<br>Execution: Linux QEMU user mode, VLEN 128 (QEMU RVV 1.0 and an RVV-capable GNU assembler/static linker) |
 <!-- zc-backend-matrix:end -->
+
+## Register-returned aggregate member access
+
+When a small aggregate returned in two integer registers is spilled for member access, the second word is placed four bytes after the first on ILP32 and eight bytes after it on LP64. Results already returned by address or materialized from floating-point registers do not use this spill.

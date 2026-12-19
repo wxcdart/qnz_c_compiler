@@ -38,6 +38,20 @@ void lower_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 int lower_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 ZeroCCFunction *zero_cc_resolve_callee(ZeroCCCompiler *c, const char *name);
 
+/* Turn a register-form aggregate into temporary object storage. The
+ * second return register supplies the next machine word, not always
+ * the next eight bytes (ILP32 returns a 5-8 byte object in two words). */
+static inline int zc_spill_aggregate_ret_pair(ZeroCCCompiler *c, int low) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 16;
+    int32_t off = -c->loc.stack_frame;
+    int stride = zc_target_is_32bit(c) ? 4 : 8;
+    ir_emit_store(c, low, BE(c)->fp_reg, off);
+    ir_emit_store(c, VREG_2, BE(c)->fp_reg, off + stride);
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, off);
+    return addr;
+}
+
 /* GNU __int128 (Sprint 109): emit a constant-count 128-bit shift of the
  * (lo,hi) pair (s_lo,s_hi) into (dlo,dhi). op is TK_SHL or TK_SHR.  A TK_SHR
  * is logical (unsigned) or arithmetic (signed_ - sign-filling) per the

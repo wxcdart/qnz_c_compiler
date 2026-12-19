@@ -580,14 +580,7 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
             if (base_ptr == TEMP_NONE) {
                 base_ptr = lower_expr(c, arena, base_ref);
                 if (!base_is_ptr && !ast_expr_is_struct_addr(c, arena, base_ref)) {
-                    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                    c->loc.stack_frame += 16;
-                    int32_t spill_slot = c->loc.stack_frame;
-                    ir_emit_store(c, base_ptr, BE(c)->fp_reg, -spill_slot);
-                    ir_emit_store(c, VREG_2, BE(c)->fp_reg, -(spill_slot - 8));
-                    int struct_addr = zc_alloc_temp(c);
-                    ir_emit_lea(c, struct_addr, BE(c)->fp_reg, -spill_slot);
-                    base_ptr = struct_addr;
+                    base_ptr = zc_spill_aggregate_ret_pair(c, base_ptr);
                 }
             }
             int addr_temp = base_ptr;
