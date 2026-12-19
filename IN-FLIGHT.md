@@ -6,7 +6,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| RV64 performance | 777 | Instinct performance lane | Emit paired raw/text fixed-trip RV64 byte fill/copy for proven aligned internal arrays and whole chunks; preserve bounds, alias and forward-overlap protections, test byte-identical non-RV64 output. No RVV requirement, ABI, baseline or gate-policy changes. | `9863a31e` | Implementing | After AArch64 Sprint 756; bugs land first |
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Landed as `f16b24f4` | Independent full torture passed on the pre-rebase candidate; final complex-7.c passes 8/8. Sprint 762 cleared the pre-existing -E regression; final preprocessor gate passes 19/19. |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | Alpha | 768 | Instinct verification lane | Pinned expat 2.6.4 x86-64 O0/O2/O3 build + XML_ParserCreate/element/cdata smoke gate (`tools/verify/expat_smoke.py`, `make test-expat-smoke`); no vendor/release/workflow changes. | `e475bce1` | Implementing | Independent; preserve 738, 739, 765 |
@@ -23,10 +22,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 781 | Develop lead | Pinned nginx x86-64 O0/O2/O3 build + config/HTTP smoke gate (`tools/verify/nginx_smoke.py`, `make test-nginx-smoke`); bugs-first compiler fixes if exposed; no vendor/release/workflow changes. | `28f6066f` | Claimed | After 780; preserve 739, 768 |
 
 <details>
-<summary>Landed history (141 rows)</summary>
+<summary>Landed history (142 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| RV64 performance | 777 | Instinct performance lane | Emit paired raw/text fixed-trip RV64 byte fill/copy for proven aligned internal arrays and whole chunks; preserve bounds, alias and forward-overlap protections, test byte-identical non-RV64 output. No RVV requirement, ABI, baseline or gate-policy changes. | `9863a31e` | Landed as `bee1bfee` | Native and strict five-ISA gates green; raw objects and text match clean main on the scoped non-RV64 corpus. |
 | Develop | 769 | Develop lead | Fix FP to __int128 conversion beyond signed-64 range on all targets; focused regression | `77409e04` | Landed as `c85366aa` | Landed |
 | Develop | 765 | Develop lead | Fix by-value __int128 argument/return ABI on 32-bit targets (AArch32/RISC-V32 segfault residual from Sprint 716); direct/indirect regression | `137ad6f6` | Landed as `11bdca9f` | Landed |
 | Alpha | 767 | Instinct verification lane | Pinned util-linux 2.40.2 libuuid x86-64 O0/O2/O3 build + generate/unparse/parse/compare/clear smoke gate (`tools/verify/libuuid_smoke.py`, `make test-libuuid-smoke`) + 2 compiler fixes. | `ff0c89ec` | Landed as `e475bce1` | Landed |
