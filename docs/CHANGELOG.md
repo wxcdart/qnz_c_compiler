@@ -9,6 +9,7 @@
 - Sprint 771: accept `-MD` with GCC-style system-inclusive dependency tracking and preserve the explicit output path in its default target. `-MMD` now excludes `-isystem`, bundled/host system headers and their transitive includes. `-MF`, `-MT` and `-MP` continue to work with both modes.
 
 - Sprint 770: consume whole multiline block comments on conditional directives instead of leaking continuation tokens or treating comment text as another directive. Keep physical `__LINE__` accounting; verified against GCC with active and inactive branches.
+- Sprint 769: fix FP→`__int128` conversion beyond signed-64 range on all targets. Every conversion site (cast, initializer, assignment, argument, return) converted through signed 64-bit first, so `(__int128)1e30` saturated/garbaged. Conversion now goes through the zero_rt helper `zc_fp_bits_to_i128` (IEEE bit decomposition, truncating, full 128-bit range; out-of-range saturates, NaN yields 0), routed by `zc_emit_fp_to_i128` in `wide32.c`. `__int128` compound assignment with an FP RHS now follows the usual arithmetic conversions. Regression: `test/isa_qemu/121_fp_to_int128.c`.
 
 - Sprint 767: add pinned `util-linux` 2.40.2 `libuuid` x86-64 `-O0`/`-O2`/`-O3` smoke gate (`tools/verify/libuuid_smoke.py`, `make test-libuuid-smoke`), support parenthesized function-type parameters `(ident)(params)` in `src/zero_cc/parser/zero_cc_declarator_stack.h` (`test/jit/param_paren_fn_type.c`), and add `LOCK_SH`/`LOCK_EX`/`LOCK_NB`/`LOCK_UN` to virtual `<sys/file.h>` (`src/zero_cc/core/virtual_headers.h`).
 

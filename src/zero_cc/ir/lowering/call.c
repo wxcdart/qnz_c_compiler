@@ -472,7 +472,8 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                         zero_cc_emit_int_extend(c, a_temp, ipt);
                     }
                 } else if (!p_is_fp) {
-                    if (ipt && ipt->tag == TYPE_BOOL) a_temp = lower_bool_from_double(c, a_temp);
+                    if (p_is128) { a_temp = zc_emit_fp_to_i128(c, a_temp, ipt && ipt->tag == TYPE_UINT128); a_is128 = true; }
+                    else if (ipt && ipt->tag == TYPE_BOOL) a_temp = lower_bool_from_double(c, a_temp);
                     else {
                         int it = zc_alloc_temp(c);
                         ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)a_temp);
@@ -2148,8 +2149,11 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                           k == TYPE_KIND_INT || k == TYPE_KIND_LONG) &&
                          !(ati128->modifiers & TYPE_MOD_UNSIGNED);
         }
-        if (zc_target_is_32bit(c)) { /* address-form: fresh 16-byte slot */
-            if (c->expr.is_float) { (*temp) = zc_wide32_fp_to_i64(c, (*temp)); src_signed = true; }
+        if (c->expr.is_float) {
+            (*temp) = zc_emit_fp_to_i128(c, (*temp),
+                eff_params[param_idx - 1].tag == TYPE_UINT128);
+            c->expr.is_128 = 0;
+        } else if (zc_target_is_32bit(c)) { /* address-form: fresh 16-byte slot */
             (*temp) = zc_w32_i128_from_scalar(c, (*temp), c->expr.is_64 != 0, !src_signed);
             c->expr.is_64 = 0; c->expr.is_128 = 0;
         } else { if (src_signed) ir_emit_sext64_128(c, t128_new, (*temp)); else ir_emit_zext64_128(c, t128_new, (*temp)); (*temp) = t128_new; }
@@ -2938,6 +2942,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         conv_temp = zc_emit_int_to_double_node(c, arena, arg, temp, pt->tag == TYPE_FLOAT);
                         temp = conv_temp;
                         c->expr.is_float = 1;
+                    } else if (!param_is_fp && c->expr.is_float &&
+                               pt && (pt->tag == TYPE_INT128 || pt->tag == TYPE_UINT128)) {
+                        temp = zc_emit_fp_to_i128(c, temp, pt->tag == TYPE_UINT128);
+                        c->expr.is_128 = 1;
                     } else if (!param_is_fp && c->expr.is_float) {
                         if (pt && pt->tag == TYPE_BOOL) temp = lower_bool_from_double(c, temp);
                         else {

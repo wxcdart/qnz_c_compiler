@@ -91,6 +91,8 @@ void zc_emit_rt_call_4int(ZeroCCCompiler *c, const char *fn, const int at[4]);
 int zc_emit_global_fp_compound(ZeroCCCompiler *c, int op, bool is_f32, int gaddr, int rhs);
 int zc_inline_ret_to_fp(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr, int res);
 int zc_emit_128_to_fp(ZeroCCCompiler *c, int src128, bool is_unsigned, bool to_f32);
+/* Sprint 769: double -> __int128 full range, all targets (wide32.c). */
+int zc_emit_fp_to_i128(ZeroCCCompiler *c, int d, bool is_unsigned);
 int lower_local_init_value(ZeroCCCompiler *c, int src, const ZeroCCType *type, int is128);
 /* True when AST node `n` has type float (single precision). */
 bool zc_node_is_f32(ZeroCCCompiler *c, const ZeroCCASTNode *n);

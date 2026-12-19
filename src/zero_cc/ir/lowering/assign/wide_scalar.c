@@ -7,6 +7,24 @@
 #include "zero_cc/semantic/diagnostics.h"
 #include "zero_cc/ir/lowering/assign/internal.h"
 
+/* Sprint 769: __int128 compound-assign with an FP RHS follows the usual
+ * arithmetic conversions: the LHS converts to double, the operation is
+ * FP, and the result converts back (so `x += 2^70` loses the low bits
+ * exactly as GCC does). */
+static int zc_i128_fp_compound(ZeroCCCompiler *c, int lhs_fp, int rv, uint32_t cop) {
+    int r = zc_alloc_temp(c);
+    switch (cop) {
+        case TK_PLUS:  ir_emit_fadd(c, (uint32_t)r, (uint32_t)lhs_fp, (uint32_t)rv); break;
+        case TK_MINUS: ir_emit_fsub(c, (uint32_t)r, (uint32_t)lhs_fp, (uint32_t)rv); break;
+        case TK_STAR:  ir_emit_fmul(c, (uint32_t)r, (uint32_t)lhs_fp, (uint32_t)rv); break;
+        default:       ir_emit_fdiv(c, (uint32_t)r, (uint32_t)lhs_fp, (uint32_t)rv); break;
+    }
+    return r;
+}
+static bool zc_i128_fp_cop(uint32_t cop) {
+    return cop == TK_PLUS || cop == TK_MINUS || cop == TK_STAR || cop == TK_SLASH;
+}
+
 /* Sprint 378/379: decimal, 128-bit and float128 assignments, split out of lower_expr_assign. Returns true when it lowered the assignment. */
 
 bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *res) {
@@ -208,16 +226,24 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         int val;
                         if (!is_compound) {
                             ZcExprVal rv = lower_expr_val(c, arena, node->right);
-                            val = rv.is_128 ? rv.temp
+                            val = rv.is_float ? zc_emit_fp_to_i128(c, rv.temp, unsigned_)
+                                : rv.is_128 ? rv.temp
                                 : zc_w32_i128_from_scalar(c, rv.temp, rv.is_64 != 0, unsigned_);
                         } else if (shift_op) {
                             int count = lower_expr(c, arena, node->right);
                             val = zc_w32_i128_shift(c, cop, target, count, unsigned_);
                         } else {
                             ZcExprVal rv = lower_expr_val(c, arena, node->right);
-                            int r = rv.is_128 ? rv.temp
-                                : zc_w32_i128_from_scalar(c, rv.temp, rv.is_64 != 0, unsigned_);
-                            val = zc_w32_i128_binop(c, cop, target, r, unsigned_);
+                            if (rv.is_float && zc_i128_fp_cop(cop)) {
+                                int lhs_fp = zc_w32_i128_to_fp(c, target, unsigned_, false);
+                                val = zc_emit_fp_to_i128(c,
+                                    zc_i128_fp_compound(c, lhs_fp, rv.temp, cop), unsigned_);
+                            } else {
+                                int r = rv.is_float ? zc_emit_fp_to_i128(c, rv.temp, unsigned_)
+                                    : rv.is_128 ? rv.temp
+                                    : zc_w32_i128_from_scalar(c, rv.temp, rv.is_64 != 0, unsigned_);
+                                val = zc_w32_i128_binop(c, cop, target, r, unsigned_);
+                            }
                         }
                         if (val != TEMP_NONE) {
                             zc_w32_i128_copy(c, target, val);
@@ -235,8 +261,8 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         int val_is128 = 0;
                         if (!is_compound) {
                             ZcExprVal rv = lower_expr_val(c, arena, node->right);
-                            val = rv.temp;
-                            val_is128 = rv.is_128;
+                            val = rv.is_float ? zc_emit_fp_to_i128(c, rv.temp, unsigned_) : rv.temp;
+                            val_is128 = rv.is_128 || rv.is_float;
                         } else if (shift_op && shift_const) {
                             int64_t N = zero_cc_ast_get(arena, node->right)->int_val;
                             ZcExprVal lval = lower_expr_val(c, arena, node->left);
@@ -271,10 +297,18 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                             int rv = rval.temp;
                             int rv128 = rval.is_128;
                             if (!lv128) { int d = zc_alloc_temp(c); if (unsigned_) ir_emit_zext64_128(c, d, lv); else ir_emit_sext64_128(c, d, lv); lv = d; }
-                            if (!rv128) { int d = zc_alloc_temp(c); if (unsigned_) ir_emit_zext64_128(c, d, rv); else ir_emit_sext64_128(c, d, rv); rv = d; }
-                            if (cop == TK_SLASH || cop == TK_PERCENT) {
+                            if (rval.is_float && zc_i128_fp_cop(cop)) {
+                                int lhs_fp = zc_emit_128_to_fp(c, lv, unsigned_, false);
+                                val = zc_emit_fp_to_i128(c,
+                                    zc_i128_fp_compound(c, lhs_fp, rv, cop), unsigned_);
+                                val_is128 = 1;
+                            } else if (cop == TK_SLASH || cop == TK_PERCENT) {
+                                if (!rv128 && rval.is_float) { rv = zc_emit_fp_to_i128(c, rv, unsigned_); rv128 = 1; }
+                                if (!rv128) { int d = zc_alloc_temp(c); if (unsigned_) ir_emit_zext64_128(c, d, rv); else ir_emit_sext64_128(c, d, rv); rv = d; }
                                 val = zc_emit_128_divmod(c, lv, rv, cop, unsigned_);
                             } else {
+                                if (!rv128 && rval.is_float) { rv = zc_emit_fp_to_i128(c, rv, unsigned_); rv128 = 1; }
+                                if (!rv128) { int d = zc_alloc_temp(c); if (unsigned_) ir_emit_zext64_128(c, d, rv); else ir_emit_sext64_128(c, d, rv); rv = d; }
                                 val = zc_alloc_temp(c);
                                 switch (cop) {
                                     case TK_PLUS:  ir_emit_add128(c, val, lv, rv); break;

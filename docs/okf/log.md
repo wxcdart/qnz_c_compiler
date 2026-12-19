@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-18: Sprint 769 FP to __int128 full range
+
+FP→`__int128` conversion uses the zero_rt `zc_fp_bits_to_i128` helper at every conversion site; compound assignment with an FP RHS follows the usual arithmetic conversions. See [ISA Backends](./isa-backends.md).
+
 ## 2026-12-18: Sprint 764 riscv32 named long long placement
 
 Named riscv32 `long long` arguments pack with no even-pair rule and may split a7/stack (caller, callee save, `va_start` accounting); anonymous variadic arguments keep even-pair placement. See [ISA Backends](./isa-backends.md).

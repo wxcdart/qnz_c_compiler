@@ -125,6 +125,66 @@ uint64_t zc_i128_to_fp_bits(uint64_t lo, uint64_t hi, uint64_t flags, uint64_t u
     return (sign << 63) | ((uint64_t)(p + 1023) << 52) | (mant & 0xFFFFFFFFFFFFFULL);
 }
 
+
+/* Sprint 769: double -> __int128 / unsigned __int128, truncating, full
+ * 128-bit range. Input is the IEEE-754 bit pattern in an integer
+ * register (no FP argument convention needed); flags bit0: unsigned
+ * target. On 32-bit targets dst is the address of the 16-byte result
+ * object (address-form value model) and the return value is unused;
+ * on 64-bit targets the result returns in the (lo,hi) register pair.
+ * Out-of-range saturates (matching the <=64-bit FP->int clamp in
+ * cast.c); NaN yields 0. 64-bit halves only. */
+#if ZERO_RT_USE_INT128_TYPE
+zc_u128 zc_fp_bits_to_i128(uint64_t bits, uint64_t flags, uint64_t dst, uint64_t unused)
+{
+    (void)unused; (void)dst;
+#else
+/* 32-bit: four word args (bits lo/hi, flags, dst address). */
+uint64_t zc_fp_bits_to_i128(uint32_t bits_lo, uint32_t bits_hi, uint32_t flags, uint32_t dst32)
+{
+    uint64_t bits = ((uint64_t)bits_hi << 32) | bits_lo;
+    uint64_t dst = dst32;
+#endif
+    int is_unsigned = (int)(flags & 1ULL);
+    int sign = (int)(bits >> 63);
+    int exp = (int)((bits >> 52) & 0x7FFULL);
+    uint64_t frac = bits & 0xFFFFFFFFFFFFFULL;
+    uint64_t lo = 0, hi = 0;
+    if (exp == 0x7FF) {
+        if (frac == 0) { /* infinity: saturate */
+            if (!is_unsigned && sign) { hi = 0x8000000000000000ULL; }
+            else if (is_unsigned && sign) { lo = hi = 0; }
+            else { lo = ~0ULL; hi = is_unsigned ? ~0ULL : 0x7FFFFFFFFFFFFFFFULL; }
+        } /* NaN: 0 */
+    } else if (exp != 0) {
+        uint64_t mant = frac | 0x10000000000000ULL; /* 53 bits */
+        int e = exp - 1023;                          /* value in [2^e, 2^(e+1)) */
+        if (is_unsigned && sign) {
+            lo = hi = 0;
+        } else if (e >= (is_unsigned ? 128 : 127) &&
+                   !(!is_unsigned && sign && e == 127 && mant == 0x10000000000000ULL)) {
+            if (!is_unsigned && sign) { hi = 0x8000000000000000ULL; }
+            else { lo = ~0ULL; hi = is_unsigned ? ~0ULL : 0x7FFFFFFFFFFFFFFFULL; }
+        } else {
+            int sh = e - 52;
+            if (sh >= 64)      { hi = mant << (sh - 64); lo = 0; }
+            else if (sh >= 0)  { lo = mant << sh; hi = sh ? mant >> (64 - sh) : 0; }
+            else if (sh > -64) { lo = mant >> (-sh); hi = 0; }
+            if (sign && !is_unsigned) zc_neg128(&lo, &hi);
+        }
+    }
+    if (dst) {
+        uint32_t *w = (uint32_t *)(uintptr_t)dst;
+        w[0] = (uint32_t)lo; w[1] = (uint32_t)(lo >> 32);
+        w[2] = (uint32_t)hi; w[3] = (uint32_t)(hi >> 32);
+    }
+#if ZERO_RT_USE_INT128_TYPE
+    return (zc_u128)((zc_u128)hi << 64) | lo;
+#else
+    return lo;
+#endif
+}
+
 #if ZERO_RT_USE_INT128_TYPE
 
 unsigned __int128 zc_udiv128(uint64_t a0, uint64_t a1, uint64_t b0, uint64_t b1) {
