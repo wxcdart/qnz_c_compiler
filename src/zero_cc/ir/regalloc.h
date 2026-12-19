@@ -483,8 +483,12 @@ static int alloc_reg(RegAllocator *ra, LiveInterval *interval) {
                 return -1;
             }
             uint32_t cs_mask = ra->custom_callee_saved_gpr_mask ? ra->custom_callee_saved_gpr_mask : regs->callee_saved_gpr_mask;
+            /* x86-64 fixed asm operands can pin a callee-saved register
+             * (e.g. =b). Reserve it across an overlapping call-live range
+             * just as in the ordinary GPR pool and the spill-victim path. */
             for (int i = 0; i < GPR_COUNT; i++) {
-                if ((cs_mask & (1u << i)) && ra->gpr_free[i]) {
+                if ((cs_mask & (1u << i)) && ra->gpr_free[i] &&
+                    !(ra->target_isa == ISA_X86_64 && regalloc_reg_conflicts_fixed(ra, i, interval))) {
                     ra->gpr_free[i] = false;
                     ra->used_callee_saved_gpr_mask |= (1u << i);
                     return i;
