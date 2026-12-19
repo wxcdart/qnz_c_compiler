@@ -14,6 +14,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-18: Sprint 760 RISC-V text _Float16 helper argument
+
+Kind-0 fpslot helper arguments load from the recorded frame slot in the RISC-V text call emitter, matching the raw emitter; scalar `_Float16`/`__bf16` conversion no longer returns 0 in text mode. See [ISA Backends](./isa-backends.md).
+
 ## 2026-12-18: Sprint 756 AArch64 fixed byte loop idioms
 
 Use paired raw/text structured byte-lane emission for proven whole-chunk fixed internal arrays; keep the existing overlap and bounds proofs and the ordinary path for incomplete chunks or dynamic sizes. See [Optimization Passes](./optimization-passes.md#loop-idiom-recognition-sprints-232-486-474-489-756).

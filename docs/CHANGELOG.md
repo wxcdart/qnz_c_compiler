@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 760: fix RISC-V text-asm scalar `_Float16` conversion returning 0. The text call emitter moved kind-0 fpslot helper arguments (`__extendhfdf2`/`__truncdfhf2`, also `__truncdfbf2`) from the arg temp's register/spill instead of the frame slot lowering recorded; the extend arg temp is an integer temp holding the half bits, so no FP register held the value. It now loads `fa<a>` from the recorded slot, as the raw emitter does. Regression: `test/isa_qemu/118_scalar_float16_convert.c`.
+
 - Sprint 756: AArch64 emits an inline structured byte loop for proven fixed-trip byte fill/copy with complete 16-byte chunks. The existing bounds, alias, and forward-overlap rules remain in force. Both emitters handle the same internal operation; other ISAs and hosted ZIR are unchanged.
 
 - Sprint 758: keep ZeroCC AOT link failures and unconfirmed AOT build failures out of `SKIP-C89`. They fail through the existing `REJECT` gate; compile-only telemetry and baseline schema/data are unchanged.

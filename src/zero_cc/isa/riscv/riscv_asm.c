@@ -879,17 +879,17 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
             }
         }
         for (int a = 0; a < fp_arg_idx; a++) {
-            /* RISC-V hard-float ABI: a float register arg must
-             * leave here as a NaN-boxed single. The raw float model stores
-             * the 4-byte pattern, so flw reloads it and boxes the fa
-             * register; fld would fill the high word with adjacent bytes
-             * and pass an unboxed value hardware can read as qNaN. */
+            /* Float args reload with flw so fa is NaN-boxed (hard-float ABI). */
             const IRCallMeta *call_meta = (const IRCallMeta *)c->asm_st.cur_call_meta;
-            bool f32_arg = call_meta &&
-                           a < call_meta->fp_count &&
-                           call_meta->fp_kinds[a] == ZC_FPSLOT_F32;
+            bool f32_arg = call_meta && a < call_meta->fp_count && call_meta->fp_kinds[a] == ZC_FPSLOT_F32;
             int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, fp_arg_temps[a]);
-            if (sp >= 0) {
+            if (call_meta && a < call_meta->fp_count && call_meta->fp_kinds[a] == 0 &&
+                call_meta->fp_offsets[a] > 0 && BE(c)->core.emit_load_fp_asm) {
+                /* Sprint 760: kind-0 helper args live in the slot, not the temp. */
+                int fp_arg_reg = backend_get_fp_arg_reg(BE(c), a);
+                if (fp_arg_reg >= 0) BE(c)->core.emit_load_fp_asm(c, fp_arg_reg, zero_cc_frame_base_reg(c),
+                    zero_cc_frame_disp_at(c, -call_meta->fp_offsets[a], stack_alloc + alloc_bytes), out);
+            } else if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
                 int fp_arg_reg = backend_get_fp_arg_reg(BE(c), a);
                 if (f32_arg && fp_arg_reg >= 0) {
