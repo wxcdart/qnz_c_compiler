@@ -30,7 +30,7 @@
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/riscv/riscv_common.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
-#include "zero_cc/ir/lowering/x86_recursive_base.h"
+#include "zero_cc/ir/lowering/emit_allocated_ir.h"
 #include "zero_cc/ir/lowering/x86_fib_loop.h"
 #include "zero_cc/ir/lowering/x86_scalar_reduce.h"
 #include "zero_cc/ir/lowering/struct_scalar_loop.h"
@@ -2143,24 +2143,7 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
         x86_fib_finish_entry(c);
         x86_fib_finalize(c, lowering_fn);
     }
-    int32_t recursive_base_bound = fib_loop ? 2 : 0;
-    bool recursive_base = fib_loop || x86_recursive_base_guard(c, lowering_fn, is_ms_fn, &recursive_base_bound);
-    if (c->asm_st.emit) {
-        emit_function_label_asm(c);
-        if (recursive_base) x86_emit_recursive_base(c, recursive_base_bound);
-        emit_prologue_asm(c, alloc_frame_size);
-        emit_ir_to_asm(c, spill_base_offset);
-    } else {
-        if (c->dwarf.enabled && lowering_fn && lowering_fn->line > 0) {
-            zero_cc_dwarf_add_line(c, c->out.text_section.length, lowering_fn->line, lowering_fn->col, true);
-        }
-        if (recursive_base) x86_emit_recursive_base(c, recursive_base_bound);
-        emit_prologue_mc(c, alloc_frame_size);
-        if (c->dwarf.enabled) {
-            zero_cc_dwarf_mark_prologue_end(c);
-        }
-        emit_ir_to_machine_code(c, spill_base_offset);
-    }
+    zc_emit_allocated_ir(c, lowering_fn, is_ms_fn, fib_loop, alloc_frame_size, spill_base_offset);
 
     /* Emit return jumps after IR-to-MC */
     emit_return_jumps(c);

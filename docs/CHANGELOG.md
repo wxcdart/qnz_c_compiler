@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 774: place the x86-64 SysV prologue after a proven signed-argument guard with a constant return. The qualifying fast arm no longer touches the stack; the straight-line call arm keeps its original frame. The change is limited to `-O2`/`-O3` and preserves debug and hardening paths.
+
 - Sprint 777: RV64 widens proven aligned fixed-trip byte fills and copies to eight-byte integer accesses in both emitters. Whole chunks only; unproved alignment, overlap, and runtime bounds keep their existing paths. No RVV requirement or change to any other ISA.
 
 - Sprint 776: expose the C11 `memory_order` type and all six standard enumerators in both forms of `stdatomic.h`, aligned with the existing atomic builtin order values. Libcurl's standard atomic lock now compiles with atomics enabled; backend ordering and third-party GCC-header parsing are unchanged.

@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-18T23:02:21Z
+timestamp: 2026-12-19T04:39:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -196,7 +196,10 @@ ZeroCC manages function stack frames and register preservation symmetrically acr
      - **binutils 2.41 RISC-V `sym+offset` bug**: `lla dst, .Lrodata+off` (and `%pcrel_hi(sym+off)`/`%pcrel_lo(1b)`) compute the wrong address (LO12 reloc references a phantom `.L0`; verified off-by-one against a plain-label control). The `-S` RISC-V rodata pointer loads (`asm_emitter.c` OP_LEA_RIP / OP_FMOV_IMM) therefore emit `lla t0, .Lrodata` + `addi/add` with the offset instead of a symbol+offset reference. AArch64 `adrp x9, .Lrodata+off` is unaffected (verified).
    - **Scope**: the frame-pointer register (`%rbp` / `x29` / `s0`) is currently only *not set up*; it is not yet handed to the register allocator as a general-purpose register, so the win is prologue/epilogue cost, not register pressure.
    - Verified by the QEMU raw-emitter battery (63/63) and the extended `prologue_epilogue_verifier.py` (see below).
-7. **Verification Tools**:
+7. **Guarded x86-64 SysV frame placement (Sprint 774)**:
+   - At `-O2`/`-O3`, the raw and text emitters can put a signed `int` argument test and constant 64-bit return before the frame. The first slice matches `x < 0` with a zero-extended 32-bit immediate and a straight-line call arm that independently reloads the unchanged argument. The slow arm keeps the old stack layout and callee-saved register handling. The matched guard and return are removed from the framed copy after register allocation without changing the remaining instruction indexes.
+   - Frame-pointer requests, debug, profiling, sanitizers, stack protection, non-SysV functions, and any unproved control flow keep the ordinary prologue. `test/jit/x86_shrink_wrap_guard.c` checks signed boundaries, both outcomes, call-side effects, and unmatched guards.
+8. **Verification Tools**:
    - `python3 tools/verify/prologue_epilogue_verifier.py` verifies selective CSR omission, frameless leaf emission (both pure leaf and leaf with promoted arguments), Red Zone usage, omit-frame-pointer shapes (FP-free prologue/epilogue with balanced SP adjustments and LR/ra save-restore on all **5** ISAs), and store-load symmetry for both FP-based (`[x29, #-N]` / `N(s0)` / `N(%rbp)`) and SP-based (`[sp, #N]` / `N(sp)` / `N(%rsp)`) CSR slots.
    - `python3 tools/verify/extension_verifier.py` verifies GNU statement expressions, switch case ranges, designated initializer ranges, and `__builtin_offsetof`.
 
