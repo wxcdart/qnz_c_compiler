@@ -9,17 +9,17 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Landed as `f16b24f4` | Independent full torture passed on the pre-rebase candidate; final complex-7.c passes 8/8. Sprint 762 cleared the pre-existing -E regression; final preprocessor gate passes 19/19. |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
 | Alpha | 768 | Instinct verification lane | Pinned expat 2.6.4 x86-64 O0/O2/O3 build + XML_ParserCreate/element/cdata smoke gate (`tools/verify/expat_smoke.py`, `make test-expat-smoke`); no vendor/release/workflow changes. | `e475bce1` | Implementing | Independent; preserve 738, 739, 765 |
-| Develop | 769 | Develop lead | Fix FP to __int128 conversion beyond signed-64 range on all targets; focused regression | `77409e04` | Implementing | Bugs first; preserve 738, 739, 768 |
 | Preprocessor | 770 | Instinct compiler lane | Fix block comments spanning physical lines after conditional directives; focused GCC preprocessor and compile controls for active/inactive branches. No driver, header, or workflow changes. | `0fc77791` | Landed as `e6716389` | First libcurl blocker; independent of 768/769 |
 | Driver | 771 | Instinct compiler lane | Support GCC-style -MD dependency output including physical system headers; preserve -MMD user-only mode and test -MF/-MT/-MP with CMake-style compilation. No header precedence or workflow changes. | `d26018a9` | Landed as `388267d7` | After Sprint 770; independent of 768/769 |
 | Bundled sysroot | 772 | Instinct compiler lane | Prefer configured musl fcntl.h under a bundled sysroot, preserving non-sysroot virtual fallback; focused fcntl declaration/link control and libcurl feature probes. No other header or workflow changes. | `37ce3b19` | Landed as `fd293f52` | After Sprint 771; independent of 768/769 |
 | Bundled sysroot | 773 | Instinct compiler lane | Prefer configured musl sys/time.h under a bundled sysroot so its sys/select.h chain supplies fd_set and FD_*; focused POSIX run and unmodified libcurl cshutdn.c repro. No atomics, other headers or workflow changes. | `33909e6b` | Landed as `f732867c` | After Sprint 772; independent of 768/769 |
 
 <details>
-<summary>Landed history (140 rows)</summary>
+<summary>Landed history (141 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Develop | 769 | Develop lead | Fix FP to __int128 conversion beyond signed-64 range on all targets; focused regression | `77409e04` | Landed as `c85366aa` | Landed |
 | Develop | 765 | Develop lead | Fix by-value __int128 argument/return ABI on 32-bit targets (AArch32/RISC-V32 segfault residual from Sprint 716); direct/indirect regression | `137ad6f6` | Landed as `11bdca9f` | Landed |
 | Alpha | 767 | Instinct verification lane | Pinned util-linux 2.40.2 libuuid x86-64 O0/O2/O3 build + generate/unparse/parse/compare/clear smoke gate (`tools/verify/libuuid_smoke.py`, `make test-libuuid-smoke`) + 2 compiler fixes. | `ff0c89ec` | Landed as `e475bce1` | Landed |
 | Alpha | 766 | Instinct verification lane | Pinned GNU readline 8.2 x86-64 O0/O2/O3 build + history/expand/bind smoke gate (`tools/verify/readline_smoke.py`, `make test-readline-smoke`) + 3 compiler fixes. | `13d60d40` | Landed as `ff0c89ec` | Landed |
