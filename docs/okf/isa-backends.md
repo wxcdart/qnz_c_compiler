@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-19T12:05:10Z
+timestamp: 2026-12-19T12:52:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -199,6 +199,7 @@ ZeroCC manages function stack frames and register preservation symmetrically acr
      - RISC-V S/I-type immediates are 12-bit (±2047): `riscv64_emit_load/store` (both RV64 and RV32 — the RV32 vtable now uses the ISA-aware RV64-named helpers) and the ASM-path load/store/param-save/CSR-restore all fall back to a scratch-register base (`li t0, off; add t0, base, t0; st/ld, 0(t0)`) when the displacement exceeds the immediate range.
      - **binutils 2.41 RISC-V `sym+offset` bug**: `lla dst, .Lrodata+off` (and `%pcrel_hi(sym+off)`/`%pcrel_lo(1b)`) compute the wrong address (LO12 reloc references a phantom `.L0`; verified off-by-one against a plain-label control). The `-S` RISC-V rodata pointer loads (`asm_emitter.c` OP_LEA_RIP / OP_FMOV_IMM) therefore emit `lla t0, .Lrodata` + `addi/add` with the offset instead of a symbol+offset reference. AArch64 `adrp x9, .Lrodata+off` is unaffected (verified).
    - **Scope**: the frame-pointer register (`%rbp` / `x29` / `s0`) is currently only *not set up*; it is not yet handed to the register allocator as a general-purpose register, so the win is prologue/epilogue cost, not register pressure.
+   - Sprint 782: selected AArch64 integer leaves at `-O2`/`-O3` keep the incoming link register `x30` live without a spill. For a small fixed SP frame, both emitters combine the 16-byte entry area and the local allocation in one adjustment. Final SP, frame-slot displacements and callee-save offsets are unchanged. Selection checks the final IR against a scalar allowlist; calls, implicit-helper and asm paths, debugger/forced-FP/hardening modes, stack parameters and large or realigned frames retain their existing prologues.
    - Verified by the QEMU raw-emitter battery (63/63) and the extended `prologue_epilogue_verifier.py` (see below).
 7. **Guarded x86-64 SysV frame placement (Sprint 774)**:
    - At `-O2`/`-O3`, the raw and text emitters can put a signed `int` argument test and constant 64-bit return before the frame. The first slice matches `x < 0` with a zero-extended 32-bit immediate and a straight-line call arm that independently reloads the unchanged argument. The slow arm keeps the old stack layout and callee-saved register handling. The matched guard and return are removed from the framed copy after register allocation without changing the remaining instruction indexes.

@@ -4,6 +4,7 @@
 #include "zero_cc/dwarf/dwarf.h"
 #include "zero_cc/ir/asm_emitter.h"
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/aarch64_leaf_frame.h"
 #include "zero_cc/ir/lowering/x86_shrink_wrap.h"
 
 /* Keep entry, optional pre-frame prefixes and the prologue ordered the
@@ -11,6 +12,8 @@
 static void zc_emit_allocated_ir(ZeroCCCompiler *c, const ZeroCCFunction *lowering_fn,
                                  bool is_ms_fn, bool fib_loop, size_t alloc_frame_size,
                                  int32_t spill_base_offset) {
+    c->lowering.aarch64_leaf_adjust = zc_a64_leaf_frame_adjust(c, lowering_fn, is_ms_fn,
+                                                            alloc_frame_size);
     int32_t recursive_base_bound = fib_loop ? 2 : 0;
     bool recursive_base = fib_loop || x86_recursive_base_guard(c, lowering_fn, is_ms_fn, &recursive_base_bound);
     uint32_t shrink_result = 0;

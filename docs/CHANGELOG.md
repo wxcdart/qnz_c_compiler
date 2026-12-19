@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 782: keep x30 in the register for proved small AArch64 integer leaves at O2/O3. Both emitters remove the link-register save/restore while keeping the same final stack pointer and slot offsets. Nonleaf and unsupported frames are unchanged.
+
 - Sprint 789: support `-E -dM` to emit the final macro definitions after command-line options and includes. Ordinary `-E` remains unchanged.
 
 - Sprint 792: keep struct pointer-member qualifiers on their own pointer layers, and do not treat qualifiers inside nested function-parameter lists as member qualifiers. Fix assignment diagnostics in SQLite's VFS shell and libjpeg-turbo's message table without weakening actual const checks.

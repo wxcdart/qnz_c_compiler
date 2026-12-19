@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T12:43:38Z
+timestamp: 2026-12-19T12:52:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -3571,3 +3571,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 792: preserve pointer-member qualifier scope in struct and union declarators.
 
 - Sprint 791: document automatic block-scope GNU auto type
+
+## 2026-12-19 — Updated `isa-backends.md`
+- Sprint 782: use a single stack adjustment on small proved AArch64 integer leaves; keep the original slot geometry without saving or restoring x30. Both emitters share the final-IR eligibility decision.
