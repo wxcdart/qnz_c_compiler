@@ -4,13 +4,17 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-19T04:39:55Z
+timestamp: 2026-12-19T12:05:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
+
+Sprint 783 lowers x86-64 `__builtin_ia32_pause()` through the existing
+operand-free asm path, with a compiler memory clobber and without a hardware
+fence. Both raw and text emitters use the x86 `pause` instruction.
 
 ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src/zero_cc/isa/isa_backend.h`), supporting four architecture families (5 targets):
 - **x86-64**: `src/zero_cc/isa/x86/x86_64.c` (JIT binary emission; the AVX-512 raw emitters live in `x86_64_avx512.c` and the packed 128-bit and 256-bit vector ALU emitters (SSE and AVX/AVX2: `x86_emit_vaddps` through `x86_emit_v256_pxor`) in `x86_64_vec.c`, the 128-bit helpers (horizontal reductions, lane insert, strided load/store, gather/scatter, select, compare) in `x86_64_vec128.c`, all declared in `x86_64_internal.h`) & `src/zero_cc/isa/x86/x86_64_asm.c` (AOT `.s` assembly emission; the AVX-512 text emitters live in `x86_64_asm_avx512.c` and the text twins of the packed 128-bit/256-bit vector, scalar convert and 128-bit helper emitters (`x86_emit_vaddps_asm` through `x86_emit_v256_pxor_asm`) in `x86_64_asm_vec.c`, and the GNU `__int128` and inline-asm text emitters in `x86_64_asm_int128.c`, all declared in `x86_64_asm_internal.h`)

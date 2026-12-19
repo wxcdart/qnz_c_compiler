@@ -3550,3 +3550,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-19 — Updated `frontend-and-types.md`
 - Sprint 784: distinguish typedef cast types from runtime values in array bounds.
+
+## 2026-12-19 — Updated `isa-backends.md`
+- Sprint 783: document the x86-64 PAUSE builtin and compiler barrier

@@ -205,7 +205,7 @@ static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name,
         return type_pointer_to(perm, type_char(perm));
     }
     if (strcmp(base, "abort") == 0 || strcmp(base, "exit") == 0 ||
-        strcmp(base, "free") == 0) {
+        strcmp(base, "free") == 0 || strcmp(base, "ia32_pause") == 0) {
         return type_void(perm);
     }
     if (strcmp(base, "sqrtf") == 0) return type_float(perm);
