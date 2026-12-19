@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 772: prefer the configured musl `fcntl.h` under the bundled sysroot so hosted builds see the `fcntl` prototype and POSIX descriptor flags. Keep the virtual freestanding header and non-sysroot precedence unchanged.
+
 - Sprint 771: accept `-MD` with GCC-style system-inclusive dependency tracking and preserve the explicit output path in its default target. `-MMD` now excludes `-isystem`, bundled/host system headers and their transitive includes. `-MF`, `-MT` and `-MP` continue to work with both modes.
 
 - Sprint 770: consume whole multiline block comments on conditional directives instead of leaking continuation tokens or treating comment text as another directive. Keep physical `__LINE__` accounting; verified against GCC with active and inactive branches.

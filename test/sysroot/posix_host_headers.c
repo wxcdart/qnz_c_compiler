@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +21,16 @@ int main(void) {
 
     struct pollfd bad = {.fd = 1073741824, .events = POLLIN};
     if (poll(&bad, 1, 0) != 1 || !(bad.revents & POLLNVAL)) return 4;
+
+    /* Taking the address requires a real declaration; implicit calls alone
+     * would let a missing fcntl prototype slip through. */
+    int (*fn_fcntl)(int, int, ...) = fcntl;
+    int fd = open(".", O_RDONLY | O_DIRECTORY);
+    if (fd < 0) return 8;
+    int flags = fn_fcntl(fd, F_GETFL);
+    if (flags < 0 || fn_fcntl(fd, F_SETFL, flags) != 0 || close(fd) != 0) return 9;
+    errno = 0;
+    if (fn_fcntl(-1, F_GETFL) != -1 || errno != EBADF) return 10;
 
     struct stat info;
     if (stat(".", &info)) return 5;

@@ -4,7 +4,7 @@ title: Hermetic Toolchain and Release Roadmap
 description: Stream 7 status, release tiers, and default-readiness criteria.
 resource: roadmap/hermetic-toolchain
 tags: [toolchain, release, scorecard, sysroot, bootstrap]
-timestamp: 2026-12-18T02:00:21Z
+timestamp: 2026-12-19T03:44:53Z
 status: active
 ---
 
@@ -28,6 +28,12 @@ Goal: users can build and run supported static programs without system GCC or bi
 | **7.10, opt-in release tiers** | Alpha and Beta have separate gates below; support policy and full project-test evidence are not implied by a tarball. |
 | **7.11, hermetic driver edges** | Response files and toolchain queries are present. Track missing flag compatibility, TLS relocations and clean no-toolchain diagnostics from concrete build repros. The `-S` path deliberately needs an assembler to turn text into objects; the raw path does not. |
 | **7.12, pinned bootstrap** | [`bootstrap.sh`](../../tools/toolchain/bootstrap.sh) and its [seed manifest](../../tools/toolchain/bootstrap_seed.json) exist. A new seed needs hash verification plus self-host fixed-point proof. |
+
+The bundled header lookup prefers configured physical `fcntl.h` over the
+freestanding shim (Sprint 772), as it does for other explicitly covered
+hosted headers. The empty-PATH sysroot test checks the musl prototype,
+`F_GETFL` and `F_SETFL` both compile and run through zero_cc's own linker.
+Outside bundled mode the original virtual header still wins.
 
 ## Release readiness tiers (task 7.10)
 
