@@ -8,11 +8,10 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Static initialization | 738 | Instinct compiler lane | Restore static complex long-double initializer coverage for complex-7.c with existing component layout and explicit encoder bounds. Initializers, focused tests and docs only; no live variadic ABI, baseline or skip changes. | `a6cf6a6c` | Validating (independent full torture pending) | After 734; preserve 712 and 737 |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
-| Develop | 760 | Develop lead | Fix RISC-V64 text-asm scalar _Float16 conversion via libgcc helper returning 0 (Sprint 753 residual); focused regression | `37c0e48f` | Implementing | Bugs first; preserve 712, 738, 739 |
 | Alpha | 761 | Instinct verification lane | Pinned libffi 3.4.6 x86-64 O0/O2/O3 build + call/variadic/struct/closure smoke gate (`tools/verify/libffi_smoke.py`, `make test-libffi-smoke`); no vendor/release/workflow changes. | `c646bcd1` | Implementing | Independent; preserve 738, 739, 760 |
 
 <details>
-<summary>Landed history (132 rows)</summary>
+<summary>Landed history (133 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -156,6 +155,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Reason |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Develop | 760 | Develop lead | Fix RISC-V64 text-asm scalar _Float16 conversion via libgcc helper returning 0 (Sprint 753 residual); focused regression | `37c0e48f` | Landed as `e3c8a188` | Landed |
 | AArch32 correctness | 759 | Instinct compiler lane | Fix the AArch32-only ILP32 seed 1 expression case 164 differential failure; focused regression, raw/text AOT and 64-bit object parity. Preserve Sprint 756 and other active claims. | `d2923041` | Released (parked) | Investigation blocked by safety checks; evidence retained privately. No fix landed. |
 
 </details>
