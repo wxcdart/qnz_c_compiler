@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 789: support `-E -dM` to emit the final macro definitions after command-line options and includes. Ordinary `-E` remains unchanged.
+
 - Sprint 792: keep struct pointer-member qualifiers on their own pointer layers, and do not treat qualifiers inside nested function-parameter lists as member qualifiers. Fix assignment diagnostics in SQLite's VFS shell and libjpeg-turbo's message table without weakening actual const checks.
 
 - Sprint 786: run GNU `cleanup` callbacks for fixed-size automatic locals, in reverse declaration order on C scope exits. Preserve the value of return expressions before callbacks, and check scope entry on direct goto and switch edges. This restores Jansson's `json_auto_t` auto-decref. No exception unwinding or indirect goto support.

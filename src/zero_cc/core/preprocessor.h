@@ -90,6 +90,15 @@ char *zero_cc_cpp_capture_define_value(ZeroCCPreprocessor *cpp, const char **pp)
 void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBuffer *out);
 
 /* Top-level preprocessing entry points */
+char* zero_cc_preprocess_ext4(const char *source, ZeroCCIncludeDirs *inc_dirs,
+                              ZeroCCDefines *defines, const char *main_file,
+                              char *err_out, size_t err_cap,
+                              const char *dep_target, const char *dep_file,
+                              ZCDependencyMode gen_deps, int emit_phony,
+                              const char **force_includes,
+                              int force_include_count,
+                              const char *std_version,
+                              bool preproc_only, bool dump_macros);
 char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
                               ZeroCCDefines *defines, const char *main_file,
                               char *err_out, size_t err_cap,

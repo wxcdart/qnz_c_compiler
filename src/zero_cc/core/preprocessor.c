@@ -2043,9 +2043,45 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
     }
 }
 
+/* Emit the active table, not preprocessed C text. A variadic slot named
+ * __VA_ARGS__ stands for standard `...`; GNU named slots keep their name. */
+static void cpp_dump_macro_definition(ZeroCCBuffer *out, const ZeroCCMacro *m) {
+    zero_cc_buf_puts(out, "#define ");
+    zero_cc_buf_puts(out, m->name);
+    if (m->param_count >= 0) {
+        zero_cc_buf_putc(out, '(');
+        for (int pi = 0; pi < m->param_count; ++pi) {
+            if (pi) zero_cc_buf_putc(out, ',');
+            bool last_vararg = m->is_variadic && pi == m->param_count - 1;
+            const char *param = m->params[pi] ? m->params[pi] : "";
+            if (!last_vararg || strcmp(param, "__VA_ARGS__") != 0) {
+                zero_cc_buf_puts(out, param);
+            }
+            if (last_vararg) zero_cc_buf_puts(out, "...");
+        }
+        zero_cc_buf_putc(out, ')');
+    }
+    if (m->replacement && m->replacement[0]) {
+        zero_cc_buf_putc(out, ' ');
+        zero_cc_buf_puts(out, m->replacement);
+    }
+    zero_cc_buf_putc(out, '\n');
+}
+
+static void cpp_dump_macros(ZeroCCPreprocessor *cpp, ZeroCCBuffer *out) {
+    out->length = 0;
+    if (out->data) out->data[0] = '\0';
+    for (size_t i = 0; i < cpp->macro_count; ++i) {
+        const ZeroCCMacro *m = &cpp->macros[i];
+        if (m->name[0] && zero_cc_cpp_find_macro(cpp, m->name) == m) {
+            cpp_dump_macro_definition(out, m);
+        }
+    }
+}
+
 /* Full-control entry point with dependency generation support
  * (-MMD/-MF/-MT) and -include force-includes. */
-char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
+char* zero_cc_preprocess_ext4(const char *source, ZeroCCIncludeDirs *inc_dirs,
                                             ZeroCCDefines *defines, const char *main_file,
                                             char *err_out, size_t err_cap,
                                             const char *dep_target, const char *dep_file,
@@ -2053,7 +2089,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
                                             const char **force_includes,
                                             int force_include_count,
                                             const char *std_version,
-                                            bool preproc_only) {
+                                            bool preproc_only, bool dump_macros) {
     ZeroCCPreprocessor *cpp = (ZeroCCPreprocessor *)calloc(1, sizeof(ZeroCCPreprocessor));
     if (!cpp) return strdup(source ? source : "");
     zero_cc_cpp_init(cpp);
@@ -2139,6 +2175,7 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
     if (!include_failed && gen_deps && dep_file && dep_file[0]) {
         zero_cc_cpp_write_dep_file(cpp, dep_file, emit_phony);
     }
+    if (!include_failed && dump_macros) cpp_dump_macros(cpp, &out);
     zero_cc_cpp_publish_diag_state(cpp);
     zero_cc_cpp_destroy(cpp);
     free(cpp);
@@ -2147,6 +2184,19 @@ char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
         return NULL;
     }
     return out.data;
+}
+
+char* zero_cc_preprocess_ext3(const char *source, ZeroCCIncludeDirs *inc_dirs,
+                              ZeroCCDefines *defines, const char *main_file,
+                              char *err_out, size_t err_cap,
+                              const char *dep_target, const char *dep_file,
+                              ZCDependencyMode gen_deps, int emit_phony,
+                              const char **force_includes, int force_include_count,
+                              const char *std_version, bool preproc_only) {
+    return zero_cc_preprocess_ext4(source, inc_dirs, defines, main_file, err_out, err_cap,
+                                   dep_target, dep_file, gen_deps, emit_phony,
+                                   force_includes, force_include_count, std_version,
+                                   preproc_only, false);
 }
 
 /* Full-control entry point (Sprint 42): `main_file` names the command-line

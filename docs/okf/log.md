@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-19: Sprint 789 preprocessor macro dump
+
+Expose the active macro table with `-E -dM`; ordinary preprocessed text and the existing preprocessing API remain unchanged. See [Build and Verification](./build-and-verification.md).
+
 ## 2026-12-19: Sprint 788 preprocessor dependency forwarding
 
 Route `-Wp,-MD,FILE` to the dependency tracker, using the source basename by default and keeping GCC target overrides. See [Build and Verification](./build-and-verification.md).

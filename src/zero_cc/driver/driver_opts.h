@@ -19,6 +19,7 @@ typedef struct {
     int emit_object;      /* -c */
     int emit_asm;         /* -S */
     int emit_preproc;     /* -E */
+    bool dump_macros;    /* -E -dM: final macro definitions, not C text */
     int emit_zir;         /* --emit-zir: canonicalize .zir input */
     int run_mode;         /* --run */
     int verbose;          /* -v */
@@ -159,6 +160,7 @@ static void print_usage(const char *prog) {
     fprintf(stderr, "  -c              Compile to object file (.o) only\n");
     fprintf(stderr, "  -S              Emit assembly\n");
     fprintf(stderr, "  -E              Preprocess only, to stdout (or -o file)\n");
+    fprintf(stderr, "  -dM             With -E, list final macro definitions\n");
     fprintf(stderr, "  -O0             No optimization\n");
     fprintf(stderr, "  -O1             Basic optimization (default)\n");
     fprintf(stderr, "  -O2             Standard optimization\n");
@@ -255,6 +257,9 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (strcmp(arg, "-E") == 0) {
             opts->emit_preproc = 1;
+        }
+        else if (strcmp(arg, "-dM") == 0) {
+            opts->dump_macros = true;
         }
         else if (strcmp(arg, "-run") == 0 || strcmp(arg, "--run") == 0) {
             opts->run_mode = 1;
@@ -959,6 +964,11 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             fprintf(stderr, "Unknown option: %s\n", arg);
             return -1;
         }
+    }
+
+    if (opts->dump_macros && !opts->emit_preproc) {
+        fprintf(stderr, "zerocc: error: -dM requires -E\n");
+        return -1;
     }
 
     if (wp_dep_file) {

@@ -30,6 +30,8 @@ The CLI first links with a bootstrap symbol table and regenerates it from the re
 
 `-Wp,-MD,FILE` writes dependencies through the preprocessor, including physical system headers. With no driver `-MD` or `-MMD`, its default target is the source basename with `.o`, not the driver `-o` path; explicit `-MT` still wins.
 
+`-E -dM` prints the final active macro definitions after preprocessing, including target builtins, `-D`/`-U`, and header definitions. It suppresses ordinary C text and honors `-o`. It does not add assembly input support.
+
 The driver gate (`make test-driver`) stages the bundled x86_64 sysroot through `sysroot-x86_64` before running the archive-search regression. The full `make sysroot` target uses the same x86_64 target and additionally stages RV32. Linux CI runs the driver suite before any compiler build, with no `build` directory. It then verifies `build/bin/zerocc` is up to date and an ordinary build leaves the executable untouched. Later checks reuse that build.
 
 A link with no `-o` defaults to `a.out` (Sprint 712, autotools-probe parity). The default is link-mode only (Sprint 762): `-c`/`-S` derive one output name per input, `-E`/`--emit-zir` write to stdout, and `--run`/`--run-pe`/`--run-macho` execute in-process, so none of those modes may receive a synthetic `-o`. The driver gate pins both sides (`c-multi`, `s-multi`, `dep-mmd-default`, `link-no-o-aout`).

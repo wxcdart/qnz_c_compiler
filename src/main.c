@@ -392,14 +392,14 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         opts->std_dialect == ZC_STD_C23 || opts->std_dialect == ZC_STD_GNU23 ? "202311L" :
         /* ZC_STD_C11/ZC_STD_GNU11/ZC_STD_C17/ZC_STD_GNU17 */
         "201112L";
-    char *out = zero_cc_preprocess_ext3(source, &inc_dirs, &defines,
+    char *out = zero_cc_preprocess_ext4(source, &inc_dirs, &defines,
                                         main_file, include_err, sizeof(include_err),
                                         final_dep_target, final_dep_file, opts->gen_deps,
                                         opts->emit_phony,
                                         opts->force_include_count > 0 ? (const char **)opts->force_includes : NULL,
                                         opts->force_include_count,
                                         std_version,
-                                        opts->emit_preproc);
+                                        opts->emit_preproc, opts->dump_macros);
     if (!out && include_err[0]) {
         fprintf(stderr, "%s\n", include_err);
     }

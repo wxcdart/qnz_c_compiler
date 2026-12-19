@@ -1147,6 +1147,32 @@ def main():
             ok = "int answer = 42;" in i_content and "int main(void)" in i_content
         check("e-output-file", ok, f"rc={rc} err={err!r}")
 
+        # -dM dumps the final table after includes and -D/-U, not C text.
+        (dep_root / "dm_header.h").write_text("#define ZC_DM_HEADER 7\n")
+        (dep_root / "dm.c").write_text(
+            '#include "dm_header.h"\n#define ZC_DM_GONE 1\n#undef ZC_DM_GONE\n'
+            '#define ZC_DM_EMPTY\n#define ZC_DM_FUNC(x) ((x) + 1)\n'
+            '#define ZC_DM_VA(x,...) x\n#define ZC_DM_GNU(args...) args\n'
+            '#if 0\n#define ZC_DM_INACTIVE 1\n#endif\nint zc_dm_code;\n')
+        dm_args = ["-E", "-dM", "-DZC_DM_CMD=12", "-DZC_DM_UNDONE", "-UZC_DM_UNDONE", "dm.c"]
+        rc, out, err = run_zerocc(dm_args, cwd=dep_dir)
+        definitions = {line.rstrip() for line in out.splitlines()}
+        expected = {"#define ZC_DM_HEADER 7", "#define ZC_DM_CMD 12", "#define ZC_DM_EMPTY",
+                    "#define ZC_DM_FUNC(x) ((x) + 1)", "#define ZC_DM_VA(x,...) x",
+                    "#define ZC_DM_GNU(args...) args"}
+        ok = (rc == 0 and expected <= definitions and all(line.startswith("#define ") for line in definitions) and
+              not any(name in out for name in ("ZC_DM_GONE", "ZC_DM_UNDONE", "ZC_DM_INACTIVE", "zc_dm_code")))
+        check("e-dm-final-macro-table", ok, f"rc={rc} err={err!r} missing={expected - definitions}")
+        rc, out, err = run_zerocc(dm_args + ["-o", "macros.out"], cwd=dep_dir)
+        dm_file = dep_root / "macros.out"
+        check("e-dm-output-file", rc == 0 and out == "" and dm_file.exists() and
+              expected <= {line.rstrip() for line in dm_file.read_text().splitlines()}, f"rc={rc} err={err!r}")
+        rc, out, err = run_zerocc(["--target", "riscv32", "-dM", "-E", "dm.c"], cwd=dep_dir)
+        check("e-dm-target-builtins", rc == 0 and "#define __riscv_xlen 32" in out.splitlines() and
+              "#define __x86_64__" not in out, f"rc={rc} err={err!r}")
+        rc, out, err = run_zerocc(["-dM", "-c", "dm.c"], cwd=dep_dir)
+        check("dm-requires-e", rc != 0 and "-dM requires -E" in err, f"rc={rc} err={err!r}")
+
         # 9. -E -MMD: dep file derived from the input name, target <base>.o
         os.unlink(d_path) if os.path.exists(d_path) else None
         rc, out, err = run_zerocc(["-E", "-MMD", "-Iinclude", "main.c"], cwd=dep_dir)
