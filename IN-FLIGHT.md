@@ -7,6 +7,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Decimal lowering | 739 | Instinct compiler lane | Preserve exact _Decimal32 BID bits for x86-64 unary dereference; focused GCC/JIT/AOT regression with subscript and binary float controls. Keep existing sanitizer checks, other widths and ISAs, language type compatibility, ABI and gate coverage unchanged. | `27f459ad` | Held (verification incomplete) | Bugs first; independent of 738; preserve 712 and 737 |
+| Loop vectorizer legality | 811 | Instinct compiler lane | Refuse loop vectorization when an address store is outside the supported store inventory, notably OP_STORE_64 beside a supported word store. Preserve supported-loop vectorization. Verify the callback-table regression and untouched libjpeg ICC CTest. | `f492988d` | Implementing | Focused correctness fix; no new vector lowering or backend ops. |
 
 <details>
 <summary>Landed history (187 rows)</summary>
