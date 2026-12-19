@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 829: preserve every word when a compound literal initializes a nested aggregate from a by-value local struct or union, including a parameter.
+
 - Sprint 828: count only top-level initializer commas when inferring file-scope array bounds, so commas inside offsetof calls do not add elements.
 
 - Sprint 827: skip aggressive dead-code elimination for a function whose reachable control flow cannot reach a modeled exit, preserving branches into non-returning loops.

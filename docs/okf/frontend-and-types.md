@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T19:29:42Z
+timestamp: 2026-12-19T19:49:08Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -231,6 +231,7 @@ ZeroCC supports first-class complex arithmetic for both C99 floating-point types
   - Struct members with `[N]` array dimensions (`elem_count > 1`) set `m->tag = TYPE_ARRAY` with `m->base` pointing to the element `ZeroCCType` (`src/zero_cc/parser/definitions.h`), which `zero_cc_type_to_typeinfo` converts into `TYPE_KIND_ARRAY` (`src/zero_cc/types/type_info.h`).
   - `NODE_MEMBER` in `src/zero_cc/ir/lowering/expr.c` emits `ir_emit_lea` (address decay) when accessing an array member (`b.arr[i]`).
   - Brace initializers (local, compound literal, and file-scope) all resolve through the shared C99 6.7.8/6.7.9 designator engine in `src/zero_cc/parser/init_common.h` — see "Unified C99 aggregate-initializer engine" below.
+  - Sprint 829: for compound literals, the absolute-offset initializer stamp can represent a whole nested aggregate, even when a local struct/union identifier lowers to its first value word rather than an address. Lowering copies the multiword source from its local storage using the existing size-aware struct-copy path instead of storing that first word alone. This does not change argument passing or layout.
 - **Multi-Level Pointers, Opaque Struct Typedefs & Multi-Declarator `extern`**:
   - Function parameters, local declarations, comma-separated declarators, and return types count arbitrary pointer indirection depth (`ptr_depth` for `int **mat`, `void ***p`, etc.) in `src/zero_cc/jit/compile.h` and `src/zero_cc/parser/ast_stmt.h`.
   - `zero_cc_stmt_typedef_struct` (`src/zero_cc/parser/definitions.h`) supports opaque forward struct typedefs (`typedef struct FILE FILE;`) and copies the alias name into `st.struct_name` for anonymous `typedef struct { ... } Alias;`.

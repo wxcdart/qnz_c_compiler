@@ -400,15 +400,24 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                  * vector member/element - the value is address-form
                  * and the stamp caps at 8, so copy the full object
                  * (size from the member layout / element type). */
+                /* A local identifier lowers to its first value word, not
+                 * its address, even when the initializer parser stamps a
+                 * whole struct/union member. Copy that source from its
+                 * storage, just as for multiword struct assignment. */
+                ZeroCCSym *local = elem_node->tag == NODE_IDENT
+                    ? zero_cc_find_local(c, elem_node->s.str) : NULL;
+                bool local_aggregate = local && !local->is_extern &&
+                    zero_cc_type_is_struct_or_union(&local->type) &&
+                    local->type.size > zc_struct_value_max(c);
                 bool vec_elem = ast_expr_is_vector_addr(c, arena, cur_ref);
-                if ((abs_sz >= 8 && ast_expr_is_struct_addr(c, arena, cur_ref)) ||
+                if (local_aggregate || (abs_sz >= 8 && ast_expr_is_struct_addr(c, arena, cur_ref)) ||
                     vec_elem) {
-                    size_t real_sz = abs_sz;
+                    size_t real_sz = local_aggregate ? local->type.size : abs_sz;
                     if (vec_elem) {
                         TypeInfo *vti = ast_node_get_typeinfo(c, elem_node);
                         if (vti && type_size(vti) > 0) real_sz = type_size(vti);
                     }
-                    if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
+                    if (!local_aggregate && (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION)) {
                         for (size_t mi = 0; mi < sym->type.member_count; mi++) {
                             if (sym->type.members[mi].offset == abs_off) {
                                 if (sym->type.members[mi].tag == TYPE_STRUCT ||

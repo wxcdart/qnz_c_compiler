@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-19T19:29:42Z
+timestamp: 2026-12-19T19:49:08Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:43:38Z
@@ -3676,3 +3676,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 828: keep nested expression commas out of file-scope array bound inference.
 ## 2026-12-19 — Updated `isa-backends.md`
 - Sprint 825: AArch32 nested/half HFA VFP objects and non-HFA composite core/stack competitors.
+
+## 2026-12-19 — Updated `frontend-and-types.md`
+- Sprint 829: copy value-form locals into whole nested compound-literal members.
