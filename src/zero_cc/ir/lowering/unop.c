@@ -1053,6 +1053,12 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     c->expr.is_float = 0;
                     return operand_temp;
                 }
+                if (ti && ti->is_decimal && ti->dec_width == 32 && zc_dec_active(c)) {
+                    /* _Decimal32 dereference: raw BID pattern load (keep sanitizer checks above). */
+                    ir_emit_load_32(c, result_temp, operand_temp);
+                    c->expr.is_float = 0;
+                    return result_temp;
+                }
                 if (is_fp) {
                     if (p_size == 4) ir_emit_vloadss(c, (uint32_t)result_temp, (uint32_t)operand_temp);
                     else ir_emit_vloadsd(c, (uint32_t)result_temp, (uint32_t)operand_temp);

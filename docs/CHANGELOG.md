@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 739: preserve exact 32-bit BID bit patterns on x86-64 `_Decimal32` unary dereference (`*p`, `*(p + i)`) by loading with `ir_emit_load_32` and `c->expr.is_float = 0` in `src/zero_cc/ir/lowering/unop.c` after the ASan/null-pointer sanitizer checks, instead of widening through `vloadss`/`cvtss2sd` (`test/jit/decimal32_deref_bits.c`).
+
 - Sprint 816: retain the prototype of file-scope function typedefs, including parenthesized names, and recognize a pointer to one when checking an indirect call in an initializer.
 - Sprint 811: refuse auto-vectorization when a loop contains an unsupported address store such as a 64-bit callback pointer store; prevent skipped scalar writes when the loop step widens.
 - Sprint 805: reuse a proven canonical 16-bit value when a separate-destination sign/zero extension would repeat it on x86-64 at `-O2`/`-O3`. Keep necessary conversions at sign changes and mixed paths. The checked signed scan drops from 41 to 39 machine instructions in both emission paths; no other widths or targets change.
