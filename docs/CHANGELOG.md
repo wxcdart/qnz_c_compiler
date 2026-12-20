@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 910: reject sizes that cannot fit in the freestanding allocator before rounding or changing a live allocation. Bundled musl is unchanged.
+
 - Sprint 903: use the existing AArch32 trampoline word planner for fixed scalar capturing callbacks with named long long arguments, preserving the following stack integer in raw and GNU text.
 
 - Sprint 902: reload both distinct entry words of fixed RV32 signed and unsigned long long arguments through capturing callbacks, including a pair split at `a7` and the stack. Keep RV64 and noncapturing calls unchanged.

@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-18T00:57:39Z
+timestamp: 2026-12-20T23:52:44Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -20,6 +20,8 @@ status: active
 | Own linker with a bundled or explicit musl sysroot | Musl provides startup and libc, including math in `libc.a`; `libm.a` is an empty compatibility archive in the verified packages. The sysroot's slim `libzerort.a` supplies compiler helpers, not a second allocator or stdio. |
 | System linker or host/JIT | The selected libc supplies hosted stdio, threading and other libc services. The host compiler can link its runtime helper objects, and the system-link driver may append a target `zero_rt` archive as fallback. This is not a freestanding-runtime test. |
 | Bare metal | The selected BSP/startup and bare-metal runtime supply the I/O and memory boundary. No Linux syscalls or musl are required by the BSP path. |
+
+Sprint 910: the full allocator rejects requests that would overlap the size field's free flag after rounding or cannot leave room for a block header. The check runs before `malloc` or nonzero `realloc` takes the heap lock. `calloc` also rejects multiplication overflow. Arena address addition and total growth are checked, and failed `realloc` does not change the original block. Bundled musl does not use this allocator. `make test-driver` verifies both runtime providers.
 
 ## Layout (`zero_rt/`)
 

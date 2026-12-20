@@ -2659,6 +2659,19 @@ def main():
         check("asm-name-slot-10-delimited", rc == 0 and re.search(r"nop # %(?:e[a-z]{2}|r\d+d)q\b", text),
               f"rc={rc} err={err!r}")
 
+    # Oversized requests must fail without touching a live allocation.
+    # Select the full allocator explicitly, then keep bundled musl as a control.
+    with tempfile.TemporaryDirectory(prefix="zerocc-alloc-size-") as tmp:
+        source = src("freestanding_alloc_size.c")
+        for mode, flag in (("full", "--zerocc-link"), ("musl", "--bundled-sysroot")):
+            exe = os.path.join(tmp, mode)
+            for opt in ("-O0", "-O2"):
+                rc, out, err = run_zerocc([flag, "-v", opt, source, "-o", exe])
+                provider = "Linking zero_rt:" if mode == "full" else "Linking bundled sysroot:"
+                result = run_exe(exe).returncode if rc == 0 else None
+                check(f"allocator-size-{mode}{opt}", rc == 0 and provider in out and result == 0,
+                      f"compile={rc} return={result} stdout={out!r} err={err!r}")
+
     # Sprint 890: the constructor TU has no main and its static startup
     # functions are otherwise unused. Exercise lifetime, linking and GC.
     with tempfile.TemporaryDirectory(prefix="zerocc-startup-") as tmp:

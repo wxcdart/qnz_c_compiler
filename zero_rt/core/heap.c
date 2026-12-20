@@ -28,6 +28,7 @@
 #define RT_FREE_BIT     ((uintptr_t)1 << (sizeof(uintptr_t) * 8 - 1))
 #define RT_HDR_SIZE     16
 #define RT_MIN_PAYLOAD  16
+#define RT_MAX_PAYLOAD  (RT_FREE_BIT - RT_HDR_SIZE)
 #define RT_PAGE         4096UL
 #define RT_INIT_ARENA   (256 * 1024UL)
 #define RT_GROWTH       (1024 * 1024UL)
@@ -64,14 +65,23 @@ static void heap_unlock(void) {
 static int rt_free_flag(const RtHdr *h) { return (h->size & RT_FREE_BIT) != 0; }
 static uintptr_t rt_size(const RtHdr *h) { return h->size & ~RT_FREE_BIT; }
 
+static int rt_request_size(size_t n, uintptr_t *need) {
+    /* Leave room for a header and keep the rounded size below the free bit. */
+    if (n > RT_MAX_PAYLOAD) return -1;
+    uintptr_t rounded = (n + (RT_ALIGN - 1)) & ~(uintptr_t)(RT_ALIGN - 1);
+    *need = rounded < RT_MIN_PAYLOAD ? RT_MIN_PAYLOAD : rounded;
+    return 0;
+}
+
 static int rt_arena_init(void) {
     uintptr_t base = zeroc_rt_brk(0);
     if (base == 0 || ((intptr_t)base < 0 && (intptr_t)base >= -4095)) return -1;
+    if (base > UINTPTR_MAX - (RT_PAGE - 1)) return -1;
     uintptr_t start = (base + RT_PAGE - 1) & ~(RT_PAGE - 1);
     uintptr_t req = RT_INIT_ARENA;
     uintptr_t end = 0;
-    while (req >= 4096UL) {
-        if (zeroc_rt_brk(start + req) == start + req) {
+    while (req >= RT_PAGE) {
+        if (start <= UINTPTR_MAX - req && zeroc_rt_brk(start + req) == start + req) {
             end = start + req;
             break;
         }
@@ -106,7 +116,7 @@ static void *rt_alloc(uintptr_t need) {
             uintptr_t sz = rt_size(h);
             uint8_t *end = (uint8_t *)(h + 1) + sz;
             if (rt_free_flag(h) && sz >= need) {
-                if (sz >= need + RT_HDR_SIZE + RT_MIN_PAYLOAD) {
+                if (sz - need >= RT_HDR_SIZE + RT_MIN_PAYLOAD) {
                     /* Split off the requested prefix, keep the rest free. */
                     RtHdr *rest = (RtHdr *)((uint8_t *)(h + 1) + need);
                     uintptr_t rest_sz = sz - need - RT_HDR_SIZE;
@@ -125,7 +135,10 @@ static void *rt_alloc(uintptr_t need) {
             if (end >= (uint8_t *)g_hi) break; /* end of arena */
             p = end; /* next block's header starts right after the payload */
         }
-        /* No fit: grow the arena (the sentinel is always free). */
+        /* No fit: grow the arena without wrapping its address or size.
+         * A single coalesced payload must still fit below the free bit. */
+        if (g_hi > UINTPTR_MAX - RT_GROWTH ||
+            g_hi - (uintptr_t)g_lo > RT_FREE_BIT - RT_GROWTH) return 0;
         RtHdr *sent = rt_sentinel();
         uintptr_t new_hi = g_hi + RT_GROWTH;
         if (((intptr_t)new_hi < 0 && (intptr_t)new_hi >= -4095) || zeroc_rt_brk(new_hi) != new_hi) return 0;
@@ -135,8 +148,8 @@ static void *rt_alloc(uintptr_t need) {
 }
 
 void *malloc(size_t n) {
-    uintptr_t need = (n + (RT_ALIGN - 1)) & ~(uintptr_t)(RT_ALIGN - 1);
-    if (need < RT_MIN_PAYLOAD) need = RT_MIN_PAYLOAD;
+    uintptr_t need;
+    if (rt_request_size(n, &need) != 0) return 0;
     heap_lock();
     void *p = rt_alloc(need);
     heap_unlock();
@@ -146,11 +159,12 @@ void *malloc(size_t n) {
 void *calloc(size_t nmemb, size_t size) {
     /* Overflow-safe: reject when nmemb * size would wrap. */
     if (size != 0 && nmemb > (size_t)-1 / size) return 0;
-    void *p = malloc(nmemb * size);
+    size_t bytes = nmemb * size;
+    void *p = malloc(bytes);
     if (p) {
         uint8_t *b = (uint8_t *)p;
         size_t i;
-        for (i = 0; i < nmemb * size; i++) b[i] = 0;
+        for (i = 0; i < bytes; i++) b[i] = 0;
     }
     return p;
 }
@@ -192,14 +206,14 @@ void free(void *ptr) {
 void *realloc(void *ptr, size_t n) {
     if (!ptr) return malloc(n);
     if (n == 0) { free(ptr); return 0; }
-    uintptr_t need = (n + (RT_ALIGN - 1)) & ~(uintptr_t)(RT_ALIGN - 1);
-    if (need < RT_MIN_PAYLOAD) need = RT_MIN_PAYLOAD;
+    uintptr_t need;
+    if (rt_request_size(n, &need) != 0) return 0;
     heap_lock();
     RtHdr *h = (RtHdr *)ptr - 1;
     if (rt_size(h) >= need) {
         /* Shrink: split off the tail if worthwhile. */
         uintptr_t sz = rt_size(h);
-        if (sz >= need + RT_HDR_SIZE + RT_MIN_PAYLOAD) {
+        if (sz - need >= RT_HDR_SIZE + RT_MIN_PAYLOAD) {
             RtHdr *rest = (RtHdr *)((uint8_t *)(h + 1) + need);
             uintptr_t rest_sz = sz - need - RT_HDR_SIZE;
             h->size = need;
