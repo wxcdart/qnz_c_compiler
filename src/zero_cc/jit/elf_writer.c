@@ -554,7 +554,9 @@ static bool elf_writer_write_to_buffer_32(ElfWriterCtx* ctx, uint8_t* buffer,
         for (int g = 0; g < n_rela_groups; g++) {
             char rela_nm[48];
             if (rela_groups[g] >= 1 && rela_groups[g] <= (uint16_t)ctx->section_count) {
-                snprintf(rela_nm, sizeof(rela_nm), ".rela.%s", ctx->sections[rela_groups[g] - 1].name);
+                const ElfWriterSection *target = &ctx->sections[rela_groups[g] - 1];
+                const char *sep = target->type == ELF_SHT_INIT_ARRAY ? "" : ".";
+                snprintf(rela_nm, sizeof(rela_nm), ".rela%s%s", sep, target->name);
             } else {
                 snprintf(rela_nm, sizeof(rela_nm), ".rela.%u", rela_groups[g]);
             }
@@ -587,7 +589,7 @@ static bool elf_writer_write_to_buffer_32(ElfWriterCtx* ctx, uint8_t* buffer,
         shdr->sh_link = 0;
         shdr->sh_info = 0;
         shdr->sh_addralign = (uint32_t)sec->align;
-        shdr->sh_entsize = 0;
+        shdr->sh_entsize = sec->type == ELF_SHT_INIT_ARRAY ? (uint32_t)sec->entsize : 0;
         shdr++;
     }
 
@@ -986,7 +988,8 @@ bool elf_writer_write_to_buffer(ElfWriterCtx* ctx, uint8_t* buffer,
             if (rela_groups[g] >= 1 && rela_groups[g] <= (uint16_t)ctx->section_count) {
                 const char *target = ctx->sections[rela_groups[g] - 1].name;
                 snprintf(rela_nm, sizeof(rela_nm), ".rela%s%s",
-                         ctx->partial_link && target[0] == '.' ? "" : ".", target);
+                         (ctx->partial_link || ctx->sections[rela_groups[g] - 1].type == ELF_SHT_INIT_ARRAY) &&
+                             target[0] == '.' ? "" : ".", target);
             } else {
                 snprintf(rela_nm, sizeof(rela_nm), ".rela.%u", rela_groups[g]);
             }

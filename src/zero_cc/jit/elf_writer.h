@@ -83,6 +83,7 @@ typedef enum {
     ELF_SHT_NOBITS        = 8,  // No space in file (.bss)
     ELF_SHT_REL           = 9,  // Relocation entries (no addend)
     ELF_SHT_DYNSYM        = 11, // Dynamic symbol table
+    ELF_SHT_INIT_ARRAY    = 14, // Startup function pointers
 } ElfSectionType;
 
 // ELF Section Flags

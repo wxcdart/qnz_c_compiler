@@ -45,6 +45,7 @@
 #define SHT_RELA 4
 #define SHT_REL  9
 #define SHT_NOBITS 8
+#define SHT_INIT_ARRAY 14
 
 #define SHF_WRITE 0x1
 #define SHF_ALLOC 0x2
@@ -131,6 +132,7 @@ typedef struct ZcLink {
     bool is_32;       /* true if 32-bit ELF (ELFCLASS32, e.g. riscv32) */
 
     ZcOutSec outsec[4]; /* .text .rodata .data .bss */
+    uint64_t init_array_start, init_array_end; /* offsets in .data */
     ZcInsecMap *map;
     size_t map_count, map_cap;
 
@@ -584,41 +586,7 @@ static int outsec_zero_extend(ZcOutSec *s, uint64_t new_cursor) {
     return 0;
 }
 
-/* Map an input alloc-section name to an output section index
- * (0=.text 1=.rodata 2=.data 3=.bss), or -1 if unmapped. Exact names first,
- * then the gcc-style family (.text.*, .rodata.str1.1, .data.rel.ro, ...). */
-static int outsec_for_name(const char *name) {
-    if (strcmp(name, ".text") == 0) return 0;
-    if (strcmp(name, ".rodata") == 0) return 1;
-    if (strcmp(name, ".data") == 0) return 2;
-    if (strcmp(name, ".bss") == 0) return 3;
-    if (strncmp(name, ".text", 5) == 0) return 0;
-    if (strncmp(name, ".rodata", 7) == 0) return 1;
-    if (strncmp(name, ".data", 5) == 0) return 2;
-    if (strncmp(name, ".bss", 4) == 0) return 3;
-    if (strncmp(name, ".isr_vector", 11) == 0) return 0;
-    if (strncmp(name, ".vectors", 8) == 0) return 0;
-    if (strncmp(name, ".noinit", 7) == 0) return 3;
-    if (strncmp(name, ".sdata", 6) == 0) return 2;
-    if (strncmp(name, ".sbss", 5) == 0) return 3;
-    return -1;
-}
-
-static int outsec_for_section(const ZcLink *L, const ZcSection *sec) {
-    if (L && L->has_script) {
-        const ZcScriptSection *ss = zc_script_find_section(&L->script, sec->name);
-        if (ss && ss->is_noload) return 3;
-    }
-    int out = outsec_for_name(sec->name);
-    if (out >= 0) return out;
-    if (L && L->has_script) {
-        if (sec->type == SHT_NOBITS) return 3;
-        if (sec->flags & SHF_EXECINSTR) return 0;
-        if (sec->flags & SHF_WRITE) return 2;
-        return 1;
-    }
-    return -1;
-}
+#include "zero_cc/linker/linker_section_routing.h"
 
 /* ---------------- dead section elimination (--gc-sections) ---------------- */
 
@@ -748,7 +716,8 @@ static int gc_mark_and_sweep(ZcLink *L, char *err, size_t errsz) {
         for (int si = 1; si < o->shnum; si++) {
             const ZcSection *sec = &o->secs[si];
             if (!(sec->flags & SHF_ALLOC)) continue;
-            if (sec->type != SHT_PROGBITS && sec->type != SHT_NOBITS) continue;
+            if (sec->type != SHT_PROGBITS && sec->type != SHT_NOBITS &&
+                !is_default_init_array(sec)) continue;
 
             bool keep = false;
             if (strncmp(sec->name, ".init", 5) == 0 ||
@@ -917,7 +886,8 @@ int linker_reserve_thunks_x86_64(ZcLink *L, char *err, size_t errsz) {
 
 static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errsz) {
     const ZcSection *ins = &L->objs[oi]->secs[si];
-    if (ins->type != SHT_PROGBITS && ins->type != SHT_NOBITS) return 0;
+    if (ins->type != SHT_PROGBITS && ins->type != SHT_NOBITS &&
+        !is_default_init_array(ins)) return 0;
     if (!(ins->flags & SHF_ALLOC)) return 0;
     if (L->gc_sections && L->sec_live[oi] && !L->sec_live[oi][si]) return 0;
     int out = outsec_for_section(L, ins);
@@ -961,7 +931,7 @@ static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errs
     L->map[L->map_count].insec = si;
     L->map[L->map_count].out_off = os->cursor;
     L->map_count++;
-    if (ins->type == SHT_PROGBITS && !os->nobits) {
+    if ((ins->type == SHT_PROGBITS || is_default_init_array(ins)) && !os->nobits) {
         if (outsec_add(os, L->objs[oi]->data + ins->offset,
                        ins->size) != 0) {
             snprintf(err, errsz, "out of memory");
@@ -979,6 +949,8 @@ static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errs
     if (out == 3) L->have_bss = true;
     return 0;
 }
+
+#include "zero_cc/linker/linker_init_array.h"
 
 static int layout_sections(ZcLink *L, char *err, size_t errsz) {
     const char *names[4] = {".text", ".rodata", ".data", ".bss"};
@@ -1059,6 +1031,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
     for (int oi = 0; oi < L->obj_count; oi++) {
         for (int si = 0; si < L->objs[oi]->shnum; si++) {
             const ZcSection *ins = &L->objs[oi]->secs[si];
+            if (is_default_init_array(ins)) continue;
             if (have_isr_vector && (strncmp(ins->name, ".isr_vector", 11) == 0 ||
                                     strncmp(ins->name, ".vectors", 8) == 0)) {
                 continue;
@@ -1066,6 +1039,8 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             if (place_input_section(L, oi, si, err, errsz) != 0) return -1;
         }
     }
+
+    if (place_init_arrays(L, err, errsz) != 0) return -1;
 
     /* Reserve architecture-specific far-relocation thunk pool (TargetLinkerOps hook) */
     const TargetLinkerOps *lops = zero_cc_get_linker_ops(L->machine);
@@ -1366,6 +1341,8 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             ls->obj = 0; /* mark as defined */
         }
     }
+    define_init_array_symbols(L);
+
     /* RISC-V global pointer symbol (__global_pointer$ = .data + 0x800). */
     {
         ZcLinkSym *gp = L->baremetal ? sym_get(L, "__global_pointer$") : sym_find(L, "__global_pointer$");

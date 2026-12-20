@@ -953,6 +953,11 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
 
     skip_c23_attributes(c);
 
+    ZeroCCFunction *ctor_prev = zero_cc_find_function(c, fn_name);
+    bool constructor = (c->pend.constructor || (ctor_prev && ctor_prev->is_constructor)) &&
+                       first_param_count == 0 && fn_ret_type.tag == TYPE_VOID && !is_variadic_fn;
+    if (constructor && ctor_prev) ctor_prev->is_constructor = true;
+
     if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) {
         /* Function prototype declaration: record prototype, no code emit */
         if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
@@ -976,6 +981,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             fn->is_inline = fn_inline;
             fn->is_static = fn_static;
             fn->is_constexpr = c->pend.constexpr_fn;
+            fn->is_constructor = constructor;
             fn->is_interrupt = c->pend.interrupt;
             fn->is_dllimport = (c->pend.dllimport != 0);
             fn->is_dllexport = (c->pend.dllexport != 0);
@@ -1041,6 +1047,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         /* GNU __attribute__((weak)): STB_WEAK at AOT -c so a strong
          * definition in another TU wins at link time (Unity setup stubs). */
         fn->is_weak = c->pend.weak;
+        fn->is_constructor = constructor;
         fn->is_interrupt = c->pend.interrupt;
         fn->is_dllimport = (c->pend.dllimport != 0);
         fn->is_dllexport = (c->pend.dllexport != 0);

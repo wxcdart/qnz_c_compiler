@@ -309,6 +309,13 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
             __asan_poison_global_var((void *)addr, gv->size, 32);
         }
     }
+    for (size_t i = 0; i < c->syms.function_count; ++i) {
+        const ZeroCCFunction *f = &c->syms.functions[i];
+        if (f->is_constructor && !f->is_prototype && !f->is_external && !f->lto_eliminated) {
+            void (*init)(void) = (void (*)(void))((char *)mem + f->text_offset);
+            init();
+        }
+    }
     if (context) {
         int (*jit_main_ctx)(void *) = (int (*)(void *))((char*)mem + main_offset);
         result = jit_main_ctx(context);

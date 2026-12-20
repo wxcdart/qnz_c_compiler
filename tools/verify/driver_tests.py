@@ -2614,6 +2614,21 @@ def main():
         check("asm-name-slot-10-delimited", rc == 0 and re.search(r"nop # %(?:e[a-z]{2}|r\d+d)q\b", text),
               f"rc={rc} err={err!r}")
 
+    # Sprint 890: the constructor TU has no main and its static startup
+    # functions are otherwise unused. Exercise lifetime, linking and GC.
+    with tempfile.TemporaryDirectory(prefix="zerocc-startup-") as tmp:
+        inputs = [src("constructor_provider.c"), src("constructor_main.c")]
+        rc, _, err = run_zerocc(["--run", "-O2", *inputs])
+        check("constructor-multi-jit", rc == 0, f"rc={rc} err={err!r}")
+        for mode, flags in (("sys", []), ("own", ["--zerocc-link"]),
+                            ("gc", ["--zerocc-link", "-ffunction-sections", "-Wl,--gc-sections"]),
+                            ("lto", ["--zerocc-link", "-flto"])):
+            exe = os.path.join(tmp, mode)
+            rc, _, err = run_zerocc(["-O2", *flags, *inputs, "-o", exe])
+            result = run_exe(exe).returncode if rc == 0 else None
+            check(f"constructor-multi-{mode}", rc == 0 and result == 0,
+                  f"compile={rc} return={result} err={err!r}")
+
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} driver tests passed")
     if failed:

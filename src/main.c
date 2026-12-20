@@ -24,6 +24,7 @@
 #include "zero_cc/ir/ir_arena.h"
 #include "zero_cc/ir/zir_backend.h"
 #include "zero_cc/jit/elf_writer.h"
+#include "zero_cc/driver/elf_constructors.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/parser/decl_struct.h"  /* zero_cc_parse_struct_body (Sprint 114: was transitive via compile.h) */
 
@@ -1832,6 +1833,13 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         case ISA_RISCV64: reloc_type_data_abs = 2;   /* R_RISCV_64 */ break;
         case ISA_RISCV32: reloc_type_data_abs = 1;   /* R_RISCV_32 */ break;
         default: break;
+    }
+    if (!opts->emit_asm && !zc_elf_add_constructors(comp, &elf_ctx, reloc_type_data_abs)) {
+        fprintf(stderr, "zerocc: error writing ELF startup array\n");
+        elf_writer_cleanup(&elf_ctx);
+        free(extent_end);
+        free(order);
+        return 1;
     }
     if (comp->out.data_section.length > 0) {
         for (size_t i = 0; i < comp->out.data_reloc_count; i++) {

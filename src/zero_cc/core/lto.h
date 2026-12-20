@@ -1126,7 +1126,7 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
                 if (fn->is_prototype || fn->is_external || fn->is_object || fn->lto_eliminated) continue;
                 bool is_root = (!fn->is_static && strcmp(fn->name, "main") == 0) ||
                                (!fn->is_static && strcmp(fn->name, "_start") == 0) ||
-                               fn->section[0] != '\0' ||
+                               fn->is_constructor || fn->section[0] != '\0' ||
                                (!fn->is_static && lto->keep_all_exports) ||
                                (!fn->is_static && zero_cc_lto_is_ext_root(lto, fn->name)) ||
                                tu_has_opaque[t];
@@ -1199,7 +1199,7 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
                 ZeroCCFunction *fn = &tu->syms.functions[fi];
                 if (!fn->lto_defer || fn->lto_eliminated || fn->is_variadic || fn->is_weak ||
                     ac.addr_taken_fn[t][fi] || tu_has_opaque[t] ||
-                    strcmp(fn->name, "main") == 0 || fn->section[0] != '\0') {
+                    strcmp(fn->name, "main") == 0 || fn->is_constructor || fn->section[0] != '\0') {
                     continue;
                 }
                 if (!fn->is_static && (lto->keep_all_exports || zero_cc_lto_is_ext_root(lto, fn->name))) {
@@ -1398,7 +1398,7 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
             }
             if ((!fn->is_static && strcmp(fn->name, "main") == 0) ||
                 (!fn->is_static && strcmp(fn->name, "_start") == 0) ||
-                fn->section[0] != '\0' ||
+                fn->is_constructor || fn->section[0] != '\0' ||
                 (!fn->is_static && lto->keep_all_exports) ||
                 (!fn->is_static && zero_cc_lto_is_ext_root(lto, fn->name))) {
                 zc_lto_demand_push_fn(&dc, t, fi);

@@ -67,6 +67,7 @@ typedef struct ZeroCCPendingAttrs {
     /* Embedded ISR: set by file-scope loop when __zc_interrupt__ marker is found */
     int interrupt;
     char interrupt_mode[32];
+    bool constructor;
 
     /* Microsoft x64 Calling Convention: 0 = default, 1 = ms_abi, 2 = sysv_abi */
     int ms_abi;

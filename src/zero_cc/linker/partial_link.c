@@ -83,7 +83,8 @@ static bool partial_append_section(PartialLink *link, PartialInput *in, uint16_t
     const char *path = in->obj.path;
     const uint64_t align = src->addralign;
     const bool comment = strcmp(name, ".comment") == 0;
-    if (src->type != ELF_SHT_PROGBITS && src->type != ELF_SHT_NOBITS)
+    const bool init_array = src->type == ELF_SHT_INIT_ARRAY && strcmp(name, ".init_array") == 0;
+    if (src->type != ELF_SHT_PROGBITS && src->type != ELF_SHT_NOBITS && !init_array)
         return partial_error(path, "unsupported section type", name);
     if (!*name || strlen(name) >= sizeof(link->writer.sections[0].name) ||
         !strncmp(name, ".gnu.", 5) || !strncmp(name, ".zc.", 4) ||
@@ -98,6 +99,10 @@ static bool partial_append_section(PartialLink *link, PartialInput *in, uint16_t
             src->entsize != 1 || align != 1 ||
             (src->size && in->obj.data[src->offset + src->size - 1] != 0))
             return partial_error(path, "unsupported string section", name);
+    } else if (init_array) {
+        if (src->flags != (ELF_SHF_WRITE | ELF_SHF_ALLOC) ||
+            src->entsize != 8 || align != 8 || src->size % 8)
+            return partial_error(path, "unsupported startup array metadata", name);
     } else if (src->entsize || (src->flags & ~(uint64_t)(ELF_SHF_WRITE | ELF_SHF_ALLOC | ELF_SHF_EXECINSTR))) {
         return partial_error(path, "unsupported section flags or entry size", name);
     }

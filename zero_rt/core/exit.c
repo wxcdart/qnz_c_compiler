@@ -68,9 +68,23 @@ static void rt_entry_setup(void) {
 #endif
 }
 
+#ifndef __BAREMETAL__
+extern RtAtexitFn __init_array_start[] __attribute__((weak));
+extern RtAtexitFn __init_array_end[] __attribute__((weak));
+#endif
+
+static void rt_run_constructors(void) {
+#ifndef __BAREMETAL__
+    uintptr_t p = (uintptr_t)__init_array_start;
+    uintptr_t end = (uintptr_t)__init_array_end;
+    for (; p && p < end; p += sizeof(RtAtexitFn)) (*(RtAtexitFn *)p)();
+#endif
+}
+
 void zeroc_main_wrapper(void) {
     extern int main(void);
     rt_entry_setup();
+    rt_run_constructors();
     exit(main());
 }
 
@@ -82,6 +96,7 @@ void zeroc_leak_main_wrapper(void) {
     extern int main(void);
     zeroc_rt_leak_report_set(1);
     rt_entry_setup();
+    rt_run_constructors();
     exit(main());
 }
 

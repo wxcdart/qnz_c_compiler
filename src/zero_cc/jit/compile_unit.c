@@ -160,7 +160,7 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
     for (size_t fi = 0; fi < c->syms.function_count; fi++) {
         ZeroCCFunction *fn = &c->syms.functions[fi];
         if (fn->is_prototype || fn->is_external || fn->is_object || fn->lto_eliminated) continue;
-        if (!fn->is_static || fn->is_addr_taken || fn->section[0] != '\0' ||
+        if (!fn->is_static || fn->is_addr_taken || fn->is_constructor || fn->section[0] != '\0' ||
             (!fn->lto_defer && !fn->is_clone) || has_opaque) {
             zero_cc_ipo_push_fn(&ctx, fi);
         }
@@ -2340,6 +2340,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
          * output.  Both object and function section routing are supported. */
         c->pend.section[0] = '\0';
         c->pend.weak = 0;
+        c->pend.constructor = false;
         c->pend.constexpr_fn = 0;
         c->pend.interrupt = 0;
         c->pend.interrupt_mode[0] = '\0';
@@ -2374,6 +2375,22 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                     }
                 }
                 p++;
+            }
+        }
+        {
+            size_t start = c->lex.token_pos;
+            size_t end = zero_cc_find_decl_header_end(c, start);
+            for (size_t i = start; i < end;) {
+                const ZeroCCToken *tok = &c->lex.tokens[i];
+                const char *id = tok->allocated_str ? tok->allocated_str : tok->str_val;
+                if (tok->type != TK_IDENT || strcmp(id, "__zc_constructor__") != 0) {
+                    ++i;
+                    continue;
+                }
+                c->pend.constructor = true;
+                memmove(&c->lex.tokens[i], &c->lex.tokens[i + 1],
+                        (--c->lex.token_count - i) * sizeof(c->lex.tokens[0]));
+                --end;
             }
         }
         /* GNU __attribute__((weak)): the preprocessor rewrites it to a bare

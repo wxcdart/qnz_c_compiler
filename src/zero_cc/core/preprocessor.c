@@ -16,6 +16,7 @@
 #include "zero_cc/core/compiler_state.h"
 #include "zero_cc/core/cpp_expr.h"
 #include "zero_cc/core/preprocessor_rescan.h"
+#include "zero_cc/core/preprocessor_constructor.h"
 #include "zero_cc/core/virtual_headers.h"
 #include "zero_cc/lexer/scan.h"
 #include "zero_cc/isa/isa_backend.h"
@@ -1599,6 +1600,11 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                                 while (il > 0 && (it[0] == ' ' || it[0] == '\t')) { it++; il--; }
                             }
                             if (il < 2) continue;
+                            if ((strcmp(m->name, "__attribute__") == 0 || strcmp(m->name, "__attribute") == 0) &&
+                                zc_cpp_has_default_constructor(it, il)) {
+                                zero_cc_buf_puts(out, " __zc_constructor__ ");
+                                vec_marker_done = true;
+                            }
                             /* Scan the top level of the attribute list for a
                              * vector_size(N) / __vector_size__(N) element
                              * (GCC: `__attribute__((__vector_size__(16),

@@ -371,6 +371,7 @@ typedef struct ZeroCCFunction {
     size_t align;                         /* __attribute__((aligned(N))) on prototype/definition (0 = default) */
     bool can_inline;                      /* Eligible for small function inlining */
     bool is_interrupt;                    /* Embedded ISR: __attribute__((interrupt)) */
+    bool is_constructor;                  /* GNU no-priority startup function */
     int interrupt_mode;                   /* 0 = default (machine/IRQ), 1 = FIQ, 2 = user, 3 = supervisor */
     bool is_ms_abi;                       /* Microsoft x64 calling convention (__attribute__((ms_abi))) */
     bool is_dllimport;                    /* Windows PE/COFF __declspec(dllimport) */

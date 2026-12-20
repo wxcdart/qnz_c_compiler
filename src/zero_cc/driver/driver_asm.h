@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "zero_cc/driver/elf_constructors.h"
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/global_vars.h"
 
@@ -327,6 +328,7 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
         }
     }
 
+    zc_elf_asm_constructors(comp);
     fprintf(comp->asm_st.out, "\t.text\n");
     fclose(comp->asm_st.out);
     comp->asm_st.out = NULL;

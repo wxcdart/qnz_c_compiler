@@ -392,3 +392,7 @@ cover both object shapes.)
 ### Offline installed-package CI consumer
 
 The `package-neon` job stages the two checksummed release artifacts and the runner's static AArch64 QEMU in an unprivileged, network-disabled Python slim container. The pinned image already has Python, so no package installation or mirror access takes place inside the consumer. The gate still excludes GCC, the system assembler and linker, and any cross-toolchain directories. The installed compiler runs with an empty PATH, links against the separately packaged musl sysroot with ZeroCC's own linker, and runs all 16 NEON and stdio checks plus, since Sprint 652, the bundled musl math smoke and coverage matrix for both shipped sysroots (see build-and-verification.md).
+
+## Hosted startup arrays
+
+Unprioritized GNU `constructor` functions are represented in raw and GNU-text ELF objects as `.init_array` entries with function-address relocations. The static linker appends these arrays contiguously in input order in the writable segment, gives the startup code `__init_array_start` and `__init_array_end`, and treats the entries as roots under `--gc-sections`. Musl's startup and the no-CRT ZeroRT wrapper use those bounds. JIT calls the equivalent marked functions after relocation and before `main`. This slice is limited to parameterless void constructors. Constructor priorities, destructor scheduling and non-ELF startup are outside it.
