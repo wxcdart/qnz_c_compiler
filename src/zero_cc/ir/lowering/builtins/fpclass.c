@@ -187,19 +187,28 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
         if (c->opts.ext80_long_double && callee_is_ident && name) {
             const TypeInfo *type = zc_ext80_exp_typeof(c, arena, node->right);
             bool ext_arg = zc_ext80_exp_type(c, type);
-            static const struct { const char *name; ZcExt80ClassOp op; bool suffix; } unary[] = {
-                {"__builtin_isinf", ZC_XC_ISINF, true},
-                {"__builtin_isinf_sign", ZC_XC_ISINF_SIGN, false},
-                {"__builtin_isnan", ZC_XC_ISNAN, true},
-                {"__builtin_isfinite", ZC_XC_ISFINITE, true},
-                {"__builtin_isnormal", ZC_XC_ISNORMAL, true},
-                {"__builtin_signbit", ZC_XC_SIGNBIT, true},
+            static const struct {
+                const char *name, *plain_alias;
+                ZcExt80ClassOp op;
+                bool suffix;
+            } unary[] = {
+                {"__builtin_isinf", "isinf", ZC_XC_ISINF, true},
+                {"__builtin_isinf_sign", NULL, ZC_XC_ISINF_SIGN, false},
+                {"__builtin_isnan", "isnan", ZC_XC_ISNAN, true},
+                {"__builtin_isfinite", NULL, ZC_XC_ISFINITE, true},
+                {"__builtin_isnormal", NULL, ZC_XC_ISNORMAL, true},
+                {"__builtin_signbit", NULL, ZC_XC_SIGNBIT, true},
             };
             for (size_t i = 0; i < sizeof unary / sizeof unary[0]; i++) {
                 size_t n = strlen(unary[i].name);
                 bool decay_l = unary[i].suffix && strncmp(name, unary[i].name, n) == 0 &&
                                name[n] == 'l' && name[n + 1] == 0;
-                if (decay_l || (ext_arg && strcmp(name, unary[i].name) == 0)) {
+                /* Recognize the plain names intercepted by the legacy
+                 * handlers too; an ext80 operand is an address, not an int. */
+                const char *alias = unary[i].plain_alias;
+                bool plain = ext_arg && alias && strcmp(name, alias) == 0 &&
+                             !zero_cc_find_local(c, name);
+                if (decay_l || plain || (ext_arg && strcmp(name, unary[i].name) == 0)) {
                     int obj = zc_ext80_exp_operand(c, arena, node->right);
                     *out_temp = zc_ext80_classify(c, obj, unary[i].op);
                     c->expr.is_float = 0;

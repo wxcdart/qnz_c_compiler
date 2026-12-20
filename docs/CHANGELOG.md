@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 883: classify extended `long double` values for plain `isnan` and `isinf` on x86-64 without converting their addresses to floating-point values.
+
 - Sprint 877: preserve the sign of a binary32 NaN when RV32 or RV64 widens a scalar float for `signbitf` or generic `signbit`.
 
 - Sprint 882: stage `zero_rt.a` for the nightly c-torture job so the AOT sweep can link compiler runtime helpers, including unsigned 128-bit division.

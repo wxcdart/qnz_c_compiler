@@ -4,13 +4,15 @@ title: Scalar Float Pipeline (x86-64) & WSL2 RX-Page 128-Byte Read Limitation
 description: ZeroCC's scalar FP model (all float/double values live in 64-bit double form), the VLOADSS/SD and VSTORESS/SD emitters (movss/movsd + widen/narrow), the XMM-vs-VEC register-class rule for scalar V loads, and the WSL2 general-protection-fault limitation for 128-bit memory reads from RX pages.
 resource: backend/scalar-float-x86
 tags: [backend, x86_64, floating-point, xmm, wsl2, register-allocation, movss, movsd]
-timestamp: 2026-12-20T08:19:48Z
+timestamp: 2026-12-20T13:14:20Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # Scalar Float Pipeline (x86-64) & WSL2 RX-Page 128-Byte Read Limitation
+
+Sprint 883 sends unshadowed plain `isnan` and `isinf` calls with ext80 operands to the same typed classifier as the explicit builtins. It reads the ext80 exponent and significand from the object; binary32/binary64 and local function pointers retain their existing behavior.
 
 ## 1. The double-width scalar FP model
 
