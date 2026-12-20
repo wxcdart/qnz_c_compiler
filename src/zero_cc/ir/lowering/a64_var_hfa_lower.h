@@ -1,8 +1,9 @@
-/* ABI-specific IR for AArch64 fixed float pairs and variadic HFAs. */
+/* ABI-specific IR for AArch64 HFAs and fixed FP pairs on AArch64/RV64. */
 #ifndef ZERO_CC_IR_LOWERING_A64_VAR_HFA_LOWER_H
 #define ZERO_CC_IR_LOWERING_A64_VAR_HFA_LOWER_H
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/rv64_f32_pair.h"
 #include "zero_cc/isa/aarch64/aarch64_vararg_save.h"
 #include "zero_cc/semantic/diagnostics.h"
 
@@ -69,12 +70,16 @@ static inline bool zc_a64_call_var_hfa(ZeroCCCompiler *c, int src, ZcA64VarHfa h
 }
 
 /* 0: not an HFA argument, 1: lowered, -1: diagnosed. */
-static inline int zc_a64_try_call_hfa(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg,
+static inline int zc_try_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg,
                                      ZeroCCASTNode *node, const ZeroCCFunction *callee, bool variadic,
                                      int *fp_idx, int *fp_stream, int fp_limit,
                                      int32_t *fp_off, uint8_t *fp_pos, int *int_idx,
                                      int32_t *int_off, uint8_t *int_pos, int *stack_count) {
-    if (c->tgt.isa != ISA_AARCH64 || !node || (callee && callee->is_nested)) return 0;
+    if (!node || (callee && callee->is_nested)) return 0;
+    if (c->tgt.isa == ISA_RISCV64 && !variadic)
+        return zc_rv64_call_f32_pair(c, arena, arg, ast_node_get_typeinfo(c, node),
+                                    fp_idx, fp_stream, fp_limit, fp_off, fp_pos, *int_idx);
+    if (c->tgt.isa != ISA_AARCH64) return 0;
     const TypeInfo *type = ast_node_get_typeinfo(c, node);
     ZcA64VarHfa hfa = zc_a64_var_hfa_type(type);
     if (!hfa.lanes || (!variadic && !zc_a64_fixed_f32_pair(type, hfa))) return 0;
@@ -120,6 +125,11 @@ static inline ZcA64VarHfa zc_a64_named_hfa(ZeroCCCompiler *c, const ZeroCCFuncti
     return fn->is_variadic || zc_a64_fixed_f32_pair(type, hfa) ? hfa : (ZcA64VarHfa){0};
 }
 
+static inline bool zc_fp_record_needs_frame(ZeroCCCompiler *c, const ZeroCCFunction *fn,
+                                             const ZeroCCSym *sym) {
+    return zc_a64_named_hfa(c, fn, sym).lanes || zc_rv64_named_f32_pair(c, fn, sym);
+}
+
 static inline bool zc_a64_hfa_named_cursor(ZeroCCCompiler *c, const ZeroCCFunction *fn,
                                           const ZeroCCSym *sym, int *fp_idx, int *stack_idx) {
     ZcA64VarHfa hfa = zc_a64_named_hfa(c, fn, sym);
@@ -129,9 +139,14 @@ static inline bool zc_a64_hfa_named_cursor(ZeroCCCompiler *c, const ZeroCCFuncti
     return true;
 }
 
-static inline bool zc_a64_hfa_save_named(ZeroCCCompiler *c, const ZeroCCFunction *fn,
+static inline bool zc_fp_record_save_named(ZeroCCCompiler *c, const ZeroCCFunction *fn,
                                         const ZeroCCSym *sym, ZcA64IncomingHfas *pending,
                                         int *fp_idx, int *stack_idx) {
+    if (zc_rv64_named_f32_pair(c, fn, sym) && *fp_idx + 2 <= BE(c)->conv->fp_arg_reg_count) {
+        ir_emit_param_save_fp(c, (*fp_idx)++, sym->stack_offset, 1);
+        ir_emit_param_save_fp(c, (*fp_idx)++, sym->stack_offset - 4, 1);
+        return true;
+    }
     ZcA64VarHfa hfa = zc_a64_named_hfa(c, fn, sym);
     if (!hfa.lanes) return false;
     int first = *fp_idx;
@@ -160,16 +175,17 @@ static inline void zc_a64_hfa_reload_named(ZeroCCCompiler *c, const ZcA64Incomin
     }
 }
 
-static inline bool zc_a64_fixed_f32_pair_zt(ZeroCCCompiler *c, const ZeroCCType *zt) {
-    if (c->tgt.isa != ISA_AARCH64 || !c->sem_ctx || zt->tag != TYPE_STRUCT || zt->size != 8)
-        return false;
+static inline bool zc_fixed_f32_pair_zt(ZeroCCCompiler *c, const ZeroCCType *zt) {
+    if ((c->tgt.isa != ISA_AARCH64 && c->tgt.isa != ISA_RISCV64) || !c->sem_ctx ||
+        zt->tag != TYPE_STRUCT || zt->size != 8) return false;
     const TypeInfo *t = zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, *zt);
-    return zc_a64_fixed_f32_pair(t, zc_a64_var_hfa_type(t));
+    return c->tgt.isa == ISA_RISCV64 ? zc_rv64_f32_pair(t)
+        : zc_a64_fixed_f32_pair(t, zc_a64_var_hfa_type(t));
 }
 
 /* Keep the ordinary one-word record form inside lowering. At the ABI
- * boundary only, the two raw binary32 values occupy S0 and S1. */
-static inline int zc_a64_read_f32_pair(ZeroCCCompiler *c) {
+ * boundary only, the two raw binary32 values occupy S0/S1 or FA0/FA1. */
+static inline int zc_read_f32_pair(ZeroCCCompiler *c) {
     if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
         c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
     c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
@@ -184,9 +200,9 @@ static inline int zc_a64_read_f32_pair(ZeroCCCompiler *c) {
     return result;
 }
 
-static inline bool zc_a64_return_f32_pair(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+static inline bool zc_return_f32_pair(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                           ASTRef ref, const ZeroCCFunction *fn) {
-    if (!fn || fn->is_variadic || fn->is_nested || !zc_a64_fixed_f32_pair_zt(c, &fn->return_type))
+    if (!fn || fn->is_variadic || fn->is_nested || !zc_fixed_f32_pair_zt(c, &fn->return_type))
         return false;
     int v = lower_expr(c, arena, ref);
     if (!ast_expr_is_struct_addr(c, arena, ref)) v = zc_spill_word_addr(c, v);

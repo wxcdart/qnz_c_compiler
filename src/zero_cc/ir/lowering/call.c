@@ -2819,7 +2819,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     arg = arg_node->next;
                     continue;
                 }
-                int hfa = zc_a64_try_call_hfa(c, arena, arg, arg_node, callee_fn, is_callee_variadic,
+                int hfa = zc_try_call_fp_record(c, arena, arg, arg_node, callee_fn, is_callee_variadic,
                     &fp_arg_idx, &fp_stream, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos,
                     &int_arg_idx, int_spill_offsets, int_spill_stack_pos, &stack_arg_count);
                 if (hfa < 0) return TEMP_NONE;
@@ -3777,7 +3777,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             {
                 int ret_temp_rt = 0;
                 if (!callee_uses_sret && !is_callee_variadic && !(callee_fn && callee_fn->is_nested) &&
-                    zc_a64_fixed_f32_pair_zt(c, &call_ret_type)) return zc_a64_read_f32_pair(c);
+                    zc_fixed_f32_pair_zt(c, &call_ret_type)) return zc_read_f32_pair(c);
                 if (lower_call_small_struct_ret(c, node, call_ret_type, call_ir_idx, callee_uses_sret, is_callee_variadic, &ret_temp_rt)) return ret_temp_rt;
             }
 

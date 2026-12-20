@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 886: pass and return fixed-signature RV64 LP64D records with two contiguous `float` leaves in two FP registers; use the ordinary packed integer argument convention when they do not fit together.
+
 - Sprint 885: pass and return fixed-signature AArch64 records with two contiguous `float` members in the correct FP registers, with whole-record stack fallback for arguments.
 
 - Sprint 884: compute checked add, subtract, and multiply exactly when an x86-64 SysV operand or destination is `__int128`; preserve both stored words and the overflow result.
