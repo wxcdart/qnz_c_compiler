@@ -8,6 +8,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 
 | Develop | 854 | Develop lead | Fix brace-init static-local siblings residual from Sprint 831: static-local array of pointers referenced from another static local segfaults raw -O2; focused GCC differential regression JIT/raw/text. | `f35a2b8d` | Implementing | Bugs first; preserve active claims |
+| Fresh musl build and stack-protector linker gate | 855 | Instinct compiler lane | Strip dlfcn members from vendored musl archives whether named `.lo` or `.o`, and make the own-linker gate build the `zero_rt` archive it needs for stack-protector cases. Verify a clean GCC 15+ compiler build and the focused linker gate; no codegen changes. | `f1fd7d19` | Implementing | Independent of Sprint 852 reporting and Sprint 854 compiler work. |
 
 <details>
 <summary>Landed history (227 rows)</summary>
