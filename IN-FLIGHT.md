@@ -23,6 +23,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | UTF-16 literal code units | 893 | Instinct compiler lane | Store u-prefixed literals as UTF-16 units with the correct NUL width; preserve wide and UTF-32 controls. | `4f4413e7` | Claimed | After 892; exact-target GCC controls. |
 | Builtin fmin signed zero | 894 | Instinct compiler lane | Match GCC in the constant signed-zero builtin case regardless of link provider; leave ordinary libc calls distinct. | `4f4413e7` | Claimed | After 893; exact-target GCC controls. |
 | x86-64 signed 128-bit vector scalar broadcast | 895 | Instinct compiler lane | Fix second-lane quotient/remainder corruption for signed __int128 vectors with a scalar; preserve passing LP64 cross-ISA paths. | `4f4413e7` | Claimed | After 894; exact-target GCC controls. |
+| VLA type-name sizeof | 896 | Instinct compiler lane | Evaluate nonliteral VLA type-name bounds in sizeof and preserve required side effects; keep fixed types unchanged. | `64c2dcbc` | Claimed | After 878/879; GCC x86-64 JIT/raw/text and VLA controls. |
+| ILP32 nonvector 128-bit brace initialization | 897 | Instinct compiler lane | Write address-form __int128 struct member brace values as four words on AArch32 and RV32; preserve working by-value ABI and separate vector fix. | `64c2dcbc` | Claimed | After 896; host GCC bit oracle, raw/text on both ILP32 targets. |
 
 <details>
 <summary>Landed history (252 rows)</summary>
