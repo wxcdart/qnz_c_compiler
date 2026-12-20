@@ -22,6 +22,11 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 870 x86-64 integer-to-float emitter parity
+
+Raw x86-64 integer-to-single conversion now uses the full register, like
+the text emitter. See [Scalar Float on x86-64](./scalar-float-x86.md).
+
 ## 2026-12-20: Sprint 866 AArch64 short vector ABI
 
 16-byte vector args/results follow fixed-signature AAPCS64 SIMD placement

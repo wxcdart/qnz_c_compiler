@@ -537,11 +537,12 @@ void x86_emit_fp_cvtss2sd(ZeroCCCompiler *c, int fp_dst, int fp_src) {
     x86_modrm(c, 3, fp_dst & 7, fp_src & 7);
 }
 
-/* cvtsi2ss xmm, r: F3 0F 2A /r (dest <- (float)src, low 32/64-bit int).
- * NOTE: the F2 prefix is CVTSI2SD (int -> double), NOT cvtsi2ss. */
+/* cvtsi2ss xmm, r64: F3 REX.W 0F 2A /r. The GPR already holds the
+ * sign- or zero-extended C integer, as in the text emitter. A signed
+ * r32 source would reinterpret high-bit unsigned int operands. */
 void x86_emit_fp_cvtsi2ss(ZeroCCCompiler *c, int fp_dst, int int_src) {
     me_emit_u8(c, 0xF3);
-    x86_rex(c, 0, (fp_dst >> 3) & 1, 0, (int_src >> 3) & 1);
+    x86_rex(c, 1, (fp_dst >> 3) & 1, 0, (int_src >> 3) & 1);
     me_emit_u8(c, 0x0F);
     me_emit_u8(c, 0x2A);
     x86_modrm(c, 3, fp_dst & 7, int_src & 7);

@@ -125,3 +125,5 @@ GAS/CPU order is `66|F2|F3` → `REX` → `0F …`. `x86_emit_fp_cmp` emitted RE
 - [Multi-ISA Backends & Linker/JIT](./isa-backends.md) — vtable, W^X JIT layout, `OP_MOV_GLOBAL`
 - [IR & Register Allocation](./ir-and-regalloc.md) — opcode set, linear-scan pools
 - [Global Data Relocs](./global-data-relocs.md) — data-page initializers (float patterns)
+
+Sprint 870: raw `CVTSI2SS` reads the full integer register (REX.W), matching the text emitter. Inputs are already sign- or zero-extended; reading only the signed low 32 bits incorrectly made unsigned values with bit 31 set negative.
