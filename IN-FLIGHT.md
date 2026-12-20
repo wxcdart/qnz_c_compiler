@@ -7,14 +7,14 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 858 | Develop lead | Prototype precompiled-entry W^X nested-function contexts on x86-64 (Walter chose pool over execstack): bounded slot pool with explicit identity/lifetime, capacity-exhaustion behavior, reuse/lifetime tests, GCC-caller interop; update `docs/nested_function_contexts.md`. Other ISAs keep current stub. | `3188c182` | Claimed | After 856 claim preserved; gates exact tree |
-| Non-x86 scalar complex returns | 859 | Instinct compiler lane | Convert real scalar operands to correctly typed _Complex float/double return objects on AArch64, AArch32, RV64 and RV32; align return register pairs with GCC without touching variadic/complex argument classification or long-double/integer-complex. | `1ccf2a97` | Claimed | After 856; independent of Develop 858 |
 | Grouped static initializer continuation | 860 | Instinct compiler lane | Fix the Sprint 840 brace-initializer parser regression exposed by the stock FFmpeg callback-table null entry; preserve signed/grouped pointer scaling, verify untouched FFmpeg and the four c-torture rejects. | `cb9e89ad` | Claimed | Independent of 858/859; gate exact tree |
 
 <details>
-<summary>Landed history (231 rows)</summary>
+<summary>Landed history (232 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Non-x86 scalar complex returns | 859 | Instinct compiler lane | Convert real scalars to correctly typed complex float/double return objects; AArch64 and RISC-V use separate FP result registers. | `98428e2a` | Landed as `85596c94` | Native 551/551; opt 419 passed, 0 failed and 1 base-matched nondeterministic; ABI 31/31; fuzz 112 passed, 0 failed and 8 reference discards; raw QEMU 673/673; raw/text mixed GCC 112/112; full c-torture 3,940 rows, 4 verified identical base rejects, accepted for this landing. |
 | 32-bit wide bitfield read-modify-write | 856 | Instinct compiler lane | Share the pair and packed byte-window paths for AArch32/RV32 pre/post increment and decrement; preserve neighboring bits and evaluate the lvalue once. Mixed signedness division remains separate. | `85206aa9` | Landed as `413b1e3a` | Native 551/551; opt 419 passed, 0 failed (1 nondeterministic also on base); ABI 31/31; fuzz 112 passed, 0 failed, 8 reference discards; raw QEMU 669/669, affected text 263/263, focused 24/24; unchanged 64-bit objects where both builds succeed. |
 | Develop | 857 | Develop lead | Design file only: activation-bound nested-function contexts (`docs/nested_function_contexts.md`). No code changes. | `1d2ef06b` | Landed in this commit | Docs-only; OKF lint + style |
 | Develop | 854 | Develop lead | Fix brace-init static-local siblings residual from Sprint 831: static-local array of pointers referenced from another static local segfaults raw -O2; focused GCC differential regression JIT/raw/text. | `f35a2b8d` | Landed as `8fcf2b86` | Landed; test 551/551, driver 415/415, opt 420 ok/0 failed on exact tree |
