@@ -234,6 +234,19 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     cur_ref = elem_node->next;
                     continue;
                 }
+                if (elem_node->flags & NODE_FLAG_ABS_QUAD) {
+                    /* The ABS width caps at 8. Only a leaf selected as
+                     * binary128 by the parser gets a full quad store. */
+                    int obj = zc_f128_convert_temp(c, val_temp, elem_reg_ti);
+                    int addr = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr, TEMP_NONE, abs_store_off);
+                    int t128 = zc_alloc_temp(c);
+                    ir_emit_load128(c, t128, obj);
+                    ir_emit_store128(c, t128, addr);
+                    c->expr.is_float = 0;
+                    cur_ref = elem_node->next;
+                    continue;
+                }
                 if (ZC_INIT_IS_WIDE_BF(elem_node->desig_idx)) {
                     /* Sprint 113: wide bit-field (16-byte unit) - the
                      * RMW runs on a GPR128 (lo,hi). */
@@ -489,24 +502,6 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     cur_ref = elem_node->next;
                     continue;
                 }
-                if (zc_f128_active(c) &&
-                    zc_type_offset_is_float128(c, &sym->type, abs_off)) {
-                    /* __float128 element (quad model): the ABS size
-                     * code caps at 8, so a quad member arrives here
-                     * as an 8-byte "double" element; convert the
-                     * value to an address-form quad object and copy
-                     * its full 16 bytes. */
-                    TypeInfo *eti = ast_node_get_typeinfo(c, elem_node);
-                    int obj = zc_f128_convert_temp(c, val_temp, eti);
-                    int addr_temp = zc_alloc_temp(c);
-                    ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
-                    int t128 = zc_alloc_temp(c);
-                    ir_emit_load128(c, t128, obj);
-                    ir_emit_store128(c, t128, addr_temp);
-                    c->expr.is_float = 0;
-                    cur_ref = elem_node->next;
-                    continue;
-                }
                 int dec_w = zc_dec_active(c)
                     ? zc_type_offset_decimal_width(&sym->type, abs_off) : 0;
                 if (dec_w) {
@@ -532,8 +527,13 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     cur_ref = elem_node->next;
                     continue;
                 }
-                bool abs_is_float = ((elem_node->flags & NODE_FLAG_ABS_FLOAT) != 0) ||
-                                    (sym->type.tag != TYPE_UNION && zc_type_offset_is_float(&sym->type, abs_off));
+                /* A nested union can also expose its first (quad) member
+                 * to the generic width lookup. A genuine quad was already
+                 * handled by its stamp; don't infer double from that alias. */
+                bool abs_is_float = (elem_node->flags & NODE_FLAG_ABS_FLOAT) ||
+                    (sym->type.tag != TYPE_UNION &&
+                     !zc_type_offset_is_float128(c, &sym->type, abs_off) &&
+                     zc_type_offset_is_float(&sym->type, abs_off));
                 {
                     /* Complex initializer element: the value is
                      * address-form. A complex leaf takes both parts

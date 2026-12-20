@@ -462,8 +462,10 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             en->next = AST_NULL;
                             if (has_desig) en->flags |= NODE_FLAG_DESIGNATED;
                             if (is_float_leaf) en->flags |= NODE_FLAG_ABS_FLOAT;
-                            if (!is_struct_val && !is_vector_val && zc_init_target_is_ext80(c, &tgt))
-                                en->flags |= NODE_FLAG_ABS_EXT80;
+                            if (!is_struct_val && !is_vector_val) {
+                                if (zc_init_target_is_ext80(c, &tgt)) en->flags |= NODE_FLAG_ABS_EXT80;
+                                if (zc_init_target_is_quad(c, &tgt)) en->flags |= NODE_FLAG_ABS_QUAD;
+                            }
                             size_t e_off = off + (size_t)k * step;
                             en->desig_idx = wide_bf ? ZC_INIT_WIDE_BF_STAMP(e_off, boff, bw)
                               : (is_bf ? ZC_INIT_BF_STAMP(e_off, sz, boff, bw)

@@ -58,6 +58,7 @@ void zc_quad_from_double(double dv, uint64_t *lo_out, uint64_t *hi_out);
 int zc_quad_bits_from_token(const ZeroCCToken *t, uint64_t *lo_out, uint64_t *hi_out);
 int zc_quad_const_bits(ZeroCCCompiler *c, uint64_t *lo_out, uint64_t *hi_out);
 bool zc_init_target_is_ext80(ZeroCCCompiler *c, const ZcInitTarget *target);
+bool zc_init_target_is_quad(ZeroCCCompiler *c, const ZcInitTarget *target);
 bool zc_ext80_narrow_const(ZeroCCCompiler *c, const ZeroCCType *dst, uint64_t *lo, uint64_t *hi);
 int zc_ext80_const_bits(ZeroCCCompiler *c, uint64_t *sig, uint64_t *se);
 /* C23 decimal static-initializer patterns: the BID pattern (in

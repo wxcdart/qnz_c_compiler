@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-20T13:14:20Z
+timestamp: 2026-12-20T13:32:36Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -3881,3 +3881,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `scalar-float-x86.md`
 - Sprint 883: classify ext80 values at plain isnan and isinf aliases
+
+## 2026-12-20 — Updated `frontend-and-types.md`
+- Sprint 878: keep the declared binary128 initializer target distinct from overlapping union words.

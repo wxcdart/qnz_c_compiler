@@ -523,8 +523,9 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
     return false;
 }
 
-bool zc_init_target_is_ext80(ZeroCCCompiler *c, const ZcInitTarget *target) {
-    if (!c->opts.ext80_long_double || target->is_bitfield) return false;
+/* Resolve the selected leaf, not another union member at its byte offset. */
+static bool zc_init_target_scalar(const ZcInitTarget *target, ZeroCCType *type) {
+    if (target->is_bitfield) return false;
     ZcInitTarget next = *target;
     while (!next.is_scalar) {
         ZeroCCType t = next.val_type;
@@ -535,7 +536,21 @@ bool zc_init_target_is_ext80(ZeroCCCompiler *c, const ZcInitTarget *target) {
         if (!next.is_scalar && next.val_type.tag == t.tag && next.val_type.base == t.base &&
             next.val_type.members == t.members && next.val_type.size == t.size) return false;
     }
-    return zc_zt_is_ext80(c, &next.val_type);
+    if (next.is_bitfield) return false;
+    *type = next.val_type;
+    return true;
+}
+
+bool zc_init_target_is_ext80(ZeroCCCompiler *c, const ZcInitTarget *target) {
+    ZeroCCType type;
+    return c->opts.ext80_long_double && zc_init_target_scalar(target, &type) &&
+           zc_zt_is_ext80(c, &type);
+}
+
+bool zc_init_target_is_quad(ZeroCCCompiler *c, const ZcInitTarget *target) {
+    ZeroCCType type;
+    return zc_f128_active(c) && zc_init_target_scalar(target, &type) &&
+           zc_zt_is_quad(c, &type);
 }
 
 static inline void zc_write_ext80(uint8_t *buf, size_t off, size_t cap, uint64_t sig, uint64_t se) {
