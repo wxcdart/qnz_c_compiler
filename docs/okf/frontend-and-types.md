@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-20T01:17:37Z
+timestamp: 2026-12-20T01:21:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -838,6 +838,10 @@ exercise the transfer; driver tests guard against widening the exception.
 Sprint 786 preserves `cleanup(F)` and `__cleanup__(F)` through preprocessing. An annotated block-local object with fixed size and an explicit type binds `F` at declaration. The callback receives the address of that exact object and its return value is ignored. The frontend makes the scope exits explicit as ordinary calls before semantic analysis and lowering; no backend-specific opcode is needed. Fallthrough, return, break, continue and direct goto run the exited callbacks in reverse declaration order. Returns save the result before callbacks. Direct jumps and switch dispatch that would skip a cleanup declaration are diagnosed.
 
 This slice targets normal C control flow. It does not add exception unwinding, cleanups for VLA or deduced locals, computed or asm goto in a cleanup function, cleanup declarations inside GNU statement expressions, or GNU nested-function combinations. The local-label declaration parser is kept in `src/zero_cc/parser/decl_label.c`.
+
+## Constant short-circuit dispatch
+
+An `if` guard made of integer/boolean literals, `!`, `&&`, and `||` can determine its arm without evaluating an unreachable logical operand. With profiling off, lowering omits the dead arm before emitting references, including at `-O0`. It keeps arms that can be entered through a goto label or an enclosing switch's case/default. Cases in a switch wholly inside the dead arm do not make that arm reachable. Runtime expressions and calls evaluated outside the guard are unchanged.
 
 ## Static floating-point initializers
 

@@ -1385,6 +1385,7 @@ bool zc_fp_special_suffix(const char *sfx);
 void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                   int32_t spill_base_offset);
 
+bool zc_stmt_has_external_entry(ZeroCCASTArena *arena, ASTRef ref);
 void lower_stmt_if(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);
 void lower_stmt_while(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);
 void lower_stmt_do_while(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);

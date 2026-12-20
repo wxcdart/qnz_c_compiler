@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 849: omit unreachable `if` arms proven by literal short-circuit guards, even at `-O0`, while preserving labels and case entries.
+
 - Sprint 848: reserve storage for static flexible-array initializers with trailing commas so pointer relocations stay inside the object.
 
 - Sprint 847: resolve symbols after each ELF archive member is extracted, skipping unnecessary duplicate providers while still rejecting independently required duplicate definitions.

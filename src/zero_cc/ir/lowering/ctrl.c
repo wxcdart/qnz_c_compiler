@@ -249,13 +249,46 @@ static int lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTR
     return cond_temp;
 }
 
+/* Only prove conditions that need no runtime evaluation. In particular a
+ * known left operand can decide && or || without visiting its right side. */
+static bool zc_if_literal_truth(ZeroCCASTArena *arena, ASTRef ref, unsigned depth, bool *out) {
+    if (depth > 64 || ref == AST_NULL) return false;
+    const ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
+    if (!n) return false;
+    if (n->tag == NODE_INT || n->tag == NODE_BOOL) {
+        *out = n->int_val != 0;
+        return true;
+    }
+    if (n->tag == NODE_UNOP && n->aux.op == TK_BANG) {
+        if (!zc_if_literal_truth(arena, n->left, depth + 1, out)) return false;
+        *out = !*out;
+        return true;
+    }
+    if (n->tag != NODE_BINOP || (n->aux.op != TK_LOGAND && n->aux.op != TK_LOGOR)) return false;
+    if (!zc_if_literal_truth(arena, n->left, depth + 1, out)) return false;
+    if ((n->aux.op == TK_LOGAND && !*out) || (n->aux.op == TK_LOGOR && *out)) return true;
+    return zc_if_literal_truth(arena, n->right, depth + 1, out);
+}
+
 void lower_stmt_if(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
     if (!node) return;
+    bool truth;
+    if (!c->opts.profile_generate && !c->opts.profile_use &&
+        zc_if_literal_truth(arena, node->left, 0, &truth)) {
+        ASTRef dead = truth ? node->aux.alt : node->right;
+        /* goto and an enclosing switch can enter a constant-dead arm. */
+        if (!zc_stmt_has_external_entry(arena, dead)) {
+            ASTRef taken = truth ? node->right : node->aux.alt;
+            if (taken != AST_NULL) lower_node(c, arena, taken);
+            return;
+        }
+    }
     int64_t const_cond = 0;
     if (c->lto_mode && zc_ast_const_eval(c, arena, node->left, &const_cond)) {
         ASTRef taken = const_cond ? node->right : node->aux.alt;
         ASTRef dead = const_cond ? node->aux.alt : node->right;
-        if (dead == AST_NULL || !zero_cc_ast_has_label_goto(arena, dead)) {
+        if (dead == AST_NULL || (!zero_cc_ast_has_label_goto(arena, dead) &&
+                                 !zc_stmt_has_external_entry(arena, dead))) {
             if (taken != AST_NULL) lower_node(c, arena, taken);
             return;
         }

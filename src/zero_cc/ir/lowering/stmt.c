@@ -30,26 +30,35 @@ void lower_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 int lower_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 static void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);
 
-static bool zc_stmt_has_label_or_case(ZeroCCASTArena *arena, ASTRef ref, int depth) {
+static bool zc_stmt_has_entry(ZeroCCASTArena *arena, ASTRef ref, int depth,
+                              bool cases, bool nested_cases) {
 again:
-    if (!arena || ref == AST_NULL || depth > 64) return false;
+    if (!arena || ref == AST_NULL) return false;
+    if (depth > 64) return true; /* When unsure, keep the possibly reachable code. */
     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
     if (!n) return false;
-    if (n->tag == NODE_LABEL || n->tag == NODE_CASE || n->tag == NODE_DEFAULT) return true;
-    if (zc_stmt_has_label_or_case(arena, n->left, depth + 1)) return true;
-    if (zc_stmt_has_label_or_case(arena, n->right, depth + 1)) return true;
+    if (n->tag == NODE_LABEL || (cases && (n->tag == NODE_CASE || n->tag == NODE_DEFAULT))) return true;
+    /* A switch inside this subtree can only dispatch to its own cases after
+     * control enters the subtree. Named goto labels are still entry points. */
+    bool child_cases = cases && (nested_cases || n->tag != NODE_SWITCH);
+    if (n->tag != NODE_VLA_DIM_SLOT &&
+        zc_stmt_has_entry(arena, n->left, depth + 1, child_cases, nested_cases)) return true;
+    if (zc_stmt_has_entry(arena, n->right, depth + 1, child_cases, nested_cases)) return true;
     if ((n->tag == NODE_IF || n->tag == NODE_TERNARY) &&
-        zc_stmt_has_label_or_case(arena, (ASTRef)n->aux.alt, depth + 1)) {
-        return true;
-    }
+        zc_stmt_has_entry(arena, (ASTRef)n->aux.alt, depth + 1, cases, nested_cases)) return true;
     if (n->tag == NODE_FOR &&
-        (zc_stmt_has_label_or_case(arena, n->aux.step, depth + 1) ||
-         zc_stmt_has_label_or_case(arena, (ASTRef)n->aux.alt, depth + 1))) {
-        return true;
-    }
-    if (n->tag == NODE_CASE && zc_stmt_has_label_or_case(arena, n->aux.step, depth + 1)) return true;
+        (zc_stmt_has_entry(arena, n->aux.step, depth + 1, cases, nested_cases) ||
+         zc_stmt_has_entry(arena, (ASTRef)n->aux.alt, depth + 1, cases, nested_cases))) return true;
     ref = n->next; /* siblings iterate: depth counts nesting only */
     goto again;
+}
+
+static bool zc_stmt_has_label_or_case(ZeroCCASTArena *arena, ASTRef ref, int depth) {
+    return zc_stmt_has_entry(arena, ref, depth, true, true);
+}
+
+bool zc_stmt_has_external_entry(ZeroCCASTArena *arena, ASTRef ref) {
+    return zc_stmt_has_entry(arena, ref, 0, true, false);
 }
 
 static bool zc_stmt_always_terminates(ZeroCCCompiler *c, ZeroCCASTArena *arena,
