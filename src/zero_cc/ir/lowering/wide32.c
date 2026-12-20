@@ -430,15 +430,61 @@ int zc_w32_i128_unop(ZeroCCCompiler *c, uint32_t op, int a_addr) {
  * FP conversion). Before this, binop lowering returned TEMP_NONE for
  * div/mod and the generic path reinterpreted the object addresses as
  * scalar values, segfaulting on AArch32/RISC-V32. */
+static void zc_w32_i128_divmod_into(ZeroCCCompiler *c, uint32_t op, int l, int r,
+                            bool unsigned_, int dst) {
+    int fl = w32_imm(c, (unsigned_ ? 1 : 0) | (op == TK_PERCENT ? 2 : 0));
+    int at[4] = {l, r, fl, dst};
+    zc_emit_rt_call_4int(c, "zc_divmod128_w32", at);
+}
+
 int zc_w32_i128_divmod(ZeroCCCompiler *c, uint32_t op, int l, int r,
                        bool unsigned_) {
     int slot = zc_w32_i128_slot(c);
-    int fl = w32_imm(c, (unsigned_ ? 1 : 0) | (op == TK_PERCENT ? 2 : 0));
-    int at[4] = {l, r, fl, slot};
-    zc_emit_rt_call_4int(c, "zc_divmod128_w32", at);
+    zc_w32_i128_divmod_into(c, op, l, r, unsigned_, slot);
     c->expr.is_128 = 1;
     c->expr.is_float = 0;
     return slot;
+}
+
+/* A scalar broadcast must not enter the scalar fast paths. Both inputs
+ * and the output are lane addresses for the existing ILP32 runtime ABI. */
+int zc_lower_w32_i128_vec_divmod(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                 ZeroCCASTNode *node, const TypeInfo *result_type) {
+    uint32_t op = node->aux.op;
+    if (!zc_target_is_32bit(c) || (op != TK_SLASH && op != TK_PERCENT) ||
+        !type_is_vector(result_type)) return TEMP_NONE;
+    const TypeInfo *elem = result_type->details.array.base;
+    size_t size = type_size(result_type);
+    if (!elem || elem->kind != TYPE_KIND_INT128 || !size || size % 16 || size > 16 * 64)
+        return TEMP_NONE;
+
+    const TypeInfo *lt = ast_node_get_typeinfo(c, zero_cc_ast_get(arena, node->left));
+    const TypeInfo *rt = ast_node_get_typeinfo(c, zero_cc_ast_get(arena, node->right));
+    const bool lv = type_is_vector(lt), rv = type_is_vector(rt);
+    if (!lv && !rv) return TEMP_NONE;
+    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + (int32_t)size;
+    int32_t offset = -c->loc.stack_frame;
+    ZcExprVal a = lower_expr_val(c, arena, node->left);
+    ZcExprVal b = lower_expr_val(c, arena, node->right);
+    int left = a.temp, right = b.temp;
+    if (!lv && !a.is_128)
+        left = zc_w32_i128_from_scalar(c, left, a.is_64, type_is_unsigned(lt));
+    if (!rv && !b.is_128)
+        right = zc_w32_i128_from_scalar(c, right, b.is_64, type_is_unsigned(rt));
+
+    for (int32_t step = 0; step < (int32_t)size; step += 16) {
+        int l = lv && step ? w32_addr_off(c, left, step) : left;
+        int r = rv && step ? w32_addr_off(c, right, step) : right;
+        int dst = zc_alloc_temp(c);
+        ir_emit_lea(c, dst, BE(c)->fp_reg, offset + step);
+        zc_w32_i128_divmod_into(c, op, l, r, type_is_unsigned(elem), dst);
+    }
+    int result = zc_alloc_temp(c);
+    ir_emit_lea(c, result, BE(c)->fp_reg, offset);
+    c->expr.is_float = 0;
+    c->expr.is_128 = 0;
+    c->expr.is_64 = 0;
+    return result;
 }
 
 int zc_w32_i128_trunc64(ZeroCCCompiler *c, int addr) {

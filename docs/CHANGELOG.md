@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 879: use the 32-bit address-form runtime for signed and unsigned 128-bit vector-lane division and remainder, including scalar broadcasts and brace-initialized lanes.
+
 - Sprint 878: keep integer member words intact when a designated local union initializer selects them instead of an overlapping binary128 member.
 
 - Sprint 883: classify extended `long double` values for plain `isnan` and `isinf` on x86-64 without converting their addresses to floating-point values.

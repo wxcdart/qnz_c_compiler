@@ -1154,6 +1154,8 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             TypeInfo *cres_ti = ast_node_get_typeinfo(c, node);
             TypeInfo *cl_ti = ast_node_get_typeinfo(c, cl_node);
             TypeInfo *cr_ti = ast_node_get_typeinfo(c, cr_node);
+            int w32_vec = zc_lower_w32_i128_vec_divmod(c, arena, node, cres_ti);
+            if (w32_vec != TEMP_NONE) return w32_vec;
             /* GNU __int128 (Sprint 109): an operand that is a 128-bit integer
              * (and this is not a complex op) is lowered on the (lo,hi) GPR128
              * pair. Complex is also 16 bytes, so exclude it explicitly. */

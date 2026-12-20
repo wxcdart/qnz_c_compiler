@@ -116,6 +116,24 @@ static bool zc_type_offset_is_bool(const ZeroCCType *t, size_t off) {
     return false;
 }
 
+/* ILP32 integer vector lanes are four memory words, not GPR128 values. */
+static bool zc_store_w32_i128_vector_init(ZeroCCCompiler *c, const ZeroCCType *vec,
+                                         const TypeInfo *src, int value, int32_t off) {
+    if (!zc_target_is_32bit(c) || !zero_cc_type_is_vector(vec) || !vec->base)
+        return false;
+    if (c->expr.is_float)
+        value = zc_emit_fp_to_i128(c, value, vec->base->tag == TYPE_UINT128);
+    else if (!c->expr.is_128)
+        value = zc_w32_i128_from_scalar(c, value, c->expr.is_64, type_is_unsigned(src));
+    int dst = zc_alloc_temp(c);
+    ir_emit_lea(c, dst, TEMP_NONE, off);
+    zc_w32_i128_copy(c, dst, value);
+    c->expr.is_float = 0;
+    c->expr.is_128 = 0;
+    c->expr.is_64 = 0;
+    return true;
+}
+
 int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
     (void)ref;
     (void)arena;
@@ -475,6 +493,11 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 if (abs_sz == 2 && zc_type_offset_is_bf16(&sym->type, abs_off))
                     val_temp = zc_bf16_init_bits(c, val_temp);
                 if (zc_type_offset_is_int128(&sym->type, abs_off)) {
+                    if (zc_store_w32_i128_vector_init(c, &sym->type, elem_reg_ti, val_temp,
+                                                     abs_store_off)) {
+                        cur_ref = elem_node->next;
+                        continue;
+                    }
                     /* __int128 element: the ABS size code caps at 8,
                      * so store the full 16-byte value. An FP element
                      * converts to int64 first; a narrower integer
@@ -831,6 +854,12 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             bool elem_is_d128 = elem_dec_w == 128;
             bool elem_is_i128 = elem_size == 16 &&
                                 zc_type_offset_is_int128(&sym->type, elem_offset);
+            if (elem_is_i128 && zc_store_w32_i128_vector_init(
+                    c, &sym->type, elem_reg_ti, val_temp, store_offset)) {
+                idx++;
+                cur_ref = elem_node->next;
+                continue;
+            }
             if (!elem_is_f128 && !elem_dec_w && elem_is_float && !c->expr.is_float) {
                 val_temp = zc_emit_int_to_fp(c, val_temp, ast_node_get_typeinfo(c, elem_node), elem_size == 4);
             } else if (!elem_is_f128 && !elem_dec_w && !elem_is_float && c->expr.is_float) {

@@ -97,6 +97,8 @@ int zc_w32_i128_slot(ZeroCCCompiler *c);
 void zc_w32_i128_copy(ZeroCCCompiler *c, int dst, int src);
 int zc_w32_i128_from_scalar(ZeroCCCompiler *c, int src, bool src_is64, bool src_unsigned);
 int zc_w32_i128_binop(ZeroCCCompiler *c, uint32_t op, int l, int r, bool unsigned_);
+int zc_lower_w32_i128_vec_divmod(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                 ZeroCCASTNode *node, const TypeInfo *result_type);
 int zc_w32_i128_divmod(ZeroCCCompiler *c, uint32_t op, int l, int r, bool unsigned_);
 int zc_w32_i128_shift(ZeroCCCompiler *c, uint32_t op, int l, int count, bool unsigned_);
 int zc_w32_i128_unop(ZeroCCCompiler *c, uint32_t op, int a);
