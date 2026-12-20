@@ -815,11 +815,11 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
                 Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
                 li->call_ret_size = (uint8_t)(csz & 0xFF);
             }
-            if (cesz == 4 && zc_target_complex_float_in_single_fp_reg(c)) {
-                /* psABI: one register, real low32 / imag high32 = object layout. */
+            if (cesz == 4 && zc_cfloat_return_packed(c)) {
+                /* x86 ABI: real low32 / imag high32 = object layout. */
                 ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
             } else if (cesz == 4) {
-                /* AArch32: s0/s1 lanes of d0 (834); RV32: fa0/fa1 low 32. */
+                /* AArch32: s0/s1 lanes of d0; AArch64 and RISC-V: two FP regs. */
                 bool a32 = c->tgt.isa == ISA_AARCH32;
                 if (a32) ir_emit_vstoress_raw_lane(c, (uint32_t)caddr, (uint32_t)VREG_F0, 0);
                 else ir_emit_vstoress_raw(c, (uint32_t)caddr, (uint32_t)VREG_F0);

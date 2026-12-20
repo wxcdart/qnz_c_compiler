@@ -2124,7 +2124,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             bool a32_cf = c->tgt.isa == ISA_AARCH32 && ret_cx_is_fp && ret_esz == 4;
             bool a32_cx_sret = c->tgt.isa == ISA_AARCH32 && ret_cx_is_fp &&
                                ret_esz <= 8 && cur_fn2->is_variadic;
-            bool a32_cx_scalar = c->tgt.isa == ISA_AARCH32 && ret_cx_is_fp && ret_esz <= 8;
+            bool scalar_cx_object = c->tgt.isa != ISA_X86_64 && ret_cx_is_fp &&
+                                    (ret_esz == 4 || ret_esz == 8);
 
             int caddr = TEMP_NONE;
             TypeInfo *r_ti = ast_node_get_typeinfo(c, ret_expr);
@@ -2139,8 +2140,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ZeroCCGlobalVar *gv = find_global_var(c, ret_expr->s.str);
                     if (gv && zero_cc_type_is_complex(&gv->type)) rhs_is_cx = true;
                 }
-                if (c->expr.is_float && a32_cx_scalar) {
-                    caddr = zc_a32_cx_scalar_object(c, cval, (unsigned)ret_esz);
+                if (!rhs_is_cx && scalar_cx_object) {
+                    int model = c->expr.is_float ? cval : zc_emit_int_to_fp(c, cval, r_ti, ret_esz == 4);
+                    caddr = zc_cx_scalar_return_object(c, model, (unsigned)ret_esz);
                 } else if (c->expr.is_float) {
                     /* Scalar float operand */
                     if (ret_cx_is_fp) {
@@ -2168,10 +2170,6 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     c->expr.is_float = 0;
                     ir_emit_jmp(c, c->lowering.epilogue_label);
                     return;
-                } else if (!rhs_is_cx && a32_cx_scalar) {
-                    int fv = zc_alloc_temp(c);
-                    ir_emit_cvtsi2sd(c, (uint32_t)fv, (uint32_t)cval);
-                    caddr = zc_a32_cx_scalar_object(c, fv, (unsigned)ret_esz);
                 } else if (!rhs_is_cx) {
                     /* Scalar integer operand */
                     if (ret_cx_is_fp) {
@@ -2248,7 +2246,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             if (ret_cx_is_fp) {
                 int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)ret_esz);
                 int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
-                if (ret_esz == 4 && zc_target_complex_float_in_single_fp_reg(c)) {
+                if (ret_esz == 4 && zc_cfloat_return_packed(c)) {
                     /* psABI: a _Complex float return is ONE register - real
                      * in the low 32 bits, imaginary in the HIGH 32 bits.
                      * The stack object already holds that exact 8-byte bit
@@ -2261,7 +2259,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ir_emit_vloadss_raw_lane(c, (uint32_t)VREG_F0, (uint32_t)caddr, 0);
                     ir_emit_vloadss_raw_lane(c, (uint32_t)VREG_F0, (uint32_t)a2, 1);
                 } else if (ret_esz == 4) {
-                    /* RV32: two registers, float in each low 32. */
+                    /* AArch64 and RISC-V: two separate float registers. */
                     ir_emit_vloadss_raw(c, (uint32_t)VREG_F0, (uint32_t)caddr);
                     ir_emit_vloadss_raw(c, (uint32_t)VREG_F1, (uint32_t)a2);
                 } else if (ret_esz == 16 && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&

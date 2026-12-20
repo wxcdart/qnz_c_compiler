@@ -38,11 +38,16 @@ static inline int zc_a32_hfa_store_lanes(ZeroCCCompiler *c, const ZeroCCType *t,
     }
     return addr;
 }
-/* Sprint 834: build a floating _Complex object {real, 0} at element
- * width esz (4 or 8) from a model-double temp; return its address.
- * Used by AArch32 _Complex float scalar returns (s0/s1 lanes) and
- * variadic floating _Complex sret returns. */
-static inline int zc_a32_cx_scalar_object(ZeroCCCompiler *c, int model, unsigned esz) {
+/* Only the x86 ABI uses one packed FP return register for two float
+ * components. AArch64 and RISC-V use two scalar FP return registers;
+ * AArch32 hard-float uses two S lanes, handled at its ABI boundary. */
+static inline bool zc_cfloat_return_packed(const ZeroCCCompiler *c) {
+    return c->tgt.isa == ISA_X86_64;
+}
+
+/* Build {real, 0} at the declared floating-complex element width.
+ * Return marshalling then applies the same ABI as a complex operand. */
+static inline int zc_cx_scalar_return_object(ZeroCCCompiler *c, int model, unsigned esz) {
     /* Promoted-param leaf functions reset stack_frame to 0; the slot
      * must not overlap the callee-save reserve at the frame top. */
     if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
@@ -62,7 +67,7 @@ static inline int zc_a32_cx_scalar_object(ZeroCCCompiler *c, int model, unsigned
     int a2 = zc_alloc_temp(c);
     ir_emit_add(c, a2, addr, o);
     ir_emit_store_32(c, z, a2);
-    if (esz == 8) { /* store_64 is one word on AArch32 */
+    if (esz == 8) { /* two words also work on the 32-bit targets */
         int o4 = zc_alloc_temp(c);
         ir_emit_mov_imm(c, o4, 4);
         int a3 = zc_alloc_temp(c);

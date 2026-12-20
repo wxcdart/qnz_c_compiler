@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 859: convert real scalars to the declared `_Complex float` or `_Complex double` representation before loading non-x86 return registers. AArch64 and RV64 use two scalar float return registers, matching GCC in both directions.
+
 - Sprint 857: design file for activation-bound nested-function contexts (`docs/nested_function_contexts.md`): frame-resident ctx plus per-activation patched trampoline template, replacing the single static ctx global that makes two live activations share captures. Docs only, no code changes.
 - Sprint 856: fix pre/post increment and decrement of aligned and packed wide bitfields on AArch32 and RV32. Unary lowering shares the pair/byte-window read-modify-write path with compound assignment and preserves the old value for postfix operators.
 
