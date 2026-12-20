@@ -22,6 +22,11 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 862 AArch32 narrowing stores preserve d15
+
+Raw and text emission save and restore d15 around the s30 conversion. See
+[ISA Backends](./isa-backends.md).
+
 ## 2026-12-20: Sprint 863 static aggregate null-base member offsets
 
 The brace walker sends null-base member offsets in integer slots to the

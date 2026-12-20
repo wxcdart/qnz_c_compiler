@@ -103,14 +103,13 @@ void aarch32_emit_store_single_fp_raw(ZeroCCCompiler *c, int src_reg, int base_r
     }
 }
 
-/* VFP Narrow Double to Single and Store: VCVT.F32.F64 s30, d<src_reg> + VSTR.32 s30 */
+/* s30 is part of callee-saved d15. Borrow it only for the conversion,
+ * preserving both lanes without needing any D32-only registers. */
 void aarch32_emit_store_single_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset) {
-    int tmp_d = 15; /* 15 -> s30 */
-    int s_dst = tmp_d * 2;
-    int D = s_dst & 1, Vd = (s_dst >> 1) & 0xF;
-    int M = (src_reg >> 4) & 1, Vm = src_reg & 0xF;
-    arm32_emit_u32(c, 0xEEB70BC0u | (D << 22) | (Vd << 12) | (M << 5) | Vm);
-    aarch32_emit_store_single_fp_raw(c, tmp_d, base_reg, offset);
+    arm32_emit_u32(c, 0xED2DFB02u); /* vpush {d15} */
+    aarch32_emit_fp_cvttsd2ss(c, 15, src_reg);
+    aarch32_emit_store_single_fp_raw(c, 15, base_reg, offset + (base_reg == 13 ? 8 : 0));
+    arm32_emit_u32(c, 0xECBDFB02u); /* vpop {d15} */
 }
 
 /* VFP In-register Narrow Double to Single: VCVT.F32.F64 */

@@ -2325,9 +2325,12 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 if (instr->imm != 0) fprintf(out, "\tstr\ts%d, [%s, #%d]\n", s, addr_name, instr->imm);
                 else fprintf(out, "\tstr\ts%d, [%s]\n", s, addr_name);
             } else if (c->tgt.isa == ISA_AARCH32) {
-                fprintf(out, "\tvcvt.f32.f64\ts30, d%d\n", phys_src2);
-                if (instr->imm != 0) fprintf(out, "\tvstr\ts30, [%s, #%d]\n", addr_name, instr->imm);
+                /* Mirror the raw conversion's local save of callee-saved d15. */
+                int32_t offset = instr->imm + (phys_src1 == 13 ? 8 : 0);
+                fprintf(out, "\tvpush\t{d15}\n\tvcvt.f32.f64\ts30, d%d\n", phys_src2);
+                if (offset != 0) fprintf(out, "\tvstr\ts30, [%s, #%d]\n", addr_name, offset);
                 else fprintf(out, "\tvstr\ts30, [%s]\n", addr_name);
+                fprintf(out, "\tvpop\t{d15}\n");
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_src2 >= 0 && phys_src2 < 32) ? BE(c)->regs->fp_regs[phys_src2] : "fa0";
                 int s = BE(c)->fp_scratch_reg1;

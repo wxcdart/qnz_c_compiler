@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-20T04:40:31Z
+timestamp: 2026-12-20T05:50:07Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -160,6 +160,8 @@ AArch32 HFA return interop (Sprint 830): a non-variadic function returning a hom
 AArch32 _Complex float return interop (Sprint 834): a fixed-prototype _Complex float return rides s0/s1 (lanes 0/1 of d0) in caller and callee via the raw single lane ops; zerocc previously used s0/s2 on both sides. A variadic AArch32 floating _Complex (float or double) return is sret under the base PCS, shared through `zero_cc_abi_type_uses_sret_var` (caller buffer, prologue slot, va_start accounting); the caller result is the buffer address, not a float temp. Scalar-operand floating _Complex returns build the {real, 0} object at element width (slot above the callee-save reserve) instead of writing model doubles into the return registers. Regression: isa_qemu 128; GCC split-TU interop probe both directions raw/text O0/O2/O3 plus sibling shapes (variadic float/double, scalar float/int/double, member, ternary, inline, nested).
 
 Non-x86 scalar conversion to floating `_Complex` returns (Sprint 859) materializes `{real, 0}` at the destination component width after signed/unsigned and wide integer conversion. AArch64 and RV64 return `_Complex float` in two scalar FP registers, not the single packed x86-64 register. Call-result capture matches; argument classification is unchanged.
+
+AArch32 single-precision stores that narrow through s30 save and restore its containing AAPCS32 callee-saved d15 register in both emitters (Sprint 862). This works with a D16 VFP register file and leaves the stack balanced.
 
 Extern function pointer (Sprint 740): an extern object declaration (`extern double (*fp)(double, double);`) registers in the function table with `is_object`; call lowering now treats such a callee as an indirect call through the stored pointer instead of a direct call to the variable address. Regression: isa_qemu 112.
 

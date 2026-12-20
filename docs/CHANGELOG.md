@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 862: preserve AAPCS32 d15 around a single-precision store that narrows through its s30 lane, in raw and text output.
+
 - Sprint 863: fold null-base member offsets in static integer aggregate initializers instead of treating them as symbol relocations.
 
 - Sprint 860: consume the matching closing parenthesis after grouped function-pointer array constants and scalar pointer differences, preserving callback slot width and nested pointer-offset scaling.
