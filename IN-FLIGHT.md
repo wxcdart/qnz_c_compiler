@@ -23,6 +23,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Flexible-array initializer before outer trailing comma | 848 | Instinct compiler lane | Reserve flexible-array storage when a static initializer ends with a legal trailing comma; keep pointer relocations in bounds, verifying untouched FFmpeg uops_backend.o. | `55e26237` | Implementing | Maintainer landing window. |
 | Constant false CPU dispatch lowering | 849 | Instinct compiler lane | Avoid emitting references from unreachable branch bodies behind constant short-circuit guards. Preserve required effects and reachable label/case entries; verify untouched FFmpeg x86/rgb2rgb.c. | `82c97561` | Implementing | Maintainer landing window. |
 | Packed SSE2 paths for libjpeg compatibility intrinsics | 851 | Instinct compiler lane | Replace scalar lowering of the four Sprint 808 x86-64 intrinsics with SSE2 packed operations: cmplt_epi16, unpacklo_epi8, min_epi16 and packus_epi16. Preserve headers and behavior; verify raw/text parity and untouched libjpeg/spng. | `1c72ec08` | Implementing | Maintainer landing window. |
+| Own-linker test skip reporting | 852 | Instinct compiler lane | Separate tests not executed due to missing tools from successes, report skip reasons, and make required reference coverage auditable. | `300abd56` | Implementing | Maintainer landing window. |
+| Reconcile landed board rows | 853 | Instinct compiler lane | Verify the 17 stale active rows against main and move them to landed history, preserving historical gates. | `300abd56` | Implementing | Docs-only bookkeeping. |
 
 <details>
 <summary>Landed history (211 rows)</summary>
