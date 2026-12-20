@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 891: add `isfinite`, `fma`, `lrint`, and `llrint` to the virtual `math.h`; leave configured system and sysroot headers unchanged.
+
 - Sprint 890: run unprioritized GNU constructors before `main` in JIT and hosted ELF AOT, including constructors defined in a separate input file.
 
 - Sprint 889: preserve both words of aligned x86-64 `_Atomic __int128` loads and stores through `stdatomic.h`, including GCC interoperability on hardware with 16-byte atomic instructions. The SysV AVX path can load from a read-only mapping.

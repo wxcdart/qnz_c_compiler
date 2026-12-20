@@ -23,6 +23,9 @@ static inline const char *zc_builtin_math_h(void) {
         "#define FP_NAN 0\n#define FP_INFINITE 1\n#define FP_ZERO 2\n"
         "#define FP_SUBNORMAL 3\n#define FP_NORMAL 4\n"
         "#define fpclassify(x) __builtin_fpclassify(FP_NAN, FP_INFINITE, FP_NORMAL, FP_SUBNORMAL, FP_ZERO, (x))\n"
+        /* The bit-level classifier preserves the type, evaluates x once,
+         * and does not multiply infinity by zero. */
+        "#define isfinite(x) __builtin_fpclassify(0, 0, 1, 1, 1, (x))\n"
         "#define isnormal(x) __builtin_isnormal((x))\n"
         "#define signbit(x) __builtin_signbit((x))\n"
         "double sin(double);\ndouble cos(double);\ndouble tan(double);\n"
@@ -40,6 +43,8 @@ static inline const char *zc_builtin_math_h(void) {
         "double copysign(double, double);\n"
         "double frexp(double, int *);\ndouble ldexp(double, int);\n"
         "double modf(double, double *);\n"
+        "double fma(double, double, double);\n"
+        "long lrint(double);\nlong long llrint(double);\n"
         "int isinf(double);\nint isnan(double);\n"
         "float sinf(float);\nfloat cosf(float);\nfloat tanf(float);\n"
         "float atan2f(float, float);\n"

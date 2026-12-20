@@ -45,6 +45,10 @@ Sprint 874: virtual `<math.h>` maps `fpclassify`, `isnormal`, and `signbit`
 to the type-generic compiler builtins. Its five classification codes match
 bundled musl. Explicit physical sysroot headers keep their own definitions
 and existing include precedence.
+Sprint 891 adds `isfinite` through the bit-level classifier (one evaluation,
+no floating-point multiply or compare on infinity), plus the double-argument
+libm declarations `fma`, `lrint`, and `llrint`. The header does not provide
+implementations for these functions.
 
 ## Conditional directive comments
 
