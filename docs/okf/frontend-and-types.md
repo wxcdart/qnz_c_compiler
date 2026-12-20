@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-20T01:02:20Z
+timestamp: 2026-12-20T01:08:13Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -842,6 +842,8 @@ This slice targets normal C control flow. It does not add exception unwinding, c
 ## Static floating-point initializers
 
 The floating constant parser accepts enumerators as numeric operands for static floating-point fields and array elements. This includes signed sentinels and simple expressions such as `COUNT - 1`.
+
+A complete expression made of signed `int` constants (including enumerators) is evaluated as integer arithmetic before conversion to a floating destination: `(1 << 6) - 1` becomes `63.0` and `3 / 2` becomes `1.0`. A parenthesized integer expression can also feed the floating parser without losing its integer arithmetic. The probe does not guess the types of wider, unsigned, or cast operands, or replace floating-literal folding for cases such as `3.0 / 2`, `1.0 / 0.0`, and `-0.0`.
 
 ## Qualifiers on tagged member types
 

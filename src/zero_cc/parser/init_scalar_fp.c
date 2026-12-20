@@ -9,6 +9,118 @@
  * mzero2)).  Advances token_pos past the consumed expression. */
 double zc_eval_const_fp_additive(ZeroCCCompiler *c);
 
+/* Precedence for the signed int subset of arithmetic constant initializers.
+ * Zero is a token outside that grammar. */
+static int zc_fp_int_precedence(ZeroCCTokType op) {
+    switch (op) {
+    case TK_LOGOR: return 1;
+    case TK_LOGAND: return 2;
+    case TK_PIPE: return 3;
+    case TK_CARET: return 4;
+    case TK_AMP: return 5;
+    case TK_EQ: case TK_NE: return 6;
+    case TK_LT: case TK_LE: case TK_GT: case TK_GE: return 7;
+    case TK_SHL: case TK_SHR: return 8;
+    case TK_PLUS: case TK_MINUS: return 9;
+    case TK_STAR: case TK_SLASH: case TK_PERCENT: return 10;
+    default: return 0;
+    }
+}
+
+static bool zc_fp_int_binary(ZeroCCTokType op, int64_t a, int64_t b, int64_t *out) {
+    /* Inputs fit in int32_t, so arithmetic here cannot overflow the host. */
+    switch (op) {
+    case TK_PLUS: *out = a + b; break;
+    case TK_MINUS: *out = a - b; break;
+    case TK_STAR: *out = a * b; break;
+    case TK_SLASH: if (!b) return false; *out = a / b; break;
+    case TK_PERCENT: if (!b || (a == INT32_MIN && b == -1)) return false; *out = a % b; break;
+    case TK_SHL: if (a < 0 || b < 0 || b >= 32) return false; *out = a << b; break;
+    case TK_SHR: if (b < 0 || b >= 32) return false; *out = a >> b; break;
+    case TK_AMP: *out = a & b; break;
+    case TK_PIPE: *out = a | b; break;
+    case TK_CARET: *out = a ^ b; break;
+    case TK_EQ: *out = a == b; break;
+    case TK_NE: *out = a != b; break;
+    case TK_LT: *out = a < b; break;
+    case TK_LE: *out = a <= b; break;
+    case TK_GT: *out = a > b; break;
+    case TK_GE: *out = a >= b; break;
+    case TK_LOGAND: *out = a && b; break;
+    case TK_LOGOR: *out = a || b; break;
+    default: return false;
+    }
+    return *out >= INT32_MIN && *out <= INT32_MAX;
+}
+
+static bool zc_fp_int_expr(ZeroCCCompiler *c, size_t *pos, int min_prec,
+                           unsigned depth, bool evaluate, int64_t *out) {
+    if (*pos >= c->lex.token_count || depth > 128) return false;
+    const ZeroCCToken *t = &c->lex.tokens[(*pos)++];
+    int64_t v = 0;
+    switch (t->type) {
+    case TK_NUM:
+        if (t->int_suffix || t->num_val < 0 || t->num_val > INT32_MAX) return false;
+        v = t->num_val;
+        break;
+    case TK_CHAR_LIT: v = t->num_val; break;
+    case TK_TRUE: v = 1; break;
+    case TK_FALSE: break;
+    case TK_IDENT: {
+        const ZeroCCEnumConst *ec = zero_cc_find_enum_const(c, t->str_val);
+        if (!ec) return false;
+        v = ec->value;
+        break;
+    }
+    case TK_LPAREN:
+        if (!zc_fp_int_expr(c, pos, 0, depth + 1, evaluate, &v) ||
+            *pos >= c->lex.token_count || c->lex.tokens[(*pos)++].type != TK_RPAREN) return false;
+        break;
+    case TK_PLUS: case TK_MINUS: case TK_TILDE: case TK_BANG:
+        if (!zc_fp_int_expr(c, pos, 11, depth + 1, evaluate, &v)) return false;
+        if (t->type == TK_MINUS) v = -v;
+        else if (t->type == TK_TILDE) v = ~v;
+        else if (t->type == TK_BANG) v = !v;
+        break;
+    default: return false;
+    }
+    if (v < INT32_MIN || v > INT32_MAX) return false;
+    while (*pos < c->lex.token_count) {
+        ZeroCCTokType op = c->lex.tokens[*pos].type;
+        int prec = zc_fp_int_precedence(op);
+        if (!prec || prec < min_prec) break;
+        (*pos)++;
+        int64_t r;
+        bool rhs = evaluate && !(op == TK_LOGAND && !v) && !(op == TK_LOGOR && v);
+        if (!zc_fp_int_expr(c, pos, prec + 1, depth + 1, rhs, &r) ||
+            (evaluate && !zc_fp_int_binary(op, v, r, &v))) return false;
+    }
+    if (!min_prec && *pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_QUESTION) {
+        (*pos)++;
+        int64_t yes, no;
+        if (!zc_fp_int_expr(c, pos, 0, depth + 1, evaluate && v, &yes) ||
+            *pos >= c->lex.token_count || c->lex.tokens[(*pos)++].type != TK_COLON ||
+            !zc_fp_int_expr(c, pos, 0, depth + 1, evaluate && !v, &no)) return false;
+        v = v ? yes : no;
+    }
+    *out = evaluate ? v : 0;
+    return true;
+}
+
+/* Probe without moving the floating parser. Only consume a complete signed
+ * int expression; leave other types and existing IEEE constants to it. */
+static bool zc_try_integer_fp_initializer(ZeroCCCompiler *c, double *out) {
+    size_t pos = c->lex.token_pos;
+    int64_t value;
+    if (!zc_fp_int_expr(c, &pos, 0, 0, true, &value) || pos >= c->lex.token_count) return false;
+    ZeroCCTokType end = c->lex.tokens[pos].type;
+    if (end != TK_COMMA && end != TK_RBRACE && end != TK_SEMI &&
+        end != TK_RPAREN && end != TK_EOF) return false;
+    c->lex.token_pos = pos;
+    *out = (double)value;
+    return true;
+}
+
 /* IEEE-754 exact negation = flip bit 63.  `v *= -1.0` is NOT equivalent
  * for NaN: on x86-64 `mulsd` clears the sign bit of a NaN result, so a
  * constant like `-__builtin_nan("")` lost its sign (c-torture
@@ -44,7 +156,7 @@ double zc_eval_const_fp_primary(ZeroCCCompiler *c) {
             v = zc_eval_const_fp_additive(c);
         } else {
             c->lex.token_pos++;
-            v = zc_eval_const_fp_additive(c);
+            if (!zc_try_integer_fp_initializer(c, &v)) v = zc_eval_const_fp_additive(c);
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
         }
     } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_FLOAT) {
@@ -131,5 +243,6 @@ double zc_eval_const_fp_additive(ZeroCCCompiler *c) {
     return v;
 }
 double zero_cc_eval_const_expr_float(ZeroCCCompiler *c) {
-    return zc_eval_const_fp_additive(c);
+    double v;
+    return zc_try_integer_fp_initializer(c, &v) ? v : zc_eval_const_fp_additive(c);
 }

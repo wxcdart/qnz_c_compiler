@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 846: evaluate signed `int` constant expressions in static floating initializers before conversion, including shifts and truncating division.
+
 - Sprint 845: preserve the pointer level of qualifiers in parenthesized callback-table members such as `double (*const *funcs)(double)`.
 
 - Sprint 844: keep backslash-continued line comments intact when rescanning macro calls and scanning their arguments.
