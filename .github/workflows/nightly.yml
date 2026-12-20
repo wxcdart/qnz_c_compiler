@@ -95,7 +95,7 @@ jobs:
       - name: Build
         # Same DFP-object workaround as ci.yml (Bootlin is
         # --disable-decimal-float).
-        run: make -j"$(nproc)" build/bin/zerocc ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+        run: make -j"$(nproc)" build/bin/zerocc build/lib/zero_rt.a ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
 
       - name: Full c-torture corpus vs baseline (main sweep + heavy chunk)
         # Baseline discipline: test/torture/baseline.json is the ratchet.

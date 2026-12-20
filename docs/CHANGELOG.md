@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 882: stage `zero_rt.a` for the nightly c-torture job so the AOT sweep can link compiler runtime helpers, including unsigned 128-bit division.
+
 - Sprint 868: store and evaluate SysV x86-64 `long double` in x87 extended precision, avoid double rounding when narrowing to `float`, `double`, `_Float16`, or `__bf16`, and preserve extended values across calls, returns and `va_arg`. Win64 and other target models are unchanged.
 
 - Sprint 876: keep direct AArch64 float builtins on their fixed libc calling convention while retaining variadic HFA placement through function pointers.

@@ -4,13 +4,15 @@ title: GCC c-torture Conformance Gate
 description: Differential conformance gate against the vendored GCC gcc.c-torture corpus (~3,940 tests), sweeping execute tests across -O0..-O3 in JIT and AOT and compile tests at -O0/-O2 with a ratcheting baseline.
 resource: workflows/c-torture-gate
 tags: [testing, verification, conformance, c-torture, gcc, differential, baseline]
-timestamp: 2026-12-19T00:18:42Z
+timestamp: 2026-12-20T12:27:12Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # GCC `c-torture` Conformance Gate (`make test-torture`)
+
+Sprint 882 makes the nightly c-torture build stage `build/lib/zero_rt.a` before invoking the Python runner directly. Sprint 757 already gave `make test-torture` that prerequisite. No baseline or failure-classification changes are needed: both entry points now stage the runtime that the AOT tests need.
 
 The GCC `gcc.c-torture` test suite is vendored at [`third_party/vendor/c-torture/`](../../third_party/vendor/c-torture/) (from `gcc-mirror` commit `442eb35f`, GPL-2.0-or-later, test corpus only — never linked into compiler or runtime binaries) and driven by [`tools/verify/torture_run.py`](../../tools/verify/torture_run.py) against a ratcheting baseline at [`test/torture/baseline.json`](../../test/torture/baseline.json).
 
