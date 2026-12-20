@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 857: design file for activation-bound nested-function contexts (`docs/nested_function_contexts.md`): frame-resident ctx plus per-activation patched trampoline template, replacing the single static ctx global that makes two live activations share captures. Docs only, no code changes.
+
 - Sprint 855: strip musl dlfcn archive members across `.lo`/`.o` formats and build the runtime prerequisite for stack-protector linker tests.
 - Sprint 852: report linker tests skipped for missing tools separately from passes, and add a strict mode that fails on skips.
 

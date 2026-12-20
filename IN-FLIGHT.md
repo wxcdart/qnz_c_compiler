@@ -6,14 +6,14 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Develop | 857 | Develop lead | Design file only: activation-bound nested-function contexts (raw/text/JIT trampolines, ABI, lifetime, recursion, escaping pointers, W^X, gates). No code changes. | `1d2ef06b` | Claimed | Docs-only, any slot |
 | 32-bit wide bitfield read-modify-write | 856 | Instinct compiler lane | Correct AArch32/RV32 pre/post increment and decrement of aligned and packed wide bitfields; cover signed division with a wide unsigned RHS if the fix stays in shared bitfield lowering. Verify raw/text AOT against GCC. | `9076d469` | Claimed | Before the scalar-complex return follow-up |
 
 <details>
-<summary>Landed history (229 rows)</summary>
+<summary>Landed history (230 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Develop | 857 | Develop lead | Design file only: activation-bound nested-function contexts (`docs/nested_function_contexts.md`). No code changes. | `1d2ef06b` | Landed in this commit | Docs-only; OKF lint + style |
 | Develop | 854 | Develop lead | Fix brace-init static-local siblings residual from Sprint 831: static-local array of pointers referenced from another static local segfaults raw -O2; focused GCC differential regression JIT/raw/text. | `f35a2b8d` | Landed as `8fcf2b86` | Landed; test 551/551, driver 415/415, opt 420 ok/0 failed on exact tree |
 | Fresh musl build and stack-protector linker gate | 855 | Instinct compiler lane | Strip dlfcn members from vendored musl archives whether named `.lo` or `.o`, and make the own-linker gate build the `zero_rt` archive it needs for stack-protector cases. Verify a clean GCC 15+ compiler build and the focused linker gate; no codegen changes. | `f1fd7d19` | Landed as `9d182167` | GCC 15.3 clean compiler build; `make test-linker` 64 passed, 0 failed, 24 cross-tool skips; x86-64 stack-protector positive and negative cases pass; style 0 errors; OKF lint/index pass. |
 | Reconcile landed board rows | 853 | Instinct compiler lane | Verify the 17 stale active rows against main and move them to landed history, preserving historical gates. | `300abd56` | Landed in this board-only commit | Verified the 17 prior product commits against live main; no source changes. |

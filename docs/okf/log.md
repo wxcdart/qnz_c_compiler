@@ -22,6 +22,13 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-19: Sprint 857 nested-function context design
+
+Design only: activation-bound nested-function contexts via a frame-resident
+ctx object and a per-activation patched trampoline template, replacing the
+single static ctx global shared by all activations. See
+`docs/nested_function_contexts.md` and [ISA Backends](./isa-backends.md).
+
 ## 2026-12-19: Sprint 840 nested-cast/grouped address initializer scaling
 
 Trailing +/- in static address initializers scales by the left operand's
