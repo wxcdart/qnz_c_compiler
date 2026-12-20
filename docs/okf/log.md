@@ -22,6 +22,12 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 860 grouped static initializer delimiters
+
+Callback-table null entries and scalar pointer differences now consume
+their grouped delimiters before returning to the declaration parser.
+See [Frontend and Types](./frontend-and-types.md).
+
 ## 2026-12-19: Sprint 857 nested-function context design
 
 Design only: activation-bound nested-function contexts via a frame-resident

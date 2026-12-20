@@ -786,8 +786,8 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                     vsize = (size_t)pdecl_arr_len * elem_w;
                 }
                 if (brace_init) {
-                    /* `{&f, &g}` / `{0}`: one 8-byte slot per element,
-                     * each a function address (data reloc, kind 3). */
+                    /* One target-width slot per element: a function
+                     * address (kind-3 relocation) or a constant. */
                     c->lex.token_pos++; /* '{' */
                     size_t slots = pdecl_arr_len > 0 ? (size_t)pdecl_arr_len : 1;
                     for (size_t slot = 0; slot < slots; slot++) {
@@ -815,18 +815,18 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             dr->target_global_idx = -1;
                             snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%s", fn_name);
                         } else {
-                            /* Skip any other constant element. */
-                            int64_t iv = 0;
-                            if (c->lex.tokens[c->lex.token_pos].type == TK_NUM) {
-                                iv = c->lex.tokens[c->lex.token_pos].num_val;
+                            if (c->lex.token_pos < c->lex.token_count &&
+                                c->lex.tokens[c->lex.token_pos].type == TK_NUM) {
+                                uint64_t bits = (uint64_t)c->lex.tokens[c->lex.token_pos].num_val;
                                 c->lex.token_pos++;
+                                zc_close_fn_addr_prefix(c, fn_depth);
+                                uint8_t *slot_bytes = (uint8_t *)c->out.data_section.data + slot_off;
+                                for (size_t b = 0; b < elem_w; b++) slot_bytes[b] = (uint8_t)(bits >> (8 * b));
                             } else {
                                 while (c->lex.token_pos < c->lex.token_count &&
                                        c->lex.tokens[c->lex.token_pos].type != TK_COMMA &&
                                        c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) c->lex.token_pos++;
                             }
-                            for (size_t b = 0; b < elem_w; b++)
-                                zero_cc_emit_u8(&c->out.data_section, (uint8_t)((uint64_t)iv >> (8 * b)));
                         }
                         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++;
                     }

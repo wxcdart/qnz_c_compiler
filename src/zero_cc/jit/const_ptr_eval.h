@@ -72,7 +72,8 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
             return 0;
         }
         /* Grouping: full expression inside; the evaluator consumes the
-         * closing paren.  Only when the inside starts a pointer form,
+         * contents; this frame consumes the matching close for either a
+         * pointer or an integer difference. Only try pointer-like forms,
          * so ordinary parenthesized constants are not swallowed. */
         size_t ip = c->lex.token_pos + 1;
         bool ptr_form = ip < c->lex.token_count &&
@@ -84,7 +85,11 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
         if (ptr_form) {
             c->lex.token_pos++;
             int r = zc_eval_const_ptr_expr(c, a, diff_out);
-            if (r != 0) return r;
+            if (r != 0 && c->lex.token_pos < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
+                c->lex.token_pos++;
+                return r;
+            }
             c->lex.token_pos = save;
             return 0;
         }
@@ -386,10 +391,6 @@ static inline int zc_eval_const_ptr_expr(ZeroCCCompiler *c, ZCPAddr *out, int64_
             c->lex.token_pos++;
             int64_t n = zero_cc_eval_const_expr(c);
             a.off += minus ? -n * a.esz : n * a.esz;
-        } else if (t == TK_RPAREN) {
-            /* closing an outer parenthesized initializer `(...)` */
-            c->lex.token_pos++;
-            break;
         } else {
             break;
         }
@@ -398,28 +399,11 @@ static inline int zc_eval_const_ptr_expr(ZeroCCCompiler *c, ZCPAddr *out, int64_
     return 1;
 }
 
-/* `(...)`-parenthesized pointer-expression initializer: consume the outer
- * `(`, evaluate, and (if the evaluator did not consume its own closing
- * paren) consume one here. Returns 1 (pointer) / 2 (integer) / 0 (no match,
- * token_pos restored). */
+/* The leading '(' may open a cast or a group. Parse from it, keeping
+ * any offset after the group in the same initializer expression. */
 static inline int zc_try_paren_ptr_init(ZeroCCCompiler *c, ZCPAddr *cpa, int64_t *diff_out) {
     size_t save = c->lex.token_pos;
     if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_LPAREN) return 0;
-    /* The leading paren may be a cast `(T *)` rather than a wrapper:
-     * `(int *) &((arr + 1)->m)` (const-addr-expr-1).  Detect it and let
-     * zc_eval's cast loop consume it in place. */
-    size_t q = c->lex.token_pos + 1;
-    bool looks_cast = false;
-    if (q < c->lex.token_count && zero_cc_tok_is_type_start(c, q)) {
-        size_t q2 = q;
-        (void)zero_cc_parse_type_name_at_pos(c, &q2);
-        while (q2 < c->lex.token_count && c->lex.tokens[q2].type == TK_STAR) q2++;
-        if (q2 < c->lex.token_count && c->lex.tokens[q2].type == TK_RPAREN) looks_cast = true;
-    }
-    (void)looks_cast;
-    /* Sprint 840: the evaluator consumes cast/grouping prefixes and
-     * any trailing +/- itself (`((&arr[2])) - 1`); pre-consuming the
-     * outer paren would strand the offset outside it. */
     int r = zc_eval_const_ptr_expr(c, cpa, diff_out);
     if (r != 0) return r;
     c->lex.token_pos = save;

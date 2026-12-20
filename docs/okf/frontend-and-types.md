@@ -111,6 +111,15 @@ ARM uses REL relocations and GNU ld ignores `r_addend`. Regression:
 `test/isa_qemu/129_brace_init_nested_cast_addr.c`, verified separately in
 JIT, raw-AOT, and text-AOT at `-O0`..`-O3` against GCC.
 
+Sprint 860 restores numeric callback-table slots such as `(0)` and
+`((void *)0)`: the function-pointer declarator closes the recorded groups
+and writes the value into the reserved pointer-width slot, without
+advancing the data section twice. In the scalar constant-pointer parser,
+each grouping frame consumes its own closing delimiter for either a
+pointer result or a pointer-difference integer result. This leaves the
+following comma, semicolon, or grouped offset to its owning parser.
+Regression: `test/jit/grouped_static_initializer_end.c`.
+
 Sprint 854: a static-local pointer array referenced only from another
 static local (`static int **q = p;`) segfaulted raw `-O2`/`-O3` and
 `-flto`. The IPO/LTO dead-global strippers did not mark kind-4 (in-TU
