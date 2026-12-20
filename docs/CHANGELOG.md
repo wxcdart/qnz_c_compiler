@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 903: use the existing AArch32 trampoline word planner for fixed scalar capturing callbacks with named long long arguments, preserving the following stack integer in raw and GNU text.
+
 - Sprint 902: reload both distinct entry words of fixed RV32 signed and unsigned long long arguments through capturing callbacks, including a pair split at `a7` and the stack. Keep RV64 and noncapturing calls unchanged.
 
 - Sprint 901: retain declared scalar-base file-scope function-pointer typedef parameters and variadic status, so fixed RV32 indirect calls pass `long long` in the named argument slots. Trampoline remapping is unchanged.

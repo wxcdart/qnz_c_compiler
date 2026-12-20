@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-20T23:28:56Z
+timestamp: 2026-12-20T23:41:18Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -3947,3 +3947,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `isa-backends.md`
 - Sprint 902: advance each named RV32 long long trampoline entry word
+
+## 2026-12-20 — Updated `isa-backends.md`
+- Sprint 903: preserve AArch32 scalar capturing callback stack tails with the existing word planner

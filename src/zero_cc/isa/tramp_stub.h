@@ -327,19 +327,40 @@ static inline bool zc_tramp_a32_group_push(ZeroCCTrampA32GroupPlan *p,
     return true;
 }
 
-/* Returns false when the signature is not a group signature (caller
- * keeps the legacy unit model) or the word count overflows. */
+/* Scalar capturing adapters with a named 64-bit integer also need the
+ * word planner: legacy units ignore the even-register hole and can lose
+ * the following caller-stack word. Keep non-scalar shapes on their
+ * existing paths unless they already qualify for the VFP-group plan. */
+static inline bool zc_tramp_a32_uses_word_plan(const ZeroCCFunction *nf) {
+    size_t captures = nf->nested_captured_count;
+    if (nf->is_variadic || nf->param_count < captures || !nf->param_types)
+        return false;
+    if (zc_a32_group_signature(nf->param_types + captures, nf->param_count - captures) &&
+        zc_a32_group_signature(nf->param_types, nf->param_count)) return true;
+    if (!captures || nf->goto_pair_count) return false;
+    const ZeroCCType *ret = &nf->return_type;
+    if (ret->tag != TYPE_VOID && ret->tag != TYPE_PTR &&
+        !(zero_cc_type_is_integer(ret) && !ret->is_complex && ret->size <= 8))
+        return false;
+    bool has_pair = false;
+    for (size_t i = 0; i < nf->param_count; i++) {
+        const ZeroCCType *t = &nf->param_types[i];
+        if (t->tag == TYPE_PTR) continue;
+        if (!zero_cc_type_is_integer(t) || t->is_complex || t->size > 8)
+            return false;
+        if (i < captures && t->size > 4) return false;
+        if (i >= captures && t->size == 8) has_pair = true;
+    }
+    return has_pair;
+}
+
+/* Returns false when the signature uses the legacy unit model or the
+ * word count overflows. */
 static inline bool zero_cc_tramp_a32_group_build(const ZeroCCFunction *nf,
         int entry_gpr_off, int entry_fp_off, int entry_st_off,
         ZeroCCTrampA32GroupPlan *p) {
     size_t C = nf->nested_captured_count;
-    if (nf->is_variadic || nf->param_count < C) return false;
-    if (!zc_a32_group_signature(nf->param_types + C, nf->param_count - C))
-        return false;
-    /* The callee places captures as leading params; a capture shape the
-     * group signature rejects would desync caller and callee. */
-    if (!zc_a32_group_signature(nf->param_types, nf->param_count))
-        return false;
+    if (!zc_tramp_a32_uses_word_plan(nf)) return false;
     p->n = 0;
     p->entry_stack_n = 0;
     p->fin_stack_n = 0;
@@ -435,11 +456,7 @@ static inline int zero_cc_tramp_total_units_isa(const ZeroCCFunction *nf, ZeroCC
     /* Sprint 750: AArch32 group stubs count 4-byte words (plus stack
      * padding), not legacy units; count the actual plan so registration
      * rejects exactly the signatures the builder cannot emit. */
-    if (isa == ISA_AARCH32 && !nf->is_variadic &&
-        nf->param_count >= nf->nested_captured_count &&
-        zc_a32_group_signature(nf->param_types + nf->nested_captured_count,
-                               nf->param_count - nf->nested_captured_count) &&
-        zc_a32_group_signature(nf->param_types, nf->param_count)) {
+    if (isa == ISA_AARCH32 && zc_tramp_a32_uses_word_plan(nf)) {
         ZeroCCTrampA32GroupPlan plan;
         if (zero_cc_tramp_a32_group_build(nf, 4, 24, 88, &plan))
             return plan.n;

@@ -181,3 +181,12 @@ assembler and GCC plus QEMU. Set `AARCH32_CC`, `AARCH32_READELF`,
 external and file-local function targets, plus an adjacent data marker.
 The runner requires GNU as to accept `-S` output and compares it with
 raw ZeroCC and GCC objects. Both ZeroCC paths must use `R_ARM_ABS32`.
+
+## Capturing trampolines and the trailing integer
+
+Run `sh test/abi_interop/aarch32/capturing_i64_tail/run.sh` from the repo root.
+A GCC caller invokes capturing and noncapturing callbacks; GCC, ZeroCC raw
+and GNU-assembled ZeroCC text build the provider at `-O0` through `-O3`.
+A signed pair uses `r2:r3` and an unsigned pair uses the incoming stack.
+Both verify the distinct integer that follows the pair. Set `CROSS_CC`,
+`QEMU`, or `ZEROCC` to select tools.

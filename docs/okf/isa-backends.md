@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-20T23:28:56Z
+timestamp: 2026-12-20T23:41:18Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -31,6 +31,7 @@ ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src
 - Sprint 678: the fixed AArch32 VFP caller takes an ordinary multiword homogeneous local struct argument from its storage before marshalling. Generic identifier lowering supplies value bits rather than a pointer; the VFP group copy needs the complete object. Comma prefixes still run once. Argument lane assignment and aggregate returns are unchanged.
 - Sprint 596: materialize one-word AArch32 homogeneous float arguments from their existing form before filling the assigned VFP lane or stack slot. Locals, small literals and small call results can already carry their raw word; globals, indexed objects and member lvalues can carry an address. Use the shared expression-form test before loading. Larger groups, lane allocation and return placement are unchanged.
 - Sprint 592: supported AArch32 fixed prototypes share VFP group classification between caller and callee. Float/double complex values, 8/16-byte vectors and naturally aligned flat float/double homogeneous structs reserve whole aligned groups in s0–s15. The first group that cannot fit closes the register window and is copied to the caller stack in argument order. The 16-entry FP metadata records only occupied register units; for groups it carries explicit S/D lane tags consumed by both emitters. Integer complex continues through core registers/stack; half, extended/decimal, other aggregate shapes, variadic and nested signatures remain outside this path. Split-TU GCC coverage: `test/abi_interop/aarch32/vfp_groups/`.
+- Sprint 903: both AArch32 emitters reuse the existing trampoline word plan for fixed scalar captures with a named 64-bit integer. The plan respects even core-register pairs and aligned stack pairs in the incoming caller and outgoing nested call, including the following integer. Existing VFP group rules, noncapturing calls and other ISAs are unchanged. Split-TU GCC coverage: `test/abi_interop/aarch32/capturing_i64_tail/`.
 - Sprint 590: stream AArch32 named scalar VFP placement and stack accounting without the 64-argument prescan cutoff. The 16-entry register metadata stays unchanged; only s0–s15 can hold register arguments. Use the wide-offset load helper for text-emitted argument spills. Split-TU GCC coverage in `test/abi_interop/aarch32/fp_tail/`.
 - Sprint 589: resolve ARM-state raw `.rodata` MOVW/MOVT pairs against exact local symbols with zero embedded and explicit addends. GNU ARM linking preserves the carry across a 64 KiB boundary, and ZeroCC’s own linker no longer mistakes an odd data symbol for a Thumb function. Atomic lowering and the original fixture are unchanged. Regression: `test/abi_interop/aarch32/rodata_carry.c`.
 - **RISC-V (RV64GC)**: `src/zero_cc/isa/riscv/riscv64.c` & `src/zero_cc/isa/riscv/riscv_asm.c`
