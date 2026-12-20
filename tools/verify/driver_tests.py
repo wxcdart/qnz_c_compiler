@@ -1046,6 +1046,50 @@ def check_null_base_offset_diagnostics(scratch):
               f"rc={rc} err={err!r}")
 
 
+def check_wide_atomic_diagnostics(scratch):
+    bad = scratch / "wide-atomic.c"
+    artifact = scratch / "wide-atomic.output"
+    operations = (
+        ("load", "&x, &y, 5", "atomic_load(&x)"),
+        ("store", "&x, &y, 5", "atomic_store(&x, y)"),
+        ("exchange", "&x, &y, &z, 5", "atomic_exchange(&x, y)"),
+        ("compare_exchange", "&x, &y, &z, 0, 5, 2", "atomic_compare_exchange_strong(&x, &y, z)"),
+    )
+    modes = (("jit", ["--run"]), ("aot", ["-o", str(artifact)]),
+             ("text", ["-S", "-o", str(artifact)]),
+             ("bundled", ["--bundled-sysroot", "-o", str(artifact)]))
+    for size in (32, 64):
+        for kind, typedef in (
+            ("struct", f"typedef struct {{ unsigned lane[{size // 4}]; }} Obj;"),
+            ("vector", f"typedef unsigned Obj __attribute__((vector_size({size})));"),
+        ):
+            for op, args, macro in operations:
+                builtin = f"__atomic_{op}"
+                diagnostic = f"'{builtin}' does not support {size}-byte atomic struct or vector objects"
+                for api, obj, call in (("gnu", "Obj", f"{builtin}({args})"),
+                                       ("c11", "_Atomic(Obj)", macro)):
+                    bad.write_text(f"#include <stdatomic.h>\n{typedef}\n{obj} x; Obj y, z;\n"
+                                   f"int main(void) {{ (void){call}; return 0; }}\n")
+                    for mode, flags in modes:
+                        for opt in ("-O0", "-O2"):
+                            artifact.unlink(missing_ok=True)
+                            rc, _, err = run_zerocc([opt, *flags, str(bad)])
+                            empty = not artifact.exists() or artifact.stat().st_size == 0
+                            ok = rc == 1 and diagnostic in err and empty and "internal error" not in err.lower()
+                            check(f"wide-atomic-{kind}{size}-{op}-{api}-{mode}{opt}", ok,
+                                  f"rc={rc} empty={empty} err={err!r}")
+    source = src("wide_atomic_lock_free.c")
+    for mode, flags in modes:
+        if mode == "text":
+            continue  # The test suite also exercises GNU-assembled text separately.
+        for opt in ("-O0", "-O2"):
+            artifact.unlink(missing_ok=True)
+            rc, _, err = run_zerocc([opt, *flags, source])
+            result = run_exe(str(artifact)).returncode if rc == 0 and mode != "jit" else rc
+            check(f"wide-atomic-lock-free-{mode}{opt}", rc == 0 and result == 0,
+                  f"compile={rc} return={result} err={err!r}")
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -1060,6 +1104,7 @@ def main():
         check_preprocessed_assembly(tmp)
         check_grouped_brace_address(scratch)
         check_null_base_offset_diagnostics(scratch)
+        check_wide_atomic_diagnostics(scratch)
         check_member_load_width(scratch)
         check_fib_edge_loop(scratch)
         check_scalar_reduce(scratch)

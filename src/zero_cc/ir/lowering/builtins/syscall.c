@@ -659,10 +659,22 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     res_temp = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, res_temp, 0);
                 } else if (kind == ZC_AT_IS_LOCK_FREE) {
-                    /* C11 7.17.2: aligned integer atomics up to 8 bytes are
-                     * lock-free on x86-64. */
+                    /* Wide aggregate atomics are not lock-free. Evaluate
+                     * the byte-count and pointer expressions once; keep
+                     * the preexisting answer for other byte counts. */
+                    int size = lower_expr(c, arena, a0);
+                    if (a1 != AST_NULL) (void)lower_expr(c, arena, a1);
+                    int wide = zc_alloc_temp(c);
+                    int not32 = zc_alloc_temp(c);
+                    int not64 = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, wide, 32);
+                    ir_emit_cmp(c, size, wide);
+                    ir_emit_cond_set(c, not32, CC_NE);
+                    ir_emit_mov_imm(c, wide, 64);
+                    ir_emit_cmp(c, size, wide);
+                    ir_emit_cond_set(c, not64, CC_NE);
                     res_temp = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, res_temp, 1);
+                    ir_emit_and(c, res_temp, not32, not64);
                 } else {
                     int ptr_temp = lower_expr(c, arena, a0);
                     switch (kind) {

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 908: diagnose unsupported 32- and 64-byte generic struct/vector atomics instead of silently narrowing them, and report those sizes as not lock-free.
+
 - Sprint 918: publish the joint-hardening plan as `docs/joint_hardening_plan.md` (docs-only; sequencing and per-joint differential gates, no code change).
 
 - Sprint 897: write all four words of `__int128` members in AArch32 and RV32 aggregate brace initialization, without changing by-value calling conventions.

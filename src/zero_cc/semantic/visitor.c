@@ -748,15 +748,30 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     }
                 }
             }
+            /* These generic calls must never reach the scalar fallback for
+             * 32/64-byte struct or vector objects. Complex atomics have
+             * their own lowering and are not part of this check. */
+            ZeroCCASTNode *callee_node = sem_get_node(ctx, node->left);
+            const char *callee_name = (callee_node && callee_node->tag == NODE_IDENT)
+                                          ? callee_node->s.str : NULL;
+            if (sem_is_generic_atomic_builtin(callee_name) && type_is_pointer(first_arg_t)) {
+                TypeInfo *object = first_arg_t->details.pointer.base;
+                if (type_is_struct(object) || type_is_vector(object)) {
+                    (void)expr_complete_record(ctx, object);
+                    size_t size = type_size(object);
+                    if (size == 32 || size == 64) {
+                        sem_node_error(ctx, node,
+                            "'%s' does not support %zu-byte atomic struct or vector objects",
+                            callee_name, size);
+                    }
+                }
+            }
             /* C99 6.7.5.3p6: when the callee has a prototype, the argument
              * count must match it (variadic: at least the named parameters).
              * No-prototype function types (empty-paren decls, implicit
              * declarations) place no constraint. */
             if (proto_t && proto_t->details.function.is_prototype) {
                 size_t param_cnt = proto_t->details.function.param_cnt;
-                ZeroCCASTNode *callee_node = sem_get_node(ctx, node->left);
-                const char *callee_name = (callee_node && callee_node->tag == NODE_IDENT &&
-                                           callee_node->s.str) ? callee_node->s.str : NULL;
                 /* Generic atomic builtins vs libatomic namesakes: see
                  * sem_is_generic_atomic_builtin. */
                 if (sem_is_generic_atomic_builtin(callee_name)) {
