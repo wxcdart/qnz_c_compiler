@@ -8,6 +8,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 858 | Develop lead | Prototype precompiled-entry W^X nested-function contexts on x86-64 (Walter chose pool over execstack): bounded slot pool with explicit identity/lifetime, capacity-exhaustion behavior, reuse/lifetime tests, GCC-caller interop; update `docs/nested_function_contexts.md`. Other ISAs keep current stub. | `3188c182` | Claimed | After 856 claim preserved; gates exact tree |
 | Long double to float single rounding | 868 | Instinct compiler lane | Fix x86-64 direct and conditional casts from long double to float immediately above/below a binary32 midpoint; preserve direct rounding without a binary64 intermediate. | `73470f01` | Claimed | Independent; gate exact tree |
+| RISC-V binary32 NaN sign bit | 877 | Instinct compiler lane | Preserve the negative quiet NaN sign in signbitf on RV32 and RV64 without changing ordinary classification or FP ABI. | `dbf7bf18` | Claimed | After 868; raw/text and exact GCC NaN-bit controls. |
+| Quad union designated integer initializer | 878 | Instinct compiler lane | Preserve designated integer-struct member words in a quad/integer union initializer on x86-64 and AArch64; keep actual quad member initialization unchanged. | `dbf7bf18` | Claimed | After 877; exact initialized bytes in JIT and both emitters. |
+| ILP32 128-bit integer vector division and remainder | 879 | Instinct compiler lane | Fix AArch32 and RV32 lowering for signed and unsigned __int128 vector-lane division and remainder; avoid unavailable LP64 helper calls and illegal shifts. | `dbf7bf18` | Claimed | After 878; fixed host GCC bit oracle and both 32-bit emitters under QEMU. |
+| x86 strict-QEMU illegal-instruction triage | 880 | Instinct compiler lane | Isolate the three inherited binary16-related SIGILLs in the strict x86 QEMU gate; compare emulator CPU/instruction support with native GCC-matched execution. | `dbf7bf18` | Claimed | After 879; not part of 868. |
+| PE objdump unwind decode triage | 881 | Instinct compiler lane | Isolate the inherited PE .xdata unwind-code decode check failure and distinguish bad emitted unwind data from an objdump-version mismatch. | `dbf7bf18` | Claimed | After 880; not part of 868. |
 
 <details>
 <summary>Landed history (248 rows)</summary>
