@@ -584,7 +584,7 @@ static void aarch64_emit_vla_alloc_asm(ZeroCCCompiler *c, int dst, int size, FIL
     fprintf(out, "\tmov\t%s, x16\n", dst_name);
 }
 
-/* VARIADIC_SPILL: spill incoming x0..x7 and d0..d7 into the 16-slot save area */
+/* VARIADIC_SPILL: mirror the raw GPR, low FP and full-width Q save banks. */
 static void aarch64_emit_variadic_spill_asm(ZeroCCCompiler *c, int count, int32_t offset, FILE *out) {
     (void)count;
     int base = zero_cc_frame_base_reg(c);
@@ -597,6 +597,8 @@ static void aarch64_emit_variadic_spill_asm(ZeroCCCompiler *c, int count, int32_
     for (int i = 0; i < fp_regs; i++) {
         int r = BE(c)->conv->fp_arg_regs[i];
         aarch64_emit_store_fp_asm(c, r, base, zero_cc_frame_disp(c, -(offset + (int32_t)(gp_regs + i) * 8)), out);
+        int32_t q_off = offset + (gp_regs + fp_regs) * 8 + (i + 1) * ZC_A64_VA_Q_SLOT_BYTES;
+        aarch64_emit_vstore_asm(c, r, base, zero_cc_frame_disp(c, -q_off), out);
     }
 }
 

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/ir/lowering/a32_vfp_groups.h"
 #include "zero_cc/ir/lowering/x87_ld_convert.h"
@@ -2751,13 +2752,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             bool is_callee_variadic = (callee_fn && callee_fn->is_variadic) ||
                 (name && (strcmp(name, "printf") == 0 || strcmp(name, "sprintf") == 0 ||
                           strcmp(name, "snprintf") == 0 || strcmp(name, "fprintf") == 0));
-            /* External (host-compiled) callees use the host ABI: long double
-             * args on the stack as 80-bit extended, _Complex long double
-             * returned in x87 ST0:ST1.  Internal zerocc callees use zerocc's
-             * own ABI (long double in XMM, _Complex long double in xmm0:xmm1).
-             * A direct callee is "external" when it is only a prototype or
-             * is not registered in zerocc's function table. Indirect calls
-             * retain the function-pointer ABI. */
+            /* Only direct declarations without a body use the external x87 ABI. */
             bool callee_is_external = !is_indirect_call &&
                 (!callee_fn || callee_fn->is_prototype);
             bool runtime_mulxc3_uses_internal_abi = c->zerocc_rt_linked &&
@@ -2789,6 +2784,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 is_callee_variadic = true;
                 named_params = eff_param_count;
             }
+            if (c->tgt.isa == ISA_AARCH64 && vsig && vsig->details.function.is_variadic) {
+                is_callee_variadic = true;
+                if (!callee_fn) named_params = (int)vsig->details.function.param_cnt;
+            }
             bool a32_group_mode = c->tgt.isa == ISA_AARCH32 && !is_callee_variadic && !abi_sig_variadic && /* 750: nested too, full sig incl. captures */
                 zc_a32_group_signature(eff_params, (size_t)eff_param_count) && !(callee_fn && callee_fn->is_nested && !zc_a32_group_signature(callee_fn->param_types, callee_fn->param_count));
             while (arg != AST_NULL) {
@@ -2801,17 +2800,17 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     arg = arg_node->next;
                     continue;
                 }
+                int hfa = zc_a64_try_call_hfa(c, arena, arg, arg_node, callee_fn, is_callee_variadic,
+                    &fp_arg_idx, &fp_stream, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos,
+                    &int_arg_idx, int_spill_offsets, int_spill_stack_pos, &stack_arg_count);
+                if (hfa < 0) return TEMP_NONE;
+                if (hfa) { param_idx++; arg = arg_node->next; continue; }
                 int temp = (a32_group_mode && param_idx < eff_param_count)
                     ? zc_a32_group_local_arg_addr(c, arena, arg, &eff_params[param_idx]) : TEMP_NONE;
                 if (temp == (int)TEMP_NONE) temp = lower_expr(c, arena, arg);
                 bool abi_float_arg = false; /* Sprint 115m: set below */
                 bool arg_is_long_double = false; /* long double args ride the stack as 80-bit extended */
-                /* _Float16 travels as low binary16 bits in the FP stream with
-                 * float/double. The declared parameter type governs
-                 * named arguments; for unnamed (variadic / no-prototype)
-                 * arguments the argument's own type governs - _Float16
-                 * is NOT default-promoted to double. MS-ABI callees and
-                 * nested functions keep their existing conventions. */
+                /* Named types guide half/bfloat ABI slots; neither promotes in a variadic tail. */
                 bool arg_is_half_fp = false;
                 bool arg_is_bf16_fp = false;
                 bool half_bits_ready = false;

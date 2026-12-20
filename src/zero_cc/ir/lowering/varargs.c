@@ -9,6 +9,7 @@
 #include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/ir/lowering/x87_ld_convert.h"
 #include "zero_cc/parser/vla_struct.h"
+#include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
 
@@ -79,6 +80,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                                  fn->nested_capture_byref && fn->nested_capture_byref[p];
                 bool goto_pair = fn->is_nested && p >= fn->nested_captured_count &&
                                  p < fn->nested_captured_count + 2 * (size_t)fn->goto_pair_count;
+                if (zc_a64_hfa_named_cursor(c, fn, ps, &fp_idx, &stack_named)) continue;
                 if (cap_byref || goto_pair) {
                     /* Sprint 813: hidden nested params ride one GP word each,
                      * whatever the captured object's type. */
@@ -437,6 +439,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
          * overflow pointer (+32). Values are read through the stream
          * pointer (frame-independent dereference). */
         TypeInfo *t_t = ast_node_get_typeinfo(c, node);
+        int hfa_addr;
+        if (zc_a64_try_va_hfa(c, arena, node, t_t, &hfa_addr)) return hfa_addr;
 
         /* GNU variably-modified struct: passed as two consecutive GP
          * units - the object pointer, then the total runtime size.

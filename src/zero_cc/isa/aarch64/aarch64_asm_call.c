@@ -43,7 +43,9 @@ void aarch64_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_cou
              * already sit in d0..d7). Beyond d7: stack args. */
             (void)reg_name;
             fp_arg_temps[fp_arg_idx++] = temp;
-        } else if (arg_is_fp == 0) {
+        } else if (arg_is_fp == 0 && (!stack_pos || stack_pos[i] >= 255)) {
+            /* Explicit stack slots can precede later GP arguments (HFA
+             * overflow). A stack chunk must not also consume an x register. */
             int_arg_temps[total_int_count++] = temp;
             if (int_arg_idx < 8) {
                 int_src_regs[int_arg_idx++] = phys_reg;
@@ -80,7 +82,8 @@ void aarch64_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_cou
      * area, slot k at [sp + k*8]. FP slots use the 64-bit d-precision store
      * (float args read back as their low 32 bits by the callee). */
     int n_stack = 0;
-    int stack_pos_list[IR_CALL_MAX_ARGS] = {0};
+    int stack_pos_list[IR_CALL_MAX_ARGS];
+    for (int pos = 0; pos < IR_CALL_MAX_ARGS; ++pos) stack_pos_list[pos] = -1;
     for (int i = 0; i < arg_count && i < IR_CALL_MAX_ARGS; i++) {
         int arg_pos = stack_pos ? stack_pos[i] : 255;
         if (arg_pos < 255 && arg_pos < IR_CALL_MAX_ARGS) {
@@ -96,6 +99,7 @@ void aarch64_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_cou
             fprintf(out, "\tsub\tsp, sp, #%d\n", stack_alloc);
             for (int pos = 0; pos < n_stack; pos++) {
                 int i = stack_pos_list[pos];
+                if (i < 0) continue;  /* alignment padding has no source */
                 int arg_is_fp = is_fp ? is_fp[i] : 0;
                 if (arg_is_fp == 1) {
                     int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[i]);

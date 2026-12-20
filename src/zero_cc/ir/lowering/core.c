@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/x87_ld_convert.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/ir/lowering/a32_vfp_groups.h"
@@ -760,6 +761,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         int32_t fpstack_dst_off[ZERO_CC_MAX_PARAMS];
         uint8_t fpstack_is_flt[ZERO_CC_MAX_PARAMS];
         int fpstack_copy_count = 0;
+        ZcA64IncomingHfas hfa_stack = {.count = 0};
         if (uses_sret) {
             if (!zc_target_traits(c)->sret_consumes_arg0) {
                 ir_emit_param_save_int(c, zc_target_traits(c)->sret_gpr, fn->sret_stack_offset);
@@ -833,6 +835,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             }
             if (!cap_byref && a32_group_mode &&
                 zc_a32_group_save_composite(c, sym, &int_idx, &stack_idx)) continue; /* 825 */
+            if (zc_a64_hfa_save_named(c, fn, sym, &hfa_stack, &xmm_idx, &stack_idx)) continue;
             bool a32_base_fp = c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
                                !cap_byref && zc_a32_base_fp_scalar(&sym->type);
             bool is_fp = !cap_byref && !a32_base_fp &&
@@ -1339,9 +1342,11 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             int32_t base_spill_offset = c->loc.stack_frame + slot_size;
             /* x86-64 System V: a 128-byte area of 8 full-width (16B) xmm slots sits
              * directly below the 8-byte save area so va_arg(ap, __m128) can read
-             * whole vector arguments (see lower_expr_va_arg). */
+             * whole vector arguments. AArch64 keeps an equivalent full Q bank
+             * for 128-bit HFA lanes without changing the low-bank stride. */
             int va_vec_bytes = (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !fn->is_ms_abi &&
                                 BE(c)->conv->fp_arg_reg_count == 8) ? 128 : 0;
+            if (c->tgt.isa == ISA_AARCH64) va_vec_bytes = ZC_A64_VA_Q_SAVE_BYTES;
             c->loc.stack_frame = (int32_t)(((size_t)(base_spill_offset + va_slots * slot_size + va_vec_bytes) + 15) & ~(size_t)15);
             ir_emit_variadic_spill(c, (int)fn->param_count, base_spill_offset);
         }
@@ -1349,6 +1354,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         c->lowering.incoming_stack_args = (stack_idx > 0);
 
         /* All argument registers are saved; deferred copies can use temps. */
+        zc_a64_hfa_reload_named(c, &hfa_stack);
         for (int bp = 0; bp < big_param_copy_count; bp++) {
             int pt = zc_alloc_temp(c);
             ir_emit_load(c, pt, BE(c)->fp_reg, -big_param_pt_off[bp]);

@@ -5,6 +5,7 @@
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/ir/asm_emitter.h"
 #include "zero_cc/isa/aarch64/aarch64_internal.h"
+#include "zero_cc/isa/aarch64/aarch64_vararg_save.h"
 #include "zero_cc/isa/aarch64/aarch64_frame_mc.h"
 #include "zero_cc/isa/aarch64/aarch64_asm.c"
 
@@ -514,11 +515,8 @@ static void aarch64_emit_param_save_fp(ZeroCCCompiler *c, int param_idx, int32_t
     }
 }
 
-/* variadic_spill - spill ALL argument registers (x0..x7, then f0..f7 as
- * 64-bit doubles) into the 16-slot save area. va_start points the streams
- * just past the slots consumed by named parameters, so the spill is
- * unconditional. (Was a no-op: variadic args were never accessible via
- * va_arg on AArch64.) */
+/* Variadic save area: x0..x7, d0..d7, then a full-width q0..q7
+ * bank for quad HFAs. Keep the existing scalar va_list cursor unchanged. */
 static void aarch64_emit_variadic_spill(ZeroCCCompiler *c, int count, int32_t offset) {
     (void)count;
     int base = zero_cc_frame_base_reg(c);
@@ -531,6 +529,8 @@ static void aarch64_emit_variadic_spill(ZeroCCCompiler *c, int count, int32_t of
     for (int i = 0; i < fp_regs; i++) {
         int r = BE(c)->conv->fp_arg_regs[i];
         aarch64_emit_store_fp(c, r, base, -(offset + (int32_t)(gp_regs + i) * 8));
+        int32_t q_off = offset + (gp_regs + fp_regs) * 8 + (i + 1) * ZC_A64_VA_Q_SLOT_BYTES;
+        aarch64_emit_vstore(c, r, base, -q_off);
     }
 }
 

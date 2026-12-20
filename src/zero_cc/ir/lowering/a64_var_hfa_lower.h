@@ -1,0 +1,248 @@
+/* ABI-specific IR for AArch64 HFA arguments to variadic functions. */
+#ifndef ZERO_CC_IR_LOWERING_A64_VAR_HFA_LOWER_H
+#define ZERO_CC_IR_LOWERING_A64_VAR_HFA_LOWER_H
+
+#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/isa/aarch64/aarch64_vararg_save.h"
+#include "zero_cc/semantic/diagnostics.h"
+
+/* Pack HFA lanes into the existing scalar V-register loads, or stage a
+ * contiguous overflow object in the ordinary outgoing stack slots. */
+static inline bool zc_a64_call_var_hfa(ZeroCCCompiler *c, int src, ZcA64VarHfa hfa,
+                                int *fp_idx, int *fp_stream, int fp_limit,
+                                int32_t *fp_off, uint8_t *fp_pos,
+                                int *int_idx, int32_t *int_off, uint8_t *int_pos,
+                                int *stack_count) {
+    int total = *fp_idx + *int_idx;
+    if (zc_a64_var_hfa_take_fp(hfa, fp_stream, fp_limit)) {
+        if (total + (int)hfa.lanes >= IR_CALL_MAX_ARGS) return false;
+        for (unsigned i = 0; i < hfa.lanes; ++i) {
+            int addr = src, bits = zc_alloc_temp(c);
+            if (i) {
+                int offset = zc_alloc_temp(c);
+                addr = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, offset, i * hfa.lane_bytes);
+                ir_emit_add(c, addr, src, offset);
+            }
+            if (hfa.lane_bytes == 16) {
+                c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 16;
+                int32_t off = c->loc.stack_frame;
+                int high_addr = zc_alloc_temp(c), eight = zc_alloc_temp(c);
+                ir_emit_deref(c, bits, addr);
+                ir_emit_store(c, bits, BE(c)->fp_reg, -off);
+                ir_emit_mov_imm(c, eight, 8);
+                ir_emit_add(c, high_addr, addr, eight);
+                int high = zc_alloc_temp(c);
+                ir_emit_deref(c, high, high_addr);
+                ir_emit_store(c, high, BE(c)->fp_reg, -(off - 8));
+                fp_off[*fp_idx] = off | (ZC_FPSLOT_V128 << 24);
+                fp_pos[(*fp_idx)++] = 255;
+                continue;
+            }
+            if (hfa.lane_bytes == 2) ir_emit_load_16(c, bits, addr);
+            else if (hfa.lane_bytes == 4) ir_emit_load_32(c, bits, addr);
+            else ir_emit_deref(c, bits, addr);
+            c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+            ir_emit_store(c, bits, BE(c)->fp_reg, -c->loc.stack_frame);
+            fp_off[*fp_idx] = c->loc.stack_frame;
+            fp_pos[(*fp_idx)++] = 255;
+        }
+        return true;
+    }
+    *stack_count = zc_a64_var_hfa_stack_start(hfa, *stack_count);
+    if (total + (int)hfa.stack_slots >= IR_CALL_MAX_ARGS ||
+        *stack_count + (int)hfa.stack_slots > 255) return false;
+    if (hfa.stack_alignment_slots > 1 && c->lowering.max_outgoing_align < 16)
+        c->lowering.max_outgoing_align = 16;
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + (int)(8 * hfa.stack_slots);
+    int dest = zc_alloc_temp(c), zero = zc_alloc_temp(c);
+    ir_emit_lea(c, dest, BE(c)->fp_reg, -c->loc.stack_frame);
+    ir_emit_mov_imm(c, zero, 0);
+    for (unsigned i = 0; i < hfa.stack_slots; ++i) {
+        int32_t off = c->loc.stack_frame - (int32_t)(8 * i);
+        ir_emit_store(c, zero, BE(c)->fp_reg, -off);
+        int_off[*int_idx] = off;
+        int_pos[(*int_idx)++] = (uint8_t)((*stack_count)++);
+    }
+    zc_emit_mem_copy(c, src, dest, hfa.lanes * hfa.lane_bytes);
+    return true;
+}
+
+/* 0: not an HFA argument, 1: lowered, -1: diagnosed. */
+static inline int zc_a64_try_call_hfa(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg,
+                                     ZeroCCASTNode *node, const ZeroCCFunction *callee, bool variadic,
+                                     int *fp_idx, int *fp_stream, int fp_limit,
+                                     int32_t *fp_off, uint8_t *fp_pos, int *int_idx,
+                                     int32_t *int_off, uint8_t *int_pos, int *stack_count) {
+    if (c->tgt.isa != ISA_AARCH64 || !variadic || !node || (callee && callee->is_nested)) return 0;
+    ZcA64VarHfa hfa = zc_a64_var_hfa_type(ast_node_get_typeinfo(c, node));
+    if (!hfa.lanes) return 0;
+    int src = TEMP_NONE;
+    if (node->tag == NODE_IDENT) {
+        ZeroCCSym *sym = zero_cc_find_local(c, node->s.str);
+        if (sym) src = zc_sym_addr(c, sym, 0);
+    }
+    if (src == TEMP_NONE) {
+        int val = lower_expr(c, arena, arg);
+        if (ast_expr_is_struct_addr(c, arena, arg)) src = val;
+        else {
+            unsigned bytes = hfa.lane_bytes * hfa.lanes;
+            c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + (int32_t)(8 * hfa.stack_slots);
+            int32_t off = c->loc.stack_frame;
+            src = zc_alloc_temp(c);
+            ir_emit_lea(c, src, BE(c)->fp_reg, -off);
+            if (bytes > 8) ir_emit_store(c, VREG_2, BE(c)->fp_reg, -(off - 8));
+            ir_emit_store(c, val, BE(c)->fp_reg, -off);
+        }
+    }
+    if (!zc_a64_call_var_hfa(c, src, hfa, fp_idx, fp_stream, fp_limit, fp_off, fp_pos,
+                             int_idx, int_off, int_pos, stack_count)) {
+        diag_report_error_at_token(c, "AArch64 variadic HFA exceeds call argument capacity");
+        return -1;
+    }
+    return 1;
+}
+
+typedef struct {
+    struct { int32_t src, dst; unsigned size; } copies[ZERO_CC_MAX_PARAMS];
+    unsigned count;
+} ZcA64IncomingHfas;
+
+static inline ZcA64VarHfa zc_a64_named_hfa(ZeroCCCompiler *c, const ZeroCCFunction *fn,
+                                         const ZeroCCSym *sym) {
+    if (c->tgt.isa != ISA_AARCH64 || !fn->is_variadic || fn->is_nested || !c->sem_ctx ||
+        (sym->type.tag != TYPE_STRUCT && sym->type.tag != TYPE_UNION)) return (ZcA64VarHfa){0};
+    return zc_a64_var_hfa_type(zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, sym->type));
+}
+
+static inline bool zc_a64_hfa_named_cursor(ZeroCCCompiler *c, const ZeroCCFunction *fn,
+                                          const ZeroCCSym *sym, int *fp_idx, int *stack_idx) {
+    ZcA64VarHfa hfa = zc_a64_named_hfa(c, fn, sym);
+    if (!hfa.lanes) return false;
+    if (!zc_a64_var_hfa_take_fp(hfa, fp_idx, BE(c)->conv->fp_arg_reg_count))
+        *stack_idx = zc_a64_var_hfa_stack_start(hfa, *stack_idx) + (int)hfa.stack_slots;
+    return true;
+}
+
+static inline bool zc_a64_hfa_save_named(ZeroCCCompiler *c, const ZeroCCFunction *fn,
+                                        const ZeroCCSym *sym, ZcA64IncomingHfas *pending,
+                                        int *fp_idx, int *stack_idx) {
+    ZcA64VarHfa hfa = zc_a64_named_hfa(c, fn, sym);
+    if (!hfa.lanes) return false;
+    int first = *fp_idx;
+    if (zc_a64_var_hfa_take_fp(hfa, fp_idx, BE(c)->conv->fp_arg_reg_count)) {
+        int mode = hfa.lane_bytes == 16 ? 2 : hfa.lane_bytes == 2 ? 5 : hfa.lane_bytes == 4;
+        for (unsigned i = 0; i < hfa.lanes; ++i)
+            ir_emit_param_save_fp(c, first + (int)i, sym->stack_offset - (int)(i * hfa.lane_bytes), mode);
+    } else {
+        *stack_idx = zc_a64_var_hfa_stack_start(hfa, *stack_idx);
+        unsigned n = pending->count++;
+        pending->copies[n].src = zc_target_caller_arg_offset(c) + 8 * *stack_idx;
+        pending->copies[n].dst = -sym->stack_offset;
+        pending->copies[n].size = hfa.lanes * hfa.lane_bytes;
+        *stack_idx += (int)hfa.stack_slots;
+    }
+    return true;
+}
+
+/* Deferred until the prologue has saved all incoming argument registers. */
+static inline void zc_a64_hfa_reload_named(ZeroCCCompiler *c, const ZcA64IncomingHfas *pending) {
+    for (unsigned i = 0; i < pending->count; ++i) {
+        int src = zc_alloc_temp(c), dst = zc_alloc_temp(c);
+        ir_emit_lea(c, src, BE(c)->fp_reg, pending->copies[i].src);
+        ir_emit_lea(c, dst, BE(c)->fp_reg, pending->copies[i].dst);
+        zc_emit_mem_copy(c, src, dst, pending->copies[i].size);
+    }
+}
+
+/* The save area grows down in 8-byte slots. The caller's stack grows
+ * up through packed objects. Select the entire source before consuming it. */
+static inline int zc_va_a64_add(ZeroCCCompiler *c, int base, int offset) {
+    if (offset == 0) return base;
+    int displacement = zc_alloc_temp(c), result = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, displacement, offset);
+    ir_emit_add(c, result, base, displacement);
+    return result;
+}
+
+static inline int zc_va_a64_hfa(ZeroCCCompiler *c, int ap, ZcA64VarHfa hfa) {
+    if (ap == TEMP_NONE) return TEMP_NONE;
+    int fp = zc_va_a64_add(c, ap, 16), end = zc_va_a64_add(c, ap, 24);
+    int ovf = zc_va_a64_add(c, ap, 32);
+    int cur = zc_alloc_temp(c), limit = zc_alloc_temp(c);
+    ir_emit_deref(c, cur, fp);
+    ir_emit_deref(c, limit, end);
+    int next = zc_va_a64_add(c, cur, -(int)(8 * hfa.lanes));
+    int fits = zc_alloc_temp(c);
+    uint16_t stack_label = c->ir.next_label++, end_label = c->ir.next_label++;
+    int frame_bytes = (int)(hfa.stack_slots * 8);
+    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + ((frame_bytes + 15) & ~15);
+    int result = zc_alloc_temp(c);
+    ir_emit_lea(c, result, BE(c)->fp_reg, -c->loc.stack_frame);
+    ir_emit_cmp(c, next, limit);
+    ir_emit_cond_set(c, fits, CC_GE);
+    ir_emit_je(c, fits, stack_label);
+    int bank = cur, stride = 8;
+    if (hfa.lane_bytes == ZC_A64_VA_Q_SLOT_BYTES) {
+        /* Remaining low-bank slots measure from cur down to limit.
+         * The Q bank is immediately below limit, in register order. */
+        int remaining = zc_alloc_temp(c), q_pos = zc_alloc_temp(c);
+        ir_emit_sub(c, remaining, cur, limit);
+        ir_emit_add(c, q_pos, cur, remaining);
+        bank = zc_va_a64_add(c, q_pos, -ZC_A64_VA_Q_SAVE_BYTES - ZC_A64_VA_Q_SLOT_BYTES);
+        stride = ZC_A64_VA_Q_SLOT_BYTES;
+    }
+    for (unsigned i = 0; i < hfa.lanes; ++i) {
+        int src = zc_va_a64_add(c, bank, -(int)i * stride);
+        int dst = zc_va_a64_add(c, result, (int)(i * hfa.lane_bytes));
+        int bits = zc_alloc_temp(c);
+        if (hfa.lane_bytes == ZC_A64_VA_Q_SLOT_BYTES) {
+            int hi_src = zc_va_a64_add(c, src, 8), hi_dst = zc_va_a64_add(c, dst, 8);
+            ir_emit_deref(c, bits, src);
+            ir_emit_store_64(c, bits, dst);
+            int high = zc_alloc_temp(c);
+            ir_emit_deref(c, high, hi_src);
+            ir_emit_store_64(c, high, hi_dst);
+        } else if (hfa.lane_bytes == 2) {
+            ir_emit_load_16(c, bits, src);
+            ir_emit_store_16(c, bits, dst);
+        } else if (hfa.lane_bytes == 4) {
+            ir_emit_load_32(c, bits, src);
+            ir_emit_store_32(c, bits, dst);
+        } else {
+            ir_emit_deref(c, bits, src);
+            ir_emit_store_64(c, bits, dst);
+        }
+    }
+    ir_emit_store_64(c, next, fp);
+    ir_emit_jmp(c, end_label);
+    ir_emit_label(c, stack_label);
+    ir_emit_store_64(c, limit, fp);
+    int stk = zc_alloc_temp(c);
+    ir_emit_deref(c, stk, ovf);
+    if (hfa.stack_alignment_slots > 1) {
+        int mask = zc_alloc_temp(c), aligned = zc_alloc_temp(c);
+        int padded = zc_va_a64_add(c, stk, 15);
+        ir_emit_mov_imm(c, mask, -16);
+        ir_emit_and(c, aligned, padded, mask);
+        stk = aligned;
+    }
+    zc_emit_mem_copy(c, stk, result, hfa.lanes * hfa.lane_bytes);
+    int stk_next = zc_va_a64_add(c, stk, frame_bytes);
+    ir_emit_store_64(c, stk_next, ovf);
+    ir_emit_label(c, end_label);
+    return result;
+}
+
+static inline bool zc_a64_try_va_hfa(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
+                                    const TypeInfo *type, int *out) {
+    if (c->tgt.isa != ISA_AARCH64) return false;
+    ZcA64VarHfa hfa = zc_a64_var_hfa_type(type);
+    if (!hfa.lanes) return false;
+    int ap = zero_cc_lower_lvalue_addr(c, arena, node->left);
+    c->expr.is_float = 0;
+    *out = zc_va_a64_hfa(c, ap, hfa);
+    return true;
+}
+
+#endif

@@ -28,6 +28,7 @@
 #include "zero_cc/opt/opt_pass.h"
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/ir/lowering/ret_regs.h"
+#include "zero_cc/ir/lowering/a64_var_hfa.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/ir/live_range.h"
 #include "zero_cc/ir/lowering_state.h"
@@ -727,6 +728,7 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
          * 5-8B is materialized into a stack object by the va_arg
          * lowering. */
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
+        if (c->tgt.isa == ISA_AARCH64 && zc_a64_var_hfa_type(ti).lanes) return true;
         if (type_is_struct_or_union(ti) &&
             (type_size(ti) > 16 || (zc_target_is_32bit(c) && type_size(ti) > 4)))
             return true;

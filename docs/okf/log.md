@@ -22,6 +22,11 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 864 AArch64 variadic HFA placement
+
+Caller placement, the named-parameter prologue, `va_start`, and `va_arg`
+share the same AAPCS64 HFA shape. See [ISA Backends](./isa-backends.md).
+
 ## 2026-12-20: Sprint 867 128-bit vector initializer lanes
 
 Local GNU vector brace initialization now stores all 16 bytes of an
