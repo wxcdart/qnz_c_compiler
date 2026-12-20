@@ -12,6 +12,61 @@
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
 #include "zero_cc/ir/lowering/builtins/sve_pred.h"
 
+/* Marshal two's-complement limbs for the exact wide checked-arithmetic helper. */
+static void zc_ovf_wide_arg(ZeroCCCompiler *c, int addr, int value, int width, bool is_unsigned) {
+    if (width < 16) {
+        if (width < 8) {
+            int normalized = zc_alloc_temp(c);
+            ir_emit_mov_reg(c, normalized, value);
+            value = normalized;
+            if (is_unsigned) ir_emit_zext(c, value, width);
+            else ir_emit_sext(c, value, width);
+        }
+        int w = zc_alloc_temp(c);
+        if (is_unsigned) ir_emit_zext64_128(c, w, value);
+        else ir_emit_sext64_128(c, w, value);
+        value = w;
+    }
+    ir_emit_store128(c, value, addr);
+}
+
+static int zc_ovf_wide(ZeroCCCompiler *c, int a, int b, int target, int aw, int bw,
+                       bool au, bool bu, int width, bool dest_signed, int op, bool pred) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 48;
+    int32_t off = -c->loc.stack_frame;
+    int a_addr = zc_alloc_temp(c), b_addr = zc_alloc_temp(c), r_addr = zc_alloc_temp(c);
+    ir_emit_lea(c, a_addr, BE(c)->fp_reg, off);
+    ir_emit_lea(c, b_addr, BE(c)->fp_reg, off + 16);
+    ir_emit_lea(c, r_addr, BE(c)->fp_reg, off + 32);
+    zc_ovf_wide_arg(c, a_addr, a, aw, au);
+    zc_ovf_wide_arg(c, b_addr, b, bw, bu);
+    int flags = zc_alloc_temp(c);
+    /* Bits 0-1: op; 2,3: unsigned operands; 4: signed target; 5+: width in bits. */
+    ir_emit_mov_imm(c, flags, op | (au ? 4 : 0) | (bu ? 8 : 0) |
+                    (dest_signed ? 16 : 0) | ((width * 8) << 5));
+    int args[4] = {a_addr, b_addr, flags, r_addr};
+    zc_emit_rt_call_4int(c, "zc_checked_overflow128", args);
+    int overflow = zc_alloc_temp(c);
+    ir_emit_mov_reg(c, overflow, VREG_0);
+    if (!pred) {
+        int value = zc_alloc_temp(c);
+        if (width == 16) {
+            ir_emit_load128(c, value, r_addr);
+            ir_emit_store128(c, value, target);
+        } else {
+            ir_emit_deref(c, value, r_addr);
+            if (width == 1) ir_emit_store_byte(c, value, target);
+            else if (width == 2) ir_emit_store_16(c, value, target);
+            else if (width == 4) ir_emit_store_32(c, value, target);
+            else ir_emit_store_64(c, value, target);
+        }
+    }
+    c->expr.is_128 = 0;
+    c->expr.is_64 = 0;
+    c->expr.is_float = 0;
+    return overflow;
+}
+
 /* Builtin lowering (overflow arithmetic and ckd_*): returns true when a builtin in this group was lowered. */
 bool zc_lower_builtin_overflow(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
         const char *name, ZeroCCASTNode *callee, bool callee_is_ident,
@@ -72,6 +127,7 @@ bool zc_lower_builtin_overflow(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCA
                 an2 = zero_cc_ast_get(arena, mo_arg);
             }
 
+            bool wide = c->tgt.isa == ISA_X86_64 && !c->is_win64_abi;
             int width = an2 ? zc_atomic_access_width(c, an2) : 4;
             int t_signed = 1;
 
@@ -79,7 +135,7 @@ bool zc_lower_builtin_overflow(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCA
             if (ptr_ti && ptr_ti->kind == TYPE_KIND_POINTER && ptr_ti->details.pointer.base) {
                 TypeInfo *pointee = ptr_ti->details.pointer.base;
                 size_t sz = type_size(pointee);
-                if (sz == 1 || sz == 2 || sz == 4 || sz == 8) {
+                if (sz == 1 || sz == 2 || sz == 4 || sz == 8 || (wide && sz == 16)) {
                     width = (int)sz;
                     t_signed = !type_is_unsigned(pointee);
                 }
@@ -103,10 +159,12 @@ bool zc_lower_builtin_overflow(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCA
                     if (zt) {
                         const ZeroCCType *pt = zt;
                         if (pt->tag == TYPE_PTR && pt->base) pt = pt->base; /* bare pointer arg: look at the pointee */
-                        if (pt->size == 1 || pt->size == 2 || pt->size == 4 || pt->size == 8) {
+                        if (pt->size == 1 || pt->size == 2 || pt->size == 4 || pt->size == 8 ||
+                            (wide && pt->size == 16)) {
                             width = (int)pt->size;
                             t_signed = !(pt->tag == TYPE_UINT8 || pt->tag == TYPE_UINT16 ||
-                                          pt->tag == TYPE_UINT32 || pt->tag == TYPE_UINT64);
+                                          pt->tag == TYPE_UINT32 || pt->tag == TYPE_UINT64 ||
+                                          pt->tag == TYPE_UINT128);
                         }
                     }
                 }
@@ -117,7 +175,8 @@ bool zc_lower_builtin_overflow(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCA
                 TypeInfo *r3 = ast_node_get_typeinfo(c, an2);
                 if (r3) {
                     size_t r3sz = type_size(r3);
-                    if (r3sz == 1 || r3sz == 2 || r3sz == 4 || r3sz == 8) {
+                    if (r3sz == 1 || r3sz == 2 || r3sz == 4 || r3sz == 8 ||
+                        (wide && r3sz == 16)) {
                         width = (int)r3sz;
                         t_signed = !type_is_unsigned(r3);
                     }
@@ -134,6 +193,11 @@ bool zc_lower_builtin_overflow(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCA
             int au = 0, bu = 0;
             int aw = zero_cc_expr_int_info(c, arena, arg_a_ref, &au);
             int bw = zero_cc_expr_int_info(c, arena, arg_b_ref, &bu);
+            if (wide && (width == 16 || aw == 16 || bw == 16)) {
+                *out_temp = zc_ovf_wide(c, t_a, t_b, t_ptr, aw, bw, au, bu,
+                                        width, t_signed, is_add ? 0 : is_sub ? 1 : 2, is_pred);
+                return true;
+            }
             /* GCC's overflow-builtin model (calibrated against gcc-15 on
              * the c-torture corpus): each operand keeps its OWN signedness
              * (unsigned zero-extends, signed sign-extends to 64 bits),

@@ -457,3 +457,89 @@ void zc_sar64_v(uint64_t a_lo, uint64_t a_hi, uint64_t n, uint64_t *o0, uint64_t
     (void)a_lo; (void)a_hi; (void)n; (void)o0; (void)o1;
 }
 
+
+#if defined(__x86_64__) && !defined(_WIN32)
+/* Exact builtin overflow arithmetic. Operands arrive as four little-endian
+ * two's-complement words with independently selected signedness. Compute
+ * sign and magnitude in enough words for two full-width operands, compare
+ * to the destination bound, then return the low 128 bits in two's complement.
+ * All arithmetic is on ordinary unsigned words, including when built by
+ * ZeroCC for the companion runtime. */
+static void zc_checked128_negate(uint32_t *words) {
+    uint64_t carry = 1;
+    for (unsigned i = 0; i < 4; i++) {
+        uint64_t v = (uint64_t)(~words[i]) + carry;
+        words[i] = (uint32_t)v;
+        carry = v >> 32;
+    }
+}
+
+static int zc_checked128_compare(const uint32_t *a, const uint32_t *b, int words) {
+    for (int i = words - 1; i >= 0; i--) {
+        if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
+    }
+    return 0;
+}
+
+uint32_t zc_checked_overflow128(const uint32_t *a, const uint32_t *b,
+                               uint32_t flags, uint32_t *out) {
+    uint32_t aw[4], bw[4], mag[8], bound[8];
+    for (unsigned i = 0; i < 4; i++) { aw[i] = a[i]; bw[i] = b[i]; }
+    for (unsigned i = 0; i < 8; i++) { mag[i] = 0; bound[i] = 0; }
+    unsigned an = !(flags & 4) && (aw[3] >> 31);
+    unsigned bn = !(flags & 8) && (bw[3] >> 31);
+    if (an) zc_checked128_negate(aw);
+    if (bn) zc_checked128_negate(bw);
+    unsigned op = flags & 3, negative;
+    if (op == 2) {
+        negative = an ^ bn;
+        for (unsigned i = 0; i < 4; i++) {
+            uint64_t carry = 0;
+            for (unsigned j = 0; j < 4; j++) {
+                uint64_t v = (uint64_t)aw[i] * bw[j] + mag[i + j] + carry;
+                mag[i + j] = (uint32_t)v;
+                carry = v >> 32;
+            }
+            mag[i + 4] = (uint32_t)carry;
+        }
+    } else {
+        if (op == 1) bn ^= 1;
+        if (an == bn) {
+            uint64_t carry = 0;
+            negative = an;
+            for (unsigned i = 0; i < 4; i++) {
+                uint64_t v = (uint64_t)aw[i] + bw[i] + carry;
+                mag[i] = (uint32_t)v;
+                carry = v >> 32;
+            }
+            mag[4] = (uint32_t)carry;
+        } else {
+            int b_is_larger = zc_checked128_compare(aw, bw, 4) < 0;
+            uint32_t *hi = b_is_larger ? bw : aw, *lo = b_is_larger ? aw : bw;
+            uint64_t borrow = 0;
+            negative = b_is_larger ? bn : an;
+            for (unsigned i = 0; i < 4; i++) {
+                uint64_t v = (uint64_t)lo[i] + borrow;
+                mag[i] = (uint32_t)((uint64_t)hi[i] - v);
+                borrow = (uint64_t)hi[i] < v;
+            }
+        }
+    }
+    uint32_t nonzero = 0;
+    for (unsigned i = 0; i < 8; i++) nonzero |= mag[i];
+    if (!nonzero) negative = 0;
+    unsigned dest_signed = (flags >> 4) & 1, bits = flags >> 5;
+    if (dest_signed && negative) {
+        unsigned k = bits - 1;
+        bound[k / 32] = (uint32_t)1 << (k % 32);
+    } else {
+        unsigned k = bits - dest_signed;
+        for (unsigned i = 0; i < k / 32; i++) bound[i] = UINT32_MAX;
+        if (k % 32) bound[k / 32] = ((uint32_t)1 << (k % 32)) - 1;
+    }
+    unsigned overflow = (!dest_signed && negative) || zc_checked128_compare(mag, bound, 8) > 0;
+    if (negative) zc_checked128_negate(mag);
+    for (unsigned i = 0; i < 4; i++) out[i] = mag[i];
+    return overflow;
+}
+#endif
