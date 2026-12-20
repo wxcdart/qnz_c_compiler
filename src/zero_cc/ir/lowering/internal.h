@@ -1319,7 +1319,7 @@ int zc_bf_load_bytes(ZeroCCCompiler *c, int addr_temp, int bit_offset,
                      int bit_width, bool wide);
 void zc_bf_store_bytes(ZeroCCCompiler *c, int addr_temp, int bit_offset,
                        int bit_width, int masked_val, bool wide);
-int assign_member_bitfield(ZeroCCCompiler *c,
+int assign_member_bitfield(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                            ZeroCCASTNode *assign_node, ZeroCCASTNode *left_node,
                            int addr_temp, int right_temp, bool right_is_128,
                            bool right_is_64, bool right_unsigned);

@@ -129,7 +129,8 @@ static void bf_shr(ZeroCCCompiler *c, int d, int a, int b, bool wide, bool arith
 
 
 static int bf_compound_op(ZeroCCCompiler *c, uint32_t op, int curr_val,
-                          int right_temp, bool wide, bool is_signed) {
+                          int right_temp, bool wide, bool is_signed,
+                          bool unsigned_word_divrem) {
     int op_res = zc_alloc_temp(c);
     if (wide) {
         switch (op) {
@@ -159,8 +160,14 @@ static int bf_compound_op(ZeroCCCompiler *c, uint32_t op, int curr_val,
             case TK_ADD_ASSIGN: ir_emit_add(c, op_res, curr_val, right_temp); break;
             case TK_SUB_ASSIGN: ir_emit_sub(c, op_res, curr_val, right_temp); break;
             case TK_MUL_ASSIGN: ir_emit_mul(c, op_res, curr_val, right_temp); break;
-            case TK_DIV_ASSIGN: ir_emit_div(c, op_res, curr_val, right_temp); break;
-            case TK_MOD_ASSIGN: ir_emit_mod(c, op_res, curr_val, right_temp); break;
+            case TK_DIV_ASSIGN:
+                ir_emit_div(c, op_res, curr_val, right_temp);
+                if (unsigned_word_divrem) ir_mark_last_unsigned(c, 1);
+                break;
+            case TK_MOD_ASSIGN:
+                ir_emit_mod(c, op_res, curr_val, right_temp);
+                if (unsigned_word_divrem) ir_mark_last_unsigned(c, 1);
+                break;
             case TK_AND_ASSIGN: ir_emit_and(c, op_res, curr_val, right_temp); break;
             case TK_OR_ASSIGN:  ir_emit_or(c, op_res, curr_val, right_temp); break;
             case TK_XOR_ASSIGN: ir_emit_xor(c, op_res, curr_val, right_temp); break;
@@ -173,6 +180,40 @@ static int bf_compound_op(ZeroCCCompiler *c, uint32_t op, int curr_val,
         }
     }
     return op_res;
+}
+
+/* For wide integer fields, division/remainder use the common promoted
+ * precision and signedness, not the signedness of the stored field. A
+ * wider signed operand represents the entire narrower unsigned range;
+ * at equal precision, unsigned wins. An unsigned common bit-field
+ * precision below 64 requires masking the signed operand before division. */
+static int bf_compound_field_op(ZeroCCCompiler *c, uint32_t op, int lhs, int rhs,
+                                bool pair, unsigned field_bits, bool field_signed,
+                                unsigned rhs_bits, bool rhs_unsigned) {
+    bool use_common_type = (op == TK_DIV_ASSIGN || op == TK_MOD_ASSIGN) &&
+                           field_bits > 32 && rhs_bits >= 32 && rhs_bits <= 64;
+    bool signed_op = field_signed;
+    if (use_common_type) {
+        unsigned bits = field_bits > rhs_bits ? field_bits : rhs_bits;
+        signed_op = field_bits > rhs_bits ? field_signed :
+                    field_bits < rhs_bits ? !rhs_unsigned : field_signed && !rhs_unsigned;
+        if (!signed_op && bits < 64) {
+            int mask = zc_alloc_temp(c);
+            bf_mov_imm(c, mask, (int64_t)((1ULL << bits) - 1), pair);
+            if (field_signed) {
+                int t = zc_alloc_temp(c);
+                bf_and(c, t, lhs, mask, pair);
+                lhs = t;
+            }
+            if (!rhs_unsigned) {
+                int t = zc_alloc_temp(c);
+                bf_and(c, t, rhs, mask, pair);
+                rhs = t;
+            }
+        }
+    }
+    return bf_compound_op(c, op, lhs, rhs, pair, signed_op,
+                          use_common_type && !signed_op);
 }
 
 /* Sprint 450: byte-window access for a field of at most 64 bits that
@@ -343,7 +384,7 @@ void zc_bf_store_bytes(ZeroCCCompiler *c, int addr_temp, int bit_offset,
 static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
                             int addr_temp, uint32_t op, int right_temp,
                             bool right_is_128, bool right_is_64,
-                            bool right_unsigned, bool post) {
+                            bool right_unsigned, unsigned right_bits, bool post) {
     uint8_t bit_offset = (uint8_t)(left_node->aux.step & 0xFF);
     uint8_t bit_width = (uint8_t)((left_node->aux.step >> 8) & 0xFF);
     bool is_signed = ((left_node->aux.step >> 16) & 1) != 0;
@@ -382,8 +423,9 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
                 curr_val = e_temp;
             }
             old_field = curr_val;
-            right_temp = bf_compound_op(c, op, curr_val,
-                                        right_temp, wide, is_signed);
+            right_temp = bf_compound_field_op(c, op, curr_val, right_temp,
+                                               wide, bit_width, is_signed,
+                                               right_bits, right_unsigned);
         }
         uint64_t val_mask = (bit_width >= 64) ? ~0ULL : ((1ULL << bit_width) - 1);
         int val_mask_temp = zc_alloc_temp(c);
@@ -617,8 +659,9 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
             curr_val = e_temp;
         }
         old_field = curr_val;
-        right_temp = bf_compound_op(c, op, curr_val,
-                                    right_temp, wide, is_signed);
+        right_temp = bf_compound_field_op(c, op, curr_val, right_temp,
+                                           wide, bit_width, is_signed,
+                                           right_bits, right_unsigned);
     }
 
     /* 2. Clear target bits */
@@ -689,13 +732,25 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
     return field_val;
 }
 
-int assign_member_bitfield(ZeroCCCompiler *c,
+int assign_member_bitfield(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                            ZeroCCASTNode *assign_node, ZeroCCASTNode *left_node,
                            int addr_temp, int right_temp, bool right_is_128,
                            bool right_is_64, bool right_unsigned) {
+    unsigned right_bits = 0;
+    if (assign_node->aux.op == TK_DIV_ASSIGN || assign_node->aux.op == TK_MOD_ASSIGN) {
+        int rhs_unsigned = 0;
+        right_bits = (unsigned)zero_cc_expr_int_info(c, arena, assign_node->right, &rhs_unsigned) * 8;
+        ZeroCCASTNode *rhs = zero_cc_ast_get(arena, assign_node->right);
+        TypeInfo *rhs_type = rhs ? ast_node_get_typeinfo(c, rhs) : NULL;
+        if (rhs_type && !type_is_integer(rhs_type)) right_bits = 0;
+        if (rhs && rhs->tag == NODE_MEMBER && (rhs->flags & NODE_MEMBER_IS_BITFIELD)) {
+            unsigned bits = (rhs->aux.step >> 8) & 0xFF;
+            if (bits > 32) right_bits = bits;
+        }
+    }
     return bf_update_member(c, left_node, addr_temp, assign_node->aux.op,
                             right_temp, right_is_128, right_is_64,
-                            right_unsigned, false);
+                            right_unsigned, right_bits, false);
 }
 
 /* The address was evaluated once by unary lowering. The compound RMW
@@ -706,5 +761,5 @@ int zc_bf_incdec_wide32(ZeroCCCompiler *c, ZeroCCASTNode *member, int addr,
     ir_emit_mov_imm(c, one, 1);
     return bf_update_member(c, member, addr,
                             increment ? TK_ADD_ASSIGN : TK_SUB_ASSIGN,
-                            one, false, false, false, post);
+                            one, false, false, false, 0, post);
 }
