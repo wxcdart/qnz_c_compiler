@@ -6,6 +6,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Develop | 858 | Develop lead | Prototype precompiled-entry W^X nested-function contexts on x86-64 (Walter chose pool over execstack): bounded slot pool with explicit identity/lifetime, capacity-exhaustion behavior, reuse/lifetime tests, GCC-caller interop; update `docs/nested_function_contexts.md`. Other ISAs keep current stub. | `3188c182` | Claimed | After 856 claim preserved; gates exact tree |
 | 32-bit wide bitfield read-modify-write | 856 | Instinct compiler lane | Correct AArch32/RV32 pre/post increment and decrement of aligned and packed wide bitfields; cover signed division with a wide unsigned RHS if the fix stays in shared bitfield lowering. Verify raw/text AOT against GCC. | `9076d469` | Claimed | Before the scalar-complex return follow-up |
 
 <details>
