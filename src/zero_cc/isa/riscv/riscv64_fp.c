@@ -47,7 +47,7 @@ void riscv64_emit_vloadss(ZeroCCCompiler *c, int dst, int base, int32_t offset) 
     /* fcvt.d.s fd, fd - widen single to double (double FP model; a raw flw
      * leaves the float bit pattern in the low half of the 64-bit register,
      * i.e. a denormalized double - isa_qemu 07_float). */
-    riscv_emit_u32(c, rv64_FP(RV_REG(dst), RV_REG(dst), 0, 0x21, 0));
+    riscv64_emit_fp_cvtss2sd(c, dst, dst);
 }
 
 /* Sprint 115m: raw 4-byte ABI-float access - the register's low 32 bits ARE
@@ -164,8 +164,16 @@ void riscv64_emit_fp_mov(ZeroCCCompiler *c, int dst, int src) {
 }
 
 void riscv64_emit_fp_cvtss2sd(ZeroCCCompiler *c, int dst, int src) {
-    /* fcvt.d.s fd, fs (rm=0) - widen single to double (GNU vector per-lane) */
-    riscv_emit_u32(c, rv64_FP(RV_REG(dst), RV_REG(src), 0, 0x21, 0));
+    /* FCVT.D.S canonicalizes NaNs to positive. Capture the binary32 sign
+     * before an in-place widen, then force a negative result's sign without
+     * changing payload, class, rounding mode or exception flags. FMV.X.W
+     * sign-extends on RV64 and already has the correct sign on RV32. */
+    int d = RV_REG(dst), s = RV_REG(src);
+    riscv_emit_u32(c, rv64_FP(RV64_T5, s, 0, 0x70, 0));     /* fmv.x.w t5, fs */
+    riscv_emit_u32(c, rv64_FP(d, s, 0, 0x21, 0));           /* fcvt.d.s fd, fs */
+    riscv_emit_u32(c, rv64_B(RV64_T5, 0, 5, 12));           /* bgez t5, done */
+    riscv_emit_u32(c, rv64_FP(d, d, d, 0x11, 2));           /* fabs.d fd, fd */
+    riscv_emit_u32(c, rv64_FP(d, d, d, 0x11, 1));           /* fneg.d fd, fd */
 }
 
 void riscv64_emit_fp_cvttsd2ss(ZeroCCCompiler *c, int dst, int src) {

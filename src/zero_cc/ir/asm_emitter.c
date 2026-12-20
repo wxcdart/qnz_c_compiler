@@ -1497,7 +1497,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_dst >= 0 && phys_dst < 32) ? BE(c)->regs->fp_regs[phys_dst] : "fa0";
                 fprintf(out, "\tflw\t%s, %d(%s)\n", fp_name, instr->imm, addr_name);
-                fprintf(out, "\tfcvt.d.s\t%s, %s\n", fp_name, fp_name);  /* widen (FP model) */
+                BE(c)->simd128->emit_cvtss2sd_asm(c, phys_dst, phys_dst, out);
             } else {
                 /* movss + cvtss2sd: 4-byte float memory -> 64-bit double
                  * register (matches the MC emitter's widening) */

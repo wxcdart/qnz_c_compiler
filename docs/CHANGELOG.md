@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 877: preserve the sign of a binary32 NaN when RV32 or RV64 widens a scalar float for `signbitf` or generic `signbit`.
+
 - Sprint 882: stage `zero_rt.a` for the nightly c-torture job so the AOT sweep can link compiler runtime helpers, including unsigned 128-bit division.
 
 - Sprint 868: store and evaluate SysV x86-64 `long double` in x87 extended precision, avoid double rounding when narrowing to `float`, `double`, `_Float16`, or `__bf16`, and preserve extended values across calls, returns and `va_arg`. Win64 and other target models are unchanged.

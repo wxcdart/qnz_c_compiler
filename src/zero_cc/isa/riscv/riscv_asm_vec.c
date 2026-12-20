@@ -340,7 +340,10 @@ void riscv_emit_vcvt_ss2si_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
 void riscv_emit_cvtss2sd_asm(ZeroCCCompiler *c, int dst, int src, FILE *out) {
     const char *dst_name = (dst >= 0 && dst < 32) ? BE(c)->regs->fp_regs[dst] : "fa0";
     const char *src_name = (src >= 0 && src < 32) ? BE(c)->regs->fp_regs[src] : "fa1";
-    fprintf(out, "\tfcvt.d.s\t%s, %s\n", dst_name, src_name);
+    /* Match the raw scalar widen, including negative canonical NaNs. */
+    fprintf(out, "\tfmv.x.w\tt5, %s\n\tfcvt.d.s\t%s, %s\n"
+                 "\tbgez\tt5, 1f\n\tfabs.d\t%s, %s\n\tfneg.d\t%s, %s\n1:\n",
+            src_name, dst_name, src_name, dst_name, dst_name, dst_name, dst_name);
 }
 
 /* Convert scalar double to scalar single - fcvt.s.d */

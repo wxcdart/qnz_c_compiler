@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-20T12:06:03Z
+timestamp: 2026-12-20T12:29:50Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -71,6 +71,12 @@ Sprint 871: `__builtin_isnormal` inspects the scalar FP exponent without
 scaling the value. The high 32-bit word works on ILP32 and LP64. Widened
 `float` retains the binary32 minimum-normal threshold; existing quad
 classification keeps its separate object path.
+
+Sprint 877: RISC-V `FCVT.D.S` canonicalizes NaNs to a positive value. The
+scalar memory load and register widen save the incoming binary32 sign before
+conversion and restore it without changing the NaN class or exception flags.
+The raw and text paths share this rule on RV32 and RV64. The widened NaN's
+payload is still canonical; the sign is preserved for `signbitf` and `signbit`.
 
 Sprint 872: `__builtin_signbit` and `__builtin_signbitf` read the scalar
 FP sign from the high word on ILP32. Scalar `__builtin_copysign` replaces
