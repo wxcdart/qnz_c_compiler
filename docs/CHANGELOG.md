@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 896: evaluate explicit variable array bounds in `sizeof(type-name)` once when they determine the result, without evaluating pointer pointee bounds.
+
 - Sprint 895: preserve 128-bit vector operands across the x86-64 divide and remainder helper calls under register pressure.
 
 - Sprint 915: emit signed 128-bit differential-fuzz checkpoints as typed 64-bit halves, so nightly seed 20261220139 no longer compares against a truncated decimal token.

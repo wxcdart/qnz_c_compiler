@@ -381,14 +381,14 @@ static inline ZeroCCType zc_parse_basic_type_spec(ZeroCCCompiler *c, size_t *pos
 /* Consume one array-dimension bracket group `[...]` in a type-NAME context
  * (*pos at '[').  Returns the length when the dimension is a single numeric
  * literal, else -1: an expression dimension (`sizeof (T)`, `2*8`, `n`) has
- * a runtime value that is irrelevant to a type name (casts reinterpret the
- * pointer; named declarations go through the declarator stack, which keeps
- * the real dimension expression). */
+ * a value not represented by this token-only pass. Named declarations keep
+ * the expression in the declarator stack; runtime sizeof can reparse it. */
 static inline ssize_t zc_consume_type_dim(ZeroCCCompiler *c, size_t *pos) {
     (*pos)++; /* '[' */
     ssize_t alen = 0;
     bool numeric = false;
-    if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_NUM) {
+    if (*pos + 1 < c->lex.token_count && c->lex.tokens[*pos].type == TK_NUM &&
+        c->lex.tokens[*pos + 1].type == TK_RBRACKET) {
         alen = (ssize_t)c->lex.tokens[*pos].num_val;
         numeric = true;
         (*pos)++;
@@ -451,6 +451,18 @@ static inline void zc_skip_balanced_expr_tokens(ZeroCCCompiler *c, size_t *pos) 
     }
 }
 
+typedef struct {
+    size_t first_bound;
+    size_t after_bounds;
+    size_t element_size;
+    bool element_has_vla;
+} ZCTypeNameArray;
+
+static inline void zc_record_type_name_element(ZCTypeNameArray *array, const ZeroCCType *element) {
+    array->element_size = element->size;
+    array->element_has_vla = zc_type_chain_has_vla(*element);
+}
+
 /* One parenthesized abstract-declarator group: `(` stars [ nested group |
  * array ] `)` optional `(params)` - applies the pointer/fnptr/array wraps
  * to *ty. RECURSIVE: a nested group inside the parentheses is a complete
@@ -459,7 +471,8 @@ static inline void zc_skip_balanced_expr_tokens(ZeroCCCompiler *c, size_t *pos) 
  * stars wrap OUTSIDE the nested layer; the function flag lands on the
  * innermost (leftmost) star layer, whose base is the return type. */
 static inline void zc_parse_paren_declarator_ex(ZeroCCCompiler *c, size_t *pos,
-                                                ZeroCCType *ty, int *out_ptr_cnt)
+                                                ZeroCCType *ty, int *out_ptr_cnt,
+                                                ZCTypeNameArray *array)
 {
     if (*pos >= c->lex.token_count || c->lex.tokens[*pos].type != TK_LPAREN ||
         *pos + 1 >= c->lex.token_count || c->lex.tokens[*pos + 1].type != TK_STAR) {
@@ -479,16 +492,18 @@ static inline void zc_parse_paren_declarator_ex(ZeroCCCompiler *c, size_t *pos,
     }
     ssize_t inner_dims[8];
     int inner_cnt = 0;
+    size_t first_inner_bound = *pos;
     while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LBRACKET) {
         ssize_t alen = zc_consume_type_dim(c, pos);
         if (alen < 0) alen = 0;
         if (inner_cnt < 8) inner_dims[inner_cnt++] = alen;
     }
+    size_t after_inner_bounds = *pos;
     /* Nested group: parse the inner declarator FIRST (its wraps are the
      * innermost), then apply this group's star wraps around it. */
     if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LPAREN) {
         int nested_ptrs = 0;
-        zc_parse_paren_declarator_ex(c, pos, ty, &nested_ptrs);
+        zc_parse_paren_declarator_ex(c, pos, ty, &nested_ptrs, NULL);
         (void)nested_ptrs;
     }
     /* Parameter name inside the group (abstract declarator `(*name)` / `(**name)`
@@ -602,6 +617,13 @@ static inline void zc_parse_paren_declarator_ex(ZeroCCCompiler *c, size_t *pos,
             }
         }
     }
+    if (array) {
+        /* Bounds inside the pointer type are irrelevant. Bounds on an
+         * outer array of pointers still determine its size. */
+        array->first_bound = inner_cnt ? first_inner_bound : 0;
+        array->after_bounds = inner_cnt ? after_inner_bounds : 0;
+        if (inner_cnt) zc_record_type_name_element(array, ty);
+    }
     for (int ai = inner_cnt - 1; ai >= 0; ai--) {
         ZeroCCType elem_ty = *ty;
         *ty = zero_cc_type_array(&elem_ty, inner_dims[ai]);
@@ -611,7 +633,7 @@ static inline void zc_parse_paren_declarator_ex(ZeroCCCompiler *c, size_t *pos,
 
 static inline void zc_parse_paren_declarator(ZeroCCCompiler *c, size_t *pos, ZeroCCType *ty)
 {
-    zc_parse_paren_declarator_ex(c, pos, ty, NULL);
+    zc_parse_paren_declarator_ex(c, pos, ty, NULL, NULL);
 }
 
 static inline ZeroCCType zc_parse_struct_or_union_spec(ZeroCCCompiler *c, size_t *pos, ZeroCCTokType kw)
@@ -752,7 +774,8 @@ static inline ZeroCCType zc_type_from_function(const ZeroCCFunction *fn)
     return ptr;
 }
 
-static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_t *pos)
+static inline ZeroCCType zc_parse_type_name_with_array(ZeroCCCompiler *c, size_t *pos,
+                                                       ZCTypeNameArray *array)
 {
     ZeroCCType ty;
     /* Type qualifiers and storage specifiers may precede the type name (C99 6.7.3, C23 6.5.2.5) */
@@ -965,11 +988,12 @@ static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_
     for (;;) {
         if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LPAREN &&
             *pos + 1 < c->lex.token_count && c->lex.tokens[*pos + 1].type == TK_STAR) {
-            zc_parse_paren_declarator(c, pos, &ty);
+            zc_parse_paren_declarator_ex(c, pos, &ty, NULL, array);
         }
         int star_waits = 0;
         while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_STAR) {
             star_waits++;
+            if (array) array->first_bound = 0;
             ty = zero_cc_type_ptr(&ty);
             (*pos)++;
             zc_apply_qual_mask(&ty, zc_consume_qualifiers(c, pos));
@@ -995,11 +1019,16 @@ static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_
     {
         ssize_t arr_dims[8];
         int arr_cnt = 0;
+        if (array && *pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LBRACKET) {
+            array->first_bound = *pos;
+            zc_record_type_name_element(array, &ty);
+        }
         while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LBRACKET) {
             ssize_t arr_len = zc_consume_type_dim(c, pos);
             if (arr_len < 0) arr_len = 0;
             if (arr_cnt < 8) arr_dims[arr_cnt++] = arr_len;
         }
+        if (array && arr_cnt) array->after_bounds = *pos;
         for (int ai = arr_cnt - 1; ai >= 0; ai--) {
             ZeroCCType elem_ty = ty;
             ty = zero_cc_type_array(&elem_ty, arr_dims[ai]);
@@ -1009,6 +1038,11 @@ static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_
     if (q_static) ty.is_static = true;
     if (q_constexpr) ty.is_constexpr = true;
     zero_cc_type_atomic_complex_align(&ty); return ty;
+}
+
+static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_t *pos)
+{
+    return zc_parse_type_name_with_array(c, pos, NULL);
 }
 
 static inline bool zero_cc_generic_select_span(ZeroCCCompiler *c, size_t *pos,
@@ -1354,7 +1388,7 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
             c->lex.token_pos + 1 < c->lex.token_count && c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR &&
             !named_declarator) {
             int added_ptrs = 0;
-            zc_parse_paren_declarator_ex(c, &c->lex.token_pos, &ty, &added_ptrs);
+            zc_parse_paren_declarator_ex(c, &c->lex.token_pos, &ty, &added_ptrs, NULL);
             c->expr.type_ptr_depth += added_ptrs;
             did_paren = true;
         }

@@ -12,6 +12,12 @@ status: active
 
 # Frontend, Type System & Semantic Analysis
 
+Sprint 896 retains the explicit outer array bound span for runtime
+`sizeof(type-name)`. Bounds are parsed as expressions and multiplied by
+the element size using target `size_t`. Pointer pointee bounds are unevaluated
+when only the pointer size matters. Existing VLA object size slots and
+variably modified typedef handling are separate.
+
 ZeroCC synchronizes its parser/lowering type representation (`ZeroCCType`) and semantic analyzer type representation (`TypeInfo`) through a single canonical bridge in `src/zero_cc/types/type_info.h`:
 
 1. **`ZeroCCType` (`src/zero_cc/types/type_system.h`)**:

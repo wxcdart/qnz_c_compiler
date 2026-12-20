@@ -1150,6 +1150,56 @@ ASTRef parse_postfix_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     return expr;
 }
 
+static ASTRef zc_sizeof_as_size_t(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr, TypeInfo *type) {
+    if (!type) return expr;
+    ASTRef cast = zero_cc_ast_alloc_node(arena, NODE_CAST);
+    ZeroCCASTNode *node = zero_cc_ast_get(arena, cast);
+    ast_node_set_typeinfo(c, node, type);
+    node->left = expr;
+    return cast;
+}
+
+/* Reparse only the outer array bounds that determine the size. Bounds
+ * inside a pointer's pointee type do not change the pointer's size. */
+static ASTRef zc_sizeof_type_array_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                      const ZCTypeNameArray *array) {
+    size_t end = array->after_bounds;
+    size_t saved_pos = c->lex.token_pos;
+    c->lex.token_pos = array->first_bound;
+    ASTRef bytes = zero_cc_ast_alloc_node(arena, NODE_INT);
+    zero_cc_ast_get(arena, bytes)->int_val = (int64_t)array->element_size;
+    TypeInfo *size_type = NULL;
+    if (c->sem_ctx && c->sem_ctx->perm_arena) {
+        ZeroCCType ty = zc_target_is_32bit(c) ? zero_cc_type_uint32() : zero_cc_type_uint64();
+        size_type = zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, ty);
+    }
+    bytes = zc_sizeof_as_size_t(c, arena, bytes, size_type);
+    while (c->lex.token_pos < end && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
+        c->lex.token_pos++;
+        if (c->lex.token_pos == end || c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) {
+            bytes = AST_NULL;
+            break;
+        }
+        ASTRef bound = parse_assignment_ast(c, arena);
+        if (bound == AST_NULL || c->lex.token_pos >= end ||
+            c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) {
+            bytes = AST_NULL;
+            break;
+        }
+        c->lex.token_pos++;
+        bound = zc_sizeof_as_size_t(c, arena, bound, size_type);
+        ASTRef product = zero_cc_ast_alloc_node(arena, NODE_BINOP);
+        ZeroCCASTNode *mul = zero_cc_ast_get(arena, product);
+        mul->left = bytes;
+        mul->right = bound;
+        mul->aux.op = (uint32_t)TK_STAR;
+        bytes = product;
+    }
+    if (c->lex.token_pos != end) bytes = AST_NULL;
+    c->lex.token_pos = saved_pos;
+    return bytes;
+}
+
 /* Unary Expressions: +a, -a, !a, ~a, *a, &a, ++a, --a */
 ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     if (c->lex.token_pos >= c->lex.token_count) return AST_NULL;
@@ -1213,10 +1263,11 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             }
             ZeroCCType ty;
             bool is_type_operand = zero_cc_tok_is_type_start(c, pos);
+            ZCTypeNameArray array = {0};
             /* Type operand (incl. `*` suffix) needs the type parser; the
              * expression grammar treats `*` as multiplication. */
             if (is_type_operand) {
-                ty = zero_cc_parse_type_name_at_pos(c, &pos);
+                ty = zc_parse_type_name_with_array(c, &pos, has_paren ? &array : NULL);
             } else {
                 int vla_local = -1;
                 unsigned vla_strip = 1;
@@ -1294,6 +1345,13 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             }
             c->lex.token_pos = pos;
             size_t sz = ty.size;
+            /* A variably modified typedef element needs a size captured
+             * at its declaration, rather than replaying its old bound here. */
+            if (array.first_bound && !array.element_has_vla && ty.tag == TYPE_ARRAY &&
+                !sz && !sz_paren_done) {
+                ASTRef runtime_size = zc_sizeof_type_array_ast(c, arena, &array);
+                if (runtime_size != AST_NULL) return runtime_size;
+            }
 
             /* VLA typedef operand (`sizeof T` with `typedef double T[n];`):
              * the size is (runtime dimension) * (static factor in ty.size).
