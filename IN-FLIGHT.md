@@ -6,7 +6,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Named asm slots | 842 | Instinct compiler lane | Support named template operands in slots 10-15 using bounded internal references; preserve numeric operand syntax, goto labels, constraints and percent escapes. Verify x86 raw/text/JIT, AArch64 and RISC-V text, and ZIR. | `2fe796c6` | Implementing | Independent of partial linking; product follows maintainer window. |
 | ELF partial linking | 843 | Instinct compiler lane | Own-linker -r for direct x86-64 ELF64 LE ET_REL inputs to ET_REL output. Keep aligned sections, symbol bindings/visibility and unresolved RELA, with no host fallback. Reject unsupported archive, COMDAT, TLS, cross-ISA and linker-script inputs. | `2fe796c6` | Scoping | Independent of named operands; product follows maintainer window. |
 | Own-linker archive identity | 818 | Instinct compiler lane | Coalesce repeated references to the same physical archive during the existing greedy extraction fixpoint. Preserve distinct object/archive duplicate errors and verify stock PCRE2 tools link. No order-sensitive redesign or partial linking. | `5f051022` | Implementing | Independent of the separate pcre2grep CLI behavior. |
 | ADCE reachability | 827 | Instinct compiler lane | Skip ADCE for functions with a reachable block that has no CFG path to a modeled exit. Preserve live branches before non-returning backedges. Verify the clean standalone reduction and stock PCRE2 grep. | `b565426c` | Implementing | Separate correctness fix, maintainer landing window. |
@@ -21,10 +20,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Macro replacement rescan | 841 | Instinct compiler lane | Rescan a function-like macro name formed by token paste with following caller tokens. Preserve recursion suppression and verify untouched FFmpeg libswscale/uops_backend.c. | `98b49323` | Implementing | Product follows maintainer landing window. |
 
 <details>
-<summary>Landed history (208 rows)</summary>
+<summary>Landed history (209 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Named asm slots | 842 | Instinct compiler lane | Support named template operands in slots 10-15 using bounded internal references; preserve numeric operand syntax, goto labels, constraints and percent escapes. Verify x86 raw/text/JIT, AArch64/RV64/RV32 text, internal IR and separate public ZIR parity. | `2fe796c6` | Landed as `b3ae26d1` | Native 544/544, optimizer 413/413, strict five-ISA/QEMU 662/662, asm 120/120, driver 415/415, and focused wide-slot parity. |
 | Grouped address brace initializers | 839 | Instinct compiler lane | Consume tracked outer parentheses after a scaled plus/minus address offset in static brace initializers. Verify accepted forms, signed addends, and unmatched parentheses in JIT/raw/text. No general constant-expression or relocation redesign. | `feb05e32` | Landed as `8b47a8e6` | Native 542/542, driver 414/414, preprocessor 22/22, grouped offsets and invalid delimiters verified in JIT/raw/text. |
 | Develop | 834 | Develop lead | Fix AArch32 _Complex float return lane interop residual from Sprint 830 (zc s0,s2 vs GCC s0,s1); focused GCC split-TU regression and ILP32 gates. | `79771a0b` | Landed as `ce50feda` | Landed; probe 18/18, test 540/540, driver 405/405, isa aarch32 130/130 |
 | Develop | 830 | Develop lead | Fix AArch32 HFA return interop residual from Sprint 825 (flat/nested HFA returns in s/d lanes vs sret); focused GCC split-TU regression and ILP32 gates. Half-HFA return excluded if GCC self-inconsistent. | `772d02a0` | Landed as `8965a0d6` | Landed; probe 18/18 + sibling 18/18, test 536/536, driver 403/403, isa aarch32 129/129 |
