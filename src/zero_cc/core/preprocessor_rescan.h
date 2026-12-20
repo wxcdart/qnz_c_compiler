@@ -4,6 +4,16 @@
 static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                              ZeroCCBuffer *out, size_t *pending_call);
 
+/* Phase 2 joins a backslash-continued physical line before // ends. The
+ * callers count physical newlines themselves when committing the scan. */
+static const char *cpp_line_comment_end(const char *p) {
+    while (*p && *p != '\n') {
+        if (*p == '\\' && p[1] == '\n') p += 2;
+        else p++;
+    }
+    return p;
+}
+
 /* Look across preprocessing whitespace without changing source position. */
 static const char *cpp_rescan_space(const char *p) {
     for (;;) {
@@ -13,7 +23,7 @@ static const char *cpp_rescan_space(const char *p) {
             while (*p && !(*p == '*' && p[1] == '/')) p++;
             if (*p) p += 2;
         } else if (*p == '/' && p[1] == '/') {
-            while (*p && *p != '\n') p++;
+            p = cpp_line_comment_end(p + 2);
         } else if (*p == '\\' && p[1] == '\n') {
             p += 2;
         } else {
@@ -41,7 +51,7 @@ static const char *cpp_caller_call_end(const char *p) {
             if (!*p) return NULL;
             p++;
         } else if (*p == '/' && p[1] == '/') {
-            while (*p && *p != '\n') p++;
+            p = cpp_line_comment_end(p + 2);
             if (!*p) return NULL;
         } else if (*p == '(') {
             depth++;

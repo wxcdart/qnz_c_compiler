@@ -1404,8 +1404,7 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                                     continue;
                                 }
                                 if (ch == '/' && p[1] == '/') {
-                                    p += 2;
-                                    while (*p && *p != '\n') p++;
+                                    p = cpp_line_comment_end(p + 2);
                                     continue;
                                 }
                                 if (ch == '"') { in_str = true; p++; continue; }

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 844: keep backslash-continued line comments intact when rescanning macro calls and scanning their arguments.
+
 - Sprint 843: add own-linker `-r` for direct x86-64 ELF64 object inputs, preserving relocations for later links without injecting startup code or a runtime.
 
 - Sprint 842: allow named inline-asm operands in slots 10–15 on existing emitters without changing numeric operands, asm goto labels, or constraints.
