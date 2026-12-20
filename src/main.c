@@ -31,6 +31,7 @@
 #include "zero_cc/core/multi_tu.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/linker/elf_reader.h"
+#include "zero_cc/linker/partial_link.h"
 #include "zero_cc/linker/ar_reader.h"
 #include "zero_cc/linker/linker.h"
 #include "zero_cc/linker/ar_writer.h"
@@ -2053,6 +2054,10 @@ int main(int argc, char **argv) {
     int ret = parse_args(response.argc, response.argv, &opts);
     int rc = ret == 0 ? 0 : 1;
     if (ret <= 0) goto cleanup;
+    if (ret == ZC_ARGS_PARTIAL_LINK) {
+        rc = zc_partial_link_main(response.argc, response.argv);
+        goto cleanup;
+    }
 
     /* Task 7.4: toolchain probing & default selection.
      * - `-static` / `--static` forces the own linker (+ bundled sysroot if available).

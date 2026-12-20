@@ -38,11 +38,10 @@ static uint64_t le64(const uint8_t *p) {
     return (uint64_t)le32(p) | ((uint64_t)le32(p + 4) << 32);
 }
 
-/* Section header: 40 bytes, field order per the ELF spec. */
+/* Decoded common view of ELF32 and ELF64 section headers. */
 typedef struct {
-    uint32_t name, type, flags;
-    uint64_t addr, offset, size, link;
-    uint32_t info, addralign;
+    uint32_t name, type, link, info;
+    uint64_t flags, addr, offset, size, addralign, entsize;
 } ZcShdr;
 
 /* Elf64_Sym: 24 bytes */
@@ -138,15 +137,18 @@ static int obj_load_core(const uint8_t *buf, size_t size, const char *path,
     memcpy(o->data, buf, size);
     o->size = size;
     o->path = strdup(path);
+    if (!o->path) {
+        snprintf(err, errsz, "out of memory");
+        return -1;
+    }
 
     uint64_t shoff = is_32 ? le32(buf + 32) : le64(buf + 40);
     uint16_t shentsize = is_32 ? le16(buf + 46) : le16(buf + 58);
     uint16_t shnum = is_32 ? le16(buf + 48) : le16(buf + 60);
     uint16_t shstrndx = is_32 ? le16(buf + 50) : le16(buf + 62);
-    (void)shentsize;
     size_t shdr_stride = is_32 ? 40 : 64;
-    if (shnum == 0 || shnum > ZC_ELF_MAX_SECTIONS || shoff == 0 ||
-        shoff + (uint64_t)shnum * shdr_stride > size) {
+    if (shentsize != shdr_stride || shnum == 0 || shnum > ZC_ELF_MAX_SECTIONS ||
+        shoff == 0 || shoff > size || (size - shoff) / shdr_stride < shnum) {
         snprintf(err, errsz, "%s: bad section header table", path);
         return -1;
     }
@@ -156,6 +158,7 @@ static int obj_load_core(const uint8_t *buf, size_t size, const char *path,
     }
 
     o->shnum = shnum;
+    o->shstrndx = shstrndx;
     o->secs = (ZcSection *)calloc(shnum, sizeof(ZcSection));
     if (!o->secs) {
         snprintf(err, errsz, "out of memory");
@@ -177,20 +180,22 @@ static int obj_load_core(const uint8_t *buf, size_t size, const char *path,
             h.link = le32(p + 24);
             h.info = le32(p + 28);
             h.addralign = le32(p + 32);
+            h.entsize = le32(p + 36);
         } else {
             h.name = le32(p);
             h.type = le32(p + 4);
-            h.flags = le32(p + 8);
+            h.flags = le64(p + 8);
             h.addr = le64(p + 16);
             h.offset = le64(p + 24);
             h.size = le64(p + 32);
             h.link = le32(p + 40);
             h.info = le32(p + 44);
             h.addralign = le64(p + 48);
+            h.entsize = le64(p + 56);
         }
 
         ZcSection *s = &o->secs[i];
-        s->type = (uint16_t)h.type;
+        s->type = h.type;
         s->flags = h.flags;
         s->addr = h.addr;
         s->offset = h.offset;
@@ -198,13 +203,11 @@ static int obj_load_core(const uint8_t *buf, size_t size, const char *path,
         s->link = h.link;
         s->info = h.info;
         s->addralign = h.addralign ? h.addralign : 1;
+        s->entsize = h.entsize;
         s->name = NULL;
 
-        if (h.type == SHT_STRTAB && (size_t)h.offset + h.size > size) {
-            snprintf(err, errsz, "%s: strtab section out of bounds", path);
-            return -1;
-        }
-        if (h.type == SHT_PROGBITS && (size_t)h.offset + h.size > size) {
+        if (h.type != SHT_NULL && h.type != SHT_NOBITS &&
+            (h.offset > size || h.size > size - h.offset)) {
             snprintf(err, errsz, "%s: section data out of bounds", path);
             return -1;
         }
@@ -246,7 +249,7 @@ static int obj_load_core(const uint8_t *buf, size_t size, const char *path,
             return -1;
         }
         const ZcSection *st = &o->secs[s->link];
-        s->strtab = (const char *)(buf + st->offset);
+        s->strtab = (const char *)(o->data + st->offset);
         size_t entsize = is_32 ? 16 : 24;
         if (s->size % entsize != 0) {
             snprintf(err, errsz, "%s: bad symtab size", path);
@@ -285,6 +288,7 @@ static int obj_load_core(const uint8_t *buf, size_t size, const char *path,
             z->value = sym.value;
             z->size = sym.size;
             z->bind = sym.info >> 4;
+            z->other = sym.other;
             z->type = sym.info & 0xf;
             z->shndx = sym.shndx;
             if (sym.name >= st->size) {

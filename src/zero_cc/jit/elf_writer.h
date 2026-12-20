@@ -90,6 +90,9 @@ typedef enum {
     ELF_SHF_WRITE     = (1 << 0),  // Writable
     ELF_SHF_ALLOC     = (1 << 1),  // Occupies memory during execution
     ELF_SHF_EXECINSTR = (1 << 2),  // Executable
+    ELF_SHF_MERGE     = (1 << 4),  // Mergeable records
+    ELF_SHF_STRINGS   = (1 << 5),  // NUL-terminated records
+    ELF_SHF_INFO_LINK = (1 << 6),  // sh_info is a section index
 } ElfSectionFlags;
 
 // ELF Symbol Binding
@@ -234,6 +237,7 @@ typedef struct {
     ElfSectionType type;
     uint64_t flags;
     uint64_t align;
+    uint64_t entsize;  // Fixed-width entry size, or zero
     uint64_t offset;  // File offset
     uint32_t sh_name; // Offset in shstrtab
 } ElfWriterSection;
@@ -277,6 +281,8 @@ typedef struct {
 typedef struct {
     // Configuration
     ElfMachineType machine;
+    bool partial_link;             /* ELF64 partial link section conventions */
+    bool executable_stack;         /* ELF64 .note.GNU-stack requirement */
     bool is_32;                    /* true for 32-bit ELF (ELFCLASS32), false for 64-bit (ELFCLASS64) */
     const char* output_path;
 

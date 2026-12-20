@@ -82,6 +82,7 @@ zerocc [options] <source.c> [more.c ...]
   -fsanitize=undefined  Target-side UB traps (signed overflow, div/rem by zero, shift bounds)
   --zerocc-link     Link with ZeroCC's own linker (+ zero_rt); opt out: --no-zerocc-rt
   --zerocc-link-pie Link a self-relocating static PIE (x86-64)
+  -r                Combine direct x86-64 ELF64 .o files into another .o, with no runtime
   --bundled-sysroot Use the target sysroot bundled next to the binary
   --sysroot=<dir>   Use a specific target sysroot
   --ar <cmd> <lib.a> [objs...]  Built-in GNU ar archiver

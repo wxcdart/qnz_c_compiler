@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from tools import find_repo_root
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -875,6 +876,130 @@ def case_static_pie_no_runtime():
                   f"relative={has_relative}, run rc={status}, out={out!r}")
 
 
+def case_partial_link():
+    """No toolchain at -r time; inspect relocatable metadata and final-link both ways."""
+    with tempfile.TemporaryDirectory(prefix="zerocc_partial_") as work:
+        folder = Path(work)
+
+        def compile_c(name, source, *opts, own=False):
+            c = folder / (name + ".c")
+            c.write_text(source + "\n")
+            compiler = [BIN] if own else ["gcc", "-fno-pie", "-fcf-protection=none"]
+            subprocess.run(compiler + list(opts) + ["-c", c.name, "-o", name + ".o"],
+                           cwd=folder, check=True, capture_output=True, text=True)
+            return name + ".o"
+
+        def partial(*args):
+            return subprocess.run([BIN, *args], cwd=folder, env={"PATH": "/nonexistent"},
+                                  capture_output=True, text=True, timeout=30)
+
+        # Two separate GCC objects give us independent .text/.data section
+        # symbols and .eh_frame relocations; a third input uses the raw emitter.
+        a = compile_c("part_a", """
+            static int local = 5;
+            extern int b(void);
+            extern int later(void) __attribute__((visibility("hidden")));
+            extern int missing(void) __attribute__((weak));
+            __attribute__((weak)) int choice(void) { return -1; }
+            int a(void) { return b() + local + choice() + later() + (missing != 0); }
+        """)
+        b = compile_c("part_b", """
+            static _Alignas(64) int local = 8;
+            static _Alignas(128) volatile int scratch[4];
+            int b(void) { return local + scratch[0] + (((unsigned long)&local & 63) != 0)
+                                 + (((unsigned long)scratch & 127) != 0); }
+            int choice(void) { return 13; }
+        """)
+        c = compile_c("part_c", "extern int a(void); int main(void) { return a() != 47; }", own=True)
+        later = compile_c("later", "int later(void) { return 21; }", own=True)
+        p = partial(a, "-r", "--zerocc-link", b, c, "-o", "joined.o")
+        check("partial-empty-path", p.returncode == 0, p.stderr)
+        if p.returncode:
+            return
+        elf = (folder / "joined.o").read_bytes()
+        header = struct.unpack_from("<16sHHIQQQIHHHHHH", elf)
+        check("partial-elf-header", header[0][:7] == b"\x7fELF\x02\x01\x01" and
+              header[1:6] == (1, 62, 1, 0, 0) and header[10] == 0 and header[6] % 8 == 0)
+        sections = [struct.unpack_from("<IIQQQQIIQQ", elf, header[6] + i * header[11])
+                    for i in range(header[12])]
+        names = sections[header[13]]
+
+        def name(offset, table):
+            at = table[4] + offset
+            return elf[at:elf.index(b"\0", at)].decode()
+
+        by_name = {name(s[0], names): (i, s) for i, s in enumerate(sections)}
+        comment = by_name[".comment"][1]
+        check("partial-section-metadata", by_name[".data"][1][8] == 64 and
+              by_name[".bss"][1][1] == 8 and by_name[".bss"][1][8] == 128 and
+              comment[2] == 0x30 and comment[9] == 1 and by_name[".note.GNU-stack"][1][2] == 0)
+        sym_index, sym = by_name[".symtab"]
+        symbols = [struct.unpack_from("<IBBHQQ", elf, i)
+                   for i in range(sym[4], sym[4] + sym[5], sym[9])]
+        syms = [(name(s[0], sections[sym[6]]), s) for s in symbols]
+        local_values = sorted(s[4] for n, s in syms if n == "local")
+        pending = {n: s for n, s in syms if n in ("later", "missing", "choice")}
+        check("partial-symbol-resolution", local_values == [0, 64] and
+              (pending["later"][2], pending["later"][3]) == (2, 0) and
+              pending["missing"][1] >> 4 == 2 and pending["missing"][3] == 0 and
+              pending["choice"][1] >> 4 == 1 and pending["choice"][3] != 0)
+        rela = by_name[".rela.eh_frame"][1]
+        records = [struct.unpack_from("<QQq", elf, i)
+                   for i in range(rela[4], rela[4] + rela[5], rela[9])]
+        text_index = by_name[".text"][0]
+        text_addends = [add for _, info, add in records
+                        if symbols[info >> 32][1] == 3 and symbols[info >> 32][3] == text_index]
+        check("partial-section-rela-remap", rela[6] == sym_index and rela[7] == by_name[".eh_frame"][0] and
+              len(text_addends) == 4 and text_addends[0] == 0 and min(text_addends[1:]) > 0)
+        p = partial("-r", "joined.o", later)
+        check("partial-chained-default-output", p.returncode == 0 and (folder / "a.out").exists(), p.stderr)
+        if not p.returncode:
+            (folder / "a.out").rename(folder / "chained.o")
+            own = partial("--zerocc-link", "chained.o", "-o", "own")
+            system = subprocess.run(["gcc", "-no-pie", "chained.o", "-o", "system"], cwd=folder,
+                                 capture_output=True, text=True)
+            check("partial-own-final", own.returncode == 0 and run_exe(str(folder / "own")) == (0, ""), own.stderr)
+            check("partial-gnu-final", system.returncode == 0 and run_exe(str(folder / "system")) == (0, ""), system.stderr)
+
+        stack = compile_c("stack", "int stack_test(void) { return 0; }", "-Wa,--execstack")
+        p = partial("-r", a, stack, "-o", "stack-marked.o")
+        flags = subprocess.run(["readelf", "-SW", "stack-marked.o"], cwd=folder,
+                               capture_output=True, text=True)
+        check("partial-executable-stack-marker", p.returncode == 0 and flags.returncode == 0 and
+              any(".note.GNU-stack" in line and "X" in line.split() for line in flags.stdout.splitlines()),
+              p.stderr or flags.stderr)
+        group = folder / "group.s"
+        group.write_text('.section .text.grouped,"axG",@progbits,grouped,comdat\n'
+                         '.global grouped\ngrouped: ret\n')
+        subprocess.run(["gcc", "-fcf-protection=none", "-c", group.name, "-o", "group.o"],
+                       cwd=folder, check=True, capture_output=True, text=True)
+        tls = compile_c("tls", "_Thread_local int tls = 13;")
+        common = compile_c("common", "int tentative;", "-fcommon")
+        note = compile_c("property", "int property(void) { return 0; }", "-fcf-protection=full")
+        cross = folder / "foreign.o"
+        rc, _, err = zc(["--target", "aarch64", "-c", str(folder / "later.c"), "-o", str(cross)])
+        check("partial-cross-fixture", rc == 0, err)
+        ok, err = make_archive(str(folder / "reject.a"), [str(folder / a)])
+        check("partial-archive-fixture", ok, err)
+        (folder / "broken.o").write_bytes(b"not an ELF object")
+        for label, args, diagnostic in (
+            ("duplicate", (b, b), "multiple strong definitions"),
+            ("archive", ("reject.a",), "direct .o inputs"),
+            ("script", (a, "-T", "link.ld"), "direct .o inputs"),
+            ("source", (a, "part_a.c"), "direct .o inputs"),
+            ("mode", (a, "-c"), "direct .o inputs"),
+            ("cross", (cross.name,), "x86-64 ELF64"),
+            ("common", (common,), "COMMON symbol"),
+            ("tls", (tls,), "unsupported section flags"),
+            ("group", ("group.o",), "unsupported section type"),
+            ("property", (note,), "unsupported section type"),
+            ("malformed", ("broken.o",), "cannot load relocatable input"),
+        ):
+            p = partial("-r", *args, "-o", "failed.o")
+            check("partial-reject-" + label, p.returncode == 1 and diagnostic in p.stderr and
+                  not (folder / "failed.o").exists(), p.stderr)
+
+
 def main():
     if not os.path.exists(BIN):
         print("build/bin/zerocc missing - run `make build/bin/zerocc` first")
@@ -896,6 +1021,9 @@ def main():
     case_link_run("big", ["big_main.c", "big_impl.c"])
     case_link_run("str2", ["str2_main.c", "str2_impl.c"])
     case_link_run("chain3", ["c3_top.c", "c3_mid.c", "c3_leaf.c"])
+
+    print("-- x86-64 relocatable partial linking --")
+    case_partial_link()
 
     print("-- x86-64 static PIE without zero_rt --")
     case_static_pie_no_runtime()

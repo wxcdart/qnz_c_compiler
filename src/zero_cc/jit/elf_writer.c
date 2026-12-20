@@ -727,6 +727,7 @@ size_t elf_writer_get_output_size(ElfWriterCtx* ctx) {
 
     offset = (offset + 7) & ~7;  // Align to 8 bytes
     offset += shstrtab_size;
+    if (ctx->partial_link) offset = (offset + 7) & ~7;
 
     // Section headers: (section_count + 5 + n_rela_groups) * 64 bytes
     // (+5 for null, .strtab, .symtab, .note.GNU-stack, .shstrtab, +1 per .rela.<sec>)
@@ -965,7 +966,9 @@ bool elf_writer_write_to_buffer(ElfWriterCtx* ctx, uint8_t* buffer,
         for (int g = 0; g < n_rela_groups; g++) {
             char rela_nm[48];
             if (rela_groups[g] >= 1 && rela_groups[g] <= (uint16_t)ctx->section_count) {
-                snprintf(rela_nm, sizeof(rela_nm), ".rela.%s", ctx->sections[rela_groups[g] - 1].name);
+                const char *target = ctx->sections[rela_groups[g] - 1].name;
+                snprintf(rela_nm, sizeof(rela_nm), ".rela%s%s",
+                         ctx->partial_link && target[0] == '.' ? "" : ".", target);
             } else {
                 snprintf(rela_nm, sizeof(rela_nm), ".rela.%u", rela_groups[g]);
             }
@@ -986,6 +989,7 @@ bool elf_writer_write_to_buffer(ElfWriterCtx* ctx, uint8_t* buffer,
     // ========================================================================
     // Section Headers (written after all sections to know offsets)
     // ========================================================================
+    if (ctx->partial_link) offset = (offset + 7) & ~7;
     size_t section_headers_offset = offset;
 
     // We need to write section headers now, but we already reserved space
@@ -1019,7 +1023,7 @@ bool elf_writer_write_to_buffer(ElfWriterCtx* ctx, uint8_t* buffer,
         shdr->sh_link = 0;
         shdr->sh_info = 0;
         shdr->sh_addralign = sec->align;
-        shdr->sh_entsize = 0;
+        shdr->sh_entsize = sec->entsize;
 
         shdr++;
     }
@@ -1062,7 +1066,7 @@ bool elf_writer_write_to_buffer(ElfWriterCtx* ctx, uint8_t* buffer,
     for (int g = 0; g < n_rela_groups; g++) {
         shdr->sh_name = (uint32_t)rela_name_idx[g];
         shdr->sh_type = ELF_SHT_RELA;
-        shdr->sh_flags = 0;  /* Relocation sections are not loaded into memory */
+        shdr->sh_flags = ctx->partial_link ? ELF_SHF_INFO_LINK : 0;
         shdr->sh_addr = 0;
         shdr->sh_offset = rela_group_offsets[g];
         shdr->sh_size = rela_group_sizes[g];
@@ -1086,7 +1090,7 @@ bool elf_writer_write_to_buffer(ElfWriterCtx* ctx, uint8_t* buffer,
     // .note.GNU-stack section header (signals non-executable stack)
     shdr->sh_name = (uint32_t)note_gnu_stack_name_idx;
     shdr->sh_type = ELF_SHT_PROGBITS;
-    shdr->sh_flags = 0;  /* Not allocated, no special flags */
+    shdr->sh_flags = ctx->executable_stack ? ELF_SHF_EXECINSTR : 0;
     shdr->sh_addr = 0;
     shdr->sh_offset = note_gnu_stack_offset;
     shdr->sh_size = 0;  /* Empty section */
@@ -1159,11 +1163,11 @@ bool elf_writer_write(ElfWriterCtx* ctx, const char* path) {
     }
 
     size_t bytes_written = fwrite(buffer, 1, written, fp);
-    fclose(fp);
+    int close_rc = fclose(fp);
 
     free(buffer);
 
-    if (bytes_written != written) {
+    if (bytes_written != written || close_rc != 0) {
         set_error(ctx, "Failed to write all data");
         return false;
     }

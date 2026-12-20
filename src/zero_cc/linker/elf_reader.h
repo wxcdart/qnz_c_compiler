@@ -17,7 +17,7 @@
 #define ZC_ELF_MAX_SYMBOLS 16384
 #define ZC_ELF_MAX_RELOCS  32768
 
-/* x86-64 relocation types (the set the linker resolves; see linker.c) */
+/* x86-64 relocation types used by the final or partial linker. */
 enum {
     ZC_R_X86_64_NONE = 0,
     ZC_R_X86_64_64 = 1,
@@ -27,7 +27,17 @@ enum {
     ZC_R_X86_64_RELATIVE = 8,
     ZC_R_X86_64_GOTPCRELX = 9,
     ZC_R_X86_64_32 = 10,
-    ZC_R_X86_64_32S = 11
+    ZC_R_X86_64_32S = 11,
+    ZC_R_X86_64_16 = 12,
+    ZC_R_X86_64_PC16 = 13,
+    ZC_R_X86_64_8 = 14,
+    ZC_R_X86_64_PC8 = 15,
+    ZC_R_X86_64_DTPMOD64 = 16,
+    ZC_R_X86_64_TPOFF32 = 23,
+    ZC_R_X86_64_PC64 = 24,
+    ZC_R_X86_64_GOTOFF64 = 25,
+    ZC_R_X86_64_GOTPC32_TLSDESC = 34,
+    ZC_R_X86_64_TLSDESC = 36
 };
 
 typedef struct {
@@ -41,6 +51,7 @@ typedef struct {
     uint64_t value;       /* offset within st_shndx's section (0 for UND) */
     uint64_t size;
     uint8_t bind;         /* STB_LOCAL/GLOBAL/WEAK */
+    uint8_t other;        /* visibility and processor-specific bits */
     uint8_t type;         /* STT_NOTYPE/OBJECT/FUNC/SECTION */
     uint16_t shndx;       /* SHN_UNDEF/ABS/COMMON or a section index */
     char *name;           /* copied, NUL-terminated */
@@ -48,7 +59,7 @@ typedef struct {
 
 typedef struct {
     char *name;           /* copied, NUL-terminated */
-    uint16_t type;        /* SHT_NULL/PROGBITS/STRTAB/SYMTAB/RELA/NOBITS */
+    uint32_t type;        /* SHT_NULL/PROGBITS/STRTAB/SYMTAB/RELA/NOBITS */
     uint64_t flags;
     uint64_t addr;
     uint64_t offset;      /* file offset (valid for PROGBITS) */
@@ -56,6 +67,7 @@ typedef struct {
     uint32_t link;        /* linked-to section (strtab for symtab) */
     uint32_t info;        /* for RELA/SYMTAB: target section / local syms */
     uint64_t addralign;
+    uint64_t entsize;
     /* SHT_RELA: relocations against section `info` */
     ZcReloc *relocs;
     size_t reloc_count;
@@ -72,6 +84,7 @@ typedef struct {
     char *path;           /* for diagnostics */
 
     uint16_t shnum;
+    uint16_t shstrndx;
     uint16_t machine;    /* e_machine (EM_X86_64=62 / EM_AARCH64=183 / EM_RISCV=243) */
     bool is_32;          /* true if ELFCLASS32 (e.g. riscv32) */
     ZcSection *secs;      /* [shnum] */

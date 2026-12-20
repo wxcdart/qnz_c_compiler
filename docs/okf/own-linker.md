@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-19T19:23:37Z
+timestamp: 2026-12-20T00:45:59Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -29,6 +29,26 @@ provide any runtime symbols they use.
 
 Inputs must agree on ELF class and machine type. The `--zerocc-link-pie`
 option selects the [x86-64 static PIE variant](#static-pie-on-x86-64).
+
+## Relocatable partial linking on x86-64
+
+`zerocc -r first.o second.o -o combined.o` combines direct little-endian
+x86-64 ELF64 relocatable objects into one `ET_REL` object. Without `-o`, it
+writes `a.out`, still a relocatable object; give the output an `.o` name when
+passing it to the ZeroCC driver for another link. It does not start a system linker,
+add a runtime or entry point, or apply relocations to section data. Feed its
+output into another partial link, the own static linker, or GNU `ld`.
+
+The linker combines aligned same-name sections, keeps local symbols in their
+input namespaces, resolves strong over weak definitions, retains unresolved
+symbols, and rebases RELA offsets and section-symbol addends. Ordinary
+`PROGBITS`/`NOBITS`, GNU stack markers, `.comment`, and simple `.eh_frame`
+records are supported. Inputs need one ordinary symbol table. Archives,
+linker scripts, other ISAs, groups/COMDAT, TLS, COMMON, LTO, GNU property
+notes, and section metadata or relocation forms that cannot be preserved
+safely are rejected. For a GNU C input
+whose toolchain enables x86 CET by default, `-fcf-protection=none` prevents
+a GNU property note at compile time; the partial linker never strips one.
 
 ## Repeated static archives
 

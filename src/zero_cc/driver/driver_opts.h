@@ -11,6 +11,7 @@
 
 #define VERSION "0.1.0-dev"
 #define ZERO_CC_MAX_INPUTS 512
+#define ZC_ARGS_PARTIAL_LINK 2
 
 typedef struct {
     const char *input_files[ZERO_CC_MAX_INPUTS];  /* T1: multiple inputs */
@@ -158,6 +159,7 @@ static void print_usage(const char *prog) {
     fprintf(stderr, "Options:\n");
     fprintf(stderr, "  -o <file>       Output file (executable or object with -c)\n");
     fprintf(stderr, "  -c              Compile to object file (.o) only\n");
+    fprintf(stderr, "  -r              Partially link x86-64 ELF .o inputs with ZeroCC\n");
     fprintf(stderr, "  -S              Emit assembly\n");
     fprintf(stderr, "  -E              Preprocess only, to stdout (or -o file)\n");
     fprintf(stderr, "  -P              Suppress preprocessor line markers (the default)\n");
@@ -252,6 +254,9 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (strcmp(arg, "-c") == 0) {
             opts->emit_object = 1;
+        }
+        else if (strcmp(arg, "-r") == 0) {
+            return ZC_ARGS_PARTIAL_LINK;
         }
         else if (strcmp(arg, "-S") == 0) {
             opts->emit_asm = 1;
