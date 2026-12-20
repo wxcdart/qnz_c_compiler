@@ -13,6 +13,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | ILP32 128-bit integer vector division and remainder | 879 | Instinct compiler lane | Fix AArch32 and RV32 lowering for signed and unsigned __int128 vector-lane division and remainder; avoid unavailable LP64 helper calls and illegal shifts. | `dbf7bf18` | Claimed | After 878; fixed host GCC bit oracle and both 32-bit emitters under QEMU. |
 | x86 strict-QEMU illegal-instruction triage | 880 | Instinct compiler lane | Isolate the three inherited binary16-related SIGILLs in the strict x86 QEMU gate; compare emulator CPU/instruction support with native GCC-matched execution. | `dbf7bf18` | Claimed | After 879; not part of 868. |
 | PE objdump unwind decode triage | 881 | Instinct compiler lane | Isolate the inherited PE .xdata unwind-code decode check failure and distinguish bad emitted unwind data from an objdump-version mismatch. | `dbf7bf18` | Claimed | After 880; not part of 868. |
+| Nightly c-torture runtime prerequisite | 882 | Instinct compiler lane | Build the existing zero_rt archive before the nightly c-torture runner invokes AOT links; no compiler or baseline changes. | `698e4a25` | In validation | Independent CI setup fix; coordinate product landing around 868. |
 
 <details>
 <summary>Landed history (248 rows)</summary>
