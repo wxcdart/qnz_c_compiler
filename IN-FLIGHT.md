@@ -18,6 +18,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | File-scope alignment specifier ordering | 838 | Instinct compiler lane | Accept _Alignas before or among storage and type qualifiers on file-scope object declarations. Verify alignment/linkage and untouched FFmpeg swscale.c and swscale_unscaled.c. | `d8f658cb` | Implementing | Product follows maintainer landing window. |
 | Develop | 840 | Develop lead | GCC differential brace-init address coverage: nested casts, multiple grouping parens, array members, -1 offsets; JIT/text-AOT/raw-AOT separate; signed subtraction and element scaling incl. 32-bit; fixture in normal suite; fix bugs found. | `2fa43757` | Implementing | Bugs first; preserve active claims |
 | Macro replacement rescan | 841 | Instinct compiler lane | Rescan a function-like macro name formed by token paste with following caller tokens. Preserve recursion suppression and verify untouched FFmpeg libswscale/uops_backend.c. | `98b49323` | Implementing | Product follows maintainer landing window. |
+| Spliced comments during macro rescan | 844 | Instinct compiler lane | Prevent continued line-comment text from being read as a caller invocation or argument delimiter. Match GCC on the boundary and inside borrowed argument lists. | `c07019f7` | Implementing | Follow-up to 841; maintainer landing window. |
 
 <details>
 <summary>Landed history (209 rows)</summary>
