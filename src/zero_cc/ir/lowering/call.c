@@ -2784,9 +2784,12 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 is_callee_variadic = true;
                 named_params = eff_param_count;
             }
-            if (c->tgt.isa == ISA_AARCH64 && vsig && vsig->details.function.is_variadic) {
+            /* Only indirect calls need this fallback. Direct builtin types
+             * can look variadic even when their libc entry takes a float. */
+            if (c->tgt.isa == ISA_AARCH64 && is_indirect_call && !callee_fn &&
+                vsig && vsig->details.function.is_variadic) {
                 is_callee_variadic = true;
-                if (!callee_fn) named_params = (int)vsig->details.function.param_cnt;
+                named_params = (int)vsig->details.function.param_cnt;
             }
             bool a32_group_mode = c->tgt.isa == ISA_AARCH32 && !is_callee_variadic && !abi_sig_variadic && /* 750: nested too, full sig incl. captures */
                 zc_a32_group_signature(eff_params, (size_t)eff_param_count) && !(callee_fn && callee_fn->is_nested && !zc_a32_group_signature(callee_fn->param_types, callee_fn->param_count));

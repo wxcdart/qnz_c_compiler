@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-20T06:01:27Z
+timestamp: 2026-12-20T12:06:03Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -188,6 +188,8 @@ Non-x86 scalar conversion to floating `_Complex` returns (Sprint 859) materializ
 AArch32 single-precision stores that narrow through s30 save and restore its containing AAPCS32 callee-saved d15 register in both emitters (Sprint 862). This works with a D16 VFP register file and leaves the stack balanced.
 
 Linux AArch64 variadic HFA arguments (Sprint 864) share one post-layout classifier across calls, named parameters, `va_start`, and `va_arg`. A homogeneous object of up to four FP lanes uses consecutive V registers if the whole group fits. Otherwise it exhausts the FP window and stays a contiguous, aligned stack object without consuming GP registers. The callee reconstructs the object from raw bits (including the full Q lane for binary128). This does not change other targets or add C-library `va_list` forwarding support. The split-TU test is `test/abi_interop/aarch64_variadic_hfa/check.sh`.
+
+Sprint 876 uses the variadic `TypeInfo` fallback only for indirect AArch64 calls without a resolved function entry. Direct compiler builtins such as `__builtin_floorf` keep their fixed single-precision ABI when lowered to libc calls. The split-TU harness checks GCC, raw and text code at `-O0` through `-O3`; the installed NEON gate checks the resulting math and conversion lanes with no GCC in `PATH`.
 
 Extern function pointer (Sprint 740): an extern object declaration (`extern double (*fp)(double, double);`) registers in the function table with `is_object`; call lowering now treats such a callee as an indirect call through the stored pointer instead of a direct call to the variable address. Regression: isa_qemu 112.
 

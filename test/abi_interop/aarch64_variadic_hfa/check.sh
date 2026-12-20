@@ -37,6 +37,20 @@ for opt do
             [ "$rc" -eq 0 ] || bad=$((bad + 1))
         done
     done
+    # These are direct builtins, not variadic function pointers.
+    builtin=$here/direct_float_builtins.c
+    "$cc" -O"$opt" -c "$builtin" -o "$tmp/builtin.gcc.o"
+    "$zc" --target aarch64 -O"$opt" -c "$builtin" -o "$tmp/builtin.raw.o"
+    "$zc" --target aarch64 -O"$opt" -S "$builtin" -o "$tmp/builtin.text.s"
+    "$cc" -c "$tmp/builtin.text.s" -o "$tmp/builtin.text.o"
+    for path in gcc raw text; do
+        "$cc" -static "$tmp/builtin.$path.o" -lm -o "$tmp/check"
+        rc=0
+        timeout 5 "$qemu" "$tmp/check" || rc=$?
+        printf 'O%s direct float builtins path=%s rc=%s\n' "$opt" "$path" "$rc"
+        n=$((n + 1))
+        [ "$rc" -eq 0 ] || bad=$((bad + 1))
+    done
 done
 printf '%s cells, %s failures\n' "$n" "$bad"
 [ "$bad" -eq 0 ]

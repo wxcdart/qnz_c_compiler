@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 876: keep direct AArch64 float builtins on their fixed libc calling convention while retaining variadic HFA placement through function pointers.
+
 - Sprint 874: add `fpclassify`, `isnormal`, `signbit`, and the five `FP_*` classification constants to virtual `<math.h>`.
 
 - Sprint 875: lower `__builtin_fpclassify` to the caller-supplied classification code, preserving the operand format across scalar and supported quad models.
