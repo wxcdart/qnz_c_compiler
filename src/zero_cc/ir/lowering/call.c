@@ -962,9 +962,11 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
 
 /* Sprint 400: vector return: materialize into an aligned stack temp and hand back its address. Stores the result temp in *out_temp and returns true when it applies. */
 static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_sret, bool callee_is_ms_abi, int *out_temp) {
-    /* Vector return: materialize into an aligned stack temp object and hand back its ADDRESS (consumers -
-     * subscript, assignment, nested ops - load through it). 9-16B vectors arrive in the VREG_0/VREG_2
-     * pair; <=8B in VREG_0 alone. */
+    if (!callee_uses_sret && zc_a32_abi_vec128(c, &call_ret_type)) {
+        *out_temp = zc_a32_hfa_store_lanes(c, &call_ret_type, 8, 2);
+        return true;
+    }
+    /* Other vectors materialize their ABI register image in a frame object. */
     if (!callee_uses_sret && call_ret_type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&call_ret_type) &&
         ((call_ret_type.size >= 1 && call_ret_type.size <= 16) ||
          zero_cc_abi_vec256_in_ymm(c, &call_ret_type, callee_is_ms_abi) ||

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-20T14:45:08Z
+timestamp: 2026-12-20T16:35:03Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -3899,3 +3899,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `isa-backends.md`
 - Sprint 898: preserve the local context object named by emitted trampoline assembly.
+
+## 2026-12-20 — Updated `isa-backends.md`
+- Sprint 887: return fixed AArch32 16-byte vectors in two VFP lanes.

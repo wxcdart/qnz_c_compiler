@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 887: return fixed-signature AArch32 16-byte GNU vectors in `d0:d1` instead of through a hidden pointer, including calls through a `(void)` prototype.
+
 - Sprint 898: keep local nested-function context storage referenced by emitted assembly, including direct-call-only nested functions at `-O2` and `-O3`.
 
 - Sprint 886: pass and return fixed-signature RV64 LP64D records with two contiguous `float` leaves in two FP registers; use the ordinary packed integer argument convention when they do not fit together.

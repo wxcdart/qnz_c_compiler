@@ -154,11 +154,12 @@ static inline TypeInfo *zero_cc_type_to_typeinfo(Arena *perm, ZeroCCType t) {
             } else if (t.is_func_ptr || t.base->is_func) {
                 TypeInfo *ret_ti = zero_cc_type_to_typeinfo(perm, *t.base);
                 /* Rebuild the pointee's declared parameter list when the
-                 * function-pointer type carries it (parsed prototype);
-                 * otherwise keep the old no-prototype (variadic) shape. */
+                 * function-pointer type carries it. A declared (void)
+                 * has no parameter storage but is still not variadic. */
                 TypeInfo **fn_params = NULL;
                 size_t fn_pcount = 0;
-                bool fn_variadic = true;
+                bool fn_variadic = !t.base->fn_has_prototype || t.base->fn_param_count != 0 ||
+                                   t.base->fn_is_variadic;
                 if (t.base->fn_params && t.base->fn_param_count > 0) {
                     fn_pcount = t.base->fn_param_count;
                     fn_params = (TypeInfo **)malloc(fn_pcount * sizeof(TypeInfo *));

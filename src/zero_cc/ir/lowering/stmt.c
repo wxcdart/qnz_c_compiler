@@ -1991,6 +1991,13 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         if (zc_ext80_return_abi(c, arena, node->left, ext_fn) ||
             zc_ext80_return_small_struct(c, arena, node->left, ext_fn) ||
             zc_return_f32_pair(c, arena, node->left, ext_fn)) return;
+        if (ext_fn && !ext_fn->is_variadic && zc_a32_abi_vec128(c, &ext_fn->return_type)) {
+            int addr = lower_expr(c, arena, node->left);
+            zc_a32_hfa_load_lanes(c, 8, 2, addr);
+            c->expr.is_float = 0;
+            ir_emit_jmp(c, c->lowering.epilogue_label);
+            return;
+        }
         ZeroCCASTNode *ret_expr = zero_cc_ast_get(arena, node->left);
         if (ret_expr && ret_expr->tag == NODE_CALL) {
             if (zc_try_lower_tail_call(c, arena, node->left, ret_expr)) {

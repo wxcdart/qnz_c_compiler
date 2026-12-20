@@ -234,6 +234,12 @@ static inline bool zc_a64_abi_vec128(const ZeroCCCompiler *c, const ZeroCCType *
            type->size == 16 && zero_cc_type_is_vector(type);
 }
 
+/* Fixed AAPCS-VFP 128-bit vector results occupy d0/d1. */
+static inline bool zc_a32_abi_vec128(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    return c && c->tgt.isa == ISA_AARCH32 && t && t->tag == TYPE_USER_0 &&
+           t->size == 16 && zero_cc_type_is_vector(t);
+}
+
 /* SysV x86-64 with -mavx: a 32-byte vector (__m256 & co) is SSE/SSEUP class,
  * passed in one YMM register and returned in YMM0 (gcc does the same). */
 static inline bool zero_cc_abi_vec256_in_ymm(const ZeroCCCompiler *c, const ZeroCCType *type, bool is_ms_abi) {
@@ -282,6 +288,7 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
     if (type->tag == TYPE_USER_0 && zero_cc_type_is_vector(type)) {
         if (zero_cc_abi_vec256_in_ymm(c, type, is_ms_abi)) return false;
         if (zero_cc_abi_vec512_in_zmm(c, type, is_ms_abi)) return false;
+        if (zc_a32_abi_vec128(c, type)) return false;
         /* RISC-V ILP32: an aggregate larger than 2*XLEN (8 bytes) is returned
          * in memory, so a 16-byte vector uses the hidden sret pointer. */
         if (c && ((c->tgt.isa == ISA_RISCV32 && !c->tgt.has_rvv) || c->tgt.isa == ISA_AARCH32)) return type->size > 8;
@@ -312,6 +319,7 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
  * _Complex double in d0/d1). */
 static inline bool zero_cc_abi_type_uses_sret_var(const ZeroCCCompiler *c,
         const ZeroCCType *type, bool is_ms_abi, bool is_variadic) {
+    if (is_variadic && zc_a32_abi_vec128(c, type)) return true;
     if (is_variadic && type && type->size > 4 &&
         zc_a32_hfa_return(c, type, NULL, NULL)) return true;
     if (is_variadic && c && c->tgt.isa == ISA_AARCH32 && type &&
