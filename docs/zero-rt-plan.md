@@ -85,6 +85,15 @@ Consequences:
 
 Acceptance criterion for "self-contained": a C99 program using `printf`/`malloc`/strings/`exit` links and runs with **no external library at all** (Windows: kernel32 only, which every PE imports anyway).
 
+### Wide-atomic parity (Sprints 908 and 909)
+
+This is a compiler-support addition to zero_rt, not a musl libc feature. The rebuilt x86-64 bundle after Sprint 889 has no generic wide-atomic provider in musl or the bundled compiler-support runtime. The installed package reproduced the same silent narrowing as JIT and raw/GNU-text AOT: 32- and 64-byte struct/vector operations touched only four bytes, and the lock-free query reported true. C11 struct spelling exposed an internal error rather than a useful diagnostic. GCC with libatomic provided the whole-object behavior and reported that neither width is lock-free. Register width alone does not make a SIMD move atomic.
+
+1. **Sprint 908, correctness guard.** Diagnose unsupported 32- and 64-byte operations instead of narrowing, and make a known non-lock-free size report false. Cover generic load/store/exchange/compare-exchange and the C11 wrapper path where applicable. Verify that naturally aligned x86-64 16-byte integer load/store from Sprint 889 and the existing complex atomic implementation still work. No runtime feature or libatomic dependency in this change.
+2. **Sprint 909, no-GCC whole-object support.** Add a locked 32- and 64-byte load, store, exchange and compare-exchange path to ZeroCC's compiler-support runtime and ship it in the installed `libzerort.a`. JIT and bundled AOT must use the same operation contract as that runtime. Transfer the full object, including on failed compare-exchange, and honor the requested memory ordering; report these widths as not lock-free. Start with the x86-64 shapes verified by the audit. Verify both widths and struct/vector shapes, generic and supported C11 spellings, JIT, raw and GNU text, high-byte-only CAS mismatch and full expected-value writeback, and contention for accesses using one runtime. Run the installed-package gate with no host compiler or assembler on `PATH`. Do not infer agreement from a single-threaded round trip.
+
+**Hosted interop, separate and unscheduled:** independently locked accesses through zero_rt and GCC's libatomic do not synchronize with one another. An explicit hosted mode in which both sides use the same system libatomic is a possible follow-up, not part of these sprints or a requirement for the bundled package. General wide fetch arithmetic and lock-free SIMD operations are outside this scope. The existing Step 0 landing order is unchanged; 909 depends on 908.
+
 ## 7. Phasing
 
 ### Phase 0 — Linux x86-64 (rides on T2) ✅ DONE (Sprint 43 & 49)
