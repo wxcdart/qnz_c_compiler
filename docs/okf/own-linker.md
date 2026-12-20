@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-20T01:13:12Z
+timestamp: 2026-12-20T01:51:34Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -122,7 +122,10 @@ through), or `.a` (archive extraction).
    `.bss` in a zero_rt link) until `heap.o` gained `g_leak_ignore[64]`
    and `g_leak_ignore` overwrote `g_atexit_fns[0]` (a malloc'd pointer
    that `exit()` then called). The output `.bss` keeps `size = 0`, with
-   `memsz` as its virtual size.
+   `memsz` as its virtual size. The ET_EXEC writer gives `.bss` its
+   conceptual file offset after `.data` and sizes the writable `PT_LOAD`
+   through the end of `.bss`, including alignment gaps. This keeps
+   post-link tools such as `strip` from dropping BSS from the load segment.
 7. **Apply relocations** (per `e_machine`; all inputs must agree):
    - **x86-64**: `R_X86_64_{64, PC32, PLT32, 32, 32S, RELATIVE}`;
      `PLT32` resolves as `PC32` (a fully static link has no PLT stubs).

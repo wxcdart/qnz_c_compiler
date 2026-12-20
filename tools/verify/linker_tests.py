@@ -1040,6 +1040,51 @@ def case_partial_link():
                   not (folder / "failed.o").exists(), p.stderr)
 
 
+def case_strip_bss_preservation():
+    strip = shutil.which("strip")
+    if not strip:
+        check("strip_bss_preservation", False, "strip not found")
+        return
+
+    with tempfile.TemporaryDirectory(prefix="zerocc_bss_strip_") as work:
+        obj = os.path.join(work, "bss_strip.o")
+        rc, _, err = zc(["-c", src("bss_strip.c"), "-o", obj])
+        if rc != 0:
+            check("strip_bss_preservation", False, f"compile failed: {err.strip()}")
+            return
+
+        own, err = link_own(work, [obj])
+        if own is None:
+            check("strip_bss_preservation", False, f"own link failed: {err.strip()}")
+            return
+        own_before = run_exe(own)
+        stripped = os.path.join(work, "app_own_stripped")
+        shutil.copy2(own, stripped)
+        strip_result = subprocess.run([strip, stripped], capture_output=True, text=True)
+        own_after = run_exe(stripped) if strip_result.returncode == 0 else None
+
+        gcc_exe = os.path.join(work, "app_gcc")
+        gcc_result = subprocess.run(["gcc", "-static", src("bss_strip.c"), "-o", gcc_exe],
+                                    capture_output=True, text=True)
+        gcc_before = run_exe(gcc_exe) if gcc_result.returncode == 0 else None
+        if gcc_before is not None:
+            gcc_strip = subprocess.run([strip, gcc_exe], capture_output=True, text=True)
+            gcc_after = run_exe(gcc_exe) if gcc_strip.returncode == 0 else None
+        else:
+            gcc_after = None
+
+        ok = (own_before[0] == 0 and own_after is not None and own_after[0] == 0 and
+              gcc_before is not None and gcc_before[0] == 0 and
+              gcc_after is not None and gcc_after[0] == 0)
+        detail = ""
+        if not ok:
+            detail = (f"own={own_before[0]}, stripped-own="
+                      f"{own_after[0] if own_after else strip_result.returncode}, "
+                      f"gcc={gcc_before[0] if gcc_before else gcc_result.returncode}, "
+                      f"stripped-gcc={gcc_after[0] if gcc_after else 'unavailable'}")
+        check("strip_bss_preservation", ok, detail)
+
+
 def main():
     if not os.path.exists(BIN):
         print("build/bin/zerocc missing - run `make build/bin/zerocc` first")
@@ -1061,6 +1106,7 @@ def main():
     case_link_run("big", ["big_main.c", "big_impl.c"])
     case_link_run("str2", ["str2_main.c", "str2_impl.c"])
     case_link_run("chain3", ["c3_top.c", "c3_mid.c", "c3_leaf.c"])
+    case_strip_bss_preservation()
 
     print("-- x86-64 relocatable partial linking --")
     case_partial_link()

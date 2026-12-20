@@ -2007,7 +2007,13 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             rw_off += (rw_vma - rw_off) & (ZC_PAGE - 1);
         }
         data->file_off = rw_off;
+        /* SHT_NOBITS still needs a file offset within its PT_LOAD for strip. */
+        if (L->have_bss)
+            bss->file_off = rw_off + data->size;
     }
+    uint64_t rw_memsz = data->size;
+    if (L->have_bss && bss->vma + bss->memsz > rw_vma + rw_memsz)
+        rw_memsz = bss->vma + bss->memsz - rw_vma;
 
     /* Output section indices: 0=NULL, then present alloc sections, then
      * symtab/strtab/shstrtab. */
@@ -2160,7 +2166,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             put32(&p, (uint32_t)rw_vma);
             put32(&p, (uint32_t)data->lma); /* p_paddr: LMA in Flash */
             put32(&p, (uint32_t)data->size);
-            put32(&p, (uint32_t)(data->size + (L->have_bss ? bss->memsz : 0)));
+            put32(&p, (uint32_t)rw_memsz);
             put32(&p, PF_R | PF_W);
             put32(&p, (uint32_t)(L->baremetal ? 8 : ZC_PAGE));
         }
@@ -2218,7 +2224,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             put64(&p, rw_vma);
             put64(&p, data->lma); /* p_paddr: LMA in Flash */
             put64(&p, data->size);
-            put64(&p, data->size + (L->have_bss ? bss->memsz : 0));
+            put64(&p, rw_memsz);
             put64(&p, L->baremetal ? 8 : ZC_PAGE);
         }
     }
@@ -2468,7 +2474,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
                              (os->write ? (uint32_t)SHF_WRITE : 0);
             put32(&sh, flags);
             put32(&sh, (uint32_t)os->vma);
-            put32(&sh, (uint32_t)(os->nobits ? 0 : os->file_off));
+            put32(&sh, (uint32_t)os->file_off);
             put32(&sh, (uint32_t)(os->nobits ? os->memsz : os->size));
             put32(&sh, 0);  /* link */
             put32(&sh, 0);  /* info */
@@ -2530,7 +2536,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
                              (os->write ? (uint64_t)SHF_WRITE : 0);
             put64(&sh, flags);
             put64(&sh, os->vma);
-            put64(&sh, os->nobits ? 0 : os->file_off);
+            put64(&sh, os->file_off);
             put64(&sh, os->nobits ? os->memsz : os->size);
             put32(&sh, 0);  /* link */
             put32(&sh, 0);  /* info */

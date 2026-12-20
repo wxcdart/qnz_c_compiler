@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Sprint 851: lower the four libjpeg SSE2 compatibility intrinsics to native packed instructions on x86-64, with no AVX requirement.
+- Sprint 850: preserve the full writable load segment through `strip` by giving `.bss` its conceptual file offset and including alignment gaps in `p_memsz`.
 
 - Sprint 849: omit unreachable `if` arms proven by literal short-circuit guards, even at `-O0`, while preserving labels and case entries.
 
