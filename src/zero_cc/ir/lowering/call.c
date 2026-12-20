@@ -295,7 +295,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
     bool same_tu_inline = (!c->lto_mode || !callee_fn || callee_fn->owner_tu == c->tu_index);
     /* Sprint 813: nested variadic param_types lead with hidden capture/goto
      * params; inliner argument mapping would shift every user argument. */
-    if (callee_fn && callee_fn->can_inline && callee_fn->inline_body != AST_NULL &&
+    if (callee_fn && !callee_fn->has_tramp_pool_children && callee_fn->can_inline && callee_fn->inline_body != AST_NULL &&
         !(callee_fn->is_nested && callee_fn->is_variadic &&
           (callee_fn->nested_captured_count > 0 || callee_fn->goto_pair_count > 0)) &&
         (same_tu_inline || callee_fn->lto_can_cross_inline) &&

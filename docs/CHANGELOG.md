@@ -7,6 +7,7 @@
 - Sprint 871: classify binary32 and binary64 normal values by exponent, including subnormal boundaries on all hosted targets.
 
 - Sprint 870: x86-64 raw AOT and JIT preserve the magnitude of unsigned int operands in mixed float expressions, matching the text emitter.
+- Sprint 865: prototype an opt-in Linux x86-64 SysV AOT pool of precompiled nested callback entries with frame-bound captures, a non-executable stack, and explicit capacity exhaustion.
 
 - Sprint 866: pass and return fixed-signature AArch64 16-byte GNU vectors in whole SIMD registers, with aligned stack fallback when the argument register window fills.
 - Sprint 864: pass Linux AArch64 variadic homogeneous floating-point aggregates as complete FP register groups or aligned stack objects, and read them correctly through `va_arg` in both output modes.

@@ -44,6 +44,7 @@ void __zc_pgo_set_file(const char *path);
 void __zc_pgo_dump(void);
 
 #include "zero_cc/driver/driver_opts.h"
+#include "zero_cc/isa/x86/x86_tramp_pool.h"
 #include "zero_cc/driver/response_args.h"
 #include "zero_cc/driver/driver_sysroot.h"
 #include "zero_cc/driver/driver_asm.h"
@@ -864,6 +865,8 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
+    comp->x86_tramp_pool_aot = target_isa == ISA_X86_64 && !comp->is_win64_abi &&
+        !opts->is_macho && !opts->is_shared && !opts->baremetal && zc_x86_tramp_pool_requested();
     /* Store optimization level in compiler for use by AST lowering */
     comp->opts.opt_level = (OptLevel)opts->opt_level;
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;

@@ -998,6 +998,8 @@ static inline void ir_emit_global_addr(ZeroCCCompiler *c, uint32_t temp, const Z
     else ir_emit_mov_global(c, temp, gv->name);
 }
 
+#include "zero_cc/ir/lowering/x86_tramp_pool_lower.h"
+
 /* Phase 3b: lower the address of a function as a VALUE (assignment, call
  * argument, &f). Non-nested and capture-free nested functions are plain
  * symbols. A capturing nested function's mangled symbol has the hidden
@@ -1031,8 +1033,23 @@ static inline int zc_lower_fn_value(ZeroCCCompiler *c, const ZeroCCFunction *fn)
         diag_report_error_at_token(c, "internal: missing trampoline context for '%s'", fn->name);
         return -1;
     }
-    int ctx = c->ir.next_temp_id++;
-    ir_emit_global_addr(c, (uint32_t)ctx, gv);
+    int ctx = c->ir.next_temp_id++, pool = TEMP_NONE, cell = TEMP_NONE;
+    if (fn->tramp_pool_owner) {
+        if (fn->tramp_pool_owner != c->lowering.current_func_idx + 1 || !fn->tramp_pool_ctx_off) {
+            diag_report_error_at_token(c, "W^X callback address must be taken in its enclosing activation");
+            return -1;
+        }
+        pool = zc_alloc_temp(c);
+        ir_emit_global_addr(c, pool, gv);
+        ir_emit_lea(c, ctx, BE(c)->fp_reg, -fn->tramp_pool_ctx_off);
+        cell = zc_x86_tramp_pool_claim(c, fn, pool, ctx);
+    } else {
+        if (c->tgt.isa == ISA_X86_64 && zc_x86_tramp_pool_requested()) {
+            diag_report_error_at_token(c, "W^X callback prototype needs hosted SysV ELF AOT without LTO or nonlocal goto");
+            return -1;
+        }
+        ir_emit_global_addr(c, ctx, gv);
+    }
     for (size_t ci = 0; ci < fn->nested_captured_count; ci++) {
         const char *cname = fn->param_names[ci];
         ZeroCCSym *sym = cname ? zero_cc_find_local(c, cname) : NULL;
@@ -1142,7 +1159,7 @@ static inline int zc_lower_fn_value(ZeroCCCompiler *c, const ZeroCCFunction *fn)
     const ZeroCCFunction *sf = &c->syms.functions[fn->tramp_stub_fn_idx];
     int t = c->ir.next_temp_id++;
     ir_emit_mov_global(c, (uint32_t)t, zero_cc_fn_emit_symbol(sf));
-    return t;
+    return fn->tramp_pool_owner ? zc_x86_tramp_pool_entry(c, t, pool, cell) : t;
 }
 
 

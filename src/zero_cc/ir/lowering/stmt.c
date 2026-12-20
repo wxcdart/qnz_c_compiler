@@ -133,7 +133,9 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
     if (c->lowering.vla.has_runtime_vla) return false;
 
     ZeroCCFunction *cur_fn = zero_cc_get_current_fn(c);
-    if (!cur_fn || cur_fn->is_variadic) return false;
+    /* A callback may still be live inside the callee, and retirement
+     * must run in this activation's ordinary epilogue. */
+    if (!cur_fn || cur_fn->is_variadic || cur_fn->has_tramp_pool_children) return false;
     if (cur_fn->is_nested && cur_fn->goto_pair_count > 0) return false;
     if (zero_cc_abi_type_uses_sret(c, &cur_fn->return_type)) return false;
     /* A local whose address was taken may be reachable through a pointer

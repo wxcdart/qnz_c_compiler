@@ -1431,7 +1431,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
      * (Must happen before the frame size is computed below.) */
     c->lowering.static_local_rt_off = 0;
     c->lowering.static_local_rt2_off = 0;
-    bool need_rt_slot = false;
+    bool pool_owner = lowering_fn && lowering_fn->has_tramp_pool_children;
+    if (pool_owner) zc_x86_tramp_pool_init_frame(c);
+    bool need_rt_slot = pool_owner;
     for (size_t i = 0; i < c->loc.count; i++) {
         if (c->loc.syms[i].is_static_local) { need_rt_slot = true; break; }
     }
@@ -1569,6 +1571,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         !x86_lower_unsigned_mix(c, arena, root, lowering_fn, is_ms_fn) &&
         !x86_lower_threeway_cmp(c, arena, root, lowering_fn, is_ms_fn) &&
         !lower_matmul_nest(c, arena, root, lowering_fn, is_ms_fn)) lower_node(c, arena, root);
+    if (pool_owner && c->lowering.has_setjmp)
+        diag_report_error_at_token(c, "W^X callback prototype does not support setjmp in an owning function");
     /* C99 5.1.2.2.3p1: reaching the '}' that terminates main returns 0.
      * Test the captured entry-time identity: lowering the body may have
      * appended extern entries after main (builtins mapped to libc symbols),
@@ -1592,6 +1596,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     if (c->lowering.static_local_rt_off != 0) {
         ir_emit_store(c, VREG_0, BE(c)->fp_reg, -c->lowering.static_local_rt_off);
         ir_emit_store(c, VREG_2, BE(c)->fp_reg, -c->lowering.static_local_rt2_off);
+        if (pool_owner) zc_x86_tramp_pool_retire_frame(c);
         for (size_t i = 0; i < c->loc.count; i++) {
             /* Sprint 72: skip the mirror-out for address-taken statics - the
              * slot is stale scratch and flushing it would clobber the data

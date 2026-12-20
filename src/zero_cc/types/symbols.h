@@ -359,6 +359,7 @@ typedef struct ZeroCCSymbolState {
     size_t fn_hash_cap;                   /* power of two */
     size_t fn_hash_upto;                  /* entries covered by the hash */
     size_t nested_fn_base;
+    size_t tramp_pool_parse_owner;          /* index plus one while parsing the owning body */
     /* Explicit identity for the next zero_cc_lower_ast call: the index in
      * c->syms.functions of the function whose body is about to be lowered.
      * When unset, the heuristic (most recently registered non-prototype)
@@ -409,6 +410,7 @@ typedef struct ZeroCCCompiler {
     ZeroCCExprState expr;                  /* [FUNC] expr-lowering channel */
 
     bool is_win64_abi;                     /* [TU] */
+    bool x86_tramp_pool_aot;               /* [TU] opt-in for hosted non-LTO ELF */
 
     bool emit_seh;                         /* [TU] */
     ZeroCCPendingAttrs pend;               /* [DECL] attributes for next decl */

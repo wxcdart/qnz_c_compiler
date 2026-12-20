@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "zero_cc/isa/x86/x86_64_common.h"
+#include "zero_cc/isa/x86/x86_tramp_pool.h"
 
 /* F7 /4: mul [base+disp] -- rdx:rax = rax * [base+disp]. Used by the
  * spilled-MUL128 path where one factor lives in a frame slot. */
@@ -520,6 +521,34 @@ static void tramp_push_mem(ZeroCCCompiler *c, int base, int32_t off) {
     }
 }
 
+/* Load the link-time data address, never modify the resulting code. */
+static void x86_tramp_data_address(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
+    x86_rex(c, 1, 0, 0, 1);
+    me_emit_u8(c, 0xBA);                 /* movabs r10, imm64 */
+    size_t ctx_patch = me_get_offset(c);
+    me_emit_u64(c, 0);
+    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
+        r->text_patch_offset = ctx_patch;
+        snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", nf->tramp_ctx_name);
+        r->is_call = false;
+    } else {
+        zero_cc_reloc_overflow_note(c);
+    }
+}
+
+static void x86_tramp_emit_pool_entries(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
+    size_t dispatch = me_get_offset(c) + ZC_X86_TRAMP_CAPACITY * ZC_X86_TRAMP_ENTRY_BYTES;
+    for (int i = 0; i < ZC_X86_TRAMP_CAPACITY; ++i) {
+        size_t start = me_get_offset(c);
+        x86_tramp_data_address(c, nf);
+        x86_rm(c, 0x8B, 10, 10, i * ZC_X86_TRAMP_SLOT_BYTES);
+        me_emit_u8(c, 0xE9); /* jmp rel32 to the common ABI marshaler */
+        me_emit_u32(c, (uint32_t)(dispatch - (me_get_offset(c) + 4)));
+        while (me_get_offset(c) < start + ZC_X86_TRAMP_ENTRY_BYTES) me_emit_u8(c, 0x90);
+    }
+}
+
 void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     size_t C = nf->nested_captured_count;
     size_t U = nf->param_count - C;
@@ -612,6 +641,7 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     if (fin_stack_n_pre & 1) frame += 8;
     if (frame & 15) frame += 16 - (frame & 15);
 
+    if (nf->tramp_pool_owner) x86_tramp_emit_pool_entries(c, nf);
     /* ---- prologue ---- */
     me_emit_u8(c, 0x55);                 /* push rbp */
     me_emit_u8(c, 0x48); me_emit_u8(c, 0x89); me_emit_u8(c, 0xE5); /* mov rbp, rsp */
@@ -646,19 +676,7 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
         x86_rm(c, 0x89, X86_R11, X86_RBP, -192 - 8 * m);
     }
 
-    /* ctx base: movabs r10, 0 + 8-byte absolute data reloc */
-    x86_rex(c, 1, 0, 0, 1);
-    me_emit_u8(c, 0xBA);                 /* movabs r10, imm64 */
-    size_t ctx_patch = me_get_offset(c);
-    me_emit_u64(c, 0);
-    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
-        ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
-        r->text_patch_offset = ctx_patch;
-        snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", nf->tramp_ctx_name);
-        r->is_call = false;
-    } else {
-        zero_cc_reloc_overflow_note(c);
-    }
+    if (!nf->tramp_pool_owner) x86_tramp_data_address(c, nf);
 
     /* ---- place final REGISTER units ---- */
     static const int gpr_slot_to_reg[6] = {7, 6, 2, 1, 8, 9};

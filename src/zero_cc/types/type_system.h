@@ -425,6 +425,10 @@ typedef struct ZeroCCFunction {
     size_t tramp_ctx_size;
     int tramp_stub_fn_idx;                  /* c->syms.functions index of the stub, -1 = none */
     bool is_tramp_stub;                      /* this entry IS a trampoline stub (no AST body) */
+    size_t tramp_pool_owner;                 /* lexical owner index plus one, or zero */
+    int32_t tramp_pool_ctx_off, tramp_pool_cookie_off;
+    bool has_tramp_pool_children;
+
 
     /* Sprint 99: nonlocal goto (goto to a label in an ANCESTOR function).
      * The nested function's body may contain `goto X;` where X is a label

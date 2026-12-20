@@ -18,6 +18,7 @@
 
 #include "zero_cc/types/types.h"
 #include "zero_cc/isa/tramp_stub.h"
+#include "zero_cc/isa/x86/x86_tramp_pool.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/parser/parser.h"
 #include "zero_cc/parser/cleanup.h"
@@ -1116,22 +1117,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                 }
                             }
 
-                            /* Phase 3b: a capturing nested function can only
-                             * be used through an indirect call via a
-                             * trampoline (its ABI has the hidden capture
-                             * params). Register the stub function (emitted
-                             * in compile.h right after the nested fn) and
-                             * its static context object (32 bytes per
-                             * capture: by-reference = pointer word, by-value
-                             * = value). x86-64 only: the stub is raw code
-                             * emitted by the x86-64 backend; other ISAs
-                             * reject address-taking of capturing nested fns
-                             * with a diagnostic instead of miscompiling.
-                             * Variadic captures and >32-byte by-value
-                             * captures have no static-stub representation.
-                             * Sprint 99: nested functions with nonlocal-goto
-                             * pairs also need the stub (the pair words
-                             * travel in the ctx) even without captures. */
+                            /* Register the callback stub and its data storage. */
                             nf->tramp_stub_fn_idx = -1;
                             if ((nf->nested_captured_count > 0 || nf->goto_pair_count > 0) &&
                                 !nf->is_variadic &&
@@ -1157,32 +1143,41 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                      * captures in the ctx. */
                                     nf->tramp_ctx_size = 32 * nf->nested_captured_count +
                                                           16 * (size_t)nf->goto_pair_count;
-                                    /* ctx: zero-initialized static object;
-                                     * only the compiler reads/writes it. */
+                                    if (c->x86_tramp_pool_aot && !nf->is_ms_abi &&
+                                        !nf->goto_pair_count && c->syms.tramp_pool_parse_owner) {
+                                        nf->tramp_pool_owner = c->syms.tramp_pool_parse_owner;
+                                        c->syms.functions[nf->tramp_pool_owner - 1].has_tramp_pool_children = true;
+                                    }
+                                    size_t ctx_storage = nf->tramp_pool_owner ?
+                                        ZC_X86_TRAMP_CAPACITY * ZC_X86_TRAMP_SLOT_BYTES : nf->tramp_ctx_size;
+                                    /* Pool cells hold frame pointers, not executable bytes. */
                                     ZeroCCType ctx_t;
                                     memset(&ctx_t, 0, sizeof(ctx_t));
                                     ctx_t.tag = TYPE_ARRAY;
-                                    ctx_t.size = nf->tramp_ctx_size;
+                                    ctx_t.size = ctx_storage;
                                     ctx_t.align = 16;
                                     (void)zero_cc_add_global_var(c, nf->tramp_ctx_name, ctx_t,
-                                                                  0, nf->tramp_ctx_size, true, false);
+                                                                  0, ctx_storage, true, false);
                                     /* Data layout (mirrors a zero-initialized global: .data
                                      * bytes or a .bss running offset) - without it the ctx
                                      * symbol would be undefined in AOT output. */
                                     {
                                         size_t coff;
-                                        if (nf->tramp_ctx_size >= 256) {
+                                        if (ctx_storage >= 256) {
                                             coff = c->out.bss_size;
-                                            c->out.bss_size += nf->tramp_ctx_size;
+                                            c->out.bss_size += ctx_storage;
                                         } else {
+                                            if (nf->tramp_pool_owner)
+                                                while (c->out.data_section.length % 16)
+                                                    zero_cc_emit_u8(&c->out.data_section, 0);
                                             coff = c->out.data_section.length;
-                                            for (size_t i = 0; i < nf->tramp_ctx_size; i++)
+                                            for (size_t i = 0; i < ctx_storage; i++)
                                                 zero_cc_emit_u8(&c->out.data_section, 0);
                                         }
                                         ZeroCCGlobalVar *ctx_gv = find_global_var(c, nf->tramp_ctx_name);
                                         if (ctx_gv) {
                                             ctx_gv->data_offset = coff;
-                                            ctx_gv->is_bss = (nf->tramp_ctx_size >= 256);
+                                            ctx_gv->is_bss = (ctx_storage >= 256);
                                         }
                                     }
                                     ZeroCCFunction *sf = &c->syms.functions[c->syms.function_count++];

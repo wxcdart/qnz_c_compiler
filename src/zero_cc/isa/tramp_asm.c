@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/isa/tramp_stub.h"
+#include "zero_cc/isa/x86/x86_tramp_pool.h"
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
 
 typedef struct {
@@ -255,6 +256,15 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
 static void tramp_asm_emit_x86(ZeroCCCompiler *c, const ZeroCCFunction *nf,
                                const ZeroCCTrampAsmPlan *p, FILE *out) {
     static const char *gpr_regs[6] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
+    if (nf->tramp_pool_owner) {
+        const char *name = nf->tramp_stub_name;
+        for (int i = 0; i < ZC_X86_TRAMP_CAPACITY; ++i) {
+            fprintf(out, ".L%s_pool_%d:\n\tmovq\t%s+%d(%%rip), %%r10\n\tjmp\t.L%s_pool_dispatch\n",
+                    name, i, nf->tramp_ctx_name, i * ZC_X86_TRAMP_SLOT_BYTES, name);
+            fprintf(out, "\t.fill\t%d-(.-.L%s_pool_%d),1,0x90\n", ZC_X86_TRAMP_ENTRY_BYTES, name, i);
+        }
+        fprintf(out, ".L%s_pool_dispatch:\n", name);
+    }
     fprintf(out, "\tpushq\t%%rbp\n");
     fprintf(out, "\tmovq\t%%rsp, %%rbp\n");
     fprintf(out, "\tsubq\t$%zu, %%rsp\n", p->frame);
@@ -266,7 +276,7 @@ static void tramp_asm_emit_x86(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         fprintf(out, "\tmovq\t%d(%%rbp), %%r11\n", 16 + 8 * m);
         fprintf(out, "\tmovq\t%%r11, %d(%%rbp)\n", -192 - 8 * m);
     }
-    fprintf(out, "\tleaq\t%s(%%rip), %%r10\n", nf->tramp_ctx_name);
+    if (!nf->tramp_pool_owner) fprintf(out, "\tleaq\t%s(%%rip), %%r10\n", nf->tramp_ctx_name);
     for (int i = 0; i < p->n; i++) {
         const ZeroCCTrampUnit *a = &p->u[i];
         if (a->fin_slot < 0) continue;
@@ -579,6 +589,8 @@ void zero_cc_emit_tramp_stub_asm(ZeroCCCompiler *c,
     ZeroCCTrampAsmPlan p;
     if (!tramp_asm_build(c, nf, &p)) return;
     FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
+    if (nf->tramp_pool_owner)
+        fprintf(out, "\t.pushsection .note.GNU-stack,\"\",@progbits\n\t.popsection\n");
     fprintf(out, "\t.globl %s\n", nf->tramp_stub_name);
     if (c->tgt.isa == ISA_AARCH32 && c->tgt.is_thumb)
         fprintf(out, "\t.thumb_func\n");

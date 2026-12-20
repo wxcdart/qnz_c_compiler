@@ -4,7 +4,7 @@ title: System V AMD64 ABI & Struct Calling Conventions (sret)
 description: Complete x86-64 System V ABI rules implemented in ZeroCC, including register assignment, by-value struct arguments, and hidden pointer (sret) returns for >16 byte structs.
 resource: abi/sysv-x86_64
 tags: [abi, x86_64, sret, structs, calling-convention, funcptr]
-timestamp: 2026-12-19T16:30:39Z
+timestamp: 2026-12-20T06:39:25Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,8 @@ status: active
 # System V AMD64 ABI & Struct Calling Conventions (`sret`)
 
 ZeroCC implements the System V AMD64 ABI for x86-64 across both JIT and AOT modes, verified by bidirectional linking with GCC.
+
+Sprint 865 adds an opt-in Linux x86-64 SysV AOT nested callback entry pool (`ZC_X86_TRAMP_POOL=1`). The callback is an ordinary code pointer backed by immutable entries, with one writable frame-pointer cell per active binding. Capacity is eight per nested body; the ninth traps before returning a pointer. Lifetime ends on ordinary return from the owner. See [the prototype notes](../nested_function_contexts.md) for supported modes and GCC interop checks.
 
 ## 1. Scalar & Small Struct Calling Conventions
 
