@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 911: include the existing binary128 and Decimal32/64/128 helpers in the slim x86-64 musl bundle, without shipping libgcc.
+
 - Sprint 910: reject sizes that cannot fit in the freestanding allocator before rounding or changing a live allocation. Bundled musl is unchanged.
 
 - Sprint 903: use the existing AArch32 trampoline word planner for fixed scalar capturing callbacks with named long long arguments, preserving the following stack integer in raw and GNU text.

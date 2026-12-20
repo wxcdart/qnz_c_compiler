@@ -115,6 +115,44 @@ def math_coverage_matrix(target, sysroot):
     return failures
 
 
+def check_native_numeric_helpers(compiler, sysroot, env, work):
+    """Check the x86-64 package, not the full runtime or host libraries."""
+    symbols = archive_defined_symbols(sysroot / "lib/libzerort.a")
+    required = {"__addtf3", "__multf3", "__divtf3",
+                "__bid_addsd3", "__bid_mulsd3", "__bid_divsd3",
+                "__bid_adddd3", "__bid_muldd3", "__bid_divdd3",
+                "__bid_addtd3", "__bid_multd3", "__bid_divtd3"}
+    if missing := sorted(required - symbols):
+        raise RuntimeError(f"Bundled x86-64 libzerort.a is missing: {', '.join(missing)}")
+    if forbidden := sorted({"malloc", "free", "printf"} & symbols):
+        raise RuntimeError(f"Unexpected libc symbols in slim libzerort.a: {', '.join(forbidden)}")
+
+    fixture = ROOT / "test/sysroot/numeric_helpers.c"
+    failures = 0
+    modes = ("binary128", "Decimal32", "Decimal64", "Decimal128")
+    for mode, name in enumerate(modes, start=1):
+        for opt in range(4):
+            label = f"numeric helpers {name} -O{opt}"
+            exe = work / f"numeric-{mode}-O{opt}"
+            try:
+                log = run([compiler, "--bundled-sysroot", "-v", f"-O{opt}",
+                           f"-DZC_NUMERIC_MODE={mode}", fixture, "-o", exe], env=env, cwd=work)
+                prefix = "Linking bundled sysroot: "
+                linked = {Path(line[len(prefix):]).resolve() for line in log.splitlines()
+                          if line.startswith(prefix)}
+                if (OWN_LINKER not in log or "Linking with system linker" in log
+                        or linked != {sysroot.resolve()}):
+                    raise RuntimeError(f"Not linked with the installed bundled sysroot:\n{log}")
+                if run([exe], env=env, cwd=work).strip() != "numeric helpers: ok":
+                    raise RuntimeError("Unexpected arithmetic result")
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                print(f"FAIL {label}: {exc}")
+                failures += 1
+            else:
+                print(f"ok   {label} (installed ZeroCC, bundled own linker, empty PATH)")
+    return len(modes) * 4, failures
+
+
 def check(tarball, sysroot_tarball, work):
     fixtures = sorted((ROOT / "test/neon_qemu").glob("*.c"))
     if not fixtures:
@@ -131,7 +169,8 @@ def check(tarball, sysroot_tarball, work):
     with tarfile.open(tarball, "r:gz") as native:
         for member in native:
             path = Path(member.name)
-            if "libgcc.a" in path.parts or path.parts[1:3] == ("sysroot", "aarch64"):
+            if (any(part == "libgcc.a" or part.startswith("libgcc_s.so") for part in path.parts)
+                    or path.parts[1:3] == ("sysroot", "aarch64")):
                 raise RuntimeError(f"Unexpected content in native package: {member.name}")
     with tarfile.open(sysroot_tarball, "r:gz") as target:
         for member in target:
@@ -169,6 +208,9 @@ def check(tarball, sysroot_tarball, work):
 
     failures = math_coverage_matrix("x86_64", native_sysroot)
     failures += math_coverage_matrix("aarch64", sysroot)
+    numeric_total, numeric_failures = check_native_numeric_helpers(
+        prefix / "bin/zerocc", native_sysroot, env, work)
+    failures += numeric_failures
 
     # Math-only smoke on each shipped target: installed compiler, empty
     # PATH, own linker, musl libc.a as the math provider (-lm resolves
@@ -222,9 +264,9 @@ def check(tarball, sysroot_tarball, work):
                 failures += 1
             else:
                 print(f"ok   {label} (installed ZeroCC, separate musl, own linker, empty PATH)")
-    total = len(cases) * 4 + math_total
+    total = len(cases) * 4 + math_total + numeric_total
     print(f"installed_neon_gate: {total - failures}/{total} passed "
-          f"(incl. {math_total} bundled musl math runs)")
+          f"(incl. {math_total} bundled musl math and {numeric_total} numeric helper runs)")
     return 1 if failures else 0
 
 

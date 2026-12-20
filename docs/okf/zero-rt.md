@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-20T23:52:44Z
+timestamp: 2026-12-21T01:06:26Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -22,6 +22,9 @@ status: active
 | Bare metal | The selected BSP/startup and bare-metal runtime supply the I/O and memory boundary. No Linux syscalls or musl are required by the BSP path. |
 
 Sprint 910: the full allocator rejects requests that would overlap the size field's free flag after rounding or cannot leave room for a block header. The check runs before `malloc` or nonzero `realloc` takes the heap lock. `calloc` also rejects multiplication overflow. Arena address addition and total growth are checked, and failed `realloc` does not change the original block. Bundled musl does not use this allocator. `make test-driver` verifies both runtime providers.
+
+
+Sprint 911: the slim x86-64 `libzerort.a` includes `soft_quad.o` and `soft_decimal.o` from the same build's full archive. Packaging fails if either is missing. The installed-package check verifies helper symbols and executes nonconstant binary128 and Decimal32/64/128 operations at `-O0` through `-O3` with no compiler on `PATH`. This does not change any arithmetic, musl's libc role, or the helper sets on other ISAs.
 
 ## Layout (`zero_rt/`)
 

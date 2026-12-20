@@ -100,7 +100,7 @@ else
 fi
 
 # libzerort.a: only the zero_rt members that do NOT overlap musl (compiler
-# support: 64/128-bit integer helpers, complex multiply/divide, soft float).
+# support: integer, complex, soft float, and target-specific numeric helpers).
 # The full zero_rt.a also defines malloc/free/stdio and must not be mixed
 # with musl's libc.a.
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/zc_sysroot_rt.XXXXXX")"
@@ -111,6 +111,12 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/zc_sysroot_rt.XXXXXX")"
     ar x "$RT_DIR/$RT" int128.o complex.o 2>/dev/null || true
   fi
   case "$ARCH" in
+    x86_64)
+      ar x "$RT_DIR/$RT" soft_float.o 2>/dev/null || true
+      ar x "$RT_DIR/$RT" soft_quad.o soft_decimal.o
+      for obj in soft_quad.o soft_decimal.o; do
+        [ -s "$obj" ] || { echo "build_sysroot: $obj missing from $RT" >&2; exit 1; }
+      done;;
     riscv32) ar x "$RT_DIR/$RT" soft_float.o soft_quad.o 2>/dev/null || true;;
     *) ar x "$RT_DIR/$RT" soft_float.o 2>/dev/null || true;;
   esac
