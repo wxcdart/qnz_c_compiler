@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 901: retain declared scalar-base file-scope function-pointer typedef parameters and variadic status, so fixed RV32 indirect calls pass `long long` in the named argument slots. Trampoline remapping is unchanged.
+
 - Sprint 916: size the internal `__builtin_va_list` from five target pointer slots, restoring the RV64 allocation and keeping the correct ILP32 width. The Sprint 892 virtual-header aliases and guards are unchanged.
 
 - Sprint 908: diagnose unsupported 32- and 64-byte generic struct/vector atomics instead of silently narrowing them, and report those sizes as not lock-free.

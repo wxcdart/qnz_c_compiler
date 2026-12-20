@@ -29,3 +29,12 @@ tag that must survive linking. The runner requires `R_RISCV_32` for
 all four pointer slots and compares GCC, ZeroCC raw and GNU-assembled
 ZeroCC text. Separate label-difference controls preserve both integer
 widths.
+
+## Fixed indirect calls through a function-pointer typedef
+
+Run `sh test/abi_interop/riscv32/typedef_call/run.sh` from the repo root.
+The caller is built with GCC, ZeroCC raw emission, or GNU-assembled ZeroCC
+text at `-O0` through `-O3`; the callee is always built separately with GCC.
+It checks the named `long long` in `a1:a2` after an `int`, a named pair split
+at `a7` and the stack, the inline declarator, and an anonymous variadic pair.
+Set `CROSS_CC`, `QEMU`, or `ZEROCC` to select tools.

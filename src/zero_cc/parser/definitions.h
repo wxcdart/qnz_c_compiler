@@ -1099,13 +1099,9 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
         }
         if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
         if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
-            int pdepth = 1;
-            c->lex.token_pos++;
-            while (c->lex.token_pos < c->lex.token_count && pdepth > 0) {
-                if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) pdepth++;
-                else if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) pdepth--;
-                c->lex.token_pos++;
-            }
+            /* Keep the fixed/variadic distinction and parameter types for
+             * indirect calls, just as for a spelled-out declarator. */
+            ttype = zc_apply_function_typedef_suffix(c, arena, ttype);
         }
         ZeroCCType fp_type = zero_cc_type_ptr(&ttype);
         fp_type.is_func_ptr = true;

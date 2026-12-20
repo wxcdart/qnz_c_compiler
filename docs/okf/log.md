@@ -3941,3 +3941,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `frontend-and-types.md`
 - Sprint 916: allocate the builtin va_list record from the target pointer width
+
+## 2026-12-20 — Updated `frontend-and-types.md`
+- Sprint 901: preserve scalar-base function-pointer typedef prototypes for fixed RV32 indirect call placement

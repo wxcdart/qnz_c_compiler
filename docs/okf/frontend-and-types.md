@@ -106,7 +106,9 @@ Sprint 810 routes scalar-base file-scope typedefs such as `typedef int (*Row)[16
 
 ## File-scope function typedef calls
 
-Sprint 816 records a file-scope scalar-base function typedef's parameter types even when the typedef name is parenthesized. A pointer parameter to that alias keeps the function identity and argument types in the `ZeroCCType` and semantic type paths. A call in a local initializer therefore receives the same type and ABI as a direct return call; a function-pointer typedef with an explicit star inside its group retains its existing spelling and behavior.
+Sprint 816 records a file-scope scalar-base function typedef's parameter types even when the typedef name is parenthesized. A pointer parameter to that alias keeps the function identity and argument types in the `ZeroCCType` and semantic type paths. A call in a local initializer therefore receives the same type and ABI as a direct return call; the pointer spelling remains distinct from a function typedef.
+
+Sprint 901 preserves the fixed or variadic prototype of scalar-base file-scope function-pointer aliases such as `typedef int (*Call)(int, long long, int)`. A fixed RV32 indirect call uses the next available integer registers, including a register/stack split at `a7`; only a genuinely anonymous variadic pair uses the variadic alignment rule. The same retained prototype drives raw and GNU-text lowering. The split-TU regression is `test/abi_interop/riscv32/typedef_call/`, with GCC, an inline declarator and a variadic tail as controls. Nested trampoline remapping is unchanged.
 
 ## File-scope initializer comma depth
 
