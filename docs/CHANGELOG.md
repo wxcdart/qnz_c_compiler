@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 871: classify binary32 and binary64 normal values by exponent, including subnormal boundaries on all hosted targets.
+
 - Sprint 870: x86-64 raw AOT and JIT preserve the magnitude of unsigned int operands in mixed float expressions, matching the text emitter.
 
 - Sprint 866: pass and return fixed-signature AArch64 16-byte GNU vectors in whole SIMD registers, with aligned stack fallback when the argument register window fills.

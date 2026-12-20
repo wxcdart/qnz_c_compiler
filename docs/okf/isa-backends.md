@@ -67,6 +67,11 @@ text share this classification. Split-TU fixture:
 `test/abi_interop/aarch64_vec128/check.sh` (GCC in both roles, O0 through O3).
 Variadic aggregate classification is separate.
 
+Sprint 871: `__builtin_isnormal` inspects the scalar FP exponent without
+scaling the value. The high 32-bit word works on ILP32 and LP64. Widened
+`float` retains the binary32 minimum-normal threshold; existing quad
+classification keeps its separate object path.
+
 ## Lazy Backend Initialization
 
 The global ISA→vtable registry lives in `src/zero_cc/isa/backend_registry.c` (Sprint 114: extracted from `x86_64.c` so no single ISA emitter owns the lookup). Backend structs (`x86_64_backend`, `aarch64_backend`, `riscv64_backend`, `riscv32_backend`) are non-`const` and lazily wired with their assembly emitter callbacks via `zero_cc_init_backends_once()` inside `zero_cc_get_backend()` and `zero_cc_get_native_backend()`.

@@ -12,6 +12,23 @@
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
 #include "zero_cc/ir/lowering/builtins/sve_pred.h"
 
+/* Scalar FP values are held as binary64 on all hosted targets. Read the
+ * little-endian high word explicitly so ILP32 doesn't truncate the exponent. */
+static int zc_f64_exponent(ZeroCCCompiler *c, int value) {
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    int32_t slot = (c->loc.stack_frame += 8);
+    ir_emit_fstore(c, value, TEMP_NONE, -slot);
+    int upper_addr = zc_alloc_temp(c), upper = zc_alloc_temp(c);
+    ir_emit_lea(c, upper_addr, BE(c)->fp_reg, 4 - slot);
+    ir_emit_load_32(c, upper, upper_addr);
+    int shift = zc_alloc_temp(c), mask = zc_alloc_temp(c), exp = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, shift, 20);
+    ir_emit_mov_imm(c, mask, 0x7FF);
+    ir_emit_shr(c, exp, upper, shift);
+    ir_emit_and(c, exp, exp, mask);
+    return exp;
+}
+
 /* Builtin lowering (isinf, signbit, float comparisons, copysign): returns true when a builtin in this group was lowered. */
 bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
         const char *name, ZeroCCASTNode *callee, bool callee_is_ident,
@@ -273,9 +290,7 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             return true;
         }
 
-        /* __builtin_isnormal(x) - neither zero, subnormal, inf, nor
-         * NaN: x != 0 && x == x && x/2^30 != x (subnormals flush to 0
-         * at /2^30; inf scales to itself). */
+        /* Test the exponent, not an arithmetic approximation. */
         if (callee_is_ident && callee->s.str &&
             strncmp(callee->s.str, "__builtin_isnormal", 18) == 0) {
             if (zc_arg_is_f128(c, arena, node->right)) {
@@ -284,37 +299,22 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 *out_temp = zc_f128_classify(c, addr, ZC_F128_CLASS_ISNORMAL);
                 return true;
             }
-            int t_x = lower_expr(c, arena, node->right);
+            const ZeroCCASTNode *arg = zero_cc_ast_get(arena, node->right);
+            const TypeInfo *type = arg ? ast_node_get_typeinfo(c, arg) : NULL;
+            int value = lower_expr(c, arena, node->right);
             if (!c->expr.is_float) {
                 int conv = zc_alloc_temp(c);
-                ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_x);
-                t_x = conv;
+                ir_emit_cvtsi2sd(c, conv, value);
+                value = conv;
             }
-            int zero_i = zc_alloc_temp(c);
-            ir_emit_mov_imm(c, zero_i, 0);
-            int zero_f = zc_alloc_temp(c);
-            ir_emit_cvtsi2sd(c, (uint32_t)zero_f, (uint32_t)zero_i);
-            int p230_i = zc_alloc_temp(c);
-            ir_emit_mov_imm(c, p230_i, 1073741824); /* 2^30 */
-            int p230_f = zc_alloc_temp(c);
-            ir_emit_cvtsi2sd(c, (uint32_t)p230_f, (uint32_t)p230_i);
-            int t_xd = zc_alloc_temp(c);
-            ir_emit_fdiv(c, (uint32_t)t_xd, (uint32_t)t_x, (uint32_t)p230_f);
-            int t_nz = zc_alloc_temp(c);
-            ir_emit_cmp(c, t_x, zero_f);
-            ir_emit_cond_set(c, t_nz, CC_NE);
-            int t_ne = zc_alloc_temp(c);
-            ir_emit_cmp(c, t_xd, t_x);
-            ir_emit_cond_set(c, t_ne, CC_NE);
-            int t_eq = zc_alloc_temp(c);
-            ir_emit_cmp(c, t_x, t_x);
-            ir_emit_cond_set(c, t_eq, CC_EQ);
-            int t_a = zc_alloc_temp(c);
-            ir_emit_and(c, t_a, t_nz, t_ne);
-            int res_temp = zc_alloc_temp(c);
-            ir_emit_and(c, res_temp, t_a, t_eq);
+            int exp = zc_f64_exponent(c, value);
+            /* Widened float subnormals are normal as doubles. The smallest
+             * normal float has binary64 biased exponent 1023 - 126. */
+            int min_exp = type && type->kind == TYPE_KIND_FLOAT ? 1023 - 126 : 1;
+            int above_subnormal = zc_ovf_cmp_set_imm(c, exp, min_exp, CC_GE);
+            int finite = zc_ovf_cmp_set_imm(c, exp, 0x7FF, CC_LT);
+            *out_temp = zc_ovf_and(c, above_subnormal, finite);
             c->expr.is_float = 0;
-            *out_temp = res_temp;
             return true;
         }
 

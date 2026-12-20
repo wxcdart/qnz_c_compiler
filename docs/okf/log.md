@@ -22,6 +22,11 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 871 normal floating-point classification
+
+`__builtin_isnormal` uses the exponent and retains the source format
+boundary for widened `float`. See [ISA Backends](./isa-backends.md).
+
 ## 2026-12-20: Sprint 870 x86-64 integer-to-float emitter parity
 
 Raw x86-64 integer-to-single conversion now uses the full register, like
