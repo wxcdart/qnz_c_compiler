@@ -16,6 +16,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Atomic typedef members | 837 | Instinct compiler lane | Preserve atomic qualification when a struct or union member uses an atomic typedef, including array elements and pointers. Verify the untouched FFmpeg pthread_frame.c. | `359c0f40` | Implementing | Product follows maintainer landing window. |
 | File-scope alignment specifier ordering | 838 | Instinct compiler lane | Accept _Alignas before or among storage and type qualifiers on file-scope object declarations. Verify alignment/linkage and untouched FFmpeg swscale.c and swscale_unscaled.c. | `d8f658cb` | Implementing | Product follows maintainer landing window. |
 | Develop | 840 | Develop lead | GCC differential brace-init address coverage: nested casts, multiple grouping parens, array members, -1 offsets; JIT/text-AOT/raw-AOT separate; signed subtraction and element scaling incl. 32-bit; fixture in normal suite; fix bugs found. | `2fa43757` | Implementing | Bugs first; preserve active claims |
+| Macro replacement rescan | 841 | Instinct compiler lane | Rescan a function-like macro name formed by token paste with following caller tokens. Preserve recursion suppression and verify untouched FFmpeg libswscale/uops_backend.c. | `98b49323` | Implementing | Product follows maintainer landing window. |
 
 <details>
 <summary>Landed history (208 rows)</summary>
