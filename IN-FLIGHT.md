@@ -12,6 +12,9 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | AArch64 GNU 128-bit vector ABI | 866 | Instinct compiler lane | Correct mixed GCC and ZeroCC caller/callee register placement for by-value GNU float vector_size(16) arguments and results. Keep variadic aggregate HFA in 864. | `73470f01` | Claimed | Separate from 864; use coordinated product windows |
 | Long double to float single rounding | 868 | Instinct compiler lane | Fix x86-64 direct and conditional casts from long double to float immediately above/below a binary32 midpoint; preserve direct rounding without a binary64 intermediate. | `73470f01` | Claimed | Independent; gate exact tree |
 | x86-64 mixed unsigned integer and float conversion | 870 | Instinct survey lane | Match raw/JIT integer-to-single conversion to the text emitter; preserve unsigned 32-bit magnitude in mixed arithmetic and add a GCC differential regression. | `5dea75df` | Claimed | Independent; gate exact tree |
+| Binary64 isnormal subnormal classification | 871 | Instinct compiler lane | Correct __builtin_isnormal for binary64 subnormals; verify zero, minimum normal, infinities and NaNs on the five hosted ISAs. | `edc693b1` | Claimed | Independent; gate exact tree |
+| ILP32 runtime double signbit | 872 | Instinct compiler lane | Read the sign bit of a runtime binary64 pair on AArch32 and RV32, including negative zero and negative finite values. Verify existing LP64 behavior stays unchanged. | `edc693b1` | Claimed | Independent; gate exact tree |
+| ILP32 64-bit bit builtin width cluster | 873 | Instinct compiler lane | Check and fix pair handling of clzll, ctzll, popcountll, parityll, ffsll and bswap64 on AArch32/RV32. Match GCC on high-word significant inputs. | `edc693b1` | Claimed | Independent; gate exact tree |
 
 <details>
 <summary>Landed history (238 rows)</summary>
