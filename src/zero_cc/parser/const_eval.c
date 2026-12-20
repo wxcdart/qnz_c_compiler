@@ -993,6 +993,7 @@ ZCConstVal parse_unary(ZeroCCCompiler *c, size_t *pos)
                         if (ty.tag == TYPE_STRUCT || ty.tag == TYPE_UNION) {
                             for (size_t m = 0; m < ty.member_count; m++) {
                                 if (strcmp(ty.members[m].name, mname) == 0) {
+                                    if (ty.members[m].is_bitfield) break;
                                     total_offset += (int64_t)ty.members[m].offset;
                                     if (ty.members[m].base && (ty.members[m].tag == TYPE_STRUCT || ty.members[m].tag == TYPE_UNION)) {
                                         ty = *ty.members[m].base;
@@ -1011,7 +1012,13 @@ ZCConstVal parse_unary(ZeroCCCompiler *c, size_t *pos)
                                 }
                             }
                         }
-                        if (!found) break;
+                        if (!found) {
+                            size_t token_pos = c->lex.token_pos;
+                            c->lex.token_pos = *pos - 1;
+                            diag_report_error_at_token(c, "cannot take address of member '%s' in offset expression", mname);
+                            c->lex.token_pos = token_pos;
+                            break;
+                        }
                     } else {
                         break;
                     }

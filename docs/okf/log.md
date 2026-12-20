@@ -22,6 +22,12 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 863 static aggregate null-base member offsets
+
+The brace walker sends null-base member offsets in integer slots to the
+constant evaluator instead of treating them as symbol addresses. See
+[Frontend and Types](./frontend-and-types.md).
+
 ## 2026-12-20: Sprint 860 grouped static initializer delimiters
 
 Callback-table null entries and scalar pointer differences now consume

@@ -54,6 +54,31 @@ static inline size_t zc_skip_addr_prefix(ZeroCCCompiler *c, size_t pos, ZcAddrPr
     return pos;
 }
 
+/* `&((T *)0)->member` is a null-base integer offset, not an
+ * address of a named object. Let the scalar constant evaluator handle
+ * the complete expression (including casts and subtraction). The probe
+ * is syntactic; parsing a type here could register an anonymous record
+ * before the actual constant parser sees it. */
+static inline bool zc_probe_null_member_offset(ZeroCCCompiler *c, size_t pos) {
+    const ZeroCCToken *t = c->lex.tokens;
+    size_t n = c->lex.token_count;
+    pos = zc_skip_addr_prefix(c, pos, NULL);
+    if (pos + 2 >= n || t[pos++].type != TK_AMP) return false;
+    if (t[pos++].type != TK_LPAREN || t[pos++].type != TK_LPAREN ||
+        !zero_cc_tok_is_type_start(c, pos)) return false;
+    int depth = 1;
+    while (pos < n) {
+        if (t[pos].type == TK_LPAREN) depth++;
+        if (t[pos].type == TK_RPAREN && --depth == 0) break;
+        pos++;
+    }
+    return pos + 4 < n && t[pos - 1].type == TK_STAR &&
+           t[pos + 1].type == TK_NUM && t[pos + 1].num_val == 0 &&
+           !(t[pos + 1].int_suffix & 8) &&
+           t[pos + 2].type == TK_RPAREN && t[pos + 3].type == TK_ARROW &&
+           t[pos + 4].type == TK_IDENT;
+}
+
 /* Close grouping/address parens at *pos (Sprint 831). */
 static inline void zc_close_addr_parens(ZeroCCCompiler *c, size_t *pos, int *pdepth, int *gdepth) {
     while (((pdepth && *pdepth > 0) || *gdepth > 0) && *pos < c->lex.token_count &&

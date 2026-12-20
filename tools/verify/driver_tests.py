@@ -1032,6 +1032,20 @@ def check_grouped_brace_address(scratch):
                   f"rc={rc} err={err!r}")
 
 
+def check_null_base_offset_diagnostics(scratch):
+    bad = scratch / "null-base-offset-bad.c"
+    for name, expression in (
+        ("missing", "((struct S *)0)->missing"),
+        ("non-record", "((int *)0)->member"),
+        ("bit-field", "((struct S *)0)->bit"),
+    ):
+        bad.write_text("struct S { int member; unsigned bit : 1; };\n"
+                       f"unsigned long offsets[] = {{ (unsigned long)&{expression} }};\n")
+        rc, _, err = run_zerocc(["-c", str(bad), "-o", str(scratch / "bad-offset.o")])
+        check(f"null-base-offset-{name}", rc == 1 and "cannot take address of member" in err,
+              f"rc={rc} err={err!r}")
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -1045,6 +1059,7 @@ def main():
         check_jit_phase_reporting()
         check_preprocessed_assembly(tmp)
         check_grouped_brace_address(scratch)
+        check_null_base_offset_diagnostics(scratch)
         check_member_load_width(scratch)
         check_fib_edge_loop(scratch)
         check_scalar_reduce(scratch)

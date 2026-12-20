@@ -2415,7 +2415,9 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
         } else if ((c->lex.tokens[c->lex.token_pos].type == TK_AMP ||
                     (c->lex.tokens[c->lex.token_pos].type == TK_LOGAND && c->lex.token_pos + 1 < c->lex.token_count && c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) ||
                    (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN && zc_probe_cast_amp(c))) &&
-                   !zc_probe_clit_init(c, c->lex.token_pos, NULL, NULL)) {
+                   !zc_probe_clit_init(c, c->lex.token_pos, NULL, NULL) &&
+                   !(zero_cc_type_is_integer(&tgt.val_type) &&
+                     zc_probe_null_member_offset(c, c->lex.token_pos))) {
             /* Casts/grouping around the address (Sprint 831); Sprint
              * 840 records the prefix so a trailing +/- scales by its
              * left operand's type. */

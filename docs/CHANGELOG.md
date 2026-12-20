@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 863: fold null-base member offsets in static integer aggregate initializers instead of treating them as symbol relocations.
+
 - Sprint 860: consume the matching closing parenthesis after grouped function-pointer array constants and scalar pointer differences, preserving callback slot width and nested pointer-offset scaling.
 - Sprint 859: convert real scalars to the declared `_Complex float` or `_Complex double` representation before loading non-x86 return registers. AArch64 and RV64 use two scalar float return registers, matching GCC in both directions.
 

@@ -120,6 +120,13 @@ pointer result or a pointer-difference integer result. This leaves the
 following comma, semicolon, or grouped offset to its owning parser.
 Regression: `test/jit/grouped_static_initializer_end.c`.
 
+Sprint 863: a static integer aggregate slot can use the GCC-style
+`(unsigned long)((unsigned char *)&((T *)0)->member - (unsigned char *)0)`
+idiom. The brace walker routes this null-base member form to the scalar
+constant evaluator rather than creating a relocation. That evaluator uses
+the record layout and rejects nonexistent members and bit-field addresses.
+Regression: `test/jit/null_base_member_offset.c` and c-torture `920928-4`.
+
 Sprint 854: a static-local pointer array referenced only from another
 static local (`static int **q = p;`) segfaulted raw `-O2`/`-O3` and
 `-flto`. The IPO/LTO dead-global strippers did not mark kind-4 (in-TU
