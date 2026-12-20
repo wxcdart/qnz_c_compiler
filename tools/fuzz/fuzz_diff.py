@@ -169,6 +169,16 @@ INT_TYPES_128 = INT_TYPES + [TY_I128]
 STRUCT_SIZE = {}   # struct tag -> size (model)
 
 
+def signed_i128_checkpoint_literal(value):
+    """Emit an exact signed __int128 using tokens that fit in 64 bits."""
+    # Form |value|-1 for negatives so INT128_MIN never requires an
+    # unrepresentable positive signed intermediate.
+    magnitude = -value - 1 if value < 0 else value
+    high, low = divmod(magnitude, 1 << 64)
+    bits = f"(((__int128){high}ULL << 64) | {low}ULL)"
+    return f"(-{bits} - 1)" if value < 0 else bits
+
+
 def value_range(ty):
     w = ty.width
     if w <= 8:
@@ -733,7 +743,9 @@ class Gen:
         for s in stmts:
             out.extend(self.emit_stmt(s, 1))
         for n, t, v in checks:
-            if t.width == 64 and t.signed:
+            if t.width == 128 and t.signed:
+                lit = signed_i128_checkpoint_literal(v)
+            elif t.width == 64 and t.signed:
                 lit = "%dLL" % v
             elif t.width == 64 and not t.signed:
                 lit = "%dULL" % v
