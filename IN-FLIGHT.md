@@ -8,6 +8,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 858 | Develop lead | Prototype precompiled-entry W^X nested-function contexts on x86-64 (Walter chose pool over execstack): bounded slot pool with explicit identity/lifetime, capacity-exhaustion behavior, reuse/lifetime tests, GCC-caller interop; update `docs/nested_function_contexts.md`. Other ISAs keep current stub. | `3188c182` | Claimed | After 856 claim preserved; gates exact tree |
 | Non-x86 scalar complex returns | 859 | Instinct compiler lane | Convert real scalar operands to correctly typed _Complex float/double return objects on AArch64, AArch32, RV64 and RV32; align return register pairs with GCC without touching variadic/complex argument classification or long-double/integer-complex. | `1ccf2a97` | Claimed | After 856; independent of Develop 858 |
+| Grouped static initializer continuation | 860 | Instinct compiler lane | Fix the Sprint 840 brace-initializer parser regression exposed by the stock FFmpeg callback-table null entry; preserve signed/grouped pointer scaling, verify untouched FFmpeg and the four c-torture rejects. | `cb9e89ad` | Claimed | Independent of 858/859; gate exact tree |
 
 <details>
 <summary>Landed history (231 rows)</summary>
