@@ -8,6 +8,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 858 | Develop lead | Prototype precompiled-entry W^X nested-function contexts on x86-64 (Walter chose pool over execstack): bounded slot pool with explicit identity/lifetime, capacity-exhaustion behavior, reuse/lifetime tests, GCC-caller interop; update `docs/nested_function_contexts.md`. Other ISAs keep current stub. | `3188c182` | Claimed | After 856 claim preserved; gates exact tree |
 | Grouped static initializer continuation | 860 | Instinct compiler lane | Fix the Sprint 840 brace-initializer parser regression exposed by the stock FFmpeg callback-table null entry; preserve signed/grouped pointer scaling, verify untouched FFmpeg and the four c-torture rejects. | `cb9e89ad` | Claimed | Independent of 858/859; gate exact tree |
+| Wide-bitfield mixed-signedness division | 861 | Instinct compiler lane | Reproduce and fix the 40-bit bitfield compound-division conversion mismatch with a wider unsigned RHS, including aligned and packed ILP32 cases; cover remainder only where it shares the conversion path. | `a9417c71` | Claimed | After 860; before the AArch32 FP-preservation follow-up |
 
 <details>
 <summary>Landed history (232 rows)</summary>
