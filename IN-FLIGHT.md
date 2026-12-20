@@ -11,6 +11,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Nested callback W^X entry pool prototype | 865 | Instinct compiler lane | User-directed takeover superseding Develop 858. Prototype on one hosted ISA: bounded immutable precompiled entries, clear capacity failure, reuse/lifetime and GCC-caller tests. If the pool is too complex or interoperability is not required, document data-only descriptors with foreign callbacks unsupported. Never executable stack. | `d2e548f` | Claimed | After 862 and 864; leave the 858 row for Develop closeout |
 | AArch64 GNU 128-bit vector ABI | 866 | Instinct compiler lane | Correct mixed GCC and ZeroCC caller/callee register placement for by-value GNU float vector_size(16) arguments and results. Keep variadic aggregate HFA in 864. | `73470f01` | Claimed | Separate from 864; use coordinated product windows |
 | Long double to float single rounding | 868 | Instinct compiler lane | Fix x86-64 direct and conditional casts from long double to float immediately above/below a binary32 midpoint; preserve direct rounding without a binary64 intermediate. | `73470f01` | Claimed | Independent; gate exact tree |
+| x86-64 mixed unsigned integer and float conversion | 870 | Instinct survey lane | Match raw/JIT integer-to-single conversion to the text emitter; preserve unsigned 32-bit magnitude in mixed arithmetic and add a GCC differential regression. | `5dea75df` | Claimed | Independent; gate exact tree |
 
 <details>
 <summary>Landed history (238 rows)</summary>
