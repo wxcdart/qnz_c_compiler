@@ -116,13 +116,13 @@ static bool zc_type_offset_is_bool(const ZeroCCType *t, size_t off) {
     return false;
 }
 
-/* ILP32 integer vector lanes are four memory words, not GPR128 values. */
-static bool zc_store_w32_i128_vector_init(ZeroCCCompiler *c, const ZeroCCType *vec,
-                                         const TypeInfo *src, int value, int32_t off) {
-    if (!zc_target_is_32bit(c) || !zero_cc_type_is_vector(vec) || !vec->base)
-        return false;
+/* ILP32 integer brace leaves, including vector lanes, use address-form
+ * values: copy four memory words rather than emitting a GPR128 store. */
+static bool zc_store_w32_i128_init(ZeroCCCompiler *c, ZeroTypeTag tag,
+                                  const TypeInfo *src, int value, int32_t off) {
+    if (!zc_target_is_32bit(c)) return false;
     if (c->expr.is_float)
-        value = zc_emit_fp_to_i128(c, value, vec->base->tag == TYPE_UINT128);
+        value = zc_emit_fp_to_i128(c, value, tag == TYPE_UINT128);
     else if (!c->expr.is_128)
         value = zc_w32_i128_from_scalar(c, value, c->expr.is_64, type_is_unsigned(src));
     int dst = zc_alloc_temp(c);
@@ -492,9 +492,9 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     val_temp = zc_half_init_bits(c, val_temp);
                 if (abs_sz == 2 && zc_type_offset_is_bf16(&sym->type, abs_off))
                     val_temp = zc_bf16_init_bits(c, val_temp);
-                if (zc_type_offset_is_int128(&sym->type, abs_off)) {
-                    if (zc_store_w32_i128_vector_init(c, &sym->type, elem_reg_ti, val_temp,
-                                                     abs_store_off)) {
+                ZeroTypeTag abs_i128 = zc_type_offset_int128_tag(&sym->type, abs_off);
+                if (abs_i128 != TYPE_VOID) {
+                    if (zc_store_w32_i128_init(c, abs_i128, elem_reg_ti, val_temp, abs_store_off)) {
                         cur_ref = elem_node->next;
                         continue;
                     }
@@ -852,10 +852,10 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             int elem_dec_w = zc_dec_active(c)
                 ? zc_type_offset_decimal_width(&sym->type, elem_offset) : 0;
             bool elem_is_d128 = elem_dec_w == 128;
-            bool elem_is_i128 = elem_size == 16 &&
-                                zc_type_offset_is_int128(&sym->type, elem_offset);
-            if (elem_is_i128 && zc_store_w32_i128_vector_init(
-                    c, &sym->type, elem_reg_ti, val_temp, store_offset)) {
+            ZeroTypeTag elem_i128 = elem_size == 16
+                ? zc_type_offset_int128_tag(&sym->type, elem_offset) : TYPE_VOID;
+            bool elem_is_i128 = elem_i128 != TYPE_VOID;
+            if (elem_is_i128 && zc_store_w32_i128_init(c, elem_i128, elem_reg_ti, val_temp, store_offset)) {
                 idx++;
                 cur_ref = elem_node->next;
                 continue;

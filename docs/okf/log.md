@@ -3920,3 +3920,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `frontend-and-types.md`
 - Sprint 896: evaluate size-determining explicit VLA bounds in `sizeof(type-name)`.
+
+## 2026-12-20 — Updated `frontend-and-types.md`
+- Sprint 897: write the full address-form ILP32 four-word initializer for wide aggregate leaves.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 897: write all four words of `__int128` members in AArch32 and RV32 aggregate brace initialization, without changing by-value calling conventions.
+
 - Sprint 896: evaluate explicit variable array bounds in `sizeof(type-name)` once when they determine the result, without evaluating pointer pointee bounds.
 
 - Sprint 895: preserve 128-bit vector operands across the x86-64 divide and remainder helper calls under register pressure.

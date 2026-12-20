@@ -184,28 +184,27 @@ int zc_type_offset_decimal_width(const ZeroCCType *t, size_t off) {
     return 0;
 }
 
-/* True when the scalar leaf at byte offset `off` of aggregate `t` is
- * __int128 / unsigned __int128 (a 16-byte integer leaf). */
-bool zc_type_offset_is_int128(const ZeroCCType *t, size_t off) {
-    if (!t) return false;
-    if ((t->tag == TYPE_INT128 || t->tag == TYPE_UINT128) && t->size == 16) return true;
+/* Identify a signed or unsigned 128-bit integer leaf at this offset. */
+ZeroTypeTag zc_type_offset_int128_tag(const ZeroCCType *t, size_t off) {
+    if (!t) return TYPE_VOID;
+    if ((t->tag == TYPE_INT128 || t->tag == TYPE_UINT128) && t->size == 16) return t->tag;
     if ((t->tag == TYPE_ARRAY || zero_cc_type_is_vector(t)) && t->base) {
         size_t el_sz = t->base->size ? t->base->size : 4;
-        return zc_type_offset_is_int128(t->base, el_sz ? (off % el_sz) : 0);
+        return zc_type_offset_int128_tag(t->base, el_sz ? (off % el_sz) : 0);
     }
     if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
         for (size_t i = 0; i < t->member_count; i++) {
             const ZeroCCStructMember *m = &t->members[i];
             if (off >= m->offset && off < m->offset + m->size) {
-                if (m->tag == TYPE_INT128 || m->tag == TYPE_UINT128) return true;
-                if (m->tag == TYPE_ARRAY && m->base) return zc_type_offset_is_int128(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
+                if (m->tag == TYPE_INT128 || m->tag == TYPE_UINT128) return m->tag;
+                if (m->tag == TYPE_ARRAY && m->base) return zc_type_offset_int128_tag(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
                 if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)
-                    return zc_type_offset_is_int128(m->base, off - m->offset);
-                return false;
+                    return zc_type_offset_int128_tag(m->base, off - m->offset);
+                return TYPE_VOID;
             }
         }
     }
-    return false;
+    return TYPE_VOID;
 }
 
 /* True when the scalar leaf at byte offset `off` of aggregate `t` is _Float16. */

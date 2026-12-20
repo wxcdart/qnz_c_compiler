@@ -12,6 +12,12 @@ status: active
 
 # Frontend, Type System & Semantic Analysis
 
+Sprint 897 uses the existing four-word ILP32 initializer store for
+recognized signed and unsigned `__int128` scalar leaves, not only vector
+lanes. Both the stamped and positional brace paths use address-form values;
+nonwide source integers extend by source signedness and FP sources use the
+existing destination-signedness conversion. By-value ABI rules are unchanged.
+
 Sprint 896 retains the explicit outer array bound span for runtime
 `sizeof(type-name)`. Bounds are parsed as expressions and multiplied by
 the element size using target `size_t`. Pointer pointee bounds are unevaluated
