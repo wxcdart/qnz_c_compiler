@@ -12,13 +12,13 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | AArch64 GNU 128-bit vector ABI | 866 | Instinct compiler lane | Correct mixed GCC and ZeroCC caller/callee register placement for by-value GNU float vector_size(16) arguments and results. Keep variadic aggregate HFA in 864. | `73470f01` | Claimed | Separate from 864; use coordinated product windows |
 | 128-bit integer vector div/rem | 867 | Instinct compiler lane | Preserve signed 128-bit lanes for division and remainder of GNU vector_size(16), including quotient bits above bit 63. Compare to independent GCC results. | `73470f01` | Claimed | Independent; gate exact tree |
 | Long double to float single rounding | 868 | Instinct compiler lane | Fix x86-64 direct and conditional casts from long double to float immediately above/below a binary32 midpoint; preserve direct rounding without a binary64 intermediate. | `73470f01` | Claimed | Independent; gate exact tree |
-| Virtual ctype blank and ASCII declarations | 869 | Instinct compiler lane | Provide the missing isblank and isascii declarations in applicable ctype.h virtual headers. Verify ordinary calls, function designators and physical-header coexistence. | `73470f01` | Claimed | Independent; gate exact tree |
 
 <details>
-<summary>Landed history (236 rows)</summary>
+<summary>Landed history (237 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Virtual ctype blank and ASCII declarations | 869 | Instinct compiler lane | Declare isblank and isascii in virtual ctype.h; direct calls and function address tests. | `97b10c66` | Landed as `b77a2d60` | Native 554/554, driver 418/418, preproc 24/24, diagnostics clean, 12 focused JIT/raw/text passes with GCC oracle, style and OKF. |
 | AArch32 d15 callee-save preservation | 862 | Instinct compiler lane | Save and restore AAPCS32 d15 around s30 narrowing stores in the raw/text emitters. | `5908577e` | Landed as `627b748d` | Native 553/553; both mixed GCC paths plus control 12/12 at O0–O3; raw five-ISA 688/688; AArch32 text 136/136. |
 | Wide-bitfield mixed-signedness division | 861 | Instinct compiler lane | Apply promoted common integer precision and signedness to compound division/remainder before truncating to the field width, including packed ILP32. | `eb88815d` | Landed as `e352a503` | Native 553/553, optimizer 421 deterministic passes (one known ASLR case), ABI 31/31, fuzz 112 pass/0 fail/8 reference discards, strict raw QEMU 688/688, focused raw/text matrix 40/40. |
 | Null-base member offsets in static aggregates | 863 | Instinct compiler lane | Fold GCC-style null-base member offsets through integer evaluation without a symbol relocation; reject invalid members and bit-field addresses. | `ecceb4ad` | Landed as `a0b15cd5` | Native 553/553, opt 421 compared/0 fail, driver 418/418, preproc 24/24, 40 cross raw/text runs, all four focused torture cases pass; 3,934 normal torture rows, no gate regressions. Six-case heavy tranche not completed locally. |
