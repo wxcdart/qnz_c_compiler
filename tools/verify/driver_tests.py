@@ -2581,10 +2581,8 @@ def main():
              "duplicate asm operand name 'x'"),
             ("asm-name-missing-bracket", 'void f(int a) { __asm__("nop # %[x" : : [x] "r"(a)); }',
              "unclosed named asm operand reference"),
-            ("asm-name-slot-10",
-             'void f(int a) { int x, y, z; __asm__("nop # %[last]" : "=r"(x), "=r"(y), "=r"(z)'
-             ' : "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), [last] "m"(a)); }',
-             "named asm operand 'last' has slot 10; only slots 0-9 are supported"),
+            ("asm-name-private-reference", 'void f(int a) { __asm__("nop # %[10]" : : "r"(a)); }',
+             "unknown asm operand name '10'"),
         ):
             case.write_text(source + "\n")
             rc, _, err = run_zerocc(["-S", str(case), "-o", str(case.with_suffix(".s"))])
@@ -2593,6 +2591,13 @@ def main():
                         ' : "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), "m"(a), [last] "m"(a)); }\n')
         rc, _, err = run_zerocc(["-S", str(case), "-o", str(case.with_suffix(".s"))])
         check("asm-name-slot-9", rc == 0, f"rc={rc} err={err!r}")
+        case.write_text('int f(int a) { int x, y, z; __asm__("nop # %k[m]q" : "=r"(x), "=r"(y), "=r"(z)'
+                        ' : "0"(a), "1"(2), "2"(3), "m"(a), "m"(a), "m"(a), "m"(a), [m] "r"(a));'
+                        ' return x + y; }\n')
+        rc, _, err = run_zerocc(["-S", str(case), "-o", str(case.with_suffix(".s"))])
+        text = case.with_suffix(".s").read_text() if rc == 0 else ""
+        check("asm-name-slot-10-delimited", rc == 0 and re.search(r"nop # %(?:e[a-z]{2}|r\d+d)q\b", text),
+              f"rc={rc} err={err!r}")
 
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} driver tests passed")

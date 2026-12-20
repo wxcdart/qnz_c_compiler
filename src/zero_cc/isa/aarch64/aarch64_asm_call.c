@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/ir/asm_named_slot.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/ir/asm_emitter.h"
@@ -526,13 +527,11 @@ void aarch64_emit_inline_asm_asm(ZeroCCCompiler *c, size_t idx, FILE *out) {
                 }
             }
             int width_override = 0;
-            if (*p == 'w') { width_override = 32; p++; }
-            else if (*p == 'x') { width_override = 64; p++; }
-
-            int op_idx = -1;
-            if (*p >= '0' && *p <= '9') {
-                op_idx = *p - '0';
-                p++;
+            int op_idx = zc_asm_decode_named_slot(&p, &width_override);
+            if (op_idx < 0) {
+                if (*p == 'w') { width_override = 32; p++; }
+                else if (*p == 'x') { width_override = 64; p++; }
+                if (*p >= '0' && *p <= '9') op_idx = *p++ - '0';
             }
 
             if (op_idx >= 0 && op_idx < aa->op_count) {

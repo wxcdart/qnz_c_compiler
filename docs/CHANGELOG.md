@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 842: allow named inline-asm operands in slots 10–15 on existing emitters without changing numeric operands, asm goto labels, or constraints.
+
 - Sprint 841: rescan function-like macro names formed by token paste when a complete argument list follows in caller tokens.
 
 - Sprint 839: close the enclosing parentheses after a scaled address offset in static brace initializers, without accepting unbalanced groups.

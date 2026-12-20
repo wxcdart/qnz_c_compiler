@@ -259,7 +259,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
             if (asm_bad_name) diag_report_error_at_token(c, "invalid asm operand name declaration");
             bool valid = !asm_bad_name &&
                          zc_asm_names_unique(c, names, out_count + in_count, asm_labels, asm_label_count) &&
-                         zc_asm_resolve_names(c, asm_tpl, names, out_count + in_count);
+                         zc_asm_resolve_names(c, &asm_tpl, names, out_count + in_count);
             c->lex.token_pos = after_asm;
             if (!valid) {
                 free(asm_tpl);

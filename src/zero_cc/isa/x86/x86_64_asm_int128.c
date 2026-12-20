@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/ir/asm_named_slot.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/ir/asm_emitter.h"
@@ -393,16 +394,23 @@ void x86_emit_inline_asm_asm(ZeroCCCompiler *c, size_t idx, FILE *out) {
                     continue;
                 }
             }
-            if (*p >= '0' && *p <= '9') {
-                int n = *p - '0';
-                p++;
-                int width = 0;
-                if (*p == 'a') { p++; }                       /* alternate: same form in Phase 1 */
-                else if (*p == 'q') { p++; width = 64; }
-                else if (*p == 'l') { p++; width = 32; }
-                else if (*p == 'w') { p++; width = 16; }
-                else if (*p == 'b' || *p == 'c') { p++; width = 8; }
+            int width = 0;
+            int named_slot = zc_asm_decode_named_slot(&p, &width);
+            if (named_slot >= 0 || (*p >= '0' && *p <= '9')) {
+                int n = named_slot;
+                if (n < 0) {
+                    n = *p++ - '0';
+                    if (*p == 'a') { p++; }                       /* alternate: same form in Phase 1 */
+                    else if (*p == 'q') { p++; width = 64; }
+                    else if (*p == 'l') { p++; width = 32; }
+                    else if (*p == 'w') { p++; width = 16; }
+                    else if (*p == 'b' || *p == 'c') { p++; width = 8; }
+                }
                 if (n >= aa->op_count) {
+                    if (named_slot >= 0) {
+                        fprintf(out, "%%bad");
+                        continue;
+                    }
                     int inout_count = 0;
                     for (int k = 0; k < aa->op_count; k++) {
                         if (aa->ops[k].kind == ZC_ASM_OP_INOUT_R) inout_count++;

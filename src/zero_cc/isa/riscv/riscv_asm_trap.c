@@ -4,6 +4,7 @@
 #include <string.h>
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/types/symbols.h"
+#include "zero_cc/ir/asm_named_slot.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/isa/riscv/riscv_internal.h"
@@ -86,11 +87,9 @@ void riscv_emit_inline_asm_asm(ZeroCCCompiler *c, size_t idx, FILE *out) {
                 }
             }
 
-            int op_idx = -1;
-            if (*p >= '0' && *p <= '9') {
-                op_idx = *p - '0';
-                p++;
-            }
+            int width = 0;
+            int op_idx = zc_asm_decode_named_slot(&p, &width);
+            if (op_idx < 0 && *p >= '0' && *p <= '9') op_idx = *p++ - '0';
 
             if (op_idx >= 0 && op_idx < aa->op_count) {
                 const IRAsmOperand *op = &aa->ops[op_idx];

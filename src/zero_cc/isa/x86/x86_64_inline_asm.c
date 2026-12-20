@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/ir/asm_named_slot.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/machine_emitter.h"
 
@@ -311,15 +312,18 @@ static int x86_interpolate_template(ZeroCCCompiler *c, size_t idx, char *buf, si
                     continue;
                 }
             }
-            if (*p >= '0' && *p <= '9') {
-                int n = *p - '0';
-                p++;
-                int width = 0;
-                if (*p == 'a') { p++; }
-                else if (*p == 'q') { p++; width = 64; }
-                else if (*p == 'l') { p++; width = 32; }
-                else if (*p == 'w') { p++; width = 16; }
-                else if (*p == 'b' || *p == 'c') { p++; width = 8; }
+            int width = 0;
+            int named_slot = zc_asm_decode_named_slot(&p, &width);
+            if (named_slot >= 0 || (*p >= '0' && *p <= '9')) {
+                int n = named_slot;
+                if (n < 0) {
+                    n = *p++ - '0';
+                    if (*p == 'a') { p++; }
+                    else if (*p == 'q') { p++; width = 64; }
+                    else if (*p == 'l') { p++; width = 32; }
+                    else if (*p == 'w') { p++; width = 16; }
+                    else if (*p == 'b' || *p == 'c') { p++; width = 8; }
+                }
                 if (n >= aa->op_count) {
                     EMIT_STR("%bad");
                     continue;
