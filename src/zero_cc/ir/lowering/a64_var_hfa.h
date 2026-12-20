@@ -77,6 +77,12 @@ static inline ZcA64VarHfa zc_a64_var_hfa_type(const TypeInfo *type) {
     return result;
 }
 
+/* Fixed-signature coverage is deliberately limited to two contiguous
+ * binary32 record leaves. Variadic classification remains unchanged. */
+static inline bool zc_a64_fixed_f32_pair(const TypeInfo *t, ZcA64VarHfa hfa) {
+    return t && t->kind == TYPE_KIND_STRUCT && hfa.lanes == 2 && hfa.lane_bytes == 4;
+}
+
 static inline int zc_a64_var_hfa_stack_start(ZcA64VarHfa hfa, int slots) {
     int align = (int)hfa.stack_alignment_slots;
     return (slots + align - 1) & ~(align - 1);

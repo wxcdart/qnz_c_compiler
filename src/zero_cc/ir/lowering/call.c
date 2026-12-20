@@ -3776,6 +3776,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
             {
                 int ret_temp_rt = 0;
+                if (!callee_uses_sret && !is_callee_variadic && !(callee_fn && callee_fn->is_nested) &&
+                    zc_a64_fixed_f32_pair_zt(c, &call_ret_type)) return zc_a64_read_f32_pair(c);
                 if (lower_call_small_struct_ret(c, node, call_ret_type, call_ir_idx, callee_uses_sret, is_callee_variadic, &ret_temp_rt)) return ret_temp_rt;
             }
 

@@ -8,6 +8,7 @@
 #include <stdio.h>
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/x87_ext80_complex.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/types/types.h"
@@ -1988,7 +1989,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
     if (node && node->left != AST_NULL) {
         ZeroCCFunction *ext_fn = zero_cc_get_current_fn(c);
         if (zc_ext80_return_abi(c, arena, node->left, ext_fn) ||
-            zc_ext80_return_small_struct(c, arena, node->left, ext_fn)) return;
+            zc_ext80_return_small_struct(c, arena, node->left, ext_fn) ||
+            zc_a64_return_f32_pair(c, arena, node->left, ext_fn)) return;
         ZeroCCASTNode *ret_expr = zero_cc_ast_get(arena, node->left);
         if (ret_expr && ret_expr->tag == NODE_CALL) {
             if (zc_try_lower_tail_call(c, arena, node->left, ret_expr)) {

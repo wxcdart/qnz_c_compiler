@@ -585,10 +585,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         (sym->type.tag == TYPE_INT64 || sym->type.tag == TYPE_UINT64)) {
                         can_promote_params = false; break;
                     }
-                    /* C99 complex parameters consume TWO consecutive FP
-                     * argument registers and need an addressable frame
-                     * object (address-form value) - no promotion. */
-                    if (zero_cc_type_is_complex(&sym->type)) { can_promote_params = false; break; }
+                    /* Complex and HFA parameters need frame storage for their lanes. */
+                    if (zero_cc_type_is_complex(&sym->type) || zc_a64_named_hfa(c, fn, sym).lanes) {
+                        can_promote_params = false; break;
+                    }
                     /* _Float16 (FP-register ABI): the promoted-vreg model
                      * holds binary16 bits in a GPR temp, but the argument
                      * arrives in an FP register - use the frame path

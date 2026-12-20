@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-20T13:53:40Z
+timestamp: 2026-12-20T14:08:03Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -3890,3 +3890,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `isa-backends.md`
 - Sprint 884: retain full precision in x86-64 checked-overflow builtins involving 128-bit integers.
+
+## 2026-12-20 — Updated `isa-backends.md`
+- Sprint 885: match the fixed-signature AArch64 two-float record calling convention.
