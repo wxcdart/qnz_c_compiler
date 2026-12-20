@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 898: keep local nested-function context storage referenced by emitted assembly, including direct-call-only nested functions at `-O2` and `-O3`.
+
 - Sprint 886: pass and return fixed-signature RV64 LP64D records with two contiguous `float` leaves in two FP registers; use the ordinary packed integer argument convention when they do not fit together.
 
 - Sprint 885: pass and return fixed-signature AArch64 records with two contiguous `float` members in the correct FP registers, with whole-record stack fallback for arguments.

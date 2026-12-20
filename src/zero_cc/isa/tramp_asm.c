@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/isa/tramp_stub.h"
+#include "zero_cc/types/global_vars.h"
 #include "zero_cc/isa/x86/x86_tramp_pool.h"
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
 
@@ -585,6 +586,10 @@ void zero_cc_emit_tramp_stub_asm(ZeroCCCompiler *c,
                                  const ZeroCCFunction *nf) {
     ZeroCCTrampAsmPlan p;
     if (!tramp_asm_build(c, nf, &p)) return;
+    /* Text references bypass machine relocations and IR, so IPO must
+     * keep this local object even when the stub has no C address use. */
+    ZeroCCGlobalVar *ctx = find_global_var(c, nf->tramp_ctx_name);
+    if (ctx) ctx->asm_referenced = true;
     FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
     if (nf->tramp_pool_owner)
         fprintf(out, "\t.pushsection .note.GNU-stack,\"\",@progbits\n\t.popsection\n");

@@ -21,6 +21,7 @@ struct ZeroCCGlobalVar {
     bool is_tls;              /* _Thread_local (static TLS) */
     bool is_bss;              /* Zero-initialized, no explicit initializer -> .bss */
     bool is_rodata;           /* Sprint 636: zir rodata blob; data_offset is a .rodata offset */
+    bool asm_referenced;      /* Already-emitted compiler assembly names this object */
     char alias_target[128];   /* GNU __attribute__((alias("tgt"))): storage lives at tgt */
     char section[64];         /* __attribute__((section("name"))): named ELF section (AOT -c); empty = default */
     size_t named_sec_off;    /* offset of this object within its named section (AOT -c emission) */

@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-20T14:34:05Z
+timestamp: 2026-12-20T14:45:08Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -200,6 +200,8 @@ Sprint 876 uses the variadic `TypeInfo` fallback only for indirect AArch64 calls
 Sprint 885 applies the AAPCS64 HFA group rules to fixed-signature structs with exactly two contiguous binary32 leaves. The two lanes use separate S registers, and an argument that cannot fit as a group goes to the stack without consuming a GP slot. The callee spills pair parameters instead of promoting them to a GPR. Returns convert between the packed internal record word and raw S0/S1 only at the call boundary, preserving NaN payload and zero-sign bits. Other fixed HFA shapes and the variadic paths are unchanged. `test/abi_interop/aarch64_fixed_f32_pair/check.sh` checks mixed GCC/ZeroCC caller and callee paths, including indirect calls, stack fallback, and a mixed-type control.
 
 Sprint 886 applies the RV64 LP64D two-field rule to fixed-signature structs with exactly two contiguous binary32 leaves, excluding unions. The two raw lanes use consecutive FA registers if both fit. Otherwise the argument is a packed XLEN word in the next A register or the caller stack, leaving any remaining FA register available. Return values use FA0/FA1 with no floating conversion at either boundary. Other record shapes, variadic and nested calls are unchanged. `test/abi_interop/rv64_fixed_f32_pair/check.sh` checks both mixed GCC directions, including the one-FA-left case with and without a free A register.
+
+Sprint 898 keeps a nested trampoline's local context object if the text stub has named it. Assembler references emitted directly are not raw relocations or IR references, so the text emitter explicitly records the dependency for IPO/LTO. Contexts stay local and keep their existing data/BSS placement. Direct nested calls and raw trampoline emission are unchanged. Fixture `149_nested_direct_asm_context.c` covers both storage classes without taking the nested functions' addresses.
 
 Extern function pointer (Sprint 740): an extern object declaration (`extern double (*fp)(double, double);`) registers in the function table with `is_object`; call lowering now treats such a callee as an indirect call through the stored pointer instead of a direct call to the variable address. Regression: isa_qemu 112.
 

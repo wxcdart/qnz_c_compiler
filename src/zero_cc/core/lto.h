@@ -1407,7 +1407,7 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
         for (size_t gi = 0; gi < tu->syms.global_var_count; gi++) {
             ZeroCCGlobalVar *gv = &tu->syms.global_vars[gi];
             if (gv->lto_eliminated) continue;
-            if (gv->section[0] != '\0' || has_opaque ||
+            if (gv->section[0] != '\0' || gv->asm_referenced || has_opaque ||
                 (!gv->is_static && lto->keep_all_exports) ||
                 (!gv->is_static && zero_cc_lto_is_ext_root(lto, gv->name))) {
                 zc_lto_demand_mark_gv(&dc, t, gi);

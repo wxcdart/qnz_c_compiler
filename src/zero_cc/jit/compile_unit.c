@@ -170,7 +170,7 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
     for (size_t gi = 0; gi < c->syms.global_var_count; gi++) {
         ZeroCCGlobalVar *gv = &c->syms.global_vars[gi];
         if (gv->lto_eliminated) continue;
-        if (!gv->is_static || gv->section[0] != '\0' || gv->is_tls || has_opaque) {
+        if (!gv->is_static || gv->section[0] != '\0' || gv->is_tls || gv->asm_referenced || has_opaque) {
             zero_cc_ipo_ensure_gv_cap(&ctx, gi + 1);
             if (!ctx.live_gv[gi]) {
                 ctx.live_gv[gi] = 1;
