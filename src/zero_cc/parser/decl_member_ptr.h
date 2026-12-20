@@ -51,4 +51,34 @@ static inline void zc_member_wrap_decl_ptrs(ZeroCCCompiler *c, ZeroCCStructMembe
     }
 }
 
+/* A pointer member `T **p` records only one TYPE_PTR level (tag=PTR, base=T).
+ * Wrap the pointee `extra` more times so the member's type is T with the
+ * full star count, matching how locals/params are typed. */
+static inline void zero_cc_member_wrap_ptr_levels(ZeroCCStructMember *m, int extra) {
+    for (int i = 0; i < extra && m->base; i++) {
+        ZeroCCType pt = zero_cc_type_ptr(m->base);
+        m->base = zero_cc_type_alloc_base(&pt);
+    }
+}
+
+/* Store a parsed pointee prototype on the member's (finalized) return-type
+ * base so zero_cc_type_to_typeinfo can rebuild the fnptr field's function
+ * signature (see zc_parse_member_fn_params). No-op for non-fnptr members. */
+static inline void zero_cc_member_attach_fn_params(ZeroCCStructMember *m, const ZeroCCType *params,
+                                            size_t count, bool variadic)
+{
+    if (!m->is_func_ptr || !m->base || !params) return;
+    m->base->fn_params = params;
+    m->base->fn_param_count = count;
+    m->base->fn_is_variadic = variadic;
+}
+
+/* In a flat (* ... *name) group the rightmost star applies to the
+ * member itself; earlier stars apply to the successive pointees. */
+static inline unsigned zc_member_fnptr_outer_quals(ZeroCCCompiler *c, size_t pos, int count) {
+    unsigned quals = 0;
+    for (int k = 0; k < count; k++) quals = zc_member_one_ptr_quals(c, &pos);
+    return quals;
+}
+
 #endif

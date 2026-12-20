@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 845: preserve the pointer level of qualifiers in parenthesized callback-table members such as `double (*const *funcs)(double)`.
+
 - Sprint 844: keep backslash-continued line comments intact when rescanning macro calls and scanning their arguments.
 
 - Sprint 843: add own-linker `-r` for direct x86-64 ELF64 object inputs, preserving relocations for later links without injecting startup code or a runtime.

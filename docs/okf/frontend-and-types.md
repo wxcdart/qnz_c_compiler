@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-20T00:57:24Z
+timestamp: 2026-12-20T01:02:20Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -860,3 +860,7 @@ File-scope object declarations like `_Alignas(8) static const unsigned char a[8]
 A terminal function-like macro name produced by replacement, including `##`, is eligible for expansion when a complete argument list follows in the caller. The preprocessor revisits that name with its arguments, not the already emitted prefix. A name inhibited by active expansion stays unexpanded.
 
 Line comments keep their backslash-newline continuations during caller lookahead and argument scanning. A parenthesis or comma on a continued comment line does not start or delimit a macro call.
+
+## Qualified callback-table members
+
+In a single parenthesized pointer group, each qualifier stays on its own pointer level. The member `double (*const *funcs)(double)` is an assignable pointer to const callback entries. The innermost pointer retains the callable prototype.

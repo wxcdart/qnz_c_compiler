@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-20T00:57:24Z
+timestamp: 2026-12-20T01:02:20Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
 timestamp: 2026-12-19T20:05:58Z
@@ -3733,3 +3733,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `frontend-and-types.md`
 - Sprint 844: honor phase-2 splices in line comments during replacement rescans and argument scans.
+
+## 2026-12-20 — Updated `frontend-and-types.md`
+- Sprint 845: preserve each star qualifier in a single parenthesized record-member function-pointer group.
