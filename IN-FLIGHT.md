@@ -10,6 +10,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Quad union designated integer initializer | 878 | Instinct compiler lane | Preserve designated integer-struct member words in a quad/integer union initializer on x86-64 and AArch64; keep actual quad member initialization unchanged. | `dbf7bf18` | Claimed | After 877; exact initialized bytes in JIT and both emitters. |
 | ILP32 128-bit integer vector division and remainder | 879 | Instinct compiler lane | Fix AArch32 and RV32 lowering for signed and unsigned __int128 vector-lane division and remainder; avoid unavailable LP64 helper calls and illegal shifts. | `dbf7bf18` | Claimed | After 878; fixed host GCC bit oracle and both 32-bit emitters under QEMU. |
 | PE objdump unwind decode triage | 881 | Instinct compiler lane | Isolate the inherited PE .xdata unwind-code decode check failure and distinguish bad emitted unwind data from an objdump-version mismatch. | `dbf7bf18` | Claimed | After 880; not part of 868. |
+| x86-64 ext80 plain FP classification aliases | 883 | Instinct compiler lane | Fix Sprint 868 regression: route existing unshadowed isnan/isinf calls on ext80 values through typed classification; keep other types and targets unchanged. | `2bf2f781` | In validation | Restore strict type-tag CI before 878; focused GCC and runtime checks. |
 
 <details>
 <summary>Landed history (252 rows)</summary>
