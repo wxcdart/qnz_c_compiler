@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-20T01:08:13Z
+timestamp: 2026-12-20T01:17:37Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -681,7 +681,7 @@ In `src/zero_cc/types/type_system.h`, `ZeroCCFunction` stores parameter metadata
 
 A trailing flexible array member (`struct P { int n; char data[]; };`) is legal in a **definition-with-initializer** when the brace list runs past the fixed size: the excess elements initialize `data` in the same object. `sizeof`/alignment of the struct type are unchanged (the FAM contributes 0), but the **object's allocation must grow** to cover the FAM data run:
 
-- `zc_measure_fam_init_bytes()` (`parser/init_common.h`) scans the brace list (pure token walk — never advances `token_pos`) and returns the byte count of the trailing group(s) past the fixed struct size.
+- `zc_measure_fam_init_bytes()` (`parser/init_common.c`) scans the brace list without advancing `token_pos` and returns the bytes needed past the fixed struct. An optional comma after the final initializer does not hide the flexible member, and a trailing comma inside its initializer does not allocate an extra element. Pointer slots stay inside the allocated object so static relocations can be linked normally.
 - `fam_bytes` is threaded through `zc_init_resolve_positional()` and `zero_cc_emit_brace_init_global()` (and all four call sites: `jit/compile_unit.h`, `parser/definitions.h`, `parser/ast_stmt.h`, `parser/ast_expr.h`); the char-array string fill is bounded by the **grown** object size, and the data section allocation is widened accordingly (`execute/20010924-1.c`).
 
 ## Bitfield Assignment & Shift-Result Value Rules (C99 6.5.16.1 / C11 6.5.7.3, Sprint 64)

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 848: reserve storage for static flexible-array initializers with trailing commas so pointer relocations stay inside the object.
+
 - Sprint 847: resolve symbols after each ELF archive member is extracted, skipping unnecessary duplicate providers while still rejecting independently required duplicate definitions.
 
 - Sprint 846: evaluate signed `int` constant expressions in static floating initializers before conversion, including shifts and truncating division.

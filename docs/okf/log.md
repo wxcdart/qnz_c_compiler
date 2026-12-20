@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-20T01:13:12Z
+timestamp: 2026-12-20T01:17:37Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
 timestamp: 2026-12-19T20:05:58Z
@@ -3742,3 +3742,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `own-linker.md`
 - Sprint 847: publish each extracted ELF archive member to the symbol table before testing the next member.
+
+## 2026-12-20 — Updated `frontend-and-types.md`
+- Sprint 848: retain and size the final flexible-array initializer before trailing commas.

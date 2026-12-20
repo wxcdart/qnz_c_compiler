@@ -1979,8 +1979,9 @@ fail:
     return false;
 }
 
-/* C99 6.7.2.1p3: a trailing flexible-array member is initialized from the
- * LAST top-level element of the brace list and placed after the struct's
+/* GNU static flexible-array initialization: a trailing flexible-array
+ * member is initialized from the last nonempty top-level element of the
+ * brace list and placed after the struct's
  * fixed portion, so the object's allocation must be grown by the bytes that
  * element contributes: string literal -> len+1; brace list -> item count x
  * element size; single scalar -> element size. Returns 0 when the struct has
@@ -1988,27 +1989,40 @@ fail:
  * Pure token scan (no evaluation, token_pos restored). */
 size_t zc_measure_fam_init_bytes(ZeroCCCompiler *c, const ZeroCCType *st) {
     if (!st || (st->tag != TYPE_STRUCT && st->tag != TYPE_UNION) || !st->members) return 0;
-    size_t fam_esz = 0;
+    size_t fam_esz = 0, fam_index = 0;
     const char *fam_name = NULL;
     for (size_t mi = 0; mi < st->member_count; mi++) {
         const ZeroCCStructMember *m = &st->members[mi];
         if (m->is_flexible && m->tag == TYPE_ARRAY && m->base && m->base->size > 0) {
             fam_esz = m->base->size;
+            fam_index = mi;
             fam_name = m->name;
         }
     }
     if (fam_esz == 0) return 0;
     if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_LBRACE) return 0;
     size_t pos = c->lex.token_pos + 1; /* past '{' */
-    size_t last_start = pos;
+    size_t last_start = pos, element = 0;
     int depth = 0;
+    bool has_designator = false;
     while (pos < c->lex.token_count) {
-        int tt = c->lex.tokens[pos].type;
-        if (tt == TK_LBRACE) { depth++; pos++; }
-        else if (tt == TK_RBRACE) { if (depth == 0) break; depth--; pos++; }
-        else if (tt == TK_COMMA && depth == 0) { last_start = pos + 1; pos++; }
-        else pos++;
+        ZeroCCTokType tt = c->lex.tokens[pos].type;
+        if (pos == last_start && (tt == TK_DOT ||
+            (tt == TK_IDENT && pos + 1 < c->lex.token_count &&
+             c->lex.tokens[pos + 1].type == TK_COLON))) has_designator = true;
+        if (tt == TK_LBRACE || tt == TK_LPAREN || tt == TK_LBRACKET) depth++;
+        else if (tt == TK_RBRACE || tt == TK_RPAREN || tt == TK_RBRACKET) {
+            if (depth == 0) break;
+            depth--;
+        } else if (tt == TK_COMMA && depth == 0 && pos + 1 < c->lex.token_count &&
+                   c->lex.tokens[pos + 1].type != TK_RBRACE) {
+            /* A trailing comma isn't another initializer. */
+            last_start = pos + 1;
+            element++;
+        }
+        pos++;
     }
+    if (!has_designator && element < fam_index) return 0;
     size_t bytes = 0;
     if (last_start < c->lex.token_count) {
         size_t p = last_start;
@@ -2038,12 +2052,18 @@ size_t zc_measure_fam_init_bytes(ZeroCCCompiler *c, const ZeroCCType *st) {
                 size_t count = 0;
                 bool any = false;
                 while (lp < c->lex.token_count) {
-                    int t2 = c->lex.tokens[lp].type;
-                    if (t2 == TK_LBRACE) d++;
-                    else if (t2 == TK_RBRACE) { if (d == 0) break; d--; }
-                    else if (d == 0) {
-                        if (t2 == TK_COMMA) { if (any) count++; }
-                        else if (t2 != TK_ASSIGN && t2 != TK_DOT) any = true;
+                    ZeroCCTokType t2 = c->lex.tokens[lp].type;
+                    if (t2 == TK_LBRACE || t2 == TK_LPAREN || t2 == TK_LBRACKET) {
+                        if (d == 0) any = true;
+                        d++;
+                    } else if (t2 == TK_RBRACE || t2 == TK_RPAREN || t2 == TK_RBRACKET) {
+                        if (d == 0) break;
+                        d--;
+                    } else if (d == 0 && t2 == TK_COMMA) {
+                        if (any) count++;
+                        any = false;
+                    } else if (d == 0) {
+                        any = true;
                     }
                     lp++;
                 }
