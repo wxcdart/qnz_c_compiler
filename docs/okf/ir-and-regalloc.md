@@ -14,6 +14,12 @@ status: active
 
 ZeroCC lowers AST nodes into an ISA-agnostic Two-Pass Intermediate Representation (`src/zero_cc/ir/ir.h`) before running optimizations and register allocation.
 
+Sprint 895 makes both register-stealing strategies respect the pair
+callee-saved mask for values live across a call. A general-pool pair can
+only be reused for such an interval if both registers survive the call.
+The x86-64 scalar-broadcast signed `__int128` vector div/mod regression
+keeps the broadcast operand live across the first lane helper call.
+
 ## Instruction Representation (`Instr`)
 
 Each `Instr` in `c->ir_arena` has:

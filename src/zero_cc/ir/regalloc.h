@@ -393,6 +393,16 @@ static inline bool regalloc_is_callee_saved_gpr(const RegAllocator *ra, int phys
     return (mask & (1u << phys_reg)) != 0;
 }
 
+/* A victim's pair may have come from the general pool. A call-live
+ * replacement can inherit it only when both halves survive the call. */
+static inline bool regalloc_pair_survives_call(const RegAllocator *ra, const LiveInterval *pair) {
+    int lo = pair->assigned_reg;
+    int hi = pair->assigned_reg_hi;
+    if (lo < 0 || lo >= GPR_COUNT || hi < 0 || hi >= GPR_COUNT) return false;
+    uint32_t mask = zero_cc_get_target_traits(ra->target_isa)->regs.pair_cs_mask;
+    return (mask & (1u << lo)) != 0 && (mask & (1u << hi)) != 0;
+}
+
 /* Physical register an interval is pinned to: VREG_0/VREG_2 are the
  * pre-colored return registers; other intervals are pinned via fixed_reg
  * (ABI parameter slot pre-coloring). -1 = unpinned. */
@@ -837,6 +847,11 @@ static void regalloc_allocate(RegAllocator *ra) {
                         !regalloc_is_callee_saved_gpr(ra, active->assigned_reg)) {
                         continue;
                     }
+                    if (current->spans_call &&
+                        (current->reg_class == REG_CLASS_GPR128 || current->reg_class == REG_CLASS_GPR64) &&
+                        !regalloc_pair_survives_call(ra, active)) {
+                        continue;
+                    }
                     /* All FP/SIMD registers are caller-saved: an interval
                      * spanning a call must spill, never steal (C8). Same for
                      * has_setjmp functions where call-spanning GPRs must stay
@@ -873,6 +888,11 @@ static void regalloc_allocate(RegAllocator *ra) {
                     if (regalloc_reg_conflicts_fixed(ra, active->assigned_reg, current)) continue;
                     if (current->spans_call && current->reg_class == REG_CLASS_GPR &&
                         !regalloc_is_callee_saved_gpr(ra, active->assigned_reg)) {
+                        continue;
+                    }
+                    if (current->spans_call &&
+                        (current->reg_class == REG_CLASS_GPR128 || current->reg_class == REG_CLASS_GPR64) &&
+                        !regalloc_pair_survives_call(ra, active)) {
                         continue;
                     }
                     /* All FP/SIMD registers are caller-saved: an interval

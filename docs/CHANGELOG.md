@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 895: preserve 128-bit vector operands across the x86-64 divide and remainder helper calls under register pressure.
+
 - Sprint 915: emit signed 128-bit differential-fuzz checkpoints as typed 64-bit halves, so nightly seed 20261220139 no longer compares against a truncated decimal token.
 
 - Sprint 894: fold double `__builtin_fmin` of literal signed zeros to negative zero when either argument is negative, without changing library calls or nonliteral operands.

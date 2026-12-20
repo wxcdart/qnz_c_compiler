@@ -3914,3 +3914,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `isa-backends.md`
 - Sprint 894: provider-independent signed-zero fold for explicit double fmin builtin
+
+## 2026-12-20 — Updated `ir-and-regalloc.md`
+- Sprint 895: preserve call-live register pairs when stealing under pressure.
