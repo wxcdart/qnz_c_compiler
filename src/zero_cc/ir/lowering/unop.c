@@ -514,6 +514,11 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     TypeInfo *bti = ast_node_get_typeinfo(c, operand);
                     size_t bm_size = bti ? type_size(bti) : 4;
                     bool bf64 = (bm_size > 4 || (bf_off + bf_w > 32));
+                    if (bf64 && bf_w <= 64 && !bf_sso_be && zc_target_is_32bit(c)) {
+                        return zc_bf_incdec_wide32(c, operand, addr,
+                                                   node->aux.op == TK_INC,
+                                                   (node->flags & 1) != 0);
+                    }
 
                     if ((int)bf_off + (int)bf_w > 64) {
                         /* Sprint 113: 16-byte allocation unit (GPR128 RMW). */

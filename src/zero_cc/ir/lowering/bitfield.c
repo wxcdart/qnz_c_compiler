@@ -340,10 +340,10 @@ void zc_bf_store_bytes(ZeroCCCompiler *c, int addr_temp, int bit_offset,
     }
 }
 
-int assign_member_bitfield(ZeroCCCompiler *c,
-                           ZeroCCASTNode *assign_node, ZeroCCASTNode *left_node,
-                           int addr_temp, int right_temp, bool right_is_128,
-                           bool right_is_64, bool right_unsigned) {
+static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
+                            int addr_temp, uint32_t op, int right_temp,
+                            bool right_is_128, bool right_is_64,
+                            bool right_unsigned, bool post) {
     uint8_t bit_offset = (uint8_t)(left_node->aux.step & 0xFF);
     uint8_t bit_width = (uint8_t)((left_node->aux.step >> 8) & 0xFF);
     bool is_signed = ((left_node->aux.step >> 16) & 1) != 0;
@@ -355,9 +355,9 @@ int assign_member_bitfield(ZeroCCCompiler *c,
         /* Packed straddle across the 64-bit boundary: byte-window RMW
          * (see zc_bf_load_bytes).  The value domain is 64-bit. */
         bool wide = zc_target_is_32bit(c);
-        bool is_compound = (assign_node->aux.op != TK_ASSIGN && assign_node->aux.op != '=');
+        bool is_compound = (op != TK_ASSIGN && op != '=');
         bool compound_shift = is_compound &&
-            (assign_node->aux.op == TK_SHL_ASSIGN || assign_node->aux.op == TK_SHR_ASSIGN);
+            (op == TK_SHL_ASSIGN || op == TK_SHR_ASSIGN);
         if (wide && compound_shift && right_is_64) {
             int t = zc_alloc_temp(c);
             ir_emit_trunc64_32(c, t, right_temp);
@@ -368,6 +368,7 @@ int assign_member_bitfield(ZeroCCCompiler *c,
             else ir_emit_sext32_64(c, t, right_temp);
             right_temp = t;
         }
+        int old_field = TEMP_NONE;
         if (is_compound) {
             int curr_val = zc_bf_load_bytes(c, addr_temp, bit_offset, bit_width, wide);
             if (is_signed && bit_width < 64) {
@@ -380,7 +381,8 @@ int assign_member_bitfield(ZeroCCCompiler *c,
                 bf_sub(c, e_temp, x_temp, s_temp, wide);
                 curr_val = e_temp;
             }
-            right_temp = bf_compound_op(c, assign_node->aux.op, curr_val,
+            old_field = curr_val;
+            right_temp = bf_compound_op(c, op, curr_val,
                                         right_temp, wide, is_signed);
         }
         uint64_t val_mask = (bit_width >= 64) ? ~0ULL : ((1ULL << bit_width) - 1);
@@ -402,6 +404,7 @@ int assign_member_bitfield(ZeroCCCompiler *c,
         zc_bf_store_bytes(c, addr_temp, bit_offset, bit_width, masked_val, wide);
         c->expr.is_float = 0;
         c->expr.is_128 = 0;
+        if (post) field_val = old_field;
         if (wide && bit_width <= 32) {
             int t = zc_alloc_temp(c);
             ir_emit_trunc64_32(c, t, field_val);
@@ -418,7 +421,7 @@ int assign_member_bitfield(ZeroCCCompiler *c,
          * fit in one 64-bit word; the whole RMW runs on a GPR128 (lo,hi).
          * Covers both >64-bit fields and narrow fields in the upper word
          * (bit_offset >= 64). */
-        bool is_compound = (assign_node->aux.op != TK_ASSIGN && assign_node->aux.op != '=');
+        bool is_compound = (op != TK_ASSIGN && op != '=');
         int unit = zc_alloc_temp(c);
         ir_emit_load128(c, unit, addr_temp);
         if (sso_be) unit = zc_emit_unit_bswap128(c, unit);
@@ -461,7 +464,7 @@ int assign_member_bitfield(ZeroCCCompiler *c,
         int newval = right_temp;
         if (is_compound) {
             newval = zc_alloc_temp(c);
-            switch (assign_node->aux.op) {
+            switch (op) {
                 case TK_ADD_ASSIGN: ir_emit_add128(c, newval, cur, right_temp); break;
                 case TK_SUB_ASSIGN: ir_emit_sub128(c, newval, cur, right_temp); break;
                 case TK_MUL_ASSIGN: ir_emit_mul128(c, newval, cur, right_temp); break;
@@ -471,13 +474,13 @@ int assign_member_bitfield(ZeroCCCompiler *c,
                 case TK_DIV_ASSIGN:
                 case TK_MOD_ASSIGN:
                     newval = assign_emit_128_divmod(c, cur, right_temp,
-                                                     assign_node->aux.op == TK_DIV_ASSIGN,
+                                                     op == TK_DIV_ASSIGN,
                                                      !is_signed);
                     break;
                 case TK_SHL_ASSIGN:
                 case TK_SHR_ASSIGN:
                     newval = assign_emit_128_var_shift(c, cur, right_temp,
-                                                        assign_node->aux.op == TK_SHL_ASSIGN,
+                                                        op == TK_SHL_ASSIGN,
                                                         !is_signed);
                     break;
                 default: ir_emit_mov128(c, newval, right_temp); break;
@@ -554,9 +557,9 @@ int assign_member_bitfield(ZeroCCCompiler *c,
     else access_sz = 1;
     bool is_64 = access_sz > 4;
     bool wide = is_64 && zc_target_is_32bit(c);
-    bool is_compound = (assign_node->aux.op != TK_ASSIGN && assign_node->aux.op != '=');
+    bool is_compound = (op != TK_ASSIGN && op != '=');
     bool compound_shift = is_compound &&
-        (assign_node->aux.op == TK_SHL_ASSIGN || assign_node->aux.op == TK_SHR_ASSIGN);
+        (op == TK_SHL_ASSIGN || op == TK_SHR_ASSIGN);
 
     /* Widen the RHS into the container domain on 32-bit targets: a
      * 32-bit RHS sign/zero-extends by its own signedness (converting
@@ -588,6 +591,7 @@ int assign_member_bitfield(ZeroCCCompiler *c,
         curr_temp = zc_emit_unit_bswap(c, curr_temp, sso_unit);
     }
 
+    int old_field = TEMP_NONE;
     if (is_compound) {
         int curr_val = curr_temp;
         if (bit_offset > 0) {
@@ -612,7 +616,8 @@ int assign_member_bitfield(ZeroCCCompiler *c,
             bf_sub(c, e_temp, x_temp, s_temp, wide);
             curr_val = e_temp;
         }
-        right_temp = bf_compound_op(c, assign_node->aux.op, curr_val,
+        old_field = curr_val;
+        right_temp = bf_compound_op(c, op, curr_val,
                                     right_temp, wide, is_signed);
     }
 
@@ -670,6 +675,7 @@ int assign_member_bitfield(ZeroCCCompiler *c,
 
     c->expr.is_float = 0;
     c->expr.is_128 = 0;
+    if (post) field_val = old_field;
     if (wide && bit_width <= 32) {
         /* Narrow field in a wide container: the value promotes to
          * int, so hand back a plain 32-bit temp. */
@@ -681,4 +687,24 @@ int assign_member_bitfield(ZeroCCCompiler *c,
         c->expr.is_64 = wide ? 1 : 0;
     }
     return field_val;
+}
+
+int assign_member_bitfield(ZeroCCCompiler *c,
+                           ZeroCCASTNode *assign_node, ZeroCCASTNode *left_node,
+                           int addr_temp, int right_temp, bool right_is_128,
+                           bool right_is_64, bool right_unsigned) {
+    return bf_update_member(c, left_node, addr_temp, assign_node->aux.op,
+                            right_temp, right_is_128, right_is_64,
+                            right_unsigned, false);
+}
+
+/* The address was evaluated once by unary lowering. The compound RMW
+ * already knows how to extract and store an ILP32 pair or packed window. */
+int zc_bf_incdec_wide32(ZeroCCCompiler *c, ZeroCCASTNode *member, int addr,
+                        bool increment, bool post) {
+    int one = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, one, 1);
+    return bf_update_member(c, member, addr,
+                            increment ? TK_ADD_ASSIGN : TK_SUB_ASSIGN,
+                            one, false, false, false, post);
 }

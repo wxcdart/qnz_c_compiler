@@ -1324,6 +1324,9 @@ int assign_member_bitfield(ZeroCCCompiler *c,
                            int addr_temp, int right_temp, bool right_is_128,
                            bool right_is_64, bool right_unsigned);
 
+int zc_bf_incdec_wide32(ZeroCCCompiler *c, ZeroCCASTNode *member, int addr,
+                        bool increment, bool post);
+
 /* Builtin emit helpers (Sprint 114: moved to lowering/builtins/helpers.c). */
 int zc_bitop_width(ZeroCCCompiler *c, const char *name);
 bool zc_is_bitop_builtin_name(const char *name);
