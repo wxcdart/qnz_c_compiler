@@ -77,6 +77,13 @@ FP sign from the high word on ILP32. Scalar `__builtin_copysign` replaces
 only that word's sign bit, leaving the low word and all payload bits intact.
 LP64 and quad paths retain their existing placement.
 
+Sprint 875: `__builtin_fpclassify` mirrors the GCC argument order (NaN,
+infinite, normal, subnormal, zero). Read exponent and fraction bits after
+a single evaluation; smaller scalar formats retain their own normal
+threshold after widening. The hosted quad object path reads both words
+and does not round through binary64. This is independent of the virtual
+`math.h` macro that names the classification constants.
+
 ## Lazy Backend Initialization
 
 The global ISA→vtable registry lives in `src/zero_cc/isa/backend_registry.c` (Sprint 114: extracted from `x86_64.c` so no single ISA emitter owns the lookup). Backend structs (`x86_64_backend`, `aarch64_backend`, `riscv64_backend`, `riscv32_backend`) are non-`const` and lazily wired with their assembly emitter callbacks via `zero_cc_init_backends_once()` inside `zero_cc_get_backend()` and `zero_cc_get_native_backend()`.

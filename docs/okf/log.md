@@ -22,6 +22,11 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 875 runtime floating-point classification
+
+`__builtin_fpclassify` selects among the five integer results without
+evaluating the floating operand twice. See [ISA Backends](./isa-backends.md).
+
 ## 2026-12-20: Sprint 873 ILP32 long-long bit builtins
 
 Runtime bit counts operate on both GPR64 words; `bswap64` reverses and

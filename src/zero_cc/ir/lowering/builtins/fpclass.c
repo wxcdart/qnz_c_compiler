@@ -27,16 +27,24 @@ static int zc_f64_hi_addr(ZeroCCCompiler *c, int32_t slot) {
     return addr;
 }
 
-static int zc_f64_exponent(ZeroCCCompiler *c, int value) {
-    int upper_addr = zc_f64_hi_addr(c, zc_f64_spill(c, value));
-    int upper = zc_alloc_temp(c);
-    ir_emit_load_32(c, upper, upper_addr);
+static int zc_fp_exponent(ZeroCCCompiler *c, int upper, int bits, int max_exp) {
     int shift = zc_alloc_temp(c), mask = zc_alloc_temp(c), exp = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, shift, 20);
-    ir_emit_mov_imm(c, mask, 0x7FF);
+    ir_emit_mov_imm(c, shift, bits);
+    ir_emit_mov_imm(c, mask, max_exp);
     ir_emit_shr(c, exp, upper, shift);
     ir_emit_and(c, exp, exp, mask);
     return exp;
+}
+
+static int zc_f64_high(ZeroCCCompiler *c, int32_t slot) {
+    int upper = zc_alloc_temp(c);
+    ir_emit_load_32(c, upper, zc_f64_hi_addr(c, slot));
+    return upper;
+}
+
+static int zc_f64_exponent(ZeroCCCompiler *c, int value) {
+    int upper = zc_f64_high(c, zc_f64_spill(c, value));
+    return zc_fp_exponent(c, upper, 20, 0x7FF);
 }
 
 /* Keep every magnitude/payload bit, including the untouched low word. */
@@ -59,6 +67,100 @@ static int zc_f64_copysign_ilp32(ZeroCCCompiler *c, int x, int y) {
     return out;
 }
 
+enum { ZC_CLASS_NAN, ZC_CLASS_INFINITY, ZC_CLASS_NORMAL, ZC_CLASS_SUBNORMAL, ZC_CLASS_ZERO, ZC_CLASS_COUNT };
+
+static bool zc_fpclass_result_is_const(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
+    if (zc_node_is_const_expr(c, arena, ref)) return true;
+    const ZeroCCASTNode *arg = zero_cc_ast_get(arena, ref);
+    const ZeroCCASTNode *fun = arg && arg->tag == NODE_CALL ? zero_cc_ast_get(arena, arg->left) : NULL;
+    return fun && fun->tag == NODE_IDENT && fun->s.str &&
+           strcmp(fun->s.str, "__builtin_constant_p") == 0;
+}
+
+static void zc_fpclass_move_result(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arm, int out) {
+    int value = lower_expr(c, arena, arm);
+    if (zc_target_is_32bit(c) && c->expr.is_64) ir_emit_trunc64_32(c, out, value);
+    else ir_emit_mov_reg(c, out, value);
+    if (!zc_target_is_32bit(c)) ir_emit_sext(c, out, 4);
+}
+
+static int zc_fpclassify_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
+    ASTRef arms[ZC_CLASS_COUNT];
+    int out = zc_alloc_temp(c);
+    for (unsigned i = 0; i < ZC_CLASS_COUNT; i++) {
+        const ZeroCCASTNode *arg = zero_cc_ast_get(arena, ref);
+        const TypeInfo *type = arg ? ast_node_get_typeinfo(c, arg) : NULL;
+        if (!type || !type_is_integer(type) || !zc_fpclass_result_is_const(c, arena, ref)) {
+            diag_report_error_at_token(c, "argument %u of __builtin_fpclassify must be an integer constant", i + 1);
+            ir_emit_mov_imm(c, out, 0);
+            return out;
+        }
+        arms[i] = ref;
+        ref = arg->next;
+    }
+    const ZeroCCASTNode *arg = zero_cc_ast_get(arena, ref);
+    const TypeInfo *type = arg ? ast_node_get_typeinfo(c, arg) : NULL;
+    if (!type || arg->next != AST_NULL || !zc_cx_elem_fp_ti(type)) {
+        diag_report_error_at_token(c, "__builtin_fpclassify requires five integer constants and one real floating operand");
+        ir_emit_mov_imm(c, out, 0);
+        return out;
+    }
+    bool quad = zc_arg_is_f128(c, arena, ref);
+    int val = lower_expr(c, arena, ref);
+    int exponent, max_exp, min_exp, hi, lo;
+    int64_t fraction_mask;
+    if (quad) {
+        hi = zc_f128_half(c, val, 1);
+        lo = zc_f128_half(c, val, 0);
+        fraction_mask = INT64_C(0x0000ffffffffffff);
+        max_exp = 0x7FFF;
+        min_exp = 1;
+        exponent = zc_fp_exponent(c, hi, 48, max_exp);
+    } else {
+        int32_t slot = zc_f64_spill(c, val);
+        int low_addr = zc_alloc_temp(c);
+        ir_emit_lea(c, low_addr, BE(c)->fp_reg, -slot);
+        lo = zc_alloc_temp(c);
+        ir_emit_load_32(c, lo, low_addr);
+        hi = zc_f64_high(c, slot);
+        fraction_mask = 0x000FFFFF;
+        max_exp = 0x7FF;
+        min_exp = type->is_half ? 1023 - 14 :
+            (type->is_bf16 || type->kind == TYPE_KIND_FLOAT ? 1023 - 126 : 1);
+        exponent = zc_fp_exponent(c, hi, 20, max_exp);
+    }
+    int mask = zc_alloc_temp(c), fraction = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, mask, fraction_mask);
+    ir_emit_and(c, fraction, hi, mask);
+    ir_emit_or(c, fraction, fraction, lo);
+    int magnitude = zc_alloc_temp(c);
+    ir_emit_or(c, magnitude, fraction, exponent);
+
+    uint16_t finite = c->ir.next_label++, inf = c->ir.next_label++;
+    uint16_t tiny = c->ir.next_label++, zero = c->ir.next_label++, done = c->ir.next_label++;
+    int special = zc_ovf_cmp_set_imm(c, exponent, max_exp, CC_EQ);
+    ir_emit_je(c, special, finite);
+    ir_emit_je(c, fraction, inf);
+    zc_fpclass_move_result(c, arena, arms[ZC_CLASS_NAN], out);
+    ir_emit_jmp(c, done);
+    ir_emit_label(c, inf);
+    zc_fpclass_move_result(c, arena, arms[ZC_CLASS_INFINITY], out);
+    ir_emit_jmp(c, done);
+    ir_emit_label(c, finite);
+    int normal = zc_ovf_cmp_set_imm(c, exponent, min_exp, CC_GE);
+    ir_emit_je(c, normal, tiny);
+    zc_fpclass_move_result(c, arena, arms[ZC_CLASS_NORMAL], out);
+    ir_emit_jmp(c, done);
+    ir_emit_label(c, tiny);
+    ir_emit_je(c, magnitude, zero);
+    zc_fpclass_move_result(c, arena, arms[ZC_CLASS_SUBNORMAL], out);
+    ir_emit_jmp(c, done);
+    ir_emit_label(c, zero);
+    zc_fpclass_move_result(c, arena, arms[ZC_CLASS_ZERO], out);
+    ir_emit_label(c, done);
+    return out;
+}
+
 /* Builtin lowering (isinf, signbit, float comparisons, copysign): returns true when a builtin in this group was lowered. */
 bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
         const char *name, ZeroCCASTNode *callee, bool callee_is_ident,
@@ -66,6 +168,13 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
     (void)callee_is_ident;
     (void)callee;
     (void)name;
+
+        if (callee_is_ident && strcmp(name, "__builtin_fpclassify") == 0) {
+            *out_temp = zc_fpclassify_call(c, arena, node->right);
+            c->expr.is_float = 0;
+            c->expr.is_64 = 0;
+            return true;
+        }
 
         /* __builtin_isinf() / __builtin_isinff() / isinf() - infinity test.
          * In IEEE 754, x != 0.0 && (x * 2.0 == x) holds iff x is +/-inf. */
