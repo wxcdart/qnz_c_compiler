@@ -15,6 +15,7 @@
 /* Forward declarations for scan functions */
 static int zero_cc_scan_number(ZeroCCLexer *lx, ZeroCCToken *tok);
 static int zero_cc_scan_string(ZeroCCLexer *lx, ZeroCCToken *tok);
+static bool zc_string_sequence_is_utf16(const char *s);
 static int zero_cc_scan_char(ZeroCCLexer *lx, ZeroCCToken *tok);
 static int zero_cc_scan_identifier(ZeroCCLexer *lx, ZeroCCToken *tok);
 static int zero_cc_scan_operator(ZeroCCLexer *lx, ZeroCCToken *tok);
@@ -198,6 +199,25 @@ static int zero_cc_scan_char(ZeroCCLexer *lx, ZeroCCToken *tok) {
     return 0;
 }
 
+/* A sequence of ordinary string tokens adopts the u prefix of an adjacent
+ * UTF-16 token. Inspect the spelling before decoding any of the ordinary
+ * pieces, so UCNs in those pieces keep their full code point. */
+static bool zc_string_sequence_is_utf16(const char *s) {
+    while (*s == '"') {
+        s++;
+        for (;;) {
+            s = strpbrk(s, "\\\"");
+            if (!s) return false;
+            if (*s++ != '\\') break;
+            if (!*s) return false;
+            s++;
+        }
+        while (*s && isspace((unsigned char)*s)) s++;
+        if (s[0] == 'u' && s[1] == '"') return true;
+    }
+    return false;
+}
+
 /* Scan a string literal */
 static int zero_cc_scan_string(ZeroCCLexer *lx, ZeroCCToken *tok) {
     const char *start = lx->cur;
@@ -210,7 +230,7 @@ static int zero_cc_scan_string(ZeroCCLexer *lx, ZeroCCToken *tok) {
     char *buf = tok->str_val;
     tok->type = TK_STRING;
     tok->allocated_str = NULL;
-    int is_wide = tok->is_wide;
+    size_t width = zc_token_string_width(tok);
 
     const char *s = lx->cur;
 
@@ -218,16 +238,18 @@ static int zero_cc_scan_string(ZeroCCLexer *lx, ZeroCCToken *tok) {
         s++; offset++; col++;  /* skip opening " */
         while (*s && *s != '"') {
             int char_val = 0;
+            bool numeric_escape = false;
             if (*s == '\\' && s[1]) {
                 s++; offset++; col++;
                 char esc = *s;
                 const char *esc_start = s;
+                numeric_escape = esc == 'x' || (esc >= '0' && esc <= '7');
                 if (!zero_cc_handle_escape(&s, &offset, NULL, &char_val)) {
                     char_val = (unsigned char)esc;
                 }
                 col += (size_t)(s - esc_start);
                 s++; offset++; col++;
-            } else if (is_wide && (unsigned char)*s >= 0x80) {
+            } else if (width > 1 && (unsigned char)*s >= 0x80) {
                 unsigned char c0 = (unsigned char)*s;
                 if ((c0 & 0xE0) == 0xC0 && (unsigned char)s[1] >= 0x80) {
                     char_val = ((c0 & 0x1F) << 6) | ((unsigned char)s[1] & 0x3F);
@@ -250,12 +272,14 @@ static int zero_cc_scan_string(ZeroCCLexer *lx, ZeroCCToken *tok) {
             }
 
             /* Append char, resizing dynamically if needed */
-            size_t bytes_needed = (is_wide ? 4 : 1) + 4;
+            uint32_t code = (uint32_t)char_val;
+            bool pair = width == 2 && !numeric_escape && code >= 0x10000 && code <= 0x10ffff;
+            size_t bytes_needed = (pair ? 4 : width) + width;
             while (sl + bytes_needed >= cap) {
                 if (buf == tok->str_val) {
-                    cap = 256;
-                    buf = (char *)malloc(cap);
+                    buf = (char *)malloc(256);
                     if (buf) {
+                        cap = 256;
                         memcpy(buf, tok->str_val, sl);
                         tok->allocated_str = buf;
                     } else {
@@ -273,17 +297,16 @@ static int zero_cc_scan_string(ZeroCCLexer *lx, ZeroCCToken *tok) {
                     }
                 }
             }
-            if (is_wide) {
-                uint32_t w = (uint32_t)char_val;
-                buf[sl++] = (char)(w & 0xFF);
-                buf[sl++] = (char)((w >> 8) & 0xFF);
-                buf[sl++] = (char)((w >> 16) & 0xFF);
-                buf[sl++] = (char)((w >> 24) & 0xFF);
-            } else {
-                if (buf != tok->str_val || sl < sizeof(tok->str_val) - 1) {
-                    buf[sl++] = (char)char_val;
-                }
+            if (sl + bytes_needed > cap) break;
+            if (pair) {
+                uint32_t payload = code - 0x10000;
+                uint16_t hi = (uint16_t)(0xd800 + (payload >> 10));
+                uint16_t lo = (uint16_t)(0xdc00 + (payload & 0x3ff));
+                buf[sl++] = (char)(hi & 0xff);
+                buf[sl++] = (char)(hi >> 8);
+                code = lo;
             }
+            for (size_t i = 0; i < width; i++) buf[sl++] = (char)(code >> (8 * i));
         }
         if (*s == '"') {
             s++; offset++; col++;  /* skip closing " */
@@ -294,13 +317,12 @@ static int zero_cc_scan_string(ZeroCCLexer *lx, ZeroCCToken *tok) {
             else col++;
             s++; offset++;
         }
+        if (tok->is_utf16 && s[0] == 'u' && s[1] == '"') {
+            s++; offset++; col++;
+        }
     }
 
-    if (is_wide) {
-        buf[sl] = '\0'; buf[sl + 1] = '\0'; buf[sl + 2] = '\0'; buf[sl + 3] = '\0';
-    } else {
-        buf[sl] = '\0';
-    }
+    memset(buf + sl, 0, width);
     tok->str_len = sl;
     if (buf != tok->str_val) {
         /* Keep first 127 bytes in str_val for compatibility with functions accessing str_val directly */

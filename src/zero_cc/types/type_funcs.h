@@ -25,6 +25,12 @@ static inline ZeroCCType zero_cc_type_schar(void) {
     t.tag = TYPE_INT8; t.size = 1; t.align = 1;
     return t;
 }
+static inline bool zc_matches_string_units(ZeroTypeTag tag, size_t width) {
+    if (width == 2) return tag == TYPE_UINT16;
+    if (width == 4) return tag == TYPE_INT32 || tag == TYPE_UINT32;
+    return tag == TYPE_INT8 || tag == TYPE_UINT8;
+}
+
 static inline ZeroCCType zero_cc_type_uint8(void) {
     ZeroCCType t; memset(&t, 0, sizeof(t));
     t.tag = TYPE_UINT8; t.size = 1; t.align = 1;

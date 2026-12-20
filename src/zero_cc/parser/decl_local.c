@@ -1598,15 +1598,14 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STRING &&
                         decl_type.tag == TYPE_ARRAY && decl_type.array_len > 0 && decl_type.base &&
                         ((decl_type.base->tag == TYPE_INT8 || decl_type.base->tag == TYPE_UINT8) ||
-                         ((decl_type.base->tag == TYPE_INT32 || decl_type.base->tag == TYPE_UINT32) &&
-                          c->lex.tokens[c->lex.token_pos].is_wide))) {
-                        bool is_wide_str = c->lex.tokens[c->lex.token_pos].is_wide;
-                        size_t need = zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + (is_wide_str ? 4 : 1);
+                         zc_matches_string_units(decl_type.base->tag, zc_token_string_width(&c->lex.tokens[c->lex.token_pos])))) {
+                        size_t width = zc_token_string_width(&c->lex.tokens[c->lex.token_pos]);
+                        size_t need = zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + (width == 2 ? 0 : width);
                         size_t esz  = (decl_type.base->size > 0) ? decl_type.base->size : 1;
                         if (need > decl_type.array_len * esz) {
                             diag_report_warning_at_token(c,
                                 "initializer-string for array of %s is too long",
-                                is_wide_str ? "wchar_t" : (decl_type.base->tag == TYPE_UINT8 ? "unsigned char" : "char"));
+                                width == 2 ? "char16_t" : width == 4 ? "wchar_t" : (decl_type.base->tag == TYPE_UINT8 ? "unsigned char" : "char"));
                         }
                     }
                     ASTRef init_val = AST_NULL;

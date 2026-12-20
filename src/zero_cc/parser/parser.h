@@ -40,6 +40,7 @@ typedef enum {
 #define NODE_MEMBER_IS_BITFIELD (1u << 1)
 #define NODE_FLAG_DESIGNATED    (1u << 15)  /* element has explicit designator (.field or [idx]) */
 #define NODE_FLAG_WIDE          (1u << 14)  /* wide character or string literal */
+#define NODE_STRING_UTF16       (1u << 10)  /* NODE_STRING only: two-byte code units */
 #define NODE_FLAG_ABS_FLOAT     (1u << 13)  /* ABS-stamped leaf is float/double */
 #define NODE_FLAG_ABS_EXT80     (1u << 12)  /* ABS-stamped scalar extended-precision leaf */
 #define NODE_FLAG_ABS_QUAD      (1u << 11)  /* ABS-stamped scalar binary128 leaf */
@@ -159,6 +160,10 @@ typedef struct ZeroCCASTNode {
         } aux;
     };
 } ZeroCCASTNode;
+
+static inline size_t zc_ast_string_width(const ZeroCCASTNode *node) {
+    return (node->flags & NODE_STRING_UTF16) ? 2 : (node->flags & NODE_FLAG_WIDE) ? 4 : 1;
+}
 
 /* GNU __asm__ payload (Sprint 135). One per non-empty-template asm statement;
  * referenced by NODE_ASM.int_val (index into c->asm_st.stmts). The parser fills

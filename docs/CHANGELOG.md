@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 893: store `u`-prefixed strings and their terminators as UTF-16 code units, with `char16_t` element size and indexing in both literal expressions and initializers. Wide and UTF-32 strings are unchanged.
+
 - Sprint 892: honor glibc `wchar.h`'s partial `stdarg.h` request for `__gnuc_va_list`, without blocking a later full include or changing bundled `wchar.h` resolution.
 
 - Sprint 891: add `isfinite`, `fma`, `lrint`, and `llrint` to the virtual `math.h`; leave configured system and sysroot headers unchanged.

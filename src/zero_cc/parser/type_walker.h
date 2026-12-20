@@ -383,19 +383,12 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
         return zero_cc_type_nullptr();
     }
     if (t == TK_STRING) {
-        bool is_wide = c->lex.tokens[*pos].is_wide;
+        size_t width = zc_token_string_width(&c->lex.tokens[*pos]);
         size_t slen = zero_cc_token_str_len(&c->lex.tokens[*pos]);
         (*pos)++;
-        ZeroCCType ty;
-        if (is_wide) {
-            ZeroCCType elem = zero_cc_type_int();
-            size_t num_elems = (slen / 4) + 1;
-            ty = zero_cc_type_array(&elem, (ssize_t)num_elems);
-        } else {
-            size_t len = slen + 1;
-            ZeroCCType elem = zero_cc_type_plain_char(c);
-            ty = zero_cc_type_array(&elem, (ssize_t)len);
-        }
+        ZeroCCType elem = width == 2 ? zero_cc_type_uint16() :
+            width == 4 ? zero_cc_type_int() : zero_cc_type_plain_char(c);
+        ZeroCCType ty = zero_cc_type_array(&elem, (ssize_t)(slen / width + 1));
         /* Postfix subscripts on a string literal (`""[__x]` - the glibc
          * ctype.h element-size idiom; c-torture compile/split-path-5):
          * consume the index chain and peel to the element type, exactly

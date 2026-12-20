@@ -464,11 +464,7 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                                                c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
                                     }
                                 } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STRING) {
-                                    const char *sv = c->lex.tokens[c->lex.token_pos].allocated_str ?
-                                        c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val;
-                                    size_t ro_off = c->out.rodata_section.length;
-                                    zero_cc_buf_put_bytes(&c->out.rodata_section, sv,
-                                                          zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + 1);
+                                    size_t ro_off = zc_emit_token_string(&c->out.rodata_section, &c->lex.tokens[c->lex.token_pos]);
                                     c->lex.token_pos++;
                                     zero_cc_emit_u64(&c->out.data_section, 0);
                                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {

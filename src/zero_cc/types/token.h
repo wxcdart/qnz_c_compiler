@@ -71,6 +71,7 @@ typedef struct ZeroCCToken {
     uint8_t dec_width;
     uint8_t int_suffix; /* bitflags: 1=U, 2=L, 4=LL, 8=complex, 16=WB (C23) */
     uint8_t is_wide;    /* 1 for wide character/string literals (L'x', L"str") */
+    uint8_t is_utf16;   /* u-prefixed string, encoded as two-byte code units */
     char str_val[128];
     char *allocated_str; /* for long strings (> 127 chars) */
     size_t str_len;      /* string-literal content length in bytes (excl. NUL); 0 = use strlen */
@@ -82,6 +83,10 @@ typedef struct ZeroCCToken {
 } ZeroCCToken;
 
 typedef ZeroCCToken ZeroCCTokenV2;
+
+static inline size_t zc_token_string_width(const ZeroCCToken *t) {
+    return t->is_utf16 ? 2 : t->is_wide ? 4 : 1;
+}
 
 /* True byte length of a TK_STRING token's content.  String literals may
  * contain embedded NUL bytes (\0, \000, raw 0x00 ...), where strlen() on

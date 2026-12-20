@@ -1141,12 +1141,11 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
         if (str_init_node && str_init_node->tag == NODE_STRING && str_init_node->s.str &&
             str_sym && str_sym->type.tag == TYPE_ARRAY && str_sym->type.base &&
             ((str_sym->type.base->tag == TYPE_INT8 || str_sym->type.base->tag == TYPE_UINT8) ||
-             ((str_sym->type.base->tag == TYPE_INT32 || str_sym->type.base->tag == TYPE_UINT32) && (str_init_node->flags & NODE_FLAG_WIDE)))) {
-            bool is_wide = (str_init_node->flags & NODE_FLAG_WIDE) != 0;
-            size_t term_sz = is_wide ? 4 : 1;
+             zc_matches_string_units(str_sym->type.base->tag, zc_ast_string_width(str_init_node)))) {
+            size_t term_sz = zc_ast_string_width(str_init_node);
             const char *lit = str_init_node->s.str;
             size_t total_size = str_sym->type.size;
-            size_t copy_len = str_init_node->s_len + term_sz; /* may contain embedded NULs */
+            size_t copy_len = str_init_node->s_len; /* the zero-fill supplies the terminator */
             if (copy_len > total_size) copy_len = total_size; /* C11 6.7.9p12: truncate */
             int zero_temp = zc_alloc_temp(c);
             ir_emit_mov_imm(c, zero_temp, 0);
@@ -1173,7 +1172,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 }
                 zoff += chunk;
             }
-            if (is_wide) {
+            if (term_sz == 4) {
                 size_t n_words = str_init_node->s_len / 4;
                 for (size_t i = 0; i < n_words && (i + 1) * 4 <= total_size; i++) {
                     uint32_t wval = 0;

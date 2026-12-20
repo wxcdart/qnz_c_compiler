@@ -316,20 +316,21 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 size_t cap = (off_in_ctx < tgt.arr_ctx_size) ?
                     (tgt.arr_ctx_size - off_in_ctx) : 0;
                 c->lex.token_pos++;
-                if (stk->is_wide) {
-                    size_t copy_bytes = (sl + 4 <= cap) ? (sl + 4) : cap;
-                    size_t copy_words = copy_bytes / 4;
-                    size_t sl_words = sl / 4;
+                size_t width = zc_token_string_width(stk);
+                if (width > 1) {
+                    size_t copy_bytes = (sl + width <= cap) ? (sl + width) : cap;
+                    size_t copy_words = copy_bytes / width;
+                    size_t sl_words = sl / width;
                     for (size_t wi = 0; wi < copy_words; wi++) {
                         uint32_t wval = 0;
-                        if (wi < sl_words) memcpy(&wval, sv + wi * 4, 4);
+                        if (wi < sl_words) memcpy(&wval, sv + wi * width, width);
                         ASTRef br = zero_cc_ast_alloc_node(arena, NODE_INT);
                         ZeroCCASTNode *bn = zero_cc_ast_get(arena, br);
                         bn->line = (uint32_t)stk->line;
                         bn->col = (uint32_t)stk->col;
                         bn->int_val = (int64_t)(int32_t)wval;
                         bn->flags = NODE_FLAG_DESIGNATED;
-                        bn->desig_idx = ZC_INIT_ABS_STAMP(tgt.abs_off + wi * 4, 4);
+                        bn->desig_idx = ZC_INIT_ABS_STAMP(tgt.abs_off + wi * width, width);
                         if (head_expr == AST_NULL) head_expr = br;
                         else if (last_expr != AST_NULL) {
                             ZeroCCASTNode *ln = zero_cc_ast_get(arena, last_expr);
@@ -341,7 +342,7 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     }
                     if (leaf_cursor) {
                         size_t str_adv = tgt.is_scalar ?
-                            (tgt.in_member ? (tgt.arr_ctx_size / 4) : copy_words) : tgt.advance;
+                            (tgt.in_member ? (tgt.arr_ctx_size / width) : copy_words) : tgt.advance;
                         if (has_desig) {
                             size_t nc = tgt.leaf_idx + str_adv;
                             if (nc > *leaf_cursor) *leaf_cursor = nc;
@@ -703,6 +704,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             n->line = (uint32_t)tok->line;
             n->col = (uint32_t)tok->col;
             if (is_wide) n->flags |= NODE_FLAG_WIDE;
+            if (tok->is_utf16) n->flags |= NODE_STRING_UTF16;
             const char *s = tok->allocated_str ? tok->allocated_str : tok->str_val;
             size_t sl = zero_cc_token_str_len(tok); /* may contain embedded NULs */
             /* Intern short strings (allocated_str is already stable heap); the

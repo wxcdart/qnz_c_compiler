@@ -13,6 +13,7 @@ typedef struct ZeroCCToken ZeroCCToken;
 /* Forward declarations for scan functions */
 static int zero_cc_scan_number(ZeroCCLexer *lx, ZeroCCToken *tok);
 static int zero_cc_scan_string(ZeroCCLexer *lx, ZeroCCToken *tok);
+static bool zc_string_sequence_is_utf16(const char *s);
 static int zero_cc_scan_char(ZeroCCLexer *lx, ZeroCCToken *tok);
 static int zero_cc_scan_identifier(ZeroCCLexer *lx, ZeroCCToken *tok);
 static int zero_cc_scan_operator(ZeroCCLexer *lx, ZeroCCToken *tok);

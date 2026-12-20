@@ -176,6 +176,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                                               size_t fam_bytes, ZcInitTarget *out,
                                               const ZeroCCToken *tok, size_t tok_pos,
                                               size_t tok_count) {
+    bool utf16_string = tok && tok_pos < tok_count && tok[tok_pos].type == TK_STRING && tok[tok_pos].is_utf16;
     if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
         if (!t->members) return false;
         size_t member_start = 0;
@@ -283,11 +284,11 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                         out->is_scalar = true;
                         out->scalar_sz = (el->size > 8) ? 8 : (el->size ? el->size : 4);
                         out->advance = 1;
-                        if (el->tag == TYPE_INT8 || el->tag == TYPE_UINT8) {
+                        if (zc_matches_string_units(el->tag, utf16_string ? 2 : 1)) {
                             out->arr_ctx_off = base_off + m->offset;
                             out->arr_ctx_size = m->size;
                         } else if (el->tag == TYPE_ARRAY && el->base &&
-                                   (el->base->tag == TYPE_INT8 || el->base->tag == TYPE_UINT8)) {
+                                   (zc_matches_string_units(el->base->tag, utf16_string ? 2 : 1))) {
                             out->arr_ctx_off = base_off + m->offset + local * el->size;
                             out->arr_ctx_size = el->size;
                         }
@@ -306,11 +307,11 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                         out->scalar_sz = 0;
                         out->local_leaf = local;
                         out->advance = leaves_m;
-                        if (el->tag == TYPE_INT8 || el->tag == TYPE_UINT8) {
+                        if (zc_matches_string_units(el->tag, utf16_string ? 2 : 1)) {
                             out->arr_ctx_off = base_off + m->offset;
                             out->arr_ctx_size = m->size;
                         } else if (el->tag == TYPE_ARRAY && el->base &&
-                                   (el->base->tag == TYPE_INT8 || el->base->tag == TYPE_UINT8)) {
+                                   (zc_matches_string_units(el->base->tag, utf16_string ? 2 : 1))) {
                             out->arr_ctx_off = base_off + m->offset;
                             out->arr_ctx_size = m->size;
                         }
@@ -398,13 +399,13 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
             out->is_scalar = true;
             out->scalar_sz = (el->size > 8) ? 8 : (el->size ? el->size : 4);
             out->advance = 1;
-            if (el->tag == TYPE_INT8 || el->tag == TYPE_UINT8 ||
+            if (zc_matches_string_units(el->tag, utf16_string ? 2 : 1) ||
                 ((el->tag == TYPE_INT32 || el->tag == TYPE_UINT32) &&
                  tok && tok_pos < tok_count && tok[tok_pos].type == TK_STRING && tok[tok_pos].is_wide)) {
                 out->arr_ctx_off = base_off;
                 out->arr_ctx_size = t->size ? t->size : (t->array_len == 0 ? (size_t)-1 : 0);
             } else if (el->tag == TYPE_ARRAY && el->base &&
-                       (el->base->tag == TYPE_INT8 || el->base->tag == TYPE_UINT8 ||
+                       (zc_matches_string_units(el->base->tag, utf16_string ? 2 : 1) ||
                         ((el->base->tag == TYPE_INT32 || el->base->tag == TYPE_UINT32) &&
                          tok && tok_pos < tok_count && tok[tok_pos].type == TK_STRING && tok[tok_pos].is_wide))) {
                 out->arr_ctx_off = base_off + (*cursor) * el->size;
@@ -420,7 +421,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
             out->local_leaf = *cursor % per;
             out->advance = per;
             if (el->tag == TYPE_ARRAY && el->base &&
-                (el->base->tag == TYPE_INT8 || el->base->tag == TYPE_UINT8)) {
+                (zc_matches_string_units(el->base->tag, utf16_string ? 2 : 1))) {
                 out->arr_ctx_off = base_off + ei * el->size;
                 out->arr_ctx_size = el->size;
             } else if ((el->tag == TYPE_STRUCT || el->tag == TYPE_UNION) && el->members &&
@@ -438,7 +439,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                         size_t local = out->local_leaf - m_start;
                         if (m->tag == TYPE_ARRAY && m->base && m->base->size > 0) {
                             const ZeroCCType *mel = m->base;
-                            if (mel->tag == TYPE_INT8 || mel->tag == TYPE_UINT8 ||
+                            if (zc_matches_string_units(mel->tag, utf16_string ? 2 : 1) ||
                                 ((mel->tag == TYPE_INT32 || mel->tag == TYPE_UINT32) &&
                                  tok && tok_pos < tok_count && tok[tok_pos].type == TK_STRING && tok[tok_pos].is_wide)) {
                                 out->arr_ctx_off = base_off + ei * el->size + m->offset;
@@ -447,7 +448,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                                 out->in_member = true;
                                 out->advance = leaves_m;
                             } else if (mel->tag == TYPE_ARRAY && mel->base &&
-                                       (mel->base->tag == TYPE_INT8 || mel->base->tag == TYPE_UINT8)) {
+                                       (zc_matches_string_units(mel->base->tag, utf16_string ? 2 : 1))) {
                                 size_t per_row = mel->array_len ? mel->array_len : 1;
                                 out->arr_ctx_off = base_off + ei * el->size + m->offset + (local / per_row) * mel->size;
                                 out->arr_ctx_size = mel->size;
@@ -799,6 +800,12 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
     if (desig_err) return false;
     /* Consume '=' after designators */
     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_ASSIGN) c->lex.token_pos++;
+    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STRING &&
+        c->lex.tokens[c->lex.token_pos].is_utf16 && tgt->val_type.tag == TYPE_ARRAY &&
+        tgt->val_type.base && tgt->val_type.base->tag == TYPE_UINT16) {
+        tgt->arr_ctx_off = tgt->abs_off;
+        tgt->arr_ctx_size = tgt->val_type.size;
+    }
     *pos = c->lex.token_pos;
     return true;
 }
@@ -2278,7 +2285,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 const ZeroCCToken *stk = &c->lex.tokens[c->lex.token_pos];
                 const char *sv = stk->allocated_str ? stk->allocated_str : stk->str_val;
                 size_t sl = zero_cc_token_str_len(stk);
-                size_t term_sz = stk->is_wide ? 4 : 1;
+                size_t term_sz = zc_token_string_width(stk);
                 size_t off_in_ctx = (tgt.abs_off >= tgt.arr_ctx_off) ?
                     (tgt.abs_off - tgt.arr_ctx_off) : 0;
                 size_t cap = (off_in_ctx < tgt.arr_ctx_size) ?
@@ -2294,7 +2301,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                      * target (row / member) and a char-array member; into
                      * a top-level char-array element it consumes just the
                      * copied elements. */
-                    size_t elem_step = stk->is_wide ? 4 : 1;
+                    size_t elem_step = term_sz;
                     size_t str_adv = tgt.is_scalar ?
                         (tgt.in_member ? (tgt.arr_ctx_size / elem_step) : (copy / elem_step)) : tgt.advance;
                     if (has_desig) {
@@ -2310,10 +2317,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                         obj_type.base && obj_type.base->tag == TYPE_PTR)) {
                 /* Pointer element: string literal -> rodata address patched
                  * by a data reloc (the slot stays zero until patched). */
-                const char *sv = c->lex.tokens[c->lex.token_pos].allocated_str ?
-                    c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val;
-                size_t ro_off = c->out.rodata_section.length;
-                zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + 1);
+                size_t ro_off = zc_emit_token_string(&c->out.rodata_section, &c->lex.tokens[c->lex.token_pos]);
                 c->lex.token_pos++;
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                     ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
@@ -2352,10 +2356,9 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
         size_t str_idx = (c->lex.tokens[c->lex.token_pos].type == TK_STRING) ?
             c->lex.token_pos : c->lex.token_pos + 2;
         int64_t off = c->lex.tokens[c->lex.token_pos + ((str_idx == c->lex.token_pos) ? 2 : 0)].num_val;
-        const char *sv = c->lex.tokens[str_idx].allocated_str ?
-            c->lex.tokens[str_idx].allocated_str : c->lex.tokens[str_idx].str_val;
-        size_t ro_off = c->out.rodata_section.length;
-        zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(&c->lex.tokens[str_idx]) + 1);
+        const ZeroCCToken *tok = &c->lex.tokens[str_idx];
+        size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
+        off *= (int64_t)zc_token_string_width(tok);
         c->lex.token_pos += 3; /* N + "str" | "str" + N */
         if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
             ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
@@ -2417,10 +2420,8 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 ap++;
             }
             if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_STRING) {
-                const char *sv = c->lex.tokens[ap].allocated_str ?
-                    c->lex.tokens[ap].allocated_str : c->lex.tokens[ap].str_val;
-                size_t ro_off = c->out.rodata_section.length;
-                zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(&c->lex.tokens[ap]) + 1);
+                const ZeroCCToken *tok = &c->lex.tokens[ap];
+                size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
                 ap++;
                 size_t addoff = 0;
                 if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_LBRACKET) {
@@ -2429,7 +2430,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     int64_t n = zero_cc_eval_const_expr(c);
                     ap = c->lex.token_pos;
                     if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_RBRACKET) ap++;
-                    if (n > 0) addoff = (size_t)n;
+                    if (n > 0) addoff = (size_t)n * zc_token_string_width(tok);
                 }
                 zc_finish_brace_addr(c, ap, pdepth, gdepth, pdepth, &pfx, 1, &addoff);
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
@@ -2732,9 +2733,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
              * (sqlite3.c concatFunc). Same emission as the plain string
              * element - rodata copy + data reloc for the pointer slot. */
             const ZeroCCToken *str_t = &c->lex.tokens[cast_str_close + 1];
-            const char *sv = str_t->allocated_str ? str_t->allocated_str : str_t->str_val;
-            size_t ro_off = c->out.rodata_section.length;
-            zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(str_t) + 1);
+            size_t ro_off = zc_emit_token_string(&c->out.rodata_section, str_t);
             c->lex.token_pos = cast_str_close + 2; /* past ')' + string */
             if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                 ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
@@ -3262,18 +3261,17 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
     if (t == TK_STRING && sym->type.tag == TYPE_ARRAY && sym->type.base &&
         ((sym->type.base->tag == TYPE_INT8 || sym->type.base->tag == TYPE_UINT8) ||
-         ((sym->type.base->tag == TYPE_INT32 || sym->type.base->tag == TYPE_UINT32) && c->lex.tokens[c->lex.token_pos].is_wide))) {
-        bool is_wide = c->lex.tokens[c->lex.token_pos].is_wide;
-        size_t term_sz = is_wide ? 4 : 1;
+         zc_matches_string_units(sym->type.base->tag, zc_token_string_width(&c->lex.tokens[c->lex.token_pos])))) {
+        size_t term_sz = zc_token_string_width(&c->lex.tokens[c->lex.token_pos]);
         c->lex.token_pos++;
         const char *s = c->lex.tokens[c->lex.token_pos - 1].allocated_str ? c->lex.tokens[c->lex.token_pos - 1].allocated_str : c->lex.tokens[c->lex.token_pos - 1].str_val;
         size_t len = zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos - 1]) + term_sz;
         size_t esz = (sym->type.base->size > 0) ? sym->type.base->size : 1;
         size_t capacity = (sym->type.array_len > 0) ? sym->type.array_len * esz : len;
-        if (len > capacity) {
+        if (len - (term_sz == 2 ? term_sz : 0) > capacity) {
             diag_report_warning_at_token(c,
                 "initializer-string for array of %s is too long",
-                is_wide ? "wchar_t" : (sym->type.base->tag == TYPE_UINT8 ? "unsigned char" : "char"));
+                term_sz == 2 ? "char16_t" : term_sz == 4 ? "wchar_t" : (sym->type.base->tag == TYPE_UINT8 ? "unsigned char" : "char"));
         }
         size_t copy_len = (len < capacity) ? len : capacity;
         size_t max_write = sym->static_data_offset + copy_len;
@@ -3298,8 +3296,6 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         ZeroCCType *eb = sym->type.base;
         size_t elem_sz = (eb && eb->size > 0) ? eb->size : 1;
         bool elem_is_ptr  = (eb && eb->tag == TYPE_PTR);
-        bool elem_is_char = (eb && (eb->tag == TYPE_INT8 || eb->tag == TYPE_UINT8));
-        bool elem_is_wide = (eb && (eb->tag == TYPE_INT32 || eb->tag == TYPE_UINT32));
         size_t total = (sym->type.size > 0) ? sym->type.size : 0;
         size_t off = 0;
         size_t reserve = total > 0 ? total : elem_sz * 64;
@@ -3316,10 +3312,10 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 continue;
             }
             if (c->lex.tokens[c->lex.token_pos].type == TK_STRING) {
-                bool is_wide_str = c->lex.tokens[c->lex.token_pos].is_wide;
-                const char *sv = c->lex.tokens[c->lex.token_pos].allocated_str ?
-                    c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val;
-                size_t slen = zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + (is_wide_str ? 4 : 1);
+                const ZeroCCToken *tok = &c->lex.tokens[c->lex.token_pos];
+                size_t width = zc_token_string_width(tok);
+                const char *sv = tok->allocated_str ? tok->allocated_str : tok->str_val;
+                size_t slen = zero_cc_token_str_len(tok) + width;
                 c->lex.token_pos++;
                 int64_t str_off = 0;
                 if (c->lex.token_pos + 1 < c->lex.token_count &&
@@ -3330,18 +3326,17 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                     c->lex.token_pos += 2;
                 }
                 if (elem_is_ptr) {
-                    size_t ro_off = c->out.rodata_section.length;
-                    zero_cc_buf_put_bytes(&c->out.rodata_section, sv, slen);
+                    size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                         ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                         dr->data_patch_offset = sym->static_data_offset + off;
                         dr->target_kind = 0;
                         dr->rodata_offset = ro_off;
-                        dr->target_data_offset = (size_t)str_off;
+                        dr->target_data_offset = (size_t)(str_off * (int64_t)width);
                         dr->target_global_idx = -1;
                     }
                     off += 8;
-                } else if ((elem_is_char && !is_wide_str) || (elem_is_wide && is_wide_str)) {
+                } else if (eb && zc_matches_string_units(eb->tag, width)) {
                     if (total > 0 && off + slen > total) slen = (total > off) ? (total - off) : 0;
                     memcpy(dst + off, sv, slen);
                     off += slen;
@@ -3594,19 +3589,15 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                     }
                 }
             } else if (c->lex.tokens[c->lex.token_pos].type == TK_STRING) {
-                const char *sv = c->lex.tokens[c->lex.token_pos].allocated_str ?
-                    c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val;
-                size_t slen = zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + 1;
-                c->lex.token_pos++;
-                size_t ro_off = c->out.rodata_section.length;
-                zero_cc_buf_put_bytes(&c->out.rodata_section, sv, slen);
+                const ZeroCCToken *tok = &c->lex.tokens[c->lex.token_pos++];
+                size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
                 if (c->lex.token_pos + 1 < c->lex.token_count &&
                     (c->lex.tokens[c->lex.token_pos].type == TK_PLUS ||
                      c->lex.tokens[c->lex.token_pos].type == TK_MINUS) &&
                     c->lex.tokens[c->lex.token_pos + 1].type == TK_NUM) {
-                    int64_t n = c->lex.tokens[c->lex.token_pos + 1].num_val;
-                    ro_off = (size_t)((int64_t)ro_off +
-                        (c->lex.tokens[c->lex.token_pos].type == TK_MINUS ? -n : n));
+                    size_t delta = (size_t)c->lex.tokens[c->lex.token_pos + 1].num_val * zc_token_string_width(tok);
+                    if (c->lex.tokens[c->lex.token_pos].type == TK_MINUS) ro_off -= delta;
+                    else ro_off += delta;
                     c->lex.token_pos += 2;
                 }
                 if (dr) {

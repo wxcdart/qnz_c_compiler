@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-20T12:53:03Z
+timestamp: 2026-12-20T18:26:18Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -56,6 +56,14 @@ host glibc headers such as `wchar.h`. Its separately guarded
 a subsequent full include can still define `va_list` as the same type.
 This resolves the header declarations, not the foreign wide-I/O `va_list`
 calling convention. Bundled musl `wchar.h` keeps its existing resolution.
+
+Sprint 893: `u`-prefixed strings retain their two-byte code-unit width
+through tokenization, type queries, AST lowering, array initialization and
+rodata addresses. Supplementary characters produce surrogate pairs; numeric
+escapes produce individual units. Embedded zero units do not truncate the
+payload. Literal expressions and static address initializers emit aligned
+storage and a full-width terminator. `L` and `U` strings retain their
+existing four-byte storage on these targets.
 
 ## Conditional directive comments
 

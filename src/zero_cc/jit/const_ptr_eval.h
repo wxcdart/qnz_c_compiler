@@ -6,6 +6,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "zero_cc/types/types.h"
+#include "zero_cc/types/emit_helpers.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/parser/const_eval.h"
 
@@ -122,22 +123,20 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
     if (cast_esz > 0) a->esz = cast_esz;
     if (c->lex.token_pos >= c->lex.token_count) { c->lex.token_pos = save; return 0; }
     if (c->lex.tokens[c->lex.token_pos].type == TK_STRING) {
-        size_t ro_off = c->out.rodata_section.length;
-        zero_cc_buf_put_bytes(&c->out.rodata_section,
-            c->lex.tokens[c->lex.token_pos].allocated_str ? c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val,
-            zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + 1);
+        const ZeroCCToken *tok = &c->lex.tokens[c->lex.token_pos];
+        size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
         snprintf(a->base_str, sizeof(a->base_str), "%.*s",
             (int)(sizeof(a->base_str) - 1),
             c->lex.tokens[c->lex.token_pos].allocated_str ? c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val);
         c->lex.token_pos++;
         a->kind = 0;
         a->ro_off = ro_off;
-        a->esz = 1;
+        a->esz = (int64_t)zc_token_string_width(tok);
         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
             c->lex.token_pos++;
             int64_t n = zero_cc_eval_const_expr(c);
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
-            a->off += n;
+            a->off += n * a->esz;
         }
         return 1;
     }
@@ -257,22 +256,20 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
             c->lex.token_pos++;
         }
         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STRING) {
-            size_t ro_off = c->out.rodata_section.length;
-            zero_cc_buf_put_bytes(&c->out.rodata_section,
-                c->lex.tokens[c->lex.token_pos].allocated_str ? c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val,
-                zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + 1);
+            const ZeroCCToken *tok = &c->lex.tokens[c->lex.token_pos];
+            size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
             snprintf(a->base_str, sizeof(a->base_str), "%.*s",
                 (int)(sizeof(a->base_str) - 1),
                 c->lex.tokens[c->lex.token_pos].allocated_str ? c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val);
             c->lex.token_pos++;
             a->kind = 0;
             a->ro_off = ro_off;
-            a->esz = 1;
+            a->esz = (int64_t)zc_token_string_width(tok);
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
                 c->lex.token_pos++;
                 int64_t n = zero_cc_eval_const_expr(c);
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
-                a->off += n;
+                a->off += n * a->esz;
             }
             while (depth > 0 && c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
                 depth--;

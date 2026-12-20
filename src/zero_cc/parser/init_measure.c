@@ -37,15 +37,12 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
     if (!elem || brace_pos >= c->lex.token_count) return 0;
     size_t elem_sz = (elem->size > 0) ? elem->size : 1;
     bool elem_is_ptr  = (elem->tag == TYPE_PTR);
-    bool elem_is_char = (elem->tag == TYPE_INT8 || elem->tag == TYPE_UINT8);
     ZeroCCTokType first = c->lex.tokens[brace_pos].type;
     if (first == TK_STRING) {
-        if (c->lex.tokens[brace_pos].is_wide) {
-            if (elem_sz != 4) return 0;
-            return zero_cc_token_str_len(&c->lex.tokens[brace_pos]) + 4;
-        }
-        if (!elem_is_char) return 0;
-        return zero_cc_token_str_len(&c->lex.tokens[brace_pos]) + 1;
+        const ZeroCCToken *tok = &c->lex.tokens[brace_pos];
+        size_t width = zc_token_string_width(tok);
+        if (!zc_matches_string_units(elem->tag, width)) return 0;
+        return zero_cc_token_str_len(tok) + width;
     }
     if (first != TK_LBRACE) return 0;
     size_t q = brace_pos + 1; /* first token after '{' */
@@ -71,14 +68,11 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
         /* A top-level element. */
         count++;
         if (tt == TK_STRING) {
-            bool is_wide_str = c->lex.tokens[q].is_wide;
-            bool elem_is_wide = (elem->tag == TYPE_INT32 || elem->tag == TYPE_UINT32);
+            size_t width = zc_token_string_width(&c->lex.tokens[q]);
             if (elem_is_ptr) {
                 total += 8;
-            } else if (elem_is_char && !is_wide_str) {
-                total += zero_cc_token_str_len(&c->lex.tokens[q]) + 1;
-            } else if (elem_is_wide && is_wide_str) {
-                total += zero_cc_token_str_len(&c->lex.tokens[q]) + 4;
+            } else if (zc_matches_string_units(elem->tag, width)) {
+                total += zero_cc_token_str_len(&c->lex.tokens[q]) + width;
             } else {
                 total += (elem_sz < 8) ? elem_sz : 8;
             }

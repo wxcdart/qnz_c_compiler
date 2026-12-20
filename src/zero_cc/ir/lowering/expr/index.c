@@ -46,7 +46,7 @@ int zc_lower_expr_index(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                     elem_size = zt->base->size;
                 }
             } else if (ln && ln->tag == NODE_STRING) {
-                elem_size = (ln->flags & NODE_FLAG_WIDE) ? 4 : 1;
+                elem_size = zc_ast_string_width(ln);
             } else if (ln && ln->tag == NODE_COMPOUND_LIT) {
                 ZeroCCSym *sym = lowering_local_sym(c, ln, ln->s.str); /* index-based: name lookup misses post-bound __clit syms */
                 if (sym && sym->type.base && sym->type.base->size > 0) {

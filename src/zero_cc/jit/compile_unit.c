@@ -7,6 +7,7 @@
 
 #include "zero_cc/core/core.h"
 #include "zero_cc/types/types.h"
+#include "zero_cc/types/emit_helpers.h"
 #include "zero_cc/semantic/decl.h"
 #include "zero_cc/semantic/type.h"
 #include "zero_cc/semantic/scope.h"
@@ -1027,10 +1028,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                 int64_t dims[8]; int dim_count = 0; /* per-dimension sizes (C99 6.7.9) */
                 bool array_unsized = false;
                 bool has_array_suffix = false;
-                bool is_char_array = (ptr_depth == 0 &&
-                                      (gtype.tag == TYPE_INT8 || gtype.tag == TYPE_UINT8));
-                bool is_wchar_array = (ptr_depth == 0 &&
-                                       (gtype.tag == TYPE_INT32 || gtype.tag == TYPE_UINT32));
+                bool is_char_array = ptr_depth == 0 && zc_matches_string_units(gtype.tag, 1);
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
                     has_array_suffix = true;
                     /* Multi-dimensional: T name[d1][d2]... (C99 6.7.9).
@@ -1127,6 +1125,9 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             if (depth == 0) break;
                         } else if (depth == 1) {
                             empty = false;
+                            if (dim_count > 1 && gtype.tag == TYPE_UINT16 &&
+                                qt == TK_STRING && c->lex.tokens[q].is_utf16)
+                                top_level_baced = true; /* each string initializes a whole row */
                             if (qt == TK_COMMA && paren == 0 && bracket == 0) {
                                 commas++;
                                 trailing_comma = true;
@@ -1142,6 +1143,10 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                     }
                     if (commas > 0 && trailing_comma) commas--;
                     int64_t count = empty ? 1 : (commas + 1);
+                    const ZeroCCToken *first_init = &c->lex.tokens[c->lex.token_pos + 2];
+                    if (dim_count == 1 && count == 1 && ptr_depth == 0 &&
+                        gtype.tag == TYPE_UINT16 && first_init->type == TK_STRING && first_init->is_utf16)
+                        count = (int64_t)(zero_cc_token_str_len(first_init) / 2 + 1);
                     /* C99 6.7.8p12: a top-level `[N]` designator forces the
                      * inferred bound to at least N+1 (`int a[] = {[3] = 7}`
                      * is a 4-element array, not the 2 that element counting
@@ -1431,10 +1436,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             bool clit_is_ptr = clit_type.base && (clit_type.base->tag == TYPE_PTR);
                             while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
                                 if (c->lex.tokens[c->lex.token_pos].type == TK_STRING && clit_is_ptr) {
-                                    const char *sv = c->lex.tokens[c->lex.token_pos].allocated_str ?
-                                        c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val;
-                                    size_t ro_off = c->out.rodata_section.length;
-                                    zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + 1);
+                                    size_t ro_off = zc_emit_token_string(&c->out.rodata_section, &c->lex.tokens[c->lex.token_pos]);
                                     c->lex.token_pos++;
                                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                                         ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
@@ -1473,18 +1475,21 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                         }
                     } else if (it == TK_STRING && !has_array_suffix) {
                         /* Pointer to string: store rodata address via data reloc */
-                        const char *sv = c->lex.tokens[c->lex.token_pos].allocated_str ?
-                            c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val;
-                        size_t ro_off = c->out.rodata_section.length;
-                        zero_cc_buf_put_bytes(&c->out.rodata_section, sv, zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + 1);
-                        c->lex.token_pos++;
+                        const ZeroCCToken *tok = &c->lex.tokens[c->lex.token_pos++];
+                        size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
+                        size_t offset = 0;
+                        if (tok->is_utf16 && c->lex.token_pos < c->lex.token_count &&
+                            (c->lex.tokens[c->lex.token_pos].type == TK_PLUS ||
+                             c->lex.tokens[c->lex.token_pos].type == TK_MINUS)) {
+                            offset = (size_t)zero_cc_eval_const_expr(c) * zc_token_string_width(tok);
+                        }
                         zero_cc_emit_u64(&c->out.data_section, 0);
                         if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                             ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                             dr->data_patch_offset = var_offset;
                             dr->target_kind = 0; /* .rodata target */
                             dr->rodata_offset = ro_off;
-                            dr->target_data_offset = 0;
+                            dr->target_data_offset = (size_t)offset;
                             dr->target_global_idx = -1;
                         }
                         size = 8;
@@ -1541,12 +1546,12 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             if (c->lex.token_pos < c->lex.token_count) c->lex.token_pos++;
                         }
                         free(vbuf);
-                    } else if (it == TK_STRING && (is_char_array || (is_wchar_array && c->lex.tokens[c->lex.token_pos].is_wide))) {
+                    } else if (it == TK_STRING && (is_char_array ||
+                               (ptr_depth == 0 && zc_matches_string_units(gtype.tag, zc_token_string_width(&c->lex.tokens[c->lex.token_pos]))))) {
                         /* char / wchar_t array directly initialized from a string literal
                          * (truncated to fit, NUL-terminated when there is room).
                          * Also handles size inference for `char g[] = "..."` or `wchar_t g[] = L"..."`. */
-                        bool tok_wide = c->lex.tokens[c->lex.token_pos].is_wide;
-                        size_t term_sz = tok_wide ? 4 : 1;
+                        size_t term_sz = zc_token_string_width(&c->lex.tokens[c->lex.token_pos]);
                         const char *sv = c->lex.tokens[c->lex.token_pos].allocated_str ?
                             c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val;
                         size_t sl = zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]);
@@ -1554,13 +1559,13 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                         /* C11 6.7.9p13: a fixed-size char array smaller than the
                          * string is truncated (excess chars + the NUL) - warn
                          * like GCC's "initializer-string ... is too long". */
-                        if (!array_unsized && sl + term_sz > size) {
+                        if (!array_unsized && sl + (term_sz == 2 ? 0 : term_sz) > size) {
                             diag_report_warning_at_token(c,
                                 "initializer-string for array of %s is too long",
-                                tok_wide ? "wchar_t" : (gtype.tag == TYPE_UINT8 ? "unsigned char" : "char"));
+                                term_sz == 2 ? "char16_t" : term_sz == 4 ? "wchar_t" : (gtype.tag == TYPE_UINT8 ? "unsigned char" : "char"));
                         }
                         size_t total = size;
-                        if (array_unsized || (array_len == 1 && sl + term_sz > size)) total = sl + term_sz;
+                        if (array_unsized || (term_sz != 2 && array_len == 1 && sl + term_sz > size)) total = sl + term_sz;
                         size_t copy = sl < total ? sl : total;
                         zero_cc_buf_put_bytes(&c->out.data_section, sv, copy);
                         for (size_t i = copy; i < total; i++) {
@@ -1759,17 +1764,14 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             /* `&"lit"[N]` (c-torture compile/20001116-1):
                              * address of the Nth byte of a string
                              * literal - rodata reloc + N. */
-                            const char *sv = c->lex.tokens[c->lex.token_pos].allocated_str ?
-                                c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val;
-                            size_t ro_off = c->out.rodata_section.length;
-                            zero_cc_buf_put_bytes(&c->out.rodata_section, sv,
-                                                  zero_cc_token_str_len(&c->lex.tokens[c->lex.token_pos]) + 1);
+                            const ZeroCCToken *tok = &c->lex.tokens[c->lex.token_pos];
+                            size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
                             c->lex.token_pos++;
                             int64_t str_off = 0;
                             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
                                 c->lex.token_pos++;
                                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_NUM) {
-                                    str_off = (int64_t)c->lex.tokens[c->lex.token_pos].num_val;
+                                    str_off = (int64_t)c->lex.tokens[c->lex.token_pos].num_val * (int64_t)zc_token_string_width(tok);
                                     c->lex.token_pos++;
                                 }
                                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
