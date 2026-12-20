@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-20T03:49:15Z
+timestamp: 2026-12-20T13:08:35Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:20:01Z
@@ -598,6 +598,8 @@ musl with the system cross gcc — `aarch64-linux-gnu-gcc`, `arm-linux-gnueabihf
 `riscv64-linux-gnu-gcc`, host **`gcc-15`** for x86_64 (Sprint 142 — uniform with the
 c-torture/C23 gates; rebuild with `--ccbin gcc-15`) — and, for riscv32, upstream `rv32imac/ilp32/libgcc.a` from `gcc-riscv64-unknown-elf`).
 (Note: GCC's RISC-V backend targets both RV32 and RV64 from a single binary via `-march=rv32gc -mabi=ilp32`; Ubuntu's `gcc-riscv64-linux-gnu` is built without multilib and lacks an RV32 `libgcc.a`, whereas `gcc-riscv64-unknown-elf` ships full RV32+RV64 multilibs whose OS-independent arithmetic/soft-fp `libgcc.a` links cleanly with Linux musl RV32 objects.)
+**Strict x86-64 emulator prerequisite (Sprint 880).** The full x86-64 raw gate requires user-mode F16C support. Ubuntu 24.04's QEMU 8.2.2 and Debian's QEMU 10.0.13 both passed the full suite at `-O2` and `-O3`; QEMU 10 is not required. QEMU 6.2 reports `SIGILL` in `117_complex_float16_arith.c`, `118_scalar_float16_convert.c`, and `126_a32_competitor_interop.c` at the valid `vcvtph2ps` instruction in `zc_half_from_bits`, including with `QEMU_CPU=max`. The same binaries pass natively and under both verified QEMU versions, matching GCC. Upgrade the x86-64 emulator rather than skipping the cases. The other ISA emulator requirements are unchanged.
+
 Since Sprint 157 the script's defaults are machine-relative: the per-arch prefix
 lands in the in-tree `third_party/vendor/musl-cross/<arch>/` (rebuild in place) and
 the wrapper in `$HOME/.local/bin`; the **riscv32 musl tree is committed** (4 MB, gitignored

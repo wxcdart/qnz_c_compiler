@@ -293,6 +293,8 @@ tools/toolchain/setup_musl_cross.sh --arch riscv64 --ccbin riscv64-linux-gnu-gcc
 tools/toolchain/setup_musl_cross.sh --arch riscv32 --ccbin riscv64-linux-gnu-gcc --extra "-march=rv32gc -mabi=ilp32" --host riscv32-linux-musl
 ```
 
+For the strict x86-64 QEMU gate, use a build of `qemu-x86_64-static` that emulates F16C. QEMU 8.2.2 (Ubuntu 24.04) and 10.0.13 are verified; 6.2 can report `SIGILL` on valid half-float instructions. Check `qemu-x86_64-static --version` if your distro ships an older binary.
+
 All `tools/` scripts are stdlib-only, located via `find_repo_root()` (`tools/__init__.py`), and run as `python3 tools/<subdir>/<script>.py`.
 
 ## Building
