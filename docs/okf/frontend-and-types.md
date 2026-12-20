@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-20T18:26:18Z
+timestamp: 2026-12-20T21:31:41Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -68,6 +68,12 @@ host glibc headers such as `wchar.h`. Its separately guarded
 a subsequent full include can still define `va_list` as the same type.
 This resolves the header declarations, not the foreign wide-I/O `va_list`
 calling convention. Bundled musl `wchar.h` keeps its existing resolution.
+
+Sprint 916 sizes and aligns `__builtin_va_list` using the target pointer
+width. The internal GP, GP-end, FP, FP-end and overflow slots require five
+pointers, so RV64 needs 40 bytes and the 32-bit targets need 20 bytes.
+The typedef and type-resolution paths share this constructor; virtual-header
+aliases and include guards are unchanged.
 
 Sprint 893: `u`-prefixed strings retain their two-byte code-unit width
 through tokenization, type queries, AST lowering, array initialization and

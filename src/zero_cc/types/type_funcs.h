@@ -89,26 +89,15 @@ static inline ZeroCCType zero_cc_type_double(void) {
     t.tag = TYPE_DOUBLE; t.size = 8; t.align = 8;
     return t;
 }
-/* C99/GNU __builtin_va_list: the 40-byte va_list object (5 x 8-byte
- * pointers: +0 gp, +8 gp_end, +16 fp, +24 fp_end, +32 ovf). va_start /
- * va_arg access it by fixed offset (see lower_expr_va_start in
- * lowering/builtins/builtins.c), so the type only needs the correct size/align
- * to allocate the object; its members are never accessed from C. This makes
- * `typedef __builtin_va_list va_list;` (c-torture 20041214-1) resolve to the
- * 40-byte object instead of a small integer. */
-static inline ZeroCCType zero_cc_type_va_list_arch(int isa) {
+/* The internal va_list is five target pointers: gp, gp_end, fp,
+ * fp_end, and ovf. The varargs lowerers access those slots directly. */
+static inline ZeroCCType zero_cc_type_va_list(size_t pointer_size) {
     ZeroCCType t; memset(&t, 0, sizeof(t));
     t.tag = TYPE_STRUCT;
-    if (isa == 2 /* ISA_AARCH32 */ || isa == 4 /* ISA_RISCV32 */) {
-        t.size = 20; t.align = 4;
-    } else {
-        t.size = 40; t.align = 8;
-    }
+    t.size = 5 * pointer_size;
+    t.align = pointer_size;
     snprintf(t.struct_name, sizeof(t.struct_name), "%s", "__builtin_va_list");
     return t;
-}
-static inline ZeroCCType zero_cc_type_va_list(void) {
-    return zero_cc_type_va_list_arch(-1);
 }
 /* C99 long double: the x86-64 SysV object is 16 bytes (80-bit extended
  * precision, 16-byte alignment); the compiler's value model lowers it

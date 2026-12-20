@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 916: size the internal `__builtin_va_list` from five target pointer slots, restoring the RV64 allocation and keeping the correct ILP32 width. The Sprint 892 virtual-header aliases and guards are unchanged.
+
 - Sprint 908: diagnose unsupported 32- and 64-byte generic struct/vector atomics instead of silently narrowing them, and report those sizes as not lock-free.
 
 - Sprint 918: publish the joint-hardening plan as `docs/joint_hardening_plan.md` (docs-only; sequencing and per-joint differential gates, no code change).

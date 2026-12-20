@@ -877,11 +877,7 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
     else if (t == TK_IDENT) {
         const char *tname = c->lex.tokens[c->lex.token_pos].str_val;
         if (tname && strcmp(tname, "__builtin_va_list") == 0) {
-            /* C99/GNU __builtin_va_list: the 40-byte va_list object (see
-             * zero_cc_type_va_list). Recognize it directly so
-             * `typedef __builtin_va_list va_list;` yields the correct size
-             * instead of falling through to an integer type. */
-            ttype = zero_cc_type_va_list_arch(c->tgt.isa);
+            ttype = zero_cc_type_va_list((size_t)zc_target_ptr_size(c));
             c->lex.token_pos++;
         } else if (tname &&
                    (strcmp(tname, "__int128") == 0 || strcmp(tname, "__int128_t") == 0 ||

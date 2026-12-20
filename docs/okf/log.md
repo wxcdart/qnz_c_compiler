@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-20T21:05:30Z
+timestamp: 2026-12-20T21:31:41Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -3938,3 +3938,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `isa-backends.md`
 - Sprint 908: reject unsupported wide generic atomics and report them not lock-free
+
+## 2026-12-20 — Updated `frontend-and-types.md`
+- Sprint 916: allocate the builtin va_list record from the target pointer width
