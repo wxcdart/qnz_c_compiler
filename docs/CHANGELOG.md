@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 874: add `fpclassify`, `isnormal`, `signbit`, and the five `FP_*` classification constants to virtual `<math.h>`.
+
 - Sprint 875: lower `__builtin_fpclassify` to the caller-supplied classification code, preserving the operand format across scalar and supported quad models.
 
 - Sprint 873: preserve both 32-bit words in ILP32 `clzll`, `ctzll`, `clrsbll`, `ffsll`, `popcountll`, `parityll`, and `bswap64`.

@@ -41,6 +41,11 @@ A parameter named through a function typedef (`typedef void Hook(int); void set(
 
 The unevaluated type walker handles postfix subscript chains after a grouped array/pointer expression or direct call result (Sprint 698). For example, `sizeof((a)[0])` and `sizeof(get_items()[0])` use the element type without evaluating the call or index.
 
+Sprint 874: virtual `<math.h>` maps `fpclassify`, `isnormal`, and `signbit`
+to the type-generic compiler builtins. Its five classification codes match
+bundled musl. Explicit physical sysroot headers keep their own definitions
+and existing include precedence.
+
 ## Conditional directive comments
 
 Sprint 770 consumes multiline block comments on conditional directive lines

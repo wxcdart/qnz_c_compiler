@@ -22,6 +22,11 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 874 virtual math classification macros
+
+Both virtual-header routes now expose the math classification macros
+and the same `FP_*` codes as bundled musl. See [Frontend and Types](./frontend-and-types.md).
+
 ## 2026-12-20: Sprint 875 runtime floating-point classification
 
 `__builtin_fpclassify` selects among the five integer results without
