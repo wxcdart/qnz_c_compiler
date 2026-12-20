@@ -18,6 +18,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 840 | Develop lead | GCC differential brace-init address coverage: nested casts, multiple grouping parens, array members, -1 offsets; JIT/text-AOT/raw-AOT separate; signed subtraction and element scaling incl. 32-bit; fixture in normal suite; fix bugs found. | `2fa43757` | Implementing | Bugs first; preserve active claims |
 | Macro replacement rescan | 841 | Instinct compiler lane | Rescan a function-like macro name formed by token paste with following caller tokens. Preserve recursion suppression and verify untouched FFmpeg libswscale/uops_backend.c. | `98b49323` | Implementing | Product follows maintainer landing window. |
 | Spliced comments during macro rescan | 844 | Instinct compiler lane | Prevent continued line-comment text from being read as a caller invocation or argument delimiter. Match GCC on the boundary and inside borrowed argument lists. | `c07019f7` | Implementing | Follow-up to 841; maintainer landing window. |
+| Qualified callback-table members | 845 | Instinct compiler lane | Preserve qualifiers on the correct pointer level in record-member function declarators, including a mutable pointer to const callback entries. Verify untouched FFmpeg libavutil/eval.c. | `c5490af0` | Implementing | Separate from 844; maintainer landing window. |
 
 <details>
 <summary>Landed history (210 rows)</summary>
