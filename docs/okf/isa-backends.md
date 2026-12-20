@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-20T16:49:14Z
+timestamp: 2026-12-20T18:42:51Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -84,6 +84,12 @@ Sprint 872: `__builtin_signbit` and `__builtin_signbitf` read the scalar
 FP sign from the high word on ILP32. Scalar `__builtin_copysign` replaces
 only that word's sign bit, leaving the low word and all payload bits intact.
 LP64 and quad paths retain their existing placement.
+
+Sprint 894: explicit double `__builtin_fmin` calls with two literal zero
+arguments fold before libm alias resolution. The result is negative zero if
+either floating argument is negative; integer zero converts to positive
+zero. Nonliteral operands and ordinary `fmin` calls still use their linked
+provider and retain argument evaluation.
 
 Sprint 875: `__builtin_fpclassify` mirrors the GCC argument order (NaN,
 infinite, normal, subnormal, zero). Read exponent and fraction bits after

@@ -3911,3 +3911,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `build-and-verification.md`
 - Sprint 915: emit representable signed 128-bit nightly fuzz checkpoints
+
+## 2026-12-20 — Updated `isa-backends.md`
+- Sprint 894: provider-independent signed-zero fold for explicit double fmin builtin

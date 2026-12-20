@@ -30,13 +30,50 @@ static int zc_bswap64_word(ZeroCCCompiler *c, int word) {
     return out;
 }
 
+/* Recognize only literal binary zero with unary signs. Do not drop
+ * evaluation of variables or expressions with side effects. */
+static bool zc_fmin_literal_zero(ZeroCCASTArena *arena, ASTRef ref, bool *negative) {
+    const ZeroCCASTNode *arg = zero_cc_ast_get(arena, ref);
+    bool negate = false;
+    while (arg && arg->tag == NODE_UNOP && (arg->aux.op == TK_PLUS || arg->aux.op == TK_MINUS)) {
+        if (arg->aux.op == TK_MINUS) negate = !negate;
+        arg = zero_cc_ast_get(arena, arg->left);
+    }
+    if (!arg) return false;
+    if (arg->tag == NODE_INT && arg->int_val == 0 && !(arg->flags & 8u)) {
+        *negative = false; /* integer -0 converts to positive double zero */
+        return true;
+    }
+    if (arg->tag != NODE_FLOAT || (arg->flags & ~1u) != 0 || arg->float_val != 0.0) return false;
+    uint64_t bits = 0;
+    memcpy(&bits, &arg->float_val, sizeof(bits));
+    *negative = (bits >> 63) != (uint64_t)negate;
+    return true;
+}
+
 /* Builtin lowering (nan, inf, huge_val, bswap64, abs): returns true when a builtin in this group was lowered. */
 bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
         const char *name, ZeroCCASTNode *callee, bool callee_is_ident,
         int *out_temp) {
     (void)callee_is_ident;
     (void)callee;
-    (void)name;
+    /* GCC folds the two zero literals to negative zero if either is
+     * negative. libm providers differ on ties; keep the builtin fold
+     * independent of the linker and leave normal fmin calls alone. */
+    if (callee_is_ident && name && strcmp(name, "__builtin_fmin") == 0) {
+        const ZeroCCASTNode *left = zero_cc_ast_get(arena, node->right);
+        const ZeroCCASTNode *right = left ? zero_cc_ast_get(arena, left->next) : NULL;
+        bool a_neg, b_neg;
+        if (right && right->next == AST_NULL &&
+            zc_fmin_literal_zero(arena, node->right, &a_neg) &&
+            zc_fmin_literal_zero(arena, left->next, &b_neg)) {
+            double value = a_neg || b_neg ? -0.0 : 0.0;
+            *out_temp = zc_alloc_temp(c);
+            ir_emit_fmov_imm(c, *out_temp, zc_rodata_double_offset(c, value));
+            c->expr.is_float = 1;
+            return true;
+        }
+    }
 
         /* __builtin_inf{,f,l,f16,f32,f64,f128,f32x,f64x,f128x,f16b}()
          * / __builtin_nan.../ __builtin_nans...(payload string): FP

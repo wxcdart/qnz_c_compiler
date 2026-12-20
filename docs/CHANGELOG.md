@@ -4,6 +4,8 @@
 
 - Sprint 915: emit signed 128-bit differential-fuzz checkpoints as typed 64-bit halves, so nightly seed 20261220139 no longer compares against a truncated decimal token.
 
+- Sprint 894: fold double `__builtin_fmin` of literal signed zeros to negative zero when either argument is negative, without changing library calls or nonliteral operands.
+
 - Sprint 893: store `u`-prefixed strings and their terminators as UTF-16 code units, with `char16_t` element size and indexing in both literal expressions and initializers. Wide and UTF-32 strings are unchanged.
 
 - Sprint 892: honor glibc `wchar.h`'s partial `stdarg.h` request for `__gnuc_va_list`, without blocking a later full include or changing bundled `wchar.h` resolution.
