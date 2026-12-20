@@ -17,6 +17,7 @@ void zc_mc_record_or_patch_label(ZeroCCCompiler *c, size_t patch_pos, uint16_t l
 typedef enum {
     ASM_OP_NONE = 0,
     ASM_OP_REG,
+    ASM_OP_XMM,
     ASM_OP_IMM,
     ASM_OP_MEM,
     ASM_OP_LABEL,
@@ -99,6 +100,16 @@ static const char *x86_parse_operand(const char *p, AsmOperand *op) {
             op->reg = r;
             op->width = w;
             return asm_skip_ws(p);
+        }
+        if (strncmp(reg_name, "xmm", 3) == 0 && isdigit((unsigned char)reg_name[3])) {
+            char *end;
+            long n = strtol(reg_name + 3, &end, 10);
+            if (!*end && n >= 0 && n < 16) {
+                op->kind = ASM_OP_XMM;
+                op->reg = (int)n;
+                op->width = 128;
+                return asm_skip_ws(p);
+            }
         }
         return NULL;
     }
@@ -419,6 +430,9 @@ static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
     if (strcmp(mnem, "rep") == 0)     { me_emit_u8(c, 0xF3); return 0; }
     if (strcmp(mnem, "rdtsc") == 0)   { me_emit_u8(c, 0x0F); me_emit_u8(c, 0x31); return 0; }
     if (strcmp(mnem, "cpuid") == 0)   { me_emit_u8(c, 0x0F); me_emit_u8(c, 0xA2); return 0; }
+    if (strcmp(mnem, "xgetbv") == 0 && !is_lock && !*stmt) {
+        me_emit_u8(c, 0x0F); me_emit_u8(c, 0x01); me_emit_u8(c, 0xD0); return 0;
+    }
     if (strcmp(mnem, "pause") == 0)   { me_emit_u8(c, 0xF3); me_emit_u8(c, 0x90); return 0; }
     if (strcmp(mnem, "syscall") == 0) { me_emit_u8(c, 0x0F); me_emit_u8(c, 0x05); return 0; }
     if (strcmp(mnem, "mfence") == 0)  { me_emit_u8(c, 0x0F); me_emit_u8(c, 0xAE); me_emit_u8(c, 0xF0); return 0; }
@@ -468,6 +482,25 @@ static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
         stmt = asm_skip_ws(stmt + 1);
         stmt = x86_parse_operand(stmt, &op2);
     }
+
+    if (strcmp(mnem, "vmovdqa") == 0 || strcmp(mnem, "vmovdqu") == 0) {
+        bool load = op2.kind == ASM_OP_XMM;
+        AsmOperand mem = load ? op1 : op2;
+        AsmOperand xmm = load ? op2 : op1;
+        if (is_lock || !stmt || (*stmt && *stmt != '#') || xmm.kind != ASM_OP_XMM ||
+            mem.kind != ASM_OP_MEM || mem.base_reg < 0) return -1;
+        unsigned prefix = strcmp(mnem, "vmovdqa") == 0 ? 1 : 2;
+        unsigned rxb = ((xmm.reg >> 3) ^ 1) << 7;
+        rxb |= ((mem.index_reg >= 8 ? 1 : 0) ^ 1) << 6;
+        rxb |= ((mem.base_reg >> 3) ^ 1) << 5;
+        me_emit_u8(c, 0xC4);
+        me_emit_u8(c, rxb | 1); /* VEX: 0F opcode map. */
+        me_emit_u8(c, 0x78 | prefix); /* W=0, vvvv=1111, L=0. */
+        me_emit_u8(c, load ? 0x6F : 0x7F);
+        x86_emit_mem_modrm(c, xmm.reg, mem.base_reg, mem.index_reg, mem.scale, mem.disp);
+        return 0;
+    }
+    if (op1.kind == ASM_OP_XMM || op2.kind == ASM_OP_XMM) return -1;
 
     if (width == 0) {
         if (op2.kind == ASM_OP_REG) width = op2.width;

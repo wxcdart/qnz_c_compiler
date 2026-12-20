@@ -243,7 +243,43 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     int ptr_temp = lower_expr(c, arena, a0);
                     int res = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, res, 0);
-                    if (cel && zc_atomic_cx_wide(c, celsz)) {
+                    if (c->tgt.isa == ISA_X86_64 && base &&
+                        base->kind == TYPE_KIND_INT128 &&
+                        (kind == ZC_AT_LOAD || kind == ZC_AT_STORE)) {
+                        int value_addr = lower_expr(c, arena, a1);
+                        /* Evaluate the order expression even though the
+                         * locked CAS supplies sequential consistency. */
+                        if (a2 != AST_NULL) (void)lower_expr(c, arena, a2);
+                        uint16_t done = c->ir.next_label++;
+                        if (!c->is_win64_abi) {
+                            int store = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, store, kind == ZC_AT_STORE);
+                            const char *helper = "__zc_atomic128_try_avx_or_lock";
+                            zc_register_rt_helper(c, helper);
+                            ir_emit_call(c, helper);
+                            Instr *call = &((Instr *)ir_get_buffer(c))[ir_get_count(c) - 1];
+                            call->temp_dest = 3;
+                            call->temp_src1 = (uint32_t)ptr_temp;
+                            call->temp_src2 = (uint32_t)value_addr;
+                            call->imm = IR_CALL_ARG01_REG;
+                            ir_emit_call_arg(c, (uint32_t)store, 0, 255);
+                            int handled = zc_alloc_temp(c);
+                            ir_emit_mov_reg(c, handled, VREG_0);
+                            ir_emit_jne(c, (uint32_t)handled, done);
+                        }
+                        if (kind == ZC_AT_LOAD) {
+                            int bits = zc_alloc_temp(c);
+                            int guess = zc_alloc_temp(c);
+                            ir_emit_mov128_imm(c, guess, 0);
+                            ir_emit_atomic_cmpxchg(c, bits, ptr_temp, guess, guess, 16);
+                            ir_emit_store128(c, bits, value_addr);
+                        } else {
+                            /* The same 16-byte CAS retry loop used for an
+                             * eight-byte-component complex atomic. */
+                            zc_atomic_cx_store(c, ptr_temp, value_addr, 8, false);
+                        }
+                        ir_emit_label(c, done);
+                    } else if (cel && zc_atomic_cx_wide(c, celsz)) {
                         if (kind == ZC_AT_LOAD) {
                             int snap = zc_atomic_cx_snapshot(c, ptr_temp, celsz);
                             int ret = lower_expr(c, arena, a1);

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 889: preserve both words of aligned x86-64 `_Atomic __int128` loads and stores through `stdatomic.h`, including GCC interoperability on hardware with 16-byte atomic instructions. The SysV AVX path can load from a read-only mapping.
+
 - Sprint 888: pass and return fixed AArch64 eight-byte GNU vectors in the low SIMD lane, including stack fallback and preserving the text emitter’s nonvolatile narrowing scratch.
 
 - Sprint 887: return fixed-signature AArch32 16-byte GNU vectors in `d0:d1` instead of through a hidden pointer, including calls through a `(void)` prototype.

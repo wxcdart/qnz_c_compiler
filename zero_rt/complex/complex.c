@@ -266,3 +266,71 @@ void __zc_atomic_lock_acquire(const void *p) {
 void __zc_atomic_lock_release(const void *p) {
     __atomic_store_n(__zc_atomic_lock_for(p), 0, __ATOMIC_RELEASE);
 }
+
+#if defined(__x86_64__) && !defined(_WIN32)
+/* 0: uninitialized, 1: software lock, 2: CX16, 3: aligned AVX move.
+ * The AVX load is both atomic and non-writing, unlike CMPXCHG16B.
+ * Preserve explicit ordering even on the AVX path, where the move alone
+ * does not provide the full ordering of the locked alternative. */
+static int zc_atomic128_class;
+
+static __attribute__((noinline)) unsigned zc_atomic128_xstate(void) {
+    unsigned xstate;
+    __asm__ volatile ("xgetbv" : "=a"(xstate) : "c"(0) : "edx");
+    return xstate;
+}
+
+static int zc_atomic128_choose(void) {
+    unsigned leaf, features, unused;
+    __asm__ volatile ("cpuid" : "=a"(leaf), "=c"(features), "=d"(unused) : "a"(1) : "ebx");
+    (void)leaf;
+    (void)unused;
+    if (!(features & (1u << 13))) return 1;
+    if ((features & (3u << 27)) == (3u << 27) &&
+        (zc_atomic128_xstate() & 6u) == 6u) return 3;
+    return 2;
+}
+
+/* XMM0 is caller-saved, and these helpers have no C FP or vector values.
+ * ZeroCC's inline asm clobber model only accepts integer registers. */
+#ifdef __ZEROCC__
+#define ZC_AVX_CLOBBERS "memory"
+#else
+#define ZC_AVX_CLOBBERS "xmm0", "memory"
+#endif
+
+static __attribute__((noinline)) void zc_atomic128_avx_load(void *obj, void *value) {
+    __asm__ volatile ("mfence\n\tvmovdqa (%0), %%xmm0\n\tvmovdqu %%xmm0, (%1)"
+                      : : "r"(obj), "r"(value) : ZC_AVX_CLOBBERS);
+}
+
+static __attribute__((noinline)) void zc_atomic128_avx_store(void *obj, void *value) {
+    __asm__ volatile ("vmovdqu (%0), %%xmm0\n\tvmovdqa %%xmm0, (%1)\n\tmfence"
+                      : : "r"(value), "r"(obj) : ZC_AVX_CLOBBERS);
+}
+
+/* Return false when the caller must use the compiler's CX16 path. The
+ * object has 16-byte alignment; the C builtin's result buffer need not. */
+int __zc_atomic128_try_avx_or_lock(void *obj, void *value, int store) {
+    int family = __atomic_load_n(&zc_atomic128_class, __ATOMIC_RELAXED);
+    if (!family) {
+        family = zc_atomic128_choose();
+        __atomic_store_n(&zc_atomic128_class, family, __ATOMIC_RELAXED);
+    }
+    if (family == 2) return 0;
+    if (family == 3) {
+        if (store) zc_atomic128_avx_store(obj, value);
+        else zc_atomic128_avx_load(obj, value);
+        return 1;
+    }
+    /* Hardware without CX16 uses the ZeroCC lock pool, as other targets
+     * already do for wide complex atomics without a hardware primitive. */
+    __zc_atomic_lock_acquire(obj);
+    unsigned char *dst = store ? obj : value;
+    const unsigned char *src = store ? value : obj;
+    for (unsigned i = 0; i < 16; ++i) dst[i] = src[i];
+    __zc_atomic_lock_release(obj);
+    return 1;
+}
+#undef ZC_AVX_CLOBBERS
+#endif

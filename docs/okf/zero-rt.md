@@ -129,6 +129,7 @@ flowchart TD
 
 - **Portable Pure-C Core (~95% of `zero_rt`)**:
   - `core/heap.c`, `core/string.c`, `core/stdio.c`, `core/exit.c`, `core/int128.c`, `complex/complex.c`, and `dlfcn/baremetal.h` are written in clean, ANSI/ISO C.
+  - The x86-64 SysV 128-bit atomic load/store helper in `complex/complex.c` is an architecture-specific exception: it checks CPU and OS features and uses guarded inline assembly for aligned atomic AVX moves.
   - They execute without OS abstractions and compile directly to machine code using ZeroCC (`--target riscv32`, `aarch64`, `riscv64`, `x86_64`).
 - **The Hardware BSP Boundary (`rt_os.h` / `linux/os.c`)**:
   - On Linux hosts, OS operations execute kernel syscall instructions (`syscall`, `svc #0`, `ecall`).

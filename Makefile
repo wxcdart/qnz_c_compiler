@@ -541,6 +541,11 @@ $(TEST_BIN_DIR)/jit/atomic_complex_plain_load_store: test/jit/atomic_complex_pla
 	@mkdir -p $(dir $@)
 	$(CC) -std=gnu17 -Wall -Wextra -Isrc -Iinclude $< -latomic -lm -o $@
 
+# Sprint 889: the host reference uses its own libatomic for 16-byte integers.
+$(TEST_BIN_DIR)/jit/atomic_int128_load_store: test/jit/atomic_int128_load_store.c
+	@mkdir -p $(dir $@)
+	$(CC) -std=gnu17 -Wall -Wextra -Isrc -Iinclude $< -latomic -o $@
+
 # Sprint 581: same libatomic route for the generic-atomic/libatomic-stub
 # collision regression.
 $(TEST_BIN_DIR)/jit/atomic_generic_libatomic_stub: test/jit/atomic_generic_libatomic_stub.c
