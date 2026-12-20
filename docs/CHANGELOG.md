@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 855: strip musl dlfcn archive members across `.lo`/`.o` formats and build the runtime prerequisite for stack-protector linker tests.
 - Sprint 852: report linker tests skipped for missing tools separately from passes, and add a strict mode that fails on skips.
 
 - Sprint 851: lower the four libjpeg SSE2 compatibility intrinsics to native packed instructions on x86-64, with no AVX requirement.

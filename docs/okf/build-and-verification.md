@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-19T20:49:19Z
+timestamp: 2026-12-20T03:49:15Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:20:01Z
@@ -70,7 +70,7 @@ ctest --test-dir build/cmake-smoke --output-on-failure
 
 - **Build script**: `tools/musl_host_toolchain.sh` builds static `libc.a` into `build/musl/` and emits `build/bin/musl-gcc` specs wrapper.
 - **Linker flags**: `-static -no-pie -Wl,--whole-archive $(MUSL_LIBC) -Wl,--no-whole-archive`. The `--whole-archive` flag ensures that the full libc symbol set (`printf`, `sin`, `malloc`, etc.) is retained in `.symtab` for JIT user programs.
-- **Self-hosting dlfcn**: Musl ships stubs for `dlopen`/`dlsym`/`dlclose`/`dlerror` in static mode. The build strips these from `libc.a`, and `zero_rt/dlfcn/dlfcn.c` implements them via `/proc/self/exe` ELF symbol table inspection.
+- **Self-hosting dlfcn**: Musl ships stubs for `dlopen`/`dlsym`/`dlclose`/`dlerror` in static mode. The build strips their `.lo` or `.o` archive members from `libc.a`, and `zero_rt/dlfcn/dlfcn.c` implements them via `/proc/self/exe` ELF symbol table inspection.
 - **JIT external call convention**: x86 external calls are emitted as `call rel32` with a relocation. At JIT finalization, near targets (<=2GB) get the rel32 patched directly; far targets (the usual in-process layout, where host libc sits ~128GB from the JIT page) are re-aimed at a detour-style trampoline in a pool inside the same RX mapping (`ff 25 00 00 00 00` + 8-byte absolute target), so in-process tests need no special flag. Setting `comp->jit.mode = 1` before `zero_cc_compile_c99` instead makes the x86 backend emit the 11-byte absolute form (`mov r11, imm64; call *r11`, `is_abs_call`), which the CLI `--run` path uses. Undefined externals and pool exhaustion remain clean compile errors.
 
 ```bash
@@ -507,6 +507,7 @@ python3 tools/verify/prologue_epilogue_verifier.py
 # Own-linker (T2) differential battery: link zerocc objects + .a archives with
 # --zerocc-link into a static ET_EXEC, run it, and compare against a
 # gcc -no-pie link of the same objects (57/57).
+# The target builds zero_rt.a for stack-protector runtime symbols.
 # The own linker also supports the x86-64 far-rel32 detour-thunk pool and a
 # static-PIE (ET_DYN, self-relocating _start) link via --zerocc-link-pie;
 # both are pinned by the driver tests test/linker/far_thunk.c and

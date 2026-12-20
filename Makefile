@@ -649,7 +649,8 @@ test-zir-python: $(ZC_BIN)
 # Own-linker (T2) tests: link zerocc-emitted .o files (and .a archives) with
 # zero_cc_link_exec into a directly-executable static ET_EXEC, diffing
 # stdout+exit against the system-linker reference.
-test-linker: $(ZC_BIN)
+# Stack-protector cases need __stack_chk_fail from zero_rt/core/exit.c.
+test-linker: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
 	@python3 tools/verify/test_linker_reporting.py
 	@python3 tools/verify/linker_tests.py $(LINKER_TEST_FLAGS)
 

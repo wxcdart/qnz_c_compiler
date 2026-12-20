@@ -58,10 +58,13 @@ echo "==> building static musl (host) from $MUSL_DIR"
 # --- binary does not have; user code gets a clean "undefined reference"
 # --- if it uses them (the virtual <dlfcn.h> only promises the core four).
 LIBC="$PREFIX_ABS/lib/libc.a"
-for m in dlopen.lo dlsym.lo __dlsym.lo dlclose.lo dlerror.lo dladdr.lo dlinfo.lo dl_iterate_phdr.lo; do
-  if ar t "$LIBC" | grep -qx "$m"; then
-    ar d "$LIBC" "$m"
-  fi
+for suffix in lo o; do
+  for symbol in dlopen dlsym __dlsym dlclose dlerror dladdr dlinfo dl_iterate_phdr; do
+    member="$symbol.$suffix"
+    if ar t "$LIBC" | grep -qx "$member"; then
+      ar d "$LIBC" "$member"
+    fi
+  done
 done
 ranlib "$LIBC"
 

@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-20T03:41:26Z
+timestamp: 2026-12-20T03:49:15Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -290,7 +290,8 @@ using fixtures in [`test/linker/`](../../test/linker/). It passed 57/57 on
 Sprint 614's base. The main regression suite also runs two self-contained
 driver tests built and run by the normal test suite (`test/linker/far_thunk.c`
 for the far-rel32 thunk pool, `test/linker/pie_test.c` for the static-PIE
-link). The battery covers:
+link). The Make target builds `build/lib/zero_rt.a` before running because
+the stack-protector cases need the runtime's `__stack_chk_fail`. The battery covers:
 
 - **Native x86-64:** cross-TU calls and data, archive extraction, static
   runtime behavior and errors such as duplicate or undefined symbols.
