@@ -15,6 +15,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Binary64 isnormal subnormal classification | 871 | Instinct compiler lane | Correct __builtin_isnormal for binary64 subnormals; verify zero, minimum normal, infinities and NaNs on the five hosted ISAs. | `edc693b1` | Claimed | Independent; gate exact tree |
 | ILP32 runtime double signbit | 872 | Instinct compiler lane | Read the sign bit of a runtime binary64 pair on AArch32 and RV32, including negative zero and negative finite values. Verify existing LP64 behavior stays unchanged. | `edc693b1` | Claimed | Independent; gate exact tree |
 | ILP32 64-bit bit builtin width cluster | 873 | Instinct compiler lane | Check and fix pair handling of clzll, ctzll, popcountll, parityll, ffsll and bswap64 on AArch32/RV32. Match GCC on high-word significant inputs. | `edc693b1` | Claimed | Independent; gate exact tree |
+| Virtual math floating classification macros | 874 | Instinct compiler lane | Provide virtual math.h isnormal, signbit, fpclassify and FP_* classifications, and compare against GCC/physical-header behavior. | `555abedf` | Claimed | After 871, 872 and 875 for the complete classification path |
+| __builtin_fpclassify lowering | 875 | Instinct compiler lane | Lower GCC's type-generic __builtin_fpclassify to a classification result rather than an unresolved symbol; verify caller-supplied outcomes for the standard five classes. | `555abedf` | Claimed | After 871; before the math.h macro integration in 874 |
 
 <details>
 <summary>Landed history (238 rows)</summary>
