@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 902: reload both distinct entry words of fixed RV32 signed and unsigned long long arguments through capturing callbacks, including a pair split at `a7` and the stack. Keep RV64 and noncapturing calls unchanged.
+
 - Sprint 901: retain declared scalar-base file-scope function-pointer typedef parameters and variadic status, so fixed RV32 indirect calls pass `long long` in the named argument slots. Trampoline remapping is unchanged.
 
 - Sprint 916: size the internal `__builtin_va_list` from five target pointer slots, restoring the RV64 allocation and keeping the correct ILP32 width. The Sprint 892 virtual-header aliases and guards are unchanged.

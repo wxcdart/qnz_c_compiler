@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-20T21:05:30Z
+timestamp: 2026-12-20T23:28:56Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -46,6 +46,7 @@ ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src
 - **RISC-V raw RVV/vector/`__int128` emitters**: `src/zero_cc/isa/riscv/riscv64_vec.c` (split from `riscv64.c` in Sprint 352)
 - **RISC-V nested-function trampoline stub**: `src/zero_cc/isa/riscv/riscv64_tramp.c` (`zero_cc_riscv_emit_tramp_stub`, split from `riscv64.c` in Sprint 358; riscv64.c 2392 to 2095 lines, no codegen change).
 - Sprint 718: the RISC-V raw and text nested-function adapters share the offset calculation for the first incoming FP save. In RV32, it now follows all eight integer save slots and is 8-byte aligned. RV64's layout is unchanged. Regression: `test/isa_qemu/15_nested_tramp.c`.
+- Sprint 902: in the RV32 raw and GNU-text capturing adapters, a named signed or unsigned `long long` consumes successive entry words. The second word is saved `a2` after a preceding `int`, or incoming stack word 0 when the first word starts at `a7`. Keep FP and RV64 placement unchanged. Split-TU coverage uses a GCC caller and noncapturing controls in `test/abi_interop/riscv32/capturing_i64_pair/`.
 - **RISC-V FP/vector and syscall/semihosting/ASan emitters**: `src/zero_cc/isa/riscv/riscv64_fp.c` (scalar FP and RVV packed ops) and `riscv64_syscall_trap.c` (syscall, clone, mfence, trap, semihosting, ASan), split from `riscv64.c` in Sprint 359 with a private `riscv64_internal.h`; riscv64.c 2095 to 1465 lines, no codegen change (308-file -O0/-O2/-O3 output byte-identical).
 - **RISC-V int128 and rv32 i64 text emitters**: `src/zero_cc/isa/riscv/riscv_asm_i64.c` (GNU __int128 ops, rv32 64-bit (lo,hi) pair ops, rv32 libgcc div/rem), split from `riscv_asm.c` in Sprint 360 with prototypes in `riscv_internal.h`; riscv_asm.c 2285 to 1810 lines, no codegen change (308-file riscv64 and riscv32 -O0/-O2 output byte-identical).
 - **RISC-V inline asm, overflow-trap and ASan text emitters**: `src/zero_cc/isa/riscv/riscv_asm_trap.c` (inline asm, `riscv64_emit_ovf_trap_asm`, `riscv32_emit_ovf_trap64_asm`, ASan check, sanitizer report block), split from `riscv_asm.c` in Sprint 361 with prototypes in `riscv_internal.h`; riscv_asm.c 1810 to 1434 lines, no codegen change (308-file riscv64 and riscv32 output byte-identical at -O0/-O2, with -fsanitize=undefined and address).

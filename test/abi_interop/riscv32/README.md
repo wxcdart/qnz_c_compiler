@@ -38,3 +38,12 @@ text at `-O0` through `-O3`; the callee is always built separately with GCC.
 It checks the named `long long` in `a1:a2` after an `int`, a named pair split
 at `a7` and the stack, the inline declarator, and an anonymous variadic pair.
 Set `CROSS_CC`, `QEMU`, or `ZEROCC` to select tools.
+
+## Capturing trampolines and an incoming long long pair
+
+Run `sh test/abi_interop/riscv32/capturing_i64_pair/run.sh` from the repo root.
+A GCC-built caller invokes capturing callbacks compiled by GCC, ZeroCC raw
+emission, or GNU-assembled ZeroCC text at `-O0` through `-O3`. Distinct low
+and high words exercise signed and unsigned pairs through `a1:a2`, plus
+a pair split from `a7` to the stack. Noncapturing callbacks are the controls.
+Set `CROSS_CC`, `QEMU`, or `ZEROCC` to select tools.

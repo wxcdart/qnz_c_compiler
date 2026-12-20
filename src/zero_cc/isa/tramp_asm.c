@@ -108,9 +108,11 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         int memory_words = zc_x87_tramp_stack_words(t, ext80);
         int slots = memory_words ? memory_words : tramp_asm_slots(c, t);
         bool isfp = !memory_words && zero_cc_tramp_unit_is_fp(t);
+        bool rv32_i64 = c->tgt.isa == ISA_RISCV32 && slots == 2 &&
+                        (t->tag == TYPE_INT64 || t->tag == TYPE_UINT64);
         if (memory_words) e_shared = (e_shared + 1) & ~1;
         for (int w = 0; w < slots && ue_n < ZERO_CC_TRAMP_MAX_UNITS; w++) {
-            int sidx = memory_words ? p->gpr_cap : isfp ? e_fp : e_gpr;
+            int sidx = memory_words ? p->gpr_cap : isfp ? e_fp : e_gpr + (rv32_i64 ? w : 0);
             int cap = isfp ? 8 : p->gpr_cap;
             ue_isfp[ue_n] = isfp;
             if (sidx < cap) { ue_reg[ue_n] = sidx; ue_stk[ue_n] = -1; }
