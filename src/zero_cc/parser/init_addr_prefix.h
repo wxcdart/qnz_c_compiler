@@ -138,4 +138,50 @@ static inline void zc_finish_brace_addr(ZeroCCCompiler *c, size_t ap, int pdepth
     if (pdepth || gdepth) diag_report_error_at_token(c, "unclosed parentheses in brace address initializer");
 }
 
+/* Sprint 854: trailing steps on a scalar static-local pointer
+ * initializer: `&p[1]`, `&s.q`, decay `p + 1`, `&p[1] - 1`.  Walks
+ * index/member steps from the named object's type, then an optional
+ * +/- constant scaled by the destination pointee size.  Returns false
+ * (leaving the caller to restore) on a shape it cannot price. */
+static inline bool zc_static_ptr_steps(ZeroCCCompiler *c, ZeroCCType cur,
+                                size_t scale, bool allow_steps, int64_t *addend) {
+    *addend = 0;
+    for (;;) {
+        if (c->lex.token_pos >= c->lex.token_count) return true;
+        ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
+        if (t == TK_LBRACKET && allow_steps) {
+            if ((cur.tag != TYPE_ARRAY && cur.tag != TYPE_PTR) || !cur.base) return false;
+            c->lex.token_pos++;
+            int64_t idx = zero_cc_eval_const_expr(c);
+            if (c->lex.token_pos >= c->lex.token_count ||
+                c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) return false;
+            c->lex.token_pos++;
+            *addend += idx * (int64_t)(cur.base->size ? cur.base->size : 1);
+            cur = *cur.base;
+        } else if (t == TK_DOT && allow_steps) {
+            if (c->lex.token_pos + 1 >= c->lex.token_count ||
+                c->lex.tokens[c->lex.token_pos + 1].type != TK_IDENT) return false;
+            const ZeroCCStructMember *m = zero_cc_type_find_member_info(
+                &cur, c->lex.tokens[c->lex.token_pos + 1].str_val);
+            if (!m || m->is_bitfield) return false;
+            *addend += (int64_t)m->offset;
+            c->lex.token_pos += 2;
+            ZeroCCType next;
+            memset(&next, 0, sizeof(next));
+            next.tag = m->tag;
+            next.size = (int)m->size;
+            next.base = m->base;
+            cur = next;
+        } else if ((t == TK_PLUS || t == TK_MINUS) &&
+                   c->lex.token_pos + 1 < c->lex.token_count &&
+                   c->lex.tokens[c->lex.token_pos + 1].type == TK_NUM) {
+            int64_t n = c->lex.tokens[c->lex.token_pos + 1].num_val;
+            *addend += (t == TK_MINUS ? -n : n) * (int64_t)(scale ? scale : 1);
+            c->lex.token_pos += 2;
+        } else {
+            return true;
+        }
+    }
+}
+
 #endif /* ZERO_CC_PARSER_INIT_ADDR_PREFIX_H */

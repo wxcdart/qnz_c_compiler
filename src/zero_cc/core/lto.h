@@ -997,6 +997,10 @@ static inline int zero_cc_lto_analyze(ZeroCCLTOContext *lto) {
             if (dr->target_kind == 1 && dr->target_global_idx >= 0 &&
                 (size_t)dr->target_global_idx < tu->syms.global_var_count) {
                 ac.dirty_gv[t][dr->target_global_idx] = 1;
+            } else if (dr->target_kind == 4 && dr->target_extern_name[0]) {
+                /* Address of an in-TU static local escapes into data. */
+                ZeroCCGlobalVar *sg = find_global_var(tu, dr->target_extern_name);
+                if (sg) ac.dirty_gv[t][(size_t)(sg - tu->syms.global_vars)] = 1;
             } else if ((dr->target_kind == 2 || dr->target_kind == 3) && dr->target_extern_name[0]) {
                 int gt = -1, ft = -1;
                 size_t gi = 0, fi = 0;
@@ -1321,9 +1325,13 @@ static inline void zc_lto_demand_mark_gv(ZeroCCLTODemandCtx *dc, int tu_idx, siz
                 dr->data_patch_offset < gv->data_offset + gsz) {
                 if (dr->target_kind == 1 && dr->target_global_idx >= 0) {
                     zc_lto_demand_mark_gv(dc, tu_idx, (size_t)dr->target_global_idx);
-                } else if ((dr->target_kind == 2 || dr->target_kind == 3) && dr->target_extern_name[0]) {
+                } else if ((dr->target_kind == 2 || dr->target_kind == 3 ||
+                            dr->target_kind == 4) && dr->target_extern_name[0]) {
+                    /* Kind 4: in-TU static local named __sl_N; live
+                     * through this reloc (Sprint 854). */
                     zc_lto_demand_mark_sym(dc, tu_idx, dr->target_extern_name);
-                } else if (dr->target_kind == 5 && dr->target_global_idx >= 0) {
+                } else if ((dr->target_kind == 5 || dr->target_kind == 6) &&
+                           dr->target_global_idx >= 0) {
                     zc_lto_demand_push_fn(dc, tu_idx, (size_t)dr->target_global_idx);
                 }
             }

@@ -100,9 +100,16 @@ static void zero_cc_ipo_mark_gv_data(ZeroCCIPOCtx *ctx, ZeroCCGlobalVar *gv) {
                         }
                     }
                 } else if (dr->target_extern_name[0] && (dr->target_kind == 2 ||
-                           dr->target_kind == 3 || (dr->target_kind == 4 && c->asm_st.emit))) {
+                           dr->target_kind == 3 || dr->target_kind == 4)) {
+                    /* Kind 4 names an in-TU static local (__sl_N): it is
+                     * live through this reloc on every path, not only text
+                     * emission.  Skipping it raw/JIT eliminated the target
+                     * (e.g. the pointer array a sibling static local decays
+                     * to) and dropped its own data relocs, leaving zeroed
+                     * slots (Sprint 854, brace_init_static_local_chain.c). */
                     zero_cc_ipo_mark_sym(ctx, dr->target_extern_name);
-                } else if (dr->target_kind == 5 && dr->target_global_idx >= 0) {
+                } else if ((dr->target_kind == 5 || dr->target_kind == 6) &&
+                           dr->target_global_idx >= 0) {
                     zero_cc_ipo_push_fn(ctx, (size_t)dr->target_global_idx);
                 }
             }

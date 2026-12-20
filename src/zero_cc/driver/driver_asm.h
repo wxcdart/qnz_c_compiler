@@ -23,8 +23,13 @@ static inline size_t zc_asm_data_reloc_size(const ZeroCCCompiler *comp,
 static inline void zc_emit_asm_static_local_reloc(FILE *out, const char *directive,
                                                  const ZeroCCDataReloc *reloc) {
     if (reloc->target_extern_name[0]) {
-        fprintf(out, "\t%s\t%s+%zu\n", directive, reloc->target_extern_name,
-                reloc->rodata_offset); /* the addend for a kind-4 target */
+        /* The addend for a kind-4 target, signed (`p - 1` decay). */
+        if ((int64_t)reloc->rodata_offset < 0)
+            fprintf(out, "\t%s\t%s-%zu\n", directive, reloc->target_extern_name,
+                    (size_t)(-(int64_t)reloc->rodata_offset));
+        else
+            fprintf(out, "\t%s\t%s+%zu\n", directive, reloc->target_extern_name,
+                    reloc->rodata_offset);
     } else {
         fprintf(out, "\t%s\t.Lzc_data_start+%zu\n", directive, reloc->target_data_offset);
     }
@@ -145,7 +150,10 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                         size_t extra = (matching_reloc->target_data_offset == (size_t)-1) ? 0 :
                                        matching_reloc->target_data_offset -
                                        comp->syms.global_vars[matching_reloc->target_global_idx].data_offset;
-                        if (extra > 0)
+                        if ((int64_t)extra < 0)
+                            fprintf(comp->asm_st.out, "\t%s\t%s-%zu\n", directive, tgt_name,
+                                    (size_t)(-(int64_t)extra));
+                        else if (extra > 0)
                             fprintf(comp->asm_st.out, "\t%s\t%s+%zu\n", directive, tgt_name, extra);
                         else
                             fprintf(comp->asm_st.out, "\t%s\t%s\n", directive, tgt_name);

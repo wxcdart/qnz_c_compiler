@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-20T01:21:55Z
+timestamp: 2026-12-20T03:48:52Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -110,6 +110,23 @@ ARM uses REL relocations and GNU ld ignores `r_addend`. Regression:
 `test/jit/brace_init_nested_cast_addr.c` (normal suite) and
 `test/isa_qemu/129_brace_init_nested_cast_addr.c`, verified separately in
 JIT, raw-AOT, and text-AOT at `-O0`..`-O3` against GCC.
+
+Sprint 854: a static-local pointer array referenced only from another
+static local (`static int **q = p;`) segfaulted raw `-O2`/`-O3` and
+`-flto`. The IPO/LTO dead-global strippers did not mark kind-4 (in-TU
+static local, `__sl_N`) data-reloc targets live except on the text path,
+so the array was eliminated and its own pointer relocs dropped, leaving
+zeroed slots; kind-4 targets are now marked on every path (and kind-6
+label differences mark their function). The same sprint fixes the
+siblings the probe exposed: a static local whose address escapes into
+another initializer is marked address-taken at reloc creation (the
+lowering prescan cannot see baked initializers), so writes through the
+stored pointer are visible to direct reads instead of a stale mirror;
+scalar static-local pointer initializers accept `&p[0]`, `&s.q`, decay
+`p + 1`, and `&p[1] - 1` with element/member scaling; and
+multi-declarator static locals (`static int x = 7, y = 9;`) parse.
+Regression: `test/jit/brace_init_static_local_chain.c`, verified in JIT,
+raw-AOT, and text-AOT at `-O0`..`-O3` plus `-flto` against GCC.
 
 ## Static complex initializers
 
