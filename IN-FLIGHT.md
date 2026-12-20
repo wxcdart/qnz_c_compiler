@@ -7,7 +7,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 858 | Develop lead | Prototype precompiled-entry W^X nested-function contexts on x86-64 (Walter chose pool over execstack): bounded slot pool with explicit identity/lifetime, capacity-exhaustion behavior, reuse/lifetime tests, GCC-caller interop; update `docs/nested_function_contexts.md`. Other ISAs keep current stub. | `3188c182` | Claimed | After 856 claim preserved; gates exact tree |
-| AArch64 variadic HFA argument path | 864 | Instinct compiler lane | Fix Linux AArch64 HFA-only variadic aggregate placement and va_arg retrieval with shared FP grouping and stack fallback; verify GCC interop in both directions. Do not change AArch32, x86-64 or RISC-V variadic composite rules. | `8565916a` | Claimed | After 861 and 862 |
 | Nested callback W^X entry pool prototype | 865 | Instinct compiler lane | User-directed takeover superseding Develop 858. Prototype on one hosted ISA: bounded immutable precompiled entries, clear capacity failure, reuse/lifetime and GCC-caller tests. If the pool is too complex or interoperability is not required, document data-only descriptors with foreign callbacks unsupported. Never executable stack. | `d2e548f` | Claimed | After 862 and 864; leave the 858 row for Develop closeout |
 | AArch64 GNU 128-bit vector ABI | 866 | Instinct compiler lane | Correct mixed GCC and ZeroCC caller/callee register placement for by-value GNU float vector_size(16) arguments and results. Keep variadic aggregate HFA in 864. | `73470f01` | Claimed | Separate from 864; use coordinated product windows |
 | Long double to float single rounding | 868 | Instinct compiler lane | Fix x86-64 direct and conditional casts from long double to float immediately above/below a binary32 midpoint; preserve direct rounding without a binary64 intermediate. | `73470f01` | Claimed | Independent; gate exact tree |
@@ -19,10 +18,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | __builtin_fpclassify lowering | 875 | Instinct compiler lane | Lower GCC's type-generic __builtin_fpclassify to a classification result rather than an unresolved symbol; verify caller-supplied outcomes for the standard five classes. | `555abedf` | Claimed | After 871; before the math.h macro integration in 874 |
 
 <details>
-<summary>Landed history (238 rows)</summary>
+<summary>Landed history (239 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| AArch64 variadic HFA argument path | 864 | Instinct compiler lane | Linux AArch64 HFA arguments use complete V-register groups or aligned stack fallback, shared by caller and callee. | `8779c970` | Landed as `7ccf3294` | GCC split-TU raw/text 280/280 at O0–O3; native 554/554, optimizer 423 passes plus one ASLR case, ABI 31/31, fuzz 112 pass/0 fail/8 discarded, strict raw 688/688 and AArch64 text 139/139. |
 | 128-bit integer vector div/rem | 867 | Instinct compiler lane | Preserve both words of 128-bit local vector brace-initializer lanes before div/rem; reuse existing arithmetic helpers. | `186baaf6` | Landed as `dd647d3d` | Native 555/555; optimizer 423 compared, 0 failures; ABI 31/31; fuzz 112 passed, 0 failed; focused 24/24; style/OKF pass. |
 | Virtual ctype blank and ASCII declarations | 869 | Instinct compiler lane | Declare isblank and isascii in virtual ctype.h; direct calls and function address tests. | `97b10c66` | Landed as `b77a2d60` | Native 554/554, driver 418/418, preproc 24/24, diagnostics clean, 12 focused JIT/raw/text passes with GCC oracle, style and OKF. |
 | AArch32 d15 callee-save preservation | 862 | Instinct compiler lane | Save and restore AAPCS32 d15 around s30 narrowing stores in the raw/text emitters. | `5908577e` | Landed as `627b748d` | Native 553/553; both mixed GCC paths plus control 12/12 at O0–O3; raw five-ISA 688/688; AArch32 text 136/136. |
