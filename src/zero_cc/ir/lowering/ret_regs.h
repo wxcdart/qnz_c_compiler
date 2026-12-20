@@ -38,6 +38,17 @@ static inline int zc_a32_hfa_store_lanes(ZeroCCCompiler *c, const ZeroCCType *t,
     }
     return addr;
 }
+static inline int zc_a64_read_vec8(ZeroCCCompiler *c) {
+    if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+    ir_emit_vstoresd(c, (uint32_t)addr, VREG_F0);
+    c->expr.is_float = 0;
+    return addr;
+}
+
 /* Only the x86 ABI uses one packed FP return register for two float
  * components. AArch64 and RISC-V use two scalar FP return registers;
  * AArch32 hard-float uses two S lanes, handled at its ABI boundary. */

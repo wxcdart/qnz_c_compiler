@@ -209,21 +209,34 @@ static inline void zc_call_spill_vec128(ZeroCCCompiler *c, int addr, int *idx,
     }
 }
 
+static inline unsigned zc_a64_fixed_short_vector_arg(ZeroCCCompiler *c,
+        const ZeroCCType *formal, const TypeInfo *actual) {
+    if (formal) return zc_a64_abi_vec128(c, formal) ? 16 : zc_a64_abi_vec8(c, formal) ? 8 : 0;
+    size_t bytes = actual && type_is_vector(actual) ? type_size(actual) : 0;
+    return bytes == 8 || bytes == 16 ? (unsigned)bytes : 0;
+}
+
+static inline void zc_call_spill_a64_short_or_quad(ZeroCCCompiler *c, int addr, unsigned bytes,
+        int *idx, int *stream, int regs, int *stack_count, int32_t *off, uint8_t *pos) {
+    if (bytes == 8) zc_call_spill_vec8(c, addr, idx, stream, regs, stack_count, off, pos);
+    else zc_call_spill_vec128(c, addr, idx, stream, regs, stack_count, off, pos);
+}
+
 /* Deferred copies run after incoming argument registers have been saved. */
 enum { ZC_FPSTACK_DOUBLE, ZC_FPSTACK_FLOAT, ZC_FPSTACK_WORD, ZC_FPSTACK_VEC128 };
-static inline void zc_a64_save_vec128_param(ZeroCCCompiler *c, int32_t off,
+static inline void zc_a64_save_short_vector(ZeroCCCompiler *c, size_t bytes, int32_t off,
         int *fp_idx, int *stack_idx, int *count, int32_t *src, int32_t *dst,
         uint8_t *mode) {
     if (*fp_idx < BE(c)->conv->fp_arg_reg_count) {
-        ir_emit_param_save_fp(c, (*fp_idx)++, off, 2);
+        ir_emit_param_save_fp(c, (*fp_idx)++, off, bytes == 16 ? 2 : 0);
         return;
     }
     /* Preserve incoming argument registers before loading a stacked vector. */
-    *stack_idx = (*stack_idx + 1) & ~1;
+    if (bytes == 16) *stack_idx = (*stack_idx + 1) & ~1;
     src[*count] = zc_target_caller_arg_offset(c) + 8 * *stack_idx;
     dst[*count] = off;
-    mode[(*count)++] = ZC_FPSTACK_VEC128;
-    *stack_idx += 2;
+    mode[(*count)++] = bytes == 16 ? ZC_FPSTACK_VEC128 : ZC_FPSTACK_WORD;
+    *stack_idx += (int)(bytes / 8);
 }
 
 static inline void zc_reload_fpstack_params(ZeroCCCompiler *c, int count,

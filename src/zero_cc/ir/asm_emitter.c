@@ -2336,9 +2336,12 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
              * movss would store the low half of the double (0 for 1.5). */
             if (c->tgt.isa == ISA_AARCH64) {
                 int s = BE(c)->fp_scratch_reg1;
-                fprintf(out, "\tfcvt\ts%d, d%s\n", s, val_name + 1);
-                if (instr->imm != 0) fprintf(out, "\tstr\ts%d, [%s, #%d]\n", s, addr_name, instr->imm);
+                int disp = instr->imm + (phys_src1 == BE(c)->sp_reg ? 16 : 0);
+                /* The text scratch is callee-saved under AAPCS64. */
+                fprintf(out, "\tstr\tq%d, [sp, #-16]!\n\tfcvt\ts%d, d%s\n", s, s, val_name + 1);
+                if (disp) fprintf(out, "\tstr\ts%d, [%s, #%d]\n", s, addr_name, disp);
                 else fprintf(out, "\tstr\ts%d, [%s]\n", s, addr_name);
+                fprintf(out, "\tldr\tq%d, [sp], #16\n", s);
             } else if (c->tgt.isa == ISA_AARCH32) {
                 /* Mirror the raw conversion's local save of callee-saved d15. */
                 int32_t offset = instr->imm + (phys_src1 == 13 ? 8 : 0);

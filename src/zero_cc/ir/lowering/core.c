@@ -586,7 +586,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         can_promote_params = false; break;
                     }
                     /* Complex and HFA parameters need frame storage for their lanes. */
-                    if (zero_cc_type_is_complex(&sym->type) || zc_fp_record_needs_frame(c, fn, sym)) {
+                    if (zero_cc_type_is_complex(&sym->type) || zc_fp_record_needs_frame(c, fn, sym) || zc_a64_abi_vec8(c, &sym->type)) {
                         can_promote_params = false; break;
                     }
                     /* _Float16 (FP-register ABI): the promoted-vreg model
@@ -959,8 +959,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 }
             } else if (!cap_byref && !fn->is_variadic && !fn->is_nested &&
-                       zc_a64_abi_vec128(c, &sym->type)) {
-                zc_a64_save_vec128_param(c, sym->stack_offset, &xmm_idx, &stack_idx,
+                       (zc_a64_abi_vec128(c, &sym->type) || zc_a64_abi_vec8(c, &sym->type))) {
+                zc_a64_save_short_vector(c, sym->type.size, sym->stack_offset, &xmm_idx, &stack_idx,
                                          &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt);
             } else if (is_multi_chunk_struct && sym->type.tag == TYPE_USER_0 &&
                        zero_cc_abi_vec512_in_zmm(c, &sym->type, is_ms_fn) &&

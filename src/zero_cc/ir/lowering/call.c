@@ -2870,13 +2870,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                         hati->kind == TYPE_KIND_FLOAT;
                     }
                 }
-                bool a64_vec128_arg = false;
+                unsigned a64_short_vec = 0;
                 if (c->tgt.isa == ISA_AARCH64 && !is_callee_variadic && !abi_sig_variadic &&
                     !(callee_fn && callee_fn->is_nested)) {
                     TypeInfo *vti = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-                    a64_vec128_arg = param_idx < eff_param_count
-                        ? zc_a64_abi_vec128(c, &eff_params[param_idx])
-                        : vti && type_is_vector(vti) && type_size(vti) == 16;
+                    a64_short_vec = zc_a64_fixed_short_vector_arg(c, param_idx < eff_param_count ? &eff_params[param_idx] : NULL, vti);
                 }
                 bool arg_is_wide_fp = false; /* __float128 takes 2 FP slots */
                 bool arg_is_f128 = false; /* quad-model __float128 arg: address-form, 2 FP slots */
@@ -2927,7 +2925,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         TypeInfo *sati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
                         arg_src_dec_width = zc_dec_width_ti(sati);
                     }
-                    if (a64_vec128_arg || arg_is_f128 || arg_is_dec128) {
+                    if (a64_short_vec || arg_is_f128 || arg_is_dec128) {
                         /* Address-form argument: skip the scalar conversion
                          * chain (it would cvtsi2sd/cvttsd2si the
                          * address-form object); the temp converts to an
@@ -3217,8 +3215,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         ir_emit_store(c, temp, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
                         fp_arg_idx++;
                     }
-                } else if (a64_vec128_arg || arg_is_f128 || arg_is_dec128) {
-                    zc_call_spill_vec128(c, temp, &fp_arg_idx, &fp_stream, fp_regs_avail,
+                } else if (a64_short_vec || arg_is_f128 || arg_is_dec128) {
+                    zc_call_spill_a64_short_or_quad(c, temp, a64_short_vec, &fp_arg_idx, &fp_stream, fp_regs_avail,
                                          &stack_arg_count, fp_spill_offsets, fp_spill_stack_pos);
                 } else if (c->expr.is_float && c->tgt.isa == ISA_RISCV64 &&
                            !is_var_arg && fp_stream >= fp_regs_avail &&
@@ -3773,6 +3771,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
             {
                 int ret_temp_rt = 0;
+                if (!callee_uses_sret && !is_callee_variadic && zc_a64_abi_vec8(c, &call_ret_type)) return zc_a64_read_vec8(c);
                 if (lower_call_vector_ret(c, call_ret_type, call_ir_idx, callee_uses_sret, callee_is_ms_abi, &ret_temp_rt)) return ret_temp_rt;
             }
 

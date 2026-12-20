@@ -234,6 +234,12 @@ static inline bool zc_a64_abi_vec128(const ZeroCCCompiler *c, const ZeroCCType *
            type->size == 16 && zero_cc_type_is_vector(type);
 }
 
+/* AAPCS64 fixed 64-bit short vectors occupy the low D lane, not X. */
+static inline bool zc_a64_abi_vec8(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    return c && c->tgt.isa == ISA_AARCH64 && t && t->tag == TYPE_USER_0 &&
+           t->size == 8 && zero_cc_type_is_vector(t);
+}
+
 /* Fixed AAPCS-VFP 128-bit vector results occupy d0/d1. */
 static inline bool zc_a32_abi_vec128(const ZeroCCCompiler *c, const ZeroCCType *t) {
     return c && c->tgt.isa == ISA_AARCH32 && t && t->tag == TYPE_USER_0 &&

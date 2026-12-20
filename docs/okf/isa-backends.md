@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-20T16:35:03Z
+timestamp: 2026-12-20T16:49:14Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -66,6 +66,8 @@ caller stack slots after exhaustion; `q0` carries a vector return. Raw and
 text share this classification. Split-TU fixture:
 `test/abi_interop/aarch64_vec128/check.sh` (GCC in both roles, O0 through O3).
 Variadic aggregate classification is separate.
+
+Sprint 888 adds fixed eight-byte GNU vector arguments and returns in AArch64 d registers. Once the FP argument window is full, an eight-byte vector takes one eight-aligned stack slot, leaving later GP placement and 16-byte alignment unchanged. Compiler consumers still use address-form objects, and ABI transfers preserve the raw bits. The GNU text narrowing path saves and restores its callee-saved vector scratch, so a GCC caller's live d15 survives. Split-TU fixture: `test/abi_interop/aarch64_vec64/check.sh`.
 
 Sprint 871: `__builtin_isnormal` inspects the scalar FP exponent without
 scaling the value. The high 32-bit word works on ILP32 and LP64. Widened

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 888: pass and return fixed AArch64 eight-byte GNU vectors in the low SIMD lane, including stack fallback and preserving the text emitter’s nonvolatile narrowing scratch.
+
 - Sprint 887: return fixed-signature AArch32 16-byte GNU vectors in `d0:d1` instead of through a hidden pointer, including calls through a `(void)` prototype.
 
 - Sprint 898: keep local nested-function context storage referenced by emitted assembly, including direct-call-only nested functions at `-O2` and `-O3`.
