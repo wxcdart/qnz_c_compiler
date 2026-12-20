@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 847: resolve symbols after each ELF archive member is extracted, skipping unnecessary duplicate providers while still rejecting independently required duplicate definitions.
+
 - Sprint 846: evaluate signed `int` constant expressions in static floating initializers before conversion, including shifts and truncating division.
 
 - Sprint 845: preserve the pointer level of qualifiers in parenthesized callback-table members such as `double (*const *funcs)(double)`.

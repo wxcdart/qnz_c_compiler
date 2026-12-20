@@ -4,7 +4,7 @@
  *   1. load input objects (all must share one e_machine)
  *   2. resolve global symbols (builds the name table incl. UNDs)
  *   3. extract archive members that resolve UNDs (greedy to fixpoint)
- *   4. re-resolve (duplicate-definition check now covers archive members)
+ *   4. resolve each extracted member before probing later members
  *   5. lay out .text/.rodata/.data/.bss at the conventional static base
  *   6. apply relocations (per machine):
  *        x86-64:  R_X86_64_{64,PC32,PLT32,32,32S,RELATIVE}
@@ -376,7 +376,7 @@ static bool member_defines(ZcElfObj *m, const char *name) {
 }
 
 /* Forward declaration for use in extract_archives. */
-static int resolve_symbols(ZcLink *L, char *err, size_t errsz);
+static int resolve_object_symbols(ZcLink *L, int oi, char *err, size_t errsz);
 
 /* zero_rt's entry wrapper: force-extracted so the generated _start stub can
  * route main through exit() (atexit support) whenever zero_rt is linked.
@@ -419,6 +419,7 @@ static int extract_archives(ZcLink *L, const char *const *archives,
                 for (int k = 0; k < extracted_count; k++) {
                     if (extracted[k] == mem->data) { in = true; break; }
                 }
+                if (in) continue;
                 ZcElfObj probe;
                 if (zc_elf_obj_load_mem(mem->data, mem->size, mem->name,
                                         &probe, err, errsz) != 0) {
@@ -441,7 +442,7 @@ static int extract_archives(ZcLink *L, const char *const *archives,
                              member_defines(&probe, L->entry_wrapper)) ||
                             baremetal_entry;
                 zc_elf_obj_free(&probe);
-                if (take && !in) {
+                if (take) {
                     char mpath[600];
                     snprintf(mpath, sizeof(mpath), "%s(%s)",
                              ar[a].path, mem->name);
@@ -449,17 +450,15 @@ static int extract_archives(ZcLink *L, const char *const *archives,
                                    err, errsz) != 0) {
                         goto cleanup;
                     }
+                    /* Publish this member's definitions and new needs before
+                     * deciding whether any later member is still needed. */
+                    if (resolve_object_symbols(L, L->obj_count - 1, err, errsz) != 0)
+                        goto cleanup;
                     if (extracted_count < ZC_AR_MAX_MEMBERS)
                         extracted[extracted_count++] = mem->data;
                     changed = true;
                 }
             }
-        }
-        if (changed) {
-            /* Re-resolve symbols so newly extracted objects' undefined
-             * refs are visible to subsequent archive scans. */
-            if (resolve_symbols(L, err, errsz) != 0)
-                goto cleanup;
         }
     }
     rc = 0;
@@ -472,79 +471,81 @@ cleanup:
 
 /* ---------------- symbol resolution ---------------- */
 
-static int resolve_symbols(ZcLink *L, char *err, size_t errsz) {
-    for (int oi = 0; oi < L->obj_count; oi++) {
-        const ZcSection *st = zc_elf_symtab(L->objs[oi]);
-        if (!st) continue;
-        for (size_t i = 0; i < st->sym_count; i++) {
-            const ZcSymbol *s = &st->syms[i];
-            if (s->name[0] == '\0' || s->bind == 0) continue;
-            ZcLinkSym *ls = sym_get(L, s->name);
-            if (!ls) {
-                snprintf(err, errsz, "out of memory");
+static int resolve_object_symbols(ZcLink *L, int oi, char *err, size_t errsz) {
+    const ZcSection *st = zc_elf_symtab(L->objs[oi]);
+    if (!st) return 0;
+    for (size_t i = 0; i < st->sym_count; i++) {
+        const ZcSymbol *s = &st->syms[i];
+        if (s->name[0] == '\0' || s->bind == 0) continue;
+        ZcLinkSym *ls = sym_get(L, s->name);
+        if (!ls) {
+            snprintf(err, errsz, "out of memory");
+            return -1;
+        }
+        if (s->shndx == 0) continue; /* UND: registered, nothing more */
+
+        if (s->type == ZC_STT_SECTION) {
+            if (ls->obj != -1 || ls->is_common) continue; /* def wins */
+            if (s->shndx >= L->objs[oi]->shnum) continue;
+            ls->is_section = true;
+            ls->obj = oi;
+            ls->sym = (int)i;
+            ls->sec_off = s->value;
+            ls->is_weak = false;
+            ls->stype = ZC_STT_SECTION;
+            continue;
+        }
+        if (s->shndx == ZC_SHN_COMMON) {
+            if (ls->obj != -1 && !ls->is_section) continue; /* strong wins */
+            if (ls->is_section) ls->is_section = false;
+            if (!ls->is_common) {
+                ls->is_common = true;
+                ls->size = s->size;
+            } else if (s->size > ls->size) {
+                ls->size = s->size;
+            }
+            continue;
+        }
+        /* Defined in a section. */
+        bool is_weak = (s->bind == ZC_STB_WEAK);
+        if (ls->obj == -1 && !ls->is_common) {
+            ls->obj = oi;
+            ls->sym = (int)i;
+            ls->is_weak = is_weak;
+            ls->is_section = false;
+            ls->size = s->size;
+            ls->stype = s->type;
+        } else if (ls->is_common) {
+            /* Strong definition materializes the common. */
+            ls->is_common = false;
+            ls->obj = oi;
+            ls->sym = (int)i;
+            ls->is_weak = is_weak;
+            ls->size = s->size;
+            ls->stype = s->type;
+        } else {
+            if (!ls->is_weak && !is_weak) {
+                snprintf(err, errsz,
+                         "multiple definition of `%s': %s and %s",
+                         s->name, L->objs[ls->obj]->path,
+                         L->objs[oi]->path);
                 return -1;
             }
-            if (s->shndx == 0) continue; /* UND: registered, nothing more */
-            if (ls->obj == oi && ls->sym == (int)i) {
-                continue; /* already handled by an earlier resolve pass */
-            }
-
-            if (s->type == ZC_STT_SECTION) {
-                if (ls->obj != -1 || ls->is_common) continue; /* def wins */
-                if (s->shndx >= L->objs[oi]->shnum) continue;
-                ls->is_section = true;
+            if (ls->is_weak && !is_weak) {
                 ls->obj = oi;
                 ls->sym = (int)i;
-                ls->sec_off = s->value;
                 ls->is_weak = false;
-                ls->stype = ZC_STT_SECTION;
-                continue;
-            }
-            if (s->shndx == ZC_SHN_COMMON) {
-                if (ls->obj != -1 && !ls->is_section) continue; /* strong wins */
-                if (ls->is_section) ls->is_section = false;
-                if (!ls->is_common) {
-                    ls->is_common = true;
-                    ls->size = s->size;
-                } else if (s->size > ls->size) {
-                    ls->size = s->size;
-                }
-                continue;
-            }
-            /* Defined in a section. */
-            bool is_weak = (s->bind == ZC_STB_WEAK);
-            if (ls->obj == -1 && !ls->is_common) {
-                ls->obj = oi;
-                ls->sym = (int)i;
-                ls->is_weak = is_weak;
-                ls->is_section = false;
                 ls->size = s->size;
                 ls->stype = s->type;
-            } else if (ls->is_common) {
-                /* Strong definition materializes the common. */
-                ls->is_common = false;
-                ls->obj = oi;
-                ls->sym = (int)i;
-                ls->is_weak = is_weak;
-                ls->size = s->size;
-                ls->stype = s->type;
-            } else {
-                if (!ls->is_weak && !is_weak) {
-                    snprintf(err, errsz,
-                             "multiple definition of `%s': %s and %s",
-                             s->name, L->objs[ls->obj]->path,
-                             L->objs[oi]->path);
-                    return -1;
-                }
-                if (ls->is_weak && !is_weak) {
-                    ls->obj = oi;
-                    ls->sym = (int)i;
-                    ls->is_weak = false;
-                    ls->size = s->size;
-                    ls->stype = s->type;
-                }
             }
         }
+    }
+    return 0;
+}
+
+static int resolve_symbols(ZcLink *L, char *err, size_t errsz) {
+    for (int oi = 0; oi < L->obj_count; oi++) {
+        if (resolve_object_symbols(L, oi, err, errsz) != 0) return -1;
     }
     return 0;
 }
@@ -2692,11 +2693,8 @@ int zero_cc_link_exec_ext(const char *out_path,
         goto done;
     }
     if (resolve_symbols(L, err, errsz) != 0) goto done;
-    if (archive_count > 0) {
-        if (extract_archives(L, archives, archive_count, err, errsz) != 0)
-            goto done;
-        if (resolve_symbols(L, err, errsz) != 0) goto done;
-    }
+    if (archive_count > 0 && extract_archives(L, archives, archive_count, err, errsz) != 0)
+        goto done;
     if (L->obj_count == 0) {
         snprintf(err, errsz,
                  "no input objects (archives %s contributed nothing)",

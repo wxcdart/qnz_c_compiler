@@ -447,6 +447,46 @@ def case_stack_protect_run():
                 check(f"stack_smash_{arch}", ok, f"rc={p.returncode} err={p.stderr!r}")
 
 
+def case_archive_member_satisfaction():
+    """Once an extracted member supplies a symbol, skip another provider."""
+    with tempfile.TemporaryDirectory(prefix="zerocc_t2_ar_need_") as work:
+        root = Path(work)
+        files = {
+            "main": "int first(void), second(void); int main(void) { return first() + second() != 42; }\n",
+            "first": "int shared(void); int first(void) { return shared(); }\n",
+            "second": "int shared(void); int second(void) { return shared(); }\n",
+            "shared": "int shared(void) { return 21; }\n",
+            "required": "int shared(void) { return 22; } int second(void) { return 22; }\n",
+        }
+        objs = {}
+        for name, body in files.items():
+            cf, of = root / f"{name}.c", root / f"{name}.o"
+            cf.write_text(body)
+            p = subprocess.run(["gcc", "-c", str(cf), "-o", str(of)], capture_output=True, text=True)
+            if p.returncode:
+                check("archive_member_satisfaction_setup", False, p.stderr)
+                return
+            objs[name] = str(of)
+        for name, members in (("first", ("first", "shared")), ("second", ("second", "shared")),
+                              ("required", ("required",))):
+            ok, err = make_archive(str(root / f"{name}.a"), [objs[m] for m in members])
+            if not ok:
+                check("archive_member_satisfaction_setup", False, err)
+                return
+        first, second, required = (str(root / f"{n}.a") for n in ("first", "second", "required"))
+        inputs = (objs["main"], first, second)
+        own, own_err = link_own(work, inputs)
+        system, sys_err = link_system(work, inputs)
+        check("archive_member_satisfaction", bool(own and system and run_exe(own) == run_exe(system) == (0, "")),
+              own_err or sys_err)
+        inputs = (objs["main"], first, required)
+        own, own_err = link_own(work, inputs)
+        system, sys_err = link_system(work, inputs)
+        check("archive_member_required_duplicate",
+              not own and not system and all("multiple definition" in e and "shared" in e
+                                             for e in (own_err, sys_err)), own_err or sys_err)
+
+
 def case_archive_identity():
     """Logical repeats, aliases, and real link conflicts stay distinct."""
     with tempfile.TemporaryDirectory(prefix="zerocc_t2_ar_id_") as work:
@@ -1031,6 +1071,7 @@ def main():
     print("-- archives (member extraction) --")
     case_link_run("ar_str2", ["str2_main.c", "str2_impl.c"], archives_of=(1,))
     case_link_run("ar_hi", ["hi_main.c", "hi_impl.c"], archives_of=(1,))
+    case_archive_member_satisfaction()
 
     print("-- multithreading (C11 threads + pthread cross-ISA) --")
     case_thread_run("c11_threads", "test/jit/thread_test.c")

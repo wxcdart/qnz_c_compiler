@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-20T00:45:59Z
+timestamp: 2026-12-20T01:13:12Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -85,8 +85,10 @@ through), or `.a` (archive extraction).
    undefined in the loaded set; rescan rounds handle members whose
    definitions make new symbols undefined. Extraction markers use the
    stable member-data pointers.
-4. **Re-resolve** (idempotent; an `(obj, sym)` pair already registered is
-   skipped) so the duplicate-definition check also covers archive members.
+4. **Resolve each accepted member immediately**: record its definitions
+   and newly undefined symbols before probing later members. A later member
+   that only offers an already satisfied symbol stays in its archive. Strong
+   duplicates still fail when both objects are required for other symbols.
 5. **Dead Section Elimination (`--gc-sections`, Sprint 190 & Sprint 213)**:
    When `--gc-sections` (or `-Wl,--gc-sections`) is requested, the linker performs
    mark-and-sweep garbage collection over all input object sections prior to layout:
