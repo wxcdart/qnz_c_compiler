@@ -20,6 +20,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Spliced comments during macro rescan | 844 | Instinct compiler lane | Prevent continued line-comment text from being read as a caller invocation or argument delimiter. Match GCC on the boundary and inside borrowed argument lists. | `c07019f7` | Implementing | Follow-up to 841; maintainer landing window. |
 | Qualified callback-table members | 845 | Instinct compiler lane | Preserve qualifiers on the correct pointer level in record-member function declarators, including a mutable pointer to const callback entries. Verify untouched FFmpeg libavutil/eval.c. | `c5490af0` | Implementing | Separate from 844; maintainer landing window. |
 | Integer expressions in static floating initializers | 846 | Instinct compiler lane | Evaluate supported integer constant expressions before conversion to binary floating point. Fix shifts and integer division, preserve floating-literal behavior, and verify untouched FFmpeg libavutil/iamf.c. | `586d87d9` | Implementing | Maintainer landing window. |
+| Own-linker archive member extraction | 847 | Instinct compiler lane | Resolve each accepted archive member immediately, avoiding unnecessary extraction of a later duplicate provider while retaining duplicate errors for independently required objects. Verify the FFmpeg framepool archive pair. | `002011b1` | Implementing | Maintainer landing window. |
 
 <details>
 <summary>Landed history (210 rows)</summary>
