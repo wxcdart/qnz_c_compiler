@@ -8,13 +8,13 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 
 | Develop | 854 | Develop lead | Fix brace-init static-local siblings residual from Sprint 831: static-local array of pointers referenced from another static local segfaults raw -O2; focused GCC differential regression JIT/raw/text. | `f35a2b8d` | Implementing | Bugs first; preserve active claims |
-| Fresh musl build and stack-protector linker gate | 855 | Instinct compiler lane | Strip dlfcn members from vendored musl archives whether named `.lo` or `.o`, and make the own-linker gate build the `zero_rt` archive it needs for stack-protector cases. Verify a clean GCC 15+ compiler build and the focused linker gate; no codegen changes. | `f1fd7d19` | Validating | Independent of Sprint 852 reporting and Sprint 854 compiler work. |
 
 <details>
-<summary>Landed history (227 rows)</summary>
+<summary>Landed history (228 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Fresh musl build and stack-protector linker gate | 855 | Instinct compiler lane | Strip dlfcn members from vendored musl archives whether named `.lo` or `.o`, and make the own-linker gate build the `zero_rt` archive it needs for stack-protector cases. Verify a clean GCC 15+ compiler build and the focused linker gate; no codegen changes. | `f1fd7d19` | Landed as `9d182167` | GCC 15.3 clean compiler build; `make test-linker` 64 passed, 0 failed, 24 cross-tool skips; x86-64 stack-protector positive and negative cases pass; style 0 errors; OKF lint/index pass. |
 | Reconcile landed board rows | 853 | Instinct compiler lane | Verify the 17 stale active rows against main and move them to landed history, preserving historical gates. | `300abd56` | Landed in this board-only commit | Verified the 17 prior product commits against live main; no source changes. |
 | Own-linker test skip reporting | 852 | Instinct compiler lane | Separate tests not executed due to missing tools from successes, report skip reasons, and make required reference coverage auditable. | `300abd56` | Landed as `2fd1fa3f` | 82 executed pass, six named cross-reference skips with available QEMU; 550/550 native. |
 | Packed SSE2 paths for libjpeg compatibility intrinsics | 851 | Instinct compiler lane | Replace scalar lowering of the four Sprint 808 x86-64 intrinsics with SSE2 packed operations: cmplt_epi16, unpacklo_epi8, min_epi16 and packus_epi16. Preserve headers and behavior; verify raw/text parity and untouched libjpeg/spng. | `1c72ec08` | Landed as `679e2709` | Product commit verified on main during Sprint 853; no gates rerun. |
