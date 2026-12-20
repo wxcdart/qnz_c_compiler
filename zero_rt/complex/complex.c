@@ -25,6 +25,8 @@
 
 #include <float.h>
 
+#include "ext80_complex.h"
+
 static inline double _zrt_fabs(double x) {
     return __builtin_fabs(x);
 }

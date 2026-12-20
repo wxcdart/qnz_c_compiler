@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/x87_ext80_complex.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/opt/opt_pgo.h"
 
@@ -20,6 +20,13 @@
  * operator had no complex test at all). */
 int zc_lower_complex_truth(ZeroCCCompiler *c, const TypeInfo *cond_ti, int cond_temp) {
     const TypeInfo *cbase = cond_ti->details.array.base;
+    if (zc_ext80_exp_type(c, cbase)) {
+        int real = zc_ext80_truth(c, cond_temp, false);
+        int imag = zc_ext80_truth(c, zc_ext80_part_addr(c, cond_temp, 16), false);
+        int res = zc_alloc_temp(c);
+        ir_emit_or(c, res, real, imag);
+        return res;
+    }
     size_t esz = cbase ? type_size(cbase) : 8;
     int half = zc_cx_elem_half_ti(cbase);
     bool is_fp = cbase ? zc_cx_elem_fp_ti(cbase) : true;
@@ -69,6 +76,10 @@ int zc_complex_to_scalar(ZeroCCCompiler *c, int addr, const TypeInfo *src_ti,
         return truth;
     }
     const TypeInfo *cbase = src_ti ? src_ti->details.array.base : NULL;
+    if (zc_ext80_exp_type(c, cbase)) {
+        if (dst_is_fp) return dst_size == 16 ? addr : zc_ext80_to_scalar(c, addr, dst_size == 4);
+        return zc_ext80_to_int(c, addr, dst_size, dst_unsigned);
+    }
     size_t esz = cbase ? type_size(cbase) : 8;
     int half = zc_cx_elem_half_ti(cbase);
     bool is_fp = cbase ? zc_cx_elem_fp_ti(cbase) : true;
@@ -123,7 +134,9 @@ int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
     {
         const ZeroCCASTNode *lcx = zero_cc_ast_get(arena, node->left);
         TypeInfo *lcx_ti = lcx ? ast_node_get_typeinfo(c, lcx) : NULL;
-        if (lcx_ti && lcx_ti->kind == TYPE_KIND_COMPLEX) {
+        if (zc_ext80_exp_type(c, lcx_ti)) {
+            lc = zc_ext80_truth(c, lc, false);
+        } else if (lcx_ti && lcx_ti->kind == TYPE_KIND_COMPLEX) {
             /* Sprint 482: a complex operand is true when either part is. */
             lc = zc_lower_complex_truth(c, lcx_ti, lc);
             lcv.is_float = false; lcv.is_64 = false; lcv.is_128 = false;
@@ -170,7 +183,9 @@ int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
     {
         const ZeroCCASTNode *rcx = zero_cc_ast_get(arena, node->right);
         TypeInfo *rcx_ti = rcx ? ast_node_get_typeinfo(c, rcx) : NULL;
-        if (rcx_ti && rcx_ti->kind == TYPE_KIND_COMPLEX) {
+        if (zc_ext80_exp_type(c, rcx_ti)) {
+            rc = zc_ext80_truth(c, rc, false);
+        } else if (rcx_ti && rcx_ti->kind == TYPE_KIND_COMPLEX) {
             rc = zc_lower_complex_truth(c, rcx_ti, rc);
             rcv.is_float = false; rcv.is_64 = false; rcv.is_128 = false;
         }
@@ -208,9 +223,10 @@ int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
     return result_temp;
 }
 
-static int lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr_ref) {
+int zc_lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr_ref) {
     TypeInfo *cond_ti = (expr_ref != AST_NULL) ? ast_node_get_typeinfo(c, zero_cc_ast_get(arena, expr_ref)) : NULL;
     int cond_temp = lower_expr(c, arena, expr_ref);
+    if (zc_ext80_exp_type(c, cond_ti)) return zc_ext80_truth(c, cond_temp, false);
     if (zc_ti_is_quad(c, cond_ti)) {
         /* __float128 condition (quad model): the lowered value is an
          * address-form object; truth is the exact nonzero test. */
@@ -293,7 +309,7 @@ void lower_stmt_if(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node
             return;
         }
     }
-    int cond_temp = lower_condition_as_int(c, arena, node->left);
+    int cond_temp = zc_lower_condition_as_int(c, arena, node->left);
     uint16_t else_label = c->ir.next_label++;
     uint16_t end_label = c->ir.next_label++;
     uint32_t then_block = ++c->opts.pgo_block_seq;
@@ -321,7 +337,7 @@ void lower_stmt_while(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
     const char *fn_name = zero_cc_get_current_fn(c) ? zero_cc_get_current_fn(c)->name : NULL;
     label_patcher_enter_loop(&c->label_patcher, loop_exit, loop_start);
     ir_emit_label(c, loop_start);
-    int cond_temp = lower_condition_as_int(c, arena, node->left);
+    int cond_temp = zc_lower_condition_as_int(c, arena, node->left);
     ir_emit_je(c, (uint32_t)cond_temp, loop_exit);
     zc_pgo_emit_hit(c, fn_name, body_block);
     lower_node(c, arena, node->right);
@@ -344,7 +360,7 @@ void lower_stmt_do_while(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode
     zc_pgo_emit_hit(c, fn_name, body_block);
     lower_node(c, arena, node->right);
     ir_emit_label(c, loop_cond);
-    int cond_temp = lower_condition_as_int(c, arena, node->left);
+    int cond_temp = zc_lower_condition_as_int(c, arena, node->left);
     ir_emit_jne(c, (uint32_t)cond_temp, loop_start);
     ir_emit_label(c, loop_exit);
     label_patcher_exit_loop(&c->label_patcher);
@@ -373,7 +389,7 @@ void lower_stmt_for(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
     label_patcher_enter_loop(&c->label_patcher, loop_exit, loop_step);
     ir_emit_label(c, loop_start);
     if (node->right != AST_NULL) {
-        int cond_temp = lower_condition_as_int(c, arena, node->right);
+        int cond_temp = zc_lower_condition_as_int(c, arena, node->right);
         ir_emit_je(c, (uint32_t)cond_temp, loop_exit);
     }
     zc_pgo_emit_hit(c, fn_name, body_block);

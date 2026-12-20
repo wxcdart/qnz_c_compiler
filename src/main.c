@@ -129,6 +129,8 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
     }
 
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
+    defines.long_double_model = target_isa == ISA_X86_64 && !opts->is_win64_abi && !opts->is_pe
+        ? ZC_CPP_LDOUBLE_EXT80 : ZC_CPP_LDOUBLE_LEGACY;
     if (target_isa == ISA_AARCH64) {
         defines.defs[defines.count].name = strdup("__x86_64__");
         defines.defs[defines.count].value = NULL;

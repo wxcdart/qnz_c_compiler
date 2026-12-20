@@ -1129,8 +1129,11 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                         if (csz == 0 || csz > 32) { stub_ok = false; break; }
                                     }
                                 }
-                                if (stub_ok && zero_cc_tramp_total_units_isa(nf, c->tgt.isa) > ZERO_CC_TRAMP_MAX_UNITS)
-                                    stub_ok = false;
+                                if (stub_ok) {
+                                    int units = c->tgt.isa == ISA_X86_64 ? zc_x86_tramp_total_units(c, nf)
+                                                                        : zero_cc_tramp_total_units_isa(nf, c->tgt.isa);
+                                    if (units > ZERO_CC_TRAMP_MAX_UNITS) stub_ok = false;
+                                }
                                 if (stub_ok) {
                                     size_t nf_idx = c->syms.function_count - 1;
                                     char nf_name_tmp[128];

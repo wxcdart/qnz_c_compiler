@@ -4,7 +4,7 @@ title: Scalar Float Pipeline (x86-64) & WSL2 RX-Page 128-Byte Read Limitation
 description: ZeroCC's scalar FP model (all float/double values live in 64-bit double form), the VLOADSS/SD and VSTORESS/SD emitters (movss/movsd + widen/narrow), the XMM-vs-VEC register-class rule for scalar V loads, and the WSL2 general-protection-fault limitation for 128-bit memory reads from RX pages.
 resource: backend/scalar-float-x86
 tags: [backend, x86_64, floating-point, xmm, wsl2, register-allocation, movss, movsd]
-timestamp: 2026-12-07T10:30:38Z
+timestamp: 2026-12-20T08:19:48Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -14,7 +14,7 @@ status: active
 
 ## 1. The double-width scalar FP model
 
-ZeroCC keeps **every** scalar float value (both `float` and `double`) in 64-bit
+ZeroCC keeps ordinary `float` and `double` values in 64-bit
 double form in XMM registers. The entire scalar FP instruction set
 (`x86_emit_fp_add/sub/mul/div`, `x86_emit_fp_cmp` = `ucomisd`,
 `x86_emit_fp_cvtsi` = `cvttsd2si`, `x86_emit_fp_mov` = `movsd`) operates on the
@@ -29,6 +29,23 @@ full 64 bits. Consequences:
   `.data` (convert `double → float` first when emitting initializer bytes — the
   low 32 bits of a `double` bit pattern are often zero and are NOT the float
   pattern).
+
+### SysV x86-64 extended precision (Sprint 868)
+
+`long double` has a separate address-form representation. Literals and typed
+static initializer expressions are rounded directly to x87 extended precision.
+Runtime arithmetic uses x87; a cast to `float` stores directly to m32 and a cast
+to `double` stores directly to m64. Neither cast stages through the other type. Binary16 and bfloat16 use an
+intermediate rounded to odd, so a binary64 midpoint cannot hide the side the
+extended operand was on.
+Copies preserve the extended payload; a discarded volatile access still reads it.
+The hosted CLI and native preprocessing entry point select the corresponding
+64-bit significand and exponent limits. PE/Win64 is unchanged.
+
+Regression: `test/jit/long_double_ext80.c` and
+`test/jit/long_double_ext80_nested.c`, and
+`test/jit/long_double_ext80_narrow16.c`. See [SysV ABI](./abi-sysv-x86_64.md)
+for interop coverage.
 
 ## 2. Scalar V-load/V-store emitters (`src/zero_cc/isa/x86/x86_64.c`)
 

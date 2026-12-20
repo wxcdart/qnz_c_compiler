@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/x87_ext80_class.h"
 #include "zero_cc/ir/lowering/builtins/internal.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
@@ -68,6 +68,13 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 {
                     const char *sfx = fn159 + (is_signaling ? 14 : 13);
                     TypeInfo *rti = ast_node_get_typeinfo(c, node);
+                    if (c->opts.ext80_long_double && (zc_ext80_exp_type(c, rti) || strcmp(sfx, "l") == 0)) {
+                        uint64_t sig = !is_nan ? UINT64_C(0x8000000000000000) :
+                            is_signaling ? UINT64_C(0x8000000000000001) : UINT64_C(0xc000000000000000);
+                        *out_temp = zc_emit_f128_const(c, sig, 0x7fff);
+                        c->expr.is_float = 0;
+                        return true;
+                    }
                     if (zc_f128_active(c) &&
                         (zc_ti_is_quad(c, rti) || strcmp(sfx, "f128") == 0)) {
                         uint64_t hi = !is_nan ? 0x7FFF000000000000ULL
@@ -109,6 +116,12 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
          * (c-torture execute/ieee/ builtin-issignaling-1.) */
         if (callee_is_ident && callee->s.str &&
             strcmp(callee->s.str, "__builtin_issignaling") == 0) {
+            if (zc_ext80_exp_type(c, zc_ext80_exp_typeof(c, arena, node->right))) {
+                int obj = lower_expr(c, arena, node->right);
+                *out_temp = zc_ext80_classify(c, obj, ZC_XC_ISSIGNALING);
+                c->expr.is_float = 0;
+                return true;
+            }
             if (zc_arg_is_f128(c, arena, node->right)) {
                 int addr = lower_expr(c, arena, node->right);
                 c->expr.is_float = 0;
@@ -209,6 +222,11 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
              strcmp(callee->s.str, "__builtin_huge_valf128") == 0 ||
              strcmp(callee->s.str, "__builtin_huge_vall") == 0)) {
             TypeInfo *rti = ast_node_get_typeinfo(c, node);
+            if (c->opts.ext80_long_double && (zc_ext80_exp_type(c, rti) || strcmp(callee->s.str, "__builtin_huge_vall") == 0)) {
+                *out_temp = zc_emit_f128_const(c, UINT64_C(0x8000000000000000), 0x7fff);
+                c->expr.is_float = 0;
+                return true;
+            }
             if (zc_ti_is_quad(c, rti)) {
                 int qa = zc_emit_f128_const(c, 0, 0x7FFF000000000000ULL);
                 c->expr.is_float = 0;
@@ -322,6 +340,11 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
              strcmp(callee->s.str, "__builtin_fabsf") == 0 ||
              strcmp(callee->s.str, "__builtin_fabsf128") == 0 ||
              strcmp(callee->s.str, "__builtin_fabsl") == 0)) {
+            if (c->opts.ext80_long_double && strcmp(callee->s.str, "__builtin_fabsl") == 0) {
+                int obj = zc_ext80_exp_operand(c, arena, node->right);
+                *out_temp = zc_ext80_copy_sign(c, obj, TEMP_NONE);
+                return true;
+            }
             if (zc_arg_is_f128(c, arena, node->right)) {
                 /* Quad: clear the sign bit (bit 63 of the hi half) in
                  * a copy of the object. */

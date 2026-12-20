@@ -96,6 +96,9 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_FLD_M64REAL: return "FLD_M64REAL";
         case OP_FSTP_M64REAL: return "FSTP_M64REAL";
         case OP_FSTP_M80REAL: return "FSTP_M80REAL";
+        case OP_FSTP_M32REAL: return "FSTP_M32REAL";
+        case OP_X87_BIN_POP: return "X87_BIN_POP";
+        case OP_X87_CMP_POP2: return "X87_CMP_POP2";
         case OP_FMOV: return "FMOV";
         case OP_VADDSS: return "VADDSS";
         case OP_VSUBSS: return "VSUBSS";
@@ -420,6 +423,7 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_CMP128: return "CMP128";
         case OP_MOV128: return "MOV128";
         case OP_LOAD128: return "LOAD128";
+        case OP_VOLATILE_LOAD128: return "VOLATILE_LOAD128";
         case OP_STORE128: return "STORE128";
         case OP_ZEXT64_128: return "ZEXT64_128";
         case OP_SEXT64_128: return "SEXT64_128";

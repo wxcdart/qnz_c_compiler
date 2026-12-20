@@ -48,23 +48,40 @@ static inline bool zc_abi_type_has_ld_member(const ZeroCCType *t) {
     return t->is_long_double;
 }
 
-/* Sprint 527: struct { long double x; } (possibly nested single-member
- * chain) returns in x87 ST0 on SysV, like a scalar long double - the
- * eightbytes are X87/X87UP. As an ARGUMENT it is still MEMORY class.
- * Unions do not get this treatment (gcc returns them via sret). */
-static inline bool zc_abi_struct_x87_return(const ZeroCCType *t) {
-    if (!t || t->tag != TYPE_STRUCT || t->size != 16) return false;
-    const ZeroCCStructMember *only = NULL;
+/* An aggregate with the exact X87/X87UP shape returns in ST0. A
+ * struct has one inline member; union alternatives must all have that
+ * same shape. An array of exactly one such element introduces no class. */
+static inline bool zc_abi_x87_return_shape(const ZeroCCType *t);
+
+static inline bool zc_abi_x87_member_shape(const ZeroCCStructMember *m) {
+    if (m->offset || m->size != 16 || m->is_complex || m->tag == TYPE_PTR) return false;
+    if (m->is_long_double) return true;
+    if (m->tag == TYPE_ARRAY && m->base && m->base->size != m->size) return false;
+    return zc_abi_x87_return_shape(m->base);
+}
+
+static inline bool zc_abi_x87_return_shape(const ZeroCCType *t) {
+    if (!t || t->size != 16 || t->is_complex) return false;
+    if (t->tag == TYPE_DOUBLE && t->is_long_double) return true;
+    if (t->tag == TYPE_ARRAY) return zc_abi_x87_return_shape(t->base);
+    if (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) return false;
+    int found = 0;
     for (size_t i = 0; i < t->member_count; i++) {
         const ZeroCCStructMember *m = &t->members[i];
-        if (m->is_bitfield || m->size == 0) continue;
-        if (only) return false;
-        only = m;
+        if (m->size == 0) continue;
+        if (m->is_bitfield || (found && t->tag == TYPE_STRUCT) || !zc_abi_x87_member_shape(m)) return false;
+        found++;
     }
-    if (!only || only->offset != 0 || only->tag == TYPE_PTR) return false;
-    if (only->is_long_double && !only->is_complex) return true;
-    if (only->base) return zc_abi_struct_x87_return(only->base);
-    return false;
+    return found != 0;
+}
+
+static inline bool zc_abi_struct_x87_return(const ZeroCCType *t) {
+    return t && (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && zc_abi_x87_return_shape(t);
+}
+
+static inline bool zc_abi_x87_record_arg(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    return t && (t->tag == TYPE_STRUCT || (c->opts.ext80_long_double && t->tag == TYPE_UNION)) &&
+           zc_abi_type_has_ld_member(t);
 }
 
 static inline ABIStructClassification abi_classify_struct(const ZeroCCType *type) {
@@ -253,6 +270,7 @@ static inline bool zc_a32_hfa_return(const ZeroCCCompiler *c, const ZeroCCType *
 static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const ZeroCCType *type, bool is_ms_abi) {
     if (!type) return false;
     if (c && c->tgt.isa == ISA_X86_64 && (is_ms_abi || c->is_win64_abi)) {
+        if (zc_zt_is_ext80(c, type) || (type->is_complex && zc_zt_is_ext80(c, type->base))) return true;
         if (type->tag == TYPE_STRUCT || type->tag == TYPE_UNION) {
             size_t sz = type->size;
             /* Microsoft x64 ABI: structs/unions of size 1, 2, 4, 8 return in RAX; all other sizes use sret */
@@ -278,9 +296,10 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
         return true;
     if (type->tag == TYPE_STRUCT || type->tag == TYPE_UNION) {
         if (zc_a32_hfa_return(c, type, NULL, NULL)) return false; /* 830: s/d lanes */
-        if (c && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
-            zc_abi_struct_x87_return(type))
-            return false; /* ST0 return, not sret */
+        if (c && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi) {
+            if (zc_abi_struct_x87_return(type)) return false; /* ST0 */
+            if (c->opts.ext80_long_double && zc_abi_type_has_ld_member(type)) return true;
+        }
         ABIStructClassification cl = zero_cc_classify_return(c, type);
         return cl.count == 0 || cl.classes[0] == ABI_CLASS_MEMORY;
     }

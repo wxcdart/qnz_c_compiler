@@ -276,6 +276,22 @@ static inline void ir_emit_fstore(ZeroCCCompiler *c, uint32_t temp_src, uint32_t
     ir_emit(c, (Instr){.op = OP_FSTORE, .temp_dest= TEMP_NONE, .temp_src1 = temp_src, .temp_src2 = temp_base, .imm = (int16_t)offset, .imm64 = offset, .label_idx = 0});
 }
 
+static inline void ir_emit_x87_bin_pop(ZeroCCCompiler *c, ZcX87BinOp kind) {
+    ir_emit(c, (Instr){.op = OP_X87_BIN_POP, .temp_dest = TEMP_NONE,
+        .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE, .imm64 = kind});
+}
+
+static inline void ir_emit_x87_cmp_pop2(ZeroCCCompiler *c) {
+    ir_emit(c, (Instr){.op = OP_X87_CMP_POP2, .temp_dest = TEMP_NONE,
+        .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE, .flags_out = REG_FLAGS, .flags_in = 0xFF});
+}
+
+/* x87: round directly to binary32 and pop, with no binary64 intermediate. */
+static inline void ir_emit_fstp_m32real(ZeroCCCompiler *c, int offset) {
+    ir_emit(c, (Instr){.op = OP_FSTP_M32REAL, .temp_dest = TEMP_NONE,
+        .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE, .imm = (int16_t)offset, .imm64 = offset});
+}
+
 /* x87: fld m64real [fp + offset] — load 64-bit double as 80-bit extended onto ST0 */
 static inline void ir_emit_fld_m64real(ZeroCCCompiler *c, int offset) {
     ir_emit(c, (Instr){.op = OP_FLD_M64REAL, .temp_dest= TEMP_NONE, .temp_src1= TEMP_NONE, .temp_src2= TEMP_NONE, .imm = (int16_t)offset, .imm64 = offset, .label_idx = 0});

@@ -89,7 +89,7 @@ static bool cfg_is_terminal(int op) {
         case OP_ATOMIC_AND: case OP_ATOMIC_XOR: case OP_TLS_LEA: case OP_CVTSS2SD: case OP_CVTSD2SS: case OP_LEA_LABEL:
         case OP_SETJMP: case OP_LONGJMP: case OP_NONLOCAL_GOTO: case OP_ADD128: case OP_SUB128: case OP_MUL128:
         case OP_AND128: case OP_OR128: case OP_XOR128: case OP_NOT128: case OP_NEG128: case OP_SHL128:
-        case OP_SHR128: case OP_SAR128: case OP_CMP128: case OP_MOV128: case OP_LOAD128: case OP_STORE128:
+        case OP_SHR128: case OP_SAR128: case OP_CMP128: case OP_MOV128: case OP_LOAD128: case OP_VOLATILE_LOAD128: case OP_STORE128:
         case OP_ZEXT64_128: case OP_SEXT64_128: case OP_TRUNC128_64: case OP_MOV128_IMM: case OP_LO128: case OP_HI128:
         case OP_MK128: case OP_ADD64: case OP_SUB64: case OP_MUL64: case OP_AND64: case OP_OR64:
         case OP_XOR64: case OP_NOT64: case OP_NEG64: case OP_SHL64: case OP_SHR64: case OP_SAR64:
@@ -107,7 +107,7 @@ static bool cfg_is_terminal(int op) {
         case OP_V128_MASK_LOAD: case OP_V256_MASK_LOAD: case OP_V128_MASK_STORE: case OP_V256_MASK_STORE: case OP_V128_ADDPS_BCAST: case OP_V128_SUBPS_BCAST:
         case OP_V128_MULPS_BCAST: case OP_V128_DIVPS_BCAST: case OP_V128_ADDPD_BCAST: case OP_V128_SUBPD_BCAST: case OP_V128_MULPD_BCAST: case OP_V128_DIVPD_BCAST:
         case OP_V256_ADDPS_BCAST: case OP_V256_SUBPS_BCAST: case OP_V256_MULPS_BCAST: case OP_V256_DIVPS_BCAST: case OP_V256_ADDPD_BCAST: case OP_V256_SUBPD_BCAST:
-        case OP_V256_MULPD_BCAST: case OP_V256_DIVPD_BCAST: case OP_FLD_M64REAL: case OP_FLD_M80REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
+        case OP_V256_MULPD_BCAST: case OP_V256_DIVPD_BCAST: case OP_FLD_M64REAL: case OP_FLD_M80REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL: case OP_FSTP_M32REAL: case OP_X87_BIN_POP: case OP_X87_CMP_POP2:
             return false;
         case OP__COUNT: break;
     }
@@ -189,7 +189,7 @@ static bool cfg_is_branch(int op) {
         case OP_CVTSS2SD: case OP_CVTSD2SS: case OP_JMP_INDIRECT: case OP_LEA_LABEL: case OP_SETJMP: case OP_LONGJMP:
         case OP_NONLOCAL_GOTO: case OP_ADD128: case OP_SUB128: case OP_MUL128: case OP_AND128: case OP_OR128:
         case OP_XOR128: case OP_NOT128: case OP_NEG128: case OP_SHL128: case OP_SHR128: case OP_SAR128:
-        case OP_CMP128: case OP_MOV128: case OP_LOAD128: case OP_STORE128: case OP_ZEXT64_128: case OP_SEXT64_128:
+        case OP_CMP128: case OP_MOV128: case OP_LOAD128: case OP_VOLATILE_LOAD128: case OP_STORE128: case OP_ZEXT64_128: case OP_SEXT64_128:
         case OP_TRUNC128_64: case OP_MOV128_IMM: case OP_LO128: case OP_HI128: case OP_MK128: case OP_ADD64:
         case OP_SUB64: case OP_MUL64: case OP_AND64: case OP_OR64: case OP_XOR64: case OP_NOT64:
         case OP_NEG64: case OP_SHL64: case OP_SHR64: case OP_SAR64: case OP_CMP64: case OP_MOV64:
@@ -207,7 +207,7 @@ static bool cfg_is_branch(int op) {
         case OP_V128_MASK_STORE: case OP_V256_MASK_STORE: case OP_V128_ADDPS_BCAST: case OP_V128_SUBPS_BCAST: case OP_V128_MULPS_BCAST: case OP_V128_DIVPS_BCAST:
         case OP_V128_ADDPD_BCAST: case OP_V128_SUBPD_BCAST: case OP_V128_MULPD_BCAST: case OP_V128_DIVPD_BCAST: case OP_V256_ADDPS_BCAST: case OP_V256_SUBPS_BCAST:
         case OP_V256_MULPS_BCAST: case OP_V256_DIVPS_BCAST: case OP_V256_ADDPD_BCAST: case OP_V256_SUBPD_BCAST: case OP_V256_MULPD_BCAST: case OP_V256_DIVPD_BCAST:
-        case OP_FLD_M64REAL: case OP_FLD_M80REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
+        case OP_FLD_M64REAL: case OP_FLD_M80REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL: case OP_FSTP_M32REAL: case OP_X87_BIN_POP: case OP_X87_CMP_POP2:
             return false;
         case OP__COUNT: break;
     }

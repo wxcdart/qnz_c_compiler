@@ -29,6 +29,8 @@
 #include "zero_cc/types/types.h"
 #include "zero_cc/ir/lowering/abi32.h"
 #include "zero_cc/ir/hfa_return.h"
+#include "zero_cc/ir/lowering/x87_ld_layout.h"
+#include "zero_cc/ir/abi_classify.h"
 
 /* Hard cap on the total units (sret + captures + user params) a stub
  * can re-marshal; AArch32 VFP-group stubs count 4-byte words (Sprint
@@ -60,6 +62,31 @@ static inline int zero_cc_tramp_unit_slots_isa(const ZeroCCType *t, ZeroCCISA is
     size_t w_sz = is_32 ? 4 : 8;
     size_t s = t->size ? t->size : w_sz;
     return (int)((s + w_sz - 1) / w_sz);
+}
+
+/* x86's legacy closure convention uses a pointer for values >32 B.
+ * SysV x87 aggregates instead keep their complete stack object. */
+static inline int zc_x86_tramp_units(const ZeroCCType *t) {
+    if (zero_cc_tramp_unit_is_fp(t)) return t->is_complex ? 2 : 1;
+    if ((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && t->is_vla_struct) return 2;
+    if (t->size > 32) return 1;
+    return (int)(((t->size ? t->size : 8) + 7) / 8);
+}
+
+static inline int zc_x86_tramp_total_units(const ZeroCCCompiler *c, const ZeroCCFunction *fn) {
+    bool ext80 = c->opts.ext80_long_double && !fn->is_ms_abi;
+    int total = (ext80 ? zero_cc_abi_type_uses_sret_var(c, &fn->return_type, false, fn->is_variadic)
+                       : fn->ret_struct_sz > 16) + 2 * fn->goto_pair_count;
+    for (size_t i = 0; i < fn->param_count; i++) {
+        if (i < fn->nested_captured_count) {
+            total += fn->nested_capture_byref[i] ? 1 : zc_x86_tramp_units(&fn->nested_capture_types[i]);
+        } else {
+            const ZeroCCType *t = &fn->param_types[i];
+            int memory_words = zc_x87_tramp_stack_words(t, ext80);
+            total += memory_words ? memory_words : zc_x86_tramp_units(t);
+        }
+    }
+    return total;
 }
 
 static inline int zero_cc_tramp_unit_slots(const ZeroCCType *t) {

@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/x87_ext80_class.h"
 #include "zero_cc/ir/lowering/builtins/internal.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
@@ -109,7 +109,15 @@ static int zc_fpclassify_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef r
     int val = lower_expr(c, arena, ref);
     int exponent, max_exp, min_exp, hi, lo;
     int64_t fraction_mask;
-    if (quad) {
+    if (zc_ext80_exp_type(c, type)) {
+        hi = zc_alloc_temp(c);
+        ir_emit_deref(c, hi, val);
+        lo = zc_x87_imm(c, 0);
+        fraction_mask = INT64_MAX;
+        max_exp = 0x7fff;
+        min_exp = 1;
+        exponent = zc_ext80_bit_and(c, zc_ext80_signexp(c, val), max_exp);
+    } else if (quad) {
         hi = zc_f128_half(c, val, 1);
         lo = zc_f128_half(c, val, 0);
         fraction_mask = INT64_C(0x0000ffffffffffff);
@@ -174,6 +182,40 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             c->expr.is_float = 0;
             c->expr.is_64 = 0;
             return true;
+        }
+
+        if (c->opts.ext80_long_double && callee_is_ident && name) {
+            const TypeInfo *type = zc_ext80_exp_typeof(c, arena, node->right);
+            bool ext_arg = zc_ext80_exp_type(c, type);
+            static const struct { const char *name; ZcExt80ClassOp op; bool suffix; } unary[] = {
+                {"__builtin_isinf", ZC_XC_ISINF, true},
+                {"__builtin_isinf_sign", ZC_XC_ISINF_SIGN, false},
+                {"__builtin_isnan", ZC_XC_ISNAN, true},
+                {"__builtin_isfinite", ZC_XC_ISFINITE, true},
+                {"__builtin_isnormal", ZC_XC_ISNORMAL, true},
+                {"__builtin_signbit", ZC_XC_SIGNBIT, true},
+            };
+            for (size_t i = 0; i < sizeof unary / sizeof unary[0]; i++) {
+                size_t n = strlen(unary[i].name);
+                bool decay_l = unary[i].suffix && strncmp(name, unary[i].name, n) == 0 &&
+                               name[n] == 'l' && name[n + 1] == 0;
+                if (decay_l || (ext_arg && strcmp(name, unary[i].name) == 0)) {
+                    int obj = zc_ext80_exp_operand(c, arena, node->right);
+                    *out_temp = zc_ext80_classify(c, obj, unary[i].op);
+                    c->expr.is_float = 0;
+                    return true;
+                }
+            }
+            if (strcmp(name, "__builtin_copysignl") == 0) {
+                ASTRef left = node->right;
+                const ZeroCCASTNode *arg = zero_cc_ast_get(arena, left);
+                if (arg && arg->next != AST_NULL) {
+                    int x = zc_ext80_exp_operand(c, arena, left);
+                    int y = zc_ext80_exp_operand(c, arena, arg->next);
+                    *out_temp = zc_ext80_copy_sign(c, x, y);
+                    return true;
+                }
+            }
         }
 
         /* __builtin_isinf() / __builtin_isinff() / isinf() - infinity test.
@@ -286,6 +328,30 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 ASTRef ia1 = node->right;
                 ZeroCCASTNode *a1n = zero_cc_ast_get(arena, ia1);
                 ASTRef ia2 = (a1n && a1n->next != AST_NULL) ? a1n->next : AST_NULL;
+                if (!zc_arg_is_f128(c, arena, ia1) && !zc_arg_is_f128(c, arena, ia2) &&
+                    (zc_ext80_exp_type(c, zc_ext80_exp_typeof(c, arena, ia1)) ||
+                     zc_ext80_exp_type(c, zc_ext80_exp_typeof(c, arena, ia2)))) {
+                    int x = zc_ext80_exp_operand(c, arena, ia1);
+                    int y = zc_ext80_exp_operand(c, arena, ia2);
+                    if (strncmp(bn, "__builtin_isunordered", 19) == 0) {
+                        int xn = zc_ext80_classify(c, x, ZC_XC_ISNAN);
+                        int yn = zc_ext80_classify(c, y, ZC_XC_ISNAN);
+                        *out_temp = zc_alloc_temp(c);
+                        ir_emit_or(c, *out_temp, xn, yn);
+                    } else if (strncmp(bn, "__builtin_islessgreater", 21) == 0) {
+                        int lt = zc_ext80_compare(c, x, y, TK_LT);
+                        int gt = zc_ext80_compare(c, x, y, TK_GT);
+                        *out_temp = zc_alloc_temp(c);
+                        ir_emit_or(c, *out_temp, lt, gt);
+                    } else {
+                        ZeroCCTokType op = strncmp(bn, "__builtin_islessequal", 19) == 0 ? TK_LE :
+                            strncmp(bn, "__builtin_isgreaterequal", 22) == 0 ? TK_GE :
+                            strncmp(bn, "__builtin_isless", 14) == 0 ? TK_LT : TK_GT;
+                        *out_temp = zc_ext80_compare(c, x, y, op);
+                    }
+                    c->expr.is_float = 0;
+                    return true;
+                }
                 if (zc_arg_is_f128(c, arena, ia1) || zc_arg_is_f128(c, arena, ia2)) {
                     /* Quad operands: the tf2 compare helpers return
                      * -1/0/+1 (unordtf2: 1 iff unordered); the scalar

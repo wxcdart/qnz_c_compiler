@@ -208,9 +208,12 @@ static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name,
         strcmp(base, "free") == 0 || strcmp(base, "ia32_pause") == 0) {
         return type_void(perm);
     }
-    if (strcmp(base, "sqrtf") == 0) return type_float(perm);
-    if (strcmp(base, "sqrt") == 0) return type_double(perm);
+    if (strcmp(base, "sqrtf") == 0 || strcmp(base, "fabsf") == 0 ||
+        strcmp(base, "copysignf") == 0 || strcmp(base, "huge_valf") == 0) return type_float(perm);
+    if (strcmp(base, "sqrt") == 0 || strcmp(base, "fabs") == 0 ||
+        strcmp(base, "copysign") == 0 || strcmp(base, "huge_val") == 0) return type_double(perm);
     if (strcmp(base, "sqrtl") == 0 || strcmp(base, "floorl") == 0 ||
+        strcmp(base, "fabsl") == 0 || strcmp(base, "copysignl") == 0 || strcmp(base, "huge_vall") == 0 ||
         strcmp(base, "ceill") == 0 || strcmp(base, "roundl") == 0 ||
         strcmp(base, "truncl") == 0 || strcmp(base, "expl") == 0 ||
         strcmp(base, "logl") == 0 || strcmp(base, "log2l") == 0 ||
@@ -281,8 +284,12 @@ static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name,
     /* C99 complex part extractors: expanded inline (real/imag half load),
      * return the element type. `l` variants use the double model. */
     if (strcmp(base, "crealf") == 0 || strcmp(base, "cimagf") == 0) return type_float(perm);
-    if (strcmp(base, "creal") == 0 || strcmp(base, "creall") == 0 ||
-        strcmp(base, "cimag") == 0 || strcmp(base, "cimagl") == 0) return type_double(perm);
+    if (strcmp(base, "creall") == 0 || strcmp(base, "cimagl") == 0) {
+        TypeInfo *ld = type_double(perm);
+        if (ld && !long_double_is_double) ld->is_long_double = true;
+        return ld;
+    }
+    if (strcmp(base, "creal") == 0 || strcmp(base, "cimag") == 0) return type_double(perm);
     /* libm math builtins: double family returns double, `f` variants float.
      * The lowering maps __builtin_<m> -> <m> (see the NODE_CALL builtin
      * table), so the call result must be read from XMM0, not RAX. */

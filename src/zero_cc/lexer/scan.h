@@ -550,6 +550,10 @@ static int zero_cc_scan_number(ZeroCCLexer *lx, ZeroCCToken *tok) {
             zc_binary128_from_literal(parse_str, (size_t)(endptr_d - parse_str),
                                       &tok->quad_lo, &tok->quad_hi);
         }
+        if (suf & 2) {
+            zc_ext80_from_literal(parse_str, (size_t)(endptr_d - parse_str),
+                                  &tok->ext80_sig, &tok->ext80_sign_exp);
+        }
         tok->len = s - start;
         tok->line = line;
         tok->col = col;

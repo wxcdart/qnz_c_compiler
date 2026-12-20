@@ -666,8 +666,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         ir_emit_deref(c, w, src);
                         ir_emit_store(c, w, BE(c)->fp_reg, -(scr_off - ch * 8));
                     }
-                    zc_x87_ld_in(c, -scr_off, -obj_off);
-                    zc_x87_ld_in(c, -(scr_off - 16), -(obj_off - 16));
+                    zc_x87_ld_param_in(c, -scr_off, -obj_off, false);
+                    zc_x87_ld_param_in(c, -scr_off + 16, -obj_off + 16, false);
                     int t32 = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, t32, 32);
                     int new_ovf = zc_alloc_temp(c);
@@ -728,12 +728,6 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
             int result_temp = zc_alloc_temp(c);
             if (ap_addr != TEMP_NONE) {
-                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                c->loc.stack_frame += 16;
-                int32_t scr_off = c->loc.stack_frame;
-                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                c->loc.stack_frame += 8;
-                int32_t dbl_off = c->loc.stack_frame;
                 int o32 = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, o32, 32);
                 int addr_ovf = zc_alloc_temp(c);
@@ -748,6 +742,15 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 ir_emit_mov_imm(c, mk, -16);
                 int aligned = zc_alloc_temp(c);
                 ir_emit_and(c, aligned, al, mk);
+                int new_ovf = zc_alloc_temp(c);
+                ir_emit_add(c, new_ovf, aligned, zc_x87_imm(c, 16));
+                ir_emit_store_64(c, new_ovf, addr_ovf);
+                if (c->opts.ext80_long_double) {
+                    c->expr.is_float = 0;
+                    return zc_emit_f128_copy(c, aligned);
+                }
+                c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 24;
+                int32_t dbl_off = c->loc.stack_frame, scr_off = dbl_off - 8;
                 for (int ch = 0; ch < 2; ch++) {
                     int src = aligned;
                     if (ch > 0) {
@@ -762,11 +765,6 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 }
                 zc_x87_ld_in(c, -scr_off, -dbl_off);
                 ir_emit_fload(c, (uint32_t)result_temp, TEMP_NONE, -dbl_off);
-                int t16 = zc_alloc_temp(c);
-                ir_emit_mov_imm(c, t16, 16);
-                int new_ovf = zc_alloc_temp(c);
-                ir_emit_add(c, new_ovf, aligned, t16);
-                ir_emit_store_64(c, new_ovf, addr_ovf);
             }
             c->expr.is_float = 1;
             return result_temp;
@@ -1202,7 +1200,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             if (struct_sz > 0 && struct_sz <= 16 && c->tgt.isa == ISA_X86_64 &&
                 t_t && t_t->details.record.tag) {
                 const ZeroCCType *lst = zero_cc_find_struct(c, t_t->details.record.tag);
-                struct_ld_mem = lst && lst->tag == TYPE_STRUCT && zc_type_has_ld_member(lst);
+                struct_ld_mem = zc_abi_x87_record_arg(c, lst);
             }
             bool is_struct_hidden = (!is_fp && (struct_sz > 16 || struct_ld_mem));
             /* Sprint 765: va_arg(ap, __int128) on 64-bit targets is

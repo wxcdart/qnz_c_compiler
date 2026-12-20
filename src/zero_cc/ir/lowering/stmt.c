@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #include "zero_cc/ir/lowering/internal.h"
-#include "zero_cc/ir/lowering/x87_ld_convert.h"
+#include "zero_cc/ir/lowering/x87_ext80_complex.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/types/types.h"
 #include "zero_cc/parser/parser.h"
@@ -1197,6 +1197,18 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
         }
         const char *var = node->s.str;
         ZeroCCSym *sym = lowering_local_sym(c, node, var);
+        if (sym && zc_zt_is_ext80_complex(c, &sym->type)) {
+            int value = zc_ext80_complex_operand(c, arena, node->left);
+            zc_emit_mem_copy(c, value, zc_sym_addr(c, sym, 0), 32);
+            c->expr.is_float = 0;
+            return;
+        }
+        if (sym && zc_zt_is_ext80(c, &sym->type)) {
+            int value = zc_ext80_exp_operand(c, arena, node->left);
+            zc_ext80_exp_copy(c, zc_sym_addr(c, sym, 0), value);
+            c->expr.is_float = 0;
+            return;
+        }
         if (sym && zc_target_is_32bit(c) &&
             (sym->type.tag == TYPE_INT64 || sym->type.tag == TYPE_UINT64)) {
             /* Sprint 170 (rv32 i64) / AArch32: 64-bit local declaration initializer. */
@@ -1208,6 +1220,12 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
         }
         int result_temp = lower_expr(c, arena, node->left);
         int result_is128 = c->expr.is_128, result_is64 = c->expr.is_64, result_is_float = c->expr.is_float;  /* Sprint 109 */
+        if (sym && !sym->type.is_complex && !sym->type.is_decimal && !zc_zt_is_quad(c, &sym->type) &&
+            zc_ext80_exp_type(c, zc_ext80_exp_typeof(c, arena, node->left))) {
+            result_temp = zc_ext80_exp_to_zt(c, result_temp, &sym->type);
+            result_is_float = c->expr.is_float;
+            result_is128 = c->expr.is_128;
+        }
         if (sym && !zero_cc_type_is_complex(&sym->type) && node->left != AST_NULL) {
             /* Complex source, scalar local: convert before the cascade
              * reads the object's address as the value. */
@@ -1802,8 +1820,15 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         if (node && node->left != AST_NULL) {
             ZcExprVal rv = lower_expr_val(c, arena, node->left);
             int res = rv.temp;
+            const ZeroCCType *inl_dst = &c->lowering.inlining.return_type;
+            if (res != TEMP_NONE && !inl_dst->is_complex &&
+                zc_ext80_exp_type(c, zc_ext80_exp_typeof(c, arena, node->left))) {
+                res = zc_ext80_exp_to_zt(c, res, inl_dst);
+                rv.is_float = c->expr.is_float;
+                rv.is_128 = c->expr.is_128;
+            }
             if (res != TEMP_NONE &&
-                !zero_cc_type_is_complex(&c->lowering.inlining.return_type)) {
+                !zero_cc_type_is_complex(inl_dst)) {
                 ZeroCCASTNode *recx = zero_cc_ast_get(arena, node->left);
                 TypeInfo *recx_ti = recx ? ast_node_get_typeinfo(c, recx) : NULL;
                 if (recx_ti && recx_ti->kind == TYPE_KIND_COMPLEX) {
@@ -1961,6 +1986,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
     }
 
     if (node && node->left != AST_NULL) {
+        ZeroCCFunction *ext_fn = zero_cc_get_current_fn(c);
+        if (zc_ext80_return_abi(c, arena, node->left, ext_fn) ||
+            zc_ext80_return_small_struct(c, arena, node->left, ext_fn)) return;
         ZeroCCASTNode *ret_expr = zero_cc_ast_get(arena, node->left);
         if (ret_expr && ret_expr->tag == NODE_CALL) {
             if (zc_try_lower_tail_call(c, arena, node->left, ret_expr)) {
@@ -2634,13 +2662,18 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         int result_temp = lower_expr(c, arena, node->left);
         ZeroCCFunction *cur_fn = zero_cc_get_current_fn(c);
         TypeInfo *ret_expr_ti = ast_node_get_typeinfo(c, ret_expr);
+        if (cur_fn && zc_ext80_exp_type(c, ret_expr_ti) && !cur_fn->return_type.is_complex &&
+            !zc_zt_is_quad(c, &cur_fn->return_type) && !cur_fn->return_type.is_decimal)
+            result_temp = zc_ext80_exp_to_zt(c, result_temp, &cur_fn->return_type);
         if (cur_fn && zc_zt_is_quad(c, &cur_fn->return_type)) {
             /* __float128 return (quad model): the whole 16-byte value
              * rides in xmm0 alone (SSE+SSEUP, gcc's System V ABI). An
              * address-form result loads directly; a scalar result
              * converts through the tf helpers first. */
             int qaddr;
-            if (zc_ti_is_quad(c, ret_expr_ti)) {
+            if (zc_ext80_exp_type(c, ret_expr_ti)) {
+                qaddr = zc_ext80_as_quad(c, result_temp);
+            } else if (zc_ti_is_quad(c, ret_expr_ti)) {
                 qaddr = result_temp;
             } else if (c->expr.is_float) {
                 qaddr = (ret_expr_ti && ret_expr_ti->kind == TYPE_KIND_FLOAT)

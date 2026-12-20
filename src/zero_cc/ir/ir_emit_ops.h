@@ -493,6 +493,10 @@ static inline void ir_emit_mov128_imm(ZeroCCCompiler *c, int d, int64_t imm) {
 static inline void ir_emit_load128(ZeroCCCompiler *c, int d, int base_addr) {
     ir_emit(c, (Instr){.op = OP_LOAD128, .temp_dest = d, .temp_src1 = base_addr, .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF, .imm = 0, .imm64 = 0, .label_idx = 0});
 }
+static inline void ir_emit_volatile_load128(ZeroCCCompiler *c, int d, int base_addr) {
+    ir_emit(c, (Instr){.op = OP_VOLATILE_LOAD128, .temp_dest = d, .temp_src1 = base_addr,
+        .temp_src2 = TEMP_NONE, .flags_out = 0xFF, .flags_in = 0xFF});
+}
 static inline void ir_emit_store128(ZeroCCCompiler *c, int s, int base_addr) {
     ir_emit(c, (Instr){.op = OP_STORE128, .temp_dest = TEMP_NONE, .temp_src1 = s, .temp_src2 = base_addr, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF, .imm = 0, .imm64 = 0, .label_idx = 0});
 }

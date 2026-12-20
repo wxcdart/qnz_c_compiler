@@ -229,7 +229,7 @@ static bool check_fusion_safety(ZeroCCCompiler *c, FusibleLoopInfo *l1, FusibleL
         if (ins->op == OP_STORE_BYTE || ins->op == OP_STORE_16 ||
             ins->op == OP_STORE_32 || ins->op == OP_STORE_64 ||
             ins->op == OP_FSTORE || ins->op == OP_FLD_M64REAL ||
-            ins->op == OP_FSTP_M64REAL || ins->op == OP_FSTP_M80REAL ||
+            ins->op == OP_FSTP_M64REAL || ins->op == OP_FSTP_M80REAL || ins->op == OP_FSTP_M32REAL || ins->op == OP_X87_BIN_POP || ins->op == OP_X87_CMP_POP2 || ins->op == OP_VOLATILE_LOAD128 ||
             ins->op == OP_VSTORE ||
             ins->op == OP_VSTORESS || ins->op == OP_VSTORESD ||
             ins->op == OP_MOV_MEM) {
@@ -244,7 +244,7 @@ static bool check_fusion_safety(ZeroCCCompiler *c, FusibleLoopInfo *l1, FusibleL
         Instr *ins = ir_get(c, i);
         if (!ins) continue;
         if (ins->op == OP_FLD_M64REAL || ins->op == OP_FSTP_M64REAL ||
-            ins->op == OP_FSTP_M80REAL) return false;
+            ins->op == OP_FSTP_M80REAL || ins->op == OP_FSTP_M32REAL || ins->op == OP_X87_BIN_POP || ins->op == OP_X87_CMP_POP2 || ins->op == OP_VOLATILE_LOAD128) return false;
         if (ins->op == OP_STORE_32 || ins->op == OP_STORE_64 ||
             ins->op == OP_FSTORE || ins->op == OP_VSTORESS ||
             ins->op == OP_VSTORESD) {
@@ -259,7 +259,7 @@ static bool check_fusion_safety(ZeroCCCompiler *c, FusibleLoopInfo *l1, FusibleL
         Instr *ins = ir_get(c, i);
         if (!ins) continue;
         if (ins->op == OP_FLD_M64REAL || ins->op == OP_FSTP_M64REAL ||
-            ins->op == OP_FSTP_M80REAL) return false;
+            ins->op == OP_FSTP_M80REAL || ins->op == OP_FSTP_M32REAL || ins->op == OP_X87_BIN_POP || ins->op == OP_X87_CMP_POP2 || ins->op == OP_VOLATILE_LOAD128) return false;
         if (ins->op == OP_STORE_32 || ins->op == OP_STORE_64 ||
             ins->op == OP_FSTORE || ins->op == OP_VSTORESS ||
             ins->op == OP_VSTORESD) {

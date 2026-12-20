@@ -83,7 +83,7 @@ int zc_mc_emit_wide(ZeroCCCompiler *c, MCEmitCtx *m) {
                     BE(c)->simd128->emit_mov128_imm(c, phys_dst, g128_dhi,
                         instr->imm64);
                 break;
-            case OP_LOAD128:
+            case OP_VOLATILE_LOAD128: case OP_LOAD128:
                 if ((BE(c)->int128 && BE(c)->int128->emit_load128))
                     BE(c)->int128->emit_load128(c, phys_dst, g128_dhi,
                         phys_src1, 0);

@@ -6,6 +6,7 @@
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
 #include "zero_cc/ir/lowering/assign/internal.h"
+#include "zero_cc/ir/lowering/x87_ext80_value.h"
 
 /* Sprint 769: __int128 compound-assign with an FP RHS follows the usual
  * arithmetic conversions: the LHS converts to double, the operation is
@@ -398,7 +399,8 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                  lhs_ti_s->kind == TYPE_KIND_SHORT || lhs_ti_s->kind == TYPE_KIND_INT ||
                  lhs_ti_s->kind == TYPE_KIND_LONG || lhs_ti_s->kind == TYPE_KIND_ENUM ||
                  lhs_ti_s->kind == TYPE_KIND_FLOAT || lhs_ti_s->kind == TYPE_KIND_DOUBLE);
-            if (zc_ti_is_quad(c, rhs_ti_q) && lhs_scalar) {
+            bool rhs_ext80 = zc_ext80_exp_type(c, rhs_ti_q);
+            if ((zc_ti_is_quad(c, rhs_ti_q) || rhs_ext80) && lhs_scalar) {
                 uint32_t cop_q = 0;
                 if (is_compound) {
                     cop_q = node->aux.op == TK_ADD_ASSIGN ? TK_PLUS :
@@ -411,8 +413,11 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     if (target != TEMP_NONE) {
                         int val;
                         if (!is_compound) {
-                            int obj = zc_f128_lower_value(c, arena, node->right);
-                            val = zc_f128_convert_from_ti(c, obj, lhs_ti_s);
+                            if (rhs_ext80) val = zc_ext80_exp_to_ti(c, lower_expr(c, arena, node->right), lhs_ti_s);
+                            else {
+                                int obj = zc_f128_lower_value(c, arena, node->right);
+                                val = zc_f128_convert_from_ti(c, obj, lhs_ti_s);
+                            }
                         } else {
                             const char *fn = cop_q == TK_PLUS ? "__addtf3" :
                                              cop_q == TK_MINUS ? "__subtf3" :
@@ -433,10 +438,18 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                                 lower_extend_narrow(c, cur, lhs_ti_s);
                                 c->expr.is_float = 0;
                             }
-                            int qlhs = zc_f128_convert_temp(c, cur, lhs_ti_s);
-                            int qrhs = zc_f128_lower_value(c, arena, node->right);
-                            int qres = zc_emit_f128_binop(c, fn, qlhs, qrhs);
-                            val = zc_f128_convert_from_ti(c, qres, lhs_ti_s);
+                            if (rhs_ext80) {
+                                int lhs = zc_ext80_exp_convert(c, cur, lhs_ti_s);
+                                int rhs = zc_ext80_exp_operand(c, arena, node->right);
+                                ZcX87BinOp op = cop_q == TK_PLUS ? ZC_X87_ADD : cop_q == TK_MINUS ? ZC_X87_SUB :
+                                    cop_q == TK_STAR ? ZC_X87_MUL : ZC_X87_DIV;
+                                val = zc_ext80_exp_to_ti(c, zc_ext80_binop(c, lhs, rhs, op), lhs_ti_s);
+                            } else {
+                                int qlhs = zc_f128_convert_temp(c, cur, lhs_ti_s);
+                                int qrhs = zc_f128_lower_value(c, arena, node->right);
+                                int qres = zc_emit_f128_binop(c, fn, qlhs, qrhs);
+                                val = zc_f128_convert_from_ti(c, qres, lhs_ti_s);
+                            }
                         }
                         if (lhs_ti_s->kind == TYPE_KIND_FLOAT) {
                             ir_emit_vstoress(c, (uint32_t)target, (uint32_t)val);

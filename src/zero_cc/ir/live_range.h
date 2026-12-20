@@ -1062,7 +1062,7 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
                     instr->op == OP_AND128 || instr->op == OP_OR128 || instr->op == OP_XOR128 ||
                     instr->op == OP_NOT128 || instr->op == OP_NEG128 || instr->op == OP_SHL128 ||
                     instr->op == OP_SHR128 || instr->op == OP_SAR128 || instr->op == OP_MOV128 ||
-                    instr->op == OP_LOAD128 || instr->op == OP_ZEXT64_128 || instr->op == OP_SEXT64_128 ||
+                    instr->op == OP_LOAD128 || instr->op == OP_VOLATILE_LOAD128 || instr->op == OP_ZEXT64_128 || instr->op == OP_SEXT64_128 ||
                     instr->op == OP_MOV128_IMM || instr->op == OP_MK128 ||
                     (instr->op == OP_ATOMIC_CMPXCHG && instr->imm == 16)) {
                     lra->temp_reg_class[instr->temp_dest] = REG_CLASS_GPR128;

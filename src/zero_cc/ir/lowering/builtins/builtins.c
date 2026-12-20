@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/x87_ext80_complex.h"
 #include "zero_cc/ir/lowering/builtins/internal.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
@@ -210,6 +210,8 @@ bool lower_expr_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 int elem_half = 0;
                 zc_cx_elem_info(c, cx_node, node, name, &esz, &result_esz, &is_elem_fp, &is_elem_u, &cx_known, &elem_half);
                 if (!has_prefix && !cx_known) return false; /* not complex: ordinary call */
+                if (zc_ext80_complex_builtin(c, arena, node->right, has_prefix ? name + 10 : name, cx_kind, out_temp))
+                    return true;
                 int addr = lower_expr(c, arena, node->right);
                 if (cx_kind != 1) {
                     /* creal/cimag: the requested half is a scalar result.

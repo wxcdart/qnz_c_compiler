@@ -46,10 +46,17 @@ typedef struct {
     char *value;
 } ZeroCCMacroDef;
 
+typedef enum {
+    ZC_CPP_LDOUBLE_NATIVE = 0,
+    ZC_CPP_LDOUBLE_LEGACY,
+    ZC_CPP_LDOUBLE_EXT80,
+} ZcCppLongDoubleModel;
+
 typedef struct {
     ZeroCCMacroDef defs[128];
     int undef[128]; /* 1 = -U entry (name only, undefine), 0 = -D entry */
     size_t count;
+    ZcCppLongDoubleModel long_double_model;
 } ZeroCCDefines;
 
 /* Preprocessor lifecycle and configuration */
@@ -63,7 +70,8 @@ void zero_cc_cpp_define_func1(ZeroCCPreprocessor *cpp, const char *name, const c
 void zero_cc_cpp_define_func1_var(ZeroCCPreprocessor *cpp, const char *name, const char *p1, const char *value);
 void zero_cc_cpp_define_func2(ZeroCCPreprocessor *cpp, const char *name, const char *p1, const char *p2, const char *value);
 void zero_cc_cpp_define_func3(ZeroCCPreprocessor *cpp, const char *name, const char *p1, const char *p2, const char *p3, const char *value);
-void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_version);
+void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_version,
+                                       bool ext80);
 void zero_cc_cpp_undef(ZeroCCPreprocessor *cpp, const char *name);
 void zero_cc_cpp_restore_macro(ZeroCCPreprocessor *cpp, const ZeroCCMacro *src);
 void zero_cc_cpp_push_macro(ZeroCCPreprocessor *cpp, const char *name);

@@ -444,7 +444,7 @@ $(ZC_DYNLINK_OBJ): zero_rt/dlfcn/dynlink.c zero_rt/dlfcn/dynlink.h $(ZC_CC)
 # dlopen, so these objects provide the symbols (self-hosting, like dlfcn).
 # Without them: "undefined reference to '__divdc3'" (c-torture ieee).
 ZC_COMPLEX_OBJ := $(BUILD_DIR)/obj/zero_rt/jit_complex.o
-$(ZC_COMPLEX_OBJ): zero_rt/complex/complex.c $(ZC_CC)
+$(ZC_COMPLEX_OBJ): zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(ZC_CC)
 	@mkdir -p $(dir $@)
 	$(ZC_CC) $(CFLAGS) -c $< -o $@
 
@@ -1018,7 +1018,7 @@ $(BUILD_DIR)/obj/zero_rt/soft_quad.o: zero_rt/core/soft_quad.c $(BUILD_DIR)/bin/
 $(BUILD_DIR)/obj/zero_rt/soft_decimal.o: zero_rt/core/soft_decimal.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc -c $< $(ZERO_RT_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt/complex.o: zero_rt/complex/complex.c $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt/d2s.o: third_party/vendor/ryu/ryu/d2s.c $(BUILD_DIR)/bin/zerocc
@@ -1080,7 +1080,7 @@ $(BUILD_DIR)/obj/zero_rt_aarch64/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bi
 $(BUILD_DIR)/obj/zero_rt_aarch64/soft_float.o: zero_rt/core/soft_float.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target aarch64 -c $< $(ZERO_RT_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_aarch64/complex.o: zero_rt/complex/complex.c $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_aarch64/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target aarch64 -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_aarch64/d2s.o: third_party/vendor/ryu/ryu/d2s.c $(BUILD_DIR)/bin/zerocc
@@ -1142,7 +1142,7 @@ $(BUILD_DIR)/obj/zero_rt_aarch32/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bi
 $(BUILD_DIR)/obj/zero_rt_aarch32/soft_float.o: zero_rt/core/soft_float.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target aarch32 -c $< $(ZERO_RT_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_aarch32/complex.o: zero_rt/complex/complex.c $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_aarch32/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target aarch32 -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_aarch32/d2s.o: third_party/vendor/ryu/ryu/d2s.c $(BUILD_DIR)/bin/zerocc
@@ -1204,7 +1204,7 @@ $(BUILD_DIR)/obj/zero_rt_riscv64/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bi
 $(BUILD_DIR)/obj/zero_rt_riscv64/soft_float.o: zero_rt/core/soft_float.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv64 -c $< $(ZERO_RT_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_riscv64/complex.o: zero_rt/complex/complex.c $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_riscv64/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv64 -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_riscv64/d2s.o: third_party/vendor/ryu/ryu/d2s.c $(BUILD_DIR)/bin/zerocc
@@ -1265,7 +1265,7 @@ $(BUILD_DIR)/obj/zero_rt_riscv32/stdio.o: zero_rt/core/stdio.c zero_rt/rt_os.h $
 $(BUILD_DIR)/obj/zero_rt_riscv32/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_riscv32/complex.o: zero_rt/complex/complex.c $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_riscv32/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_riscv32/d2s.o: third_party/vendor/ryu/ryu/d2s.c $(BUILD_DIR)/bin/zerocc
@@ -1342,7 +1342,7 @@ $(BUILD_DIR)/obj/zero_rt_baremetal/errno.o: zero_rt/core/errno.c $(BUILD_DIR)/bi
 $(BUILD_DIR)/obj/zero_rt_baremetal/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_baremetal/complex.o: zero_rt/complex/complex.c $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_baremetal/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 
@@ -1389,7 +1389,7 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/errno.o: zero_rt/core/errno.c $(BUILD_DI
 $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_baremetal_rv32/complex.o: zero_rt/complex/complex.c $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_baremetal_rv32/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/soft_float.o: zero_rt/core/soft_float.c $(BUILD_DIR)/bin/zerocc
@@ -1438,7 +1438,7 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_arm/errno.o: zero_rt/core/errno.c $(BUILD_DIR
 $(BUILD_DIR)/obj/zero_rt_baremetal_arm/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target aarch32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_baremetal_arm/complex.o: zero_rt/complex/complex.c $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_baremetal_arm/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target aarch32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 
@@ -1484,7 +1484,7 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/errno.o: zero_rt/core/errno.c $(BUILD_D
 $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target thumb -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_baremetal_thumb/complex.o: zero_rt/complex/complex.c $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_baremetal_thumb/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target thumb -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 

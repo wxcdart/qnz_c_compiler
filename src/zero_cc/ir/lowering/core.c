@@ -442,7 +442,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     for (size_t i = 0; i < c->loc.count; i++) {
         ZeroCCSym *s = &c->loc.syms[i];
         if (s->is_param || s->is_static_local || s->is_vla || s->is_vla_struct) continue;
-        if (s->addr_taken || s->has_bare_use) continue;
+        if (s->addr_taken || s->has_bare_use || (c->opts.ext80_long_double && zc_type_has_ld_member(&s->type))) continue;
         /* Sprint 579: a by-reference captured local must keep its
          * contiguous slot - the nested body accesses the object
          * through &local, so SROA member slots would go stale
@@ -777,8 +777,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 ZeroCCSym *sym = &c->loc.syms[p];
                 if (!sym->is_param) continue;
                 int slot = ms_slot++;
-                bool is_fp = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
-                bool is_struct = (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION);
+                bool ext80 = zc_zt_is_ext80(c, &sym->type) || (sym->type.is_complex && zc_zt_is_ext80(c, sym->type.base));
+                bool is_fp = !ext80 && (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
+                bool is_struct = ext80 || sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION;
                 bool is_pass_by_ref_struct = is_struct && (sym->type.size != 1 && sym->type.size != 2 &&
                                                            sym->type.size != 4 && sym->type.size != 8);
 
@@ -853,7 +854,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             bool is_64_scalar = (!cap_byref && zc_target_is_32bit(c) &&
                                  (sym->type.tag == TYPE_INT64 || sym->type.tag == TYPE_UINT64));
 
-            if (!cap_byref && !fn->is_nested && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && (sym->type.is_long_double || (zero_cc_type_is_complex(&sym->type) && sym->type.base && sym->type.base->is_long_double))) {
+            if (!cap_byref && (!fn->is_nested || c->opts.ext80_long_double) && c->tgt.isa == ISA_X86_64 && !is_ms_fn && (sym->type.is_long_double || (zero_cc_type_is_complex(&sym->type) && sym->type.base && sym->type.base->is_long_double))) {
                 /* Sprint 524/526: LD/_Complex LD param (fixed or named variadic): SysV x87 stack slot. */
                 bool cx = zero_cc_type_is_complex(&sym->type); if (stack_idx & 1) stack_idx++;
                 int32_t caller_off = 16 + 8 * stack_idx;
@@ -901,7 +902,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     }
                 }
             } else if (is_multi_chunk_struct && (sym->type.size > zero_cc_abi_agg_ref_threshold(c, sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)) ||
-                       (c->tgt.isa == ISA_X86_64 && !is_ms_fn && sym->type.tag == TYPE_STRUCT && zc_type_has_ld_member(&sym->type))) &&
+                       (c->tgt.isa == ISA_X86_64 && !is_ms_fn && zc_abi_x87_record_arg(c, &sym->type))) &&
                 (zc_target_is_32bit(c) || !(sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)))) {
                 if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                     /* Sprint 158 (x86-64): a >16B struct/union parameter is
@@ -1367,7 +1368,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
 
         for (int ld = 0; ld < ld_convert_count; ld++)
-            zc_x87_ld_in(c, ld_convert_src[ld], ld_convert_dst[ld]);
+            zc_x87_ld_param_in(c, ld_convert_src[ld], ld_convert_dst[ld], is_ms_fn);
 
         zc_reload_fpstack_params(c, fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt);
 

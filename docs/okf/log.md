@@ -3863,3 +3863,9 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `isa-backends.md`
 - Sprint 876: preserve the fixed float ABI of direct AArch64 compiler builtins
+
+## 2026-12-20 — Updated `abi-sysv-x86_64.md`
+- Sprint 868: record the SysV extended-precision argument and return ABI.
+
+## 2026-12-20 — Updated `scalar-float-x86.md`
+- Sprint 868: document x87 storage and single-rounding narrowing.

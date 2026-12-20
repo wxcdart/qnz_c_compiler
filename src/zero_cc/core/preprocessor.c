@@ -18,6 +18,7 @@
 #include "zero_cc/core/preprocessor_rescan.h"
 #include "zero_cc/core/virtual_headers.h"
 #include "zero_cc/lexer/scan.h"
+#include "zero_cc/isa/isa_backend.h"
 
 void zero_cc_cpp_init(ZeroCCPreprocessor *cpp) {
     memset(cpp, 0, sizeof(*cpp));
@@ -2191,7 +2192,10 @@ char* zero_cc_preprocess_ext4(const char *source, ZeroCCIncludeDirs *inc_dirs,
         cpp->std_dialect = ZC_STD_C99;
     else
         cpp->std_dialect = ZC_STD_C11;
-    zero_cc_cpp_define_builtin_macros(cpp, std_version);
+    ZcCppLongDoubleModel model = defines ? defines->long_double_model : ZC_CPP_LDOUBLE_NATIVE;
+    bool ext80 = model == ZC_CPP_LDOUBLE_EXT80 ||
+                 (model == ZC_CPP_LDOUBLE_NATIVE && zero_cc_get_native_backend()->isa == ISA_X86_64);
+    zero_cc_cpp_define_builtin_macros(cpp, std_version, ext80);
     if (dep_target && dep_target[0]) {
         cpp->dep_target = strdup(dep_target);
     }

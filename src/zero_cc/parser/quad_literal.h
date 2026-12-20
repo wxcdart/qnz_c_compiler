@@ -1,4 +1,4 @@
-/* quad_literal.h - correctly-rounded float literal -> IEEE binary128.
+/* quad_literal.h - wide literal conversion (binary128 and x87 extended).
  *
  * The lexer reduces every float literal to a double (strtod), which is
  * not enough for __float128 / _Float128 / _Float64x constants: the
@@ -110,15 +110,16 @@ static inline unsigned __int128 zc_bn_extract(const zc_bn *b, int shift, int ine
         *cmp = -1;
         return ((unsigned __int128)t.w[1] << 64) | t.w[0];
     }
-    unsigned __int128 sig = 0;
+    if (shift > ZC_BN_LIMBS * 64) {
+        *cmp = -1;
+        return 0;
+    }
     int limb = shift / 64, bits = shift % 64;
     uint64_t lo = (limb < ZC_BN_LIMBS) ? b->w[limb] : 0;
     uint64_t mid = (limb + 1 < ZC_BN_LIMBS) ? b->w[limb + 1] : 0;
     uint64_t hi = (limb + 2 < ZC_BN_LIMBS) ? b->w[limb + 2] : 0;
-    sig = (unsigned __int128)(lo >> bits);
-    if (bits) sig |= (unsigned __int128)mid << (64 - bits);
-    sig |= (unsigned __int128)((mid >> bits) | (hi << (64 - bits))) << 64;
-    if (!bits) sig = ((unsigned __int128)mid << 64) | lo;
+    unsigned __int128 sig = ((unsigned __int128)mid << 64) | lo;
+    if (bits) sig = (sig >> bits) | ((unsigned __int128)hi << (128 - bits));
     /* half = bit (shift-1); sticky = any bit below it */
     int half_set = 0, sticky = inexact;
     if (shift >= 1) {
@@ -128,10 +129,7 @@ static inline unsigned __int128 zc_bn_extract(const zc_bn *b, int shift, int ine
         int rem_bits = hb % 64;
         if (rem_bits && (b->w[hb / 64] & ((1ULL << rem_bits) - 1))) sticky = 1;
     }
-    *cmp = half_set ? (sticky ? 1 : 0) : (sticky ? -1 : -1);
-    if (half_set && !sticky) *cmp = 0;
-    else if (half_set) *cmp = 1;
-    else *cmp = -1;
+    *cmp = half_set ? (sticky ? 1 : 0) : -1;
     return sig;
 }
 
@@ -153,32 +151,52 @@ static inline void zc_bn_pack128(int sign, int32_t E, unsigned __int128 sig,
     *hi = h;
 }
 
-/* Shared final step: bignum B with value = B * 2^scale -> binary128. */
-static inline void zc_bn_to_binary128(int sign, zc_bn *B, int scale, int inexact,
-                                      uint64_t *lo, uint64_t *hi) {
-    if (zc_bn_is_zero(B)) { *lo = 0; *hi = (uint64_t)sign << 63; return; }
-    int p = zc_bn_bitlen(B) - 1; /* leading bit position */
+static inline void zc_wide_literal_zero(bool x87, int sign, uint64_t *lo, uint64_t *hi) {
+    *lo = 0;
+    *hi = (uint64_t)sign << (x87 ? 15 : 63);
+}
+
+static inline void zc_wide_literal_inf(bool x87, int sign, uint64_t *lo, uint64_t *hi) {
+    zc_wide_literal_zero(x87, sign, lo, hi);
+    if (x87) {
+        *lo = UINT64_C(0x8000000000000000);
+        *hi |= UINT64_C(0x7FFF);
+    } else {
+        *hi |= UINT64_C(0x7FFF) << 48;
+    }
+}
+
+/* Round the exact input directly to the destination precision. Both formats
+ * have the same exponent range; x87 stores the leading bit explicitly. */
+static inline void zc_bn_to_wide_literal(bool x87, int sign, zc_bn *B, int scale, int inexact,
+                                         uint64_t *lo, uint64_t *hi) {
+    if (zc_bn_is_zero(B)) { zc_wide_literal_zero(x87, sign, lo, hi); return; }
+    const int bits = x87 ? 64 : 113;
+    const unsigned __int128 normal_bit = (unsigned __int128)1 << (bits - 1);
+    int p = zc_bn_bitlen(B) - 1;
     int32_t E = (int32_t)(p + scale);
-    if (E > 16383) { *lo = 0; *hi = ((uint64_t)sign << 63) | (0x7FFFULL << 48); return; }
-    int shift = p - 112;
+    if (E > 16383) { zc_wide_literal_inf(x87, sign, lo, hi); return; }
+    int shift = p - (bits - 1);
     if (E < -16382) {
         shift += (-16382 - E);
         E = -16382;
-        /* Far below half of the min subnormal: rounds to zero, and
-         * the shift would run off the bignum in zc_bn_extract. */
-        if (shift > 500) { *lo = 0; *hi = (uint64_t)sign << 63; return; }
     }
     int cmp = -1;
     unsigned __int128 sig = zc_bn_extract(B, shift, inexact, &cmp);
     if (cmp > 0 || (cmp == 0 && (sig & 1))) {
         sig++;
-        if (sig >= ((unsigned __int128)1 << 113)) {
+        if (sig == normal_bit * 2) {
             sig >>= 1;
             E++;
-            if (E > 16383) { *lo = 0; *hi = ((uint64_t)sign << 63) | (0x7FFFULL << 48); return; }
+            if (E > 16383) { zc_wide_literal_inf(x87, sign, lo, hi); return; }
         }
     }
-    zc_bn_pack128(sign, E, sig, lo, hi);
+    if (x87) {
+        *lo = (uint64_t)sig;
+        *hi = ((uint64_t)sign << 15) | (sig < normal_bit ? 0 : (uint64_t)(E + 16383));
+    } else {
+        zc_bn_pack128(sign, E, sig, lo, hi);
+    }
 }
 
 static inline int zc_hexval(char ch) {
@@ -188,11 +206,10 @@ static inline int zc_hexval(char ch) {
     return -1;
 }
 
-/* Convert the literal text (length len, suffix may follow the number)
- * to binary128 bits. Returns false when the text is not a float
- * literal this converter handles. */
-static inline bool zc_binary128_from_literal(const char *s, size_t len,
-                                             uint64_t *lo, uint64_t *hi) {
+/* The suffix may follow the number. High word semantics depend on x87:
+ * the low 16 bits hold sign/exponent, with zero padding above them. */
+static inline bool zc_wide_from_literal(const char *s, size_t len, bool x87,
+                                          uint64_t *lo, uint64_t *hi) {
     size_t i = 0;
     int sign = 0;
     if (i < len && (s[i] == '+' || s[i] == '-')) { sign = (s[i] == '-'); i++; }
@@ -221,7 +238,7 @@ static inline bool zc_binary128_from_literal(const char *s, size_t len,
             if (kept < 90) { zc_bn_mul_add_small(&B, 16, (uint32_t)d); kept++; }
             else {
                 if (d) inexact = 1;
-                if (!seen_dot) frac_bits -= 4; /* dropped integer digit still scales */
+                frac_bits -= 4; /* a dropped digit scales B by 2^-4 */
             }
         }
         if (!any_digit) return false;
@@ -232,10 +249,12 @@ static inline bool zc_binary128_from_literal(const char *s, size_t len,
             int esign = 1;
             if (i < len && (s[i] == '+' || s[i] == '-')) { esign = (s[i] == '-') ? -1 : 1; i++; }
             long v = 0;
-            for (; i < len && s[i] >= '0' && s[i] <= '9'; i++) v = v * 10 + (s[i] - '0');
+            for (; i < len && s[i] >= '0' && s[i] <= '9'; i++) {
+                if (v < 1000000) v = v * 10 + (s[i] - '0');
+            }
             e2 += esign * v;
         }
-        zc_bn_to_binary128(sign, &B, (int)e2, inexact, lo, hi);
+        zc_bn_to_wide_literal(x87, sign, &B, (int)e2, inexact, lo, hi);
         return true;
     }
 
@@ -269,7 +288,7 @@ static inline bool zc_binary128_from_literal(const char *s, size_t len,
         int any = 0;
         for (size_t k = i; k < j; k++) if (s[k] >= '0' && s[k] <= '9') any = 1;
         if (!any) return false;
-        *lo = 0; *hi = (uint64_t)sign << 63;
+        zc_wide_literal_zero(x87, sign, lo, hi);
         return true;
     }
     if (j < len && (s[j] == 'e' || s[j] == 'E')) {
@@ -277,15 +296,18 @@ static inline bool zc_binary128_from_literal(const char *s, size_t len,
         int esign = 1;
         if (k < len && (s[k] == '+' || s[k] == '-')) { esign = (s[k] == '-') ? -1 : 1; k++; }
         long v = 0; int any = 0;
-        for (; k < len && s[k] >= '0' && s[k] <= '9'; k++) { v = v * 10 + (s[k] - '0'); any = 1; }
+        for (; k < len && s[k] >= '0' && s[k] <= '9'; k++) {
+            if (v < 1000000) v = v * 10 + (s[k] - '0');
+            any = 1;
+        }
         if (any) exp10 += esign * v;
     }
     exp10 -= frac_digits;
-    if (zc_bn_is_zero(&B)) { *lo = 0; *hi = (uint64_t)sign << 63; return true; }
+    if (zc_bn_is_zero(&B)) { zc_wide_literal_zero(x87, sign, lo, hi); return true; }
     /* Decimal magnitude short-circuits: value < 10^(digits+exp10). */
     long mag = exp10 + digits;
-    if (mag > 4933 + 40) { *lo = 0; *hi = ((uint64_t)sign << 63) | (0x7FFFULL << 48); return true; }
-    if (mag < -4966 - 50) { *lo = 0; *hi = (uint64_t)sign << 63; return true; }
+    if (mag > 4933 + 40) { zc_wide_literal_inf(x87, sign, lo, hi); return true; }
+    if (mag < -4966 - 50) { zc_wide_literal_zero(x87, sign, lo, hi); return true; }
     /* Scale B by 10^exp10 in chunks of 10^19, maintaining the
      * invariant value = B * 2^scale * 10^e. Multiplication shifts
      * right for headroom (sticky into `inexact`); division refills
@@ -315,8 +337,18 @@ static inline bool zc_binary128_from_literal(const char *s, size_t len,
         if (zc_bn_div_u64(&B, m) != 0) inexact = 1;
         e += chunk;
     }
-    zc_bn_to_binary128(sign, &B, scale, inexact, lo, hi);
+    zc_bn_to_wide_literal(x87, sign, &B, scale, inexact, lo, hi);
     return true;
+}
+
+static inline bool zc_binary128_from_literal(const char *s, size_t len,
+                                             uint64_t *lo, uint64_t *hi) {
+    return zc_wide_from_literal(s, len, false, lo, hi);
+}
+
+static inline bool zc_ext80_from_literal(const char *s, size_t len,
+                                         uint64_t *lo, uint64_t *hi) {
+    return zc_wide_from_literal(s, len, true, lo, hi);
 }
 
 #endif /* ZERO_CC_PARSER_QUAD_LITERAL_H */

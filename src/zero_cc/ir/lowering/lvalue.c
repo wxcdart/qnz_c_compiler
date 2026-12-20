@@ -514,9 +514,14 @@ int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef r
              strcmp(cal->s.str, "__imag") == 0 ||
              strcmp(cal->s.str, "__imag__") == 0)) {
             bool is_imag = (cal->s.str[2] == 'i');
-            int addr = lower_expr(c, arena, operand->right);
-            if (!is_imag) return addr;
             ZeroCCASTNode *cx_node = zero_cc_ast_get(arena, operand->right);
+            int addr = TEMP_NONE;
+            if (c->opts.ext80_long_double && cx_node &&
+                (cx_node->tag == NODE_IDENT || cx_node->tag == NODE_INDEX || cx_node->tag == NODE_MEMBER ||
+                 (cx_node->tag == NODE_UNOP && cx_node->aux.op == TK_STAR)))
+                addr = zero_cc_lower_lvalue_addr(c, arena, operand->right);
+            if (addr == (int)TEMP_NONE) addr = lower_expr(c, arena, operand->right);
+            if (!is_imag) return addr;
             TypeInfo *cx_ti = ast_node_get_typeinfo(c, cx_node);
             size_t esz = (cx_ti && cx_ti->kind == TYPE_KIND_COMPLEX && cx_ti->details.array.base)
                          ? type_size(cx_ti->details.array.base) : 8;

@@ -41,6 +41,7 @@ typedef enum {
 #define NODE_FLAG_DESIGNATED    (1u << 15)  /* element has explicit designator (.field or [idx]) */
 #define NODE_FLAG_WIDE          (1u << 14)  /* wide character or string literal */
 #define NODE_FLAG_ABS_FLOAT     (1u << 13)  /* ABS-stamped leaf is float/double */
+#define NODE_FLAG_ABS_EXT80     (1u << 12)  /* ABS-stamped scalar extended-precision leaf */
 /* Initializer elements carry their absolute placement in the HIGH BIT of
  * desig_idx (the flags field is only 16 bits):
  *   desig_idx = ZC_INIT_ABS_TAG | (offset << 3) | size_code
@@ -140,7 +141,7 @@ typedef struct ZeroCCASTNode {
     /* NODE_FLOAT: 1-based index into c->quad_consts holding the
      * literal's BID pattern (df/dd/dl suffixed literals only;
      * 0 = none). The width comes from the node's decimal TypeInfo. */
-    uint32_t dec_idx;
+    union { uint32_t dec_idx; uint32_t ext80_idx; };
 
     /* Payload */
     union {

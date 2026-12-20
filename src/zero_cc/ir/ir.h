@@ -819,8 +819,16 @@ typedef enum {
     OP_RVV_VSE_NARROW, /* Sprint 680: vnsrl narrowing + vse8/vse16 of dword lanes (imm64=esz) */
     OP_AARCH64_LOOP_IDIOM, /* Internal byte fill/copy: dst base, optional src base, count, fill byte. */
     OP_X86_SSE2_PAIR, /* 128-bit packed integer binary op; imm is ZcSse2PairOp. */
+    OP_FSTP_M32REAL,   /* x87 single-rounding store: ST0 to binary32 [frame + imm64]. */
+    OP_X87_BIN_POP,   /* ST1 = ST1 op ST0 and pop, imm64 is ZcX87BinOp. */
+    OP_X87_CMP_POP2,  /* Compare ST0 with ST1, set flags, then pop both. */
+    OP_VOLATILE_LOAD128, /* observable 16-byte object read into a GPR pair */
     OP__COUNT          /* sentinel: number of opcodes (not an opcode) */
 } Opcode;
+
+typedef enum {
+    ZC_X87_ADD, ZC_X87_SUB, ZC_X87_MUL, ZC_X87_DIV, ZC_X87_BIN_COUNT
+} ZcX87BinOp;
 
 typedef enum {
     ZC_SSE2_CMPLT_W = 1,
@@ -1152,7 +1160,7 @@ static inline int zc_op_can_define_narrow_int(uint16_t op) {
         case OP_TLS_LEA: case OP_CVTSS2SD: case OP_CVTSD2SS: case OP_JMP_INDIRECT: case OP_LEA_LABEL: case OP_SETJMP:
         case OP_LONGJMP: case OP_NONLOCAL_GOTO: case OP_ADD128: case OP_SUB128: case OP_MUL128: case OP_AND128:
         case OP_OR128: case OP_XOR128: case OP_NOT128: case OP_NEG128: case OP_SHL128: case OP_SHR128:
-        case OP_SAR128: case OP_CMP128: case OP_MOV128: case OP_LOAD128: case OP_STORE128: case OP_ZEXT64_128:
+        case OP_SAR128: case OP_CMP128: case OP_MOV128: case OP_LOAD128: case OP_VOLATILE_LOAD128: case OP_STORE128: case OP_ZEXT64_128:
         case OP_SEXT64_128: case OP_TRUNC128_64: case OP_MOV128_IMM: case OP_LO128: case OP_HI128: case OP_MK128:
         case OP_ADD64: case OP_SUB64: case OP_MUL64: case OP_AND64: case OP_OR64: case OP_XOR64:
         case OP_NOT64: case OP_NEG64: case OP_SHL64: case OP_SHR64: case OP_SAR64: case OP_CMP64:
@@ -1170,7 +1178,7 @@ static inline int zc_op_can_define_narrow_int(uint16_t op) {
         case OP_V256_MASK_LOAD: case OP_V128_MASK_STORE: case OP_V256_MASK_STORE: case OP_V128_ADDPS_BCAST: case OP_V128_SUBPS_BCAST: case OP_V128_MULPS_BCAST:
         case OP_V128_DIVPS_BCAST: case OP_V128_ADDPD_BCAST: case OP_V128_SUBPD_BCAST: case OP_V128_MULPD_BCAST: case OP_V128_DIVPD_BCAST: case OP_V256_ADDPS_BCAST:
         case OP_V256_SUBPS_BCAST: case OP_V256_MULPS_BCAST: case OP_V256_DIVPS_BCAST: case OP_V256_ADDPD_BCAST: case OP_V256_SUBPD_BCAST: case OP_V256_MULPD_BCAST:
-        case OP_V256_DIVPD_BCAST: case OP_FLD_M64REAL: case OP_FLD_M80REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL:
+        case OP_V256_DIVPD_BCAST: case OP_FLD_M64REAL: case OP_FLD_M80REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL: case OP_FSTP_M32REAL: case OP_X87_BIN_POP: case OP_X87_CMP_POP2:
             return 0;
         case OP__COUNT: break;
     }

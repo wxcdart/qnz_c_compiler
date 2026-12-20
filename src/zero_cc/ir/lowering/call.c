@@ -8,7 +8,7 @@
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/ir/lowering/a32_vfp_groups.h"
-#include "zero_cc/ir/lowering/x87_ld_convert.h"
+#include "zero_cc/ir/lowering/x87_ext80_complex.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
@@ -292,6 +292,14 @@ static const char *lower_call_builtin_alias(ZeroCCCompiler *c, ZeroCCASTArena *a
  * inlined (the caller then lowers an ordinary call). */
 static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
                                   ZeroCCFunction *callee_fn, int *out_temp) {
+    if (c->opts.ext80_long_double && callee_fn) {
+        /* The temporary-based inliner uses the scalar FP parameter and
+         * result convention. Keep address-form extended arguments on
+         * the ordinary ABI path until its frame bindings are migrated. */
+        if (zc_type_has_ld_member(&callee_fn->return_type)) return false;
+        for (size_t i = 0; i < callee_fn->param_count; i++)
+            if (zc_type_has_ld_member(&callee_fn->param_types[i])) return false;
+    }
     bool same_tu_inline = (!c->lto_mode || !callee_fn || callee_fn->owner_tu == c->tu_index);
     /* Sprint 813: nested variadic param_types lead with hidden capture/goto
      * params; inliner argument mapping would shift every user argument. */
@@ -803,6 +811,10 @@ static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, 
         if (is_fp) {
             /* _Complex long double: x87 ST0:ST1 (526). */
             if (call_ret_type.is_long_double && callee_uses_x87_long_double_abi) {
+                if (zc_zt_is_ext80_complex(c, &call_ret_type)) {
+                    *out_temp = zc_ext80_complex_from_st(c);
+                    return true;
+                }
                 c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
                 int32_t scr_off = c->loc.stack_frame;
                 zc_x87_ld_from_st0(c, -scr_off, -cres_off);
@@ -871,6 +883,10 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
     /* Sprint 527: struct { long double x; } returns in x87 ST0. */
     if (!callee_uses_sret && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
         zc_abi_struct_x87_return(&call_ret_type)) {
+        if (c->opts.ext80_long_double) {
+            *out_temp = zc_ext80_from_st0(c);
+            return true;
+        }
         c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
         int32_t res_off = c->loc.stack_frame;
         zc_x87_ld_from_st0(c, -(res_off - 16), -res_off);
@@ -1895,7 +1911,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
             if (ati && ati->details.record.tag)
                 lst = zero_cc_find_struct(c, ati->details.record.tag);
         }
-        arg_ld_mem = lst && lst->tag == TYPE_STRUCT && zc_type_has_ld_member(lst);
+        arg_ld_mem = zc_abi_x87_record_arg(c, lst);
     }
     if ((arg_struct_sz > zero_cc_abi_agg_ref_threshold(c, !arg_is_struct_u) || arg_ld_mem) && (arg_is_struct_u || zc_target_is_32bit(c))) {
         if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
@@ -2808,9 +2824,23 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     &int_arg_idx, int_spill_offsets, int_spill_stack_pos, &stack_arg_count);
                 if (hfa < 0) return TEMP_NONE;
                 if (hfa) { param_idx++; arg = arg_node->next; continue; }
+                const ZeroCCType *formal = param_idx < eff_param_count ? &eff_params[param_idx] : NULL;
+                const TypeInfo *arg_ti = zc_ext80_exp_typeof(c, arena, arg);
+                bool ext80_slot = zc_zt_is_ext80(c, formal) || (!formal && zc_ext80_exp_type(c, arg_ti));
+                bool ext80_complex = zc_zt_is_ext80_complex(c, formal) || (!formal && zc_ti_is_ext80_complex(c, arg_ti));
+                if (ext80_slot || ext80_complex) {
+                    zc_ext80_spill_call_arg(c, arena, arg, ext80_complex, callee_is_ms_abi,
+                        &ms_slot, &int_arg_idx, &stack_arg_count, int_spill_stack_pos, int_spill_offsets);
+                    param_idx++;
+                    arg = arg_node ? arg_node->next : AST_NULL;
+                    continue;
+                }
                 int temp = (a32_group_mode && param_idx < eff_param_count)
                     ? zc_a32_group_local_arg_addr(c, arena, arg, &eff_params[param_idx]) : TEMP_NONE;
                 if (temp == (int)TEMP_NONE) temp = lower_expr(c, arena, arg);
+                if (formal && !formal->is_complex && !formal->is_decimal &&
+                    !zc_zt_is_quad(c, formal) && zc_ext80_exp_type(c, arg_ti))
+                    temp = zc_ext80_exp_to_zt(c, temp, formal);
                 bool abi_float_arg = false; /* Sprint 115m: set below */
                 bool arg_is_long_double = false; /* long double args ride the stack as 80-bit extended */
                 /* Named types guide half/bfloat ABI slots; neither promotes in a variadic tail. */
@@ -2985,7 +3015,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     TypeInfo *dati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
                     temp = zc_dec_from_value(c, temp, dati, arg_dec_width);
                 }
-                if (!arg_is_long_double && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi) { /* 524: LD detect any callee */
+                if (!arg_is_long_double && (!c->opts.ext80_long_double || !formal) && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi) { /* 524: LD detect any callee */
                     TypeInfo *lati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
                     if (lati && lati->is_long_double && lati->kind == TYPE_KIND_DOUBLE) arg_is_long_double = true;
                 }
@@ -3562,10 +3592,21 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                    (int16_t)mem_arg_range_count, mem_arg_range_off);
             }
 
+            if (callee_is_ms_abi && callee_uses_sret &&
+                (zc_zt_is_ext80(c, &call_ret_type) || zc_zt_is_ext80_complex(c, &call_ret_type))) {
+                int addr = zc_alloc_temp(c);
+                ir_emit_lea(c, addr, BE(c)->fp_reg, -buf_stack_off);
+                c->expr.is_float = 0;
+                return addr;
+            }
+
             {
                 int ret_temp_rt = 0;
                 if (lower_call_complex_ret(c, call_ret_type, call_ir_idx, c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi, callee_uses_sret, &ret_temp_rt)) return ret_temp_rt; /* 526: ST0:ST1 any callee */
             }
+
+            if (zc_zt_is_ext80(c, &call_ret_type) && !callee_is_ms_abi)
+                return zc_ext80_from_st0(c);
 
             if ((call_ret_type.is_half || call_ret_type.is_bf16) &&
                 call_ret_type.size == 2 && c->tgt.isa == ISA_AARCH32 &&

@@ -9,6 +9,89 @@ static inline int zc_x87_imm(ZeroCCCompiler *c, int64_t value) {
     return t;
 }
 
+/* Keep address-form 80-bit values in aligned, 16-byte frame objects. */
+static inline int32_t zc_ext80_stage(ZeroCCCompiler *c, int object, int *addr) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 16;
+    int32_t slot = c->loc.stack_frame;
+    int bits = zc_alloc_temp(c);
+    *addr = zc_alloc_temp(c);
+    ir_emit_lea(c, *addr, BE(c)->fp_reg, -slot);
+    ir_emit_load128(c, bits, object);
+    ir_emit_store128(c, bits, *addr);
+    return slot;
+}
+
+static inline void zc_ext80_copy_frame(ZeroCCCompiler *c, int32_t src, int32_t dst) {
+    int word = zc_alloc_temp(c);
+    for (int i = 0; i < 16; i += 8) {
+        ir_emit_load(c, word, BE(c)->fp_reg, src + i);
+        ir_emit_store(c, word, BE(c)->fp_reg, dst + i);
+    }
+}
+
+static inline int zc_ext80_from_st0(ZeroCCCompiler *c) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 16;
+    int32_t slot = c->loc.stack_frame;
+    ir_emit_store(c, zc_x87_imm(c, 0), BE(c)->fp_reg, -slot + 8);
+    ir_emit_fstp_m80real(c, -slot);
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -slot);
+    c->expr.is_float = 0;
+    return addr;
+}
+
+static inline void zc_ext80_to_st0(ZeroCCCompiler *c, int value) {
+    int addr;
+    int32_t slot = zc_ext80_stage(c, value, &addr);
+    ir_emit_fld_m80real(c, -slot);
+}
+
+static inline int zc_ext80_binop(ZeroCCCompiler *c, int lhs, int rhs, ZcX87BinOp op) {
+    int left, right;
+    int32_t lslot = zc_ext80_stage(c, lhs, &left);
+    int32_t rslot = zc_ext80_stage(c, rhs, &right);
+    ir_emit_fld_m80real(c, -lslot);
+    ir_emit_fld_m80real(c, -rslot);
+    ir_emit_x87_bin_pop(c, op);
+    ir_emit_fstp_m80real(c, -lslot);
+    c->expr.is_float = 0;
+    return left;
+}
+
+static inline int zc_ext80_compare(ZeroCCCompiler *c, int lhs, int rhs, ZeroCCTokType op) {
+    int left, right;
+    int32_t lslot = zc_ext80_stage(c, lhs, &left);
+    int32_t rslot = zc_ext80_stage(c, rhs, &right);
+    bool reverse = op == TK_LT || op == TK_LE;
+    ir_emit_fld_m80real(c, reverse ? -lslot : -rslot);
+    ir_emit_fld_m80real(c, reverse ? -rslot : -lslot);
+    ir_emit_x87_cmp_pop2(c);
+    int out = zc_alloc_temp(c);
+    int cc = op == TK_EQ ? 10 : op == TK_NE ? 11 :
+             op == TK_LT || op == TK_GT ? CC_FLT_GT : CC_FLT_GE;
+    ir_emit_cond_set(c, out, cc);
+    c->expr.is_float = 0;
+    return out;
+}
+
+/* True extended objects do not use either of the legacy binary64 ABI
+ * bridges below. After a direct x87 store, widen binary32 exactly back to
+ * the scalar FP register model when producing a C float rvalue. */
+static inline int zc_ext80_to_scalar(ZeroCCCompiler *c, int object, bool single) {
+    int addr, out = zc_alloc_temp(c);
+    int32_t slot = zc_ext80_stage(c, object, &addr);
+    ir_emit_fld_m80real(c, -slot);
+    if (single) {
+        ir_emit_fstp_m32real(c, -slot);
+        ir_emit_vloadss(c, out, addr);
+    } else {
+        ir_emit_fstp_m64real(c, -slot);
+        ir_emit_fload(c, out, TEMP_NONE, -slot);
+    }
+    c->expr.is_float = 1;
+    return out;
+}
+
 /* SysV long double boundary conversion: preserve signaling NaNs when
  * crossing between the internal binary64 model and an x87 m80 slot.
  * The ordinary x87 conversion applies to all other inputs. */
@@ -72,6 +155,11 @@ static inline void zc_x87_ld_in(ZeroCCCompiler *c, int32_t src, int32_t dst) {
     ir_emit_fld_m80real(c, src);
     ir_emit_fstp_m64real(c, dst);
     ir_emit_label(c, done);
+}
+
+static inline void zc_x87_ld_param_in(ZeroCCCompiler *c, int32_t src, int32_t dst, bool is_ms_fn) {
+    if (c->opts.ext80_long_double && !is_ms_fn) zc_ext80_copy_frame(c, src, dst);
+    else zc_x87_ld_in(c, src, dst);
 }
 
 /* Same-width x87 load/store preserves a signaling NaN; only the width

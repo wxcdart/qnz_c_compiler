@@ -1,9 +1,10 @@
 /* AST Lowering - expression cases split out of lower_expr_body (Sprint 381) */
 
 #include "zero_cc/ir/lowering/internal.h"
-#include "zero_cc/ir/lowering/expr_internal.h"
+#include "zero_cc/ir/lowering/x87_ext80_value.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/core/lto.h"
+#include "zero_cc/parser/init_common.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
 
@@ -224,6 +225,15 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 size_t abs_off = ZC_INIT_ABS_OFF(elem_node->desig_idx);
                 size_t abs_sz = ZC_INIT_ABS_SIZE(elem_node->desig_idx);
                 int32_t abs_store_off = -(sym->stack_offset - (int32_t)abs_off);
+                if (c->opts.ext80_long_double && (elem_node->flags & NODE_FLAG_ABS_EXT80)) {
+                    int obj = zc_ext80_exp_convert(c, val_temp, elem_reg_ti);
+                    int addr = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr, TEMP_NONE, abs_store_off);
+                    zc_ext80_exp_copy(c, addr, obj);
+                    c->expr.is_float = 0;
+                    cur_ref = elem_node->next;
+                    continue;
+                }
                 if (ZC_INIT_IS_WIDE_BF(elem_node->desig_idx)) {
                     /* Sprint 113: wide bit-field (16-byte unit) - the
                      * RMW runs on a GPR128 (lo,hi). */
@@ -785,6 +795,30 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 idx++;
                 cur_ref = elem_node->next;
                 continue;
+            }
+            if (c->opts.ext80_long_double && elem_is_float) {
+                ZcInitTarget it = {0};
+                size_t leaf = idx;
+                bool named = elem_node->flags & NODE_FLAG_DESIGNATED;
+                bool record = sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION;
+                if (named && record && (size_t)elem_node->desig_idx < sym->type.member_count) {
+                    it.val_type = zc_init_member_value_type(&sym->type.members[elem_node->desig_idx]);
+                    it.is_scalar = true;
+                } else {
+                    if (named && sym->type.tag == TYPE_ARRAY && sym->type.base)
+                        leaf *= zc_object_count_scalar_leaves(sym->type.base);
+                    (void)zc_init_resolve_positional(&sym->type, &leaf, 0, 0, &it, NULL, 0, 0);
+                }
+                if (zc_init_target_is_ext80(c, &it)) {
+                    int obj = zc_ext80_exp_convert(c, val_temp, elem_reg_ti);
+                    int addr = zc_alloc_temp(c);
+                    ir_emit_lea(c, addr, TEMP_NONE, store_offset);
+                    zc_ext80_exp_copy(c, addr, obj);
+                    c->expr.is_float = 0;
+                    cur_ref = elem_node->next;
+                    idx++;
+                    continue;
+                }
             }
             if (elem_size == 2 && zc_type_offset_is_half(&sym->type, elem_offset))
                 val_temp = zc_half_init_bits(c, val_temp);

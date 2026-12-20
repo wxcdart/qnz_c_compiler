@@ -9,6 +9,7 @@
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
 #include "zero_cc/ir/lowering/assign/internal.h"
+#include "zero_cc/ir/lowering/x87_ext80_complex.h"
 
 /* Sprint 539: atomic compound assignment as hardware RMW.
  *
@@ -260,6 +261,15 @@ static bool zc_assign_atomic_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 
     int addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
     if (addr == TEMP_NONE) return false;
+    if (zc_ext80_exp_type(c, el)) {
+        int rhs = zc_ext80_complex_operand(c, arena, node->right);
+        zc_atomic_lock_call(c, "__zc_atomic_lock_acquire", addr);
+        *res = zc_ext80_complex_binop(c, addr, rhs, op);
+        zc_emit_mem_copy(c, *res, addr, 32);
+        zc_atomic_lock_call(c, "__zc_atomic_lock_release", addr);
+        c->expr.is_float = 0;
+        return true;
+    }
     int rr = zc_alloc_temp(c), ri = zc_alloc_temp(c);
     if (rhs_cx) {
         int rhs_addr = lower_expr(c, arena, node->right);
@@ -723,6 +733,12 @@ bool zc_assign_atomic_plain(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 
     int addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
     if (addr == TEMP_NONE) return false;
+    if (zc_ext80_exp_type(c, el)) {
+        *res = zc_ext80_complex_operand(c, arena, node->right);
+        zc_atomic_cx_store(c, addr, *res, 16, false);
+        c->expr.is_float = 0;
+        return true;
+    }
     int rr = zc_alloc_temp(c), ri = zc_alloc_temp(c);
     if (rhs_cx) {
         int rhs_addr = lower_expr(c, arena, node->right);

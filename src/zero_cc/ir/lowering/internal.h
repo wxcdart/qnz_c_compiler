@@ -642,10 +642,11 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
             return true;
         /* Sprint 527: struct { long double x; } call returns in ST0 and
          * is materialized into a frame buffer (address form). */
-        if (ti && ti->kind == TYPE_KIND_STRUCT && ti->details.record.tag &&
+        if (type_is_struct_or_union(ti) && ti->details.record.tag &&
             c->tgt.isa == ISA_X86_64 && !c->is_win64_abi) {
             const ZeroCCType *st = zero_cc_find_struct(c, ti->details.record.tag);
-            if (st && zc_abi_struct_x87_return(st)) return true;
+            if (zc_abi_struct_x87_return(st) ||
+                (c->opts.ext80_long_double && zc_abi_x87_record_arg(c, st))) return true;
         }
         /* Sprint 830: AArch32 HFA call returns in s/d lanes and is
          * materialized into a frame object (address form) at any size,
@@ -732,12 +733,11 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
         if (type_is_struct_or_union(ti) &&
             (type_size(ti) > 16 || (zc_target_is_32bit(c) && type_size(ti) > 4)))
             return true;
-        /* Sprint 527: LD-member struct va_arg is MEMORY class at any
-         * size; the reader materializes a converted buffer (address). */
-        if (ti && ti->kind == TYPE_KIND_STRUCT && ti->details.record.tag &&
+        /* An x87 aggregate read from overflow is address-form. */
+        if (type_is_struct_or_union(ti) && ti->details.record.tag &&
             c->tgt.isa == ISA_X86_64 && !c->is_win64_abi) {
             const ZeroCCType *st = zero_cc_find_struct(c, ti->details.record.tag);
-            if (st && zc_abi_type_has_ld_member(st)) return true;
+            if (zc_abi_x87_record_arg(c, st)) return true;
         }
     }
     return false;
@@ -853,70 +853,7 @@ static inline void zc_emit_mem_copy(ZeroCCCompiler *c, int src, int dst, size_t 
 
 
 
-/* Sprint 527: long double members inside a by-value struct. The internal
- * object model keeps a double-width value in the low 8 bytes of each
- * 16-byte LD slot; the SysV x86-64 boundary object carries true 80-bit
- * x87 values. Memory-struct copies crossing that boundary (caller stack
- * arg, callee param save, sret return both sides) must convert each LD
- * slot, or the other compiler reads 0/garbage. Collect LD slot offsets
- * recursively (nested structs/unions, arrays, _Complex long double =
- * two slots). Returns count, or -1 past the cap. */
-static inline int zc_ld_offsets_walk(const ZeroCCType *t, size_t base_off,
-                                     size_t *offs, int n, int cap) {
-    if (!t || n < 0) return n;
-    if (t->is_complex) {
-        bool ld = t->is_long_double || (t->base && t->base->is_long_double);
-        if (ld) {
-            if (n + 2 > cap) return -1;
-            offs[n++] = base_off;
-            offs[n++] = base_off + 16;
-        }
-        return n;
-    }
-    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
-        for (size_t i = 0; i < t->member_count; i++) {
-            const ZeroCCStructMember *m = &t->members[i];
-            size_t moff = base_off + m->offset;
-            if (m->is_bitfield) continue;
-            if (m->tag == TYPE_ARRAY && m->base && m->base->size > 0) {
-                size_t cnt = m->size / m->base->size;
-                for (size_t k = 0; k < cnt; k++)
-                    n = zc_ld_offsets_walk(m->base, moff + k * m->base->size,
-                                           offs, n, cap);
-            } else if (m->is_complex) {
-                if (m->is_long_double) {
-                    if (n + 2 > cap) return -1;
-                    offs[n++] = moff;
-                    offs[n++] = moff + 16;
-                }
-            } else if (m->is_long_double) {
-                if (n + 1 > cap) return -1;
-                offs[n++] = moff;
-            } else if (m->base && (m->tag == TYPE_STRUCT || m->tag == TYPE_UNION)) {
-                n = zc_ld_offsets_walk(m->base, moff, offs, n, cap);
-            }
-            if (n < 0) return n;
-        }
-        return n;
-    }
-    if (t->tag == TYPE_ARRAY && t->base && t->base->size > 0) {
-        size_t cnt = t->size / t->base->size;
-        for (size_t k = 0; k < cnt; k++)
-            n = zc_ld_offsets_walk(t->base, base_off + k * t->base->size,
-                                   offs, n, cap);
-        return n;
-    }
-    if (t->is_long_double) {
-        if (n + 1 > cap) return -1;
-        offs[n++] = base_off;
-    }
-    return n;
-}
-
-static inline bool zc_type_has_ld_member(const ZeroCCType *t) {
-    size_t offs[8];
-    return zc_ld_offsets_walk(t, 0, offs, 0, 8) != 0;
-}
+#include "zero_cc/ir/lowering/x87_ld_layout.h"
 
 static inline void zc_x87_ld_out(ZeroCCCompiler *c, int32_t src, int32_t dst);
 static inline void zc_x87_ld_in(ZeroCCCompiler *c, int32_t src, int32_t dst);
@@ -924,9 +861,9 @@ static inline void zc_x87_ld_in(ZeroCCCompiler *c, int32_t src, int32_t dst);
 static inline void zc_convert_ld_members(ZeroCCCompiler *c, int addr_temp,
                                          const ZeroCCType *t, bool outbound) {
     if (!t || addr_temp == TEMP_NONE) return;
-    if (c->tgt.isa != ISA_X86_64 || c->is_win64_abi || zc_long_double_is_double(c)) return;
+    if (c->tgt.isa != ISA_X86_64 || c->is_win64_abi || c->opts.ext80_long_double) return;
     size_t offs[256];
-    int n = zc_ld_offsets_walk(t, 0, offs, 0, 256);
+    int n = zc_ld_offsets_walk(t, 0, offs, 0, 256, !c->opts.ext80_long_double);
     if (n <= 0) return;
     c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
     c->loc.stack_frame += 16;
@@ -1486,6 +1423,7 @@ static inline int zc_emit_unit_bswap128(ZeroCCCompiler *c, int gpr128_temp) {
     return r;
 }
 
+int zc_lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);
 int zc_lower_complex_truth(ZeroCCCompiler *c, const TypeInfo *cond_ti, int cond_temp);
 /* Convert an address-form complex value to a scalar destination

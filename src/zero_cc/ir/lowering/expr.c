@@ -2,6 +2,7 @@
 
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/expr_internal.h"
+#include "zero_cc/ir/lowering/x87_ext80_complex.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/parser/vla_struct.h"
@@ -833,6 +834,7 @@ int zc_emit_f128_from_int(ZeroCCCompiler *c, int int_temp, const TypeInfo *src_t
 }
 
 int zc_f128_convert_temp(ZeroCCCompiler *c, int t, const TypeInfo *ti) {
+    if (zc_ext80_exp_type(c, ti)) return zc_ext80_as_quad(c, t);
     if (zc_ti_is_quad(c, ti)) {
         c->expr.is_float = 0;
         return t;
@@ -1290,6 +1292,8 @@ static int zc_emit_dec_from_binary(ZeroCCCompiler *c, int t, bool is_float_kind,
 }
 
 int zc_dec_from_value(ZeroCCCompiler *c, int t, const TypeInfo *src_ti, int width) {
+    if (zc_ext80_exp_type(c, src_ti))
+        return zc_emit_dec_from_binary(c, zc_ext80_to_scalar(c, t, false), false, width);
     int sw = zc_dec_width_ti(src_ti);
     if (sw) {
         if (sw == width) {
@@ -1528,7 +1532,7 @@ static inline uint8_t zc_tag_from_typeinfo(ZeroCCCompiler *c, const TypeInfo *ti
         case TYPE_KIND_DOUBLE:
             /* Under the quad model a __float128 rvalue is address-form
              * (a pointer to the 16-byte object), not an FP temp. */
-            if (zc_ti_is_quad(c, ti)) return ZC_TAG_PTR;
+            if (zc_ti_is_quad(c, ti) || zc_ext80_exp_type(c, ti)) return ZC_TAG_PTR;
             /* A _Decimal128 rvalue is likewise address-form. */
             if (ti->is_decimal && ti->dec_width == 128 && c && zc_dec_active(c)) return ZC_TAG_PTR;
             return ZC_TAG_FLOAT(ti->is_float128 || ti->is_long_double
@@ -1557,37 +1561,6 @@ static inline uint8_t zc_tag_from_typeinfo(ZeroCCCompiler *c, const TypeInfo *ti
             return ZC_TAG_NONE;  /* value-form struct: no claim (slice 1) */
         default:
             return ZC_TAG_NONE;
-    }
-}
-
-/* Flag/tag agreement check at every expression boundary: the producer-side
- * invariant that the side-channel flags match the semantic type of the temp
- * just produced. Mismatches are the "consumer must remember the producer's
- * type" bug class - slice 1 reports them, slice 2 makes the tags the source
- * of truth. Never fatal (no behavior change); the hard gate is
- * tools/type_tag_verifier.py. */
-static void zc_temp_tag_check_flags(ZeroCCCompiler *c, uint32_t t) {
-    uint8_t cls = zc_tag_class(zc_temp_tag(c, t));
-    bool bad = c->expr.is_float
-               ? cls != ZC_TAGCLS_FLOAT
-               : c->expr.is_128
-                 ? !(cls == ZC_TAGCLS_INT128 || cls == ZC_TAGCLS_UINT128)
-                 : (cls == ZC_TAGCLS_FLOAT || cls == ZC_TAGCLS_INT128 ||
-                    cls == ZC_TAGCLS_UINT128);
-    if (!bad) return;
-    size_t n = ++c->ir.type_tag_mismatches;
-    /* Report at 1st, 10th, 100th, ... mismatch (log-rate-limited). */
-    size_t p = 1;
-    while (p < n) p *= 10;
-    if (p == n) {
-        const ZeroCCFunction *fn = zero_cc_get_current_fn(c);
-        const char *tu = c->lex.source_filename;
-        fprintf(stderr,
-            "type-tag check: %zu flag/type mismatches so far "
-            "(temp r%u: class=%u float=%d t128=%d) [tu=%s function=%s]\n",
-            n, (unsigned)t, (unsigned)cls, (int)c->expr.is_float,
-            (int)c->expr.is_128, tu && *tu ? tu : "<unknown>",
-            fn && fn->name[0] ? fn->name : "<unknown>");
     }
 }
 
@@ -1656,6 +1629,11 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
     c->expr.is_128 = 0;  /* GNU __int128 (Sprint 109): 128-bit cases set it */
     c->expr.is_64 = 0;   /* Sprint 170 (rv32 i64): 64-bit cases set it */
     c->expr.cx_valid = 0;     /* Complex (Sprint 227): complex cases set it */
+    if (c->opts.ext80_long_double) {
+        int out;
+        if (zc_ext80_complex_lower(c, arena, ref, node, &out) ||
+            zc_ext80_exp_lower(c, arena, ref, node, &out)) return out;
+    }
 
     switch (node->tag) {
         case NODE_INT:

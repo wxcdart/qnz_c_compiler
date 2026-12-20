@@ -77,6 +77,22 @@ int zc_mc_emit_fp(ZeroCCCompiler *c, MCEmitCtx *m) {
                 x86_emit_x87_fld_m64real(c, base, disp);
                 break;
             }
+            case OP_X87_CMP_POP2:
+                if (c->tgt.isa == ISA_X86_64) {
+                    me_emit_u8(c, 0xDF); me_emit_u8(c, 0xE9); /* fucomip st, st(1) */
+                    me_emit_u8(c, 0xDD); me_emit_u8(c, 0xD8); /* fstp st(0) */
+                }
+                break;
+            case OP_X87_BIN_POP:
+                if (c->tgt.isa == ISA_X86_64) x86_emit_x87_bin_pop(c, (ZcX87BinOp)instr->imm64);
+                break;
+            case OP_FSTP_M32REAL: {
+                if (c->tgt.isa != ISA_X86_64) break;
+                int base = zero_cc_frame_base_reg(c);
+                int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
+                x86_emit_x87_fstp_m32real(c, base, disp);
+                break;
+            }
             case OP_FSTP_M64REAL: {
                 /* fstp m64real [base + disp]: DD /3 */
                 if (c->tgt.isa != ISA_X86_64) break;

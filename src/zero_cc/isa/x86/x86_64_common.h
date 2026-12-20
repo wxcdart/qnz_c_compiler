@@ -75,6 +75,24 @@ static inline void x86_emit_x87_fld_m64real(ZeroCCCompiler *c, int base_reg, int
     me_emit_u32(c, (uint32_t)offset);
 }
 
+/* ST1 = ST1 op ST0, then pop. These match the AT&T emitter, where
+ * the historical GNU x87 mnemonic swaps SUB/SUBR and DIV/DIVR. */
+static inline void x86_emit_x87_bin_pop(ZeroCCCompiler *c, ZcX87BinOp kind) {
+    static const uint8_t modrm[] = {0xC1, 0xE9, 0xC9, 0xF9};
+    if ((unsigned)kind >= sizeof modrm) return;
+    me_emit_u8(c, 0xDE);
+    me_emit_u8(c, modrm[kind]);
+}
+
+/* fstp m32real: D9 /3, rounding ST0 directly to float. */
+static inline void x86_emit_x87_fstp_m32real(ZeroCCCompiler *c, int base_reg, int32_t offset) {
+    x86_rex(c, 0, 0, 0, (base_reg >> 3) & 1);
+    me_emit_u8(c, 0xD9);
+    x86_modrm(c, 2, 3, base_reg & 7);
+    if ((base_reg & 7) == X86_RSP) me_emit_u8(c, 0x24);
+    me_emit_u32(c, (uint32_t)offset);
+}
+
 /* fstp m64real: DD /3  — store ST0 (80-bit) as 64-bit double to memory, pop */
 static inline void x86_emit_x87_fstp_m64real(ZeroCCCompiler *c, int base_reg, int32_t offset) {
     x86_rex(c, 0, 0, 0, (base_reg >> 3) & 1);

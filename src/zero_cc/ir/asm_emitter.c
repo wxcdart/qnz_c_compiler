@@ -1131,6 +1131,21 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             fprintf(out, "\tfldl\t%d(%%%s)\n", disp, base_name);
             return;
         }
+        case OP_X87_CMP_POP2:
+            fprintf(out, "\tfucomip\t%%st(1), %%st\n\tfstp\t%%st(0)\n");
+            return;
+        case OP_X87_BIN_POP: {
+            static const char *const m[] = {"faddp", "fsubrp", "fmulp", "fdivrp"};
+            uint64_t op = (uint64_t)instr->imm64;
+            if (op < sizeof m / sizeof m[0]) fprintf(out, "\t%s\t%%st, %%st(1)\n", m[op]);
+            return;
+        }
+        case OP_FSTP_M32REAL: {
+            const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
+            int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
+            fprintf(out, "\tfstps\t%d(%%%s)\n", disp, base_name);
+            return;
+        }
         case OP_FSTP_M64REAL: {
             const char *base_name = BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c));
             int32_t disp = zero_cc_frame_disp(c, (int32_t)instr->imm64);
@@ -2527,7 +2542,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
         case OP_MOV128_IMM:
             if ((BE(c)->simd128 && BE(c)->simd128->emit_mov128_imm_asm)) BE(c)->simd128->emit_mov128_imm_asm(c, phys_dst, g128_dhi, instr->imm64, out);
             return;
-        case OP_LOAD128:
+        case OP_VOLATILE_LOAD128: case OP_LOAD128:
             if ((BE(c)->int128 && BE(c)->int128->emit_load128_asm)) BE(c)->int128->emit_load128_asm(c, phys_dst, g128_dhi, phys_src1, 0, out);
             return;
         case OP_STORE128:
@@ -2731,7 +2746,7 @@ static void asm_emit_instruction_with_spill(ZeroCCCompiler *c, const Instr *inst
                   instr->op == OP_MK128 ||
                   instr->op == OP_SHL128 || instr->op == OP_SHR128 || instr->op == OP_SAR128 ||
                   instr->op == OP_CMP128 ||
-                  instr->op == OP_LOAD128 || instr->op == OP_STORE128);
+                  instr->op == OP_LOAD128 || instr->op == OP_VOLATILE_LOAD128 || instr->op == OP_STORE128);
     /* Operand widths are decided by the op's semantics, not the temp's
      * allocated class: temp IDs are reused and the live-range class array is
      * last-write-wins, so a 64-bit operand (MK128 halves, cast sources, shift

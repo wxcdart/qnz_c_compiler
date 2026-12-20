@@ -228,6 +228,7 @@ typedef struct ZeroCCOptionsState {
     /* Debug flags */
     bool dump_ir;  /* Dump IR after lowering */
     bool dump_cfg; /* Dump CFG after lowering (-dump-cfg) */
+    bool ext80_long_double; /* SysV x86-64 binary80 scalar model. */
 
     int function_sections;                 /* -ffunction-sections: emit each function in .text.<name> */
     int data_sections;                     /* -fdata-sections: emit each global var in .data/.bss/.rodata.<name> */
@@ -639,6 +640,11 @@ static inline bool zc_long_double_is_binary128(const ZeroCCCompiler *c) {
 
 static inline bool zc_f128_active(const ZeroCCCompiler *c) {
     return c && (c->tgt.isa == ISA_X86_64 || c->tgt.isa == ISA_AARCH64);
+}
+
+static inline bool zc_zt_is_ext80(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    return c->opts.ext80_long_double && !c->is_win64_abi && t && !t->is_complex &&
+           t->tag == TYPE_DOUBLE && t->is_long_double && !t->is_float128;
 }
 
 static inline bool zc_zt_is_quad(const ZeroCCCompiler *c, const ZeroCCType *t) {

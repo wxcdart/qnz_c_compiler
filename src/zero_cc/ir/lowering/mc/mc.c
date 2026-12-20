@@ -232,7 +232,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
                       instr->op == OP_SAR128 ||
                       instr->op == OP_LO128 || instr->op == OP_HI128 ||
                       instr->op == OP_MK128 || instr->op == OP_CMP128 ||
-                      instr->op == OP_LOAD128 || instr->op == OP_STORE128 ||
+                      instr->op == OP_LOAD128 || instr->op == OP_VOLATILE_LOAD128 || instr->op == OP_STORE128 ||
                       instr->op == OP_TRUNC128_64);
         /* Some 128-bit ops take operands that are SEMANTICALLY 64-bit even when
          * the temp was class-widened to GPR128: MK128's two 64-bit halves, the

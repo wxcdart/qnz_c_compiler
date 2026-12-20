@@ -1,7 +1,7 @@
 /* AST Lowering - expression cases split out of lower_expr_body (Sprint 381) */
 
 #include "zero_cc/ir/lowering/internal.h"
-#include "zero_cc/ir/lowering/expr_internal.h"
+#include "zero_cc/ir/lowering/x87_ext80_value.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/parser/vla_struct.h"
@@ -134,6 +134,8 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
                 ZeroCCASTNode *dc_node = zero_cc_ast_get(arena, node->left);
                 TypeInfo *dc_ti = dc_node ? ast_node_get_typeinfo(c, dc_node) : NULL;
                 int cond_temp = lower_expr(c, arena, node->left);
+                if (zc_ext80_exp_type(c, zc_ext80_exp_typeof(c, arena, node->left)))
+                    cond_temp = zc_ext80_truth(c, cond_temp, false);
                 if (dc_ti && dc_ti->is_decimal) {
                     cond_temp = zc_emit_dec_to_bool(c, cond_temp, zc_dec_width_ti(dc_ti));
                 } else if (dc_ti && dc_ti->kind == TYPE_KIND_COMPLEX) {
@@ -193,6 +195,8 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
                 ZeroCCASTNode *qc_node = zero_cc_ast_get(arena, node->left);
                 TypeInfo *qc_ti = qc_node ? ast_node_get_typeinfo(c, qc_node) : NULL;
                 int cond_temp = lower_expr(c, arena, node->left);
+                if (zc_ext80_exp_type(c, zc_ext80_exp_typeof(c, arena, node->left)))
+                    cond_temp = zc_ext80_truth(c, cond_temp, false);
                 if (qc_ti && zc_ti_is_quad(c, qc_ti)) {
                     cond_temp = zc_emit_f128_to_bool(c, cond_temp);
                 } else if (qc_ti && qc_ti->kind == TYPE_KIND_COMPLEX) {
@@ -280,6 +284,8 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
          * the else arm's floatness is predicted with ast_expr_is_fp
          * (conservative: unknown shapes stay on the old int path). */
         int cond_temp = lower_expr(c, arena, node->left);
+        if (zc_ext80_exp_type(c, zc_ext80_exp_typeof(c, arena, node->left)))
+            cond_temp = zc_ext80_truth(c, cond_temp, false);
         {
             /* __float128 condition (quad model): the lowered value
              * is an object ADDRESS - test the quad value itself,

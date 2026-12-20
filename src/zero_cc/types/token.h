@@ -64,8 +64,10 @@ typedef struct ZeroCCToken {
      * pattern, computed by the lexer like the quad pattern above.
      * dec_width is 0 (not decimal) or 32/64/128; the pattern lives in
      * dec_lo (32/64-bit) or dec_lo/dec_hi (128-bit). */
-    uint64_t dec_lo;
-    uint64_t dec_hi;
+    /* Decimal suffixes and the x87 form of an L-suffixed literal
+     * are disjoint. Share space; L also retains its binary128 bits. */
+    union { uint64_t dec_lo; uint64_t ext80_sig; };
+    union { uint64_t dec_hi; uint64_t ext80_sign_exp; };
     uint8_t dec_width;
     uint8_t int_suffix; /* bitflags: 1=U, 2=L, 4=LL, 8=complex, 16=WB (C23) */
     uint8_t is_wide;    /* 1 for wide character/string literals (L'x', L"str") */

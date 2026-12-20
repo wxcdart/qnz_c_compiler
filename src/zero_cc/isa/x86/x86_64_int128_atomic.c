@@ -6,6 +6,7 @@
 #include <string.h>
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/x86/x86_tramp_pool.h"
+#include "zero_cc/isa/tramp_stub.h"
 
 /* F7 /4: mul [base+disp] -- rdx:rax = rax * [base+disp]. Used by the
  * spilled-MUL128 path where one factor lives in a frame slot. */
@@ -467,31 +468,6 @@ void x86_emit_clone(ZeroCCCompiler *c, int arg_count, const int *arg_temps) {
  * Phase 3b: trampoline stub for a capturing nested function.
  * ===================================================================== */
 
-#define TRAMP_MAX_UNITS 24
-
-typedef struct {
-    bool is_fp;       /* FP unit (XMM stream) vs integer unit (GPR stream) */
-    int  fin_slot;    /* final register slot (0..5 GPR / 0..7 XMM), -1 = stack */
-    int  fin_stack;   /* final stack unit index, -1 = register */
-    int  src;         /* value source: 0=ctx, 1=frame8, 2=xmmframe16, 3=stacksave8 */
-    int  src_off;     /* rbp-relative frame offset (src 1/2/3) or ctx offset (src 0) */
-} ZeroCCTrampUnit;
-
-static int tramp_unit_gpr_slots(const ZeroCCType *t) {
-    if ((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && t->is_vla_struct)
-        return 2; /* (hidden pointer, total size) GPR pair */
-    if (t->size > 32) return 1; /* hidden pointer convention */
-    size_t s = t->size ? t->size : 8;
-    return (int)((s + 7) / 8);
-}
-static bool tramp_unit_is_fp(const ZeroCCType *t) {
-    return (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE);
-}
-static int tramp_unit_slots(const ZeroCCType *t) {
-    if (tramp_unit_is_fp(t)) return t->is_complex ? 2 : 1;
-    return tramp_unit_gpr_slots(t);
-}
-
 static void tramp_mov_xmm_mem(ZeroCCCompiler *c, int xmm, int base, int32_t off, bool wide16) {
     x86_rex(c, 1, (xmm >> 3) & 1, 0, (base >> 3) & 1);
     me_emit_u8(c, wide16 ? 0xF3 : 0xF2);
@@ -552,9 +528,11 @@ static void x86_tramp_emit_pool_entries(ZeroCCCompiler *c, const ZeroCCFunction 
 void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     size_t C = nf->nested_captured_count;
     size_t U = nf->param_count - C;
-    bool has_sret = (nf->ret_struct_sz > 16);
+    bool ext80 = c->opts.ext80_long_double && !nf->is_ms_abi;
+    bool has_sret = ext80 ? zero_cc_abi_type_uses_sret_var(c, &nf->return_type, false, nf->is_variadic)
+                         : nf->ret_struct_sz > 16;
 
-    ZeroCCTrampUnit u[TRAMP_MAX_UNITS];
+    ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
     int n = 0, gpr_run = 0, xmm_run = 0, decl_stack_run = 0;
 
     int entry_stack_n = 0;
@@ -576,11 +554,11 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
             slots = 1; isfp = false;
         } else {
             const ZeroCCType *t = &nf->nested_capture_types[ci];
-            slots = tramp_unit_slots(t);
-            isfp = tramp_unit_is_fp(t);
+            slots = zc_x86_tramp_units(t);
+            isfp = zero_cc_tramp_unit_is_fp(t);
         }
         for (int w = 0; w < slots; w++) {
-            if (n >= TRAMP_MAX_UNITS) return;
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;
             if (isfp)      u[n].fin_slot = xmm_run < 8 ? xmm_run++ : -1;
             else           u[n].fin_slot = gpr_run < 6 ? gpr_run++ : -1;
@@ -595,7 +573,7 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
      * 32*C + 16*i (rbp) and +8 (rsp). */
     for (int pi = 0; pi < nf->goto_pair_count; pi++) {
         for (int w = 0; w < 2; w++) {
-            if (n >= TRAMP_MAX_UNITS) return;
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = false;
             u[n].fin_slot = gpr_run < 6 ? gpr_run++ : -1;
             u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
@@ -608,21 +586,28 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     int ugpr = 0, uxmm = 0;
     for (size_t ui = 0; ui < U; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
-        int slots = tramp_unit_slots(t);
-        bool isfp = tramp_unit_is_fp(t);
+        int memory_words = zc_x87_tramp_stack_words(t, ext80);
+        int slots = memory_words ? memory_words : zc_x86_tramp_units(t);
+        bool isfp = !memory_words && zero_cc_tramp_unit_is_fp(t);
+        if (memory_words) {
+            entry_stack_n = (entry_stack_n + 1) & ~1;
+            decl_stack_run = (decl_stack_run + 1) & ~1;
+        }
         for (int w = 0; w < slots; w++) {
-            if (n >= TRAMP_MAX_UNITS) return;
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;
             int entry_slot, entry_stack = -1;
-            if (isfp) {
+            if (memory_words) { entry_slot = -1; entry_stack = entry_stack_n++; }
+            else if (isfp) {
                 entry_slot = uxmm++;
                 if (entry_slot >= 8) { entry_slot = -1; entry_stack = entry_stack_n++; }
             } else {
                 entry_slot = ugpr++ + (has_sret ? 1 : 0);
                 if (entry_slot >= 6) { entry_slot = -1; entry_stack = entry_stack_n++; }
             }
-            if (isfp)      u[n].fin_slot = xmm_run < 8 ? xmm_run++ : -1;
-            else           u[n].fin_slot = gpr_run < 6 ? gpr_run++ : -1;
+            if (memory_words) u[n].fin_slot = -1;
+            else if (isfp)   u[n].fin_slot = xmm_run < 8 ? xmm_run++ : -1;
+            else             u[n].fin_slot = gpr_run < 6 ? gpr_run++ : -1;
             u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
             if (isfp) {
                 if (entry_slot >= 0) { u[n].src = 2; u[n].src_off = -64 - 16 * entry_slot; }
@@ -636,10 +621,8 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     }
     int fin_stack_n = decl_stack_run;
 
-    int fin_stack_n_pre = decl_stack_run;
-    int frame = 192 + 8 * entry_stack_n;
-    if (fin_stack_n_pre & 1) frame += 8;
-    if (frame & 15) frame += 16 - (frame & 15);
+    int frame = (192 + 8 * entry_stack_n + 15) & ~15;
+    if (fin_stack_n & 1) frame += 8;
 
     if (nf->tramp_pool_owner) x86_tramp_emit_pool_entries(c, nf);
     /* ---- prologue ---- */
@@ -694,11 +677,11 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
 
     /* ---- final STACK units: push in DESCENDING index order ---- */
     for (int idx = fin_stack_n - 1; idx >= 0; idx--) {
-        for (int i = 0; i < n; i++) {
-            if (u[i].fin_stack != idx) continue;
-            if (u[i].src == 0) tramp_push_mem(c, 10, u[i].src_off);
-            else               tramp_push_mem(c, X86_RBP, u[i].src_off);
-        }
+        int i = 0;
+        while (i < n && u[i].fin_stack != idx) i++;
+        if (i == n) { me_emit_u8(c, 0x6A); me_emit_u8(c, 0); }
+        else if (u[i].src == 0) tramp_push_mem(c, 10, u[i].src_off);
+        else                   tramp_push_mem(c, X86_RBP, u[i].src_off);
     }
 
     /* call the real nested function (same image: exact rel32, no reloc) */

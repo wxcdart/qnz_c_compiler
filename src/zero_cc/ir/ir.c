@@ -418,6 +418,7 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
             case OP_MOV128: fprintf(f, "MOV128 r%u, r%u", instr->temp_dest, instr->temp_src1); break;
             case OP_MOV128_IMM: fprintf(f, "MOV128_IMM r%u, %lld", instr->temp_dest, (long long)instr->imm64); break;
             case OP_LOAD128: fprintf(f, "LOAD128 r%u, [r%u]", instr->temp_dest, instr->temp_src1); break;
+            case OP_VOLATILE_LOAD128: fprintf(f, "VOLATILE_LOAD128 r%u, [r%u]", instr->temp_dest, instr->temp_src1); break;
             case OP_STORE128: fprintf(f, "STORE128 [r%u], r%u", instr->temp_src2, instr->temp_src1); break;
             case OP_ZEXT64_128: fprintf(f, "ZEXT64_128 r%u, r%u", instr->temp_dest, instr->temp_src1); break;
             case OP_SEXT64_128: fprintf(f, "SEXT64_128 r%u, r%u", instr->temp_dest, instr->temp_src1); break;

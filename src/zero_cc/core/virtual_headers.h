@@ -935,8 +935,11 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#ifndef _FLOAT_H\n#define _FLOAT_H 1\n"
             "#define DBL_MAX 1.7976931348623157081452742373170435679807e+308\n#define DBL_MIN 2.22507385850720138309e-308\n#define DBL_EPSILON 2.22044604925031308085e-16\n"
             "#define FLT_MAX 3.40282346638528859812e+38F\n#define FLT_MIN 1.17549435082228750797e-38F\n#define FLT_EPSILON 1.19209289550781250000e-7F\n"
+            "#if __LDBL_MANT_DIG__ == 64\n#define LDBL_HAS_SUBNORM 1\n"
+            "#else\n"
             "#define LDBL_MAX 1.7976931348623157081452742373170435679807e+308L\n#define LDBL_MIN 2.22507385850720138309e-308L\n#define LDBL_EPSILON 2.22044604925031308085e-16L\n"
             "#define LDBL_MAX_EXP 1024\n#define LDBL_MIN_EXP (-1021)\n#define LDBL_MANT_DIG 53\n#define LDBL_DIG 15\n"
+            "#endif\n"
             "#endif\n"
         );
     }
