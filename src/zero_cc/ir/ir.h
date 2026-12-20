@@ -818,8 +818,17 @@ typedef enum {
     OP_RVV_VLE_WIDEN,  /* Sprint 680: fractional-LMUL vle8/vle16 + vsext/vzext.vf4/vf2 to dword lanes (imm64=esz|sign<<8) */
     OP_RVV_VSE_NARROW, /* Sprint 680: vnsrl narrowing + vse8/vse16 of dword lanes (imm64=esz) */
     OP_AARCH64_LOOP_IDIOM, /* Internal byte fill/copy: dst base, optional src base, count, fill byte. */
+    OP_X86_SSE2_PAIR, /* 128-bit packed integer binary op; imm is ZcSse2PairOp. */
     OP__COUNT          /* sentinel: number of opcodes (not an opcode) */
 } Opcode;
+
+typedef enum {
+    ZC_SSE2_CMPLT_W = 1,
+    ZC_SSE2_UNPACKLO_B,
+    ZC_SSE2_MIN_W,
+    ZC_SSE2_PACKUS_W,
+    ZC_SSE2_PAIR_COUNT
+} ZcSse2PairOp;
 
 #define OP_SVE_UADDV OP_SVE_ADDV
 
@@ -1096,7 +1105,7 @@ static inline int zc_op_can_define_narrow_int(uint16_t op) {
         case OP_VCMPSD: case OP_VAND: case OP_VOR: case OP_VXOR: case OP_VSHUF: case OP_VANDN:
         case OP_VORPS: case OP_VSUBPS: case OP_VMULPS: case OP_VADDPS: case OP_VDIVPS: case OP_VSUBPD:
         case OP_VMULPD: case OP_VADDPD: case OP_VDIVPD: case OP_VMOVAPS: case OP_VMOVAPD: case OP_VANDPS:
-        case OP_VXORPS: case OP_VSHUFPS: case OP_VPADDB: case OP_VPSUBB: case OP_VPADDW: case OP_VPSUBW:
+        case OP_VXORPS: case OP_VSHUFPS: case OP_VPADDB: case OP_VPSUBB: case OP_X86_SSE2_PAIR: case OP_VPADDW: case OP_VPSUBW:
         case OP_VPMULLW: case OP_VPADDD: case OP_VPSUBD: case OP_VPMULLD: case OP_V256_LOAD: case OP_V256_STORE:
         case OP_V256_ADDPS: case OP_V256_SUBPS: case OP_V256_MULPS: case OP_V256_DIVPS: case OP_V256_ADDPD: case OP_V256_SUBPD:
         case OP_V256_MULPD: case OP_V256_DIVPD: case OP_V256_ANDPS: case OP_V256_VORPS: case OP_V256_VXORPS: case OP_V256_ZEROUPPER:

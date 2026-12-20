@@ -156,6 +156,24 @@ void x86_emit_vpsubb(ZeroCCCompiler *c, int dst, int src1, int src2) {
     x86_modrm(c, 3, dst & 7, src2 & 7);
 }
 
+void x86_emit_sse2_pair(ZeroCCCompiler *c, int dst, int a, int b, int kind) {
+    static const uint8_t opcode[ZC_SSE2_PAIR_COUNT] = {
+        [ZC_SSE2_CMPLT_W] = 0x65, [ZC_SSE2_UNPACKLO_B] = 0x60,
+        [ZC_SSE2_MIN_W] = 0xea, [ZC_SSE2_PACKUS_W] = 0x67,
+    };
+    if (kind <= 0 || kind >= ZC_SSE2_PAIR_COUNT) return;
+    if (kind == ZC_SSE2_CMPLT_W) { int swap = a; a = b; b = swap; }
+    /* SSE2 has a destructive destination. xmm13 is emitter-only scratch,
+     * distinct from the two source/destination spill reload registers. */
+    if (dst == b && dst != a) { x86_emit_vmovaps(c, 13, b); b = 13; }
+    if (dst != a) x86_emit_vmovaps(c, dst, a);
+    me_emit_u8(c, 0x66);
+    x86_rex(c, 0, (dst >> 3) & 1, 0, (b >> 3) & 1);
+    me_emit_u8(c, 0x0f);
+    me_emit_u8(c, opcode[kind]);
+    x86_modrm(c, 3, dst & 7, b & 7);
+}
+
 void x86_emit_vpaddw(ZeroCCCompiler *c, int dst, int src1, int src2) {
     /* paddw xmm_dest, xmm_src - packed 16-bit int add (66 0F FD /r) */
     if (dst == src2 && dst != src1) {

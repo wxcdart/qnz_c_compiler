@@ -48,7 +48,7 @@ static inline bool ir_opcode_is_float(Opcode op) {
         case OP_VLOAD: case OP_VSTORE: case OP_VAND: case OP_VOR: case OP_VXOR: case OP_VSHUF:
         case OP_VANDN: case OP_VORPS: case OP_VSUBPS: case OP_VMULPS: case OP_VADDPS: case OP_VDIVPS:
         case OP_VSUBPD: case OP_VMULPD: case OP_VADDPD: case OP_VDIVPD: case OP_VMOVAPS: case OP_VMOVAPD:
-        case OP_VANDPS: case OP_VXORPS: case OP_VSHUFPS: case OP_VPADDB: case OP_VPSUBB: case OP_VPADDW:
+        case OP_VANDPS: case OP_VXORPS: case OP_VSHUFPS: case OP_VPADDB: case OP_VPSUBB: case OP_X86_SSE2_PAIR: case OP_VPADDW:
         case OP_VPSUBW: case OP_VPMULLW: case OP_VPADDD: case OP_VPSUBD: case OP_VPMULLD: case OP_V256_LOAD:
         case OP_V256_STORE: case OP_V256_ADDPS: case OP_V256_SUBPS: case OP_V256_MULPS: case OP_V256_DIVPS: case OP_V256_ADDPD:
         case OP_V256_SUBPD: case OP_V256_MULPD: case OP_V256_DIVPD: case OP_V256_ANDPS: case OP_V256_VORPS: case OP_V256_VXORPS:
@@ -130,7 +130,7 @@ static inline bool ir_opcode_is_simd(Opcode op) {
         case OP_VSUBPD: case OP_VMULPD: case OP_VADDPD: case OP_VDIVPD:
         case OP_VMOVAPS: case OP_VMOVAPD:
         case OP_VANDPS: case OP_VXORPS: case OP_VSHUFPS:
-        case OP_VPADDB: case OP_VPSUBB:
+        case OP_VPADDB: case OP_VPSUBB: case OP_X86_SSE2_PAIR:
         case OP_VPADDW: case OP_VPSUBW: case OP_VPMULLW:
         case OP_VPADDD: case OP_VPSUBD: case OP_VPMULLD:
         case OP_V256_LOAD: case OP_V256_STORE:
@@ -387,7 +387,7 @@ static inline bool ir_opcode_is_evex_vec(Opcode op) {
         case OP_VAND: case OP_VOR: case OP_VXOR: case OP_VSHUF: case OP_VANDN: case OP_VORPS:
         case OP_VSUBPS: case OP_VMULPS: case OP_VADDPS: case OP_VDIVPS: case OP_VSUBPD: case OP_VMULPD:
         case OP_VADDPD: case OP_VDIVPD: case OP_VMOVAPS: case OP_VMOVAPD: case OP_VANDPS: case OP_VXORPS:
-        case OP_VSHUFPS: case OP_VPADDB: case OP_VPSUBB: case OP_VPADDW: case OP_VPSUBW: case OP_VPMULLW:
+        case OP_VSHUFPS: case OP_VPADDB: case OP_VPSUBB: case OP_X86_SSE2_PAIR: case OP_VPADDW: case OP_VPSUBW: case OP_VPMULLW:
         case OP_VPADDD: case OP_VPSUBD: case OP_VPMULLD: case OP_V256_LOAD: case OP_V256_STORE: case OP_V256_ADDPS:
         case OP_V256_SUBPS: case OP_V256_MULPS: case OP_V256_DIVPS: case OP_V256_ADDPD: case OP_V256_SUBPD: case OP_V256_MULPD:
         case OP_V256_DIVPD: case OP_V256_ANDPS: case OP_V256_VORPS: case OP_V256_VXORPS: case OP_V256_ZEROUPPER: case OP_V256_PADDB:
@@ -582,7 +582,7 @@ static inline uint32_t ir_op_flags(Opcode op) {
 
         case OP_VMOVAPS: case OP_VMOVAPD: case OP_VANDPS: case OP_VXORPS: case OP_VSHUFPS: case OP_VPADDB:
 
-        case OP_VPSUBB: case OP_VPADDW: case OP_VPSUBW: case OP_VPMULLW: case OP_VPADDD: case OP_VPSUBD:
+        case OP_VPSUBB: case OP_X86_SSE2_PAIR: case OP_VPADDW: case OP_VPSUBW: case OP_VPMULLW: case OP_VPADDD: case OP_VPSUBD:
 
         case OP_VPMULLD: case OP_V256_LOAD: case OP_V256_ADDPS: case OP_V256_SUBPS: case OP_V256_MULPS: case OP_V256_DIVPS:
 

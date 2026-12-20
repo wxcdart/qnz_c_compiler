@@ -3,10 +3,6 @@
  * blocks below are verbatim moves inside this handler wrapper. */
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
 
-typedef enum {
-    ZC_SSE2_CMPLT_W, ZC_SSE2_UNPACKLO_B, ZC_SSE2_MIN_W, ZC_SSE2_PACKUS_W
-} ZcSse2ScalarOp;
-
 static int zc_sse2_load_word(ZeroCCCompiler *c, int addr, size_t lane) {
     int value = zc_alloc_temp(c);
     ir_emit_load_16(c, value, zc_simd_lane_addr(c, addr, lane * 2));
@@ -32,7 +28,7 @@ static int zc_sse2_select(ZeroCCCompiler *c, int mask, int on_true, int on_false
     return result;
 }
 
-static int zc_sse2_lower_scalar_pair(ZeroCCCompiler *c, int a, int b, ZcSse2ScalarOp op) {
+static int zc_sse2_lower_scalar_pair(ZeroCCCompiler *c, int a, int b, ZcSse2PairOp op) {
     int out = zc_simd_alloc_res128(c, NULL);
     if (op == ZC_SSE2_UNPACKLO_B) {
         for (size_t lane = 0; lane < 8; lane++) {
@@ -214,16 +210,28 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         return false;
     }
 
-    static const struct { const char *name; ZcSse2ScalarOp op; } sse2_scalar[] = {
+    static const struct { const char *name; ZcSse2PairOp op; } sse2_pair[] = {
         {"cmplt_epi16", ZC_SSE2_CMPLT_W}, {"unpacklo_epi8", ZC_SSE2_UNPACKLO_B},
         {"min_epi16", ZC_SSE2_MIN_W}, {"packus_epi16", ZC_SSE2_PACKUS_W},
     };
-    for (size_t i = 0; i < sizeof(sse2_scalar) / sizeof(sse2_scalar[0]); i++) {
-        if (strcmp(suf, sse2_scalar[i].name) != 0) continue;
+    for (size_t i = 0; i < sizeof(sse2_pair) / sizeof(sse2_pair[0]); i++) {
+        if (strcmp(suf, sse2_pair[i].name) != 0) continue;
         if (!arg0_ref || !arg1_ref || c->tgt.isa != ISA_X86_64) return false;
         int a = lower_expr(c, arena, arg0_ref);
         int b = lower_expr(c, arena, arg1_ref);
-        *out_temp = zc_sse2_lower_scalar_pair(c, a, b, sse2_scalar[i].op);
+        if (zc_simd_has_hw128(c)) {
+            int out = zc_simd_alloc_res128(c, NULL);
+            int va = zc_alloc_temp(c), vb = zc_alloc_temp(c), vr = zc_alloc_temp(c);
+            zc_simd_emit_vload(c, va, a);
+            zc_simd_emit_vload(c, vb, b);
+            ir_emit(c, (Instr){.op = OP_X86_SSE2_PAIR, .temp_dest = (uint32_t)vr,
+                               .temp_src1 = (uint32_t)va, .temp_src2 = (uint32_t)vb,
+                               .imm = sse2_pair[i].op, .flags_out = 0xFF, .flags_in = 0xFF});
+            zc_simd_emit_vstore(c, out, vr);
+            *out_temp = out;
+        } else {
+            *out_temp = zc_sse2_lower_scalar_pair(c, a, b, sse2_pair[i].op);
+        }
         c->expr.is_float = 0;
         return true;
     }

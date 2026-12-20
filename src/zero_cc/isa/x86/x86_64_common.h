@@ -34,6 +34,8 @@ void x86_emit_stmxcsr(ZeroCCCompiler *c, int base);
 void x86_emit_stmxcsr_asm(ZeroCCCompiler *c, int base, FILE *out);
 void x86_emit_dup_f64(ZeroCCCompiler *c, int dst, int src);
 void x86_emit_dup_f64_asm(ZeroCCCompiler *c, int dst, int src, FILE *out);
+void x86_emit_sse2_pair(ZeroCCCompiler *c, int dst, int a, int b, int kind);
+void x86_emit_sse2_pair_asm(ZeroCCCompiler *c, int dst, int a, int b, int kind, FILE *out);
 void x86_emit_movl_indexed(ZeroCCCompiler *c, int reg, int base, int index, bool store);
 void x86_emit_movl_indexed_asm(ZeroCCCompiler *c, int reg, int base, int index, bool store, FILE *out);
 void x86_emit_vloadsd_indexed(ZeroCCCompiler *c, int dst, int base, int index, int scale_bits);

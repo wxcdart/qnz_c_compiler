@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 851: lower the four libjpeg SSE2 compatibility intrinsics to native packed instructions on x86-64, with no AVX requirement.
+
 - Sprint 849: omit unreachable `if` arms proven by literal short-circuit guards, even at `-O0`, while preserving labels and case entries.
 
 - Sprint 848: reserve storage for static flexible-array initializers with trailing commas so pointer relocations stay inside the object.

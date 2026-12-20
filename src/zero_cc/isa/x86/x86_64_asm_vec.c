@@ -185,6 +185,19 @@ void x86_emit_vpsubb_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *o
     fprintf(out, "\tpsubb\t%%%s,%%%s\n", src2_name, dst_name);
 }
 
+void x86_emit_sse2_pair_asm(ZeroCCCompiler *c, int dst, int a, int b, int kind, FILE *out) {
+    static const char *const mnemonic[ZC_SSE2_PAIR_COUNT] = {
+        [ZC_SSE2_CMPLT_W] = "pcmpgtw", [ZC_SSE2_UNPACKLO_B] = "punpcklbw",
+        [ZC_SSE2_MIN_W] = "pminsw", [ZC_SSE2_PACKUS_W] = "packuswb",
+    };
+    if (kind <= 0 || kind >= ZC_SSE2_PAIR_COUNT) return;
+    if (kind == ZC_SSE2_CMPLT_W) { int swap = a; a = b; b = swap; }
+    if (dst == b && dst != a) { x86_emit_vmovaps_asm(c, 13, b, out); b = 13; }
+    if (dst != a) x86_emit_vmovaps_asm(c, dst, a, out);
+    fprintf(out, "\t%s\t%%%s,%%%s\n", mnemonic[kind], BE(c)->core.get_vec_reg_name(b),
+            BE(c)->core.get_vec_reg_name(dst));
+}
+
 /* Vector packed 16-bit int add - paddw */
 void x86_emit_vpaddw_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
     if (dst == src2 && dst != src1) {

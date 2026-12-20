@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-19T18:08:45Z
+timestamp: 2026-12-20T01:47:50Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -296,7 +296,7 @@ The x86-64 `_mm_avg_epu8` wrapper lowers through the SIMD builtin path rather th
 
 ### SSE2 word and byte compatibility (Sprint 808)
 
-The x86-64 virtual header lowers `_mm_cmplt_epi16`, `_mm_unpacklo_epi8`, `_mm_min_epi16`, and `_mm_packus_epi16` lane by lane. Word operands are explicitly sign-extended, compares return all-ones masks for true lanes, and packing saturates to unsigned byte range before narrowing. Low-byte interleave does not read the upper eight bytes. These paths use existing scalar IR and do not require packed instruction encoders.
+The x86-64 virtual header supplies `_mm_cmplt_epi16`, `_mm_unpacklo_epi8`, `_mm_min_epi16`, and `_mm_packus_epi16`. Sprint 808 implemented the operations lane by lane. Sprint 851 adds `OP_X86_SSE2_PAIR` for the packed forms: reversed `pcmpgtw` for signed less-than, `punpcklbw`, `pminsw`, and `packuswb`. The raw and text emitters use legacy SSE2 encodings, with reserved XMM scratch when the result would overwrite the second input. When 128-bit hardware lowering is unavailable, the scalar path still provides the same lane ordering, masks, and saturation.
 
 ## VLA Hybrid Rules, Goto-Crossing Rejection & Block-Scope Symbol Resolution (Sprint 61)
 

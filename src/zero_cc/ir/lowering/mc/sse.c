@@ -222,6 +222,14 @@ int zc_mc_emit_sse(ZeroCCCompiler *c, MCEmitCtx *m) {
                 }
                 break;
 
+            case OP_X86_SSE2_PAIR:
+                if (c->asm_st.emit) {
+                    x86_emit_sse2_pair_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, c->asm_st.out);
+                } else {
+                    x86_emit_sse2_pair(c, phys_dst, phys_src1, phys_src2, (int)instr->imm);
+                }
+                break;
+
             case OP_VPSUBB:
                 if (c->asm_st.emit && (BE(c)->simd128 && BE(c)->simd128->emit_vpsubb_asm)) {
                     BE(c)->simd128->emit_vpsubb_asm(c, phys_dst, phys_src1, phys_src2, c->asm_st.out);

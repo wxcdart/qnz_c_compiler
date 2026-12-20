@@ -143,6 +143,7 @@ static inline const char* ir_opcode_name(Opcode op) {
         case OP_VSHUFPS: return "VSHUFPS";
         case OP_VPADDB: return "VPADDB";
         case OP_VPSUBB: return "VPSUBB";
+        case OP_X86_SSE2_PAIR: return "X86_SSE2_PAIR";
         case OP_VPADDW: return "VPADDW";
         case OP_VPSUBW: return "VPSUBW";
         case OP_VPMULLW: return "VPMULLW";
