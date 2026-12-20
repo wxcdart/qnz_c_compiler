@@ -9,6 +9,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Develop | 858 | Develop lead | Prototype precompiled-entry W^X nested-function contexts on x86-64 (Walter chose pool over execstack): bounded slot pool with explicit identity/lifetime, capacity-exhaustion behavior, reuse/lifetime tests, GCC-caller interop; update `docs/nested_function_contexts.md`. Other ISAs keep current stub. | `3188c182` | Claimed | After 856 claim preserved; gates exact tree |
 | Wide-bitfield mixed-signedness division | 861 | Instinct compiler lane | Reproduce and fix the 40-bit bitfield compound-division conversion mismatch with a wider unsigned RHS, including aligned and packed ILP32 cases; cover remainder only where it shares the conversion path. | `a9417c71` | Claimed | After 860; before the AArch32 FP-preservation follow-up |
 | AArch32 d15 callee-save preservation | 862 | Instinct compiler lane | Preserve AAPCS32 callee-saved d15 across the AArch32 emitter path that uses its s30 lane as scratch; verify mixed GCC caller and raw/text ZeroCC callee under QEMU. | `a9417c71` | Claimed | After 861 |
+| AArch64 variadic HFA argument path | 864 | Instinct compiler lane | Fix Linux AArch64 HFA-only variadic aggregate placement and va_arg retrieval with shared FP grouping and stack fallback; verify GCC interop in both directions. Do not change AArch32, x86-64 or RISC-V variadic composite rules. | `8565916a` | Claimed | After 861 and 862 |
 
 <details>
 <summary>Landed history (234 rows)</summary>
