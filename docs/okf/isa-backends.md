@@ -60,6 +60,13 @@ ZeroCC abstracts target-specific code generation behind `ZeroCCISABackend` (`src
 
 Sprint 546: Thumb branch fixups decode both little-endian halfwords from unsigned bytes before patching their displacement. This avoids shifting negative promoted bytes and keeps the original condition bits intact.
 
+Sprint 866: Linux AAPCS64 fixed-signature GNU 16-byte vectors use one
+whole SIMD register per argument (`q0` through `q7`), with 16-byte-aligned
+caller stack slots after exhaustion; `q0` carries a vector return. Raw and
+text share this classification. Split-TU fixture:
+`test/abi_interop/aarch64_vec128/check.sh` (GCC in both roles, O0 through O3).
+Variadic aggregate classification is separate.
+
 ## Lazy Backend Initialization
 
 The global ISA→vtable registry lives in `src/zero_cc/isa/backend_registry.c` (Sprint 114: extracted from `x86_64.c` so no single ISA emitter owns the lookup). Backend structs (`x86_64_backend`, `aarch64_backend`, `riscv64_backend`, `riscv32_backend`) are non-`const` and lazily wired with their assembly emitter callbacks via `zero_cc_init_backends_once()` inside `zero_cc_get_backend()` and `zero_cc_get_native_backend()`.

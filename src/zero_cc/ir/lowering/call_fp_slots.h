@@ -154,8 +154,78 @@ static inline void zc_a32_param_vfp(ZeroCCCompiler *c, const ZeroCCFunction *fn,
     *use_vfp = plain && nfp > 0;
 }
 
+/* A short vector or quad occupies one 16-byte FP register. With no FP
+ * register left, it occupies two aligned 8-byte stack positions without
+ * consuming any GP register. */
+static inline void zc_call_spill_vec128(ZeroCCCompiler *c, int addr, int *idx,
+        int *stream, int regs, int *stack_count, int32_t *off, uint8_t *pos) {
+    if ((*stream) < regs) {
+        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+        c->loc.stack_frame += 16;
+        int32_t vslot = c->loc.stack_frame;
+        for (int vw = 0; vw < 2; vw++) {
+            int half = zc_alloc_temp(c);
+            if (vw == 0) {
+                ir_emit_deref(c, half, addr);
+            } else {
+                int o8 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, o8, 8);
+                int a8 = zc_alloc_temp(c);
+                ir_emit_add(c, a8, addr, o8);
+                ir_emit_deref(c, half, a8);
+            }
+            ir_emit_store(c, (uint32_t)half, BE(c)->fp_reg,
+                          -(vslot - 8 * vw));
+        }
+        pos[(*idx)] = 255;
+        (*stream)++;
+        off[(*idx)] =
+            vslot | (ZC_FPSLOT_V128 << 24);
+        (*idx)++;
+    } else {
+        for (int chunk = 0; chunk < 2; chunk++) {
+            if (chunk == 0 && ((*stack_count) & 1)) {
+                (*stack_count)++; /* 16-byte stack alignment */
+            }
+            pos[(*idx)] = (uint8_t)((*stack_count)++);
+            (*stream)++;
+            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+            c->loc.stack_frame += 8;
+            off[(*idx)] = c->loc.stack_frame;
+            int half = zc_alloc_temp(c);
+            if (chunk == 0) {
+                ir_emit_deref(c, half, addr);
+            } else {
+                int o8 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, o8, 8);
+                int a8 = zc_alloc_temp(c);
+                ir_emit_add(c, a8, addr, o8);
+                ir_emit_deref(c, half, a8);
+            }
+            ir_emit_store(c, (uint32_t)half, BE(c)->fp_reg,
+                          -off[(*idx)]);
+            (*idx)++;
+        }
+    }
+}
+
 /* Deferred copies run after incoming argument registers have been saved. */
-enum { ZC_FPSTACK_DOUBLE, ZC_FPSTACK_FLOAT, ZC_FPSTACK_WORD };
+enum { ZC_FPSTACK_DOUBLE, ZC_FPSTACK_FLOAT, ZC_FPSTACK_WORD, ZC_FPSTACK_VEC128 };
+static inline void zc_a64_save_vec128_param(ZeroCCCompiler *c, int32_t off,
+        int *fp_idx, int *stack_idx, int *count, int32_t *src, int32_t *dst,
+        uint8_t *mode) {
+    if (*fp_idx < BE(c)->conv->fp_arg_reg_count) {
+        ir_emit_param_save_fp(c, (*fp_idx)++, off, 2);
+        return;
+    }
+    /* Preserve incoming argument registers before loading a stacked vector. */
+    *stack_idx = (*stack_idx + 1) & ~1;
+    src[*count] = zc_target_caller_arg_offset(c) + 8 * *stack_idx;
+    dst[*count] = off;
+    mode[(*count)++] = ZC_FPSTACK_VEC128;
+    *stack_idx += 2;
+}
+
 static inline void zc_reload_fpstack_params(ZeroCCCompiler *c, int count,
         const int32_t *src, const int32_t *dst, const uint8_t *mode) {
     for (int i = 0; i < count; i++) {
@@ -169,10 +239,12 @@ static inline void zc_reload_fpstack_params(ZeroCCCompiler *c, int count,
         ir_emit_lea(c, ca, BE(c)->fp_reg, src[i]);
         int value = zc_alloc_temp(c);
         if (mode[i] == ZC_FPSTACK_FLOAT) ir_emit_vloadss(c, value, ca);
+        else if (mode[i] == ZC_FPSTACK_VEC128) ir_emit_vload(c, value, ca);
         else ir_emit_vloadsd(c, value, ca);
         int la = zc_alloc_temp(c);
         ir_emit_lea(c, la, BE(c)->fp_reg, -dst[i]);
         if (mode[i] == ZC_FPSTACK_FLOAT) ir_emit_vstoress(c, la, value);
+        else if (mode[i] == ZC_FPSTACK_VEC128) ir_emit_vstore(c, la, value);
         else ir_emit_vstoresd(c, la, value);
     }
 }

@@ -210,6 +210,13 @@ static inline ABIStructClassification zero_cc_classify_return(const ZeroCCCompil
 /*
  * Check if a return type requires sret (hidden pointer return) under target ABI.
  */
+/* AAPCS64 short 128-bit vectors occupy one SIMD register. They are
+ * not 16-byte composites split between two general-purpose slots. */
+static inline bool zc_a64_abi_vec128(const ZeroCCCompiler *c, const ZeroCCType *type) {
+    return c && c->tgt.isa == ISA_AARCH64 && type && type->tag == TYPE_USER_0 &&
+           type->size == 16 && zero_cc_type_is_vector(type);
+}
+
 /* SysV x86-64 with -mavx: a 32-byte vector (__m256 & co) is SSE/SSEUP class,
  * passed in one YMM register and returned in YMM0 (gcc does the same). */
 static inline bool zero_cc_abi_vec256_in_ymm(const ZeroCCCompiler *c, const ZeroCCType *type, bool is_ms_abi) {

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 866: pass and return fixed-signature AArch64 16-byte GNU vectors in whole SIMD registers, with aligned stack fallback when the argument register window fills.
 - Sprint 864: pass Linux AArch64 variadic homogeneous floating-point aggregates as complete FP register groups or aligned stack objects, and read them correctly through `va_arg` in both output modes.
 
 - Sprint 867: preserve the full 128-bit integer lane in local GNU vector brace initializers so vector division and remainder receive the correct operands.

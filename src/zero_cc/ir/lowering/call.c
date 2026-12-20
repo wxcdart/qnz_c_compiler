@@ -982,8 +982,8 @@ static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, s
             return true;
         }
         if (vsz == 16 && !callee_is_ms_abi &&
-            zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
-            /* SysV x86-64: a 16-byte vector (__m128 & co) is returned whole in XMM0 (SSE class). */
+            (zc_target_traits(c)->pass_large_struct_by_value_on_stack || zc_a64_abi_vec128(c, &call_ret_type))) {
+            /* SysV XMM0 or AAPCS64 q0 holds the complete short vector. */
             c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
             res_off = c->loc.stack_frame;
             int va = zc_alloc_temp(c);
@@ -2835,6 +2835,14 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                         hati->kind == TYPE_KIND_FLOAT;
                     }
                 }
+                bool a64_vec128_arg = false;
+                if (c->tgt.isa == ISA_AARCH64 && !is_callee_variadic && !abi_sig_variadic &&
+                    !(callee_fn && callee_fn->is_nested)) {
+                    TypeInfo *vti = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
+                    a64_vec128_arg = param_idx < eff_param_count
+                        ? zc_a64_abi_vec128(c, &eff_params[param_idx])
+                        : vti && type_is_vector(vti) && type_size(vti) == 16;
+                }
                 bool arg_is_wide_fp = false; /* __float128 takes 2 FP slots */
                 bool arg_is_f128 = false; /* quad-model __float128 arg: address-form, 2 FP slots */
                 if (!callee_is_ms_abi && !(callee_fn && callee_fn->is_nested) && zc_f128_active(c)) {
@@ -2884,8 +2892,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         TypeInfo *sati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
                         arg_src_dec_width = zc_dec_width_ti(sati);
                     }
-                    if (arg_is_f128 || arg_is_dec128) {
-                        /* Quad-model argument: skip the scalar conversion
+                    if (a64_vec128_arg || arg_is_f128 || arg_is_dec128) {
+                        /* Address-form argument: skip the scalar conversion
                          * chain (it would cvtsi2sd/cvttsd2si the
                          * address-form object); the temp converts to an
                          * address-form quad object after this block. */
@@ -3174,64 +3182,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         ir_emit_store(c, temp, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
                         fp_arg_idx++;
                     }
-                } else if (arg_is_f128 || arg_is_dec128) {
-                    /* __float128 argument (quad model): under gcc's
-                     * System V ABI the whole 16-byte value rides ONE
-                     * XMM register (SSE+SSEUP) - the address-form object
-                     * is copied into a 16-byte frame slot and recorded
-                     * as a single ZC_FPSLOT_V128 side-table entry, the
-                     * __m128 placement. Past the register window it
-                     * rides the stack stream as two plain 8-byte slots
-                     * at a 16-byte-aligned stack position.
-                     * _Decimal128 arguments share this exact shape. */
-                    if (fp_stream < fp_regs_avail) {
-                        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                        c->loc.stack_frame += 16;
-                        int32_t vslot = c->loc.stack_frame;
-                        for (int vw = 0; vw < 2; vw++) {
-                            int half = zc_alloc_temp(c);
-                            if (vw == 0) {
-                                ir_emit_deref(c, half, temp);
-                            } else {
-                                int o8 = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, o8, 8);
-                                int a8 = zc_alloc_temp(c);
-                                ir_emit_add(c, a8, temp, o8);
-                                ir_emit_deref(c, half, a8);
-                            }
-                            ir_emit_store(c, (uint32_t)half, BE(c)->fp_reg,
-                                          -(vslot - 8 * vw));
-                        }
-                        fp_spill_stack_pos[fp_arg_idx] = 255;
-                        fp_stream++;
-                        fp_spill_offsets[fp_arg_idx] =
-                            vslot | (ZC_FPSLOT_V128 << 24);
-                        fp_arg_idx++;
-                    } else {
-                        for (int chunk = 0; chunk < 2; chunk++) {
-                            if (chunk == 0 && (stack_arg_count & 1)) {
-                                stack_arg_count++; /* 16-byte stack alignment */
-                            }
-                            fp_spill_stack_pos[fp_arg_idx] = (uint8_t)(stack_arg_count++);
-                            fp_stream++;
-                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                            c->loc.stack_frame += 8;
-                            fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
-                            int half = zc_alloc_temp(c);
-                            if (chunk == 0) {
-                                ir_emit_deref(c, half, temp);
-                            } else {
-                                int o8 = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, o8, 8);
-                                int a8 = zc_alloc_temp(c);
-                                ir_emit_add(c, a8, temp, o8);
-                                ir_emit_deref(c, half, a8);
-                            }
-                            ir_emit_store(c, (uint32_t)half, BE(c)->fp_reg,
-                                          -fp_spill_offsets[fp_arg_idx]);
-                            fp_arg_idx++;
-                        }
-                    }
+                } else if (a64_vec128_arg || arg_is_f128 || arg_is_dec128) {
+                    zc_call_spill_vec128(c, temp, &fp_arg_idx, &fp_stream, fp_regs_avail,
+                                         &stack_arg_count, fp_spill_offsets, fp_spill_stack_pos);
                 } else if (c->expr.is_float && c->tgt.isa == ISA_RISCV64 &&
                            !is_var_arg && fp_stream >= fp_regs_avail &&
                            !(callee_fn && callee_fn->is_nested) && param_idx <= eff_param_count &&

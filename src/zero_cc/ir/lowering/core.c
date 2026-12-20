@@ -757,9 +757,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         const ZeroCCType *ld_param_type[64];
         int32_t ld_param_off[64];
         int ld_param_count = 0;
-        int32_t fpstack_src_off[ZERO_CC_MAX_PARAMS];
-        int32_t fpstack_dst_off[ZERO_CC_MAX_PARAMS];
-        uint8_t fpstack_is_flt[ZERO_CC_MAX_PARAMS];
+        int32_t fpstack_src_off[2 * ZERO_CC_MAX_PARAMS], fpstack_dst_off[2 * ZERO_CC_MAX_PARAMS];
+        uint8_t fpstack_is_flt[2 * ZERO_CC_MAX_PARAMS];
         int fpstack_copy_count = 0;
         ZcA64IncomingHfas hfa_stack = {.count = 0};
         if (uses_sret) {
@@ -958,6 +957,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     big_param_copy_count++;
                 }
                 }
+            } else if (!cap_byref && !fn->is_variadic && !fn->is_nested &&
+                       zc_a64_abi_vec128(c, &sym->type)) {
+                zc_a64_save_vec128_param(c, sym->stack_offset, &xmm_idx, &stack_idx,
+                                         &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt);
             } else if (is_multi_chunk_struct && sym->type.tag == TYPE_USER_0 &&
                        zero_cc_abi_vec512_in_zmm(c, &sym->type, is_ms_fn) &&
                        xmm_idx < BE(c)->conv->fp_arg_reg_count) {

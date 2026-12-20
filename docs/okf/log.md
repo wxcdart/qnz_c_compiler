@@ -22,6 +22,11 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 866 AArch64 short vector ABI
+
+16-byte vector args/results follow fixed-signature AAPCS64 SIMD placement
+and stack alignment. See [ISA Backends](./isa-backends.md).
+
 ## 2026-12-20: Sprint 864 AArch64 variadic HFA placement
 
 Caller placement, the named-parameter prologue, `va_start`, and `va_arg`
