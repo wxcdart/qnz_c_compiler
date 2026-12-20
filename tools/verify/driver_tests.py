@@ -2629,6 +2629,24 @@ def main():
             check(f"constructor-multi-{mode}", rc == 0 and result == 0,
                   f"compile={rc} return={result} err={err!r}")
 
+    # Sprint 892: glibc requests the private typedef, then the source may
+    # explicitly include stdarg.h. Exercise both orders and the musl control.
+    try:
+        host_glibc = os.confstr("CS_GNU_LIBC_VERSION")
+    except (AttributeError, OSError, ValueError):
+        host_glibc = None
+    source = src("wchar_header.c")
+    with tempfile.TemporaryDirectory(prefix="zerocc-wchar-") as tmp:
+        for order, flags in (("wchar-first", []), ("stdarg-first", ["-DSTDARG_FIRST"])):
+            if host_glibc:
+                rc, _, err = run_zerocc(["--run", "-O2", *flags, source])
+                check(f"wchar-glibc-{order}", rc == 0, f"rc={rc} err={err!r}")
+            exe = os.path.join(tmp, order)
+            rc, _, err = run_zerocc(["--bundled-sysroot", "-O2", *flags, source, "-o", exe])
+            result = run_exe(exe).returncode if rc == 0 else None
+            check(f"wchar-bundled-{order}", rc == 0 and result == 0,
+                  f"compile={rc} return={result} err={err!r}")
+
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} driver tests passed")
     if failed:

@@ -448,14 +448,13 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
     }
     if (strcmp(name, "stdarg.h") == 0) {
         return strdup(
+            /* glibc wchar.h asks only for the GNU typedef. This partial
+             * include must not consume the standard header's own guard. */
+            "#ifndef __GNUC_VA_LIST\n#define __GNUC_VA_LIST 1\n"
+            "typedef __builtin_va_list __gnuc_va_list;\n#endif\n"
+            "#ifdef __need___va_list\n#undef __need___va_list\n#else\n"
             "#ifndef _STDARG_H\n#define _STDARG_H 1\n"
-            /* ABI-correct va_list (Sprint 49): the callee prologue spills all
-             * argument registers into a 16-slot save area (6 integer regs,
-             * then 8 FP regs) above the locals. va_start points the two
-             * streams (gp/fp) just past the named parameters' slots; when a
-             * stream is exhausted (ptr == end) reads continue from ovf, the
-             * shared stack-overflow area (fp+16), in argument order. */
-            "typedef struct { unsigned long long *gp; unsigned long long *gp_end; unsigned long long *fp; unsigned long long *fp_end; unsigned long long *ovf; } va_list;\n"
+            "typedef __gnuc_va_list va_list;\n"
             "#define va_start(ap, ...) __builtin_va_start(ap, ##__VA_ARGS__)\n"
             "#define va_arg(ap, type) __builtin_va_arg(ap, type)\n"
             /* Evaluate the argument (C99 7.15.1.1: va_end(ap) may evaluate
@@ -465,7 +464,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#define va_copy(dest, src) ((void)((dest) = (src)))\n"
             "#define __va_copy(dest, src) ((void)((dest) = (src)))\n"
             "#define __builtin_va_copy(dest, src) ((void)((dest) = (src)))\n"
-            "#endif\n"
+            "#endif\n#endif\n"
         );
     }
     if (strcmp(name, "setjmp.h") == 0) {

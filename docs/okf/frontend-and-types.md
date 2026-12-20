@@ -50,6 +50,13 @@ no floating-point multiply or compare on infinity), plus the double-argument
 libm declarations `fma`, `lrint`, and `llrint`. The header does not provide
 implementations for these functions.
 
+Sprint 892: the virtual `stdarg.h` recognizes `__need___va_list` from
+host glibc headers such as `wchar.h`. Its separately guarded
+`__gnuc_va_list` typedef uses the compiler's native `__builtin_va_list`;
+a subsequent full include can still define `va_list` as the same type.
+This resolves the header declarations, not the foreign wide-I/O `va_list`
+calling convention. Bundled musl `wchar.h` keeps its existing resolution.
+
 ## Conditional directive comments
 
 Sprint 770 consumes multiline block comments on conditional directive lines

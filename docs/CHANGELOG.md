@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 892: honor glibc `wchar.h`'s partial `stdarg.h` request for `__gnuc_va_list`, without blocking a later full include or changing bundled `wchar.h` resolution.
+
 - Sprint 891: add `isfinite`, `fma`, `lrint`, and `llrint` to the virtual `math.h`; leave configured system and sysroot headers unchanged.
 
 - Sprint 890: run unprioritized GNU constructors before `main` in JIT and hosted ELF AOT, including constructors defined in a separate input file.
