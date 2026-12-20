@@ -20,6 +20,12 @@ status: active
 
 ---
 
+On both ILP32 targets, Sprint 873 splits runtime 64-bit bit-builtin inputs
+into two native words. Leading/trailing counts select the relevant word,
+population and parity combine the two counts, and `bswap64` reverses each
+word then exchanges them in the result pair. This leaves LP64 lowering and
+constant-folded bit counts unchanged.
+
 ## 1. Overview & Architectural Motivation
 
 On 32-bit RISC-V (`--target riscv32`, ILP32 ABI), machine registers are 32 bits wide (`XLEN = 32`). While 64-bit target architectures (x86-64, AArch64, RV64) manipulate C99 `long long` (`int64_t` / `uint64_t`) in single 64-bit general-purpose registers, RV32 requires representing each 64-bit integer as a **`(lo, hi)` 32-bit register pair**.

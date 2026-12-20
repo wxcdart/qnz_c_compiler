@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 873: preserve both 32-bit words in ILP32 `clzll`, `ctzll`, `clrsbll`, `ffsll`, `popcountll`, `parityll`, and `bswap64`.
+
 - Sprint 872: use the binary64 high word for runtime sign-bit tests and copy only the sign bit for ILP32 `__builtin_copysign`.
 
 - Sprint 871: classify binary32 and binary64 normal values by exponent, including subnormal boundaries on all hosted targets.

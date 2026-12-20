@@ -12,6 +12,24 @@
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
 #include "zero_cc/ir/lowering/builtins/sve_pred.h"
 
+/* Byte reversal within one ILP32 GPR. */
+static int zc_bswap64_word(ZeroCCCompiler *c, int word) {
+    int out = zc_alloc_temp(c), mask = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, out, 0);
+    ir_emit_mov_imm(c, mask, 0xFF);
+    for (int i = 0; i < 4; i++) {
+        int byte = zc_alloc_temp(c);
+        int src_shift = zc_alloc_temp(c), dst_shift = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, src_shift, i * 8);
+        ir_emit_mov_imm(c, dst_shift, (3 - i) * 8);
+        ir_emit_shr(c, byte, word, src_shift);
+        ir_emit_and(c, byte, byte, mask);
+        ir_emit_shl(c, byte, byte, dst_shift);
+        ir_emit_or(c, out, out, byte);
+    }
+    return out;
+}
+
 /* Builtin lowering (nan, inf, huge_val, bswap64, abs): returns true when a builtin in this group was lowered. */
 bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
         const char *name, ZeroCCASTNode *callee, bool callee_is_ident,
@@ -138,6 +156,18 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
         if (callee_is_ident && callee->s.str &&
             strcmp(callee->s.str, "__builtin_bswap64") == 0) {
             ASTRef b64_arg = node->right;
+            if (zc_target_is_32bit(c)) {
+                int pair = zc_operand_to64(c, arena, b64_arg);
+                int lo = zc_alloc_temp(c), hi = zc_alloc_temp(c), result = zc_alloc_temp(c);
+                ir_emit_trunc64_32(c, lo, pair);
+                ir_emit_hi64(c, hi, pair);
+                int rev_lo = zc_bswap64_word(c, lo), rev_hi = zc_bswap64_word(c, hi);
+                ir_emit_mk64(c, result, rev_hi, rev_lo);
+                c->expr.is_float = 0;
+                c->expr.is_64 = 1;
+                *out_temp = result;
+                return true;
+            }
             int s_a = lower_expr(c, arena, b64_arg);
             int s_ff = zc_alloc_temp(c); ir_emit_mov_imm(c, s_ff, 0xFF);
             int s_b[8];

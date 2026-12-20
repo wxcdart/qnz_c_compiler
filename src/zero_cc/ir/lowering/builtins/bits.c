@@ -12,6 +12,64 @@
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
 #include "zero_cc/ir/lowering/builtins/sve_pred.h"
 
+/* The word helpers count within a single GPR. Select the first nonzero
+ * half, then account for the skipped word and the all-zero case. */
+static int zc_pair_count_zeros(ZeroCCCompiler *c, int first, int second, bool trailing) {
+    int skip = zc_ovf_cmp_set_imm(c, first, 0, CC_EQ);
+    int one_word = zc_alloc_temp(c), mask = zc_alloc_temp(c), zero = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, zero, 0);
+    ir_emit_sub(c, mask, zero, skip);
+    ir_emit_and(c, one_word, second, mask);
+    ir_emit_or(c, one_word, one_word, first);
+    int count = trailing ? zc_emit_ctz_nbits(c, one_word, 32) : zc_emit_clz_nbits(c, one_word, 32);
+    int five = zc_alloc_temp(c), offset = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, five, 5);
+    ir_emit_shl(c, offset, skip, five);
+    ir_emit_add(c, count, count, offset);
+    /* Word helpers return 31 for zero; define the pair's count as 64. */
+    int all_zero = zc_ovf_cmp_set_imm(c, one_word, 0, CC_EQ);
+    ir_emit_add(c, count, count, all_zero);
+    return count;
+}
+
+static int zc_emit_bitop_pair(ZeroCCCompiler *c, const char *name, int pair) {
+    int lo = zc_alloc_temp(c), hi = zc_alloc_temp(c);
+    ir_emit_trunc64_32(c, lo, pair);
+    ir_emit_hi64(c, hi, pair);
+    if (strncmp(name, "__builtin_ctz", 13) == 0) return zc_pair_count_zeros(c, lo, hi, true);
+    if (strncmp(name, "__builtin_clz", 13) == 0) return zc_pair_count_zeros(c, hi, lo, false);
+    int one = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, one, 1);
+    if (strncmp(name, "__builtin_clrsb", 15) == 0) {
+        int shift = zc_alloc_temp(c), mask = zc_alloc_temp(c);
+        int sign = zc_alloc_temp(c), zero = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, shift, 31);
+        ir_emit_mov_imm(c, zero, 0);
+        ir_emit_shr(c, sign, hi, shift);
+        ir_emit_sub(c, mask, zero, sign);
+        ir_emit_xor(c, hi, hi, mask);
+        ir_emit_xor(c, lo, lo, mask);
+        int count = zc_pair_count_zeros(c, hi, lo, false);
+        ir_emit_sub(c, count, count, one);
+        return count;
+    }
+    if (strncmp(name, "__builtin_ffs", 13) == 0) {
+        int bits = zc_alloc_temp(c);
+        ir_emit_or(c, bits, lo, hi);
+        int nonzero = zc_ovf_cmp_set_imm(c, bits, 0, CC_NE);
+        int count = zc_pair_count_zeros(c, lo, hi, true);
+        ir_emit_add(c, count, count, one);
+        ir_emit_mul(c, count, count, nonzero);
+        return count;
+    }
+    int lo_count = zc_emit_popcount_nbits(c, lo, 32);
+    int hi_count = zc_emit_popcount_nbits(c, hi, 32);
+    int count = zc_alloc_temp(c);
+    ir_emit_add(c, count, lo_count, hi_count);
+    if (strncmp(name, "__builtin_parity", 16) == 0) ir_emit_and(c, count, count, one);
+    return count;
+}
+
 /* Builtin lowering (bit counting and swapping, va_arg_pack, constant_p, alignof, choose_expr, classify_type): returns true when a builtin in this group was lowered. */
 bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
         const char *name, ZeroCCASTNode *callee, bool callee_is_ident,
@@ -36,6 +94,13 @@ bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 ir_emit_mov_imm(c, t_res, folded);
                 c->expr.is_float = 0;
                 *out_temp = t_res;
+                return true;
+            }
+            if (nbits == 64 && zc_target_is_32bit(c)) {
+                int pair = zc_operand_to64(c, arena, b_arg);
+                *out_temp = zc_emit_bitop_pair(c, bname, pair);
+                c->expr.is_64 = 0;
+                c->expr.is_float = 0;
                 return true;
             }
             int t_x = lower_expr(c, arena, b_arg);

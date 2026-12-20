@@ -22,6 +22,11 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 873 ILP32 long-long bit builtins
+
+Runtime bit counts operate on both GPR64 words; `bswap64` reverses and
+exchanges them. See [RV32 64-bit Integer](./rv32-i64-roadmap.md).
+
 ## 2026-12-20: Sprint 872 ILP32 runtime sign bits
 
 `signbit` and `copysign` no longer shift native 32-bit temporaries as if
