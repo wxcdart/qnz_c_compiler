@@ -21,6 +21,14 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-19: Sprint 840 nested-cast/grouped address initializer scaling
+
+Trailing +/- in static address initializers scales by the left operand's
+type under nested casts and grouping, in brace and scalar paths, including
+array members; grouped function-pointer slots relocate at pointer width;
+ILP32 text data relocs are pointer-width and R_ARM_ABS32 embeds its addend
+for the system linker. See [Frontend and Types](./frontend-and-types.md).
+
 ## 2026-12-19: Sprint 834 AArch32 _Complex float return lanes
 
 _Complex float returns in s0/s1; variadic floating _Complex return is sret. See

@@ -7,6 +7,7 @@
 #include "zero_cc/types/emit_helpers.h"
 
 #include "zero_cc/parser/init_common.h"
+#include "zero_cc/parser/init_addr_prefix.h"
 #include "zero_cc/parser/quad_fold.h"
 #include "zero_cc/parser/dec_fold.h"
 
@@ -2091,31 +2092,8 @@ size_t zc_measure_fam_init_bytes(ZeroCCCompiler *c, const ZeroCCType *st) {
  * 6.7.2.1p3) may write past the struct's fixed size (0 when the object has
  * no such member or it is not initialized); the object's allocation must
  * already include it. */
-/* Sprint 831: casts/grouping parens may wrap the address in any order
- * (`(char **)(&data)`, `(&data)`; PCRE2 pcre2posix_test tables). */
-static size_t zc_skip_addr_prefix(ZeroCCCompiler *c, size_t pos, int *gdepth, size_t *scale) {
-    while (pos < c->lex.token_count && c->lex.tokens[pos].type == TK_LPAREN) {
-        if (!zero_cc_tok_is_type_start(c, pos + 1)) {
-            if (gdepth) (*gdepth)++;
-            pos++; /* grouping '(' */
-            continue;
-        }
-        size_t tp = pos + 1;
-        ZeroCCType cast_t = zero_cc_parse_type_name_at_pos(c, &tp);
-        while (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_STAR) {
-            tp++;
-            cast_t = zero_cc_type_ptr(&cast_t);
-        }
-        if (tp >= c->lex.token_count || c->lex.tokens[tp].type != TK_RPAREN) break;
-        if (scale) *scale = (cast_t.tag == TYPE_PTR && cast_t.base && cast_t.base->size > 0)
-            ? cast_t.base->size : 1;
-        pos = tp + 1;
-    }
-    return pos;
-}
-
 bool zc_probe_cast_amp(ZeroCCCompiler *c) {
-    size_t cast_probe = zc_skip_addr_prefix(c, c->lex.token_pos, NULL, NULL);
+    size_t cast_probe = zc_skip_addr_prefix(c, c->lex.token_pos, NULL);
     return (cast_probe < c->lex.token_count &&
             (c->lex.tokens[cast_probe].type == TK_AMP ||
              (c->lex.tokens[cast_probe].type == TK_LOGAND && cast_probe + 1 < c->lex.token_count &&
@@ -2215,37 +2193,6 @@ static ZeroCCSym *zc_find_static_local(ZeroCCCompiler *c, const char *name) {
         if (strcmp(ls->name, name) == 0 && ls->is_static_local) return ls;
     }
     return NULL;
-}
-
-/* Close grouping/address parens at *pos (Sprint 831). */
-static void zc_close_addr_parens(ZeroCCCompiler *c, size_t *pos, int *pdepth, int *gdepth) {
-    while ((pdepth && *pdepth > 0 || *gdepth > 0) && *pos < c->lex.token_count &&
-           c->lex.tokens[*pos].type == TK_RPAREN) {
-        if (pdepth && *pdepth > 0) (*pdepth)--; else (*gdepth)--;
-        (*pos)++;
-    }
-}
-
-/* Trailing +/- constant on an address leaf, scaled (Sprint 831). */
-static void zc_addr_const_offset(ZeroCCCompiler *c, size_t *ap, size_t scale, size_t *addoff) {
-    if (*ap + 1 < c->lex.token_count && c->lex.tokens[*ap + 1].type == TK_NUM &&
-        (c->lex.tokens[*ap].type == TK_PLUS || c->lex.tokens[*ap].type == TK_MINUS)) {
-        int64_t delta = c->lex.tokens[*ap + 1].num_val * (int64_t)(scale ? scale : 1);
-        *addoff += (size_t)(c->lex.tokens[*ap].type == TK_MINUS ? -delta : delta);
-        *ap += 2;
-    }
-}
-
-/* Existing address forms may close an operand group before +/- N and
- * an enclosing expression group after it. Leave untracked delimiters to
- * the brace walker, and diagnose an opener that never closed. */
-static void zc_finish_brace_addr(ZeroCCCompiler *c, size_t ap, int pdepth,
-                                int gdepth, size_t scale, size_t *addoff) {
-    zc_close_addr_parens(c, &ap, &pdepth, &gdepth);
-    zc_addr_const_offset(c, &ap, scale, addoff);
-    zc_close_addr_parens(c, &ap, &pdepth, &gdepth);
-    c->lex.token_pos = ap;
-    if (pdepth || gdepth) diag_report_error_at_token(c, "unclosed parentheses in brace address initializer");
 }
 
 static void zc_init_cursor_leaf(size_t *cursor, bool has_desig, const ZcInitTarget *tgt) {
@@ -2463,11 +2410,12 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     (c->lex.tokens[c->lex.token_pos].type == TK_LOGAND && c->lex.token_pos + 1 < c->lex.token_count && c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) ||
                    (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN && zc_probe_cast_amp(c))) &&
                    !zc_probe_clit_init(c, c->lex.token_pos, NULL, NULL)) {
-            /* Casts/grouping around the address (Sprint 831); the last
-             * cast's pointee size scales a trailing +/- constant. */
-            int gdepth = 0;
-            size_t cast_scale = 0;
-            c->lex.token_pos = zc_skip_addr_prefix(c, c->lex.token_pos, &gdepth, &cast_scale);
+            /* Casts/grouping around the address (Sprint 831); Sprint
+             * 840 records the prefix so a trailing +/- scales by its
+             * left operand's type. */
+            ZcAddrPrefix pfx;
+            c->lex.token_pos = zc_skip_addr_prefix(c, c->lex.token_pos, &pfx);
+            int gdepth = pfx.gdepth;
             if (c->lex.tokens[c->lex.token_pos].type == TK_LOGAND &&
                 c->lex.token_pos + 1 < c->lex.token_count &&
                 c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) {
@@ -2521,7 +2469,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                     if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_RBRACKET) ap++;
                     if (n > 0) addoff = (size_t)n;
                 }
-                zc_finish_brace_addr(c, ap, pdepth, gdepth, cast_scale, &addoff);
+                zc_finish_brace_addr(c, ap, pdepth, gdepth, pdepth, &pfx, 1, &addoff);
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                     ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                     dr->data_patch_offset = data_patch_off + tgt.abs_off;
@@ -2543,6 +2491,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 /* Parentheses may close before a member/index step:
                  * &(head).first (TAILQ_HEAD_INITIALIZER) as well as
                  * &(head.first). Consume ')' interleaved with steps. */
+                int pdepth0 = pdepth;
                 while (ap < c->lex.token_count && (c->lex.tokens[ap].type == TK_DOT || c->lex.tokens[ap].type == TK_LBRACKET ||
                        ((pdepth > 0 || gdepth > 0) && c->lex.tokens[ap].type == TK_RPAREN))) {
                     if (c->lex.tokens[ap].type == TK_RPAREN) {
@@ -2575,7 +2524,7 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                         if (cur_t.base) cur_t = *cur_t.base;
                     }
                 }
-                zc_finish_brace_addr(c, ap, pdepth, gdepth, cast_scale ? cast_scale : cur_t.size, &addoff);
+                zc_finish_brace_addr(c, ap, pdepth, gdepth, pdepth0, &pfx, cur_t.size ? cur_t.size : 1, &addoff);
                 if (rsl) {
                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                         ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];

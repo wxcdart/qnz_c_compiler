@@ -88,6 +88,29 @@ consumed, leaving comma and brace delimiters to the initializer walker.
 The grouped plus/minus, cast-scale, string, and invalid delimiter cases are
 covered by `test/jit/grouped_brace_address_offset.c` and the driver gate.
 
+Sprint 840: a trailing `+/-` scales by the type of its left operand, not
+the last cast seen. The brace walker records prefix ops outer-to-inner
+(`ZcAddrPrefix` in `parser/init_common.c`); the subtraction sits inside
+every unclosed grouping, so casts outside the deepest unclosed grouping
+have not applied yet: `(char *)((&arr[2]) - 1)` and
+`(int *)(char *)((&arr[2]) - 1)` subtract in int units, while
+`(char *)(int *)(&arr[2]) - 1` and `((char *)(&arr[2])) - 1` subtract in
+char units. The scalar constant-pointer evaluator
+(`jit/const_ptr_eval.h`) recurses through the same cast/grouping prefixes
+(it previously required a cast immediately before `&`), tracks member and
+index steps for array members (`&s.a[2] - 1`, `&s.rows[1][2]`), and the
+scalar dispatch keeps an outer cast whose operand is parenthesized so the
+offset is not rescaled by the inner type. Grouped or cast function-pointer
+initializers (`{(&f)}`, `{((&f))}`, `= ((&f))`, `= (f)`) relocate instead
+of holding zero, with pointer-width slots on ILP32. On the emission side,
+ILP32 text data relocs are pointer-width for every address kind (`.quad`
+previously skipped the next 4-byte slot), extern text relocs carry their
+addend, and `R_ARM_ABS32` embeds its addend in the relocated word because
+ARM uses REL relocations and GNU ld ignores `r_addend`. Regression:
+`test/jit/brace_init_nested_cast_addr.c` (normal suite) and
+`test/isa_qemu/129_brace_init_nested_cast_addr.c`, verified separately in
+JIT, raw-AOT, and text-AOT at `-O0`..`-O3` against GCC.
+
 ## Static complex initializers
 
 Sprint 738 encodes static x86-64 `_Complex long double` using the existing

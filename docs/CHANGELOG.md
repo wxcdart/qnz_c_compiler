@@ -21,6 +21,7 @@
 - Sprint 842: allow named inline-asm operands in slots 10–15 on existing emitters without changing numeric operands, asm goto labels, or constraints.
 
 - Sprint 841: rescan function-like macro names formed by token paste when a complete argument list follows in caller tokens.
+- Sprint 840: scale a trailing `+/-` in a static address initializer by its left operand's type under nested casts and grouping (`(char *)((&arr[2]) - 1)` subtracts in int units, `(char *)(int *)(&arr[2]) - 1` in char units), in both the brace walker and the scalar constant-pointer evaluator, including array members (`&s.a[2] - 1`). Grouped/cast function-pointer slots (`{(&f)}`, `= ((&f))`) now relocate instead of holding zero, at pointer width on ILP32. ILP32 text data relocs emit `.long` for every address kind (was `.quad` for some, skipping the next slot), extern text relocs carry their addend, and `R_ARM_ABS32` embeds its addend in place so the system linker (ARM REL semantics) stops dropping it (`&arr[1]` linked as `&arr[0]`). Regression: `test/jit/brace_init_nested_cast_addr.c` and `test/isa_qemu/129_brace_init_nested_cast_addr.c`.
 
 - Sprint 839: close the enclosing parentheses after a scaled address offset in static brace initializers, without accepting unbalanced groups.
 

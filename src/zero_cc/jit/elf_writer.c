@@ -272,6 +272,24 @@ bool elf_writer_add_relocation(ElfWriterCtx* ctx, uint16_t section_idx,
         ctx->reloc_capacity = new_cap;
     }
 
+    /* Sprint 840: ARM uses REL relocations, so GNU ld reads the addend
+     * from the relocated word and ignores r_addend in our RELA record.
+     * Embed the addend in place for R_ARM_ABS32 data slots; the own
+     * linker overwrites the word with S + r_addend, so this is inert
+     * there.  Without it `&arr[1]` in a static pointer array linked
+     * through the system linker silently became `&arr[0]`. */
+    if (ctx->machine == ELF_MACHINE_ARM && rel_type == 2 /* R_ARM_ABS32 */ &&
+        section_idx >= 1 && section_idx <= (uint16_t)ctx->section_count) {
+        ElfWriterSection *sec = &ctx->sections[section_idx - 1];
+        if (sec->data && offset + 4 <= sec->size) {
+            uint32_t v = (uint32_t)(int32_t)addend;
+            sec->data[offset] = (uint8_t)v;
+            sec->data[offset + 1] = (uint8_t)(v >> 8);
+            sec->data[offset + 2] = (uint8_t)(v >> 16);
+            sec->data[offset + 3] = (uint8_t)(v >> 24);
+        }
+    }
+
     ctx->reloc_offsets[ctx->relocation_count] = offset;
     ctx->reloc_symbol_indices[ctx->relocation_count] = symbol_idx;
     ctx->reloc_types[ctx->relocation_count] = rel_type;

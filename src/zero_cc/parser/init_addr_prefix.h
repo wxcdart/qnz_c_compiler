@@ -1,0 +1,141 @@
+/* Brace-initializer address prefixes: cast/grouping ops around an
+ * address leaf and trailing +/- scaling (Sprints 831/839/840).
+ * Split from init_common.c for the file-size ratchet; included only
+ * there. */
+#ifndef ZERO_CC_PARSER_INIT_ADDR_PREFIX_H
+#define ZERO_CC_PARSER_INIT_ADDR_PREFIX_H
+
+#include "zero_cc/parser/parser.h"
+#include "zero_cc/parser/const_eval.h"
+#include "zero_cc/semantic/diagnostics.h"
+
+/* Sprint 831: casts/grouping parens may wrap the address in any order
+ * (`(char **)(&data)`, `(&data)`; PCRE2 pcre2posix_test tables).
+ * Sprint 840: record the prefix ops outer-to-inner.  A trailing +/-
+ * constant scales by the type of its left operand, which depends on
+ * where the subtraction sits relative to the grouping closes:
+ * `(char *)((&arr[2]) - 1)` subtracts in int units (the cast applies
+ * after), `(char *)(int *)(&arr[2]) - 1` in char units (outermost
+ * cast), `((char *)(&arr[2])) - 1` in char units (cast inside the
+ * closed grouping).  The last cast seen is not the answer. */
+typedef struct {
+    int n;
+    bool is_cast[24];
+    size_t scale[24];
+    int gdepth;
+} ZcAddrPrefix;
+
+static inline size_t zc_skip_addr_prefix(ZeroCCCompiler *c, size_t pos, ZcAddrPrefix *pfx) {
+    if (pfx) memset(pfx, 0, sizeof(*pfx));
+    while (pos < c->lex.token_count && c->lex.tokens[pos].type == TK_LPAREN) {
+        if (!zero_cc_tok_is_type_start(c, pos + 1)) {
+            if (pfx) {
+                pfx->gdepth++;
+                if (pfx->n < 24) { pfx->is_cast[pfx->n] = false; pfx->scale[pfx->n] = 0; pfx->n++; }
+            }
+            pos++; /* grouping '(' */
+            continue;
+        }
+        size_t tp = pos + 1;
+        ZeroCCType cast_t = zero_cc_parse_type_name_at_pos(c, &tp);
+        while (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_STAR) {
+            tp++;
+            cast_t = zero_cc_type_ptr(&cast_t);
+        }
+        if (tp >= c->lex.token_count || c->lex.tokens[tp].type != TK_RPAREN) break;
+        if (pfx && pfx->n < 24) {
+            pfx->is_cast[pfx->n] = true;
+            pfx->scale[pfx->n] = (cast_t.tag == TYPE_PTR && cast_t.base && cast_t.base->size > 0)
+                ? cast_t.base->size : 1;
+            pfx->n++;
+        }
+        pos = tp + 1;
+    }
+    return pos;
+}
+
+/* Close grouping/address parens at *pos (Sprint 831). */
+static inline void zc_close_addr_parens(ZeroCCCompiler *c, size_t *pos, int *pdepth, int *gdepth) {
+    while (((pdepth && *pdepth > 0) || *gdepth > 0) && *pos < c->lex.token_count &&
+           c->lex.tokens[*pos].type == TK_RPAREN) {
+        if (pdepth && *pdepth > 0) (*pdepth)--; else (*gdepth)--;
+        (*pos)++;
+    }
+}
+
+/* Trailing +/- constant on an address leaf, scaled (Sprint 831). */
+static inline void zc_addr_const_offset(ZeroCCCompiler *c, size_t *ap, size_t scale, size_t *addoff) {
+    if (*ap + 1 < c->lex.token_count && c->lex.tokens[*ap + 1].type == TK_NUM &&
+        (c->lex.tokens[*ap].type == TK_PLUS || c->lex.tokens[*ap].type == TK_MINUS)) {
+        int64_t delta = c->lex.tokens[*ap + 1].num_val * (int64_t)(scale ? scale : 1);
+        *addoff += (size_t)(c->lex.tokens[*ap].type == TK_MINUS ? -delta : delta);
+        *ap += 2;
+    }
+}
+
+/* Scale for a +/- at this point: type of the left operand.  An op is
+ * completed when its grouping has closed (casts complete with their
+ * operand).  The subtraction sits inside every uncompleted grouping,
+ * so its left operand is the expression inside the deepest such
+ * grouping: casts outside it have not applied yet
+ * (`(int *)(char *)((&arr[2]) - 1)` subtracts in int units).  With
+ * no uncompleted grouping the root is the outermost op; a grouping
+ * root takes the type of the expression inside it. */
+static inline size_t zc_addr_left_scale(const ZcAddrPrefix *pfx, int pdepth,
+                                 int closes, size_t leaf_scale) {
+    int n = pfx ? pfx->n : 0;
+    int total = n + pdepth;
+    if (total == 0) return leaf_scale;
+    bool done[40];
+    int left = closes;
+    bool operand_done = true; /* the address leaf */
+    for (int i = total - 1; i >= 0; i--) {
+        bool is_cast = i < n && pfx->is_cast[i];
+        if (is_cast) {
+            done[i] = operand_done;
+        } else if (left > 0) {
+            left--;
+            done[i] = true;
+        } else {
+            done[i] = false;
+        }
+        operand_done = done[i];
+    }
+    int root = 0;
+    for (int i = 0; i < total; i++) {
+        bool is_cast = i < n && pfx->is_cast[i];
+        if (!is_cast && !done[i]) root = i + 1;
+    }
+    for (int i = root; i < total; i++) {
+        if (i < n && pfx->is_cast[i]) return pfx->scale[i] ? pfx->scale[i] : 1;
+        if (i >= n) return leaf_scale; /* grouping around the leaf */
+        /* grouping root: fall through to the expression inside */
+    }
+    return leaf_scale;
+}
+
+/* Existing address forms may close an operand group before +/- N and
+ * an enclosing expression group after it, and offsets may repeat
+ * (`((&arr[2]) - 1) + 2`).  Leave untracked delimiters to the brace
+ * walker, and diagnose an opener that never closed. */
+static inline void zc_finish_brace_addr(ZeroCCCompiler *c, size_t ap, int pdepth,
+                                int gdepth, int pdepth0,
+                                const ZcAddrPrefix *pfx, size_t leaf_scale,
+                                size_t *addoff) {
+    /* Closes already consumed interleaved with member/index steps. */
+    int closes = (pdepth0 - pdepth) + ((pfx ? pfx->gdepth : 0) - gdepth);
+    for (;;) {
+        int pd = pdepth, gd = gdepth;
+        zc_close_addr_parens(c, &ap, &pd, &gd);
+        closes += (pdepth - pd) + (gdepth - gd);
+        pdepth = pd; gdepth = gd;
+        size_t before = ap;
+        zc_addr_const_offset(c, &ap,
+                             zc_addr_left_scale(pfx, pdepth0, closes, leaf_scale), addoff);
+        if (ap == before) break;
+    }
+    c->lex.token_pos = ap;
+    if (pdepth || gdepth) diag_report_error_at_token(c, "unclosed parentheses in brace address initializer");
+}
+
+#endif /* ZERO_CC_PARSER_INIT_ADDR_PREFIX_H */

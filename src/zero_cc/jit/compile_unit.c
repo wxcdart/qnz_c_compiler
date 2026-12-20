@@ -718,7 +718,9 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                     }
                 }
             }
-            size_t elem_w = 8;
+            /* Sprint 840: pointer slot width is target-sized; an
+             * 8-byte stride on ILP32 put fp[1] in padding. */
+            size_t elem_w = (size_t)zc_target_ptr_size(c);
             size_t vsize = decl_type.size > 0 ? decl_type.size : 8;
             if (pdecl_unsized && pdecl_arr_len <= 0) {
                 /* Infer below from the brace list; default 1 slot so a
@@ -736,6 +738,20 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                 vinit = true;
                 bool brace_init = (c->lex.token_pos < c->lex.token_count &&
                                    c->lex.tokens[c->lex.token_pos].type == TK_LBRACE);
+                /* Sprint 840: `= (&foo);` / `= (foo);` grouping/cast
+                 * prefix around a function address. */
+                bool paren_fn_init = false;
+                if (!brace_init && c->lex.token_pos < c->lex.token_count &&
+                    c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+                    size_t save_p = c->lex.token_pos;
+                    (void)zc_skip_fn_addr_prefix(c);
+                    if (c->lex.token_pos < c->lex.token_count &&
+                        c->lex.tokens[c->lex.token_pos].type == TK_AMP) c->lex.token_pos++;
+                    paren_fn_init = c->lex.token_pos < c->lex.token_count &&
+                        c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                        zero_cc_find_function(c, c->lex.tokens[c->lex.token_pos].str_val);
+                    if (!paren_fn_init) c->lex.token_pos = save_p;
+                }
                 if (brace_init && pdecl_unsized && pdecl_arr_len <= 0) {
                     /* Count top-level elements of the brace list
                      * (trailing comma does not add one). */
@@ -769,10 +785,12 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                     size_t slots = pdecl_arr_len > 0 ? (size_t)pdecl_arr_len : 1;
                     for (size_t slot = 0; slot < slots; slot++) {
                         size_t slot_off = voff + slot * elem_w;
-                        zero_cc_emit_u64(&c->out.data_section, 0);
+                        for (size_t zb = 0; zb < elem_w; zb++) zero_cc_emit_u8(&c->out.data_section, 0);
                         if (c->lex.token_pos >= c->lex.token_count ||
                             c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) break;
-                        bool is_addr = (c->lex.tokens[c->lex.token_pos].type == TK_AMP);
+                        int fn_depth = zc_skip_fn_addr_prefix(c);
+                        bool is_addr = (c->lex.token_pos < c->lex.token_count &&
+                                        c->lex.tokens[c->lex.token_pos].type == TK_AMP);
                         if (is_addr) c->lex.token_pos++;
                         if (c->lex.token_pos < c->lex.token_count &&
                             c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
@@ -781,6 +799,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             char fn_name[128];
                             snprintf(fn_name, sizeof(fn_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
                             c->lex.token_pos++;
+                            zc_close_fn_addr_prefix(c, fn_depth);
                             ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                             dr->data_patch_offset = slot_off;
                             dr->target_kind = 3; /* function symbol */
@@ -805,6 +824,22 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++;
                     }
                     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) c->lex.token_pos++;
+                } else if (paren_fn_init &&
+                           c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                    /* `int (*fp)(void) = (&foo);` / `= (foo);` */
+                    char fn_name[128];
+                    snprintf(fn_name, sizeof(fn_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+                    c->lex.token_pos++;
+                    while (c->lex.token_pos < c->lex.token_count &&
+                           c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
+                    for (size_t zb = 0; zb < elem_w; zb++) zero_cc_emit_u8(&c->out.data_section, 0);
+                    ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
+                    dr->data_patch_offset = voff;
+                    dr->target_kind = 3;
+                    dr->rodata_offset = 0;
+                    dr->target_data_offset = 0;
+                    dr->target_global_idx = -1;
+                    snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%s", fn_name);
                 } else if (c->lex.tokens[c->lex.token_pos].type == TK_AMP &&
                            c->lex.token_pos + 1 < c->lex.token_count &&
                            c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT &&
@@ -815,7 +850,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                     char fn_name[128];
                     snprintf(fn_name, sizeof(fn_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
                     c->lex.token_pos++;
-                    zero_cc_emit_u64(&c->out.data_section, 0);
+                    for (size_t zb = 0; zb < elem_w; zb++) zero_cc_emit_u8(&c->out.data_section, 0);
                     ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                     dr->data_patch_offset = voff;
                     dr->target_kind = 3; /* function symbol */
@@ -869,7 +904,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                     dr->target_data_offset = (gv ? gv->data_offset : 0) +
                                              (size_t)(addend > 0 ? addend : 0);
                     dr->target_global_idx = gv ? (int)(gv - c->syms.global_vars) : -1;
-                    zero_cc_emit_u64(&c->out.data_section, 0);
+                    for (size_t zb = 0; zb < elem_w; zb++) zero_cc_emit_u8(&c->out.data_section, 0);
                 } else if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
                            zero_cc_find_function(c, c->lex.tokens[c->lex.token_pos].str_val) &&
                            c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
@@ -878,7 +913,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                     char fn_name[128];
                     snprintf(fn_name, sizeof(fn_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
                     c->lex.token_pos++;
-                    zero_cc_emit_u64(&c->out.data_section, 0);
+                    for (size_t zb = 0; zb < elem_w; zb++) zero_cc_emit_u8(&c->out.data_section, 0);
                     ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                     dr->data_patch_offset = voff;
                     dr->target_kind = 3; /* function symbol */
@@ -892,7 +927,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                         zero_cc_emit_u8(&c->out.data_section, (uint8_t)((uint64_t)iv >> (8 * b)));
                 }
             } else {
-                zero_cc_emit_u64(&c->out.data_section, 0);
+                for (size_t zb = 0; zb < elem_w; zb++) zero_cc_emit_u8(&c->out.data_section, 0);
             }
             /* Record the inferred bound in the registered type so
              * `a[0]` etc. see the right element size/extent. */
@@ -1222,11 +1257,18 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             while (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_RPAREN) tp++;
                             /* `(T *) &(expr) ...` is a constant pointer
                              * expression - the paren-pointer branch
-                             * below evaluates it (cast included). */
+                             * below evaluates it (cast included).
+                             * Sprint 840: likewise when the cast operand
+                             * is parenthesized or another cast
+                             * (`(char *)((&arr[2]) - 1)`,
+                             * `(int *)(char *)(&arr[2]) - 1`): stripping
+                             * the outer cast would rescale the trailing
+                             * offset by the inner type. */
                             if (!(tp < c->lex.token_count &&
-                                  c->lex.tokens[tp].type == TK_AMP &&
-                                  tp + 1 < c->lex.token_count &&
-                                  c->lex.tokens[tp + 1].type == TK_LPAREN)) {
+                                  (c->lex.tokens[tp].type == TK_LPAREN ||
+                                   (c->lex.tokens[tp].type == TK_AMP &&
+                                    tp + 1 < c->lex.token_count &&
+                                    c->lex.tokens[tp + 1].type == TK_LPAREN)))) {
                                 c->lex.token_pos = tp;
                                 it = (tp < c->lex.token_count) ? c->lex.tokens[tp].type : TK_EOF;
                             }

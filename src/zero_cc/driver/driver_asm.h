@@ -13,13 +13,11 @@ static inline size_t zc_asm_data_reloc_size(const ZeroCCCompiler *comp,
                                            const ZeroCCDataReloc *reloc) {
     /* A difference of two labels is an integer, not an absolute address. */
     if (reloc->target_kind == 6) return reloc->rodata_offset == 4 ? 4 : 8;
-    /* Match R_RISCV_32 on RV32 and pointer-address relocations on AArch32. */
-    if (comp->tgt.isa == ISA_RISCV32 ||
-        (comp->tgt.isa == ISA_AARCH32 &&
-         (reloc->target_kind == 3 || reloc->target_kind == 4))) {
-        return (size_t)zc_target_ptr_size(comp);
-    }
-    return 8;
+    /* Sprint 840: every address reloc is pointer-width.  ILP32 text
+     * previously emitted .quad for kind 0/1/2/5, skipping the next
+     * 4-byte slot in a pointer array and failing to assemble. */
+    (void)reloc;
+    return (size_t)zc_target_ptr_size(comp);
 }
 
 static inline void zc_emit_asm_static_local_reloc(FILE *out, const char *directive,
@@ -154,8 +152,13 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                     } else if (matching_reloc->target_kind == 2 &&
                                matching_reloc->target_extern_name[0] != '\0') {
                         /* External symbol (undefined in this TU). */
-                        fprintf(comp->asm_st.out, "\t%s\t%s\n", directive,
-                                matching_reloc->target_extern_name);
+                        if (matching_reloc->target_data_offset > 0)
+                            fprintf(comp->asm_st.out, "\t%s\t%s+%zu\n", directive,
+                                    matching_reloc->target_extern_name,
+                                    matching_reloc->target_data_offset);
+                        else
+                            fprintf(comp->asm_st.out, "\t%s\t%s\n", directive,
+                                    matching_reloc->target_extern_name);
                     } else if (matching_reloc->target_kind == 3 &&
                                matching_reloc->target_extern_name[0] != '\0') {
                         /* Function symbol - a function pointer initializer
