@@ -8,6 +8,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 858 | Develop lead | Prototype precompiled-entry W^X nested-function contexts on x86-64 (Walter chose pool over execstack): bounded slot pool with explicit identity/lifetime, capacity-exhaustion behavior, reuse/lifetime tests, GCC-caller interop; update `docs/nested_function_contexts.md`. Other ISAs keep current stub. | `3188c182` | Claimed | After 856 claim preserved; gates exact tree |
 | Long double to float single rounding | 868 | Instinct compiler lane | Fix x86-64 direct and conditional casts from long double to float immediately above/below a binary32 midpoint; preserve direct rounding without a binary64 intermediate. | `73470f01` | Claimed | Independent; gate exact tree |
+| AArch64 direct float builtin ABI | 876 | Instinct compiler lane | Fix Sprint 864 regression: keep direct fixed-signature float builtins on the libc ABI; preserve variadic HFA grouping through function pointers. | `2b7d9830` | In validation | Restore both NEON CI gates; landing window before 868. |
 
 <details>
 <summary>Landed history (247 rows)</summary>
