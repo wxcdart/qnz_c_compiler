@@ -22,6 +22,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Integer expressions in static floating initializers | 846 | Instinct compiler lane | Evaluate supported integer constant expressions before conversion to binary floating point. Fix shifts and integer division, preserve floating-literal behavior, and verify untouched FFmpeg libavutil/iamf.c. | `586d87d9` | Implementing | Maintainer landing window. |
 | Own-linker archive member extraction | 847 | Instinct compiler lane | Resolve each accepted archive member immediately, avoiding unnecessary extraction of a later duplicate provider while retaining duplicate errors for independently required objects. Verify the FFmpeg framepool archive pair. | `002011b1` | Implementing | Maintainer landing window. |
 | Flexible-array initializer before outer trailing comma | 848 | Instinct compiler lane | Reserve flexible-array storage when a static initializer ends with a legal trailing comma; keep pointer relocations in bounds, verifying untouched FFmpeg uops_backend.o. | `55e26237` | Implementing | Maintainer landing window. |
+| Constant false CPU dispatch lowering | 849 | Instinct compiler lane | Avoid emitting references from unreachable branch bodies behind constant short-circuit guards. Preserve required effects and reachable label/case entries; verify untouched FFmpeg x86/rgb2rgb.c. | `82c97561` | Implementing | Maintainer landing window. |
 
 <details>
 <summary>Landed history (210 rows)</summary>
