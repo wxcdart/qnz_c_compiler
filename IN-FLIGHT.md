@@ -6,6 +6,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Develop | 857 | Develop lead | Design file only: activation-bound nested-function contexts (raw/text/JIT trampolines, ABI, lifetime, recursion, escaping pointers, W^X, gates). No code changes. | `1d2ef06b` | Claimed | Docs-only, any slot |
 | 32-bit wide bitfield read-modify-write | 856 | Instinct compiler lane | Correct AArch32/RV32 pre/post increment and decrement of aligned and packed wide bitfields; cover signed division with a wide unsigned RHS if the fix stays in shared bitfield lowering. Verify raw/text AOT against GCC. | `9076d469` | Claimed | Before the scalar-complex return follow-up |
 
 <details>
