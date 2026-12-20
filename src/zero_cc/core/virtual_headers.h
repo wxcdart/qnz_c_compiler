@@ -432,6 +432,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "int isspace(int c);\nint ispunct(int c);\nint isupper(int c);\nint islower(int c);\n"
             "int isprint(int c);\nint isgraph(int c);\nint iscntrl(int c);\n"
             "int tolower(int c);\nint toupper(int c);\n"
+            "int isblank(int c);\nint isascii(int c);\n"
             "#endif\n"
         );
     }
@@ -741,6 +742,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#ifndef _CTYPE_H\n#define _CTYPE_H 1\n"
             "int isspace(int c);\nint isdigit(int c);\nint isalpha(int c);\nint isalnum(int c);\n"
             "int isxdigit(int c);\nint toupper(int c);\nint tolower(int c);\n"
+            "int isblank(int c);\nint isascii(int c);\n"
             "#endif\n"
         );
     }

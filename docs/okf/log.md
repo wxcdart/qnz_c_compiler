@@ -22,6 +22,11 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 869 virtual ctype declarations
+
+The virtual ctype header declares `isblank` and `isascii` in both copies.
+See [Build and Verification](./build-and-verification.md).
+
 ## 2026-12-20: Sprint 862 AArch32 narrowing stores preserve d15
 
 Raw and text emission save and restore d15 around the s30 conversion. See

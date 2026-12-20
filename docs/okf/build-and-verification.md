@@ -876,6 +876,7 @@ Sprint 569: SIZ001 size baselines in `tools/verify/style_baseline.json` bumped (
 
 - Sprint 593: `make sysroot-aarch64` builds the separate AArch64 sysroot from vendored musl. Its `libzerort.a` carries ZeroCC's `soft_quad.c` and `complex.c` built with the producer's AAPCS64 binary128 `long double` ABI, not `libgcc.a`. Musl `libc.a` provides math; `libm.a` is an empty compatibility archive. `make test-release-neon` installs the native x86-64 tarball, verifies and unpacks the matching target companion, and passes it by `--sysroot`. CI and release use a clean container and require 12 NEON and four floating-`printf` runs. `make test-neon-qemu-gnu` remains the separate GNU cross-link interop check.
 
+- Sprint 869: virtual `ctype.h` exposes the libc `isblank(int)` and `isascii(int)` function declarations. This also covers function designators; no macro or implementation is substituted for either libc symbol.
 - Sprint 785: bundled musl `limits.h` has precedence under a configured sysroot. Musl POSIX feature selection exposes `SSIZE_MAX` to callers such as sbase; the no-sysroot virtual header stays in place. The relocated sysroot gate checks the macro and signed size type at `-O0` and `-O2`.
 
 - Sprint 701: the relocated x86-64 sysroot builds and runs the hosted POSIX header fixture at `-O0` and `-O2` with no consumer GCC or binutils. It checks `tm_gmtoff`, `environ`, `_SC_OPEN_MAX`, `TIOCGWINSZ`, `POLLNVAL`, and the nanosecond `stat` fields.
