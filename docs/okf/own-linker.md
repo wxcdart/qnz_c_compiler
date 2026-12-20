@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-20T01:51:34Z
+timestamp: 2026-12-20T03:41:26Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -297,7 +297,10 @@ link). The battery covers:
   Differential cases compare with a system `gcc -no-pie` link.
 - **Cross-target:** call, data and archive cases for AArch64, RV64 and
   RV32 run under target QEMU and compare with static-musl references.
-  The cross-ISA runtime checks also cover AArch32.
+  Missing QEMU and static-musl reference wrappers are reported by name as
+  `SKIP`, not `ok`. Use `make test-linker LINKER_TEST_FLAGS=--strict` when
+  those cases are mandatory. Missing host `gcc`, `readelf`, or `strip`
+  fails the preflight in either mode.
 - **Other linker paths:** native archiver, section garbage collection,
   Fat-LTO objects and archives, stack protector and leak reporting.
 

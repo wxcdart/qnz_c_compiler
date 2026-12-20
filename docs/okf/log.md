@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-20T01:51:34Z
+timestamp: 2026-12-20T03:41:26Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
 timestamp: 2026-12-19T20:05:58Z
@@ -3762,3 +3762,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `own-linker.md`
 - Sprint 850: preserve .bss in the writable load segment after strip
+
+## 2026-12-20 — Updated `own-linker.md`
+- Sprint 852: report own-linker tests skipped for missing tools and make strict coverage enforceable.

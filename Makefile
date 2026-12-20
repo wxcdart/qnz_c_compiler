@@ -650,7 +650,8 @@ test-zir-python: $(ZC_BIN)
 # zero_cc_link_exec into a directly-executable static ET_EXEC, diffing
 # stdout+exit against the system-linker reference.
 test-linker: $(ZC_BIN)
-	@python3 tools/verify/linker_tests.py
+	@python3 tools/verify/test_linker_reporting.py
+	@python3 tools/verify/linker_tests.py $(LINKER_TEST_FLAGS)
 
 # Bundled sysroot (task 7.3): <BUILD_DIR>/sysroot/<arch>/{include,lib} next to
 # <BUILD_DIR>/bin/zerocc, so `zerocc --bundled-sysroot` resolves it from its own

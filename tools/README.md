@@ -59,7 +59,7 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | [`zir_parity.py`](./verify/zir_parity.py) | M1 zir canonical round-trip, producer-op coverage, C/ZIR execution parity | `python3 tools/verify/zir_parity.py` / `make test-zir-parity` |
 | [`gen_zir_python_bindings.py`](./verify/gen_zir_python_bindings.py) | Generate `python/zerocc_zir.py` builder from the hosted-op registry | `python3 tools/verify/gen_zir_python_bindings.py [--check]` |
 | [`zir_python_gate.py`](./verify/zir_python_gate.py) | M1 Python builder freshness, method coverage, fib execution parity | `python3 tools/verify/zir_python_gate.py` / `make test-zir-python` |
-| [`linker_tests.py`](./verify/linker_tests.py) | Own-linker (T2) differential battery | `python3 tools/verify/linker_tests.py` |
+| [`linker_tests.py`](./verify/linker_tests.py) | Own-linker (T2) differential battery | `make test-linker` / `make test-linker LINKER_TEST_FLAGS=--strict` |
 | [`lto_tests.py`](./verify/lto_tests.py) | Cross-TU Link-Time Optimization (-flto) battery | `python3 tools/verify/lto_tests.py` / `make test-lto` |
 | [`pgo_tests.py`](./verify/pgo_tests.py) | Profile-Guided Optimization (-fprofile-generate/-use) battery | `python3 tools/verify/pgo_tests.py` / `make test-pgo` |
 | [`pe_tests.py`](./verify/pe_tests.py) | Windows PE/COFF native output (PE32+ .exe / .dll with .edata export table / COFF .obj) battery | `python3 tools/verify/pe_tests.py` / `make test-pe` |

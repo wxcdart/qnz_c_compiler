@@ -11,7 +11,8 @@ Links zerocc-emitted .o files (and .a archives) with ZeroCC's own linker
   - exercises the error paths: multiple definition, missing main,
     undefined symbol, unsupported-ISA target
 
-Run:  python3 tools/linker_tests.py     (requires `make build/bin/zerocc`)
+Run: python3 tools/verify/linker_tests.py [--strict] (requires `make build/bin/zerocc`)
+Missing optional tools are explicit skips; --strict requires all cases to run.
 """
 import sys
 from pathlib import Path
@@ -19,11 +20,11 @@ from pathlib import Path
 # Make the tools package importable so we can use find_repo_root.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from tools import find_repo_root
+import argparse
 import os
 import shutil
 import struct
 import subprocess
-import sys
 import tempfile
 
 ROOT = find_repo_root()
@@ -33,13 +34,34 @@ BIN = os.path.join(ROOT, "build", "bin", "zerocc")
 RESULTS = []
 
 
-def check(name, ok, detail=""):
-    RESULTS.append((name, ok))
-    tag = "ok  " if ok else "FAIL"
-    line = f"{tag} {name}"
-    if detail and not ok:
+def result(name, status, detail=""):
+    RESULTS.append((name, status))
+    tag = {"pass": "ok", "fail": "FAIL", "skip": "SKIP"}[status]
+    line = f"{tag:4} {name}"
+    if detail and status != "pass":
         line += f"  ({detail})"
     print(line)
+
+
+def check(name, ok, detail=""):
+    result(name, "pass" if ok else "fail", detail)
+
+
+def skip_missing(name, *tools):
+    missing = [tool for tool in tools if not shutil.which(tool)]
+    if missing:
+        result(name, "skip", "not on PATH: " + ", ".join(missing))
+    return bool(missing)
+
+
+def summarize(strict=False):
+    passed = sum(status == "pass" for _, status in RESULTS)
+    failed = sum(status == "fail" for _, status in RESULTS)
+    skipped = sum(status == "skip" for _, status in RESULTS)
+    print(f"\nOwn-linker tests: {passed} passed, {failed} failed, {skipped} skipped ({len(RESULTS)} total)")
+    if strict and skipped:
+        print("FAIL strict coverage: skipped tests are not allowed")
+    return int(failed > 0 or (strict and skipped > 0))
 
 
 def src(name):
@@ -172,11 +194,9 @@ def case_aarch64_run(name, sources, expect_rc=0, archives_of=()):
     """Cross-link AArch64 objects with the own linker, run under
     qemu-aarch64-static, and compare against a musl-gcc-aarch64 -static
     reference (same differential discipline as the isa_qemu battery).
-    Skips (passing) when the QEMU/musl toolchain is unavailable."""
-    qemu = shutil.which("qemu-aarch64-static")
-    refcc = shutil.which("musl-gcc-aarch64")
-    if not qemu or not refcc:
-        check(name, True, "skipped: qemu-aarch64-static / musl-gcc-aarch64 absent")
+    Records a skip when the QEMU/musl toolchain is unavailable."""
+    qemu, refcc = "qemu-aarch64-static", "musl-gcc-aarch64"
+    if skip_missing(name, qemu, refcc):
         return
     with tempfile.TemporaryDirectory(prefix="zerocc_t2_a64_") as work:
         objs = []
@@ -230,11 +250,9 @@ def case_riscv64_run(name, sources, expect_rc=0, archives_of=()):
     """Cross-link RISC-V64 objects with the own linker, run under
     qemu-riscv64-static, and compare against a musl-gcc-riscv64 -static
     reference (same differential discipline as the isa_qemu battery).
-    Skips (passing) when the QEMU/musl toolchain is unavailable."""
-    qemu = shutil.which("qemu-riscv64-static")
-    refcc = shutil.which("musl-gcc-riscv64")
-    if not qemu or not refcc:
-        check(name, True, "skipped: qemu-riscv64-static / musl-gcc-riscv64 absent")
+    Records a skip when the QEMU/musl toolchain is unavailable."""
+    qemu, refcc = "qemu-riscv64-static", "musl-gcc-riscv64"
+    if skip_missing(name, qemu, refcc):
         return
     with tempfile.TemporaryDirectory(prefix="zerocc_t2_rv64_") as work:
         objs = []
@@ -288,11 +306,9 @@ def case_riscv32_run(name, sources, expect_rc=0, archives_of=()):
     """Cross-link RISC-V 32 objects with the own linker, run under
     qemu-riscv32-static, and compare against a musl-gcc-riscv32 -static
     reference (same differential discipline as the isa_qemu battery).
-    Skips (passing) when the QEMU/musl toolchain is unavailable."""
-    qemu = shutil.which("qemu-riscv32-static")
-    refcc = shutil.which("musl-gcc-riscv32")
-    if not qemu or not refcc:
-        check(name, True, "skipped: qemu-riscv32-static / musl-gcc-riscv32 absent")
+    Records a skip when the QEMU/musl toolchain is unavailable."""
+    qemu, refcc = "qemu-riscv32-static", "musl-gcc-riscv32"
+    if skip_missing(name, qemu, refcc):
         return
     with tempfile.TemporaryDirectory(prefix="zerocc_t2_rv32_") as work:
         objs = []
@@ -355,38 +371,19 @@ def case_thread_run(name, src_file):
             p = subprocess.run([exe_x86], capture_output=True, text=True, timeout=30)
             check(f"{name}_x86_64", p.returncode == 0, f"rc={p.returncode}")
 
-        # aarch64 QEMU
-        qemu_a64 = shutil.which("qemu-aarch64-static")
-        if qemu_a64:
-            exe_a64 = os.path.join(work, "thrd_a64")
-            rc, out, err = zc(["--target", "aarch64", "--zerocc-link", path, "-o", exe_a64])
+        for arch in ("aarch64", "riscv64", "riscv32"):
+            label = f"{name}_{arch}"
+            qemu = f"qemu-{arch}-static"
+            if skip_missing(label, qemu):
+                continue
+            exe = os.path.join(work, f"thrd_{arch}")
+            rc, _, err = zc(["--target", arch, "--zerocc-link", path, "-o", exe])
             if rc != 0:
-                check(f"{name}_aarch64", False, f"link failed: {err.strip()}")
-            else:
-                p = subprocess.run([qemu_a64, exe_a64], capture_output=True, text=True, timeout=30)
-                check(f"{name}_aarch64", p.returncode == 0, f"rc={p.returncode}")
-
-        # riscv64 QEMU
-        qemu_rv64 = shutil.which("qemu-riscv64-static")
-        if qemu_rv64:
-            exe_rv64 = os.path.join(work, "thrd_rv64")
-            rc, out, err = zc(["--target", "riscv64", "--zerocc-link", path, "-o", exe_rv64])
-            if rc != 0:
-                check(f"{name}_riscv64", False, f"link failed: {err.strip()}")
-            else:
-                p = subprocess.run([qemu_rv64, exe_rv64], capture_output=True, text=True, timeout=30)
-                check(f"{name}_riscv64", p.returncode == 0, f"rc={p.returncode}")
-
-        # riscv32 QEMU
-        qemu_rv32 = shutil.which("qemu-riscv32-static")
-        if qemu_rv32:
-            exe_rv32 = os.path.join(work, "thrd_rv32")
-            rc, out, err = zc(["--target", "riscv32", "--zerocc-link", path, "-o", exe_rv32])
-            if rc != 0:
-                check(f"{name}_riscv32", False, f"link failed: {err.strip()}")
-            else:
-                p = subprocess.run([qemu_rv32, exe_rv32], capture_output=True, text=True, errors="replace", timeout=30)
-                check(f"{name}_riscv32", p.returncode == 0, f"rc={p.returncode}")
+                check(label, False, f"link failed: {err.strip()}")
+                continue
+            p = subprocess.run([qemu, exe], capture_output=True, text=True,
+                               errors="replace", timeout=30)
+            check(label, p.returncode == 0, f"rc={p.returncode}")
 
 
 def case_stack_protect_run():
@@ -394,11 +391,9 @@ def case_stack_protect_run():
     path = os.path.join(ROOT, "test", "jit", "stack_protect.c")
     with tempfile.TemporaryDirectory(prefix="zerocc_t2_sp_") as work:
         # 1. Positive test:
-        for arch, qemu in [("x86_64", None),
-                           ("aarch64", shutil.which("qemu-aarch64-static")),
-                           ("riscv64", shutil.which("qemu-riscv64-static")),
-                           ("riscv32", shutil.which("qemu-riscv32-static"))]:
-            if arch != "x86_64" and not qemu:
+        for arch in ("x86_64", "aarch64", "riscv64", "riscv32"):
+            qemu = None if arch == "x86_64" else f"qemu-{arch}-static"
+            if qemu and skip_missing(f"stack_protect_{arch}", qemu):
                 continue
             exe = os.path.join(work, f"sp_{arch}")
             args = ["-fstack-protector-all", "--zerocc-link", path, "-o", exe]
@@ -427,11 +422,9 @@ def case_stack_protect_run():
                 "    return 0;\n"
                 "}\n"
             )
-        for arch, qemu in [("x86_64", None),
-                           ("aarch64", shutil.which("qemu-aarch64-static")),
-                           ("riscv64", shutil.which("qemu-riscv64-static")),
-                           ("riscv32", shutil.which("qemu-riscv32-static"))]:
-            if arch != "x86_64" and not qemu:
+        for arch in ("x86_64", "aarch64", "riscv64", "riscv32"):
+            qemu = None if arch == "x86_64" else f"qemu-{arch}-static"
+            if qemu and skip_missing(f"stack_smash_{arch}", qemu):
                 continue
             exe = os.path.join(work, f"smash_{arch}")
             args = ["-fstack-protector-all", "--zerocc-link", smash_src, "-o", exe]
@@ -555,9 +548,8 @@ def case_ar_tests():
         check("ar_writer_toc", ok_toc, f"toc={lines!r}")
 
         # 3. Differential with system ar (if present)
-        sys_ar = shutil.which("ar")
-        if sys_ar:
-            p = subprocess.run([sys_ar, "t", lib], capture_output=True, text=True)
+        if not skip_missing("ar_writer_sys_ar_diff", "ar"):
+            p = subprocess.run(["ar", "t", lib], capture_output=True, text=True)
             sys_lines = [line.strip() for line in p.stdout.strip().splitlines() if line.strip()]
             check("ar_writer_sys_ar_diff", p.returncode == 0 and sys_lines == lines,
                   f"sys={sys_lines!r} vs zc={lines!r}")
@@ -637,8 +629,7 @@ def case_leak_report():
         qemu = {"aarch64": "qemu-aarch64-static",
                 "riscv64": "qemu-riscv64-static",
                 "riscv32": "qemu-riscv32-static"}.get(isa)
-        if qemu and not shutil.which(qemu):
-            check(f"leak_{label}", True, f"skipped: {qemu} absent")
+        if qemu and skip_missing(f"leak_{label}", qemu):
             continue
         ok, detail = True, ""
         with tempfile.TemporaryDirectory(prefix="zerocc_t2_leak_") as work:
@@ -1085,9 +1076,17 @@ def case_strip_bss_preservation():
         check("strip_bss_preservation", ok, detail)
 
 
-def main():
-    if not os.path.exists(BIN):
-        print("build/bin/zerocc missing - run `make build/bin/zerocc` first")
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--strict", action="store_true", help="make any skipped test fail the gate")
+    args = parser.parse_args(argv)
+    RESULTS.clear()
+    if not os.path.isfile(BIN) or not os.access(BIN, os.X_OK):
+        print("FAIL required compiler: run `make build/bin/zerocc` first")
+        return 2
+    missing = [tool for tool in ("gcc", "readelf", "strip") if not shutil.which(tool)]
+    if missing:
+        print("FAIL required tools not on PATH: " + ", ".join(missing))
         return 2
 
     print("-- functional (own linker + gcc differential) --")
@@ -1159,10 +1158,7 @@ def main():
     case_riscv64_run("rv64_data", ["a64_data.c"])
     case_riscv64_run("rv64_ar", ["hi_main.c", "hi_impl.c"], archives_of=(1,))
 
-    passed = sum(1 for _, ok in RESULTS if ok)
-    total = len(RESULTS)
-    print(f"\n{passed}/{total} own-linker tests passed")
-    return 0 if passed == total else 1
+    return summarize(args.strict)
 
 
 if __name__ == "__main__":
