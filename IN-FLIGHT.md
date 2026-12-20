@@ -8,13 +8,13 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Develop | 858 | Develop lead | Prototype precompiled-entry W^X nested-function contexts on x86-64 (Walter chose pool over execstack): bounded slot pool with explicit identity/lifetime, capacity-exhaustion behavior, reuse/lifetime tests, GCC-caller interop; update `docs/nested_function_contexts.md`. Other ISAs keep current stub. | `3188c182` | Claimed | After 856 claim preserved; gates exact tree |
 | Long double to float single rounding | 868 | Instinct compiler lane | Fix x86-64 direct and conditional casts from long double to float immediately above/below a binary32 midpoint; preserve direct rounding without a binary64 intermediate. | `73470f01` | Claimed | Independent; gate exact tree |
-| AArch64 direct float builtin ABI | 876 | Instinct compiler lane | Fix Sprint 864 regression: keep direct fixed-signature float builtins on the libc ABI; preserve variadic HFA grouping through function pointers. | `2b7d9830` | In validation | Restore both NEON CI gates; landing window before 868. |
 
 <details>
-<summary>Landed history (247 rows)</summary>
+<summary>Landed history (248 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| AArch64 direct float builtin ABI | 876 | Instinct compiler lane | Keep fixed-signature float math builtins on the libc ABI; preserve indirect variadic HFA placement. | `faed23e6` | Landed as `7ea7df17` | Installed NEON 24/24; GNU NEON 12/12; GCC HFA/direct-float 292/292 and 866 vector 28/28; native 562/562, optimizer 431 files and no failures (one known ASLR case), ABI 31/31, fuzz 112/0, strict raw 688/688 and AArch64 text 139/139. |
 | Nested callback W^X entry pool prototype | 865 | Instinct compiler lane | Opt-in Linux x86-64 SysV ELF AOT precompiled entries with frame-bound captures, eight slots per nested body, and no executable stack. Leaves Develop 858 for Develop closeout. | `fd29ca31` | Landed as `e694bc13` | Raw/text GCC and ELF 8/8; 7 unsupported-mode diagnostics; native 558/558, optimizer 427 files with no failures (one known ASLR comparison), ABI 31/31, fuzz 112/0, strict raw 688/688 and x86-64 text 139/139. |
 | Virtual math floating classification macros | 874 | Instinct compiler lane | Route fpclassify, isnormal and signbit through the generic builtins and provide the five musl-compatible FP_* codes. | `a5742b60` | Landed as `411a9ff3` | Five-ISA virtual raw/text 80 rows, x86 JIT 16/16, native real header comparison, native 562/562, driver 418/418, preprocessor 24/24, diagnostics 9/9 categories, focused opt, style/OKF pass. |
 | __builtin_fpclassify lowering | 875 | Instinct compiler lane | Evaluate a real FP operand once and select the caller-supplied code, using scalar format boundaries or the supported quad object model. | `fb822626` | Landed as `44d0f3b6` | Five-ISA GCC/raw/text scalar and prior predicate controls, x86 JIT and half, x86/AArch64 quad; native 561/561, opt 429 comparisons, ABI 31/31, fuzz 112 passed, pinned torture 20/20, style/OKF pass. |
