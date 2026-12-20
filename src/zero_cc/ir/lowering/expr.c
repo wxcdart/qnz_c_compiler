@@ -188,7 +188,7 @@ int zc_type_offset_decimal_width(const ZeroCCType *t, size_t off) {
 bool zc_type_offset_is_int128(const ZeroCCType *t, size_t off) {
     if (!t) return false;
     if ((t->tag == TYPE_INT128 || t->tag == TYPE_UINT128) && t->size == 16) return true;
-    if (t->tag == TYPE_ARRAY && t->base) {
+    if ((t->tag == TYPE_ARRAY || zero_cc_type_is_vector(t)) && t->base) {
         size_t el_sz = t->base->size ? t->base->size : 4;
         return zc_type_offset_is_int128(t->base, el_sz ? (off % el_sz) : 0);
     }

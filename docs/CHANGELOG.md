@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 867: preserve the full 128-bit integer lane in local GNU vector brace initializers so vector division and remainder receive the correct operands.
+
 - Sprint 869: declare `isblank` and `isascii` in virtual `<ctype.h>` so hosted C can call them and use their function addresses.
 
 - Sprint 862: preserve AAPCS32 d15 around a single-precision store that narrows through its s30 lane, in raw and text output.

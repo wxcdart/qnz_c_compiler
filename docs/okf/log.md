@@ -22,6 +22,11 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 867 128-bit vector initializer lanes
+
+Local GNU vector brace initialization now stores all 16 bytes of an
+integer lane. See [Frontend and Types](./frontend-and-types.md).
+
 ## 2026-12-20: Sprint 869 virtual ctype declarations
 
 The virtual ctype header declares `isblank` and `isascii` in both copies.

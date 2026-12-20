@@ -127,6 +127,12 @@ constant evaluator rather than creating a relocation. That evaluator uses
 the record layout and rejects nonexistent members and bit-field addresses.
 Regression: `test/jit/null_base_member_offset.c` and c-torture `920928-4`.
 
+Sprint 867: a local GNU vector brace initializer recognizes `__int128` and
+`unsigned __int128` lanes as 16-byte integer leaves. It uses the existing
+full-width initializer store instead of writing only the low word. The
+existing division and remainder helpers are unchanged; the initialized
+operands now retain their high words. Regression: `test/jit/int128_vector_divmod.c`.
+
 Sprint 854: a static-local pointer array referenced only from another
 static local (`static int **q = p;`) segfaulted raw `-O2`/`-O3` and
 `-flto`. The IPO/LTO dead-global strippers did not mark kind-4 (in-TU
