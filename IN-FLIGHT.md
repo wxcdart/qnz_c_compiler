@@ -26,6 +26,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Own-linker test skip reporting | 852 | Instinct compiler lane | Separate tests not executed due to missing tools from successes, report skip reasons, and make required reference coverage auditable. | `300abd56` | Implementing | Maintainer landing window. |
 | Reconcile landed board rows | 853 | Instinct compiler lane | Verify the 17 stale active rows against main and move them to landed history, preserving historical gates. | `300abd56` | Implementing | Docs-only bookkeeping. |
 
+| Develop | 854 | Develop lead | Fix brace-init static-local siblings residual from Sprint 831: static-local array of pointers referenced from another static local segfaults raw -O2; focused GCC differential regression JIT/raw/text. | `f35a2b8d` | Implementing | Bugs first; preserve active claims |
+
 <details>
 <summary>Landed history (211 rows)</summary>
 
