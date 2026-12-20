@@ -22,6 +22,15 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 918 joint-hardening plan published
+
+The shareable joint-hardening plan is now in the repo at
+[docs/joint_hardening_plan.md](../joint_hardening_plan.md): inventory-first
+extraction of one declarative table/evaluator per joint (ILP32 placement,
+complex/HFA/vector classification, initializer evaluation, virtual headers,
+driver/link modes, IR ratchet, nested contexts), each with a differential
+gate. Sequencing assumes active claims 901-903, 905-914, 916-917 land first.
+
 ## 2026-12-20: Sprint 874 virtual math classification macros
 
 Both virtual-header routes now expose the math classification macros
