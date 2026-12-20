@@ -339,6 +339,18 @@ typedef struct {
 #define ZERO_CC_MAX_PARAMS 256
 
 /* Function Definition Record */
+/* Machine-emitted Win64 entry effects; offsets are instruction ends. */
+typedef struct {
+    size_t start, length, push_rbp_end, allocate_end, frame_end;
+    uint32_t allocation;      /* fixed bytes represented in UNWIND_INFO */
+    uint32_t body_allocation; /* probed below the RBP-anchored fixed part */
+    uint8_t frame_offset;
+    uint8_t save_count;
+    uint8_t xmm_count;
+    bool recorded;
+    struct { size_t code_end; uint32_t stack_offset; uint8_t reg; } saves[7], xmm_saves[10];
+} ZeroCCSehPrologue;
+
 typedef struct ZeroCCFunction {
     char name[128];
     size_t text_offset;                   /* Byte offset in text_section */
@@ -494,8 +506,7 @@ typedef struct ZeroCCFunction {
     bool has_specialized_clones;             /* Original function has spawned specialized clones */
 
     /* Sprint 274: Windows PE/COFF SEH & Unwind Tables */
-    size_t stack_frame_size;                 /* Frame size allocated in prologue (for SEH / DWARF) */
-    bool is_frameless;                       /* True if frameless leaf function */
+    ZeroCCSehPrologue seh;
 } ZeroCCFunction;
 
 /* GNU __asm("sym") label / nested-function mangled name: calls and definition emission

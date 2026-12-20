@@ -10,6 +10,7 @@
 #include "zero_cc/isa/isa_backend_simd256.h"
 #include "zero_cc/isa/isa_backend_sve.h"
 #include "zero_cc/ir/lowering/mc/internal.h"
+#include "zero_cc/isa/x86/x86_win64_seh.h"
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
 #include "zero_cc/isa/riscv/riscv_internal.h"
 
@@ -52,7 +53,7 @@ int zc_mc_emit_control(ZeroCCCompiler *c, MCEmitCtx *m) {
                         if ((mask >> reg) & 1u) {
                             /* slot_offsets is indexed by array position (i), not physical reg number */
                             int32_t slot = slot_offsets ? slot_offsets[i] : (8 + (i * 8));
-                            BE(c)->core.emit_load(c, reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot));
+                            BE(c)->core.emit_load(c, reg, zc_seh_csr_base(c), zc_seh_csr_disp(c, slot));
                         }
                     }
                 }

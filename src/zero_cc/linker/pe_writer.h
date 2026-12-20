@@ -48,6 +48,10 @@ typedef struct ZeroCCCompiler ZeroCCCompiler;
 #define ZERO_CC_UWOP_ALLOC_LARGE 1
 #define ZERO_CC_UWOP_ALLOC_SMALL 2
 #define ZERO_CC_UWOP_SET_FPREG   3
+#define ZERO_CC_UWOP_SAVE_NONVOL 4
+#define ZERO_CC_UWOP_SAVE_NONVOL_FAR 5
+#define ZERO_CC_UWOP_SAVE_XMM128 8
+#define ZERO_CC_UWOP_SAVE_XMM128_FAR 9
 
 /* Section Characteristics */
 #define ZERO_CC_IMAGE_SCN_CNT_CODE               0x00000020

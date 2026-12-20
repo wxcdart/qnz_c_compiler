@@ -5,6 +5,7 @@
 #include "zero_cc/isa/x86/x86_64_internal.h"
 #include "zero_cc/isa/x86/x86_64_asm.c"
 #include "zero_cc/ir/abi_classify.h"
+#include "zero_cc/isa/x86/x86_win64_seh.h"
 
 /* x86-64 register info */
 static ISARegInfo x86_64_regs = {
@@ -78,7 +79,7 @@ const ISACallingConvention *x86_64_get_sysv_conv(void) {
 
 /* x86-64 backend implementation */
 static void x86_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t callee_save_mask) {
-    if (c->lowering.is_frameless) return;
+    if (x86_emit_win64_seh_prologue(c, stack_size) || c->lowering.is_frameless) return;
 
     if (c->lowering.omit_frame_pointer) {
         /* Option 4: no frame pointer. Frame slots are addressed from RSP
@@ -200,6 +201,8 @@ static void x86_emit_frame_teardown(ZeroCCCompiler *c) {
 }
 
 
+static void x86_emit_leave(ZeroCCCompiler *c);
+
 static void x86_emit_epilogue(ZeroCCCompiler *c) {
     bool wide_ret = false;
     if (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count) {
@@ -209,26 +212,20 @@ static void x86_emit_epilogue(ZeroCCCompiler *c) {
     if (c->lowering.fn_dirty_upper && !wide_ret) {
         x86_emit_v256_zeroupper(c);
     }
-    if (!c->lowering.is_frameless) {
-        if (c->lowering.omit_frame_pointer) {
-            x86_emit_frame_teardown(c);
-        } else {
-            /* leave */
-            me_emit_u8(c, 0xc9);
-        }
-    }
+    x86_emit_leave(c);
     /* ret */
     me_emit_u8(c, 0xc3);
 }
 
 static void x86_emit_leave(ZeroCCCompiler *c) {
     if (c->lowering.is_frameless) return;
-    if (c->lowering.omit_frame_pointer) {
+    if (zc_win64_seh(c)) x86_win64_xmm_restore(c);
+    if (c->lowering.omit_frame_pointer && !zc_win64_seh_realign(c)) {
         x86_emit_frame_teardown(c);
         return;
     }
-    /* leave */
-    me_emit_u8(c, 0xc9);
+    if (zc_win64_seh(c)) x86_emit_win64_seh_leave(c);
+    else me_emit_u8(c, 0xc9); /* leave */
 }
 
 /* Assembly emission functions for text output - defined in x86_64_asm.c */

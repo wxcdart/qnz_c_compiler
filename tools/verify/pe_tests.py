@@ -552,8 +552,11 @@ def test_pe_seh_unwind_tables():
                dump_p.stderr[:200])
         report("objdump -p parses Function Table (.pdata contents)",
                "The Function Table (interpreted .pdata section contents)" in dump_p.stdout)
-        report("objdump -p decodes .xdata unwind codes",
-               "Dump of .xdata" in dump_p.stdout and "push rbp" in dump_p.stdout)
+        # Binutils 2.38 can mis-decode valid .xdata. Compare its actual bytes
+        # against instruction effects, not an objdump version's wording.
+        from tools.verify.pe_unwind_prologue import compare
+        errors = compare(exe, "objdump")
+        report(".xdata describes the emitted prologues", not errors, "; ".join(errors))
 
         # 3. Parse PE file raw headers
         data = exe.read_bytes()
@@ -701,6 +704,12 @@ def main():
     test_mixed_c_and_obj_linking()
     test_pe_dllimport_dllexport()
     test_pe_seh_unwind_tables()
+    proc = subprocess.run([sys.executable, str(ROOT / "tools/verify/pe_unwind_prologue.py"),
+                           "--zerocc", str(ZEROCC), "--run-rc", "155",
+                           str(ROOT / "test/abi_interop/win64_unwind/prologue.c")],
+                          text=True, capture_output=True)
+    report("Win64 prologue matrix matches unwind metadata", proc.returncode == 0,
+           (proc.stdout + proc.stderr).strip())
     test_pe_static_archive_linking()
     test_pe_gc_sections()
 

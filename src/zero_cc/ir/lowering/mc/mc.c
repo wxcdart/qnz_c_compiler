@@ -13,47 +13,7 @@
 #include "zero_cc/isa/isa_backend_simd256.h"
 #include "zero_cc/isa/isa_backend_sve.h"
 #include "zero_cc/ir/lowering/mc/internal.h"
-
-/* Emit function prologue directly (without IR instruction) */
-void emit_prologue_mc(ZeroCCCompiler *c, size_t frame_size) {
-    /* Use the backend's emit_prologue function */
-    if (BE(c)->core.emit_prologue) {
-        BE(c)->core.emit_prologue(c, frame_size, 0);
-    }
-    if (c->lowering.has_stack_protector && BE(c)->core.emit_stack_guard_init) {
-        BE(c)->core.emit_stack_guard_init(c, c->lowering.canary_stack_off);
-    }
-    /* Sprint 99: snapshot the body-time SP (after frame setup, before any
-     * VLA adjustment) for nonlocal-goto pair marshalling. */
-    if (c->lowering.sp_snap_off > 0 && BE(c)->core.emit_store) {
-        int32_t sd = zero_cc_frame_disp(c, -c->lowering.sp_snap_off);
-        BE(c)->core.emit_store(c, BE(c)->sp_reg, zero_cc_frame_base_reg(c), sd);
-        /* Frame-pointer-omitted functions never touch the FP register,
-         * so here it still holds the caller's (entry-time) value. Keep it:
-         * a nonlocal-goto landing point must re-establish that value after
-         * the foreign jump overwrites the register with the target anchor,
-         * otherwise the caller's frame pointer is clobbered when this
-         * function returns (the OFP epilogue has no `leave`). */
-        if (c->lowering.fp_snap_off > 0 && c->lowering.omit_frame_pointer) {
-            int32_t fd = zero_cc_frame_disp(c, -c->lowering.fp_snap_off);
-            BE(c)->core.emit_store(c, BE(c)->fp_reg, zero_cc_frame_base_reg(c), fd);
-        }
-    }
-    /* Save used callee-saved GPRs in the prologue before function body executes */
-    uint32_t mask = c->regalloc.used_callee_saved_gpr_mask;
-    if (mask && BE(c)->conv && BE(c)->conv->callee_saved_gpr && BE(c)->core.emit_store) {
-        const int *callee_regs = BE(c)->conv->callee_saved_gpr;
-        const int32_t *slot_offsets = BE(c)->conv->callee_save_slot_offsets;
-        int count = BE(c)->conv->callee_saved_gpr_count;
-        for (int i = 0; i < count; i++) {
-            int reg = callee_regs[i];
-            if ((mask >> reg) & 1u) {
-                int32_t slot = slot_offsets ? slot_offsets[i] : (8 + (i * 8));
-                BE(c)->core.emit_store(c, reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot));
-            }
-        }
-    }
-}
+#include "zero_cc/ir/lowering/mc/prologue.h"
 
 typedef struct {
     bool *defined;

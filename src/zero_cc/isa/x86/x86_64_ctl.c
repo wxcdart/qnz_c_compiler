@@ -6,6 +6,7 @@
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/x86/x86_64_internal.h"
 #include "zero_cc/isa/x86/x86_64_asm_internal.h"
+#include "zero_cc/isa/x86/x86_win64_seh.h"
 #include "zero_cc/ir/abi_classify.h"
 
 size_t x86_emit_jmp(ZeroCCCompiler *c, const char *label) {
@@ -356,6 +357,26 @@ void x86_emit_jmp_reg(ZeroCCCompiler *c, int reg) {
     x86_modrm(c, 3, 4, reg & 7); /* jmp r/m64 */
 }
 
+/* Body-time stack allocations have their own runtime size. Probe with
+ * volatile scratch, preserving live values and the fixed RBP anchor. */
+static void x86_emit_win64_probe_dynamic(ZeroCCCompiler *c, int size_reg) {
+    me_emit_u8(c, 0x50); /* push rax */
+    me_emit_u8(c, 0x41); me_emit_u8(c, 0x53); /* push r11 */
+    x86_mov_rr(c, X86_RAX, size_reg);
+    x86_rm(c, 0x8d, X86_R11, X86_RSP, 16); /* lea r11,[rsp+16] */
+    me_emit_u8(c, 0x49); me_emit_u8(c, 0x29); me_emit_u8(c, 0xc3); /* sub r11,rax */
+    x86_rm(c, 0x8d, X86_RAX, X86_RSP, 16); /* lea rax,[rsp+16] */
+    size_t loop = me_get_offset(c);
+    me_emit_u8(c, 0x48); me_emit_u8(c, 0x2d); me_emit_u32(c, 4096); /* sub rax,4096 */
+    me_emit_u8(c, 0x4c); me_emit_u8(c, 0x39); me_emit_u8(c, 0xd8); /* cmp rax,r11 */
+    me_emit_u8(c, 0x72); me_emit_u8(c, 5); /* jb final */
+    me_emit_u8(c, 0x80); me_emit_u8(c, 0x38); me_emit_u8(c, 0); /* cmp byte [rax],0 */
+    me_emit_u8(c, 0xeb); me_emit_u8(c, (uint8_t)(-(int)(me_get_offset(c) + 1 - loop)));
+    me_emit_u8(c, 0x41); me_emit_u8(c, 0x80); me_emit_u8(c, 0x3b); me_emit_u8(c, 0);
+    me_emit_u8(c, 0x41); me_emit_u8(c, 0x5b); /* pop r11 */
+    me_emit_u8(c, 0x58); /* pop rax */
+}
+
 void x86_emit_vla_alloc(ZeroCCCompiler *c, int dst_reg, int size_reg) {
     int32_t sp_disp = c->lowering.vla.cur_sp_slot_disp;
     if (sp_disp != 0) {
@@ -382,6 +403,7 @@ void x86_emit_vla_alloc(ZeroCCCompiler *c, int dst_reg, int size_reg) {
         me_emit_u8(c, 0xA5);
         me_emit_u32(c, (uint32_t)sp_disp);
     }
+    if (zc_win64_seh(c)) x86_emit_win64_probe_dynamic(c, size_reg);
     /* sub rsp, size_reg: 48 29 /r */
     x86_rex(c, 1, (size_reg >> 3) & 1, 0, 0);
     me_emit_u8(c, 0x29);

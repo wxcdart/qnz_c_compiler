@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-20T18:51:49Z
+timestamp: 2026-12-20T19:00:04Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -3923,3 +3923,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `frontend-and-types.md`
 - Sprint 897: write the full address-form ILP32 four-word initializer for wide aggregate leaves.
+
+## 2026-12-20 — Updated `own-linker.md`
+- Sprint 900: machine-grounded Win64 SEH with true RBP chains and probed body allocation

@@ -7,6 +7,34 @@
 #include "zero_cc/ir/lowering/aarch64_leaf_frame.h"
 #include "zero_cc/ir/lowering/x86_shrink_wrap.h"
 
+/* Include operations whose machine emitters can use SIMD scratch outside
+ * the SSA allocator, as well as known floating/vector operations. */
+static inline bool zc_win64_seh_needs_xmm(const Instr *ir, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        Opcode op = (Opcode)ir[i].op;
+        if (ir_opcode_is_float(op) || ir_opcode_is_simd(op) || op == OP_CALL ||
+            op == OP_CALL_INDIRECT || op == OP_PARAM_SAVE_FP || op == OP_VARIADIC_SPILL ||
+            op == OP_MOV_MEM || op == OP_ASM) return true;
+    }
+    return false;
+}
+
+/* Without an unwind anchor, even a temporary emitter-side push is
+ * observable at an exception PC. Only known stack-free bodies qualify. */
+static inline bool zc_win64_seh_stack_free(const Instr *ir, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        switch ((Opcode)ir[i].op) {
+        case OP_NOP: case OP_DEAD: case OP_LABEL: case OP_JMP_LABEL:
+        case OP_MOV_IMM: case OP_MOV: case OP_MOV_REG: case OP_RET:
+        case OP_CALLEE_SAVE_STORES: case OP_CALLEE_SAVE_LOADS:
+            break;
+        default:
+            return false;
+        }
+    }
+    return true;
+}
+
 /* Keep entry, optional pre-frame prefixes and the prologue ordered the
  * same way in the two emitters. The caller owns the common epilogue. */
 static void zc_emit_allocated_ir(ZeroCCCompiler *c, const ZeroCCFunction *lowering_fn,
@@ -14,10 +42,14 @@ static void zc_emit_allocated_ir(ZeroCCCompiler *c, const ZeroCCFunction *loweri
                                  int32_t spill_base_offset) {
     c->lowering.aarch64_leaf_adjust = zc_a64_leaf_frame_adjust(c, lowering_fn, is_ms_fn,
                                                             alloc_frame_size);
+    /* No early return paths may precede a nonempty Win64 prologue. */
+    bool allow_prefix = !(c->emit_seh && c->is_win64_abi && !c->asm_st.emit);
     int32_t recursive_base_bound = fib_loop ? 2 : 0;
-    bool recursive_base = fib_loop || x86_recursive_base_guard(c, lowering_fn, is_ms_fn, &recursive_base_bound);
+    bool recursive_base = allow_prefix && (fib_loop ||
+        x86_recursive_base_guard(c, lowering_fn, is_ms_fn, &recursive_base_bound));
     uint32_t shrink_result = 0;
-    bool shrink_wrapped = !recursive_base && x86_shrink_wrap(c, lowering_fn, is_ms_fn, &shrink_result);
+    bool shrink_wrapped = allow_prefix && !recursive_base &&
+        x86_shrink_wrap(c, lowering_fn, is_ms_fn, &shrink_result);
     if (c->asm_st.emit) {
         emit_function_label_asm(c);
         if (shrink_wrapped) x86_emit_shrink_wrap(c, shrink_result);

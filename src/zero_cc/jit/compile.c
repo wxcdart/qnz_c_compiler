@@ -26,6 +26,7 @@
 #include "zero_cc/parser/definitions.h"
 #include "zero_cc/ir/ir_emitter.h"
 #include "zero_cc/ir/regalloc.h"
+#include "zero_cc/isa/x86/x86_win64_seh.h"
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/opt/opt_pgo.h"
 #include "zero_cc/jit/compile.h"
@@ -1106,7 +1107,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         if (c->loc.hash_buckets && c->loc.hash_bucket_count > 0) {
             for (size_t b = 0; b < c->loc.hash_bucket_count; b++) c->loc.hash_buckets[b] = -1;
         }
-        c->loc.stack_frame = BE(c)->callee_save_frame_reserve; /* Reserve top of frame for callee-saves */
+        c->loc.stack_frame = zc_function_frame_reserve(c); /* Reserve top of frame for callee-saves */
 
         /* Stack protector canary slot: sits between local variables and
          * the callee-saved register reserve / saved FP. */
@@ -1427,7 +1428,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 if (c->loc.hash_buckets && c->loc.hash_bucket_count > 0) {
                     for (size_t b = 0; b < c->loc.hash_bucket_count; b++) c->loc.hash_buckets[b] = -1;
                 }
-                c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+                c->loc.stack_frame = zc_function_frame_reserve(c);
                 if (c->opts.stack_protector != 0) {
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;

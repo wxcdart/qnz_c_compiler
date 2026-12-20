@@ -29,6 +29,7 @@
 #include "zero_cc/opt/opt_pgo.h"
 #include "zero_cc/dwarf/dwarf.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
+#include "zero_cc/isa/x86/x86_win64_seh.h"
 #include "zero_cc/isa/riscv/riscv_common.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
 #include "zero_cc/ir/lowering/emit_allocated_ir.h"
@@ -1923,14 +1924,16 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
 
     live_range_free(&lra);
 
-    /* Allocate frame spill slots for any temps that were spilled */
+    bool win64_seh = zc_win64_seh(c);
+    int min_reserve = zc_frame_spill_reserve(c, win64_seh && zc_win64_seh_needs_xmm(ir_get_buffer(c), ir_get_count(c)));
+    /* Allocate frame spill slots for any temps that were spilled. */
     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
     /* Ensure spill_base_offset is at least CALLEE_SAVE_FRAME_RESERVE to avoid overlapping with callee-saved register area,
      * unless the function has no frame needs (no stack slots, no spills, and no callee-saved registers). */
-    if (c->loc.stack_frame == 0 && c->regalloc.next_spill_slot == 0 && c->regalloc.used_callee_saved_gpr_mask == 0) {
-        c->loc.stack_frame = 0;
-    } else if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve) {
-        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+    if (c->loc.stack_frame < min_reserve &&
+        (c->loc.stack_frame != 0 || c->regalloc.next_spill_slot != 0 ||
+         c->regalloc.used_callee_saved_gpr_mask != 0 || c->lowering.seh_save_xmm)) {
+        c->loc.stack_frame = min_reserve;
     }
     int32_t spill_base_offset = c->loc.stack_frame;
     c->regalloc.spill_base_offset = spill_base_offset;
@@ -2050,26 +2053,20 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
 
     if (c->opts.sanitize_address) is_leaf = false;
 
-    /* Option 1: Leaf functions with no stack needs are frameless */
+    /* True leaves without stack, nonvolatile, or frame-address needs are frameless. */
     c->lowering.is_frameless = (!c->lowering.has_stack_protector &&
                                 !c->dwarf.enabled &&
                                 is_leaf && total_frame_size == 0 &&
                                 c->regalloc.used_callee_saved_gpr_mask == 0 &&
                                 c->lowering.static_local_rt_off == 0 &&
-                                !c->lowering.has_frame_address);
+                                !c->lowering.has_frame_address &&
+                                (!win64_seh || zc_win64_seh_stack_free(ir_buf, ir_count)));
 
-    /* Option 3: x86-64 System V Red Zone optimization:
-     * Leaf functions with <= red_zone_bytes can use the Red Zone below SP directly
-     * without adjusting SP. */
+    /* System V leaf frames can use the red zone, Win64 SEH frames cannot. */
     size_t alloc_frame_size = total_frame_size;
-    if (zc_target_has_red_zone(c) && !c->lowering.has_stack_protector && !c->dwarf.enabled && is_leaf && total_frame_size <= (size_t)zc_target_red_zone_bytes(c) && !c->lowering.has_frame_address &&
+    if (!win64_seh && zc_target_has_red_zone(c) && !c->lowering.has_stack_protector && !c->dwarf.enabled && is_leaf && total_frame_size <= (size_t)zc_target_red_zone_bytes(c) && !c->lowering.has_frame_address &&
         !align_realign) {
         alloc_frame_size = 0;
-    }
-
-    if (lowering_fn) {
-        lowering_fn->stack_frame_size = alloc_frame_size;
-        lowering_fn->is_frameless = c->lowering.is_frameless;
     }
 
     /* Option 4: Frame pointer omission for fixed-frame functions.
@@ -2100,6 +2097,9 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
         /* Disable frame pointer omission for variadic functions:
          * va_start offset computation assumes a stable frame pointer. */
         bool is_variadic_fn = (lowering_fn != NULL) && lowering_fn->is_variadic;
+        /* Machine emitters can temporarily push scratch even in leaf
+         * bodies. Keep an anchor unless this is a proven frameless leaf. */
+        if (win64_seh) omit_wanted = false;
         if (align_realign) {
             /* C11 _Alignas(N>16) realign mode: the frame is anchored to the
              * realigned SP', so slots are SP-relative with delta = frame

@@ -64,6 +64,7 @@ typedef struct {
                                           (FP - final_SP) distance. In _Alignas realign mode
                                           (frame_align > 16) it equals the N-rounded frame
                                           size: the frame is anchored to the realigned SP'. */
+    bool seh_save_xmm;                /* Reserve the low 128 bits of Win64 nonvolatile XMMs. */
     int32_t max_outgoing_align;        /* SysV: widest alignment any outgoing stack argument of
                                           this function needs (a past-window vector rides the
                                           caller stack aligned to its width). Folded into the

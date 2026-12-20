@@ -11,6 +11,7 @@
 #include "zero_cc/linker/coff_reader.h"
 #include "zero_cc.h"
 #include "zero_cc/types/global_vars.h"
+#include "zero_cc/linker/pe_unwind.h"
 
 static inline uint32_t pe_align_up(uint32_t val, uint32_t align) {
     if (align == 0) return val;
@@ -573,7 +574,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     size_t total_text_size = stub_size + comp->out.text_section.length + thunks_size;
 
     /* Build SEH .pdata/.xdata if requested */
-    PeSehFunc seh_funcs[1024];
+    PeSehFunc seh_funcs[ZERO_CC_MAX_FUNCTIONS];
     size_t num_seh_funcs = 0;
     uint8_t *xdata_buf = NULL;
     size_t cur_xdata_len = 0;
@@ -586,7 +587,6 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
             ZeroCCFunction *f = &comp->syms.functions[i];
             if (!f->name[0] || f->is_prototype || f->is_external || f->is_object || f->lto_eliminated) continue;
             if (f->text_size == 0) continue;
-            if (num_seh_funcs >= 1024) break;
 
             while (cur_xdata_len % 4 != 0) {
                 if (cur_xdata_len >= xdata_cap) {
@@ -595,68 +595,18 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
                 }
                 xdata_buf[cur_xdata_len++] = 0;
             }
-            if (cur_xdata_len + 32 > xdata_cap) {
+            if (cur_xdata_len + 128 > xdata_cap) {
                 xdata_cap *= 2;
                 xdata_buf = (uint8_t *)realloc(xdata_buf, xdata_cap);
             }
-
+            const ZeroCCSehPrologue *u = &f->seh;
+            if (!u->recorded || u->start != f->text_offset || u->length > 255) {
+                fprintf(stderr, "zerocc: cannot encode Win64 unwind prologue for '%s'\n", f->name);
+                free(xdata_buf);
+                return false;
+            }
             uint32_t uoff = (uint32_t)cur_xdata_len;
-            ZeroCCUnwindInfoHeader hdr;
-            memset(&hdr, 0, sizeof(hdr));
-            hdr.version_and_flags = 0x01; /* Version 1, Flags 0 */
-
-            uint16_t codes[8];
-            memset(codes, 0, sizeof(codes));
-            size_t n_codes = 0;
-
-            if (f->is_frameless) {
-                hdr.size_of_prolog = 0;
-                hdr.count_of_codes = 0;
-                hdr.frame_register_and_offset = 0;
-            } else if (f->stack_frame_size == 0) {
-                hdr.size_of_prolog = 4;
-                hdr.count_of_codes = 2;
-                hdr.frame_register_and_offset = 5; /* RBP, offset 0 */
-                codes[0] = (uint16_t)(4 | (ZERO_CC_UWOP_SET_FPREG << 8));
-                codes[1] = (uint16_t)(1 | (ZERO_CC_UWOP_PUSH_NONVOL << 8) | (5 << 12));
-                n_codes = 2;
-            } else {
-                hdr.size_of_prolog = 11;
-                hdr.frame_register_and_offset = 5; /* RBP, offset 0 */
-                size_t sz = f->stack_frame_size;
-                if (sz <= 128 && (sz % 8 == 0)) {
-                    uint8_t op_info = (uint8_t)((sz - 8) / 8);
-                    codes[0] = (uint16_t)(11 | (ZERO_CC_UWOP_ALLOC_SMALL << 8) | (op_info << 12));
-                    codes[1] = (uint16_t)(4 | (ZERO_CC_UWOP_SET_FPREG << 8));
-                    codes[2] = (uint16_t)(1 | (ZERO_CC_UWOP_PUSH_NONVOL << 8) | (5 << 12));
-                    codes[3] = 0; /* padding */
-                    hdr.count_of_codes = 3;
-                    n_codes = 4;
-                } else if (sz <= 512 * 1024 - 8) {
-                    codes[0] = (uint16_t)(11 | (ZERO_CC_UWOP_ALLOC_LARGE << 8));
-                    codes[1] = (uint16_t)(sz / 8);
-                    codes[2] = (uint16_t)(4 | (ZERO_CC_UWOP_SET_FPREG << 8));
-                    codes[3] = (uint16_t)(1 | (ZERO_CC_UWOP_PUSH_NONVOL << 8) | (5 << 12));
-                    hdr.count_of_codes = 4;
-                    n_codes = 4;
-                } else {
-                    codes[0] = (uint16_t)(11 | (ZERO_CC_UWOP_ALLOC_LARGE << 8) | (1 << 12));
-                    uint32_t sz32 = (uint32_t)sz;
-                    memcpy(&codes[1], &sz32, 4);
-                    codes[3] = (uint16_t)(4 | (ZERO_CC_UWOP_SET_FPREG << 8));
-                    codes[4] = (uint16_t)(1 | (ZERO_CC_UWOP_PUSH_NONVOL << 8) | (5 << 12));
-                    codes[5] = 0;
-                    hdr.count_of_codes = 5;
-                    n_codes = 6;
-                }
-            }
-
-            memcpy(xdata_buf + cur_xdata_len, &hdr, sizeof(hdr));
-            cur_xdata_len += sizeof(hdr);
-            if (n_codes > 0) {
-                memcpy(xdata_buf + cur_xdata_len, codes, n_codes * sizeof(uint16_t));
-                cur_xdata_len += n_codes * sizeof(uint16_t);
-            }
+            cur_xdata_len += zc_pe_encode_unwind(xdata_buf + cur_xdata_len, u);
 
             seh_funcs[num_seh_funcs].begin_rva = (uint32_t)(stub_size + f->text_offset);
             seh_funcs[num_seh_funcs].end_rva   = (uint32_t)(stub_size + f->text_offset + f->text_size);

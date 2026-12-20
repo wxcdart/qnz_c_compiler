@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/isa/x86/x86_win64_seh.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/types/symbol_mgmt.h"
 #include "zero_cc/ir/zir_load.h"
@@ -691,7 +692,7 @@ static bool zir_compile_func(ZirBackend *b, size_t decl_idx) {
             c->loc.hash_buckets[k] = -1;
         }
     }
-    c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+    c->loc.stack_frame = zc_function_frame_reserve(c);
     if (c->opts.stack_protector != 0) {
         c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
         c->loc.canary_offset = c->loc.stack_frame;

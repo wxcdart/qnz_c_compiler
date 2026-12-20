@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-20T03:49:15Z
+timestamp: 2026-12-20T19:00:04Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -65,6 +65,16 @@ Sprint 818 coalesces input spellings that refer to the same physical archive and
 | `macho_writer.{h,c}` | macOS Mach-O 64-bit native output writer (Sprint 251 & 255): standalone executables (`MH_EXECUTE`), dynamic link libraries (`MH_DYLIB` / `.dylib`, `-shared`) with `LC_ID_DYLIB`, relocatable objects (`MH_OBJECT` / `.o`, `-c`), `__PAGEZERO`/`__TEXT`/`__DATA`/`__LINKEDIT` segments, dynamic loader commands (`LC_LOAD_DYLINKER`, `LC_LOAD_DYLIB`), `LC_MAIN` entry point, and multi-TU object linker (`zero_cc_macho_link_objects`). |
 | `macho_reader.{h,c}` | macOS Mach-O 64-bit object reader (Sprint 255): validates `MH_MAGIC_64` (`0xfeedfacf`), parses `LC_SEGMENT_64` section tables (`__text`, `__cstring`, `__data`, `__bss`), section relocation records (`ZeroCCMachORelocation`), and `LC_SYMTAB` symbol tables (`ZeroCCNlist64`). |
 | `linker.{h,c}` | `zero_cc_link_exec(out, objects, archives, err)`: the pipeline below. |
+
+Sprint 900: single-translation-unit `-fseh` records machine prologue
+instruction ends and the actual GPR and XMM save slots before writing
+`.pdata` and `.xdata`. RBP points at the caller's saved RBP. Large frames
+probe and allocate the remaining area below the fixed RBP-anchored region,
+which preserves the four-bit unwind frame offset and real frame walks.
+Realigned bodies still restore RSP from RBP in a recognized Win64 epilogue.
+The PE byte verifier checks metadata independently of objdump's annotations;
+the Windows SDK fixture separately uses the native unwinder. COFF multiple
+translation units remain outside this path.
 
 Driver integration (`src/main.c`): `--zerocc-link` (with `-o`) selects the
 own linker; supports x86-64, aarch64, aarch32, riscv64, and riscv32 (rejected with a clear error otherwise).
