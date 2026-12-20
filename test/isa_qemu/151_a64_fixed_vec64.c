@@ -34,14 +34,14 @@ __attribute__((noinline)) uint32_t on_stack(double d0, double d1, double d2, dou
 static f2 (*volatile get_indirect)(void) = make_vector;
 static f2 (*volatile identity_indirect)(f2) = preserve_bits;
 int main(void) {
-#if defined(__GNUC__) && !defined(__ZEROCC__) && !defined(__zerocc__)
+#if defined(__aarch64__) && defined(__GNUC__) && !defined(__ZEROCC__) && !defined(__zerocc__)
     /* AAPCS64 preserves the low 64 bits of v15. Keep a live sentinel
      * here deliberately, independent of GCC's normal register choices. */
     register u2 saved __asm__("d15") = {0x102a4501U, 0xfe963533U};
     __asm__ volatile ("" : "+w"(saved));
 #endif
     f2 a = make_vector(), b = get_indirect();
-#if defined(__GNUC__) && !defined(__ZEROCC__) && !defined(__zerocc__)
+#if defined(__aarch64__) && defined(__GNUC__) && !defined(__ZEROCC__) && !defined(__zerocc__)
     __asm__ volatile ("" : "+w"(saved));
     if (saved[0] != 0x102a4501U || saved[1] != 0xfe963533U) return 6;
 #endif
