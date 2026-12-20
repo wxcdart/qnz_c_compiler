@@ -15,6 +15,7 @@
 #include "zero_cc/core/buffers.h"
 #include "zero_cc/core/compiler_state.h"
 #include "zero_cc/core/cpp_expr.h"
+#include "zero_cc/core/preprocessor_rescan.h"
 #include "zero_cc/core/virtual_headers.h"
 #include "zero_cc/lexer/scan.h"
 
@@ -539,7 +540,8 @@ static const char *cpp_skip_conditional_tail(ZeroCCPreprocessor *cpp, const char
     return p;
 }
 
-void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBuffer *out) {
+static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
+                             ZeroCCBuffer *out, size_t *pending_call) {
     if (!src) return;
     const char *p = src;
     bool at_line_start = true;
@@ -1351,13 +1353,7 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                     cpp_record_arg_expanded(cpp, (int)(m - cpp->macros));
                     if (cpp->expanding_top < 39) cpp->expanding_stack[++cpp->expanding_top] = (int)(m - cpp->macros);
                     cpp->expand_depth++;
-                    {
-                        size_t obj_saved_line = cpp->line_num;
-                        zero_cc_cpp_process_text(cpp, m->replacement, out);
-                        cpp->line_num = obj_saved_line;
-                    }
-                    cpp->expand_depth--;
-                    if (cpp->expanding_top >= 0) cpp->expanding_top--;
+                    cpp_rescan_replacement(cpp, m->replacement, &p, out, pending_call);
                 } else {
                     const char *ws_skip = p;
                     size_t ws_newlines = 0;
@@ -2095,16 +2091,11 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
                     }
                     /* Any still-pending paste (## at end of body) has no
                      * operand; the text is discarded (constraint violation). */
-                    {
-                        size_t body_saved_line = cpp->line_num;
-                        zero_cc_cpp_process_text(cpp, temp_buf.data, out);
-                        cpp->line_num = body_saved_line;
-                    }
-                    cpp->expand_depth--;
+                    cpp_rescan_replacement(cpp, temp_buf.data, &p, out, pending_call);
                     zero_cc_buf_free(&temp_buf);
-                        if (cpp->expanding_top >= 0) cpp->expanding_top--;
                         for (int k = 0; k < arg_count; k++) free(args[k]);
                     } else {
+                        if (pending_call && !*cpp_rescan_space(ws_skip)) *pending_call = out->length;
                         zero_cc_buf_puts(out, ident);
                         continue;
                     }
@@ -2134,6 +2125,10 @@ void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBu
 
         zero_cc_buf_putc(out, *p++);
     }
+}
+
+void zero_cc_cpp_process_text(ZeroCCPreprocessor *cpp, const char *src, ZeroCCBuffer *out) {
+    cpp_process_text(cpp, src, out, NULL);
 }
 
 /* Emit the active table, not preprocessed C text. A variadic slot named

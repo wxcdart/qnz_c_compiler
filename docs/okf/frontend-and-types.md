@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-19T22:02:05Z
+timestamp: 2026-12-20T00:27:51Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -854,3 +854,7 @@ A local declarator preserves an atomic qualifier already present on its typedef 
 ## File-scope alignment specifier order
 
 File-scope object declarations like `_Alignas(8) static const unsigned char a[8]` accept alignment before or between storage and type qualifiers, retaining the requested alignment, object size and linkage.
+
+## Function-like macros at replacement boundaries
+
+A terminal function-like macro name produced by replacement, including `##`, is eligible for expansion when a complete argument list follows in the caller. The preprocessor revisits that name with its arguments, not the already emitted prefix. A name inhibited by active expansion stays unexpanded.
