@@ -22,6 +22,11 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-20: Sprint 872 ILP32 runtime sign bits
+
+`signbit` and `copysign` no longer shift native 32-bit temporaries as if
+they held an entire double. See [ISA Backends](./isa-backends.md).
+
 ## 2026-12-20: Sprint 871 normal floating-point classification
 
 `__builtin_isnormal` uses the exponent and retains the source format

@@ -72,6 +72,11 @@ scaling the value. The high 32-bit word works on ILP32 and LP64. Widened
 `float` retains the binary32 minimum-normal threshold; existing quad
 classification keeps its separate object path.
 
+Sprint 872: `__builtin_signbit` and `__builtin_signbitf` read the scalar
+FP sign from the high word on ILP32. Scalar `__builtin_copysign` replaces
+only that word's sign bit, leaving the low word and all payload bits intact.
+LP64 and quad paths retain their existing placement.
+
 ## Lazy Backend Initialization
 
 The global ISA→vtable registry lives in `src/zero_cc/isa/backend_registry.c` (Sprint 114: extracted from `x86_64.c` so no single ISA emitter owns the lookup). Backend structs (`x86_64_backend`, `aarch64_backend`, `riscv64_backend`, `riscv32_backend`) are non-`const` and lazily wired with their assembly emitter callbacks via `zero_cc_init_backends_once()` inside `zero_cc_get_backend()` and `zero_cc_get_native_backend()`.

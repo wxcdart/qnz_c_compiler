@@ -12,14 +12,24 @@
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
 #include "zero_cc/ir/lowering/builtins/sve_pred.h"
 
-/* Scalar FP values are held as binary64 on all hosted targets. Read the
- * little-endian high word explicitly so ILP32 doesn't truncate the exponent. */
-static int zc_f64_exponent(ZeroCCCompiler *c, int value) {
-    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-    int32_t slot = (c->loc.stack_frame += 8);
+static int32_t zc_f64_spill(ZeroCCCompiler *c, int value) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    int32_t slot = c->loc.stack_frame;
     ir_emit_fstore(c, value, TEMP_NONE, -slot);
-    int upper_addr = zc_alloc_temp(c), upper = zc_alloc_temp(c);
-    ir_emit_lea(c, upper_addr, BE(c)->fp_reg, 4 - slot);
+    return slot;
+}
+
+/* The supported scalar layouts are little-endian. Use a 32-bit load
+ * at the address of the high word, never a truncated machine-word shift. */
+static int zc_f64_hi_addr(ZeroCCCompiler *c, int32_t slot) {
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, 4 - slot);
+    return addr;
+}
+
+static int zc_f64_exponent(ZeroCCCompiler *c, int value) {
+    int upper_addr = zc_f64_hi_addr(c, zc_f64_spill(c, value));
+    int upper = zc_alloc_temp(c);
     ir_emit_load_32(c, upper, upper_addr);
     int shift = zc_alloc_temp(c), mask = zc_alloc_temp(c), exp = zc_alloc_temp(c);
     ir_emit_mov_imm(c, shift, 20);
@@ -27,6 +37,26 @@ static int zc_f64_exponent(ZeroCCCompiler *c, int value) {
     ir_emit_shr(c, exp, upper, shift);
     ir_emit_and(c, exp, exp, mask);
     return exp;
+}
+
+/* Keep every magnitude/payload bit, including the untouched low word. */
+static int zc_f64_copysign_ilp32(ZeroCCCompiler *c, int x, int y) {
+    int32_t slot = zc_f64_spill(c, y);
+    int addr = zc_f64_hi_addr(c, slot);
+    int hy = zc_alloc_temp(c), hx = zc_alloc_temp(c);
+    ir_emit_load_32(c, hy, addr);
+    ir_emit_fstore(c, x, TEMP_NONE, -slot);
+    ir_emit_load_32(c, hx, addr);
+    int sign = zc_alloc_temp(c), mag = zc_alloc_temp(c);
+    int mask = zc_alloc_temp(c), out = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, mask, INT32_MIN);
+    ir_emit_and(c, sign, hy, mask);
+    ir_emit_mov_imm(c, mask, INT32_MAX);
+    ir_emit_and(c, mag, hx, mask);
+    ir_emit_or(c, mag, mag, sign);
+    ir_emit_store_32(c, mag, addr);
+    ir_emit_fload(c, out, TEMP_NONE, -slot);
+    return out;
 }
 
 /* Builtin lowering (isinf, signbit, float comparisons, copysign): returns true when a builtin in this group was lowered. */
@@ -105,14 +135,16 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)arg_temp);
                 arg_temp = conv;
             }
-            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-            c->loc.stack_frame += 8;
-            int32_t slot = c->loc.stack_frame;
-            ir_emit_fstore(c, (uint32_t)arg_temp, TEMP_NONE, -slot);
+            int32_t slot = zc_f64_spill(c, arg_temp);
             int int_temp = zc_alloc_temp(c);
-            ir_emit_load(c, int_temp, BE(c)->fp_reg, -slot);
+            bool ilp32 = zc_target_is_32bit(c);
+            if (ilp32) {
+                ir_emit_load_32(c, int_temp, zc_f64_hi_addr(c, slot));
+            } else {
+                ir_emit_load(c, int_temp, BE(c)->fp_reg, -slot);
+            }
             int shift_imm = zc_alloc_temp(c);
-            ir_emit_mov_imm(c, shift_imm, 63);
+            ir_emit_mov_imm(c, shift_imm, ilp32 ? 31 : 63);
             int res_temp = zc_alloc_temp(c);
             ir_emit_shr(c, res_temp, int_temp, shift_imm);
             c->expr.is_float = 0;
@@ -358,10 +390,12 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)t_y);
                 t_y = conv;
             }
-            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-            c->loc.stack_frame += 8;
-            int32_t slot = c->loc.stack_frame;
-            ir_emit_fstore(c, (uint32_t)t_y, TEMP_NONE, -slot);
+            if (zc_target_is_32bit(c)) {
+                *out_temp = zc_f64_copysign_ilp32(c, t_x, t_y);
+                c->expr.is_float = 1;
+                return true;
+            }
+            int32_t slot = zc_f64_spill(c, t_y);
             int y_int = zc_alloc_temp(c);
             ir_emit_load(c, y_int, BE(c)->fp_reg, -slot);
             int sh63 = zc_alloc_temp(c);

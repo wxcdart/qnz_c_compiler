@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 872: use the binary64 high word for runtime sign-bit tests and copy only the sign bit for ILP32 `__builtin_copysign`.
+
 - Sprint 871: classify binary32 and binary64 normal values by exponent, including subnormal boundaries on all hosted targets.
 
 - Sprint 870: x86-64 raw AOT and JIT preserve the magnitude of unsigned int operands in mixed float expressions, matching the text emitter.
