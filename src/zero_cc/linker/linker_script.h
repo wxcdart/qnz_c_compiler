@@ -513,6 +513,16 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                 snprintf(sec.name, sizeof(sec.name), "%s", sec_name);
 
                 p = zc_skip_ws_and_comments(p);
+                /* Explicit VMA: .sec 0x08001000 [(attr)] : ... (936) */
+                if (isdigit((unsigned char)*p) || strncasecmp(p, "ORIGIN", 6) == 0) {
+                    uint64_t vma_val = 0;
+                    const char *np = zc_parse_expr(p, script, &vma_val);
+                    if (np) {
+                        sec.explicit_vma = vma_val;
+                        sec.has_explicit_vma = true;
+                        p = zc_skip_ws_and_comments(np);
+                    }
+                }
                 /* Attributes before colon: (NOLOAD) */
                 if (*p == '(') {
                     if (strncasecmp(p, "(NOLOAD)", 8) == 0) {

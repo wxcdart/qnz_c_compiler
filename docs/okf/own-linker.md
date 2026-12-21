@@ -422,6 +422,14 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
       Regression: `test_unknown_region_diagnostic` in
       `tools/verify/baremetal_test.py`.
 
+17. **Explicit section VMA honored (Sprint 936)**:
+    - The script parser never set `has_explicit_vma`, so
+      `.text 0x08001000 :` silently placed at the region origin. The
+      parser now reads the address expression before the colon, and
+      layout advances the region cursor past the explicit extent
+      (GNU ld semantics) so the next region section cannot overlap it
+      and capacity checks see it. Regression: `test_explicit_vma`.
+
 ## Known limitations (documented, not bugs)
 
 - The own ELF linker emits static executables, including the x86-64

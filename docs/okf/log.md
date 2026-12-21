@@ -4018,3 +4018,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `own-linker.md`
 - Sprint 935: unknown script memory region is a link error, not silent VMA 0
+
+## 2026-12-21 — Updated `own-linker.md`
+- Sprint 936: explicit script section VMA parsed/honored, region cursor advances

@@ -940,6 +940,42 @@ SECTIONS {
         print("ok   unknown memory region diagnostic")
 
 
+def test_explicit_vma():
+    # Sprint 936: explicit section address honored; following region
+    # section must not overlap it.
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        ld_path = tmp / "explicit.ld"
+        ld_path.write_text("""
+MEMORY {
+    ROM (rx)  : ORIGIN = 0x08000000, LENGTH = 256K
+    RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 64K
+}
+ENTRY(Reset_Handler)
+SECTIONS {
+    .text 0x08001000 : { *(.text*) } > ROM
+    .rodata : { *(.rodata*) } > ROM
+    .data : { *(.data*) } > RAM AT> ROM
+    .bss (NOLOAD) : { *(.bss*) } > RAM
+}
+""")
+        c_path = tmp / "main.c"
+        c_path.write_text(
+            '__attribute__((section(".rodata"))) const int ro = 7;\n'
+            "int my_data = 42; int my_bss;\n"
+            "void Reset_Handler(void) { my_bss = my_data + ro; }\n")
+        out = tmp / "explicit.elf"
+        res = subprocess.run([str(ZEROCC), str(c_path), "-T", str(ld_path),
+                              "-o", str(out)], capture_output=True, text=True)
+        assert res.returncode == 0, f"link failed: {res.stderr}"
+        elf = parse_elf(out)
+        assert elf["syms"]["Reset_Handler"]["value"] == 0x08001000, \
+            f"explicit VMA ignored: {elf['syms']['Reset_Handler']['value']:#x}"
+        assert elf["syms"]["ro"]["value"] >= 0x08001000, \
+            f"rodata overlaps explicit .text: {elf['syms']['ro']['value']:#x}"
+        print("ok   explicit section VMA honored, region cursor advanced")
+
+
 def main():
     print("=== ZeroCC Baremetal CPU Scope Verification ===")
     assert ZEROCC.exists(), f"Compiler binary {ZEROCC} does not exist"
@@ -951,6 +987,7 @@ def main():
     test_overflow_check()
     test_extended_linker_script()
     test_unknown_region_diagnostic()
+    test_explicit_vma()
 
     for isa in ("x86-64", "aarch64", "aarch32", "thumb", "riscv32", "riscv64"):
         test_baremetal_pipeline(isa)

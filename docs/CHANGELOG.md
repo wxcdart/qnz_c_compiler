@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 936: linker-script explicit section addresses (`.text 0x08001000 :`) are now parsed and honored instead of silently ignored, and the region cursor advances past the explicit extent so following region sections do not overlap. Regression in `tools/verify/baremetal_test.py`.
 - Sprint 935: own-linker script sections assigned to a nonexistent memory region now fail with an unknown-region diagnostic instead of silently landing at VMA 0. Regression in `tools/verify/baremetal_test.py`.
 - Sprint 934: own-linker `.bss` memsz now includes alignment gaps (taken from the layout cursor), so a page-aligned foreign `.bss` after a small one no longer sits past LOAD `p_memsz`/`_ebss` and segfaults; content-section alignment gaps are zero-filled instead of uninitialized heap. Regression `bss_gap_gccobj`.
 - Sprint 921: run the unchanged ext80 nested-callback regression in the host-ASan-instrumented ZeroCC JIT, preserving the captured callback and ext80 argument checks without a GCC stack trampoline.

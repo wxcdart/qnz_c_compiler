@@ -1190,6 +1190,13 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             /* VMA allocation */
             if (ss && ss->has_explicit_vma) {
                 L->outsec[i].vma = ss->explicit_vma;
+                /* Advance the region cursor past the explicit extent so
+                 * following region sections do not overlap (936). */
+                if (vidx >= 0) {
+                    uint64_t adv = L->outsec[i].nobits ? L->outsec[i].memsz : L->outsec[i].cursor;
+                    if (reg_curr[vidx] < ss->explicit_vma + adv)
+                        reg_curr[vidx] = ss->explicit_vma + adv;
+                }
             } else if (vidx >= 0) {
                 reg_curr[vidx] = align_up(reg_curr[vidx], al);
                 L->outsec[i].vma = reg_curr[vidx];
