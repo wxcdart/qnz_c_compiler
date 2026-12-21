@@ -18,15 +18,20 @@ extern size_t __zc_asan_real_usable_size(void *);
 
 #define HEAP_RZ ((size_t)32)
 #define HEAP_BUCKETS 256
+#define HEAP_QUARANTINE_BLOCKS 64
+#define HEAP_QUARANTINE_BYTES ((size_t)1024 * 1024)
 
 struct heap_block {
     struct heap_block *next;
     unsigned char *user;
     size_t requested;
     size_t rounded;
+    size_t charge;
 };
 
 static struct heap_block *buckets[HEAP_BUCKETS];
+static struct heap_block *quarantine_head, *quarantine_tail;
+static size_t quarantine_bytes, quarantine_blocks;
 static unsigned char heap_lock;
 
 static void lock_heap(void) {
@@ -47,19 +52,48 @@ static struct heap_block **find_block(const void *p) {
     return link;
 }
 
-static void mark_heap(const struct heap_block *b, int poison) {
+static unsigned char *block_shadow(const struct heap_block *b) {
     uintptr_t start = (uintptr_t)b->user - HEAP_RZ;
-    unsigned char *shadow = (unsigned char *)((start >> ASAN_SHADOW_SCALE) + __asan_shadow_offset);
-    if (!poison) {
-        memset(shadow, ASAN_VALID, (b->rounded + 2 * HEAP_RZ) >> ASAN_SHADOW_SCALE);
-        return;
-    }
+    return (unsigned char *)((start >> ASAN_SHADOW_SCALE) + __asan_shadow_offset);
+}
+
+static void fill_block_shadow(const struct heap_block *b, unsigned char value) {
+    memset(block_shadow(b), value, (b->rounded + 2 * HEAP_RZ) >> ASAN_SHADOW_SCALE);
+}
+
+static void mark_live(const struct heap_block *b) {
+    unsigned char *shadow = block_shadow(b);
     memset(shadow, ASAN_HEAP_RZ, HEAP_RZ >> ASAN_SHADOW_SCALE);
     shadow += HEAP_RZ >> ASAN_SHADOW_SCALE;
     size_t full = b->requested >> ASAN_SHADOW_SCALE;
     memset(shadow, ASAN_VALID, full);
     if (b->requested & 7) shadow[full] = (unsigned char)(b->requested & 7);
     memset(shadow + (b->rounded >> ASAN_SHADOW_SCALE), ASAN_HEAP_RZ, HEAP_RZ >> ASAN_SHADOW_SCALE);
+}
+
+/* The heap lock protects the FIFO and its counts. Clear shadow before musl
+ * can reuse the allocation, including for uninstrumented libc allocations.
+ * The pinned musl private free does not call back into this wrapper. */
+static void trim_quarantine(size_t blocks, size_t bytes) {
+    while (quarantine_blocks > blocks || quarantine_bytes > bytes) {
+        struct heap_block *b = quarantine_head;
+        quarantine_head = b->next;
+        if (!quarantine_head) quarantine_tail = NULL;
+        quarantine_blocks--;
+        quarantine_bytes -= b->charge;
+        fill_block_shadow(b, ASAN_VALID);
+        __libc_free(b);
+    }
+}
+
+static struct heap_block *allocate_storage(size_t charge) {
+    struct heap_block *b = __libc_malloc(charge);
+    if (b) return b;
+    lock_heap();
+    int retry = quarantine_head != NULL;
+    trim_quarantine(0, 0);
+    unlock_heap();
+    return retry ? __libc_malloc(charge) : NULL;
 }
 
 static void *allocate(size_t size, size_t align) {
@@ -74,19 +108,21 @@ static void *allocate(size_t size, size_t align) {
         errno = ENOMEM;
         return NULL;
     }
-    struct heap_block *b = __libc_malloc(rounded + align - 1 + extra);
+    size_t charge = rounded + align - 1 + extra;
+    struct heap_block *b = allocate_storage(charge);
     if (!b) return NULL;
     uintptr_t start = (uintptr_t)b + sizeof *b + HEAP_RZ;
     b->user = (unsigned char *)((start + align - 1) & ~(uintptr_t)(align - 1));
     b->requested = size;
     b->rounded = rounded;
+    b->charge = charge;
     __asan_init();
     if (!__asan_shadow_offset) {
         __libc_free(b);
         errno = ENOMEM;
         return NULL;
     }
-    mark_heap(b, 1);
+    mark_live(b);
     lock_heap();
     struct heap_block **link = find_block(b->user);
     b->next = *link;
@@ -123,14 +159,27 @@ void free(void *p) {
     lock_heap();
     struct heap_block **link = find_block(p);
     struct heap_block *b = *link;
-    if (b) *link = b->next;
-    unlock_heap();
     if (!b) {
+        unlock_heap();
         __libc_free(p);
         return;
     }
-    mark_heap(b, 0);
-    __libc_free(b);
+    *link = b->next;
+    if (b->charge > HEAP_QUARANTINE_BYTES) {
+        fill_block_shadow(b, ASAN_VALID);
+        unlock_heap();
+        __libc_free(b);
+        return;
+    }
+    trim_quarantine(HEAP_QUARANTINE_BLOCKS - 1, HEAP_QUARANTINE_BYTES - b->charge);
+    fill_block_shadow(b, ASAN_HEAP_USE_AFTER_FREE);
+    b->next = NULL;
+    if (quarantine_tail) quarantine_tail->next = b;
+    else quarantine_head = b;
+    quarantine_tail = b;
+    quarantine_blocks++;
+    quarantine_bytes += b->charge;
+    unlock_heap();
 }
 
 void *realloc(void *p, size_t size) {

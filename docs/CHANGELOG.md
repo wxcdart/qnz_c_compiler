@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 914: detect instrumented heap use-after-free in the native x86-64 ASan bundle while the freed allocation remains in a bounded quarantine. Clear shadow before returning storage to musl so valid reuse works; ordinary links and other targets are unchanged.
+
 - Sprint 913: check live heap bounds in native x86-64 bundled ASan, including accesses spanning shadow granules. Keep libc startup and the musl allocation backend; uninstrumented programs are unchanged. Freed storage is not checked in this slice.
 
 - Sprint 926: mark AArch32 ARM-mode GNU-text function definitions as ELF functions so a Thumb caller can link with the correct mode switch. Raw objects and Thumb-mode directives are unchanged.

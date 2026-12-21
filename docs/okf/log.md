@@ -3977,3 +3977,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `zero-rt.md`
 - Sprint 913: enable live musl heap redzones and whole-access shadow checks in native bundled ASan
+
+## 2026-12-21 — Updated `zero-rt.md`
+- Sprint 914 detects instrumented use-after-free while tracked native bundled heap blocks remain quarantined.

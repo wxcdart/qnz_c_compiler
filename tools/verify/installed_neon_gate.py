@@ -221,6 +221,10 @@ def check_native_asan(compiler, sysroot, env, work):
         ("sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["cross"]),
         ("sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["zero"]),
         ("sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["shrink"]),
+        ("sysroot/asan_heap_lifetime.c", "bundled heap lifetime passed\n", None, ["reuse"]),
+        ("sysroot/asan_heap_lifetime.c", None, "heap-use-after-free", ["free-read"]),
+        ("sysroot/asan_heap_lifetime.c", None, "heap-use-after-free", ["free-write"]),
+        ("sysroot/asan_heap_lifetime.c", None, "heap-use-after-free", ["realloc-old"]),
     )
     failures = 0
     for relative, output, report, args in cases:
@@ -258,8 +262,10 @@ def check_native_asan(compiler, sysroot, env, work):
                     ok = got.returncode == 1 and f"==ERROR: AddressSanitizer: {report} " in got.stderr
                     if mode == "cross":
                         ok = ok and "READ of size 4 " in got.stderr
-                    if mode in ("left", "shrink"):
+                    if mode in ("left", "shrink", "free-write"):
                         ok = ok and "WRITE of size 1 " in got.stderr
+                    if mode in ("free-read", "realloc-old"):
+                        ok = ok and "READ of size 1 " in got.stderr
                 else:
                     ok = got.returncode == 0 and got.stdout.endswith(output) and not got.stderr
                 if not ok:
