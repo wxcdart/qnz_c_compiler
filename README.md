@@ -336,7 +336,7 @@ musl-gcc -Wall -Isrc -Iinclude -fcommon your_main.c $(find src/zero_cc -name '*.
 
 ## Contributing
 
-- Before editing, check the [in-flight snapshot](IN-FLIGHT.md) and follow the [parallel-work rules](AGENTS.md#9-working-in-parallel) and [commit conventions](AGENTS.md#7-patch-conventions-and-run-limits).
+- Before editing, check the [in-flight claims](IN-FLIGHT.md) (generated index of per-sprint `in-flight/NNN.md` claim files; see [in-flight/README.md](in-flight/README.md)) and follow the [parallel-work rules](AGENTS.md#9-working-in-parallel) and [commit conventions](AGENTS.md#7-patch-conventions-and-run-limits).
 - Read [`AGENTS.md`](AGENTS.md) (build/verification rules) and [`docs/coding_style.md`](docs/coding_style.md) (layout, include order, naming `zero_cc_*` / `ZeroCC*` / `ZERO_CC_*`); run `python3 tools/verify/style_check.py`.
 - Project headers are included relative to the include roots (`-Isrc -Iinclude`), e.g. `#include "zero_cc/core/core.h"` — no `../` or bare-sibling project includes.
 - Consult the OKF graph (`docs/okf/index.md`) before scanning `docs/`. After a feature or fix, update the relevant OKF page and run:

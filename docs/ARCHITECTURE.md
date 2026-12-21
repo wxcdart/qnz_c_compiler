@@ -1,6 +1,6 @@
 # ZeroCC Architecture Map
 
-This is the short map. The [OKF bundle](./okf/index.md) holds the details. Update this page when the pipeline, source layout or gate map changes; use the [live board](../IN-FLIGHT.md) for what is in progress.
+This is the short map. The [OKF bundle](./okf/index.md) holds the details. Update this page when the pipeline, source layout or gate map changes; use the generated [in-flight index](../IN-FLIGHT.md) (per-sprint claims in `in-flight/`) for what is in progress.
 
 ## 1. Pipeline
 

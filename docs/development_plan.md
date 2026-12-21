@@ -4,7 +4,7 @@ ZeroCC is a C99/C11/C23 compiler with JIT and AOT paths for x86-64, AArch64, AAr
 
 [Changelog](./CHANGELOG.md) · [Architecture](./ARCHITECTURE.md) · [OKF](./okf/index.md) · [Support matrix](../README.md#support-matrix) · [Joint hardening plan](./joint_hardening_plan.md)
 
-This plan describes priorities and the evidence needed to advance them. For active claims, landing order and closed work, see [IN-FLIGHT.md](../IN-FLIGHT.md). For what changed, see the [changelog](./CHANGELOG.md).
+This plan describes priorities and the evidence needed to advance them. For active and parked claims and landing order, see the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index of `in-flight/NNN.md` claim files; closed work is in git history (`git log --grep='Sprint NNN'`). For what changed, see the [changelog](./CHANGELOG.md).
 
 ## Roadmap: options, not commitments
 
@@ -32,7 +32,7 @@ The standalone GPU compiler stays a separate effort. See the [previous detailed 
 
 ## Verification and limits
 
-See the README's [test results](../README.md#test-results) for named gate snapshots and [IN-FLIGHT.md](../IN-FLIGHT.md) for sprint-specific evidence. A named snapshot does not establish that every suite passed at the current HEAD.
+See the README's [test results](../README.md#test-results) for named gate snapshots and the landing commits / [changelog](./CHANGELOG.md) for sprint-specific evidence. A named snapshot does not establish that every suite passed at the current HEAD.
 
 Known constraints live in the [README](../README.md#known-limitations-summary) and the [toolchain roadmap](./okf/hermetic-toolchain-roadmap.md): the own ELF linker supports static executables and x86-64 static PIE, not ELF shared output; nested-function activation contexts are opt-in on Linux x86-64 SysV AOT; 32-bit coverage is narrower; Windows and macOS output is structurally checked, not natively executed beyond the 900 evidence. The [change-to-gate map](../AGENTS.md#6-change-class-to-gate) determines what to rerun.
 

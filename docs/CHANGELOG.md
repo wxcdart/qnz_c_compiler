@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 970: migrate sprint coordination from the hand-edited `IN-FLIGHT.md` table to per-sprint claim files `in-flight/NNN.md` with a generated `IN-FLIGHT.md` index. `tools/verify/check_claims.py` (fixture tests in `tools/verify/test_check_claims.py`, `make check-claims`) enforces the claim schema, 7-day expiry (parked exempt), `touch`-overlap ordering, index freshness, and on the pushed range that landing commits delete their claim file and touch their declared `okf_impact` pages. New `make check-fast`/`check-land` gate bundles and a `claims.yml` CI workflow covering Markdown-only pushes; AGENTS.md section 9 rewritten. Sprint 917 (active) and Sprint 969 (parked) converted preserving scope/order/exclusions; closed history dropped (git log, this changelog, and the OKF log carry it). The old table procedure is dead from the migration commit; all streams adopt claim files.
+
 - Sprint 968: use one classification rule for the ILP32 caller and callee signed/unsigned 64-bit scalar register result. Preserve register order, widening, and emitted code; GCC split-TU checks include AArch32 and unchanged RV32.
 
 - Sprint 967: pass a hidden result pointer for fixed 8-byte AArch32 union returns with an ordinary integer member and use the caller-owned result buffer after the call. GCC split-TU tests cover both directions, direct and typed indirect calls, stack arguments, 4-byte unions, and 8-byte struct controls.

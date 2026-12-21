@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-21T18:43:38Z
+timestamp: 2026-12-21T22:46:25Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -605,6 +605,25 @@ source inventory, and stage objects keep repository-relative paths so
   Lua adds a `luac` bytecode round-trip; QuickJS-NG runs `lre-test`,
   `api-test`, `function_source`, `qjs -e`, `run-test262`. All exact-stdout
   compared at their stated -O levels.
+
+### In-flight claim gate (`make check-claims`, Sprint 970)
+
+Sprint claims are per-sprint files `in-flight/NNN.md` on `main`
+(schema: `in-flight/README.md`); `IN-FLIGHT.md` is a generated index
+and closed history is not kept in-tree (landing commit + CHANGELOG +
+OKF log). `tools/verify/check_claims.py` (stdlib-only, fixture tests
+in `tools/verify/test_check_claims.py`) fails on schema violations,
+expired active claims (7-day default expiry; parked claims exempt),
+`touch`-glob overlap between active claims without declared
+`landing_order`/`after`, generated-index drift, and — in
+`--range A..B` mode — landing commits that do not delete their claim
+file or skip a declared `okf_impact` page. CI runs the tree check in
+`ci.yml` and the landing-range check in `claims.yml` on every push,
+including Markdown-only claim pushes. Gate bundles: `make check-fast`
+(style, OKF lint, claims, test-driver), `make check-land` (clean
+build, `make test`, test-driver, style, OKF lint, claims). Sprint 970
+was claimed under the old hand-edited table, so its migration commit
+is the checker's single bootstrap exemption from the deletion rule.
 
 ## 6. Tool maintenance
 

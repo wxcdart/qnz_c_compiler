@@ -57,6 +57,12 @@ jobs:
       - name: Style check
         run: python3 tools/verify/style_check.py
 
+      - name: In-flight claim check
+        # Tree check only here (shallow checkout); the landing-range
+        # check runs in claims.yml with full history on every push,
+        # including Markdown-only claim pushes this workflow ignores.
+        run: make check-claims
+
       - name: Opcode registries and generated README counts
         run: make test-opcode-table
 

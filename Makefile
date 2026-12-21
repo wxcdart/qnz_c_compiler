@@ -665,6 +665,31 @@ test-target-asan: $(ZC_BIN)
 test-driver: $(ZC_BIN) sysroot-x86_64
 	@python3 tools/verify/driver_tests.py
 
+# In-flight claim system (Sprint 970): per-sprint in-flight/NNN.md
+# claims, generated IN-FLIGHT.md index. See in-flight/README.md.
+.PHONY: check-claims check-fast check-land
+check-claims:
+	@python3 tools/verify/test_check_claims.py
+	@python3 tools/verify/check_claims.py
+
+# Fast gate bundle: style, OKF lint, claims, driver tests.
+# (Not make test: that is the abbreviated landing gate, not fast.)
+check-fast: check-claims test-driver
+	@python3 tools/verify/style_check.py
+	@python3 tools/okf/okf.py lint
+
+# Landing gate bundle: clean build, full test + driver, style,
+# OKF lint, claims. Sprint-specific catching gates run in addition;
+# Markdown-only and disjoint-rebase rules in AGENTS.md section 9
+# still govern when this bundle may be abbreviated.
+check-land:
+	@$(MAKE) clean
+	@$(MAKE) test
+	@$(MAKE) test-driver
+	@python3 tools/verify/style_check.py
+	@python3 tools/okf/okf.py lint
+	@$(MAKE) check-claims
+
 # M1 slice 5 acceptance gate (Sprint 639): C/ZIR equivalent corpus
 # execution parity at -O0/-O2/-O3, canonical printer-loader-printer
 # round-trip identity, and all-59 producer-op coverage.  Cross

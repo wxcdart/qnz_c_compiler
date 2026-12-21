@@ -1,0 +1,42 @@
+name: Claims
+
+# In-flight claim system (Sprint 970): runs on every push to main,
+# including Markdown-only claim/park/renew pushes that ci.yml ignores.
+# Verifies claim schema, expiry, touch overlap, generated-index drift,
+# and on the pushed range that landing commits delete their claim file
+# and touch their declared okf_impact pages. See in-flight/README.md.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  claims:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Claim checker fixtures
+        run: python3 tools/verify/test_check_claims.py
+
+      - name: Claim tree and landing-range check
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -n "$PR_BASE" ]; then
+            python3 tools/verify/check_claims.py --range "$PR_BASE..$PR_HEAD"
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            python3 tools/verify/check_claims.py --range "$BEFORE..$AFTER"
+          else
+            python3 tools/verify/check_claims.py
+          fi

@@ -76,6 +76,8 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | [`self_host_audit.py`](./verify/self_host_audit.py) | Self-hosting compilation audit: compiles the stage-1 source TUs with `zerocc -c` | `python3 tools/verify/self_host_audit.py` |
 | [`self_host_cycle.py`](./verify/self_host_cycle.py) | Self-hosting bootstrap fixed-point verification gate (Stage 1 == Stage 2 identity) | `python3 tools/verify/self_host_cycle.py` / `make test-self-host` |
 | [`style_check.py`](./verify/style_check.py) | C style/convention checker | `python3 tools/verify/style_check.py` |
+| [`check_claims.py`](./verify/check_claims.py) | In-flight claim checker: `in-flight/NNN.md` schema, 7-day expiry, touch-overlap ordering, generated `IN-FLIGHT.md` index, landing-range claim-deletion + `okf_impact` enforcement (Sprint 970) | `make check-claims` / `python3 tools/verify/check_claims.py [--write-index] [--range A..B]` |
+| [`test_check_claims.py`](./verify/test_check_claims.py) | Fixture tests for the claim checker (pass/overlap/expired/okf-none/index-drift/landing-range) | `python3 tools/verify/test_check_claims.py` |
 | [`sret_verifier.py`](./verify/sret_verifier.py) | System V AMD64 `>16B` struct return (`sret`) verifier | `python3 tools/verify/sret_verifier.py --verify-all` |
 | [`type_tag_verifier.py`](./verify/type_tag_verifier.py) | Frontend type-tag vs backend IR width-mark cross-check | `python3 tools/verify/type_tag_verifier.py --verify-all` |
 | [`isa_qemu_diff.py`](./verify/isa_qemu_diff.py) | **Raw binary emitter** differential under QEMU (all 4 ISAs) | `python3 tools/verify/isa_qemu_diff.py --isa aarch64` |

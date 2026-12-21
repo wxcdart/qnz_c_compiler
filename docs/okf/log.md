@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T22:17:06Z
+timestamp: 2026-12-21T22:46:25Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-21 — Updated `build-and-verification.md`
+- Sprint 970: in-flight claim migration — per-sprint in-flight/NNN.md claims, generated IN-FLIGHT.md index, check_claims.py gate (7-day expiry, overlap-without-order fails, okf_impact enforced on landing range), check-fast/check-land bundles, claims CI workflow. 917 active and 969 parked converted; closed history dropped to git log/CHANGELOG/OKF log.
 
 ## 2026-12-21 — Updated `isa-backends.md`
 - Sprint 968: shared the AArch32/RV32 integer-doubleword return classifier without changing placement or lowering.
@@ -576,23 +579,3 @@ Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; pr
 ## 2026-12-19 — Updated `isa-backends.md`
 - Sprint 809: 128-bit div/mod on 32-bit targets via zero_rt address-form helper
 
-## 2026-12-19 — Updated `optimization-passes.md`
-- Sprint 805: reuse proven canonical halfwords for separate destinations on x86-64 O2/O3.
-
-## 2026-12-19 — Updated `optimization-passes.md`
-- Sprint 811: refuse loops with unsupported address stores before vectorization.
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 816: retain file-scope function typedef prototypes in indirect calls.
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 819: build the Sprint 739 decimal dereference fixture through ZC_DFP_TEST_CC.
-
-## 2026-12-19 — Updated `hermetic-toolchain-roadmap.md`
-- Sprint 812: route x86-64 ELF .S compilation through the preprocessor and GNU assembler.
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 820: lz4 1.10.0 pinned x86-64 smoke gate and inlined-param binop width fix
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 821: jansson 2.14 pinned x86-64 smoke gate

@@ -3,7 +3,7 @@
 *Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942 and 947.*
 
 *Progress reviewed on 2026-12-21 at `30880b43`. Fetch `origin/main` and
-read [IN-FLIGHT.md](../IN-FLIGHT.md) for live claims and landing order before
+read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
 claiming a slice. Only overlapping claims block that slice; unrelated work
 need not wait.*
 
