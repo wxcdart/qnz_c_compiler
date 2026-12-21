@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-21T20:10:08Z
+timestamp: 2026-12-21T20:19:07Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -244,6 +244,7 @@ window ride the caller stack (354). Known gap: 64-bit vector elements
 | FP args past 16 (728) | `IRCallMeta` FP spill metadata sized `IR_CALL_MAX_ARGS` (256); producer emits every FP-stream entry (old 16 cap dropped args 17+ on x86-64/AArch64 raw). AArch32 plain sequences stack past s15; emitters skip stack placements in register-load loop. |
 | Named complex `va_start` (729) | Counts `_Complex` in its real stream: one FP slot per floating half (one total for single-register `_Complex float`), one GP slot per 8 bytes integer complex; x86-64 `_Complex long double` stays SysV stack. |
 | 32-bit complex (732) | RV32 `_Complex long double` `va_arg` reads GP stream at 16-byte stride. Named `_Complex float` ILP32: AArch32 variadic = two core words; RV32 halves are float bits in fa regs (`flw`/`fsw`, never `fsd`), past fa window the scalar-float GP/stack stream. 32-bit `_Complex double`/`long double` half past FP window = aligned pair of stack words. |
+| AArch32 named variadic `_Complex double` (966) | Use two aligned base-PCS core/stack pairs (may split between r2:r3 and stack); prologue and `va_start` count the same words. Fixed signatures and other ISAs unchanged. |
 | Constant complex LD (734) | `1.0iL` is `_Complex long double` (16-byte stride except AAPCS32 where LD = double) in literal twins + materialization; complex arithmetic applies usual conversions. |
 | Indirect calls (736/737/740) | `zero_cc_effective_call_params` reattaches struct member layout dropped by pointee TypeInfo conversion (AArch32 HFA fires for indirect callers); variadic detection covers AArch32/RV64/RV32 indirect; extern function-pointer objects call indirectly through the stored pointer (`is_object`). |
 | RV32 named `long long` (764) | Packs into next two `a` registers, no even-pair rule (`int,ll` → a0,a1:a2), splits a7/stack; all-stack stays 8-aligned. Only anonymous variadic args take even-pair/no-split. Caller/callee/`va_start` mirror; AAPCS32 keeps even/no-split. |

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T20:10:08Z
+timestamp: 2026-12-21T20:19:07Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-21 — Updated `isa-backends.md`
+- Sprint 966: named AArch32 variadic _Complex double uses base-PCS core/stack pairs in call lowering, parameter saves and va_start; GCC split-TU raw/text verification.
 
 ## 2026-12-21 — Updated `isa-backends.md`
 - Sprint 965: compress isa-backends.md 193,410 to ~72 KB; SIMD/ABI chronicle to rule sections + milestone tables, generated backend-matrix block unchanged, stale counts flagged in page. Docs only.

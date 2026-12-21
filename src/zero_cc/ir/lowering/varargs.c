@@ -103,8 +103,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                             ps->type.base->tag == TYPE_DOUBLE ||
                             ps->type.base->is_long_double)) {
                     /* Sprint 732: 32-bit named FP-complex accounting. AArch32 _Complex float rides two
-                     * core words in a variadic signature; _Complex double/long double stay in the VFP
-                     * stream (no GP/stack consumption before the register window). RV32 halves ride fa
+                     * core words in a variadic signature; _Complex double takes two aligned pairs.
+                     * The separate long-double shape stays on the existing path. RV32 halves ride fa
                      * registers first, then the GP/stack word stream like scalar float/double overflow, so
                      * a named _Complex double past fa7 pushes the overflow base. */
                     if (c->tgt.isa == ISA_AARCH32) {
@@ -112,6 +112,9 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                             for (int w = 0; w < 2; w++) {
                                 if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                             }
+                        } else if (fn->is_variadic && !fn->is_nested && zc_a32_base_complex_double(&ps->type)) {
+                            for (int half = 0; half < 2; half++)
+                                (void)abi32_a32_take_i64_pair(&gp_idx, &stack_named);
                         } else {
                             for (int half = 0; half < 2; half++) {
                                 if (fp_idx < fp_regs) { fp_idx++; continue; }

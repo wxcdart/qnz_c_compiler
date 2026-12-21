@@ -1139,14 +1139,20 @@ static void lower_call_arg32_va_pair(ZeroCCCompiler *c, int32_t slot, int gp_reg
 }
 
 /* Sprint 401: C99 complex argument: loads the real and imaginary halves and spills them to the FP or GPR argument streams. Returns true when the argument was handled and the loop advances. */
-static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, ZeroCCFunction **callee_fn, int *fp_arg_idx, int fp_regs_avail, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos, int *fp_stream, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int param_idx, bool is_var_arg, int *stack_arg_count, int *temp, bool x87_ext) {
+static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, ZeroCCFunction **callee_fn,
+        int *fp_arg_idx, int fp_regs_avail, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos,
+        int *fp_stream, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets,
+        uint8_t *int_spill_stack_pos, int param_idx, bool is_var_arg, int *stack_arg_count, int *temp,
+        bool x87_ext, const ZeroCCType *a32_named_cx_double) {
     /* Sprint 813: anonymous variadic args have no declared parameter type
      * (promotions keep them complex); nested param_types lead with captures. */
     int pti = param_idx - 1;
     if ((*callee_fn) && (*callee_fn)->is_nested)
         pti += (int)(*callee_fn)->nested_captured_count + 2 * (*callee_fn)->goto_pair_count;
-    bool param_is_cx = (!is_var_arg && (*callee_fn) && (*callee_fn)->param_types && pti >= 0 && pti < (int)(*callee_fn)->param_count &&
-                        zero_cc_type_is_complex(&(*callee_fn)->param_types[pti]));
+    const ZeroCCType *cx_formal = a32_named_cx_double ? a32_named_cx_double :
+        (!is_var_arg && (*callee_fn) && (*callee_fn)->param_types && pti >= 0 && pti < (int)(*callee_fn)->param_count
+            ? &(*callee_fn)->param_types[pti] : NULL);
+    bool param_is_cx = cx_formal && zero_cc_type_is_complex(cx_formal);
     ZeroCCASTNode *cx_an = arg_node;
     TypeInfo *cx_ati = cx_an ? ast_node_get_typeinfo(c, cx_an) : NULL;
     bool arg_is_cx = (cx_ati && cx_ati->kind == TYPE_KIND_COMPLEX);
@@ -1162,36 +1168,29 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
      * parameter at this position - a no-prototype / old-style decl (`void f();`) says nothing about the
      * parameter, and default argument promotions keep _Complex T complex, so the complex value must be
      * marshalled as complex (c-torture execute/20010605-2). */
-    bool param_declared = !is_var_arg && (*callee_fn) && (*callee_fn)->param_types && pti >= 0 && pti < (int)(*callee_fn)->param_count;
+    bool param_declared = cx_formal != NULL;
     if (param_declared && !param_is_cx && arg_is_cx) {
         /* C99 6.3.1.7: complex to scalar parameter conversion. */
-        const ZeroCCType *pt_cx = &(*callee_fn)->param_types[pti];
+        const ZeroCCType *pt_cx = cx_formal;
         (*temp) = zc_complex_to_scalar(c, *temp, cx_ati,
             pt_cx->tag == TYPE_FLOAT || pt_cx->tag == TYPE_DOUBLE,
             pt_cx->tag == TYPE_BOOL, pt_cx->size, zero_cc_type_is_unsigned(pt_cx));
     } else if (param_is_cx || arg_is_cx) {
-        /* Sprint 115m: the callee's DECLARED parameter type is the ABI truth for the marshalled width - an
-         * external callee (glibc csinf) and a zerocc callee both expect the parameter's element width in
-         * the low half of each FP register. The argument's own element type is the fallback for no-
-         * prototype calls. (Before this, the argument's element won, so `float _Complex` args were always
-         * marshalled as 4-byte floats even when the callee declared `double _Complex` - and vice versa.) */
+        /* The declared width sets the ABI; an unprototyped call uses the argument width. */
         size_t cesz = 8;
-        if (param_is_cx && (*callee_fn)->param_types[pti].base &&
-            (*callee_fn)->param_types[pti].base->size > 0) {
-            cesz = (*callee_fn)->param_types[pti].base->size;
+        if (param_is_cx && cx_formal->base &&
+            cx_formal->base->size > 0) {
+            cesz = cx_formal->base->size;
         } else if (cx_ati && cx_ati->details.array.base) {
             cesz = type_size(cx_ati->details.array.base);
         }
-        /* Reading the halves out of the argument object must
-         * use the argument's own element width (a float
-         * complex object is 8 bytes even when the callee
-         * declared double complex - no OOB read). */
+        /* Read the argument's own element width, not the formal's. */
         size_t read_esz = cesz;
         if (arg_is_cx && cx_ati && cx_ati->details.array.base)
             read_esz = type_size(cx_ati->details.array.base);
-        bool el_is_fp = (param_is_cx && (*callee_fn)->param_types[pti].base) ?
-                        ((*callee_fn)->param_types[pti].base->tag == TYPE_FLOAT ||
-                         (*callee_fn)->param_types[pti].base->tag == TYPE_DOUBLE) :
+        bool el_is_fp = (param_is_cx && cx_formal->base) ?
+                        (cx_formal->base->tag == TYPE_FLOAT ||
+                         cx_formal->base->tag == TYPE_DOUBLE) :
                         ((cx_ati && cx_ati->details.array.base) ? type_is_floating(cx_ati->details.array.base) : true);
         if (el_is_fp && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
         if (!el_is_fp && cesz != 1 && cesz != 2 && cesz != 4 && cesz != 8) cesz = 4;
@@ -1257,7 +1256,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                     int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
                     int_spill_offsets[(*int_arg_idx)] = arg_slot - ch * 8; (*int_arg_idx)++; }
                 c->expr.is_float = 0; return true; }
-            if ((is_var_arg || (c->tgt.isa == ISA_AARCH32 && cesz == 4 &&
+            if ((is_var_arg || a32_named_cx_double || (c->tgt.isa == ISA_AARCH32 && cesz == 4 &&
                                 *callee_fn && (*callee_fn)->is_variadic)) &&
                 zc_target_is_32bit(c) &&
                 zc_target_traits(c)->vararg_floats_in_gpr) {
@@ -1269,7 +1268,9 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                  * _Complex float: one 4-byte word per half (float
                  * bits, like the psABI composite rule). _Complex
                  * double: one even-aligned register pair per half,
-                 * like a scalar double var arg. */
+                 * like a scalar double var arg. On AArch32 this also
+                 * splits a named _Complex double between r2:r3 and the
+                 * stack when only that core pair remains. */
                 for (int half = 0; half < 2; half++) {
                     int hv = (half == 0) ? r_val : i_val;
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
@@ -3030,7 +3031,14 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * the argument lowered to the object ADDRESS; spill halves. */
                 {
                     bool arg_is_var_arg = is_callee_variadic && (param_idx > named_params);
-                    bool cx_x87 = (c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi && !(callee_fn && callee_fn->is_nested)); /* 526: fixed _Complex LD too; nested keeps internal */ if (lower_call_arg_complex(c, arg_node, &callee_fn, &fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, param_idx, arg_is_var_arg, &stack_arg_count, &temp, cx_x87)) {
+                    const ZeroCCType *a32_named_cx_double = c->tgt.isa == ISA_AARCH32 && is_callee_variadic &&
+                        !arg_is_var_arg && !(callee_fn && callee_fn->is_nested) &&
+                        zc_a32_base_complex_double(formal) ? formal : NULL;
+                    bool cx_x87 = c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi && !(callee_fn && callee_fn->is_nested);
+                    if (lower_call_arg_complex(c, arg_node, &callee_fn, &fp_arg_idx, fp_regs_avail,
+                            fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream,
+                            &int_arg_idx, int_spill_offsets, int_spill_stack_pos, param_idx, arg_is_var_arg,
+                            &stack_arg_count, &temp, cx_x87, a32_named_cx_double)) {
                         arg = arg_node ? arg_node->next : AST_NULL;
                         continue;
                     }

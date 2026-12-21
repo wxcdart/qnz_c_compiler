@@ -864,7 +864,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 stack_idx += cx ? 4 : 2;
             } else if (is_64_scalar && c->tgt.isa == ISA_AARCH32 && !fn->is_variadic) {
-                zc_a32_save_fixed_i64_param(c, sym->stack_offset, &int_idx, &stack_idx);
+                zc_a32_save_core_pair_param(c, sym->stack_offset, &int_idx, &stack_idx);
             } else if (is_64_scalar || (a32_base_fp && sym->type.tag == TYPE_DOUBLE)) {
                 bool rv32_named = is_64_scalar && c->tgt.isa == ISA_RISCV32;
                 int nreg = BE(c)->conv->int_arg_reg_count;
@@ -1044,9 +1044,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         stack_idx++;
                     }
                 }
-            } else if (is_fp && zero_cc_type_is_complex(&sym->type) && c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
-                       sym->type.base && sym->type.base->size == 4) { /* 732: core words */
-                for (int half = 0; half < 2; half++) zc_cx32_save_word(c, sym->stack_offset - half * 4, &int_idx, &stack_idx);
+            } else if (is_fp && c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
+                       zc_a32_save_var_cx_param(c, sym, &int_idx, &stack_idx)) {
             } else if (is_fp && zero_cc_type_is_complex(&sym->type)) {
                 /* C99 complex: psABI _Complex float in ONE FP register;
                  * _Complex double (RV32 _Complex float) in TWO FP slots. */

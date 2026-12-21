@@ -77,6 +77,13 @@ static inline bool zc_a32_base_fp_scalar(const ZeroCCType *t) {
            !t->is_float128 && !t->is_decimal;
 }
 
+/* Named ordinary _Complex double uses the base PCS before ellipsis. */
+static inline bool zc_a32_base_complex_double(const ZeroCCType *t) {
+    return t && zero_cc_type_is_complex(t) && t->size == 16 &&
+           t->base && t->base->tag == TYPE_DOUBLE && t->base->size == 8 &&
+           zc_a32_base_fp_scalar(t->base);
+}
+
 /* Pass a named float's single word through the integer argument stream
  * once the FP window is full (RV32 ilp32d: the remaining a-registers, then
  * the stack - the float analog of the Sprint 575 double overflow). The
