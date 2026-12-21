@@ -967,6 +967,16 @@ static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errs
 
 #include "zero_cc/linker/linker_init_array.h"
 
+/* Index of a named script region, or -1 (aliases resolved). */
+static int script_region_idx(const ZcLinkScript *sc, const char *name) {
+    if (!name) return -1;
+    const ZcMemoryRegion *r = zc_script_find_region(sc, name);
+    if (!r) return -1;
+    for (int i = 0; i < sc->region_count; i++)
+        if (strcasecmp(sc->regions[i].name, r->name) == 0) return i;
+    return -1;
+}
+
 static int layout_sections(ZcLink *L, char *err, size_t errsz) {
     const char *names[4] = {".text", ".rodata", ".data", ".bss"};
     for (int i = 0; i < 4; i++) {
@@ -1163,46 +1173,15 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
                 lreg_name = flash_reg ? flash_reg->name : "FLASH";
             }
 
-            int vidx = -1;
-            if (vreg_name) {
-                for (int r = 0; r < script_copy.region_count; r++) {
-                    if (strcasecmp(script_copy.regions[r].name, vreg_name) == 0) {
-                        vidx = r;
-                        break;
-                    }
-                }
-                if (vidx < 0) {
-                    const ZcMemoryRegion *vr = zc_script_find_region(&script_copy, vreg_name);
-                    if (vr) {
-                        for (int r = 0; r < script_copy.region_count; r++) {
-                            if (strcasecmp(script_copy.regions[r].name, vr->name) == 0) {
-                                vidx = r;
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
+            int vidx = script_region_idx(&script_copy, vreg_name);
+            int lidx = script_region_idx(&script_copy, lreg_name);
 
-            int lidx = -1;
-            if (lreg_name) {
-                for (int r = 0; r < script_copy.region_count; r++) {
-                    if (strcasecmp(script_copy.regions[r].name, lreg_name) == 0) {
-                        lidx = r;
-                        break;
-                    }
-                }
-                if (lidx < 0) {
-                    const ZcMemoryRegion *lr = zc_script_find_region(&script_copy, lreg_name);
-                    if (lr) {
-                        for (int r = 0; r < script_copy.region_count; r++) {
-                            if (strcasecmp(script_copy.regions[r].name, lr->name) == 0) {
-                                lidx = r;
-                                break;
-                            }
-                        }
-                    }
-                }
+            /* Unknown script region: error, not silent VMA 0 (935). */
+            if (ss && ((ss->has_vma_region && vidx < 0) ||
+                       (ss->has_lma_region && !L->outsec[i].nobits && lidx < 0))) {
+                snprintf(err, errsz, "section %s assigned to unknown memory region %s",
+                         L->outsec[i].name, vidx < 0 && ss->has_vma_region ? ss->vma_region : ss->lma_region);
+                return -1;
             }
 
             uint64_t al = L->outsec[i].max_align;

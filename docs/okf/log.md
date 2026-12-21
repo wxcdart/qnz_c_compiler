@@ -4015,3 +4015,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `build-and-verification.md`
 - Sprint 921: Run the unchanged ext80 nested-callback fixture in the ASan-instrumented ZeroCC JIT, not in a host GCC stack trampoline.
+
+## 2026-12-21 — Updated `own-linker.md`
+- Sprint 935: unknown script memory region is a link error, not silent VMA 0

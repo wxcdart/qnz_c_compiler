@@ -911,6 +911,35 @@ void Reset_Handler(void) {
         assert b"\xab\xbe" in data, "bkpt #0xab (0xbeab) instruction missing in Thumb semihosting ELF"
         print("ok   baremetal semihosting emission (ARM Thumb-2 bkpt #0xab instruction)")
 
+def test_unknown_region_diagnostic():
+    # Sprint 935: a script section assigned to a nonexistent region must
+    # fail loudly instead of silently landing at VMA 0.
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        ld_path = tmp / "bad_region.ld"
+        ld_path.write_text("""
+MEMORY {
+    ROM (rx)  : ORIGIN = 0x08000000, LENGTH = 256K
+    RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 64K
+}
+ENTRY(Reset_Handler)
+SECTIONS {
+    .text : { *(.text*) } > ROM
+    .data : { *(.data*) } > NOSUCH AT> ROM
+    .bss (NOLOAD) : { *(.bss*) } > RAM
+}
+""")
+        c_path = tmp / "main.c"
+        c_path.write_text("int my_data = 42;\nvoid Reset_Handler(void) { my_data++; }\n")
+        res = subprocess.run([str(ZEROCC), str(c_path), "-T", str(ld_path),
+                              "-o", str(tmp / "bad.elf")],
+                             capture_output=True, text=True)
+        assert res.returncode != 0, "Expected link to fail on unknown region"
+        assert "unknown memory region NOSUCH" in res.stderr, \
+            f"Expected unknown-region diagnostic, got: {res.stderr}"
+        print("ok   unknown memory region diagnostic")
+
+
 def main():
     print("=== ZeroCC Baremetal CPU Scope Verification ===")
     assert ZEROCC.exists(), f"Compiler binary {ZEROCC} does not exist"
@@ -921,6 +950,7 @@ def main():
     test_baremetal_semihosting()
     test_overflow_check()
     test_extended_linker_script()
+    test_unknown_region_diagnostic()
 
     for isa in ("x86-64", "aarch64", "aarch32", "thumb", "riscv32", "riscv64"):
         test_baremetal_pipeline(isa)

@@ -414,6 +414,14 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
       through their alignment gap so gap bytes in the file are zeros,
       not uninitialized heap. Regression: `bss_gap_gccobj`.
 
+16. **Unknown script region is an error (Sprint 935)**:
+    - A script section assigned (`> REGION` or `AT> REGION`) to a region
+      the MEMORY block does not define previously fell through VMA/LMA
+      allocation with `vma` unset, placing symbols at offset-from-0 with
+      no diagnostic. `layout_sections` now rejects it by name.
+      Regression: `test_unknown_region_diagnostic` in
+      `tools/verify/baremetal_test.py`.
+
 ## Known limitations (documented, not bugs)
 
 - The own ELF linker emits static executables, including the x86-64
