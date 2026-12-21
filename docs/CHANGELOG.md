@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 - Sprint 934: own-linker `.bss` memsz now includes alignment gaps (taken from the layout cursor), so a page-aligned foreign `.bss` after a small one no longer sits past LOAD `p_memsz`/`_ebss` and segfaults; content-section alignment gaps are zero-filled instead of uninitialized heap. Regression `bss_gap_gccobj`.
+- Sprint 921: run the unchanged ext80 nested-callback regression in the host-ASan-instrumented ZeroCC JIT, preserving the captured callback and ext80 argument checks without a GCC stack trampoline.
+
 - Sprint 919 (portability): keep all AVX-512 FP16 checks under host ASan, avoid a host libm mixed-zero tie assumption in the GCC signed-zero fixture, and build the sanitizer C11 thread fixture against the linked libc's own header. No sanitizer settings or skip changes.
 
 - Sprint 919 (intern leak): release compiler-owned wide-literal storage at teardown, including after freestanding runtime archive builds. Literal interning and code generation are unchanged.

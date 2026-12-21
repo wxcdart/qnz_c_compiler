@@ -570,6 +570,20 @@ $(SCCP_GOTO_PAYLOAD): test/jit/sccp_nonlocal_goto_label_test.c
 $(TEST_BIN_DIR)/jit/sccp_nonlocal_goto_label_test: test/jit/support/sccp_nonlocal_goto_harness.c $(SCCP_GOTO_PAYLOAD) $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
 	@mkdir -p $(dir $@)
 	$(ZC_CC) $(CFLAGS) -I$(dir $(SCCP_GOTO_PAYLOAD)) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
+# The host GCC/ASan trampoline cannot execute from ASan's fake stack.
+# Run the same ext80 fixture in the instrumented ZeroCC JIT instead. Leave
+# the normal native and standalone optimizer fixtures on their original paths.
+ifdef ZC_ASAN
+EXT80_NESTED_PAYLOAD := $(BUILD_DIR)/gen/long_double_ext80_nested_payload.h
+$(EXT80_NESTED_PAYLOAD): test/jit/long_double_ext80_nested.c
+	@mkdir -p $(dir $@)
+	python3 -c 'import json, pathlib, sys; print("static const char long_double_ext80_nested_payload[] = " + json.dumps(pathlib.Path(sys.argv[1]).read_text()) + ";")' $< > $@
+
+$(TEST_BIN_DIR)/jit/long_double_ext80_nested: test/jit/support/long_double_ext80_nested_harness.c $(EXT80_NESTED_PAYLOAD) $(ZC_CC) $(ZEROCCLIB_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
+	@mkdir -p $(dir $@)
+	$(ZC_CC) $(CFLAGS) -I$(dir $(EXT80_NESTED_PAYLOAD)) $< $(ZEROCCLIB_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
+endif
+
 # Keep the combined decimal/enum fixture in the native suite even when
 # the default host compiler (CI Bootlin) has no decimal float support.
 ZC_DFP_TEST_CC ?= $(ZC_DFP_CC)
