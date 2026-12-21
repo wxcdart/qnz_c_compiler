@@ -99,6 +99,9 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
         c->tu_ast_arena = NULL;
     }
 
+    /* Interned binary128, decimal BID and x87 literal payloads. */
+    free(c->quad_consts);
+
     /* Preserved LTO Phase 1 semantic perm arena and captured function locals */
     if (c->lto_kept_perm_arena) {
         arena_destroy((Arena *)c->lto_kept_perm_arena);

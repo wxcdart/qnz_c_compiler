@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-20T18:51:49Z
+timestamp: 2026-12-21T14:21:14Z
 timestamp: 2026-12-19T13:08:18Z
 timestamp: 2026-12-19T13:05:35Z
 timestamp: 2026-12-19T12:20:01Z
@@ -186,6 +186,8 @@ LeakSanitizer from failing the driver when `make asan` builds `zero_rt`.
 Host sanitizer development builds require GCC 14.4 or newer. Run `make asan HOST_GCC=/path/to/gcc` if your default GCC is older. GCC 14.3 failed some host-built AVX-512 FP16 fixtures under ASan; the same fixtures passed under GCC 14.4. This rule is for the instrumented host compiler, not for the normal build or GCC differential references.
 
 Sprint 545 runs the standalone SCCP nonlocal-goto source at `-O2` through an instrumented host JIT harness in `make asan`. The same source stays in the standalone optimizer and type-tag checks; no sanitizer skip or flag changes.
+
+Sprint 919 frees the compiler-owned wide-literal intern table with its compiler instance. `wide_literal_intern_teardown` exercises the original lifetime under host LeakSanitizer; the nine stock runtime archive recipes also compile the affected `zero_rt/complex/complex.c` source.
 
 The LICM store-hoist and loop-idiom widening JIT fixtures (Sprint 544) use local result checks so their payloads do not depend on resolving `abort` or `memcmp` from the host libc in the dynamic sanitizer build. The loops and expected results are unchanged.
 

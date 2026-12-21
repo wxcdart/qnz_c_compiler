@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Sprint 934: own-linker `.bss` memsz now includes alignment gaps (taken from the layout cursor), so a page-aligned foreign `.bss` after a small one no longer sits past LOAD `p_memsz`/`_ebss` and segfaults; content-section alignment gaps are zero-filled instead of uninitialized heap. Regression `bss_gap_gccobj`.
+- Sprint 919 (intern leak): release compiler-owned wide-literal storage at teardown, including after freestanding runtime archive builds. Literal interning and code generation are unchanged.
 
 - Sprint 930: stage the exact fixtures used by the installed package-neon gate so numeric helpers, wide atomics, and bundled ASan run in the offline consumer. Keep checks, isolation, and release artifacts unchanged.
 - Sprint 933: make bit-field result reduction precision-aware: an arithmetic/bitwise result wraps to the field width only when the common type is the bit-field type, so `big + s.bf` (unsigned long long vs a 33-bit field) keeps the full sum while `s.bf + s.pad` (int pad) still wraps; unary `-`/`~` and declared `__int128` fields (33/100-bit, signed and unsigned, packed-straddle offset) now reduce on the scalar, GPR64-pair, GPR128 and 32-bit address-form paths, and a declared `__int128` field assignment/read value is widened back to the 128-bit representation so its type tag agrees. Shifts still reduce to the left field regardless of count precision; fields that integer-promote are unchanged.
