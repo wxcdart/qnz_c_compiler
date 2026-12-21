@@ -6,15 +6,15 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| AArch32 fixed 64-bit caller placement | 952 | Instinct compiler lane | Use the Sprint 923 register/stack placement rule for outgoing fixed non-variadic signed and unsigned scalar 64-bit arguments. Preserve ABI and emitted output; exclude returns, FP, aggregates, variadics and RV32. | `eec72da0` | Claimed | Independent of 951; no queue change. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
 
 
 <details>
-<summary>Closed history (330 rows)</summary>
+<summary>Closed history (331 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| AArch32 fixed 64-bit caller placement | 952 | Instinct compiler lane | Use the Sprint 923 register/stack placement rule for outgoing fixed non-variadic signed and unsigned scalar 64-bit arguments. Preserve ABI and emitted output; exclude returns, FP, aggregates, variadics and RV32. | `a81af971` | Landed `7f8ac866`; AArch32 GCC 28/28 candidate, strict QEMU 288/288, 1,860 unchanged outputs, native 585/585, host ASan/UBSan 577/577, target sanitizer 870/870, ABI/fuzz/optimizer/style/OKF green. | Closed; no queue change. |
 | Local optimizer AOT linker guidance | 961 | Instinct docs lane | Document the host-compatible GCC link driver in `docs/okf/build-and-verification.md`; normal Markdown records only. Keep the test harness, CI and compiler unchanged. | `4b6245b2` | Landed as `fb429c4a` | Build, style, OKF lint/index and Float16 AOT smoke pass. Markdown only; no queue change. |
 | OKF compression: small-page batch | 960 | Develop | Docs only: compress abi-sysv/architecture/rv32/dwarf/perf/hermetic OKF pages, stale timestamps. | `0a495bc8` | Landed `f53b10b6`; abi 39,897->18,204, architecture 21,242->10,689, rv32 19,303->5,750, dwarf 12,476->6,165, perf 15,753->6,766, hermetic 8,440->8,334; okf lint PASS, index OK, MD-only. | Closed. |
 | OKF compression: sanitizer-roadmap | 959 | Develop | Docs only: compress/reorder `docs/okf/sanitizer-roadmap.md`, shipped vs roadmap. | `fdddd307` | Landed `b60a8f5a`; 55,496 B/706 lines to 22,411 B/312 lines; okf lint PASS, index OK, MD-only. | Closed. |
