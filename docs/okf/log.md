@@ -22,6 +22,9 @@ rule in AGENTS.md section 3. New entries are prepended by
 - Sprint 964: shift pair-lowering requires 64-bit value operand (759 residual); isa_qemu 157.
 
 ## 2026-12-21 — Updated `tls-static.md`
+- Sprint 963: pack TLS float initializer bits for JIT and AOT.
+
+## 2026-12-21 — Updated `tls-static.md`
 - Sprint 962 corrects x86-64 local-exec TLS, JIT single-slot storage, source locations, and fixture coverage. No compiler behavior changed.
 
 ## 2026-12-21 — Updated `isa-backends.md`
@@ -602,6 +605,3 @@ Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; pr
 
 ## 2026-12-19 — Updated `isa-backends.md`
 - Sprint 825: AArch32 nested/half HFA VFP objects and non-HFA composite core/stack competitors.
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 829: copy value-form locals into whole nested compound-literal members.

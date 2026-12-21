@@ -2073,7 +2073,15 @@ void zero_cc_decl_thread_local(ZeroCCCompiler *c, SemContext *shared_ctx, Arena 
                       (vtype.base && (vtype.base->tag == TYPE_FLOAT || vtype.base->tag == TYPE_DOUBLE));
         if (is_flt) {
             double dv = zero_cc_eval_const_expr_float(c);
-            memcpy(&init_val, &dv, sizeof(init_val));
+            if (vtype.tag == TYPE_FLOAT) {
+                /* The TLS backend writes the low bytes of init_val. */
+                float fv = (float)dv;
+                uint32_t bits;
+                memcpy(&bits, &fv, sizeof(bits));
+                init_val = bits;
+            } else {
+                memcpy(&init_val, &dv, sizeof(init_val));
+            }
         } else {
             init_val = zero_cc_eval_const_expr(c);
         }

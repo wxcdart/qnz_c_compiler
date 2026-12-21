@@ -4,7 +4,7 @@ title: Static TLS (_Thread_local) Support
 description: x86-64 local-exec thread-local storage in ZeroCC ELF output, the JIT single-slot fallback, declaration and IR paths, and verified fixture coverage.
 resource: backend/tls-static
 tags: [tls, thread-local, tdata, tbss, tpoff, x86-64, elf, jit, aot, abi]
-timestamp: 2026-12-21T19:01:09Z
+timestamp: 2026-12-21T19:18:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -28,9 +28,10 @@ proof of per-thread behavior.
   an ordinary `ZeroCCGlobalVar` marked `is_tls` plus a semantic-scope symbol.
 - The declaration path rejects array declarators and object sizes outside
   1–8 bytes. The fixture below covers narrow integers, `long`, `int *`,
-  and initialized `double`. This is not a blanket guarantee for every
-  type or initializer of that size. Address expressions in the initializer
-  are not supported by this path.
+  and initialized `double`. A scalar `float` initializer is narrowed to
+  `float` before packing its four bytes for JIT and AOT. These checks do
+  not guarantee every type or initializer of that size. Address
+  expressions in the initializer are not supported by this path.
 - `ZeroCCTLSBackend` (`src/zero_cc/jit/backends.h`) defines `declare` and
   `finalize`; the default implementation is `src/zero_cc/jit/tls_backend.c`.
   The default backend rejects non-x86-64 targets. On AOT `declare` records
@@ -88,3 +89,5 @@ then host `gcc -no-pie`) at `-O0` through `-O3`. All three produced the same
 output at each level. The default `zerocc -o` route and host GCC static
 link were checked at `-O0`. This single-thread fixture does not test
 per-thread isolation or promise shared-library TLS support.
+`test/jit/tls_float_initializer.c` checks the exact bits of positive and
+negative file-scope `float` initializers, including negative zero.
