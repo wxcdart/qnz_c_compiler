@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 955: compress `docs/okf/build-and-verification.md` (89,158 to 43,939 bytes), gate catalogue as grouped tables, chronology to milestone table; fix 165/186-test counts to 585 and C23 description. Docs only.
+
 - Sprint 954: rotate `docs/okf/log.md` (258,438 bytes / 1,320 entries to 29,979 bytes, newest first, ~30 KB cap in AGENTS.md section 3); older entries moved verbatim to `docs/okf-archive/log-2026.md` outside the bundle. `tools/okf/okf.py update` now collapses duplicate frontmatter `timestamp:` lines to one (legacy duplicates in `log.md` and `build-and-verification.md` removed) and prepends log entries newest-first instead of appending; `lint` fails on any duplicate frontmatter key; `update` warns when the log exceeds the cap. Fixture test `tools/okf/test_okf.py`. No compiler changes.
 
 - Sprint 953: compress `docs/okf/c-torture-gate.md` (439 lines / ~98 KB to 230 lines / ~15 KB), preserving baseline totals and buckets, gate mechanics, ratchet rules, skip categories and residuals; historical burn-down chronology collapsed to a milestone table. No fact or baseline changes. Docs only.
