@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T18:38:45Z
+timestamp: 2026-12-21T18:39:14Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-21 — Updated `optimization-passes.md`
+- Sprint 956: compress `docs/okf/optimization-passes.md` (154,179 to 63,976 bytes), authoritative 28-pass registry table, closed-kernel chronicle to milestone tables, invariants preserved; stale pass counts/levels flagged in page. Docs only.
 
 ## 2026-12-21 — Updated `build-and-verification.md`
 - Sprint 955: compress `docs/okf/build-and-verification.md` (89,158 to 43,939 bytes), gate catalogue as grouped tables, chronology to milestone table; fix 165/186-test counts to 585 and C23 description. Docs only.
