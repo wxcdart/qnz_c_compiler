@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T19:33:40Z
+timestamp: 2026-12-21T20:10:08Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-21 — Updated `isa-backends.md`
+- Sprint 965: compress isa-backends.md 193,410 to ~72 KB; SIMD/ABI chronicle to rule sections + milestone tables, generated backend-matrix block unchanged, stale counts flagged in page. Docs only.
 
 ## 2026-12-21 — Updated `isa-backends.md`
 - Sprint 964: shift pair-lowering requires 64-bit value operand (759 residual); isa_qemu 157.
@@ -593,15 +596,3 @@ Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; pr
 
 ## 2026-12-19 — Updated `inline-assembly-roadmap.md`
 - Sprint 817: preserve 32-byte x86-64 inline text alignment through JIT and ELF layout.
-
-## 2026-12-19 — Updated `own-linker.md`
-- Sprint 818: coalesce repeated physical archives in the existing extraction fixpoint.
-
-## 2026-12-19 — Updated `optimization-passes.md`
-- Sprint 827: guard ADCE when reachable blocks cannot reach an exit.
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 828: keep nested expression commas out of file-scope array bound inference.
-
-## 2026-12-19 — Updated `isa-backends.md`
-- Sprint 825: AArch32 nested/half HFA VFP objects and non-HFA composite core/stack competitors.

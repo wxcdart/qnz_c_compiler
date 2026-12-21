@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 965: compress `docs/okf/isa-backends.md` (193,410 to 72,228 bytes), per-ISA ABI/SIMD chronicle to rule sections plus milestone tables, generated backend-matrix block byte-identical, cross-links to abi-sysv-x86_64/ir-and-regalloc, stale counts flagged in page; OKF log rotated under its ~30 KB cap. Docs only.
+
 - Sprint 964: fix AArch32 raw/text segfault for an `int` shift with a `long long` count feeding a float/double comparison (parked Sprint 759, ILP32 fuzz seed 1 expr case 164). The shift was pair-lowered as a 64-bit op although its result type is the promoted left operand; the int->double conversion read only the low word, leaving the high-word dest unallocated (`mov ??, r1`). `zc_lower_binop64` now declines shifts whose value operand is not 64-bit. Regression `test/isa_qemu/157_shift_ll_count_fp_cmp.c`.
 
 - Sprint 963: encode file-scope thread-local `float` initializers at single precision in both x86-64 JIT and AOT.
