@@ -197,7 +197,24 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 c->expr.is_float = 0;
                 { *res = final_val; return true; }
             }
-            if (is_compound) {
+            if (is_compound && target_ti && type_is_integer(target_ti) &&
+                c->expr.is_float && p_size <= 8 &&
+                !(zc_target_is_32bit(c) && p_size > 4) &&
+                (node->aux.op == TK_ADD_ASSIGN || node->aux.op == TK_SUB_ASSIGN ||
+                 node->aux.op == TK_MUL_ASSIGN || node->aux.op == TK_DIV_ASSIGN)) {
+                /* Integer compound with a floating RHS (*p += 0.5, _Bool
+                 * included): the arithmetic is floating-point and the
+                 * result converts to the pointee type (_Bool by != 0),
+                 * like the ident/member funnels. */
+                int curr_val = zc_alloc_temp(c);
+                if (p_size == 1) ir_emit_load_byte(c, curr_val, ptr_temp);
+                else if (p_size == 2) ir_emit_load_16(c, curr_val, ptr_temp);
+                else if (p_size == 4) ir_emit_load_32(c, curr_val, ptr_temp);
+                else ir_emit_deref(c, curr_val, ptr_temp);
+                final_val = zc_emit_int_fp_compound(c, arena, node, node->aux.op,
+                                                    curr_val, right_temp, target_ti);
+                c->expr.is_float = 0;
+            } else if (is_compound) {
                 /* C11 6.5.16.1: floating-point compound assignment through a
                  * pointer/deref (*p += x, a[i] += x). The current value must
                  * be loaded as a float and the arithmetic done in floating
@@ -260,6 +277,22 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     }
                     final_val = op_res;
                 }
+            }
+            if (!is_compound && c->expr.is_float &&
+                target_ti && type_is_integer(target_ti) && p_size <= 8 &&
+                !(zc_target_is_32bit(c) && p_size > 4)) {
+                /* *p = 0.5 through an integer pointer (_Bool included):
+                 * convert to the pointee type before the store; an FP
+                 * store writes the bit pattern. */
+                if (target_ti->kind == TYPE_KIND_BOOL) {
+                    final_val = lower_bool_from_double(c, final_val);
+                } else {
+                    int conv = zc_alloc_temp(c);
+                    ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)final_val);
+                    final_val = conv;
+                    lower_extend_narrow(c, final_val, target_ti);
+                }
+                c->expr.is_float = 0;
             }
             if (!c->expr.is_float && !is_compound &&
                 target_ti && type_is_floating(target_ti)) {

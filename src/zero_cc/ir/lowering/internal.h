@@ -1337,7 +1337,8 @@ void zc_bf_store_bytes(ZeroCCCompiler *c, int addr_temp, int bit_offset,
 int assign_member_bitfield(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                            ZeroCCASTNode *assign_node, ZeroCCASTNode *left_node,
                            int addr_temp, int right_temp, bool right_is_128,
-                           bool right_is_64, bool right_unsigned);
+                           bool right_is_64, bool right_unsigned,
+                           bool right_is_float, const TypeInfo *right_ti);
 
 int zc_bf_incdec_wide32(ZeroCCCompiler *c, ZeroCCASTNode *member, int addr,
                         bool increment, bool post);

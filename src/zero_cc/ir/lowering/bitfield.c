@@ -381,16 +381,145 @@ void zc_bf_store_bytes(ZeroCCCompiler *c, int addr_temp, int bit_offset,
     }
 }
 
+/* _Bool bit-field conversion (C99 6.3.1.2 + 6.5.16.1): the value stored
+ * is the source converted to _Bool (value != 0), NOT the source masked
+ * to the field width - s.f = 2, s.f = 0.5 and s.f += 2 all store 1.
+ * These helpers return a plain integer temp holding 0 or 1; callers
+ * widen it into their container domain (pair/128) before masking. */
+static bool bf_arith_op(uint32_t op) {
+    return op == TK_ADD_ASSIGN || op == TK_SUB_ASSIGN ||
+           op == TK_MUL_ASSIGN || op == TK_DIV_ASSIGN;
+}
+
+static int bf_bool_plain(ZeroCCCompiler *c, int temp, bool wide,
+                         bool is_128, bool is_float_rhs) {
+    if (is_float_rhs) return lower_bool_from_double(c, temp);
+    int v = temp;
+    if (is_128) {
+        int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, temp);
+        int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, temp);
+        v = zc_alloc_temp(c); ir_emit_or(c, v, lo, hi);
+    } else if (wide) {
+        int lo = zc_alloc_temp(c); ir_emit_trunc64_32(c, lo, temp);
+        int hi = zc_alloc_temp(c); ir_emit_hi64(c, hi, temp);
+        v = zc_alloc_temp(c); ir_emit_or(c, v, lo, hi);
+    }
+    lower_bool_normalize(c, v);
+    return v;
+}
+
+/* Compound _Bool bit-field with a real-FP or complex RHS: arithmetic in
+ * the RHS type, then convert the result to _Bool.  curr is the plain
+ * 0/1 field value.  Returns TEMP_NONE for integer RHS shapes (caller
+ * runs the integer compound op and normalizes its result). */
+static int bf_bool_compound_result(ZeroCCCompiler *c, uint32_t op, int curr,
+                                   int right_temp, bool right_is_float,
+                                   const TypeInfo *right_ti) {
+    if (!bf_arith_op(op)) return TEMP_NONE;
+    if (right_is_float) {
+        int curr_f = zc_alloc_temp(c);
+        ir_emit_cvtsi2sd(c, (uint32_t)curr_f, (uint32_t)curr);
+        int res_f = zc_alloc_temp(c);
+        switch (op) {
+            case TK_ADD_ASSIGN: ir_emit_fadd(c, res_f, curr_f, right_temp); break;
+            case TK_SUB_ASSIGN: ir_emit_fsub(c, res_f, curr_f, right_temp); break;
+            case TK_MUL_ASSIGN: ir_emit_fmul(c, res_f, curr_f, right_temp); break;
+            default:            ir_emit_fdiv(c, res_f, curr_f, right_temp); break;
+        }
+        return lower_bool_from_double(c, res_f);
+    }
+    if (!right_ti || right_ti->kind != TYPE_KIND_COMPLEX) return TEMP_NONE;
+    const TypeInfo *el = right_ti->details.array.base;
+    size_t esz = el ? type_size(el) : 8;
+    int half = zc_cx_elem_half_ti(el);
+    bool src_fp = zc_cx_elem_fp_ti(el);
+    int a2 = zc_alloc_temp(c);
+    int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int32_t)esz);
+    ir_emit_add(c, a2, right_temp, o2);
+    int re, im;
+    if (src_fp) {
+        re = zc_cx_load_fp_part(c, right_temp, esz, half);
+        im = zc_cx_load_fp_part(c, a2, esz, half);
+    } else {
+        int ri = zc_alloc_temp(c), ii = zc_alloc_temp(c);
+        if (esz == 1) { ir_emit_load_byte(c, ri, right_temp); ir_emit_load_byte(c, ii, a2); }
+        else if (esz == 2) { ir_emit_load_16(c, ri, right_temp); ir_emit_load_16(c, ii, a2); }
+        else if (esz == 4) { ir_emit_load_32(c, ri, right_temp); ir_emit_load_32(c, ii, a2); }
+        else { ir_emit_deref(c, ri, right_temp); ir_emit_deref(c, ii, a2); }
+        if (el) { lower_extend_narrow(c, ri, el); lower_extend_narrow(c, ii, el); }
+        re = zc_alloc_temp(c); ir_emit_cvtsi2sd(c, (uint32_t)re, (uint32_t)ri);
+        im = zc_alloc_temp(c); ir_emit_cvtsi2sd(c, (uint32_t)im, (uint32_t)ii);
+    }
+    int curr_f = zc_alloc_temp(c);
+    ir_emit_cvtsi2sd(c, (uint32_t)curr_f, (uint32_t)curr);
+    int res_re = zc_alloc_temp(c), res_im = zc_alloc_temp(c);
+    switch (op) {
+        case TK_ADD_ASSIGN:
+            ir_emit_fadd(c, res_re, curr_f, re);
+            ir_emit_fmov(c, (uint32_t)res_im, (uint32_t)im);
+            break;
+        case TK_SUB_ASSIGN: {
+            ir_emit_fsub(c, res_re, curr_f, re);
+            int zero_f = zc_alloc_temp(c);
+            ir_emit_fmov_imm(c, (uint32_t)zero_f,
+                             (int64_t)zc_rodata_double_offset(c, 0.0));
+            ir_emit_fsub(c, res_im, zero_f, im);
+            break;
+        }
+        case TK_MUL_ASSIGN:
+            ir_emit_fmul(c, res_re, curr_f, re);
+            ir_emit_fmul(c, res_im, curr_f, im);
+            break;
+        default: { /* curr / (re + i*im) */
+            int rr = zc_alloc_temp(c); ir_emit_fmul(c, rr, re, re);
+            int ii2 = zc_alloc_temp(c); ir_emit_fmul(c, ii2, im, im);
+            int den = zc_alloc_temp(c); ir_emit_fadd(c, den, rr, ii2);
+            int num_re = zc_alloc_temp(c); ir_emit_fmul(c, num_re, curr_f, re);
+            ir_emit_fdiv(c, res_re, num_re, den);
+            int num_im = zc_alloc_temp(c); ir_emit_fmul(c, num_im, curr_f, im);
+            int quo_im = zc_alloc_temp(c); ir_emit_fdiv(c, quo_im, num_im, den);
+            int zero_f = zc_alloc_temp(c);
+            ir_emit_fmov_imm(c, (uint32_t)zero_f,
+                             (int64_t)zc_rodata_double_offset(c, 0.0));
+            ir_emit_fsub(c, res_im, zero_f, quo_im);
+            break;
+        }
+    }
+    int zero_f = zc_alloc_temp(c);
+    ir_emit_fmov_imm(c, (uint32_t)zero_f, (int64_t)zc_rodata_double_offset(c, 0.0));
+    int cr = zc_alloc_temp(c);
+    ir_emit_cmp(c, res_re, zero_f);
+    ir_emit_cond_set(c, cr, CC_NE);
+    int ci = zc_alloc_temp(c);
+    ir_emit_cmp(c, res_im, zero_f);
+    ir_emit_cond_set(c, ci, CC_NE);
+    int res = zc_alloc_temp(c);
+    ir_emit_or(c, res, cr, ci);
+    c->expr.is_float = 0;
+    return res;
+}
+
 static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
                             int addr_temp, uint32_t op, int right_temp,
                             bool right_is_128, bool right_is_64,
-                            bool right_unsigned, unsigned right_bits, bool post) {
+                            bool right_unsigned, unsigned right_bits,
+                            bool right_is_float, const TypeInfo *right_ti,
+                            bool post) {
     uint8_t bit_offset = (uint8_t)(left_node->aux.step & 0xFF);
     uint8_t bit_width = (uint8_t)((left_node->aux.step >> 8) & 0xFF);
     bool is_signed = ((left_node->aux.step >> 16) & 1) != 0;
     bool sso_be = ((left_node->aux.step >> 17) & 1) != 0;
     int sso_unit = (int)((left_node->aux.step >> 18) & 0xF);
     if (sso_unit) sso_unit = 1 << sso_unit; /* log2 code -> bytes (2/4/8/16) */
+    TypeInfo *bf_ti = ast_node_get_typeinfo(c, left_node);
+    bool is_bool = ((left_node->aux.step >> 22) & 1) != 0 ||
+                   (bf_ti && bf_ti->kind == TYPE_KIND_BOOL);
+    bool op_is_compound = (op != TK_ASSIGN && op != '=');
+    /* FP/complex RHS temp must not be widened as an integer pair/128. */
+    bool bool_special_rhs = is_bool &&
+        (right_is_float ||
+         (op_is_compound && bf_arith_op(op) && right_ti &&
+          right_ti->kind == TYPE_KIND_COMPLEX));
 
     if ((int)bit_offset + (int)bit_width > 64 && bit_width <= 64 && !sso_be) {
         /* Packed straddle across the 64-bit boundary: byte-window RMW
@@ -403,7 +532,7 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
             int t = zc_alloc_temp(c);
             ir_emit_trunc64_32(c, t, right_temp);
             right_temp = t;
-        } else if (wide && !compound_shift && !right_is_64) {
+        } else if (wide && !compound_shift && !right_is_64 && !bool_special_rhs) {
             int t = zc_alloc_temp(c);
             if (right_unsigned) ir_emit_zext32_64(c, t, right_temp);
             else ir_emit_sext32_64(c, t, right_temp);
@@ -423,9 +552,44 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
                 curr_val = e_temp;
             }
             old_field = curr_val;
-            right_temp = bf_compound_field_op(c, op, curr_val, right_temp,
-                                               wide, bit_width, is_signed,
-                                               right_bits, right_unsigned);
+            int bool_res = TEMP_NONE;
+            if (is_bool) {
+                int curr_plain = curr_val;
+                if (wide) {
+                    curr_plain = zc_alloc_temp(c);
+                    ir_emit_trunc64_32(c, curr_plain, curr_val);
+                }
+                bool_res = bf_bool_compound_result(c, op, curr_plain, right_temp,
+                                                   right_is_float, right_ti);
+            }
+            if (bool_res != TEMP_NONE) {
+                right_temp = bool_res;
+                if (wide) {
+                    int t = zc_alloc_temp(c);
+                    ir_emit_zext32_64(c, t, right_temp);
+                    right_temp = t;
+                }
+            } else {
+                right_temp = bf_compound_field_op(c, op, curr_val, right_temp,
+                                                   wide, bit_width, is_signed,
+                                                   right_bits, right_unsigned);
+                if (is_bool) {
+                    right_temp = bf_bool_plain(c, right_temp, wide, false, false);
+                    if (wide) {
+                        int t = zc_alloc_temp(c);
+                        ir_emit_zext32_64(c, t, right_temp);
+                        right_temp = t;
+                    }
+                }
+            }
+        } else if (is_bool) {
+            right_temp = bf_bool_plain(c, right_temp, wide && !bool_special_rhs,
+                                       right_is_128, right_is_float);
+            if (wide) {
+                int t = zc_alloc_temp(c);
+                ir_emit_zext32_64(c, t, right_temp);
+                right_temp = t;
+            }
         }
         uint64_t val_mask = (bit_width >= 64) ? ~0ULL : ((1ULL << bit_width) - 1);
         int val_mask_temp = zc_alloc_temp(c);
@@ -501,12 +665,32 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
             cur = zc_alloc_temp(c); ir_emit_sub128(c, cur, xt, sbt);
         }
 
-        /* Widen the RHS to 128 bits when it is not already. */
-        if (!right_is_128) {
+        /* _Bool field in the upper word: convert first (plain int
+         * 0/1), then widen; FP/complex RHS temps are not 128-bit
+         * integers to widen. */
+        int bool_newval = TEMP_NONE;
+        if (is_bool && !is_compound) {
+            bool_newval = bf_bool_plain(c, right_temp, false,
+                                        right_is_128, right_is_float);
+        } else if (is_bool && is_compound) {
+            int curr_plain = zc_alloc_temp(c);
+            ir_emit_lo128(c, curr_plain, cur);
+            bool_newval = bf_bool_compound_result(c, op, curr_plain, right_temp,
+                                                  right_is_float, right_ti);
+        }
+        if (bool_newval != TEMP_NONE) {
             int r128 = zc_alloc_temp(c);
-            if (is_signed) ir_emit_sext64_128(c, r128, right_temp);
-            else ir_emit_zext64_128(c, r128, right_temp);
+            ir_emit_zext64_128(c, r128, bool_newval);
             right_temp = r128;
+            is_compound = false; /* result already computed */
+        } else {
+            /* Widen the RHS to 128 bits when it is not already. */
+            if (!right_is_128) {
+                int r128 = zc_alloc_temp(c);
+                if (is_signed) ir_emit_sext64_128(c, r128, right_temp);
+                else ir_emit_zext64_128(c, r128, right_temp);
+                right_temp = r128;
+            }
         }
 
         int newval = right_temp;
@@ -532,6 +716,11 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
                                                         !is_signed);
                     break;
                 default: ir_emit_mov128(c, newval, right_temp); break;
+            }
+            if (is_bool) {
+                int b = bf_bool_plain(c, newval, false, true, false);
+                newval = zc_alloc_temp(c);
+                ir_emit_zext64_128(c, newval, b);
             }
         }
 
@@ -618,7 +807,7 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
         int t = zc_alloc_temp(c);
         ir_emit_trunc64_32(c, t, right_temp);
         right_temp = t;
-    } else if (wide && !compound_shift && !right_is_64) {
+    } else if (wide && !compound_shift && !right_is_64 && !bool_special_rhs) {
         int t = zc_alloc_temp(c);
         if (right_unsigned) ir_emit_zext32_64(c, t, right_temp);
         else ir_emit_sext32_64(c, t, right_temp);
@@ -665,9 +854,44 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
             curr_val = e_temp;
         }
         old_field = curr_val;
-        right_temp = bf_compound_field_op(c, op, curr_val, right_temp,
-                                           wide, bit_width, is_signed,
-                                           right_bits, right_unsigned);
+        int bool_res = TEMP_NONE;
+        if (is_bool) {
+            int curr_plain = curr_val;
+            if (wide) {
+                curr_plain = zc_alloc_temp(c);
+                ir_emit_trunc64_32(c, curr_plain, curr_val);
+            }
+            bool_res = bf_bool_compound_result(c, op, curr_plain, right_temp,
+                                               right_is_float, right_ti);
+        }
+        if (bool_res != TEMP_NONE) {
+            right_temp = bool_res;
+            if (wide) {
+                int t = zc_alloc_temp(c);
+                ir_emit_zext32_64(c, t, right_temp);
+                right_temp = t;
+            }
+        } else {
+            right_temp = bf_compound_field_op(c, op, curr_val, right_temp,
+                                               wide, bit_width, is_signed,
+                                               right_bits, right_unsigned);
+            if (is_bool) {
+                right_temp = bf_bool_plain(c, right_temp, wide, false, false);
+                if (wide) {
+                    int t = zc_alloc_temp(c);
+                    ir_emit_zext32_64(c, t, right_temp);
+                    right_temp = t;
+                }
+            }
+        }
+    } else if (is_bool) {
+        right_temp = bf_bool_plain(c, right_temp, wide && !bool_special_rhs,
+                                   right_is_128, right_is_float);
+        if (wide) {
+            int t = zc_alloc_temp(c);
+            ir_emit_zext32_64(c, t, right_temp);
+            right_temp = t;
+        }
     }
 
     /* 2. Clear target bits */
@@ -744,7 +968,8 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
 int assign_member_bitfield(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                            ZeroCCASTNode *assign_node, ZeroCCASTNode *left_node,
                            int addr_temp, int right_temp, bool right_is_128,
-                           bool right_is_64, bool right_unsigned) {
+                           bool right_is_64, bool right_unsigned,
+                           bool right_is_float, const TypeInfo *right_ti) {
     unsigned right_bits = 0;
     if (assign_node->aux.op == TK_DIV_ASSIGN || assign_node->aux.op == TK_MOD_ASSIGN) {
         int rhs_unsigned = 0;
@@ -759,7 +984,8 @@ int assign_member_bitfield(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     }
     return bf_update_member(c, left_node, addr_temp, assign_node->aux.op,
                             right_temp, right_is_128, right_is_64,
-                            right_unsigned, right_bits, false);
+                            right_unsigned, right_bits, right_is_float,
+                            right_ti, false);
 }
 
 /* The address was evaluated once by unary lowering. The compound RMW
@@ -770,5 +996,5 @@ int zc_bf_incdec_wide32(ZeroCCCompiler *c, ZeroCCASTNode *member, int addr,
     ir_emit_mov_imm(c, one, 1);
     return bf_update_member(c, member, addr,
                             increment ? TK_ADD_ASSIGN : TK_SUB_ASSIGN,
-                            one, false, false, false, 0, post);
+                            one, false, false, false, 0, false, NULL, post);
 }

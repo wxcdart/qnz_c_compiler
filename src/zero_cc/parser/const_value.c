@@ -250,10 +250,12 @@ ZCConstVal zc_cv_cast(ZCConstVal v, ZeroCCType ty) {
         v.hi = 0;  /* truncate to the low 64 bits */
         v.w128 = false;
     }
+    /* _Bool conversion is value != 0 (C99 6.3.1.2), not truncation:
+     * (_Bool)0.5 and (_Bool)NAN are 1. */
+    if (ty.tag == TYPE_BOOL) return zc_cv_int(zc_cv_is_true(v) ? 1 : 0);
     int64_t val = (v.kind == ZC_CV_INT || v.kind == ZC_CV_PTR) ? v.i : (int64_t)v.r;
     uint64_t u = (uint64_t)val;
     switch (ty.tag) {
-        case TYPE_BOOL:   u = u ? 1 : 0; break;
         case TYPE_INT8:   u &= 0xFFULL;       u = (uint64_t)(((int64_t)(u << 56)) >> 56); break;
         case TYPE_UINT8:  u &= 0xFFULL; break;
         case TYPE_INT16:  u &= 0xFFFFULL;     u = (uint64_t)(((int64_t)(u << 48)) >> 48); break;

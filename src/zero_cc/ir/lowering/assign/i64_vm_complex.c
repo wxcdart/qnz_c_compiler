@@ -207,10 +207,15 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 syn->right = node->right;
                 ast_node_set_typeinfo(c, syn, rhs_ti_c);
                 int res_addr = lower_expr(c, arena, syn_ref);
+                /* _Bool bit-field: lhs_ti_c is the promoted int type;
+                 * aux.step bit 22 carries the declared _Bool. */
+                bool bf_bool_c = ((left_node->aux.step >> 22) & 1) != 0;
                 int stored = zc_complex_to_scalar(c, res_addr, rhs_ti_c,
                                                   type_is_floating(lhs_ti_c),
+                                                  bf_bool_c ||
                                                   lhs_ti_c->kind == TYPE_KIND_BOOL,
-                                                  type_size(lhs_ti_c),
+                                                  bf_bool_c ? 1
+                                                            : type_size(lhs_ti_c),
                                                   type_is_unsigned(lhs_ti_c));
                 int rt = stored;
                 int rif = c->expr.is_float;
@@ -1102,9 +1107,14 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     bool dst_fp = lhs_ti ? type_is_floating(lhs_ti)
                                   : (cx_lsym && (cx_lsym->type.tag == TYPE_FLOAT ||
                                                  cx_lsym->type.tag == TYPE_DOUBLE));
-                    bool dst_bool = lhs_ti ? lhs_ti->kind == TYPE_KIND_BOOL
-                                    : (cx_lsym && cx_lsym->type.tag == TYPE_BOOL);
-                    size_t dst_sz = lhs_ti ? type_size(lhs_ti)
+                    bool bf_bool = left_node &&
+                        (left_node->flags & NODE_MEMBER_IS_BITFIELD) &&
+                        ((left_node->aux.step >> 22) & 1) != 0;
+                    bool dst_bool = bf_bool ||
+                        (lhs_ti ? lhs_ti->kind == TYPE_KIND_BOOL
+                                : (cx_lsym && cx_lsym->type.tag == TYPE_BOOL));
+                    size_t dst_sz = bf_bool ? 1
+                                    : lhs_ti ? type_size(lhs_ti)
                                     : (cx_lsym ? cx_lsym->type.size : 8);
                     bool dst_uns = lhs_ti ? type_is_unsigned(lhs_ti)
                                    : (cx_lsym && zero_cc_type_is_unsigned(&cx_lsym->type));

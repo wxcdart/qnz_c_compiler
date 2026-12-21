@@ -2783,12 +2783,14 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             uint8_t boff = tgt.bit_offset;
             uint8_t bw = tgt.bit_width;
             bool bf_sso = false; /* bit-field unit stored big-endian (SSO) */
+            bool leaf_is_bool = tgt.is_scalar && tgt.val_type.tag == TYPE_BOOL;
+            bool leaf_is_float = tgt.is_scalar && (tgt.val_type.tag == TYPE_FLOAT || tgt.val_type.tag == TYPE_DOUBLE || tgt.val_type.is_half || tgt.val_type.is_bf16 || tgt.val_type.is_complex);
             if (!tgt.is_scalar) {
                 size_t loff = 0, lsz = 0;
                 uint8_t lsso_unit = 0;
                 zc_object_resolve_scalar_leaf_bf(&tgt.val_type, tgt.local_leaf, &loff, &lsz,
-                                                 &is_bf, &boff, &bw, NULL,
-                                                 &bf_sso, &lsso_unit);
+                                                 &is_bf, &boff, &bw, &leaf_is_float,
+                                                 &bf_sso, &lsso_unit, &leaf_is_bool);
                 off += loff;
                 w = lsz ? lsz : 4;
                 wfull = w;
@@ -2822,6 +2824,11 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 while (w < need && w < 8) w *= 2;
             }
             size_t wv = (w < 8) ? w : 8; /* value width actually written */
+            /* Leaf conversion: _Bool value != 0 (0.5/NAN/2 -> 1, bit-fields
+             * included), integer leaves truncate FP constants. */
+            bool conv_ready = leaf_is_bool || (is_f && !leaf_is_float); int64_t conv_iv = 0;
+            if (conv_ready) { ZCConstVal cv = zero_cc_eval_const_expr_val(c);
+                conv_iv = leaf_is_bool ? (zc_cv_is_true(cv) ? 1 : 0) : cv.i; is_f = false; }
             uint64_t exact_lo, exact_hi;
             if (tgt.is_scalar && !is_bf && zc_ext80_narrow_const(c, &tgt.val_type, &exact_lo, &exact_hi)) {
                 size_t width = tgt.val_type.size;
@@ -2916,7 +2923,8 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 bool u128 = (tgt.val_type.tag == TYPE_UINT128);
                 int64_t iv;
                 uint64_t hi_bits = 0;
-                if (is128 && !is_bf) {
+                if (conv_ready) { iv = conv_iv; hi_bits = (u128 || iv >= 0) ? 0 : ~0ULL;
+                } else if (is128 && !is_bf) {
                     /* A 128-bit constant expression (cast, shift, ...)
                      * supplies the high half directly - the int64
                      * evaluator folds `(x << 64)` away, so brace
@@ -3137,7 +3145,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         sym->type.tag != TYPE_ARRAY && sym->type.tag != TYPE_STRUCT &&
         sym->type.tag != TYPE_UNION) {
         c->lex.token_pos++; /* consume '{' */
-        int64_t val = zero_cc_eval_const_expr(c);
+        int64_t val = (sym->type.tag == TYPE_BOOL) ? (zc_cv_is_true(zero_cc_eval_const_expr_val(c)) ? 1 : 0) : zero_cc_eval_const_expr(c);
         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) {
             c->lex.token_pos++;
         }
@@ -3165,7 +3173,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     bool is_float = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE ||
                      (sym->type.is_half && sym->type.size == 2) ||
                      (sym->type.is_bf16 && sym->type.size == 2));
-    if (c->lex.token_pos < c->lex.token_count &&
+    if (sym->type.tag != TYPE_BOOL && c->lex.token_pos < c->lex.token_count &&
         (c->lex.tokens[c->lex.token_pos].type == TK_MINUS || c->lex.tokens[c->lex.token_pos].type == TK_PLUS)) {
         bool neg = (c->lex.tokens[c->lex.token_pos].type == TK_MINUS);
         c->lex.token_pos++;
@@ -3762,7 +3770,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     }
     if (!is_float) {
         size_t start = c->lex.token_pos;
-        int64_t iv = zero_cc_eval_const_expr(c);
+        int64_t iv = (sym->type.tag == TYPE_BOOL) ? (zc_cv_is_true(zero_cc_eval_const_expr_val(c)) ? 1 : 0) : zero_cc_eval_const_expr(c); /* _Bool: value != 0 */
         if (c->lex.token_pos != start) {
             ZeroCCTokType after = (c->lex.token_pos < c->lex.token_count) ? c->lex.tokens[c->lex.token_pos].type : TK_EOF;
             if (after != TK_SEMI && after != TK_COMMA) return false;

@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 972 | [_Bool conversion on deref/static/bitfield/member FP paths](in-flight/972.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 10 after 971 |
 | 973 | [Float/double _Complex compound literal and part access](in-flight/973.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 11 after 971,972 |
 | 974 | [Complex ABI cluster RV64/AArch64 vs GCC](in-flight/974.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 12 after 971,973 |
 | 975 | [Split-TU TLS extern stale copy and address segfault](in-flight/975.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 13 after 971,974 |

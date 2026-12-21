@@ -487,7 +487,7 @@ static ASTRef parse_brace_init_list_ast_impl(ZeroCCCompiler *c, ZeroCCASTArena *
                         uint8_t lsso_unit = 0;
                         zc_object_resolve_scalar_leaf_bf(&tgt.val_type, tgt.local_leaf,
                                                          &loff, &lsz, &is_bf, &boff, &bw, NULL,
-                                                         &lsso, &lsso_unit);
+                                                         &lsso, &lsso_unit, NULL);
                         (void)zc_object_resolve_scalar_leaf(&tgt.val_type, tgt.local_leaf,
                                                             &loff, &lsz, &is_float_leaf);
                         off += loff;

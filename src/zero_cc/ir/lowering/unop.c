@@ -560,6 +560,15 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         else ir_emit_zext64_128(c, one128, one_t);
                         int newv = zc_alloc_temp(c);
                         ir_emit_add128(c, newv, old_val, one128);
+                        if (((operand->aux.step >> 22) & 1) != 0) {
+                            /* _Bool field: ++/-- converts to _Bool. */
+                            int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, newv);
+                            int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, newv);
+                            int v = zc_alloc_temp(c); ir_emit_or(c, v, lo, hi);
+                            lower_bool_normalize(c, v);
+                            newv = zc_alloc_temp(c);
+                            ir_emit_zext64_128(c, newv, v);
+                        }
                         int bits = zc_alloc_temp(c); ir_emit_and128(c, bits, newv, vm);
                         uint64_t f_lo, f_hi;
                         if (bf_off == 0) { f_lo = ~0ULL; f_hi = vm_hi; }
@@ -637,6 +646,8 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     ir_emit_mov_imm(c, one_t, (node->aux.op == TK_INC) ? 1 : -1);
                     int new_val = zc_alloc_temp(c);
                     ir_emit_add(c, new_val, old_val, one_t);
+                    if (((operand->aux.step >> 22) & 1) != 0)
+                        lower_bool_normalize(c, new_val);
                     int m2 = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, m2, (int64_t)wmask);
                     int red = zc_alloc_temp(c);

@@ -12,6 +12,9 @@
 bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *right_temp_p, int *right_is_float_p, int right_is_128, int right_is_64, int right_unsigned, int *res) {
     int right_temp = *right_temp_p;
     int right_is_float = *right_is_float_p;
+    ZeroCCASTNode *rhs_node0 = (node->right != AST_NULL)
+        ? zero_cc_ast_get(arena, node->right) : NULL;
+    TypeInfo *rhs_ti = rhs_node0 ? ast_node_get_typeinfo(c, rhs_node0) : NULL;
 
         if (left_node && left_node->tag == NODE_MEMBER) {
             /* C11 6.5.16.1: the RHS of an assignment is converted to the
@@ -30,8 +33,10 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                     right_is_float = 1;
                 }
                 /* A _Bool member stores the normalized 0/1, never the raw
-                 * value (C99 6.3.1.2). Bit-field members take the bitfield
-                 * path, which truncates to the field width instead. */
+                 * value (C99 6.3.1.2). Bit-field members convert in the
+                 * bitfield funnel (bf_update_member); a complex RHS is
+                 * converted by the complex assign path before it reaches
+                 * here with a scalar temp. */
                 if (!is_compound && lhs_ti && lhs_ti->kind == TYPE_KIND_BOOL &&
                     !(left_node->flags & NODE_MEMBER_IS_BITFIELD)) {
                     if (c->expr.is_float) {
@@ -70,7 +75,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 int addr = lower_member_chain_addr(c, arena, left_node);
                 if (addr == TEMP_NONE) { *res = TEMP_NONE; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 if (left_node->flags & NODE_MEMBER_IS_BITFIELD) {
-                    { *res = assign_member_bitfield(c, arena, node, left_node, addr, right_temp, right_is_128, right_is_64, right_unsigned); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                    { *res = assign_member_bitfield(c, arena, node, left_node, addr, right_temp, right_is_128, right_is_64, right_unsigned, right_is_float, rhs_ti); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 size_t m_size = 4;
                 TypeInfo *member_ti = ast_node_get_typeinfo(c, left_node);
@@ -169,7 +174,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                         ir_emit_add(c, addr_temp, gaddr, off_temp);
                     }
                     if (left_node->flags & NODE_MEMBER_IS_BITFIELD) {
-                        { *res = assign_member_bitfield(c, arena, node, left_node, addr_temp, right_temp, right_is_128, right_is_64, right_unsigned); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                        { *res = assign_member_bitfield(c, arena, node, left_node, addr_temp, right_temp, right_is_128, right_is_64, right_unsigned, right_is_float, rhs_ti); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
                     size_t m_size = 4;
                     TypeInfo *member_ti = ast_node_get_typeinfo(c, left_node);
@@ -263,7 +268,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                         ir_emit_add(c, gen_addr, gen_base, goff);
                     }
                     if (left_node->flags & NODE_MEMBER_IS_BITFIELD) {
-                        { *res = assign_member_bitfield(c, arena, node, left_node, gen_addr, right_temp, right_is_128, right_is_64, right_unsigned); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                        { *res = assign_member_bitfield(c, arena, node, left_node, gen_addr, right_temp, right_is_128, right_is_64, right_unsigned, right_is_float, rhs_ti); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
                     size_t gm_size = 4;
                     TypeInfo *gm_ti = ast_node_get_typeinfo(c, left_node);
@@ -423,7 +428,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                         ir_emit_add(c, addr_temp, ptr_temp, off_temp);
                     }
                     if (left_node->flags & NODE_MEMBER_IS_BITFIELD) {
-                        { *res = assign_member_bitfield(c, arena, node, left_node, addr_temp, right_temp, right_is_128, right_is_64, right_unsigned); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                        { *res = assign_member_bitfield(c, arena, node, left_node, addr_temp, right_temp, right_is_128, right_is_64, right_unsigned, right_is_float, rhs_ti); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
                     size_t m_size = 4;
                     TypeInfo *member_ti = ast_node_get_typeinfo(c, left_node);
@@ -534,7 +539,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 TypeInfo *member_ti = ast_node_get_typeinfo(c, left_node);
                 if (member_ti) m_size = type_size(member_ti);
                 if (left_node->flags & NODE_MEMBER_IS_BITFIELD) {
-                    { *res = assign_member_bitfield(c, arena, node, left_node, addr_temp, right_temp, right_is_128, right_is_64, right_unsigned); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                    { *res = assign_member_bitfield(c, arena, node, left_node, addr_temp, right_temp, right_is_128, right_is_64, right_unsigned, right_is_float, rhs_ti); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 if (is_compound) {
                     if (member_ti && type_is_vector(member_ti)) {
@@ -603,7 +608,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
             if (left_node->flags & NODE_MEMBER_IS_BITFIELD) {
                 int addr_temp = zc_alloc_temp(c);
                 ir_emit_lea(c, addr_temp, TEMP_NONE, total_offset);
-                { *res = assign_member_bitfield(c, arena, node, left_node, addr_temp, right_temp, right_is_128, right_is_64, right_unsigned); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                { *res = assign_member_bitfield(c, arena, node, left_node, addr_temp, right_temp, right_is_128, right_is_64, right_unsigned, right_is_float, rhs_ti); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
             }
 
             /* Compound assignment on a plain (non-bitfield) single-segment

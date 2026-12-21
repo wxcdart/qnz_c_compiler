@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T22:46:25Z
+timestamp: 2026-12-21T23:28:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-21 — Updated `frontend-and-types.md`
+- Sprint 972: _Bool conversion funnel on deref/bit-field/static-init paths (value != 0 before store/mask; aux.step bit 22 stamps declared _Bool bit-fields; const folder folds __builtin_nan/inf).
 
 ## 2026-12-21 — Updated `build-and-verification.md`
 - Sprint 970: in-flight claim migration — per-sprint in-flight/NNN.md claims, generated IN-FLIGHT.md index, check_claims.py gate (7-day expiry, overlap-without-order fails, okf_impact enforced on landing range), check-fast/check-land bundles, claims CI workflow. 917 active and 969 parked converted; closed history dropped to git log/CHANGELOG/OKF log.

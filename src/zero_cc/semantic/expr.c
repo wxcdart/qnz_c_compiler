@@ -977,7 +977,13 @@ TypeInfo *expr_handle_member(SemContext *ctx, ZeroCCASTNode *node) {
                                  (((uint32_t)fld->bit_width) << 8) |
                                  (((uint32_t)(fld->is_signed ? 1 : 0)) << 16) |
                                  (((uint32_t)(fld->sso_be ? 1 : 0)) << 17) |
-                                 (((uint32_t)(fld->sso_unit & 0xF)) << 18);
+                                 (((uint32_t)(fld->sso_unit & 0xF)) << 18) |
+                                 /* bit 22: declared type is _Bool (member_t
+                                  * promotes to int below, but assignment
+                                  * conversion is to _Bool, not masking) */
+                                 (((uint32_t)(member_t &&
+                                               member_t->kind == TYPE_KIND_BOOL
+                                                   ? 1 : 0)) << 22);
                 /* C11 6.3.1.1p2: integer promotions apply to bit-fields:
                  * if int can represent all values, promote to int;
                  * otherwise if unsigned int can represent all values, promote to unsigned int. */

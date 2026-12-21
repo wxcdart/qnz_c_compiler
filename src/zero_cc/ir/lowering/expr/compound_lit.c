@@ -116,6 +116,57 @@ static bool zc_type_offset_is_bool(const ZeroCCType *t, size_t off) {
     return false;
 }
 
+/* True when the bit-field at byte offset `off`, bit offset `boff` of
+ * aggregate `t` is _Bool (a plain offset lookup cannot tell it from a
+ * sibling field sharing the container). */
+static bool zc_type_bf_is_bool(const ZeroCCType *t, size_t off, uint8_t boff) {
+    if (!t) return false;
+    if (t->tag == TYPE_ARRAY && t->base) {
+        size_t el_sz = t->base->size ? t->base->size : 4;
+        return zc_type_bf_is_bool(t->base, el_sz ? (off % el_sz) : 0, boff);
+    }
+    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
+        for (size_t i = 0; i < t->member_count; i++) {
+            const ZeroCCStructMember *m = &t->members[i];
+            if (m->is_bitfield && m->offset == off && m->bit_offset == boff)
+                return m->tag == TYPE_BOOL;
+            if (off >= m->offset && off < m->offset + m->size &&
+                ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base))
+                return zc_type_bf_is_bool(m->base, off - m->offset, boff);
+            if (off >= m->offset && off < m->offset + m->size &&
+                m->tag == TYPE_ARRAY && m->base)
+                return zc_type_bf_is_bool(m->base, off - m->offset, boff);
+        }
+    }
+    return false;
+}
+
+/* Convert an initializer element to _Bool (value != 0) before a
+ * bit-field mask would truncate it (2/0.5/NAN -> 1). */
+static int zc_bool_init_value(ZeroCCCompiler *c, int val_temp,
+                              const TypeInfo *elem_ti) {
+    if (elem_ti && elem_ti->kind == TYPE_KIND_COMPLEX) {
+        int v = zc_complex_to_scalar(c, val_temp, elem_ti, false, true, 1, false);
+        c->expr.is_float = 0;
+        c->expr.is_128 = 0;
+        return v;
+    }
+    if (c->expr.is_float) {
+        int v = lower_bool_from_double(c, val_temp);
+        c->expr.is_float = 0;
+        return v;
+    }
+    int v = val_temp;
+    if (c->expr.is_128) {
+        int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, val_temp);
+        int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, val_temp);
+        v = zc_alloc_temp(c); ir_emit_or(c, v, lo, hi);
+        c->expr.is_128 = 0;
+    }
+    lower_bool_normalize(c, v);
+    return v;
+}
+
 /* ILP32 integer brace leaves, including vector lanes, use address-form
  * values: copy four memory words rather than emitting a GPR128 store. */
 static bool zc_store_w32_i128_init(ZeroCCCompiler *c, ZeroTypeTag tag,
@@ -285,6 +336,8 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     }
                     int addr_temp = zc_alloc_temp(c);
                     ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
+                    if (zc_type_bf_is_bool(&sym->type, abs_off, boff))
+                        val_temp = zc_bool_init_value(c, val_temp, elem_reg_ti);
                     if (bw <= 64 && !bf_sso) {
                         /* Sprint 450: packed straddle across the
                          * 64-bit boundary - byte-window store (the
@@ -373,6 +426,8 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                             }
                         }
                     }
+                    if (zc_type_bf_is_bool(&sym->type, abs_off, boff))
+                        val_temp = zc_bool_init_value(c, val_temp, elem_reg_ti);
                     uint64_t vmask = (bw >= 64) ? ~0ULL : ((1ULL << bw) - 1);
                     uint64_t fmask = (bw >= 64) ? ~0ULL : (vmask << boff);
                     /* Sprint 450: an 8-byte container on a 32-bit

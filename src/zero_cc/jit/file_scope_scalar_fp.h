@@ -66,6 +66,12 @@ static inline void zc_emit_global_scalar_fp(ZeroCCCompiler *c, ZeroCCType gtype,
             bits = zero_cc_double_to_half_bits(dv);
         } else if (gtype.is_bf16 && elem_size == 2) {
             bits = zero_cc_double_to_bf16_bits(dv);
+        } else if (gtype.tag == TYPE_BOOL) {
+            /* Conversion to _Bool is value != 0, not the FP pattern. */
+            bits = (dv != 0.0) ? 1 : 0;
+        } else if (gtype.tag != TYPE_FLOAT && gtype.tag != TYPE_DOUBLE) {
+            /* Integer/enum global from a floating constant truncates. */
+            bits = (uint64_t)(int64_t)dv;
         } else if (elem_size <= 4) {
             float fv = (float)dv;
             memcpy(&bits, &fv, sizeof(fv));

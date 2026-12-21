@@ -686,8 +686,10 @@ static inline bool zc_struct_resolve_scalar_leaf_bf(const ZeroCCType *st, size_t
                                                      size_t base_off, size_t *out_off, size_t *out_sz,
                                                      bool *out_is_bf, uint8_t *out_boff, uint8_t *out_bw,
                                                      const char **out_flex_name, bool *out_is_float,
-                                                     bool *out_sso, uint8_t *out_sso_unit) {
+                                                     bool *out_sso, uint8_t *out_sso_unit,
+                                                     bool *out_is_bool) {
     if (out_is_float) *out_is_float = false;
+    if (out_is_bool) *out_is_bool = false;
     if (out_sso) *out_sso = false;
     if (out_sso_unit) *out_sso_unit = 0;
     if (!st || !st->members) return false;
@@ -708,13 +710,14 @@ static inline bool zc_struct_resolve_scalar_leaf_bf(const ZeroCCType *st, size_t
                 *out_sz = m->base->size;
                 if (out_is_bf) *out_is_bf = false;
                 if (out_is_float) *out_is_float = (m->base->tag == TYPE_FLOAT || m->base->tag == TYPE_DOUBLE);
+                if (out_is_bool) *out_is_bool = (m->base->tag == TYPE_BOOL);
                 return true;
             }
             *cur_idx += count;
         } else if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base && m->base->member_count > 0) {
             if (zc_struct_resolve_scalar_leaf_bf(m->base, target_idx, cur_idx, base_off + m->offset,
                                                   out_off, out_sz, out_is_bf, out_boff, out_bw, out_flex_name, out_is_float,
-                                                  out_sso, out_sso_unit)) {
+                                                  out_sso, out_sso_unit, out_is_bool)) {
                 return true;
             }
             if (out_flex_name && *out_flex_name) return false;
@@ -738,6 +741,7 @@ static inline bool zc_struct_resolve_scalar_leaf_bf(const ZeroCCType *st, size_t
                 if (out_boff) *out_boff = m->bit_offset;
                 if (out_bw) *out_bw = m->bit_width;
                 if (out_is_float) *out_is_float = (m->tag == TYPE_FLOAT || m->tag == TYPE_DOUBLE);
+                if (out_is_bool) *out_is_bool = (m->tag == TYPE_BOOL);
                 if (out_sso) *out_sso = m->sso_be;
                 if (out_sso_unit) *out_sso_unit = m->sso_unit;
                 return true;
@@ -752,7 +756,7 @@ static inline bool zc_struct_resolve_scalar_leaf(const ZeroCCType *st, size_t ta
                                                   size_t base_off, size_t *out_off, size_t *out_sz,
                                                   const char **out_flex_name, bool *out_is_float) {
     return zc_struct_resolve_scalar_leaf_bf(st, target_idx, cur_idx, base_off, out_off, out_sz,
-                                             NULL, NULL, NULL, out_flex_name, out_is_float, NULL, NULL);
+                                             NULL, NULL, NULL, out_flex_name, out_is_float, NULL, NULL, NULL);
 }
 
 static inline size_t zc_object_count_scalar_leaves(const ZeroCCType *t) {
@@ -793,13 +797,15 @@ static inline bool zc_object_resolve_scalar_leaf_bf(const ZeroCCType *t, size_t 
                                                      size_t *out_off, size_t *out_sz,
                                                      bool *out_is_bf, uint8_t *out_boff, uint8_t *out_bw,
                                                      bool *out_is_float,
-                                                     bool *out_sso, uint8_t *out_sso_unit) {
+                                                     bool *out_sso, uint8_t *out_sso_unit,
+                                                     bool *out_is_bool) {
     if (out_is_bf) *out_is_bf = false;
     if (out_boff) *out_boff = 0;
     if (out_bw) *out_bw = 0;
     if (out_is_float) *out_is_float = false;
     if (out_sso) *out_sso = false;
     if (out_sso_unit) *out_sso_unit = 0;
+    if (out_is_bool) *out_is_bool = false;
     if (!t) return false;
     if (t->tag == TYPE_USER_0 && zero_cc_type_is_vector(t)) {
         /* GNU vector: lane i lives at i * elem_size */
@@ -809,6 +815,7 @@ static inline bool zc_object_resolve_scalar_leaf_bf(const ZeroCCType *t, size_t 
         *out_off = target_idx * el->size;
         *out_sz = el->size;
         if (out_is_float) *out_is_float = (el->tag == TYPE_FLOAT || el->tag == TYPE_DOUBLE);
+        if (out_is_bool) *out_is_bool = (el->tag == TYPE_BOOL);
         return true;
     }
     if (t->tag == TYPE_ARRAY) {
@@ -821,11 +828,11 @@ static inline bool zc_object_resolve_scalar_leaf_bf(const ZeroCCType *t, size_t 
             size_t wi = target_idx % per;
             size_t sub_off, sub_sz;
             if (el->tag == TYPE_ARRAY) {
-                if (!zc_object_resolve_scalar_leaf_bf(el, wi, &sub_off, &sub_sz, out_is_bf, out_boff, out_bw, out_is_float, out_sso, out_sso_unit)) return false;
+                if (!zc_object_resolve_scalar_leaf_bf(el, wi, &sub_off, &sub_sz, out_is_bf, out_boff, out_bw, out_is_float, out_sso, out_sso_unit, out_is_bool)) return false;
             } else {
                 size_t ci = 0;
                 const char *flex = NULL;
-                if (!zc_struct_resolve_scalar_leaf_bf(el, wi, &ci, 0, &sub_off, &sub_sz, out_is_bf, out_boff, out_bw, &flex, out_is_float, out_sso, out_sso_unit))
+                if (!zc_struct_resolve_scalar_leaf_bf(el, wi, &ci, 0, &sub_off, &sub_sz, out_is_bf, out_boff, out_bw, &flex, out_is_float, out_sso, out_sso_unit, out_is_bool))
                     return false;
             }
             *out_off = ei * el->size + sub_off;
@@ -837,17 +844,19 @@ static inline bool zc_object_resolve_scalar_leaf_bf(const ZeroCCType *t, size_t 
         *out_off = target_idx * el->size;
         *out_sz = el->size;
         if (out_is_float) *out_is_float = (el->tag == TYPE_FLOAT || el->tag == TYPE_DOUBLE);
+        if (out_is_bool) *out_is_bool = (el->tag == TYPE_BOOL);
         return true;
     }
     if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
         size_t ci = 0;
         const char *flex = NULL;
-        return zc_struct_resolve_scalar_leaf_bf(t, target_idx, &ci, 0, out_off, out_sz, out_is_bf, out_boff, out_bw, &flex, out_is_float, out_sso, out_sso_unit);
+        return zc_struct_resolve_scalar_leaf_bf(t, target_idx, &ci, 0, out_off, out_sz, out_is_bf, out_boff, out_bw, &flex, out_is_float, out_sso, out_sso_unit, out_is_bool);
     }
     if (target_idx == 0) {
         *out_off = 0;
         *out_sz = t->size ? t->size : 4;
         if (out_is_float) *out_is_float = (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE);
+        if (out_is_bool) *out_is_bool = (t->tag == TYPE_BOOL);
         return true;
     }
     return false;
@@ -855,7 +864,7 @@ static inline bool zc_object_resolve_scalar_leaf_bf(const ZeroCCType *t, size_t 
 
 static inline bool zc_object_resolve_scalar_leaf(const ZeroCCType *t, size_t target_idx,
                                                   size_t *out_off, size_t *out_sz, bool *out_is_float) {
-    return zc_object_resolve_scalar_leaf_bf(t, target_idx, out_off, out_sz, NULL, NULL, NULL, out_is_float, NULL, NULL);
+    return zc_object_resolve_scalar_leaf_bf(t, target_idx, out_off, out_sz, NULL, NULL, NULL, out_is_float, NULL, NULL, NULL);
 }
 
 /* Stamp encoding for NODE_FLAG_INIT_ABS initializer elements:

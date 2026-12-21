@@ -1362,6 +1362,39 @@ ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
         return zc_cv_ptr((uint8_t *)(uintptr_t)interned, 1, TYPE_INT8);
     }
     if (t == TK_IDENT) {
+        /* FP special constants: NAN/INFINITY expand to these builtins,
+         * and a static _Bool/int initializer from them must fold here
+         * (the FP scalar evaluator already knows them). */
+        {
+            const char *nm = c->lex.tokens[*pos].str_val;
+            bool is_nan = strcmp(nm, "__builtin_nan") == 0 ||
+                          strcmp(nm, "__builtin_nanf") == 0 ||
+                          strcmp(nm, "__builtin_nanl") == 0 ||
+                          strcmp(nm, "__builtin_nans") == 0 ||
+                          strcmp(nm, "__builtin_nansf") == 0 ||
+                          strcmp(nm, "__builtin_nansl") == 0;
+            bool is_inf = strcmp(nm, "__builtin_inf") == 0 ||
+                          strcmp(nm, "__builtin_inff") == 0 ||
+                          strcmp(nm, "__builtin_infl") == 0;
+            if (is_nan || is_inf) {
+                (*pos)++;
+                if (*pos < c->lex.token_count &&
+                    c->lex.tokens[*pos].type == TK_LPAREN) {
+                    int pd = 1;
+                    (*pos)++;
+                    while (*pos < c->lex.token_count && pd > 0) {
+                        if (c->lex.tokens[*pos].type == TK_LPAREN) pd++;
+                        else if (c->lex.tokens[*pos].type == TK_RPAREN) pd--;
+                        (*pos)++;
+                    }
+                }
+                uint64_t fpbits = is_nan ? 0x7FF8000000000000ULL
+                                         : 0x7FF0000000000000ULL;
+                double dv;
+                memcpy(&dv, &fpbits, sizeof(dv));
+                return zc_cv_float(dv);
+            }
+        }
         if (strcmp(c->lex.tokens[*pos].str_val, "__builtin_offsetof") == 0) {
             return zc_cv_int(zero_cc_eval_builtin_offsetof(c, pos));
         }

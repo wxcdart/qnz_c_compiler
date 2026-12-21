@@ -2029,7 +2029,10 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                                     ptr_reloc_emitted = true;
                                     init_val = 0;
                                 } else {
-                                    init_val = cv.i;
+                                    /* _Bool global: value != 0 (NAN,
+                                     * -0.5, 2 -> 1), not truncation. */
+                                    init_val = (gtype.tag == TYPE_BOOL)
+                                        ? (zc_cv_is_true(cv) ? 1 : 0) : cv.i;
                                     /* 128-bit initializer: the constant
                                      * evaluator tracks the high half (Sprint
                                      * 109), so `X + (Y << 64)` keeps Y in

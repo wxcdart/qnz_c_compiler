@@ -7,7 +7,9 @@ int zc_emit_int_fp_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             const ZeroCCASTNode *node, int op, int lhs, int rhs,
                             const TypeInfo *ti) {
     bool narrow = type_size(ti) < 4;
-    if (narrow) lower_extend_narrow(c, lhs, ti);
+    /* Restore the signed/unsigned value at every width <= 4: a raw
+     * 32-bit load zero-fills, so int -1 would convert as 4294967295. */
+    lower_extend_narrow(c, lhs, ti);
     const ZeroCCASTNode *rn = node ? zero_cc_ast_get(arena, node->right) : NULL;
     bool f32 = narrow && zc_node_is_f32(c, rn);
     int lf = zc_alloc_temp(c);
@@ -31,7 +33,7 @@ int zc_emit_int_fp_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     } else {
         result = zc_alloc_temp(c);
         ir_emit_cvttsd2si(c, result, fp);
-        if (narrow) lower_extend_narrow(c, result, ti);
+        if (type_size(ti) <= 4) lower_extend_narrow(c, result, ti);
     }
     c->expr.is_float = 0;
     return result;
