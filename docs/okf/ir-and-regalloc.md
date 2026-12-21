@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-21T17:48:08Z
+timestamp: 2026-12-21T18:39:46Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -12,449 +12,879 @@ status: active
 
 # Two-Pass IR & Linear Scan Register Allocation
 
-ZeroCC lowers AST nodes into an ISA-agnostic Two-Pass Intermediate Representation (`src/zero_cc/ir/ir.h`) before running optimizations and register allocation.
-
-Sprint 895 makes both register-stealing strategies respect the pair
-callee-saved mask for values live across a call. A general-pool pair can
-only be reused for such an interval if both registers survive the call.
-The x86-64 scalar-broadcast signed `__int128` vector div/mod regression
-keeps the broadcast operand live across the first lane helper call.
-
-## Instruction Representation (`Instr`)
-
-Each `Instr` in `c->ir_arena` has:
-- `op` (`Opcode`): One of 545 opcodes (count checked by `make test-opcode-table`) (data movement, arithmetic, bitwise, comparison, control flow, calls + `OP_CALL_ARG`, frame management, atomic ops, OS syscall, scalar FP incl. `OP_CVTSS2SD`/`OP_CVTSD2SS` lane-width conversions and the Sprint 115m ABI-boundary raw FP ops `OP_VLOADSS_RAW`/`OP_VSTORESS_RAW`/`OP_CVTTSD2SS`, 128-bit/256-bit/512-bit SIMD & AVX-512VL/FP16 vector ops, computed goto `OP_LEA_LABEL`/`OP_JMP_INDIRECT`, inline non-local jumps `OP_SETJMP`/`OP_LONGJMP`, cross-scope nonlocal goto `OP_NONLOCAL_GOTO` - restore the hidden `(fp, sp-snapshot)` pair then jump to the ancestor label, the zero_san v1 signed-overflow check `OP_OVF_TRAP`, and GNU inline asm `OP_ASM` / `OP_ASM_ARG` / `OP_ASM_LABEL` (Sprints 135, 154) - see below).
-- `temp_dest`, `temp_src1`, `temp_src2` (`uint32_t`): Virtual register IDs, `TEMP_NONE` (0x7FFFFFFF) when unused. User temp IDs start at `VREG_USER_START` (16); physical/ABI vreg tokens carry `VREG_TAG_BIT` (0x40000000) and `TEMP_NONE` is the no-temp sentinel (see Temp-Id Space below — decoupled layout, Sprint 155). Widened to 32-bit in Sprint 151b (`Instr` packed 29 bytes); post-lowering temp renumbering by liveness (`opt_temp_renumber.c`) compacts IDs down to peak-live density so downstream tables remain bounded.
-- `imm` (`int16_t`) and `imm64` (`int64_t`): Immediate constants, stack frame offsets, or symbol name pointers (for `OP_CALL` and `OP_MOV_GLOBAL`).
-- `width` (`uint8_t`): C99 narrow-int width mark (0 = none; 1/2/4 = signed byte/halfword/word; 8+1/2/4 = unsigned). When set, the MC layer (`ir/lowering/mc/mc.c`, after the op's own emission) extends `temp_dest` in place to 64-bit with the proper sign, giving true N-bit wrap semantics. Set via `ir_mark_last_width` from the lowering's usual-arithmetic-conversion analysis — and **never** for pointer results: `&expr` operands report no width, so pointer arithmetic keeps its full 64-bit value (a stray width mark here would SEXT32 a pointer and truncate it — see the pointer-exclusion note in the Frontend & Types concept). **Exception:** `OP_OVF_TRAP` reuses `width` as **check metadata** (the N-bit range the check tests, 4 or 8) and must be excluded from the extension post-pass in both emitters — with width 8 the post-pass's `width & 7` mask would yield 0 and the extend emitters' 16-bit default path would truncate the 64-bit sum (Sprint 116).
-- `label_idx` (`uint16_t`): Synthetic branch target label ID.
-
-### `OP_OVF_TRAP` — zero_san v1 signed-overflow check (Sprint 116)
-
-`OP_OVF_TRAP` (`zero_san`, `-fsanitize=undefined`; x86-64 via the OF flag, and since Sprint 163 aarch64/riscv64/riscv32-width-4 via compare-based lowering — the non-x86 form carries `temp_src1`/`temp_src2` operands + `imm = ZC_OVF_OP_{ADD,SUB,MUL}` and dispatches to the `emit_ovf_trap{,_asm}` ISA hooks) is a **pure check** that rides on the result of the preceding signed `OP_ADD`/`OP_SUB`/`OP_MUL`:
-- **Shape:** `temp_dest` = the checked op's result temp, `temp_src1/temp_src2 = TEMP_NONE`, `width` = check width (4 or 8 — the *conversion* width per the usual arithmetic conversions, so `int + long` checks 64-bit, not 32-bit; equal-width mixed signedness → no check at all; pointer/array operands and widths the register model can't express (bit-fields, sub-byte, `__int128`) are skipped, not mis-checked). No sources → the passes treat it conservatively (it is in none of the LICM/CSE/GVN pure-op whitelists, and DCE keeps/drops it in lockstep with the checked op's dest liveness).
-- **Emission contract (both emitters):** the check must stay **adjacent** to its ALU op — the width-8 case reads the CPU OF flag set by the immediately-preceding `addq`/`subq`/`imulq`; the narrow case re-reads the result register via a sign-extension round-trip (`(v << (64-N)) >> (64-N) == v`). The ALU op itself is **never** width-marked, so the raw 64-bit result is still in the register (clean-value invariant). Spilled dests are handled: both emitters map a spilled `temp_dest` to the same scratch register the ALU op wrote (scratch_reg1), with the check's own scratch taken from scratch_reg2.
-- **Emitter exclusions:** both emitters' generic post-passes (width-extension + spill store-back) **skip `OP_OVF_TRAP`** — its width is check metadata (see the `width` field note), and the ALU op's own store-back already persisted the value. Re-storing on a non-x86 ISA (where the check is skipped) would write scratch-register garbage into the slot.
-- **Scope guard:** lowering emits the op only for `c->isa == ISA_X86_64` (plus a defensive ISA guard in the shared raw-emitter loop, since cross-ISA raw AOT runs through the same function — x86 check bytes must never land in an aarch64/riscv binary); the AOT asm path skips other ISAs. Trap = `ud2` (SIGILL) — no external symbol, works in JIT + host AOT + `--zerocc-link`.
-- **Gate:** `make test-san` (`tools/san_sweep.py`, `test/san/`) — the flag-ON harness the roadmap required as the ongoing soundness guarantee: `san_ok_*` (valid code, exit 0, plus flag-OFF consistency) and `san_trap_*` (real overflow, SIGILL at every -O level in JIT + AOT), plus a cross-ISA qemu smoke. See [Build & Verification](./build-and-verification.md) and [zero_san roadmap](./sanitizer-roadmap.md).
-- **Sprint 161 — coverage extended to `++`/`--` and compound assignment.** The op now rides on the `OP_ADD`/`OP_SUB`/`OP_MUL` of *every* form that spells that arithmetic, not just the binary `+ - *`: the inc/dec `x ± 1` add (`lowering/unop.c`, local/global/non-ident lvalue) and each integer `+= -= *=` site (`lowering/assign/assign.c`, plain local/global, pointer-deref, member via `member_apply_compound`, array-element). The check-width rule is factored into `zc_ovf_uac_width(lw,lu,rw,ru)` with three entry points — `zc_maybe_emit_ovf_trap` (binary **or** compound: `node->left` = lvalue, `node->right` = RHS) and `zc_maybe_emit_ovf_trap_incdec` (the `NODE_UNOP` `++`/`--`, whose RHS is the signed-int literal `1`, so the width is the lvalue's *promoted* width when signed). Deliberately unchecked: unsigned lvalues, pointer `++`/`--`/compound, bit-fields/sub-byte/`__int128`, the float-RHS compound (its C math is FP), and a *decayed* array in pointer arithmetic (`arr + 1` — unsigned/pointer). An array-**element** lvalue IS checked: `arr[i]`/`a[i][j]`/`p[i]` carry the element `TypeInfo`, so `int_info` resolves the element's width + signedness and an element overflow traps (`san_trap_arr_elem`). Narrow lvalues promote to `int` and check at width 4, so a store-back wrap is correctly not a trap. See [zero_san roadmap](./sanitizer-roadmap.md) §4b-as-built.
-
-### Opcode name table, stage 1 of registration completeness (Sprint 346)
-
-- `ir_opcode_name()` moved to `src/zero_cc/ir/ir_opcode_names.h`: one `case` row per `Opcode`, no `default:`, so `-Wswitch` (in `-Wall`) warns when a new opcode has no row. The enum ends with an `OP__COUNT` sentinel (not an opcode). Five opcodes had no row and printed as `UNKNOWN` in IR dumps and verifier messages (`OP_PARAM_LOAD`, `OP_CALLEE_SAVE_STORES`, `OP_CALLEE_SAVE_LOADS`, `OP_CALL_ARG`, `OP_TLS_LEA`); they now have names.
-- `tools/verify/opcode_table_check.py` (`make test-opcode-table`, CI step) checks enum and table agree: one row per opcode, name equals the enumerator without `OP_`, no stale rows, no `default:`, `OP__COUNT` last. The current enum has 545 opcodes; the sentinel is excluded from the count. Later stages (per-opcode arity/flags rows, `_Static_assert` on the table, exhaustive switches in the backends) are not done.
-
-### Opcode classifiers, stage 2 of registration completeness (Sprint 347)
-
-- The opcode classifiers `ir_opcode_is_float()`, `ir_opcode_is_simd()`, `ir_opcode_is_evex_vec()`, the `IR_OPF_*` flag bits and `ir_op_flags()` moved from `ir.h` to `src/zero_cc/ir/ir_opcode_class.h` (included by `ir.h`), and each classifier switch lists the `Opcode` enumerators plus `OP__COUNT` with no `default:`. `zc_op_can_define_narrow_int()` (ir.h) and the `cfg_is_terminal()` / `cfg_is_branch()` predicates (opt/cfg.c) are exhaustive the same way. A new opcode added without a classification is now a `-Wswitch` warning in each of these switches, matching the name-table tripwire from Sprint 346. Per-opcode arity rows, a `_Static_assert` on the table and exhaustive backend emit switches are not done; the small pattern switch in `zc_next_canonicalizes()` keeps its `default:` by design (it matches only the six SEXT/ZEXT ops).
-
-### Parameter Promotion (`OP_PARAM_LOAD`)
-
-For eligible leaf functions, parameter spills to the stack are bypassed. Instead, incoming parameters are bound to virtual registers using `OP_PARAM_LOAD`:
-- `temp_dest`: Destination virtual register.
-- `imm`: ABI parameter register index (0–7).
-- `imm64`: Floating-point indicator (`1` if FP argument register, `0` if integer/pointer argument register).
-During code generation, if `temp_dest` is allocated to the identical physical ABI argument register, the copy is completely omitted (0 instructions). Loop optimizations mark `OP_PARAM_LOAD` with moving side effects to prevent hoist/sinking across blocks.
-
-### Logical `&&` / `||` Lowering (Sprint 41)
-
-`NODE_BINOP` with `TK_LOGAND`/`TK_LOGOR` lowers to a **straight-line** sequence (no embedded branches): each operand is tested with `OP_CMP_ZERO`+`OP_COND_SET(CC_NE)` to a 0/1 temp, then combined with `OP_AND`/`OP_OR` — i.e. `a&&b = (a!=0) & (b!=0)`, `a||b = (a!=0) | (b!=0)`, matching C's 0/1 result. It was previously missing from the `NODE_BINOP` dispatch and fell through to the `default` arm, which returned only the **left** operand (dropping the right operand's comparison — the `while(s[n]&&n<7)` over-run). Straight-line form is deliberate: a branch-based short-circuit (both operands + embedded `je`/`jmp` + labels, as `NODE_TERNARY` uses) confuses the -O2/-O3 CSE/GVN/LICM passes. **Limitation**: no short-circuit, so the right operand is always evaluated (`p && *p` with `p==NULL` still derefs).
-
-### Computed Goto & Address-of-Label Lowering (Sprint 84)
-
-1. **`OP_LEA_LABEL` (`ir_emit_lea_label(c, temp_dest, label_idx)`)**:
-   - Materializes the PC-relative address of a local code label into virtual register `temp_dest`.
-   - On x86-64, emits `leaq disp32(%rip), %dst`. On AArch64, emits `adr xN, label`. On RISC-V, emits `auipc + addi` pair.
-   - Jump patchers record the displacement patch position and apply relocations uniformly alongside forward branches.
-2. **`OP_JMP_INDIRECT` (`ir_emit_jmp_ind(c, temp_target)`)**:
-   - Executes an unconditional indirect jump to the address in `temp_target` GPR (`jmp *%reg`, `br xN`, `jalr zero, 0(reg)`).
-   - Marked as a control-flow terminal in `cfg_is_terminal()`, with CFG edges added to all candidate target blocks.
-   - Treated as an invalidation boundary across DCE, GVN (`mf_reset`), loop optimization (`safe_loop = false`), and `mem2reg` slot tracking.
-   - **Linear Scan Live Range Extension (Sprint 86)**: In `src/zero_cc/ir/live_range.h`, indirect jumps (`OP_JMP_INDIRECT`) act as potential loop backedges. The linear scan live interval computation extends the end point of loop-carried values across `OP_JMP_INDIRECT`, preventing the register allocator from prematurely expiring intervals and clobbering physical registers (such as `%rdx` during division) across dispatch loops.
-
-### Inline Non-Local Jumps (`OP_SETJMP` / `OP_LONGJMP`)
-
-Both `<setjmp.h>` (`setjmp` / `_setjmp` / `sigsetjmp` and `longjmp` / `_longjmp` / `siglongjmp` in `virtual_headers.h`) and GCC's `__builtin_setjmp` / `__builtin_longjmp` lower to dedicated inline IR instructions (`lowering/builtins/builtins.c`) with zero external runtime helper dependency:
-1. **3-Word Compact Buffer Layout (Fits GCC's 5-Word `void *buf[5]` & 5-Word `jmp_buf`)**:
-   - `buf[0]`: Frame pointer (`%rbp` on x86-64, `x29` on AArch64, `s0` on RISC-V).
-   - `buf[1]`: Resume program counter (`PC` immediately following `OP_SETJMP`).
-   - `buf[2]`: Stack pointer (`%rsp` on x86-64, `sp` on AArch64/RISC-V).
-2. **`returns_twice` Register Allocation & Prologue/Epilogue Invariants**:
-   - Functions containing `OP_SETJMP` (`c->lowering.has_setjmp = true`) disable frame-pointer omission (`omit_frame_pointer = false`), skip `mem2reg` and `licm`, and treat `OP_SETJMP` as a call boundary (`live_range_record_call`) and optimizer memory/value barrier (DCE, GVN, CSE, copy-prop).
-   - Setting `c->regalloc.spill_across_calls = true` forces all call-spanning virtual register intervals (`spans_call`) inside the `setjmp`-calling function onto stack spill slots rather than callee-saved registers, so values live across `OP_SETJMP` survive `OP_LONGJMP` even if intermediary callees clobbered CSRs before jumping.
-   - Setting `c->regalloc.used_callee_saved_gpr_mask` to the full ISA callee-saved mask forces the `has_setjmp` function's prologue (`OP_CALLEE_SAVE_STORES`) and epilogue (`OP_CALLEE_SAVE_LOADS`) to save and restore all architectural CSRs (`%rbx, %r12–%r15` on x86-64; `x19–x28` on AArch64; `s1–s11` on RISC-V) in its own stack frame, protecting the *caller* of the `setjmp`-using function when it returns after a `longjmp`.
-3. **Branchless `val == 0 ? 1 : val` Normalization**:
-   - Lowering normalizes the `longjmp` status value in IR via `cmp_zero + cond_set(CC_EQ) + or` before `OP_LONGJMP(buf_temp, val_temp)`, avoiding branchy clamp patterns at `-O1..-O3`.
-
-### Raw FP ABI-Boundary Ops (Sprint 115m)
-
-ZeroCC keeps scalar floats **and** doubles as double-width 64-bit patterns in the FP registers on all **five** ISAs; the psABI's non-variadic `float` traffic is a 32-bit pattern in the register's low half. The model is never changed globally — the conversion happens at call boundaries with three dedicated ops (each present in both emitters: MC dispatch in `lowering/mc/mc.c`, text in `asm_emitter.c`, vtable slots `emit_vloadss_raw`/`emit_vstoress_raw`/`emit_cvttsd2ss`):
-- `OP_VLOADSS_RAW` (`ir_emit_vloadss_raw`): a **raw 4-byte** float load with no model conversion — `movss` (no `cvtss2sd`), `LDR S` (no `fcvt d,s`), `flw` (no `fcvt.d.s`).
-- `OP_VSTORESS_RAW` (`ir_emit_vstoress_raw`): a raw 4-byte float store — `movss` (no `cvttsd2ss`), `STR S`, `fsw`. This is what the callee prologue uses for `float` parameters (`emit_param_save_fp`, `is_single` form) and what the `_Complex float` return epilogue's predecessor uses for the two halves.
-- `OP_CVTTSD2SS` (`ir_emit_cvttsd2ss`): in-register model double → ABI float (`cvttsd2ss` / `fcvt s,d` / `fcvt.s.d`), emitted by the `float` return epilogue before `ret`.
-
-### `_Float16` & AVX-512VL Register-Class Notes
-
-- **`_Float16` F16C conversions (`x86-64`)**: `ir_emit_cvth2d` and `ir_emit_cvtd2h` reuse `OP_CVTSI2SD` and `OP_CVTTSD2SI` with `imm == 1`, preserving `REG_CLASS_GPR` / `REG_CLASS_XMM` classing and optimizer handling.
-- **AVX-512VL masked ops (`live_range.h`)**: `OP_V128_CMP_MASK` / `OP_V256_CMP_MASK` classify `temp_dest` as `REG_CLASS_GPR` and vector sources as `REG_CLASS_VEC`; `OP_V128_MASK_{LOAD,STORE}` / `OP_V256_MASK_{LOAD,STORE}` classify the base address as `REG_CLASS_GPR` and store value as `REG_CLASS_VEC`.
-
-(Their complements for the *capture* direction already existed: a `float` return is pulled back into the model with `OP_CVTSS2SD`; the caller-side float-arg *narrowing* store is `ir_emit_vstoress`, the converting `vstoress`.) See `abi-sysv-x86_64.md` §1 for the boundary rules and the one-register `_Complex float` convention.
-
-- **Floating-point compound assignment through a memory lvalue (Sprint 126)**: `a[i] += x` / `*p += x` (and `-=`/`*=`/`/=`) for a `float`/`double` element **must** lower to an FP load + FP op, never an integer `DEREF` + integer `ADD` (which operates on the raw IEEE-754 bits). `lower_expr_assign` (`lowering/assign/assign.c`) has a dedicated floating-point path for the `NODE_INDEX` and `NODE_UNOP *` branches: it loads the current element/pointee at its native width (`ir_emit_vloadss`/`ir_emit_vloadsd`), converts the RHS to the element's float width (C99 6.3.1.3 int→float/double via `cvtsi2sd`/`cvtsd2ss`, float↔double via `cvtss2sd`/`cvtsd2ss`), emits a **scalar** FP op (`ir_emit_fadd`/`fsub`/`fmul`/`fdiv` — width from the temp tags, *not* the SIMD `vaddss`), and reuses the existing float store (`vstoress`/`vstoresd`). The RHS float-width decision uses the captured `right_is_float` (not `c->last_expr_is_float`, which the LHS address lowering clobbers). The SQLite REAL-corruption burn-down (Sprint 125b→126) was exactly this: `sqlite3AtoF`'s Dekker-exact-multiply `dekkerMul2` computes its correction via `x[1] += cc`, so the integer-bit `ADD` made `sqlite3AtoF("1.5")` return `3` and every REAL round-trip come back corrupted. The float-element path does the math in the element's native width (a `float` element widens its current value via `cvtss2sd`, converts the RHS, `FADD`s in double, and a `cvtsd2ss` before the `vstoress` keeps the `FADD` result tagged double — a bare `vstoress` would back-propagate float,4 and turn the `FADD` into a float-add on double data).
-
-### Extended AVX-512 Vector Register File (xmm16–xmm31)
-
-- **Encoding (`x86_64_common.h`, `x86_64.c`)**: `x86_evex_ex` computes all three high register bits centrally — EVEX.R′ from reg bit 4, EVEX.V′ from vvvv bit 4, EVEX.X from rm bit 4 (memory bases are GPRs < 16, so the X change is a no-op for addressing forms). The two hand-rolled EVEX emitters (gather/scatter) encode the VSIB index register's bit 4 in EVEX.V′; every other AVX-512 emitter goes through the helper. Legacy SSE and VEX forms elsewhere in the backend still cap at register 15 — see the allocation policy.
-- **Tables**: x86-64 `TargetRegDesc.num_vec_regs` is 32 and both name tables carry 32 entries. `TargetRegDesc.reserved_vec_mask` (x86-64: bit 31) names vector registers the allocator must never hand out; zmm31 stays reserved as the FP16-complex emitter's #UD-avoidance scratch. The allocator honors the mask both at pool init and in the allocation loop.
-- **Policy (`live_range.h`, `regalloc.h`)**: a VEC interval carries `vec_evex_only`, set when live-range analysis finds the temp touched (def or use) exclusively by EVEX-encoded ops (`ir_opcode_is_evex_vec` in `ir.h`: the OP_V512_* family plus the AVX512VL mask/blend/broadcast families). On x86-64 a non-EVEX-only VEC temp is confined to registers 0–15; an EVEX-only temp may take 16–30. Any doubt (a call-arg row, an asm operand, a generic move) marks the temp mixed and keeps it low. The FP-alias check in the VEC loop applies only below `num_fp_regs` — above it no FP-class interval can be assigned, and `xmm_free` for the high file is never initialized by FP allocation.
-
-### Per-Temp Value-Type Tags (Sprint 118, Slice 1)
-
-ZeroCC IR historically carried type information only through side-channels (C99 width marks on defining instructions, `last_expr_is_float` / `last_expr_is_128` producer flags, `OP_OVF_TRAP` check-width metadata). Sprint 118 (Slice 1) introduces explicit per-temp value-type tags (`temp_type_tags[65536]` in `ZeroCCCompiler`, `src/zero_cc/types/symbols.h`), indexed directly by temporary ID (0..65534) and cleared per function in `ir_reset()`.
-
-- **Encoding (`src/zero_cc/ir/ir.h`)**:
-  - Class (low 4 bits): `ZC_TAGCLS_NONE` (0), `ZC_TAGCLS_INT` (1), `ZC_TAGCLS_UINT` (2), `ZC_TAGCLS_FLOAT` (3), `ZC_TAGCLS_INT128` (4), `ZC_TAGCLS_UINT128` (5), `ZC_TAGCLS_PTR` (6).
-  - Width code (bits 4..6): 1B (0), 2B (1), 4B (2), 8B (3), 16B (4).
-  - Accessors: `zc_temp_tag(c, id)`, `zc_temp_tag_set(c, id, tag)`, `zc_temp_tags_reset(c)`.
-- **Emission site (`src/zero_cc/ir/lowering/expr.c`)**:
-  - `lower_expr` wraps `lower_expr_body`, stamping each newly produced temp with its frontend semantic `TypeInfo` (`zc_tag_from_typeinfo`). Address-form rvalues (complex, vectors, structs, decaying arrays) and pointers take `ZC_TAG_PTR`; scalar integers and floats encode exact byte width.
-  - At every expression boundary, `zc_temp_tag_check_flags` validates that `c->last_expr_is_float` and `c->last_expr_is_128` match the semantic class (log-rate-limited warning on mismatch, non-fatal).
-- **IR Dump Extensions (`src/zero_cc/ir/ir.c`)**:
-  - Instructions annotate C99 width marks `[w=N]`, unsigned DIV/MOD `[u]`, and real opcode names (`OP_OVF_TRAP`).
-  - Functions print a `# temp tags:` summary line recording all non-zero tagged virtual registers.
-- **Verification Gate (`tools/type_tag_verifier.py`)**:
-  - Cross-checks 148 corpus files at `-O0`, `-O2`, `-O3` across 8 invariants: I1 (width mark ↔ tag), I2 (`OP_OVF_TRAP` check width & ALU adjacency), I3 (FP ops & operands), I4 (128-bit ops & scalar views), I5 (in-place SEXT/ZEXT class consistency), I6 (tag ↔ defining-op class), I7 (`COND_SET` 0/1 int dest), I8 (unsigned DIV/MOD `[u]`).
-
-#### Report-only scalar FP tag retention (Sprint 754)
-
-`python3 tools/verify/type_tag_verifier.py --ci --jobs 4` reports per-level coverage for scalar FP add/sub/mul/div source slots on the existing strict corpus. It compares producer-tagged IDs captured after temp compaction with the final per-function tag table. A slot without an attested producer ID, an unverified snapshot, or an operand outside the user tag range does not count as retained. A missing final tag for an eligible ID is a finding, not a failure. Tag presence does not prove tag type, ID continuity, or a value lifetime. The existing I1/I2/I3 behavior is unchanged. A hard check would require a separate change after clean nonzero coverage at each level and proof of ID continuity for its enforced subset.
-
-### Codegen Tag Readers (Sprint 119, Slice 2)
-
-Slice 2 transitions the codegen-side consumers of the type side channels to read the tags, with the marks retained as the per-instruction authority where they carry information the tag cannot:
-
-- **The mark is an op PARAMETER, the tag is a VALUE TYPE** (`ir.h`, `zc_mark_extend` / `zc_tag_extend` / `zc_div_is_unsigned` / `zc_ovf_trap_width` / `zc_next_canonicalizes`, used by both emitters and `opt_constant_fold`):
-  - **Extend**: a present C99 width mark always wins (byte widths 1/2/4 signed, 8+1/2/4 unsigned, plus bitfield *bit* widths 3..7 the byte-width tag format cannot express, and the mark is fresher than a lifetime tag on a temp id reused past the 32768 threshold). An unmarked op is extended exactly in one tag-driven case: the **zero_san slot-steal**, where the ALU op's mark landed on the following `OP_OVF_TRAP` instead.
-  - **Clean-value deferral**: in that slot-steal case the trap's frame emits the ALU result's tag-driven C99 extend **after** the check (same temp ⇒ same physical register; skipped when an in-place `SEXTn`/`ZEXTn` of matching direction and width on the same temp already canonicalizes). The check must see the raw 64-bit ALU result and the ALU-set flags; on values that survive the check the deferred extend is a **provable no-op** (the check traps exactly when the extension would change the value: a narrow signed add/sub/mul result that fits already carries the sign extension in its upper bits, and width 8 needs no extend). A marked op is never OVF-adjacent (the trap consumes the mark slot), so the two paths are disjoint.
-  - **DIV/MOD signedness**: a present mark (`[u]` cond mark or zero-extend width flag — the UAC verdict emitted at the producer site) always wins, exactly the legacy behavior. When the mark is silent (compound-assign / desugared divs whose operands the width inference couldn't classify), the dest tag decides — **but only at width ≥ 4**: C integer promotion makes a sub-int division a *signed int* division, and the LHS-type tag that compound-assign stamps on its op temp (e.g. `UINT(1)` for `unsigned char x; x /= y;`) is the assignment type, not the division type (c-torture `execute/20030128-1.c` caught the naive tag-first version).
-  - **OVF check width**: the checked temp's tag is consulted only when it **agrees** with the instruction's check-width field (invariant I2) — an assignment-expression stamp of a different width on the same temp (a `long l = a + b;` where the int add's check is 4) would otherwise weaken the check.
-- **Branchless-select scratch temps are tagged** (`opt_branchless.c`): the 4 fresh temps per site (mask, ±1 constant, XOR difference, AND select) are stamped `INT(8)` — full-register-domain scratch, width-8 extend a no-op, no wrap semantics.
-- **Coverage stat I9** (verifier, no failures): classifies every unmarked narrow-class ALU op on a narrow tagged temp — OVF-deferred (tag-driven extend rides after the check) / pre-canonicalized (matching in-place `SEXTn`/`ZEXTn` follows — the compound-assign / narrow-local-store pattern) / load-store-discipline (left raw by design; narrow loads re-extend, stores truncate or 64-bit-slot values re-extend on next load). Baseline: 119 / 207 / 242 across the corpus.
-- **Address-form aggregates tagged distinctly (Sprint 120, Slice 3)**: complex and vector rvalues were stamped `PTR` (indistinguishable from a plain pointer), so the verifier could not check the Sprint 115l complex-`esz` / 113 vector-lane bug class. Two new tag classes — `ZC_TAGCLS_COMPLEX` / `ZC_TAGCLS_VECTOR` — carry the **element size** the frontend resolves (`details.array.base` → `type_size`: float complex = 4, double complex = 8, vector lane = 1/2/4/8/16) in the width bits. The tag records the `esz` side channel, making it a checkable invariant (verifier **I10**: a complex/vector temp is address-form — a pointer to the `{re,im}`/lane storage — so it must never be the dest of a scalar FP/128 value op; 279 such temps across the corpus). Codegen-behavior-neutral: the four Slice-2 readers return no-op for the new classes exactly as for `PTR`, so this is tagging + verification only.
-- **Re-scoped (not a codegen migration, Sprint 120)**: the remaining Slice-3 items were examined and **re-scoped** rather than executed as written, because they are frontend-internal, not codegen side channels:
-  - **Producer flags** (`last_expr_is_float` / `last_expr_is_128`, 430 refs): a *frontend* state machine — codegen (MC/asm/regalloc) reads them nowhere. The frontend already has the authoritative `TypeInfo` at every site; migrating it to read its own lossy tag projection would be a large 430-ref rewrite for zero codegen benefit. The mechanism that bounds them is Slice 1's per-expression flag↔tag agreement check (`zc_temp_tag_check_flags` in `lower_expr`), which reports 0 mismatches across the corpus.
-  - **Flag-hygiene fixes the check caught in zero_rt's own sources (2026-12-03)**: compiling `soft_quad.c` / `soft_decimal.c` produced one mismatch each, and each shape behind them was a real bug, not checker noise — the `&&`/`||` handler in `lowering/binop.c` never cleared `last_expr_is_128` and tested a bare `__int128` condition with a low-half-only compare (now reduced to `lo|hi` on both operands; same reduction for a ternary condition); `++`/`--` on a `__int128` lvalue stepped with a 64-bit add and lost the carry/borrow (now a dedicated load128/add128/sub128/store128 branch in `lowering/unop.c`); a `__int128` ternary moved its arm with `mov_reg` and dropped the high half (now widen + `mov128` in the generic ternary). Handlers that produce a narrower result than their operands must clear/set the producer flags for the RESULT type, and a 128-bit value used as a boolean must be reduced on both halves. Regression tests: `test/jit/int128_incdec_test.c`, `test/jit/int128_logic_tern_test.c`. Known remaining gap in the same area: brace-initialized `__int128` array elements lose their high half in the initializer walker (scalar initializers are correct; pre-existing).
-  - **Complex `esz`**: resolved from the authoritative element `TypeInfo` in the *frontend* (Sprint 115l); codegen does not consume the element size (complex/vector are address-form — the frontend bakes the offsets/widths into emitted immediates). The tag now *records* the resolved element size (above) so it is checkable (I10), which is the actual value.
-  - **Retire `Instr.width`**: **retracted**. The mark is a per-op *parameter* (Slice 2's rationale), and the bitfield bit-width case (3..7) is precisely what a per-temp tag cannot express. A temp id can carry different width marks across its lifetime (in-place ops, reuse past the 32768 threshold), so the per-op mark is architecturally required, not a side channel to eliminate.
-
-## Temp-Id Space & Liveness-Based Renumbering (Sprint 151b; decoupled layout Sprint 155)
-
-- **Decoupled VREG / user-temp namespaces (Sprint 155, Priority #10)**: physical/ABI virtual-register tokens no longer share the user temporary ID space. Pre-155 the layout was `VREG_0..15 = 0..15`, `VREG_F0..15 = 16..31`, `VREG_SP/FP/FLAGS = 32..34` with user temps allocated from `VREG_USER_START = 16` — so the float/special vreg bank **overlapped the first 19 user temp IDs**, and every pass had to special-case the collision (`temp < 16` / `temp <= VREG_FP`-style heuristics that conflated "physical register" with "small integer"). The Sprint 155 layout (`types/vregs.h`) is three disjoint ranges:
-  - **User virtual temps**: `[VREG_USER_START, VREG_TAG_BIT)` = `[16, 0x40000000)` — allocated by `zc_alloc_temp`, compactly renumbered into 16..peak-live before register allocation.
-  - **Physical/ABI tokens** (carry `VREG_TAG_BIT = 0x40000000u`): `VREG_0..15` = `0x40000000 + 0..15` (GPR bank), `VREG_F0..15` = `0x40000010 + 0..15` (FP bank), `VREG_SP/VREG_FP/VREG_FLAGS` = `0x40000020 + 0..2`. Hardware index = `zc_vreg_hw_num(id)` (`id & 0xF`); compact slot = `zc_vreg_index(id)` in `[0, 35)`.
-  - **`TEMP_NONE` = 0x7FFFFFFFu** — the no-temp sentinel, outside both ranges.
-
-  Both `VREG_TAG_BIT` and `TEMP_NONE` stay in positive signed `int32_t`, so signed/unsigned conversions preserve the value and `> 0` / `!= TEMP_NONE` checks hold. The predicates `zc_temp_is_user` / `zc_temp_is_vreg` / `zc_temp_is_gpr_vreg` / `zc_temp_is_fp_vreg` / `zc_vreg_index` / `zc_vreg_hw_num` are the **only** sanctioned classification primitives; pass code that previously tested `temp < VREG_USER_START` (or `<= 34`) for "is this a physical vreg" must use `zc_temp_is_*`, and code testing "is this an allocatable user temp" must use `zc_temp_is_user`. The DCE liveness root set, LRA pre-coloring, and every emitter's return-register handling now key off the tagged tokens (e.g. `VREG_0`/`VREG_2`/`VREG_F0` as constants, not 0/2/16).
-  - **Invariant — always pass the `VREG_*` token, never a raw literal**: `regalloc_get_reg_for_temp` recognizes a fixed ABI register *only* via its tagged token (`temp_id == VREG_0`/`VREG_1`/`VREG_2`/`VREG_F0`/`VREG_F1`); a raw small integer (`0`/`1`/`2`) is a non-user ID that falls through to the *allocation lookup* and resolves to an arbitrary (wrong) physical register. Pre-155 this was invisible because `VREG_n == n`, so literals accidentally matched; post-155 they don't. Every site that names an ABI register by value (secondary struct-return chunk, return-register capture, 128-bit hi half, sret pair) must use the macro. The c-torture gate caught the four struct-return sites that still used literals (`zero_cc_emit_struct_copy_to_addr`'s fast path + `i==1` chunk, and `lower_assign`'s `>8`B by-value store): the upper chunk of a 9–16B struct return was copied from `eax` instead of `edx`, corrupting the third field (14 `execute/*` tests, all `-O` levels, JIT+AOT).
-  - **Consequence — id reuse is now the norm, not an exception**: because the renumber pass (151b) legally reuses dead IDs, *and* the namespaces no longer alias, any analysis that resolves a temp ID to a value by scanning the whole function ("was this id ever defined by `MOV_IMM`?") is **unsound** — the same ID is defined by different instructions at different points. Sprint 155 converted the two affected helpers to position-aware resolution (resolve the value at the consuming instruction's position, walking the value-preserving chain backward from that point): `lu_resolve_const` in `opt_loop_unroll.c` and `resolve_const` in `opt_vectorize.c`. The unroller bug was live and unwatched: the whole-function scan resolved a loop counter to the constant-0 of an unrelated local that shared the compacted ID, so the counter trace reported "both operands constant" and `lu_analyze` rejected every constant-trip loop — `make test-loop-unroll` sat red (13/15) from Sprint 151b onward because that gate is not in the standard battery. The same class hit the auto-vectorizer's stride classification (a reused scale/bound ID could be resolved to the wrong constant → bogus affine widening), fixed by the same position-aware rewrite. A related unroller rule was re-scoped for reuse: the "header-defined temp must not survive past the header" check now stops the scan at a *redefinition* of the ID (a dead header def whose ID the body legally reuses no longer rejects the loop; only a use reaching the ID before any redefine would read the once-executed header value).
-
-- Temp IDs are allocated per function via `zc_alloc_temp(c)` (starting at `VREG_USER_START` = 16, automatically skipping the `TEMP_NONE` = 0x7FFFFFFF sentinel). Temp fields in `Instr` are widened to `uint32_t` (packed 29-byte `Instr`), allowing lowering to churn through arbitrarily many intermediate temporaries without artificial churn limits.
-- **Liveness-Based Renumbering Pass (`opt_temp_renumber.c`, Sprint 151b)**: runs per function immediately after AST lowering and before the optimizer pipeline.
-  - **Throwaway LRA**: Runs `live_range_scan_ir` + `live_range_compute` on a dynamically-allocated scratch `RegAllocator`. Derives true extended live intervals (accounting for loop backedges, parameter pre-coloring at pos 0, and call boundaries) — raw first/last references are mathematically unsound for temp reuse.
-  - **(Reg-Class, Type-Tag) Free-List Pools**: Recycles IDs through distinct free lists keyed by `(reg_class, type_tag)`. A new compacted ID is only reused by a temp of the *exact same* register class (GPR vs XMM/VEC) and *exact same* type tag. This preserves the LRA single-class-per-temp invariant and prevents advisory tag erasure (e.g. `zc_div_is_unsigned` relying on tag signedness).
-  - **Pre-Rewrite Verification**: Checks pairwise disjointness of extended intervals for every remapped ID and validates untracked temps before rewriting. Refuses to emit if any violation occurs.
-  - **Rewrite & Backstop**: Remaps `Instr` operands (including `temp_expected` packed in `label_idx` for `OP_ATOMIC_CMPXCHG[_BOOL]` and in-stream `OP_ASM_ARG` operand temps), `c->asm_operand_temps`, and the advisory type tag table. Resets `c->next_temp_id` to the compact peak-live top.
-  - **Resource limit**: Functions are bounded by peak simultaneously-live temporaries (`peak_live >= 65535`), not total lowering churn.
-  - **Churn proof (`test/jit/temp_renumber_churn.c`, Sprint 175)**: a 266-byte macro-doubling expression (`D^16(x)`, 65,536 leaves / 65,535 `+` nodes) churns **131,093** temp IDs in one function — double the pre-151b 65,534 16-bit cap — and compiles cleanly at `-O0..-O3` in JIT + AOT after compaction to **peak 34**. `ZC_RENUMBER_DEBUG=1` prints the per-function `churn -> peak` line the test header pins.
-- **`c->next_temp_id` is monotonic through lowering (Sprint 153)**: `lower_stmt_if` used to rewind `c->next_temp_id` to the if's entry value once it passed 32768 (a Sprint-89 16-bit-era churn-budget mechanism), reusing the if's ids in later straight-line code. That broke the invariant `c->next_temp_id > every temp id referenced in the IR`: instructions emitted inside the if referenced ids the rewind later put back above the counter, so the renumber pass's `max_id = c->next_temp_id` underestimated them and its untracked-temp backstop rejected the function (c-torture `compile/20001226-1`: 4096 `if (x[i]>y[i]) goto gt;`, ~33k churned temps, -O0/-O2). The rewind's purpose is superseded by the renumbering pass (which compacts the churned 32-bit id space to the peak-live set after lowering), so it was removed; do not reintroduce any per-statement temp-counter rewind.
-- **Base-register marker convention**: `OP_FLOAD`/`OP_FSTORE` (float stack access) and `OP_LEA` (stack address) take a base-register temp operand; the "frame-pointer base" marker is `TEMP_NONE` (0xFFFF) - **not** a real temp id. Pre-C2b the marker was 0xFF, identical to the no-temp sentinel; the C2b sweep would have routed it through `regalloc_get_reg_for_temp(255)` → garbage register (this silently broke float locals in JIT mode until the markers were moved to `TEMP_NONE`).
-- **`OP_CALL` / `OP_SYSCALL` / `OP_CLONE` args (Sprint 151c, Sprint 152)**: the legacy 8-bit-immediate packing of args 2/3 into `instr->imm` was removed with C2b (unrecoverable at 16 bits); Sprint 151c moved all call arguments into the instruction stream as `OP_CALL_ARG` pseudo-instructions following `OP_CALL`, `OP_SYSCALL`, and `OP_CLONE`, eliminating the `IRCallArgs` side table. **Invariants (Sprint 152, Sprint 154)**: (1) `instr->temp_dest` on `OP_CALL`/`OP_SYSCALL`/`OP_CLONE` (and `OP_ASM` in Sprint 154) holds the **argument/operand count**, not a destination temp ID — passes that inspect `temp_dest` (`opt_temp_renumber.c`, `opt_copy_prop.c`, `opt_dce.c`, `live_range.h`) must exclude all four opcodes or sites with $\ge 16$ (`VREG_USER_START`) arguments/operands have their count overwritten as a virtual register ID; (2) any `label_idx` annotation on `OP_CALL` (FP register count, 9–16B struct/vector/complex return tag `0x0100 | sz`) must index the `OP_CALL` instruction's position captured *before* the `ir_emit_call_arg` loop, never `ir_get_count(c) - 1` after the loop (which points to the trailing `OP_CALL_ARG`).
-- **-O1+ fragility: branchy compute/clamp/restore patterns (Sprint 69)**: a pattern of the form `t = f(x); c = t - K; je exhausted; t2 = t; jmp done; exhausted: t2 = K; done: use(t2)` — the glibc `va_list` shadow's original `gp_offset`/`fp_offset` clamps — **miscompiled at -O1 while -O0 was clean**: at the point of `use`, the value held `t - K` (the exhaustion-test result) instead of `t`; the restore move (`t2 = t`) had effectively been elided/merged and the two disjoint-liveness temps aliased one physical register (observed in `vprintf-1` at -O1/-O2/-O3: `gp_offset` stored as `gpd-48` = −40 instead of 8). The underlying LRA/elimination defect could **not be reproduced after the LRA rework** (Sprint 151 hunt, 2026-11-05): the original branchy clamp was restored in the shadow (both jump/fall-through arm placements, single and double clamp) and `vprintf-1` then produced **gcc-matching output at -O0..-O3 in JIT, raw AOT, and the -S text path**; 240+ generated user-code variants (polarity × ternary/if-else form × GPR/FP pressure × loop context × result-live-across-call × 32-bit store) were all clean; and the only move-elision site (`OP_MOV_REG` when `phys_dst == phys_src1`) is provably safe given a correct allocation (a temp's register is reserved for its whole live range, and a temp is live at its own uses, so a fresh dest can never be handed a live src's register). The defect is treated as **incidentally fixed** by the Sprints 109/117/135 LRA work (fixed-interval machinery, ABI pre-coloring, cost-based allocation, spans_call handling). **The shape is pinned by `test/jit/lra_clamp_restore.c`** (all-virtual ternary clamp + branchy if/else restores in both arm positions + across-call result + 32-bit store to an escaping buffer + pressure + loop-carried) so a future LRA/emit change that regresses the class is caught by `make test-opt`. The branch-free-algebra guidance for lowering-internal clamps still stands (it is cheaper too).
-
-## In-Stream Inline-Asm Payload (`OP_ASM` / `OP_ASM_ARG` / `OP_ASM_LABEL`, Sprints 135, 154)
-
-`OP_ASM` (GNU inline asm, Sprints 135–137 Phases 1–3; Sprint 154 in-stream refactor) carries its entire operand, clobber, and `asm goto` label payload directly in the instruction stream (`c->ir_arena`), eliminating the former `IRAsmArgsArena` (`c->ir_asm_args`) side table:
-- **In-stream encoding (`lower_asm_stmt` in `lowering/stmt.c`)**:
-  - **`OP_ASM` anchor**: `temp_dest = op_count`, `cond = has_memory | (is_goto << 1)`, `width = goto_label_count`, `imm = clobber_mask` (14-bit GPR pool mask), `imm64 = (int64_t)(intptr_t)template_str`.
-  - **`OP_ASM_ARG` pseudo-run** (`op_count` instructions immediately following `OP_ASM`, in **GCC template order: outputs first (`%0..`), then inputs**): `temp_src1 = operand temp` (value for `r` ops, address for `m` ops), `cond = ZeroCCAsmOpKind`, `width = C width in bits` (`0` for `m`), `imm = matching digit` (`-1` for plain operand), `label_idx = fixed_reg + 1` (`0` = none, `1..14` = hardware GPR index + 1).
-  - **`OP_ASM_LABEL` pseudo-run** (`goto_label_count` instructions immediately following the `OP_ASM_ARG` run): `imm64 = (int64_t)(intptr_t)goto_label_name` (pointing to the parser `asm` statement's `char[64]` storage), `label_idx = resolved IR label ID`.
-- **Transient reader (`ir_asm_args_collect(c, instr_index, &out)` in `ir.c`)**: reconstructs a stack-allocated `IRAsmArgs` view on demand from the `OP_ASM` anchor and its trailing `OP_ASM_ARG`/`OP_ASM_LABEL` pseudo-instructions for the emitters.
-- **No side-table remap**: Because `OP_ASM_ARG` and `OP_ASM_LABEL` travel contiguous with their `OP_ASM` anchor in `c->ir_arena` (and are marked with side effects in `opt_dce.c` so they are never deleted independently, while `cfg.c` includes the trailing `OP_ASM_ARG`/`OP_ASM_LABEL` run inside the `asm goto` basic block before terminating), arena-rebuilding passes (DCE compaction, LICM, branchless, loop unroll) require zero side-table index remapping, and `opt_temp_renumber` rewrites `OP_ASM_ARG.temp_src1` through its standard `Instr` operand loop.
-- **LRA contract** (`live_range.h`/`regalloc.h`): operand temps are `no_spill` (the template references them in a register at the site; pressure failure → clean diagnostic `asm_pressure_fail`); fixed-register letters `a/b/d/S/D` pre-color via `fixed_reg` in the **hardware** index space (`x86_hw_reg_names` order — the BE `int_regs[]` pool order disagrees at indices 1–5); `forbidden_mask` = the asm's `clobber_mask` (`(uint16_t)anchor->imm`) is OR'd onto each operand's interval by walking the in-stream `OP_ASM` + `OP_ASM_ARG` run so the alloc pool never places an operand in a clobbered register (a fixed letter that is itself clobbered is an unsatisfiable reject, matching gcc's "impossible constraints"). **`regalloc_add_interval` must initialize every `LiveInterval` field** — Sprint 135's first `no_spill` shipped uninitialized, and `realloc`'d garbage set it on ordinary intervals, false-rejecting asm-free functions at `-O1+`.
-- **Clobber pass** (post-`regalloc_allocate`, `lowering/core.c`): every non-operand interval live across the `OP_ASM` whose assigned register is in `clobber_mask` is marked spilled (emitters materialize spilled temps via frame slots). A clobbered `VREG_0`/`VREG_2` is a clean reject **only if the materializing return store can flow into the asm** — a store immediately followed by a jump (every return site the lowering emits) cannot, so the coarse [first-def, last-use] interval does not false-positive on early-return + later-rax-clobber shapes.
-- **Emitters**:
-  - `x86_64_asm.c`, `aarch64_asm.c`, `riscv_asm.c` (`emit_inline_asm_asm`): call `ir_asm_args_collect(c, idx, &aa_view)` and interpolate operand specifiers into the `.s` stream.
-  - `x86_64_inline_asm.c` (`emit_inline_asm_mc`, Sprint 136): integrated assembler for in-memory JIT (`--run`) and raw binary AOT (`ZC_RAW_AOT=1`), assembling statements directly into `c->text_section`.
-
-## Thread-Reentrant IR Emission (Sprint 81)
-
-All flat IR emission functions (`ir_emit`, `ir_emit_mov`, `ir_emit_label`, `ir_reset`, `ir_get`, `ir_mark_last_width`, etc.) take an explicit `ZeroCCCompiler *c` as their first parameter and access `&c->ir_arena` directly (both `IRCallArgsArena` and `IRAsmArgsArena` side tables have been folded into the instruction stream in Sprints 151c and 154). The legacy `__thread ZeroCCCompiler *g_compiler` and `ir_set_compiler(...)` have been completely eliminated from the entire repository, making the IR generation and optimization pipeline 100% thread-reentrant.
-
-### General-Expression Indirect Calls (Sprint 56)
-
-`NODE_CALL` lowering (`lowering/expr.c`) no longer requires an identifier callee. A callee that is any other expression — `a[i]()`, `p->cb()`, `(*fp)()` — lowers to the same indirect-call machinery used for named function pointers: `is_indirect_call` is true, the callee expression is lowered (`lower_expr(node->left)`) to obtain the pointer value, spilled, reloaded as the final `is_fp = 2` argument, and emitted as `OP_CALL` with `fn_name == NULL`. The call's return type (driving sret / 9–16-byte struct-return / float-result handling) comes from the semantic phase's `TypeInfo` attached to the `NODE_CALL` node (`expr_handle_call` types the callee expression, dereferences pointer-to-function, and stores the function return type). Identifier-only intercepts (`__zerocc_syscall`, `__atomic_*` builtins) still require a literal name. Related: dereferencing a pointer to function (`*fp`) yields a function lvalue whose value **is the pointer** — the `TK_STAR` lowering returns the operand temp without a memory load (the target address holds machine code, not data), which is what makes `(*fp)(args)` callable.
-
-### Canonical Secondary Value Register (VREG_2)
-
-All 9–16 byte value passing (struct returns, compound literal evaluation, by-value struct arguments) uses the **canonical virtual register `VREG_2`** for the second 8-byte chunk. The register allocator maps `VREG_2` to the target ISA's ABI secondary return/argument register: `rdx` (physical 2) on x86-64, `x1` (physical 1) on AArch64, `a1` (physical 11) on RISC-V64/32. This single virtual ID eliminates per-ISA conditionals in lowering and ensures the DCE liveness root set (which marks `VREG_0` and `VREG_2` live at function exit) protects the second chunk.
-
-**Immediate-capture invariant (Sprint 64)**: `VREG_0`/`VREG_2` as *value sources* live only until the next instruction that may reuse that physical register — including a plain `ADD`/`LEA` address computation (the allocator legally places its temp on `rdx`). Any copy/store of a 9–16 B value-form result therefore captures the pair into **fresh allocatable temps immediately** (`ir_emit_mov_reg` into `next_temp_id++` temps): `zero_cc_emit_struct_copy_to_addr`'s struct-return fast path (gated to struct/union-typed calls — vector-typed calls return in address form) and every call site that reads `VREG_2` after further lowering. Using the raw `VREG_2` temp id directly as a store source alongside a computed destination address stored the *destination address* as the upper chunk (c-torture `pr92904`, re-exposed on `pr85331`/`pr94591` via `*r = __builtin_shuffle(...)`).
-
-**Dereference of a 9–16 B struct pointer yields the ADDRESS, never VREG_0+VREG_2 (Sprint 125)**: the `VREG_0`+`VREG_2` pair convention is a property of **by-value call results only**. A dereference (`TK_STAR` in `ir/lowering/unop.c`) of a pointer to a multi-chunk struct (`p_size > 8`) must yield the **pointee address** — exactly like the `> 16` (sret) case — so that every consumer (`zero_cc_emit_struct_copy_to_addr`, the by-value argument chunk-streamer in `lowering/call.c`, member access) loads each 8-byte chunk from `ptr + i*8`. `ast_expr_is_struct_addr` (the "is this a struct value or an address?" predicate in `ir/lowering/internal.h`) routes a `NODE_UNOP` deref to the address form at the same `> 8` threshold. The old `> 16` threshold let a 9–16 B deref fall into the single-chunk `ir_emit_deref` (load low 8 bytes into `VREG_0`, leave `VREG_2` untouched); a later struct copy then read a stale `VREG_2` temp that the allocator had reused for the **destination address**, storing `&dst` as the upper chunk. Real-world symptom (sqlite shell): `consoleInfo.pstDesignated[ix] = *ppst` (`PerStreamTags`, 16 B) wrote the destination offset into the `FILE *pf` member, so the next `vfprintf(pfErr, ...)` hit glibc's "invalid stdio handle" abort. `f(*p)` with a 9–16 B struct argument is the same bug through the by-value argument path.
-
-**Struct ternary operator and comma expressions yield the ADDRESS (Sprint 128)**: In C, a ternary expression selecting between struct objects (`c ? s1 : s2`) or comma expression `(e, s)` yielding a struct of size $> 8$ B must produce an address in lowering rather than attempting to represent the multi-chunk struct in value registers. `ast_expr_is_struct_addr()` in `lowering/internal.h` includes `NODE_TERNARY` and `NODE_COMMA`. When evaluating `NODE_TERNARY` for a struct type (`is_struct_tern`), branches are resolved via `zero_cc_lower_lvalue_addr()`. This ensures `res_temp` reliably holds the chosen struct's address, allowing consumers like `zero_cc_emit_struct_copy_to_addr` to copy chunks correctly instead of treating the address as a direct data word. Symptom: SQLite `sqlite3FinishTrigger` (lemon parser rule 259) assigned a 16-byte `struct Token` via ternary `s = (cond ? t1 : t2)`; without address form, `memcpy` received a bogus destination length and crashed.
-
-**Struct assignment expressions yield the DESTINATION's ADDRESS (Sprint 153)**: In C, an assignment expression's value is its (now-updated) destination lvalue. For a struct/union target of size $> 8$ B, `ast_expr_is_struct_addr()` therefore classifies `NODE_ASSIGN` (type from the semantic phase's LHS type) as address-form, and every $> 8$ B struct-assignment lowering site in `lowering/assign/assign.c` (global, local, member, element, pointer-target) returns the **destination's address temp** as the expression value. This makes chained assignment `c = a = y;` work: the inner `a = y` copies `y` into `a` and reports `&a`, and the outer `c = …` chunk-copies from `&a`. Before this, the inner assignment's value temp was only defined for recognized RHS forms (call results, compound literals, local/member lvalues); a generic RHS (the chained-assignment case) allocated the temp and never filled it, so the outer copy read an untracked temp and the `opt_temp_renumber` backstop rejected the function (c-torture `compile/pr71109`, `c = a = y` on a 36-byte struct, all -O levels).
-
-**Narrow-tail stores: spill + byte-copy, never shift temps (Sprint 71)**: `zc_store_low_bytes` (`ir/lowering/internal.h`, shared by `lowering/expr.c` and `lowering/stmt.c`) stores the low `rem` (1..7) bytes of a 64-bit value at an address temp. rem 1/2/4 are single `store_32/16/byte` ops. rem 3/5/6/7 **spill the value to a scratch frame slot and copy byte-by-byte** — the original shift-based version (right-shift the value by `8·offset` into a fresh temp, then a narrow store) hit the same latent LRA/redundant-move-elimination collision as the Sprint-69 `va_list` shadow: in large functions the shift-amount temp's register was assigned to a *live value* (`mov %rbx, %rcx` landed over the constant 16), so byte 2 was stored as byte 0 and an 11-byte struct silently lost its 3rd tail byte (c-torture `execute/va-arg-22`). Branch-free byte copies over a scratch slot are the robust form for any sub-word extraction from a register value; do not reintroduce shift-immediates as allocatable temps in lowering.
-
-**`zc_emit_mem_copy` tail completeness (Sprint 71)**: the 8-byte-chunked mem copy's `n % 8` remainder must be copied **completely** — decomposed into 4+2+1 units advancing both pointers. A single 4/2/1-byte tail store silently drops bytes for sizes 31/33/35/42/50 (35-byte structs copied 34). The same rule applies to every chunked struct-copy tail in the codebase (`zero_cc_emit_struct_copy_to_addr`, `lower_stmt_decl` local-struct initializers): a blind 8-byte store/load at a tail offset either loses the remainder or scribbles the adjacent object.
-
-**Static-local address-of routes to the data section, not the stack mirror (Sprint 72)**: Sprint-37 static locals use a `.data` object (`__sl_N`) plus a per-call stack mirror (value accesses stay frame-relative; prologue/epilogue copy data↔slot). The mirror slot is **per-call and dead after return**, so an address-taken static must be reached through its stable data-section object. A pre-scan (`zero_cc_prescan_static_addr_taken`, run before lowering) sets `ZeroCCSym.static_addr_taken` on any static whose address is materialized (directly or through a member chain); for those, the mirror in/out is skipped and the `zc_sym_addr`/`zc_sym_load`/`zc_sym_store` helpers (`ir/lowering/internal.h`) emit `ir_emit_mov_global` against `static_global_name` (plus the constant `extra` byte offset) instead of `ir_emit_lea`/`ir_emit_load`/`ir_emit_store` against the frame slot. Value-only statics and non-static locals keep the frame slot (a no-op). Without this, `static struct V *baz(){ static struct V v; return &v; }` returned the mirror slot address — a use-after-return pointer (c-torture `execute/20041218-1.c` aborted).
-
-## OS Syscall Intrinsic (`OP_SYSCALL`, Sprint 43)
-
-`__zerocc_syscall(number, a, b, c, d, e, f)` is the zero_rt Phase 0 OS boundary: a C-visible builtin (name whitelisted alongside `__builtin_*` in the semantic layer, `long` return) that lowers to `OP_SYSCALL` in `lowering/expr.c`'s `NODE_CALL` interception (same mechanism as the `__atomic_*` builtins).
-
-- **Argument packing**: identical to `OP_CALL` — `temp_dest` = arg count (1–7, enforced at lowering), first two temps in `temp_src1`/`temp_src2`, the full list in `OP_CALL_ARG` pseudo-instructions following in the stream (Sprint 151c). The result is `VREG_0` (the ABI return register: `syscall` leaves it in `rax`), so no extra materialize move is needed.
-- **Clobber semantics = call semantics**: the LRA (`live_range.h`) records `OP_SYSCALL` as a *call position*, so intervals spanning it get the `spans_call` restriction. This is sound because the syscall clobbers `rax/rcx/rdx/rsi/rdi/r8–r11` — a subset of what a call clobbers. Spilled syscall args are reloaded into `scratch_reg2` (`%r11`), which is already reserved and clobbered by the syscall itself.
-- **Parallel-move invariant (x86-64)**: an argument temp may share a physical register with *another* argument's syscall slot (e.g. the count in `%rax` while the number also targets `%rax`), so the backend (`x86_emit_syscall`) moves arguments via a push/pop parallel move (the same idiom as `OP_CALL`), never sequential `mov`s. The text emitter (`x86_emit_syscall_asm`) mirrors it with `pushq`/`popq`.
-- **SysV register map**: `eax`=number, `rdi`/`rsi`/`rdx`/`r10`/`r8`/`r9`=args 1–6 (note `r10`, not `rdx`, for the 4th argument — different from the call ABI).
-- **Target support**: all **5 target ISAs** (Sprint 89) — x86-64 (`syscall`), AArch64 (`svc #0`, number in `x8`), AArch32 (`swi #0`), RISC-V 64 & 32 (`ecall`, number in `a7`); the dispatcher (`lowering/mc/mc.c`) still reports a compile error on any backend whose `emit_syscall` slot is NULL. The per-ISA register maps and clobber-save geometry are documented in `isa-backends.md`. All `OP_CALL` opt-pass special cases (DCE keep/side-effects/liveness, GVN `mf_reset`, mem2reg block-exit + loop safety, LICM `loop_has_call`) include `OP_SYSCALL` in parallel.
-
-## Register Allocation Rules (`src/zero_cc/ir/regalloc.h`)
-
-- **Fixed ABI Return Virtual Registers**:
-  - `VREG_0` (`0`) maps to `%rax` (`x0`/`a0`) for primary return values and `sret` pointers.
-  - `VREG_2` (`2`) maps to `%rdx` for the upper 8 bytes of 9–16 byte struct returns on x86-64.
-  - **Epilogue hazard (Sprint 37)**: the return value sits in `VREG_0` from its materialization in the body until `ret`, but the allocator has no liveness for that physical register, so any code inserted *after* return materialization (e.g. the static-local mirror-out in the shared epilogue block) may have its temps allocated onto the return register and silently clobber it (observed: program exit status = `(uintptr_t)&static_var & 0xFF`). Such code must either shield `VREG_0` through a dedicated frame slot (`lowering.static_local_rt_off`, see the static-local section of `frontend-and-types.md`) or use only the reserved backend scratch registers.
-- **ABI Parameter Pre-Coloring (Sprint 117)**:
-  - An `OP_PARAM_LOAD` int-argument temp is **pinned to its ABI slot register** (`LiveInterval.fixed_reg`, slot from the backend's `ISACallingConvention.int_arg_regs`, recorded in `live_range.h`): the argument value is live in that register **from function entry**, so the interval starts at position 0, and `regalloc_reg_conflicts_fixed` (generalized from the VREG_0/VREG_2 return-register guards) keeps every other interval off the slot for the whole live window. The natural case needs no materialization move; when `home != slot` the existing `OP_PARAM_LOAD` move is only ever emitted into a register the allocator reserved for that parameter, so it can never clobber a live value.
-  - **Why it exists**: without entry liveness, a parameter's slot could be handed to another interval before the value was materialized out — the RISC-V `int * long` mixed-multiply miscompile (the first param's slot, `a1`, was allocated to a second interval; the sign-extension materialization `mv a1, a0` clobbered the live `long` operand and the product was `i * i`). The swap was commutatively invisible for `long * long` / `int * int` and only bit mixed widths; the latent shape exists on every ISA.
-  - **Escape hatches** (the slot may not be usable for the whole window): a parameter whose interval **spans a call** (a caller-saved slot is clobbered by the call) or one that **clashes** with another fixed interval on the same register (e.g. x86 int param #3 lives in `rdx` = VREG_2's pre-colored register) instead gets a normal allocation plus a short **guard interval** `[0, def_pos]` pinned to the slot, reserving it from entry until the `OP_PARAM_LOAD` moves the value out. The VREG_0/VREG_2 guard-interval registrations (x86 DIV/MOD/MUL128 scratch, post-call return-copy windows) therefore run **before** the per-temp interval loop in `live_range_compute` so the clash check can see them.
-  - **Scope**: int parameters only, all **5 ISAs**. FP parameters keep the old behavior (XMM-class pre-coloring would need the FP-namespace treatment, e.g. RISC-V `fa0`–`fa7` = physical 10–17 outside the 0–7 XMM pool). Regression tests: `test/jit/wide_param_regs.c` (host, swept by `make test`/`make test-opt`) and `test/san/san_ok_cross_smoke.c`'s `mul_il` case (aarch64/riscv64/riscv32 under qemu via `make test-san`).
-- **Reserved x86-64 Physical Registers (Never Allocatable to General Temps)**:
-  - `%rsp` (`4`) and `%rbp` (`5`): Stack and frame pointers.
-  - `%rcx` (`1`): Reserved for variable shift counts (`shl`, `shr`, `sar`).
-  - `%rdx` (`2`): Reserved for struct-return (`sret`) scratch.
-  - `%r10` (`10`) and `%r11` (`11`): **Allocatable** general temps (present in `gpr_registers[]`); used as `scratch_reg1`/`scratch_reg2` by the emitters for spill reload/stores and indirect `call *%r11`, but not reserved from the allocator.
-- **Call-Spanning Intervals (`spans_call`) & Stack Spilling**:
-  - GPR virtual registers whose live intervals cross an `OP_CALL` or `OP_CALL_INDIRECT` instruction (`spans_call = 1`) are restricted exclusively to callee-saved GPRs (`%rbx`, `%r12`–`%r15` on x86-64; `x19`–`x28` on AArch64; `s1`, `s2`–`s11` on RISC-V).
-  - On x86-64 the callee-saved pool also respects overlapping fixed-register reservations, such as `%rbx` for an inline-asm `=b` operand.
-  - **Backend helper calls are call positions too**: an opcode a backend lowers to a helper call must be recorded with `live_range_record_call` in `live_range_scan_ir`, or temps live across it can land in caller-saved registers the helper clobbers. Recorded: `OP_DIV64`/`OP_MOD64`/`OP_UDIV64`/`OP_UMOD64` (rv32 libgcc `__*di3`, aarch32 `zc_*div64`, Sprint 173) and, on aarch32 only, `OP_SHL64`/`OP_SHR64`/`OP_SAR64` (`zc_shl64`/`zc_shr64`/`zc_sar64`, pair result in `r0:r1`, Sprint 448 — the missing barrier let the lvalue address of `w |= w << 8` sit in `r1` and segfaulted zero_rt `memset` for `n >= 8`). 128-bit helpers are explicit `OP_CALL`s from lowering and need no entry. Any future backend-emitted call (not an `OP_CALL` in the IR) must add its opcode here.
-  - **FP/SIMD (C8)**: there are no callee-saved FP registers on any supported ABI, so a `REG_CLASS_XMM` interval with `spans_call = 1` is **always spilled** (`alloc_reg` returns -1) - it can never keep a value across a call in a register. An FP interval spanning a call may also **never steal** a register from an active interval (both spill-selection loops skip such candidates), because every XMM is caller-saved.
-  - When all candidate registers are occupied, `alloc_reg()` returns `-1` and `regalloc_allocate()` evicts or spills the interval to `[frame_base - (spill_base_offset + spill_slot * 8)]` (`c->regalloc.spill_base_offset`) rather than falling back to a caller-saved register.
-  - **No stealing from already-spilled intervals**: the steal branch copies the stolen interval's `assigned_reg`; once an interval is spilled that field is `-1`, and handing `-1` to the current interval creates a *dangling temp* (no register, no spill slot) that silently reads the fallback register. Both selection loops therefore skip `is_spilled` active intervals, and a `-1` steal falls back to spilling the current interval.
-  - Both JIT machine-code emission (`src/zero_cc/ir/lowering/mc/mc.c`) and AOT assembly emission (`src/zero_cc/ir/asm_emitter.c` and `src/zero_cc/isa/*_asm.c`) transparently reload spilled source operands into scratch registers before each instruction (including spilled call arguments and indirect callee pointers) and store spilled destinations back to their spill slot afterward. Spill reload/store is **class-aware**: GPR temps use `scratch_reg1/2` + `emit_load/store`; FP (XMM-class) temps use `fp_scratch_reg1/2` + `emit_load_fp/store_fp` (8-byte movsd).
-  - **FP spill scratch registers**: `fp_scratch_reg1/2` = physical 15/14 (`xmm15`/`xmm14`, `d15`/`d14`, `f15`/`f14`) - deliberately outside the allocatable XMM pool (0–7). The indices are shared constants `REGALLOC_FP_SCRATCH1/2` in `regalloc.h`; VEC allocation on x86/AArch64 skips them.
-  - **Materialized FP call returns (C8)**: a float/double `OP_CALL` result is materialized into a fresh tracked temp via `OP_FMOV` immediately after the call (`ir/lowering/expr.c`) - the physical return register (`VREG_F0`) is never referenced directly as an operand, so the LRA/regalloc sees the result's live range and spills it across subsequent calls when needed.
-  - **XMM↔VEC pool cross-marking (C8)**: VEC-class temps (scalar float locals load via 16-byte `OP_VLOAD`) and XMM-class temps share the same physical registers 0–7 on x86/AArch64. Allocation cross-marks both pools at indices 0–7 (allocate and expire) so an overlapping VEC load can never clobber an XMM temp; on RISC-V the v-registers are separate hardware and the pools stay independent.
-  - Prologue and epilogue symmetrically emit `OP_CALLEE_SAVE_STORES` and `OP_CALLEE_SAVE_LOADS` across both JIT and AOT backends (`src/zero_cc/ir/lowering/core.c`, `src/zero_cc/isa/{x86_64,aarch64,riscv}_asm.c`), preserving `%rbx`/`%r12`–`%r15` (x86-64), `x19`–`x23` (AArch64), and `s1`–`s5` (RISC-V) at `-8(%rbp)`..`-40(%rbp)` so caller registers (such as `main`'s `%rbx` used by `libc`) are never clobbered.
-  - **Frame-slot base rebasing (frame pointer omission)**: IR and lowering record frame slots as FP-relative (negative for locals/CSR/parameter saves, positive for the caller's stack arguments) regardless of the frame-pointer policy. When a function omits the frame pointer (`LoweringState.omit_frame_pointer`, see [Multi-ISA Backends](./isa-backends.md) → *Frame Pointer Omission on Fixed-Frame Functions*), every emission site resolves the actual base/displacement through `zero_cc_frame_base_reg(c)` (SP instead of FP) and `zero_cc_frame_disp(c, off)` (`off + frame_delta`), so register allocation and spill-slot bookkeeping remain frame-policy-agnostic. The FP register stays in the reserved (non-allocatable) set even when omitted.
-- **Loop Live-Range Extension (`live_range.h`)**:
-  - Any virtual register live across a loop header has its live interval extended to the loop exit (`backedge`) so its physical register is not prematurely recycled mid-loop.
-
-## Spill Philosophy: Linear-Scan Speed vs Graph Coloring Trade-Offs
-
-ZeroCC intentionally uses Poletto & Sarkar's Linear-Scan Register Allocation algorithm paired with dedicated scratch registers (`%r10`/`%r11` for GPR, `xmm15`/`xmm14` for FP), rather than iterative Graph Coloring (Chaitin-Briggs) or complex live-range splitting.
-
-### Architectural Rationale & Trade-Offs
-1. **Compilation Speed ($O(N)$ vs $O(N^2)$)**:
-   - Graph coloring requires building, maintaining, and iteratively updating an interference graph, which takes tens to hundreds of milliseconds.
-   - Linear scan allocates physical registers in a single forward pass over sorted intervals in microseconds. The earlier "~2.8 ms (78× faster than GCC)" figure was **retracted in Sprint 35 Phase 4**: re-measured on `test/bench/synth_large.c`, the JIT compiles+runs in ~234 ms vs `gcc -O0` ~164 ms / `gcc -O2` ~365 ms. See [Performance Measurements](./perf-measurements.md) for the full matrix and methodology.
-2. **Scratch-Register Spill Safety**:
-   - Reserving fixed scratch registers outside the allocatable pool guarantees that spilling a temporary can *never trigger a secondary spill*. This permanently prevents spill-cascade loops and allocator thrashing across all **five** ISAs (x86-64, AArch64, AArch32, RISC-V64, RISC-V32).
-3. **The Architectural Division of Labor**:
-   - Modern 64-bit architectures have ample physical registers (14 allocatable GPRs on x86-64, 30 on AArch64, 32 on RISC-V).
-   - In production compiler design, the register allocator is not meant to rescue poor intermediate representation. Hot inner loops typically require only 3 to 6 simultaneously live variables (induction variables, accumulators, loop bounds).
-   - The responsibility of keeping loop variables off the stack belongs to the **frontend and IR optimization passes** (`mem2reg`, `licm`). Once `mem2reg` promotes stack slots into virtual register temporaries, the linear-scan allocator naturally places them into physical registers with zero spills.
-
-## CFG Layer (`src/zero_cc/opt/cfg.{h,c}`, Sprint 35 Phase 2)
-
-The IR is a flat, non-SSA linear array with implicit control flow (`OP_LABEL`/`OP_JMP`). Sprint 35 Phase 2 added a **lazily-built, cached CFG view** over the `Instr` array (a pure read-only view — it never writes to the `IRArena`):
-
-- **Blocks**: contiguous `[start,end)` instruction ranges. Leaders: instruction 0, every `OP_LABEL`, and the instruction after any terminal `JMP/JE/JNE/JL/JLE/JG/JCOND/RET/EPILOGUE`.
-- **OP_JCOND producer (Sprint 491)**: a post-regalloc step at the end of zero_cc_lower_ast (after the C12 FP-remap scan) fuses a strictly adjacent `CMP; COND_SET t,cc; JE/JNE t` triple into a single JCOND when cc <= 5, the compare is not FP-class, and the COND_SET result has no other use; the COND_SET becomes OP_DEAD and the branch carries the compare operands and the (inverted for JE) condition. JE/JNE stay canonical through every optimizer round so loop matchers and flag DCE are unaffected; only the emit path sees JCOND. Blocks tile the IR exactly once.
-- **Immediate-form ALU/CMP (Sprint 492)**: `CMP` and the scalar ALU ops (`ADD/SUB/AND/OR/XOR/SHL/SHR/SAR`) may carry an immediate src2, encoded as `temp_src2 == TEMP_NONE` with the value in `imm64` — no new opcodes. Producer: a post-regalloc fold in `zero_cc_lower_ast`, immediately before the Sprint 491 fusion, that rewrites `MOV_IMM t,k` + a single-use consumer into the immediate form when `t` is a scalar GPR temp, the constant fits the x86-64 encoding (sign-extended imm32, 0..63 for shifts), and no second use exists anywhere later in the function (a redefinition ends the scan). Commutative ops fold a src1 constant by swapping operands; a consumer already in immediate form is never re-folded (double-fold would move TEMP_NONE into src1). The killed MOV_IMM's allocated register simply goes unused. The 491 fusion copies `imm64` into the JCOND so the text-asm twin can re-emit `cmp $k, reg`. Only x86-64 produces or consumes the form this sprint; other backends never see it. Blocks tile the IR exactly once.
-- **Edges**: successors from each block's last instruction (explicit label target + fallthrough for conditional branches; `RET`/`EPILOGUE` have none); predecessor lists derived. Note zerocc emits **no `OP_EPILOGUE` instruction** — the epilogue is the final `CALLEE_SAVE_LOADS` block, and `leave`/`ret` are emitted by the backend outside the IR, so the last block legitimately has no successors.
-- **Reachability**: BFS from block 0. Lowering emits unreachable tails after `return`s and orphaned constant blocks (a codegen property, present at `-O0`), so unreachable blocks are *reported*, not an invariant.
-- **Loops**: an edge `u->v` is a backedge iff `blocks[v].start <= blocks[u].start` (the natural-loop convention the legacy passes already use); `v` is marked `is_loop_header`. Multiple natural loops may share one header (the Sprint 33 LICM bug class).
-- **Caching & invalidation**: `ZeroCCCFG cfg_cache` + `uint64_t cfg_version` on `ZeroCCCompiler`; `cfg_build()` rebuilds only on version mismatch. The version is bumped in `ir_reset()` (per function), after **every** optimizer pass (`opt_pass.c` — passes may rewrite the IR in place), and after the in-place lowering mutations (callee-save append, x86 float-CC remap). Not built at `-O0` unless requested (`-dump-cfg`).
-- **`-dump-cfg`**: stable plain-text dump — `fn main` / `bb1: [4..10] succ=bb8,bb2 pred=bb0,bb7 loop_header=1` / `loops:` section / `N blocks, M reachable, K loops` summary. Verified by `tools/cfg_verifier.py` (independent Python recomputation of blocks/loops from `-dump-ir`, cross-checked against the C report; see [Build & Verification](./build-and-verification.md)).
-- **Phase 3 (done, 2026-10-20)**: the three known-fragile passes now derive loop structure from the CFG instead of private re-derivations — LICM `detect_loops` iterates `cfg->loops[]` (no `label_to_idx` left); mem2reg `opt_promote_loop_carried` uses CFG pred/succ edges for entry-cleanness and first-exit (unconditional-`OP_JMP` backedges only, as before); the vectorizer's mid-body-conditional check is a per-CFG-block test (plus a verified-constant-loop-bound prerequisite, since the transform has no remainder handling — see [Optimization Passes](./optimization-passes.md)). Full plan & phases: [Development Plan §10](../development_plan.md).
-
-## GNU `__vector_size__` Vector Lowering (Per-Lane Scalar Expansion)
-
-`__attribute__((__vector_size__(N)))` types are first-class `TYPE_USER_0`/`TYPE_KIND_VECTOR` types (element type + lane count implicit in `size`). The lowering in `ir/lowering/expr.c` **expands every vector operation lane-by-lane into scalar IR** — no packed SIMD codegen:
-
-- **Address-form invariant**: a vector *expression* lowers to the stack address of a temp holding the lanes (per-lane binop/unop result, decayed ident, compound literal, sret buffer, materialized by-value call result). Consumers load through the address; `ast_expr_is_vector_addr` therefore reduces to `type_is_vector`.
-- **Float lanes in the double-width FP model**: `float` lanes widen on load (`VLOADSS`) and narrow on store (`VSTORESS`); scalar float↔int conversions inside a lane use `CVTSS2SD`/`CVTSD2SS`/`CVTSI2SD` as needed. Lane math itself runs in `double` (fadd/fsub/fmul/fdiv).
-- **Comparison results** follow GCC semantics: a comparison of a float-element vector yields an int-element vector, double-element yields a long-element vector (`type_vector_cmp_result`).
-- **Casts**: vector→vector is a same-size bitwise reinterpret (raw 8-byte chunk copy into a fresh temp); vector→scalar requires matching sizes and reads the whole vector with a width-correct load (float targets use the widening FP load); scalar→vector produces a fresh **address-form vector object holding the scalar's low `min(sizeof(vector), 8)` bytes as the vector's bit pattern** (NOT a broadcast — c-torture `20050316-1/3`), zeroing the high bytes and converting int→double first for float elements.
-- **ABI**: vectors ≤ 8 B travel in `VREG_0`; 9–16 B in `VREG_0`+`VREG_2` (`label_idx = 0x0100 | size` signals the 9–16 B return width); > 16 B use the hidden `sret` pointer (`callee_uses_sret` extended to vectors). All vectors block parameter promotion (no AL→FP moves).
-- **`__builtin_shuffle(v1, v2, {idx...})`** lowers to a per-lane branchless select: `m = idx & (n-1)`, `from_a = (idx & n) == 0` (via `ir_emit_cond_set(CC_EQ)`), result = `(sel & a[m]) | (~sel & b[m])` with `~sel = xor(sel, -1)` (`ir_emit_not` does not exist).
-- **Compound assignment** (`v += x`, `*w += v`) is per-lane in place, int lanes via load/arith/store with width-correct extension, float lanes via the double FP model; the RHS is read per-lane (vector) or broadcast (scalar).
-- **Raw emitters**: `VLOADSS`/`VSTORESS`/`VLOADSD`/`VSTORESD`/`CVTSS2SD`/`CVTSD2SS` exist in both the asm and raw paths of all **five** ISAs. x86 encodings: `CVTSS2SD = F3 0F 5A /r`, `CVTSD2SS = F2 0F 5A /r` (`F3 0F 2A` is `CVTSI2SS` — an earlier mix-up silently converted int→float). The cvt emitters must **not** early-return on `dst == src`.
-
-### Bundled SSE2 rounded unsigned byte average (Sprint 801)
-
-The x86-64 `_mm_avg_epu8` wrapper lowers through the SIMD builtin path rather than GNU vector operators. It computes `(a | b) - ((a ^ b) / 2)` per byte, using a `0xfe` mask in each byte before the logical dword shift to prevent bits crossing lanes. Both raw and text emitters reuse existing vector ops, including `OP_V128_SHR_IMM` and `OP_VPSUBB`.
-
-### SSE2 word and byte compatibility (Sprint 808)
-
-The x86-64 virtual header supplies `_mm_cmplt_epi16`, `_mm_unpacklo_epi8`, `_mm_min_epi16`, and `_mm_packus_epi16`. Sprint 808 implemented the operations lane by lane. Sprint 851 adds `OP_X86_SSE2_PAIR` for the packed forms: reversed `pcmpgtw` for signed less-than, `punpcklbw`, `pminsw`, and `packuswb`. The raw and text emitters use legacy SSE2 encodings, with reserved XMM scratch when the result would overwrite the second input. When 128-bit hardware lowering is unavailable, the scalar path still provides the same lane ordering, masks, and saturation.
-
-## VLA Hybrid Rules, Goto-Crossing Rejection & Block-Scope Symbol Resolution (Sprint 61)
-
-VLAs use a **hybrid model**: each `int x[n];` at function scope emits its own `OP_VLA_ALLOC` (dynamic `sub rsp, aligned_size; mov ptr, rsp`) and the pointer is stored in the variable's stack slot; the epilogue (`leave`) unwinds them all. Consequences and guards, all in `src/zero_cc/ir/lowering/stmt.c`:
-
-- **Hybrid rules** (enforced in `lower_stmt_decl`): VLA must be at function scope (`block_depth == 1`) and not inside for/while/do-while loops (`loop_depth == 0`).
-- **Goto-crossing rejection** (C99 6.7.2.2p4): a goto whose control path crosses a VLA's allocation point cannot be rebalanced (every jump would leak the VLA's stack → segfault after ~1000 iterations at 4 KB). A top-level statement-position scan in `lower_stmt_block` (via `zc_stmt_collect_gotos` / `zc_stmt_collect_labels`, which take the position of the top-level *containing* statement for nested gotos/labels) rejects both crossing directions: (a) backward goto to a label positioned before the VLA declaration; (b) forward goto positioned before the VLA whose label lands at/after it (jumping over the allocation into its scope). Diagnostics: `goto 'lab' crosses a VLA declaration: stack rebalancing on jumps is not supported`. Gotos to labels *after* the VLA (e.g. `pr67037`'s `goto done`) do not cross and still pass. Note: `zero_cc_intern_string` does **not** deduplicate (it copies into a chunk and returns a fresh pointer each call), so label-name matching in the scan must use `strcmp`, not pointer equality.
-- **VLA symbol resolution must use the stashed symbol**: `lower_stmt_decl` resolves the VLA's symbol via `lowering_local_sym(c, node, name)` (`node->aux.step` = symbol index + 1), **not** `zero_cc_find_local`. After a preceding nested block, `local_lookup_bound` is capped at the block-entry symbol count (restored as `aux.alt - 1` on block exit), which excludes the not-yet-declared VLA's own symbol; a by-name lookup then returns NULL and the `OP_VLA_ALLOC` is silently dropped (first use segfaults — `{ int k = 1; } int x[n];`).
-- **Statement-expression scoping**: `NODE_STMT_EXPR` (GNU `({ ... })`) lowers the block statements directly without going through `lower_node(NODE_BLOCK)`, so it must cap `local_lookup_bound` itself using `block->aux.step` (same parser-stamped metadata as `NODE_BLOCK`) and restore it afterwards — otherwise volatile locals inside `({ ... })` resolve to the wrong slot (`ccmp-tree-1`).
-
-## `__builtin_{add,sub,mul}_overflow` Real Overflow Detection (Sprint 61)
-
-In `src/zero_cc/ir/lowering/builtins/builtins.c` (replacing the old conservative "always returns 0"): operands are normalized to 64-bit temps (zero-extend unsigned, sign-extend signed); **add** = 64-bit carry (`res < a` unsigned) OR top-bits-above-target-width set; **sub** = 64-bit borrow (`a < b` unsigned) OR per-target-width/signedness range check; **mul** = division-based range check `a <= LIMIT / b` with a zero-divisor skip guard. Target width/signedness comes from the `*r` argument's pointee type (dereferences `TYPE_PTR` — handles both `&x` and bare pointer variable/parameter args). Signed 64-bit math is exact for operand widths ≤ 32; signed-64 targets add a `res/a != b` wrap guard on mul. Two IR invariants the helpers encode: `ir_emit_cmp` requires **temp IDs** (immediates must first be loaded into a temp — `zc_ovf_cmp_set_imm`), and the zero-divisor guard uses `ir_emit_jne` (jump over the division when the divisor is **non-zero**). `ir_emit_cond_set` reads the flags of the immediately preceding `OP_CMP` — any other instruction in between corrupts the condition.
-
-**Sprint 159 correction — the GCC model, pinned by a differential matrix against gcc-15.** The Sprint 61 approximation diverged from GCC in two ways that the c-torture overflow tests (`pr71554`, `pr30314`, `pr91450-1`, `pr105777`) exercise: (1) the `_*_overflow_p` predicate variants were conservative stubs returning 0 — they now route through the real detection path (the third argument is an **rvalue**; width/signedness from its `TypeInfo`, no store); (2) the math domain was "unsigned only when **both** operands were unsigned" applied to *r's* signedness in one place and to the operands in another — GCC's actual model is: **each operand keeps its OWN signedness** (unsigned zero-extends, signed sign-extends); the **domain is unsigned only when both operands are unsigned** (`pr71554`: `2u32 * -1073741824` with an `int r` must compute the *signed* product `== INT_MIN`, which fits); and the **exact mathematical** `a OP b` is checked against the **range of r** — an unsigned r rejects `P < 0` (`pr91450-1`: `-4 * 2 == -8` overflows the `unsigned long long` r), a signed r rejects `|P|` past its symmetric bounds. The 64-bit wrap loses information in `[2^63, 2^64)`: `pr30314`'s `42 * 439208192231179800 == 2^64-16` wraps to `-16` but fits the u64 r. Implementation: signed-domain MUL decides via magnitude limit tests `|A| > BOUND/|B|` (exact for `|B| ≥ 1` by the floor-division argument; the negative-side bound `2^(8W-1)` applies to opposite-sign products, the positive-side bound `2^(8W-1)-1` / `2^(8W)-1` to same-sign ones, per r's signedness; a zero-operand branch skips the division — an unconditional emit FPE'd on `mul(x, 0)`); add/sub via a 64-bit-overflow (OF) analysis (OF puts `|P|` in `[2^63, 2^64)`, which overflows every r **except** an unsigned 64-bit r with `P > 0`, where `P < 2^64`) plus the plain exact range check when no OF. `test/jit/overflow_builtins.c` (24 assertions) pins the matrix.
-
-## sNaN-Preserving 4-Byte FP Load/Store & `__builtin_issignaling` (Sprint 160)
-
-The hardware `cvttsd2ss` (the narrowing half of `OP_VSTORESS`) and `cvtss2sd` (the widening half of `OP_VLOADSS`) **quiet** a signaling NaN — an sNaN round-tripping through a `float` object comes back as a qNaN. The c-torture `execute/ieee/*-builtin-issignaling-1.c` family (which stores an sNaN into a `float`/`_FloatN` and re-reads it) therefore requires bit-faithful 4-byte FP load/store. Implemented at IR level in `src/zero_cc/ir/lowering/builtins/helpers.c` (`ir_emit_vstoress`/`ir_emit_vloadss` moved out of the inline `ir.h` definitions so the fixup is ISA-uniform — x86-64/AArch64/RISC-V, JIT + AOT — using only IR ops; the 8-byte double paths stay untouched):
-
-- **Store**: emit the normal converting `OP_VSTORESS`, then materialize the source double's 64-bit pattern through a stack slot; if it was an sNaN (exponent all-ones, mantissa non-zero, bit 51 clear), re-read the stored 32-bit pattern, clear the float quiet bit (**bit 22**, mask `0xFFBFFFFF`) and force a non-zero payload (`| 1` — a zero-payload "sNaN" is invalid), store it back.
-- **Load**: pre-check the stored 32-bit pattern for the sNaN shape (exponent `0x7F800000`, mantissa non-zero, bit 22 clear); **always** emit the converting `OP_VLOADSS`; if it was an sNaN, clear the double quiet bit (**bit 51**, mask `0xFFF7FFFFFFFFFFFF`) in the loaded value via a stack slot. Structure trap the first build fell into: the converting load was emitted *inside* the sNaN branch — every ordinary float load (globals included) then read a stale register and reported 0.0. The load must always run; the fixup is the conditional tail.
-- **`__builtin_issignaling(x)`** (`lowering/builtins/builtins.c`): 1 iff the argument's double pattern has exponent all-ones, non-zero mantissa, quiet bit (bit 51) clear. The argument is converted to the double model if needed, its bits materialized through a stack slot, the three flags combined with the `zc_ovf_*` primitives, integer result. All width spellings share the name — ZeroCC holds every FP value as 64-bit double, so the double-bit test is the test. **Quad exception**: for a `__float128` argument on x86-64 (the binary128 model), `issignaling` and its siblings (`isnan`/`isinf`/`isfinite`/`isnormal`/`signbit`, plus `fabs`/`copysign`/the `isless` family via the `__*tf2` compares) classify from the object's two halves with `zc_f128_classify` (exponent bits 62–48, quiet bit 47) instead of converting through double, which would quiet sNaNs and lose payloads. (The isnan handler's name match is the full 15 chars of `__builtin_isnan` — at 13 it also captured `__builtin_isnormal`, shadowing that handler for every FP type.)
-- **`__builtin_{inf,nan,nans}{,f,l,f16,f32,f64,f128,f32x,f64x,f128x,f16b}`**: prefix + `zc_fp_special_suffix()` matcher (replaces the old six-name table). `nans…` emits `0x7FF0000000000001` (sNaN: quiet bit clear, payload 1), `nan…` the qNaN `0x7FF8000000000000`, `inf…` `0x7FF0000000000000`; the string argument (payload) is ignored. The semantic pass types these by suffix in `type_builtin_libc_return` (`f`/`f16`/`f16b`/`f32` → float, `""`/`l`/`f64`/`f32x` → double, `f128`/`f64x`/`f128x` → `__float128` with `is_float128` set) — previously the int fallback flagged a type-tag mismatch at every use site. On x86-64 the `f128` spellings emit the 16-byte binary128 pattern directly (`zc_emit_f128_const`: inf `7FFF0000…`, qNaN `7FFF8000…`, sNaN `7FFF4000…`) rather than the double pattern widened through `__extenddftf2`, which quieted the sNaN.
-- **Gate (`tools/torture_run.py`)**: `-fsignaling-nans` dropped from `SKIP_OPTION_SUBSTR` (the 9 issignaling tests construct NaN/inf via builtins and classify them with `__builtin_issignaling`; they perform no FP *arithmetic* on sNaN values, so the flag's signaling semantics are unobservable in the (rc, stdout) diff). `bfloat16_runtime`/`float128x_runtime` are in `UNSUPPORTED_TARGETS` (no brain-float/x87-extended object model) — the two corresponding corpus tests are honest `SKIP-TARGET`. `float16_runtime` was unskipped once `_Float16` gained full storage/ABI/conversion support; its one corpus test (`float16-builtin-issignaling-1.c`) PASSes at `-O0..-O3` JIT + AOT (it needs the sNaN-preservation fixups in the half conversion wrappers: conversions must not quiet a signaling NaN). The supported six (double, float32, float64, float128, float32x, float64x) PASS at `-O0..-O3` JIT + AOT.
-- **`_FloatN` ABI**: `_Float32` parameters/locals/globals marshal exactly as `float` (XMM0, 4-byte object) — the K&R prototype guard (`zero_cc_try_parse_fn_param_block_kr`, `jit/compile.c`) must treat `_FloatN` names as type names (like `__int128`/`__float128`) or `f(_Float32 x)` is read as a two-int-name old-style definition; the file-scope type parser (`zero_cc_parse_type_name`) must map `_Float32` to the float object or the global's load goes through `DEREF`+`CVTSI2SD` (the bits reinterpreted as an integer — `float g = 3.5f;` read as 0.0).
-
-## Bit-Field Arithmetic Result Reduction & `++/--` RMW (Sprint 62)
-
-C11 6.5.7.3p2 converts the result of an arithmetic operation on a bit-field back to the bit-field type, but operands are **integer-promoted first** (6.3.1.1p2) — `zc_binop_bitfield_reduce()` (`src/zero_cc/ir/lowering/expr.c`, hooked into `+ - * / %`) reproduces GCC's empirically-verified rules:
-
-- **Promotion exception (width ≤ 32 on LP64)**: the field is promoted to `int`/`unsigned int` before the operation, so the arithmetic is on plain integers and **no reduction applies** — the ordinary width-marking machinery handles the value (a 15-bit mask on `x.u15 - 2` would turn the int `-2` into `0x7FFF` — the `bf-sign-2` regression).
-- **Both operands bit-fields**: reduce only when they are the **same declared member** (same struct name + member offset); for different fields, to the **wider** field (`2⁴⁰` survives a 33×40 product but vanishes in a 40-bit one); equal width + mixed signedness → the unsigned field (as in the usual arithmetic conversions); equal width + equal signedness → **no** reduction (the common type is a plain integer).
-- **One operand a bit-field** (the other a plain integer, or `/`/`%` where only the dividend is examined): reduce to that field.
-- The reduction is a mask to the field width plus, for signed fields, a two's-complement wrap (`xor sb; sub sb`). The field geometry comes from `NODE_MEMBER`'s `aux.step` (bit_offset | bit_width<<8 | signed<<16).
-- **`++`/`--` on a bit-field member**: the lvalue address is the storage *unit*, not the bit position — a dedicated RMW (load unit → extract field → ±1 → mask → write unit back) returns the wrapped field pattern (GCC does this even for promoted fields: `--x.u15` from 0 yields `0x7FFF`, not `-1`).
-
-## Global-Struct By-Value Returns (`lower_stmt_return`, Sprint 62)
-
-`return x;` where `x` is a **file-scope** struct previously fell through to the generic return path (local-ident branch only) and returned just the first 8 bytes in `VREG_0` (c-torture `pr60017`). `lower_stmt_return` (`src/zero_cc/ir/lowering/stmt.c`) now handles global struct/union returns directly: ≤ 16 B loads the full `VREG_0` (+`VREG_2` for 9–16 B) pair from the global; > 16 B does the sret chunk copy into the caller's hidden-pointer buffer. `ZeroCCGlobalVar`-based lookups elsewhere stay alias-transparent (see the frontend page for the GNU `alias` attribute).
-
-## Union-Member Float-ness: Typeinfo First, Name Before Offset (Sprint 63)
-
-Every union member shares offsets, so **offset-only member matching is ambiguous** in a union. The NODE_MEMBER rvalue path (`src/zero_cc/ir/lowering/expr.c`) decides whether to load a member as a float (`VLOADSD`/`VLOADSS`) or an integer (`DEREF`) using (1) the semantic typeinfo (`aux.extra`) and (2) a fallback that derives float-ness from the base type's member table. The fallback previously matched by **offset only**, so `u.ll` on `union { double d; ull ll; }` matched the `double` at offset 0 and loaded 8 bytes through `VLOADSD` + `CVTTSD2SI` — any `ull` bit pattern became a denormal double → 0 (broke `execute/ieee/20000320-1.c`'s double→float rounding table). The invariants now:
-
-- The fallback runs **only when the typeinfo is absent** — when present it is authoritative (a `ull` member must not be demoted to float just because a sibling shares its offset).
-- When the fallback does run, it matches by **member name first** (`innermost->member_name` — `s.str` is clobbered by the offset in `aux.alt`; the semantic pass stashes `member_name` before that), with the legacy first-offset match only as a last resort.
-- The LHS member-store path already uses the typeinfo size (`m_size`) and the RHS float flag, so it was unaffected — but any future per-member attribute must use the same name-first rule.
-
-## Table-Driven Register Allocation (Sprint 214 — Item #16 Phase 2)
-
-Prior to Sprint 214, floating-point and vector register counts and scratch assignments were hardcoded with x86-64 constants in `src/zero_cc/ir/regalloc.h` (`#define REGALLOC_FP_SCRATCH1 15`, `#define REGALLOC_FP_SCRATCH2 14`, `XMM_COUNT 8`).
-The register allocator now derives these properties declaratively from `TargetRegDesc` (`TargetTraits`):
-- `ra->xmm_free` is initialized dynamically based on `traits->regs.num_fp_regs`, reserving `traits->regs.fp_scratch_reg1` and `fp_scratch_reg2`.
-- `ra->vec_free` allocates vector registers up to `traits->regs.num_vec_regs`.
-- `XMM_COUNT` is widened to 32 to support architectures with up to 32 FP/vector registers (AArch64, RISC-V 64/32) without clipping.
-- Initial callee-saved masks are driven declaratively via `traits->regs.initial_used_callee_saved_mask`, decoupling target-specific frame reservations (such as AArch32 r8-r10 scratch) from lowering logic.
-
-## Known Limitations & Planned Direction (Sprint 35 plan)
-
-The IR is a flat, non-SSA linear array with implicit control flow, temps assigned more than once (ternaries, inlined branches, loop-carried `OP_MOV_REG`), physical registers 0-15 living in the temp namespace, no type tag, and call arguments in `OP_CALL_ARG` pseudo-instructions following `OP_CALL` (Sprint 151c). The 32-bit temp-id space (user temps `[16, 0x40000000)`) charges lowering against *total churn* with no per-function cap; the liveness renumber pass (Sprint 151b, see *Temp-Id Space & Liveness-Based Renumbering* above) then compacts to the **peak-live** set, so the true per-function limit is peak simultaneously-live temps (>= 65,535 refuses), not churn — `test/jit/temp_renumber_churn.c` churns 131k ids in a 266-byte function. A CFG view now exists (above), and the three known-fragile passes (LICM, mem2reg loop promotion, vectorizer) derive their loop structure from it as of Sprint 35 Phase 3; **dominators are implemented** (Sprint 149, `src/zero_cc/opt/cfg.c`) but **out-of-SSA is not** (the IR remains non-SSA). Unmeasured claims (e.g. JIT-vs-GCC compile speed) must be re-measured before being relied on.
-
-### Inlined Return Conversion (Sprint 306)
-
-An inlined call (`-O2`+, `lowering/call.c`) redirects `return` into a result temp. `zc_inline_ret_to_fp` (`lowering/lvalue.c`) normalizes the returned value to the callee's return type in both directions: int to FP for a float/double callee, and FP to int (`OP_CVTTSD2SI`) for an integer callee. The FP-to-int direction used to FMOV the raw double into the integer result temp, leaving it unwritten, so `static inline long g1(double x) { return (double)(long)x; }` read garbage (c-torture `execute/cvt-1`). Regression: `test/jit/inline_fp_to_int_ret_test.c`.
+ZeroCC lowers AST nodes into an ISA-agnostic two-pass IR
+(`src/zero_cc/ir/ir.h`) before optimization and register allocation. The IR
+is a flat, non-SSA `Instr` array with implicit control flow; a CFG view,
+per-temp type tags, and an error-returning verifier sit on top of it.
+Pass invariants live in [Optimization Passes](./optimization-passes.md);
+the textual form (`zir 1.0`, hosted registry, loader frame model) in
+[IR Text Format](./ir-text-format.md). This page is the contract both rely
+on. Numbers marked "as of" are historical; unmarked numbers are current
+and checker-verified.
+
+## Instruction representation (`Instr`)
+
+Each `Instr` in the per-compiler IR arena is a packed 39-byte, 16-field
+struct (Sprint 747 ratchet baseline; current layout in `ir.h`):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `op` | `uint16_t` | One of 545 opcodes (below); `OP__COUNT` sentinel excluded |
+| `temp_dest`, `temp_src1`, `temp_src2` | `uint32_t` | Virtual register IDs; `TEMP_NONE` (`0x7FFFFFFF`) when unused. For `OP_CALL`/`OP_SYSCALL`/`OP_CLONE`/`OP_ASM`, `temp_dest` is an argument/operand **count**, not a temp (see call stream) |
+| `cond` | `uint8_t` | Condition code for `OP_COND_SET`; reused as class/kind tag by pseudo-ops |
+| `flags_out`, `flags_in` | `uint8_t` | Flags dependency registers (`REG_FLAGS` = 255, or `0xFF` none) |
+| `alias_group` | `uint8_t` | Restrict-pointer alias tracking (0 = unconstrained); call flags `ZC_CALL_FLAG_SIBLING`/`ZC_CALL_FLAG_MS_ABI` ride here on `OP_CALL` |
+| `width` | `uint8_t` | C99 narrow-int width mark (below); reused as check metadata by `OP_OVF_TRAP`, stack position by `OP_CALL_ARG`, goto-label count by `OP_ASM` |
+| `call_fp_regs` | `uint8_t` | `OP_CALL`: FP register-arg count for `%al` (0..8) |
+| `call_ret_size` | `uint8_t` | `OP_CALL`: 9–16B struct/complex return size (0 = scalar) |
+| `imm` | `int16_t` | Small immediate / frame offset / packed payload |
+| `imm64` | `int64_t` | 64-bit immediate, stack offset, or symbol/template name pointer (`OP_CALL`, `OP_MOV_GLOBAL`, `OP_ASM`) |
+| `label_idx` | `uint16_t` | Synthetic branch target label ID; packed side payloads on a few ops (e.g. `temp_expected` for `OP_ATOMIC_CMPXCHG[_BOOL]`, fixed-reg for `OP_ASM_ARG`) |
+| `line`, `col` | `uint32_t`, `uint16_t` | 1-based source position |
+
+Opcode families: data movement, arithmetic, bitwise, comparison, control
+flow, calls plus the in-stream pseudo-ops, frame management, atomics, OS
+syscall, scalar FP (incl. `OP_CVTSS2SD`/`OP_CVTSD2SS` lane-width
+conversions and the Sprint 115m raw ABI-boundary ops
+`OP_VLOADSS_RAW`/`OP_VSTORESS_RAW`/`OP_CVTTSD2SS`), 128/256/512-bit SIMD
+and AVX-512VL/FP16 vector ops, computed goto
+`OP_LEA_LABEL`/`OP_JMP_INDIRECT`, inline non-local jumps
+`OP_SETJMP`/`OP_LONGJMP`, cross-scope `OP_NONLOCAL_GOTO` (restore the
+hidden `(fp, sp-snapshot)` pair, then jump to the ancestor label), the
+zero_san `OP_OVF_TRAP`, and GNU inline asm
+`OP_ASM`/`OP_ASM_ARG`/`OP_ASM_LABEL`.
+
+**Width mark.** `width` = 0 none; 1/2/4 signed byte/halfword/word;
+8+1/2/4 unsigned. When set, the MC layer (`ir/lowering/mc/mc.c`), after
+the op's own emission, extends `temp_dest` in place to 64-bit with the
+proper sign, giving true N-bit wrap semantics. Set via
+`ir_mark_last_width` from usual-arithmetic-conversion analysis — and
+**never** for pointer results: `&expr` operands report no width, so
+pointer arithmetic keeps its full 64-bit value (a stray mark would SEXT32
+a pointer and truncate it; see the pointer-exclusion note in
+[Frontend & Types](./frontend-and-types.md)). **Exception:**
+`OP_OVF_TRAP` reuses `width` as check metadata (4 or 8) and must be
+excluded from the extension post-pass in both emitters — with width 8 the
+post-pass's `width & 7` mask yields 0 and the extend emitters' 16-bit
+default path would truncate the 64-bit sum (Sprint 116).
+
+Historical note: temp fields widened to 32-bit in Sprint 151b (packed
+`Instr` was 29 bytes then; 39 bytes / 16 fields now). Post-lowering
+renumbering by liveness compacts IDs to peak-live density (below).
+
+## Opcode registration, verifier, and ratchet
+
+- **Name table (Sprint 346).** `ir_opcode_name()` in
+  `src/zero_cc/ir/ir_opcode_names.h`: one `case` row per `Opcode`, no
+  `default:`, so `-Wswitch` warns when a new opcode has no row. The enum
+  ends with the `OP__COUNT` sentinel (not an opcode).
+- **Classifiers (Sprint 347).** `ir_opcode_is_float()`,
+  `ir_opcode_is_simd()`, `ir_opcode_is_evex_vec()`, the `IR_OPF_*` bits
+  and `ir_op_flags()` in `ir_opcode_class.h`; each switch lists every
+  enumerator plus `OP__COUNT` with no `default:`.
+  `zc_op_can_define_narrow_int()` and `cfg_is_terminal()`/`cfg_is_branch()`
+  are exhaustive the same way. A new opcode without classification is a
+  `-Wswitch` warning in each switch. The small pattern switch in
+  `zc_next_canonicalizes()` keeps its `default:` by design (it matches
+  only the six SEXT/ZEXT ops). Per-opcode arity rows in the classifiers, a
+  `_Static_assert` on the table, and exhaustive backend emit switches are
+  not done.
+- **Frozen names (Sprint 405).** `tools/verify/opcode_names_baseline.txt`
+  is append-only (507 names as of Sprint 405); removal or rename fails
+  `tools/verify/opcode_table_check.py`. The textual IR is name-based, so
+  enum renumbering cannot break the format — see
+  [IR Text Format](./ir-text-format.md).
+- **Signature table and verifier (Sprints 406–417, 431, 560).**
+  `ir_opcode_sig.h` carries one signature row per opcode; all rows are
+  reviewed (510 rows as of Sprint 560: 358 CORPUS, 152 HAND;
+  `opcode_table_check.py` rejects UNREVIEWED/DRAFT/UNSEEN, so new opcodes
+  land reviewed). `zc_ir_verify(buf, n, opts, list)` never prints, exits,
+  or aborts; it reports into a caller-owned `ZcIrDiag` array (check_id,
+  instruction index, opcode name, operand slot) and returns 0, 1, or -1
+  (out of memory or limit); `ir_verify_instrs`/`ir_verify` are wrappers
+  with the same output and `exit(70)`. Modes: INTERNAL (default for
+  `-fverify-ir`), AOT_FULL (`ZC_VERIFY_IR_MODE=aot`; CI scan mode since
+  Sprint 560), HOSTED_V1 (`ZC_VERIFY_IR_MODE=hosted`). In AOT_FULL and
+  HOSTED_V1 the verifier checks operand shape against the signature table
+  (opcode id in range, required operand present, NONE slot unset), the
+  call-argument stream (below), width range (`ZC_V_WIDTH_RANGE`: arithmetic
+  width in 0,1,2,4,9,10,12), and SVE operand roles (PTRUE/PFALSE/WHILELT/
+  ST1 define no temp, other `OP_SVE_*` define `temp_dest`; predicates are
+  not temps, so there is no predicate ordering check — Sprint 312).
+  An indirect jump reaches only address-taken labels (`OP_LEA_LABEL`
+  targets or labels named by a static table, data reloc kind 5 or 6);
+  NULL opts keep the old every-label rule for direct API callers
+  (Sprint 413). Unreachable blocks are counted warnings, not errors.
+  NULL options are rejected (-1); `ZC_OPT_SKIP` prints a warning; both
+  verify gates count ir-verify-note fallbacks (0 as of Sprint 431).
+  Gates: 60-case negative suite `test/unit/ir_verify_negative_test.c`
+  (54 reject with a named check, 6 accept), mutation fuzz
+  `tools/verify/ir_verify_fuzz.sh` (200000 inputs as of Sprint 415, no
+  crash/sanitizer report/nondeterminism), corpus gate
+  `make test-verify-ir-corpus` (c-torture compile+execute at -O2,
+  AOT_FULL, 0 findings). Deferred: per-argument class, stack position,
+  PARAM placement, RET class, operand class/width beyond the above; a
+  per-temp class rule and a PARAM-in-prologue rule are not valid on the
+  corpus (Sprint 417).
+- **Hosted subset (Sprint 410; current count checker-verified).** 68
+  hosted opcodes (59 producer / 9 loader-internal; integer and scalar FP
+  work, plain control flow, calls, parameters; list in
+  `tools/verify/hosted_v1_ops.txt`) carry the HOSTED_V1 bit in
+  `ir_opcode_sig.h`; `opcode_table_check.py` keeps list and table equal,
+  and `tools/verify/hosted_ir_registry_check.py` keeps the registry,
+  hosted list, and signature rows consistent. In HOSTED_V1 mode
+  `zc_ir_verify` rejects any other opcode (`ZC_V_OP_NOT_IN_MODE`) and
+  requires the last reachable block to end in RET or an unconditional
+  jump (`ZC_V_FALLS_OFF_END`). AOT_FULL and INTERNAL are unchanged:
+  today's lowering ends every function with its exit label and leaves RET
+  to the backend, so fall-off-end is legal there. This is the M1 loader
+  trust boundary; see [IR Text Format](./ir-text-format.md).
+- **Contract ratchet (Sprint 747, labeled as-of).**
+  `tools/verify/ir_contract_check.py` quantifies structural contracts
+  separately from cleanup items: 538 opcodes as of Sprint 747 (545
+  current); 39-byte packed `Instr`, 16 fields; 32-bit temp ids vs the
+  65535 temp-tag cap; `REG_FLAGS` equals the flags-none value 255; five
+  pseudo-instructions `OP_CALL_ARG`/`OP_CALL_FPSLOT`/`OP_CALL_RANGE`/
+  `OP_ASM_ARG`/`OP_ASM_LABEL` with verifier adjacency checks. Cleanup
+  items tracked separately (stale 51-opcode/32-byte/`TEMP_NONE (0xFFFF)`
+  comments, duplicate `REG_FLAGS`). Any drift fails until the baseline
+  moves with the change. Schema/payload separation from the packed
+  `Instr` remains structural future work, not a comment cleanup.
+- **Gate.** `make test-opcode-table` runs the README IR-count check,
+  contract ratchet, and backend-matrix check with unit tests;
+  `opcode_table_check.py` reports 545 opcodes, one name row each, all in
+  the frozen baseline, all with a signature row.
+
+## In-stream payloads: call stream and inline asm
+
+Side tables keyed by instruction index are gone; payloads travel in the
+instruction stream so arena-rebuilding passes need no index remapping.
+Passes must keep each pseudo-op run adjacent to its anchor and never
+delete, move, or reorder one without the other — the verifier's adjacency
+checks and the DCE/CFG special cases exist to enforce this.
+
+### Call-argument stream (`OP_CALL_ARG`/`OP_CALL_FPSLOT`/`OP_CALL_RANGE`)
+
+- `OP_CALL`/`OP_SYSCALL`/`OP_CLONE`: `temp_dest` = argument count (not a
+  destination temp); arguments 0 and 1 ride in `temp_src1`/`temp_src2`;
+  each argument beyond the first two is one `OP_CALL_ARG` immediately
+  following the anchor: `temp_src1` = argument temp, `cond` = class
+  (0 int, 1 FP, 2 indirect callee, 3 sret), `width` = stack position
+  (255 = register argument). `IR_CALL_MAX_ARGS` = 256,
+  `IR_CALL_MAX_SITES` = 1024. (Sprints 151c, 152.)
+- After the `OP_CALL_ARG` run, per-call metadata pseudo-ops may follow:
+  `OP_CALL_FPSLOT` (`cond` = kind, 0 scalar or
+  `ZC_FPSLOT_V128`/`V256`/`V512`; `imm64` = positive frame offset) and
+  `OP_CALL_RANGE` (`width` = range_pos, `imm` = range_count, `imm64` =
+  range_off) for FP/vector spill slots and range memory arguments.
+- **Count invariant (verifier, Sprint 409):** in AOT_FULL and HOSTED_V1,
+  each `OP_CALL`'s count (`temp_dest`) must agree with `temp_src1`/
+  `temp_src2` presence and with the number of following `OP_CALL_ARG`s,
+  and every `OP_CALL_ARG` must belong to a preceding
+  `OP_CALL`/`OP_SYSCALL`/`OP_CLONE` (`ZC_V_CALL_ARGS`,
+  `ZC_V_CALL_ARG_ORPHAN`). INTERNAL mode is unchanged.
+- **Pass invariant:** passes that inspect `temp_dest`
+  (`opt_temp_renumber.c`, `opt_copy_prop.c`, `opt_dce.c`, `live_range.h`)
+  must exclude `OP_CALL`/`OP_SYSCALL`/`OP_CLONE`/`OP_ASM`, or sites with
+  ≥ 16 (`VREG_USER_START`) arguments/operands have their count overwritten
+  as a virtual register ID. Any annotation on `OP_CALL` (`call_fp_regs`,
+  `call_ret_size`) must index the anchor position captured *before* the
+  `ir_emit_call_arg` loop, never `ir_get_count(c) - 1` after it (that
+  points at the trailing `OP_CALL_ARG`).
+- Indirect calls: a general-expression callee (`a[i]()`, `p->cb()`,
+  `(*fp)()`) lowers through the same machinery — callee value spilled,
+  reloaded as the final `cond = 2` argument, `OP_CALL` with
+  `fn_name == NULL`; return type (sret / 9–16B struct / float handling)
+  comes from the semantic `TypeInfo` on the `NODE_CALL` node.
+  Identifier-only intercepts (`__zerocc_syscall`, `__atomic_*`) still
+  require a literal name. Dereferencing a function pointer yields the
+  pointer itself, no memory load (Sprint 56).
+
+### Inline-asm payload (`OP_ASM`/`OP_ASM_ARG`/`OP_ASM_LABEL`, Sprints 135, 154)
+
+- **`OP_ASM` anchor:** `temp_dest = op_count`,
+  `cond = has_memory | (is_goto << 1)`, `width = goto_label_count`,
+  `imm = clobber_mask` (14-bit GPR pool mask),
+  `imm64 = (int64_t)(intptr_t)template_str`. Operand cap
+  `IR_ASM_MAX_OPERANDS` = 16, label cap `IR_ASM_MAX_LABELS` = 8.
+- **`OP_ASM_ARG` run** (`op_count` ops immediately after the anchor, GCC
+  template order: outputs first, then inputs): `temp_src1` = operand temp
+  (value for `r`, address for `m`), `cond = ZeroCCAsmOpKind`,
+  `width` = C width in bits (0 for `m`), `imm` = matching digit (-1
+  plain), `label_idx = fixed_reg + 1` (0 = none, 1..14 = hardware GPR
+  index + 1).
+- **`OP_ASM_LABEL` run** (after the arg run): `imm64` = goto label name
+  pointer (parser `char[64]` storage), `label_idx` = resolved IR label.
+- **Reader:** `ir_asm_args_collect(c, instr_index, &out)` reconstructs a
+  stack `IRAsmArgs` view on demand; nothing is stored in a side table.
+  DCE marks the pseudo-ops with side effects (never deleted
+  independently); CFG includes the trailing run inside the `asm goto`
+  block before terminating; renumbering rewrites `OP_ASM_ARG.temp_src1`
+  through the standard operand loop.
+- **LRA contract:** operand temps are `no_spill` (the template references
+  them in a register at the site; pressure failure is the clean
+  diagnostic `asm_pressure_fail`); fixed-register letters `a/b/d/S/D`
+  pre-color via `fixed_reg` in the **hardware** index space
+  (`x86_hw_reg_names` order — the backend `int_regs[]` pool order
+  disagrees at indices 1–5); `forbidden_mask` = the asm's `clobber_mask`
+  is OR'd onto each operand interval so no operand lands in a clobbered
+  register (a fixed letter that is itself clobbered is an unsatisfiable
+  reject, matching gcc's "impossible constraints").
+  `regalloc_add_interval` must initialize every `LiveInterval` field —
+  Sprint 135's first `no_spill` shipped uninitialized and `realloc`'d
+  garbage false-rejected asm-free functions at `-O1+`.
+- **Clobber pass** (post-`regalloc_allocate`): every non-operand interval
+  live across the `OP_ASM` whose register is in `clobber_mask` is marked
+  spilled. A clobbered `VREG_0`/`VREG_2` is a clean reject **only if the
+  materializing return store can flow into the asm** — a store
+  immediately followed by a jump (every return site) cannot, so the
+  coarse [first-def, last-use] interval does not false-positive on
+  early-return + later-rax-clobber shapes.
+- **Emitters:** text (`emit_inline_asm_asm` in the per-ISA asm files)
+  interpolates operand specifiers into the `.s` stream; the integrated
+  assembler (`emit_inline_asm_mc`, Sprint 136) covers JIT (`--run`) and
+  raw AOT (`ZC_RAW_AOT=1`).
+
+## Temp-id space and liveness renumbering (Sprints 151b, 155)
+
+Three disjoint ranges (`types/vregs.h`); pre-155 the float/special vreg
+bank overlapped the first 19 user temp IDs and every pass special-cased
+the collision.
+
+- **User virtual temps:** `[VREG_USER_START, VREG_TAG_BIT)` =
+  `[16, 0x40000000)`, allocated by `zc_alloc_temp` (skips `TEMP_NONE`),
+  compactly renumbered into 16..peak-live before allocation.
+- **Physical/ABI tokens** (carry `VREG_TAG_BIT = 0x40000000u`):
+  `VREG_0..15` = `0x40000000 + 0..15` (GPR bank), `VREG_F0..15` =
+  `0x40000010 + 0..15` (FP bank), `VREG_SP`/`VREG_FP`/`VREG_FLAGS` =
+  `0x40000020 + 0..2`. Hardware index = `zc_vreg_hw_num(id)` (`id & 0xF`);
+  compact slot = `zc_vreg_index(id)` in `[0, 35)`.
+- **`TEMP_NONE` = `0x7FFFFFFFu`**, outside both ranges. Both constants
+  stay in positive signed `int32_t`, so signed/unsigned conversions
+  preserve the value and `> 0` / `!= TEMP_NONE` checks hold.
+- `zc_temp_is_user` / `zc_temp_is_vreg` / `zc_temp_is_gpr_vreg` /
+  `zc_temp_is_fp_vreg` / `zc_vreg_index` / `zc_vreg_hw_num` are the
+  **only** sanctioned classification primitives; `temp < VREG_USER_START`
+  style tests are unsound and must not return.
+- **Always pass the `VREG_*` token, never a raw literal:**
+  `regalloc_get_reg_for_temp` recognizes a fixed ABI register only via
+  its tagged token; a raw `0`/`1`/`2` falls through to the allocation
+  lookup and resolves to an arbitrary wrong register. Every site naming
+  an ABI register by value (secondary struct-return chunk, return
+  capture, 128-bit hi half, sret pair) must use the macro — the four
+  literal sites c-torture caught copied the upper chunk of a 9–16B
+  struct return from `eax` instead of `edx`.
+- **Id reuse is the norm:** renumbering legally reuses dead IDs, so any
+  analysis resolving a temp ID by scanning the whole function ("was this
+  id ever defined by `MOV_IMM`?") is **unsound**. Resolution must be
+  position-aware (walk the value-preserving chain backward from the
+  consuming instruction), as in `lu_resolve_const`
+  (`opt_loop_unroll.c`) and `resolve_const` (`opt_vectorize.c`); the
+  unroller's header-defined-temp scan likewise stops at a redefinition
+  of the ID.
+
+**Renumbering pass** (`opt_temp_renumber.c`, Sprint 151b) runs per
+function after AST lowering, before the optimizer pipeline:
+
+- Throwaway LRA (`live_range_scan_ir` + `live_range_compute` on a scratch
+  `RegAllocator`) derives true extended intervals (loop backedges,
+  parameter pre-coloring at pos 0, call boundaries); raw first/last
+  references are unsound for reuse.
+- IDs recycle through free lists keyed by `(reg_class, type_tag)` — a
+  compacted ID is reused only by the exact same class and tag, preserving
+  the single-class-per-temp invariant and advisory tags (e.g.
+  `zc_div_is_unsigned` signedness).
+- Pre-rewrite verification checks pairwise disjointness of extended
+  intervals for every remapped ID and validates untracked temps; it
+  refuses to emit on any violation. The rewrite remaps `Instr` operands
+  (including `temp_expected` packed in `label_idx` and `OP_ASM_ARG`
+  temps), asm operand temps, and the tag table, and resets the next-temp
+  counter to the compact peak-live top.
+- The per-function limit is **peak simultaneously-live temps**
+  (`peak_live >= 65535` refuses), not lowering churn. Churn proof
+  (`test/jit/temp_renumber_churn.c`, Sprint 175): 131,093 churned IDs
+  compact to peak 34; `ZC_RENUMBER_DEBUG=1` prints the `churn -> peak`
+  line.
+- The next-temp counter is monotonic through lowering (Sprint 153): do
+  not reintroduce any per-statement temp-counter rewind — it breaks
+  `next_temp_id > every temp id referenced in the IR` and the renumber
+  backstop rejects the function.
+- Base-register marker: `OP_FLOAD`/`OP_FSTORE`/`OP_LEA` take a base temp;
+  the frame-pointer-base marker is `TEMP_NONE`, **not** a real temp id
+  (routing it through `regalloc_get_reg_for_temp` yields a garbage
+  register).
+- Branchy compute/clamp/restore shapes (Sprint 69) miscompiled at `-O1`
+  pre-LRA-rework and are treated as incidentally fixed by the
+  Sprints 109/117/135 LRA work; the shape is pinned by
+  `test/jit/lra_clamp_restore.c` under `make test-opt`. Branch-free
+  algebra for lowering-internal clamps still stands.
+
+**Thread-reentrant emission (Sprint 81).** All flat IR emission functions
+take an explicit `ZeroCCCompiler *c` and access the arena directly; the
+legacy `__thread` compiler global is eliminated. IR generation and
+optimization are thread-reentrant.
+
+## Per-temp value-type tags (Sprints 118–120, 754)
+
+Explicit per-temp tags (`temp_type_tags[65536]`, indexed by temp ID
+0..65534, cleared per function in `ir_reset()`) replace reliance on
+side-channels (width marks, producer flags, `OP_OVF_TRAP` metadata):
+
+- **Encoding:** class in low 4 bits (`ZC_TAGCLS_NONE/INT/UINT/FLOAT/
+  INT128/UINT128/PTR`, plus `COMPLEX`/`VECTOR` since Sprint 120); width
+  code in bits 4..6 (1B/2B/4B/8B/16B). For complex/vector the width bits
+  carry the **element size** (float complex 4, double complex 8, vector
+  lane 1/2/4/8/16). Accessors `zc_temp_tag` / `zc_temp_tag_set` /
+  `zc_temp_tags_reset`.
+- **Emission:** `lower_expr` wraps `lower_expr_body`, stamping each new
+  temp from its frontend `TypeInfo` (`zc_tag_from_typeinfo`); address-form
+  rvalues (complex, vectors, structs, decaying arrays) and pointers take
+  `PTR`/`COMPLEX`/`VECTOR`; scalar int/float encode exact byte width. At
+  every expression boundary `zc_temp_tag_check_flags` validates the
+  producer flags against the semantic class (rate-limited warning,
+  non-fatal). Handlers producing a narrower result than their operands
+  must clear/set producer flags for the **result** type, and a 128-bit
+  boolean must be reduced on both halves (`lo|hi`) — the flag check
+  caught live `&&`/`||`, `++`/`--`, and ternary `__int128` bugs in
+  zero_rt's own sources. Known gap from that era: brace-initialized
+  `__int128` array elements lose their high half in the initializer
+  walker (scalar initializers correct; pre-existing when recorded).
+- **The mark is an op parameter, the tag is a value type** (Sprint 119;
+  `zc_mark_extend` / `zc_tag_extend` / `zc_div_is_unsigned` /
+  `zc_ovf_trap_width` / `zc_next_canonicalizes`, both emitters and
+  `opt_constant_fold`):
+  - *Extend:* a present width mark always wins (incl. bitfield bit
+    widths 3..7 the tag cannot express; the mark is fresher than a tag on
+    a reused ID). An unmarked op is extended in exactly one tag-driven
+    case, the zero_san slot-steal (mark landed on the following
+    `OP_OVF_TRAP`); the trap frame then emits the deferred extend
+    **after** the check, where it is a provable no-op on surviving
+    values, skipped if a matching in-place `SEXTn`/`ZEXTn` already
+    canonicalizes. The two paths are disjoint.
+  - *DIV/MOD signedness:* a present mark always wins; when silent, the
+    dest tag decides **only at width ≥ 4** (sub-int division is signed
+    int division; a compound-assign LHS tag is the assignment type, not
+    the division type).
+  - *OVF check width:* the tag is consulted only when it **agrees** with
+    the instruction's check-width field (invariant I2).
+  - Branchless-select scratch temps are stamped `INT(8)`.
+  - `Instr.width` retirement was **retracted**: a temp ID can carry
+    different marks across its lifetime, so the per-op mark is
+    architecturally required. Producer flags are a frontend state
+    machine (codegen reads them nowhere); the flag↔tag agreement check
+    bounds them instead of a 430-ref migration.
+- **Verification:** `tools/verify/type_tag_verifier.py` cross-checks the
+  corpus at `-O0`/`-O2`/`-O3` against invariants I1 (width mark ↔ tag),
+  I2 (`OP_OVF_TRAP` width + adjacency), I3 (FP ops/operands), I4 (128-bit
+  ops/scalar views), I5 (in-place extend class), I6 (tag ↔ defining-op
+  class), I7 (`COND_SET` 0/1 int dest), I8 (unsigned DIV/MOD), I9
+  (report-only classification of unmarked narrow ALU ops:
+  OVF-deferred / pre-canonicalized / load-store-discipline), I10
+  (complex/vector address-form temps are never the dest of a scalar
+  FP/128 value op). Sprint 754 adds report-only scalar-FP tag-retention
+  coverage under `--ci`: a missing final tag for an eligible producer ID
+  is a finding, not a failure; tag presence does not prove tag type, ID
+  continuity, or lifetime; I1/I2/I3 behavior is unchanged. A hard check
+  needs clean nonzero coverage at each level plus ID-continuity proof.
+  IR dumps annotate `[w=N]`, unsigned DIV/MOD `[u]`, real opcode names,
+  and a `# temp tags:` summary line.
+
+## Special-op lowering invariants
+
+### `OP_OVF_TRAP` — zero_san signed-overflow check (Sprints 116, 161, 163)
+
+A **pure check** riding on the preceding signed `OP_ADD`/`OP_SUB`/
+`OP_MUL` result (`-fsanitize=undefined`; x86-64 via OF, aarch64/riscv64/
+riscv32-width-4 via compare-based lowering carrying
+`temp_src1`/`temp_src2` + `imm = ZC_OVF_OP_{ADD,SUB,MUL}` through the
+`emit_ovf_trap{,_asm}` hooks):
+
+- **Shape:** `temp_dest` = checked result temp, sources `TEMP_NONE`
+  (x86 form), `width` = check width 4 or 8 — the *conversion* width per
+  the usual arithmetic conversions (`int + long` checks 64-bit);
+  equal-width mixed signedness → no check; pointer/array operands and
+  inexpressible widths (bit-fields, sub-byte, `__int128`) are skipped,
+  not mis-checked. No sources → conservative pass treatment (in no
+  LICM/CSE/GVN pure-op whitelist; DCE keeps/drops it with the checked
+  dest's liveness).
+- **Adjacency:** the check must stay adjacent to its ALU op (width 8
+  reads the OF flag; narrow re-reads via sign-extension round-trip).
+  The ALU op is **never** width-marked (clean-value invariant). Spilled
+  dests map to the same scratch the ALU op wrote (`scratch_reg1`), the
+  check's own scratch is `scratch_reg2`.
+- **Emitter exclusions:** both emitters' width-extension and spill
+  store-back post-passes **skip `OP_OVF_TRAP`**; re-storing where the
+  check is skipped would write scratch garbage into the slot.
+- **Scope:** lowering emits only for x86-64 in the x86 form, with a
+  defensive ISA guard in the shared raw-emitter loop (x86 check bytes
+  must never land in an aarch64/riscv binary); trap is `ud2` (SIGILL),
+  no external symbol, works in JIT + host AOT + `--zerocc-link`.
+- **Coverage (Sprint 161):** every spelling of the arithmetic — binary,
+  `++`/`--`, integer `+= -= *=` at all lvalue sites — via
+  `zc_ovf_uac_width` / `zc_maybe_emit_ovf_trap` /
+  `zc_maybe_emit_ovf_trap_incdec`. Deliberately unchecked: unsigned
+  lvalues, pointer arithmetic, bit-fields/sub-byte/`__int128`, float-RHS
+  compound, decayed arrays. Array-**element** lvalues are checked.
+  Narrow lvalues promote to `int` and check at width 4, so a store-back
+  wrap is not a trap.
+- **Gate:** `make test-san` (`san_ok_*` exit 0 + flag-OFF consistency;
+  `san_trap_*` SIGILL at every -O level, JIT + AOT; cross-ISA qemu
+  smoke). See [Build & Verification](./build-and-verification.md) and
+  [zero_san roadmap](./sanitizer-roadmap.md).
+
+### Parameter promotion, logical ops, computed goto, setjmp
+
+- **`OP_PARAM_LOAD`:** eligible leaf functions bind incoming parameters
+  to virtual registers instead of stack spills: `temp_dest` = dest temp,
+  `imm` = ABI parameter register index (0–7), `imm64` = FP indicator.
+  If `temp_dest` allocates to the identical ABI register the copy is
+  omitted (0 instructions). Loop passes mark it with moving side effects
+  (no hoist/sink across blocks). Pre-coloring rules are under
+  *Register allocation*.
+- **Logical `&&`/`||` (Sprint 41):** straight-line, no embedded
+  branches: each operand via `OP_CMP_ZERO` + `OP_COND_SET(CC_NE)` to a
+  0/1 temp, combined with `OP_AND`/`OP_OR`. Branch-based short-circuit
+  confuses -O2/-O3 CSE/GVN/LICM. **Limitation:** no short-circuit — the
+  right operand is always evaluated (`p && *p` with `p==NULL` derefs).
+- **Computed goto (Sprints 84, 86):** `OP_LEA_LABEL` materializes a
+  label's PC-relative address (`leaq disp32(%rip)` / `adr` /
+  `auipc + addi`; patchers relocate uniformly with forward branches).
+  `OP_JMP_INDIRECT` is a CFG terminal with edges to all candidate
+  blocks and an invalidation boundary for DCE, GVN, loop optimization
+  (`safe_loop = false`), and mem2reg. Live-range analysis treats it as a
+  potential backedge and extends loop-carried intervals across it.
+- **Inline setjmp/longjmp:** `<setjmp.h>` and `__builtin_setjmp`/
+  `__builtin_longjmp` lower to `OP_SETJMP`/`OP_LONGJMP` with no runtime
+  helper. Buffer is 3 words (frame pointer, resume PC, stack pointer)
+  inside GCC's 5-word `jmp_buf`. Functions containing `OP_SETJMP`
+  disable frame-pointer omission, skip mem2reg and LICM, treat
+  `OP_SETJMP` as a call boundary and optimizer barrier, force
+  call-spanning intervals to spill slots (`spill_across_calls`, so values
+  survive `OP_LONGJMP` even if callees clobbered CSRs), and save/restore
+  all architectural CSRs in their own frame (protecting their caller).
+  `val == 0 ? 1 : val` normalization is branchless in IR.
+
+### FP model boundary ops, `_Float16`, AVX-512VL, extended vector file
+
+- **Raw FP ABI-boundary ops (Sprint 115m).** Scalar floats and doubles
+  are double-width 64-bit patterns in FP registers on all five ISAs; the
+  psABI non-variadic `float` traffic is a 32-bit pattern in the low
+  half. The model never changes globally; conversion happens at call
+  boundaries: `OP_VLOADSS_RAW` (raw 4-byte load, no widening),
+  `OP_VSTORESS_RAW` (raw 4-byte store; callee prologue for `float`
+  params, `_Complex float` return halves), `OP_CVTTSD2SS` (model double
+  → ABI float before `ret`). Complements: `OP_CVTSS2SD` pulls a `float`
+  return back into the model; caller-side narrowing is the converting
+  `ir_emit_vstoress`. See [System V AMD64 ABI](./abi-sysv-x86_64.md) §1.
+- **FP compound assignment through memory (Sprint 126)** must lower to
+  FP load + scalar FP op at native width, never integer `DEREF` + `ADD`
+  on IEEE bits; the RHS width decision uses captured `right_is_float`,
+  not the flag LHS address lowering clobbers. A `float` element computes
+  in double and narrows before the store so the result stays tagged
+  double.
+- **`_Float16` F16C (x86-64):** `ir_emit_cvth2d`/`ir_emit_cvtd2h` reuse
+  `OP_CVTSI2SD`/`OP_CVTTSD2SI` with `imm == 1`, preserving register
+  classing. **AVX-512VL masked ops:** `OP_V128/V256_CMP_MASK` dest is
+  `REG_CLASS_GPR`, vector sources `REG_CLASS_VEC`; mask load/store base
+  is GPR, store value VEC.
+- **Extended AVX-512 file (xmm16–xmm31):** `x86_evex_ex` computes all
+  three high register bits centrally (EVEX.R′/V′/X from bit 4; gather/
+  scatter encode the VSIB index bit 4 in V′). Legacy SSE/VEX forms cap
+  at register 15. `num_vec_regs` = 32;
+  `TargetRegDesc.reserved_vec_mask` names registers the allocator must
+  never hand out (zmm31 is the FP16-complex emitter's #UD-avoidance
+  scratch; the current traits mask also reserves bit 13 — see *Stale /
+  contradicted claims*). A VEC interval carries `vec_evex_only` when
+  touched exclusively by EVEX-encoded ops (`ir_opcode_is_evex_vec`):
+  non-EVEX-only temps stay in 0–15, EVEX-only may take 16–30; any doubt
+  (call-arg row, asm operand, generic move) marks the temp mixed and
+  keeps it low. The FP-alias check applies only below `num_fp_regs`.
+
+### `VREG_2` and address-form aggregates
+
+All 9–16B value passing uses canonical `VREG_2` for the second 8-byte
+chunk (allocator maps it to `rdx` x86-64, `x1` AArch64, `a1` RISC-V);
+DCE roots `VREG_0` and `VREG_2` live at function exit.
+
+- **Immediate capture (Sprint 64):** `VREG_0`/`VREG_2` as sources live
+  only until the next instruction that may reuse the physical register
+  (including a plain address `ADD`/`LEA`). Copy/store of a 9–16B result
+  captures the pair into fresh allocatable temps immediately.
+- **Address form, not value pair:** dereference of a 9–16B struct
+  pointer (Sprint 125), struct ternary/comma over 8B (Sprint 128), and
+  struct assignment expressions over 8B (Sprint 153, value = destination
+  address, enabling chained assignment) all yield the **address**;
+  `ast_expr_is_struct_addr` routes them at the `> 8` threshold and
+  consumers load each chunk from `ptr + i*8`. The `VREG_0`+`VREG_2`
+  convention is a property of by-value call results only. Global struct
+  returns follow the same split: ≤16B loads the pair from the global,
+  >16B sret chunk-copies (Sprint 62).
+- **Narrow tails (Sprint 71):** `zc_store_low_bytes` stores low
+  `rem` (1..7) bytes; rem 3/5/6/7 spill to a scratch slot and copy
+  byte-by-byte — never shift-immediates as allocatable temps.
+  `zc_emit_mem_copy`'s `n % 8` remainder decomposes into 4+2+1 units
+  advancing both pointers; the same completeness rule applies to every
+  chunked struct-copy tail.
+- **Static-local address-of (Sprint 72):** address-taken statics route
+  to their stable `.data` object (mirror in/out skipped, pre-scan sets
+  `static_addr_taken`); value-only statics keep the per-call mirror slot.
+
+### `OP_SYSCALL` intrinsic (Sprints 43, 89)
+
+`__zerocc_syscall(number, a, b, c, d, e, f)` lowers to `OP_SYSCALL`
+(zero_rt OS boundary). Argument packing is identical to `OP_CALL`:
+`temp_dest` = count (1–7, enforced at lowering), first two temps in
+`temp_src1`/`temp_src2`, the rest in following `OP_CALL_ARG`s; result is
+`VREG_0`. Clobber semantics = call semantics (recorded as a call
+position; `spans_call` restriction applies; spilled args reload into
+`scratch_reg2`). x86-64 argument moves are a push/pop parallel move,
+never sequential `mov`s (an argument temp may share a register with
+another argument's slot); SysV map `eax`=number,
+`rdi`/`rsi`/`rdx`/`r10`/`r8`/`r9`=args 1–6 (`r10`, not `rdx`, for arg 4).
+All five ISAs supported (`syscall` / `svc #0` x8 / `swi #0` / `ecall`
+a7); a NULL `emit_syscall` slot is a compile error. Every `OP_CALL`
+opt-pass special case includes `OP_SYSCALL` in parallel. Per-ISA maps:
+[Multi-ISA Backends](./isa-backends.md).
+
+## Register allocation rules (`src/zero_cc/ir/regalloc.h`)
+
+Linear scan (Poletto & Sarkar) over sorted live intervals, table-driven
+from `TargetRegDesc`/`TargetTraits` (Sprint 214): pool sizes, FP scratch
+registers, reserved masks, alloc pools, and initial callee-saved masks
+derive declaratively from traits (`XMM_COUNT` = 32); target frame
+reservations (e.g. AArch32 r8–r10) stay out of lowering logic. Rationale
+is compilation speed (single forward pass vs graph coloring) and fixed
+scratch registers, so a spill never triggers a secondary spill. Keeping
+loop variables off the stack is the passes' job (mem2reg, LICM); the
+allocator does not rescue poor IR. The old "~2.8 ms, 78× faster than
+GCC" figure was retracted in Sprint 35 Phase 4; see
+[Performance Measurements](./perf-measurements.md).
+
+- **Fixed ABI return registers:** `VREG_0` → `%rax` (`x0`/`a0`) for
+  primary returns and sret pointers; `VREG_2` → `%rdx` for the upper
+  8 bytes of 9–16B returns on x86-64 (tagged tokens, never literals —
+  see temp-id space). **Epilogue hazard (Sprint 37):** the allocator has
+  no liveness for the physical return register, so code inserted after
+  return materialization (e.g. static-local mirror-out) must shield
+  `VREG_0` through a frame slot or use only reserved scratch registers.
+- **ABI parameter pre-coloring (Sprint 117):** an `OP_PARAM_LOAD`
+  int-argument temp is pinned to its ABI slot register
+  (`LiveInterval.fixed_reg`, from `ISACallingConvention.int_arg_regs`);
+  the value is live from function entry (interval starts at position 0)
+  and `regalloc_reg_conflicts_fixed` keeps every other interval off the
+  slot for the whole window. Without entry liveness another interval
+  can take the slot before materialization and the move clobbers a live
+  operand (the RISC-V mixed-width multiply miscompile; latent on every
+  ISA). Escape hatches: a parameter spanning a call, or clashing with
+  another fixed interval on the same register (x86 int param #3 in
+  `rdx` = `VREG_2`), gets a normal allocation plus a short guard
+  interval `[0, def_pos]` pinned to the slot; the `VREG_0`/`VREG_2`
+  guard registrations run before the per-temp loop so the clash check
+  sees them. Int parameters only, all five ISAs; FP parameters keep the
+  old behavior (FP-namespace pre-coloring not done).
+- **Reserved x86-64 registers:** `%rsp` (4) and `%rbp` (5) are stack/
+  frame pointers, never allocatable; the FP register stays reserved
+  even when the frame pointer is omitted. Scratch registers
+  `scratch_reg1`/`scratch_reg2` (`%r10`/`%r11`) serve spill reload/store
+  and indirect `call *%r11`. The page's older per-register claims for
+  `%rcx`/`%rdx`/`%r10`/`%r11` contradict the current traits masks and
+  alloc pool — see *Stale / contradicted claims*; traits are the source
+  of truth (`allocatable_gpr_mask`, `reserved_gpr_mask`, `alloc_pool`
+  in `src/zero_cc/isa/target_traits.h`).
+- **Call-spanning intervals (`spans_call`):** GPR intervals crossing
+  `OP_CALL`/`OP_CALL_INDIRECT` are restricted to callee-saved GPRs
+  (`%rbx`, `%r12`–`%r15` x86-64; `x19`–`x28` AArch64; `s1`–`s11`
+  RISC-V), respecting overlapping fixed reservations (e.g. `%rbx` for an
+  asm `=b` operand). **Backend helper calls are call positions too:** an
+  opcode lowered to a helper call must be recorded with
+  `live_range_record_call` in `live_range_scan_ir` — recorded:
+  `OP_DIV64`/`OP_MOD64`/`OP_UDIV64`/`OP_UMOD64` (32-bit libgcc/`zc_*`
+  helpers) and, on aarch32 only, `OP_SHL64`/`OP_SHR64`/`OP_SAR64`.
+  128-bit helpers are explicit `OP_CALL`s and need no entry. Any future
+  backend-emitted call must add its opcode here.
+- **Pair stealing (Sprint 895):** both register-stealing strategies
+  respect the pair callee-saved mask for values live across a call — a
+  general-pool pair can be reused for such an interval only if both
+  registers survive the call. Regression shape: x86-64 scalar-broadcast
+  signed `__int128` vector div/mod keeps the broadcast operand live
+  across the first lane helper call.
+- **FP/SIMD across calls (C8):** no supported ABI has callee-saved FP
+  registers, so a `REG_CLASS_XMM` interval with `spans_call` is always
+  spilled and may never steal a register from an active interval (every
+  XMM is caller-saved). A float/double `OP_CALL` result is materialized
+  into a fresh tracked temp via `OP_FMOV` immediately after the call;
+  `VREG_F0` is never an operand directly.
+- **Spilling:** when no candidate register is free, `alloc_reg()` returns
+  -1 and the interval spills to
+  `[frame_base - (spill_base_offset + spill_slot * 8)]` rather than
+  falling back to a caller-saved register. **No stealing from
+  already-spilled intervals** (their `assigned_reg` is -1; handing -1 to
+  the current interval creates a dangling temp with no register and no
+  slot); a -1 steal falls back to spilling the current interval. Both
+  emitters reload spilled sources into scratch before each instruction
+  (including spilled call args and indirect callees) and store spilled
+  dests back after; reload/store is class-aware (GPR via
+  `scratch_reg1/2`, FP via `fp_scratch_reg1/2` = physical 15/14,
+  deliberately outside the allocatable XMM pool 0–7; VEC allocation on
+  x86/AArch64 skips them).
+- **XMM↔VEC cross-marking (C8):** XMM and VEC temps share physical
+  registers 0–7 on x86/AArch64; allocation cross-marks both pools at
+  0–7 (allocate and expire) so a VEC load cannot clobber an XMM temp.
+  RISC-V v-registers are separate hardware; pools stay independent.
+- **Callee-saved save/restore:** prologue/epilogue emit
+  `OP_CALLEE_SAVE_STORES`/`OP_CALLEE_SAVE_LOADS` symmetrically in both
+  emitters for the used CSR set (mask-driven; the setjmp case forces the
+  full architectural mask). Frame slots are recorded FP-relative
+  regardless of frame-pointer policy; emission resolves base and
+  displacement through `zero_cc_frame_base_reg`/`zero_cc_frame_disp`, so
+  allocation and spill bookkeeping are frame-policy-agnostic (see
+  [Multi-ISA Backends](./isa-backends.md), frame-pointer omission).
+- **Loop extension:** a temp live across a loop header has its interval
+  extended to the loop exit (backedge) so its register is not recycled
+  mid-loop. Indirect jumps extend intervals the same way (above).
+
+## CFG layer (`src/zero_cc/opt/cfg.{h,c}`)
+
+A lazily built, cached, read-only CFG view over the flat `Instr` array
+(never writes the arena; Sprint 35 Phase 2):
+
+- **Blocks:** contiguous `[start,end)` ranges; leaders are instruction
+  0, every `OP_LABEL`, and the instruction after any terminal
+  (`JMP/JE/JNE/JL/JLE/JG/JCOND/RET/EPILOGUE`). Blocks tile the IR
+  exactly once. There is no emitted `OP_EPILOGUE` in practice — the
+  epilogue is the final `CALLEE_SAVE_LOADS` block and `leave`/`ret` are
+  emitted outside the IR, so the last block legitimately has no
+  successors.
+- **Edges** from each block's last instruction (label target plus
+  fallthrough for conditional branches); predecessors derived.
+  **Reachability** is BFS from block 0; unreachable tails after
+  `return`s are a codegen property, reported not invariant. **Loops:**
+  edge `u->v` is a backedge iff `blocks[v].start <= blocks[u].start`;
+  multiple natural loops may share one header. Dominators are
+  implemented (Sprint 149); out-of-SSA is not — the IR remains non-SSA.
+- **Caching:** `cfg_cache` + `cfg_version`; version bumped in
+  `ir_reset()`, after every optimizer pass, and after in-place lowering
+  mutations (callee-save append, x86 float-CC remap). Not built at `-O0`
+  unless requested. `-dump-cfg` prints a stable text dump, verified by
+  `tools/verify/cfg_verifier.py` (independent recomputation from
+  `-dump-ir`).
+- **Consumers (Phase 3):** LICM, mem2reg loop promotion, and the
+  vectorizer derive loop structure from the CFG instead of private
+  re-derivations; LICM hoisting additionally requires a single outside
+  entry or a retargetable preheader (Sprints 411–414, milestone table).
+  Pass contracts: [Optimization Passes](./optimization-passes.md).
+- **Post-regalloc fusions:** `OP_JCOND` (Sprint 491) fuses an adjacent
+  `CMP; COND_SET t,cc; JE/JNE t` triple after allocation (cc ≤ 5,
+  non-FP compare, single-use result; `COND_SET` becomes `OP_DEAD`);
+  JE/JNE stay canonical through every optimizer round. Immediate-form
+  ALU/CMP (Sprint 492): `temp_src2 == TEMP_NONE` with the value in
+  `imm64`, produced by a post-regalloc fold of `MOV_IMM` + single-use
+  consumer (x86-64 only; sign-extended imm32, 0..63 for shifts;
+  commutative ops swap a src1 constant; never re-fold an immediate-form
+  consumer). The 491 fusion copies `imm64` into the JCOND for the text
+  twin.
+
+## Vector lowering (`__vector_size__`) and SSE2 notes
+
+GNU vector types are first-class (`TYPE_KIND_VECTOR`); lowering expands
+every operation lane-by-lane into scalar IR — no packed SIMD codegen on
+this path:
+
+- **Address-form invariant:** a vector expression lowers to the stack
+  address of a temp holding the lanes; consumers load through it
+  (`ast_expr_is_vector_addr` reduces to `type_is_vector`).
+- Float lanes widen on load and narrow on store; lane math runs in
+  `double`. Comparison result element type follows GCC (float→int,
+  double→long). Vector→vector cast is a same-size bitwise reinterpret;
+  scalar→vector stores the scalar's low `min(sizeof(vector), 8)` bytes
+  as the bit pattern (**not** a broadcast), zeroing high bytes.
+- **ABI:** ≤8B in `VREG_0`; 9–16B in `VREG_0`+`VREG_2`
+  (`call_ret_size` signals the return width); >16B hidden sret. Vectors
+  block parameter promotion. `__builtin_shuffle` is a per-lane
+  branchless select; compound assignment is per-lane in place.
+- Raw emitters for the FP lane ops exist in both paths on all five ISAs;
+  x86 `CVTSS2SD = F3 0F 5A /r`, `CVTSD2SS = F2 0F 5A /r` (`F3 0F 2A` is
+  `CVTSI2SS`); cvt emitters must not early-return on `dst == src`.
+- Bundled SSE2 wrappers lower through the SIMD builtin path, not GNU
+  vector operators: `_mm_avg_epu8` computes `(a | b) - ((a ^ b) / 2)`
+  per byte with a `0xfe` lane mask (Sprint 801); `_mm_cmplt_epi16`,
+  `_mm_unpacklo_epi8`, `_mm_min_epi16`, `_mm_packus_epi16` use packed
+  `OP_X86_SSE2_PAIR` forms where hardware lowering is available, with
+  the scalar lane path preserving ordering, masks, and saturation
+  otherwise (Sprints 808, 851).
+
+## Other lowering invariants recorded here
+
+- **VLA hybrid model (Sprint 61):** each function-scope VLA emits its
+  own `OP_VLA_ALLOC`; the epilogue unwinds all. Guards: function scope
+  only (`block_depth == 1`), not inside loops (`loop_depth == 0`), and
+  goto-crossing rejection in both directions (a jump crossing the
+  allocation point cannot be rebalanced; diagnostic `goto 'lab' crosses
+  a VLA declaration: ...`). Label matching uses `strcmp` (interning does
+  not deduplicate). The VLA symbol resolves via the stashed symbol
+  (`lowering_local_sym`), not by-name lookup — after a nested block the
+  lookup bound excludes the VLA's own symbol and the alloc would be
+  silently dropped. Statement expressions cap/restore
+  `local_lookup_bound` themselves.
+- **`__builtin_{add,sub,mul}_overflow` (Sprints 61, 159):** the GCC
+  model — each operand keeps its own signedness (unsigned zero-extends,
+  signed sign-extends); the domain is unsigned only when both operands
+  are unsigned; the exact mathematical result is checked against the
+  range of `r` (the `_*_overflow_p` third argument is an rvalue; width/
+  signedness from its `TypeInfo`, no store). Signed-domain MUL decides
+  via magnitude limit tests with a zero-operand branch (an unconditional
+  emit FPE'd on `mul(x, 0)`); add/sub via 64-bit-overflow (OF) analysis
+  plus the exact range check when no OF. IR invariants: `ir_emit_cmp`
+  requires temp IDs (immediates load into a temp first); the
+  zero-divisor guard jumps over the division when the divisor is
+  non-zero; `ir_emit_cond_set` reads the immediately preceding
+  `OP_CMP`'s flags — nothing may intervene. Pinned by
+  `test/jit/overflow_builtins.c`.
+- **sNaN-preserving 4-byte FP load/store (Sprint 160):** the converting
+  `OP_VSTORESS`/`OP_VLOADSS` quiet signaling NaNs, so
+  `ir_emit_vstoress`/`ir_emit_vloadss` add ISA-uniform fixups: store
+  re-clears the float quiet bit (bit 22, mask `0xFFBFFFFF`, payload
+  forced `| 1`) when the source was an sNaN; load **always** emits the
+  converting load, then conditionally clears the double quiet bit
+  (bit 51, mask `0xFFF7FFFFFFFFFFFF`). The load must never move inside
+  the sNaN branch. `__builtin_issignaling` tests the double pattern
+  (exponent all-ones, mantissa non-zero, bit 51 clear); `__float128`
+  arguments classify from the object's halves (`zc_f128_classify`,
+  quiet bit 47) instead of converting through double. The
+  `__builtin_{inf,nan,nans}*` family matches by prefix + suffix
+  (`nans…` = `0x7FF0000000000001`, `nan…` = `0x7FF8000000000000`,
+  `inf…` = `0x7FF0000000000000`; payload string ignored), typed by
+  suffix in the semantic pass; x86-64 `f128` spellings emit the 16-byte
+  pattern directly. `_Float32` marshals exactly as `float`; the K&R and
+  file-scope type parsers must treat `_FloatN` names as type names.
+  Gate notes live with the torture gate (see
+  [Build & Verification](./build-and-verification.md)).
+- **Bit-field arithmetic (Sprint 62):** operands are integer-promoted
+  first, so fields of width ≤ 32 on LP64 need **no** result reduction
+  (a mask would corrupt the promoted value). Wider fields reduce per
+  `zc_binop_bitfield_reduce`: same declared member → that field;
+  different fields → the wider; equal width + mixed signedness → the
+  unsigned field; equal width + equal signedness → no reduction; one
+  bit-field operand (or `/`/`%` dividend) → that field. Reduction is
+  mask plus signed two's-complement wrap. `++`/`--` on a bit-field is a
+  dedicated storage-unit RMW returning the wrapped field pattern, even
+  for promoted fields.
+- **Union-member float-ness (Sprint 63):** offset-only member matching
+  is ambiguous in unions. The member rvalue path uses semantic typeinfo
+  first (authoritative when present); the fallback matches by member
+  **name** before offset. Any future per-member attribute must use the
+  same name-first rule.
+- **Inlined return conversion (Sprint 306):** an inlined call redirects
+  `return` into a result temp; `zc_inline_ret_to_fp` normalizes both
+  directions (int→FP for FP callee, `OP_CVTTSD2SI` for integer callee —
+  never an FMOV of the raw double into the integer temp).
+- **Indexed narrow store from a wide RHS (Sprint 565):** assigning a
+  128-bit pair RHS to a narrower integer element produces a new scalar
+  temp typed as the element, without mutating the wide source.
+
+## Known limitations and planned direction
+
+The IR is flat and non-SSA: temps are assigned more than once
+(ternaries, inlined branches, loop-carried `OP_MOV_REG`), control flow
+is implicit (`OP_LABEL`/`OP_JMP`) with the CFG as a derived view,
+dominators exist but out-of-SSA does not, and payloads ride in-stream as
+pseudo-ops. The binding resource limit is peak-live temps (≥ 65,535
+refuses), not lowering churn. Schema/payload separation from the packed
+`Instr`, per-opcode arity rows, exhaustive backend emit switches, FP
+parameter pre-coloring, and verifier operand-class checks remain future
+work (above). Unmeasured claims (e.g. JIT-vs-GCC compile speed) must be
+re-measured before being relied on.
+
+## Milestones (compressed chronicle)
+
+| Sprint(s) | Change |
+|---|---|
+| 35 | CFG view (Phase 2), fragile passes derive loops from it (Phase 3); compile-speed claim retracted (Phase 4) |
+| 37, 41, 43, 56 | Epilogue `VREG_0` hazard; straight-line `&&`/`||`; `OP_SYSCALL`; general-expression indirect calls |
+| 61–64 | VLA hybrid + goto-crossing rejection; overflow builtins; bit-field reduction; global struct returns; union name-first matching; `VREG_2` immediate capture |
+| 69, 71, 72 | Branchy clamp/restore pin; narrow-tail byte-copy + mem-copy tail completeness; static-local address-of to `.data` |
+| 81, 84/86, 89 | Thread-reentrant emission; computed goto + indirect-jump interval extension; syscall on all five ISAs |
+| 115m, 116, 117 | Raw FP ABI-boundary ops; `OP_OVF_TRAP`; ABI parameter pre-coloring |
+| 118–120 | Per-temp type tags, codegen tag readers, complex/vector tag classes (I1–I10) |
+| 125, 126, 128 | 9–16B deref address form; FP compound assignment via memory; struct ternary/comma address form |
+| 135–137, 149 | Inline asm (text, integrated assembler, phases); CFG dominators |
+| 151–155 | 32-bit temp fields, call stream in-stream (151c), monotonic temp counter, struct-assignment address form, asm payload in-stream (154), decoupled VREG/temp namespaces (155) |
+| 159–161, 163 | Overflow-builtin GCC model; sNaN-preserving FP load/store; OVF coverage to `++`/`--`/compound; non-x86 OVF lowering |
+| 173, 175 | 64-bit div/mod helper call positions; temp-renumber churn proof |
+| 214, 306, 312 | Table-driven regalloc from traits; inlined return conversion; verifier SVE operand roles |
+| 346, 347 | Opcode name table; exhaustive opcode classifiers |
+| 367–381 | Byte-identical lowering splits: builtin groups by family, `ir_emit_inline.h`, MC emit by opcode family, assign guards/paths, `lower_expr_body` cases; sources moved to `ir/lowering/` (376) |
+| 382–395 | `ZeroCCCompiler` god-object carve-up into 13 sub-structs (`jit`, `dwarf`, `asm_st`, `diag`, `pend`, `expr`, `loc`, `ir`, `opts`, `tgt`, `out`, `syms`, `lex`); byte-identical |
+| 396–403 | `lower_expr_call` splits: builtin alias, inlining, specialization, argument loop, return shaping; byte-identical |
+| 405–417, 431 | Frozen opcode names (507 as of 405); verifier V1–V6 (error-returning API, signature table, operand shape, call stream, hosted subset + fall-off-end, address-taken labels, LICM entry fixes 411–414, negative suite + mutation fuzz + corpus gate, width range); NULL-opts rejection |
+| 439–465 | ILP32 tranche: `_Complex long long` rejection, word-chunked struct copies/returns, type-size macros, long-double-is-double on Arm, sNaN/VCVT fixes, ilp32 fuzzer (453), pair64 folding/identities (463, 465), 32-bit call ABI layer `abi32_assign`/`abi32_ret` (462) and AAPCS-VFP hard-float calls (464; text twin still places floats by count), wide32 conversions (456), helper-call barriers (448) |
+| 491, 492 | Post-regalloc `OP_JCOND` fusion; immediate-form ALU/CMP |
+| 560, 565 | Verifier signature table fully reviewed (510 rows as of 560), CI AOT_FULL scan; narrow indexed store from wide RHS |
+| 715 | ILP32 64-bit local-struct member assignment: SROA exclusion + multiword member store |
+| 747 | IR contract ratchet (538 opcodes as of 747; 545 current) |
+| 754 | Report-only scalar-FP tag-retention coverage |
+| 801, 808, 851 | SSE2 avg byte; SSE2 word/byte compatibility; packed `OP_X86_SSE2_PAIR` |
+| 895 | Pair register-stealing respects pair callee-saved mask across calls |
+| 933 | Precision-aware bit-field result reduction (`bitfield_reduce.c`); supersedes part of the Sprint 62 model above — see [Frontend & Types](./frontend-and-types.md) |
+
+## Stale / contradicted claims (flagged, not silently rewritten)
+
+Headline numbers verified against the tree (`make test-opcode-table`
+components: 545 opcodes, 39-byte/16-field `Instr`, hosted 68 = 59 + 9).
+Older statements below contradicted the tree or each other; they are
+recorded for an owner decision, not quietly replaced:
+
+- **x86-64 reserved/allocatable registers.** The old text said `%rcx`
+  and `%rdx` are reserved and never allocatable and `%r10`/`%r11` are
+  allocatable general temps (in `gpr_registers[]`). Current traits say
+  otherwise: `allocatable_gpr_mask` = bits {0,1,2,3,6,7,8,9,12,13,14,15},
+  `reserved_gpr_mask` = bits {1,4,5,10,11}, `alloc_pool` =
+  {7,6,2,8,9,0,3,12,13,14,15} (11 registers; `%rcx` not in pool, `%rdx`
+  in pool, `%r10`/`%r11` scratch and not in pool), while the legacy
+  `gpr_registers[]` list in `regalloc.h` still names r10/r11 and omits
+  rcx/rdx. Which description is intended needs reconciliation; traits
+  govern allocation today. The old "14 allocatable GPRs on x86-64, 30 on
+  AArch64, 32 on RISC-V" counts likewise do not match the x86 pool (11)
+  and were not re-derived for the other ISAs.
+- **Reserved vector mask.** Old text: x86-64 `reserved_vec_mask` is bit
+  31 only. Current traits: bits 31 and 13 (zmm31 + xmm13 emitter
+  scratch).
+- **Pre-155 literals.** `VREG_0` (`0`) / `VREG_2` (`2`) and the
+  base-register marker `TEMP_NONE` (0xFFFF) predate the decoupled
+  namespace; current values are the tagged tokens and `0x7FFFFFFF`. The
+  ratchet still counts one stale `TEMP_NONE (0xFFFF)` comment in the
+  tree (`ir.h`, `zc_alloc_temp`).
+- **`Instr` size.** "Packed 29 bytes" was Sprint 151b-era; current is
+  39 bytes / 16 fields. `OP_CALL` annotations formerly described as
+  `label_idx` packing (FP count, `0x0100 | size` return tag) now have
+  dedicated `call_fp_regs`/`call_ret_size` fields.
+- **Call stream wording.** The syscall section said the full argument
+  list rides in `OP_CALL_ARG`s; the stream carries only arguments
+  beyond the first two (verifier Sprint 409 shape), for
+  `OP_CALL`/`OP_SYSCALL`/`OP_CLONE` alike.
+- **Moved tools and field names.** `tools/type_tag_verifier.py`,
+  `tools/cfg_verifier.py`, and `tools/torture_run.py` now live under
+  `tools/verify/`; `c->ir_arena` / `c->next_temp_id` / `last_expr_is_*`
+  predate the Sprints 382–395 sub-struct carve-up (`c->ir.arena`,
+  `c->ir.next_temp_id`, `c->expr.is_float`, …).
+- **As-of corpus numbers.** Type-tag corpus figures (148 files, I9
+  baseline 119/207/242, 279 complex/vector temps) date from
+  Sprints 118–120 and were not re-verified; the strict CI corpus was
+  351 files at Sprint 534 introduction. Callee-saved prologue ranges
+  (`x19`–`x23`, `s1`–`s5`, fixed `-8(%rbp)`..`-40(%rbp)`) predate the
+  mask-driven save set. The old "Known Limitations" text (physical
+  registers 0–15 in the temp namespace, no type tag) was superseded by
+  Sprints 118 and 155. The Sprint 62 bit-field model was partly
+  superseded by Sprint 933 (above).
 
 ## Related Concepts
 - Return to [Root Index](./index.md)
-- See [Optimization Passes & Safety Invariants](./optimization-passes.md)
+- See [Optimization Passes & Safety Invariants](./optimization-passes.md) — pass contracts that consume this IR
+- See [IR Text Format](./ir-text-format.md) — `zir 1.0`, hosted 68-op registry, loader trust boundary
 - See [System V AMD64 ABI & Struct Calling Conventions](./abi-sysv-x86_64.md)
 - See [Multi-ISA Backends](./isa-backends.md)
-- Sprint 312: the IR verifier checks SVE operand roles (PTRUE/PFALSE/WHILELT/ST1 define no temp, other OP_SVE_* ops define temp_dest); predicates are not temps yet, so no predicate ordering check exists (it false-positived on every SVE test because svbool_t is a plain value and the emitters materialize P0)
-- Sprint 367: SVE, RVV and AVX-512 k-mask builtin lowering moved out of `lowering/builtins/builtins.c` (4042 to 2721 lines) into `lowering/builtins/sve.c` (`zc_lower_sve_builtin`) and `lowering/builtins/rvv.c` (`zc_lower_rvv_builtin`, `zc_lower_kmask_builtin`). Prototypes and the shared helpers (`zc_get_imm_arg`, `zc_simd_has_sve/rvv`, `zc_rvv_emit_load/store`) live in `lowering/builtins/internal.h`. Output is byte-identical; `lower_expr_builtin` (about 2500 lines) is still in the original file.
-- Sprint 368: `lower_expr_builtin` (about 2500 lines) is now a thin dispatcher in `lowering/builtins/builtins.c` (371 lines). Its independent `if (callee_is_ident ...)` blocks moved, in original order, into nine `zc_lower_builtin_grpN` functions in `lowering/builtins/g1.c`, `_g2.c` and `_g3.c`; each returns true when it lowered a builtin, so first match wins as before. The complex-number block (it can `return false` for the whole call) stays inline in the dispatcher. Prototypes and the `ZC_F128_CLASS_*` enum live in `lowering/builtins/internal.h`. Output is byte-identical, including on the c-torture builtins and ieee corpora.
-- Sprint 370: `ir.h` (fan-in 57) shrinks from 1730 to 1210 lines. The `ir_insert_*` and `ir_emit_*` static inline helpers, the `ir_emit_*` declarations and `IR_CALL_ARG01_REG` moved to `ir_emit_inline.h`, which includes `ir.h`. `lowering/internal.h` includes it, so the lowering files see no change; other users (`opt_escape.c`, `opt_loop_idiom.c`, `opt_pgo.c`, `backend_registry.c`) include it directly. Files that only need the IR data types no longer parse the emit helpers. Output is byte-identical.
-- Sprint 372: `emit_ir_to_machine_code` (about 3500 lines) in `lowering/mc/mc.c` is now 820 lines for the file: the per-instruction setup (register and spill-slot lookup, 128-bit and 64-bit spill pairs) and the post-switch extend and store-back stay there. The opcode `switch` moved, in original order, into nine `mc_emit_chunkN` functions in `lowering/mc/ops1.c`, `_ops2.c` and `_ops3.c`. Each returns true when it handled the opcode. The loop-local values the cases use travel in an `MCEmitCtx` (declared in `lowering/mc/internal.h`): each chunk copies the fields it uses in and writes them back after the switch. `x86mc_emit_san_check_branch` is no longer static. Output is byte-identical on all five targets.
-- Sprint 373: the first 1160 lines of `lower_expr_assign` (`lowering/assign/assign.c`) were independent early-return guard blocks (half and bf16, decimal, 128-bit integer and `_Float128`, 32-bit targets, VLA struct copy, complex-number plain and compound assignment). They moved, in original order, into three `zc_assign_guard_gN` functions in `lowering/assign/g1.c`. Each returns true and sets `*res` when it lowered the assignment; otherwise `lower_expr_assign` tries the next one and then falls through to the general path. The `zc_complex_assign_generic` goto and its label stay inside one group. `lower_half_assign` and `lower_bf16_assign` are no longer static; prototypes live in `lowering/assign/internal.h`. `lowering/assign/assign.c` drops from 2947 to 1789 lines. Output is byte-identical.
-- Sprint 374: the rest of `lower_expr_assign` after the Sprint 373 guard blocks moved into four `zc_assign_path_gN` functions: the pointer compound-assign scaling (`lowering/assign/g2.c`), member assignment (g2), index assignment and the identifier/local/global store path (`lowering/assign/g3.c`). `lower_expr_assign` is now a 20-line dispatcher in `lowering/assign/assign.c` (329 lines for the file, from 1789). `right_temp` and `right_is_float` are changed by these paths, so each function copies them in and writes them back through pointers; `right_is_128` is read-only. A path returns true and sets `*res` when it lowered the assignment. `zc_emit_vector_compound_inplace` and `member_apply_compound` are no longer static (prototypes in `lowering/assign/internal.h`). The member and identifier paths are still about 600 lines each: their inner blocks share locals and would need a state struct to split. Output is byte-identical.
-- Sprint 376: the AST lowering sources moved from `src/zero_cc/ir/ast_lowering*.c` into `src/zero_cc/ir/lowering/`, with the `ast_lowering_` prefix dropped. Layout: `lowering/core.c` (was `ast_lowering.c`), `internal.h`, `stmt.c`, `ctrl.c`, `expr.c`, `lvalue.c`, `call.c`, `binop.c`, `unop.c`, `cast.c`, `bitfield.c`, `varargs.c`; `lowering/assign/` (`assign.c`, `g1..g3.c`, `internal.h`); `lowering/builtins/` (`builtins.c`, `g1..g3.c`, `helpers.c`, `sve.c`, `rvv.c`, `sve_pred.h`, `internal.h`); `lowering/mc/` (`mc.c`, `call.c`, `ops1..ops3.c`, `internal.h`). The unused demo header `ast_lowering_ir.h` is now `lowering/ir_demo.h`. Include paths are `zero_cc/ir/lowering/...`; the Makefile object list and the `PARSER_HEADERS` wildcard cover the new directories. `simd/builtins/ast_lowering_simd_*` stay where they are. No code change: output byte-identical to the Sprint 375 build. Older log entries and `docs/archive` keep the old names.
-- Sprint 377: the nine `mc_emit_chunk0..8` functions in `lowering/mc/ops1.c`, `ops2.c` and `ops3.c` were cut by line count, so related opcodes sat in different chunks. They are regrouped by opcode family into twelve files in `lowering/mc/`, each with one `zc_mc_emit_<family>` function: `scalar.c` (integer, moves, loads and stores, address ops, overflow and ASan checks), `wide.c` (128-bit and 64-bit pair ops), `atomic.c` (atomics, fence, trap, semihosting, syscall, clone), `fp.c` (scalar floating point and conversions), `sse.c`, `avx2.c`, `avx512.c`, `mask.c` (k-mask), `v128.c` (portable 128-bit vector masked, gather, scatter), `sve.c`, `rvv.c`, `control.c` (jumps, calls, setjmp, push and pop, return, epilogue). Case bodies moved verbatim; each function copies in only the context fields it uses. The dispatcher in `mc.c` calls the families in turn (mc.c is 821 lines, one more than before). Output is byte-identical to the Sprint 376 build.
-- Sprint 378: the builtin lowering groups `zc_lower_builtin_grp1..9` (in `lowering/builtins/g1.c`, `g2.c`, `g3.c`) got descriptive names and one file each in `lowering/builtins/`: `frame.c` (`zc_lower_builtin_frame`: object size, strncmp, semihosting, return and frame address, apply_args), `jump.c` (apply, setjmp and longjmp, alloca, `__real` and `__imag`), `hint.c` (expect, prefetch, shuffle, unreachable, trap), `bits.c` (bit counting and swapping, va_arg_pack, constant_p, alignof, choose_expr, classify_type), `fpconst.c` (nan, inf, huge_val, bswap64, abs), `fpclass.c` (isinf, signbit, comparisons, and copysign, which was group 7 on its own), `overflow.c` (overflow arithmetic, ckd_*) and `syscall.c`. The dispatcher in `builtins.c` calls them in the same order as before. Output is byte-identical to the Sprint 375 build.
-- Sprint 379: the `zc_assign_guard_g0..2` and `zc_assign_path_g0..3` functions (in `lowering/assign/g1.c`, `g2.c`, `g3.c`) got descriptive names and one file each: `wide_scalar.c` (`zc_assign_wide_scalar`: decimal, 128-bit and float128), `i64_vm_complex.c` (rv32 64-bit, VM struct, complex), `deref_store.c` (store through a dereferenced pointer), `ptr_scale.c` (`zc_assign_ptr_compound_scale`: pointer compound scaling), `member.c` (`zc_assign_member_store`: member and bitfield), `index.c` (`zc_assign_index_store`) and `ident.c` (`zc_assign_ident_store`). `lower_expr_assign` calls them in the same order. Output is byte-identical to the Sprint 375 build.
-- Sprint 381: `lower_expr_body` (about 2400 lines, one `switch (node->tag)`) in `lowering/expr.c` is now a switch of about 75 lines (the function itself is about 90 lines). The large cases moved into functions `zc_lower_expr_<case>(c, arena, ref, node)` in `lowering/expr/`: `literal.c` (int, vla_slot, vla_dim_slot, bool, nullptr, float, string, label_addr), `ident.c`, `ternary.c`, `compound_lit.c`, `stmt_expr.c`, `index.c` and `member.c`; their declarations are in `lowering/expr_internal.h`. Ten static helpers that those cases use (`ast_expr_is_fp`, `zc_type_offset_is_*`, `zc_half_init_bits`, `zc_bf16_init_bits`, `zc_f128_new_obj`) lost `static` and are declared in the same header. Case bodies are unchanged. `lowering/expr.c` shrank from 4037 to 1715 lines. Output is byte-identical to the Sprint 375 build.
-- Sprint 382: first step of splitting the `ZeroCCCompiler` god object (design File, group 1): the three JIT run fields `jit_mode`, `jit_argc` and `jit_argv` are now one sub-struct, `ZeroCCJitState jit` (`c->jit.mode`, `c->jit.argc`, `c->jit.argv`), defined next to `ZeroCCCompiler` in `types/symbols.h`. Users updated: `main.c`, `lowering/core.c`, `lowering/stmt.c`, `lowering/internal.h`, `lowering/mc/scalar.c`, `isa/x86/x86_64_ctl.c`, `jit/execution.h`, `jit/tls_backend.c`. The driver options struct keeps `opts->jit_argc` and `opts->jit_argv`. No layout-sensitive code changed; output is byte-identical to the Sprint 375 build.
-- Sprint 383: `ZeroCCCompiler` group 2 (dwarf): `debug_info`, `dwarf_version`, `dwarf_lines`, `dwarf_line_count`, `dwarf_line_capacity` and `dwarf_pending_prologue_end` are now one sub-struct, `ZeroCCDwarfState dwarf` (`c->dwarf.enabled`, `.version`, `.lines`, `.line_count`, `.line_capacity`, `.pending_prologue_end`), defined in `types/symbols.h`. Users updated: `main.c`, `core/compiler_free.c`, `dwarf/dwarf.c`, `ir/asm_emitter.c`, `lowering/core.c`, `lowering/mc/mc.c`. The driver options struct keeps `opts->debug_info` and `opts->dwarf_version`. Output is byte-identical to the Sprint 375 build.
-- Sprint 384: `ZeroCCCompiler` group 3 (asm): `emit_asm`, `asm_out`, `asm_call_seq`, `asm_san_check_seq`, the inline-asm statement list (`asm_stmts`, count, cap), the file-scope asm templates (`file_scope_asm`, count, cap) and the inline-asm operand lists (`asm_operand_temps`, `asm_fixed_regs`, count, cap) are now one sub-struct, `ZeroCCAsmState asm_st` (`c->asm_st.emit`, `.out`, `.call_seq`, `.san_check_seq`, `.stmts`, `.file_scope`, `.operand_temps`, ...), defined in `types/symbols.h`. The field is `asm_st` because `asm` is a GNU C keyword. About 30 files updated; the driver options structs keep `opts->emit_asm`. Output is byte-identical to the Sprint 375 build.
-- Sprint 385: `ZeroCCCompiler` group 4 (diag): `had_error`, `error_msg`, `diag_buf`, `diag_arena` and the GCC diagnostic pragma state (`diag_pragma_state`) are now one sub-struct, `ZeroCCDiagState diag` (`c->diag.had_error`, `.error_msg`, `.buf`, `.arena`, `.pragma.warning_as_error`, `.pragma.disabled_warnings`, `.pragma.disabled_warning_count`), defined in `types/symbols.h`. The LTO context and ELF writer context have their own `had_error` and `error_msg` and are unchanged. Output is byte-identical to the Sprint 375 build.
-- Sprint 386: `ZeroCCCompiler` group 5 (pending_attrs): the nine pending declaration attributes `pending_section`, `pending_weak`, `pending_constexpr_fn`, `pending_interrupt`, `pending_interrupt_mode`, `pending_ms_abi`, `pending_dllimport`, `pending_dllexport` and `pending_struct_packed` are now one sub-struct, `ZeroCCPendingAttrs pend` (`c->pend.section`, `.weak`, `.constexpr_fn`, `.interrupt`, `.interrupt_mode`, `.ms_abi`, `.dllimport`, `.dllexport`, `.struct_packed`), defined in `types/symbols.h`. `is_win64_abi` and `emit_seh` stay on the compiler: they are ABI and target settings, not pending attributes. Output is byte-identical to the Sprint 375 build.
-- Sprint 387: `ZeroCCCompiler` group 6 (expr_state): the values carried between `lower_expr` and its consumers, and the parser recursion depth, are now one sub-struct, `ZeroCCExprState expr` (`c->expr.is_float`, `.is_128`, `.is_64`, `.half_bits_temp`, `.half_value_temp`, `.cx_valid`, `.cx_rr`, `.cx_ri`, `.cx_esz`, `.type_ptr_depth`, `.depth`), defined in `types/symbols.h`. These were `last_expr_is_float`, `last_expr_is_128`, `last_expr_is_64`, `last_half_bits_temp`, `last_half_value_temp`, `last_cx_*`, `last_type_ptr_depth` and `expr_depth`. The state stays on the compiler, not on a per-function struct. Comments that named the old fields were updated. Output is byte-identical to the Sprint 375 build.
-- Sprint 388: `ZeroCCCompiler` group 7 (locals): the local symbol table and frame offsets `locals`, `local_count`, `local_capacity`, `local_hash_buckets`, `local_hash_bucket_count`, `local_hash_next`, `local_lookup_bound`, `current_stack_frame`, `canary_stack_offset` and `static_local_seq` are now one sub-struct, `ZeroCCLocalsState loc` (`c->loc.syms`, `.count`, `.capacity`, `.hash_buckets`, `.hash_bucket_count`, `.hash_next`, `.lookup_bound`, `.stack_frame`, `.canary_offset`, `.static_seq`), defined in `types/symbols.h`. Comments that named the old fields were updated. Output is byte-identical to the Sprint 375 build.
-- Sprint 389: `ZeroCCCompiler` group 8 (ir): the IR state `next_temp_id`, `ir_next_label`, `ir_ovf_label`, `temp_type_tags`, `temp_type_tags_hi`, `type_tag_mismatches`, `ir_arena`, `cfg_cache` and `cfg_version` are now one sub-struct, `ZeroCCIrState ir` (`c->ir.next_temp_id`, `.next_label`, `.ovf_label`, `.type_tags`, `.type_tags_hi`, `.type_tag_mismatches`, `.arena`, `.cfg`, `.cfg_version`), defined in `types/symbols.h`. `lowering`, `label_patcher`, `regalloc` and `mc_label_state` stay separate fields. Output is byte-identical to the Sprint 375 build. This completes the first eight groups of the design.
-- Sprint 391: `ZeroCCCompiler` group 9 (options): the compile options `dump_ir`, `dump_cfg`, `function_sections`, `data_sections`, `opt_level`, `omit_frame_pointer`, `std_dialect`, `no_builtin_all`, `no_builtin_count`, `no_builtin_names`, the `sanitize_*` flags, `stack_protector`, `profile_generate`, `profile_use`, `profile_file`, `pgo_block_seq`, `pgo_fn_name_rodata_offset` and `pgo_profile` are now one sub-struct, `ZeroCCOptionsState opts` (`c->opts.opt_level`, `c->opts.sanitize_address`, ...), defined in `types/symbols.h`. Output is byte-identical to the Sprint 375 build.
-- Sprint 392: `ZeroCCCompiler` group 10 (target): the target and feature state `isa`, `isa_backend`, `is_thumb`, `tls_backend`, `has_avx`, `has_avx2`, `has_avx512f`, `has_avx512bw`, `has_avx512dq`, `has_sve`, `has_sve2`, `has_rvv`, `rvv_dynamic_vl`, `used_avx` and `used_avx512` are now one sub-struct, `ZeroCCTargetState tgt` (`c->tgt.isa`, `c->tgt.isa_backend`, `c->tgt.has_avx`, ...), defined in `types/symbols.h`. The `BE(c)` macro reads `c->tgt.isa_backend`. The driver option struct in `main.c` and the linker keep their own `has_*` and `is_thumb` fields. Output is byte-identical to the Sprint 375 build.
-- Sprint 393: `ZeroCCCompiler` group 11 (out): the output state `text_section`, `rodata_section`, `data_section`, `bss_size`, `tls_data_section`, `tls_bss_size`, `tls_block_align`, `relocs`, `reloc_count`, `reloc_overflow_reported`, `str_relocs`, `str_reloc_count`, `data_relocs` and `data_reloc_count` are now one sub-struct, `ZeroCCOutputState out` (`c->out.text_section`, `c->out.relocs`, ...), defined in `types/symbols.h`. The anonymous `nl_goto_relocs` and `user_label_offsets` arrays stay on the compiler. Output is byte-identical to the Sprint 375 build.
-- Sprint 394: `ZeroCCCompiler` group 12 (syms): the symbol tables `typedefs`, `typedef_count`, `fn_typedef_base`, `structs`, `struct_count`, `fn_struct_base`, `members_arrays` (+`_count`, `_cap`), `enums`, `enum_count`, `enum_constants` (+`_capacity`, `_count`), `functions`, `function_count`, `fn_arena`, the function-name hash (`fn_hash`, `fn_hash_next`, `fn_hash_cap`, `fn_hash_upto`), `nested_fn_base`, `has_pending_lowering_fn`, `pending_lowering_fn_idx`, `enc_byref_captures`, `enc_capture_count`, `nested_trampoline_count`, `global_vars` (+`_count`, `_capacity`) and the global name hash (`g_name_hash`, `g_name_hash_cap`, `g_name_hash_sig`) are now one sub-struct, `ZeroCCSymbolState syms` (`c->syms.functions`, `c->syms.structs`, ...), defined in `types/symbols.h`. The LTO and multi-TU code reaches other compilers the same way (`ta->syms.functions`). `tls_vars`, `thread_locals` and the anonymous label arrays stay on the compiler. Output is byte-identical to the Sprint 375 build.
-- Sprint 395: `ZeroCCCompiler` group 13 (lex): the token stream and source position `tokens`, `token_count`, `token_pos`, `current_line`, `current_col`, `source_filename` and `comp_dir` are now one sub-struct, `ZeroCCLexState lex` (`c->lex.tokens`, `c->lex.token_pos`, ...), defined in `types/symbols.h`. Every use went through the `c` or `comp` receiver, so the rename was mechanical (about 7,400 uses in 31 files). Output is byte-identical to the Sprint 375 build. This completes all thirteen groups of the design.
-- Sprint 396: `lower_expr_call` split, step 1: the `__builtin_X` name-alias resolution (memcpy family, snprintf, FORTIFY `_chk` forms, general `__builtin_X` aliases) moved out of `lower_expr_call` into `lower_call_builtin_alias` in `ir/lowering/call.c`. It takes the call name and returns the name to call, and has no other side effects. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
-- Sprint 397: `lower_expr_call` split, step 2: the small-function inlining block (inline-candidate check, argument evaluation, body expansion, inlined-return handling) moved out of `lower_expr_call` into `lower_call_try_inline` in `ir/lowering/call.c`. It returns false when the call is not inlined and otherwise stores the result temp through an out parameter; its single `return` became `*out_temp = ...; return true;`. `lower_expr_call` shrinks by about 340 lines. Output is byte-identical to the Sprint 375 build.
-- Sprint 398: `lower_expr_call` split, step 3: the inter-procedural constant propagation and function-cloning block (`can_specialize`, constant-argument detection, clone lookup or creation, external prototype registration) moved out of `lower_expr_call` into `lower_call_specialize` in `ir/lowering/call.c`. It reads and may retarget `callee_fn` and `name`, so both go in and out by pointer. It has no return, so the call site is one line. `lower_expr_call` shrinks by about 140 lines. Output is byte-identical to the Sprint 375 build.
-- Sprint 465: opt_pair64 rewrites a 64-bit multiply by the constant 2 (either operand) as OP_ADD64 x,x on 32-bit targets, an adds/adc pair instead of umull+mul+mla. It is skipped when an OP_OVF_TRAP follows. Test: isa_qemu/42_mul64_by_two.c.
-- Sprint 464: aarch32 hard-float calls follow AAPCS-VFP via abi32_assign. A plain float/double argument slot is tagged ZC_FPSLOT_F32/F64 (lowering/call.c); the call emitter (mc/call.c) loads a float into the s register it back-fills (loader id 64+n) and a double into d<n>; the callee save (lowering/core.c) stores the same register (OP_PARAM_SAVE_FP is_single 6 = s<n>). Any call or function with another FP-consuming parameter (complex, half, vector, float128) or more than 8 FP arguments keeps the legacy one-d-register-per-argument placement on both sides. Also fixed: a spilled FP operand in a frame past 1020 bytes used r12 as the far-offset scratch while the address operand of the same op was in r12 (aarch32_emit_load_fp/store_fp now use lr, aarch32_emit_lea builds the offset in the result register). ilp32 fuzzer 94 to 17 failures (aarch32 call 77 to 0). Test: isa_qemu 41_vfp_float_backfill. The -S text call twin (aarch32_asm.c) still places floats by count.
-- Sprint 463: the optimizer folds and simplifies the 64-bit pair ops on 32-bit targets (opt/opt_pair64.c, called from opt_fold_constants). Constants come from OP_MOV64_IMM and ZEXT32_64/SEXT32_64 of OP_MOV_IMM; ADD64..XOR64, NOT64, NEG64, shifts by 0..63 and the four div/mod ops fold to OP_MOV64_IMM when both operands are constant (not div by 0, not INT64_MIN/-1, not before an OP_OVF_TRAP). Identities (x+0, x|0, x^0, x*1, x&~0, x/1, shift by 0, x|x, x&x) become OP_MOV64; x-x, x^x, x&0, x*0 and x|~0 become constants. No new IR ops. 32-bit text at -O2 on the k64 probe: aarch32 2820 to 2708, riscv32 3104 to 2920 bytes. Test: isa_qemu 40_pair64_fold.
-- Sprint 462: 32-bit call ABI layer (ir/lowering/abi32.c, abi32.h): pure abi32_assign and abi32_ret give each argument and the return value a core register, VFP register, stack offset or register-stack split for AAPCS32 (VFP args, float back-fill, even core pairs) and riscv32 ilp32 (no even rule, long long splits a7 and the stack). No callers yet; test/unit/abi32_layout_test.c checks the layouts
-- Sprint 461: 32-bit targets: zc_lower_binop64 returns TEMP_NONE when either operand is float-typed (variable or expression), so float + long long converts the integer instead of adding 64-bit integers with the float read as 0
-- Sprint 460: unary ~ on unsigned char/short: the result width mark is the promoted int (signed 4), so ~(unsigned char)1 is -2, not 254 (all ISAs)
-- Sprint 459: double negate scratch slot (unop.c) is allocated past callee_save_frame_reserve; on aarch32 it used fp-8, the save slot of r4/r5, so a callee negating a double constant clobbered the caller's registers
-- Sprint 458: aarch64 cset after an integer cmp: CC_FLT_LT/LE/GT/GE (the unsigned codes the lowering emits) map to lo/ls/hi/hs; after fcmp they stay mi/ls/gt/ge (aarch64_last_cmp_fp). Unsigned 64-bit compares with the top bit set were signed before
-- Sprint 457: freestanding printf (zero_rt/core/stdio.c): plain %u/%x/%o/%d read an int; only l/ll/j/z/t widen (is_64 used to start at sizeof(long)==8, so LP64 printed sign-extended ints as 64-bit)
-- Sprint 456: 64-bit and unsigned-32 int<->float/double conversions on 32-bit targets are composed from word ops (ir/lowering/wide32.c); aarch32 vcvt/vmov use reserved scratch s28 (d14) instead of s0, which aliased allocatable d0
-- Sprint 455: unary minus on double/float flips the sign bit in the HIGH word (slot+4) on 32-bit targets; it was a no-op on riscv32/aarch32
-- Sprint 454: the AST walkers (label collector, has_call, node_count, param checks, clone) no longer follow NODE_VLA_DIM_SLOT.left (a TU-arena dim ref, not a node of the function arena); a packed VLA struct made the label walk loop back and branch to the depth guard, hanging the -O0 compile of test/jit/vla_struct_members.c
-- Sprint 715: assigning a 64-bit integer member of a plain local struct dropped the value on AArch32/RISC-V32 (plain, compound, ++, volatile and _Atomic forms; global/pointer/nested/array bases were fine). The struct was SROA'd into per-member slots, but the Sprint 170 ILP32 i64 assign path stores the (lo,hi) pair through the contiguous-object lvalue address while SROA member reads load one word from the slot. Local structs with a 64-bit integer member are now excluded from SROA on 32-bit targets (double members stay SROA: FLOAD/FSTORE move all 8 bytes), and the plain-local member store gained the `zc_struct32_multiword` check the other member paths already had, so a 5-8B struct member assignment moves both words. Regression: `test/isa_qemu/104_ilp32_i64_member_assign.c`.
-- Sprint 453: tools/verify/ilp32_fuzz.py is a seeded differential fuzzer for the 32-bit ISAs: random mixed-type expressions, long call signatures, varargs, bit-field structs and by-value structs, each diffed against musl-gcc under qemu. A failure is reproduced with the same --seed, --kind and index.
-- Sprint 445: long double comma declarators (long double a, b[3], *p;) keep the 16-byte type instead of falling to plain double (sizeof and stride were 8); aarch32 raw encoder had VCVT.F32.F64 and VCVT.F64.F32 opcodes swapped so float narrowing/widening produced 0 (printf of (double)(float)7.5); 32-bit sNaN fixup in vstoress/vloadss now tests the double high word; test 28_ld_declarators_float_cast on 5 ISAs
-- Sprint 444: AAPCS (32-bit Arm) and AAPCS64 (64-bit Arm) map long double to IEEE double: an 8-byte, 8-aligned object that is the same type as double. zc_long_double_is_double() in symbols.h gates the type parser, local/param/member declarators and __SIZEOF_LONG_DOUBLE__ for both AArch32 and AArch64. x86-64 keeps 16-byte 80-bit extended; RISC-V keeps 16-byte quad precision (checked against gcc); test 27_long_double_size on 5 ISAs
-- Sprint 443: riscv32/aarch32 predefines (__SIZEOF_POINTER__/LONG/SIZE_T/PTRDIFF_T, __LONG_MAX__, __SIZE_MAX__, INT*_FAST*, intmax types) were LP64; add_ilp32_defines in main.c fixes them, and the virtual limits.h/stdint.h now derive LONG_MAX, SIZE_MAX, INTPTR, PTRDIFF from those macros (plus intmax_t); test 26_type_size_macros on 5 ISAs
-- Sprint 442: by-value 5-8B struct arguments on 32-bit pass both words (caller second-word slot, callee saves both registers like the 32-bit integer complex); 5-8B struct stores through *p and members, and 9-16B local copies and call-result stores, move every word; the hidden-pointer parameter read past the register window uses the 32-bit caller offset and 4-byte slots. The struct copy matrix now runs every shape on all 5 ISAs.
-- Sprint 441: 5-8B structs on 32-bit (riscv32, aarch32) copied or returned only one word: return g/*p/local, init and assign from a local or *p, and assignment to a global now move both words; deref of a struct wider than one word yields its address (zc_struct_value_max); aarch32 return of a global no longer takes the register-pair path for sret-sized structs. By-value parameters of 5-8B structs are still wrong (covered by the matrix once fixed). Test 25_struct8_copy_ret.c.
-- Sprint 440: returning a 12-16B struct from a global or *p (aarch64, riscv64) lost the low half because the pinned return register was loaded before the high-half address temp; one helper (zc_emit_ret_regs_from) loads both halves into temps and writes VREG_0/VREG_2 last, and handles the SSE/INTEGER mixed case. test/isa_qemu/24_struct_copy_matrix.c adds a struct copy and return matrix (64-bit all shapes, 32-bit S3 only until 441+).
-- Sprint 439: _Complex long long (16B integer complex) is rejected on 32-bit targets with a clear error (locals, params, globals, returns); 64-bit targets unchanged.
-- Sprint 431: Verifier rejects NULL options (-1), ZC_OPT_SKIP prints a warning, both verify gates count ir-verify-note fallbacks (0 today).
-- Sprint 429: aarch32 64-bit scalar stack params read from the target caller offset (8), not the literal 16.
-- Sprint 428: 32-bit struct copies from a non-local source (call result, dereferenced pointer, global) and the return of a global struct over 16 bytes copy 4-byte words (8-byte chunks left odd words unwritten on riscv32/aarch32)
-- Sprint 427: integer _Complex arguments on 32-bit targets pass every 4-byte word as its own register or stack word (an 8-byte _Complex long lost its imaginary half); the callee prologue saves and reloads the same words using the target caller-stack offset and slot size
-- Sprint 426: integer _Complex returns of 8 bytes use the a0/a1 pair on riscv32/aarch32 (the imaginary half was dropped), and the return path loads both halves into temps before moving to VREG_0/VREG_2 (riscv64 returned a stack address for the real part)
-- Sprint 425: SemContext.ancestor_label_count is initialised in sem_context_init (the compile-unit SemContext is a stack local, so goto/&&label checks read garbage under some stack layouts; CI-only segfault in semantic/constraint_violations_fail)
-- Sprint 424: Struct copies over 16 bytes (decl-init from a local, assignment) chunk by the target word: 4 bytes on 32-bit, so riscv32/aarch32 no longer drop every odd word; isa_qemu test 19_struct_copy_words
-- Sprint 423: File-scope global-variable declaration handling moved out of zero_cc_compile_c99 into zc_file_scope_global_decl (pure move, corpus output identical)
-- Sprint 422: loop_peel guard replays a header-defined bound (MOV_IMM) so the peeled CMP no longer reads an undefined temp; other header-defined bounds are not peeled. verify_ir_corpus.sh takes OPT=-O3
-- Sprint 421: Fix: escape (heap-to-stack) no longer treats malloc as a dead allocation when its result stays in the return register (return malloc(n)); c-torture pr42614 passes at -O2 and above.
-- Sprint 420: Fix: no sibling or self tail call from a function with a local array (the array decays to a pointer without addr_taken and can reach the callee after the frame is gone); c-torture pr36339 passes at -O1 and above.
-- Sprint 419: Fix: a brace group at a flattened anonymous struct/union member now initializes the whole anonymous group (ZeroCCStructMember.anon_len/anon_union, zc_init_resolve_positional); c-torture pr87053 passes.
-- Sprint 418: Torture baseline: pr36339, pr42614 and pr87053 re-recorded as MISCOMPILE (they fail on the Sprint 375 build too); no other entry changed.
-- Sprint 417: Verifier: ZC_V_WIDTH_RANGE (arithmetic width in 0,1,2,4,9,10,12; AOT/HOSTED only) and warn_unreachable_blocks (counted, not an error). A per-temp class rule and a PARAM-in-prologue rule are not valid on the corpus.
-- Sprint 416: Refactor: file-scope extern handling lives in zc_file_scope_extern (compile_unit.c); behavior unchanged.
-- Sprint 415: verifier V6: a 60-case negative suite (`test/unit/ir_verify_negative_test.c`: 54 programs the verifier must reject with a named check, 6 it must accept), a mutation fuzz (`tools/verify/ir_verify_fuzz.sh`, host gcc with ASan and UBSan; 200000 inputs, no crash, sanitizer report or nondeterminism) and a corpus gate job (`make test-verify-ir-corpus`: c-torture compile and execute at -O2, AOT_FULL mode, no findings; run against the Sprint 411 build it fails on pr30984, pr46107 and 20041214-1). Test and tooling only, no compiler change.
-- Sprint 414: LICM narrowed (Sprint 414, replaces the blunt Sprint 412 refusal): a loop header that an outside jump also enters is hoisted from again. The hoisted code now sits behind a new preheader label and every jump to the header from outside the loop is retargeted to it (`opt_licm` in `opt_loop.c`), so no entry path skips the hoist (c-torture compile/pr30984 stays clean). Still refused: an outside edge that is neither the straight-line entry from the block above nor a plain JMP or conditional branch to the header, and a header label that has its address taken, is a user label, or is named by an asm goto. The new label shows in -S output; sqlite3.c -O2 object code is identical to the Sprint 375 build again. `test/jit/licm_header_side_entry_test.c` now runs with the hoist in place.
-- Sprint 413: verifier: an indirect jump reaches only address-taken labels, not every label (`addr_taken` in `ZcIrVerifyOpts`, `ir_verify_instrs_marked`). Address-taken means the target of OP_LEA_LABEL or a label named by a static table (data reloc kind 5 or 6); `ir_verify` builds that mark table from the unresolved relocs. NULL keeps the old every-label rule for direct API callers. This removes the false positives on c-torture execute/20041214-1, compile/pr25224 and compile/pr46107; no finding is added (0 findings over all compile and execute c-torture at -O2 in AOT mode). Code generation is unchanged. Unit test in `test/unit/ir_verify_test.c`.
-- Sprint 412: fix: LICM no longer hoists out of a loop whose header has a second outside entry (`detect_loops` in `opt_loop.c`). Hoisted code is emitted just before the header label, so a jump to the header, or a second outside predecessor, skipped it and the loop read an undefined temp (c-torture compile/pr30984, found by the IR verifier). A loop is now hoisted from only when its single outside entry is the fall-through from the block right above. This refuses some hoists that were harmless, so -O2 output changes on large inputs (sqlite3.c, execute/20041214-1). New test `test/jit/licm_header_side_entry_test.c` fails on the base and passes with the fix.
-- Sprint 411: fix: LICM store hoist no longer commits the accumulator on an exit label that is a branch back to an earlier loop header, or on a forward label that code outside the loop can fall into (`opt_licm_store_hoist` in `opt_loop.c`). c-torture execute/pr42833 aborted at -O2 and -O3 because the commit store landed at the top of the enclosing code with an accumulator that had never been loaded; compile/pr81595 had the same defect (found by the IR verifier). New test `test/jit/licm_store_hoist_exit_test.c` aborts on the base and passes with the fix. The compile/pr30984 finding is a different LICM path (hoist) and is not part of this change.
-- Sprint 410: error-returning IR verifier, step V5 (hosted subset and fall-off-end). 68 opcodes (integer and scalar FP work, plain control flow, calls, parameters; list in `tools/verify/hosted_v1_ops.txt`) now carry the HOSTED_V1 bit in `ir_opcode_sig.h`; `opcode_table_check.py` keeps the list and the table equal. In HOSTED_V1 mode `zc_ir_verify` rejects any other opcode (ZC_V_OP_NOT_IN_MODE) and requires the last reachable block to end in RET or an unconditional jump (ZC_V_FALLS_OFF_END). AOT_FULL and INTERNAL are unchanged: today's lowering ends every function with its exit label and leaves RET to the backend, so fall-off-end is legal there. `ZC_VERIFY_IR_MODE=hosted` selects the mode for -fverify-ir testing. Unreachable-code warnings are deferred (the diagnostic record has no severity yet).
-- Sprint 409: error-returning IR verifier, step V4 (call argument stream). In AOT_FULL and HOSTED_V1 modes `zc_ir_verify` checks that each OP_CALL's argument count (temp_dest) agrees with src1/src2 (args 0 and 1) and with the number of OP_CALL_ARG instructions that follow it, and that every OP_CALL_ARG belongs to a preceding OP_CALL, SYSCALL or CLONE. New check ids ZC_V_CALL_ARGS and ZC_V_CALL_ARG_ORPHAN. INTERNAL mode is unchanged. 3900 held-out c-torture compiles plus 186 others: 0 findings. Per-argument class, stack position, PARAM placement and RET class checks are deferred.
-- Sprint 408: error-returning IR verifier, step V3 (operand shape only). In AOT_FULL and HOSTED_V1 modes `zc_ir_verify` now checks every instruction against the signature table: opcode id out of range, a required operand that is missing, a NONE slot that is set. INTERNAL mode (the default for -fverify-ir) is unchanged; env ZC_VERIFY_IR_MODE=aot selects AOT_FULL for testing. Held-out c-torture compiles (3900 at -O2, plus 186 others) found three wrong table rows (MOV_REG, CVTSI2SD, ADD src1 are OPT, from GNU `a ? : b` and similar lowering); after the fix 0 findings. Operand class and width checks are deferred (V3b). Rows stay drafts.
-- Sprint 407: Verifier V2: ir_opcode_sig.h, one signature row per opcode (507), drafted from corpus usage (tools/verify/opcode_usage.txt via gen_opcode_sig.py): 129 seen, 378 UNSEEN and UNREVIEWED, none accepted in HOSTED_V1 yet. opcode_table_check.py requires a row per opcode, a label slot on jumps and no hosted bit on unreviewed rows. Not used by the verifier until V3.
-- Sprint 560: verifier signature table completed - all 510 opcode rows reviewed (358 CORPUS from five-target corpus harvest incl. AVX-512/SVE/RVV shapes, 152 HAND from lowering/emitter code for dead/post-regalloc/sanitizer/pair64 ops; was 378 UNREVIEWED). No UNSEEN slots; opcode_table_check rejects UNREVIEWED/DRAFT/UNSEEN so new opcodes land reviewed. CI scan runs AOT_FULL instead of INTERNAL, and test-verify-ir-corpus + test-verify-ir-fuzz are wired into CI. Operand-shape verification is now trustworthy for every opcode in AOT_FULL/HOSTED_V1 (the M1 loader trust boundary); HOSTED_V1 subset unchanged. Producers that omitted an unused temp field (leaving 0 rather than TEMP_NONE: KMOVW/KNOTW, SVE predicate/load/reduction, RVV load/move, masked loads, broadcast/conflict/expand/compress, vzeroupper) now write TEMP_NONE explicitly so NONE rows match emitted IR.
-- Sprint 406: Error-returning IR verifier, V1: zc_ir_verify(buf, n, opts, list) never prints, exits or aborts and reports into a caller-owned ZcIrDiag array (check_id, instruction index, opcode name, operand slot); returns 0, 1 or -1 (out of memory or limit). ir_verify_instrs and ir_verify are wrappers with the same output and exit(70). Hosted modes are reserved for later sprints.
-- Sprint 405: Opcode names are frozen: tools/verify/opcode_names_baseline.txt (507 names, append-only) and opcode_table_check.py fail on a removed or renamed opcode or an opcode missing from the baseline; --update-baseline appends. The planned text IR is name-based.
-- Sprint 403: lower_call_arg_by_value split again: lower_call_arg_big_struct_ptr (big-struct pointer conversion and shadow copy) and lower_call_arg_struct_tail (register chunks of structs over 8 bytes). Output unchanged.
-- Sprint 402: lower_expr_call argument loop, second cut: the non-FP argument branch (structs and unions by value, hidden pointers, memory arguments, vectors, integers, 128-bit scalars; 741 lines) moved into lower_call_arg_by_value. No return, break or outer continue left it (its one continue belongs to an inner chunk loop), so it is void; the stream counters, spill index, memory-range state and temp go in by pointer. No output change.
-- Sprint 401: lower_expr_call argument loop, first cut: the Microsoft x64 slot placement, C99 complex argument and GNU variably-modified struct argument blocks moved into lower_call_arg_ms_abi, lower_call_arg_complex and lower_call_arg_vla_struct. Each returns true when it consumed the argument (the loop then advances and continues); locals they update (stream counters, spill index, temp, callee_fn) go in by pointer, arrays decay to pointers. No output change.
-- Sprint 400: lower_expr_call return shaping (complex, vector and 9-16 byte struct returns) moved into lower_call_complex_ret, lower_call_vector_ret and lower_call_small_struct_ret in ir/lowering/call.c. Each stores the result temp in an out-parameter and returns true when it applies; no output change.
-
-- Sprint 565: a simple indexed store to a narrower integer element produces a new scalar temp when the RHS is a 128-bit pair. The assignment result uses the element type, without mutating the wide source or hiding a type-tag diagnostic.
-
-IR contract ratchet (Sprint 747): `tools/verify/ir_contract_check.py` quantifies structural contracts (538 opcodes as of Sprint 747; 545 current; 39-byte packed `Instr`, 16 fields; 32-bit temp ids vs 65535 temp-tag cap; `REG_FLAGS` equals the flags-none value 255; five pseudo-instructions `OP_CALL_ARG`/`OP_CALL_FPSLOT`/`OP_CALL_RANGE`/`OP_ASM_ARG`/`OP_ASM_LABEL` with verifier adjacency checks) separately from cleanup items (stale 51-opcode/32-byte/`TEMP_NONE (0xFFFF)` comments, duplicate `REG_FLAGS`). Any drift fails until the baseline moves with the change. Schema/payload separation from the packed `Instr` remains structural future work, not a comment cleanup.
+- See [Frontend & Types](./frontend-and-types.md)
+- See [Build & Verification](./build-and-verification.md)
+- See [zero_san roadmap](./sanitizer-roadmap.md)
+- See [Performance Measurements](./perf-measurements.md)
+- Full plan & phases: [Development Plan §10](../development_plan.md)
