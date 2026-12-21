@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-21T03:33:55Z
+timestamp: 2026-12-21T04:58:22Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1008,6 +1008,8 @@ Sprint 217 completes Item #16 multi-ISA backend refactoring across linker reloca
 - Sprint 484: the RV32/RV64 raw `OP_LOAD_BYTE` and `OP_LOAD_16` hooks now emit `lbu` and `lhu`, matching the text emitter and the IR zero-extension contract. Explicit `OP_SEXT8`/`OP_SEXT16` still implement signed reads. `test/isa_qemu/59_riscv_narrow_loads.c` compares plain, signed and unsigned complex byte/halfword reads against GCC on all five targets.
 
 ## Atomic Compound Assignment RMW (Sprint 539)
+
+Sprint 922: ARM-mode word CAS copies any source already overwritten by an earlier working-register move from its saved slot. The observed value or boolean result replaces the destination slot before restoring the working registers, so a live operand cannot be lost during restore. Raw and GNU text retain their before/after DMBs and exclusive-store retry; narrow, wide and Thumb paths and other atomic operations are unchanged. `test/isa_qemu/155_a32_word_cas.c` retains the failing standalone shape; `156_a32_word_cas_forms.c` checks GNU, C11 and legacy CAS forms, successful replacement and failed expected-value writeback.
 
 Scalar `_Atomic` compound assignment (`+= -= *= /= %= &= |= ^= <<= >>=`) is a hardware RMW on all five targets, both MC and asm-text twins. Lowering (`zc_assign_atomic_compound`, `ir/lowering/assign/assign.c`, intercepted at the top of `lower_expr_assign` before the shape guards): integer/pointer `+=`/`-=` (non-`_Bool`, non-RISC-V-narrow) is `OP_ATOMIC_XADD` on a copied delta; every other op is an IR CAS loop (load old, compute desired, `OP_ATOMIC_CMPXCHG`, retry on mismatch), seq_cst. Coverage: integer/`_Bool`/enum/pointer/float/double LHS, widths 1/2/4/8 up to the target slot, global/member/deref/index/local shapes, address evaluated once, pointer scaling, narrow masking + extension, `_Bool` normalization (excluded from fetch-add), float/double via bitcast through a fixed 16-byte frame slot (never alloca: a compound in a user loop must not grow the stack per iteration), RISC-V sub-word via masked containing-word CAS. Exclusions, stated plainly: `_Atomic _Complex double`/`long double` compound stays on the Sprint 522 value-correct non-atomic path (Sprint 569 below); 64-bit atomics on 32-bit targets keep the plain lowering; bitfield/decimal/long-double/float128/struct LHS and scalar LHS with a complex RHS excluded.
 
