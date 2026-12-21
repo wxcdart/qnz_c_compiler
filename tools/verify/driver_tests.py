@@ -1032,6 +1032,55 @@ def check_grouped_brace_address(scratch):
                   f"rc={rc} err={err!r}")
 
 
+def check_grouped_array_decay(scratch):
+    """Verify every group/cast slot, architecture relocation, and scaled addend."""
+    readelf = shutil.which("readelf")
+    if not readelf:
+        check("grouped-array-decay-reloc-tools", False, "requires GNU readelf")
+        return
+    fixture = src("grouped_brace_array_decay_reloc.c")
+    obj = str(scratch / "grouped-array-decay.o")
+    slots = {"grouped_ptrs": [0, 0, 0, 0, 4], "scaled_ptrs": [4, 1]}
+    targets = (
+        ("x86-64", [], 8, "R_X86_64_64"),
+        ("aarch64", [], 8, "R_AARCH64_ABS64"),
+        ("aarch32", [], 4, "R_ARM_ABS32"),
+        ("aarch32", ["-mthumb"], 4, "R_ARM_ABS32"),
+        ("riscv64", [], 8, "R_RISCV_64"),
+        ("riscv32", [], 4, "R_RISCV_32"),
+    )
+    for target, extra, width, kind in targets:
+        for level in range(4):
+            for label, mode in (("plain", []), ("pic", ["-fPIC"]), ("pie", ["-fPIE"])):
+                name = f"grouped-array-decay-{target}{'-thumb' if extra else ''}-O{level}-{label}"
+                args = ["--target", target, *extra, f"-O{level}", *mode, "-c", fixture, "-o", obj]
+                rc, _, err = run_zerocc(args)
+                if rc:
+                    check(name, False, err)
+                    continue
+                elf = subprocess.run([readelf, "-srW", obj], capture_output=True,
+                                     text=True, timeout=30)
+                starts = {symbol: int(value, 16) for value, symbol in re.findall(
+                    r"^\s*\d+:\s+([0-9a-f]+)\s+\d+\s+OBJECT\s+GLOBAL\s+\S+\s+\d+\s+"
+                    r"(grouped_ptrs|scaled_ptrs)\s*$", elf.stdout, re.M)}
+                want = sorted((starts[symbol] + i * width, kind, addend)
+                              for symbol, offsets in slots.items() if symbol in starts
+                              for i, addend in enumerate(offsets))
+                got = sorted((int(off, 16), typ, int(add, 16)) for off, typ, add in re.findall(
+                    r"^([0-9a-f]+)\s+[0-9a-f]+\s+(R_\S+)\s+[0-9a-f]+\s+target_array\s+\+\s+"
+                    r"([0-9a-f]+)\s*$", elf.stdout, re.M))
+                check(name, elf.returncode == 0 and starts.keys() == slots.keys() and got == want,
+                      f"expected {want}; got {got}; {elf.stderr}")
+
+    # The previous fallthrough put process-dependent host pointers in .data.
+    args = ["-O0", "-c", fixture, "-o", obj]
+    first = run_zerocc(args)
+    before = Path(obj).read_bytes() if first[0] == 0 else None
+    second = run_zerocc(args)
+    check("grouped-array-decay-reproducible", second[0] == 0 and before == Path(obj).read_bytes(),
+          first[2] or second[2] or "identical compilations produced different objects")
+
+
 def check_null_base_offset_diagnostics(scratch):
     bad = scratch / "null-base-offset-bad.c"
     for name, expression in (
@@ -1119,6 +1168,7 @@ def main():
         check_jit_phase_reporting()
         check_preprocessed_assembly(tmp)
         check_grouped_brace_address(scratch)
+        check_grouped_array_decay(scratch)
         check_null_base_offset_diagnostics(scratch)
         check_wide_atomics(scratch)
         check_member_load_width(scratch)

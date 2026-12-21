@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-19T16:44:38Z
+timestamp: 2026-12-21T12:29:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -63,6 +63,10 @@ JIT memory layout is `[text][rodata]` on the code page (made RX after copy) and 
 - **Kind 1** (`&global`): `R_X86_64_64` against the target global's `STT_OBJECT` symbol (value = its `data_offset`), addend 0.
 - The ELF writer supports **multiple relocation sections**: `elf_writer_add_relocation(ctx, section_idx, ...)` records the target section per entry; at write time entries are grouped into one `.rela.<sec>` section per distinct target (`.rela..text`, `.rela..data`, ...), each with `sh_info` = its target section index. The section-index convention is ELF 1-based over `ctx->sections[]` (index 0 is the null section).
 - The `-S` path emits `.data` and symbolic relocation directives. For AArch32 function pointers (kind 3), Sprint 620 emits `.long symbol` and advances four bytes, matching `R_ARM_ABS32` in raw ELF. Remaining bytes are emitted at their existing offsets. Sprint 629 uses `.long` for absolute RV32 references, matching `R_RISCV_32`. That consumes only the relocated word, keeping adjacent data intact. Integer label differences retain their recorded widths.
+
+### Grouped array decay (Sprint 929)
+
+In a static brace initializer, a grouped array designator such as `(outputs)` is a symbolic address, including in a chained designator such as `.p.outputs = (outputs)`. The brace walker recognizes balanced grouping, pointer casts, and trailing constant offsets before scalar folding can read the compiler-process data buffer. The shared address-prefix walk preserves `(char *)(a + 1)` in element units and `((char *)a) + 1` in byte units. The existing data-relocation path writes the pointer at the selected leaf; no emitter changes are needed.
 
 ## Companion Conventions
 

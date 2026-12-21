@@ -23,6 +23,7 @@ typedef struct {
     bool is_cast[24];
     size_t scale[24];
     int gdepth;
+    bool has_non_pointer_cast;
 } ZcAddrPrefix;
 
 static inline size_t zc_skip_addr_prefix(ZeroCCCompiler *c, size_t pos, ZcAddrPrefix *pfx) {
@@ -43,6 +44,7 @@ static inline size_t zc_skip_addr_prefix(ZeroCCCompiler *c, size_t pos, ZcAddrPr
             cast_t = zero_cc_type_ptr(&cast_t);
         }
         if (tp >= c->lex.token_count || c->lex.tokens[tp].type != TK_RPAREN) break;
+        if (pfx && cast_t.tag != TYPE_PTR) pfx->has_non_pointer_cast = true;
         if (pfx && pfx->n < 24) {
             pfx->is_cast[pfx->n] = true;
             pfx->scale[pfx->n] = (cast_t.tag == TYPE_PTR && cast_t.base && cast_t.base->size > 0)
@@ -92,8 +94,8 @@ static inline void zc_close_addr_parens(ZeroCCCompiler *c, size_t *pos, int *pde
 static inline void zc_addr_const_offset(ZeroCCCompiler *c, size_t *ap, size_t scale, size_t *addoff) {
     if (*ap + 1 < c->lex.token_count && c->lex.tokens[*ap + 1].type == TK_NUM &&
         (c->lex.tokens[*ap].type == TK_PLUS || c->lex.tokens[*ap].type == TK_MINUS)) {
-        int64_t delta = c->lex.tokens[*ap + 1].num_val * (int64_t)(scale ? scale : 1);
-        *addoff += (size_t)(c->lex.tokens[*ap].type == TK_MINUS ? -delta : delta);
+        size_t delta = (size_t)c->lex.tokens[*ap + 1].num_val * (scale ? scale : 1);
+        *addoff += c->lex.tokens[*ap].type == TK_MINUS ? -delta : delta;
         *ap += 2;
     }
 }
@@ -143,10 +145,10 @@ static inline size_t zc_addr_left_scale(const ZcAddrPrefix *pfx, int pdepth,
  * an enclosing expression group after it, and offsets may repeat
  * (`((&arr[2]) - 1) + 2`).  Leave untracked delimiters to the brace
  * walker, and diagnose an opener that never closed. */
-static inline void zc_finish_brace_addr(ZeroCCCompiler *c, size_t ap, int pdepth,
-                                int gdepth, int pdepth0,
-                                const ZcAddrPrefix *pfx, size_t leaf_scale,
-                                size_t *addoff) {
+static inline bool zc_walk_brace_addr(ZeroCCCompiler *c, size_t *end, int pdepth,
+                                     int gdepth, int pdepth0, const ZcAddrPrefix *pfx,
+                                     size_t leaf_scale, size_t *addoff) {
+    size_t ap = *end;
     /* Closes already consumed interleaved with member/index steps. */
     int closes = (pdepth0 - pdepth) + ((pfx ? pfx->gdepth : 0) - gdepth);
     for (;;) {
@@ -159,8 +161,48 @@ static inline void zc_finish_brace_addr(ZeroCCCompiler *c, size_t ap, int pdepth
                              zc_addr_left_scale(pfx, pdepth0, closes, leaf_scale), addoff);
         if (ap == before) break;
     }
+    *end = ap;
+    return !pdepth && !gdepth;
+}
+
+static inline void zc_finish_brace_addr(ZeroCCCompiler *c, size_t ap, int pdepth,
+                                        int gdepth, int pdepth0, const ZcAddrPrefix *pfx,
+                                        size_t leaf_scale, size_t *addoff) {
+    bool closed = zc_walk_brace_addr(c, &ap, pdepth, gdepth, pdepth0, pfx, leaf_scale, addoff);
     c->lex.token_pos = ap;
-    if (pdepth || gdepth) diag_report_error_at_token(c, "unclosed parentheses in brace address initializer");
+    if (!closed) diag_report_error_at_token(c, "unclosed parentheses in brace address initializer");
+}
+
+static inline ZeroCCSym *zc_find_static_local(ZeroCCCompiler *c, const char *name) {
+    for (size_t li = c->loc.count; li > 0; li--) {
+        ZeroCCSym *ls = &c->loc.syms[li - 1];
+        if (strcmp(ls->name, name) == 0 && ls->is_static_local) return ls;
+    }
+    return NULL;
+}
+
+/* Probe the entire prefixed array address, not just the identifier. An
+ * expression such as (a == a) belongs to constant folding, not a relocation. */
+static inline bool zc_probe_brace_array_decay(ZeroCCCompiler *c, size_t *ident, size_t *end,
+                                      size_t *addoff) {
+    ZcAddrPrefix pfx;
+    size_t pos = zc_skip_addr_prefix(c, c->lex.token_pos, &pfx);
+    if (pfx.has_non_pointer_cast || pos >= c->lex.token_count ||
+        c->lex.tokens[pos].type != TK_IDENT) return false;
+    const char *name = c->lex.tokens[pos].str_val;
+    ZeroCCGlobalVar *gv = find_global_var(c, name);
+    ZeroCCSym *sl = gv ? NULL : zc_find_static_local(c, name);
+    const ZeroCCType *type = gv ? &gv->type : (sl ? &sl->type : NULL);
+    if (!type || type->tag != TYPE_ARRAY || !type->base) return false;
+    size_t ap = pos + 1, offset = 0;
+    if (!zc_walk_brace_addr(c, &ap, 0, pfx.gdepth, 0, &pfx, type->base->size, &offset) ||
+        ap >= c->lex.token_count ||
+        (c->lex.tokens[ap].type != TK_COMMA && c->lex.tokens[ap].type != TK_RBRACE))
+        return false;
+    *ident = pos;
+    *end = ap;
+    *addoff = offset;
+    return true;
 }
 
 /* Sprint 854: trailing steps on a scalar static-local pointer

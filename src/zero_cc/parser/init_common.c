@@ -2159,14 +2159,6 @@ static void zc_static_local_data_reloc(ZeroCCDataReloc *dr, ZeroCCSym *sym,
              sym->static_global_name);
 }
 
-static ZeroCCSym *zc_find_static_local(ZeroCCCompiler *c, const char *name) {
-    for (size_t li = c->loc.count; li > 0; li--) {
-        ZeroCCSym *ls = &c->loc.syms[li - 1];
-        if (strcmp(ls->name, name) == 0 && ls->is_static_local) return ls;
-    }
-    return NULL;
-}
-
 static void zc_init_cursor_leaf(size_t *cursor, bool has_desig, const ZcInitTarget *tgt) {
     if (!cursor) return;
     if (has_desig) {
@@ -2200,6 +2192,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
     while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
         size_t iter_start = c->lex.token_pos;
         size_t cast_str_close = 0;
+        size_t array_end = 0, array_ident = 0, array_addoff = 0;
         char fn_probe_name[128];
         bool has_desig = false;
         bool is_range = false;
@@ -2554,7 +2547,10 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             }
             }
         } else if (c->lex.token_pos < c->lex.token_count &&
-                   ((c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                   ((c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
+                     tgt.val_type.tag == TYPE_PTR &&
+                     zc_probe_brace_array_decay(c, &array_ident, &array_end, &array_addoff)) ||
+                    (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
                      (find_global_var(c, c->lex.tokens[c->lex.token_pos].str_val) ||
                       zc_find_static_local(c, c->lex.tokens[c->lex.token_pos].str_val)) &&
                      (tgt.val_type.tag == TYPE_PTR || tgt.scalar_sz == 8 ||
@@ -2568,11 +2564,11 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                      zc_probe_cast_global_array(c, &c->lex.token_pos)))) {
             /* Global array or variable decay to pointer in aggregate initializer (C99 6.3.2.1p3) */
             char refn[128];
-            snprintf(refn, sizeof(refn), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+            snprintf(refn, sizeof(refn), "%s", c->lex.tokens[array_end ? array_ident : c->lex.token_pos].str_val);
             ZeroCCGlobalVar *rgv = find_global_var(c, refn);
             ZeroCCSym *rsl = rgv ? NULL : zc_find_static_local(c, refn);
-            c->lex.token_pos++;
-            size_t addoff = 0;
+            c->lex.token_pos = array_end ? array_end : c->lex.token_pos + 1;
+            size_t addoff = array_addoff;
             if ((rgv || rsl) && c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
                 ZeroCCType rtt = rgv ? rgv->type : rsl->type;
                 int64_t resz = (rtt.tag == TYPE_ARRAY && rtt.base && rtt.base->size > 0) ?
@@ -2585,17 +2581,13 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                 ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
                 dr->data_patch_offset = data_patch_off + tgt.abs_off;
-                int gidx = -1;
-                for (size_t gi = 0; gi < c->syms.global_var_count; gi++) {
-                    if (strcmp(c->syms.global_vars[gi].name, refn) == 0) { gidx = (int)gi; break; }
-                }
                 if (rsl) {
                     zc_static_local_data_reloc(dr, rsl, addoff);
                 } else {
                     dr->target_kind = 1; /* global variable target */
                     dr->rodata_offset = 0;
                     dr->target_data_offset = rgv->data_offset + addoff;
-                    dr->target_global_idx = gidx;
+                    dr->target_global_idx = (int)(rgv - c->syms.global_vars);
                 }
             }
             zc_init_cursor_leaf(cursor, has_desig, &tgt);
