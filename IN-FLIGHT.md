@@ -13,11 +13,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Linker script explicit VMA honored | 936 | Develop | Explicit section address (.text 0x08001000) silently ignored, parser never sets has_explicit_vma; honor it and advance region cursor past extent (GNU ld semantics). linker_script.h + linker.c. | `cb405313` | Claimed; reproduced 2026-12-21 probe935 | After 935, before 938. |
 | Linker script NOLOAD canonical section accounting | 937 | Develop | .data (NOLOAD) flips outsec nobits with memsz 0: size 0, _sdata=_edata, .bss overlaps, commons/GOT extent vanishes; account cursor as memsz and advance region. linker.c. | `cb405313` | Claimed; reproduced 2026-12-21 probe935 thumb | After 936, before 938. |
 | Linker layout-freeze invariant | 938 | Develop | layout_frozen guard on outsec growth helpers/direct cursor writes after VMA assignment; derive size/memsz once before VMA. No behavior change intended. | `cb405313` | Claimed | After 935-937 bugs-first. |
-
-
-
-
-
 | Thumb GNU-text word compare-exchange | 939 | Instinct compiler lane | Correct the stock word compare-exchange value/staging mismatch in Thumb GNU text; keep ARM, passing Thumb forms, and raw emission unchanged. | `c833fa71` | Claimed | Approved Thumb CAS queue item; independent of Develop linker layout work and of standalone raw termination. |
 
 <details>
@@ -25,6 +20,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Develop | 760 | Develop lead | Fix RISC-V64 text-asm scalar _Float16 conversion via libgcc helper returning 0 (Sprint 753 residual); focused regression | `37c0e48f` | Landed as `e3c8a188` | Landed |
 | Host ASan portability and wide-literal intern leak | 919 | Instinct compiler lane | Release compiler-owned wide-literal intern storage and keep the FP16, signed-zero, and C11 thread fixtures portable under host ASan. | `fc1a9888` | Landed as `fd119c69` and `eb66a41d` | Leak teardown and fixture work are separate. 934-based stack: native 582/582; host ASan 574/574 eligible, eight existing exclusions unchanged; nine runtime archives byte-identical to native; FP16 raw/text and GCC real-hardware 8/8. |
 | Host ASan ext80 nested-function trampoline | 921 | Instinct compiler lane | Run the unchanged ext80 captured callback in the instrumented ZeroCC JIT rather than the GCC ASan fake-stack trampoline. | `f900e88c` | Landed as `e06d157a` | Ext80 JIT passed with leak detection on and a non-executable stack. Native and standalone verification paths unchanged; no carry. |
 | Own-linker .bss memsz alignment gaps | 934 | Develop | NOBITS memsz must include alignment gap (cursor-based) so .bss sh_size/LOAD p_memsz/_ebss cover aligned foreign objects; repro small_bss[3]+_Alignas(4096) big_bss[16] --zerocc-link segfault. linker.c place_input_section. | `3c32a4a2` | Landed c95f49b0; test 581/581 driver 566/566 baremetal PASS linker 65/69 (4 env) | After 933, Walter approved queue 2026-12-21; preserve active claims. |
@@ -333,12 +329,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 </details>
 
 <details>
-<summary>Released claims (1 row)</summary>
+<summary>Released claims (2 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Reason |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | Linker script unknown region diagnostic | 935 | Develop | Script section naming nonexistent region silently gets VMA 0 (my_data at 0, no diagnostic); error instead. linker.c layout_sections script branch. | `cb405313` | Landed 05477d43; baremetal PASS test 582/582 driver 566/566 linker 65/69 (4 env) style 0 OKF PASS | Bugs-first before 938 invariant; preserve 905-907/917. |
-| Develop | 760 | Develop lead | Fix RISC-V64 text-asm scalar _Float16 conversion via libgcc helper returning 0 (Sprint 753 residual); focused regression | `37c0e48f` | Landed as `e3c8a188` | Landed |
 | AArch32 correctness | 759 | Instinct compiler lane | Fix the AArch32-only ILP32 seed 1 expression case 164 differential failure; focused regression, raw/text AOT and 64-bit object parity. Preserve Sprint 756 and other active claims. | `d2923041` | Released (parked) | Investigation blocked by safety checks; evidence retained privately. No fix landed. |
 
 </details>
