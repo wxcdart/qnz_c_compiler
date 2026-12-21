@@ -290,115 +290,6 @@ bool zero_cc_binop_is_unsigned(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return (lu || ru);
 }
 
-/* C11 6.5.7.3p2 / 6.5.5p5: the result of an arithmetic operation on a
- * bit-field is converted back to the bit-field type (bit pattern reduced
- * to the field width; signed fields wrap in two's complement). Operands
- * are integer-promoted first, so without this `a.u33 * a.u33` on a 33-bit
- * field keeps the full 64-bit product (c-torture bitfld-3).  GCC's rule:
- *  - one operand a bit-field, the other a plain integer -> reduce to the
- *    bit-field type;
- *  - both operands bit-fields -> reduce only when they are the SAME
- *    declared field type (same struct + member), else the result keeps
- *    the common integer type (33-bit + 40-bit fields do NOT reduce).
- * Returns the (possibly new) result temp. */
-int zc_binop_bitfield_reduce(ZeroCCCompiler *c, ZeroCCASTArena *arena,
-                             ASTRef left_ref, ASTRef right_ref, int result_temp) {  /* Sprint 114: extern (shared with lowering/unop.c) */
-    /* Extract (struct name, member offset, width, signedness) of a
-     * bit-field NODE_MEMBER operand; 0 when not a bit-field. */
-    struct BFKey { const char *st_name; int32_t offset; uint8_t width; bool signed_; } k[2];
-    for (int side = 0; side < 2; side++) {
-        k[side].st_name = NULL;
-        k[side].offset = 0;
-        k[side].width = 0;
-        k[side].signed_ = false;
-        ASTRef ref = side == 0 ? left_ref : right_ref;
-        if (ref == AST_NULL) continue;
-        ZeroCCASTNode *op = zero_cc_ast_get(arena, ref);
-        if (!op || op->tag != NODE_MEMBER || !(op->flags & NODE_MEMBER_IS_BITFIELD)) continue;
-        k[side].width = (uint8_t)((op->aux.step >> 8) & 0xFF);
-        k[side].signed_ = ((op->aux.step >> 16) & 1) != 0;
-        k[side].offset = (int32_t)op->aux.alt;
-        ZeroCCASTNode *base = zero_cc_ast_get(arena, op->left);
-        const ZeroCCType *bt = NULL;
-        if (base && base->tag == NODE_IDENT) {
-            ZeroCCSym *bs = zero_cc_find_local(c, base->s.str);
-            ZeroCCGlobalVar *bg = bs ? NULL : find_global_var(c, base->s.str);
-            const ZeroCCType *raw = bs ? &bs->type : (bg ? &bg->type : NULL);
-            if (raw) {
-                bt = (raw->tag == TYPE_PTR) ? raw->base : raw;
-            }
-        } else if (base && (base->tag == NODE_UNOP) &&
-                   (base->aux.op == '*' || base->aux.op == TK_STAR)) {
-            /* *p / *arr: the pointee struct's type is not recoverable
-             * here without lowering - conservatively leave st_name NULL
-             * (only blocks the both-bitfield-same-type reduction). */
-            bt = NULL;
-        }
-        if (bt && (bt->tag == TYPE_STRUCT || bt->tag == TYPE_UNION)) {
-            k[side].st_name = bt->struct_name;
-        }
-    }
-    bool l_bf = k[0].width != 0, r_bf = k[1].width != 0;
-    bool reduce = false;
-    int use_side = 0;
-    if (l_bf && r_bf) {
-        bool same_member = k[0].st_name && k[1].st_name &&
-            k[0].st_name[0] && k[0].offset == k[1].offset &&
-            strcmp(k[0].st_name, k[1].st_name) == 0 &&
-            k[0].width == k[1].width && k[0].signed_ == k[1].signed_;
-        if (same_member) {
-            reduce = true;
-            use_side = 0;
-        } else if (k[0].width != k[1].width) {
-            /* Different field types: GCC converts the result to the WIDER
-             * field type (2^40 stays in a 41-bit product, vanishes in a
-             * 40-bit one). */
-            reduce = true;
-            use_side = (k[0].width > k[1].width) ? 0 : 1;
-        } else if (k[0].signed_ != k[1].signed_) {
-            /* Equal width, mixed signedness: the unsigned field wins, as in
-             * the usual arithmetic conversions. */
-            reduce = true;
-            use_side = k[0].signed_ ? 1 : 0;
-        }
-        /* Equal width + equal signedness, different members: the common
-         * type is a plain integer type - no reduction (x40a + x40b). */
-    } else if (l_bf) {
-        reduce = true;
-        use_side = 0;
-    } else if (r_bf) {
-        reduce = true;
-        use_side = 1;
-    }
-    if (!reduce) return result_temp;
-    uint8_t bit_width = k[use_side].width;
-    bool is_signed = k[use_side].signed_;
-    /* C11 6.3.1.1p2: a bit-field whose values fit in int / unsigned int
-     * (width <= 32 on this LP64 platform) is INTEGER-PROMOTED before the
-     * operation - the arithmetic then happens on plain ints, so there is
-     * no bit-field result to convert (c-torture bf-sign-2: `x.u15 - 2`
-     * must be the int -2, not the 15-bit pattern 0x7FFF).  Only fields
-     * wider than unsigned int stay un-promoted and get the reduction. */
-    if (bit_width == 0 || bit_width <= 32 || bit_width >= 64) return result_temp;
-    uint64_t mask = (1ULL << bit_width) - 1;
-    int mask_t = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, mask_t, (int64_t)mask);
-    int red = zc_alloc_temp(c);
-    ir_emit_and(c, red, result_temp, mask_t);
-    result_temp = red;
-    if (is_signed) {
-        int64_t sign_bit = (int64_t)(1ULL << (bit_width - 1));
-        int sign_t = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, sign_t, sign_bit);
-        int x = zc_alloc_temp(c);
-        ir_emit_xor(c, x, result_temp, sign_t);
-        int e = zc_alloc_temp(c);
-        ir_emit_sub(c, e, x, sign_t);
-        result_temp = e;
-    }
-    return result_temp;
-}
-
 /* GNU __int128 (Sprint 109): 64-bit (x op y) -> boolean temp (0/1). */
 int zc_cmp64_bool(ZeroCCCompiler *c, int x, int y, int cc) {  /* Sprint 114: extern (shared with lowering/unop.c) */
     int b = zc_alloc_temp(c);
@@ -595,15 +486,23 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                         cl_ti ? type_is_unsigned(cl_ti) : unsigned_);
         if (shift) {
             int count = lower_expr(c, arena, node->right);
-            return zc_w32_i128_shift(c, op, l, count, unsigned_);
+            int res = zc_w32_i128_shift(c, op, l, count, unsigned_);
+            return zc_bitfield_reduce128_addr(c, arena, node->left, AST_NULL, res, false);
         }
         ZcExprVal rv = lower_expr_val(c, arena, node->right);
         int r = rv.temp;
         if (!rv.is_128)
             r = zc_w32_i128_from_scalar(c, r, rv.is_64 != 0,
                                         cr_ti ? type_is_unsigned(cr_ti) : unsigned_);
-        if (divmod) return zc_w32_i128_divmod(c, op, l, r, unsigned_);
-        return zc_w32_i128_binop(c, op, l, r, unsigned_);
+        if (divmod) {
+            int res = zc_w32_i128_divmod(c, op, l, r, unsigned_);
+            return zc_bitfield_reduce128_addr(c, arena, node->left, node->right, res, true);
+        }
+        {
+            int res = zc_w32_i128_binop(c, op, l, r, unsigned_);
+            if (cmp) return res;
+            return zc_bitfield_reduce128_addr(c, arena, node->left, node->right, res, true);
+        }
     }
 
     if (shift) {
@@ -618,14 +517,18 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int res = zc_alloc_temp(c);
         if (cr_node && cr_node->tag == NODE_INT) {
             int64_t N = cr_node->int_val;
-            if (N <= 0) { ir_emit_mov128(c, res, l); c->expr.is_128 = 1; return res; }
+            if (N <= 0) {
+                ir_emit_mov128(c, res, l);
+                c->expr.is_128 = 1;
+                return zc_bitfield_reduce128(c, arena, node->left, AST_NULL, res, false);
+            }
             int s_lo = zc_alloc_temp(c); ir_emit_lo128(c, s_lo, l);
             int s_hi = zc_alloc_temp(c); ir_emit_hi128(c, s_hi, l);
             int dlo = zc_alloc_temp(c), dhi = zc_alloc_temp(c);
             zc_emit_128_shift(c, dlo, dhi, s_lo, s_hi, N, op, !unsigned_);
             ir_emit_mk128(c, res, dlo, dhi);
             c->expr.is_128 = 1;
-            return res;
+            return zc_bitfield_reduce128(c, arena, node->left, AST_NULL, res, false);
         }
         /* Variable count: the generic path would shift only the low
          * 64 bits and drop the high half entirely. */
@@ -636,7 +539,7 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         zc_emit_128_shift_var(c, dlo, dhi, s_lo, s_hi, r, op, !unsigned_);
         ir_emit_mk128(c, res, dlo, dhi);
         c->expr.is_128 = 1;
-        return res;
+        return zc_bitfield_reduce128(c, arena, node->left, AST_NULL, res, false);
     }
 
     /* arithmetic & comparison: widen both operands to GPR128 */
@@ -652,7 +555,7 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     if (divmod) {
         int res = zc_emit_128_divmod(c, l, r, op, unsigned_);
         c->expr.is_128 = 1;
-        return res;
+        return zc_bitfield_reduce128(c, arena, node->left, node->right, res, true);
     }
 
     if (arith) {
@@ -666,7 +569,7 @@ int zc_lower_binop128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             case TK_CARET: ir_emit_xor128(c, res, l, r); break;
         }
         c->expr.is_128 = 1;
-        return res;
+        return zc_bitfield_reduce128(c, arena, node->left, node->right, res, true);
     }
 
     /* comparison: boolean result. hi compared signed/unsigned per type; the
@@ -893,6 +796,9 @@ int zc_lower_binop64(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
         c->expr.is_64 = 0;  /* the result is a 0/1 boolean, not 64-bit */
         return result_temp;
     }
+    result_temp = zc_bitfield_reduce64(c, arena, node->left,
+                                       is_shift ? AST_NULL : node->right,
+                                       result_temp, !is_shift);
     c->expr.is_64 = 1;
     return result_temp;
 }
@@ -2222,19 +2128,19 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 ir_emit_add(c, result_temp, left_temp, right_temp);
                 zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)result_temp,
                                        left_temp, right_temp, ZC_OVF_OP_ADD);
-                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp);
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp, true);
                 break;
             case TK_MINUS:
                 ir_emit_sub(c, result_temp, left_temp, right_temp);
                 zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)result_temp,
                                        left_temp, right_temp, ZC_OVF_OP_SUB);
-                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp);
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp, true);
                 break;
             case TK_STAR:
                 if (!x86_lower_mul33(c, arena, node, result_temp, left_temp, right_temp)) ir_emit_mul(c, result_temp, left_temp, right_temp);
                 zc_maybe_emit_ovf_trap(c, arena, node, (uint32_t)result_temp,
                                        left_temp, right_temp, ZC_OVF_OP_MUL);
-                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp);
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp, true);
                 break;
             case TK_SLASH: {
                 int lu = 0, ru = 0;
@@ -2254,7 +2160,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                  * The divisor temp is live across both instructions. */
                 zc_maybe_emit_div_zero_trap(c, arena, node, right_temp);
                 ir_emit_div(c, result_temp, left_temp, right_temp);
-                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, AST_NULL, result_temp);
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp, true);
                 if (zero_cc_binop_is_unsigned(c, arena, node->left, node->right)) {
                     ir_mark_last_unsigned(c, 1);
                 }
@@ -2273,7 +2179,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 /* Check BEFORE the mod: see TK_SLASH (x86 idiv SIGFPE). */
                 zc_maybe_emit_rem_zero_trap(c, arena, node, right_temp);
                 ir_emit_mod(c, result_temp, left_temp, right_temp);
-                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, AST_NULL, result_temp);
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp, true);
                 if (zero_cc_binop_is_unsigned(c, arena, node->left, node->right)) {
                     ir_mark_last_unsigned(c, 1);
                 }
@@ -2281,12 +2187,15 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             }
             case TK_AMP:
                 ir_emit_and(c, result_temp, left_temp, right_temp);
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp, true);
                 break;
             case TK_PIPE:
                 ir_emit_or(c, result_temp, left_temp, right_temp);
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp, true);
                 break;
             case TK_CARET:
                 ir_emit_xor(c, result_temp, left_temp, right_temp);
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp, true);
                 break;
             case TK_SHL:
                 /* Check BEFORE the shift (uniform with TK_SLASH): the
@@ -2297,9 +2206,8 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 /* C11 6.5.8: the shift result is reduced to the width
                  * of the (un-promoted) bit-field when the left operand
                  * is one wider than unsigned int - `x.b << 36` on a
-                 * 40-bit field keeps only the low 40 bits (pr32244-1).
-                 * Bitwise & | ^ do NOT reduce. */
-                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, AST_NULL, result_temp);
+                 * 40-bit field keeps only the low 40 bits (pr32244-1). */
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, AST_NULL, result_temp, false);
                 break;
             case TK_SHR: {
                 /* Signed >> is an arithmetic shift (C: implementation-
@@ -2315,7 +2223,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 }
                 /* Same bit-field result reduction as TK_SHL
                  * (C11 6.5.8; signed fields re-sign-extend). */
-                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, AST_NULL, result_temp);
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, AST_NULL, result_temp, false);
                 break;
             }
             case TK_EQ:

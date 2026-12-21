@@ -447,6 +447,12 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
         c->expr.is_float = 0;
         c->expr.is_128 = 0;
         if (post) field_val = old_field;
+        {
+            TypeInfo *pti = ast_node_get_typeinfo(c, left_node);
+            if (pti && pti->kind == TYPE_KIND_INT128)
+                return zc_bf_value_to_i128(c, field_val, is_signed,
+                                           wide || !zc_target_is_32bit(c));
+        }
         if (wide && bit_width <= 32) {
             int t = zc_alloc_temp(c);
             ir_emit_trunc64_32(c, t, field_val);
@@ -719,6 +725,9 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
     c->expr.is_float = 0;
     c->expr.is_128 = 0;
     if (post) field_val = old_field;
+    if (ti && ti->kind == TYPE_KIND_INT128)
+        return zc_bf_value_to_i128(c, field_val, is_signed,
+                                   wide || !zc_target_is_32bit(c));
     if (wide && bit_width <= 32) {
         /* Narrow field in a wide container: the value promotes to
          * int, so hand back a plain 32-bit temp. */

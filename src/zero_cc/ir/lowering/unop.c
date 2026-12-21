@@ -1207,8 +1207,14 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     if (neg128_ti && neg128_ti->kind == TYPE_KIND_INT128) {
                         if (zc_target_is_32bit(c)) {
                             int slot = zc_w32_i128_unop(c, TK_MINUS, operand_temp);
+                            slot = zc_bitfield_reduce128_addr(c, arena, node->left,
+                                                              AST_NULL, slot, false);
                             ir_emit_mov_reg(c, result_temp, slot);
-                        } else ir_emit_neg128(c, result_temp, operand_temp);
+                        } else {
+                            ir_emit_neg128(c, result_temp, operand_temp);
+                            result_temp = zc_bitfield_reduce128(c, arena, node->left,
+                                                                AST_NULL, result_temp, false);
+                        }
                         c->expr.is_128 = 1;
                         break;
                     }
@@ -1216,10 +1222,14 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 if (zc_target_is_32bit(c) && (c->expr.is_64 || zc_node_is_int64(c, node))) {
                     int src = zc_operand_to64(c, arena, node->left);
                     ir_emit_neg64(c, result_temp, src);
+                    result_temp = zc_bitfield_reduce64(c, arena, node->left,
+                                                       AST_NULL, result_temp, false);
                     c->expr.is_64 = 1;
                     break;
                 }
                 ir_emit_neg(c, result_temp, operand_temp);
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left,
+                                                       AST_NULL, result_temp, false);
                 /* C99 6.5.3.3: the result type is the promoted operand
                  * type, so a 32-bit unsigned negation wraps at 32 bits
                  * (-1U == 0xFFFFFFFF, not 0xFFFFFFFFFFFFFFFF) and a
@@ -1372,8 +1382,14 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     if (tilde128_ti && tilde128_ti->kind == TYPE_KIND_INT128) {
                         if (zc_target_is_32bit(c)) {
                             int slot = zc_w32_i128_unop(c, TK_TILDE, operand_temp);
+                            slot = zc_bitfield_reduce128_addr(c, arena, node->left,
+                                                              AST_NULL, slot, false);
                             ir_emit_mov_reg(c, result_temp, slot);
-                        } else ir_emit_not128(c, result_temp, operand_temp);
+                        } else {
+                            ir_emit_not128(c, result_temp, operand_temp);
+                            result_temp = zc_bitfield_reduce128(c, arena, node->left,
+                                                                AST_NULL, result_temp, false);
+                        }
                         c->expr.is_128 = 1;
                         break;
                     }
@@ -1381,10 +1397,14 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 if (zc_target_is_32bit(c) && (c->expr.is_64 || zc_node_is_int64(c, node))) {
                     int src = zc_operand_to64(c, arena, node->left);
                     ir_emit_not64(c, result_temp, src);
+                    result_temp = zc_bitfield_reduce64(c, arena, node->left,
+                                                       AST_NULL, result_temp, false);
                     c->expr.is_64 = 1;
                     break;
                 }
                 ir_emit_not(c, result_temp, operand_temp);
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left,
+                                                       AST_NULL, result_temp, false);
                 break;
             }
             default:

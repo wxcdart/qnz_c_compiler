@@ -183,6 +183,9 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 }
                 c->expr.is_float = 0;
                 c->expr.is_128 = 0;
+                if (member_ti && member_ti->kind == TYPE_KIND_INT128)
+                    return zc_bf_value_to_i128(c, val, bf_signed,
+                                               bf_wide || !zc_target_is_32bit(c));
                 if (bf_wide && bw <= 32) {
                     int t = zc_alloc_temp(c);
                     ir_emit_trunc64_32(c, t, val);
@@ -272,7 +275,8 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                     c->expr.is_float = 1;
                     return val_temp;
                 }
-                if (member_is_wide_bf) {
+                if (member_is_128) { if (zc_target_is_32bit(c)) ir_emit_mov_reg(c, val_temp, multi_addr); else ir_emit_load128(c, val_temp, multi_addr); c->expr.is_128 = 1; }
+                else if (member_is_wide_bf) {
                     ir_emit_load128(c, val_temp, multi_addr);
                 } else if (zc_target_is_32bit(c) && (member_sz == 8 || member_bf64)) {
                     ir_emit_load64(c, val_temp, multi_addr, 0);
@@ -693,6 +697,8 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                         ir_emit_sub(c, val_temp, xor_temp, sign_temp);
                     }
                     c->expr.is_128 = 0;
+                    if (member_is_128)
+                        return zc_bf_value_to_i128(c, val_temp, is_signed, true);
                 }
                 c->expr.is_float = 0;
                 return val_temp;

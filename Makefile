@@ -132,6 +132,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/lowering/assign/index.o \
 	src/zero_cc/ir/lowering/assign/ident.o \
 	src/zero_cc/ir/lowering/bitfield.o \
+	src/zero_cc/ir/lowering/bitfield_reduce.o \
 	src/zero_cc/ir/lowering/binop.o \
 	src/zero_cc/ir/lowering/unop.o \
 	src/zero_cc/ir/lowering/cast.o \

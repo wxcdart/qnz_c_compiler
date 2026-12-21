@@ -96,6 +96,25 @@ int zc_wide32_fp_to_i64(ZeroCCCompiler *c, int d);
 int zc_w32_i128_slot(ZeroCCCompiler *c);
 void zc_w32_i128_copy(ZeroCCCompiler *c, int dst, int src);
 int zc_w32_i128_from_scalar(ZeroCCCompiler *c, int src, bool src_is64, bool src_unsigned);
+/* Sprint 933: a declared __int128 bit-field value extracted in the
+ * 64-bit domain (width <= 64) still has __int128 type: widen it to the
+ * GPR128 pair (64-bit targets) or address-form slot (32-bit targets)
+ * so the expression flag agrees with the semantic type tag. */
+static inline int zc_bf_value_to_i128(ZeroCCCompiler *c, int val,
+                                      bool is_signed, bool src_is64) {
+    int out;
+    if (zc_target_is_32bit(c)) {
+        out = zc_w32_i128_from_scalar(c, val, src_is64, !is_signed);
+    } else {
+        out = zc_alloc_temp(c);
+        if (is_signed) ir_emit_sext64_128(c, out, val);
+        else ir_emit_zext64_128(c, out, val);
+    }
+    c->expr.is_float = 0;
+    c->expr.is_128 = 1;
+    c->expr.is_64 = 0;
+    return out;
+}
 int zc_w32_i128_binop(ZeroCCCompiler *c, uint32_t op, int l, int r, bool unsigned_);
 int zc_lower_w32_i128_vec_divmod(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                  ZeroCCASTNode *node, const TypeInfo *result_type);
@@ -1251,7 +1270,17 @@ int zc_cx_fselect(ZeroCCCompiler *c, int cond, int va, int vb);
 int zero_cc_operand_int_width(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                               ASTRef operand, int *sign);
 int zc_binop_bitfield_reduce(ZeroCCCompiler *c, ZeroCCASTArena *arena,
-                             ASTRef left_ref, ASTRef right_ref, int result_temp);
+                             ASTRef left_ref, ASTRef right_ref, int result_temp,
+                             bool other_is_operand);
+int zc_bitfield_reduce64(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                         ASTRef left_ref, ASTRef right_ref, int result_temp,
+                         bool other_is_operand);
+int zc_bitfield_reduce128(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                          ASTRef left_ref, ASTRef right_ref, int result_temp,
+                          bool other_is_operand);
+int zc_bitfield_reduce128_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                               ASTRef left_ref, ASTRef right_ref, int addr_temp,
+                               bool other_is_operand);
 int zc_cmp64_bool(ZeroCCCompiler *c, int x, int y, int cc);
 /* 128-bit div/mod on GPR128 temps via the zero_rt software
  * routines (zc_{u,s}div128 / zc_{u,s}mod128). */

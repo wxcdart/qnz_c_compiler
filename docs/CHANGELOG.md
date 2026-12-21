@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Sprint 930: stage the exact fixtures used by the installed package-neon gate so numeric helpers, wide atomics, and bundled ASan run in the offline consumer. Keep checks, isolation, and release artifacts unchanged.
+- Sprint 933: make bit-field result reduction precision-aware: an arithmetic/bitwise result wraps to the field width only when the common type is the bit-field type, so `big + s.bf` (unsigned long long vs a 33-bit field) keeps the full sum while `s.bf + s.pad` (int pad) still wraps; unary `-`/`~` and declared `__int128` fields (33/100-bit, signed and unsigned, packed-straddle offset) now reduce on the scalar, GPR64-pair, GPR128 and 32-bit address-form paths, and a declared `__int128` field assignment/read value is widened back to the 128-bit representation so its type tag agrees. Shifts still reduce to the left field regardless of count precision; fields that integer-promote are unchanged.
 
 - Sprint 932: reinitialize a union when a designated initializer switches its active member (C11 6.7.9p19): `{.x=10,.y=20,.arr[0]=99}` now yields `arr={99,0}` instead of keeping `y`'s bytes in `arr[1]`, for anonymous/named unions, reverse and switch-back order, nested and file-scope/static unions, wide-to-narrow and partial members, sub-list and whole-union values, and positional-then-designated forms. Same-member redesignation and full overwrite are unchanged; a pointer stored by the previous member of a static union no longer resurrects through its data relocation.
 
