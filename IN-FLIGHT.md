@@ -10,14 +10,14 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | x86-64 signed __int128:33 comparison with long long | 906 | Instinct compiler lane | Match GCC for the reduced direct signed __int128:33 bitfield comparison against long long; the stored value and explicit long long cast are passing controls. | `a166a69b` | Claimed | Reproduced on 52949475; after existing queue, no reorder. Separate from 905, 861 and the int64_t:33 by-value report. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
 | Development plan rename and refresh | 944 | Instinct docs lane | Rename `docs/ZEROCC_Development_Plan.md` to `docs/development_plan.md`, refresh against main, update live references and changelog/OKF records. Markdown only. | `27775646` | Claimed | Independent docs slice; preserve existing claims and queue order. |
-| README GCC 14.4+ ASan prerequisite | 945 | Develop | Docs only: add GCC 14.4+ host ASan/UBSan row (`make asan`, `HOST_GCC` override) to README prerequisites table, distinct from core GCC ≥13/Clang ≥14 and gcc-15 differential rows. | `7bf22a74` | Claimed | MD-only; no code change. |
 
 
 <details>
-<summary>Closed history (311 rows)</summary>
+<summary>Closed history (312 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| README GCC 14.4+ ASan prerequisite | 945 | Develop | Docs only: add GCC 14.4+ host ASan/UBSan row (`make asan`, `HOST_GCC` override) to README prerequisites table, distinct from core GCC ≥13/Clang ≥14 and gcc-15 differential rows. | `7bf22a74` | Landed `6eba1093`; OKF lint PASS 25/25; MD-only no regate. | Closed. |
 | x86-64 reported int64_t:33 by-value bitfield corruption | 907 | Instinct compiler lane | Investigated reported by-value struct argument/return corruption. The 576-declaration sweep did not reproduce it. | `a141fec3` | Closed: cannot reproduce | Original BF declaration and make_bf/use_bf bodies are unavailable. No compiler change; separate from 905 and 906. |
 | README.md current-state audit | 943 | Develop | Docs only: README synced to current state (linker freeze/commons/script diagnostics, .zir/Python builder, bundled ASan scope, nested-context opt-in limits, smoke/LTO/PGO/target-ASan gates, refreshed snapshots); generated counts/support matrix verified via test-opcode-table. | `c3e8088e` | Landed `f7cb23b9`; OKF lint PASS 25/25; MD-only no regate. | Closed. |
 | Joint hardening plan sequencing | 942 | Instinct docs lane | Finish overlap-based sequencing, track handoff, CI status and exact-tree rebase notes. Docs only. | `3ff45363` | Landed as `c476e969` | Compiler build and unchanged SHA-256; style and OKF lint/index pass. Queue unchanged. |
