@@ -17,13 +17,13 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 
 
-| Own-linker .bss memsz alignment gaps | 934 | Develop | NOBITS memsz must include alignment gap (cursor-based) so .bss sh_size/LOAD p_memsz/_ebss cover aligned foreign objects; repro small_bss[3]+_Alignas(4096) big_bss[16] --zerocc-link segfault. linker.c place_input_section. | `3c32a4a2` | Claimed | After 933, Walter approved queue 2026-12-21; preserve active claims. |
 
 <details>
-<summary>Closed history (301 rows)</summary>
+<summary>Closed history (302 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Own-linker .bss memsz alignment gaps | 934 | Develop | NOBITS memsz must include alignment gap (cursor-based) so .bss sh_size/LOAD p_memsz/_ebss cover aligned foreign objects; repro small_bss[3]+_Alignas(4096) big_bss[16] --zerocc-link segfault. linker.c place_input_section. | `3c32a4a2` | Landed c95f49b0; test 581/581 driver 566/566 baremetal PASS linker 65/69 (4 env) | After 933, Walter approved queue 2026-12-21; preserve active claims. |
 | Precision-aware bitfield reduce | 933 | Develop | Bitfield arithmetic reduce only when result precision is field width: no reduce vs plain operand precision>=width, unary -/~ reduce, __int128 bitfields reduce; keep mask for s.bf+pad. binop.c zc_binop_bitfield_reduce expected. | `dc1bd757` | Landed 3c32a4a2; test 581/581 driver 566/566 landing tree | After 932, Walter approved queue 2026-12-21; preserve active claims. |
 | Hosted installed-package NEON consumer | 930 | Instinct CI lane | Reproduce and repair the no-GCC consumer fixture staging in package-neon. Keep the producer artifacts, isolation, and other jobs unchanged. | `c08bb3d2` | Landed as `ce549e52` | On `92183fb6`: identical artifacts red-to-green in the isolated recipe on the original base; rebuilt exact landing tree 137/137 in the pinned consumer, with missing-fixture controls. Producer and other CI jobs unchanged. |
 | Grouped static aggregate array-pointer relocations | 929 | Instinct compiler lane | Preserve data relocations for grouped array decay in brace initializers, with FFmpeg filter-shaped and offset-scaling regressions. Parser only. | `4b852ca5` | Landed as `9c1ddfd0` | Verified on e3fe653: native 580/580, driver 566/566, zero_san 870/870, optimizer zero mismatches; four approved host-ASan baseline carries. |
