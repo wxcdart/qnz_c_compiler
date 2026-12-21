@@ -7,6 +7,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
+| isa-backends OKF compression | 965 | Develop | Compress `docs/okf/isa-backends.md` (~193 KB) SIMD tranche chronicle to rules/tables (~-115 KB target), generated backend-matrix block untouched, cross-link abi-sysv-x86_64, OKF log + CHANGELOG. Docs only; host-runtime held, do not touch. | `b7dc1684` | Claimed | After 917; no queue reorder. |
 
 
 <details>
