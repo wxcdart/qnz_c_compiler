@@ -7,15 +7,15 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
-| isa-backends OKF compression | 965 | Develop | Compress `docs/okf/isa-backends.md` (~193 KB) SIMD tranche chronicle to rules/tables (~-115 KB target), generated backend-matrix block untouched, cross-link abi-sysv-x86_64, OKF log + CHANGELOG. Docs only; host-runtime held, do not touch. | `b7dc1684` | Claimed | After 917; no queue reorder. |
 
 
 <details>
-<summary>Closed history (334 rows)</summary>
+<summary>Closed history (335 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| Initialized float thread-local storage | 963 | Instinct compiler lane | Fix scalar `float` TLS initializer bytes in `src/zero_cc/jit/compile.c`, focused `test/jit/` regression, and normal docs records. No JIT thread-storage model or ARM changes. | `e1911ebe` | Landed `aa4639a5` | Focused TLS 24/24; make test 586/586; ABI 32/32; optimizer and stock c-torture gates passed. |
+| isa-backends OKF compression | 965 | Develop | Docs only: compress `docs/okf/isa-backends.md`, chronicle to rules+tables, generated backend-matrix block byte-identical, OKF log rotated under cap. | `b7dc1684` | Landed `68ca341d`; 193,410 B/1,074 lines to 72,228 B/1,021 lines; okf lint PASS 25/25, index OK, backend_matrix --check + make test-opcode-table PASS, MD-only. | Closed. |
+| Initialized 963 | Instinct compiler lane | Fix scalar `float` TLS initializer bytes in `src/zero_cc/jit/compile.c`, focused `test/jit/` regression, and normal docs records. No JIT thread-storage model or ARM changes. | `e1911ebe` | Landed `aa4639a5` | Focused TLS 24/24; make test 586/586; ABI 32/32; optimizer and stock c-torture gates passed. |
 | AArch32 shift-by-64-bit-count in FP comparison (759 residual) | 964 | Develop | Fix AArch32 raw/text segfault (invalid `mov ??, r1`) for ILP32 seed 1 expr case 164: int shift with long long count feeding float/double comparison. | `1832b266` | Landed `12a0af06`; closes parked 759 residual. test 585/585, driver 566/566, ilp32 aarch32 seed1 1000/1000, isa-qemu aarch32 145 ok, style/OKF pass. | Closed. |
 | Static thread-local storage docs | 962 | Instinct docs lane | Correct `docs/okf/tls-static.md` and its index summary; normal Markdown records only. No compiler, CI, harness, or queue changes. | `d91f0f52` | Landed `52337971` | Build and unchanged compiler SHA-256, style 0 errors, OKF lint/index, TLS JIT/raw/text checks O0–O3. Closed; no queue change. |
 | AArch32 fixed 64-bit caller placement | 952 | Instinct compiler lane | Use the Sprint 923 register/stack placement rule for outgoing fixed non-variadic signed and unsigned scalar 64-bit arguments. Preserve ABI and emitted output; exclude returns, FP, aggregates, variadics and RV32. | `a81af971` | Landed `7f8ac866`; AArch32 GCC 28/28 candidate, strict QEMU 288/288, 1,860 unchanged outputs, native 585/585, host ASan/UBSan 577/577, target sanitizer 870/870, ABI/fuzz/optimizer/style/OKF green. | Closed; no queue change. |
