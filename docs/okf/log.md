@@ -22,6 +22,13 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-21: Sprint 946 development plan uses the shared board
+
+[The development plan](../development_plan.md) keeps the strategic roadmap and
+verification requirements. [IN-FLIGHT.md](../../IN-FLIGHT.md) is the single
+source for claims, landing order and closed work. The plan links to existing
+verification evidence rather than copying gate totals. Markdown only.
+
 ## 2026-12-21: Sprint 944 development plan rename and refresh
 
 The project plan is now [docs/development_plan.md](../development_plan.md)
