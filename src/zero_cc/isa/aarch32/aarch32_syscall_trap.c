@@ -282,9 +282,8 @@ void aarch32_emit_atomic_asm(ZeroCCCompiler *c, int op, int dst, int addr,
     const char *sz = (width == 1) ? "b" : (width == 2) ? "h" : "";
     if (op == OP_MFENCE) { fprintf(out, "\tdmb\tish\n"); return; }
     fprintf(out, "\tpush\t{r0}\n\tpush\t{r1}\n\tpush\t{r2}\n\tpush\t{r3}\n\tpush\t{r9}\n\tpush\t{r12}\n");
-    bool arm_word_cas = width == 4 && !c->tgt.is_thumb &&
-                       (op == OP_ATOMIC_CMPXCHG || op == OP_ATOMIC_CMPXCHG_BOOL);
-    if (arm_word_cas) {
+    bool word_cas = width == 4 && (op == OP_ATOMIC_CMPXCHG || op == OP_ATOMIC_CMPXCHG_BOOL);
+    if (word_cas) {
         const int src[] = {addr, val, desired};
         for (int i = 0; i < 3; i++) {
             if (src[i] < i) fprintf(out, "\tldr\tr%d, [sp, #%d]\n", i, aarch32_atomic_work_offset(src[i]));
@@ -308,10 +307,13 @@ void aarch32_emit_atomic_asm(ZeroCCCompiler *c, int op, int dst, int addr,
     fprintf(out, "\tcmp\tr12, #0\n\tbne\t.Lzc_at%d\n", id);
     if (op == OP_ATOMIC_CMPXCHG || op == OP_ATOMIC_CMPXCHG_BOOL)
         fprintf(out, ".Lzc_at%d_done:\n", id);
-    if (arm_word_cas) {
+    if (word_cas) {
         fprintf(out, "\tdmb\tish\n");
-        if (op == OP_ATOMIC_CMPXCHG_BOOL)
-            fprintf(out, "\tcmp\tr3, r1\n\tmoveq\tr3, #1\n\tmovne\tr3, #0\n");
+        if (op == OP_ATOMIC_CMPXCHG_BOOL) {
+            fprintf(out, "\tcmp\tr3, r1\n");
+            if (c->tgt.is_thumb) fprintf(out, "\tite\teq\n");
+            fprintf(out, "\tmoveq\tr3, #1\n\tmovne\tr3, #0\n");
+        }
         int offset = aarch32_atomic_work_offset(dst);
         if (offset >= 0) fprintf(out, "\tstr\tr3, [sp, #%d]\n", offset);
         else fprintf(out, "\tmov\tr%d, r3\n", dst);

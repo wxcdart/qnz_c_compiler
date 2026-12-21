@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T14:21:36Z
+timestamp: 2026-12-21T15:12:02Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -4027,3 +4027,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `own-linker.md`
 - Sprint 938: layout-freeze invariant, size/memsz derived once before VMA
+
+## 2026-12-21 — Updated `isa-backends.md`
+- Sprint 939 extends word compare-exchange saved-register staging to Thumb GNU text and adds a Thumb CI check.
