@@ -409,6 +409,17 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                 p = zc_skip_ws_and_comments(p);
                 if (!*p || *p == '}') break;
 
+                /* OVERLAY is not implemented (Sprint 948): diagnose instead
+                 * of misparsing its nested braces, which left a stray '}'
+                 * that hung the top-level token skip. */
+                if (strncasecmp(p, "OVERLAY", 7) == 0 &&
+                    (isspace((unsigned char)p[7]) || p[7] == '(' || isdigit((unsigned char)p[7]))) {
+                    snprintf(err, errsz,
+                             "unsupported linker script construct 'OVERLAY' "
+                             "(overlays are not implemented)");
+                    return -1;
+                }
+
                 /* Top-level PROVIDE / PROVIDE_HIDDEN */
                 if (strncasecmp(p, "PROVIDE", 7) == 0) {
                     bool is_hidden = (strncasecmp(p, "PROVIDE_HIDDEN", 14) == 0);
@@ -809,11 +820,22 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
             continue;
         }
 
-        /* Advance past unknown identifier or token */
-        while (*p && !isspace((unsigned char)*p) && *p != '{' && *p != '}' && *p != ';') {
-            p++;
+        /* Advance past unknown identifier or token. A stray '}' (or any
+         * token this skip cannot consume) is an error, never a hang:
+         * the skip must always make progress (Sprint 948). */
+        {
+            const char *before = p;
+            while (*p && !isspace((unsigned char)*p) && *p != '{' && *p != '}' && *p != ';') {
+                p++;
+            }
+            if (*p == ';') p++;
+            if (p == before) {
+                snprintf(err, errsz,
+                         "unexpected '%c' in linker script "
+                         "(unmatched brace or unsupported construct)", *p);
+                return -1;
+            }
         }
-        if (*p == ';') p++;
     }
 
     return 0;

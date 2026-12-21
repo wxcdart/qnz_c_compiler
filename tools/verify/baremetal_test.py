@@ -1014,6 +1014,40 @@ SECTIONS {
         print("ok   NOLOAD canonical .data extent accounted, .bss after _edata")
 
 
+def test_overlay_diagnostic_no_hang():
+    # Sprint 948: OVERLAY must diagnose, not hang. Its nested braces
+    # used to leave a stray '}' that the top-level token skip never
+    # advanced past (infinite loop). Timeout guards the regression.
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        c_path = tmp / "main.c"
+        c_path.write_text("int my_data = 42;\nvoid Reset_Handler(void) { my_data++; }\n")
+        for name, script, needle in (
+            ("overlay", """
+MEMORY { RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 64K }
+ENTRY(Reset_Handler)
+SECTIONS { OVERLAY 0x20000000 : { .ov1 { *(.text) } } > RAM }
+""", "OVERLAY"),
+            ("stray_brace", """
+MEMORY { RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 64K }
+ENTRY(Reset_Handler)
+SECTIONS { .text : { *(.text) } > RAM } }
+""", "unexpected"),
+        ):
+            ld_path = tmp / (name + ".ld")
+            ld_path.write_text(script)
+            try:
+                res = subprocess.run([str(ZEROCC), str(c_path), "--target", "thumb",
+                                      "-T", str(ld_path), "-o", str(tmp / (name + ".elf"))],
+                                     capture_output=True, text=True, timeout=10)
+            except subprocess.TimeoutExpired:
+                raise AssertionError(f"{name}: linker script parse hung (Sprint 948)")
+            assert res.returncode != 0, f"{name}: expected link to fail, got rc=0"
+            assert needle in res.stderr, \
+                f"{name}: expected diagnostic naming {needle}, got: {res.stderr}"
+        print("ok   OVERLAY / stray-brace linker script diagnostic (no hang)")
+
+
 def main():
     print("=== ZeroCC Baremetal CPU Scope Verification ===")
     assert ZEROCC.exists(), f"Compiler binary {ZEROCC} does not exist"
@@ -1027,6 +1061,7 @@ def main():
     test_unknown_region_diagnostic()
     test_explicit_vma()
     test_noload_canonical_data()
+    test_overlay_diagnostic_no_hang()
 
     for isa in ("x86-64", "aarch64", "aarch32", "thumb", "riscv32", "riscv64"):
         test_baremetal_pipeline(isa)

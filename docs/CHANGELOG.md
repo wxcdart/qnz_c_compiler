@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 948: linker-script `OVERLAY` now fails with an unsupported-construct diagnostic instead of hanging the link (nested braces left a stray `}` the top-level token skip never advanced past); unmatched top-level braces error and the skip must always make progress. Regression in `tools/verify/baremetal_test.py` (timeout-guarded).
+
 - Sprint 949: refresh the OKF bundle — index summaries and opcode counts corrected to 545 (checked by `make test-opcode-table`), C23 and DWARF 4/5 named, sanitizer entry records shipped ASan instead of parked, c-torture headline reconciled to the baseline (PASS 3,813), host-runtime Windows/macOS reconciled to structural-only (Sprint 900 unwind landed, Sprint 917 native test in flight), own-linker Sprint 940 item added, page timestamps bumped. Docs only.
 
 - Sprint 947: refresh the Joint Hardening Plan with verified bit-field work and the next ABI inventory step. Markdown only; priorities and queue unchanged.

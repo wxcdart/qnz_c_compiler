@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-21T17:48:08Z
+timestamp: 2026-12-21T17:49:20Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -460,6 +460,15 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
       reservation, and frozen section/reservation bounds are checked
       before output — the same derive-once rule as item 19 applied to
       the PIE reservation. Strict own-linker gate 90/90.
+
+20. **OVERLAY diagnosed, no parser hang (Sprint 948)**:
+    - `OVERLAY` inside `SECTIONS` was misparsed as a section named
+      OVERLAY; its nested braces left a stray `}` that the top-level
+      unknown-token skip never advanced past, hanging the link.
+      OVERLAY now fails with an unsupported-construct diagnostic, an
+      unmatched top-level `}` is an error, and the top-level skip
+      must always make progress. Regression:
+      `test_overlay_diagnostic_no_hang` (timeout-guarded).
 
 ## Known limitations (documented, not bugs)
 
