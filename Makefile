@@ -81,6 +81,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/parser/const_value.o \
 	src/zero_cc/parser/ctfe.o \
 	src/zero_cc/parser/init_common.o \
+	src/zero_cc/parser/init_complex_const.o \
 	src/zero_cc/parser/init_union.o \
 	src/zero_cc/parser/init_scalar_fp.o \
 	src/zero_cc/parser/ast_expr.o \

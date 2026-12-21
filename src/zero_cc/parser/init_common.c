@@ -556,13 +556,6 @@ bool zc_init_target_is_quad(ZeroCCCompiler *c, const ZcInitTarget *target) {
            zc_zt_is_quad(c, &type);
 }
 
-static inline void zc_write_ext80(uint8_t *buf, size_t off, size_t cap, uint64_t sig, uint64_t se) {
-    if (off > cap || cap - off < 16) return;
-    for (unsigned i = 0; i < 8; i++) buf[off + i] = (uint8_t)(sig >> (8 * i));
-    for (unsigned i = 0; i < 8; i++) buf[off + 8 + i] = (uint8_t)(se >> (8 * i));
-}
-
-
 /* Parse C99 6.7.8 designators against an object of obj_type located at
  * base_off within the outermost aggregate.
  *
@@ -1705,245 +1698,6 @@ int zc_dec_const_bits(ZeroCCCompiler *c, int width, uint64_t *lo_out, uint64_t *
         *hi_out = bits.hi;
     }
     return 1;
-}
-
-/* Keep integer parts exact until the final destination conversion. The
- * component type tracks width as well as signedness, so unsigned int
- * operations still wrap at 32 bits on a 64-bit host. */
-typedef struct {
-    ZeroCCType elem;
-    zc_qval re, im;
-    bool is_complex;
-} ZcConstComplex;
-
-static bool zc_cx_const_cast(ZeroCCCompiler *c, ZcConstComplex *v, ZeroCCType dst) {
-    const ZeroCCType *elem = dst.is_complex ? dst.base : &dst;
-    if (!elem || !zc_qv_cast(c, elem, &v->re)) return false;
-    if (!dst.is_complex) v->im = (zc_qval){0};
-    if (!zc_qv_cast(c, elem, &v->im)) return false;
-    v->elem = *elem;
-    v->is_complex = dst.is_complex;
-    return true;
-}
-
-static ZeroCCType zc_cx_const_common(ZeroCCCompiler *c, ZeroCCType a, ZeroCCType b) {
-    if (zc_zt_is_ext80(c, &a) || zc_zt_is_ext80(c, &b)) return zero_cc_type_long_double();
-    if (a.tag == TYPE_DOUBLE || b.tag == TYPE_DOUBLE) return zero_cc_type_double();
-    if (a.tag == TYPE_FLOAT || b.tag == TYPE_FLOAT) return zero_cc_type_float();
-    if (a.size < 4) a = zero_cc_type_int();
-    if (b.size < 4) b = zero_cc_type_int();
-    if (a.size != b.size) return a.size > b.size ? a : b;
-    return zero_cc_type_is_unsigned(&a) ? a : b;
-}
-
-static bool zc_cx_const_binop(ZeroCCCompiler *c, ZeroCCTokType op, ZcConstComplex *a, ZcConstComplex b) {
-    ZeroCCType elem = zc_cx_const_common(c, a->elem, b.elem);
-    bool complex = a->is_complex || b.is_complex;
-    /* Convert the components to the operation type before arithmetic. */
-    if (!zc_qv_cast(c, &elem, &a->re) || !zc_qv_cast(c, &elem, &a->im) ||
-        !zc_qv_cast(c, &elem, &b.re) || !zc_qv_cast(c, &elem, &b.im)) return false;
-    /* Float complex multiply/divide need wider intermediates: otherwise
-     * finite products in the expression can become infinity before the
-     * subtraction or division. Round only the final components to float. */
-    if (complex && elem.tag == TYPE_FLOAT && (op == TK_STAR || op == TK_SLASH)) {
-        ZeroCCType wide = zero_cc_type_double();
-        zc_qv_cast(c, &wide, &a->re);
-        zc_qv_cast(c, &wide, &a->im);
-        zc_qv_cast(c, &wide, &b.re);
-        zc_qv_cast(c, &wide, &b.im);
-    }
-    zc_qval re = {0}, im = {0}, x, y, den;
-    if (op == TK_PLUS || op == TK_MINUS) {
-        if (!zc_qv_binop(op, &a->re, &b.re, &re) || !zc_qv_binop(op, &a->im, &b.im, &im)) return false;
-    } else if (!complex) {
-        if (!zc_qv_binop(op, &a->re, &b.re, &re)) return false;
-    } else if (op == TK_STAR) {
-        if (!zc_qv_binop(TK_STAR, &a->re, &b.re, &x) || !zc_qv_binop(TK_STAR, &a->im, &b.im, &y) ||
-            !zc_qv_binop(TK_MINUS, &x, &y, &re) ||
-            !zc_qv_binop(TK_STAR, &a->re, &b.im, &x) || !zc_qv_binop(TK_STAR, &a->im, &b.re, &y) ||
-            !zc_qv_binop(TK_PLUS, &x, &y, &im)) return false;
-    } else if (op == TK_SLASH) {
-        if (!zc_qv_binop(TK_STAR, &b.re, &b.re, &x) || !zc_qv_binop(TK_STAR, &b.im, &b.im, &y) ||
-            !zc_qv_binop(TK_PLUS, &x, &y, &den) ||
-            !zc_qv_binop(TK_STAR, &a->re, &b.re, &x) || !zc_qv_binop(TK_STAR, &a->im, &b.im, &y) ||
-            !zc_qv_binop(TK_PLUS, &x, &y, &re) ||
-            !zc_qv_binop(TK_STAR, &a->im, &b.re, &x) || !zc_qv_binop(TK_STAR, &a->re, &b.im, &y) ||
-            !zc_qv_binop(TK_MINUS, &x, &y, &im) ||
-            !zc_qv_binop(TK_SLASH, &re, &den, &re) || !zc_qv_binop(TK_SLASH, &im, &den, &im)) return false;
-    } else {
-        return false;
-    }
-    *a = (ZcConstComplex){elem, re, im, complex};
-    return zc_qv_cast(c, &elem, &a->re) && zc_qv_cast(c, &elem, &a->im);
-}
-
-static bool zc_cx_const_expr(ZeroCCCompiler *c, ZcConstComplex *v, int min_prec);
-
-static bool zc_cx_const_unary(ZeroCCCompiler *c, ZcConstComplex *v) {
-    if (c->lex.token_pos >= c->lex.token_count) return false;
-    const ZeroCCToken *t = &c->lex.tokens[c->lex.token_pos];
-    if (t->type == TK_PLUS || t->type == TK_MINUS) {
-        c->lex.token_pos++;
-        if (!zc_cx_const_unary(c, v)) return false;
-        if (!v->is_complex && zero_cc_type_is_integer(&v->elem) && v->elem.size < 4) {
-            if (!zc_cx_const_cast(c, v, zero_cc_type_int())) return false;
-        }
-        if (t->type == TK_PLUS) return true;
-        if (zc_zt_is_ext80(c, &v->elem)) {
-            if (!zc_qv_cast(c, &v->elem, &v->re) || !zc_qv_cast(c, &v->elem, &v->im)) return false;
-            v->re.hi ^= ZC_EXT80_SIGN;
-            v->im.hi ^= ZC_EXT80_SIGN;
-        } else if (v->elem.tag == TYPE_FLOAT || v->elem.tag == TYPE_DOUBLE) {
-            v->re.d = zc_fp_negate(zc_qv_to_double(&v->re));
-            v->im.d = zc_fp_negate(zc_qv_to_double(&v->im));
-            v->re.kind = v->im.kind = ZC_QV_DOUBLE;
-        } else {
-            zc_qval zero = {0};
-            if (!zc_qv_binop(TK_MINUS, &zero, &v->re, &v->re) ||
-                !zc_qv_binop(TK_MINUS, &zero, &v->im, &v->im)) return false;
-        }
-        return zc_qv_cast(c, &v->elem, &v->re) && zc_qv_cast(c, &v->elem, &v->im);
-    }
-    if (t->type == TK_LPAREN) {
-        c->lex.token_pos++;
-        bool is_cast = zero_cc_tok_is_type_start(c, c->lex.token_pos);
-        ZeroCCType dst;
-        if (is_cast) dst = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
-        else if (!zc_cx_const_expr(c, v, 1)) return false;
-        if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_RPAREN) return false;
-        c->lex.token_pos++;
-        return !is_cast || (zc_cx_const_unary(c, v) && zc_cx_const_cast(c, v, dst));
-    }
-    *v = (ZcConstComplex){.elem = zero_cc_type_int()};
-    zc_qval value = {0};
-    if (t->type == TK_NUM) {
-        v->elem = zc_type_integer_literal(c, t->int_suffix, t->num_val);
-        value.kind = zero_cc_type_is_unsigned(&v->elem) ? ZC_QV_UINT : ZC_QV_INT;
-        value.u = (uint64_t)t->num_val;
-        value.i = t->num_val;
-    } else if (t->type == TK_FLOAT) {
-        if (c->opts.ext80_long_double && (t->int_suffix & 2)) {
-            v->elem = zero_cc_type_long_double();
-            value.kind = ZC_QV_EXT80;
-            value.lo = t->ext80_sig;
-            value.hi = t->ext80_sign_exp;
-        } else {
-            v->elem = (t->int_suffix & 1) ? zero_cc_type_float() : zero_cc_type_double();
-            value.kind = ZC_QV_DOUBLE;
-            value.d = t->float_val;
-        }
-    } else if (t->type == TK_CHAR_LIT || t->type == TK_TRUE || t->type == TK_FALSE) {
-        value.i = t->type == TK_CHAR_LIT ? t->num_val : t->type == TK_TRUE;
-    } else if (t->type == TK_IDENT) {
-        const ZeroCCEnumConst *ec = zero_cc_find_enum_const(c, t->str_val);
-        if (ec) value.i = ec->value;
-        else {
-            const ZeroCCGlobalVar *g = find_global_var(c, t->str_val);
-            bool fp;
-            if (!g || g->type.is_complex || g->type.tag == TYPE_ARRAY ||
-                !zc_const_global_scalar(c, t->str_val, &fp, &value.i, &value.d)) return false;
-            v->elem = g->type;
-            value.kind = fp ? ZC_QV_DOUBLE : zero_cc_type_is_unsigned(&v->elem) ? ZC_QV_UINT : ZC_QV_INT;
-            value.u = (uint64_t)value.i;
-        }
-    } else {
-        return false;
-    }
-    if (!zc_qv_cast(c, &v->elem, &value)) return false;
-    if ((t->type == TK_NUM || t->type == TK_FLOAT) && (t->int_suffix & 8)) {
-        v->is_complex = true;
-        v->im = value;
-    } else {
-        v->re = value;
-    }
-    c->lex.token_pos++;
-    return true;
-}
-
-static bool zc_cx_const_expr(ZeroCCCompiler *c, ZcConstComplex *v, int min_prec) {
-    if (!zc_cx_const_unary(c, v)) return false;
-    while (c->lex.token_pos < c->lex.token_count) {
-        ZeroCCTokType op = c->lex.tokens[c->lex.token_pos].type;
-        int prec = op == TK_PLUS || op == TK_MINUS ? 1 :
-                   op == TK_STAR || op == TK_SLASH || op == TK_PERCENT ? 2 : 0;
-        if (prec < min_prec) break;
-        c->lex.token_pos++;
-        ZcConstComplex rhs;
-        if (!zc_cx_const_expr(c, &rhs, prec + 1) || !zc_cx_const_binop(c, op, v, rhs)) return false;
-    }
-    return true;
-}
-
-/* Encode both static-duration components to the target data layout.
- * A success consumes one scalar initializer, optionally grouped in braces. */
-bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *dst, size_t dst_cap) {
-    size_t save = c->lex.token_pos;
-    if (!type->base || c->lex.token_pos >= c->lex.token_count) return false;
-    const size_t half = type->base->size;
-    const bool padded_ld = c->tgt.isa == ISA_X86_64 && half == 16 &&
-                           type->base->is_long_double && !zc_zt_is_quad(c, type->base);
-    if ((!padded_ld && half != 1 && half != 2 && half != 4 && half != 8) ||
-        type->size != half * 2 || type->size > dst_cap) return false;
-    unsigned braces = 0;
-    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
-        c->lex.token_pos++;
-        braces++;
-    }
-    ZcConstComplex v = {.elem = zero_cc_type_int()};
-    if (c->lex.token_pos >= c->lex.token_count) goto fail;
-    if ((!braces || c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) &&
-        !zc_cx_const_expr(c, &v, 1)) goto fail;
-    /* Retain ZeroCC's existing two-scalar brace spelling, { re, im }. */
-    bool two_parts = braces && c->lex.token_pos + 1 < c->lex.token_count &&
-                     c->lex.tokens[c->lex.token_pos].type == TK_COMMA &&
-                     c->lex.tokens[c->lex.token_pos + 1].type != TK_RBRACE;
-    ZcConstComplex imag;
-    if (two_parts) {
-        c->lex.token_pos++;
-        if (v.is_complex || !zc_cx_const_expr(c, &imag, 1) || imag.is_complex ||
-            !zc_cx_const_cast(c, &imag, *type->base)) goto fail;
-    }
-    while (braces > 0) {
-        braces--;
-        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++;
-        if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) goto fail;
-        c->lex.token_pos++;
-    }
-    ZeroCCTokType end = c->lex.token_pos < c->lex.token_count ? c->lex.tokens[c->lex.token_pos].type : TK_EOF;
-    if (end != TK_SEMI && end != TK_COMMA && end != TK_RBRACE && end != TK_EOF) goto fail;
-    if (!v.is_complex) v.im = (zc_qval){0};
-    if (!zc_cx_const_cast(c, &v, *type)) goto fail;
-    zc_qval parts[2] = {v.re, two_parts ? imag.re : v.im};
-    for (size_t i = 0; i < 2; i++) {
-        uint64_t bits;
-        if (zc_zt_is_ext80(c, type->base)) {
-            ZcExt80 x = zc_qv_to_ext80(&parts[i]);
-            zc_write_ext80(dst, i * half, dst_cap, x.sig, x.se);
-            continue;
-        }
-        if (padded_ld) {
-            /* The constant folder may now represent long double as quad;
-             * this x86-64 storage path still writes the double model. */
-            double payload = zc_qv_to_double(&parts[i]);
-            memcpy(&bits, &payload, sizeof(bits));
-        } else if (parts[i].kind == ZC_QV_FLOAT) {
-            uint32_t word;
-            memcpy(&word, &parts[i].f, sizeof(word));
-            bits = word;
-        } else if (parts[i].kind == ZC_QV_DOUBLE) {
-            memcpy(&bits, &parts[i].d, sizeof(bits));
-        } else {
-            bits = zc_qv_to_u64(&parts[i]);
-        }
-        /* A wide long-double component has the scalar double-model
-         * payload in its low 8 bytes and zero-filled slot padding. */
-        for (size_t byte = 0; byte < half; byte++)
-            dst[i * half + byte] = byte < 8 ? (uint8_t)(bits >> (byte * 8)) : 0;
-    }
-    return true;
-fail:
-    c->lex.token_pos = save;
-    return false;
 }
 
 /* GNU static flexible-array initialization: a trailing flexible-array
@@ -3145,13 +2899,31 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         sym->type.tag != TYPE_ARRAY && sym->type.tag != TYPE_STRUCT &&
         sym->type.tag != TYPE_UNION) {
         c->lex.token_pos++; /* consume '{' */
-        int64_t val = (sym->type.tag == TYPE_BOOL) ? (zc_cv_is_true(zero_cc_eval_const_expr_val(c)) ? 1 : 0) : zero_cc_eval_const_expr(c);
+        /* Sprint 973: a float/double brace initializer (incl. a
+         * static compound literal) stores IEEE bits, not the integer
+         * constant's bits (`(static double){102}` read as 0). */
+        bool fp_scalar = (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE) &&
+                         !sym->type.is_complex && !sym->type.is_half && !sym->type.is_bf16;
+        ZCConstVal cv = {0};
+        int64_t val = 0;
+        if (fp_scalar || sym->type.tag == TYPE_BOOL) cv = zero_cc_eval_const_expr_val(c);
+        else val = zero_cc_eval_const_expr(c);
+        if (sym->type.tag == TYPE_BOOL) val = zc_cv_is_true(cv) ? 1 : 0;
         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) {
             c->lex.token_pos++;
         }
         size_t sz = sym->type.size ? sym->type.size : 4;
         uint8_t *dst = (uint8_t *)c->out.data_section.data + sym->static_data_offset;
-        memcpy(dst, &val, sz <= 8 ? sz : 8);
+        if (fp_scalar) {
+            double dv = (cv.kind == ZC_CV_FLOAT || cv.kind == ZC_CV_COMPLEX)
+                            ? cv.r
+                            : (!cv.signed_ && cv.i < 0 ? (double)(uint64_t)cv.i
+                                                        : (double)cv.i);
+            if (sz == 4) { float fv = (float)dv; memcpy(dst, &fv, 4); }
+            else memcpy(dst, &dv, 8);
+        } else {
+            memcpy(dst, &val, sz <= 8 ? sz : 8);
+        }
         return true;
     }
     if (c->lex.token_pos + 1 < c->lex.token_count &&

@@ -198,6 +198,13 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             ZeroCCGlobalVar *gv = find_global_var(c, sym->static_global_name);
             int addr_temp = zc_alloc_temp(c);
             ir_emit_global_addr(c, addr_temp, gv);
+            if (zero_cc_type_is_complex(&sym->type)) {
+                /* Sprint 973: complex values are address-form (see
+                 * ident lowering); returning the real half's bits
+                 * made consumers dereference them as an address. */
+                c->expr.is_float = 0;
+                return addr_temp;
+            }
             if (sym->type.tag == TYPE_ARRAY) {
                 c->expr.is_float = 0;
                 return addr_temp;
@@ -220,7 +227,16 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 }
             }
             int val_temp = zc_alloc_temp(c);
-            if (sym->type.size == 1) {
+            /* Sprint 973: FP static literal loads in the FP register
+             * class; a GPR load flagged is_float left consumers
+             * reading an uninitialized XMM (`(static double){102}`
+             * read as 0 / a stale value). */
+            if (sym->type.tag == TYPE_FLOAT && sym->type.size == 4) {
+                ir_emit_vloadss(c, (uint32_t)val_temp, (uint32_t)addr_temp);
+            } else if (sym->type.tag == TYPE_DOUBLE && sym->type.size == 8 &&
+                       !sym->type.is_long_double) {
+                ir_emit_vloadsd(c, (uint32_t)val_temp, (uint32_t)addr_temp);
+            } else if (sym->type.size == 1) {
                 ir_emit_load_byte(c, val_temp, addr_temp);
             } else if (sym->type.size == 2) {
                 ir_emit_load_16(c, val_temp, addr_temp);
@@ -1012,7 +1028,19 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             idx++;
             cur_ref = elem_node->next;
         }
-        if (sym->type.tag == TYPE_ARRAY) {
+        if (zero_cc_type_is_complex(&sym->type)) {
+            /* Sprint 973: complex compound literal is address-form,
+             * like a complex local/vector: consumers (assignment,
+             * __real__/__imag__, calls, binops) load both halves
+             * through the address. The generic scalar tail loaded
+             * only the real half's bits as a GPR value, so
+             * `(double _Complex){3}` read as 0 and part access
+             * dereferenced the bits and segfaulted. */
+            int ptr_temp = zc_alloc_temp(c);
+            ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
+            c->expr.is_float = 0;
+            return ptr_temp;
+        } else if (sym->type.tag == TYPE_ARRAY) {
             int ptr_temp = zc_alloc_temp(c);
             ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
             c->expr.is_float = 0;

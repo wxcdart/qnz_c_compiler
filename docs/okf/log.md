@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T23:28:11Z
+timestamp: 2026-12-21T23:44:46Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-21 — Updated `frontend-and-types.md`
+- Sprint 973: _Complex compound literal is address-form (was real-half bits: 0+0i / part-access segfault); decl init copies from a distinct literal (aux.step identity); const folder folds (T){init} for global/static/const complex; static FP literal IEEE patch/load.
 
 ## 2026-12-21 — Updated `frontend-and-types.md`
 - Sprint 972: _Bool conversion funnel on deref/bit-field/static-init paths (value != 0 before store/mask; aux.step bit 22 stamps declared _Bool bit-fields; const folder folds __builtin_nan/inf).

@@ -96,6 +96,13 @@ double zc_eval_const_fp_multiplicative(ZeroCCCompiler *c);
 double zc_eval_const_fp_additive(ZeroCCCompiler *c);
 double zero_cc_eval_const_expr_float(ZeroCCCompiler *c);
 bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *dst, size_t dst_cap);
+/* Write an 80-bit extended value (64-bit significand + sign/exponent)
+ * into a 16-byte slot; shared by the initializer encoders. */
+static inline void zc_write_ext80(uint8_t *buf, size_t off, size_t cap, uint64_t sig, uint64_t se) {
+    if (off > cap || cap - off < 16) return;
+    for (unsigned i = 0; i < 8; i++) buf[off + i] = (uint8_t)(sig >> (8 * i));
+    for (unsigned i = 0; i < 8; i++) buf[off + 8 + i] = (uint8_t)(se >> (8 * i));
+}
 /* C99 6.7.8p12 / C23 6.7.10: for an UNSIZED array whose initializer is a
  * brace list, a top-level `[N]` designator forces the inferred bound to at
  * least N+1 (element counting alone under-infers `int a[] = {[3]=7}`).

@@ -1303,10 +1303,15 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 int32_t soff = -sym->stack_offset;
                 /* Brace initializer (`z = { re, im }`): the compound-lit
                  * lowering already zeroed the object and stamped both
-                 * halves in place - nothing more to do. */
+                 * halves in place - nothing more to do. Sprint 973: only
+                 * when the literal's owning local IS this decl (aux.step
+                 * identity, as below); a distinct compound literal
+                 * (`z = (double _Complex){3}`) is an address-form RHS
+                 * the generic copy below must read. */
                 if (node->left != AST_NULL) {
                     ZeroCCASTNode *init_node_cx = zero_cc_ast_get(arena, node->left);
-                    if (init_node_cx && init_node_cx->tag == NODE_COMPOUND_LIT) {
+                    if (init_node_cx && init_node_cx->tag == NODE_COMPOUND_LIT &&
+                        lowering_local_sym(c, init_node_cx, NULL) == sym) {
                         c->expr.is_float = 0;
                         return;
                     }
