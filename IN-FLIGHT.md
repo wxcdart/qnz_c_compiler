@@ -8,6 +8,16 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 972 | [_Bool conversion on deref/static/bitfield/member FP paths](in-flight/972.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 10 after 971 |
+| 973 | [Float/double _Complex compound literal and part access](in-flight/973.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 11 after 971,972 |
+| 974 | [Complex ABI cluster RV64/AArch64 vs GCC](in-flight/974.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 12 after 971,973 |
+| 975 | [Split-TU TLS extern stale copy and address segfault](in-flight/975.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 13 after 971,974 |
+| 976 | [TLS initializer widths complex/half/bf16](in-flight/976.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 14 after 971,975 |
+| 977 | [Linker-script expression silent-zero diagnostics or support](in-flight/977.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 15 after 976 |
+| 978 | [Atomic complex parts, const bitfield init, ILP32 int128 shift count](in-flight/978.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 16 after 971,977 |
+| 979 | [Link failures zc_shl64/zc_shl128_v/zc_ext80_complex_product/test-fuzz dep](in-flight/979.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 17 after 971,978 |
+| 980 | [Virtual-header exclusion implicit declaration binding](in-flight/980.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 18 after 979 |
+| 981 | [Diagnostics-only invalid accepts](in-flight/981.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 19 after 971,980 |
 | 971 | [ILP32 shift result typing for widening and variadic consumers](in-flight/971.md) | Instinct compiler lane | claimed | `121266197250f259307877ecd1e0334593e18396` | 2026-12-28T18:12:59-05:00 |  |
 
 ## Parked claims
