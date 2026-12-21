@@ -180,7 +180,8 @@ assembler and GCC plus QEMU. Set `AARCH32_CC`, `AARCH32_READELF`,
 `-O3` a separate GCC caller checks the addresses and indirect calls of
 external and file-local function targets, plus an adjacent data marker.
 The runner requires GNU as to accept `-S` output and compares it with
-raw ZeroCC and GCC objects. Both ZeroCC paths must use `R_ARM_ABS32`.
+raw ZeroCC and GCC objects. Both ZeroCC paths must use `R_ARM_ABS32`. Both
+ZeroCC objects must mark the file-local callback definition as `STT_FUNC`.
 
 ## Capturing trampolines and the trailing integer
 

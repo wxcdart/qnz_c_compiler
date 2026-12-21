@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 926: mark AArch32 ARM-mode GNU-text function definitions as ELF functions so a Thumb caller can link with the correct mode switch. Raw objects and Thumb-mode directives are unchanged.
+
 - Sprint 925: build the host-side ASan support object before x86-64 sysroot staging in package-neon CI. The producer still uses system GCC; the AArch64 artifact and consumer checks are unchanged.
 
 - Sprint 923: share the fixed AArch32 64-bit integer pair decision between callee parameter save and the trampoline word planner. Keep outgoing placement separate; run the focused GCC interop fixture in the existing ILP32 CI job.

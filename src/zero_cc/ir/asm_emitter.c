@@ -83,8 +83,9 @@ void emit_function_label_asm(ZeroCCCompiler *c) {
         if (!c->syms.functions[func_idx].is_static) {
             fprintf(out, "\t.globl %s\n", zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]));
         }
-        if (c->tgt.isa == ISA_AARCH32 && c->tgt.is_thumb) {
-            fprintf(out, "\t.thumb_func\n");
+        if (c->tgt.isa == ISA_AARCH32) {
+            if (c->tgt.is_thumb) fprintf(out, "\t.thumb_func\n");
+            else fprintf(out, "\t.type %s, %%function\n", zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]));
         }
         fprintf(out, "%s:\n", zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]));
         fflush(out);

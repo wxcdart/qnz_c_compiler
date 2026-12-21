@@ -17,6 +17,8 @@ for opt in 0 1 2 3; do
     "$cc" -march=armv7ve -mfpu=vfpv3-d16 -mfloat-abi=hard -c "$work/text.s" -o "$work/text.o"
     for mode in raw text; do
         test "$("$readelf" -Wr "$work/$mode.o" | grep -c 'R_ARM_ABS32')" -eq 2
+        "$readelf" -Ws "$work/$mode.o" |
+            awk '$4 == "FUNC" && $5 == "LOCAL" && $8 == "local_target" { found = 1 } END { exit !found }'
     done
     for mode in gcc raw text; do
         "$cc" -static "$work/caller.o" "$work/$mode.o" -o "$work/$mode"
