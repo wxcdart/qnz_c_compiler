@@ -19,6 +19,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 
 
+| Thumb GNU-text word compare-exchange | 939 | Instinct compiler lane | Correct the stock word compare-exchange value/staging mismatch in Thumb GNU text; keep ARM, passing Thumb forms, and raw emission unchanged. | `c833fa71` | Claimed | Approved Thumb CAS queue item; independent of Develop linker layout work and of standalone raw termination. |
 
 <details>
 <summary>Closed history (304 rows)</summary>
