@@ -10,11 +10,10 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | x86-64 signed __int128:33 comparison with long long | 906 | Instinct compiler lane | Match GCC for the reduced direct signed __int128:33 bitfield comparison against long long; the stored value and explicit long long cast are passing controls. | `a166a69b` | Claimed | Reproduced on 52949475; after existing queue, no reorder. Separate from 905, 861 and the int64_t:33 by-value report. |
 | x86-64 reported int64_t:33 by-value bitfield corruption | 907 | Instinct compiler lane | Investigate the reported by-value struct argument/return corruption. Not reproduced in the 576-declaration sweep; need the exact BF declaration and make_bf/use_bf bodies. | `a141fec3` | Investigation only (reported, not reproduced) | No code change without a repro; separate from 905 and 906; no queue reorder. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
-| Linker layout-freeze invariant | 938 | Develop | layout_frozen guard on outsec growth helpers/direct cursor writes after VMA assignment; derive size/memsz once before VMA. No behavior change intended. | `cb405313` | Claimed | After 935-937 bugs-first. |
 | Thumb GNU-text word compare-exchange | 939 | Instinct compiler lane | Correct the stock word compare-exchange value/staging mismatch in Thumb GNU text; keep ARM, passing Thumb forms, and raw emission unchanged. | `c833fa71` | Claimed | Approved Thumb CAS queue item; independent of Develop linker layout work and of standalone raw termination. |
 
 <details>
-<summary>Closed history (307 rows)</summary>
+<summary>Closed history (308 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
@@ -331,6 +330,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Reason |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Linker layout-freeze invariant | 938 | Develop | layout_frozen guard on outsec growth helpers/direct cursor writes after VMA assignment; derive size/memsz once before VMA. No behavior change intended. | `cb405313` | Landed df21ca81; baremetal PASS test 582/582 driver 566/566 linker 65/69 (4 env) style 0 OKF PASS | After 935-937 bugs-first. |
 | Linker script NOLOAD canonical section accounting | 937 | Develop | .data (NOLOAD) flips outsec nobits with memsz 0: size 0, _sdata=_edata, .bss overlaps, commons/GOT extent vanishes; account cursor as memsz and advance region. linker.c. | `cb405313` | Landed 1a747a42; baremetal PASS test 582/582 driver 566/566 linker 65/69 (4 env) style 0 OKF PASS | After 936, before 938. |
 | Linker script explicit VMA honored | 936 | Develop | Explicit section address (.text 0x08001000) silently ignored, parser never sets has_explicit_vma; honor it and advance region cursor past extent (GNU ld semantics). linker_script.h + linker.c. | `cb405313` | Landed dc166c0e; baremetal PASS test 582/582 driver 566/566 linker 65/69 (4 env) style 0 OKF PASS | After 935, before 938. |
 | Linker script unknown region diagnostic | 935 | Develop | Script section naming nonexistent region silently gets VMA 0 (my_data at 0, no diagnostic); error instead. linker.c layout_sections script branch. | `cb405313` | Landed 05477d43; baremetal PASS test 582/582 driver 566/566 linker 65/69 (4 env) style 0 OKF PASS | Bugs-first before 938 invariant; preserve 905-907/917. |
