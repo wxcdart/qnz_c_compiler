@@ -1396,7 +1396,13 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
                 if (out >= 0) {
                     val = L->outsec[out].vma;
                     if (ss->is_at_end) {
-                        val += (out == 3 ? L->outsec[out].memsz : L->outsec[out].size);
+                        /* Nobits extent lives in memsz (size is 0):
+                         * .bss always, canonical sections under
+                         * (NOLOAD) since Sprint 937. End boundary
+                         * symbols must use it (Sprint 950: same-line
+                         * _edata = .; after a pattern is now parsed). */
+                        val += (L->outsec[out].nobits ? L->outsec[out].memsz
+                                                      : L->outsec[out].size);
                     }
                 }
             } else {

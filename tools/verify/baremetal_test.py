@@ -1048,6 +1048,76 @@ SECTIONS { .text : { *(.text) } > RAM } }
         print("ok   OVERLAY / stray-brace linker script diagnostic (no hang)")
 
 
+def test_unsupported_script_constructs():
+    # Sprint 950: unsupported GNU linker-script constructs must
+    # diagnose + fail, never silently ignore. Canonical patterns
+    # (*(.text*) etc.) and /DISCARD/ of note sections stay accepted.
+    mem = "MEMORY { RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 64K }\nENTRY(Reset_Handler)\n"
+    cases = [
+        ("phdrs", "PHDRS { text PT_LOAD; }\n" + mem +
+         "SECTIONS { .text : { *(.text) } > RAM :text }", "PHDRS"),
+        ("sort", mem + "SECTIONS { .text : { SORT_BY_NAME(*(.text)) } > RAM }",
+         "SORT_BY_NAME"),
+        ("keep_sort", mem +
+         "SECTIONS { .text : { KEEP(SORT_BY_NAME(*(.text))) } > RAM }", "SORT"),
+        ("wildcard_noncanon", mem +
+         "SECTIONS { .text : { *(.zzz*) } > RAM }", ".zzz*"),
+        ("file_pattern", mem +
+         "SECTIONS { .text : { main.o(.text) } > RAM }", "main.o"),
+        ("assert", mem +
+         "SECTIONS { .text : { *(.text) } > RAM ASSERT(0, \"boom\") }", "ASSERT"),
+        ("input", "INPUT(main.o)\n" + mem +
+         "SECTIONS { .text : { *(.text) } > RAM }", "INPUT"),
+        ("group", "GROUP(main.o)\n" + mem +
+         "SECTIONS { .text : { *(.text) } > RAM }", "GROUP"),
+        ("create_obj", "CREATE_OBJECT_SYMBOLS\n" + mem +
+         "SECTIONS { .text : { *(.text) } > RAM }", "CREATE_OBJECT_SYMBOLS"),
+        ("long_data", mem +
+         "SECTIONS { .text : { *(.text) LONG(0x12345678) } > RAM }", "LONG"),
+        ("quad_data", mem +
+         "SECTIONS { .text : { *(.text) QUAD(1) } > RAM }", "QUAD"),
+        ("fill", mem + "SECTIONS { .text : { *(.text) } > RAM =0xff }", "=fill"),
+        ("fill_expr", mem +
+         "SECTIONS { .text : { *(.text) FILL(0xff) } > RAM }", "FILL"),
+        ("output_format", "OUTPUT_FORMAT(elf32-littlearm)\n" + mem +
+         "SECTIONS { .text : { *(.text) } > RAM }", "OUTPUT_FORMAT"),
+        ("type_attr", mem +
+         "SECTIONS { .text (TYPE = SHT_PROGBITS) : { *(.text) } > RAM }", "TYPE"),
+        ("exclude", mem +
+         "SECTIONS { .text : { EXCLUDE_FILE(main.o) *(.text) } > RAM }",
+         "EXCLUDE_FILE"),
+        ("loc_counter", mem +
+         "SECTIONS { .text : { *(.text) . = . + 16; } > RAM }", "location counter"),
+        ("top_assign", "__heap_size = 0x400;\n" + mem +
+         "SECTIONS { .text : { *(.text) } > RAM }", "__heap_size"),
+    ]
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        c_path = tmp / "main.c"
+        c_path.write_text("int my_data = 42;\nvoid Reset_Handler(void) { my_data++; }\n")
+        for name, script, needle in cases:
+            ld_path = tmp / (name + ".ld")
+            ld_path.write_text(script + "\n")
+            try:
+                res = subprocess.run([str(ZEROCC), str(c_path), "--target", "thumb",
+                                      "-T", str(ld_path), "-o", str(tmp / (name + ".elf"))],
+                                     capture_output=True, text=True, timeout=10)
+            except subprocess.TimeoutExpired:
+                raise AssertionError(f"{name}: linker script parse hung")
+            assert res.returncode != 0, f"{name}: expected failure, got rc=0"
+            assert needle in res.stderr, \
+                f"{name}: expected diagnostic naming {needle}, got: {res.stderr}"
+        # Positive control: canonical patterns + /DISCARD/ notes accepted.
+        ld_path = tmp / "ok.ld"
+        ld_path.write_text(mem + "SECTIONS { .text : { *(.text*) } > RAM "
+                           "/DISCARD/ : { *(.note*) *(.eh_frame*) } }\n")
+        res = subprocess.run([str(ZEROCC), str(c_path), "--target", "thumb",
+                              "-T", str(ld_path), "-o", str(tmp / "ok.elf")],
+                             capture_output=True, text=True, timeout=10)
+        assert res.returncode == 0, f"canonical script rejected: {res.stderr}"
+        print("ok   unsupported linker-script constructs diagnosed")
+
+
 def main():
     print("=== ZeroCC Baremetal CPU Scope Verification ===")
     assert ZEROCC.exists(), f"Compiler binary {ZEROCC} does not exist"
@@ -1062,6 +1132,7 @@ def main():
     test_explicit_vma()
     test_noload_canonical_data()
     test_overlay_diagnostic_no_hang()
+    test_unsupported_script_constructs()
 
     for isa in ("x86-64", "aarch64", "aarch32", "thumb", "riscv32", "riscv64"):
         test_baremetal_pipeline(isa)

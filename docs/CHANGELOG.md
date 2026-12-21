@@ -5,6 +5,7 @@
 - Sprint 953: compress `docs/okf/c-torture-gate.md` (439 lines / ~98 KB to 230 lines / ~15 KB), preserving baseline totals and buckets, gate mechanics, ratchet rules, skip categories and residuals; historical burn-down chronology collapsed to a milestone table. No fact or baseline changes. Docs only.
 
 - Sprint 951: add a CI gate for standalone virtual headers and public function names from the native bundled musl headers, with explicit exceptions for existing partial virtual shims. No shipped headers or compiler behavior changed.
+- Sprint 950: unsupported GNU linker-script constructs (`PHDRS`, `SORT_BY_NAME`/`SORT`, non-canonical input wildcards, `ASSERT`, `INPUT`/`GROUP`, `CREATE_OBJECT_SYMBOLS`, `LONG`/`QUAD`/`BYTE` data commands, fill expressions, `:phdr`, non-`(NOLOAD)` attributes, location-counter moves, top-level assignments, and siblings) now fail with a diagnostic naming the construct instead of being silently ignored; canonical `*(.text*)` patterns and `/DISCARD/` of note sections remain accepted. README Known Limitations corrected (explicit VMA listed, diagnosed wording). Same-line end boundary symbols after a pattern are now parsed and use nobits `memsz`. Regression in `tools/verify/baremetal_test.py`.
 
 - Sprint 948: linker-script `OVERLAY` now fails with an unsupported-construct diagnostic instead of hanging the link (nested braces left a stray `}` the top-level token skip never advanced past); unmatched top-level braces error and the skip must always make progress. Regression in `tools/verify/baremetal_test.py` (timeout-guarded).
 

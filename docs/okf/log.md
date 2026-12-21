@@ -4085,3 +4085,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `c-torture-gate.md`
 - Sprint 953: compress c-torture gate page, preserving baseline/mechanics/ratchet/skips; burn-down chronology collapsed to milestone table. Docs only.
+## 2026-12-21 — Updated `own-linker.md`
+- Sprint 950: unsupported linker-script constructs diagnosed

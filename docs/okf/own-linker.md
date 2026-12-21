@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-21T17:49:20Z
+timestamp: 2026-12-21T17:56:23Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -469,6 +469,26 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
       unmatched top-level `}` is an error, and the top-level skip
       must always make progress. Regression:
       `test_overlay_diagnostic_no_hang` (timeout-guarded).
+
+21. **Unsupported script constructs diagnosed (Sprint 950)**:
+    - The script parser's skip-unknown design silently ignored
+      `PHDRS`, `SORT_BY_NAME`/`SORT`, non-canonical input wildcards,
+      `ASSERT`, `INPUT`/`GROUP`, `CREATE_OBJECT_SYMBOLS`,
+      `OUTPUT_FORMAT`/`TARGET`/`SEARCH_DIR`/`VERSION` and friends,
+      `LONG`/`QUAD`/`BYTE` data commands, `FILL`/`=fill`, `:phdr`
+      assignment, non-`(NOLOAD)` section attributes, location-counter
+      moves, and top-level symbol assignments. All now fail with an
+      unsupported-construct diagnostic naming the construct; unknown
+      section-body statements diagnose by token (covers file-specific
+      patterns like `main.o(.text)`). Accepted as honored-by-canonical
+      -placement: `*(.text*)`-style canonical patterns, `COMMON`,
+      init/fini-array patterns, and `/DISCARD/` of note/eh_frame
+      sections. Pattern/KEEP parsing also stops at the closing paren
+      instead of swallowing a following same-line statement.
+      Same-line end symbols after a pattern (`*(.data*) _edata = .;`)
+      are now parsed, and end boundary symbols use `memsz` for any
+      nobits section, not only `.bss`. Regression:
+      `test_unsupported_script_constructs`.
 
 ## Known limitations (documented, not bugs)
 

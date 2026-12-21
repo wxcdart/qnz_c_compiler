@@ -280,6 +280,31 @@ static inline const char *zc_parse_expr(const char *p, const ZcLinkScript *scrip
     return p;
 }
 
+/* Sprint 950: unsupported GNU script constructs are diagnosed, never
+ * silently ignored. Keyword match requires a word boundary so section
+ * or symbol names merely starting with a keyword are unaffected. */
+static inline bool zc_script_kw(const char *p, const char *kw) {
+    size_t n = strlen(kw);
+    if (strncasecmp(p, kw, n) != 0) return false;
+    char c = p[n];
+    return !(isalnum((unsigned char)c) || c == '_');
+}
+
+static inline int zc_script_unsupported(char *err, size_t errsz, const char *name) {
+    snprintf(err, errsz,
+             "unsupported linker script construct '%s' "
+             "(not implemented; refusing to ignore it)", name);
+    return -1;
+}
+
+static inline const char *zc_script_unsupported_kw(const char *p,
+                                                   const char *const *kws, int n) {
+    for (int i = 0; i < n; i++) {
+        if (zc_script_kw(p, kws[i])) return kws[i];
+    }
+    return NULL;
+}
+
 static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript *script,
                                               char *err, size_t errsz) {
     memset(script, 0, sizeof(*script));
@@ -288,6 +313,49 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
     while (*p) {
         p = zc_skip_ws_and_comments(p);
         if (!*p) break;
+
+        /* Unsupported top-level commands (Sprint 950) */
+        {
+            static const char *const top_kws[] = {
+                "PHDRS", "ASSERT", "INPUT", "GROUP", "CREATE_OBJECT_SYMBOLS",
+                "OUTPUT_FORMAT", "OUTPUT", "TARGET", "SEARCH_DIR", "VERSION",
+                "NOCROSSREFS_TO", "NOCROSSREFS", "FORCE_COMMON_ALLOCATION",
+                "INHIBIT_COMMON_ALLOCATION", "STARTUP", "OVERLAY", "INSERT",
+                "REGION_ALIAS", "PROVIDE_HIDDEN", "PROVIDE", "HIDDEN",
+                "CONSTRUCTORS", "SORT_BY_NAME", "SORT_BY_ALIGNMENT",
+                "SORT_BY_INIT_PRIORITY", "SORT_BY_MAX_ALIGNMENT", "SORT",
+                "EXCLUDE_FILE", "LONG", "SHORT", "QUAD", "SQUAD", "BYTE",
+                "FILL", "KEEP",
+            };
+            const char *bad = zc_script_unsupported_kw(
+                p, top_kws, (int)(sizeof(top_kws) / sizeof(top_kws[0])));
+            if (bad) return zc_script_unsupported(err, errsz, bad);
+            /* Top-level symbol assignment other than _stack_top is not
+             * honored (only SECTIONS assignments define symbols). */
+            if ((isalpha((unsigned char)*p) || *p == '_') &&
+                strncmp(p, "_stack_top", 10) != 0 &&
+                strncmp(p, "__stack_top", 11) != 0 &&
+                strncasecmp(p, "MEMORY", 6) != 0 &&
+                strncasecmp(p, "SECTIONS", 8) != 0 &&
+                strncasecmp(p, "ENTRY", 5) != 0) {
+                const char *q = p;
+                while (isalnum((unsigned char)*q) || *q == '_') q++;
+                q = zc_skip_ws_and_comments(q);
+                if (*q == '=' && q[1] != '=') {
+                    char sname[64];
+                    size_t slen = (size_t)(q - p);
+                    while (slen > 0 && isspace((unsigned char)p[slen - 1])) slen--;
+                    if (slen >= sizeof(sname)) slen = sizeof(sname) - 1;
+                    memcpy(sname, p, slen);
+                    sname[slen] = '\0';
+                    snprintf(err, errsz,
+                             "unsupported linker script construct "
+                             "'%s = ...' at top level (symbol assignments "
+                             "are only honored inside SECTIONS)", sname);
+                    return -1;
+                }
+            }
+        }
 
         /* MEMORY { ... } block */
         if (strncasecmp(p, "MEMORY", 6) == 0 && (isspace((unsigned char)p[6]) || p[6] == '{')) {
@@ -409,6 +477,18 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                 p = zc_skip_ws_and_comments(p);
                 if (!*p || *p == '}') break;
 
+                /* Unsupported SECTIONS-level commands (Sprint 950) */
+                {
+                    static const char *const sec_kws[] = {
+                        "ASSERT", "INSERT", "PHDRS", "INPUT", "GROUP",
+                        "CREATE_OBJECT_SYMBOLS", "CONSTRUCTORS", "HIDDEN",
+                        "VERSION", "REGION_ALIAS",
+                    };
+                    const char *bad = zc_script_unsupported_kw(
+                        p, sec_kws, (int)(sizeof(sec_kws) / sizeof(sec_kws[0])));
+                    if (bad) return zc_script_unsupported(err, errsz, bad);
+                }
+
                 /* OVERLAY is not implemented (Sprint 948): diagnose instead
                  * of misparsing its nested braces, which left a stray '}'
                  * that hung the top-level token skip. */
@@ -499,8 +579,18 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                     }
                 }
 
-                /* Location counter assignment: . = ...; */
+                /* Location counter assignment: . = ...; Only the ALIGN
+                 * form is accepted; other forms (e.g. . = . + 16) move
+                 * the counter in GNU ld and must not be ignored. */
                 if (*p == '.' && *(p + 1) != '.' && !isalnum((unsigned char)*(p + 1))) {
+                    const char *q = zc_skip_ws_and_comments(p + 1);
+                    if (*q == '=') {
+                        q = zc_skip_ws_and_comments(q + 1);
+                        if (!zc_script_kw(q, "ALIGN")) {
+                            return zc_script_unsupported(
+                                err, errsz, ". = <location counter>");
+                        }
+                    }
                     while (*p && *p != ';') p++;
                     if (*p == ';') p = zc_skip_ws_and_comments(p + 1);
                     continue;
@@ -540,8 +630,22 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                         sec.is_noload = true;
                         p = zc_skip_ws_and_comments(p + 8);
                     } else {
-                        while (*p && *p != ')') p++;
-                        if (*p == ')') p = zc_skip_ws_and_comments(p + 1);
+                        /* (TYPE = ...), (FLAGS(...)), (INFO) etc. are
+                         * not honored (Sprint 950). */
+                        char attr[32];
+                        size_t alen = 0;
+                        const char *ap = zc_skip_ws_and_comments(p + 1);
+                        while (isalnum((unsigned char)*ap) || *ap == '_') {
+                            if (alen + 1 < sizeof(attr)) attr[alen++] = *ap;
+                            ap++;
+                        }
+                        attr[alen] = '\0';
+                        snprintf(err, errsz,
+                                 "unsupported linker script construct "
+                                 "'(%s ...)' section attribute "
+                                 "(only (NOLOAD) is implemented)",
+                                 alen ? attr : "?");
+                        return -1;
                     }
                 }
 
@@ -597,6 +701,37 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                         p = zc_skip_ws_and_comments(p);
                         if (!*p || *p == '}') break;
 
+                        /* Unsupported body commands (Sprint 950): sorting,
+                         * data commands, fill, assert, file selection. */
+                        {
+                            static const char *const body_kws[] = {
+                                "SORT_BY_NAME", "SORT_BY_ALIGNMENT",
+                                "SORT_BY_INIT_PRIORITY",
+                                "SORT_BY_MAX_ALIGNMENT", "SORT",
+                                "EXCLUDE_FILE", "ASSERT", "LONG", "SHORT",
+                                "QUAD", "SQUAD", "BYTE", "FILL",
+                                "CREATE_OBJECT_SYMBOLS", "CONSTRUCTORS",
+                                "HIDDEN", "INPUT", "GROUP", "PHDRS",
+                                "OVERLAY", "INSERT",
+                            };
+                            const char *bad = zc_script_unsupported_kw(
+                                p, body_kws,
+                                (int)(sizeof(body_kws) / sizeof(body_kws[0])));
+                            if (bad) return zc_script_unsupported(err, errsz, bad);
+                        }
+                        /* Location counter move in body: . = . + N etc.
+                         * (the ALIGN form is handled below). */
+                        if (*p == '.' && !isalnum((unsigned char)p[1])) {
+                            const char *q = zc_skip_ws_and_comments(p + 1);
+                            if (*q == '=') {
+                                q = zc_skip_ws_and_comments(q + 1);
+                                if (!zc_script_kw(q, "ALIGN")) {
+                                    return zc_script_unsupported(
+                                        err, errsz, ". = <location counter>");
+                                }
+                            }
+                        }
+
                         /* KEEP(*(pattern)) */
                         if (strncasecmp(p, "KEEP", 4) == 0 && (p[4] == '(' || isspace((unsigned char)p[4]))) {
                             sec_pattern_seen = true;
@@ -604,6 +739,14 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                             kp = zc_skip_ws_and_comments(kp);
                             if (*kp == '(') {
                                 kp++;
+                                kp = zc_skip_ws_and_comments(kp);
+                                if (zc_script_kw(kp, "SORT_BY_NAME") ||
+                                    zc_script_kw(kp, "SORT_BY_ALIGNMENT") ||
+                                    zc_script_kw(kp, "SORT_BY_INIT_PRIORITY") ||
+                                    zc_script_kw(kp, "SORT")) {
+                                    return zc_script_unsupported(
+                                        err, errsz, "KEEP(SORT...)");
+                                }
                                 while (*kp && (*kp == '*' || *kp == '(' || isspace((unsigned char)*kp))) kp++;
                                 const char *start = kp;
                                 while (*kp && *kp != ')' && *kp != ' ' && *kp != '\t' && *kp != '\n' && *kp != ';') kp++;
@@ -619,7 +762,15 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                                     sec.keep_count++;
                                 }
                             }
-                            while (*p && *p != ';') p++;
+                            {
+                                int depth = 0;
+                                while (*p && *p != '}' && *p != '\n') {
+                                    if (*p == '(') depth++;
+                                    else if (*p == ')' && --depth <= 0) { p++; break; }
+                                    p++;
+                                }
+                            }
+                            p = zc_skip_ws_and_comments(p);
                             if (*p == ';') p++;
                             continue;
                         }
@@ -684,26 +835,114 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                             }
                         }
 
-                        /* Input section pattern: *(.sec) or .*(.sec) */
+                        /* Input section pattern: *(.sec). Only canonical
+                         * patterns are honored (placement is by canonical
+                         * section name): the containing section's own name
+                         * (optionally with a trailing '*' or .suffix), a
+                         * canonical .text/.rodata/.data/.bss/.noinit name
+                         * in the same forms, COMMON, and note/eh_frame
+                         * patterns under /DISCARD/. Anything else (other
+                         * wildcards, file-specific patterns) would be
+                         * silently ignored, so diagnose it (Sprint 950). */
                         if (*p == '*' || *p == '.') {
                             sec_pattern_seen = true;
+                            const char *pat_start = NULL;
+                            size_t pat_len = 0;
                             while (*p && *p != '\n' && *p != ';' && *p != '}') {
                                 if (*p == '(') {
                                     p++;
+                                    pat_start = p;
                                     while (*p && *p != ')') p++;
+                                    pat_len = (size_t)(p - pat_start);
                                     if (*p == ')') p++;
                                     break;
                                 }
                                 p++;
                             }
-                            while (*p && *p != '\n' && *p != ';' && *p != '}') p++;
+                            if (pat_start) {
+                                /* Validate each whitespace-separated token */
+                                size_t i = 0;
+                                while (i < pat_len) {
+                                    while (i < pat_len &&
+                                           isspace((unsigned char)pat_start[i])) i++;
+                                    size_t j = i;
+                                    while (j < pat_len &&
+                                           !isspace((unsigned char)pat_start[j])) j++;
+                                    if (j > i) {
+                                        char pat[64];
+                                        size_t plen = j - i;
+                                        if (plen >= sizeof(pat)) plen = sizeof(pat) - 1;
+                                        memcpy(pat, pat_start + i, plen);
+                                        pat[plen] = '\0';
+                                        bool ok = false;
+                                        static const char *const canon[] = {
+                                            ".text", ".rodata", ".data",
+                                            ".bss", ".noinit", ".isr_vector",
+                                            ".init_array", ".fini_array",
+                                            ".preinit_array",
+                                        };
+                                        if (strcmp(pat, "COMMON") == 0) ok = true;
+                                        for (int ci = 0; ci < 9 && !ok; ci++) {
+                                            size_t cl = strlen(canon[ci]);
+                                            if (strncmp(pat, canon[ci], cl) == 0 &&
+                                                (pat[cl] == '\0' ||
+                                                 strcmp(pat + cl, "*") == 0 ||
+                                                 pat[cl] == '.')) {
+                                                ok = true;
+                                            }
+                                        }
+                                        if (!ok) {
+                                            size_t sl = strlen(sec.name);
+                                            if (strncmp(pat, sec.name, sl) == 0 &&
+                                                (pat[sl] == '\0' ||
+                                                 strcmp(pat + sl, "*") == 0 ||
+                                                 pat[sl] == '.')) {
+                                                ok = true;
+                                            }
+                                        }
+                                        if (!ok &&
+                                            strcmp(sec.name, "/DISCARD/") == 0 &&
+                                            (strncmp(pat, ".note", 5) == 0 ||
+                                             strncmp(pat, ".eh_frame", 9) == 0 ||
+                                             strncmp(pat, ".comment", 8) == 0 ||
+                                             strncmp(pat, ".debug", 6) == 0)) {
+                                            ok = true;
+                                        }
+                                        if (!ok) {
+                                            snprintf(err, errsz,
+                                                     "unsupported linker script "
+                                                     "input-section pattern "
+                                                     "'*(%s)' (only canonical "
+                                                     "section patterns are "
+                                                     "honored)", pat);
+                                            return -1;
+                                        }
+                                    }
+                                    i = j;
+                                }
+                            }
+                            p = zc_skip_ws_and_comments(p);
                             if (*p == ';') p++;
                             continue;
                         }
 
-                        /* Skip other statements */
-                        while (*p && *p != ';' && *p != '}') p++;
-                        if (*p == ';') p++;
+                        /* Any other body statement is unrecognized:
+                         * diagnose by name instead of skipping it. This
+                         * covers file-specific input patterns such as
+                         * main.o(.text). */
+                        {
+                            char tok[64];
+                            size_t tlen = 0;
+                            const char *tp = p;
+                            while (*tp && !isspace((unsigned char)*tp) &&
+                                   *tp != '(' && *tp != ';' && *tp != '}' &&
+                                   tlen + 1 < sizeof(tok)) {
+                                tok[tlen++] = *tp++;
+                            }
+                            tok[tlen] = '\0';
+                            return zc_script_unsupported(
+                                err, errsz, tlen ? tok : "?");
+                        }
                     }
                     if (*p == '}') p = zc_skip_ws_and_comments(p + 1);
                 }
@@ -740,6 +979,16 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                     p = zc_skip_ws_and_comments(p);
                 }
 
+                /* :phdr assignment and =fill expression are not
+                 * honored (Sprint 950). */
+                p = zc_skip_ws_and_comments(p);
+                if (*p == ':') {
+                    return zc_script_unsupported(err, errsz, ":phdr");
+                }
+                if (*p == '=') {
+                    return zc_script_unsupported(err, errsz, "=fill");
+                }
+                if (*p == ',') p = zc_skip_ws_and_comments(p + 1);
                 if (*p == ';') p++;
 
                 if (script->section_count < ZC_SCRIPT_MAX_SECTIONS) {
