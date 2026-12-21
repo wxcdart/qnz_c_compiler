@@ -29,6 +29,7 @@
 #include "zero_cc/linker/elf_reader.h"
 #include "zero_cc/linker/ar_reader.h"
 #include "zero_cc/linker/linker_script.h"
+#include "zero_cc/linker/linker_exec_layout.h"
 
 #define ZC_MAX_INPUTS 2048
 #define ZC_MAX_SYMS 65536
@@ -99,21 +100,6 @@ typedef struct {
     uint64_t r_offset; /* in-image offset of the 8-byte site (base 0) */
     uint64_t r_addend; /* loaded value = image_base + r_addend */
 } ZcRelaDyn;
-
-typedef struct {
-    char name[16];
-    bool write, exec, nobits;
-    bool layout_frozen; /* growth after VMA assignment errors (938) */
-    uint64_t vma;
-    uint64_t lma;
-    uint64_t file_off;
-    uint64_t size;      /* content size written to file (bss: 0) */
-    uint64_t memsz;     /* .bss virtual size */
-    uint64_t cursor;
-    uint64_t max_align;
-    uint8_t *content;
-    size_t cap;
-} ZcOutSec;
 
 typedef struct {
     ZcElfObj *obj;
@@ -891,17 +877,9 @@ int linker_reserve_thunks_x86_64(ZcLink *L, char *err, size_t errsz) {
         }
     }
     if (L->pie) {
-        /* .rela.dyn: one slot per R_64 (absolute -> RELATIVE) plus one
-         * per PC32 as a bound (far ones become thunks whose abs64 field
-         * is itself a RELATIVE target).  Placed after the RX content,
-         * 8-aligned, before the page-aligned RW sections.  In PIE the
-         * layout base is 0, so the RX end is computable from cursors. */
+        /* Size only: final section placement supplies the reservation VMA. */
         L->rela_slots = r64_cnt + pc32_cnt;
-        uint64_t rx_end = L->outsec[0].cursor;
-        if (L->outsec[1].cursor > 0)
-            rx_end = align_up(rx_end, 8) + L->outsec[1].cursor;
-        L->rela_dyn_vma = align_up(rx_end, 8);
-        L->rela_dyn_size = 24 * L->rela_slots;
+        L->rela_dyn_size = ZC_ELF64_RELA_SIZE * L->rela_slots;
     }
     return 0;
 }
@@ -1250,31 +1228,11 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
     } else {
         for (int i = 0; i < 4; i++) outsec_derive_and_freeze(&L->outsec[i]);
         const TargetLinkerOps *lops = zero_cc_get_linker_ops(L->machine);
-        uint64_t v = (L->pie && L->machine == EM_X86_64) ? 0 :
-                     (lops ? lops->default_text_base : ZC_TEXT_BASE);
-        for (int i = 0; i < 3; i++) {
-            if (L->outsec[i].cursor == 0) continue;
-            uint64_t al = L->outsec[i].max_align;
-            if (i == 0 && al < 16) al = 16;
-            if (i == 2 && al < ZC_PAGE) al = ZC_PAGE;
-            if (al < 8) al = 8;
-            if (i == 2 && L->pie && L->rela_dyn_size > 0)
-                v = align_up(v, 8) + L->rela_dyn_size;
-            v = align_up(v, al);
-            L->outsec[i].vma = v;
-            L->outsec[i].lma = v;
-            v = L->outsec[i].vma + L->outsec[i].cursor;
-        }
-        if (L->pie && L->rela_dyn_size > 0 && L->outsec[2].cursor == 0) {
-            /* No .data: the .bss (if any) must still clear the rela region. */
-            v = L->rela_dyn_vma + L->rela_dyn_size;
-        }
-        if (L->have_bss) {
-            uint64_t al = (L->outsec[2].cursor > 0) ? L->outsec[3].max_align : ZC_PAGE;
-            if (al < 8) al = 8;
-            v = align_up(v, al);
-            L->outsec[3].vma = v;
-            L->outsec[3].lma = v;
+        uint64_t base = L->pie ? 0 : (lops ? lops->default_text_base : ZC_TEXT_BASE);
+        if (!zc_exec_place_sections(L->outsec, L->have_bss, base, ZC_PAGE,
+                                    L->rela_dyn_size, &L->rela_dyn_vma)) {
+            snprintf(err, errsz, "ELF output section placement exceeds address range");
+            return -1;
         }
     }
 
@@ -1974,6 +1932,13 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
     ZcOutSec *data = &L->outsec[2];
     ZcOutSec *bss = &L->outsec[3];
 
+    for (int i = 0; i < 4; i++) {
+        if (!zc_exec_section_is_fixed(&L->outsec[i])) {
+            snprintf(err, errsz, "invalid frozen ELF output extent for %s", L->outsec[i].name);
+            return -1;
+        }
+    }
+
     bool have_rx = text->size > 0 || rodata->size > 0;
     bool have_rw = data->size > 0 || L->have_bss;
     if (!have_rx) {
@@ -1987,9 +1952,14 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
     uint64_t rx_end_vma = (rodata->size > 0)
                               ? rodata->vma + rodata->size
                               : text->vma + text->size;
-    if (L->pie && L->rela_dyn_size > 0) {
-        uint64_t rela_end = L->rela_dyn_vma + L->rela_dyn_size;
-        if (rela_end > rx_end_vma) rx_end_vma = rela_end;
+    if (L->pie) {
+        uint64_t rw_start = data->size > 0 ? data->vma : bss->vma;
+        if (!zc_exec_rela_is_bounded(rx_end_vma, have_rw, rw_start,
+                                     L->rela_dyn_vma, L->rela_dyn_size, L->rela_dyn_count)) {
+            snprintf(err, errsz, "invalid ELF .rela.dyn reservation");
+            return -1;
+        }
+        if (L->rela_dyn_size > 0) rx_end_vma = L->rela_dyn_vma + L->rela_dyn_size;
     }
     uint64_t rx_filesz = rx_end_vma - rx_vma; /* includes inter-section gaps */
     text->file_off = rx_off;
@@ -2239,7 +2209,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
     if (L->pie && L->rela_dyn_count > 0) {
         uint64_t ro = rx_off + (L->rela_dyn_vma - rx_vma);
         for (size_t i = 0; i < L->rela_dyn_count; i++) {
-            uint8_t *e = img + ro + i * 24;
+            uint8_t *e = img + ro + i * ZC_ELF64_RELA_SIZE;
             put64(&e, L->rela_dyn[i].r_offset);
             put64(&e, 8 /* R_X86_64_RELATIVE */);
             put64(&e, L->rela_dyn[i].r_addend);
@@ -2550,11 +2520,11 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             put64(&sh, (uint64_t)SHF_ALLOC);
             put64(&sh, L->rela_dyn_vma);
             put64(&sh, rx_off + (L->rela_dyn_vma - rx_vma));
-            put64(&sh, 24 * L->rela_dyn_count);
+            put64(&sh, ZC_ELF64_RELA_SIZE * L->rela_dyn_count);
             put32(&sh, 0);  /* link */
             put32(&sh, 0);  /* info */
             put64(&sh, 8);  /* addralign */
-            put64(&sh, 24); /* entsize */
+            put64(&sh, ZC_ELF64_RELA_SIZE); /* entsize */
             idx++;
         }
         /* .symtab */

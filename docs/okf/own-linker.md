@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-21T14:11:49Z
+timestamp: 2026-12-21T15:47:31Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -245,7 +245,10 @@ Mechanism, all in `src/zero_cc/linker/linker.c`:
    24 B per slot) is reserved immediately after the RX content — one
    slot per `R_X86_64_64`, plus one per `PC32`/`PLT32` as a bound (a
    far rel32 thunk's 8-byte absolute target is itself a RELATIVE
-   target). The RW sections are pushed past it.
+   target). A single layout cursor places it after the final aligned RX
+   extents and before the RW sections, even if there is no `.data`. Before
+   emission, the linker checks that section extents remain frozen and that
+   the relocation table fits its reservation.
 2. **Relocation translation**: every `R_X86_64_64` becomes an
    `R_X86_64_RELATIVE` entry `{r_offset = site, r_addend = S+A}` — the
    site keeps its zero placeholder and the value is only known once the
