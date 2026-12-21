@@ -86,6 +86,10 @@ jobs:
           make -j"$(nproc)" build/bin/zerocc ZC_DFP_CC="$dfp_cc"
           test "$before" = "$(stat -c '%i:%y:%z' build/bin/zerocc)"
 
+      - name: Virtual and bundled header coverage
+        # The cold driver step has already built the compiler and native sysroot.
+        run: python3 tools/verify/header_coverage.py
+
       - name: gnu23 compile probe (warning-only, non-blocking)
         # Sprint 528: the project builds as gnu17; surface gnu23 blockers
         # (keyword collisions, removed constructs) without gating on them.

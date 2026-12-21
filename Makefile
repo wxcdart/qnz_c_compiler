@@ -734,6 +734,11 @@ sysroot-cross: $(ZC_BIN) $(SYSROOT_RT) sysroot-aarch64
 test-sysroot: sysroot
 	@python3 tools/verify/sysroot_gate.py
 
+# Checks virtual header standalone compilation and bundled musl function names.
+.PHONY: test-header-coverage
+test-header-coverage: $(ZC_BIN) sysroot-x86_64
+	@BUILD_DIR="$(BUILD_DIR)" HOST_GCC="$(HOST_GCC)" python3 tools/verify/header_coverage.py
+
 # No-toolchain cross-ISA gate (task 7.5): run zerocc with PATH stripped of
 # gcc/ld/as/ar across all available ISAs under QEMU and diff output vs gcc.
 test-no-toolchain: $(ZC_BIN)

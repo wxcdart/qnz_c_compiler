@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T17:49:20Z
+timestamp: 2026-12-21T17:54:33Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -4079,3 +4079,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `own-linker.md`
 - Sprint 948: OVERLAY linker-script diagnostic, parser hang fixed
+
+## 2026-12-21 — Updated `host-runtime-and-portability.md`
+- Sprint 951 adds the generated virtual and bundled header coverage CI gate.

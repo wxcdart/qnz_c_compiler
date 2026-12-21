@@ -4,7 +4,7 @@ title: Host Runtime, In-Process Dynamic Loading & Portability Architecture
 description: Architecture of ZeroCC's static-musl host toolchain, self-hosting dlfcn, the in-process dynamic loader (musl dynlink.c adaptation), freestanding/baremetal runtime model, and cross-platform portability across Linux, macOS, Windows, and BSDs.
 resource: host-runtime-and-portability
 tags: [host-runtime, dlfcn, musl, static-linking, freestanding, baremetal, portability, macos, windows, bsd]
-timestamp: 2026-12-21T17:48:08Z
+timestamp: 2026-12-21T17:54:33Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -539,3 +539,20 @@ Both **PE/COFF + Win64 ABI (`T3-Win`)** and **Mach-O (`T4-Mac`)** writers are im
 
 ### Sprint 294 OKF Catch-up: Virtual Headers
 - **8492f2f5 — Virtual `signal.h` defines `SIGBUS` (7)**: the freestanding signal shim in `src/zero_cc/core/virtual_headers.h` was missing `SIGBUS`, which blocked `jit_wx_test.c` (W^X JIT tests) from compiling against the virtual headers.
+
+### Virtual and bundled header coverage (Sprint 951)
+
+`make test-header-coverage` compiles every registered virtual header in its own
+translation unit under GNU C11 and GNU C23. It uses the corresponding target
+for the ISA headers and rejects a dependency on a host header. For headers
+with a vendored counterpart it also uses GCC's declaration output over the
+separately built musl include tree to generate public function-name probes.
+ZeroCC compiles those probes with `--bundled-sysroot`, without GCC or other
+host tools on its PATH, and checks which header the driver selected. The
+small existing virtual shims may omit individual names only with an explicit
+reason in the checker; a missing unlisted name or stale exception fails.
+
+This is a compile-only x86-64 Linux sysroot gate, with target-specific virtual
+header smoke. It does not check all typedefs or macros, ABI compatibility,
+runtime symbols or the system-libc path. `make test-sysroot` still checks
+bundled linking and execution separately.

@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Compile the virtual include inventory and ratchet bundled musl function coverage.
+
+Run on x86-64 Linux after building ZeroCC and its native bundled sysroot.
+The GCC reference reads the separately built host copy of vendored musl;
+ZeroCC probes the packaged copy with PATH empty. Nothing links or runs.
+"""
+
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+REGISTRY = ROOT / "src/zero_cc/core/virtual_headers.h"
+HEADER_TEST = re.compile(r'\bstrcmp\(\s*name\s*,\s*"([a-zA-Z0-9_/]+\.h)"\s*\)')
+FUNCTION_NAME = re.compile(r"\b([a-zA-Z_]\w*)\s+\((?!\s*\*)")
+# The intrinsic families and these three compiler/C23 headers have no
+# corresponding installed musl 1.2.6 header. Still compile each by itself.
+VECTOR_TYPES = {
+    "arm_neon.h": ("aarch64", "int32x4_t"),
+    "arm_sve.h": ("aarch64", "svint32_t"),
+    "riscv_vector.h": ("riscv64", "vint32m1_t"),
+    **{name: ("x86-64", "__m128") for name in (
+        "immintrin.h", "emmintrin.h", "xmmintrin.h", "pmmintrin.h",
+        "tmmintrin.h", "smmintrin.h", "avxintrin.h", "avx2intrin.h",
+    )},
+}
+VIRTUAL_ONLY = set(VECTOR_TYPES) | {"stdatomic.h", "stdbit.h", "stdckdint.h"}
+# These are the headers whose bundled precedence is part of the contract.
+# The rest must still resolve to the virtual header in bundled mode.
+MUSL_FIRST = {
+    "math.h", "errno.h", "pthread.h", "dirent.h", "signal.h", "time.h",
+    "unistd.h", "sys/ioctl.h", "poll.h", "sys/stat.h", "fcntl.h",
+    "sys/time.h", "limits.h", "inttypes.h", "string.h", "stdio.h", "stdlib.h",
+}
+# Exact public names missing from intentionally partial virtual headers.
+# A new gap fails. No wildcard exceptions; print each reason with the result.
+EXCLUSIONS = {
+    "ctype.h": {
+        **{name: "virtual ctype has no locale_t API" for name in (
+            "isalnum_l", "isalpha_l", "isblank_l", "iscntrl_l", "isdigit_l",
+            "isgraph_l", "islower_l", "isprint_l", "ispunct_l", "isspace_l",
+            "isupper_l", "isxdigit_l", "tolower_l", "toupper_l",
+        )},
+        "toascii": "legacy extension not in the virtual ctype surface",
+    },
+    "dlfcn.h": {"dlinfo": "requires a dynamic loader, not the static runtime"},
+    "pwd.h": {name: "virtual pwd exposes keyed lookups, not enumeration"
+              for name in ("endpwent", "getpwent", "setpwent")},
+    "setjmp.h": {name: "virtual builtins do not save or restore signal masks"
+                 for name in ("siglongjmp", "sigsetjmp")},
+    "sys/mman.h": {name: "virtual mmap shim covers mapping and protection only"
+                   for name in ("madvise", "mincore", "mlock", "mlockall", "msync",
+                                "munlock", "munlockall", "posix_madvise", "shm_open",
+                                "shm_unlink")},
+    "threads.h": {
+        "mtx_timedlock": "not declared by the shipped virtual C11 threads subset",
+        **{name: "thread-specific storage not declared by the virtual threads subset"
+           for name in ("tss_create", "tss_delete", "tss_get", "tss_set")},
+    },
+}
+# Function-like macros cannot always be addressed (e.g. virtual setjmp).
+# Check these using calls rather than permitting implicit function declarations.
+CALLS = {"setjmp.h": {"setjmp": "jmp_buf env; (void)setjmp(env);",
+                      "_setjmp": "jmp_buf env; (void)_setjmp(env);",
+                      "_longjmp": "jmp_buf env; if (_setjmp(env) == 0) _longjmp(env, 1);"}}
+PUBLIC_UNDERSCORE = {"_Exit", "_exit", "_setjmp", "_longjmp"}
+SMOKE = {
+    "assert.h": "assert(1);",
+    "ctype.h": "(void)isblank(32); (void)isascii(32);",
+    "math.h": "(void)isfinite(1.0); (void)fma(1.0, 2.0, 3.0);",
+    "stdarg.h": "(void)sizeof(va_list);",
+    "stdatomic.h": "atomic_int value = 1; (void)atomic_load(&value);",
+    "stdbool.h": "bool value = true; (void)value;",
+    "stddef.h": "(void)sizeof(ptrdiff_t); (void)sizeof(size_t);",
+    "stdint.h": "(void)sizeof(int32_t); (void)sizeof(uint64_t);",
+}
+
+
+def run(command, scratch, env=None):
+    return subprocess.run(command, cwd=scratch, env=env, capture_output=True,
+                          text=True, timeout=30)
+
+
+def reference_names(header, gcc, include_dir, scratch):
+    source = scratch / "reference.c"
+    aux = scratch / "reference.aux"
+    aux.unlink(missing_ok=True)
+    source.write_text(f"#include <{header}>\n", encoding="utf-8")
+    result = run([gcc, "-std=gnu11", "-fno-builtin", "-nostdinc", "-isystem",
+                  str(include_dir), "-fsyntax-only", "-aux-info", str(aux),
+                  str(source)], scratch)
+    if result.returncode or not aux.is_file():
+        raise ValueError(f"reference <{header}> failed: {result.stderr.strip()}")
+    prefix = f"/* {include_dir / header}:"
+    names = set()
+    for line in aux.read_text(encoding="utf-8").splitlines():
+        if not line.startswith(prefix):
+            continue
+        match = FUNCTION_NAME.search(line.partition("*/")[2])
+        if match is None:
+            raise ValueError(f"unrecognized GCC declaration in <{header}>: {line}")
+        name = match.group(1)
+        if not name.startswith("_") or name in PUBLIC_UNDERSCORE:
+            names.add(name)
+    return names
+
+
+def compile_header(header, statements, zc, scratch, arch="x86-64", dialect="gnu11",
+                   sysroot=None, expected_header=None):
+    source = scratch / "probe.c"
+    deps = scratch / "probe.d"
+    output = scratch / "probe.o"
+    for path in (deps, output):
+        path.unlink(missing_ok=True)
+    body = "\n".join(f"    {{ {item} }}" for item in statements) or "    (void)0;"
+    source.write_text(f"#include <{header}>\nvoid zc_header_probe(void) {{\n{body}\n}}\n",
+                      encoding="utf-8")
+    options = ["--bundled-sysroot"] if sysroot else []
+    result = run([str(zc), "--target", arch, f"-std={dialect}", *options,
+                  "-O0", "-c", "-MD", "-MF", str(deps), source.name, "-o",
+                  str(output)], scratch, env={"PATH": str(scratch / "empty-path")})
+    if result.returncode or result.stderr or not (deps.is_file() and output.is_file()):
+        return result.stderr.strip() or f"compile exit {result.returncode} or missing output"
+    dep_text = deps.read_text(encoding="utf-8").partition(":")[2].replace("\\\n", " ")
+    paths = {(scratch / value).resolve() for value in dep_text.split()}
+    paths.discard(source)
+    if expected_header:
+        # A miss here could be a false green when the compiler silently
+        # falls back to the virtual shim or an unrelated include directory.
+        if expected_header not in paths or any(not p.is_relative_to(sysroot) for p in paths):
+            return f"expected bundled <{header}>, dependencies were {dep_text.strip()}"
+    elif paths:
+        # Virtual headers may include bundled dependencies in bundled mode,
+        # but the top-level include must still be virtual.
+        if not sysroot or sysroot / "include" / header in paths or any(
+                not p.is_relative_to(sysroot) for p in paths):
+            return f"expected virtual <{header}>, dependencies were {dep_text.strip()}"
+    return None
+
+
+def declaration_probe(header, name):
+    # No call syntax here: ZeroCC cannot insert an implicit prototype for
+    # a bare identifier. The few macro-only forms are called explicitly.
+    return CALLS.get(header, {}).get(name, f"(void)&{name};")
+
+
+def check_headers(zc, gcc, reference, sysroot, scratch):
+    headers = set(HEADER_TEST.findall(REGISTRY.read_text(encoding="utf-8")))
+    if not headers or (VIRTUAL_ONLY | MUSL_FIRST | EXCLUSIONS.keys()) - headers:
+        raise ValueError("virtual header registry no longer matches coverage policy")
+    failures = []
+    counts = dict(virtual=0, paired=0, names=0, excluded=0)
+    for header in sorted(headers):
+        arch, type_name = VECTOR_TYPES.get(header, ("x86-64", None))
+        smoke = [SMOKE[header]] if header in SMOKE else []
+        if type_name:
+            smoke.append(f"typedef {type_name} zc_header_type; (void)sizeof(zc_header_type *);")
+        for dialect in ("gnu11", "gnu23"):
+            error = compile_header(header, smoke, zc, scratch, arch, dialect)
+            if error:
+                failures.append(f"virtual {dialect} <{header}>: {error}")
+            else:
+                counts["virtual"] += 1
+        header_path = reference / header
+        if header in VIRTUAL_ONLY:
+            if header_path.is_file():
+                failures.append(f"<{header}> now has a musl counterpart; add coverage")
+            continue
+        bundled_header = sysroot / "include" / header
+        if not header_path.is_file() or not bundled_header.is_file():
+            failures.append(f"<{header}> missing from reference or bundled headers")
+            continue
+        names = reference_names(header, gcc, reference, scratch)
+        exclude = EXCLUSIONS.get(header, {})
+        stale = set(exclude) - names
+        if stale:
+            failures.append(f"<{header}> stale exceptions: {', '.join(sorted(stale))}")
+        expected = bundled_header if header in MUSL_FIRST else None
+        checks = sorted(names - exclude.keys())
+        statements = smoke + [declaration_probe(header, name) for name in checks]
+        error = compile_header(header, statements, zc, scratch, sysroot=sysroot,
+                               expected_header=expected)
+        if error:
+            failures.append(f"bundled <{header}>: {error}")
+        else:
+            counts["paired"] += 1
+            counts["names"] += len(checks)
+        for name, reason in sorted(exclude.items()):
+            error = compile_header(header, [declaration_probe(header, name)],
+                                   zc, scratch, sysroot=sysroot)
+            if not error or f"undeclared identifier '{name}'" not in error:
+                failures.append(f"<{header}> exclusion {name} changed: {error or 'now present'}")
+            else:
+                counts["excluded"] += 1
+                print(f"exclude <{header}> {name}: {reason}")
+    return failures, counts
+
+
+def main():
+    build = (ROOT / os.environ.get("BUILD_DIR", "build")).resolve()
+    zc = build / "bin/zerocc"
+    reference = build / "musl/include"
+    sysroot = build / "sysroot/x86_64"
+    gcc = os.environ.get("HOST_GCC", "gcc")
+    if not zc.is_file() or not (reference / "bits/alltypes.h").is_file() or not sysroot.is_dir():
+        raise SystemExit("build the compiler and native bundled sysroot: make test-header-coverage")
+    try:
+        with tempfile.TemporaryDirectory(prefix="zc_header_coverage_") as path:
+            failures, counts = check_headers(zc, gcc, reference, sysroot, Path(path).resolve())
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        raise SystemExit(f"header coverage failed: {error}") from error
+    for failure in failures:
+        print(f"FAIL {failure}")
+    print(f"{counts['virtual']} standalone compiles, {counts['paired']} paired headers, "
+          f"{counts['names']} musl function names covered, {counts['excluded']} exact exclusions")
+    return bool(failures)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
