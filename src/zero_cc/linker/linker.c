@@ -920,7 +920,15 @@ static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errs
             return -1;
         }
     }
-    os->cursor = align_up(os->cursor, al);
+    /* Align the cursor; for content sections zero-extend through the
+     * gap (size later becomes cursor, so gap bytes reach the file
+     * and must not be uninitialized heap). */
+    if (os->nobits) {
+        os->cursor = align_up(os->cursor, al);
+    } else if (outsec_zero_extend(os, align_up(os->cursor, al)) != 0) {
+        snprintf(err, errsz, "out of memory");
+        return -1;
+    }
     if (L->map_count >= L->map_cap) {
         size_t nc = L->map_cap ? L->map_cap * 2 : 64;
         ZcInsecMap *nm = realloc(L->map, nc * sizeof(ZcInsecMap));
@@ -946,9 +954,12 @@ static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errs
          * consumed - advance the cursor so successive objects' BSS
          * sections are laid out back-to-back, not on top of each
          * other (which silently aliased their symbols). The output
-         * .bss section's file size stays 0; memsz is its vsize. */
-        os->memsz += ins->size;
+         * .bss section's file size stays 0; memsz is its vsize and
+         * must cover the alignment gap too (Sprint 934): symbol
+         * offsets include the gap, so memsz taken from the cursor
+         * keeps sh_size, LOAD p_memsz and _ebss past every symbol. */
         os->cursor += ins->size;
+        if (os->cursor > os->memsz) os->memsz = os->cursor;
     }
     if (out == 3) L->have_bss = true;
     return 0;

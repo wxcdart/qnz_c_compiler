@@ -1107,6 +1107,11 @@ def main(argv=None):
     # zero-fill, keep alignment, and not overlap .bss (Sprint 928).
     case_link_run("common_gccobj", ["common_main.c", "common_impl.c"],
                   gcc_sources=(1,), gcc_flags=("-fcommon",))
+    # .bss memsz must include alignment gaps (Sprint 934): small
+    # foreign .bss then page-aligned .bss segfaulted past p_memsz.
+    case_link_run("bss_gap_gccobj",
+                  ["bss_gap_main.c", "bss_gap_small.c", "bss_gap_big.c"],
+                  gcc_sources=(1, 2))
     case_link_run("big", ["big_main.c", "big_impl.c"])
     case_link_run("str2", ["str2_main.c", "str2_impl.c"])
     case_link_run("chain3", ["c3_top.c", "c3_mid.c", "c3_leaf.c"])

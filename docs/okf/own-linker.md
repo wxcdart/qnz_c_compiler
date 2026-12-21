@@ -404,6 +404,16 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
       undefined check rejected them outright. Regression:
       `common_gccobj` in `tools/verify/linker_tests.py`.
 
+15. **`.bss` memsz covers alignment gaps (Sprint 934)**:
+    - `place_input_section` takes NOBITS `memsz` from the cursor, so
+      the alignment gap before an aligned foreign `.bss` is counted in
+      `sh_size`, LOAD `p_memsz`, `_ebss`, and script region advance,
+      matching symbol offsets. Adding only the input size placed a
+      page-aligned `big_bss` past `p_memsz` (segfault on first touch)
+      when a small `.bss` preceded it. Content sections zero-extend
+      through their alignment gap so gap bytes in the file are zeros,
+      not uninitialized heap. Regression: `bss_gap_gccobj`.
+
 ## Known limitations (documented, not bugs)
 
 - The own ELF linker emits static executables, including the x86-64

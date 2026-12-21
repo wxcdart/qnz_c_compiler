@@ -4004,3 +4004,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 930 stages the installed-package NEON fixtures from the gate inventory, including native numeric helpers, wide atomics, and bundled ASan.
 ## 2026-12-21 — Updated `frontend-and-types.md`
 - Sprint 933: precision-aware bit-field result reduction (plain-operand precision, unary -/~, __int128 fields)
+## 2026-12-21 — Updated `own-linker.md`
+- Sprint 934: .bss memsz includes alignment gaps; content gaps zero-filled
