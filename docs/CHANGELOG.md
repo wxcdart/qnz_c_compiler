@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 943: update README.md to current state — own-linker layout-freeze/commons/script diagnostics, textual IR (.zir) and Python builder, bundled ASan scope, nested-function context opt-in limits, Lua/suckless/nginx smoke plus LTO/PGO/target-ASan gates, and refreshed test-result snapshots. Generated counts and support matrix verified via `make test-opcode-table`, not hand-edited. Docs only.
+
 - Sprint 942: finish the joint hardening plan refresh with overlap-based sequencing, the current CI snapshot and rebase rule, and per-track next actions. Documentation only.
 
 - Sprint 941: update the joint-hardening plan to `832a14af` — Step 0 status (only 905–907, 917 active; package-neon red cleared by 930), own-linker layout recorded as Joint 8 closed with contract (920/928/934–938/940, layout-freeze guard), inventory sprints noted never dispatched. Docs only.

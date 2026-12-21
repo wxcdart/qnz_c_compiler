@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T15:47:31Z
+timestamp: 2026-12-21T16:39:33Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -4043,3 +4043,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `joint_hardening_plan.md`
 - Sprint 941: plan synced to `832a14af`; own-linker layout added as Joint 8, closed with contract (layout-freeze guard, 938).
+
+## 2026-12-21 — Updated `own-linker.md`
+- Sprint 943: README current-state audit (linker layout-freeze/commons/script diagnostics, .zir/Python builder, bundled ASan scope, nested-context opt-in limits, smoke/LTO/PGO/target-ASan gates, refreshed result snapshots); docs only.

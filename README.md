@@ -9,11 +9,12 @@ ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) u
 - **C99/C11/C23** freestanding compiler with GNU extensions; optional `zero_rt` standard library
 - **Multi-ISA**: x86-64, AArch64, AArch32, RISC-V 64, RISC-V 32; assembly (`-S`) and raw binary (`-c`) emitters, differential-tested under QEMU
 - **JIT** (`--run`, W^X, self-hosting dynamic loader) and **AOT** (`-o`, `-S`, `-c`) backends
-- **Own ELF64/ELF32 linker & `ar` archiver** (`--zerocc-link`, `--ar`) producing static ELF executables without host libc, with an x86-64 static PIE option
+- **Own ELF64/ELF32 linker & `ar` archiver** (`--zerocc-link`, `--ar`) producing static ELF executables without host libc, with an x86-64 static PIE option; section size/memsz derive once from the layout cursor and freeze at VMA assignment (later growth is an error, Sprint 938), external `SHN_COMMON` symbols link, and linker scripts honor explicit section VMAs, `(NOLOAD)` extents, and unknown-region diagnostics (935–937)
+- **Textual IR (`.zir`)**: versioned opcode-name text format with loader/verifier (`--emit-zir`, single-input host `--run` of `.zir`; cross/LTO/multi-input refused), plus a Python builder generated from the hosted opcode registry (`python/zerocc_zir.py`); see `docs/ir_text_format.md`
 - **zero_rt**: freestanding runtime (heap, strings, stdio, C11/POSIX threads, int128, complex division) compiled by zerocc itself
-- **Inline assembly** (GNU extended asm, Phases 1–3), **AddressSanitizer / UBSan** target-side traps, **stack protector**
+- **Inline assembly** (GNU extended asm, Phases 1–3), **AddressSanitizer / UBSan** target-side traps (bundled native x86-64 musl ASan covers stack/global, live heap bounds, and quarantined use-after-free, Sprints 912–914), **stack protector**
 - **Optimization levels** `-O0`…`-O3` (constant folding, DCE, copy propagation, mem2reg, CSE, GVN, LICM, branchless, strength reduction, loop unroll, auto-vectorization, small-function inlining); `-flto` cross-TU LTO/IPCP
-- **__int128**, `__float128`, `_Float16` (including x86-64 and AArch32), `_Complex`, `_Thread_local`, `_Atomic`, `_Generic`, `_Alignas`, VLAs, designated initializers, statement expressions, nested functions, computed goto, GNU vectors (`__m128`/`__m256`/`__m512`, SysV ABI & `va_arg`, AVX-512 F/BW/DQ/VL/VNNI/VPOPCNTDQ/VBMI/VBMI2/BF16/FP16)
+- **__int128**, `__float128`, `_Float16` (including x86-64 and AArch32), `_Complex`, `_Thread_local`, `_Atomic`, `_Generic`, `_Alignas`, VLAs, designated initializers, statement expressions, nested functions (activation-bound contexts are opt-in on Linux x86-64 SysV AOT via `ZC_X86_TRAMP_POOL=1`, Sprint 865; see Known Limitations), computed goto, GNU vectors (`__m128`/`__m256`/`__m512`, SysV ABI & `va_arg`, AVX-512 F/BW/DQ/VL/VNNI/VPOPCNTDQ/VBMI/VBMI2/BF16/FP16)
 - C23 features include `true`/`false`, `nullptr`, `constexpr`, `typeof`/`typeof_unqual`, `#embed`, `#warning`, `#error`, empty `{}` initializers, `[[attr]]` attributes
 - **Hermetic static-musl host** binary; **in-process ELF dynamic loader** (`dynlink.c`) so statically-linked JIT code can `dlopen()` real `.so` libraries
 
@@ -88,6 +89,7 @@ zerocc [options] <source.c> [more.c ...]
   --ar <cmd> <lib.a> [objs...]  Built-in GNU ar archiver
   -MMD / -MF <file> / -MT <target>   Dependency-file generation
   -dump-ir / -dump-cfg   Dump IR / control-flow graph
+  --emit-zir        Emit textual IR (.zir) for the input module
   --profile-opts    Print per-pass optimization timings
   -v, --verbose     Verbose output
   --version / -h, --help
@@ -116,6 +118,7 @@ zero_cc/
 │       ├─ jit/            # JIT image build/merge, ELF emission, TLS backend
 │       ├─ linker/         # Own ELF64/ELF32 static linker, linker scripts (LMA/VMA), ar writer
 │       └─ types/          # Type system, symbols, virtual registers
+├─ python/                 # Python .zir builder generated from the hosted opcode registry
 ├─ zero_rt/                # Freestanding runtime compiled by zerocc for all ISAs (+ host dlfcn/)
 ├─ third_party/vendor/     # Vendored deps (musl-1.2.6, Ryū, gcc.c-torture corpus)
 ├─ test/                   # Regression suites
@@ -148,6 +151,12 @@ make test-driver        # Multi-TU driver, JIT/AOT + per-input -c/-S
 make test-zir-parity    # M1 zir round-trip + C/ZIR execution parity gate
 make test-zir-python    # M1 Python zir builder freshness + execution parity gate
 make test-linker        # Own linker & archiver across all ISAs
+make test-lto           # Cross-TU LTO verification battery
+make test-pgo           # Profile-guided optimization battery
+make test-target-asan   # Target-side AddressSanitizer gate
+make test-lua-smoke     # Lua 5.4.9 build+smoke at -O0/-O2/-O3 (Sprint 778)
+make test-suckless-smoke # suckless sbase/ubase build+smoke at -O0/-O2/-O3 (Sprint 780)
+make test-nginx-smoke   # nginx build+smoke at -O0/-O2/-O3 (Sprint 781)
 make test-pe             # Windows PE/COFF native output battery
 make test-macho          # macOS Mach-O 64-bit native output battery
 make test-isa-qemu      # Raw-emitter QEMU gate (all ISAs; needs cross toolchains + QEMU)
@@ -178,15 +187,15 @@ For AArch64 hosted cross-compilation from the x86-64 Linux release, extract the 
 
 The [changelog](docs/CHANGELOG.md) records per-sprint results. These are
 snapshots, not a claim that every suite passed on the current revision. The
-Sprint 614 and 687 rows are pre-ledger snapshots; the native ledger row is
-generated from its pinned TAP transcript:
+Older rows are dated snapshots; the native ledger row is generated from its
+pinned TAP transcript and lags the board-recorded counts below it:
 
 | Verification | Verified result |
 | --- | --- |
 | Native regression (result ledger) | <!-- zc-native-result:start -->472/472 passed; local native run at `dc7ece19e396` ([evidence](docs/results/native/dc7ece19e39613befceed65cce27d538b593348e/run.json))<!-- zc-native-result:end --> |
-| Own linker and archiver (`make test-linker`) | 57/57 on the Sprint 614 base |
-| Native regression and driver | 454/454 native and 324/324 driver on Sprint 687 |
-| Strict AOT IR and five-ISA raw differential | 1,131/1,131 strict IR; 529/529 raw tests at each of `-O2` and `-O3` on Sprint 687 |
+| Own linker and archiver (`make test-linker`) | strict own-linker 90/90 on Sprint 940; baremetal gate PASS (935–938) |
+| Native regression and driver | 583/583 native and 566/566 driver on Sprint 940 (board-recorded) |
+| Five-ISA raw differential | strict five-ISA 725/725 on Sprint 939 (board-recorded) |
 | IR opcode registry (`make test-opcode-table`) | <!-- zc-ir-count:registry:start -->545 frozen opcode names and operand signatures; 68 hosted (59 producer, 9 loader-internal)<!-- zc-ir-count:registry:end --> |
 
 See [the workflow definitions](.github/workflows/) for the hosted gates.
@@ -259,6 +268,9 @@ ZeroCC maintains an **Open Knowledge Format (OKF v0.2)** knowledge graph in [`do
 | `docs/okf/inline-assembly-roadmap.md` | Integrated inline assembly roadmap |
 | `docs/okf/perf-measurements.md` | Measured compiler costs and named generated-code benchmarks |
 | `docs/okf/sanitizer-roadmap.md` | Target-side sanitizer roadmap |
+| `docs/ir_text_format.md` | Textual IR (.zir) format, loader and verifier contract |
+| `docs/nested_function_contexts.md` | Nested-function context design; opt-in W^X pool status |
+| `docs/joint_hardening_plan.md` | Joint-hardening plan: subsystem-boundary contracts and sequencing |
 | `docs/CHANGELOG.md` | Full release notes |
 | `docs/ZEROCC_Development_Plan.md` | Project development roadmap |
 | `docs/coding_style.md` | C style & convention rules |
@@ -386,6 +398,8 @@ Include enough for someone else to run the same test:
 - **Shared-library output (ELF)**: ZeroCC's own ELF linker produces static `ET_EXEC` and x86-64 static PIE (`ET_DYN`), but not ELF shared libraries (PE `.dll` and Mach-O `.dylib` writers exist, and runtime `dlopen` works via `dynlink.c`).
 - **Linker script grammar subset**: `MEMORY` regions (`ORIGIN`/`LENGTH`), `ENTRY`, recursive arithmetic expressions, `PROVIDE`/`PROVIDE_HIDDEN`, `SECTIONS` placement with `>`/`AT>`/`(NOLOAD)`/`ALIGN`/`SUBALIGN`, and boundary symbols; no GNU `ld` `PHDRS`, overlays, input-section sorting, or wildcards.
 - **zero_rt surface**: freestanding runtime only; heavyweight POSIX APIs (signals, locale, BSD sockets, robust thread attributes) require host musl libc.
+- **Nested-function contexts**: by default, two live activations taking the address of the same capturing nested function share one context. The activation-bound W^X precompiled-entry pool is opt-in (`ZC_X86_TRAMP_POOL=1`), Linux x86-64 SysV AOT only, 8 entries per body with a capacity trap; JIT, LTO, PIE/shared, nonlocal exits, and other ISAs are not covered yet.
+- **AVX-512 FP16 execution** is host-dependent: encoding is diffed against GNU-as, but execution checks skip where the host lacks AVX512-FP16, and QEMU TCG cannot execute AVX-512 at all.
 - **Non-SSA linear IR**: flat `Instr` array with a lazy, versioned CFG/dominator tree — not a global SSA form. SCCP (Sprint 237) and PRE (Sprint 226) are implemented, but full SSA-dependent global transformations are not. Conservative inlining/unrolling filters apply.
 
 ## Future Roadmap
