@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T14:21:14Z
+timestamp: 2026-12-21T14:21:26Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -4009,3 +4009,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `build-and-verification.md`
 - Sprint 919: Release the compiler-owned wide-literal interner at teardown, with native and LeakSanitizer regression coverage.
+
+## 2026-12-21 — Updated `build-and-verification.md`
+- Sprint 919: Make both FP16 fixtures, the signed-zero builtin regression, and the C11 thread fixture portable under host ASan without changing sanitizer flags or exclusions.

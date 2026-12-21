@@ -62,11 +62,12 @@ int main(void) {
     __mmask32 K = 0xA5C3F00Fu;
     uint16_t r[32];
 
+/* Give the ASan fake-stack copy the alignment GCC assumes for its 64-byte move. */
 #define CHKBIN(NAME, FN, EXPR) \
     _mm512_storeu_ph(r, _mm512_##FN(A, B)); \
     for (int i = 0; i < 32; i++) { float x = h2f(ha[i]), y = h2f(hb[i]); (void)x; (void)y; CHECK(r[i] == f2h(EXPR), NAME); } \
     dump(NAME, r); \
-    { uint16_t p[32]; memcpy(p, r, 64); \
+    { _Alignas(64) uint16_t p[32]; memcpy(p, r, 64); \
       _mm512_storeu_ph(r, _mm512_mask_##FN(S, K, A, B)); \
       for (int i = 0; i < 32; i++) CHECK(r[i] == (((K >> i) & 1) ? p[i] : hs[i]), NAME "(mask)"); \
       _mm512_storeu_ph(r, _mm512_maskz_##FN(K, A, B)); \
@@ -85,7 +86,7 @@ int main(void) {
     _mm512_storeu_ph(r, _mm512_sqrt_ph(Q));
     for (int i = 0; i < 32; i++) CHECK(r[i] == f2h((float)dsqrt((double)h2f(sq[i]))), "sqrt");
     dump("sqrt", r);
-    { uint16_t p[32]; memcpy(p, r, 64);
+    { _Alignas(64) uint16_t p[32]; memcpy(p, r, 64);
       _mm512_storeu_ph(r, _mm512_mask_sqrt_ph(S, K, Q));
       for (int i = 0; i < 32; i++) CHECK(r[i] == (((K >> i) & 1) ? p[i] : hs[i]), "sqrt(mask)");
       _mm512_storeu_ph(r, _mm512_maskz_sqrt_ph(K, Q));

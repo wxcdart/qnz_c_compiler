@@ -28,7 +28,8 @@ int main(void) {
         memcpy(&b[i], &y, 2);
     }
     __m512h A = _mm512_loadu_ph(a), B = _mm512_loadu_ph(b);
-    uint16_t q[4][8] = {{0x3E00}, {0x4100}, {0x7E00}, {0x7E00}};
+    /* Give the ASan fake-stack aggregate the alignment GCC assumes for its 64-byte store. */
+    _Alignas(64) uint16_t q[4][8] = {{0x3E00}, {0x4100}, {0x7E00}, {0x7E00}};
     __m128h s0, s1, s2, s3;
     memcpy(&s0, q[0], 16); memcpy(&s1, q[1], 16); memcpy(&s2, q[2], 16); memcpy(&s3, q[3], 16);
     PH(0); PH(1); PH(2); PH(3); PH(4); PH(5); PH(6); PH(7);

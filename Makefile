@@ -586,6 +586,12 @@ $(TEST_BIN_DIR)/jit/atomic_compound_rmw: private LDFLAGS += -latomic
 # isa_qemu fixture needs libatomic (16/32-byte atomic ops under gcc).
 $(TEST_BIN_DIR)/isa_qemu/70_atomic_complex128: private ZC_TEST_CC = $(ZC_DFP_TEST_CC)
 $(TEST_BIN_DIR)/isa_qemu/70_atomic_complex128: private LDFLAGS += -latomic -lm
+# This standalone C11 fixture must use the same threads.h as the linked glibc.
+# Normal static-musl builds keep the repository header and its native coverage.
+ifdef ZC_ASAN
+$(TEST_BIN_DIR)/jit/thread_test: private CFLAGS := $(filter-out -Iinclude,$(CFLAGS))
+endif
+
 $(TEST_BIN_DIR)/%: test/%.c $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
 	@mkdir -p $(dir $@)
 	$(ZC_TEST_CC) $(CFLAGS) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
