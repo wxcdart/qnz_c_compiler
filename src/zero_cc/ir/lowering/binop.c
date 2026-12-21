@@ -1970,6 +1970,16 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
         bool right_is_float = c->expr.is_float;
         bool right_is128 = c->expr.is_128 != 0;
 
+        /* The scalar ILP32 shift has the promoted left operand's width.
+         * Use the count's low word without returning its pair metadata. */
+        if (zc_target_is_32bit(c) && c->expr.is_64 &&
+            (node->aux.op == TK_SHL || node->aux.op == TK_SHR)) {
+            int count = zc_alloc_temp(c);
+            ir_emit_trunc64_32(c, count, right_temp);
+            right_temp = count;
+            c->expr.is_64 = 0;
+        }
+
         /* Mixed float/int operands (e.g. `double_member * 2`, `d + 1`):
          * promote the integer operand to the FLOATING-POINT operand's
          * type (C usual arithmetic conversions): double for a double

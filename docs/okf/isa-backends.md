@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-21T22:17:06Z
+timestamp: 2026-12-21T23:59:36Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -517,7 +517,11 @@ r2). **Shift rule (964)**: pair-lower a shift only when the VALUE is
 64-bit — a `long long` count alone is a 32-bit op (result = promoted
 left operand); pair-lowering it left the high word unallocated for
 low-word-only consumers (raw segfault, text `mov ??, r1`);
-`zc_lower_binop64` declines such shifts. Pointers/long are 4 bytes on
+`zc_lower_binop64` declines such shifts. The scalar path truncates the
+count to its low word and clears the pair flag before returning
+(Sprint 971); widening then extends the 32-bit shift, and anonymous
+variadic arguments consume one word on AArch32 and RV32.
+Pointers/long are 4 bytes on
 AArch32/RV32 (`type_set_target_metrics`). `va_list` is the 20-byte
 5-pointer stream (gp, gp_end, fp, fp_end, ovf); pointer `va_arg` is
 4-byte; 8-byte variadic args advance to even pairs; aggregate `va_arg`
