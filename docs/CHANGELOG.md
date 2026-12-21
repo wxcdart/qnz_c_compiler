@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 949: refresh the OKF bundle — index summaries and opcode counts corrected to 545 (checked by `make test-opcode-table`), C23 and DWARF 4/5 named, sanitizer entry records shipped ASan instead of parked, c-torture headline reconciled to the baseline (PASS 3,813), host-runtime Windows/macOS reconciled to structural-only (Sprint 900 unwind landed, Sprint 917 native test in flight), own-linker Sprint 940 item added, page timestamps bumped. Docs only.
+
 - Sprint 947: refresh the Joint Hardening Plan with verified bit-field work and the next ABI inventory step. Markdown only; priorities and queue unchanged.
 
 - Sprint 906: preserve the signed or unsigned 128-bit value form when a bit-field read on a 64-bit target extracts only the low word. Direct signed `__int128:33` comparisons now agree with GCC.

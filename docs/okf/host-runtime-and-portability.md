@@ -4,7 +4,7 @@ title: Host Runtime, In-Process Dynamic Loading & Portability Architecture
 description: Architecture of ZeroCC's static-musl host toolchain, self-hosting dlfcn, the in-process dynamic loader (musl dynlink.c adaptation), freestanding/baremetal runtime model, and cross-platform portability across Linux, macOS, Windows, and BSDs.
 resource: host-runtime-and-portability
 tags: [host-runtime, dlfcn, musl, static-linking, freestanding, baremetal, portability, macos, windows, bsd]
-timestamp: 2026-12-05T11:47:31Z
+timestamp: 2026-12-21T17:48:08Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -482,8 +482,8 @@ Unlike GCC or Clang (which typically require separate cross-compilers like `risc
 | :--- | :--- | :--- | :--- | :--- |
 | **Linux (Server/Desktop)** | Linux Kernel | ELF (`ET_EXEC`) | **Full (Native & Cross)** | Default target across all **5 target ISAs**. |
 | **Android** | Linux Kernel | ELF (`ET_EXEC`) | **Supported Today (Out of the box)** | Self-contained static AArch64/RISC-V binary via ADB (`/data/local/tmp`) or Termux. |
-| **iOS / iPadOS** | Apple XNU (Darwin) | Mach-O | **Roadmap: `T4-Mac`** | Requires Mach-O writer, dynamic `libSystem.B.dylib` bridge, and code signing. |
-| **Windows** | Windows NT | PE/COFF (`.exe`) | **WSL2 Today / Roadmap: `T3-Win`** | WSL2 supported today; native `.exe` requires PE/COFF writer and Win64 ABI. |
+| **iOS / iPadOS** | Apple XNU (Darwin) | Mach-O | **Structural only** | Mach-O writer and `libSystem.B.dylib` import routing exist and are structurally validated; no native macOS/iOS execution evidence, and code signing is not provided. |
+| **Windows** | Windows NT | PE/COFF (`.exe`) | **Structural only (WSL2 runs the Linux build)** | PE/COFF writer, Win64 ABI, and SEH unwind emission (Sprint 900) exist and are structurally validated; native Windows execution is not yet established (Sprint 917, MinGW native unwind test, in flight). |
 
 ### 6.1. Deploying to Android Phones (ARM64 & RISC-V)
 
@@ -508,7 +508,7 @@ Android uses the Linux kernel under the hood. Because ZeroCC binaries built with
 ### 6.2. Porting to iOS / macOS Darwin (`T4-Mac`)
 
 iOS devices run Apple's XNU kernel and enforce strict platform constraints that differ from Linux/Android:
-1. **Binary Format**: iOS requires Mach-O (`MH_EXECUTE`), whereas ZeroCC currently emits ELF. The roadmap item **`T4-Mac`** adds a native Mach-O writer to ZeroCC's own linker.
+1. **Binary Format**: iOS requires Mach-O (`MH_EXECUTE`). ZeroCC's Mach-O writer emits `MH_OBJECT`/`MH_DYLIB`/`MH_EXECUTE` and is structurally validated on Linux (see 6.4); that does not establish native macOS/iOS execution.
 2. **OS Syscall Boundary**: Apple strictly discourages raw syscalls; all system operations must route through dynamic `libSystem.B.dylib`.
 3. **Mandatory Code Signing**: iOS enforces mandatory code signatures (`codesign -s -` with valid provisioning profiles or ad-hoc signatures). Unsigned binaries are immediately killed with `SIGKILL`.
 4. **W^X Memory Restrictions**: JIT memory cannot be simultaneously writable and executable. Phase 6 shipped the Darwin abstraction in `zero_rt/dlfcn/dlfcn_darwin.h` utilizing `pthread_jit_write_protect_np()` to toggle page permissions.
@@ -516,15 +516,15 @@ iOS devices run Apple's XNU kernel and enforce strict platform constraints that 
 ### 6.3. Porting to Native Windows (`T3-Win`)
 
 1. **Current State (WSL2)**: ZeroCC runs 100% natively under WSL2 with identical performance to native Linux.
-2. **Roadmap to Native `.exe` Cross-Compilation (`T3-Win`)**:
-   - **PE/COFF Executable Writer**: Emit DOS stub, PE header, section headers (`.text`, `.rdata`, `.data`), and import table for `kernel32.dll`.
-   - **Win64 Calling Convention**: Pass first 4 integer arguments in `rcx, rdx, r8, r9`, allocate the 32-byte shadow store on the stack, and disable the System V 128-byte red zone.
-   - **Win32 OS Boundary**: Route `zero_rt` operations to `WriteFile`, `ReadFile`, `VirtualAlloc`, and `ExitProcess`.
+2. **Native `.exe` cross-compilation (`T3-Win`) status**:
+   - **PE/COFF Executable Writer**: implemented (DOS stub, PE header, section headers, import tables, DLL export tables) and structurally validated.
+   - **Win64 Calling Convention**: implemented (`rcx, rdx, r8, r9`, 32-byte shadow space, no red zone), with SEH unwind emission landed in Sprint 900. Native Windows execution of the unwinder is Sprint 917 (in flight, MinGW harness); until it lands, Windows support is structural-only, matching the README support matrix.
+   - **Win32 OS Boundary**: route `zero_rt` operations to `WriteFile`, `ReadFile`, `VirtualAlloc`, and `ExitProcess` — no freestanding Win32 `zero_rt` OS layer yet.
    - **Win32 Dynamic Loading**: Completed in Phase 6 (`zero_rt/dlfcn/dlfcn_win32.h`) translating `dlopen()` to `LoadLibraryA()` and `dlsym()` to `GetProcAddress()`.
 
 ### 6.4. Linux-Host Cross-Compilation & Verification Strategy (`T3-Win` & `T4-Mac`)
 
-Both **PE/COFF + Win64 ABI (`T3-Win`)** and **Mach-O (`T4-Mac`)** are fully implemented, structurally validated, and natively executed on an x86-64 Linux host without requiring Windows, Wine, or macOS hardware:
+Both **PE/COFF + Win64 ABI (`T3-Win`)** and **Mach-O (`T4-Mac`)** writers are implemented and structurally validated on an x86-64 Linux host, and their x86-64 code can be executed in-process by the Linux foreign loader below. None of that establishes native Windows or macOS execution:
 
 1. **Host Binutils & Container Validation**:
    - Host GNU `objdump` and `ld` natively include `pe-x86-64`, `pei-x86-64`, and `i386pep` target support (`objdump -x -d -r` validates COFF headers, sections, relocations, and PE32+ `.idata` import tables; `ld -m i386pep` cross-links ZeroCC COFF `.obj` outputs).

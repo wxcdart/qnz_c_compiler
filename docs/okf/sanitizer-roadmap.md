@@ -4,7 +4,7 @@ title: Target-Side Sanitizer (zero_san) Design & Roadmap
 description: Analysis and phased roadmap for the implemented target-side safety-check feature (zero_san) — v1 codegen-first signed-integer-overflow checks (`OP_OVF_TRAP`, both x86-64 emitters) SHIPPED in Sprint 116; cross-ISA extension shipped Sprints 163/166/174; div/zero/rem/zero/shift-count traps shipped Sprint 166; `-fsanitize-trap` reporting shipped Sprint 167; `-fsanitize=leak` freestanding atexit report shipped Sprint 169; full UBSan (null/vla-bound/ptr-overflow/bool) shipped across all 5 ISAs in Sprint 266; Target-Side AddressSanitizer (ASan) shipped across all 5 ISAs in Sprints 256/268/271. Bounds checking and LSan-grade reachability remain scoped out.
 resource: sanitizer/roadmap
 tags: [sanitizer, zero_san, codegen, ubsan, overflow, bounds, asan, lsan, leak, roadmap, design, safety]
-timestamp: 2026-12-07T10:30:38Z
+timestamp: 2026-12-21T17:48:08Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -701,6 +701,6 @@ toolchain for large codebases," where leak reachability becomes table stakes.
 - [Two-Pass IR & Register Allocation](./ir-and-regalloc.md) — `Instr`, the `width` field, temp-id budget.
 - [Multi-ISA Backends](./isa-backends.md) — the JIT/AOT dual emitters; per-ISA cost of per-access work.
 - [SysV AMD64 ABI](./abi-sysv-x86_64.md) — the call/return conventions the clean-value invariant rides on.
-- [Zero_RT](./zero-rt.md) — the runtime model `zero_san` mirrors; the freestanding leak-detection home.
+- [Zero_RT](./zero-rt.md) — the runtime model `zero_san` mirrors; the freestanding leak-detection home, and where bundled musl ASan (Sprints 912–914: stack/global, live heap bounds, freed-heap quarantine) is documented.
 - [c-torture Conformance Gate](./c-torture-gate.md) — the soundness proof (run with checks ON).
 - [Build & Verification](./build-and-verification.md) — the verification gates; the checks-on harness config.

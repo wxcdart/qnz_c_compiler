@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-21T16:39:33Z
+timestamp: 2026-12-21T17:48:08Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -453,6 +453,13 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
       instead of recreating the 920/928/934 shape. No public path
       triggers the guard today; baremetal/linker gates cover the
       unchanged layout paths.
+
+20. **Static PIE placement derived from final ELF layout (Sprint 940)**:
+    - Normal x86-64 static PIE (`ET_DYN`) output placement is derived
+      from the final ELF layout rather than a separately maintained
+      reservation, and frozen section/reservation bounds are checked
+      before output — the same derive-once rule as item 19 applied to
+      the PIE reservation. Strict own-linker gate 90/90.
 
 ## Known limitations (documented, not bugs)
 
