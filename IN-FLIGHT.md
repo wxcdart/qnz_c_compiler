@@ -15,6 +15,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | External SHN_COMMON own-linker repair | 928 | Develop | Fix external gcc -fcommon (SHN_COMMON) objects failing undefined-symbol in own linker: exempt commons in relocation undefined check and allocate commons before VMA/LMA layout so _sbss >= _edata; regression fixture. | `c0270a16` | Claimed | Bugs-first, Walter approved 2026-12-21; sibling of 920. |
 | Grouped static aggregate array-pointer relocations | 929 | Instinct compiler lane | Preserve data relocations for grouped array decay in brace initializers, with FFmpeg filter-shaped and offset-scaling regressions. Parser only. | `4b852ca5` | Claimed | After 927 and ahead of 919, Walter approved Dec 21. No overlap with 928. |
 
+| Hosted installed-package NEON consumer | 930 | Instinct CI lane | Reproduce and repair the no-GCC consumer fixture staging in package-neon. Keep the producer artifacts, isolation, and other jobs unchanged. | `c08bb3d2` | Claimed | After the existing bug queue; no reorder. |
+
 
 <details>
 <summary>Closed history (295 rows)</summary>
