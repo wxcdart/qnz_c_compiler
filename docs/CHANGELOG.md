@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 959: compress/reorder `docs/okf/sanitizer-roadmap.md` (55,496 to 22,411 bytes), shipped ASan/zero_san first, phase chronicle to table; riscv32 ASan qemu gate gap flagged in page. Docs only.
+
 - Sprint 958: compress `docs/okf/frontend-and-types.md` (216,453 to 73,444 bytes), chronicle to 14 rule sections plus milestone table, numeric claims re-verified against source. Docs only.
 
 - Sprint 957: compress `docs/okf/ir-and-regalloc.md` (131,991 to 56,093 bytes), narratives to invariants (545 opcodes, 39-byte Instr, verifier, call-arg stream, regalloc), chronicle to milestone table; stale reserved-register claims flagged in page. Docs only.
