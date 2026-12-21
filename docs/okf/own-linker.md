@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-20T19:00:04Z
+timestamp: 2026-12-21T11:38:59Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -383,6 +383,15 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
     - Extended `--gc-sections` and `--print-gc-sections` dead code/data elimination to native Windows PE32+ and macOS Mach-O 64-bit multi-object linking:
       - **PE/COFF (`pe_writer.c`)**: Roots seeded from entry points (`main`, `_main`, `WinMain`, `_start`) and dllexport symbols; worklist BFS traverses relocations and external symbol definitions across objects; unreferenced `.text`, `.rdata`, `.data`, `.bss` sections are completely excluded from the output binary.
       - **Mach-O (`macho_writer.c`)**: Roots seeded from `_main`/`main`/`_start` (or exported symbols for dylibs); worklist BFS traverses symbol-index and section-ordinal relocations across objects; dead sections are stripped from `__text`, `__cstring`, `__data`, `__bss` and suppressed from pulling unused external symbols into `__stubs`.
+
+13. **ARM synthesized GOT reservation (Sprint 920)**:
+    - The 256-entry GOT for `R_ARM_GOT_BREL` is reserved at the end of
+      `.data` in `layout_sections` before VMA/LMA allocation, shared by the
+      script and non-script paths, with the section content zero-extended
+      to cover it. Reserving by cursor bump alone segfaulted `emit_exec`
+      (`memcpy` from NULL) when no input contributed `.data`, over-read the
+      heap when one did, and on the script path placed `_sbss` before
+      `_edata` because region accounting ran before the reservation.
 
 ## Known limitations (documented, not bugs)
 

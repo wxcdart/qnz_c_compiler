@@ -1048,6 +1048,21 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         if (lops->reserve_thunks(L, err, errsz) != 0) return -1;
     }
 
+    /* ARM synthesized GOT (R_ARM_GOT_BREL): reserve the 256-entry table at
+     * the end of .data before VMA/LMA allocation, so region accounting,
+     * _edata/_sbss and capacity checks all include it. The content must be
+     * zero-extended, not just the cursor: with no .data input the content
+     * pointer is NULL and emit_exec would memcpy from it (Sprint 920). */
+    if (L->machine == 40 /* EM_ARM */) {
+        uint64_t got_off = (L->outsec[2].cursor + 3) & ~3ULL;
+        if (outsec_zero_extend(&L->outsec[2], got_off + 256 * 4) != 0) {
+            snprintf(err, errsz, "out of memory");
+            return -1;
+        }
+        L->arm_got_off = (uint32_t)got_off;
+        L->arm_got_count = 0;
+    }
+
     /* VMAs & LMAs:
      * When a linker script with explicit memory regions is present,
      * lay out output sections according to script mappings or standard baremetal
@@ -1173,31 +1188,13 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
                 L->outsec[i].size = 0;
             } else if (ss && ss->has_explicit_lma) {
                 L->outsec[i].lma = ss->explicit_lma;
-                if (i == 2 && L->machine == 40 /* EM_ARM */) {
-                L->outsec[2].cursor = (L->outsec[2].cursor + 3) & ~3ULL;
-                L->arm_got_off = (uint32_t)L->outsec[2].cursor;
-                L->arm_got_count = 0;
-                L->outsec[2].cursor += 256 * 4;
-            }
-            L->outsec[i].size = L->outsec[i].cursor;
+                L->outsec[i].size = L->outsec[i].cursor;
             } else if (lidx == vidx && vidx >= 0) {
                 L->outsec[i].lma = L->outsec[i].vma;
-                if (i == 2 && L->machine == 40 /* EM_ARM */) {
-                L->outsec[2].cursor = (L->outsec[2].cursor + 3) & ~3ULL;
-                L->arm_got_off = (uint32_t)L->outsec[2].cursor;
-                L->arm_got_count = 0;
-                L->outsec[2].cursor += 256 * 4;
-            }
-            L->outsec[i].size = L->outsec[i].cursor;
+                L->outsec[i].size = L->outsec[i].cursor;
             } else if (lidx >= 0) {
                 reg_curr[lidx] = align_up(reg_curr[lidx], al);
                 L->outsec[i].lma = reg_curr[lidx];
-                if (i == 2 && L->machine == 40 /* EM_ARM */) {
-                L->outsec[2].cursor = (L->outsec[2].cursor + 3) & ~3ULL;
-                L->arm_got_off = (uint32_t)L->outsec[2].cursor;
-                L->arm_got_count = 0;
-                L->outsec[2].cursor += 256 * 4;
-            }
             L->outsec[i].size = L->outsec[i].cursor;
                 reg_curr[lidx] += L->outsec[i].cursor;
             }
@@ -1228,12 +1225,6 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             v = align_up(v, al);
             L->outsec[i].vma = v;
             L->outsec[i].lma = v;
-            if (i == 2 && L->machine == 40 /* EM_ARM */) {
-                L->outsec[2].cursor = (L->outsec[2].cursor + 3) & ~3ULL;
-                L->arm_got_off = (uint32_t)L->outsec[2].cursor;
-                L->arm_got_count = 0;
-                L->outsec[2].cursor += 256 * 4;
-            }
             L->outsec[i].size = L->outsec[i].cursor;
             v = L->outsec[i].vma + L->outsec[i].cursor;
         }

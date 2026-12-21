@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T04:58:22Z
+timestamp: 2026-12-21T11:38:59Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -3983,3 +3983,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `isa-backends.md`
 - Sprint 922 preserves live operands and result aliases in the ARM-mode word compare-exchange sequence in both twins.
+
+## 2026-12-21 — Updated `own-linker.md`
+- Sprint 920: ARM synthesized GOT reserved before VMA/LMA allocation with zero-extended .data content; fixes Cortex-M no-.data linker SIGSEGV and _sbss below _edata. See Own Linker.

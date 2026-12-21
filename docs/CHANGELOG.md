@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 920: reserve the ARM synthesized GOT before VMA/LMA allocation with zero-extended .data content, fixing the Cortex-M no-.data linker SIGSEGV and AArch32/Thumb _sbss below _edata. Other targets and the always-reserve 1K GOT behavior are unchanged.
+
 - Sprint 922: preserve original address, expected value and replacement when staging ARM-mode 32-bit compare-exchange in raw and GNU text. Keep failure writeback and exclusive-store retry ordering; Thumb and other widths are unchanged.
 
 - Sprint 914: detect instrumented heap use-after-free in the native x86-64 ASan bundle while the freed allocation remains in a bounded quarantine. Clear shadow before returning storage to musl so valid reuse works; ordinary links and other targets are unchanged.
