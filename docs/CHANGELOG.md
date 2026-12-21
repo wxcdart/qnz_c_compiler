@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 941: update the joint-hardening plan to `832a14af` — Step 0 status (only 905–907, 917 active; package-neon red cleared by 930), own-linker layout recorded as Joint 8 closed with contract (920/928/934–938/940, layout-freeze guard), inventory sprints noted never dispatched. Docs only.
+
 - Sprint 940: place the x86-64 static PIE relocation reservation from the final ELF section layout and verify frozen section and reservation bounds before emitting the executable.
 
 - Sprint 938: own-linker layout phase boundary is mechanical — output sections derive size/memsz once from the cursor and freeze at VMA assignment; any later growth through the section helpers errors instead of silently corrupting layout (the 920/928/934 class). Direct cursor writes funneled through the helpers. No behavior change intended.

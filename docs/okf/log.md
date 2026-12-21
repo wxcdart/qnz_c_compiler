@@ -4033,3 +4033,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `own-linker.md`
 - Sprint 940: derive the static PIE relocation reservation from the final ELF layout and check frozen output extents before emission.
+
+## 2026-12-21 — Updated `joint_hardening_plan.md`
+- Sprint 941: plan synced to `832a14af`; own-linker layout added as Joint 8, closed with contract (layout-freeze guard, 938).
