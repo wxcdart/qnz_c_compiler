@@ -6,6 +6,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Local optimizer AOT linker guidance | 961 | Instinct docs lane | Document the host-compatible GCC link driver in `docs/okf/build-and-verification.md`; normal Markdown records only. Keep the test harness, CI and compiler unchanged. | `4b6245b2` | Claimed | Independent of Sprint 952; no queue change. |
 | AArch32 fixed 64-bit caller placement | 952 | Instinct compiler lane | Use the Sprint 923 register/stack placement rule for outgoing fixed non-variadic signed and unsigned scalar 64-bit arguments. Preserve ABI and emitted output; exclude returns, FP, aggregates, variadics and RV32. | `eec72da0` | Claimed | Independent of 951; no queue change. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
 
