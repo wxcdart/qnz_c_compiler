@@ -289,16 +289,11 @@ static inline ZcA32GroupPlace zc_a32_group_place(const ZeroCCType *t,
         if (*gpr >= 4) *stack = (*stack + 1) & ~1;
     }
     if (pl.words < 1) pl.words = 1;
-    bool pair64 = zero_cc_type_is_integer(t) && t->size == 8;
-    if (pair64) {
-        if (*gpr & 1) (*gpr)++;
-        if (*gpr + 1 < 4) {
-            pl.gpr = *gpr; pl.gpr_words = 2; *gpr += 2;
-        } else {
-            *gpr = 4;
-            *stack = (*stack + 1) & ~1;
-            pl.stack = *stack; *stack += 2;
-        }
+    if (zero_cc_type_is_integer(t) && t->size == 8) {
+        Abi32A32Pair pair = abi32_a32_take_i64_pair(gpr, stack);
+        pl.gpr = pair.gpr;
+        pl.stack = pair.stack;
+        pl.gpr_words = pair.gpr >= 0 ? 2 : 0;
         return pl;
     }
     for (int w = 0; w < pl.words; w++) {

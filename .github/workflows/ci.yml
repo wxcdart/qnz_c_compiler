@@ -282,6 +282,9 @@ jobs:
           echo "$RUNNER_TEMP/musl-bin" >> "$GITHUB_PATH"
           echo "ZC_RV32_MUSL=$RUNNER_TEMP/musl-prefix/riscv32" >> "$GITHUB_ENV"
 
+      - name: AArch32 fixed integer-pair split-TU interop
+        run: sh test/abi_interop/aarch32/capturing_i64_tail/run.sh
+
       - name: ILP32 differential smoke (80 deterministic cases)
         run: python3 tools/verify/ilp32_fuzz.py --seed 1 --n 8 --jobs 4
 

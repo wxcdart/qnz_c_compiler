@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 923: share the fixed AArch32 64-bit integer pair decision between callee parameter save and the trampoline word planner. Keep outgoing placement separate; run the focused GCC interop fixture in the existing ILP32 CI job.
+
 - Sprint 924: preserve the caller's frame pointer in large RV32/RV64 GNU-text prologues so the caller returns normally. Raw code generation is unchanged.
 
 - Sprint 909: lock whole-object 32- and 64-byte generic struct/vector atomics in one zero_rt instance. Keep both installed musl packages free of libatomic and report these widths as not lock-free. Correct the raw AArch64 DMB ISH encoding; retain diagnostics on AArch32 and Win64.

@@ -188,5 +188,9 @@ Run `sh test/abi_interop/aarch32/capturing_i64_tail/run.sh` from the repo root.
 A GCC caller invokes capturing and noncapturing callbacks; GCC, ZeroCC raw
 and GNU-assembled ZeroCC text build the provider at `-O0` through `-O3`.
 A signed pair uses `r2:r3` and an unsigned pair uses the incoming stack.
-Both verify the distinct integer that follows the pair. Set `CROSS_CC`,
-`QEMU`, or `ZEROCC` to select tools.
+Both verify the distinct integer that follows the pair. A third signature
+starts the pair after an odd stack word, so the trampoline must read past
+an alignment hole and place the pair after its capture. A direct call to
+a separately compiled GCC callee checks outgoing placement independently.
+The CI ILP32 job runs this fixture. Set `CROSS_CC`, `QEMU`, or `ZEROCC` to
+select tools.

@@ -66,6 +66,25 @@ static inline int abi32_a32_fpslot_reg(unsigned kind) {
     return (int)(kind - ABI32_A32_FPSLOT_D0);
 }
 
+/* Take one fixed AArch32 integer pair. Both cursors count words; the
+ * unused location is -1. A pair never splits across registers and stack. */
+typedef struct {
+    int gpr;
+    int stack;
+} Abi32A32Pair;
+
+static inline Abi32A32Pair abi32_a32_take_i64_pair(int *gpr, int *stack) {
+    int first = (*gpr + 1) & ~1;
+    if (first + 1 < 4) {
+        *gpr = first + 2;
+        return (Abi32A32Pair){ .gpr = first, .stack = -1 };
+    }
+    *gpr = 4;
+    first = (*stack + 1) & ~1;
+    *stack = first + 2;
+    return (Abi32A32Pair){ .gpr = -1, .stack = first };
+}
+
 /* Reserve consecutive aligned S lanes, or return -1 and close VFP.
  * Start with used == 0. Stack positions are tracked independently. */
 int abi32_a32_take_vfp(uint32_t *used, unsigned lanes, unsigned align);

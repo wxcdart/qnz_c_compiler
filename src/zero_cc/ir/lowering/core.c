@@ -18,6 +18,7 @@
 #include "zero_cc/ir/lowering/x87_ld_convert.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/ir/lowering/a32_vfp_groups.h"
+#include "zero_cc/ir/lowering/a32_param_save.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/ir/asm_emitter.h"
@@ -848,13 +849,11 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             bool is_half_fp = !cap_byref && !fn->is_nested && (zc_half_fp_abi(c, &sym->type) || zc_bf16_fp_abi(c, &sym->type));
             bool is_multi_chunk_struct = !cap_byref && (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION ||
                                           (sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type))) && sym->type.size > 8;
-            /* GNU 128-bit integer parameter: TWO consecutive GP units (lo
-             * then hi), exactly the 16-byte struct chunk pattern. */
+            /* A 128-bit integer uses the same two GP units as a 16-byte struct chunk. */
             bool is_128_scalar = !cap_byref && (sym->type.tag == TYPE_INT128 || sym->type.tag == TYPE_UINT128);
             if (is_128_scalar) is_multi_chunk_struct = true;
             bool is_64_scalar = (!cap_byref && zc_target_is_32bit(c) &&
                                  (sym->type.tag == TYPE_INT64 || sym->type.tag == TYPE_UINT64));
-
             if (!cap_byref && (!fn->is_nested || c->opts.ext80_long_double) && c->tgt.isa == ISA_X86_64 && !is_ms_fn && (sym->type.is_long_double || (zero_cc_type_is_complex(&sym->type) && sym->type.base && sym->type.base->is_long_double))) {
                 /* Sprint 524/526: LD/_Complex LD param (fixed or named variadic): SysV x87 stack slot. */
                 bool cx = zero_cc_type_is_complex(&sym->type); if (stack_idx & 1) stack_idx++;
@@ -864,8 +863,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     ld_convert_dst[ld_convert_count++] = -(sym->stack_offset - 16 * half);
                 }
                 stack_idx += cx ? 4 : 2;
+            } else if (is_64_scalar && c->tgt.isa == ISA_AARCH32 && !fn->is_variadic) {
+                zc_a32_save_fixed_i64_param(c, sym->stack_offset, &int_idx, &stack_idx);
             } else if (is_64_scalar || (a32_base_fp && sym->type.tag == TYPE_DOUBLE)) {
-                /* 764: named rv32 ll packs/splits; AAPCS32 even/no-split. */
                 bool rv32_named = is_64_scalar && c->tgt.isa == ISA_RISCV32;
                 int nreg = BE(c)->conv->int_arg_reg_count;
                 if (!rv32_named && (int_idx & 1)) int_idx++;
