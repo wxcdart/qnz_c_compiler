@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 924: preserve the caller's frame pointer in large RV32/RV64 GNU-text prologues so the caller returns normally. Raw code generation is unchanged.
+
 - Sprint 911: include the existing binary128 and Decimal32/64/128 helpers in the slim x86-64 musl bundle, without shipping libgcc.
 
 - Sprint 910: reject sizes that cannot fit in the freestanding allocator before rounding or changing a live allocation. Bundled musl is unchanged.

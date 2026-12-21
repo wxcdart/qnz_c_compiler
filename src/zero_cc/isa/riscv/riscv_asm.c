@@ -162,15 +162,15 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
 
     const char *st_op = (c->tgt.isa == ISA_RISCV32) ? "sw" : "sd";
     if (total_alloc > 2047 || aligned_sz > 2047) {
-        /* Large frame (many spilled 128-bit temps): addi/12-bit store offsets
-         * cannot express the frame; build the addresses in scratch regs and
-         * save ra/s0 relative to the freshly computed s0. (Sprint 109) */
+        /* Large frames exceed the 12-bit offsets. Compute the save-slot
+         * address in t0, then save the caller's s0 before replacing it. */
         fprintf(out, "\tli\tt0, %zu\n", total_alloc);
         fprintf(out, "\tsub\tsp, sp, t0\n");
         fprintf(out, "\tli\tt1, %zu\n", aligned_sz);
-        fprintf(out, "\tadd\ts0, sp, t1\n");
-        fprintf(out, "\t%s\tra, %d(s0)\n", st_op, zc_target_slot_size(c));
-        fprintf(out, "\t%s\ts0, 0(s0)\n", st_op);
+        fprintf(out, "\tadd\tt0, sp, t1\n");
+        fprintf(out, "\t%s\tra, %d(t0)\n", st_op, zc_target_slot_size(c));
+        fprintf(out, "\t%s\ts0, 0(t0)\n", st_op);
+        fprintf(out, "\tmv\ts0, t0\n");
     } else {
         fprintf(out, "\taddi\tsp, sp, -%zu\n", total_alloc);
         fprintf(out, "\t%s\tra, %zu(sp)\n", st_op, aligned_sz + (size_t)zc_target_slot_size(c));

@@ -3956,3 +3956,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `zero-rt.md`
 - Sprint 911: ship existing x86-64 binary128 and decimal helpers in the slim bundle
+
+## 2026-12-20 — Updated `isa-backends.md`
+- Sprint 924: save incoming RISC-V s0 before installing the large-frame text prologue base
