@@ -13,7 +13,6 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Host ASan portability and wide-literal intern leak | 919 | Instinct compiler lane | Make the stock host ASan/UBSan gate portable across supported GCC/libc toolchains without weakening checks: preserve FP16 coverage, make fmin_builtin_signed_zero independent of host libm behavior, and avoid the thread_test glibc once_flag collision. Fix the 256-byte zc_intern_wide_literal leak triggered by complex.c in all nine runtime archive configurations. | `fc1a9888` | Claimed; parked | Inherited reds matched exact bases. Conda GCC 14.4 fmin_builtin_signed_zero exits 6 on f900e88c, the 916 candidate and standalone without ZeroCC. 921 owns ext80 trampoline/no-exec-stack coverage; separate from bundled ASan 912–914 and Cortex-M 920. No blanket carry, settings change or queue reorder. |
 | Host ASan ext80 nested-function trampoline | 921 | Instinct compiler lane | Isolate and fix the host-ASan execution crash in jit/long_double_ext80_nested without dropping ext80 or nested-function trampoline coverage. Distinguish host GCC/ASan and executable-stack behavior from ZeroCC code generation. | `f900e88c` | Claimed; matched exact base | Split from 919. Reproduces on unchanged main and the 916 candidate under GCC 14.4 ASan and in the standalone GCC/ASan fixture without ZeroCC. No sanitizer setting change, carry expansion or queue reorder. |
 
-| Hosted installed-package NEON consumer | 930 | Instinct CI lane | Reproduce and repair the no-GCC consumer fixture staging in package-neon. Keep the producer artifacts, isolation, and other jobs unchanged. | `c08bb3d2` | Claimed | After the existing bug queue; no reorder. |
 
 
 
@@ -21,10 +20,11 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 
 <details>
-<summary>Closed history (299 rows)</summary>
+<summary>Closed history (300 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Hosted installed-package NEON consumer | 930 | Instinct CI lane | Reproduce and repair the no-GCC consumer fixture staging in package-neon. Keep the producer artifacts, isolation, and other jobs unchanged. | `c08bb3d2` | Landed as `ce549e52` | On `92183fb6`: identical artifacts red-to-green in the isolated recipe on the original base; rebuilt exact landing tree 137/137 in the pinned consumer, with missing-fixture controls. Producer and other CI jobs unchanged. |
 | Grouped static aggregate array-pointer relocations | 929 | Instinct compiler lane | Preserve data relocations for grouped array decay in brace initializers, with FFmpeg filter-shaped and offset-scaling regressions. Parser only. | `4b852ca5` | Landed as `9c1ddfd0` | Verified on e3fe653: native 580/580, driver 566/566, zero_san 870/870, optimizer zero mismatches; four approved host-ASan baseline carries. |
 | Union designated-init member switch | 932 | Develop | Zero-reinitialize union on designated-initializer member switch (C99 6.7.9p19): anon/named/reverse/file-scope/static/nested/wide-narrow/switch-back/partial shapes; same-member redesignate and full overwrite are clean controls. Parser/init_common.c expected. | `dc1bd757` | Landed as `7a968581` | Landed; diff 48/48, test 579/579, driver 493/493, style/OKF green. |
 | Complex __real__/__imag__ compound assignment | 931 | Develop | Fix __real__(c)/__imag__(c) compound assignment (+-*/) and prefix/postfix ++/-- being no-ops (postfix __imag__++ SIGSEGV at O0) for float/double complex across local/global/member/array/deref/volatile lvalues; simple assignment and long double complex are clean controls. Lowering only (assign/i64_vm_complex.c cxpart). | `75e8d1a7` | Landed as `dc1bd757` | Landed; diff 88/88, test 578/578, driver 493/493, style/OKF green. |
