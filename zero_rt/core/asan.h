@@ -18,6 +18,7 @@
 #define ASAN_STACK_USE_AFTER_RET   0xF5
 #define ASAN_STACK_USE_AFTER_SCOPE 0xF8
 #define ASAN_GLOBAL_RZ             0xFA
+#define ASAN_HEAP_RZ               0xFB
 #define ASAN_HEAP_USE_AFTER_FREE   0xFD
 
 struct __asan_global {

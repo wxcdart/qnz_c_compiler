@@ -190,7 +190,7 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 c->expr.is_128 = 0;
             }
 
-            ir_emit_asan_check(c, (uint32_t)addr_temp, (uint32_t)elem_size, 1);
+            zc_emit_asan_access(c, (uint32_t)addr_temp, (uint32_t)elem_size, 1);
 
             bool is_elem_float = false;
             if (elem_ti && type_is_floating(elem_ti)) {

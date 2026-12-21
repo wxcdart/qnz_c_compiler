@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 913: check live heap bounds in native x86-64 bundled ASan, including accesses spanning shadow granules. Keep libc startup and the musl allocation backend; uninstrumented programs are unchanged. Freed storage is not checked in this slice.
+
 - Sprint 926: mark AArch32 ARM-mode GNU-text function definitions as ELF functions so a Thumb caller can link with the correct mode switch. Raw objects and Thumb-mode directives are unchanged.
 
 - Sprint 925: build the host-side ASan support object before x86-64 sysroot staging in package-neon CI. The producer still uses system GCC; the AArch64 artifact and consumer checks are unchanged.

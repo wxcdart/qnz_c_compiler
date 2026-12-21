@@ -43,7 +43,7 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 }
             }
 
-            ir_emit_asan_check(c, (uint32_t)ptr_temp, (uint32_t)p_size, 1);
+            zc_emit_asan_access(c, (uint32_t)ptr_temp, (uint32_t)p_size, 1);
             ZeroCCASTNode *rhs_node = (node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL;
             int right_temp;
             if (p_size > 16 && rhs_node && rhs_node->tag == NODE_IDENT) {

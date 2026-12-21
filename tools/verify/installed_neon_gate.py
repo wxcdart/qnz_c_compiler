@@ -200,7 +200,7 @@ def check_native_asan(compiler, sysroot, env, work):
     symbols = archive_defined_symbols(sysroot / "lib/libzerort.a")
     required = {"__asan_init", "__asan_check_memory_access",
                 "__asan_poison_stack_var", "__asan_poison_global_var",
-                "__asan_report_error", "__asan_shadow_offset"}
+                "__asan_report_error", "__asan_shadow_offset", "__zc_asan_check_range"}
     if missing := sorted(required - symbols):
         raise RuntimeError(f"Bundled ASan is missing: {', '.join(missing)}")
     libc = {"_start", "zeroc_main_wrapper", "mmap", "write", "_exit", "exit", "atexit",
@@ -215,13 +215,20 @@ def check_native_asan(compiler, sysroot, env, work):
          None, ["asan-arg"]),
         ("san/asan_overflow.c", None, "stack-buffer-overflow", []),
         ("san/asan_global_overflow.c", None, "global-buffer-overflow", []),
+        ("sysroot/asan_heap_bounds.c", "bundled heap clean passed\n", None, ["clean"]),
+        ("sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["left"]),
+        ("sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["right"]),
+        ("sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["cross"]),
+        ("sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["zero"]),
+        ("sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["shrink"]),
     )
     failures = 0
     for relative, output, report, args in cases:
         fixture = ROOT / "test" / relative
         for opt in range(4):
-            label = f"bundled ASan {fixture.stem} -O{opt}"
-            exe = work / f"{fixture.stem}-asan-O{opt}"
+            mode = args[0] if args else "default"
+            label = f"bundled ASan {fixture.stem}/{mode} -O{opt}"
+            exe = work / f"{fixture.stem}-{mode}-asan-O{opt}"
             try:
                 log = run([compiler, "--bundled-sysroot", "-static", "-v", f"-O{opt}",
                            "-fsanitize=address", fixture, "-o", exe], env=env, cwd=work)
@@ -231,6 +238,11 @@ def check_native_asan(compiler, sysroot, env, work):
                 if (OWN_LINKER not in log or "Linking with system linker" in log
                         or linked != {sysroot.resolve()}):
                     raise RuntimeError(f"Did not use the installed bundled runtime:\n{log}")
+                heap_prefix = "Linking bundled heap ASan: "
+                heap = {Path(line[len(heap_prefix):]).resolve() for line in log.splitlines()
+                        if line.startswith(heap_prefix)}
+                if heap != {(sysroot / "lib/asan_heap_musl.o").resolve()}:
+                    raise RuntimeError(f"Did not select the bundled heap provider:\n{log}")
                 image = exe.read_bytes()
                 if image[:6] != b"\x7fELF\x02\x01":
                     raise RuntimeError("Expected a little-endian 64-bit ELF executable")
@@ -244,6 +256,10 @@ def check_native_asan(compiler, sysroot, env, work):
                                      capture_output=True, timeout=20)
                 if report:
                     ok = got.returncode == 1 and f"==ERROR: AddressSanitizer: {report} " in got.stderr
+                    if mode == "cross":
+                        ok = ok and "READ of size 4 " in got.stderr
+                    if mode in ("left", "shrink"):
+                        ok = ok and "WRITE of size 1 " in got.stderr
                 else:
                     ok = got.returncode == 0 and got.stdout.endswith(output) and not got.stderr
                 if not ok:
@@ -253,7 +269,22 @@ def check_native_asan(compiler, sysroot, env, work):
                 failures += 1
             else:
                 print(f"ok   {label} (installed ZeroCC, bundled own linker, empty PATH)")
-    return len(cases) * 4, failures
+    label = "ordinary bundled allocation without sanitizer"
+    exe = work / "ordinary-allocation"
+    fixture = ROOT / "test/sysroot/asan_musl_ownership.c"
+    try:
+        log = run([compiler, "--bundled-sysroot", "-static", "-v", "-O2", fixture, "-o", exe],
+                  env=env, cwd=work)
+        if OWN_LINKER not in log or "Linking bundled heap ASan:" in log:
+            raise RuntimeError(f"Unexpected ordinary linker inputs:\n{log}")
+        if not run([exe, "asan-arg"], env=env, cwd=work).endswith("musl exit handler ran\n"):
+            raise RuntimeError("Ordinary musl startup or exit failed")
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+        print(f"FAIL {label}: {exc}")
+        failures += 1
+    else:
+        print(f"ok   {label}")
+    return len(cases) * 4 + 1, failures
 
 
 def check(tarball, sysroot_tarball, work):

@@ -259,6 +259,7 @@ typedef struct ZeroCCOptionsState {
     int sanitize_overflow;        /* -fsanitize=undefined: emit OP_OVF_TRAP after signed add/sub/mul */
     int sanitize_report;          /* -fsanitize-trap: report (UBSan-style) before each zero_san trap */
     int sanitize_address;         /* -fsanitize=address: target AddressSanitizer */
+    bool bundled_asan;            /* native musl ASan range-check runtime */
     int sanitize_null;            /* -fsanitize=null: trap on NULL pointer dereference */
     int sanitize_vla_bound;       /* -fsanitize=vla-bound: trap on non-positive VLA dimension */
     int sanitize_ptr_overflow;    /* -fsanitize=pointer-overflow: trap on pointer index overflow */

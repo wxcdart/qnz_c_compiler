@@ -113,6 +113,12 @@ typedef struct {
     char **jit_argv;        /* JIT main argv */
 } CompileOptions;
 
+static inline bool zc_bundled_asan(const CompileOptions *opts, ZeroCCISA isa) {
+    return opts->sanitize_address && isa == ISA_X86_64 && opts->sysroot_path[0] &&
+           !opts->run_mode && !opts->baremetal && !opts->is_pe && !opts->is_macho &&
+           !opts->is_shared && !opts->no_zerocc_rt;
+}
+
 /* -msve selects the fixed-width SVE fallback: zerocc does not emit scalable
  * predicate-register (P-register) code, so the result does not adapt to the
  * hardware vector length. Returns whether SVE is on; for AArch64 targets it

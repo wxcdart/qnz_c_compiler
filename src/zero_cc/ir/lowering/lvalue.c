@@ -722,6 +722,25 @@ void zc_register_rt_helper(ZeroCCCompiler *c, const char *fn) {
     }
 }
 
+/* Keep existing per-ISA inline checks except in bundled native code,
+ * where ranges can cross from an addressable granule into a heap redzone. */
+void zc_emit_asan_access(ZeroCCCompiler *c, uint32_t addr, uint32_t size, int is_write) {
+    if (!c->opts.bundled_asan) {
+        ir_emit_asan_check(c, addr, size, is_write);
+        return;
+    }
+    const char *fn = "__zc_asan_check_range";
+    zc_register_rt_helper(c, fn);
+    uint32_t count = (uint32_t)zc_alloc_temp(c);
+    uint32_t write = (uint32_t)zc_alloc_temp(c);
+    ir_emit_mov_imm(c, count, size);
+    ir_emit_mov_imm(c, write, is_write);
+    ir_emit(c, (Instr){.op = OP_CALL, .temp_dest = 3, .temp_src1 = addr,
+                       .temp_src2 = count, .imm = IR_CALL_ARG01_REG,
+                       .imm64 = (int64_t)(intptr_t)fn});
+    ir_emit_call_arg(c, write, 0, 255);
+}
+
 /* Call a zero_rt helper taking four 64-bit integer args in the normal
  * integer-arg registers; results come back in VREG_0 (and VREG_2). */
 void zc_emit_rt_call_4int(ZeroCCCompiler *c, const char *fn, const int at[4]) {

@@ -1046,7 +1046,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         }
                     }
                 }
-                ir_emit_asan_check(c, (uint32_t)operand_temp, (uint32_t)(p_size ? p_size : 8), 0);
+                zc_emit_asan_access(c, (uint32_t)operand_temp, (uint32_t)(p_size ? p_size : 8), 0);
                 if (c->opts.sanitize_null) {
                     int pw = zc_target_is_32bit(c) ? 4 : 8;
                     ir_emit(c, (Instr){.op = OP_OVF_TRAP, .temp_dest = (uint32_t)operand_temp,

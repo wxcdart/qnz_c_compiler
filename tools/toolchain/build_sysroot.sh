@@ -55,9 +55,13 @@ case "$ARCH" in
 esac
 [ -n "$HOST" ] || HOST="$HOST_DEF"
 [ -f "$RT_DIR/$RT" ] || { echo "build_sysroot: $RT_DIR/$RT missing (run make first)" >&2; exit 1; }
-if [ "$ARCH" = x86_64 ] && [ ! -s "$RT_DIR/asan_musl.o" ]; then
-  echo "build_sysroot: $RT_DIR/asan_musl.o missing (run make sysroot-x86_64)" >&2
-  exit 1
+if [ "$ARCH" = x86_64 ]; then
+  for obj in asan_musl.o asan_heap_musl.o; do
+    if [ ! -s "$RT_DIR/$obj" ]; then
+      echo "build_sysroot: $RT_DIR/$obj missing (run make sysroot-x86_64)" >&2
+      exit 1
+    fi
+  done
 fi
 
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1767225600}"   # 2026-01-01, fixed
@@ -125,7 +129,29 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/zc_sysroot_rt.XXXXXX")"
       done
       # The libc-backed ASan object keeps mmap, write and _exit in musl.
       # Freestanding asan.o would pull os.o and its overlapping libc names.
-      cp "$RT_DIR/asan_musl.o" .;;
+      cp "$RT_DIR/asan_musl.o" .
+      # Keep the public allocator replacement out of ordinary links. A
+      # private copy of musl's size query handles untracked libc pointers.
+      cp "$RT_DIR/asan_heap_musl.o" "$DEST/lib/"
+      # The producer can archive .o or .lo members. Identify the unique
+      # definition, not a filename or an undefined reference from another object.
+      "${NM:-nm}" -A -P -g --defined-only "$DEST/lib/libc.a" > musl_libc.syms
+      musl_usable_member=$(LC_ALL=C awk '
+        /\]: malloc_usable_size [TW] / {
+          member = $0
+          sub(/^.*\[/, "", member)
+          sub(/\]: .*$/, "", member)
+          if (member != "") { count++; provider = member }
+        }
+        END { if (count != 1) exit 1; print provider }
+      ' musl_libc.syms) || {
+        echo "build_sysroot: expected one musl malloc_usable_size definition" >&2
+        exit 1
+      }
+      ar p "$DEST/lib/libc.a" "$musl_usable_member" > musl_usable_size.input
+      [ -s musl_usable_size.input ] || { echo "build_sysroot: musl $musl_usable_member missing" >&2; exit 1; }
+      "${OBJCOPY:-objcopy}" --redefine-sym malloc_usable_size=__zc_asan_real_usable_size \
+        musl_usable_size.input asan_musl_usable_size.o;;
     riscv32) ar x "$RT_DIR/$RT" soft_float.o soft_quad.o 2>/dev/null || true;;
     *) ar x "$RT_DIR/$RT" soft_float.o 2>/dev/null || true;;
   esac

@@ -891,6 +891,7 @@ static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
     const char *objs_ref[ZERO_CC_MAX_INPUTS + 4];
     int ref_count = 0;
     char sys_crt1[1100];
+    char sys_asan_heap[1100];
     char sys_libc[1100], sys_libm[1100], sys_libgcc[1100];
     const char *sys_archs[3] = { NULL, NULL, NULL };
     if (opts->sysroot_path[0] && !opts->baremetal) {
@@ -918,6 +919,18 @@ static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
         if (opts->verbose) printf("Linking bundled sysroot: %s\n", opts->sysroot_path);
     }
     for (int i = 0; i < obj_count; i++) objs_ref[ref_count++] = obj_paths[i];
+    if (zc_bundled_asan(opts, target_isa)) {
+        snprintf(sys_asan_heap, sizeof sys_asan_heap, "%s/lib/asan_heap_musl.o", opts->sysroot_path);
+        if (access(sys_asan_heap, R_OK) != 0) {
+            fprintf(stderr, "Error: bundled sysroot %s has no native heap ASan runtime\n", opts->sysroot_path);
+            for (int i = 0; i < obj_count; i++) if (obj_temp[i]) unlink(obj_paths[i]);
+            return 1;
+        }
+        /* Eager input: even allocations reached from inside libc must see
+         * the replacement before the archive resolver processes libc.a. */
+        objs_ref[ref_count++] = sys_asan_heap;
+        if (opts->verbose) printf("Linking bundled heap ASan: %s\n", sys_asan_heap);
+    }
 
     /* -fsanitize=leak (Sprint 169): the leak report lives in the
      * freestanding zero_rt heap, so the stub must route main through

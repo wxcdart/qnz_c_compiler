@@ -13,8 +13,26 @@
 uintptr_t __asan_shadow_offset = 0;
 int __asan_is_initialized = 0;
 
+#ifdef ZC_BUNDLED_ASAN_HEAP
+/* Interposed malloc can be called before main. Publish the offset once,
+ * even if two threads reach the runtime for the first time together. */
+static unsigned char asan_init_lock;
+#define ASAN_READY() __atomic_load_n(&__asan_is_initialized, __ATOMIC_ACQUIRE)
+#else
+#define ASAN_READY() (__asan_is_initialized)
+#endif
+
 void __asan_init(void) {
-    if (__asan_is_initialized) return;
+    if (ASAN_READY()) return;
+#ifdef ZC_BUNDLED_ASAN_HEAP
+    while (__atomic_test_and_set(&asan_init_lock, __ATOMIC_ACQUIRE)) {
+        if (ASAN_READY()) return;
+    }
+    if (ASAN_READY()) {
+        __atomic_clear(&asan_init_lock, __ATOMIC_RELEASE);
+        return;
+    }
+#endif
 
 #if defined(__LP64__) || defined(_LP64) || defined(__x86_64__) || defined(__aarch64__) || (defined(__riscv_xlen) && (__riscv_xlen == 64))
     size_t shadow_sz = (size_t)16 * 1024 * 1024 * 1024 * 1024ULL; /* 16 TB virtual address space */
@@ -40,11 +58,16 @@ void __asan_init(void) {
     if (shadow_mem != MAP_FAILED && shadow_mem != NULL) {
         __asan_shadow_offset = (uintptr_t)shadow_mem;
     }
+#ifdef ZC_BUNDLED_ASAN_HEAP
+    __atomic_store_n(&__asan_is_initialized, 1, __ATOMIC_RELEASE);
+    __atomic_clear(&asan_init_lock, __ATOMIC_RELEASE);
+#else
     __asan_is_initialized = 1;
+#endif
 }
 
 void __asan_poison_memory_region(void const volatile *addr, size_t size, uint8_t val) {
-    if (!__asan_is_initialized) __asan_init();
+    if (!ASAN_READY()) __asan_init();
     uintptr_t a = (uintptr_t)addr;
     uintptr_t end = a + size;
     for (uintptr_t p = (a & ~7ULL); p < end; p += 8) {
@@ -64,7 +87,7 @@ void __asan_poison_memory_region(void const volatile *addr, size_t size, uint8_t
 }
 
 void __asan_unpoison_memory_region(void const volatile *addr, size_t size) {
-    if (!__asan_is_initialized) return;
+    if (!ASAN_READY()) return;
     uintptr_t a = (uintptr_t)addr;
     uintptr_t end = a + size;
     for (uintptr_t p = (a & ~7ULL); p < end; p += 8) {
@@ -74,7 +97,7 @@ void __asan_unpoison_memory_region(void const volatile *addr, size_t size) {
 }
 
 void __asan_poison_stack_var(void const volatile *addr, size_t size, size_t rz) {
-    if (!__asan_is_initialized) __asan_init();
+    if (!ASAN_READY()) __asan_init();
     uintptr_t a = (uintptr_t)addr;
     /* Poison left redzone */
     uintptr_t left_start = a - rz;
@@ -101,7 +124,7 @@ void __asan_poison_stack_var(void const volatile *addr, size_t size, size_t rz) 
 }
 
 void __asan_unpoison_stack_frame(void const volatile *frame_bottom, size_t frame_size) {
-    if (!__asan_is_initialized) return;
+    if (!ASAN_READY()) return;
     uintptr_t start = (uintptr_t)frame_bottom & ~7ULL;
     uintptr_t end = (uintptr_t)frame_bottom + frame_size;
     for (uintptr_t p = start; p < end; p += 8) {
@@ -111,7 +134,7 @@ void __asan_unpoison_stack_frame(void const volatile *frame_bottom, size_t frame
 }
 
 void __asan_poison_global_var(void const volatile *addr, size_t size, size_t rz) {
-    if (!__asan_is_initialized) __asan_init();
+    if (!ASAN_READY()) __asan_init();
     uintptr_t a = (uintptr_t)addr;
     /* Unpoison valid payload [a, a + size) */
     uintptr_t end = a + size;
@@ -142,7 +165,7 @@ void __asan_register_globals(struct __asan_global const *globals, size_t n) {
 }
 
 void __asan_unregister_globals(struct __asan_global const *globals, size_t n) {
-    if (!globals || n == 0 || !__asan_is_initialized) return;
+    if (!globals || n == 0 || !ASAN_READY()) return;
     for (size_t i = 0; i < n; i++) {
         if (!globals[i].beg) continue;
         size_t total = globals[i].size_with_redzone > globals[i].size ?
@@ -159,7 +182,15 @@ void __asan_report_error(void *addr, size_t size, int is_write, int poison_val) 
     else if (poison_val == (int)(uint8_t)ASAN_STACK_USE_AFTER_SCOPE) desc = "stack-use-after-scope";
     else if (poison_val == (int)(uint8_t)ASAN_HEAP_USE_AFTER_FREE) desc = "heap-use-after-free";
     else if (poison_val == (int)(uint8_t)ASAN_GLOBAL_RZ) desc = "global-buffer-overflow";
+#ifdef ZC_BUNDLED_ASAN_HEAP
+    else if (poison_val == ASAN_HEAP_RZ) desc = "heap-buffer-overflow";
+    else if (poison_val > 0 && poison_val < 8) {
+        const uint8_t *shadow = (const uint8_t *)(((uintptr_t)addr >> ASAN_SHADOW_SCALE) + __asan_shadow_offset);
+        desc = shadow[1] == ASAN_HEAP_RZ ? "heap-buffer-overflow" : "stack-buffer-overflow";
+    }
+#else
     else if (poison_val > 0 && poison_val < 8) desc = "stack-buffer-overflow";
+#endif
 
     char buf[512];
     char *p = buf;
@@ -181,7 +212,7 @@ void __asan_report_error(void *addr, size_t size, int is_write, int poison_val) 
 }
 
 void __asan_check_memory_access(void const volatile *addr, size_t size, int is_write) {
-    if (!__asan_is_initialized) __asan_init();
+    if (!ASAN_READY()) __asan_init();
     uintptr_t a = (uintptr_t)addr;
     uint8_t *s = (uint8_t *)((a >> ASAN_SHADOW_SCALE) + __asan_shadow_offset);
     uint8_t k = *s;
@@ -192,3 +223,29 @@ void __asan_check_memory_access(void const volatile *addr, size_t size, int is_w
         }
     }
 }
+
+#ifdef ZC_BUNDLED_ASAN_HEAP
+/* Bundled native code checks every shadow granule intersecting the access,
+ * including a heap redzone beyond a fully addressable first granule. */
+void __zc_asan_check_range(void const volatile *addr, size_t size, int is_write) {
+    if (!ASAN_READY()) __asan_init();
+    uintptr_t at = (uintptr_t)addr;
+    size_t left = size;
+    if (!__asan_shadow_offset || (left && left - 1 > UINTPTR_MAX - at)) {
+        __asan_report_error((void *)addr, size, is_write, 0);
+        return;
+    }
+    while (left) {
+        unsigned offset = at & 7;
+        size_t step = 8 - offset;
+        if (step > left) step = left;
+        unsigned char poison = *(const unsigned char *)((at >> ASAN_SHADOW_SCALE) + __asan_shadow_offset);
+        if (poison && (poison > 7 || offset + step > poison)) {
+            __asan_report_error((void *)at, size, is_write, poison);
+            return;
+        }
+        left -= step;
+        at += step;
+    }
+}
+#endif

@@ -194,7 +194,7 @@ int zc_lower_expr_index(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             }
         }
 
-        ir_emit_asan_check(c, (uint32_t)addr_temp, (uint32_t)elem_size, 0);
+        zc_emit_asan_access(c, (uint32_t)addr_temp, (uint32_t)elem_size, 0);
         int result_temp = zc_alloc_temp(c);
         if (elem_ti && elem_ti->is_decimal && elem_ti->dec_width == 32 && zc_dec_active(c)) {
             /* _Decimal32 element: raw BID pattern load. */

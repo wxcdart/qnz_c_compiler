@@ -557,6 +557,7 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->opts.sanitize_overflow = opts->sanitize_overflow != 0;
     comp->opts.sanitize_report = opts->sanitize_report != 0;
     comp->opts.sanitize_address = opts->sanitize_address != 0;
+    comp->opts.bundled_asan = zc_bundled_asan(opts, target_isa);
     comp->opts.sanitize_null = opts->sanitize_null != 0;
     comp->opts.sanitize_vla_bound = opts->sanitize_vla_bound != 0;
     comp->opts.sanitize_ptr_overflow = opts->sanitize_ptr_overflow != 0;
@@ -883,6 +884,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->opts.sanitize_overflow = opts->sanitize_overflow != 0;
     comp->opts.sanitize_report = opts->sanitize_report != 0;
     comp->opts.sanitize_address = opts->sanitize_address != 0;
+    comp->opts.bundled_asan = zc_bundled_asan(opts, target_isa);
     comp->opts.sanitize_null = opts->sanitize_null != 0;
     comp->opts.sanitize_vla_bound = opts->sanitize_vla_bound != 0;
     comp->opts.sanitize_ptr_overflow = opts->sanitize_ptr_overflow != 0;

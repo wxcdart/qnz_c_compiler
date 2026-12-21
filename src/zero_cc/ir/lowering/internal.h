@@ -106,6 +106,7 @@ int zc_w32_i128_to_fp(ZeroCCCompiler *c, int addr, bool is_unsigned, bool to_f32
 int zc_w32_i128_trunc64(ZeroCCCompiler *c, int addr);
 /* __int128 (GPR128 temp) -> float/double, correctly rounded (zero_rt helper). */
 void zc_register_rt_helper(ZeroCCCompiler *c, const char *fn);
+void zc_emit_asan_access(ZeroCCCompiler *c, uint32_t addr, uint32_t size, int is_write);
 void zc_emit_rt_call_4int(ZeroCCCompiler *c, const char *fn, const int at[4]);
 int zc_emit_global_fp_compound(ZeroCCCompiler *c, int op, bool is_f32, int gaddr, int rhs);
 int zc_inline_ret_to_fp(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr, int res);

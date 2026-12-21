@@ -678,8 +678,11 @@ SYSROOT_RT = $(BUILD_DIR)/lib/zero_rt.a $(BUILD_DIR)/lib/zero_rt_aarch64.a \
 # Native bundled ASan shares the libc-backed implementation used by the JIT.
 # Build it separately with fixed, uninstrumented flags: this object is
 # shipped, unlike the host compiler's possibly instrumented JIT_ASAN_OBJ.
-BUNDLED_ASAN_OBJ := $(BUILD_DIR)/lib/asan_musl.o
-$(BUNDLED_ASAN_OBJ): zero_rt/jit/asan_host.c zero_rt/core/asan.h zero_rt/core/san_fmt.h $(ZC_CC)
+BUNDLED_ASAN_OBJ := $(BUILD_DIR)/lib/asan_musl.o $(BUILD_DIR)/lib/asan_heap_musl.o
+$(BUILD_DIR)/lib/asan_musl.o: zero_rt/jit/asan_host.c zero_rt/core/asan.h zero_rt/core/san_fmt.h $(ZC_CC)
+	@mkdir -p $(dir $@)
+	$(ZC_CC) -std=gnu17 -O2 -ffreestanding -fno-stack-protector -fno-sanitize=all -DZC_BUNDLED_ASAN_HEAP -c $< -o $@
+$(BUILD_DIR)/lib/asan_heap_musl.o: zero_rt/jit/asan_heap_musl.c zero_rt/core/asan.h $(ZC_CC)
 	@mkdir -p $(dir $@)
 	$(ZC_CC) -std=gnu17 -O2 -ffreestanding -fno-stack-protector -fno-sanitize=all -c $< -o $@
 

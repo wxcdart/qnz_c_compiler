@@ -28,6 +28,9 @@ Sprint 911: the slim x86-64 `libzerort.a` includes `soft_quad.o` and `soft_decim
 
 Sprint 912: x86-64 bundled static AOT can use `-fsanitize=address` for the existing stack/global checks. The slim archive gets `asan_musl.o`, an uninstrumented build of the libc-backed source already used by JIT, rather than freestanding `asan.o` and `os.o`. It resolves `mmap`, `write` and `_exit` from musl. Startup, allocation, normal exit and atexit registration stay with musl. Installed checks run at `-O0` through `-O3` with an empty `PATH`: clean stack/globals and FP args, musl entry and atexit, and exact stack/global reports from separate negative fixtures. No instrumentation change, new heap/use-after-free coverage, other target ISA, or host libasan requirement.
 
+Sprint 913: the same native bundled AOT mode selects the heap wrapper only when linking with `-fsanitize=address`. Compile separately built instrumented objects with the bundled sysroot and the same flag. The wrapper delegates storage to pinned musl, keeps requested size and alignment, adds left/right redzones, and leaves the original allocation intact on failed `realloc`. It passes untracked libc pointers to musl's private free, realloc and size-query entry points. The range checker visits each shadow byte touched by an instrumented operation. Normal unsanitized linking does not select the wrapper. Detection still applies only to instrumented accesses reaching poisoned redzones; it does not inspect operations inside ordinary musl code or detect accesses beyond the finite guards. Free clears shadow for the allocation in this slice; no use-after-free, leaks, other ISA or new intercepted memory routines.
+
+
 
 Sprint 925: package-neon CI stages the native sysroot with `make sysroot-x86_64 SYSROOT_CC="gcc -static"` so Make builds `asan_musl.o` before the staging script checks for it. The AArch64 artifact still uses its separate existing build path.
 
