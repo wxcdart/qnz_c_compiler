@@ -6,15 +6,15 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| AArch32 named variadic complex double interop | 966 | Instinct compiler lane | Correct base-PCS placement for named `_Complex double` before ellipsis: caller core/stack, incoming parameter save, matching `va_start`, and focused GCC split-TU regression. No fixed calls, returns, other ISAs, or queue changes. | `dc0f9228` | Claimed | After 963; preserve existing claims and landing order. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
 
 
 <details>
-<summary>Closed history (335 rows)</summary>
+<summary>Closed history (336 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| AArch32 named variadic complex double interop | 966 | Instinct compiler lane | Correct base-PCS placement for named `_Complex double` before ellipsis: caller core/stack, incoming parameter save, matching `va_start`, and focused GCC split-TU regression. No fixed calls, returns, other ISAs, or queue changes. | `dc0f9228` | Landed `2963472c` | GCC interop 28/28; strict ARM QEMU 580/580; host 586/586; ABI 32/32; optimizer, stock c-torture and fuzz passed. Closed; no queue change. |
 | isa-backends OKF compression | 965 | Develop | Docs only: compress `docs/okf/isa-backends.md`, chronicle to rules+tables, generated backend-matrix block byte-identical, OKF log rotated under cap. | `b7dc1684` | Landed `68ca341d`; 193,410 B/1,074 lines to 72,228 B/1,021 lines; okf lint PASS 25/25, index OK, backend_matrix --check + make test-opcode-table PASS, MD-only. | Closed. |
 | Initialized 963 | Instinct compiler lane | Fix scalar `float` TLS initializer bytes in `src/zero_cc/jit/compile.c`, focused `test/jit/` regression, and normal docs records. No JIT thread-storage model or ARM changes. | `e1911ebe` | Landed `aa4639a5` | Focused TLS 24/24; make test 586/586; ABI 32/32; optimizer and stock c-torture gates passed. |
 | AArch32 shift-by-64-bit-count in FP comparison (759 residual) | 964 | Develop | Fix AArch32 raw/text segfault (invalid `mov ??, r1`) for ILP32 seed 1 expr case 164: int shift with long long count feeding float/double comparison. | `1832b266` | Landed `12a0af06`; closes parked 759 residual. test 585/585, driver 566/566, ilp32 aarch32 seed1 1000/1000, isa-qemu aarch32 145 ok, style/OKF pass. | Closed. |
