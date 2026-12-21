@@ -6,15 +6,15 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| AArch32 fixed 8-byte union return interop | 967 | Instinct compiler lane | Match GCC for ordinary fixed 8-byte AArch32 union results: hidden result pointer classification and handling, focused split-TU both ways. Preserve arguments, variadic returns, special fixed returns, other targets and the separate 64-bit return refactor. | `92186357` | Claimed | After 966; fixed scalar 64-bit return refactor follows separately. No reorder. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
 
 
 <details>
-<summary>Closed history (336 rows)</summary>
+<summary>Closed history (337 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| AArch32 fixed 8-byte integer union return interop | 967 | Instinct compiler lane | Ordinary fixed AArch32 8-byte union with a non-bitfield integer member returns via hidden result pointer to match GCC. Preserve homogeneous FP-only union behavior; arguments, variadic/special returns, other targets and the separate 64-bit return refactor remain out of scope. | `41969326` | Landed `f015b08b` | Focused GCC split-TU 28/28; ARM raw/text QEMU 580/580; host 586/586; x86 ABI 32/32; fuzz 112 pass/8 standard discards; optimizer 451 compared (one existing nondeterministic pointer-print case, 35 GCC references unavailable); 67 embedding exclusions covered by make test; stock c-torture 3,812 PASS, no miscompile/reject/ref-env/timeout, same nine baseline differences; FP-only controls unchanged; style/OKF green. The 64-bit return refactor follows separately. |
 | AArch32 named variadic complex double interop | 966 | Instinct compiler lane | Correct base-PCS placement for named `_Complex double` before ellipsis: caller core/stack, incoming parameter save, matching `va_start`, and focused GCC split-TU regression. No fixed calls, returns, other ISAs, or queue changes. | `dc0f9228` | Landed `2963472c` | GCC interop 28/28; strict ARM QEMU 580/580; host 586/586; ABI 32/32; optimizer, stock c-torture and fuzz passed. Closed; no queue change. |
 | isa-backends OKF compression | 965 | Develop | Docs only: compress `docs/okf/isa-backends.md`, chronicle to rules+tables, generated backend-matrix block byte-identical, OKF log rotated under cap. | `b7dc1684` | Landed `68ca341d`; 193,410 B/1,074 lines to 72,228 B/1,021 lines; okf lint PASS 25/25, index OK, backend_matrix --check + make test-opcode-table PASS, MD-only. | Closed. |
 | Initialized 963 | Instinct compiler lane | Fix scalar `float` TLS initializer bytes in `src/zero_cc/jit/compile.c`, focused `test/jit/` regression, and normal docs records. No JIT thread-storage model or ARM changes. | `e1911ebe` | Landed `aa4639a5` | Focused TLS 24/24; make test 586/586; ABI 32/32; optimizer and stock c-torture gates passed. |
