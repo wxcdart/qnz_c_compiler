@@ -7,6 +7,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
+| OKF bundle refresh | 949 | Develop | Docs only: index summaries and opcode counts (545), C23/DWARF 4+5/sanitizer-shipped/c-torture 3813, host-runtime Windows/macOS reconciliation (900, 917, structural-only), own-linker 940 item, timestamp bumps. No own-linker limitation wording (diagnostics sprint). | `0ba3dbdf` | Claimed | MD-only; OKF lint/index; no regate. |
 
 
 <details>
