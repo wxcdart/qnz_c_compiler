@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 958: compress `docs/okf/frontend-and-types.md` (216,453 to 73,444 bytes), chronicle to 14 rule sections plus milestone table, numeric claims re-verified against source. Docs only.
+
 - Sprint 957: compress `docs/okf/ir-and-regalloc.md` (131,991 to 56,093 bytes), narratives to invariants (545 opcodes, 39-byte Instr, verifier, call-arg stream, regalloc), chronicle to milestone table; stale reserved-register claims flagged in page. Docs only.
 
 - Sprint 956: compress `docs/okf/optimization-passes.md` (154,179 to 63,976 bytes), authoritative 28-pass registry table, closed-kernel chronicle to milestone tables, invariants preserved; stale pass counts/levels flagged in page. Docs only.

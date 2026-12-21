@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T18:39:46Z
+timestamp: 2026-12-21T18:40:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-21 — Updated `frontend-and-types.md`
+- Sprint 958: compress `docs/okf/frontend-and-types.md` (216,453 to 73,444 bytes), chronicle to 14 rule sections plus milestone table, numeric claims re-verified against source. Docs only.
 
 ## 2026-12-21 — Updated `ir-and-regalloc.md`
 - Sprint 957: compress `docs/okf/ir-and-regalloc.md` (131,991 to 56,093 bytes), narratives to invariants (545 opcodes, 39-byte Instr, verifier, call-arg stream, regalloc), chronicle to milestone table; stale reserved-register claims flagged in page. Docs only.
