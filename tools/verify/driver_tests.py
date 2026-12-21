@@ -1046,42 +1046,58 @@ def check_null_base_offset_diagnostics(scratch):
               f"rc={rc} err={err!r}")
 
 
-def check_wide_atomic_diagnostics(scratch):
-    bad = scratch / "wide-atomic.c"
+def check_wide_atomics(scratch):
     artifact = scratch / "wide-atomic.output"
-    operations = (
-        ("load", "&x, &y, 5", "atomic_load(&x)"),
-        ("store", "&x, &y, 5", "atomic_store(&x, y)"),
-        ("exchange", "&x, &y, &z, 5", "atomic_exchange(&x, y)"),
-        ("compare_exchange", "&x, &y, &z, 0, 5, 2", "atomic_compare_exchange_strong(&x, &y, z)"),
-    )
-    modes = (("jit", ["--run"]), ("aot", ["-o", str(artifact)]),
-             ("text", ["-S", "-o", str(artifact)]),
-             ("bundled", ["--bundled-sysroot", "-o", str(artifact)]))
+    source = src("wide_atomic_operations.c")
+    modes = (("jit", ["--run"]), ("raw", ["--zerocc-link", "-o", str(artifact)]),
+             ("bundled", ["--bundled-sysroot", "-static", "-o", str(artifact)]))
     for size in (32, 64):
-        for kind, typedef in (
-            ("struct", f"typedef struct {{ unsigned lane[{size // 4}]; }} Obj;"),
-            ("vector", f"typedef unsigned Obj __attribute__((vector_size({size})));"),
+        for vector in (0, 1):
+            for api in ("gnu", "c11"):
+                defines = [f"-DWIDE_BYTES={size}", f"-DWIDE_VECTOR={vector}"]
+                if api == "c11":
+                    defines.append("-DWIDE_C11")
+                for mode, flags in modes:
+                    for opt in ("-O0", "-O2"):
+                        artifact.unlink(missing_ok=True)
+                        # The freestanding allocator is not the pthread provider.
+                        threaded = ["-DCONTENTION"] if mode != "raw" else []
+                        rc, out, err = run_zerocc([opt, *flags, *defines, *threaded, source])
+                        if rc == 0 and mode != "jit":
+                            r = run_exe(str(artifact))
+                            out, result = r.stdout, r.returncode
+                        else:
+                            result = rc
+                        check(f"wide-atomic-{size}-{vector}-{api}-{mode}{opt}",
+                              rc == 0 and result == 0 and out == "wide atomics: ok\n",
+                              f"compile={rc} return={result} out={out!r} err={err!r}")
+    bad = scratch / "wide-atomic-bad.c"
+    for size in (32, 64):
+        for name, call, diagnostic in (
+            ("arity", "__atomic_load(&object, &object)", "expects 3 arguments"),
+            ("buffer", "__atomic_store(&object, &scalar, 5)", f"point to a {size}-byte object"),
         ):
-            for op, args, macro in operations:
-                builtin = f"__atomic_{op}"
-                diagnostic = f"'{builtin}' does not support {size}-byte atomic struct or vector objects"
-                for api, obj, call in (("gnu", "Obj", f"{builtin}({args})"),
-                                       ("c11", "_Atomic(Obj)", macro)):
-                    bad.write_text(f"#include <stdatomic.h>\n{typedef}\n{obj} x; Obj y, z;\n"
-                                   f"int main(void) {{ (void){call}; return 0; }}\n")
-                    for mode, flags in modes:
-                        for opt in ("-O0", "-O2"):
-                            artifact.unlink(missing_ok=True)
-                            rc, _, err = run_zerocc([opt, *flags, str(bad)])
-                            empty = not artifact.exists() or artifact.stat().st_size == 0
-                            ok = rc == 1 and diagnostic in err and empty and "internal error" not in err.lower()
-                            check(f"wide-atomic-{kind}{size}-{op}-{api}-{mode}{opt}", ok,
-                                  f"rc={rc} empty={empty} err={err!r}")
+            bad.write_text(f"struct obj {{ char data[{size}]; }} object; int scalar;\n"
+                           f"int main(void) {{ {call}; return 0; }}\n")
+            artifact.unlink(missing_ok=True)
+            rc, _, err = run_zerocc(["-c", str(bad), "-o", str(artifact)])
+            empty = not artifact.exists() or artifact.stat().st_size == 0
+            check(f"wide-atomic-{size}-bad-{name}",
+                  rc == 1 and diagnostic in err and empty and "internal error" not in err.lower(),
+                  f"rc={rc} empty={empty} err={err!r}")
+    for size in (32, 64):
+        bad.write_text(f"struct obj {{ char data[{size}]; }} object, out;\n"
+                       "int main(void) { __atomic_load(&object, &out, 5); return 0; }\n")
+        for target, args in (("aarch32", ["--target", "aarch32"]), ("win64", ["--pe"])):
+            artifact.unlink(missing_ok=True)
+            rc, _, err = run_zerocc([*args, "-c", str(bad), "-o", str(artifact)])
+            diagnostic = f"does not support {size}-byte atomic struct or vector objects on this target"
+            empty = not artifact.exists() or artifact.stat().st_size == 0
+            check(f"wide-atomic-{size}-{target}-unsupported",
+                  rc == 1 and diagnostic in err and empty and "internal error" not in err.lower(),
+                  f"rc={rc} empty={empty} err={err!r}")
     source = src("wide_atomic_lock_free.c")
     for mode, flags in modes:
-        if mode == "text":
-            continue  # The test suite also exercises GNU-assembled text separately.
         for opt in ("-O0", "-O2"):
             artifact.unlink(missing_ok=True)
             rc, _, err = run_zerocc([opt, *flags, source])
@@ -1104,7 +1120,7 @@ def main():
         check_preprocessed_assembly(tmp)
         check_grouped_brace_address(scratch)
         check_null_base_offset_diagnostics(scratch)
-        check_wide_atomic_diagnostics(scratch)
+        check_wide_atomics(scratch)
         check_member_load_width(scratch)
         check_fib_edge_loop(scratch)
         check_scalar_reduce(scratch)

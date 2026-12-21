@@ -604,10 +604,37 @@ static inline bool zc_struct32_multiword(ZeroCCCompiler *c, const TypeInfo *ti, 
            (ti->kind == TYPE_KIND_STRUCT || ti->kind == TYPE_KIND_UNION);
 }
 
+/* A wide struct identifier at the end of a statement expression must
+ * travel by address while its inner local is still in scope. The C11
+ * atomic load/exchange wrappers return their whole-object temporary this way. */
+static inline const ZeroCCASTNode *zc_wide_struct_stmt_expr_value(
+    ZeroCCCompiler *c, ZeroCCASTArena *arena, const ZeroCCASTNode *node) {
+    TypeInfo *ti = ast_node_get_typeinfo(c, node);
+    if (!type_is_struct(ti)) return NULL;
+    size_t size = type_size(ti);
+    if (size != 32 && size != 64) return NULL;
+    const ZeroCCASTNode *block = zero_cc_ast_get(arena, node->left);
+    ASTRef ref = block ? block->left : AST_NULL;
+    while (ref != AST_NULL) {
+        const ZeroCCASTNode *stmt = zero_cc_ast_get(arena, ref);
+        if (!stmt) break;
+        if (stmt->next == AST_NULL && stmt->tag == NODE_EXPR_STMT) {
+            const ZeroCCASTNode *value = zero_cc_ast_get(arena, stmt->left);
+            return value && value->tag == NODE_IDENT ? value : NULL;
+        }
+        ref = stmt->next;
+    }
+    return NULL;
+}
+
 static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     if (ref == AST_NULL) return false;
     ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
     if (!node) return false;
+    if (node->tag == NODE_STMT_EXPR) {
+        const ZeroCCASTNode *value = zc_wide_struct_stmt_expr_value(c, arena, node);
+        if (value) return true;
+    }
     if (node->tag == NODE_CALL) {
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
         if (type_is_struct_or_union(ti)) {

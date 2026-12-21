@@ -9,8 +9,8 @@
 
 /* mfence - memory fence */
 void aarch64_emit_mfence(ZeroCCCompiler *c) {
-    /* dmb ish (data memory barrier) */
-    arm64_emit_u32(c, 0xD5033FB5);
+    /* Assemble `dmb ish` exactly as the text emitter does below. */
+    arm64_emit_u32(c, 0xD5033BBF);
 }
 
 /* __builtin_trap / __builtin_unreachable */

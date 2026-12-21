@@ -105,6 +105,8 @@ fi
 # with musl's libc.a.
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/zc_sysroot_rt.XXXXXX")"
 ( cd "$TMP"
+  ar x "$RT_DIR/$RT" atomic.o
+  [ -s atomic.o ] || { echo "build_sysroot: atomic.o missing from $RT" >&2; exit 1; }
   if [ -f "$DEST/lib/libgcc.a" ] && nm "$DEST/lib/libgcc.a" 2>/dev/null | grep -q ' T __udivdi3'; then
     ar x "$RT_DIR/$RT" complex.o 2>/dev/null || true
   else
@@ -130,6 +132,10 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/zc_sysroot_rt.XXXXXX")"
     $CC_CMD -std=gnu17 -O2 -ffreestanding -fno-stack-protector -mno-outline-atomics \
         -ffile-prefix-map="$REPO"=/zerocc -D__mulxc3=__multc3 \
         -c "$REPO/zero_rt/complex/complex.c" -o complex.o
+    # Keep the extracted lock pool on the same producer path as complex.o.
+    $CC_CMD -std=gnu17 -O2 -ffreestanding -fno-stack-protector -mno-outline-atomics \
+        -ffile-prefix-map="$REPO"=/zerocc \
+        -c "$REPO/zero_rt/core/atomic.c" -o atomic.o
   fi
   set -- *.o
   [ -e "$1" ] || { echo "build_sysroot: no runtime members found in $RT" >&2; exit 1; }

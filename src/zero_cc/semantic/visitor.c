@@ -748,9 +748,9 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     }
                 }
             }
-            /* These generic calls must never reach the scalar fallback for
-             * 32/64-byte struct or vector objects. Complex atomics have
-             * their own lowering and are not part of this check. */
+            /* Wide generic calls lower through a runtime ABI with fixed
+             * arity. The runtime entry names with a leading byte count
+             * are not subject to the builtin check. */
             ZeroCCASTNode *callee_node = sem_get_node(ctx, node->left);
             const char *callee_name = (callee_node && callee_node->tag == NODE_IDENT)
                                           ? callee_node->s.str : NULL;
@@ -760,9 +760,34 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     (void)expr_complete_record(ctx, object);
                     size_t size = type_size(object);
                     if (size == 32 || size == 64) {
-                        sem_node_error(ctx, node,
-                            "'%s' does not support %zu-byte atomic struct or vector objects",
-                            callee_name, size);
+                        /* AArch32 word atomics cannot yet implement the pool.
+                         * The locked runtime ABI is not provided for Win64. */
+                        if (ctx->compiler && (ctx->compiler->tgt.isa == ISA_AARCH32 ||
+                                              ctx->compiler->is_win64_abi)) {
+                            sem_node_error(ctx, node,
+                                "'%s' does not support %zu-byte atomic struct or vector objects on this target",
+                                callee_name, size);
+                            break;
+                        }
+                        bool cas = strcmp(callee_name, "__atomic_compare_exchange") == 0;
+                        bool exchange = strcmp(callee_name, "__atomic_exchange") == 0;
+                        size_t required = cas ? 6 : exchange ? 4 : 3;
+                        if (arg_count != required) {
+                            sem_node_error(ctx, node, "'%s' expects %zu arguments", callee_name, required);
+                        } else {
+                            const ZeroCCASTNode *ptr = sem_get_node(ctx, node->right);
+                            for (size_t i = 1; i < (cas || exchange ? 3u : 2u); ++i) {
+                                ptr = sem_get_node(ctx, ptr->next);
+                                TypeInfo *buffer = expr_node_type(ctx, ptr);
+                                TypeInfo *pointee = type_is_pointer(buffer) ? buffer->details.pointer.base : NULL;
+                                (void)expr_complete_record(ctx, pointee);
+                                if (type_size(pointee) != size) {
+                                    sem_node_error(ctx, ptr,
+                                        "argument %zu of '%s' must point to a %zu-byte object",
+                                        i + 1, callee_name, size);
+                                }
+                            }
+                        }
                     }
                 }
             }

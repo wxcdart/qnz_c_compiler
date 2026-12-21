@@ -13,6 +13,37 @@
 #include "zero_cc/ir/lowering/builtins/sve_pred.h"
 
 
+/* Wide aggregates use a pointer-only runtime ABI. Read all operands once,
+ * in normal lowering order, including weak and memory-order expressions.
+ * The locked implementation may strengthen weak and relaxed operations. */
+static int zc_lower_wide_atomic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                               ZCAtomicKind kind, ASTRef first, int obj, size_t size) {
+    int args[4];
+    args[0] = obj;
+    args[1] = lower_expr(c, arena, first);
+    ASTRef rest = zero_cc_ast_get(arena, first)->next;
+    bool third_ptr = kind == ZC_AT_EXCHANGE || kind == ZC_AT_CAS_BOOL;
+    if (third_ptr) {
+        args[2] = lower_expr(c, arena, rest);
+        rest = zero_cc_ast_get(arena, rest)->next;
+    }
+    for (; rest != AST_NULL; rest = zero_cc_ast_get(arena, rest)->next)
+        (void)lower_expr(c, arena, rest);
+    int bytes = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, bytes, (int64_t)size);
+    args[3] = bytes;
+    if (!third_ptr) args[2] = bytes;
+    const char *helper = kind == ZC_AT_LOAD ? "__zc_wide_atomic_load"
+                       : kind == ZC_AT_STORE ? "__zc_wide_atomic_store"
+                       : kind == ZC_AT_EXCHANGE ? "__zc_wide_atomic_exchange"
+                       : "__zc_wide_atomic_compare_exchange";
+    zc_emit_rt_call_4int(c, helper, args);
+    int result = zc_alloc_temp(c);
+    if (kind == ZC_AT_CAS_BOOL) ir_emit_mov_reg(c, result, VREG_0);
+    else ir_emit_mov_imm(c, result, 0);
+    return result;
+}
+
 /* Sprint 539: float/double atomic builtins. The value operand of
  * __atomic_exchange_n/__atomic_store_n and the desired operand of
  * the CAS builtins arrive in an FP register, and load/exchange
@@ -240,7 +271,16 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     const TypeInfo *cel = (base && base->kind == TYPE_KIND_COMPLEX)
                                               ? base->details.array.base : NULL;
                     size_t celsz = cel ? type_size(cel) : 0;
+                    size_t size = type_size(base);
                     int ptr_temp = lower_expr(c, arena, a0);
+                    if ((type_is_struct(base) || type_is_vector(base)) && (size == 32 || size == 64)) {
+                        *out_temp = zc_lower_wide_atomic(c, arena, kind, a1, ptr_temp, size);
+                        c->expr.is_float = 0;
+                        c->expr.is_128 = 0;
+                        c->expr.is_64 = 0;
+                        c->expr.cx_valid = 0;
+                        return true;
+                    }
                     int res = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, res, 0);
                     if (c->tgt.isa == ISA_X86_64 && base &&

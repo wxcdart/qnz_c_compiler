@@ -4,6 +4,8 @@
 
 - Sprint 924: preserve the caller's frame pointer in large RV32/RV64 GNU-text prologues so the caller returns normally. Raw code generation is unchanged.
 
+- Sprint 909: lock whole-object 32- and 64-byte generic struct/vector atomics in one zero_rt instance. Keep both installed musl packages free of libatomic and report these widths as not lock-free. Correct the raw AArch64 DMB ISH encoding; retain diagnostics on AArch32 and Win64.
+
 - Sprint 911: include the existing binary128 and Decimal32/64/128 helpers in the slim x86-64 musl bundle, without shipping libgcc.
 
 - Sprint 910: reject sizes that cannot fit in the freestanding allocator before rounding or changing a live allocation. Bundled musl is unchanged.

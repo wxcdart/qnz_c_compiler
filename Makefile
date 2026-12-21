@@ -444,7 +444,13 @@ $(ZC_DYNLINK_OBJ): zero_rt/dlfcn/dynlink.c zero_rt/dlfcn/dynlink.h $(ZC_CC)
 # dlopen, so these objects provide the symbols (self-hosting, like dlfcn).
 # Without them: "undefined reference to '__divdc3'" (c-torture ieee).
 ZC_COMPLEX_OBJ := $(BUILD_DIR)/obj/zero_rt/jit_complex.o
-$(ZC_COMPLEX_OBJ): zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(ZC_CC)
+$(ZC_COMPLEX_OBJ): zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(ZC_CC)
+	@mkdir -p $(dir $@)
+	$(ZC_CC) $(CFLAGS) -c $< -o $@
+
+# One lock pool for JIT helpers, separate from the numeric runtime object.
+ZC_ATOMIC_OBJ := $(BUILD_DIR)/obj/zero_rt/jit_atomic.o
+$(ZC_ATOMIC_OBJ): zero_rt/core/atomic.c zero_rt/core/atomic.h $(ZC_CC)
 	@mkdir -p $(dir $@)
 	$(ZC_CC) $(CFLAGS) -c $< -o $@
 
@@ -505,14 +511,14 @@ $(EMBED_SYMS_OBJ): $(ZC_EMBED_SYMS) $(ZC_CC)
 	@mkdir -p $(dir $@)
 	$(ZC_CC) $(CFLAGS) -c $< -o $@
 
-$(ZC_BIN): $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ASM_SOURCE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ) $(ZC_CC)
+$(ZC_BIN): $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ASM_SOURCE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(EMBED_SYMS_OBJ) $(ZC_CC)
 	@mkdir -p $(dir $@)
-	$(ZC_CC) $(CFLAGS) $(ZC_MUSL_LINK) -o $@ $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ASM_SOURCE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ) $(LDFLAGS)
+	$(ZC_CC) $(CFLAGS) $(ZC_MUSL_LINK) -o $@ $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ASM_SOURCE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(EMBED_SYMS_OBJ) $(LDFLAGS)
 	@rc=0; python3 tools/toolchain/embed_symtab.py --bin $@ --out $(ZC_EMBED_SYMS) || rc=$$?; \
 	if [ $$rc -eq 3 ]; then \
 		echo "$(ZC_BIN): embedded symtab changed; recompiling and relinking"; \
 		$(ZC_CC) $(CFLAGS) -c $(ZC_EMBED_SYMS) -o $(EMBED_SYMS_OBJ) || { rc=$$?; rm -f "$@"; exit $$rc; }; \
-		$(ZC_CC) $(CFLAGS) $(ZC_MUSL_LINK) -o $@ $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ASM_SOURCE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ) $(LDFLAGS) || { rc=$$?; rm -f "$@"; exit $$rc; }; \
+		$(ZC_CC) $(CFLAGS) $(ZC_MUSL_LINK) -o $@ $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ASM_SOURCE_OBJ) $(ZEROCCLIB_OBJS) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(EMBED_SYMS_OBJ) $(LDFLAGS) || { rc=$$?; rm -f "$@"; exit $$rc; }; \
 	elif [ $$rc -ne 0 ]; then \
 		rm -f "$@"; exit $$rc; \
 	fi
@@ -559,9 +565,9 @@ $(SCCP_GOTO_PAYLOAD): test/jit/sccp_nonlocal_goto_label_test.c
 	@mkdir -p $(dir $@)
 	python3 -c 'import json, pathlib, sys; print("static const char sccp_nonlocal_goto_payload[] = " + json.dumps(pathlib.Path(sys.argv[1]).read_text()) + ";")' $< > $@
 
-$(TEST_BIN_DIR)/jit/sccp_nonlocal_goto_label_test: test/jit/support/sccp_nonlocal_goto_harness.c $(SCCP_GOTO_PAYLOAD) $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
+$(TEST_BIN_DIR)/jit/sccp_nonlocal_goto_label_test: test/jit/support/sccp_nonlocal_goto_harness.c $(SCCP_GOTO_PAYLOAD) $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
 	@mkdir -p $(dir $@)
-	$(ZC_CC) $(CFLAGS) -I$(dir $(SCCP_GOTO_PAYLOAD)) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
+	$(ZC_CC) $(CFLAGS) -I$(dir $(SCCP_GOTO_PAYLOAD)) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
 # Keep the combined decimal/enum fixture in the native suite even when
 # the default host compiler (CI Bootlin) has no decimal float support.
 ZC_DFP_TEST_CC ?= $(ZC_DFP_CC)
@@ -578,9 +584,9 @@ $(TEST_BIN_DIR)/jit/atomic_compound_rmw: private LDFLAGS += -latomic
 # isa_qemu fixture needs libatomic (16/32-byte atomic ops under gcc).
 $(TEST_BIN_DIR)/isa_qemu/70_atomic_complex128: private ZC_TEST_CC = $(ZC_DFP_TEST_CC)
 $(TEST_BIN_DIR)/isa_qemu/70_atomic_complex128: private LDFLAGS += -latomic -lm
-$(TEST_BIN_DIR)/%: test/%.c $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
+$(TEST_BIN_DIR)/%: test/%.c $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ)
 	@mkdir -p $(dir $@)
-	$(ZC_TEST_CC) $(CFLAGS) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
+	$(ZC_TEST_CC) $(CFLAGS) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
 
 test: all
 	@python3 tools/verify/test_runner.py
@@ -989,7 +995,7 @@ ZERO_RT_OBJS = $(BUILD_DIR)/obj/zero_rt/os.o \
                $(BUILD_DIR)/obj/zero_rt/exit.o $(BUILD_DIR)/obj/zero_rt/stdio.o \
                $(BUILD_DIR)/obj/zero_rt/d2s.o $(BUILD_DIR)/obj/zero_rt/d2fixed.o \
                $(BUILD_DIR)/obj/zero_rt/int128.o $(BUILD_DIR)/obj/zero_rt/soft_float.o $(BUILD_DIR)/obj/zero_rt/soft_quad.o $(BUILD_DIR)/obj/zero_rt/soft_decimal.o $(BUILD_DIR)/obj/zero_rt/errno.o \
-               $(BUILD_DIR)/obj/zero_rt/complex.o $(BUILD_DIR)/obj/zero_rt/thread.o \
+               $(BUILD_DIR)/obj/zero_rt/complex.o $(BUILD_DIR)/obj/zero_rt/atomic.o $(BUILD_DIR)/obj/zero_rt/thread.o \
                $(BUILD_DIR)/obj/zero_rt/san.o $(BUILD_DIR)/obj/zero_rt/asan.o \
                $(BUILD_DIR)/obj/zero_rt/dynlink.o \
                $(BUILD_DIR)/obj/zero_rt/dlfcn.o
@@ -1023,7 +1029,10 @@ $(BUILD_DIR)/obj/zero_rt/soft_quad.o: zero_rt/core/soft_quad.c $(BUILD_DIR)/bin/
 $(BUILD_DIR)/obj/zero_rt/soft_decimal.o: zero_rt/core/soft_decimal.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc -c $< $(ZERO_RT_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc -c $< $(ZERO_RT_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt/d2s.o: third_party/vendor/ryu/ryu/d2s.c $(BUILD_DIR)/bin/zerocc
@@ -1057,7 +1066,7 @@ ZERO_RT_AARCH64_OBJS = $(BUILD_DIR)/obj/zero_rt_aarch64/os.o \
                        $(BUILD_DIR)/obj/zero_rt_aarch64/exit.o $(BUILD_DIR)/obj/zero_rt_aarch64/stdio.o \
                        $(BUILD_DIR)/obj/zero_rt_aarch64/d2s.o $(BUILD_DIR)/obj/zero_rt_aarch64/d2fixed.o \
                        $(BUILD_DIR)/obj/zero_rt_aarch64/int128.o $(BUILD_DIR)/obj/zero_rt_aarch64/soft_float.o $(BUILD_DIR)/obj/zero_rt_aarch64/errno.o \
-                       $(BUILD_DIR)/obj/zero_rt_aarch64/complex.o $(BUILD_DIR)/obj/zero_rt_aarch64/thread.o \
+                       $(BUILD_DIR)/obj/zero_rt_aarch64/complex.o $(BUILD_DIR)/obj/zero_rt_aarch64/atomic.o $(BUILD_DIR)/obj/zero_rt_aarch64/thread.o \
                        $(BUILD_DIR)/obj/zero_rt_aarch64/san.o $(BUILD_DIR)/obj/zero_rt_aarch64/asan.o \
                        $(BUILD_DIR)/obj/zero_rt_aarch64/dynlink.o \
                        $(BUILD_DIR)/obj/zero_rt_aarch64/dlfcn.o
@@ -1085,7 +1094,10 @@ $(BUILD_DIR)/obj/zero_rt_aarch64/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bi
 $(BUILD_DIR)/obj/zero_rt_aarch64/soft_float.o: zero_rt/core/soft_float.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target aarch64 -c $< $(ZERO_RT_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_aarch64/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_aarch64/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target aarch64 -c $< $(ZERO_RT_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_aarch64/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target aarch64 -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_aarch64/d2s.o: third_party/vendor/ryu/ryu/d2s.c $(BUILD_DIR)/bin/zerocc
@@ -1119,7 +1131,7 @@ ZERO_RT_AARCH32_OBJS = $(BUILD_DIR)/obj/zero_rt_aarch32/os.o \
                        $(BUILD_DIR)/obj/zero_rt_aarch32/exit.o $(BUILD_DIR)/obj/zero_rt_aarch32/stdio.o \
                        $(BUILD_DIR)/obj/zero_rt_aarch32/d2s.o $(BUILD_DIR)/obj/zero_rt_aarch32/d2fixed.o \
                        $(BUILD_DIR)/obj/zero_rt_aarch32/int128.o $(BUILD_DIR)/obj/zero_rt_aarch32/soft_float.o $(BUILD_DIR)/obj/zero_rt_aarch32/errno.o \
-                       $(BUILD_DIR)/obj/zero_rt_aarch32/complex.o $(BUILD_DIR)/obj/zero_rt_aarch32/thread.o \
+                       $(BUILD_DIR)/obj/zero_rt_aarch32/complex.o $(BUILD_DIR)/obj/zero_rt_aarch32/atomic.o $(BUILD_DIR)/obj/zero_rt_aarch32/thread.o \
                        $(BUILD_DIR)/obj/zero_rt_aarch32/san.o $(BUILD_DIR)/obj/zero_rt_aarch32/asan.o \
                        $(BUILD_DIR)/obj/zero_rt_aarch32/dynlink.o \
                        $(BUILD_DIR)/obj/zero_rt_aarch32/dlfcn.o
@@ -1147,7 +1159,10 @@ $(BUILD_DIR)/obj/zero_rt_aarch32/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bi
 $(BUILD_DIR)/obj/zero_rt_aarch32/soft_float.o: zero_rt/core/soft_float.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target aarch32 -c $< $(ZERO_RT_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_aarch32/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_aarch32/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target aarch32 -c $< $(ZERO_RT_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_aarch32/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target aarch32 -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_aarch32/d2s.o: third_party/vendor/ryu/ryu/d2s.c $(BUILD_DIR)/bin/zerocc
@@ -1181,7 +1196,7 @@ ZERO_RT_RISCV64_OBJS = $(BUILD_DIR)/obj/zero_rt_riscv64/os.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv64/exit.o $(BUILD_DIR)/obj/zero_rt_riscv64/stdio.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv64/d2s.o $(BUILD_DIR)/obj/zero_rt_riscv64/d2fixed.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv64/int128.o $(BUILD_DIR)/obj/zero_rt_riscv64/soft_float.o $(BUILD_DIR)/obj/zero_rt_riscv64/errno.o \
-                       $(BUILD_DIR)/obj/zero_rt_riscv64/complex.o $(BUILD_DIR)/obj/zero_rt_riscv64/thread.o \
+                       $(BUILD_DIR)/obj/zero_rt_riscv64/complex.o $(BUILD_DIR)/obj/zero_rt_riscv64/atomic.o $(BUILD_DIR)/obj/zero_rt_riscv64/thread.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv64/san.o $(BUILD_DIR)/obj/zero_rt_riscv64/asan.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv64/dynlink.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv64/dlfcn.o
@@ -1209,7 +1224,10 @@ $(BUILD_DIR)/obj/zero_rt_riscv64/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bi
 $(BUILD_DIR)/obj/zero_rt_riscv64/soft_float.o: zero_rt/core/soft_float.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv64 -c $< $(ZERO_RT_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_riscv64/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_riscv64/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target riscv64 -c $< $(ZERO_RT_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_riscv64/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv64 -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_riscv64/d2s.o: third_party/vendor/ryu/ryu/d2s.c $(BUILD_DIR)/bin/zerocc
@@ -1243,7 +1261,7 @@ ZERO_RT_RISCV32_OBJS = $(BUILD_DIR)/obj/zero_rt_riscv32/os.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv32/exit.o $(BUILD_DIR)/obj/zero_rt_riscv32/stdio.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv32/d2s.o $(BUILD_DIR)/obj/zero_rt_riscv32/d2fixed.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv32/int128.o $(BUILD_DIR)/obj/zero_rt_riscv32/errno.o \
-                       $(BUILD_DIR)/obj/zero_rt_riscv32/complex.o $(BUILD_DIR)/obj/zero_rt_riscv32/thread.o \
+                       $(BUILD_DIR)/obj/zero_rt_riscv32/complex.o $(BUILD_DIR)/obj/zero_rt_riscv32/atomic.o $(BUILD_DIR)/obj/zero_rt_riscv32/thread.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv32/san.o $(BUILD_DIR)/obj/zero_rt_riscv32/asan.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv32/dynlink.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv32/dlfcn.o \
@@ -1270,7 +1288,10 @@ $(BUILD_DIR)/obj/zero_rt_riscv32/stdio.o: zero_rt/core/stdio.c zero_rt/rt_os.h $
 $(BUILD_DIR)/obj/zero_rt_riscv32/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_riscv32/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_riscv32/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_riscv32/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_riscv32/d2s.o: third_party/vendor/ryu/ryu/d2s.c $(BUILD_DIR)/bin/zerocc
@@ -1315,7 +1336,7 @@ ZERO_RT_BAREMETAL_OBJS = $(BUILD_DIR)/obj/zero_rt_baremetal/startup.o \
                          $(BUILD_DIR)/obj/zero_rt_baremetal/stdio.o \
                          $(BUILD_DIR)/obj/zero_rt_baremetal/errno.o \
                          $(BUILD_DIR)/obj/zero_rt_baremetal/int128.o \
-                         $(BUILD_DIR)/obj/zero_rt_baremetal/complex.o
+                         $(BUILD_DIR)/obj/zero_rt_baremetal/complex.o $(BUILD_DIR)/obj/zero_rt_baremetal/atomic.o
 $(BUILD_DIR)/lib/zero_rt_baremetal.a: $(ZERO_RT_BAREMETAL_OBJS) $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	@rm -f $@
@@ -1347,7 +1368,10 @@ $(BUILD_DIR)/obj/zero_rt_baremetal/errno.o: zero_rt/core/errno.c $(BUILD_DIR)/bi
 $(BUILD_DIR)/obj/zero_rt_baremetal/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_baremetal/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_baremetal/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_baremetal/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 
@@ -1361,7 +1385,7 @@ ZERO_RT_BAREMETAL_RV32_OBJS = $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/startup.o 
                               $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/stdio.o \
                               $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/errno.o \
                               $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/int128.o \
-                              $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/complex.o \
+                              $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/complex.o $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/atomic.o \
                               $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/soft_float.o
 $(BUILD_DIR)/lib/zero_rt_baremetal_rv32.a: $(ZERO_RT_BAREMETAL_RV32_OBJS) $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
@@ -1394,7 +1418,10 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/errno.o: zero_rt/core/errno.c $(BUILD_DI
 $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_baremetal_rv32/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_baremetal_rv32/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_baremetal_rv32/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/soft_float.o: zero_rt/core/soft_float.c $(BUILD_DIR)/bin/zerocc
@@ -1411,7 +1438,7 @@ ZERO_RT_BAREMETAL_ARM_OBJS = $(BUILD_DIR)/obj/zero_rt_baremetal_arm/startup.o \
                              $(BUILD_DIR)/obj/zero_rt_baremetal_arm/stdio.o \
                              $(BUILD_DIR)/obj/zero_rt_baremetal_arm/errno.o \
                              $(BUILD_DIR)/obj/zero_rt_baremetal_arm/int128.o \
-                             $(BUILD_DIR)/obj/zero_rt_baremetal_arm/complex.o
+                             $(BUILD_DIR)/obj/zero_rt_baremetal_arm/complex.o $(BUILD_DIR)/obj/zero_rt_baremetal_arm/atomic.o
 $(BUILD_DIR)/lib/zero_rt_baremetal_arm.a: $(ZERO_RT_BAREMETAL_ARM_OBJS) $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	@rm -f $@
@@ -1443,7 +1470,10 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_arm/errno.o: zero_rt/core/errno.c $(BUILD_DIR
 $(BUILD_DIR)/obj/zero_rt_baremetal_arm/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target aarch32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_baremetal_arm/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_baremetal_arm/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target aarch32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_baremetal_arm/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target aarch32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 
@@ -1457,7 +1487,7 @@ ZERO_RT_BAREMETAL_THUMB_OBJS = $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/startup.
                                $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/stdio.o \
                                $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/errno.o \
                                $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/int128.o \
-                               $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/complex.o
+                               $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/complex.o $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/atomic.o
 $(BUILD_DIR)/lib/zero_rt_baremetal_thumb.a: $(ZERO_RT_BAREMETAL_THUMB_OBJS) $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	@rm -f $@
@@ -1489,7 +1519,10 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/errno.o: zero_rt/core/errno.c $(BUILD_D
 $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target thumb -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
-$(BUILD_DIR)/obj/zero_rt_baremetal_thumb/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h $(BUILD_DIR)/bin/zerocc
+$(BUILD_DIR)/obj/zero_rt_baremetal_thumb/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target thumb -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_baremetal_thumb/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target thumb -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 
@@ -1683,7 +1716,7 @@ golden_test: $(TEST_BIN_DIR)/unit/golden_error_test
 # Root Cause 4: orphaned .d files after branch switches/renames used to
 # trigger "No rule to make target" errors, forcing make clean). Track all
 # compiler objects plus the per-test binary .d files.
-ALL_OBJS = $(ZEROCCLIB_OBJS) $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ASM_SOURCE_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(EMBED_SYMS_OBJ)
+ALL_OBJS = $(ZEROCCLIB_OBJS) $(MAIN_OBJ) $(LINK_PIPELINE_OBJ) $(ASM_SOURCE_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(EMBED_SYMS_OBJ)
 -include $(ALL_OBJS:.o=.d)
 -include $(TESTS:=.d)
 

@@ -3959,3 +3959,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `isa-backends.md`
 - Sprint 924: save incoming RISC-V s0 before installing the large-frame text prologue base
+
+## 2026-12-20 — Updated `isa-backends.md` and `zero-rt.md`
+- Sprint 909: shared zero_rt locked whole-object 32/64-byte atomics and raw AArch64 fence parity

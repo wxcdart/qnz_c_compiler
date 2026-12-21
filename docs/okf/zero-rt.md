@@ -26,6 +26,9 @@ Sprint 910: the full allocator rejects requests that would overlap the size fiel
 
 Sprint 911: the slim x86-64 `libzerort.a` includes `soft_quad.o` and `soft_decimal.o` from the same build's full archive. Packaging fails if either is missing. The installed-package check verifies helper symbols and executes nonconstant binary128 and Decimal32/64/128 operations at `-O0` through `-O3` with no compiler on `PATH`. This does not change any arithmetic, musl's libc role, or the helper sets on other ISAs.
 
+Sprint 909 separates the existing hashed lock pool and the new wide atomic entry points into `atomic.o`; pulling wide atomics no longer pulls the numeric helpers in `complex.o`. Every relevant JIT, full and slim runtime has the same lock-pool design, and all accesses to one object must use the same runtime instance. Both endpoints of a wide operation use sequentially consistent fences, and acquire/release on the shared bucket serializes all byte copies. Failed compare-exchange writes every observed byte to `expected`; success leaves `expected` untouched. Weak compare-exchange may be implemented as strong. These widths are never lock-free. The installed x86-64 native and AArch64 companion tests run GNU and C11 struct/vector cases with four contending threads, using no toolchain on `PATH`. Hosted interoperability with a separate libatomic lock pool, independent DSO instances, or other native runtimes is not supported.
+
+
 ## Layout (`zero_rt/`)
 
 - `rt_os.h` — OS-boundary declarations. Syscalls go through the `__zerocc_syscall(...)` IR builtin (`OP_SYSCALL`, see [ir-and-regalloc.md](./ir-and-regalloc.md) and [isa-backends.md](./isa-backends.md)), which is implemented across all **5 target ISAs** (`x86_64` `syscall`, `aarch64` `svc #0`, `aarch32` `swi #0`, `riscv64`/`riscv32` `ecall`) in both raw machine-code and GAS `.s` assembly emitters (Sprint 89), not inline asm.

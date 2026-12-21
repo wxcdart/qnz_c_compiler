@@ -45,7 +45,8 @@ def stage_source_paths():
     lib = [Path(obj).with_suffix(".c") for obj in parse_makefile_objects()]
     return [*lib, Path("src/main.c"), Path("zero_rt/core/int128.c"),
             Path("zero_rt/jit/san_report_host.c"), Path("zero_rt/dlfcn/dlfcn.c"),
-            Path("zero_rt/dlfcn/dynlink.c"), Path("zero_rt/complex/complex.c")]
+            Path("zero_rt/dlfcn/dynlink.c"), Path("zero_rt/complex/complex.c"),
+            Path("zero_rt/core/atomic.c")]
 
 
 def compile_obj(compiler, src_path, obj_path):

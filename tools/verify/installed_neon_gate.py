@@ -153,6 +153,48 @@ def check_native_numeric_helpers(compiler, sysroot, env, work):
     return len(modes) * 4, failures
 
 
+def check_wide_atomics(compiler, target, sysroot, env, work, qemu=None):
+    required = {"__zc_wide_atomic_load", "__zc_wide_atomic_store",
+                "__zc_wide_atomic_exchange", "__zc_wide_atomic_compare_exchange"}
+    symbols = archive_defined_symbols(sysroot / "lib/libzerort.a")
+    if missing := sorted(required - symbols):
+        raise RuntimeError(f"Bundled libzerort.a is missing: {', '.join(missing)}")
+    if any(sysroot.rglob("libatomic*")):
+        raise RuntimeError("The package must not provide libatomic")
+    fixture = ROOT / "test/driver/wide_atomic_operations.c"
+    flags = ["--target", target, f"--sysroot={sysroot}"] if qemu else ["--bundled-sysroot"]
+    runner = [qemu] if qemu else []
+    total = 0
+    failures = 0
+    for size in (32, 64):
+        for vector in (0, 1):
+            for api in ("gnu", "c11"):
+                for opt in (0, 2):
+                    total += 1
+                    label = f"wide atomics {target} {size}/{vector}/{api} -O{opt}"
+                    exe = work / f"wide-{target}-{size}-{vector}-{api}-O{opt}"
+                    args = [f"-DWIDE_BYTES={size}", f"-DWIDE_VECTOR={vector}", "-DCONTENTION"]
+                    if api == "c11":
+                        args.append("-DWIDE_C11")
+                    try:
+                        log = run([compiler, *flags, "-static", "-v", f"-O{opt}",
+                                   *args, fixture, "-o", exe], env=env, cwd=work)
+                        prefix = "Linking bundled sysroot: "
+                        linked = {Path(line[len(prefix):]).resolve() for line in log.splitlines()
+                                  if line.startswith(prefix)}
+                        if (OWN_LINKER not in log or "Linking with system linker" in log
+                                or linked != {sysroot.resolve()}):
+                            raise RuntimeError(f"Did not use the installed bundled runtime:\n{log}")
+                        if run([*runner, exe], env=env, cwd=work).strip() != "wide atomics: ok":
+                            raise RuntimeError("Unexpected whole-object or contention result")
+                    except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                        print(f"FAIL {label}: {exc}")
+                        failures += 1
+                    else:
+                        print(f"ok   {label} (installed ZeroCC, own linker, empty PATH)")
+    return total, failures
+
+
 def check(tarball, sysroot_tarball, work):
     fixtures = sorted((ROOT / "test/neon_qemu").glob("*.c"))
     if not fixtures:
@@ -211,6 +253,11 @@ def check(tarball, sysroot_tarball, work):
     numeric_total, numeric_failures = check_native_numeric_helpers(
         prefix / "bin/zerocc", native_sysroot, env, work)
     failures += numeric_failures
+    wide_total = 0
+    for target, path, runner in (("x86_64", native_sysroot, None), ("aarch64", sysroot, qemu)):
+        checked, failed = check_wide_atomics(prefix / "bin/zerocc", target, path, env, work, runner)
+        wide_total += checked
+        failures += failed
 
     # Math-only smoke on each shipped target: installed compiler, empty
     # PATH, own linker, musl libc.a as the math provider (-lm resolves
@@ -264,9 +311,10 @@ def check(tarball, sysroot_tarball, work):
                 failures += 1
             else:
                 print(f"ok   {label} (installed ZeroCC, separate musl, own linker, empty PATH)")
-    total = len(cases) * 4 + math_total + numeric_total
+    total = len(cases) * 4 + math_total + numeric_total + wide_total
     print(f"installed_neon_gate: {total - failures}/{total} passed "
-          f"(incl. {math_total} bundled musl math and {numeric_total} numeric helper runs)")
+          f"(incl. {math_total} bundled musl math, {numeric_total} numeric helper "
+          f"and {wide_total} wide atomic runs)")
     return 1 if failures else 0
 
 
