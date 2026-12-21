@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 968: use one classification rule for the ILP32 caller and callee signed/unsigned 64-bit scalar register result. Preserve register order, widening, and emitted code; GCC split-TU checks include AArch32 and unchanged RV32.
+
 - Sprint 967: pass a hidden result pointer for fixed 8-byte AArch32 union returns with an ordinary integer member and use the caller-owned result buffer after the call. GCC split-TU tests cover both directions, direct and typed indirect calls, stack arguments, 4-byte unions, and 8-byte struct controls.
 
 - Sprint 966: fix AArch32 GCC interoperability for named `_Complex double` parameters in variadic signatures. Caller and callee use two aligned core/stack pairs, and `va_start` skips the same slots. Covers direct and typed indirect calls, fixed/scalar controls, and both AOT emitters with `test/abi_interop/aarch32/named_variadic_complex_double/run.sh`.

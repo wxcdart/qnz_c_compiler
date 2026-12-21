@@ -3820,10 +3820,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 return res;
             }
 
-            /* 64-bit return on 32-bit targets.
-             * (lo, hi) result in (ret_gpr_lo, ret_gpr_hi) = (VREG_0, VREG_2). */
-            if (zc_target_is_32bit(c) &&
-                (call_ret_type.tag == TYPE_INT64 || call_ret_type.tag == TYPE_UINT64)) {
+            if (zc_ilp32_i64_ret_pair(c, &call_ret_type)) {
                 int lo = zc_alloc_temp(c);
                 ir_emit_mov_reg(c, lo, VREG_0);
                 int hi = zc_alloc_temp(c);

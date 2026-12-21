@@ -2127,11 +2127,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             ir_emit_jmp(c, c->lowering.epilogue_label);
             return;
         }
-        /* Sprint 172 (rv32/aarch32 i64 ABI): 64-bit return on 32-bit targets.
-         * ILP32 psABI: 64-bit values return in (a0, a1) / (r0, r1) = (VREG_0, VREG_2). */
-        if (cur_fn2 && zc_target_is_32bit(c) &&
-            (cur_fn2->return_type.tag == TYPE_INT64 ||
-             cur_fn2->return_type.tag == TYPE_UINT64)) {
+        if (cur_fn2 && zc_ilp32_i64_ret_pair(c, &cur_fn2->return_type)) {
             int res = lower_expr(c, arena, node->left);
             if (!c->expr.is_64) {
                 int d = zc_alloc_temp(c);

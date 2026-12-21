@@ -6,6 +6,12 @@
 
 #include "zero_cc/ir/lowering/sysv_eightbyte.h"
 
+/* An ILP32 scalar integer doubleword returns low/high in VREG_0/VREG_2
+ * (AArch32 r0/r1 or RV32 a0/a1). The type and target select the pair. */
+static inline bool zc_ilp32_i64_ret_pair(const ZeroCCCompiler *c, const ZeroCCType *type) {
+    return zc_target_is_32bit(c) && (type->tag == TYPE_INT64 || type->tag == TYPE_UINT64);
+}
+
 /* Sprint 830: AArch32 HFA return lanes. Load s0-s3/d0-d3 from the
  * object at addr (callee), store them to a fresh frame object and
  * return its address temp (caller), or spill a single word to a slot
