@@ -6,16 +6,16 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
-| x86-64 int64_t full-width bitfield brace initialization | 905 | Instinct compiler lane | Preserve the initializer of an int64_t:64 bitfield that is zeroed by brace initialization; assignment and the 33-/63-bit and plain int64_t controls must stay correct. | `a166a69b` | Claimed | Reproduced on 52949475; after existing queue, no reorder. Separate from 897 and the still-unreproduced int64_t:33 by-value report. |
 | x86-64 signed __int128:33 comparison with long long | 906 | Instinct compiler lane | Match GCC for the reduced direct signed __int128:33 bitfield comparison against long long; the stored value and explicit long long cast are passing controls. | `a166a69b` | Claimed | Reproduced on 52949475; after existing queue, no reorder. Separate from 905, 861 and the int64_t:33 by-value report. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
 
 
 <details>
-<summary>Closed history (314 rows)</summary>
+<summary>Closed history (315 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| x86-64 int64_t full-width bitfield brace initialization | 905 | Instinct compiler lane | Preserve the initializer of an int64_t:64 bitfield that is zeroed by brace initialization; assignment and the 33-/63-bit and plain int64_t controls must stay correct. | `fbed7ea7` | Landed as `e65557ab` | Native 584/584, ASan/UBSan 576/576, focused GCC parity 36/36, preprocessor 24/24, diagnostics and OKF/style pass. Queue unchanged. |
 | Development plan board deduplication | 946 | Instinct docs lane | Remove the duplicate status table from `docs/development_plan.md`; link to this board and preserve strategic roadmap and verification requirements. Markdown only; usual `docs/CHANGELOG.md` and OKF records. | `e7a00133` | Landed as `342c304e` | Compiler build (Bootlin GCC 15.3), unchanged compiler SHA-256, style 0 errors, OKF lint/index pass. Markdown only; queue unchanged. |
 | Development plan rename and refresh | 944 | Instinct docs lane | Renamed `docs/ZEROCC_Development_Plan.md` to `docs/development_plan.md`, refreshed it to `10461b4e`, and updated live references and changelog/OKF records. Markdown only. | `10461b4e` | Landed as `5cf28cb1` | Compiler builds (pinned GCC 15.3); style 0 errors; OKF lint/index pass; MD-only no regate. Queue and claims unchanged. |
 | README GCC 14.4+ ASan prerequisite | 945 | Develop | Docs only: add GCC 14.4+ host ASan/UBSan row (`make asan`, `HOST_GCC` override) to README prerequisites table, distinct from core GCC ≥13/Clang ≥14 and gcc-15 differential rows. | `7bf22a74` | Landed `6eba1093`; OKF lint PASS 25/25; MD-only no regate. | Closed. |
