@@ -430,6 +430,14 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
       (GNU ld semantics) so the next region section cannot overlap it
       and capacity checks see it. Regression: `test_explicit_vma`.
 
+18. **NOLOAD canonical section accounting (Sprint 937)**:
+    - `.data (NOLOAD)` flipped the output section to nobits with
+      `memsz` still 0, so size/`_edata`/region advance vanished and
+      `.bss` was placed over the reserved commons/GOT extent. The
+      flip now takes `memsz` from the layout cursor, and end boundary
+      symbols use `memsz` for any nobits section. Regression:
+      `test_noload_canonical_data` (thumb, GOT reserve included).
+
 ## Known limitations (documented, not bugs)
 
 - The own ELF linker emits static executables, including the x86-64

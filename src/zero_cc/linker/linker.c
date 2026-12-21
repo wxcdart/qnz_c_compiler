@@ -1147,7 +1147,14 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         for (int i = 0; i < 4; i++) {
             const ZcScriptSection *ss = zc_script_find_section(&script_copy, L->outsec[i].name);
             if (ss) {
-                if (ss->is_noload) L->outsec[i].nobits = true;
+                if (ss->is_noload && !L->outsec[i].nobits) {
+                    /* NOLOAD on a content section: its reserved extent
+                     * (inputs, commons, GOT, init arrays) becomes memsz
+                     * so region advance/headers/boundaries cover it (937). */
+                    L->outsec[i].nobits = true;
+                    if (L->outsec[i].memsz < L->outsec[i].cursor)
+                        L->outsec[i].memsz = L->outsec[i].cursor;
+                }
                 if (ss->align > L->outsec[i].max_align) L->outsec[i].max_align = ss->align;
             }
 
@@ -1342,7 +1349,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             int out = specials[si].sec;
             uint64_t val = specials[si].lma ? L->outsec[out].lma : L->outsec[out].vma;
             if (specials[si].end) {
-                val += (out == 3) ? L->outsec[out].memsz : L->outsec[out].size;
+                val += L->outsec[out].nobits ? L->outsec[out].memsz : L->outsec[out].size;
             }
             ls->vma = val;
             ls->obj = 0; /* mark as defined */

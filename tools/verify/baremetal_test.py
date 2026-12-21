@@ -976,6 +976,44 @@ SECTIONS {
         print("ok   explicit section VMA honored, region cursor advanced")
 
 
+def test_noload_canonical_data():
+    # Sprint 937: .data (NOLOAD) extent (incl. ARM GOT reserve) must be
+    # accounted as memsz: _edata past _sdata, .bss must not overlap.
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        ld_path = tmp / "noload.ld"
+        ld_path.write_text("""
+MEMORY {
+    ROM (rx)  : ORIGIN = 0x08000000, LENGTH = 256K
+    RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 64K
+}
+ENTRY(Reset_Handler)
+SECTIONS {
+    .text : { *(.text*) } > ROM
+    .rodata : { *(.rodata*) } > ROM
+    .data (NOLOAD) : { _sdata = .; *(.data*) _edata = .; } > RAM
+    .bss (NOLOAD) : { _sbss = .; *(.bss*) _ebss = .; } > RAM
+}
+""")
+        c_path = tmp / "main.c"
+        c_path.write_text(
+            "int my_data = 42; int my_bss;\n"
+            "void Reset_Handler(void) { my_bss = my_data; }\n")
+        out = tmp / "noload.elf"
+        res = subprocess.run([str(ZEROCC), "--target", "thumb", str(c_path),
+                              "-T", str(ld_path), "-o", str(out)],
+                             capture_output=True, text=True)
+        assert res.returncode == 0, f"link failed: {res.stderr}"
+        elf = parse_elf(out)
+        s = elf["syms"]
+        assert s["_edata"]["value"] > s["_sdata"]["value"], \
+            f"_edata not past _sdata: {s['_sdata']['value']:#x}..{s['_edata']['value']:#x}"
+        assert s["_sbss"]["value"] >= s["_edata"]["value"], \
+            f".bss overlaps NOLOAD .data: sbss {s['_sbss']['value']:#x} edata {s['_edata']['value']:#x}"
+        assert s["my_bss"]["value"] >= s["_edata"]["value"]
+        print("ok   NOLOAD canonical .data extent accounted, .bss after _edata")
+
+
 def main():
     print("=== ZeroCC Baremetal CPU Scope Verification ===")
     assert ZEROCC.exists(), f"Compiler binary {ZEROCC} does not exist"
@@ -988,6 +1026,7 @@ def main():
     test_extended_linker_script()
     test_unknown_region_diagnostic()
     test_explicit_vma()
+    test_noload_canonical_data()
 
     for isa in ("x86-64", "aarch64", "aarch32", "thumb", "riscv32", "riscv64"):
         test_baremetal_pipeline(isa)

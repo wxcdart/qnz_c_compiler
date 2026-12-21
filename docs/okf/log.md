@@ -4021,3 +4021,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `own-linker.md`
 - Sprint 936: explicit script section VMA parsed/honored, region cursor advances
+
+## 2026-12-21 — Updated `own-linker.md`
+- Sprint 937: NOLOAD canonical section extent accounted as memsz
