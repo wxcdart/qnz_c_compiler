@@ -319,12 +319,27 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
     return false;
 }
 
+/* Sprint 967: a fixed 8-byte union with an ordinary integer member
+ * cannot be a homogeneous VFP aggregate. Keep special shapes separate. */
+static inline bool zc_a32_fixed_union8_sret(const ZeroCCCompiler *c, const ZeroCCType *type, bool variadic) {
+    if (variadic || !c || c->tgt.isa != ISA_AARCH32 || !type ||
+        type->tag != TYPE_UNION || type->size != 8 || !type->members) return false;
+    for (size_t i = 0; i < type->member_count; i++) {
+        const ZeroCCStructMember *member = &type->members[i];
+        ZeroCCType scalar = { .tag = member->tag };
+        if (member->size && !member->is_bitfield && !member->is_half && !member->is_bf16 &&
+            zero_cc_type_is_integer(&scalar)) return true;
+    }
+    return false;
+}
+
 /* Sprint 830: variadic AArch32 HFA return over one word is sret.
  * Sprint 834: variadic AArch32 floating _Complex return is sret too
  * (base PCS; fixed prototypes return _Complex float in s0/s1 and
  * _Complex double in d0/d1). */
 static inline bool zero_cc_abi_type_uses_sret_var(const ZeroCCCompiler *c,
         const ZeroCCType *type, bool is_ms_abi, bool is_variadic) {
+    if (zc_a32_fixed_union8_sret(c, type, is_variadic)) return true;
     if (is_variadic && zc_a32_abi_vec128(c, type)) return true;
     if (is_variadic && type && type->size > 4 &&
         zc_a32_hfa_return(c, type, NULL, NULL)) return true;

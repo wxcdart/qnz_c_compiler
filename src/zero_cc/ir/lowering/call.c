@@ -2740,7 +2740,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
             }
             const TypeInfo *vsig /* Sprint 830: variadic HFA return is sret */ = zc_call_pointee_typeinfo(c, zero_cc_ast_get(arena, node->left));
-            bool callee_uses_sret = zero_cc_abi_type_uses_sret_var(c, &call_ret_type, callee_is_ms_abi, (callee_fn && callee_fn->is_variadic) || (vsig && vsig->details.function.is_variadic));
+            if (c->tgt.isa == ISA_AARCH32 && call_ret_type.tag == TYPE_UNION && call_ret_type.size == 8) zero_cc_reattach_struct_members(c, &call_ret_type);
+            bool ret_variadic = (callee_fn && callee_fn->is_variadic) || (vsig && vsig->details.function.is_variadic);
+            bool callee_uses_sret = zero_cc_abi_type_uses_sret_var(c, &call_ret_type, callee_is_ms_abi, ret_variadic);
             if (callee_uses_sret && zc_target_traits(c)->sret_consumes_arg0) gp_stream = 1;  /* hidden sret ptr takes GP slot 0 */
             /* A capturing nested callee's hidden params (by-reference
              * captures and nonlocal-goto pairs) take GP slots ahead of the
@@ -3792,9 +3794,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     zc_convert_ld_members(c, buf_addr, &call_ret_type, false);
                 }
                 int call_res_temp = zc_alloc_temp(c);
-                if (!zc_target_traits(c)->sret_consumes_arg0) {
-                    /* Dedicated sret register (e.g. AAPCS64 x8): callee is not required to return address in arg0;
-                     * recompute the caller's sret buffer address directly from -buf_stack_off */
+                if (!zc_target_traits(c)->sret_consumes_arg0 || zc_a32_fixed_union8_sret(c, &call_ret_type, ret_variadic)) {
+                    /* AAPCS out-of-line result: do not assume the callee echoes the address. */
                     ir_emit_lea(c, call_res_temp, BE(c)->fp_reg, -buf_stack_off);
                 } else {
                     ir_emit_mov_reg(c, call_res_temp, VREG_0);

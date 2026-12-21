@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 967: pass a hidden result pointer for fixed 8-byte AArch32 union returns with an ordinary integer member and use the caller-owned result buffer after the call. GCC split-TU tests cover both directions, direct and typed indirect calls, stack arguments, 4-byte unions, and 8-byte struct controls.
+
 - Sprint 966: fix AArch32 GCC interoperability for named `_Complex double` parameters in variadic signatures. Caller and callee use two aligned core/stack pairs, and `va_start` skips the same slots. Covers direct and typed indirect calls, fixed/scalar controls, and both AOT emitters with `test/abi_interop/aarch32/named_variadic_complex_double/run.sh`.
 
 - Sprint 965: compress `docs/okf/isa-backends.md` (193,410 to 72,228 bytes), per-ISA ABI/SIMD chronicle to rule sections plus milestone tables, generated backend-matrix block byte-identical, cross-links to abi-sysv-x86_64/ir-and-regalloc, stale counts flagged in page; OKF log rotated under its ~30 KB cap. Docs only.

@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-21T20:19:07Z
+timestamp: 2026-12-21T20:52:01Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -251,6 +251,7 @@ window ride the caller stack (354). Known gap: 64-bit vector elements
 | RV32 variadic `_Complex double` (813) | Anonymous (16B > 2·XLEN) passes by reference: one GP word = pointer to caller copy; `va_arg` dereferences. Named rides fa pairs; `_Complex float` tail = two GP words; `_Complex long double` same by-reference (quad conversion gap separate). Capture-shifted nested variadic calls skip hidden capture/goto params; by-reference captures count one GP word in `va_start`; inliner refuses nested variadic callees with hidden params. |
 | AArch32 HFA/competitors (825) | Nested/half HFA are VFP objects (one S lane per leaf, packed bytes on stack overflow, `zc_a32_hfa_leaves`). Non-HFA composites >8B are core/stack word-stream competitors (split allowed, 8-byte alignment starts even), not hidden-pointer; plain FP neighbours keep S-lane placement. Shared predicates in `tramp_stub.h`. Half-HFA return excluded (GCC self-inconsistent). |
 | AArch32 HFA return (830) | Non-variadic 1–4-leaf homogeneous float/double aggregate (nested ok, packed excluded) returns in s0–s3/d0–d3; caller materializes lanes to a frame object. Odd S lanes ride a lane flag on raw single load/store ops; DCE/ADCE root VREG_F2/F3. Variadic keeps base-PCS sret over one word (`zero_cc_abi_type_uses_sret_var`). |
+| AArch32 fixed 8-byte union return (967) | An ordinary integer member rules out homogeneous VFP aggregates. Hidden result pointer in r0; explicit GP arguments start at r1. Caller uses its own buffer address after the call. Other union and return forms are unchanged. |
 | AArch32 vector/complex return (887/834) | Fixed 16-byte GNU vector returns as two raw doubleword lanes in d0/d1; caller copies into address-form object. Fixed `_Complex float` returns s0/s1; variadic floating `_Complex` return is sret (base PCS), result is buffer address. Scalar-operand returns build `{real,0}` at element width. `(void)` pointer prototypes keep zero-parameter fixed signature. |
 | Scalar→complex return (859) | `{real,0}` materialized at destination component width after integer conversion; AArch64/RV64 `_Complex float` returns in two FP registers, not one packed register. |
 | AArch32 s30 narrowing (862) | Single-precision stores narrowing through s30 save/restore callee-saved d15 in both emitters (D16 VFP file, stack balanced). |

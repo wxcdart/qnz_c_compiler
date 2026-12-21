@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T20:19:07Z
+timestamp: 2026-12-21T20:52:01Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-21 — Updated `isa-backends.md`
+- Sprint 967: fixed AArch32 8-byte union returns with an integer member use the hidden result pointer and caller-owned buffer; GCC split-TU controls cover register returns and stack args.
 
 ## 2026-12-21 — Updated `isa-backends.md`
 - Sprint 966: named AArch32 variadic _Complex double uses base-PCS core/stack pairs in call lowering, parameter saves and va_start; GCC split-TU raw/text verification.
@@ -593,9 +596,3 @@ Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; pr
 
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 822: c-ares 1.34.4 pinned x86-64 smoke gate
-
-## 2026-12-19 — Updated `isa-backends.md`
-- Sprint 813: RV32 anonymous _Complex double by reference; nested variadic capture accounting.
-
-## 2026-12-19 — Updated `inline-assembly-roadmap.md`
-- Sprint 817: preserve 32-byte x86-64 inline text alignment through JIT and ELF layout.
