@@ -3965,3 +3965,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `isa-backends.md`
 - Sprint 923 shares only fixed AArch32 64-bit integer pair placement between parameter save and the trampoline word planner; outgoing calls remain an independent control.
+
+## 2026-12-20 — Updated `zero-rt.md`
+- Sprint 912: ship libc-backed stack/global ASan in the native x86-64 musl bundle

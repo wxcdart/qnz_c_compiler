@@ -195,6 +195,67 @@ def check_wide_atomics(compiler, target, sysroot, env, work, qemu=None):
     return total, failures
 
 
+
+def check_native_asan(compiler, sysroot, env, work):
+    symbols = archive_defined_symbols(sysroot / "lib/libzerort.a")
+    required = {"__asan_init", "__asan_check_memory_access",
+                "__asan_poison_stack_var", "__asan_poison_global_var",
+                "__asan_report_error", "__asan_shadow_offset"}
+    if missing := sorted(required - symbols):
+        raise RuntimeError(f"Bundled ASan is missing: {', '.join(missing)}")
+    libc = {"_start", "zeroc_main_wrapper", "mmap", "write", "_exit", "exit", "atexit",
+            "malloc", "calloc", "realloc", "free"}
+    if unexpected := sorted(libc & symbols):
+        raise RuntimeError(f"Bundled ASan replaces musl symbols: {', '.join(unexpected)}")
+    cases = (
+        ("jit/asan_test.c", "asan_test passed\n", None, []),
+        ("jit/asan_global_clean.c", "asan_test passed\n", None, []),
+        ("jit/asan_float_args.c", "asan_float_args passed\n", None, []),
+        ("sysroot/asan_musl_ownership.c", "musl startup and allocation passed\nmusl exit handler ran\n",
+         None, ["asan-arg"]),
+        ("san/asan_overflow.c", None, "stack-buffer-overflow", []),
+        ("san/asan_global_overflow.c", None, "global-buffer-overflow", []),
+    )
+    failures = 0
+    for relative, output, report, args in cases:
+        fixture = ROOT / "test" / relative
+        for opt in range(4):
+            label = f"bundled ASan {fixture.stem} -O{opt}"
+            exe = work / f"{fixture.stem}-asan-O{opt}"
+            try:
+                log = run([compiler, "--bundled-sysroot", "-static", "-v", f"-O{opt}",
+                           "-fsanitize=address", fixture, "-o", exe], env=env, cwd=work)
+                prefix = "Linking bundled sysroot: "
+                linked = {Path(line[len(prefix):]).resolve() for line in log.splitlines()
+                          if line.startswith(prefix)}
+                if (OWN_LINKER not in log or "Linking with system linker" in log
+                        or linked != {sysroot.resolve()}):
+                    raise RuntimeError(f"Did not use the installed bundled runtime:\n{log}")
+                image = exe.read_bytes()
+                if image[:6] != b"\x7fELF\x02\x01":
+                    raise RuntimeError("Expected a little-endian 64-bit ELF executable")
+                phoff, = struct.unpack_from("<Q", image, 0x20)
+                psize, pcount = struct.unpack_from("<HH", image, 0x36)
+                # PT_DYNAMIC or PT_INTERP would allow dependency on a host runtime.
+                if any(struct.unpack_from("<I", image, phoff + psize * i)[0] in (2, 3)
+                       for i in range(pcount)):
+                    raise RuntimeError("ASan test did not link as a static executable")
+                got = subprocess.run([exe, *args], env=env, cwd=work, text=True,
+                                     capture_output=True, timeout=20)
+                if report:
+                    ok = got.returncode == 1 and f"==ERROR: AddressSanitizer: {report} " in got.stderr
+                else:
+                    ok = got.returncode == 0 and got.stdout.endswith(output) and not got.stderr
+                if not ok:
+                    raise RuntimeError(f"Unexpected rc={got.returncode}: stdout={got.stdout!r}, stderr={got.stderr!r}")
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                print(f"FAIL {label}: {exc}")
+                failures += 1
+            else:
+                print(f"ok   {label} (installed ZeroCC, bundled own linker, empty PATH)")
+    return len(cases) * 4, failures
+
+
 def check(tarball, sysroot_tarball, work):
     fixtures = sorted((ROOT / "test/neon_qemu").glob("*.c"))
     if not fixtures:
@@ -211,7 +272,7 @@ def check(tarball, sysroot_tarball, work):
     with tarfile.open(tarball, "r:gz") as native:
         for member in native:
             path = Path(member.name)
-            if (any(part == "libgcc.a" or part.startswith("libgcc_s.so") for part in path.parts)
+            if (any(part == "libgcc.a" or part.startswith(("libgcc_s.so", "libasan")) for part in path.parts)
                     or path.parts[1:3] == ("sysroot", "aarch64")):
                 raise RuntimeError(f"Unexpected content in native package: {member.name}")
     with tarfile.open(sysroot_tarball, "r:gz") as target:
@@ -258,6 +319,11 @@ def check(tarball, sysroot_tarball, work):
         checked, failed = check_wide_atomics(prefix / "bin/zerocc", target, path, env, work, runner)
         wide_total += checked
         failures += failed
+
+    asan_total, asan_failures = check_native_asan(prefix / "bin/zerocc", native_sysroot, env, work)
+    failures += asan_failures
+    if "__asan_init" in archive_defined_symbols(sysroot / "lib/libzerort.a"):
+        raise RuntimeError("Native bundled ASan appears in the AArch64 companion")
 
     # Math-only smoke on each shipped target: installed compiler, empty
     # PATH, own linker, musl libc.a as the math provider (-lm resolves
@@ -311,10 +377,10 @@ def check(tarball, sysroot_tarball, work):
                 failures += 1
             else:
                 print(f"ok   {label} (installed ZeroCC, separate musl, own linker, empty PATH)")
-    total = len(cases) * 4 + math_total + numeric_total + wide_total
+    total = len(cases) * 4 + math_total + numeric_total + wide_total + asan_total
     print(f"installed_neon_gate: {total - failures}/{total} passed "
-          f"(incl. {math_total} bundled musl math, {numeric_total} numeric helper "
-          f"and {wide_total} wide atomic runs)")
+          f"(incl. {math_total} bundled musl math, {numeric_total} numeric helper, "
+          f"{wide_total} wide atomic and {asan_total} bundled ASan runs)")
     return 1 if failures else 0
 
 

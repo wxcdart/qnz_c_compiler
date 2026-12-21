@@ -55,6 +55,10 @@ case "$ARCH" in
 esac
 [ -n "$HOST" ] || HOST="$HOST_DEF"
 [ -f "$RT_DIR/$RT" ] || { echo "build_sysroot: $RT_DIR/$RT missing (run make first)" >&2; exit 1; }
+if [ "$ARCH" = x86_64 ] && [ ! -s "$RT_DIR/asan_musl.o" ]; then
+  echo "build_sysroot: $RT_DIR/asan_musl.o missing (run make sysroot-x86_64)" >&2
+  exit 1
+fi
 
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1767225600}"   # 2026-01-01, fixed
 DEST="$OUT_ROOT/$ARCH"
@@ -118,7 +122,10 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/zc_sysroot_rt.XXXXXX")"
       ar x "$RT_DIR/$RT" soft_quad.o soft_decimal.o
       for obj in soft_quad.o soft_decimal.o; do
         [ -s "$obj" ] || { echo "build_sysroot: $obj missing from $RT" >&2; exit 1; }
-      done;;
+      done
+      # The libc-backed ASan object keeps mmap, write and _exit in musl.
+      # Freestanding asan.o would pull os.o and its overlapping libc names.
+      cp "$RT_DIR/asan_musl.o" .;;
     riscv32) ar x "$RT_DIR/$RT" soft_float.o soft_quad.o 2>/dev/null || true;;
     *) ar x "$RT_DIR/$RT" soft_float.o 2>/dev/null || true;;
   esac

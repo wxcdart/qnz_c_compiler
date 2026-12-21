@@ -675,8 +675,16 @@ SYSROOT_CC ?= $(HOST_GCC) -static
 SYSROOT_RT = $(BUILD_DIR)/lib/zero_rt.a $(BUILD_DIR)/lib/zero_rt_aarch64.a \
 	$(BUILD_DIR)/lib/zero_rt_aarch32.a $(BUILD_DIR)/lib/zero_rt_riscv64.a \
 	$(BUILD_DIR)/lib/zero_rt_riscv32.a
+# Native bundled ASan shares the libc-backed implementation used by the JIT.
+# Build it separately with fixed, uninstrumented flags: this object is
+# shipped, unlike the host compiler's possibly instrumented JIT_ASAN_OBJ.
+BUNDLED_ASAN_OBJ := $(BUILD_DIR)/lib/asan_musl.o
+$(BUNDLED_ASAN_OBJ): zero_rt/jit/asan_host.c zero_rt/core/asan.h zero_rt/core/san_fmt.h $(ZC_CC)
+	@mkdir -p $(dir $@)
+	$(ZC_CC) -std=gnu17 -O2 -ffreestanding -fno-stack-protector -fno-sanitize=all -c $< -o $@
+
 .PHONY: sysroot-x86_64
-sysroot-x86_64: $(BUILD_DIR)/lib/zero_rt.a
+sysroot-x86_64: $(BUILD_DIR)/lib/zero_rt.a $(BUNDLED_ASAN_OBJ)
 	@sh tools/toolchain/build_sysroot.sh --arch x86_64 --cc "$(SYSROOT_CC)" \
 		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
 
@@ -716,9 +724,7 @@ release-tarball: $(ZC_BIN) sysroot
 
 # Install the native x86_64 package and test it with a separate AArch64
 # musl sysroot artifact. Only the artifact producer uses cross GCC.
-test-release-neon: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a sysroot-aarch64
-	@sh tools/toolchain/build_sysroot.sh --arch x86_64 --cc "$(SYSROOT_CC)" \
-		--out-root $(BUILD_DIR)/sysroot --zero-rt-dir $(BUILD_DIR)/lib
+test-release-neon: $(ZC_BIN) sysroot-x86_64 sysroot-aarch64
 	@set -eu; out=$$(mktemp -d); trap 'rm -rf "$$out"' EXIT; \
 		sh tools/toolchain/package_release.sh --arch x86_64 \
 			--version neon-test --out-dir "$$out" --build-dir "$(BUILD_DIR)"; \
@@ -745,7 +751,7 @@ scorecard:
 	@python3 tools/verify/scorecard.py
 
 # Reproducibility: rebuild the x86_64 sysroot twice and compare manifests.
-sysroot-repro: $(ZC_BIN) $(SYSROOT_RT)
+sysroot-repro: $(ZC_BIN) $(SYSROOT_RT) $(BUNDLED_ASAN_OBJ)
 	@python3 tools/verify/sysroot_gate.py --repro
 
 # Cross-TU Link-Time Optimization (-flto) tests: multi-TU inlining, dead-code
