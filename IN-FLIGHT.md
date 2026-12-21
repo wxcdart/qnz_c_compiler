@@ -6,12 +6,11 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-| Sprint | Title | Owner | Status | Base | Expires | Order |
-| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 917 | [MinGW-only native Win64 unwind test](in-flight/917.md) | Instinct compiler lane | claimed | `f7bbdd79` | 2026-12-28T17:45:00-05:00 | 1 |
+_None._
 
 ## Parked claims
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 917 | [MinGW-only native Win64 unwind test](in-flight/917.md) | Instinct compiler lane | parked | `f7bbdd79` | 2026-12-28T17:45:00-05:00 | 1 |
 | 969 | [Aggregate initializer continuation and inferred array bounds](in-flight/969.md) | Instinct compiler lane | parked | `8aed2fff` | 2026-12-28T17:29:00-05:00 |  |
