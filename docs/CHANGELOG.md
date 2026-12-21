@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 960: compress small OKF pages (abi-sysv, architecture-pipeline, rv32-i64, dwarf, perf, hermetic; ~117 KB to ~58 KB), stale timestamps bumped. Docs only.
+
 - Sprint 959: compress/reorder `docs/okf/sanitizer-roadmap.md` (55,496 to 22,411 bytes), shipped ASan/zero_san first, phase chronicle to table; riscv32 ASan qemu gate gap flagged in page. Docs only.
 
 - Sprint 958: compress `docs/okf/frontend-and-types.md` (216,453 to 73,444 bytes), chronicle to 14 rule sections plus milestone table, numeric claims re-verified against source. Docs only.

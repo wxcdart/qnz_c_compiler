@@ -4,7 +4,7 @@ title: Hermetic Toolchain and Release Roadmap
 description: Stream 7 status, release tiers, and default-readiness criteria.
 resource: roadmap/hermetic-toolchain
 tags: [toolchain, release, scorecard, sysroot, bootstrap]
-timestamp: 2026-12-19T19:49:08Z
+timestamp: 2026-12-21T18:40:41Z
 status: active
 ---
 
@@ -29,19 +29,23 @@ Goal: users can build and run supported static programs without system GCC or bi
 | **7.11, hermetic driver edges** | Response files and toolchain queries are present. Track missing flag compatibility, TLS relocations and clean no-toolchain diagnostics from concrete build repros. The `-S` path deliberately needs an assembler to turn text into objects; the raw path does not. |
 | **7.12, pinned bootstrap** | [`bootstrap.sh`](../../tools/toolchain/bootstrap.sh) and its [seed manifest](../../tools/toolchain/bootstrap_seed.json) exist. A new seed needs hash verification plus self-host fixed-point proof. |
 
-The bundled header lookup prefers configured physical `fcntl.h` over the
-freestanding shim (Sprint 772), as it does for other explicitly covered
-hosted headers. The empty-PATH sysroot test checks the musl prototype,
-`F_GETFL` and `F_SETFL` both compile and run through zero_cc's own linker.
-Sprint 773 does the same for `sys/time.h`, allowing its musl `sys/select.h`
-include to supply the `fd_set`, `FD_*` and `select` interfaces. Both keep
-the original virtual headers outside bundled mode.
+Bundled headers prefer configured physical headers over freestanding shims
+for explicitly covered hosted headers: `fcntl.h` (772, musl prototype +
+`F_GETFL/F_SETFL` compile+run empty-PATH via own linker) and `sys/time.h`
+(773, musl `sys/select.h` supplies `fd_set`/`FD_*`/`select`). Virtual headers
+remain outside bundled mode.
 
 ### Preprocessed assembly inputs (Sprints 812 and 824)
 
-For x86-64 ELF `-c file.S`, ZeroCC preprocesses with `__ASSEMBLER__`, the requested include/define options, and the usual dependency rules. Sprint 824 replaces Sprint 812's GNU assembler launch with an in-process assembler. No external assembler is needed for this path, and there is no fallback. `-E` still only preprocesses.
-
-The own `.S` path supports the subset used by the pinned LuaJIT `lj_vm.S`: direct `call` and `jmp` (including `@PLT`), the `movl` immediate-to-legacy-register, `nop` and `ret` forms, basic ELF section and symbol directives, integer lists and simple additive expressions, alignment, strings, and numeric LEB128. It writes an x86-64 ET_REL object with the source's text, symbols, relocations and unwind sections. Unknown syntax fails with a diagnostic rather than being skipped. The compatibility oracle compares the full LuaJIT object byte-for-byte to its pinned reference with an empty `PATH`. This is not general GNU assembly coverage, new inline-asm support, or support for other object formats or targets.
+x86-64 ELF `-c file.S`: preprocess with `__ASSEMBLER__`, include/define and
+dependency rules; in-process assembler (824, replacing 812's GNU-as launch),
+no external assembler, no fallback; `-E` only preprocesses. Supported subset
+is pinned LuaJIT `lj_vm.S`: direct `call/jmp` incl. `@PLT`, `movl` imm→legacy
+reg, `nop/ret`, basic ELF section/symbol directives, integer lists, simple
+additive expressions, alignment, strings, numeric LEB128 → x86-64 ET_REL
+(text/symbols/relocations/unwind). Unknown syntax errors, never skipped;
+oracle is byte-for-byte vs pinned LuaJIT object, empty `PATH`. Not general
+GNU assembly, inline-asm, other formats/targets.
 
 ## Release readiness tiers (task 7.10)
 
@@ -50,7 +54,7 @@ The own `.S` path supports the subset used by the pinned LuaJIT `lj_vm.S`: direc
 1. **A1:** Install the shipped artifact with no `gcc`, `ld` or `as`, then compile and run hello-world and stdio/malloc/math smoke programs.
 2. **A2:** Produce reproducible, checksummed release artifacts and verify rootless installation.
 3. **A3:** Keep the support matrix explicit about which platforms have native, cross-execution, or structural evidence.
-4. **A4:** Select three to five additional smoke projects and run upstream tests at `-O0` and `-O2`. The compile-only cJSON/zlib/SQLite gate does not establish this; the original menu lists QuickJS, zstd, bzip2, jq and libpng as possible additions.
+4. **A4:** Three to five additional smoke projects, upstream tests at `-O0`/`-O2` (compile-only cJSON/zlib/SQLite does not establish this). **Smoke landings since exceed the count** — pinned x86-64 gates incl. QuickJS-NG (696, O0/O2, no test262), bzip2 (711), libffi/ncurses/readline/libuuid/expat/Lua/suckless/nginx (761–781), libmpdec/libxml2/libuv (794–796), lz4/jansson/c-ares/libpng/mbedTLS (820–826), mostly O0/O2/O3 — **but pinned smoke gates are not automatically full upstream test suites**, so A4 is met only where a gate actually runs upstream tests; that audit, not project count, is the open edge. Original menu zstd/jq have no pinned smoke landing recorded here.
 5. **A5:** State linker, ABI, musl-header and other current limitations in the README and release notes.
 6. **A6:** The README records [pre-1.0 support and stability](../../README.md#pre-10-support-and-stability) and [bug report requirements](../../README.md#reporting-a-compiler-bug), including exact commands, version/target and a GCC comparison (Sprint 704). This meets the documentation criterion, not the Alpha release decision.
 

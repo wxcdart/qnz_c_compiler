@@ -4,7 +4,7 @@ title: Textual IR Format (zir) & Hosted Registry
 description: M1 producer-facing textual IR spec, hosted 68-op registry, loader frame-synthesis contract, and reserved ownership metadata.
 resource: middleend/ir-text-format
 tags: [ir, textual-ir, hosted, m1, python-frontend]
-timestamp: 2026-12-16T21:51:18Z
+timestamp: 2026-12-21T18:36:03Z
 generated: develop-agent
 verified: engineering-lead
 status: active

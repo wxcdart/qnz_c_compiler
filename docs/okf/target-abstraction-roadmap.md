@@ -4,7 +4,7 @@ title: Multi-ISA Target Architecture & Modular Backend Roadmap
 description: Architectural roadmap for decoupling ZeroCC's multi-ISA backends via TargetTraits, table-driven regalloc, modular linker ops, baremetal CPU support, and separate zero_gpu repository boundary.
 resource: backend/target-abstraction-roadmap
 tags: [multi-isa, target-traits, architecture, roadmap, baremetal, modularity, refactoring]
-timestamp: 2026-12-07T10:30:38Z
+timestamp: 2026-12-21T18:36:03Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active

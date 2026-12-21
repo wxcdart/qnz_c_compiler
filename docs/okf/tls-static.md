@@ -4,7 +4,7 @@ title: Static TLS (_Thread_local) Support
 description: _Thread_local / __thread static variables: the ZeroCCTLSBackend (declare/finalize), OP_TLS_LEA lowering, the initial-exec x86-64 idiom (mov %fs:0 + lea $var@tpoff with R_X86_64_TPOFF32), .tdata/.tbss ELF sections and symbols, and the JIT data-section fallback.
 resource: backend/tls-static
 tags: [tls, thread-local, tdata, tbss, tpoff, x86-64, elf, jit, aot, abi]
-timestamp: 2026-12-07T11:29:46Z
+timestamp: 2026-12-21T18:36:03Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T18:40:22Z
+timestamp: 2026-12-21T18:40:41Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-21 — Updated `abi-sysv-x86_64.md`
+- Sprint 960: compress small OKF pages (abi-sysv, architecture-pipeline, rv32-i64, dwarf, perf, hermetic; ~117 KB to ~58 KB), stale timestamps bumped. Docs only.
 
 ## 2026-12-21 — Updated `sanitizer-roadmap.md`
 - Sprint 959: compress/reorder `docs/okf/sanitizer-roadmap.md` (55,496 to 22,411 bytes), shipped ASan/zero_san first, phase chronicle to table; riscv32 ASan qemu gate gap flagged in page. Docs only.
