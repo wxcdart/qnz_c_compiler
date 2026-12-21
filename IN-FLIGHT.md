@@ -10,14 +10,14 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | x86-64 signed __int128:33 comparison with long long | 906 | Instinct compiler lane | Match GCC for the reduced direct signed __int128:33 bitfield comparison against long long; the stored value and explicit long long cast are passing controls. | `a166a69b` | Claimed | Reproduced on 52949475; after existing queue, no reorder. Separate from 905, 861 and the int64_t:33 by-value report. |
 | x86-64 reported int64_t:33 by-value bitfield corruption | 907 | Instinct compiler lane | Investigate the reported by-value struct argument/return corruption. Not reproduced in the 576-declaration sweep; need the exact BF declaration and make_bf/use_bf bodies. | `a141fec3` | Investigation only (reported, not reproduced) | No code change without a repro; separate from 905 and 906; no queue reorder. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
-| Joint hardening plan sequencing | 942 | Instinct docs lane | Refresh docs/joint_hardening_plan.md after Develop 941: use overlap-based sequencing, verify open status and CI, record track next actions and align gates with AGENTS.md. Docs and records only. | `3ff45363` | Claimed | No queue reorder; no compiler, test, workflow or security investigation changes. |
 
 
 <details>
-<summary>Closed history (308 rows)</summary>
+<summary>Closed history (309 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Joint hardening plan sequencing | 942 | Instinct docs lane | Finish overlap-based sequencing, track handoff, CI status and exact-tree rebase notes. Docs only. | `3ff45363` | Landed as `c476e969` | Compiler build and unchanged SHA-256; style and OKF lint/index pass. Queue unchanged. |
 | Joint-hardening plan update to current tip with linker joint | 941 | Develop | Docs only: plan synced to 832a14af, Step 0 status, own-linker layout as Joint 8 closed with contract. | `832a14af` | Landed `e1128612`; OKF lint PASS 25/25; MD-only no regate. | Closed. |
 | ELF final-layout consistency | 940 | Instinct compiler lane | Derive normal x86-64 PIE output placement from the final ELF layout and check frozen section and reservation bounds before output. | `7359c693` | Landed as `80430de` | Native 583/583, driver 566/566, strict own-linker 90/90, bare-metal, layout unit, style and OKF. |
 | Thumb GNU-text word compare-exchange | 939 | Instinct compiler lane | Preserve original word CAS operands and result aliases in Thumb GNU text. No raw emitter change. | `c833fa71` | Landed as `1cd02422` | Native 582/582, optimizer with no mismatches, strict five-ISA 725/725, GNU Thumb 16/16, 80 unchanged ARM/Thumb raw objects and 40 unchanged ARM text outputs. Scoped text-only approval; no test waiver. |
