@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-21T11:38:59Z
+timestamp: 2026-12-21T14:11:49Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -421,7 +421,9 @@ cover both object shapes.)
 
 ### Offline installed-package CI consumer
 
-The `package-neon` job stages the two checksummed release artifacts and the runner's static AArch64 QEMU in an unprivileged, network-disabled Python slim container. The pinned image already has Python, so no package installation or mirror access takes place inside the consumer. The gate still excludes GCC, the system assembler and linker, and any cross-toolchain directories. The installed compiler runs with an empty PATH, links against the separately packaged musl sysroot with ZeroCC's own linker, and runs all 16 NEON and stdio checks plus, since Sprint 652, the bundled musl math smoke and coverage matrix for both shipped sysroots (see build-and-verification.md).
+The `package-neon` job and release workflow use a pinned Python slim image as an unprivileged, network-disabled consumer. Its read-only inputs are the two checksummed release artifacts, the producer's static AArch64 QEMU, install and gate scripts, and the required C fixtures. No package installation happens inside the consumer. The gate rejects GCC, system assemblers and linkers, and cross-toolchain directories. It runs the installed compiler with an empty PATH and uses ZeroCC's own linker with the shipped musl sysroots.
+
+Sprint 930: `installed_neon_gate.py --stage-fixtures DIR` stages the inputs from the same inventory that the runner uses. Missing fixtures fail before any compilation. The gate covers AArch64 NEON and formatted stdio, bundled musl math on both targets, native numeric helpers, wide atomics on both targets, and native bundled ASan. A direct run from the repository does not exercise the container's fixture staging.
 
 ## Hosted startup arrays
 

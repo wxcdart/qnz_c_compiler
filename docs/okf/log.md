@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T12:43:47Z
+timestamp: 2026-12-21T14:11:49Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -3999,3 +3999,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `global-data-relocs.md`
 - Sprint 929: keep grouped static aggregate array decay symbolic and retain cast-dependent relocation addends.
+
+## 2026-12-21 — Updated `own-linker.md`
+- Sprint 930 stages the installed-package NEON fixtures from the gate inventory, including native numeric helpers, wide atomics, and bundled ASan.

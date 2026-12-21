@@ -24,6 +24,57 @@ import tarfile
 ROOT = Path(__file__).resolve().parents[2]
 OWN_LINKER = "Linking with ZeroCC's own linker..."
 
+NUMERIC_FIXTURE = ROOT / "test/sysroot/numeric_helpers.c"
+WIDE_ATOMIC_FIXTURE = ROOT / "test/driver/wide_atomic_operations.c"
+MATH_FIXTURE = ROOT / "test/sysroot/math_smoke.c"
+STDIO_FIXTURE = ROOT / "test/sysroot/hello_stdio.c"
+MUSL_OWNERSHIP_FIXTURE = ROOT / "test/sysroot/asan_musl_ownership.c"
+
+ASAN_CASES = (
+    (ROOT / "test/jit/asan_test.c", "asan_test passed\n", None, []),
+    (ROOT / "test/jit/asan_global_clean.c", "asan_test passed\n", None, []),
+    (ROOT / "test/jit/asan_float_args.c", "asan_float_args passed\n", None, []),
+    (MUSL_OWNERSHIP_FIXTURE, "musl startup and allocation passed\nmusl exit handler ran\n",
+     None, ["asan-arg"]),
+    (ROOT / "test/san/asan_overflow.c", None, "stack-buffer-overflow", []),
+    (ROOT / "test/san/asan_global_overflow.c", None, "global-buffer-overflow", []),
+    (ROOT / "test/sysroot/asan_heap_bounds.c", "bundled heap clean passed\n", None, ["clean"]),
+    (ROOT / "test/sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["left"]),
+    (ROOT / "test/sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["right"]),
+    (ROOT / "test/sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["cross"]),
+    (ROOT / "test/sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["zero"]),
+    (ROOT / "test/sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["shrink"]),
+    (ROOT / "test/sysroot/asan_heap_lifetime.c", "bundled heap lifetime passed\n", None, ["reuse"]),
+    (ROOT / "test/sysroot/asan_heap_lifetime.c", None, "heap-use-after-free", ["free-read"]),
+    (ROOT / "test/sysroot/asan_heap_lifetime.c", None, "heap-use-after-free", ["free-write"]),
+    (ROOT / "test/sysroot/asan_heap_lifetime.c", None, "heap-use-after-free", ["realloc-old"]),
+)
+
+
+def neon_fixtures():
+    fixtures = sorted((ROOT / "test/neon_qemu").glob("*.c"))
+    if not fixtures:
+        raise RuntimeError("No NEON fixtures found")
+    return fixtures
+
+
+def required_fixtures(neon):
+    """One inventory for both the clean input mount and the gate preflight."""
+    paths = sorted({*neon, NUMERIC_FIXTURE, WIDE_ATOMIC_FIXTURE, MATH_FIXTURE,
+                    STDIO_FIXTURE, MUSL_OWNERSHIP_FIXTURE,
+                    *(path for path, *_ in ASAN_CASES)})
+    missing = [str(path.relative_to(ROOT)) for path in paths if not path.is_file()]
+    if missing:
+        raise RuntimeError(f"Missing installed-gate fixtures: {', '.join(missing)}")
+    return paths
+
+
+def stage_fixtures(destination):
+    for path in required_fixtures(neon_fixtures()):
+        staged = destination / path.relative_to(ROOT)
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, staged)
+
 
 def run(cmd, **kwargs):
     result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -127,7 +178,7 @@ def check_native_numeric_helpers(compiler, sysroot, env, work):
     if forbidden := sorted({"malloc", "free", "printf"} & symbols):
         raise RuntimeError(f"Unexpected libc symbols in slim libzerort.a: {', '.join(forbidden)}")
 
-    fixture = ROOT / "test/sysroot/numeric_helpers.c"
+    fixture = NUMERIC_FIXTURE
     failures = 0
     modes = ("binary128", "Decimal32", "Decimal64", "Decimal128")
     for mode, name in enumerate(modes, start=1):
@@ -161,7 +212,7 @@ def check_wide_atomics(compiler, target, sysroot, env, work, qemu=None):
         raise RuntimeError(f"Bundled libzerort.a is missing: {', '.join(missing)}")
     if any(sysroot.rglob("libatomic*")):
         raise RuntimeError("The package must not provide libatomic")
-    fixture = ROOT / "test/driver/wide_atomic_operations.c"
+    fixture = WIDE_ATOMIC_FIXTURE
     flags = ["--target", target, f"--sysroot={sysroot}"] if qemu else ["--bundled-sysroot"]
     runner = [qemu] if qemu else []
     total = 0
@@ -207,28 +258,8 @@ def check_native_asan(compiler, sysroot, env, work):
             "malloc", "calloc", "realloc", "free"}
     if unexpected := sorted(libc & symbols):
         raise RuntimeError(f"Bundled ASan replaces musl symbols: {', '.join(unexpected)}")
-    cases = (
-        ("jit/asan_test.c", "asan_test passed\n", None, []),
-        ("jit/asan_global_clean.c", "asan_test passed\n", None, []),
-        ("jit/asan_float_args.c", "asan_float_args passed\n", None, []),
-        ("sysroot/asan_musl_ownership.c", "musl startup and allocation passed\nmusl exit handler ran\n",
-         None, ["asan-arg"]),
-        ("san/asan_overflow.c", None, "stack-buffer-overflow", []),
-        ("san/asan_global_overflow.c", None, "global-buffer-overflow", []),
-        ("sysroot/asan_heap_bounds.c", "bundled heap clean passed\n", None, ["clean"]),
-        ("sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["left"]),
-        ("sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["right"]),
-        ("sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["cross"]),
-        ("sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["zero"]),
-        ("sysroot/asan_heap_bounds.c", None, "heap-buffer-overflow", ["shrink"]),
-        ("sysroot/asan_heap_lifetime.c", "bundled heap lifetime passed\n", None, ["reuse"]),
-        ("sysroot/asan_heap_lifetime.c", None, "heap-use-after-free", ["free-read"]),
-        ("sysroot/asan_heap_lifetime.c", None, "heap-use-after-free", ["free-write"]),
-        ("sysroot/asan_heap_lifetime.c", None, "heap-use-after-free", ["realloc-old"]),
-    )
     failures = 0
-    for relative, output, report, args in cases:
-        fixture = ROOT / "test" / relative
+    for fixture, output, report, args in ASAN_CASES:
         for opt in range(4):
             mode = args[0] if args else "default"
             label = f"bundled ASan {fixture.stem}/{mode} -O{opt}"
@@ -277,7 +308,7 @@ def check_native_asan(compiler, sysroot, env, work):
                 print(f"ok   {label} (installed ZeroCC, bundled own linker, empty PATH)")
     label = "ordinary bundled allocation without sanitizer"
     exe = work / "ordinary-allocation"
-    fixture = ROOT / "test/sysroot/asan_musl_ownership.c"
+    fixture = MUSL_OWNERSHIP_FIXTURE
     try:
         log = run([compiler, "--bundled-sysroot", "-static", "-v", "-O2", fixture, "-o", exe],
                   env=env, cwd=work)
@@ -290,13 +321,12 @@ def check_native_asan(compiler, sysroot, env, work):
         failures += 1
     else:
         print(f"ok   {label}")
-    return len(cases) * 4 + 1, failures
+    return len(ASAN_CASES) * 4 + 1, failures
 
 
 def check(tarball, sysroot_tarball, work):
-    fixtures = sorted((ROOT / "test/neon_qemu").glob("*.c"))
-    if not fixtures:
-        raise RuntimeError("No NEON fixtures found")
+    fixtures = neon_fixtures()
+    required_fixtures(fixtures)
     qemu = shutil.which("qemu-aarch64") or shutil.which("qemu-aarch64-static")
     if not qemu:
         raise RuntimeError("qemu-aarch64 not found")
@@ -365,7 +395,7 @@ def check(tarball, sysroot_tarball, work):
     # Math-only smoke on each shipped target: installed compiler, empty
     # PATH, own linker, musl libc.a as the math provider (-lm resolves
     # to the empty compatibility archive).
-    math_fixture = ROOT / "test/sysroot/math_smoke.c"
+    math_fixture = MATH_FIXTURE
     math_cases = [
         ("x86_64", ["--bundled-sysroot"], None, "math-smoke: all ok (64 checks)"),
         ("aarch64", ["--target", "aarch64", f"--sysroot={sysroot}"], qemu,
@@ -394,7 +424,7 @@ def check(tarball, sysroot_tarball, work):
     # NEON's integer-only output cannot catch ABI errors in binary128 helpers
     # used by musl's floating vfprintf. Keep a formatted-float regression.
     cases = [(fixture, None) for fixture in fixtures]
-    cases.append((ROOT / "test/sysroot/hello_stdio.c", "hello 42-musl 141.42 errno=2 argc=1 strlen=7"))
+    cases.append((STDIO_FIXTURE, "hello 42-musl 141.42 errno=2 argc=1 strlen=7"))
     for fixture, expected in cases:
         for opt in range(4):
             label = f"{fixture.name} -O{opt}"
@@ -423,15 +453,25 @@ def check(tarball, sysroot_tarball, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tarball", type=Path, help="Release tarball, with .sha256 sidecar")
-    parser.add_argument("sysroot_tarball", type=Path, help="Matching AArch64 sysroot tarball, with .sha256 sidecar")
+    parser.add_argument("--stage-fixtures", type=Path, metavar="DIR",
+                        help="Copy the gate's inputs under DIR, keeping repository-relative paths")
+    parser.add_argument("tarball", nargs="?", type=Path, help="Release tarball, with .sha256 sidecar")
+    parser.add_argument("sysroot_tarball", nargs="?", type=Path,
+                        help="Matching AArch64 sysroot tarball, with .sha256 sidecar")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="zc_installed_neon_") as tmp:
-        try:
+    if args.stage_fixtures is not None and (args.tarball or args.sysroot_tarball):
+        parser.error("--stage-fixtures must be used without tarballs")
+    if args.stage_fixtures is None and not (args.tarball and args.sysroot_tarball):
+        parser.error("provide both tarballs, or --stage-fixtures DIR")
+    try:
+        if args.stage_fixtures is not None:
+            stage_fixtures(args.stage_fixtures)
+            return 0
+        with tempfile.TemporaryDirectory(prefix="zc_installed_neon_") as tmp:
             return check(args.tarball.resolve(), args.sysroot_tarball.resolve(), Path(tmp))
-        except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
-            print(f"installed_neon_gate: FAIL: {exc}")
-            return 1
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+        print(f"installed_neon_gate: FAIL: {exc}")
+        return 1
 
 
 if __name__ == "__main__":

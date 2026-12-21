@@ -12,15 +12,14 @@ qemu=$(command -v qemu-aarch64-static) || {
 consumer=python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage/tools/toolchain" "$stage/tools/verify" "$stage/test/neon_qemu" "$stage/test/sysroot" "$stage/runner"
+mkdir -p "$stage/tools/toolchain" "$stage/tools/verify" "$stage/runner"
 install -m 0555 "$qemu" "$stage/runner/qemu-aarch64-static"
 cp "$1" "$1.sha256" "$2" "$2.sha256" "$stage/"
 native=$(basename "$1")
 target=$(basename "$2")
 cp "$repo/tools/toolchain/install.sh" "$stage/tools/toolchain/"
 cp "$repo/tools/verify/installed_neon_gate.py" "$stage/tools/verify/"
-cp "$repo"/test/neon_qemu/*.c "$stage/test/neon_qemu/"
-cp "$repo/test/sysroot/hello_stdio.c" "$repo/test/sysroot/math_smoke.c" "$stage/test/sysroot/"
+python3 "$repo/tools/verify/installed_neon_gate.py" --stage-fixtures "$stage"
 chmod -R a+rX "$stage"
 chmod 755 "$stage"
 
