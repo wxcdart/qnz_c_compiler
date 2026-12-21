@@ -16,6 +16,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Hosted installed-package NEON consumer | 930 | Instinct CI lane | Reproduce and repair the no-GCC consumer fixture staging in package-neon. Keep the producer artifacts, isolation, and other jobs unchanged. | `c08bb3d2` | Claimed | After the existing bug queue; no reorder. |
 
+| Complex __real__/__imag__ compound assignment | 931 | Develop | Fix __real__(c)/__imag__(c) compound assignment (+-*/) and prefix/postfix ++/-- being no-ops (postfix __imag__++ SIGSEGV at O0) for float/double complex across local/global/member/array/deref/volatile lvalues; simple assignment and long double complex are clean controls. Lowering only (assign/i64_vm_complex.c cxpart). | `75e8d1a7` | Claimed | Bugs-first after 928, Walter approved queue 2026-12-21; no overlap with 929/930. |
+
 
 <details>
 <summary>Closed history (296 rows)</summary>
