@@ -285,6 +285,7 @@ ZeroCC maintains an **Open Knowledge Format (OKF v0.2)** knowledge graph in [`do
 | Git | Source control | **Core** |
 | GCC 15 | Reference for c-torture, C23 and AVX-512 gates | **Differential (required)** |
 | GCC 14 / 13 | Multi-version baseline probes | **Differential** |
+| GCC 14.4+ | Host ASan/UBSan builds (`make asan`; set `HOST_GCC=/path/to/gcc`) — GCC 14.3 failed some AVX-512 FP16 fixtures under ASan | **Sanitizer** |
 | QEMU user static + cross gcc (aarch64/riscv64) | Cross-ISA execution & reference | **Cross-ISA** |
 | Static musl cross-wrappers (`tools/toolchain/setup_musl_cross.sh`) | Raw-emitter differential gate | **Cross-ISA** |
 | tmux | Supervises long gates (`make test-torture`) | **Recommended** |
