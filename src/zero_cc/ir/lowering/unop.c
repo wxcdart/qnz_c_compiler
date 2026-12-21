@@ -5,12 +5,18 @@
 #include <string.h>
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/assign/internal.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
 
 int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         if (node->aux.op == TK_INC || node->aux.op == TK_DEC) {
             ZeroCCASTNode *operand = zero_cc_ast_get(arena, node->left);
+            {
+                int cx_res;
+                if (zc_incdec_complex_part(c, arena, node, operand, &cx_res))
+                    return cx_res;
+            }
             if (operand && !(operand->flags & NODE_MEMBER_IS_BITFIELD)) {
                 TypeInfo *hti = ast_node_get_typeinfo(c, operand);
                 if (hti && hti->is_half && hti->kind == TYPE_KIND_SHORT) {

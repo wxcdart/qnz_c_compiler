@@ -8,6 +8,7 @@ bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCA
 bool zc_assign_atomic_plain(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, ZeroCCASTNode *left_node, int *res);
 bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *res);
 bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *res);
+bool zc_incdec_complex_part(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, ZeroCCASTNode *operand, int *res);
 bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *res);
 
 int lower_half_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound);

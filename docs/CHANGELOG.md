@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 931: fix GNU complex part-extractor compound assignment and ++/--: `__real__(c) op= x` / `__imag__(c) op= x` and prefix `++__real__(c)` were silent no-ops (value forms returned garbage with a type-tag leak) for float/double/integer complex across local, global, member, array, deref and volatile lvalues; postfix `__imag__(c)++` (i.e. `__imag__((c)++)`) segfaulted at -O0 and complex ++/-- on member/array/deref lvalues was a no-op with value uses rejected. Simple part assignment, complex-RHS part compound and long-double complex compound are unchanged.
+
 - Sprint 928: link external SHN_COMMON symbols (gcc -fcommon tentative definitions) in the own linker: exempt commons from the relocation undefined check, merge max size/alignment, and allocate them zero-filled in .data before VMA/LMA layout so _sbss stays at or after _edata. Pure-zerocc links are unchanged.
 
 - Sprint 920: reserve the ARM synthesized GOT before VMA/LMA allocation with zero-extended .data content, fixing the Cortex-M no-.data linker SIGSEGV and AArch32/Thumb _sbss below _edata. Other targets and the always-reserve 1K GOT behavior are unchanged.

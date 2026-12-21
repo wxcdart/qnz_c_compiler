@@ -694,7 +694,7 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
          *  - LHS scalar, RHS complex: lhs = real half of rhs
          *  - LHS complex via *ptr: store the halves at the target
          * Complex values are address-form (16 bytes, real first). */
-        if (!is_compound) {
+        {
             TypeInfo *lhs_ti = ast_node_get_typeinfo(c, left_node);
             TypeInfo *rhs_ti_a = ast_node_get_typeinfo(c,
                 (node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL);
@@ -702,7 +702,14 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             bool rhs_cx = (rhs_ti_a && rhs_ti_a->kind == TYPE_KIND_COMPLEX);
             /* GNU part-extractor lvalue: `__real__ a = 9;` / `__imag__ a = 42;`
              * (desugared to `__real__(a) = 9`). Store the RHS scalar into
-             * the corresponding half of the complex object. */
+             * the corresponding half of the complex object. Compound
+             * assignment (`__real__(a) += x`, Sprint 931) loads that half,
+             * applies the operator and stores it back; it used to fall
+             * through to the generic path and silently do nothing (the
+             * scalar-LHS/complex-RHS compound above still claims a complex
+             * RHS first). Wide parts (long double / __int128) keep their
+             * existing wide/ext80 paths, so compound claims only parts
+             * up to 8 bytes. */
             {
                 bool lhs_is_cxpart = false;
                 bool cxpart_imag = false;
@@ -733,6 +740,9 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         bool pel_is_fp = pel_ti ? zc_cx_elem_fp_ti(pel_ti) :
                                          (pel_zt ? zc_cx_elem_fp_zt(pel_zt) : true);
                         if (pel_is_fp && pel_half == 0 && pesz != 4 && pesz != 8 && pesz != 16) pesz = 8; /* LD stride 16 */
+                        if (is_compound && pesz > 8) {
+                            /* Wide part: leave to the wide/ext80 paths. */
+                        } else {
                         int paddr = lower_expr(c, arena, left_node->right);
                         if (cxpart_imag) {
                             int po = zc_alloc_temp(c);
@@ -740,6 +750,96 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                             int pa = zc_alloc_temp(c);
                             ir_emit_add(c, pa, paddr, po);
                             paddr = pa;
+                        }
+                        if (is_compound) {
+                            uint32_t pcop = node->aux.op == TK_ADD_ASSIGN ? TK_PLUS :
+                                            node->aux.op == TK_SUB_ASSIGN ? TK_MINUS :
+                                            node->aux.op == TK_MUL_ASSIGN ? TK_STAR :
+                                            node->aux.op == TK_DIV_ASSIGN ? TK_SLASH :
+                                            node->aux.op == TK_MOD_ASSIGN ? TK_PERCENT :
+                                            node->aux.op == TK_AND_ASSIGN ? TK_AMP :
+                                            node->aux.op == TK_OR_ASSIGN ? TK_PIPE :
+                                            node->aux.op == TK_XOR_ASSIGN ? TK_CARET :
+                                            node->aux.op == TK_SHL_ASSIGN ? TK_SHL :
+                                            node->aux.op == TK_SHR_ASSIGN ? TK_SHR : 0;
+                            if (pel_is_fp) {
+                                if (pcop != TK_PLUS && pcop != TK_MINUS &&
+                                    pcop != TK_STAR && pcop != TK_SLASH) {
+                                    diag_report_error_at_token(c,
+                                        "invalid operands to binary expression");
+                                    c->expr.is_float = 0;
+                                    *res = TEMP_NONE;
+                                    return true;
+                                }
+                                int pold = zc_cx_load_fp_part(c, paddr, pesz, pel_half);
+                                int prv = lower_expr(c, arena, node->right);
+                                if (!c->expr.is_float)
+                                    prv = zc_emit_int_to_double(c, prv, rhs_ti_a);
+                                int pnv = zc_alloc_temp(c);
+                                if (pcop == TK_PLUS) ir_emit_fadd(c, pnv, pold, prv);
+                                else if (pcop == TK_MINUS) ir_emit_fsub(c, pnv, pold, prv);
+                                else if (pcop == TK_STAR) ir_emit_fmul(c, pnv, pold, prv);
+                                else ir_emit_fdiv(c, pnv, pold, prv);
+                                pnv = lower_round_float_result(c, pnv, pel_ti);
+                                zc_cx_store_fp_part(c, paddr, pnv, pesz, pel_half);
+                                c->expr.is_float = 1;
+                                c->expr.is_64 = 0;
+                                *res = pnv;
+                                return true;
+                            }
+                            bool pel_unsigned = pel_ti ? type_is_unsigned(pel_ti) :
+                                                (pel_zt ? zero_cc_type_is_unsigned(pel_zt) : false);
+                            int pold = zc_alloc_temp(c);
+                            if (pesz == 1) ir_emit_load_byte(c, pold, paddr);
+                            else if (pesz == 2) ir_emit_load_16(c, pold, paddr);
+                            else if (pesz == 4) ir_emit_load_32(c, pold, paddr);
+                            else ir_emit_deref(c, pold, paddr);
+                            if (pel_ti) lower_extend_narrow(c, pold, pel_ti);
+                            int prv = lower_expr(c, arena, node->right);
+                            if (c->expr.is_float) {
+                                int pt = zc_alloc_temp(c);
+                                ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = pt,
+                                    .temp_src1 = prv, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+                                prv = pt;
+                            } else if (rhs_ti_a) {
+                                lower_extend_narrow(c, prv, rhs_ti_a);
+                            }
+                            int pnv = zc_alloc_temp(c);
+                            switch (pcop) {
+                                case TK_PLUS: ir_emit_add(c, pnv, pold, prv); break;
+                                case TK_MINUS: ir_emit_sub(c, pnv, pold, prv); break;
+                                case TK_STAR: ir_emit_mul(c, pnv, pold, prv); break;
+                                case TK_SLASH:
+                                    zc_maybe_emit_div_zero_trap(c, arena, node, (uint32_t)prv);
+                                    ir_emit_div(c, pnv, pold, prv);
+                                    if (pel_unsigned) ir_mark_last_unsigned(c, 1);
+                                    break;
+                                case TK_PERCENT:
+                                    zc_maybe_emit_rem_zero_trap(c, arena, node, (uint32_t)prv);
+                                    ir_emit_mod(c, pnv, pold, prv);
+                                    if (pel_unsigned) ir_mark_last_unsigned(c, 1);
+                                    break;
+                                case TK_AMP: ir_emit_and(c, pnv, pold, prv); break;
+                                case TK_PIPE: ir_emit_or(c, pnv, pold, prv); break;
+                                case TK_CARET: ir_emit_xor(c, pnv, pold, prv); break;
+                                case TK_SHL:
+                                    zc_maybe_emit_shift_count_trap(c, arena, node, (uint32_t)prv);
+                                    ir_emit_shl(c, pnv, pold, prv);
+                                    break;
+                                default:
+                                    zc_maybe_emit_shift_count_trap(c, arena, node, (uint32_t)prv);
+                                    if (pel_unsigned) ir_emit_shr(c, pnv, pold, prv);
+                                    else ir_emit_sar(c, pnv, pold, prv);
+                                    break;
+                            }
+                            if (pel_ti) lower_extend_narrow(c, pnv, pel_ti);
+                            if (pesz == 1) ir_emit_store_byte(c, pnv, paddr);
+                            else if (pesz == 2) ir_emit_store_16(c, pnv, paddr);
+                            else if (pesz == 4) ir_emit_store_32(c, pnv, paddr);
+                            else ir_emit_store_64(c, pnv, paddr);
+                            c->expr.is_float = 0;
+                            *res = pnv;
+                            return true;
                         }
                         int prv = lower_expr(c, arena, node->right);
                         if (pel_is_fp) {
@@ -766,9 +866,11 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                             c->expr.is_float = 0;
                             { *res = piv; return true; }
                         }
+                        }
                     }
                 }
             }
+            if (is_compound) return false;
             ZeroCCSym *cx_lsym = (left_node && left_node->tag == NODE_IDENT &&
                                   zero_cc_find_local(c, left_node->s.str))
                                      ? zero_cc_find_local(c, left_node->s.str) : NULL;
@@ -1048,5 +1150,124 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             }
             zc_complex_assign_generic:
         ;}
+    return false;
+}
+
+bool zc_incdec_complex_part(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                            ZeroCCASTNode *node, ZeroCCASTNode *operand,
+                            int *res) {
+    /* Sprint 931: GNU part-extractor and complex ++/--.
+     * Prefix `++__imag__(c)` and parenthesized postfix
+     * `(__imag__(c))++` modify the named half; unparenthesized
+     * `__imag__(c)++` parses as `__imag__((c)++)`, so the complex
+     * operand path below (real half +-1, postfix yields a copy of
+     * the old object) gives the GCC result. Both shapes used to
+     * fall through to the non-ident path, find no lvalue address
+     * and silently do nothing (postfix __imag__ at -O0 then loaded
+     * through TEMP_NONE and segfaulted). Wide parts (long double,
+     * __int128) keep their existing ext80/wide paths. */
+    {
+        bool cxpart = false, cxpart_imag = false;
+        ZeroCCASTNode *cal = (operand->tag == NODE_CALL)
+                                 ? zero_cc_ast_get(arena, operand->left) : NULL;
+        if (cal && cal->tag == NODE_IDENT && cal->s.str) {
+            if (strcmp(cal->s.str, "__real") == 0 ||
+                strcmp(cal->s.str, "__real__") == 0) cxpart = true;
+            else if (strcmp(cal->s.str, "__imag") == 0 ||
+                     strcmp(cal->s.str, "__imag__") == 0) {
+                cxpart = true;
+                cxpart_imag = true;
+            }
+        }
+        ZeroCCASTNode *cxan = cxpart ? zero_cc_ast_get(arena, operand->right)
+                                     : operand;
+        TypeInfo *cxati = cxan ? ast_node_get_typeinfo(c, cxan) : NULL;
+        const TypeInfo *pel_ti = (cxati && cxati->kind == TYPE_KIND_COMPLEX)
+                                     ? cxati->details.array.base : NULL;
+        const ZeroCCType *pel_zt = NULL;
+        if (!pel_ti && cxan && cxan->tag == NODE_IDENT && cxan->s.str) {
+            ZeroCCSym *sym = zero_cc_find_local(c, cxan->s.str);
+            if (sym && zero_cc_type_is_complex(&sym->type)) pel_zt = sym->type.base;
+            else {
+                ZeroCCGlobalVar *gv = find_global_var(c, cxan->s.str);
+                if (gv && zero_cc_type_is_complex(&gv->type)) pel_zt = gv->type.base;
+            }
+        }
+        if ((cxpart || pel_ti || pel_zt) && (cxati || pel_zt) &&
+            !(cxati && (cxati->modifiers & TYPE_MOD_ATOMIC))) {
+            size_t pesz = pel_ti ? type_size(pel_ti) : (pel_zt ? pel_zt->size : 8);
+            if (pesz == 0) pesz = 8;
+            int pel_half = pel_ti ? zc_cx_elem_half_ti(pel_ti)
+                                  : zc_cx_elem_half_zt(pel_zt);
+            bool pel_fp = pel_ti ? zc_cx_elem_fp_ti(pel_ti)
+                                 : (pel_zt ? zc_cx_elem_fp_zt(pel_zt) : true);
+            if (pel_fp && pel_half == 0 && pesz != 4 && pesz != 8 && pesz != 16)
+                pesz = 8; /* LD stride 16 */
+            if (pesz <= 8) {
+                int base = cxpart ? lower_expr(c, arena, operand->right)
+                                  : zero_cc_lower_lvalue_addr(c, arena, node->left);
+                if (base != TEMP_NONE) {
+                    int paddr = base;
+                    if (cxpart && cxpart_imag) {
+                        int po = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, po, (int)pesz);
+                        paddr = zc_alloc_temp(c);
+                        ir_emit_add(c, paddr, base, po);
+                    }
+                    int old_copy = TEMP_NONE;
+                    if (!cxpart && (node->flags & 1)) {
+                        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                        c->loc.stack_frame += (int32_t)(2 * pesz);
+                        old_copy = zc_alloc_temp(c);
+                        ir_emit_lea(c, old_copy, BE(c)->fp_reg,
+                                    -c->loc.stack_frame);
+                        zc_emit_mem_copy(c, base, old_copy, 2 * pesz);
+                    }
+                    int delta = (node->aux.op == TK_INC) ? 1 : -1;
+                    if (pel_fp) {
+                        int old_v = zc_cx_load_fp_part(c, paddr, pesz, pel_half);
+                        int one_i = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, one_i, 1);
+                        int one_f = zc_alloc_temp(c);
+                        ir_emit_cvtsi2sd(c, (uint32_t)one_f, (uint32_t)one_i);
+                        int nv = zc_alloc_temp(c);
+                        if (delta > 0) ir_emit_fadd(c, nv, old_v, one_f);
+                        else ir_emit_fsub(c, nv, old_v, one_f);
+                        nv = lower_round_float_result(c, nv, pel_ti);
+                        zc_cx_store_fp_part(c, paddr, nv, pesz, pel_half);
+                        if (cxpart) {
+                            c->expr.is_float = 1;
+                            *res = (node->flags & 1) ? old_v : nv;
+                                return true;
+                        }
+                    } else {
+                        int old_v = zc_alloc_temp(c);
+                        if (pesz == 1) ir_emit_load_byte(c, old_v, paddr);
+                        else if (pesz == 2) ir_emit_load_16(c, old_v, paddr);
+                        else if (pesz == 4) ir_emit_load_32(c, old_v, paddr);
+                        else ir_emit_deref(c, old_v, paddr);
+                        if (pel_ti) lower_extend_narrow(c, old_v, pel_ti);
+                        int dt = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, dt, delta);
+                        int nv = zc_alloc_temp(c);
+                        ir_emit_add(c, nv, old_v, dt);
+                        if (pel_ti) lower_extend_narrow(c, nv, pel_ti);
+                        if (pesz == 1) ir_emit_store_byte(c, nv, paddr);
+                        else if (pesz == 2) ir_emit_store_16(c, nv, paddr);
+                        else if (pesz == 4) ir_emit_store_32(c, nv, paddr);
+                        else ir_emit_store_64(c, nv, paddr);
+                        if (cxpart) {
+                            c->expr.is_float = 0;
+                            *res = (node->flags & 1) ? old_v : nv;
+                                return true;
+                        }
+                    }
+                    c->expr.is_float = 0;
+                    *res = (node->flags & 1) ? old_copy : base;
+                            return true;
+                }
+            }
+        }
+    }
     return false;
 }

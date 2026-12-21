@@ -423,7 +423,8 @@ TypeInfo *expr_handle_unary(SemContext *ctx, ZeroCCASTNode *node) {
                 expr_error(ctx, node, "cannot modify const-qualified operand");
                 return NULL;
             }
-            if (!type_is_arithmetic(op_type) && !type_is_pointer(op_type)) {
+            if (!type_is_arithmetic(op_type) && !type_is_pointer(op_type) &&
+                op_type->kind != TYPE_KIND_COMPLEX) {
                 expr_error(ctx, node, "increment/decrement operand must be arithmetic or pointer");
                 return NULL;
             }

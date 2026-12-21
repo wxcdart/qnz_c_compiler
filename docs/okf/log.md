@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T11:38:59Z
+timestamp: 2026-12-21T12:43:47Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -3991,3 +3991,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 - Sprint 927 keeps LICM store promotion from crossing atomic RMW operations and fences.
 ## 2026-12-21 — Updated `own-linker.md`
 - Sprint 928: external SHN_COMMON symbols link and allocate before VMA/LMA layout; fixes undefined-symbol failure for gcc -fcommon objects and _sbss below _edata overlap. See Own Linker.
+
+## 2026-12-21 — Updated `frontend-and-types.md`
+- Sprint 931: complex part-extractor compound assignment and ++/-- lowering
