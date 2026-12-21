@@ -6,6 +6,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| AArch32 fixed 8-byte union return interop | 967 | Instinct compiler lane | Match GCC for ordinary fixed 8-byte AArch32 union results: hidden result pointer classification and handling, focused split-TU both ways. Preserve arguments, variadic returns, special fixed returns, other targets and the separate 64-bit return refactor. | `92186357` | Claimed | After 966; fixed scalar 64-bit return refactor follows separately. No reorder. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
 
 
