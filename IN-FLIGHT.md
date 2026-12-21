@@ -11,6 +11,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | x86-64 reported int64_t:33 by-value bitfield corruption | 907 | Instinct compiler lane | Investigate the reported by-value struct argument/return corruption. Not reproduced in the 576-declaration sweep; need the exact BF declaration and make_bf/use_bf bodies. | `a141fec3` | Investigation only (reported, not reproduced) | No code change without a repro; separate from 905 and 906; no queue reorder. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
 
+| Joint-hardening plan update to current tip with linker joint | 941 | Develop | Docs only: sync docs/joint_hardening_plan.md to origin/main 832a14af, record Step 0 status and own-linker layout as Joint 8 closed with contract. No code change. | `832a14af` | Claimed | MD-only, no regate per standing rule; preserves 905-907, 917. |
+
 <details>
 <summary>Closed history (307 rows)</summary>
 
