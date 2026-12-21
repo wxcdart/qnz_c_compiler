@@ -176,6 +176,8 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
                                               size_t fam_bytes, ZcInitTarget *out,
                                               const ZeroCCToken *tok, size_t tok_pos,
                                               size_t tok_count) {
+    out->union_count = 0;
+    zc_init_collect_positional_crossings(t, *cursor, base_off, out);
     bool utf16_string = tok && tok_pos < tok_count && tok[tok_pos].type == TK_STRING && tok[tok_pos].is_utf16;
     if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
         if (!t->members) return false;
@@ -596,6 +598,7 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
     tgt->scalar_sz = tgt->is_scalar ?
         ((obj_type->size > 8) ? 8 : (obj_type->size ? obj_type->size : 4)) : 0;
     tgt->advance = 0;
+    tgt->union_count = 0;
     tgt->leaf_idx = 0;
     tgt->arr_ctx_off = 0;
     tgt->arr_ctx_size = 0;
@@ -641,6 +644,7 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
                 for (size_t mi = 0; mi < cur->member_count; mi++) {
                     if (strcmp(cur->members[mi].name, name) == 0) {
                         const ZeroCCStructMember *m = &cur->members[mi];
+                        zc_init_collect_member_crossings(cur, mi, tgt->abs_off, tgt);
                         tgt->abs_off += m->offset;
                         tgt->leaf_idx += zc_init_member_leaf_start(cur, mi);
                         ZeroCCType vt = zc_init_member_value_type(m);
@@ -755,6 +759,7 @@ bool zc_init_parse_designators(ZeroCCCompiler *c, size_t *pos,
                     desig_err = true;
                 } else {
                     const ZeroCCStructMember *m = &tgt->val_type.members[dlo];
+                    zc_init_collect_member_crossings(&tgt->val_type, (size_t)dlo, base_off, tgt);
                     tgt->abs_off = base_off + m->offset;
                     tgt->leaf_idx = zc_init_member_leaf_start(&tgt->val_type, dlo);
                         ZeroCCType vt = zc_init_member_value_type(m);
@@ -2172,10 +2177,25 @@ static void zc_init_cursor_leaf(size_t *cursor, bool has_desig, const ZcInitTarg
     }
 }
 
+static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_type,
+                                           uint8_t *buf, size_t buf_off, size_t buf_cap,
+                                           size_t data_patch_off, size_t *cursor,
+                                           size_t fam_bytes, ZcUnionTracker *tracker);
+
 void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
+                                    uint8_t *buf, size_t buf_off, size_t buf_cap,
+                                    size_t data_patch_off, size_t *cursor, size_t fam_bytes) {
+    ZcUnionTracker tracker;
+    zc_union_tracker_init(&tracker);
+    zc_emit_brace_init_global_impl(c, obj_type, buf, buf_off, buf_cap,
+                                   data_patch_off, cursor, fam_bytes, &tracker);
+    zc_union_tracker_free(&tracker);
+}
+
+static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_type,
                                                   uint8_t *buf, size_t buf_off, size_t buf_cap,
                                                   size_t data_patch_off, size_t *cursor,
-                                                  size_t fam_bytes) {
+                                                  size_t fam_bytes, ZcUnionTracker *tracker) {
     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) c->lex.token_pos++;
     while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
         size_t iter_start = c->lex.token_pos;
@@ -2221,6 +2241,13 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
             if (cursor) *cursor = cur;
         }
 
+        /* Sprint 932: union member switch reinitializes the union. */
+        zc_global_apply_union_switch(
+            c, tracker, &tgt,
+            c->lex.token_pos < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos].type == TK_LBRACE,
+            buf, buf_cap, data_patch_off);
+
         if (tgt.val_type.is_complex && tgt.abs_off <= buf_cap && tgt.val_type.size <= buf_cap - tgt.abs_off &&
             zc_encode_complex_init(c, &tgt.val_type, buf + tgt.abs_off, buf_cap - tgt.abs_off)) {
             size_t count = is_range ? (size_t)(desig_hi - desig_lo) + 1 : 1;
@@ -2250,11 +2277,11 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
             ZeroCCType sub_type = transparent ? obj_type : tgt.val_type;
             size_t sub_start = c->lex.token_pos;
             size_t sub_cursor = 0;
-            zero_cc_emit_brace_init_global(c, sub_type, buf,
+            zc_emit_brace_init_global_impl(c, sub_type, buf,
                                            transparent ? buf_off : tgt.abs_off,
                                            buf_cap, data_patch_off,
                                            transparent ? cursor : &sub_cursor,
-                                           fam_bytes);
+                                           fam_bytes, tracker);
             if (cursor && !transparent) {
                 if (has_desig) {
                     size_t cnt = is_range ? (size_t)(desig_hi - desig_lo + 1) : 1;
@@ -2268,10 +2295,15 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                 for (int64_t k = desig_lo + 1; k <= desig_hi; k++) {
                     c->lex.token_pos = sub_start;
                     sub_cursor = 0;
-                    zero_cc_emit_brace_init_global(c, sub_type, buf,
+                    if (tgt.val_type.tag == TYPE_UNION)
+                        zc_global_apply_union_whole(
+                            c, tracker, &tgt.val_type,
+                            tgt.abs_off + (size_t)(k - desig_lo) * step,
+                            buf, buf_cap, data_patch_off);
+                    zc_emit_brace_init_global_impl(c, sub_type, buf,
                                                    tgt.abs_off + (size_t)(k - desig_lo) * step,
                                                    buf_cap, data_patch_off, &sub_cursor,
-                                                   fam_bytes);
+                                                   fam_bytes, tracker);
                 }
             }
         } else if (c->lex.token_pos < c->lex.token_count &&

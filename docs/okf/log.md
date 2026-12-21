@@ -3994,3 +3994,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `frontend-and-types.md`
 - Sprint 931: complex part-extractor compound assignment and ++/-- lowering
+## 2026-12-21 — Updated `frontend-and-types.md`
+- Sprint 932: union designated-initializer member switch reinitializes the union (C11 6.7.9p19) in both brace-init walkers

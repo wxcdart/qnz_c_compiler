@@ -185,9 +185,56 @@ static bool zc_init_elem_is_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
     return false;
 }
 
-ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+/* Sprint 932: insert stamped zero stores for union regions whose
+ * initialized member switched (C11 6.7.9p19), in initializer order
+ * before the switching element's own stores. */
+static void zc_ast_append_union_zeros(ZeroCCASTArena *arena,
+                                      const ZcUnionZero *zeros, size_t zero_count,
+                                      ASTRef *head_expr, ASTRef *last_expr,
+                                      size_t *elem_count) {
+    for (size_t i = 0; i < zero_count; i++) {
+        size_t off = zeros[i].off;
+        size_t remaining = zeros[i].size;
+        while (remaining > 0) {
+            size_t chunk = 8;
+            while (chunk > remaining || (off % chunk) != 0) chunk /= 2;
+            ASTRef zr = zero_cc_ast_alloc_node(arena, NODE_INT);
+            ZeroCCASTNode *zn = zero_cc_ast_get(arena, zr);
+            zn->int_val = 0;
+            zn->flags = NODE_FLAG_DESIGNATED;
+            zn->desig_idx = ZC_INIT_ABS_STAMP(off, chunk);
+            if (*head_expr == AST_NULL) *head_expr = zr;
+            else if (*last_expr != AST_NULL) {
+                ZeroCCASTNode *ln = zero_cc_ast_get(arena, *last_expr);
+                if (ln) ln->next = zr;
+            }
+            *last_expr = zr;
+            (*elem_count)++;
+            off += chunk;
+            remaining -= chunk;
+        }
+    }
+}
+
+static void zc_ast_apply_union_switch(ZcUnionTracker *tracker,
+                                      const ZcInitTarget *tgt, bool whole_union,
+                                      ZeroCCASTArena *arena,
+                                      ASTRef *head_expr, ASTRef *last_expr,
+                                      size_t *elem_count) {
+    ZcUnionZero zeros[17];
+    size_t zero_count = 0;
+    zc_union_tracker_apply(tracker, tgt, zeros, &zero_count);
+    if (whole_union)
+        zc_union_tracker_apply_whole(tracker, &tgt->val_type, tgt->abs_off,
+                                     zeros, &zero_count);
+    zc_ast_append_union_zeros(arena, zeros, zero_count,
+                              head_expr, last_expr, elem_count);
+}
+
+static ASTRef parse_brace_init_list_ast_impl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                         ZeroCCType lit_type, size_t base_off,
-                                        size_t *leaf_cursor, size_t *out_elem_count) {
+                                        size_t *leaf_cursor, size_t *out_elem_count,
+                                        ZcUnionTracker *tracker) {
     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
         c->lex.token_pos++; /* consume '{' */
     }
@@ -247,8 +294,11 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             size_t sub_base = transparent ? base_off : tgt.abs_off;
             size_t tok_start = c->lex.token_pos;
             size_t sub_count = 0;
-            ASTRef sub_head = parse_brace_init_list_ast(c, arena, sub_type, sub_base,
-                                                        sub_cursor_ptr, &sub_count);
+            zc_ast_apply_union_switch(tracker, &tgt,
+                                      !transparent && tgt.val_type.tag == TYPE_UNION,
+                                      arena, &head_expr, &last_expr, &elem_count);
+            ASTRef sub_head = parse_brace_init_list_ast_impl(c, arena, sub_type, sub_base,
+                                                        sub_cursor_ptr, &sub_count, tracker);
             if (sub_head != AST_NULL) {
                 if (head_expr == AST_NULL) {
                     head_expr = sub_head;
@@ -280,9 +330,19 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                     c->lex.token_pos = tok_start;
                     sub_cursor = 0;
                     sub_count = 0;
-                    ASTRef again = parse_brace_init_list_ast(c, arena, sub_type,
+                    if (tgt.val_type.tag == TYPE_UNION) {
+                        ZcUnionZero zeros[1];
+                        size_t zero_count = 0;
+                        zc_union_tracker_apply_whole(
+                            tracker, &tgt.val_type, base_off + (size_t)k * step,
+                            zeros, &zero_count);
+                        zc_ast_append_union_zeros(arena, zeros, zero_count,
+                                                  &head_expr, &last_expr,
+                                                  &elem_count);
+                    }
+                    ASTRef again = parse_brace_init_list_ast_impl(c, arena, sub_type,
                                                              base_off + (size_t)k * step,
-                                                             &sub_cursor, &sub_count);
+                                                             &sub_cursor, &sub_count, tracker);
                     if (again != AST_NULL) {
                         if (head_expr == AST_NULL) {
                             head_expr = again;
@@ -308,6 +368,8 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                 /* String literal filling a char / wchar_t array (C11 6.7.9p13):
                  * one stamped node per character/wchar_t (NUL included when it
                  * fits), starting at the value target. */
+                zc_ast_apply_union_switch(tracker, &tgt, false, arena,
+                                          &head_expr, &last_expr, &elem_count);
                 const ZeroCCToken *stk = &c->lex.tokens[c->lex.token_pos];
                 const char *sv = stk->allocated_str ? stk->allocated_str : stk->str_val;
                 size_t sl = zero_cc_token_str_len(stk); /* may contain embedded NULs */
@@ -456,6 +518,18 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                      * is lossless up to 32 KB aggregates. */
                     bool wide_bf = is_bf && (boff + bw) > 64;
                     if (wide_bf) sz = 16;
+                    /* Sprint 932: union member switch zeroes before the
+                     * value store.  A whole-union object value counts as
+                     * its own member; an elided scalar initializes the
+                     * target's positional leaf instead. */
+                    if (!is_struct_val && !is_vector_val && !tgt.is_scalar)
+                        zc_init_collect_positional_crossings(&tgt.val_type,
+                                                             tgt.local_leaf,
+                                                             tgt.abs_off, &tgt);
+                    zc_ast_apply_union_switch(
+                        tracker, &tgt,
+                        is_struct_val && tgt.val_type.tag == TYPE_UNION,
+                        arena, &head_expr, &last_expr, &elem_count);
                     for (int64_t k = 0; k <= (is_range ? (desig_hi - desig_lo) : 0); k++) {
                         ASTRef node_ref = (k == 0) ? elem : zero_cc_ast_clone(arena, elem, arena);
                         ZeroCCASTNode *en = zero_cc_ast_get(arena, node_ref);
@@ -517,6 +591,18 @@ ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     }
     if (out_elem_count) *out_elem_count = elem_count;
     return head_expr;
+}
+
+ASTRef parse_brace_init_list_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                 ZeroCCType lit_type, size_t base_off,
+                                 size_t *leaf_cursor, size_t *out_elem_count) {
+    ZcUnionTracker tracker;
+    zc_union_tracker_init(&tracker);
+    ASTRef head = parse_brace_init_list_ast_impl(c, arena, lit_type, base_off,
+                                                 leaf_cursor, out_elem_count,
+                                                 &tracker);
+    zc_union_tracker_free(&tracker);
+    return head;
 }
 
 static inline ASTRef zc_offsetof_binop(ZeroCCASTArena *arena, ASTRef left, ASTRef right, uint32_t op) {

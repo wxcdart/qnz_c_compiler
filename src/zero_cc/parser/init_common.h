@@ -8,6 +8,23 @@
 #include "zero_cc/semantic/diagnostics.h"
 #include "zero_cc/types/emit_helpers.h"
 
+/* Sprint 932: one union crossed by an initializer element's designator
+ * or positional path.  `id` identifies the union (its member table, or
+ * the first flattened member of an anonymous union group), `off`/`size`
+ * locate it in the outermost aggregate, and `child` is the member of
+ * that union the element initializes (-2 for a whole-union value).
+ * C11 6.7.9p19: when the initialized member of a union changes, the
+ * union is reinitialized, so subobjects not explicitly initialized by
+ * the new member read as zero instead of keeping the old member's
+ * bytes.  Both brace-init walkers track the active child per union
+ * and zero the union region on a switch. */
+typedef struct {
+    const void *id;
+    size_t off;
+    size_t size;
+    int64_t child;
+} ZcUnionCrossing;
+
 typedef struct {
     size_t abs_off;      /* absolute byte offset of the value target */
     ZeroCCType val_type; /* type of the value target (aggregate or scalar) */
@@ -22,7 +39,51 @@ typedef struct {
     size_t advance;      /* leaves consumed in this level by one value/sub-list */
     size_t arr_ctx_off;  /* start of the enclosing char array (string fills) */
     size_t arr_ctx_size; /* its size in bytes (0 = not a char-array context) */
+    ZcUnionCrossing unions[16]; /* unions crossed to reach this target */
+    size_t union_count;
 } ZcInitTarget;
+
+/* Active-member tracker shared by one whole brace initializer (nested
+ * sub-lists included).  Applying a target's crossings records each
+ * union's newly initialized member and reports the regions that must
+ * be zeroed first because the member switched. */
+typedef struct {
+    ZcUnionCrossing *entries;
+    size_t count;
+    size_t cap;
+} ZcUnionTracker;
+
+typedef struct {
+    size_t off;
+    size_t size;
+} ZcUnionZero;
+
+void zc_union_tracker_init(ZcUnionTracker *tr);
+void zc_union_tracker_free(ZcUnionTracker *tr);
+void zc_union_tracker_apply(ZcUnionTracker *tr, const ZcInitTarget *tgt,
+                            ZcUnionZero *zeros, size_t *zero_count);
+/* Record a whole-union value (brace sub-list or object copy) at `off`;
+ * a later member designator then counts as a switch and re-zeroes. */
+void zc_union_tracker_apply_whole(ZcUnionTracker *tr, const ZeroCCType *type,
+                                  size_t off, ZcUnionZero *zeros,
+                                  size_t *zero_count);
+/* Append the union crossings of the positional leaf `cursor` within
+ * `type` at `base_off` (elided-brace scalar into an aggregate target). */
+void zc_global_zero_unions(ZeroCCCompiler *c, uint8_t *buf, size_t buf_cap,
+                           size_t data_patch_off, const ZcUnionZero *zeros,
+                           size_t zero_count);
+void zc_global_apply_union_switch(ZeroCCCompiler *c, ZcUnionTracker *tracker,
+                                  ZcInitTarget *tgt, bool value_is_brace,
+                                  uint8_t *buf, size_t buf_cap,
+                                  size_t data_patch_off);
+void zc_global_apply_union_whole(ZeroCCCompiler *c, ZcUnionTracker *tracker,
+                                 const ZeroCCType *type, size_t off,
+                                 uint8_t *buf, size_t buf_cap,
+                                 size_t data_patch_off);
+void zc_init_collect_member_crossings(const ZeroCCType *type, size_t member,
+                                      size_t abs_off, ZcInitTarget *tgt);
+void zc_init_collect_positional_crossings(const ZeroCCType *type, size_t cursor,
+                                          size_t base_off, ZcInitTarget *tgt);
 
 bool zc_probe_clit_init(ZeroCCCompiler *c, size_t pos, size_t *out_clit_type_pos, size_t *out_brace_pos);
 ZeroCCType zc_init_member_value_type(const ZeroCCStructMember *m);
