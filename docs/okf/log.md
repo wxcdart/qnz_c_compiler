@@ -4064,3 +4064,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `README.md` prerequisites
 - Sprint 945: GCC 14.4+ host ASan/UBSan prerequisite row added to the README prerequisites table (`make asan`, `HOST_GCC` override); docs only.
+
+## 2026-12-21 — Updated `frontend-and-types.md`
+- Sprint 905: Preserve widths 1 through 64 in the automatic bit-field initializer stamp.

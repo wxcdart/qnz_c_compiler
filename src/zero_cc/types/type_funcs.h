@@ -862,7 +862,8 @@ static inline bool zc_object_resolve_scalar_leaf(const ZeroCCType *t, size_t tar
  * desig_idx = (absolute byte offset within the aggregate) << 3 | size code,
  * size code = log2(element size) (1->0, 2->1, 4->2, 8->3).
  * When ZC_INIT_BF_TAG (bit 30) is set, bits 18..23 hold bit_offset and
- * bits 24..29 hold bit_width, while bits 3..17 hold the byte offset.
+ * bits 24..29 hold bit_width minus one (widths 1 through 64), while
+ * bits 3..17 hold the byte offset.
  * (Bit 31 is ZC_INIT_ABS_TAG - free bits are exhausted, so the
  * scalar_storage_order("big-endian") flag is derived from the target
  * struct's member layout at the stored offset, not from the stamp.) */
@@ -871,12 +872,12 @@ static inline bool zc_object_resolve_scalar_leaf(const ZeroCCType *t, size_t tar
 #define ZC_INIT_ABS_STAMP(off, sz)  ((uint32_t)(ZC_INIT_ABS_TAG | (((off) << 3) | ZC_INIT_ABS_SIZE_CODE((sz)))))
 #define ZC_INIT_BF_STAMP(off, sz, boff, bw) \
     ((uint32_t)(ZC_INIT_ABS_TAG | ZC_INIT_BF_TAG | \
-                (((uint32_t)(bw) & 0x3Fu) << 24) | \
+                ((((uint32_t)(bw) - 1u) & 0x3Fu) << 24) | \
                 (((uint32_t)(boff) & 0x3Fu) << 18) | \
                 ((((uint32_t)(off) & 0x7FFFu) << 3) | ZC_INIT_ABS_SIZE_CODE((sz)))))
 #define ZC_INIT_IS_BF(stamp)        (((stamp) & ZC_INIT_BF_TAG) != 0 && !ZC_INIT_IS_WIDE_BF(stamp))
 #define ZC_INIT_BF_BOFF(stamp)      ((uint8_t)(((stamp) >> 18) & 0x3Fu))
-#define ZC_INIT_BF_BW(stamp)        ((uint8_t)(((stamp) >> 24) & 0x3Fu))
+#define ZC_INIT_BF_BW(stamp)        ((uint8_t)((((stamp) >> 24) & 0x3Fu) + 1u))
 #define ZC_INIT_ABS_OFF(stamp)      (ZC_INIT_IS_WIDE_BF(stamp) ? ZC_INIT_WB_OFF(stamp) : (ZC_INIT_IS_BF(stamp) ? (size_t)(((stamp) >> 3) & 0x7FFFu) : (size_t)(((stamp) & 0x7FFFFFFFu) >> 3)))
 #define ZC_INIT_ABS_SIZE(stamp)     ((size_t)1u << (size_t)((stamp) & 7u))
 

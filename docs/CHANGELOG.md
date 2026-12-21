@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 905: preserve full-width signed and unsigned 64-bit bit-field values in automatic brace initializers. The initializer stamp encodes width minus one, covering widths 1 through 64.
+
 - Sprint 946: remove the copied sprint board from `docs/development_plan.md`. Link to `IN-FLIGHT.md` for claims, landing order and closed work, and keep the strategic roadmap and evidence requirements in the plan. Markdown only.
 
 - Sprint 945: README prerequisites table now lists GCC 14.4+ for host ASan/UBSan builds (`make asan`, `HOST_GCC` override; GCC 14.3 failed some AVX-512 FP16 fixtures under ASan), distinct from the core GCC ≥13/Clang ≥14 build requirement and the gcc-15 differential reference. Docs only.
