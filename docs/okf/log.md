@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T18:45:32Z
+timestamp: 2026-12-21T19:01:09Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-21 — Updated `tls-static.md`
+- Sprint 962 corrects x86-64 local-exec TLS, JIT single-slot storage, source locations, and fixture coverage. No compiler behavior changed.
 
 ## 2026-12-21 — Updated `isa-backends.md`
 - Sprint 952 shares fixed AArch32 scalar 64-bit pair placement with outgoing call lowering. Call marshalling and the ABI stay unchanged.
@@ -599,9 +602,3 @@ Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; pr
 
 ## 2026-12-19 — Updated `frontend-and-types.md`
 - Sprint 829: copy value-form locals into whole nested compound-literal members.
-
-## 2026-12-19 — Updated `hermetic-toolchain-roadmap.md`
-- Sprint 824: assemble preprocessed x86-64 ELF input inside ZeroCC without an external assembler.
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 826: pinned mbedTLS 3.6.2 smoke gate and 3 parser/semantic fixes

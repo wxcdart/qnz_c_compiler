@@ -59,7 +59,7 @@ Welcome to the **ZeroCC Knowledge Graph**. Start here to navigate architectural 
 - **[Global Variables, Data Section & Pointer Relocations](./global-data-relocs.md)**
   - File-scope initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from strings), `ZeroCCDataReloc`, JIT data-page patching, and AOT `.rela.<sec>` emission.
 - **[Static TLS (`_Thread_local`) Support](./tls-static.md)**
-  - `ZeroCCTLSBackend` declare/finalize, `OP_TLS_LEA` lowering via `ir_emit_global_addr`, the x86-64 initial-exec idiom (`mov %fs:0` + `lea $var@tpoff` with `R_X86_64_TPOFF32`), `.tdata`/`.tbss` sections & symbols, and the JIT data-section fallback.
+  - x86-64 local-exec ELF TLS (`%fs:0`, `@tpoff`, `R_X86_64_TPOFF32`, `.tdata`/`.tbss`), `OP_TLS_LEA` lowering, and the JIT single-slot fallback (not per-thread storage).
 - **[Scalar Float Pipeline (x86-64) & WSL2 RX-Page 128-Byte Read Limitation](./scalar-float-x86.md)** (including SysV x87 extended precision)
   - Double-width scalar FP model, `VLOADSS/SD`/`VSTORESS/SD` emitters (movss/movsd + widen/narrow), XMM-vs-VEC classing of scalar V-loads, and the WSL2 GPF on 16-byte reads from RX pages (why float negation is `0.0 - x`).
 - **[Integrated Inline Assembly Roadmap](./inline-assembly-roadmap.md)**
