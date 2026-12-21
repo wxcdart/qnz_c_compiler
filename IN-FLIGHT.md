@@ -18,15 +18,15 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 
 
-| Union designated-init member switch | 932 | Develop | Zero-reinitialize union on designated-initializer member switch (C99 6.7.9p19): anon/named/reverse/file-scope/static/nested/wide-narrow/switch-back/partial shapes; same-member redesignate and full overwrite are clean controls. Parser/init_common.c expected. | `dc1bd757` | Claimed | Bugs-first, Walter approved queue 2026-12-21 after 931; preserve active claims 905-907,917,919,921,929,930. |
 | Precision-aware bitfield reduce | 933 | Develop | Bitfield arithmetic reduce only when result precision is field width: no reduce vs plain operand precision>=width, unary -/~ reduce, __int128 bitfields reduce; keep mask for s.bf+pad. binop.c zc_binop_bitfield_reduce expected. | `dc1bd757` | Claimed | After 932, Walter approved queue 2026-12-21; preserve active claims. |
 
 
 <details>
-<summary>Closed history (297 rows)</summary>
+<summary>Closed history (298 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Union designated-init member switch | 932 | Develop | Zero-reinitialize union on designated-initializer member switch (C99 6.7.9p19): anon/named/reverse/file-scope/static/nested/wide-narrow/switch-back/partial shapes; same-member redesignate and full overwrite are clean controls. Parser/init_common.c expected. | `dc1bd757` | Landed as `7a968581` | Landed; diff 48/48, test 579/579, driver 493/493, style/OKF green. |
 | Complex __real__/__imag__ compound assignment | 931 | Develop | Fix __real__(c)/__imag__(c) compound assignment (+-*/) and prefix/postfix ++/-- being no-ops (postfix __imag__++ SIGSEGV at O0) for float/double complex across local/global/member/array/deref/volatile lvalues; simple assignment and long double complex are clean controls. Lowering only (assign/i64_vm_complex.c cxpart). | `75e8d1a7` | Landed as `dc1bd757` | Landed; diff 88/88, test 578/578, driver 493/493, style/OKF green. |
 | External SHN_COMMON own-linker repair | 928 | Develop | Fix external gcc -fcommon (SHN_COMMON) objects failing undefined-symbol in own linker: exempt commons in relocation undefined check and allocate commons before VMA/LMA layout so _sbss >= _edata; regression fixture. | `c0270a16` | Landed as `6a34097e` | Landed |
 | Optimized compare-exchange retry loops | 927 | Instinct compiler lane | Keep O2/O3 compare-exchange retry loops correct by preventing LICM store promotion across atomic RMW or fences. Emitters unchanged. | `937ff5b0` | Landed as `4f58a60a` | Native 577/577, optimizer sweep with no mismatches, all SIMD subgates and target UBSan 870/870. Original ARM-mode mixed raw/text reproduction 8/8. |
