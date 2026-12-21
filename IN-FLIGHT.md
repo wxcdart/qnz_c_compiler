@@ -8,6 +8,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | AArch32 fixed 64-bit caller placement | 952 | Instinct compiler lane | Use the Sprint 923 register/stack placement rule for outgoing fixed non-variadic signed and unsigned scalar 64-bit arguments. Preserve ABI and emitted output; exclude returns, FP, aggregates, variadics and RV32. | `eec72da0` | Claimed | Independent of 951; no queue change. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
+| OKF log rotation + okf.py timestamp fix | 954 | Develop | Rotate `docs/okf/log.md` (258KB): keep last ~30KB/~30 days, older entries to `docs/okf-archive/log-2026.md` outside bundle with pointer; fix `tools/okf/okf.py` update to replace (not prepend/duplicate) frontmatter `timestamp:` and make entry ordering coherent (one documented order). Tool + docs only; no compiler code. | `8a0dc371` | Claimed | OKF compression queue #1; independent of 952/917. |
 
 
 <details>
