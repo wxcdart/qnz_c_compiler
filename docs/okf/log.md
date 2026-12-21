@@ -22,6 +22,13 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-21: Sprint 942 joint hardening plan sequencing
+
+The [joint hardening plan](../joint_hardening_plan.md) now distinguishes
+active work from historical notes, clears only overlapping claims, and
+records what each track needs next. Sprint 941's linker joint stays intact.
+The rebase rule follows AGENTS.md §9. No compiler or gate changes.
+
 ## 2026-12-20: Sprint 918 joint-hardening plan published
 
 The shareable joint-hardening plan is now in the repo at
