@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-21T18:38:45Z
+timestamp: 2026-12-21T18:43:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -350,6 +350,24 @@ coverage is `make test` (Sprint 138). Timing/nondeterminism-sensitive
 tests are flagged `NONDET`/`skipped`, not hard-failed. Targeted runs:
 `opt_sweep.py --only <name>`, `--jit-only`, `--aot-only --no-gcc`,
 `--timeout 20 --json`.
+
+**Local Linux x86-64 AOT linking.** The system-link path in `zerocc`
+invokes the first `gcc` on `PATH`. Use a host-native GCC driver whose
+startup files and libraries (including `libm`) match the host loader and
+glibc. Keep the pinned Bootlin GCC 15.3 reference separate: `--gcc` selects
+the reference build, not the ZeroCC link driver. For an already built
+`zerocc`, if `/usr/bin/gcc` is the compatible driver:
+
+```sh
+BOOTLIN_GCC=/absolute/path/to/bootlin/bin/x86_64-linux-gcc
+PATH="/usr/bin:$PATH" python3 tools/verify/opt_sweep.py --gcc "$BOOTLIN_GCC"
+```
+
+If the AOT executable fails before `main` with a version error such as
+`GLIBC_2.43 not found`, treat that as a local toolchain setup error, not
+an optimizer regression or a passing result. Fix the link driver and
+rerun the affected cases. A reference executable that cannot start is
+also unavailable as a comparison. This local setup does not change CI.
 
 ### Type-tag full-corpus gate (Sprint 534)
 

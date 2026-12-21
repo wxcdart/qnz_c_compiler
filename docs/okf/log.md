@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T18:40:41Z
+timestamp: 2026-12-21T18:43:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-21 — Updated `build-and-verification.md`
+- Sprint 961: document host-compatible native AOT test linking via PATH, separate from the pinned GCC reference; treat loader version failures as setup errors.
 
 ## 2026-12-21 — Updated `abi-sysv-x86_64.md`
 - Sprint 960: compress small OKF pages (abi-sysv, architecture-pipeline, rv32-i64, dwarf, perf, hermetic; ~117 KB to ~58 KB), stale timestamps bumped. Docs only.
@@ -602,37 +605,3 @@ Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; pr
 
 ## 2026-12-19 — Updated `isa-backends.md`
 - Sprint 830 AArch32 HFA return interop: non-variadic HFA returns in s/d lanes, variadic keeps sret
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 832: accept enum constants in static floating-point initializers.
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 833: accept `-P` for GCC-style configure probes without changing plain `-E`.
-
-## 2026-12-19 — Updated `isa-backends.md`
-- Sprint 835: use native word stride for register-returned aggregate member access.
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 836: accept base qualifiers written after a tagged member type.
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 837: preserve atomic typedef bases in local declarations and atomic array element types in members.
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 838: accept `_Alignas` interleaved with file-scope storage and type qualifiers.
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 839: finish tracked brace-address groups after the scaled constant offset.
-
-## 2026-12-18: Sprint 777 RV64 fixed byte loops
-
-Use ordinary aligned eight-byte loads/stores for proven full chunks on RV64. Keep untouched paths for overlap, unknown alignment, tails and runtime counts. See [Optimization Passes](./optimization-passes.md#loop-idiom-recognition-sprints-232-486-474-489-756).
-
-## 2026-12-18: Sprint 769 FP to __int128 full range
-
-FP→`__int128` conversion uses the zero_rt `zc_fp_bits_to_i128` helper at every conversion site; compound assignment with an FP RHS follows the usual arithmetic conversions. See [ISA Backends](./isa-backends.md).
-
-## 2026-12-18: Sprint 764 riscv32 named long long placement
-
-Named riscv32 `long long` arguments pack with no even-pair rule and may split a7/stack (caller, callee save, `va_start` accounting); anonymous variadic arguments keep even-pair placement. See [ISA Backends](./isa-backends.md).
-
