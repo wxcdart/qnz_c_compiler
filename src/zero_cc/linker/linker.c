@@ -103,6 +103,7 @@ typedef struct {
 typedef struct {
     char name[16];
     bool write, exec, nobits;
+    bool layout_frozen; /* growth after VMA assignment errors (938) */
     uint64_t vma;
     uint64_t lma;
     uint64_t file_off;
@@ -559,6 +560,7 @@ static int resolve_symbols(ZcLink *L, char *err, size_t errsz) {
 /* ---------------- layout ---------------- */
 
 static int outsec_add(ZcOutSec *s, const uint8_t *data, size_t n) {
+    if (s->layout_frozen && n > 0) return -1;
     if (s->cursor + n > s->cap) {
         size_t nc = s->cap ? s->cap : 256;
         while (nc < s->cursor + n) nc *= 2;
@@ -574,6 +576,7 @@ static int outsec_add(ZcOutSec *s, const uint8_t *data, size_t n) {
 
 /* Extend a section's content with zeros (common-symbol allocation). */
 static int outsec_zero_extend(ZcOutSec *s, uint64_t new_cursor) {
+    if (s->layout_frozen && new_cursor > s->cursor) return -1;
     if (new_cursor <= s->cap) {
         memset(s->content + s->cursor, 0, (size_t)(new_cursor - s->cursor));
         s->cursor = new_cursor;
@@ -588,6 +591,21 @@ static int outsec_zero_extend(ZcOutSec *s, uint64_t new_cursor) {
     s->cap = nc;
     s->cursor = new_cursor;
     return 0;
+}
+
+/* Advance a NOBITS section: cursor and memsz move together (934/938). */
+static int outsec_nobits_extend(ZcOutSec *s, uint64_t new_cursor) {
+    if (s->layout_frozen && new_cursor > s->cursor) return -1;
+    if (new_cursor > s->cursor) s->cursor = new_cursor;
+    if (s->cursor > s->memsz) s->memsz = s->cursor;
+    return 0;
+}
+
+/* Derive size/memsz once from the cursor, then freeze growth (938). */
+static void outsec_derive_and_freeze(ZcOutSec *s) {
+    s->size = s->nobits ? 0 : s->cursor;
+    if (!s->nobits) s->memsz = s->cursor;
+    s->layout_frozen = true;
 }
 
 #include "zero_cc/linker/linker_section_routing.h"
@@ -924,7 +942,10 @@ static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errs
      * gap (size later becomes cursor, so gap bytes reach the file
      * and must not be uninitialized heap). */
     if (os->nobits) {
-        os->cursor = align_up(os->cursor, al);
+        if (outsec_nobits_extend(os, align_up(os->cursor, al)) != 0) {
+            snprintf(err, errsz, "layout frozen");
+            return -1;
+        }
     } else if (outsec_zero_extend(os, align_up(os->cursor, al)) != 0) {
         snprintf(err, errsz, "out of memory");
         return -1;
@@ -950,16 +971,11 @@ static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errs
             return -1;
         }
     } else {
-        /* NOBITS (.bss / NOLOAD): no file content, but the address space is
-         * consumed - advance the cursor so successive objects' BSS
-         * sections are laid out back-to-back, not on top of each
-         * other (which silently aliased their symbols). The output
-         * .bss section's file size stays 0; memsz is its vsize and
-         * must cover the alignment gap too (Sprint 934): symbol
-         * offsets include the gap, so memsz taken from the cursor
-         * keeps sh_size, LOAD p_memsz and _ebss past every symbol. */
-        os->cursor += ins->size;
-        if (os->cursor > os->memsz) os->memsz = os->cursor;
+        /* NOBITS: cursor/memsz advance together, gap included (934). */
+        if (outsec_nobits_extend(os, os->cursor + ins->size) != 0) {
+            snprintf(err, errsz, "layout frozen");
+            return -1;
+        }
     }
     if (out == 3) L->have_bss = true;
     return 0;
@@ -1049,7 +1065,6 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         uint8_t *p = os->content + 64;
         p[0] = 0xfe; p[1] = 0xe7;
         p[2] = 0x00; p[3] = 0xbf;
-        os->cursor = vt_size;
     }
 
     /* Pass 2: Lay out all other sections */
@@ -1073,11 +1088,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         if (lops->reserve_thunks(L, err, errsz) != 0) return -1;
     }
 
-    /* Allocate SHN_COMMON symbols at the end of .data before VMA/LMA
-     * allocation, like the ARM GOT below: growing .data after .bss got
-     * its VMA would leave _sbss below _edata with commons overlapping
-     * .bss (Sprint 928). The offset is recorded in sec_off; the final
-     * VMA is filled in once .data has one. */
+    /* Commons at end of .data before VMA allocation (928). */
     for (size_t i = 0; i < L->sym_count; i++) {
         ZcLinkSym *ls = &L->syms[i];
         if (!ls->is_common) continue;
@@ -1086,7 +1097,10 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         if (al < 8 || al > 4096 || (al & (al - 1)) != 0) al = 8;
         ZcOutSec *d = &L->outsec[2];
         if (al > d->max_align) d->max_align = al;
-        d->cursor = align_up(d->cursor, al);
+        if (outsec_zero_extend(d, align_up(d->cursor, al)) != 0) {
+            snprintf(err, errsz, "out of memory");
+            return -1;
+        }
         ls->sec_off = d->cursor;
         if (outsec_zero_extend(d, d->cursor + ls->size) != 0) {
             snprintf(err, errsz, "out of memory");
@@ -1094,11 +1108,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         }
     }
 
-    /* ARM synthesized GOT (R_ARM_GOT_BREL): reserve the 256-entry table at
-     * the end of .data before VMA/LMA allocation, so region accounting,
-     * _edata/_sbss and capacity checks all include it. The content must be
-     * zero-extended, not just the cursor: with no .data input the content
-     * pointer is NULL and emit_exec would memcpy from it (Sprint 920). */
+    /* ARM GOT reserve before VMA allocation, zero-extended (920). */
     if (L->machine == 40 /* EM_ARM */) {
         uint64_t got_off = (L->outsec[2].cursor + 3) & ~3ULL;
         if (outsec_zero_extend(&L->outsec[2], got_off + 256 * 4) != 0) {
@@ -1191,6 +1201,8 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
                 return -1;
             }
 
+            outsec_derive_and_freeze(&L->outsec[i]);
+
             uint64_t al = L->outsec[i].max_align;
             if (al < 8) al = 8;
 
@@ -1214,17 +1226,13 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             /* LMA allocation */
             if (L->outsec[i].nobits) {
                 L->outsec[i].lma = 0;
-                L->outsec[i].size = 0;
             } else if (ss && ss->has_explicit_lma) {
                 L->outsec[i].lma = ss->explicit_lma;
-                L->outsec[i].size = L->outsec[i].cursor;
             } else if (lidx == vidx && vidx >= 0) {
                 L->outsec[i].lma = L->outsec[i].vma;
-                L->outsec[i].size = L->outsec[i].cursor;
             } else if (lidx >= 0) {
                 reg_curr[lidx] = align_up(reg_curr[lidx], al);
                 L->outsec[i].lma = reg_curr[lidx];
-            L->outsec[i].size = L->outsec[i].cursor;
                 reg_curr[lidx] += L->outsec[i].cursor;
             }
         }
@@ -1240,6 +1248,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             }
         }
     } else {
+        for (int i = 0; i < 4; i++) outsec_derive_and_freeze(&L->outsec[i]);
         const TargetLinkerOps *lops = zero_cc_get_linker_ops(L->machine);
         uint64_t v = (L->pie && L->machine == EM_X86_64) ? 0 :
                      (lops ? lops->default_text_base : ZC_TEXT_BASE);
@@ -1254,7 +1263,6 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             v = align_up(v, al);
             L->outsec[i].vma = v;
             L->outsec[i].lma = v;
-            L->outsec[i].size = L->outsec[i].cursor;
             v = L->outsec[i].vma + L->outsec[i].cursor;
         }
         if (L->pie && L->rela_dyn_size > 0 && L->outsec[2].cursor == 0) {
@@ -1267,7 +1275,6 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             v = align_up(v, al);
             L->outsec[3].vma = v;
             L->outsec[3].lma = v;
-            L->outsec[3].size = 0;
         }
     }
 

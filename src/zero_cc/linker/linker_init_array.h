@@ -21,7 +21,6 @@ static int place_init_arrays(ZcLink *L, char *err, size_t errsz) {
                     snprintf(err, errsz, "out of memory staging startup array");
                     return -1;
                 }
-                L->outsec[2].cursor = L->init_array_start;
                 have_array = true;
             }
             if (place_input_section(L, oi, si, err, errsz) != 0) return -1;

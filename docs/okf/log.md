@@ -4024,3 +4024,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `own-linker.md`
 - Sprint 937: NOLOAD canonical section extent accounted as memsz
+
+## 2026-12-21 — Updated `own-linker.md`
+- Sprint 938: layout-freeze invariant, size/memsz derived once before VMA

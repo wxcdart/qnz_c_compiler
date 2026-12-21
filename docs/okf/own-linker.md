@@ -438,6 +438,19 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
       symbols use `memsz` for any nobits section. Regression:
       `test_noload_canonical_data` (thumb, GOT reserve included).
 
+19. **Layout-freeze invariant (Sprint 938)**:
+    - All cursor/memsz growth (input placement, init arrays, thunks,
+      commons, ARM GOT) runs before VMA/LMA assignment. That phase
+      boundary is now mechanical: `outsec_derive_and_freeze` derives
+      `size`/`memsz` once from the cursor and sets `layout_frozen`;
+      `outsec_add`, `outsec_zero_extend`, and
+      `outsec_nobits_extend` refuse growth on a frozen section.
+      Direct cursor writes were funneled through those helpers, so a
+      future reservation added in the wrong phase fails loudly
+      instead of recreating the 920/928/934 shape. No public path
+      triggers the guard today; baremetal/linker gates cover the
+      unchanged layout paths.
+
 ## Known limitations (documented, not bugs)
 
 - The own ELF linker emits static executables, including the x86-64

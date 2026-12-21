@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 938: own-linker layout phase boundary is mechanical — output sections derive size/memsz once from the cursor and freeze at VMA assignment; any later growth through the section helpers errors instead of silently corrupting layout (the 920/928/934 class). Direct cursor writes funneled through the helpers. No behavior change intended.
 - Sprint 937: `(NOLOAD)` on a canonical content section (`.data (NOLOAD)`) now accounts its reserved extent (inputs, commons, GOT, init arrays) as memsz, so `_edata`, section headers, and region advance cover it and `.bss` no longer overlaps. Regression in `tools/verify/baremetal_test.py`.
 - Sprint 936: linker-script explicit section addresses (`.text 0x08001000 :`) are now parsed and honored instead of silently ignored, and the region cursor advances past the explicit extent so following region sections do not overlap. Regression in `tools/verify/baremetal_test.py`.
 - Sprint 935: own-linker script sections assigned to a nonexistent memory region now fail with an unknown-region diagnostic instead of silently landing at VMA 0. Regression in `tools/verify/baremetal_test.py`.
