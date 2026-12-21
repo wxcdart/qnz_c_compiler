@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Sequential changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T02:31:13Z
+timestamp: 2026-12-21T03:28:20Z
 timestamp: 2026-12-20T03:48:52Z
 timestamp: 2026-12-19T19:29:42Z
 timestamp: 2026-12-19T19:52:57Z
@@ -3968,3 +3968,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-20 — Updated `zero-rt.md`
 - Sprint 912: ship libc-backed stack/global ASan in the native x86-64 musl bundle
+
+## 2026-12-21 — Updated `zero-rt.md`
+- Sprint 925 routes native package-neon CI staging through sysroot-x86_64 so its ASan support object is built first.

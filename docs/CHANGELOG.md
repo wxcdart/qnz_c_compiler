@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 925: build the host-side ASan support object before x86-64 sysroot staging in package-neon CI. The producer still uses system GCC; the AArch64 artifact and consumer checks are unchanged.
+
 - Sprint 923: share the fixed AArch32 64-bit integer pair decision between callee parameter save and the trampoline word planner. Keep outgoing placement separate; run the focused GCC interop fixture in the existing ILP32 CI job.
 
 - Sprint 912: ship the existing stack/global AddressSanitizer runtime in the native Linux x86-64 musl bundle. Installed instrumented programs use musl startup and allocation, with no host GCC or libasan at link or run time.

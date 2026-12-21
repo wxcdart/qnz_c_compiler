@@ -232,7 +232,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends gcc-13-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user-static
           make -j"$(nproc)" build/bin/zerocc build/lib/zero_rt.a build/lib/zero_rt_aarch64.a
           make sysroot-aarch64 AARCH64_SYSROOT_CC="aarch64-linux-gnu-gcc-13 -static"
-          sh tools/toolchain/build_sysroot.sh --arch x86_64 --cc "gcc -static"
+          make sysroot-x86_64 SYSROOT_CC="gcc -static"
           sh tools/toolchain/package_release.sh --arch x86_64 --version neon-ci --out-dir dist
           sh tools/toolchain/package_aarch64_sysroot.sh neon-ci dist
       - name: Installed-package NEON gate (clean consumer, no GCC)

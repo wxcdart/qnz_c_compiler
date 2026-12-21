@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-21T01:06:26Z
+timestamp: 2026-12-21T03:28:20Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -28,6 +28,8 @@ Sprint 911: the slim x86-64 `libzerort.a` includes `soft_quad.o` and `soft_decim
 
 Sprint 912: x86-64 bundled static AOT can use `-fsanitize=address` for the existing stack/global checks. The slim archive gets `asan_musl.o`, an uninstrumented build of the libc-backed source already used by JIT, rather than freestanding `asan.o` and `os.o`. It resolves `mmap`, `write` and `_exit` from musl. Startup, allocation, normal exit and atexit registration stay with musl. Installed checks run at `-O0` through `-O3` with an empty `PATH`: clean stack/globals and FP args, musl entry and atexit, and exact stack/global reports from separate negative fixtures. No instrumentation change, new heap/use-after-free coverage, other target ISA, or host libasan requirement.
 
+
+Sprint 925: package-neon CI stages the native sysroot with `make sysroot-x86_64 SYSROOT_CC="gcc -static"` so Make builds `asan_musl.o` before the staging script checks for it. The AArch64 artifact still uses its separate existing build path.
 
 Sprint 909 separates the existing hashed lock pool and the new wide atomic entry points into `atomic.o`; pulling wide atomics no longer pulls the numeric helpers in `complex.o`. Every relevant JIT, full and slim runtime has the same lock-pool design, and all accesses to one object must use the same runtime instance. Both endpoints of a wide operation use sequentially consistent fences, and acquire/release on the shared bucket serializes all byte copies. Failed compare-exchange writes every observed byte to `expected`; success leaves `expected` untouched. Weak compare-exchange may be implemented as strong. These widths are never lock-free. The installed x86-64 native and AArch64 companion tests run GNU and C11 struct/vector cases with four contending threads, using no toolchain on `PATH`. Hosted interoperability with a separate libatomic lock pool, independent DSO instances, or other native runtimes is not supported.
 
