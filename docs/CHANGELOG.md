@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 906: preserve the signed or unsigned 128-bit value form when a bit-field read on a 64-bit target extracts only the low word. Direct signed `__int128:33` comparisons now agree with GCC.
+
 - Sprint 905: preserve full-width signed and unsigned 64-bit bit-field values in automatic brace initializers. The initializer stamp encodes width minus one, covering widths 1 through 64.
 
 - Sprint 946: remove the copied sprint board from `docs/development_plan.md`. Link to `IN-FLIGHT.md` for claims, landing order and closed work, and keep the strategic roadmap and evidence requirements in the plan. Markdown only.

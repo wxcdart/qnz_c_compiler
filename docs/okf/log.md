@@ -4067,3 +4067,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `frontend-and-types.md`
 - Sprint 905: Preserve widths 1 through 64 in the automatic bit-field initializer stamp.
+
+## 2026-12-21 — Updated `frontend-and-types.md`
+- Sprint 906: Widen low-word __int128 bit-field reads after scalar extraction.

@@ -704,6 +704,15 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 return val_temp;
             }
 
+            /* This field fits in the low word of its allocation unit.
+             * Extract an actual scalar before using scalar operations. */
+            bool narrow_i128 = member_is_128 && !zc_target_is_32bit(c);
+            if (narrow_i128) {
+                int lo = zc_alloc_temp(c);
+                ir_emit_lo128(c, lo, val_temp);
+                val_temp = lo;
+            }
+
             /* scalar_storage_order("big-endian"): the stored unit
              * bytes are big-endian - byte-swap the loaded unit into
              * the value domain before the bit shift/mask. */
@@ -748,6 +757,8 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
                 else ir_emit_sub(c, ext_temp, xor_temp, sign_temp);
                 val_temp = ext_temp;
             }
+            if (narrow_i128)
+                return zc_bf_value_to_i128(c, val_temp, is_signed, true);
             if (bf_wide && bit_width <= 32) {
                 int t = zc_alloc_temp(c);
                 ir_emit_trunc64_32(c, t, val_temp);
