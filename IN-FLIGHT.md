@@ -6,6 +6,8 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Linker-script OVERLAY hang | 948 | Develop | OVERLAY in SECTIONS must diagnose unsupported instead of hanging (nested braces leave stray '}' that top-level unknown-token skip never advances past); unmatched top-level '}' is an error. Regression with timeout guard in baremetal harness. | `65bff71a` | Claimed | Bugs-first, before 950. |
+| Linker-script unsupported-construct diagnostics | 950 | Develop | PHDRS, SORT_BY_NAME/SORT, non-canonical input wildcards, ASSERT, INPUT/GROUP, CREATE_OBJECT_SYMBOLS, LONG/QUAD/BYTE/SHORT data commands, fill expressions and sibling reproduced unsupported constructs must diagnose + nonzero exit, never silent-ignore; README Known Limitations explicit-VMA + diagnosed wording. No feature implementation. | `65bff71a` | Claimed | After 948. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
 
 
