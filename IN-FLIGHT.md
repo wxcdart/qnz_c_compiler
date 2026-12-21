@@ -8,15 +8,15 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | x86-64 int64_t full-width bitfield brace initialization | 905 | Instinct compiler lane | Preserve the initializer of an int64_t:64 bitfield that is zeroed by brace initialization; assignment and the 33-/63-bit and plain int64_t controls must stay correct. | `a166a69b` | Claimed | Reproduced on 52949475; after existing queue, no reorder. Separate from 897 and the still-unreproduced int64_t:33 by-value report. |
 | x86-64 signed __int128:33 comparison with long long | 906 | Instinct compiler lane | Match GCC for the reduced direct signed __int128:33 bitfield comparison against long long; the stored value and explicit long long cast are passing controls. | `a166a69b` | Claimed | Reproduced on 52949475; after existing queue, no reorder. Separate from 905, 861 and the int64_t:33 by-value report. |
-| x86-64 reported int64_t:33 by-value bitfield corruption | 907 | Instinct compiler lane | Investigate the reported by-value struct argument/return corruption. Not reproduced in the 576-declaration sweep; need the exact BF declaration and make_bf/use_bf bodies. | `a141fec3` | Investigation only (reported, not reproduced) | No code change without a repro; separate from 905 and 906; no queue reorder. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
 
 
 <details>
-<summary>Closed history (310 rows)</summary>
+<summary>Closed history (311 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| x86-64 reported int64_t:33 by-value bitfield corruption | 907 | Instinct compiler lane | Investigated reported by-value struct argument/return corruption. The 576-declaration sweep did not reproduce it. | `a141fec3` | Closed: cannot reproduce | Original BF declaration and make_bf/use_bf bodies are unavailable. No compiler change; separate from 905 and 906. |
 | README.md current-state audit | 943 | Develop | Docs only: README synced to current state (linker freeze/commons/script diagnostics, .zir/Python builder, bundled ASan scope, nested-context opt-in limits, smoke/LTO/PGO/target-ASan gates, refreshed snapshots); generated counts/support matrix verified via test-opcode-table. | `c3e8088e` | Landed `f7cb23b9`; OKF lint PASS 25/25; MD-only no regate. | Closed. |
 | Joint hardening plan sequencing | 942 | Instinct docs lane | Finish overlap-based sequencing, track handoff, CI status and exact-tree rebase notes. Docs only. | `3ff45363` | Landed as `c476e969` | Compiler build and unchanged SHA-256; style and OKF lint/index pass. Queue unchanged. |
 | Joint-hardening plan update to current tip with linker joint | 941 | Develop | Docs only: plan synced to 832a14af, Step 0 status, own-linker layout as Joint 8 closed with contract. | `832a14af` | Landed `e1128612`; OKF lint PASS 25/25; MD-only no regate. | Closed. |
