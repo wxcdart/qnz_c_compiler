@@ -8,15 +8,15 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | AArch32 fixed 64-bit caller placement | 952 | Instinct compiler lane | Use the Sprint 923 register/stack placement rule for outgoing fixed non-variadic signed and unsigned scalar 64-bit arguments. Preserve ABI and emitted output; exclude returns, FP, aggregates, variadics and RV32. | `eec72da0` | Claimed | Independent of 951; no queue change. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
-| OKF compression: sanitizer-roadmap | 959 | Develop | Docs only: compress/reorder `docs/okf/sanitizer-roadmap.md`, shipped vs roadmap. | `8d1662e4` | Claimed | After 958. |
 | OKF compression: small-page batch | 960 | Develop | Docs only: compress abi-sysv/architecture/rv32/dwarf/perf/hermetic OKF pages, stale timestamps. | `8d1662e4` | Claimed | After 959; isa-backends after 952 lands, host-runtime after 917. |
 
 
 <details>
-<summary>Closed history (327 rows)</summary>
+<summary>Closed history (328 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| OKF compression: sanitizer-roadmap | 959 | Develop | Docs only: compress/reorder `docs/okf/sanitizer-roadmap.md`, shipped vs roadmap. | `fdddd307` | Landed `b60a8f5a`; 55,496 B/706 lines to 22,411 B/312 lines; okf lint PASS, index OK, MD-only. | Closed. |
 | OKF compression: frontend-and-types | 958 | Develop | Docs only: compress `docs/okf/frontend-and-types.md`, chronicle to rules+table, fact-preservation check. | `57de04b4` | Landed `0e7a0435`; 216,453 B/980 lines to 73,444 B/200 lines; okf lint PASS, index OK, MD-only. | Closed. |
 | OKF compression: ir-and-regalloc | 957 | Develop | Docs only: compress `docs/okf/ir-and-regalloc.md`, narratives to invariants verbatim where load-bearing. | `ba4a40e1` | Landed `1f2555a2`; 131,991 B/460 lines to 56,093 B/890 lines; okf lint PASS, index OK, MD-only. | Closed. |
 | OKF compression: optimization-passes | 956 | Develop | Docs only: compress `docs/okf/optimization-passes.md`, closed-kernel chronicle to table, preserve pass invariants. | `34a3c026` | Landed `2827c1a3`; 154,179 B/572 lines to 63,976 B/293 lines; okf lint PASS, index OK, MD-only. | Closed. |
