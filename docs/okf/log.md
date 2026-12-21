@@ -3986,3 +3986,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `own-linker.md`
 - Sprint 920: ARM synthesized GOT reserved before VMA/LMA allocation with zero-extended .data content; fixes Cortex-M no-.data linker SIGSEGV and _sbss below _edata. See Own Linker.
+
+## 2026-12-21 — Updated `optimization-passes.md`
+- Sprint 927 keeps LICM store promotion from crossing atomic RMW operations and fences.

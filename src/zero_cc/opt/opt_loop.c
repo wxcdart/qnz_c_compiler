@@ -787,15 +787,16 @@ void opt_licm_store_hoist(ZeroCCCompiler *c) {
         int end = (int)cfg->blocks[u].end - 1;
         if (end - start < 3) continue;
 
-        /* Purity check: loop must have no calls, returns, syscalls, inline asm */
+        /* Delaying stores across an atomic RMW or fence needs an alias and
+         * memory-order proof. In particular, CAS failure writes back the
+         * observed value for the next retry, including in a nested loop. */
         bool safe = true;
         for (int i = start; i <= end; i++) {
             Instr *ins = ir_get(c, i);
             if (!ins) continue;
-            if (ins->op == OP_CALL || ins->op == OP_CALL_INDIRECT ||
-                ins->op == OP_SYSCALL || ins->op == OP_CLONE ||
-                ins->op == OP_ASM || ins->op == OP_RET ||
-                ins->op == OP_EPILOGUE || ins->op == OP_SETJMP || ins->op == OP_LONGJMP) {
+            if (ir_op_has_flags(ins->op, IR_OPF_CALL | IR_OPF_ASM | IR_OPF_RET |
+                                IR_OPF_EPILOGUE | IR_OPF_SETJMP | IR_OPF_ATOMIC |
+                                IR_OPF_MFENCE)) {
                 safe = false;
                 break;
             }

@@ -110,7 +110,7 @@ Sprint 827 refuses ADCE before it uses post-dominators when a reachable block ha
    - **LICM Store Hoisting (`opt_licm_store_hoist`, Sprint 215 / Sprint 223)**:
      - Detects invariant memory store patterns (`*p = val`, `*p += ...`, `p->field += ...`, `a[k] += ...`) inside countable loops.
      - Invariant address resolution: verifies address operand is loop-invariant using `check_addr_invariant` and `is_same_addr`, tracking pointer addresses loaded from unwritten stack slots (`addr_slot`), matching frontend local pointer/parameter load patterns across loop iterations.
-     - Purity check: loop must contain no calls, indirect calls, syscalls, clones, inline asm, setjmp/longjmp, or epilogues.
+     - Purity check: loop must contain no calls, indirect calls, syscalls, clones, inline asm, setjmp/longjmp, returns, or epilogues. Sprint 927 also refuses atomic RMW and fence operations because moving ordinary accesses across them requires an alias and ordering proof. `test/jit/atomic_cas_retry.c` checks a nested retry whose first comparison must fail and update `expected`.
      - Allocates a dedicated accumulator temporary (`zc_alloc_temp`) in the preheader (`accum_temp = *addr_temp`), replaces in-loop loads and stores with register moves (`OP_MOV_REG`), and commits the final value to memory (`*addr_temp = accum_temp`) on loop exit blocks.
      - Multi-exit support: identifies all exit target labels and emits the committing store at every loop exit.
      - Preserves 0-trip loop semantics by loading the initial value before the loop and storing back on exit.
