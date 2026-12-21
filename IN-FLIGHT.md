@@ -8,6 +8,12 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | AArch32 fixed 64-bit caller placement | 952 | Instinct compiler lane | Use the Sprint 923 register/stack placement rule for outgoing fixed non-variadic signed and unsigned scalar 64-bit arguments. Preserve ABI and emitted output; exclude returns, FP, aggregates, variadics and RV32. | `eec72da0` | Claimed | Independent of 951; no queue change. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
+| OKF compression: build-and-verification | 955 | Develop | Docs only: compress `docs/okf/build-and-verification.md`, fix 165/186-test counts and C23 description, preserve gate facts. | `8d1662e4` | Claimed | OKF compression queue item 2; land first. |
+| OKF compression: optimization-passes | 956 | Develop | Docs only: compress `docs/okf/optimization-passes.md`, closed-kernel chronicle to table, preserve pass invariants. | `8d1662e4` | Claimed | After 955. |
+| OKF compression: ir-and-regalloc | 957 | Develop | Docs only: compress `docs/okf/ir-and-regalloc.md`, narratives to invariants verbatim where load-bearing. | `8d1662e4` | Claimed | After 956. |
+| OKF compression: frontend-and-types | 958 | Develop | Docs only: compress `docs/okf/frontend-and-types.md`, chronicle to rules+table, fact-preservation check. | `8d1662e4` | Claimed | After 957. |
+| OKF compression: sanitizer-roadmap | 959 | Develop | Docs only: compress/reorder `docs/okf/sanitizer-roadmap.md`, shipped vs roadmap. | `8d1662e4` | Claimed | After 958. |
+| OKF compression: small-page batch | 960 | Develop | Docs only: compress abi-sysv/architecture/rv32/dwarf/perf/hermetic OKF pages, stale timestamps. | `8d1662e4` | Claimed | After 959; isa-backends after 952 lands, host-runtime after 917. |
 
 
 <details>
