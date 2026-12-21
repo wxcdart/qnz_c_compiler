@@ -393,6 +393,17 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
       heap when one did, and on the script path placed `_sbss` before
       `_edata` because region accounting ran before the reservation.
 
+14. **External SHN_COMMON allocation (Sprint 928)**:
+    - Commons from external `-fcommon` objects merge by max size and max
+      alignment (`st_value`), are exempt from the relocation undefined
+      check, and are allocated zero-filled at the end of `.data` in
+      `layout_sections` before VMA/LMA allocation (same shape as the
+      Sprint 920 GOT reservation). Allocating them during symbol
+      finalization, after `.bss` had its VMA, would leave `_sbss` below
+      `_edata` with commons overlapping `.bss`; before this sprint the
+      undefined check rejected them outright. Regression:
+      `common_gccobj` in `tools/verify/linker_tests.py`.
+
 ## Known limitations (documented, not bugs)
 
 - The own ELF linker emits static executables, including the x86-64

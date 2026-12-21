@@ -118,7 +118,7 @@ def link_system(workdir, objs, exe="app_sys"):
 
 
 def case_link_run(name, sources, expect_rc=0, diff=True, archives_of=(),
-                  gcc_sources=()):
+                  gcc_sources=(), gcc_flags=()):
     """Compile -> own-link -> run; optionally compare against gcc link.
 
     archives_of: indices into `sources` whose objects are packed into a
@@ -132,7 +132,8 @@ def case_link_run(name, sources, expect_rc=0, diff=True, archives_of=(),
         for i, n in enumerate(sources):
             o = os.path.join(work, n[:-2] + ".o")
             if i in gcc_sources:
-                p = subprocess.run(["gcc", "-c", src(n), "-o", o],
+                p = subprocess.run(["gcc", "-c"] + list(gcc_flags) +
+                                   [src(n), "-o", o],
                                    capture_output=True, text=True)
                 if p.returncode != 0:
                     raise RuntimeError(f"gcc {n} failed: {p.stderr}")
@@ -1102,6 +1103,10 @@ def main(argv=None):
     # handling of gcc-style section families (.data.rel.ro, .eh_frame).
     case_link_run("cross_ptr_gccobj", ["ptr_main.c", "ptr_impl.c"],
                   gcc_sources=(0,))
+    # external SHN_COMMON (gcc -fcommon tentative definitions) must link,
+    # zero-fill, keep alignment, and not overlap .bss (Sprint 928).
+    case_link_run("common_gccobj", ["common_main.c", "common_impl.c"],
+                  gcc_sources=(1,), gcc_flags=("-fcommon",))
     case_link_run("big", ["big_main.c", "big_impl.c"])
     case_link_run("str2", ["str2_main.c", "str2_impl.c"])
     case_link_run("chain3", ["c3_top.c", "c3_mid.c", "c3_leaf.c"])

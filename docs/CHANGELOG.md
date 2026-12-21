@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 928: link external SHN_COMMON symbols (gcc -fcommon tentative definitions) in the own linker: exempt commons from the relocation undefined check, merge max size/alignment, and allocate them zero-filled in .data before VMA/LMA layout so _sbss stays at or after _edata. Pure-zerocc links are unchanged.
+
 - Sprint 920: reserve the ARM synthesized GOT before VMA/LMA allocation with zero-extended .data content, fixing the Cortex-M no-.data linker SIGSEGV and AArch32/Thumb _sbss below _edata. Other targets and the always-reserve 1K GOT behavior are unchanged.
 
 - Sprint 927: keep compare-exchange retry loops correct at `-O2` and `-O3` by refusing LICM store promotion across atomic read-modify-write operations or fences. Emitters are unchanged.

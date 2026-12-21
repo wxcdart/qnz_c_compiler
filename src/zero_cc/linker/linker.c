@@ -88,7 +88,8 @@ typedef struct {
     bool is_common;
     bool is_referenced; /* referenced by a live section or root */
     bool is_section;    /* section symbol: vma follows its output section */
-    uint64_t sec_off;   /* for section symbols: offset within the section */
+    uint64_t sec_off;   /* section syms: offset in section; commons: .data offset */
+    uint64_t common_align; /* SHN_COMMON alignment (st_value), merged max */
     uint64_t size;
     uint8_t stype;      /* STT for the output symtab */
     bool is_hidden;     /* STV_HIDDEN visibility in output symtab */
@@ -503,9 +504,12 @@ static int resolve_object_symbols(ZcLink *L, int oi, char *err, size_t errsz) {
             if (!ls->is_common) {
                 ls->is_common = true;
                 ls->size = s->size;
-            } else if (s->size > ls->size) {
-                ls->size = s->size;
+                ls->common_align = s->value;
+            } else {
+                if (s->size > ls->size) ls->size = s->size;
+                if (s->value > ls->common_align) ls->common_align = s->value;
             }
+            ls->stype = ZC_STT_OBJECT;
             continue;
         }
         /* Defined in a section. */
@@ -1048,6 +1052,27 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         if (lops->reserve_thunks(L, err, errsz) != 0) return -1;
     }
 
+    /* Allocate SHN_COMMON symbols at the end of .data before VMA/LMA
+     * allocation, like the ARM GOT below: growing .data after .bss got
+     * its VMA would leave _sbss below _edata with commons overlapping
+     * .bss (Sprint 928). The offset is recorded in sec_off; the final
+     * VMA is filled in once .data has one. */
+    for (size_t i = 0; i < L->sym_count; i++) {
+        ZcLinkSym *ls = &L->syms[i];
+        if (!ls->is_common) continue;
+        if (L->gc_sections && !ls->is_referenced) continue;
+        uint64_t al = ls->common_align;
+        if (al < 8 || al > 4096 || (al & (al - 1)) != 0) al = 8;
+        ZcOutSec *d = &L->outsec[2];
+        if (al > d->max_align) d->max_align = al;
+        d->cursor = align_up(d->cursor, al);
+        ls->sec_off = d->cursor;
+        if (outsec_zero_extend(d, d->cursor + ls->size) != 0) {
+            snprintf(err, errsz, "out of memory");
+            return -1;
+        }
+    }
+
     /* ARM synthesized GOT (R_ARM_GOT_BREL): reserve the 256-entry table at
      * the end of .data before VMA/LMA allocation, so region accounting,
      * _edata/_sbss and capacity checks all include it. The content must be
@@ -1261,14 +1286,8 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
                              ? L->script.ram.origin
                              : align_up(L->outsec[1].vma + L->outsec[1].size, ZC_PAGE);
             }
-            d->cursor = align_up(d->cursor, 8);
-            ls->vma = d->vma + d->cursor;
-            d->cursor += ls->size;
-            if (outsec_zero_extend(d, d->cursor) != 0) {
-                snprintf(err, errsz, "out of memory");
-                return -1;
-            }
-            if (d->cursor > d->size) d->size = d->cursor;
+            /* Storage was reserved before VMA allocation (above). */
+            ls->vma = d->vma + ls->sec_off;
             ls->obj = -1;
             ls->stype = ZC_STT_OBJECT;
         } else if (ls->obj >= 0) {
@@ -1660,7 +1679,8 @@ static int apply_relocations(ZcLink *L, char *err, size_t errsz) {
                 if (sym->shndx == 0 || sym->bind != ZC_STB_LOCAL) {
                     /* UND: resolved as a definition, or a hard error (weak UND = 0). */
                     ZcLinkSym *ls = sym_find(L, sym->name);
-                    if (!ls || (ls->obj == -1 && !ls->is_section)) {
+                    if (!ls || (ls->obj == -1 && !ls->is_section &&
+                                !ls->is_common)) {
                         if (sym->bind == ZC_STB_WEAK) {
                             S = 0;
                         } else {

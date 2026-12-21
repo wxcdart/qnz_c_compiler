@@ -3989,3 +3989,5 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `optimization-passes.md`
 - Sprint 927 keeps LICM store promotion from crossing atomic RMW operations and fences.
+## 2026-12-21 — Updated `own-linker.md`
+- Sprint 928: external SHN_COMMON symbols link and allocate before VMA/LMA layout; fixes undefined-symbol failure for gcc -fcommon objects and _sbss below _edata overlap. See Own Linker.
