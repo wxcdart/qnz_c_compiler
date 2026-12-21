@@ -10,7 +10,7 @@ status: active
 
 # Hermetic Toolchain and Release Roadmap (Stream 7)
 
-Goal: users can build and run supported static programs without system GCC or binutils; contributors can fetch pinned reference tools without root. This page preserves the numbered tasks and decision criteria. The [development plan](../ZEROCC_Development_Plan.md) and [live claims](../../IN-FLIGHT.md) say what is actually being worked on.
+Goal: users can build and run supported static programs without system GCC or binutils; contributors can fetch pinned reference tools without root. This page preserves the numbered tasks and decision criteria. The [development plan](../development_plan.md) and [live claims](../../IN-FLIGHT.md) say what is actually being worked on.
 
 ## Task map
 

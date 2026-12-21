@@ -4,6 +4,8 @@
 
 - Sprint 945: README prerequisites table now lists GCC 14.4+ for host ASan/UBSan builds (`make asan`, `HOST_GCC` override; GCC 14.3 failed some AVX-512 FP16 fixtures under ASan), distinct from the core GCC ≥13/Clang ≥14 build requirement and the gcc-15 differential reference. Docs only.
 
+- Sprint 944: rename `docs/ZEROCC_Development_Plan.md` to `docs/development_plan.md` and refresh it to current `main`: board status separates active claims (905, 906, parked 917), 907 closed as cannot reproduce, and landed work; roadmap lanes and verification snapshots reconciled with the README. Live links in README and the OKF pages follow the rename; historical changelog, log and archive mentions keep the old name. Documentation only.
+
 - Sprint 943: update README.md to current state — own-linker layout-freeze/commons/script diagnostics, textual IR (.zir) and Python builder, bundled ASan scope, nested-function context opt-in limits, Lua/suckless/nginx smoke plus LTO/PGO/target-ASan gates, and refreshed test-result snapshots. Generated counts and support matrix verified via `make test-opcode-table`, not hand-edited. Docs only.
 
 - Sprint 942: finish the joint hardening plan refresh with overlap-based sequencing, the current CI snapshot and rebase rule, and per-track next actions. Documentation only.

@@ -22,6 +22,14 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-21: Sprint 944 development plan rename and refresh
+
+The project plan is now [docs/development_plan.md](../development_plan.md)
+(was `ZEROCC_Development_Plan.md`) and records current board status: active
+claims 905, 906 and parked 917, 907 closed as cannot reproduce, and the landed
+work since Sprint 692. A claim is not described as a fix. Inbound links in the
+README and OKF pages follow the rename. No compiler or gate changes.
+
 ## 2026-12-21: Sprint 942 joint hardening plan sequencing
 
 The [joint hardening plan](../joint_hardening_plan.md) now distinguishes

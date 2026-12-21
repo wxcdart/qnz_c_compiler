@@ -272,7 +272,7 @@ ZeroCC maintains an **Open Knowledge Format (OKF v0.2)** knowledge graph in [`do
 | `docs/nested_function_contexts.md` | Nested-function context design; opt-in W^X pool status |
 | `docs/joint_hardening_plan.md` | Joint-hardening plan: subsystem-boundary contracts and sequencing |
 | `docs/CHANGELOG.md` | Full release notes |
-| `docs/ZEROCC_Development_Plan.md` | Project development roadmap |
+| `docs/development_plan.md` | Project development roadmap |
 | `docs/coding_style.md` | C style & convention rules |
 | `tools/README.md` | Verification & tooling suite documentation |
 
@@ -405,7 +405,7 @@ Include enough for someone else to run the same test:
 
 ## Future Roadmap
 
-See the [development plan](docs/ZEROCC_Development_Plan.md) for active claims and unpicked roadmap options, and the [toolchain roadmap](docs/okf/hermetic-toolchain-roadmap.md) for release criteria.
+See the [development plan](docs/development_plan.md) for active claims and unpicked roadmap options, and the [toolchain roadmap](docs/okf/hermetic-toolchain-roadmap.md) for release criteria.
 
 ## Self-Hosting
 

@@ -15,7 +15,7 @@ status: active
 Welcome to the **ZeroCC Knowledge Graph**. Start here to navigate architectural rules, ABI invariants, IR design, optimization passes, and verification workflows without scanning the entire 80+ file `docs/` archive.
 
 - **Changelog / Evolution**: [Bundle Log](./log.md) | [Full Project Changelog](../CHANGELOG.md)
-- **Project Roadmap**: [Development Plan](../ZEROCC_Development_Plan.md)
+- **Project Roadmap**: [Development Plan](../development_plan.md)
 - **Recent results**: [Landed kernel measurements](./perf-measurements.md#recent-generated-code-benchmarks) | [Live sprint claims](../../IN-FLIGHT.md)
 
 ---

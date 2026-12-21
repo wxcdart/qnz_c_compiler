@@ -639,9 +639,9 @@ prerequisites that were tracked before it shipped are now **complete**:
 The companion "compile a real project" differential gate remains open in parallel (it is a
 higher-value miscompile oracle than target-side sanitizers) but is no longer a hard blocker for
 `zero_san` — Phase 1 is promoted to **Current Priorities #1** in
-[`docs/ZEROCC_Development_Plan.md`](../../docs/ZEROCC_Development_Plan.md).
+[`docs/development_plan.md`](../development_plan.md).
 
-> **Re-evaluated (promoted):** `zero_san` Phase 1 (signed-integer-overflow) is now **Current Priorities #1** in [`docs/ZEROCC_Development_Plan.md`](../../docs/ZEROCC_Development_Plan.md), started under clause (a) above (architecture de-risking) — the real-project differential gate remains open in parallel and is no longer a hard blocker. The companion canary-stack work (`-fstack-protector`) is Current Priorities #2 and follows this page’s *runtime-follows-link-mode* pattern (cookie/`__stack_chk_fail` in `zero_rt` for the freestanding path).
+> **Re-evaluated (promoted):** `zero_san` Phase 1 (signed-integer-overflow) is now **Current Priorities #1** in [`docs/development_plan.md`](../development_plan.md), started under clause (a) above (architecture de-risking) — the real-project differential gate remains open in parallel and is no longer a hard blocker. The companion canary-stack work (`-fstack-protector`) is Current Priorities #2 and follows this page’s *runtime-follows-link-mode* pattern (cookie/`__stack_chk_fail` in `zero_rt` for the freestanding path).
 
 ## 7. Open decisions
 
