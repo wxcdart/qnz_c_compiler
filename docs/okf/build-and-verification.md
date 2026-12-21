@@ -4,10 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 165-test suite, the optimizer sweep, C99/C11 verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c11, vla, okf, opt-sweep]
-timestamp: 2026-12-21T14:21:36Z
-timestamp: 2026-12-19T13:08:18Z
-timestamp: 2026-12-19T13:05:35Z
-timestamp: 2026-12-19T12:20:01Z
+timestamp: 2026-12-21T18:25:15Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active

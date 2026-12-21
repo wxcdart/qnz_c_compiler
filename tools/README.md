@@ -109,6 +109,7 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | Tool | Purpose | Example Usage |
 | :--- | :--- | :--- |
 | [`okf.py`](./okf/okf.py) | OKF v0.2 linter, search, index, and updater | `python3 tools/okf/okf.py lint && python3 tools/okf/okf.py index` |
+| [`test_okf.py`](./okf/test_okf.py) | Fixture tests: duplicate frontmatter keys fail lint; `update` collapses duplicate `timestamp:` lines and prepends log entries (newest first) | `python3 tools/okf/test_okf.py` |
 
 ### `tools/toolchain/` — Toolchain Setup
 

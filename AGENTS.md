@@ -7,7 +7,7 @@ ZeroCC is a multi-ISA C99/C11/C23 compiler targeting x86-64, AArch64, AArch32, a
 Before scanning the 80+ historical files in `docs/`, **always consult the Open Knowledge Format (OKF v0.2) bundle** at [`docs/okf/index.md`](docs/okf/index.md):
 
 - **Root Navigator**: [`docs/okf/index.md`](docs/okf/index.md)
-- **Sequential Evolution Log**: [`docs/okf/log.md`](docs/okf/log.md)
+- **Evolution Log (newest first, ~30 KB cap)**: [`docs/okf/log.md`](docs/okf/log.md); older entries in [`docs/okf-archive/`](docs/okf-archive/)
 - **Concept Nodes**:
   - [`docs/okf/architecture-pipeline.md`](docs/okf/architecture-pipeline.md) — Pipeline stages & source file map
   - [`docs/okf/frontend-and-types.md`](docs/okf/frontend-and-types.md) — `ZeroCCType` vs `TypeInfo`, structs, function pointers (`is_func_ptr`)
@@ -123,9 +123,10 @@ When adding a new tool or modifying an existing one, follow this checklist:
 
 When completing a feature, bug fix, or architectural change:
 1. Update the relevant concept file(s) in `docs/okf/` (or add a new OKF v0.2 single-concept `.md` file linked from `docs/okf/index.md`).
-2. Run `python3 tools/okf/okf.py update <page.md> --log "Summary"` to bump timestamps and append to `docs/okf/log.md` (and update `docs/CHANGELOG.md`).
-3. Run `python3 tools/okf/okf.py lint && python3 tools/okf/okf.py index` to verify YAML frontmatter schemas, relative markdown links, and graph reachability.
-4. To bootstrap the OKF skill and rules in a new repo using this portable script: `python3 tools/okf/okf.py setup --repo /path/to/repo --copy-script`.
+2. Run `python3 tools/okf/okf.py update <page.md> --log "Summary"` to bump timestamps and prepend to `docs/okf/log.md` (newest first; and update `docs/CHANGELOG.md`).
+3. Run `python3 tools/okf/okf.py lint && python3 tools/okf/okf.py index` to verify YAML frontmatter schemas (duplicate frontmatter keys fail lint), relative markdown links, and graph reachability.
+4. **Log cap (Sprint 954):** `docs/okf/log.md` is newest-first and capped at ~30 KB (roughly the current month) so it stays cheap to read. `okf.py update` warns when the log exceeds the cap; when it does, rotate the older entries verbatim to `docs/okf-archive/log-YYYY.md` (outside the bundle, so lint/reachability are unaffected), keep the pointer line at the top of `log.md`, and rewrite archived `./` links to `../okf/`. Do not let the log regrow unbounded between rotations.
+5. To bootstrap the OKF skill and rules in a new repo using this portable script: `python3 tools/okf/okf.py setup --repo /path/to/repo --copy-script`.
 
 ## 5. Code Map
 

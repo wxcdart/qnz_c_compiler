@@ -9,7 +9,7 @@ Subcommands:
   lint   [bundle]               Validate YAML frontmatter, relative links, and graph reachability
   search <query...> [--toc]     Ranked search across OKF concept pages (title/tags/desc/headings/body)
   status [bundle]               Display bundle health, page counts, graph edges, and recent updates
-  update <page> [--log MSG]     Bump frontmatter ISO-8601 timestamp and optionally append to log.md
+  update <page> [--log MSG]     Bump frontmatter ISO-8601 timestamp and optionally prepend to log.md (newest first)
   index  [bundle]               Check that all peer pages in bundle are linked in index.md
   now                           Print current UTC ISO-8601 timestamp
 """
@@ -79,7 +79,7 @@ status: active
 ### Graph Linking & Updating Rules
 - Link every new concept file from [`{bundle_rel}/index.md`](../../../{bundle_rel}/index.md) using a relative path (`[Title](./my-concept.md)`).
 - Include a `## Related Concepts` section at the bottom of each concept file with relative links back to `[Root Index](./index.md)` and related peer nodes.
-- After editing a concept page, bump its timestamp and append a changelog entry to [`{bundle_rel}/log.md`](../../../{bundle_rel}/log.md):
+- After editing a concept page, bump its timestamp and prepend a changelog entry (newest first) to [`{bundle_rel}/log.md`](../../../{bundle_rel}/log.md):
   ```bash
   python3 {script_rel} update <page.md> --log "Describe the architectural update"
   ```
@@ -141,10 +141,45 @@ def parse_page(fpath: Path) -> tuple[dict[str, str] | None, str, str | None]:
         if ":" not in stripped:
             return None, text, f"Invalid frontmatter line: {line}"
         k, v = stripped.split(":", 1)
-        meta[k.strip()] = v.strip()
+        key = k.strip()
+        if key in meta:
+            return None, text, f"Duplicate frontmatter key: {key}"
+        meta[key] = v.strip()
 
     body = "\n".join(lines[end_idx + 1 :])
     return meta, body, None
+
+
+LOG_CAP_BYTES = 30_000  # docs/okf/log.md cap; older entries rotate to docs/okf-archive/
+
+
+def bump_timestamp(text: str, ts: str) -> tuple[str, int]:
+    """Set the frontmatter ``timestamp:`` to ``ts``, collapsing duplicates.
+
+    Legacy pages accumulated duplicate ``timestamp:`` lines because update
+    replaced only the first one. Keep the first line's position, drop the
+    rest. Returns (new_text, number_of_timestamp_lines_found).
+    """
+    lines = text.splitlines(keepends=True)
+    if not lines or lines[0].strip() != "---":
+        return text, 0
+    end_idx = None
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            end_idx = i
+            break
+    if end_idx is None:
+        return text, 0
+    out: list[str] = []
+    found = 0
+    for i, line in enumerate(lines):
+        if 0 < i < end_idx and re.match(r"^timestamp:\s*", line):
+            found += 1
+            if found == 1:
+                out.append(f"timestamp: {ts}\n")
+            continue
+        out.append(line)
+    return "".join(out), found
 
 
 def cmd_init(bundle_dir: Path, project_name: str) -> int:
@@ -495,13 +530,7 @@ def cmd_update(bundle_dir: Path, page_arg: str, log_msg: str | None) -> int:
 
     text = page_path.read_text(encoding="utf-8")
     ts = now_iso()
-    new_text, count = re.subn(
-        r"^(timestamp:\s*).*$",
-        f"\\g<1>{ts}",
-        text,
-        count=1,
-        flags=re.MULTILINE,
-    )
+    new_text, count = bump_timestamp(text, ts)
     if count == 0:
         print(f"[ERROR] Could not find 'timestamp:' key in {page_path.name}", file=sys.stderr)
         return 1
@@ -513,17 +542,23 @@ def cmd_update(bundle_dir: Path, page_arg: str, log_msg: str | None) -> int:
         log_path = bundle_dir / "log.md"
         if log_path.exists():
             log_text = log_path.read_text(encoding="utf-8")
-            log_text, _ = re.subn(
-                r"^(timestamp:\s*).*$",
-                f"\\g<1>{ts}",
-                log_text,
-                count=1,
-                flags=re.MULTILINE,
-            )
+            log_text, _ = bump_timestamp(log_text, ts)
             date_str = ts[:10]
-            entry = f"\n## {date_str} — Updated `{page_path.name}`\n- {log_msg}\n"
-            log_path.write_text(log_text.rstrip() + "\n" + entry, encoding="utf-8")
-            print(f"[OK] Appended update entry to {log_path.name}")
+            entry = f"## {date_str} — Updated `{page_path.name}`\n- {log_msg}\n\n"
+            # Log is newest-first: insert before the first existing entry.
+            m = re.search(r"^## ", log_text, flags=re.MULTILINE)
+            if m:
+                log_text = log_text[: m.start()] + entry + log_text[m.start() :]
+            else:
+                log_text = log_text.rstrip() + "\n\n" + entry
+            log_path.write_text(log_text, encoding="utf-8")
+            print(f"[OK] Prepended update entry to {log_path.name} (newest first)")
+            size = len(log_text.encode("utf-8"))
+            if size > LOG_CAP_BYTES:
+                print(
+                    f"[WARN] {log_path.name} is {size} bytes, over the ~{LOG_CAP_BYTES}-byte cap; "
+                    "rotate older entries to docs/okf-archive/log-YYYY.md (see AGENTS.md section 3)"
+                )
 
     return 0
 
@@ -584,7 +619,7 @@ def main() -> int:
 
     p_update = sub.add_parser("update", help="Bump page frontmatter timestamp and optionally log")
     p_update.add_argument("page", help="Page filename or path (e.g. abi-sysv-x86_64.md)")
-    p_update.add_argument("--log", default=None, help="Optional changelog entry to append to log.md")
+    p_update.add_argument("--log", default=None, help="Optional changelog entry to prepend to log.md (newest first)")
     p_update.add_argument("--bundle", default=None, help="Path to OKF bundle directory")
 
     p_index = sub.add_parser("index", help="Verify all OKF pages are indexed in index.md")
