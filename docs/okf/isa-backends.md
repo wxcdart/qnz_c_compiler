@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-21T18:45:32Z
+timestamp: 2026-12-21T19:33:40Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -564,6 +564,7 @@ ZeroCC includes an ARMv7-A backend (`src/zero_cc/isa/aarch32/aarch32.c`) targeti
   - Low-half and high-half decomposition across arithmetic, comparison, and memory operations (`ir_emit_load64`, struct member loads/stores).
   - 64-bit integer multiply (`aarch32_emit_mul64`, `aarch32_emit_mul64_asm`): evaluates cross-terms `a_lo * b_hi + a_hi * b_lo` using `lr` (r14) with `MLA` (`mla lr, a_hi, b_lo, lr`) followed by `umull dlo, dhi, a_lo, b_lo` and `add dhi, dhi, lr`. Dedicated `lr` usage ensures zero register collision when `(dlo, dhi)` aliases with spilled scratch pairs.
   - Variable-count 64-bit shift helpers (`zc_shl64`, `zc_shr64`, `zc_sar64`) in `zero_rt/core/int128.c` using AAPCS32 register pair `(r0, r1)` and count in `r2`.
+  - Sprint 964 (parked 759): a shift is pair-lowered only when the VALUE operand is 64-bit. A `long long` count alone (`int << (ll & 15)`) is a 32-bit op (result type = promoted left operand); pair-lowering it returned a GPR64 temp whose high word a low-word-only consumer (int->double conversion in an FP comparison) left unallocated — AArch32 raw segfault, text `mov ??, r1`. `zc_lower_binop64` now declines such shifts to the 32-bit path. Regression: `test/isa_qemu/157_shift_ll_count_fp_cmp.c`; ILP32 fuzz seed 1 expr case 164.
 - **Target-Aware Pointer Sizing**:
   - `type_set_target_metrics(int ptr_sz, int long_sz)` dynamically configures pointer and long sizing across semantic analysis (`TypeInfo`), `ZeroCCType` (`zero_cc_type_ptr`), and parser struct member layouts.
   - On `ISA_AARCH32` and `ISA_RISCV32`, pointers are 4 bytes and 4-byte aligned (`sizeof(void*) == 4`).

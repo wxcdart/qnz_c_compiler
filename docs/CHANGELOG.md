@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 964: fix AArch32 raw/text segfault for an `int` shift with a `long long` count feeding a float/double comparison (parked Sprint 759, ILP32 fuzz seed 1 expr case 164). The shift was pair-lowered as a 64-bit op although its result type is the promoted left operand; the int->double conversion read only the low word, leaving the high-word dest unallocated (`mov ??, r1`). `zc_lower_binop64` now declines shifts whose value operand is not 64-bit. Regression `test/isa_qemu/157_shift_ll_count_fp_cmp.c`.
+
 - Sprint 962: correct the x86-64 local-exec TLS model, JIT storage limits, implementation paths, and verified examples in the static TLS docs. Docs only.
 
 - Sprint 952: reuse the fixed AArch32 scalar 64-bit integer pair rule for outgoing arguments. Register holes, stack alignment, and emitted code stay unchanged.

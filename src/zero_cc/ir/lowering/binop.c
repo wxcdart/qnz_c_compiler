@@ -720,6 +720,15 @@ int zc_lower_binop64(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
         if ((lti && type_is_floating(lti)) || (rti && type_is_floating(rti))) return TEMP_NONE;
     }
 
+    /* A shift's result type is the promoted LEFT operand type; a 64-bit
+     * count alone does not make it a 64-bit op. Pair-lowering it returned
+     * a GPR64 temp for a 32-bit result, and a consumer reading only the
+     * low word (int->double conversion in an FP comparison) left the
+     * high-word dest unallocated (AArch32 `mov ??, r1`, Sprint 964 /
+     * parked 759). Fall through to the 32-bit path, which reads the
+     * count's low word. */
+    if (is_shift && !zc_node_is_int64(c, ln)) return TEMP_NONE;
+
     int l, r;
     if (is_shift) {
         /* value operand -> 64-bit; count operand -> 32-bit (trunc if 64). */
