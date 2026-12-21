@@ -6,6 +6,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| Initialized float thread-local storage | 963 | Instinct compiler lane | Fix scalar `float` TLS initializer bytes in `src/zero_cc/jit/compile.c`, focused `test/jit/` regression, and normal docs records. No JIT thread-storage model or ARM changes. | `e1911ebe` | Claimed | Scoped correctness fix. |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
 
 
