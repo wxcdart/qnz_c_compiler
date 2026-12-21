@@ -7,14 +7,14 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
-| OKF bundle refresh | 949 | Develop | Docs only: index summaries and opcode counts (545), C23/DWARF 4+5/sanitizer-shipped/c-torture 3813, host-runtime Windows/macOS reconciliation (900, 917, structural-only), own-linker 940 item, timestamp bumps. No own-linker limitation wording (diagnostics sprint). | `0ba3dbdf` | Claimed | MD-only; OKF lint/index; no regate. |
 
 
 <details>
-<summary>Closed history (317 rows)</summary>
+<summary>Closed history (318 rows)</summary>
 
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
+| OKF bundle refresh | 949 | Develop | Docs only: index summaries and opcode counts (545), C23/DWARF 4+5/sanitizer-shipped/c-torture 3813, host-runtime Windows/macOS reconciliation (900, 917, structural-only), own-linker 940 item, timestamp bumps. No own-linker limitation wording (diagnostics sprint). | `0ba3dbdf` | Landed `a9ebe732`; OKF lint/index PASS 25/25; MD-only no regate. | Closed. |
 | Joint hardening plan current-state refresh | 947 | Instinct docs lane | Update `docs/joint_hardening_plan.md` with verified 905, 906 and 907 outcomes or status and the unchanged ABI-first handoff; changelog and OKF records. Markdown only. | `3481689c` | Landed as `4498ac1c` | Compiler build (Bootlin GCC 15.3), unchanged binary SHA-256, style 0 errors, OKF lint and index pass. No priority or queue change. |
 | x86-64 signed __int128:33 comparison with long long | 906 | Instinct compiler lane | Match GCC for the reduced direct signed __int128:33 bitfield comparison against long long; the stored value and explicit long long cast are passing controls. | `7cec95c1` | Landed as `ab8bc9d0` | Native 585/585, host ASan/UBSan 577/577, ABI interop 32/32, no optimizer mismatches, focused GCC parity 48/48, fuzz/style/OKF pass. Queue unchanged. |
 | x86-64 int64_t full-width bitfield brace initialization | 905 | Instinct compiler lane | Preserve the initializer of an int64_t:64 bitfield that is zeroed by brace initialization; assignment and the 33-/63-bit and plain int64_t controls must stay correct. | `fbed7ea7` | Landed as `e65557ab` | Native 584/584, ASan/UBSan 576/576, focused GCC parity 36/36, preprocessor 24/24, diagnostics and OKF/style pass. Queue unchanged. |
