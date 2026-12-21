@@ -4070,3 +4070,6 @@ This file tracks sequential updates to the [ZeroCC OKF Knowledge Graph](./index.
 
 ## 2026-12-21 — Updated `frontend-and-types.md`
 - Sprint 906: Widen low-word __int128 bit-field reads after scalar extraction.
+
+## 2026-12-21 — Updated `joint_hardening_plan.md`
+- Sprint 947: reconcile the 905 landing, 907 closure and separate 906 work with the existing ABI-first handoff; no priority or queue change.

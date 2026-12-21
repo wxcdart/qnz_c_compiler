@@ -1,11 +1,11 @@
 # ZeroCC joint-hardening plan
 
-*Published in Sprint 918 (2026-12-20); updated in Sprints 941 and 942.*
+*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942 and 947.*
 
-*Board checked on 2026-12-21 at `3ff45363` (Sprint 941 board close).
-The latest product was `80430de9` (Sprint 940). Fetch `origin/main` and
-read [the live claim board](../IN-FLIGHT.md) before claiming a slice.
-Only overlapping claims block that slice; unrelated work need not wait.*
+*Progress reviewed on 2026-12-21 at `30880b43`. Fetch `origin/main` and
+read [IN-FLIGHT.md](../IN-FLIGHT.md) for live claims and landing order before
+claiming a slice. Only overlapping claims block that slice; unrelated work
+need not wait.*
 
 ## Thesis
 
@@ -33,28 +33,40 @@ whack-a-mole pattern. The remedy is not a rewrite. For each joint:
 
 ## Step 0: Clear only overlapping claims
 
-[The board at `3ff45363`](https://github.com/wxcdart/qnz_c_compiler/blob/3ff4536332922c4378593eb5e26b7a02c7a247d3/IN-FLIGHT.md)
-records four older claims. They are all in the Instinct compiler lane:
+These outcomes affect which structural slices can start. The live board,
+not this snapshot, records active claims and ownership.
 
-| Sprint | Status at the reviewed base | Next action and overlap |
-|---:|---|---|
-| 905 | Brace-initialized x86-64 `int64_t:64` bitfield, reproduced on `52949475`; current tip unverified | Recheck the exact case before changing overlapping initializer code. |
-| 906 | Direct signed `__int128:33` comparison against `long long`, reproduced on `52949475`; current tip unverified | Recheck the exact comparison on the precision/conversion track; not an initializer dependency. |
-| 907 | Reported `int64_t:33` struct-by-value issue, not reproduced | Get the exact `BF` declaration and `make_bf`/`use_bf` bodies. Keep investigation separate from initializer work. |
-| 917 | Claimed but parked: native MinGW Win64 unwind harness | Resume only when picked back up. It is test tooling, separate from the landed Sprint 900 product fix. |
+- **905 landed** in [`e65557ab`](https://github.com/wxcdart/qnz_c_compiler/commit/e65557ab8084b727cd1e66309f72e93cc9a20259). The
+  full-width automatic brace initializer fix passed the exact x86-64
+  regression, adjacent controls and the focused GCC matrix. It no longer
+  blocks initializer inventory or a non-overlapping extraction.
+- **906** landed separately in
+  [`ab8bc9d0`](https://github.com/wxcdart/qnz_c_compiler/commit/ab8bc9d07216ac6a3a5a098680af6c8f9327ea7d).
+  Its regression covers the direct signed `__int128:33` comparison against
+  `long long`, with the stored value and explicit cast as controls. This is
+  precision/conversion evidence, not initializer or ABI-placement evidence.
+- **907 closed as cannot reproduce** in [`27775646`](https://github.com/wxcdart/qnz_c_compiler/commit/27775646d5bfd89f21d69f5ac16e55454419b11e).
+  A 576-declaration sweep did not reproduce the reported `int64_t:33`
+  by-value corruption. No compiler change. Reopen separately only if the
+  original `BF` declaration and `make_bf`/`use_bf` bodies, or an equivalent
+  reproducible case, become available.
+- **917 remains parked.** The native MinGW Win64 unwind harness is test
+  tooling, separate from the landed Sprint 900 fix and not a dependency
+  for the other tracks.
 
 The 901–903, 908–914 and 916 claims landed. Sprint 923 completed the first
 AArch32 extraction, not the ABI track. Sprint 938's layout freeze and Sprint
 940's final static PIE placement and bounds check are separate landed slices
 of [Joint 8](#joint-8--own-linker-layout-ordering-closed-with-contract).
 
-**Hosted CI:** [run 50839105422](https://github.com/wxcdart/qnz_c_compiler/actions/runs/50839105422)
-completed successfully for `832a14af`, which includes Sprint 940's product.
-`test`, `ilp32` and `package-neon` passed. The older five-ISA `va_list` and
-installed-package NEON failures were addressed by 916 and 930, respectively.
-The subsequent Sprint 941 and 942 changes are Markdown only; do not describe
-this run as having tested those commit SHAs. The current workflow skips
-Markdown-only pushes to `main`.
+**Hosted CI:** The [Sprint 906 run](https://github.com/wxcdart/qnz_c_compiler/actions/runs/50860038053) for `30880b43`
+was in progress at review time. The [Sprint 905 run](https://github.com/wxcdart/qnz_c_compiler/actions/runs/50855110586)
+for `3481689c` was in progress at review time.
+These runs are separate from the local gates recorded with the landings.
+The [prior run for `832a14af`](https://github.com/wxcdart/qnz_c_compiler/actions/runs/50839105422)
+(Sprint 940's product plus its board close) passed `test`, `ilp32` and
+`package-neon`. Markdown-only pushes to `main` do not run those workflows;
+do not attribute these results to later commit SHAs.
 
 <details>
 <summary>Sprint 941 historical notes (not current queue or CI state)</summary>
@@ -140,8 +152,8 @@ Use the current board and CI status above for sequencing decisions.
   137/137 pinned consumer). New claim: 933 precision-aware
   bitfield reduce (Develop, after 932). Active claims at
   `9bce16c1`: 905–907, 917, 919, 921, 933. Claims 889–907 have
-  not all cleared (905–907 remain), so hourly checks continue.
-  858 is reconciled as superseded by 865. Still claimed: 905 x86-64 `int64_t:64`
+  not all cleared at that checkpoint (905–907 remained).
+  858 was reconciled as superseded by 865. Still claimed at that checkpoint: 905 x86-64 `int64_t:64`
   bitfield brace initialization, 906 signed `__int128:33` comparison, 907
   investigation of the reported `int64_t:33` by-value corruption (not
   reproduced; needs the exact declaration/bodies), 917
@@ -155,7 +167,7 @@ Use the current board and CI status above for sequencing decisions.
   921 host ASan ext80 nested-function trampoline crash (claimed; matched
   exact base, split from 919). 920 has since landed and 928 is newly
   claimed (see above); active claims at `4b852ca5`: 905–907, 917,
-  919, 921, 928. Claims 889–907 have not all cleared (905–907 remain).
+  919, 921, 928. At that checkpoint, 905–907 were still open.
   Do not re-queue claimed scopes inside a refactor.
 - CI: the type-tag-strict red from the 868 tip is cleared, and 904's landing
   cleared the 888 test-job red. The five-ISA QEMU differential red through
@@ -238,8 +250,7 @@ Use the current board and CI status above for sequencing decisions.
   reservation derived from final ELF layout, `80430de9`, board
   `832a14af`). 935–938 + 940 with 920/928/934 close the own-linker
   layout joint — see Joint 8. Active claims at `832a14af`: only
-  905–907 and 917. Claims 889–907 have still not all cleared
-  (905–907 remain), so hourly checks continue. The package-neon
+  905–907 and 917 at that checkpoint. The package-neon
   installed-gate red standing since 911 was cleared by 930.
 - CI at `832a14af`: tip run 50839105422 in progress at check time —
   do not call tip green. Prior tips `7359c693` (939 board, run
@@ -333,12 +344,12 @@ static-local sibling relocs dropped by IPO (854), grouped static initializers
 init giving `[3 0]` and `&(struct S){3,4}` broken at file scope while local
 forms pass. Grouped static array-pointer relocations (929) and union
 member reinitialization on designated member switches (932) landed; both
-are evidence for this joint, not a unified evaluator. Recheck 905's exact
-full-width brace-init case on current main. The 933 precision-aware
-bitfield fix is adjacent evidence, not verification of 905 or 906. Keep
-906 on the precision/conversion track and 907 on the ABI investigation
-track. Each initializer form has its own evaluator and reloc path per
-output mode.
+are evidence for this joint, not a unified evaluator. Sprint 905 adds landed
+coverage for full-width automatic brace initialization; include it in the
+form-by-scope inventory. Sprints 933 and 906 concern bit-field precision and
+conversion, not initializer coverage. The closed 907 report is not evidence
+of an ABI bug. Each initializer form still has its own evaluator and reloc
+path per output mode.
 
 **Target.** Single address-expression evaluator for brace / scalar /
 file-scope / static-local / compound-literal forms, producing one reloc
@@ -492,8 +503,8 @@ gets its own bugs-first sprint plus a fixture.
 
 | Order | Work | Why there |
 |---|---|---|
-| 0 | Recheck 905/906 on current main; keep 907 and 917 in their existing states | Clear only claims that overlap the proposed slice. |
-| 0′ | Read-only inventory for Joints 1–5 as capacity allows | Start with ABI; the header checker can proceed independently. No new claim or change in queue order is implied. |
+| 0 | 905 and 906 are landed; 907 is closed without a fix and 917 remains parked | Clear only claims that overlap the proposed slice. |
+| 0′ | Read-only inventory for Joints 1–5 as capacity allows | Start with caller, return and variadic ABI inventory (Joints 1 and 2); the header checker can proceed independently. The first structural slice is unassigned; this does not change the queue. |
 | 1 | Joint 1 ILP32 table, Joint 2 classification | Highest confirmed-bug density; Joint 2's classifier is an input to Joint 1's rows |
 | 2 | Joint 5 driver/link-mode table | Kills the silent-ignore class; AOT helper and ctor/dtor bugs are user-visible today |
 | 3 | Joint 3 initializer evaluator, Joint 4 header coverage | Steady sibling-bug rate; Joint 4's checker is cheap and catches a whole class |
@@ -512,16 +523,16 @@ not a claim that the next action has already been verified.
 
 | Track | Recorded owner and evidence | Next action |
 |---|---|---|
-| 1. ILP32 ABI placement | Instinct compiler lane, 923 at `ce870930`; 907 investigation at `3ff45363` | Inventory caller, return and variadic decisions by ISA, with target size/alignment. Keep 907 separate until the original source arrives. |
+| 1. ILP32 ABI placement | Instinct compiler lane, 923 at `ce870930`; 907 closed at `27775646` | Inventory caller, return and variadic decisions by ISA, with target size/alignment. Revisit 907 only with a reproducible case. |
 | 2. ABI classification | Next slice unassigned; plan reviewed at `3ff45363` | Inventory per-ISA classification separately for arguments and returns; use that inventory as input to Joint 1. |
-| 3. Initializer evaluation | Instinct compiler lane, 905 claim at `3ff45363` and 929 at `9c1ddfd0`; Develop, 932 at `7a968581` | Recheck 905; inventory initializer forms and how each emits relocations. |
-| Bitfield precision/conversion | Instinct compiler lane, 906 claim at `3ff45363`; Develop, 933 at `3c32a4a2` | Recheck the exact mixed comparison in 906 before treating adjacent fixes as coverage. |
+| 3. Initializer evaluation | Instinct compiler lane, 905 at `e65557ab` and 929 at `9c1ddfd0`; Develop, 932 at `7a968581` | Inventory initializer forms and how each emits relocations, using the landed 905 regression for the full-width brace case. |
+| Bitfield precision/conversion | Instinct compiler lane, 906 at `ab8bc9d0`; Develop, 933 at `3c32a4a2` | Keep the direct mixed-width comparison and its controls in the precision/conversion regression set; do not infer coverage from 933 alone. |
 | 4. Virtual headers | Next slice unassigned; plan reviewed at `3ff45363` | Inventory virtual-vs-musl declarations and explicit exclusions. Independent of the ABI backlog. |
 | 5. Driver and link modes | Next slice unassigned; plan reviewed at `3ff45363` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8. |
 | 6. IR contracts | Next slice unassigned; plan reviewed at `3ff45363` | Continue the existing checks one measured change at a time. |
 | 7. Nested-function contexts | Next slice unassigned; plan reviewed at `3ff45363` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
-| Win64 native unwind harness | Instinct compiler lane, 917 claim at `3ff45363` | Parked. Does not hold up unrelated work. |
+| Win64 native unwind harness | Instinct compiler lane, 917 on the live board | Parked. Does not hold up unrelated work. |
 
 ## Non-goals
 
