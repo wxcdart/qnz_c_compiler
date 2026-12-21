@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T18:43:38Z
+timestamp: 2026-12-21T18:45:32Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-21 — Updated `isa-backends.md`
+- Sprint 952 shares fixed AArch32 scalar 64-bit pair placement with outgoing call lowering. Call marshalling and the ABI stay unchanged.
 
 ## 2026-12-21 — Updated `build-and-verification.md`
 - Sprint 961: document host-compatible native AOT test linking via PATH, separate from the pinned GCC reference; treat loader version failures as setup errors.
@@ -602,6 +605,3 @@ Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; pr
 
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 826: pinned mbedTLS 3.6.2 smoke gate and 3 parser/semantic fixes
-
-## 2026-12-19 — Updated `isa-backends.md`
-- Sprint 830 AArch32 HFA return interop: non-variadic HFA returns in s/d lanes, variadic keeps sret

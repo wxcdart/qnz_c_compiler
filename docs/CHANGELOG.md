@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 952: reuse the fixed AArch32 scalar 64-bit integer pair rule for outgoing arguments. Register holes, stack alignment, and emitted code stay unchanged.
+
 - Sprint 961: document the host-compatible GCC link driver for local optimizer AOT tests, separate from the pinned GCC reference. Docs only.
 
 - Sprint 960: compress small OKF pages (abi-sysv, architecture-pipeline, rv32-i64, dwarf, perf, hermetic; ~117 KB to ~58 KB), stale timestamps bumped. Docs only.

@@ -2282,44 +2282,36 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         int hi_temp = zc_alloc_temp(c);
         ir_emit_trunc64_32(c, lo_temp, (*temp));
         ir_emit_hi64(c, hi_temp, (*temp));
-        /* Sprint 764: a NAMED riscv32 long long packs into the next
-         * two a-registers with no even-pair rule and splits between
-         * a7 and the stack (psABI named placement, matching GCC
-         * ilp32d). The even-pair / no-split rule is only for
-         * anonymous variadic arguments (and AAPCS32). */
-        bool rv32_named = c->tgt.isa == ISA_RISCV32 &&
-                          !(is_callee_variadic && param_idx > named_params);
-        if (!rv32_named && (*gp_stream) + 1 < gp_regs_avail && ((*gp_stream) & 1)) {
-            int dummy = zc_alloc_temp(c);
-            ir_emit_mov_imm(c, dummy, 0);
-            int_spill_stack_pos[(*int_arg_idx)] = 255;
-            (*gp_stream)++;
-            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
-                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                c->loc.stack_frame += 8;
-                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-                ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
-                (*int_arg_idx)++;
-            }
-        }
-        bool pair_reg = (*gp_stream) + 1 < gp_regs_avail;
+        /* Named RV32 pairs can split at a7; AArch32 fixed integers use the shared no-split rule. */
+        bool rv32_named = c->tgt.isa == ISA_RISCV32 && !(is_callee_variadic && param_idx > named_params);
+        bool a32_fixed = c->tgt.isa == ISA_AARCH32 && p64 && !ilp32_vec8 && !is_callee_variadic;
+        int gp = *gp_stream, stack = *stack_arg_count;
+        Abi32A32Pair pair = a32_fixed ? abi32_a32_take_i64_pair(&gp, &stack) : (Abi32A32Pair){0};
+        bool pad = a32_fixed ? pair.gpr > *gp_stream :
+                   !rv32_named && *gp_stream + 1 < gp_regs_avail && (*gp_stream & 1);
+        if (pad) (*gp_stream)++;
+        bool pair_reg = a32_fixed ? pair.gpr >= 0 : *gp_stream + 1 < gp_regs_avail;
         if (!rv32_named && !pair_reg) {
-            (*gp_stream) = gp_regs_avail;
-            if ((*stack_arg_count) & 1) (*stack_arg_count)++; /* 8-byte align */
+            *gp_stream = gp_regs_avail;
+            *stack_arg_count = a32_fixed ? pair.stack : (*stack_arg_count + 1) & ~1;
+        } else if (rv32_named && *gp_stream >= gp_regs_avail) {
+            *stack_arg_count = (*stack_arg_count + 1) & ~1;
         }
-        if (rv32_named && (*gp_stream) >= gp_regs_avail &&
-            ((*stack_arg_count) & 1)) (*stack_arg_count)++; /* 8-byte align */
-        for (int w = 0; w < 2; w++) {
-            bool in_reg = rv32_named ? (*gp_stream) < gp_regs_avail : pair_reg;
-            int_spill_stack_pos[(*int_arg_idx)] =
-                in_reg ? 255 : (uint8_t)((*stack_arg_count)++);
-            if (in_reg) (*gp_stream)++;
-            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+        /* Emit the alignment hole as an explicit dummy register argument. */
+        for (int w = pad ? -1 : 0; w < 2; w++) {
+            int word = w > 0 ? hi_temp : lo_temp;
+            if (w < 0) {
+                word = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, word, 0);
+            }
+            bool in_reg = w < 0 || (rv32_named ? *gp_stream < gp_regs_avail : pair_reg);
+            int_spill_stack_pos[*int_arg_idx] = in_reg ? 255 : (uint8_t)((*stack_arg_count)++);
+            if (in_reg && w >= 0) (*gp_stream)++;
+            if (*int_arg_idx < IR_CALL_MAX_ARGS) {
                 c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                 c->loc.stack_frame += 8;
-                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-                ir_emit_store(c, w ? hi_temp : lo_temp, BE(c)->fp_reg,
-                              -int_spill_offsets[(*int_arg_idx)]);
+                int_spill_offsets[*int_arg_idx] = c->loc.stack_frame;
+                ir_emit_store(c, word, BE(c)->fp_reg, -int_spill_offsets[*int_arg_idx]);
                 (*int_arg_idx)++;
             }
         }
