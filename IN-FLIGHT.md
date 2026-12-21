@@ -7,6 +7,7 @@ Fetch `origin/main` before claiming or updating work. This file is the shared sn
 | Stream | Sprint | Owner | Scope | Base SHA | Status | Landing order |
 | :--- | ---: | :--- | :--- | :--- | :--- | :--- |
 | MinGW-only native Win64 unwind test | 917 | Instinct compiler lane | Use pinned 64-bit Scoop WinLibs GCC (mingw-winlibs, x86_64-w64-mingw32) to build the harness and reference DLL. Port the MASM bridge to GNU assembly; run the GCC reference DLL and ZeroCC DLL through the same native Windows unwinder and preserve continuation, stack, and nonvolatile GPR/XMM assertions. No MSVC or MASM dependency locally or in CI. | `f7bbdd79` | Claimed | After existing claims, no queue reorder. Test tooling only, separate from closed Sprint 900; no required PE byte equality. |
+| In-flight claim migration | 970 | Develop | Migrate hand-edited IN-FLIGHT.md claims to per-sprint in-flight/NNN.md files with generated index and tools/verify/check_claims.py checker (7-day expiry, overlap-without-order fails, okf_impact enforced on landing range); convert 917 active and 969 parked preserving scope/order/exclusions; Makefile check-claims/check-fast/check-land, CI wiring, AGENTS.md section 9 rewrite. Closed history dropped (git log/CHANGELOG/OKF log carry it). | `949e9982` | Claimed | After 917; preserve 917 and parked 969 |
 
 
 <details>
