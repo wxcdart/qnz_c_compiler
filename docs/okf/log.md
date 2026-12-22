@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T14:56:00Z
+timestamp: 2026-12-22T15:45:45Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-22 — Updated `build-and-verification.md`
+- Sprint 1026: GitHub API transport for the landing lease (updateRefs CAS, commit-carried queue state)
 
 ## 2026-12-22 — Updated `build-and-verification.md`
 - Sprint 1020 adds a disposable-remote-tested FIFO queue and an atomic landing lease fence; production adoption remains off.
@@ -481,33 +484,3 @@ See [Frontend and Types](./frontend-and-types.md).
 
 ## 2026-12-20 — Updated `isa-backends.md`
 - Sprint 859: use typed scalar-to-complex return objects and separate AArch64/RV64 float return registers; keep argument ABI unchanged.
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 861: perform wide-bitfield compound division and remainder in the common integer domain, including packed byte-window access.
-
-## 2026-12-20 — Updated `abi-sysv-x86_64.md`
-- Sprint 865: prototype the static x86-64 SysV W^X nested callback entry pool
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 876: preserve the fixed float ABI of direct AArch64 compiler builtins
-
-## 2026-12-20 — Updated `abi-sysv-x86_64.md`
-- Sprint 868: record the SysV extended-precision argument and return ABI.
-
-## 2026-12-20 — Updated `scalar-float-x86.md`
-- Sprint 868: document x87 storage and single-rounding narrowing.
-
-## 2026-12-20 — Updated `c-torture-gate.md`
-- Sprint 882: stage the companion runtime before nightly c-torture
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 877: record sign-preserving RISC-V scalar binary32 widening.
-
-## 2026-12-20 — Updated `build-and-verification.md`
-- Sprint 880: document strict x86-64 QEMU F16C support and the tested emulator versions.
-
-## 2026-12-20 — Updated `scalar-float-x86.md`
-- Sprint 883: classify ext80 values at plain isnan and isinf aliases
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 878: keep the declared binary128 initializer target distinct from overlapping union words.

@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Exercise cross-clone landing transitions only on a disposable Git server."""
+import base64
 import concurrent.futures
+import hashlib
+import json
 from pathlib import Path
 import subprocess
 import tempfile
 import threading
 import unittest
 
-from landing_lease import LandingQueue, LOCK, MAIN, Refused, token
+from landing_lease import LandingQueue, LOCK, MAIN, Refused, ZERO, token
 
 
 def git(root, *args):
@@ -47,7 +50,7 @@ class LandingFixtures(unittest.TestCase):
         return self.qa.acquire(self.ta, 30)["fence"]
 
     def test_fifo_and_retry(self):
-        fa = self.queued()
+        fa = LandingFixtures.queued(self)
         self.assertEqual(self.qa.enqueue("alice", "a", self.ta)["position"], 1)
         with self.assertRaises(Refused):
             self.qb.acquire(self.tb, 30)
@@ -70,7 +73,7 @@ class LandingFixtures(unittest.TestCase):
         self.assertEqual(self.qb.read()[1]["lease"]["fence"], fb)
 
     def test_fences_push_if_lease_changes_after_read(self):
-        fa = self.queued()
+        fa = LandingFixtures.queued(self)
         actual_write = self.qa.write
         aclock = self.qa.clock
         self.qa.clock = lambda: 50_000  # Stalled former owner's clock/observation.
@@ -88,7 +91,7 @@ class LandingFixtures(unittest.TestCase):
         self.qa.clock = aclock
 
     def test_fences_push_if_lock_deleted_after_read(self):
-        fa = self.queued()
+        fa = LandingFixtures.queued(self)
         actual_write = self.qa.write
 
         def delete_then_push(*args, **kwargs):
@@ -102,7 +105,7 @@ class LandingFixtures(unittest.TestCase):
         self.assertEqual(self.qa.ref(LOCK), "")
 
     def test_no_atomic_server_fails_closed(self):
-        fa = self.queued()
+        fa = LandingFixtures.queued(self)
         before = self.qa.ref(LOCK)
         git(self.remote, "config", "receive.advertiseAtomic", "false")
         with self.assertRaises(Refused):
@@ -111,7 +114,7 @@ class LandingFixtures(unittest.TestCase):
         self.assertEqual(self.qa.ref(LOCK), before)
 
     def test_non_fast_forward_refused(self):
-        fa = self.queued()
+        fa = LandingFixtures.queued(self)
         before = self.qa.ref(LOCK)
         git(self.b, "push", "origin", "HEAD:refs/heads/main")
         git(self.a, "fetch", "origin", "main")
@@ -149,7 +152,7 @@ class LandingFixtures(unittest.TestCase):
         self.assertEqual([x["id"] for x in self.qa.read()[1]["queue"]], [winners[0], loser[-1]])
 
     def test_expiry_cancel_and_split_remote(self):
-        fa = self.queued()
+        fa = LandingFixtures.queued(self)
         self.now += 30
         with self.assertRaises(Refused):
             self.qa.renew(self.ta, fa, 30)
@@ -158,6 +161,189 @@ class LandingFixtures(unittest.TestCase):
         git(self.a, "remote", "set-url", "--push", "origin", str(self.b))
         with self.assertRaises(Refused):
             LandingQueue(self.a)
+
+
+class FakeApi:
+    """In-memory GitHub API with updateRefs CAS and atomicity semantics."""
+
+    repo = "fixture/landing-lease"
+
+    def __init__(self, base, base_tree):
+        self.refs = {MAIN: base}
+        self.blobs = {}
+        self.trees = {base_tree: {"fixture.txt": ("100644", "blob", "0" * 40)}}
+        self.commits = {base: {"tree": base_tree, "parents": []}}
+        self.counter = 0
+
+    @staticmethod
+    def _sha(kind, raw):
+        return hashlib.sha1(b"%s %d\0" % (kind, len(raw)) + raw).hexdigest()
+
+    def _tree_sha(self, entries):
+        raw = b"".join(b"%s %s\0" % (mode.encode(), path.encode())
+                       + bytes.fromhex(sha)
+                       for path, (mode, _kind, sha) in sorted(entries.items()))
+        return self._sha(b"tree", raw)
+
+    def request(self, method, path, payload=None):
+        parts = path.split("/")
+        if method == "GET" and "/git/refs/" in path:
+            name = "refs/" + path.split("/git/refs/", 1)[1]
+            if name not in self.refs:
+                return 404, {}
+            return 200, {"object": {"sha": self.refs[name], "type": "commit"}}
+        if method == "DELETE" and "/git/refs/" in path:
+            name = "refs/" + path.split("/git/refs/", 1)[1]
+            if name not in self.refs:
+                return 404, {}
+            del self.refs[name]
+            return 204, {}
+        kind, oid = (parts[-2], parts[-1]) if method == "GET" else ("git", parts[-1])
+        if method == "GET" and kind == "commits" and oid in self.commits:
+            return 200, {"tree": {"sha": self.commits[oid]["tree"]}}
+        if method == "GET" and kind == "trees" and oid in self.trees:
+            return 200, {"tree": [{"path": p, "mode": m, "type": t, "sha": s}
+                                  for p, (m, t, s) in self.trees[oid].items()]}
+        if method == "GET" and kind == "blobs" and oid in self.blobs:
+            return 200, {"encoding": "base64",
+                         "content": base64.b64encode(self.blobs[oid]).decode()}
+        if method == "POST" and oid == "blobs":
+            raw = base64.b64decode(payload["content"])
+            oid = self._sha(b"blob", raw)
+            self.blobs[oid] = raw
+            return 201, {"sha": oid}
+        if method == "POST" and oid == "trees":
+            entries = dict(self.trees.get(payload.get("base_tree"), {}))
+            for entry in payload["tree"]:
+                if entry["sha"] is None:
+                    entries.pop(entry["path"], None)
+                else:
+                    entries[entry["path"]] = (entry["mode"], entry["type"],
+                                              entry["sha"])
+            oid = self._tree_sha(entries)
+            self.trees[oid] = entries
+            return 201, {"sha": oid}
+        if method == "POST" and oid == "commits":
+            self.counter += 1
+            oid = hashlib.sha1(json.dumps(payload, sort_keys=True).encode()
+                               + str(self.counter).encode()).hexdigest()
+            self.commits[oid] = {"tree": payload["tree"],
+                                 "parents": payload["parents"]}
+            return 201, {"sha": oid}
+        return 404, {}
+
+    def call(self, method, path, payload=None, ok=(200, 201)):
+        status, body = self.request(method, path, payload)
+        if status not in ok:
+            raise Refused(f"fake API {method} {path} returned {status}")
+        return body
+
+    def _ancestor(self, want, oid):
+        seen, stack = set(), [oid]
+        while stack:
+            current = stack.pop()
+            if current == want:
+                return True
+            if current in seen or current not in self.commits:
+                continue
+            seen.add(current)
+            stack.extend(self.commits[current]["parents"])
+        return False
+
+    def update_refs(self, updates):
+        for update in updates:
+            current = self.refs.get(update["name"], ZERO)
+            if current != update["beforeOid"]:
+                raise Refused("stale beforeOid")
+            if update["afterOid"] not in self.commits:
+                raise Refused("afterOid is not a commit")
+            if not update["force"] and not self._ancestor(
+                    update["beforeOid"], update["afterOid"]):
+                raise Refused("not a fast-forward")
+        for update in updates:
+            self.refs[update["name"]] = update["afterOid"]
+
+
+class ApiFixtures(unittest.TestCase):
+    def setUp(self):
+        self.commit = LandingFixtures.commit
+        LandingFixtures.setUp(self)
+        base_tree = git(self.a, "rev-parse", f"{self.base}^{{tree}}")
+        self.api = FakeApi(self.base, base_tree)
+        self.qa = LandingQueue(self.a, clock=lambda: self.now, api=self.api)
+        self.qb = LandingQueue(self.b, clock=lambda: self.now, api=self.api)
+
+    def test_api_fifo_land_and_fence(self):
+        fa = LandingFixtures.queued(self)
+        with self.assertRaises(Refused):
+            self.qa.land(self.ta, token(), self.base, self.head_a)
+        result = self.qa.land(self.ta, fa, self.base, self.head_a)
+        self.assertEqual(self.api.refs[MAIN], result["landed"])
+        # The uploaded tip carries the tested tree.
+        want = git(self.a, "rev-parse", f"{self.head_a}^{{tree}}")
+        self.assertEqual(self.api.commits[result["landed"]]["tree"], want)
+        self.assertEqual(self.qb.read()[1]["queue"][0]["id"], self.tb)
+        fb = self.qb.acquire(self.tb, 30)["fence"]
+        with self.assertRaises(Refused):
+            self.qb.land(self.tb, fb, self.base, self.head_b)
+
+    def test_api_stale_lease_rejects_both_updates(self):
+        fa = LandingFixtures.queued(self)
+        # Another writer replaces the lock state after our read.
+        self.api.refs[LOCK] = self.base
+        with self.assertRaises(Refused):
+            self.qa.land(self.ta, fa, self.base, self.head_a)
+        self.assertEqual(self.api.refs[MAIN], self.base)
+
+
+class ApiLegacyFixtures(unittest.TestCase):
+    def setUp(self):
+        self.commit = LandingFixtures.commit
+        LandingFixtures.setUp(self)
+        base_tree = git(self.a, "rev-parse", f"{self.base}^{{tree}}")
+        self.api = FakeApi(self.base, base_tree)
+        self.qa = LandingQueue(self.a, clock=lambda: self.now, api=self.api)
+
+    def seed_blob(self, queue):
+        state = {"version": 1, "generation": "0" * 32, "queue": queue,
+                 "lease": None}
+        raw = json.dumps(state).encode()
+        oid = FakeApi._sha(b"blob", raw)
+        self.api.blobs[oid] = raw
+        self.api.refs[LOCK] = oid
+        return oid
+
+    def test_empty_blob_queue_converts_on_enqueue(self):
+        self.seed_blob([])
+        self.assertEqual(self.qa.enqueue("alice", "a", self.ta)["position"], 1)
+        self.assertIn(self.api.refs[LOCK], self.api.commits)
+        self.assertEqual(self.qa.read()[1]["queue"][0]["id"], self.ta)
+
+    def test_live_blob_queue_refuses_api_write(self):
+        entry = {"id": self.tb, "owner": "bob", "lane": "b",
+                 "until": self.now + 7200}
+        oid = self.seed_blob([entry])
+        with self.assertRaises(Refused):
+            self.qa.enqueue("alice", "a", self.ta)
+        self.assertEqual(self.api.refs[LOCK], oid)
+
+
+class LegacyStateFixtures(unittest.TestCase):
+    def setUp(self):
+        self.commit = LandingFixtures.commit
+        LandingFixtures.setUp(self)
+    def test_blob_state_reads_and_converts_to_commit(self):
+        state = {"version": 1, "generation": "0" * 32, "queue": [], "lease": None}
+        proc = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.a,
+                              input=json.dumps(state).encode(),
+                              capture_output=True, check=True)
+        blob = proc.stdout.decode().strip()
+        git(self.a, "push", "origin", f"{blob}:{LOCK}")
+        self.assertEqual(self.qa.read()[1]["queue"], [])
+        self.qa.enqueue("alice", "a", self.ta)
+        oid = self.qa.ref(LOCK)
+        self.assertEqual(git(self.remote, "cat-file", "-t", oid), "commit")
+        self.assertEqual(self.qb.read()[1]["queue"][0]["id"], self.ta)
 
 
 if __name__ == "__main__":

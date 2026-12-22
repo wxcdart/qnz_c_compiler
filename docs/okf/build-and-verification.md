@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-22T13:35:15Z
+timestamp: 2026-12-22T15:45:45Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -387,6 +387,22 @@ It is not wired to the Makefile, CI, or any lane. Keep the existing manual
 window until the maintainer releases the hold and all participants adopt it.
 Use only one authenticated remote with identical fetch and push destinations.
 Custom refs and atomic updates must be supported; there is no non-atomic fallback.
+
+Sprint 1026 adds a GitHub API transport (`--transport api`, token from
+`ZC_GITHUB_TOKEN` or `GH_TOKEN`) for lanes whose only write path is the API.
+GraphQL `updateRefs` updates the lock ref and `main` in one transaction
+fenced by `beforeOid`, the same compare-and-swap as the Git transport's
+`push --atomic --force-with-lease`; a stale fence rejects both updates.
+Candidate commits upload through the Git Data API with per-commit tree-hash
+assertion, so the landed tip's tree is the tested tree even when the API
+normalizes commit timestamps into a different commit id. Because
+`updateRefs` only accepts commit targets, queue state is a commit whose
+tree holds `state.json`; both transports still read the Sprint 1020
+bare-blob state. The Git transport converts it under the same CAS; the API
+transport converts only an empty queue (delete plus create-only update,
+losing at most a racing ticket its owner re-enqueues) and refuses a live
+blob queue until a Git lane converts it. A lane still running the
+1020 tool fails closed on the converted state until it updates.
 
 The `refs/locks/develop` ref stores a versioned FIFO queue and at most one
 lease. Compare-and-swap appends tickets in server-accepted order, not by

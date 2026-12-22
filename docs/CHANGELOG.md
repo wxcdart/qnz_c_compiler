@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1026: Add a GitHub API transport to the landing lease. GraphQL `updateRefs` fenced by `beforeOid` gives the same atomic lock+main compare-and-swap as `push --atomic --force-with-lease` for lanes whose only write path is the API; candidate commits upload through the Git Data API with tree-hash assertion. Queue state moves from a bare blob to a commit carrying `state.json` (the only target type `updateRefs` accepts); both transports read the legacy blob and convert on first write.
 - Sprint 1020: Add an opt-in cross-clone FIFO landing queue and lease CAS that fences the actual fast-forward. Keep the manual window until lane adoption.
 - Sprint 1009: Share the fixed AArch64 short-vector classification while keeping 8-byte D lanes and 16-byte Q lanes distinct.
 - Sprint 1019: Add opt-in shared pass tickets for the eight structural opcode-table sub-gates. Unproven closures, including compiler execution gates, do not use shared tickets.
