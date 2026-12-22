@@ -12,6 +12,8 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+- Sprint 1008: Joint 2 uses explicit AArch64 HFA eligibility modes for fixed binary32 struct pairs, variadic records and complex objects. Consumers share member offsets and packed object size; FP placement and complex conversion stay unchanged.
+
 - Sprint 1017: Restore the five missing strict QEMU checks. Probe the ILP32 GCC reference for `__int128` support before choosing a fixture oracle; compare both stdout and success status and keep unexpected reference failures red. Link the RV32 GCC atomic fixture with static libatomic.
 
 - Sprint 1011: AArch64 callee-saved FP/SIMD lanes are no longer used by normal register allocation or emitter scratch. Both emitters use reserved caller-saved v28/v29 for general FP scratch and v30 for vector narrowing/multiply-high; v16 remains reserved for existing helpers. GCC-caller sentinel checks and the stock complex split-TU matrix cover both emitters.

@@ -12,6 +12,12 @@ typedef struct {
     unsigned stack_alignment_slots;
 } ZcA64VarHfa;
 
+typedef enum {
+    ZC_A64_HFA_FIXED_F32_PAIR,
+    ZC_A64_HFA_VARIADIC_RECORD,
+    ZC_A64_HFA_COMPLEX_OBJECT,
+} ZcA64HfaUse;
+
 /* Collect a single fundamental FP kind and its contiguous object lanes.
  * AAPCS64 groups the two half-precision formats by storage width. */
 static inline bool zc_a64_var_hfa_leaves(const TypeInfo *type, unsigned *width,
@@ -67,27 +73,47 @@ static inline bool zc_a64_var_hfa_leaves(const TypeInfo *type, unsigned *width,
     return true;
 }
 
-static inline ZcA64VarHfa zc_a64_var_hfa_type(const TypeInfo *type) {
-    ZcA64VarHfa result = {0};
-    /* Sprint 974: a floating _Complex is a two-lane HFA on AAPCS64
-     * (s0/s1, d0/d1, q0/q1; whole object on the stack past the FP
-     * window), exactly like the record shape. */
-    if (!type || (type->kind != TYPE_KIND_STRUCT && type->kind != TYPE_KIND_UNION &&
-                  type->kind != TYPE_KIND_COMPLEX) ||
-        !zc_a64_var_hfa_leaves(type, &result.lane_bytes, &result.lanes, 24))
+/* The fixed ABI slice intentionally supports only the binary32 struct
+ * pair, including for returns. In particular it excludes half returns.
+ * Complex object lanes are described here, but their conversion belongs
+ * to complex lowering, not the ordinary outgoing record path. */
+static inline ZcA64VarHfa zc_a64_hfa_classify(const TypeInfo *type, ZcA64HfaUse use) {
+    if (!type) return (ZcA64VarHfa){0};
+    switch (use) {
+    case ZC_A64_HFA_FIXED_F32_PAIR:
+        if (type->kind != TYPE_KIND_STRUCT) return (ZcA64VarHfa){0};
+        break;
+    case ZC_A64_HFA_VARIADIC_RECORD:
+        if (type->kind != TYPE_KIND_STRUCT && type->kind != TYPE_KIND_UNION)
+            return (ZcA64VarHfa){0};
+        break;
+    case ZC_A64_HFA_COMPLEX_OBJECT:
+        if (type->kind != TYPE_KIND_COMPLEX) return (ZcA64VarHfa){0};
+        break;
+    }
+    ZcA64VarHfa hfa = {0};
+    if (!zc_a64_var_hfa_leaves(type, &hfa.lane_bytes, &hfa.lanes, 24) ||
+        (use == ZC_A64_HFA_FIXED_F32_PAIR && (hfa.lanes != 2 || hfa.lane_bytes != 4)))
         return (ZcA64VarHfa){0};
-    result.stack_slots = (unsigned)((type_size(type) + 7) / 8);
-    result.stack_alignment_slots = type_align(type) > 8 ? 2 : 1;
-    return result;
+    hfa.stack_slots = (unsigned)((type_size(type) + 7) / 8);
+    hfa.stack_alignment_slots = type_align(type) > 8 ? 2 : 1;
+    return hfa;
 }
 
-/* One fixed-signature descriptor for arguments and returns: exactly two
- * contiguous binary32 leaves in a struct. An empty descriptor keeps the
- * value on the general path. Variadic classification is separate. */
-static inline ZcA64VarHfa zc_a64_fixed_f32_pair_type(const TypeInfo *type) {
-    if (!type || type->kind != TYPE_KIND_STRUCT) return (ZcA64VarHfa){0};
-    ZcA64VarHfa hfa = zc_a64_var_hfa_type(type);
-    return hfa.lanes == 2 && hfa.lane_bytes == 4 ? hfa : (ZcA64VarHfa){0};
+/* Variadic object eligibility shared by va_arg and the address-form
+ * query. Top-level complex retains its own conversion path. */
+static inline ZcA64VarHfa zc_a64_var_hfa_type(const TypeInfo *type) {
+    ZcA64HfaUse use = type && type->kind == TYPE_KIND_COMPLEX
+        ? ZC_A64_HFA_COMPLEX_OBJECT : ZC_A64_HFA_VARIADIC_RECORD;
+    return zc_a64_hfa_classify(type, use);
+}
+
+static inline unsigned zc_a64_hfa_lane_offset(ZcA64VarHfa hfa, unsigned lane) {
+    return lane * hfa.lane_bytes;
+}
+
+static inline unsigned zc_a64_hfa_object_bytes(ZcA64VarHfa hfa) {
+    return zc_a64_hfa_lane_offset(hfa, hfa.lanes);
 }
 
 static inline int zc_a64_var_hfa_stack_start(ZcA64VarHfa hfa, int slots) {

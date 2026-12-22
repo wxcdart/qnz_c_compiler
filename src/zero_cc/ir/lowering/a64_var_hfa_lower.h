@@ -22,7 +22,7 @@ static inline bool zc_a64_call_var_hfa(ZeroCCCompiler *c, int src, ZcA64VarHfa h
             if (i) {
                 int offset = zc_alloc_temp(c);
                 addr = zc_alloc_temp(c);
-                ir_emit_mov_imm(c, offset, i * hfa.lane_bytes);
+                ir_emit_mov_imm(c, offset, zc_a64_hfa_lane_offset(hfa, i));
                 ir_emit_add(c, addr, src, offset);
             }
             if (hfa.lane_bytes == 16) {
@@ -65,7 +65,7 @@ static inline bool zc_a64_call_var_hfa(ZeroCCCompiler *c, int src, ZcA64VarHfa h
         int_off[*int_idx] = off;
         int_pos[(*int_idx)++] = (uint8_t)((*stack_count)++);
     }
-    zc_emit_mem_copy(c, src, dest, hfa.lanes * hfa.lane_bytes);
+    zc_emit_mem_copy(c, src, dest, zc_a64_hfa_object_bytes(hfa));
     return true;
 }
 
@@ -81,12 +81,10 @@ static inline int zc_try_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena
                                     fp_idx, fp_stream, fp_limit, fp_off, fp_pos, *int_idx);
     if (c->tgt.isa != ISA_AARCH64) return 0;
     const TypeInfo *type = ast_node_get_typeinfo(c, node);
-    /* Sprint 985: _Complex goes through lower_call_arg_complex,
-     * which converts the internal object to the ABI object
-     * (binary128 / half lanes); raw HFA marshal here passed the
-     * internal double-payload object as q lanes. */
-    if (type && type->kind == TYPE_KIND_COMPLEX) return 0;
-    ZcA64VarHfa hfa = variadic ? zc_a64_var_hfa_type(type) : zc_a64_fixed_f32_pair_type(type);
+    /* Record mode excludes top-level _Complex: lower_call_arg_complex
+     * converts the internal object to ABI lanes before marshalling. */
+    ZcA64HfaUse use = variadic ? ZC_A64_HFA_VARIADIC_RECORD : ZC_A64_HFA_FIXED_F32_PAIR;
+    ZcA64VarHfa hfa = zc_a64_hfa_classify(type, use);
     if (!hfa.lanes) return 0;
     int src = TEMP_NONE;
     if (node->tag == NODE_IDENT) {
@@ -97,7 +95,7 @@ static inline int zc_try_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena
         int val = lower_expr(c, arena, arg);
         if (ast_expr_is_struct_addr(c, arena, arg)) src = val;
         else {
-            unsigned bytes = hfa.lane_bytes * hfa.lanes;
+            unsigned bytes = zc_a64_hfa_object_bytes(hfa);
             c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + (int32_t)(8 * hfa.stack_slots);
             int32_t off = c->loc.stack_frame;
             src = zc_alloc_temp(c);
@@ -132,9 +130,11 @@ static inline ZcA64VarHfa zc_a64_named_hfa(ZeroCCCompiler *c, const ZeroCCFuncti
     if (!is_cx && !fn->is_variadic && (sym->type.tag != TYPE_STRUCT || sym->type.size != 8))
         return (ZcA64VarHfa){0};
     const TypeInfo *type = zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, sym->type);
-    /* Sprint 974: floating _Complex parameters take the HFA placement
-     * in fixed and variadic signatures alike. */
-    return is_cx || fn->is_variadic ? zc_a64_var_hfa_type(type) : zc_a64_fixed_f32_pair_type(type);
+    ZcA64HfaUse use = fn->is_variadic ? ZC_A64_HFA_VARIADIC_RECORD : ZC_A64_HFA_FIXED_F32_PAIR;
+    /* Named floating _Complex parameters use HFA placement even in a
+     * fixed signature and keep their post-save conversion. */
+    if (is_cx) use = ZC_A64_HFA_COMPLEX_OBJECT;
+    return zc_a64_hfa_classify(type, use);
 }
 
 static inline bool zc_fp_record_needs_frame(ZeroCCCompiler *c, const ZeroCCFunction *fn,
@@ -168,14 +168,16 @@ static inline bool zc_fp_record_save_named(ZeroCCCompiler *c, const ZeroCCFuncti
     int first = *fp_idx;
     if (zc_a64_var_hfa_take_fp(hfa, fp_idx, BE(c)->conv->fp_arg_reg_count)) {
         int mode = hfa.lane_bytes == 16 ? 2 : hfa.lane_bytes == 2 ? 5 : hfa.lane_bytes == 4;
-        for (unsigned i = 0; i < hfa.lanes; ++i)
-            ir_emit_param_save_fp(c, first + (int)i, sym->stack_offset - (int)(i * hfa.lane_bytes), mode);
+        for (unsigned i = 0; i < hfa.lanes; ++i) {
+            int lane_off = (int)zc_a64_hfa_lane_offset(hfa, i);
+            ir_emit_param_save_fp(c, first + (int)i, sym->stack_offset - lane_off, mode);
+        }
     } else {
         *stack_idx = zc_a64_var_hfa_stack_start(hfa, *stack_idx);
         unsigned n = pending->count++;
         pending->copies[n].src = zc_target_caller_arg_offset(c) + 8 * *stack_idx;
         pending->copies[n].dst = -sym->stack_offset;
-        pending->copies[n].size = hfa.lanes * hfa.lane_bytes;
+        pending->copies[n].size = zc_a64_hfa_object_bytes(hfa);
         *stack_idx += (int)hfa.stack_slots;
     }
     return true;
@@ -216,7 +218,7 @@ static inline bool zc_fixed_f32_pair_zt(ZeroCCCompiler *c, const ZeroCCType *zt)
         zt->tag != TYPE_STRUCT || zt->size != 8) return false;
     const TypeInfo *t = zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, *zt);
     return c->tgt.isa == ISA_RISCV64 ? zc_rv64_f32_pair_type(t).lanes != 0
-        : zc_a64_fixed_f32_pair_type(t).lanes != 0;
+        : zc_a64_hfa_classify(t, ZC_A64_HFA_FIXED_F32_PAIR).lanes != 0;
 }
 
 static inline unsigned zc_fixed_f32_return_lane_bytes(const ZeroCCCompiler *c) {
@@ -294,7 +296,7 @@ static inline int zc_va_a64_hfa(ZeroCCCompiler *c, int ap, ZcA64VarHfa hfa,
     }
     for (unsigned i = 0; i < hfa.lanes; ++i) {
         int src = zc_va_a64_add(c, bank, -(int)i * stride);
-        int dst = zc_va_a64_add(c, result, (int)(i * hfa.lane_bytes));
+        int dst = zc_va_a64_add(c, result, (int)zc_a64_hfa_lane_offset(hfa, i));
         int bits = zc_alloc_temp(c);
         if (hfa.lane_bytes == ZC_A64_VA_Q_SLOT_BYTES) {
             int hi_src = zc_va_a64_add(c, src, 8), hi_dst = zc_va_a64_add(c, dst, 8);
@@ -327,7 +329,7 @@ static inline int zc_va_a64_hfa(ZeroCCCompiler *c, int ap, ZcA64VarHfa hfa,
         ir_emit_and(c, aligned, padded, mask);
         stk = aligned;
     }
-    zc_emit_mem_copy(c, stk, result, hfa.lanes * hfa.lane_bytes);
+    zc_emit_mem_copy(c, stk, result, zc_a64_hfa_object_bytes(hfa));
     int stk_next = zc_va_a64_add(c, stk, frame_bytes);
     ir_emit_store_64(c, stk_next, ovf);
     ir_emit_label(c, end_label);
