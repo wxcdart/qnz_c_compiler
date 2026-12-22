@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 998 | [Fix anonymous-union local member aliasing (all ISAs)](in-flight/998.md) | Muse develop lane | claimed | `70042ea0` | 2026-12-29T06:45:00-05:00 | 10 |
 | 999 | [Fix AArch32 call-dense 64-bit pair high-word corruption](in-flight/999.md) | Muse develop lane | claimed | `70042ea0` | 2026-12-29T06:45:00-05:00 | 11 after 998 |
 | 1000 | [Fix ILP32 local _Atomic long long (AArch32+RISC-V32)](in-flight/1000.md) | Muse develop lane | claimed | `70042ea0` | 2026-12-29T06:45:00-05:00 | 12 after 999 |
 | 1001 | [Fix __builtin_*_overflow __int128 off x86](in-flight/1001.md) | Muse develop lane | claimed | `70042ea0` | 2026-12-29T06:45:00-05:00 | 13 after 1000 |

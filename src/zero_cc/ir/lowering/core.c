@@ -318,6 +318,22 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 break;
             }
         }
+        /* Sprint 998: flattened anonymous-union members share byte
+         * ranges; independent SROA slots break aliasing between them
+         * (a.i=41; a.j read garbage). Any member overlap keeps the
+         * object contiguous. Regression
+         * test/jit/anon_union_member_alias.c. */
+        if (ok) {
+            for (size_t a = 0; a < s->type.member_count && ok; a++) {
+                for (size_t b = a + 1; b < s->type.member_count; b++) {
+                    size_t a0 = s->type.members[a].offset;
+                    size_t a1 = a0 + s->type.members[a].size;
+                    size_t b0 = s->type.members[b].offset;
+                    size_t b1 = b0 + s->type.members[b].size;
+                    if (a0 < b1 && b0 < a1) { ok = false; break; }
+                }
+            }
+        }
         if (!ok) continue;
 
         s->is_sroa = true;
