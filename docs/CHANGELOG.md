@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1006: AArch64 va_arg preserves ordinary long-double HFA record bytes from FP registers and aligned stack overflow. Only top-level complex long double uses the internal double-payload conversion.
 - Sprint 999: fix AArch32 call-dense 64-bit pair high-word corruption. In a frame over 4095 bytes, the large-offset spill store materialized the frame offset into r9/r12, which held the other half of the pair being spilled, so double bits and widened narrow returns gained a garbage high word (`0xffffefb0_xxxxxxxx`). `aarch32_emit_store` (raw and text twins) now preserves its offset scratch with push/pop. Regression `test/isa_qemu/165_a32_call_dense_pair.c` (ilp32 fuzz seed 1221 call #147 shape, raw+text O0/O2 vs musl-gcc reference).
 - Sprint 1005: AArch64 fixed two-float HFA returns now use the same descriptor as fixed arguments. Return production and reception keep their existing S0/S1 placement; variadics, half-HFA returns and other ISAs are unchanged.
 - Sprint 1004: the first Joint 2 slice shares AArch64 fixed two-float HFA argument classification between outgoing calls and incoming parameters. Register and stack placement, generated code, return and variadic paths are unchanged.

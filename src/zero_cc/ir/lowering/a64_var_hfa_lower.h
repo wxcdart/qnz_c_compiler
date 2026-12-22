@@ -259,7 +259,8 @@ static inline int zc_va_a64_add(ZeroCCCompiler *c, int base, int offset) {
     return result;
 }
 
-static inline int zc_va_a64_hfa(ZeroCCCompiler *c, int ap, ZcA64VarHfa hfa) {
+static inline int zc_va_a64_hfa(ZeroCCCompiler *c, int ap, ZcA64VarHfa hfa,
+                                bool convert_complex_quad) {
     if (ap == TEMP_NONE) return TEMP_NONE;
     int fp = zc_va_a64_add(c, ap, 16), end = zc_va_a64_add(c, ap, 24);
     int ovf = zc_va_a64_add(c, ap, 32);
@@ -325,9 +326,9 @@ static inline int zc_va_a64_hfa(ZeroCCCompiler *c, int ap, ZcA64VarHfa hfa) {
     int stk_next = zc_va_a64_add(c, stk, frame_bytes);
     ir_emit_store_64(c, stk_next, ovf);
     ir_emit_label(c, end_label);
-    if (hfa.lane_bytes == 16) {
-        /* Sprint 985: save-area/stack object is binary128; internal
-         * object is double payloads at stride 16. */
+    if (convert_complex_quad) {
+        /* Only top-level _Complex long double needs the internal double
+         * payloads. Ordinary HFAs retain their binary128 object bytes. */
         int rv = zc_cx_quad_to_double(c, result);
         int o16 = zc_alloc_temp(c);
         ir_emit_mov_imm(c, o16, 16);
@@ -359,7 +360,8 @@ static inline bool zc_a64_try_va_hfa(ZeroCCCompiler *c, ZeroCCASTArena *arena, Z
     if (!hfa.lanes) return false;
     int ap = zero_cc_lower_lvalue_addr(c, arena, node->left);
     c->expr.is_float = 0;
-    *out = zc_va_a64_hfa(c, ap, hfa);
+    bool convert_complex_quad = type->kind == TYPE_KIND_COMPLEX && hfa.lane_bytes == 16;
+    *out = zc_va_a64_hfa(c, ap, hfa, convert_complex_quad);
     return true;
 }
 

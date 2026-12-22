@@ -12,6 +12,8 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+- Sprint 1006: AArch64 variadic long-double HFA records retain their binary128 object bytes in both incoming paths. Top-level complex conversion is unchanged.
+
 - Sprint 1005: Joint 2 reuses the AArch64 fixed two-float HFA descriptor for return production and reception as well as arguments. Placement unchanged; fixture 147 and an isolated return-only probe checked direct and indirect calls.
 
 - Sprint 1004: Joint 2 starts with AArch64 fixed two-float HFA argument classification shared by outgoing and incoming paths. Lane placement, fallback and return/variadic classification remain separate and unchanged. The existing fixture 147 split-TU check is the interop gate.
