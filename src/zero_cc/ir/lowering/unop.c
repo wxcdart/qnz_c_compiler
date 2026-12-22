@@ -169,6 +169,25 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int step = lvalue_inc_step(&sym->type);
                         int addr_temp = zc_alloc_temp(c);
                         ir_emit_lea(c, addr_temp, TEMP_NONE, -sym->stack_offset);
+                        /* Sprint 1000: 64-bit atomic inc/dec on ILP32 -
+                         * OP_ATOMIC_XADD width 8 has no pair result
+                         * (old value truncated to 32 bits; RISC-V32
+                         * has no amo.d and SIGILLed). Pair
+                         * load/add/store, matching the atomic
+                         * compound fallback on ILP32. */
+                        if (sym->type.size == 8 && zc_target_is_32bit(c)) {
+                            int old_temp = zc_alloc_temp(c);
+                            ir_emit_load64(c, old_temp, addr_temp, 0);
+                            int delta_temp = zc_alloc_temp(c);
+                            ir_emit_mov64_imm(c, delta_temp,
+                                             (node->aux.op == TK_INC) ? step : -step);
+                            int new_temp = zc_alloc_temp(c);
+                            ir_emit_add64(c, new_temp, old_temp, delta_temp);
+                            ir_emit_store64(c, new_temp, addr_temp, 0);
+                            c->expr.is_float = 0;
+                            c->expr.is_64 = 1;
+                            return (node->flags & 1) ? old_temp : new_temp;
+                        }
                         int delta_temp = zc_alloc_temp(c);
                         int width = (sym->type.size > 0) ? (int)sym->type.size : 4;
                         ir_emit_mov_imm(c, delta_temp, (node->aux.op == TK_INC) ? step : -step);

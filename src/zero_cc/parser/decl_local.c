@@ -24,6 +24,7 @@
 #include "zero_cc/parser/cleanup.h"
 #include "zero_cc/types/type_info.h"
 #include "zero_cc/semantic/decl.h"
+#include "zero_cc/parser/atomic_spec.h"
 /* BEFORE definitions.h: pulls in init_common.h (zero_cc_eval_const_expr_float,
  * zc_measure_fam_init_bytes, zero_cc_emit_brace_init_global) and ast_expr.h's
  * parse_expr_ast_internal forward declaration, all of which definitions.h
@@ -522,9 +523,11 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     typeof_base_type = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
                     has_typeof_base = true; prefix_complex = true;
                 } else if (c->lex.token_pos < c->lex.token_count && is_type_specifier(c, c->lex.tokens[c->lex.token_pos].type)) {
-                    type_tok = c->lex.tokens[c->lex.token_pos].type;
-                    type_start_pos = c->lex.token_pos;
-                    c->lex.token_pos++;
+                    /* Sprint 1000: `_Atomic(long long)` - parse the
+                     * whole type name; consuming one specifier token
+                     * left the second `long` to break the declarator. */
+                    typeof_base_type = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
+                    has_typeof_base = true;
                 }
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
                     c->lex.token_pos++;
@@ -533,6 +536,11 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 type_tok = c->lex.tokens[c->lex.token_pos].type;
                 type_start_pos = c->lex.token_pos;
                 c->lex.token_pos++;
+                /* Sprint 1000: consume rest of specifier sequence
+                 * (see atomic_spec.h). */
+                zc_atomic_consume_spec_seq(c, &type_tok, &type_start_pos,
+                    &decl_is_unsigned, &decl_is_signed, &decl_is_long_long,
+                    &decl_is_long_double);
             }
         }
         /* Also allow type _Atomic, const, volatile x; */
