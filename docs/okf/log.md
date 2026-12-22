@@ -22,6 +22,7 @@ status: active
 - Sprint 1016: route fixed-vector lowering through the shared typed layout
 
 ## 2026-12-22 — Updated `isa-backends.md`
+- Sprint 1024: abi32_ret descriptor adopted by ILP32 return consumers (ret_regs.h, complex_abi.c); behavior-preserving.
 - Sprint 1015: share grouped stack layout and indirect result-pointer decisions
 
 ## 2026-12-22 — Updated `isa-backends.md`

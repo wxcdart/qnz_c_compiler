@@ -176,18 +176,48 @@ int abi32_assign(Abi32Isa isa, const Abi32Arg *args, int n, int variadic,
 
 typedef enum {
     ABI32_RET_VOID = 0,
-    ABI32_RET_CORE,       /* r0 or a0, 1 or 2 words (r1 or a1 for the high)  */
-    ABI32_RET_VFP,        /* s0 or d0 (aarch32 float or double)              */
+    ABI32_RET_CORE,       /* r0/a0.., nwords core registers                  */
+    ABI32_RET_FP,         /* FP lanes: a32 s/d (packed) or rv32 fa (separate)*/
     ABI32_RET_SRET        /* hidden pointer in the first core register       */
 } Abi32RetKind;
+/* Back-compat spelling for the a32 VFP case. */
+#define ABI32_RET_VFP ABI32_RET_FP
+
+/* Sprint 1024: return classes beyond the argument classes. */
+typedef enum {
+    ABI32_RCLS_VOID = 0,
+    ABI32_RCLS_INT32,
+    ABI32_RCLS_INT64,
+    ABI32_RCLS_FP32,
+    ABI32_RCLS_FP64,
+    ABI32_RCLS_COMPLEX_FP32,
+    ABI32_RCLS_COMPLEX_FP64,
+    ABI32_RCLS_HFA,       /* homogeneous FP aggregate: elem_bytes x leaves   */
+    ABI32_RCLS_WORDS,     /* other aggregate: size bytes                     */
+    ABI32_RCLS_VECTOR     /* short vector: size bytes                        */
+} Abi32RetClass;
+
+typedef struct {
+    Abi32Isa      isa;
+    int           variadic;   /* callee is variadic (a32 base PCS)       */
+    Abi32RetClass cls;
+    uint32_t      size;       /* WORDS/VECTOR bytes                      */
+    uint32_t      elem_bytes; /* HFA leaf size, 4 or 8                   */
+    uint32_t      leaves;     /* HFA leaf count                          */
+} Abi32RetIn;
 
 typedef struct {
     Abi32RetKind kind;
-    int          nwords;  /* core words for ABI32_RET_CORE                   */
+    int          nwords;    /* core words for ABI32_RET_CORE             */
+    int          fp_lanes;  /* FP lanes for ABI32_RET_FP                 */
+    int          lane_bytes;/* bytes per FP lane                         */
+    int          packed;    /* a32: s lanes packed two per d register    */
 } Abi32Ret;
 
-/* Where the return value lives. aggregate_bytes is for ABI32_WORDS (a struct
- * above 8 bytes goes through the hidden pointer, the project rule). */
-Abi32Ret abi32_ret(Abi32Isa isa, Abi32Class cls, uint32_t aggregate_bytes);
+/* Where the return value lives, encoding current product/GCC
+ * placement after Sprint 1022. One place to be wrong: return
+ * consumers (ret_regs.h, call.c, complex_abi.c) ask here instead
+ * of re-deriving per ISA. */
+Abi32Ret abi32_ret(Abi32RetIn in);
 
 #endif

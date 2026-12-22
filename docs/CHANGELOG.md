@@ -5,6 +5,7 @@
 - Sprint 1029: Refresh Joint Hardening Plan progress through Joint 2 Sprint 1016 and the landed ILP32 placement slices. Preserve existing claim ownership, scope and priorities.
 - Sprint 1027: Run the cache self-test independently of the host CI environment and assert that CI bypasses both reads and writes. Keep production caching off in CI.
 - Sprint 1016: Share the typed short-vector layout across calls, named parameter saves and returns. Keep AArch64 D versus Q, fixed AArch32 d0/d1 and variadic AArch32 r0-r3 distinct.
+- Sprint 1024: adopt `abi32_ret` in ILP32 return consumers. The descriptor now covers void/int/FP/complex/HFA/words/vector classes with variadic (AAPCS32 base PCS) input and FP lane/packed output, encoding post-1022 placement (RV32 scalar FP in fa, AArch32 composites >4B via sret); `ret_regs.h` (i64 pair, vec8 store, RV32 FP-pair gate) and `complex_abi.c` (packed cfloat lanes) ask it instead of re-deriving per ISA. Behavior-preserving; unit test covers every descriptor row.
 - Sprint 1015: Share aggregate group layout and hidden result-pointer placement across calls, named parameter saves, returns, and variadic lowering. Keep the existing per-target ABI and fixed versus variadic rules.
 - Sprint 1014: Share the scalar and pair layout across calls, named parameter save, returns, `va_start`, and `va_arg`. Preserve the existing AArch32 and RISC-V32 register and stack rules.
 - Sprint 1013: Route HFA consumers through the shared value layout. Keep the existing AArch64, AArch32, and RV64 rules and placement; half-HFA returns stay excluded.

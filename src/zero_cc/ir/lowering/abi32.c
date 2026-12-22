@@ -119,22 +119,67 @@ int abi32_assign(Abi32Isa isa, const Abi32Arg *args, int n, int variadic,
     return 0;
 }
 
-Abi32Ret abi32_ret(Abi32Isa isa, Abi32Class cls, uint32_t aggregate_bytes) {
-    Abi32Ret r = { ABI32_RET_CORE, 1 };
-    switch (cls) {
-    case ABI32_INT32: break;
-    case ABI32_INT64: r.nwords = 2; break;
-    case ABI32_FP32:
-        if (isa == ABI32_ISA_AARCH32) r.kind = ABI32_RET_VFP;
+Abi32Ret abi32_ret(Abi32RetIn in) {
+    Abi32Ret r = { ABI32_RET_CORE, 1, 0, 0, 0 };
+    int a32 = in.isa == ABI32_ISA_AARCH32;
+    /* AAPCS32 variadic callees return under the base PCS (core/sret);
+     * RISC-V psABI return placement does not change for variadic. */
+    int base = a32 && in.variadic;
+    switch (in.cls) {
+    case ABI32_RCLS_VOID: r.kind = ABI32_RET_VOID; r.nwords = 0; break;
+    case ABI32_RCLS_INT32: break;
+    case ABI32_RCLS_INT64: r.nwords = 2; break;
+    case ABI32_RCLS_FP32:
+        if (!base) { r.kind = ABI32_RET_FP; r.fp_lanes = 1; r.lane_bytes = 4; r.packed = a32; }
         break;
-    case ABI32_FP64:
-        if (isa == ABI32_ISA_AARCH32) r.kind = ABI32_RET_VFP;
+    case ABI32_RCLS_FP64:
+        if (!base) { r.kind = ABI32_RET_FP; r.fp_lanes = 1; r.lane_bytes = 8; }
         else r.nwords = 2;
         break;
+    case ABI32_RCLS_COMPLEX_FP32:
+    case ABI32_RCLS_COMPLEX_FP64: {
+        uint32_t elem = in.cls == ABI32_RCLS_COMPLEX_FP32 ? 4 : 8;
+        if (base) { r.kind = ABI32_RET_SRET; r.nwords = 0; }
+        else {
+            r.kind = ABI32_RET_FP; r.fp_lanes = 2;
+            r.lane_bytes = (int)elem; r.packed = a32 && elem == 4;
+        }
+        break;
+    }
+    case ABI32_RCLS_HFA:
+        if (a32) {
+            if (base || in.leaves > 4) { r.kind = ABI32_RET_SRET; r.nwords = 0; }
+            else {
+                r.kind = ABI32_RET_FP; r.fp_lanes = (int)in.leaves;
+                r.lane_bytes = (int)in.elem_bytes;
+                r.packed = in.elem_bytes == 4;
+            }
+        } else if (in.leaves == 2) {
+            r.kind = ABI32_RET_FP; r.fp_lanes = 2;
+            r.lane_bytes = (int)in.elem_bytes;
+        } else if (in.leaves == 1) {
+            /* Named residual (1022): single-leaf FP struct keeps the
+             * integer convention in the product today. */
+            r.nwords = (int)((in.elem_bytes + 3) / 4);
+        } else { r.kind = ABI32_RET_SRET; r.nwords = 0; }
+        break;
+    case ABI32_RCLS_VECTOR:
+        if (a32 && !base && in.size == 8) {
+            r.kind = ABI32_RET_FP; r.fp_lanes = 1; r.lane_bytes = 8;
+        } else if (a32 && !base && in.size == 16) {
+            r.kind = ABI32_RET_FP; r.fp_lanes = 2; r.lane_bytes = 8;
+        } else if (in.size <= 16 && (a32 || in.size <= 8)) {
+            r.nwords = (int)((in.size + 3) / 4);
+        } else { r.kind = ABI32_RET_SRET; r.nwords = 0; }
+        break;
+    case ABI32_RCLS_WORDS:
     default:
-        if (aggregate_bytes == 0) { r.kind = ABI32_RET_VOID; r.nwords = 0; }
-        else if (aggregate_bytes > 8) { r.kind = ABI32_RET_SRET; r.nwords = 0; }
-        else r.nwords = (int)((aggregate_bytes + 3) / 4);
+        if (in.size == 0) { r.kind = ABI32_RET_VOID; r.nwords = 0; }
+        else if (a32 ? in.size > 4 : in.size > 8) {
+            /* AAPCS32 composites above one word return via sret;
+             * RISC-V32 aggregates up to two words return in a0/a1. */
+            r.kind = ABI32_RET_SRET; r.nwords = 0;
+        } else r.nwords = (int)((in.size + 3) / 4);
         break;
     }
     return r;

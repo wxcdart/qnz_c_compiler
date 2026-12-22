@@ -6,10 +6,30 @@
 
 #include "zero_cc/ir/lowering/sysv_eightbyte.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
+#include "zero_cc/ir/lowering/abi32.h"
 
 /* Scalar ILP32 integer results use a low/high core-register pair. */
 static inline int zc_scalar_i64_result_reg(unsigned word) {
     return word ? VREG_2 : VREG_0;
+}
+
+/* Sprint 1024: ILP32 return consumers ask abi32_ret for placement
+ * instead of re-deriving it per ISA. */
+static inline Abi32Ret zc_abi32_ret(const ZeroCCCompiler *c, bool variadic,
+                                    Abi32RetClass cls, uint32_t size,
+                                    uint32_t elem, uint32_t leaves) {
+    Abi32RetIn in = { c->tgt.isa == ISA_AARCH32 ? ABI32_ISA_AARCH32
+                                                : ABI32_ISA_RISCV32,
+                      variadic, cls, size, elem, leaves };
+    return abi32_ret(in);
+}
+
+/* An ILP32 scalar integer doubleword returns low/high in VREG_0/VREG_2
+ * (AArch32 r0/r1 or RV32 a0/a1). The type and target select the pair. */
+static inline bool zc_ilp32_i64_ret_pair(const ZeroCCCompiler *c, const ZeroCCType *type) {
+    if (!zc_target_is_32bit(c) || (type->tag != TYPE_INT64 && type->tag != TYPE_UINT64)) return false;
+    Abi32Ret r = zc_abi32_ret(c, false, ABI32_RCLS_INT64, 0, 0, 0);
+    return r.kind == ABI32_RET_CORE && r.nwords == 2;
 }
 
 /* Sprint 830: AArch32 HFA return lanes. Load s0-s3/d0-d3 from the
@@ -195,7 +215,8 @@ static inline bool zc_a32_hfa_materialize(ZeroCCCompiler *c, const ZeroCCType *t
  * 64-bit unit from VREG_0, dropping the second word. */
 static inline void zc_ilp32_vec8_ret_store(ZeroCCCompiler *c, bool ret_variadic,
                                            int32_t res_off, size_t call_ir_idx) {
-    if (c->tgt.isa == ISA_AARCH32 && !ret_variadic) {
+    Abi32Ret r = zc_abi32_ret(c, ret_variadic, ABI32_RCLS_VECTOR, 8, 0, 0);
+    if (r.kind == ABI32_RET_FP) {
         int va = zc_alloc_temp(c);
         ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
         ir_emit_vstoresd(c, (uint32_t)va, (uint32_t)VREG_F0);
@@ -217,7 +238,10 @@ static inline void zc_ilp32_vec8_ret_store(ZeroCCCompiler *c, bool ret_variadic,
  * registers (fa0/fa1), unlike AArch32 S lanes packed in d registers. */
 static inline bool zc_rv32_fp_pair(const ZeroCCCompiler *c, const ZeroCCType *t,
                                    unsigned *elem_out) {
-    return c && c->tgt.isa == ISA_RISCV32 && zc_rv32_fp_pair_type(t, elem_out);
+    if (!c || c->tgt.isa != ISA_RISCV32 || !zc_rv32_fp_pair_type(t, elem_out)) return false;
+    Abi32Ret r = zc_abi32_ret(c, false, ABI32_RCLS_HFA, (uint32_t)t->size,
+                              elem_out ? *elem_out : 0, 2);
+    return r.kind == ABI32_RET_FP && r.fp_lanes == 2 && !r.packed;
 }
 static inline void zc_rv32_fp_pair_load_lanes(ZeroCCCompiler *c, unsigned elem, int addr) {
     int a2 = zc_a32_hfa_lane_addr(c, addr, 1, elem);

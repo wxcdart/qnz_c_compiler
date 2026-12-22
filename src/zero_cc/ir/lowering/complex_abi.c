@@ -78,8 +78,12 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
                 /* x86 ABI: real low32 / imag high32 = object layout. */
                 ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
             } else if (cesz == 4) {
-                /* AArch32: s0/s1 lanes of d0; AArch64 and RISC-V: two FP regs. */
-                bool a32 = layout.result == ZC_CX_RET_A32_SPAIR;
+                /* AArch32: s0/s1 lanes of d0; AArch64 and RISC-V: two FP regs.
+                 * Sprint 1024: ILP32 packed-lane decision from abi32_ret;
+                 * 64-bit targets use the Sprint 1012 shared layout. */
+                bool a32 = zc_target_is_32bit(c)
+                    ? zc_abi32_ret(c, false, ABI32_RCLS_COMPLEX_FP32, 0, 0, 0).packed
+                    : layout.result == ZC_CX_RET_A32_SPAIR;
                 if (a32) ir_emit_vstoress_raw_lane(c, (uint32_t)caddr, (uint32_t)VREG_F0, 0);
                 else ir_emit_vstoress_raw(c, (uint32_t)caddr, (uint32_t)VREG_F0);
                 int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 4);

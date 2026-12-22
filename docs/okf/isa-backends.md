@@ -124,6 +124,12 @@ never split; `ABI32_RV32_CORE_REGS`/`FP_REGS` consumed by the
 riscv32.c descriptor). Matrix identical before/after. Shared-consumer
 rewiring deferred until after Joint 2.
 
+Sprint 1024: `abi32_ret` is the single ILP32 return-placement
+descriptor (void/int/FP/complex/HFA/words/vector, variadic input for
+the AAPCS32 base PCS, FP lane count/bytes/packed output). Return
+consumers in `ret_regs.h` and `complex_abi.c` ask it instead of
+re-deriving per ISA; behavior-preserving, matrix identical.
+
 ## AArch32 ABI rules
 
 Scalar float casts and signaling-NaN fixups allocate scratch beyond the

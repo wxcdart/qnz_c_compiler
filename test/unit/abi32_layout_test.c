@@ -121,15 +121,46 @@ int main(void) {
         expect("rv32-fp", &a, 0, ABI32_LOC_CORE, 0, 1, 0);
         expect("rv32-fp", &a, 1, ABI32_LOC_CORE, 1, 2, 0);
     }
-    {
-        Abi32Ret r = abi32_ret(ABI32_ISA_AARCH32, ABI32_FP64, 0);
-        if (r.kind != ABI32_RET_VFP) { printf("FAIL ret a32 double\n"); fails++; }
-        r = abi32_ret(ABI32_ISA_RISCV32, ABI32_FP64, 0);
-        if (r.kind != ABI32_RET_CORE || r.nwords != 2) { printf("FAIL ret rv double\n"); fails++; }
-        r = abi32_ret(ABI32_ISA_AARCH32, ABI32_WORDS, 12);
-        if (r.kind != ABI32_RET_SRET) { printf("FAIL ret big struct\n"); fails++; }
-        r = abi32_ret(ABI32_ISA_RISCV32, ABI32_WORDS, 8);
-        if (r.kind != ABI32_RET_CORE || r.nwords != 2) { printf("FAIL ret 8B struct\n"); fails++; }
+    {   /* Sprint 1024: every abi32_ret descriptor row. */
+        struct { Abi32RetIn in; Abi32RetKind kind; int nwords, lanes, lane_bytes, packed; const char *name; } rows[] = {
+            {{ABI32_ISA_AARCH32,0,ABI32_RCLS_VOID,0,0,0}, ABI32_RET_VOID,0,0,0,0,"a32 void"},
+            {{ABI32_ISA_AARCH32,0,ABI32_RCLS_INT64,0,0,0}, ABI32_RET_CORE,2,0,0,0,"a32 i64"},
+            {{ABI32_ISA_AARCH32,0,ABI32_RCLS_FP32,0,0,0}, ABI32_RET_FP,1,1,4,1,"a32 f32"},
+            {{ABI32_ISA_AARCH32,1,ABI32_RCLS_FP32,0,0,0}, ABI32_RET_CORE,1,0,0,0,"a32 var f32"},
+            {{ABI32_ISA_AARCH32,0,ABI32_RCLS_FP64,0,0,0}, ABI32_RET_FP,1,1,8,0,"a32 f64"},
+            {{ABI32_ISA_AARCH32,1,ABI32_RCLS_FP64,0,0,0}, ABI32_RET_CORE,2,0,0,0,"a32 var f64"},
+            {{ABI32_ISA_RISCV32,0,ABI32_RCLS_FP32,0,0,0}, ABI32_RET_FP,1,1,4,0,"rv f32"},
+            {{ABI32_ISA_RISCV32,1,ABI32_RCLS_FP64,0,0,0}, ABI32_RET_FP,1,1,8,0,"rv var f64"},
+            {{ABI32_ISA_AARCH32,0,ABI32_RCLS_COMPLEX_FP32,0,0,0}, ABI32_RET_FP,1,2,4,1,"a32 cfloat"},
+            {{ABI32_ISA_AARCH32,1,ABI32_RCLS_COMPLEX_FP64,0,0,0}, ABI32_RET_SRET,0,0,0,0,"a32 var cdouble"},
+            {{ABI32_ISA_RISCV32,0,ABI32_RCLS_COMPLEX_FP64,0,0,0}, ABI32_RET_FP,1,2,8,0,"rv cdouble"},
+            {{ABI32_ISA_AARCH32,0,ABI32_RCLS_HFA,8,4,2}, ABI32_RET_FP,1,2,4,1,"a32 hfa2"},
+            {{ABI32_ISA_AARCH32,0,ABI32_RCLS_HFA,32,8,4}, ABI32_RET_FP,1,4,8,0,"a32 hd4"},
+            {{ABI32_ISA_AARCH32,1,ABI32_RCLS_HFA,8,4,2}, ABI32_RET_SRET,0,0,0,0,"a32 var hfa2"},
+            {{ABI32_ISA_RISCV32,0,ABI32_RCLS_HFA,8,4,2}, ABI32_RET_FP,1,2,4,0,"rv hfa2"},
+            {{ABI32_ISA_RISCV32,1,ABI32_RCLS_HFA,16,8,2}, ABI32_RET_FP,1,2,8,0,"rv var hd2"},
+            {{ABI32_ISA_RISCV32,0,ABI32_RCLS_HFA,16,4,4}, ABI32_RET_SRET,0,0,0,0,"rv hfa4"},
+            {{ABI32_ISA_AARCH32,0,ABI32_RCLS_VECTOR,8,0,0}, ABI32_RET_FP,1,1,8,0,"a32 vec8"},
+            {{ABI32_ISA_AARCH32,1,ABI32_RCLS_VECTOR,8,0,0}, ABI32_RET_CORE,2,0,0,0,"a32 var vec8"},
+            {{ABI32_ISA_AARCH32,0,ABI32_RCLS_VECTOR,16,0,0}, ABI32_RET_FP,1,2,8,0,"a32 vec16"},
+            {{ABI32_ISA_AARCH32,1,ABI32_RCLS_VECTOR,16,0,0}, ABI32_RET_CORE,4,0,0,0,"a32 var vec16"},
+            {{ABI32_ISA_RISCV32,0,ABI32_RCLS_VECTOR,8,0,0}, ABI32_RET_CORE,2,0,0,0,"rv vec8"},
+            {{ABI32_ISA_RISCV32,0,ABI32_RCLS_VECTOR,16,0,0}, ABI32_RET_SRET,0,0,0,0,"rv vec16"},
+            {{ABI32_ISA_AARCH32,0,ABI32_RCLS_WORDS,4,0,0}, ABI32_RET_CORE,1,0,0,0,"a32 words4"},
+            {{ABI32_ISA_AARCH32,0,ABI32_RCLS_WORDS,8,0,0}, ABI32_RET_SRET,0,0,0,0,"a32 words8"},
+            {{ABI32_ISA_RISCV32,0,ABI32_RCLS_WORDS,8,0,0}, ABI32_RET_CORE,2,0,0,0,"rv words8"},
+            {{ABI32_ISA_RISCV32,0,ABI32_RCLS_WORDS,12,0,0}, ABI32_RET_SRET,0,0,0,0,"rv words12"},
+        };
+        for (unsigned i = 0; i < sizeof(rows)/sizeof(rows[0]); i++) {
+            Abi32Ret r = abi32_ret(rows[i].in);
+            if (r.kind != rows[i].kind || r.nwords != rows[i].nwords ||
+                r.fp_lanes != rows[i].lanes || r.lane_bytes != rows[i].lane_bytes ||
+                r.packed != rows[i].packed) {
+                printf("FAIL ret %s: kind=%d nwords=%d lanes=%d lane_bytes=%d packed=%d\n",
+                       rows[i].name, (int)r.kind, r.nwords, r.fp_lanes, r.lane_bytes, r.packed);
+                fails++;
+            }
+        }
     }
     if (fails) { printf("abi32 layout: %d failure(s)\n", fails); return 1; }
     printf("abi32 layout test passed\n");
