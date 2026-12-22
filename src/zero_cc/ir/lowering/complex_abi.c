@@ -87,11 +87,23 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
                 if (a32) ir_emit_vstoress_raw_lane(c, (uint32_t)a2, (uint32_t)VREG_F0, 1);
                 else ir_emit_vstoress_raw(c, (uint32_t)a2, (uint32_t)VREG_F1);
             } else if (cesz == 16 && c->tgt.isa == ISA_AARCH64) {
-                /* Sprint 974: q0/q1 hold the binary128 parts. */
+                /* Sprint 985: q0/q1 hold binary128 parts; convert to
+                 * the internal double-payload object. */
                 ir_emit_vstore(c, (uint32_t)caddr, (uint32_t)VREG_F0);
                 int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 16);
                 int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
                 ir_emit_vstore(c, (uint32_t)a2, (uint32_t)VREG_F1);
+                int rv = zc_cx_quad_to_double(c, caddr);
+                int iv = zc_cx_quad_to_double(c, a2);
+                ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)rv);
+                ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)iv);
+                int z0 = zc_alloc_temp(c); ir_emit_mov_imm(c, z0, 0);
+                int o8 = zc_alloc_temp(c); ir_emit_mov_imm(c, o8, 8);
+                int a3 = zc_alloc_temp(c); ir_emit_add(c, a3, caddr, o8);
+                ir_emit_store_64(c, z0, a3);
+                int o24 = zc_alloc_temp(c); ir_emit_mov_imm(c, o24, 24);
+                int a4 = zc_alloc_temp(c); ir_emit_add(c, a4, caddr, o24);
+                ir_emit_store_64(c, z0, a4);
             } else {
                 ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
                 int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)cesz);

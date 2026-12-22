@@ -777,11 +777,13 @@ int zc_cx_load_fp_part(ZeroCCCompiler *c, int addr, size_t esz, int half_kind) {
         else zc_emit_cvtbf2d(c, (uint32_t)r, (uint32_t)bits);
     } else if (esz == 4) {
         ir_emit_vloadss(c, (uint32_t)r, (uint32_t)addr);
-    } else if (esz == 16 && c->tgt.isa == ISA_AARCH64) {
-        /* Sprint 974: the part is a true binary128 object; the double
-         * model value is its rounded conversion, not its low bytes. */
-        return zc_cx_quad_to_double(c, addr);
     } else {
+        /* Sprint 985: internal _Complex long double objects keep
+         * double payloads at stride 16 on every target; true
+         * binary128 conversion happens only at ABI boundaries
+         * (call marshal, param save, return, va_arg). Sprint 974
+         * converted here, so every non-boundary producer/consumer
+         * (constants, locals, atomics) disagreed on representation. */
         ir_emit_vloadsd(c, (uint32_t)r, (uint32_t)addr);
     }
     return r;
@@ -796,8 +798,6 @@ void zc_cx_store_fp_part(ZeroCCCompiler *c, int addr, int val, size_t esz,
         ir_emit_store_16(c, bits, addr);
     } else if (esz == 4) {
         ir_emit_vstoress(c, (uint32_t)addr, (uint32_t)val);
-    } else if (esz == 16 && c->tgt.isa == ISA_AARCH64) {
-        zc_cx_double_to_quad(c, addr, val);
     } else {
         ir_emit_vstoresd(c, (uint32_t)addr, (uint32_t)val);
     }

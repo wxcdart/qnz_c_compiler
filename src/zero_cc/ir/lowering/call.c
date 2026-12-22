@@ -1087,11 +1087,18 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
         size_t read_esz = cesz;
         if (arg_is_cx && cx_ati && cx_ati->details.array.base)
             read_esz = type_size(cx_ati->details.array.base);
+        /* Sprint 985: half/bf16 elements are FP only on AArch64
+         * (h-lane HFA); other targets keep the integer-word path
+         * their param save expects. */
         bool el_is_fp = (param_is_cx && cx_formal->base) ?
                         (cx_formal->base->tag == TYPE_FLOAT ||
-                         cx_formal->base->tag == TYPE_DOUBLE) :
+                         cx_formal->base->tag == TYPE_DOUBLE ||
+                         (c->tgt.isa == ISA_AARCH64 &&
+                          zc_cx_elem_half_zt(cx_formal->base) != 0)) :
                         ((cx_ati && cx_ati->details.array.base) ? type_is_floating(cx_ati->details.array.base) : true);
-        if (el_is_fp && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
+        int arg_half = (cx_ati && cx_ati->details.array.base) ?
+                       zc_cx_elem_half_ti(cx_ati->details.array.base) : 0;
+        if (el_is_fp && cesz != 2 && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16; 2 = _Float16/__bf16 (985) */
         if (!el_is_fp && cesz != 1 && cesz != 2 && cesz != 4 && cesz != 8) cesz = 4;
         size_t csz = cesz * 2;
         if (is_var_arg && arg_is_cx && el_is_fp && cesz >= 8 && c->tgt.isa == ISA_RISCV32) {
@@ -1130,12 +1137,12 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 /* Read both halves out of the argument object
                  * (read_esz = the argument's own element
                  * width; no OOB read on mixed-width calls). */
-                r_val = zc_cx_load_fp_part(c, (*temp), read_esz, 0);
+                r_val = zc_cx_load_fp_part(c, (*temp), read_esz, arg_half);
                 int o2 = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, o2, (int)read_esz);
                 int la = zc_alloc_temp(c);
                 ir_emit_add(c, la, (*temp), o2);
-                i_val = zc_cx_load_fp_part(c, la, read_esz, 0);
+                i_val = zc_cx_load_fp_part(c, la, read_esz, arg_half);
             }
             if (cesz == 16 && x87_ext) { /* SysV MEMORY class: 32B stack object, 80-bit parts */
                 int32_t half_slot[2]; for (int half = 0; half < 2; half++) {
@@ -1153,25 +1160,38 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 c->expr.is_float = 0; return true; }
             bool cx_nested = (*callee_fn) && (*callee_fn)->is_nested;
             if (!cx_nested && c->tgt.isa == ISA_AARCH64 &&
-                (cesz == 4 || cesz == 8 || cesz == 16)) {
+                (cesz == 2 || cesz == 4 || cesz == 8 || cesz == 16)) {
                 /* Sprint 974: AAPCS64 floating _Complex is a two-lane
                  * HFA (s/d/q pair, whole object on the stack past the
                  * FP window). Marshal the raw object when the widths
                  * match so quad parts cross bit-exact; otherwise build
                  * the formal-width object from the model parts. */
                 int src = (*temp);
-                if (!arg_is_cx || read_esz != cesz) {
+                if (!arg_is_cx || read_esz != cesz || cesz == 16 || cesz == 2) {
+                    /* Sprint 985: cesz 16 internal object is double
+                     * payloads, ABI object is binary128; cesz 2
+                     * (_Float16) parts must be half bits in h regs,
+                     * not double-model spill slots. Build the ABI
+                     * object from the model parts. */
+                    int half_kind = cesz == 2 ? (param_is_cx && cx_formal->base ? zc_cx_elem_half_zt(cx_formal->base) : arg_half) : 0;
                     c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + (int32_t)csz;
                     src = zc_alloc_temp(c);
                     ir_emit_lea(c, src, BE(c)->fp_reg, -c->loc.stack_frame);
-                    zc_cx_store_fp_part(c, src, r_val, cesz, 0);
+                    if (cesz == 16) zc_cx_double_to_quad(c, src, r_val);
+                    else zc_cx_store_fp_part(c, src, r_val, cesz, half_kind);
                     int o2 = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, o2, (int)cesz);
                     int sa = zc_alloc_temp(c);
                     ir_emit_add(c, sa, src, o2);
-                    zc_cx_store_fp_part(c, sa, i_val, cesz, 0);
+                    if (cesz == 16) zc_cx_double_to_quad(c, sa, i_val);
+                    else zc_cx_store_fp_part(c, sa, i_val, cesz, half_kind);
                 }
-                ZcA64VarHfa hfa = { .lane_bytes = (uint8_t)cesz, .lanes = 2 };
+                /* Sprint 985: stack_slots/alignment were zero, so a
+                 * complex HFA past the FP window recorded no outgoing
+                 * stack slots and the next stack arg overwrote it. */
+                ZcA64VarHfa hfa = { .lane_bytes = (uint8_t)cesz, .lanes = 2,
+                                    .stack_slots = (unsigned)((csz + 7) / 8),
+                                    .stack_alignment_slots = cesz == 16 ? 2 : 1 };
                 zc_a64_call_var_hfa(c, src, hfa, fp_arg_idx, fp_stream, fp_regs_avail,
                                     fp_spill_offsets, fp_spill_stack_pos,
                                     int_arg_idx, int_spill_offsets, int_spill_stack_pos,

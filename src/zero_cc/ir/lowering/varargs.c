@@ -637,7 +637,12 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     return obj;
                 }
             }
+            /* Sprint 985: nested callees keep the internal FP-stream
+             * convention on the caller side, so va_arg must not read
+             * the psABI GP stream there. */
+            ZeroCCFunction *va_fn = zero_cc_get_current_fn(c);
             if (c->tgt.isa == ISA_RISCV64 && el_fp &&
+                !(va_fn && va_fn->is_nested) &&
                 (el_sz == 4 || el_sz == 8 || el_sz == 16)) {
                 int rv_obj = zc_cx_rv_va_arg(c, arena, node, el_sz);
                 if (rv_obj != TEMP_NONE) return rv_obj;

@@ -9,6 +9,65 @@
 
 /* Sprint 378/379: rv32 64-bit, VM struct and complex assignments, split out of lower_expr_assign. Returns true when it lowered the assignment. */
 
+/* Sprint 985: __real__/__imag__ assignment on AArch64 _Complex long
+ * double. The internal object keeps double payloads at stride 16,
+ * but a scalar long double assign would copy the binary128 object
+ * over the part. Convert to the model and store the payload. */
+bool zc_assign_a64_cxld_part(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                    ZeroCCASTNode *node, bool is_compound,
+                                    ZeroCCASTNode *left_node, int *res) {
+    if (c->tgt.isa != ISA_AARCH64 || !left_node ||
+        left_node->tag != NODE_CALL) return false;
+    ZeroCCASTNode *cal = zero_cc_ast_get(arena, left_node->left);
+    if (!cal || cal->tag != NODE_IDENT || !cal->s.str ||
+        (strcmp(cal->s.str, "__real") != 0 &&
+         strcmp(cal->s.str, "__real__") != 0 &&
+         strcmp(cal->s.str, "__imag") != 0 &&
+         strcmp(cal->s.str, "__imag__") != 0)) return false;
+    ZeroCCASTNode *cx_node = zero_cc_ast_get(arena, left_node->right);
+    TypeInfo *cx_ti = cx_node ? ast_node_get_typeinfo(c, cx_node) : NULL;
+    size_t esz = (cx_ti && cx_ti->kind == TYPE_KIND_COMPLEX &&
+                  cx_ti->details.array.base)
+                     ? type_size(cx_ti->details.array.base) : 0;
+    if (esz != 16) return false;
+    int addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+    int rhs = lower_expr(c, arena, node->right);
+    ZeroCCASTNode *rhs_node = zero_cc_ast_get(arena, node->right);
+    TypeInfo *rhs_ti = rhs_node ? ast_node_get_typeinfo(c, rhs_node) : NULL;
+    int val;
+    if (zc_ti_is_quad(c, rhs_ti)) {
+        val = zc_cx_quad_to_double(c, rhs);
+    } else if (c->expr.is_float) {
+        val = rhs;
+    } else {
+        val = zc_alloc_temp(c);
+        ir_emit_cvtsi2sd(c, (uint32_t)val, (uint32_t)rhs);
+    }
+    if (is_compound) {
+        int old = zc_alloc_temp(c);
+        ir_emit_vloadsd(c, (uint32_t)old, (uint32_t)addr);
+        int out = zc_alloc_temp(c);
+        if (node->aux.op == TK_ADD_ASSIGN) ir_emit_fadd(c, out, old, val);
+        else if (node->aux.op == TK_SUB_ASSIGN) ir_emit_fsub(c, out, old, val);
+        else if (node->aux.op == TK_MUL_ASSIGN) ir_emit_fmul(c, out, old, val);
+        else if (node->aux.op == TK_DIV_ASSIGN) ir_emit_fdiv(c, out, old, val);
+        else return false;
+        val = out;
+    }
+    ir_emit_vstoresd(c, (uint32_t)addr, (uint32_t)val);
+    int z0 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, z0, 0);
+    int o8 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, o8, 8);
+    int a8 = zc_alloc_temp(c);
+    ir_emit_add(c, a8, addr, o8);
+    ir_emit_store_64(c, z0, a8);
+    c->expr.is_float = 0;
+    *res = addr;
+    return true;
+}
+
+
 bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *res) {
 
         /* Sprint 170 (rv32 i64): assignment to a 64-bit scalar lvalue (local,

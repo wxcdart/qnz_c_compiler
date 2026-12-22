@@ -81,6 +81,11 @@ static inline int zc_try_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena
                                     fp_idx, fp_stream, fp_limit, fp_off, fp_pos, *int_idx);
     if (c->tgt.isa != ISA_AARCH64) return 0;
     const TypeInfo *type = ast_node_get_typeinfo(c, node);
+    /* Sprint 985: _Complex goes through lower_call_arg_complex,
+     * which converts the internal object to the ABI object
+     * (binary128 / half lanes); raw HFA marshal here passed the
+     * internal double-payload object as q lanes. */
+    if (type && type->kind == TYPE_KIND_COMPLEX) return 0;
     ZcA64VarHfa hfa = zc_a64_var_hfa_type(type);
     if (!hfa.lanes || (!variadic && !zc_a64_fixed_f32_pair(type, hfa))) return 0;
     int src = TEMP_NONE;
@@ -112,6 +117,10 @@ static inline int zc_try_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena
 typedef struct {
     struct { int32_t src, dst; unsigned size; } copies[ZERO_CC_MAX_PARAMS];
     unsigned count;
+    /* Sprint 985: _Complex long double params arrive as binary128
+     * q lanes; convert to internal double payloads after saves. */
+    int32_t quad_off[ZERO_CC_MAX_PARAMS];
+    unsigned quad_count;
 } ZcA64IncomingHfas;
 
 static inline ZcA64VarHfa zc_a64_named_hfa(ZeroCCCompiler *c, const ZeroCCFunction *fn,
@@ -153,6 +162,9 @@ static inline bool zc_fp_record_save_named(ZeroCCCompiler *c, const ZeroCCFuncti
     }
     ZcA64VarHfa hfa = zc_a64_named_hfa(c, fn, sym);
     if (!hfa.lanes) return false;
+    if (hfa.lane_bytes == 16 && zero_cc_type_is_complex(&sym->type) &&
+        pending->quad_count < ZERO_CC_MAX_PARAMS)
+        pending->quad_off[pending->quad_count++] = sym->stack_offset;
     int first = *fp_idx;
     if (zc_a64_var_hfa_take_fp(hfa, fp_idx, BE(c)->conv->fp_arg_reg_count)) {
         int mode = hfa.lane_bytes == 16 ? 2 : hfa.lane_bytes == 2 ? 5 : hfa.lane_bytes == 4;
@@ -176,6 +188,26 @@ static inline void zc_a64_hfa_reload_named(ZeroCCCompiler *c, const ZcA64Incomin
         ir_emit_lea(c, src, BE(c)->fp_reg, pending->copies[i].src);
         ir_emit_lea(c, dst, BE(c)->fp_reg, pending->copies[i].dst);
         zc_emit_mem_copy(c, src, dst, pending->copies[i].size);
+    }
+    for (unsigned i = 0; i < pending->quad_count; ++i) {
+        int32_t off = pending->quad_off[i];
+        /* Conversion scratch slots grow from stack_frame; keep them
+         * clear of the parameter object being converted. */
+        if (c->loc.stack_frame < off + 32) c->loc.stack_frame = off + 32;
+        int addr = zc_alloc_temp(c);
+        ir_emit_lea(c, addr, BE(c)->fp_reg, -off);
+        int rv = zc_cx_quad_to_double(c, addr);
+        int o16 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, o16, 16);
+        int addr2 = zc_alloc_temp(c);
+        ir_emit_add(c, addr2, addr, o16);
+        int iv = zc_cx_quad_to_double(c, addr2);
+        ir_emit_vstoresd(c, (uint32_t)addr, (uint32_t)rv);
+        ir_emit_vstoresd(c, (uint32_t)addr2, (uint32_t)iv);
+        int z0 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, z0, 0);
+        ir_emit_store(c, z0, BE(c)->fp_reg, -(off - 8));
+        ir_emit_store(c, z0, BE(c)->fp_reg, -(off - 24));
     }
 }
 
@@ -294,6 +326,30 @@ static inline int zc_va_a64_hfa(ZeroCCCompiler *c, int ap, ZcA64VarHfa hfa) {
     int stk_next = zc_va_a64_add(c, stk, frame_bytes);
     ir_emit_store_64(c, stk_next, ovf);
     ir_emit_label(c, end_label);
+    if (hfa.lane_bytes == 16) {
+        /* Sprint 985: save-area/stack object is binary128; internal
+         * object is double payloads at stride 16. */
+        int rv = zc_cx_quad_to_double(c, result);
+        int o16 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, o16, 16);
+        int result2 = zc_alloc_temp(c);
+        ir_emit_add(c, result2, result, o16);
+        int iv = zc_cx_quad_to_double(c, result2);
+        ir_emit_vstoresd(c, (uint32_t)result, (uint32_t)rv);
+        ir_emit_vstoresd(c, (uint32_t)result2, (uint32_t)iv);
+        int z0 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, z0, 0);
+        int o8 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, o8, 8);
+        int r3 = zc_alloc_temp(c);
+        ir_emit_add(c, r3, result, o8);
+        ir_emit_store_64(c, z0, r3);
+        int o24 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, o24, 24);
+        int r4 = zc_alloc_temp(c);
+        ir_emit_add(c, r4, result, o24);
+        ir_emit_store_64(c, z0, r4);
+    }
     return result;
 }
 

@@ -1874,9 +1874,22 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ir_emit_vloadss_raw(c, (uint32_t)VREG_F0, (uint32_t)caddr);
                     ir_emit_vloadss_raw(c, (uint32_t)VREG_F1, (uint32_t)a2);
                 } else if (ret_esz == 16 && c->tgt.isa == ISA_AARCH64) {
-                    /* Sprint 974: q0/q1 hold the binary128 parts. */
-                    ir_emit_vload(c, (uint32_t)VREG_F0, (uint32_t)caddr);
-                    ir_emit_vload(c, (uint32_t)VREG_F1, (uint32_t)a2);
+                    /* Sprint 985: q0/q1 hold binary128 parts; the
+                     * internal object is double payloads, so build
+                     * the ABI object first. */
+                    int rv = zc_cx_load_fp_part(c, caddr, 16, 0);
+                    int iv = zc_cx_load_fp_part(c, a2, 16, 0);
+                    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
+                    int qobj = zc_alloc_temp(c);
+                    ir_emit_lea(c, qobj, BE(c)->fp_reg, -c->loc.stack_frame);
+                    zc_cx_double_to_quad(c, qobj, rv);
+                    int qo2 = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, qo2, 16);
+                    int qobj2 = zc_alloc_temp(c);
+                    ir_emit_add(c, qobj2, qobj, qo2);
+                    zc_cx_double_to_quad(c, qobj2, iv);
+                    ir_emit_vload(c, (uint32_t)VREG_F0, (uint32_t)qobj);
+                    ir_emit_vload(c, (uint32_t)VREG_F1, (uint32_t)qobj2);
                 } else if (ret_esz == 16 && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
                            !(cur_fn2 && cur_fn2->is_ms_abi)) {
                     /* Sprint 526: _Complex long double returns in ST0:ST1. */
