@@ -86,8 +86,8 @@ static inline int zc_try_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena
      * (binary128 / half lanes); raw HFA marshal here passed the
      * internal double-payload object as q lanes. */
     if (type && type->kind == TYPE_KIND_COMPLEX) return 0;
-    ZcA64VarHfa hfa = zc_a64_var_hfa_type(type);
-    if (!hfa.lanes || (!variadic && !zc_a64_fixed_f32_pair(type, hfa))) return 0;
+    ZcA64VarHfa hfa = variadic ? zc_a64_var_hfa_type(type) : zc_a64_fixed_f32_pair_arg(type);
+    if (!hfa.lanes) return 0;
     int src = TEMP_NONE;
     if (node->tag == NODE_IDENT) {
         ZeroCCSym *sym = zero_cc_find_local(c, node->s.str);
@@ -132,10 +132,9 @@ static inline ZcA64VarHfa zc_a64_named_hfa(ZeroCCCompiler *c, const ZeroCCFuncti
     if (!is_cx && !fn->is_variadic && (sym->type.tag != TYPE_STRUCT || sym->type.size != 8))
         return (ZcA64VarHfa){0};
     const TypeInfo *type = zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, sym->type);
-    ZcA64VarHfa hfa = zc_a64_var_hfa_type(type);
     /* Sprint 974: floating _Complex parameters take the HFA placement
      * in fixed and variadic signatures alike. */
-    return is_cx || fn->is_variadic || zc_a64_fixed_f32_pair(type, hfa) ? hfa : (ZcA64VarHfa){0};
+    return is_cx || fn->is_variadic ? zc_a64_var_hfa_type(type) : zc_a64_fixed_f32_pair_arg(type);
 }
 
 static inline bool zc_fp_record_needs_frame(ZeroCCCompiler *c, const ZeroCCFunction *fn,

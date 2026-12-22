@@ -12,6 +12,8 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+- Sprint 1004: Joint 2 starts with AArch64 fixed two-float HFA argument classification shared by outgoing and incoming paths. Lane placement, fallback and return/variadic classification remain separate and unchanged. The existing fixture 147 split-TU check is the interop gate.
+
 - Sprint 969: static and automatic aggregate initializers reset the positional leaf after a designation instead of keeping a monotonically increasing cursor. Pre-allocation bound inference uses the separate largest reached extent for designated unsized arrays; nested row shape comes from the target type. Regression: `test/jit/designated_init_continuation.c`.
 
 Newest first. This file is capped at ~30 KB (roughly the current month);
