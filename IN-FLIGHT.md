@@ -11,6 +11,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1022 | [Joint 1 residual clear ILP32 matrix known-wrong ratchet](in-flight/1022.md) | Develop | claimed | `7266a7c3` | 2026-12-29T09:51:48-05:00 | 45 after 1016 |
 | 1024 | [Joint 1 residual adopt abi32_ret in return consumers](in-flight/1024.md) | Develop | claimed | `7266a7c3` | 2026-12-29T09:51:48-05:00 | 47 after 1023 |
 | 1028 | [Restore the stock RV32 musl reference in strict QEMU](in-flight/1028.md) | Instinct compiler lane | claimed | `eeaad8cefb6bdeebbd5431643b1ff407e9de679e` | 2026-12-29T14:15:47-05:00 | 49 after 1027 |
+| 1029 | [Refresh Joint Hardening Plan progress](in-flight/1029.md) | Instinct compiler lane | claimed | `718f460d6f12fd2a2e17e2f837600ae74634b806` | 2026-12-29T15:00:46-05:00 |  |
 
 ## Parked claims
 
