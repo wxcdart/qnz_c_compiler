@@ -49,5 +49,6 @@ bool zc_filescope_enum_def_at(ZeroCCCompiler *c, size_t pos);
 bool zero_cc_compile_top_level_decl(ZeroCCCompiler *c);
 bool zc_unparen_declarator(ZeroCCCompiler *c);
 void zero_cc_decl_thread_local(ZeroCCCompiler *c, SemContext *shared_ctx, Arena *perm, bool is_static_in);
+void zero_cc_register_extern_tls(ZeroCCCompiler *c, const char *name, ZeroCCType type);
 
 #endif /* ZERO_CC_JIT_COMPILE_H */

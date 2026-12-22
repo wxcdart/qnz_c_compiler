@@ -1246,6 +1246,8 @@ def main():
                        [src("narrow_compound_main.c"), src("narrow_compound_impl.c")],
                        expect_out="-20 -1 -142 -6")
         expect_program("float2", [src("fglob_main.c"), src("fglob_impl.c")])
+        expect_program("tls-extern2", [src("tls_extern_main.c"), src("tls_extern_impl.c")],
+                       expect_out="tls-extern ok")
         expect_program("chain3", [src("chain_top.c"), src("chain_mid.c"),
                                   src("chain_leaf.c")])
         expect_program("str2", [src("str_main.c"), src("str_impl.c")],

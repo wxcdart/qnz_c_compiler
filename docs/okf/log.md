@@ -18,6 +18,12 @@ older entries are archived in
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
 
+## 2026-12-22 — Updated `multi-tu.md`
+- Sprint 975: cross-TU extern _Thread_local aliases defining TU slot via TPOFF (was stale template copy).
+
+## 2026-12-22 — Updated `tls-static.md`
+- Sprint 975: extern _Thread_local registers is_tls/is_extern global, TPOFF32 vs undefined STT_TLS; defined TLS symbols STT_TLS on raw path.
+
 ## 2026-12-22 — Updated `frontend-and-types.md`
 - Sprint 974: complex call-ABI classification per target; AArch64 quad part conversion and scalar-quad to complex conversions.
 

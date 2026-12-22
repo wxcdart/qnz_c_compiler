@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 975 | [Split-TU TLS extern stale copy and address segfault](in-flight/975.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 13 after 971,974 |
 | 976 | [TLS initializer widths complex/half/bf16](in-flight/976.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 14 after 971,975 |
 | 977 | [Linker-script expression silent-zero diagnostics or support](in-flight/977.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 15 after 976 |
 | 978 | [Atomic complex parts, const bitfield init, ILP32 int128 shift count](in-flight/978.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 16 after 971,977 |

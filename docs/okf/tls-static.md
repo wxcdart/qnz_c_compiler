@@ -4,7 +4,7 @@ title: Static TLS (_Thread_local) Support
 description: x86-64 local-exec thread-local storage in ZeroCC ELF output, the JIT single-slot fallback, declaration and IR paths, and verified fixture coverage.
 resource: backend/tls-static
 tags: [tls, thread-local, tdata, tbss, tpoff, x86-64, elf, jit, aot, abi]
-timestamp: 2026-12-21T19:18:17Z
+timestamp: 2026-12-22T00:25:20Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -78,6 +78,20 @@ these symbol entries are `STT_OBJECT`; GNU `as` marks the TLS labels as
 `src/zero_cc/driver/driver_asm.h` emits `.tdata,"awT",@progbits` and,
 when needed, `.tbss,"aw",@nobits`; GNU `as` recognizes `.tbss` as a TLS
 section. Both paths keep these variables out of ordinary `.data`.
+
+## Extern declarations (Sprint 975)
+
+`extern _Thread_local T x;` (either specifier order) registers an
+`is_tls`/`is_extern` global with no storage in the declaring TU, so
+accesses emit `OP_TLS_LEA`/`R_X86_64_TPOFF32` against an undefined
+`STT_TLS` symbol and alias the defining TU's slot. Defined TLS symbols
+are emitted `STT_TLS` on the raw path too (previously `STT_OBJECT`,
+which GNU ld rejects against a TLS reference). Before this, the extern
+handler dropped `_Thread_local`, accesses used the absolute template
+address (stale reads, invisible writes, `&x` fault). A definition after
+an extern declaration in the same TU supersedes it. The own linker
+still rejects `.tdata` sections. Regression:
+`test/driver/tls_extern_{main,impl}.c` (`tls-extern2`).
 
 ## Verification
 

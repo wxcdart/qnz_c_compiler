@@ -110,6 +110,7 @@ typedef enum {
     ELF_STT_FUNC    = 2,  // Function
     ELF_STT_SECTION = 3,  // Section symbol
     ELF_STT_FILE    = 4,  // Source file
+    ELF_STT_TLS     = 6,  // Thread-local object (Sprint 975)
 } ElfSymbolType;
 
 // ELF Symbol Visibility

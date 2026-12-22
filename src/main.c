@@ -1367,6 +1367,17 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
          * their unique mangled name. `__asm`-labeled functions are renamed
          * the same way (zero_cc_fn_emit_symbol covers both). */
         const char *fn_sym = zero_cc_fn_emit_symbol(fn);
+        /* Sprint 975: an extern _Thread_local object entry duplicates the
+         * is_tls global's STT_TLS symbol; emitting both (NOTYPE + TLS)
+         * makes GNU ld reject the TPOFF32 reference as mismatched. */
+        if (fn->is_object) {
+            bool tls_gv = false;
+            for (size_t k = 0; k < comp->syms.global_var_count; k++) {
+                if (comp->syms.global_vars[k].is_tls &&
+                    strcmp(comp->syms.global_vars[k].name, fn->name) == 0) { tls_gv = true; break; }
+            }
+            if (tls_gv) continue;
+        }
         if (fn->name[0]) {
             if (fn->is_prototype) {
                 /* Skip forward prototype if a real definition exists in this TU */
@@ -1453,19 +1464,27 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
              * the target's symbol at lowering time). */
             if (gv->alias_target[0]) continue;
             int binding = gv->is_static ? ELF_STB_LOCAL : (gv->is_weak ? ELF_STB_WEAK : ELF_STB_GLOBAL);
+            if (gv->is_tls && gv->is_extern) {
+                /* Sprint 975: extern TLS declaration: undefined STT_TLS
+                 * symbol; TPOFF32 relocs resolve against the defining TU. */
+                elf_writer_add_symbol(&elf_ctx, gv->name,
+                                      binding, ELF_STT_TLS,
+                                      SHN_UNDEF, 0, 0);
+                continue;
+            }
             if (gv->is_tls) {
                 /* TLS variable: symbol lives in .tdata or .tbss at its
                  * in-block offset (data_offset was patched by finalize). */
                 size_t tdata_len = comp->out.tls_data_section.length;
                 if (gv->data_offset < tdata_len) {
                     elf_writer_add_symbol(&elf_ctx, gv->name,
-                                          binding, ELF_STT_OBJECT,
+                                          binding, ELF_STT_TLS,
                                           tdata_idx,
                                           gv->data_offset,
                                           gv->size);
                 } else {
                     elf_writer_add_symbol(&elf_ctx, gv->name,
-                                          binding, ELF_STT_OBJECT,
+                                          binding, ELF_STT_TLS,
                                           tbss_idx,
                                           gv->data_offset - tdata_len,
                                           gv->size);

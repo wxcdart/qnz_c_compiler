@@ -19,6 +19,7 @@ struct ZeroCCGlobalVar {
     bool is_static;           /* Internal linkage */
     bool has_initializer;     /* Has = expression */
     bool is_tls;              /* _Thread_local (static TLS) */
+    bool is_extern;           /* Sprint 975: extern declaration, no storage in this TU */
     bool is_bss;              /* Zero-initialized, no explicit initializer -> .bss */
     bool is_rodata;           /* Sprint 636: zir rodata blob; data_offset is a .rodata offset */
     bool asm_referenced;      /* Already-emitted compiler assembly names this object */
@@ -137,6 +138,7 @@ static inline int add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType
         c->syms.global_vars[existing].size = size;
         c->syms.global_vars[existing].is_static = is_static;
         c->syms.global_vars[existing].has_initializer = has_init;
+        c->syms.global_vars[existing].is_extern = false; /* definition supersedes extern decl */
         c->syms.global_vars[existing].is_bss = (!has_init && size >= ZERO_CC_BSS_THRESHOLD);
         if (c->pend.section[0]) {
             strncpy(c->syms.global_vars[existing].section, c->pend.section, sizeof(c->syms.global_vars[existing].section) - 1);

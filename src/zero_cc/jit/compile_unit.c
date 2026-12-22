@@ -257,8 +257,10 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
 static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
         if (!zc_file_scope_extern_has_init(c, c->lex.token_pos + 1)) {
         c->lex.token_pos++; /* skip extern */
+        bool ext_is_tls = false;
         if (c->lex.token_pos < c->lex.token_count &&
             c->lex.tokens[c->lex.token_pos].type == TK_THREAD_LOCAL) {
+            ext_is_tls = true;
             c->lex.token_pos++; /* skip _Thread_local / __thread */
         }
         size_t after_extern = c->lex.token_pos;
@@ -274,8 +276,9 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
             size_t probe = after_extern;
             for (int k = 0; k < 8 && probe < c->lex.token_count; k++) {
                 ZeroCCTokType pk = c->lex.tokens[probe].type;
-                if (pk == TK_INLINE || pk == TK_STATIC ||
-                    pk == TK_NORETURN || pk == TK_THREAD_LOCAL) probe++;
+                if (pk == TK_THREAD_LOCAL) { ext_is_tls = true; probe++; }
+                else if (pk == TK_INLINE || pk == TK_STATIC ||
+                    pk == TK_NORETURN) probe++;
                 else break;
             }
             c->lex.token_pos = probe;
@@ -405,6 +408,9 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
                     fn->is_dllimport = (c->pend.dllimport != 0);
                     fn->is_dllexport = (c->pend.dllexport != 0);
                 }
+                /* Sprint 975: extern _Thread_local must lower via
+                 * OP_TLS_LEA, not an absolute template address. */
+                if (ext_is_tls) zero_cc_register_extern_tls(c, ext_name, ext_decl_type);
                 /* GNU alias: `extern int b __attribute__((alias("a")));`
                  * - b is a synonym for a's storage.  Register a shadow
                  * entry in the global table (no storage of its own) so

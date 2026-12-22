@@ -281,7 +281,7 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
         fprintf(comp->asm_st.out, "\t.section\t.tdata,\"awT\",@progbits\n");
         for (size_t i = 0; i < comp->syms.global_var_count; i++) {
             ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
-            if (!gv->is_tls || !gv->name[0]) continue;
+            if (!gv->is_tls || gv->is_extern || !gv->name[0]) continue;
             if (gv->data_offset >= tdata_len) continue;
             if (gv->data_offset > emitted) {
                 for (size_t b = emitted; b < gv->data_offset && b < tdata_len; b++) {
@@ -307,7 +307,7 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             fprintf(comp->asm_st.out, "\t.section\t.tbss,\"aw\",@nobits\n");
             for (size_t i = 0; i < comp->syms.global_var_count; i++) {
                 ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
-                if (!gv->is_tls || !gv->name[0]) continue;
+                if (!gv->is_tls || gv->is_extern || !gv->name[0]) continue;
                 if (gv->data_offset < tdata_len) continue;
                 size_t boff = gv->data_offset - tdata_len;
                 if (boff > tbss_off) {

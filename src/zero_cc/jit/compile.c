@@ -2018,13 +2018,31 @@ bool zc_unparen_declarator(ZeroCCCompiler *c) {
     return true;
 }
 
+/* Sprint 975: `extern _Thread_local T x;` declares, never defines.
+ * Register an is_tls/is_extern global so lowering emits OP_TLS_LEA
+ * (TPOFF32 against the undefined TLS symbol) instead of an absolute
+ * address of the defining TU's TLS template (stale copy; &x faulted).
+ * No TLS-backend storage is allocated in this TU. JIT keeps its
+ * existing symbol-patching path (single data-section slot). */
+void zero_cc_register_extern_tls(ZeroCCCompiler *c, const char *name, ZeroCCType type) {
+    if (c->jit.mode) return;
+    ZeroCCGlobalVar *gv = find_global_var(c, name);
+    if (gv && !gv->is_extern) return; /* definition already seen */
+    size_t vsz = type.size ? type.size : 8;
+    if (add_global_var(c, name, type, 0, vsz, false, false) < 0) return;
+    gv = find_global_var(c, name);
+    if (gv) { gv->is_tls = true; gv->is_extern = true; }
+}
+
 void zero_cc_decl_thread_local(ZeroCCCompiler *c, SemContext *shared_ctx, Arena *perm, bool is_static_in) {
     bool is_static = is_static_in;
+    bool is_extern = false;
     while (c->lex.token_pos < c->lex.token_count &&
            (c->lex.tokens[c->lex.token_pos].type == TK_STATIC ||
             c->lex.tokens[c->lex.token_pos].type == TK_EXTERN ||
             c->lex.tokens[c->lex.token_pos].type == TK_THREAD_LOCAL)) {
         if (c->lex.tokens[c->lex.token_pos].type == TK_STATIC) is_static = true;
+        if (c->lex.tokens[c->lex.token_pos].type == TK_EXTERN) is_extern = true;
         c->lex.token_pos++;
     }
     ZeroCCType vtype = zero_cc_parse_type_name(c);
@@ -2090,6 +2108,16 @@ void zero_cc_decl_thread_local(ZeroCCCompiler *c, SemContext *shared_ctx, Arena 
     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
 
     size_t vsz = vtype.size;
+    if (is_extern && !has_init) {
+        /* Sprint 975: declaration only; storage lives in another TU. */
+        zero_cc_register_extern_tls(c, var_name, vtype);
+        TypeInfo *ti = zero_cc_type_to_typeinfo(perm, vtype);
+        if (ti && shared_ctx->current_scope) {
+            Symbol *sym = scope_put_symbol(shared_ctx->current_scope, var_name, SYMBOL_VAR, ti);
+            if (sym) sym->flags |= (1 << 0);
+        }
+        return;
+    }
     if (vsz == 0 || vsz > 8) {
         diag_report_error_at_token(c,
             "unsupported _Thread_local type (integral or pointer scalars up to 8 bytes only)");
