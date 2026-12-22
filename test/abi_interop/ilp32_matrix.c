@@ -15,6 +15,7 @@
  * expect: stack=8589934650 indirect=3
  * expect: indirect_fixed_sret=17,1,1,1,1,1 indirect_var_sret=73,1,1,1,1,1
  * expect: fixed_capture_scalar=1 fixed_capture_direct=1 fixed_capture_sret=73,1,1,1,1,1
+ * expect: fixed_capture_composite=1
  * expect: var_capture_scalar=1 var_capture_direct=1 var_capture_sret=73,1,1,1,1,1 var_capture_sret_direct=73,1,1,1,1,1
  */
 int printf(const char *, ...);
@@ -96,6 +97,22 @@ __attribute__((noinline)) int mx_call_capture_scalar(MxCaptureScalar f)
              5.25, 6.5, 7.125, 8.25, 9.5, 10.75f);
 }
 
+#if defined(__arm__)
+struct MxComposite { double d; int i; };
+typedef int (*MxCompositeCallback)(int, int, struct MxComposite, int,
+                                   struct MxComposite, float, int);
+int mx_capture_composite(int);
+
+/* The first composite splits at r2/r3 on public entry. One core-word
+ * capture closes the aligned core window in the private body. The middle
+ * int leaves an odd stack word before the second composite in both views. */
+__attribute__((noinline)) int mx_call_capture_composite(MxCompositeCallback f)
+{
+    return f(11, 22, (struct MxComposite){1.25, 33}, 44,
+             (struct MxComposite){2.5, 55}, 3.75f, 66);
+}
+#endif
+
 typedef int (*MxVarScalar)(int, ...);
 int mx_var_capture_scalar(int, int);
 struct S24 mx_var_capture_sret(int, int);
@@ -160,6 +177,12 @@ int main(void) {
     printf("fixed_capture_scalar=%d fixed_capture_direct=%d fixed_capture_sret=%d,%d,%d,%d,%d,%d\n",
            cap_scalar, cap_direct, cap_sret.a, cap_sret.b, cap_sret.c,
            cap_sret.d, cap_sret.e, cap_sret.f);
+    /* The row applies only to AArch32; RV32 has a different record ABI. */
+    int cap_composite = 1;
+#if defined(__arm__)
+    cap_composite = mx_capture_composite(73);
+#endif
+    printf("fixed_capture_composite=%d\n", cap_composite);
     int vc = mx_var_capture_scalar(73, 0);
     int vd = mx_var_capture_scalar(73, 1);
     struct S24 vs = mx_var_capture_sret(73, 0);

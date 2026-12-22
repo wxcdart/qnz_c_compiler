@@ -167,6 +167,11 @@ including O0 functions whose arguments stay in registers.
   explicitly). Return lowering, variadic calls, FP, aggregates, RV32
   keep their existing rules. ILP32 CI split-TU GCC fixture covers a hole
   after an odd stack word.
+- Fixed AArch32 group trampolines use `abi32_a32_place_words` for
+  non-HFA composites (1038), as caller marshalling and callee saves do.
+  The same word placement handles public entry and capture-prepended
+  target slots; the trampoline still maps and moves the values. The GCC
+  split-TU callback checks a core/stack split and an odd stack-word hole.
 - Fixed VFP groups (592): caller and callee share classification —
   float/double complex, 8/16-byte vectors, naturally aligned flat
   float/double homogeneous structs reserve whole aligned groups in

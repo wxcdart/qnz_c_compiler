@@ -180,6 +180,26 @@ struct S24 mx_fixed_capture_sret(int guard)
     return mx_call_fixed_sret(sret_cb);
 }
 
+#if defined(__arm__)
+struct MxComposite { double d; int i; };
+typedef int (*MxCompositeCallback)(int, int, struct MxComposite, int,
+                                   struct MxComposite, float, int);
+int mx_call_capture_composite(MxCompositeCallback);
+
+int mx_capture_composite(int guard)
+{
+    int callback(int a, int b, struct MxComposite first, int middle,
+                 struct MxComposite second, float lane, int tail)
+    {
+        guard += 3;
+        return guard == 76 && a == 11 && b == 22 && first.d == 1.25 &&
+               first.i == 33 && middle == 44 && second.d == 2.5 &&
+               second.i == 55 && lane == 3.75f && tail == 66;
+    }
+    return mx_call_capture_composite(callback) && guard == 76;
+}
+#endif
+
 /* The static-chain thunk must not touch either unnamed argument stream. */
 typedef int (*MxVarScalar)(int, ...);
 typedef struct S24 (*MxVarSret)(int, int, int, int, int, int, int, double, ...);

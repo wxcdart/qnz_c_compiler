@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1038: Share non-HFA composite argument placement in fixed AArch32 trampolines without changing their register moves or output.
+
 - Sprint 1037: Share fixed AArch32 outgoing VFP lane selection across raw and text call emission without changing moves, stack placement, or output.
 
 - Sprint 1036: Allocate the full target-width `__builtin_va_list` for direct block-scope declarations, just as for `<stdarg.h>` and typedef aliases.

@@ -282,13 +282,18 @@ static inline ZcA32GroupPlace zc_a32_group_place(const ZeroCCType *t,
      * >8B aggregate, not four value words. */
     pl.words = t->tag == TYPE_PTR || (zero_cc_type_is_integer(t) && t->size == 16)
                    ? 1 : (int)((t->size + 3) / 4);
-    /* Sprint 825: 8-byte-aligned composite starts on an even core
-     * register, or an even stack word once registers are closed. */
-    if (zc_a32_composite_competitor(t) && t->align >= 8) {
-        if (*gpr < 4 && (*gpr & 1)) (*gpr)++;
-        if (*gpr >= 4) *stack = (*stack + 1) & ~1;
-    }
     if (pl.words < 1) pl.words = 1;
+    if (zc_a32_composite_competitor(t)) {
+        Abi32A32Words place = abi32_a32_place_words(*gpr, *stack,
+                                                     (unsigned)pl.words, t->align >= 8);
+        pl.gpr_words = place.core_words;
+        if (pl.gpr_words) pl.gpr = place.core_first;
+        int stack_words = pl.words - pl.gpr_words;
+        if (stack_words) pl.stack = place.stack_first;
+        *gpr = place.core_first + pl.gpr_words;
+        *stack = place.stack_first + stack_words;
+        return pl;
+    }
     if (zero_cc_type_is_integer(t) && t->size == 8) {
         Abi32A32Pair pair = abi32_a32_take_i64_pair(gpr, stack);
         pl.gpr = pair.gpr;
