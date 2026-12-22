@@ -11,6 +11,8 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1016 | [Joint 2 route fixed-vector consumers through the shared ABI layout](in-flight/1016.md) | Instinct compiler lane | claimed | `80f52430` | 2026-12-29T08:02:50-05:00 | 41 after 1015 |
 | 1022 | [Joint 1 residual clear ILP32 matrix known-wrong ratchet](in-flight/1022.md) | Develop | claimed | `7266a7c3` | 2026-12-29T09:51:48-05:00 | 45 after 1016 |
 | 1024 | [Joint 1 residual adopt abi32_ret in return consumers](in-flight/1024.md) | Develop | claimed | `7266a7c3` | 2026-12-29T09:51:48-05:00 | 47 after 1023 |
+| 1027 | [Keep the gate-cache self-test deterministic under hosted CI](in-flight/1027.md) | Instinct compiler lane | claimed | `eeaad8cefb6bdeebbd5431643b1ff407e9de679e` | 2026-12-29T14:15:47-05:00 | 48 |
+| 1028 | [Restore the stock RV32 musl reference in strict QEMU](in-flight/1028.md) | Instinct compiler lane | claimed | `eeaad8cefb6bdeebbd5431643b1ff407e9de679e` | 2026-12-29T14:15:47-05:00 | 49 after 1027 |
 
 ## Parked claims
 
