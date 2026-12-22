@@ -139,7 +139,7 @@ static inline ZcA64VarHfa zc_a64_named_hfa(ZeroCCCompiler *c, const ZeroCCFuncti
 
 static inline bool zc_fp_record_needs_frame(ZeroCCCompiler *c, const ZeroCCFunction *fn,
                                              const ZeroCCSym *sym) {
-    return zc_a64_named_hfa(c, fn, sym).lanes || zc_rv64_named_f32_pair(c, fn, sym);
+    return zc_a64_named_hfa(c, fn, sym).lanes || zc_rv64_named_f32_pair(c, fn, sym).lanes;
 }
 
 static inline bool zc_a64_hfa_named_cursor(ZeroCCCompiler *c, const ZeroCCFunction *fn,
@@ -154,9 +154,10 @@ static inline bool zc_a64_hfa_named_cursor(ZeroCCCompiler *c, const ZeroCCFuncti
 static inline bool zc_fp_record_save_named(ZeroCCCompiler *c, const ZeroCCFunction *fn,
                                         const ZeroCCSym *sym, ZcA64IncomingHfas *pending,
                                         int *fp_idx, int *stack_idx) {
-    if (zc_rv64_named_f32_pair(c, fn, sym) && *fp_idx + 2 <= BE(c)->conv->fp_arg_reg_count) {
-        ir_emit_param_save_fp(c, (*fp_idx)++, sym->stack_offset, 1);
-        ir_emit_param_save_fp(c, (*fp_idx)++, sym->stack_offset - 4, 1);
+    ZcRv64F32Pair pair = zc_rv64_named_f32_pair(c, fn, sym);
+    if (pair.lanes && *fp_idx + (int)pair.lanes <= BE(c)->conv->fp_arg_reg_count) {
+        for (unsigned i = 0; i < pair.lanes; ++i)
+            ir_emit_param_save_fp(c, (*fp_idx)++, sym->stack_offset - (int)(i * pair.lane_bytes), 1);
         return true;
     }
     ZcA64VarHfa hfa = zc_a64_named_hfa(c, fn, sym);
@@ -214,8 +215,12 @@ static inline bool zc_fixed_f32_pair_zt(ZeroCCCompiler *c, const ZeroCCType *zt)
     if ((c->tgt.isa != ISA_AARCH64 && c->tgt.isa != ISA_RISCV64) || !c->sem_ctx ||
         zt->tag != TYPE_STRUCT || zt->size != 8) return false;
     const TypeInfo *t = zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, *zt);
-    return c->tgt.isa == ISA_RISCV64 ? zc_rv64_f32_pair(t)
+    return c->tgt.isa == ISA_RISCV64 ? zc_rv64_f32_pair_type(t).lanes != 0
         : zc_a64_fixed_f32_pair_type(t).lanes != 0;
+}
+
+static inline unsigned zc_fixed_f32_return_lane_bytes(const ZeroCCCompiler *c) {
+    return c->tgt.isa == ISA_RISCV64 ? zc_rv64_f32_pair_layout().lane_bytes : 4;
 }
 
 /* Keep the ordinary one-word record form inside lowering. At the ABI
@@ -226,7 +231,7 @@ static inline int zc_read_f32_pair(ZeroCCCompiler *c) {
     c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
     int a = zc_alloc_temp(c);
     ir_emit_lea(c, a, BE(c)->fp_reg, -c->loc.stack_frame);
-    int b = zc_a32_hfa_lane_addr(c, a, 1, 4);
+    int b = zc_a32_hfa_lane_addr(c, a, 1, zc_fixed_f32_return_lane_bytes(c));
     int result = zc_alloc_temp(c);
     ir_emit_vstoress_raw(c, (uint32_t)a, VREG_F0);
     ir_emit_vstoress_raw(c, (uint32_t)b, VREG_F1);
@@ -241,7 +246,7 @@ static inline bool zc_return_f32_pair(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         return false;
     int v = lower_expr(c, arena, ref);
     if (!ast_expr_is_struct_addr(c, arena, ref)) v = zc_spill_word_addr(c, v);
-    int other = zc_a32_hfa_lane_addr(c, v, 1, 4);
+    int other = zc_a32_hfa_lane_addr(c, v, 1, zc_fixed_f32_return_lane_bytes(c));
     ir_emit_vloadss_raw(c, VREG_F0, (uint32_t)v);
     ir_emit_vloadss_raw(c, VREG_F1, (uint32_t)other);
     c->expr.is_float = 0;

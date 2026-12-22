@@ -12,6 +12,8 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+- Sprint 1007: Joint 2 shares the RV64 LP64D fixed two-float descriptor across outbound, named incoming and return lowering. Classification boundaries, register placement and GP/stack fallback are unchanged.
+
 - Sprint 1006: AArch64 variadic long-double HFA records retain their binary128 object bytes in both incoming paths. Top-level complex conversion is unchanged.
 
 - Sprint 1005: Joint 2 reuses the AArch64 fixed two-float HFA descriptor for return production and reception as well as arguments. Placement unchanged; fixture 147 and an isolated return-only probe checked direct and indirect calls.
