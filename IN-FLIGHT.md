@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 990 | [AArch32 and AArch64 unordered scalar FP relations](in-flight/990.md) | Instinct compiler lane | claimed | `dc190e73` | 2026-12-28T22:59:13-05:00 |  |
+| 991 | [CI fixture build rule for atomic_complex_part_assign](in-flight/991.md) | Muse develop lane | claimed | `54ca02b7` | 2026-12-28T23:10:00-05:00 |  |
 
 ## Parked claims
 
