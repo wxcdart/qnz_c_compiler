@@ -18,6 +18,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1010 | [Joint 2 AArch32 fixed 128-bit vector return classification](in-flight/1010.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 35 after 1009 |
 | 1012 | [Joint 2 share complex ABI classification across call boundaries](in-flight/1012.md) | Instinct compiler lane | claimed | `738b629c` | 2026-12-29T08:02:34-05:00 | 36 after 1010 |
 | 1013 | [Joint 2 route HFA consumers through the shared ABI layout](in-flight/1013.md) | Instinct compiler lane | claimed | `d27221fb` | 2026-12-29T08:02:38-05:00 | 37 after 1012 |
+| 1014 | [Joint 2 share scalar and pair ABI layout in common consumers](in-flight/1014.md) | Instinct compiler lane | claimed | `a64a4c6a` | 2026-12-29T08:02:42-05:00 | 38 after 1013 |
 
 ## Parked claims
 
