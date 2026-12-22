@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-22: Updated `isa-backends.md`
+- Sprint 1037: Share fixed AArch32 outgoing VFP lane selection and keep register moves in the emitters.
+
 ## 2026-12-22: Updated `frontend-and-types.md`
 - Sprint 1036: Recognize direct block-scope `__builtin_va_list` declarations and keep the existing target-width layout.
 

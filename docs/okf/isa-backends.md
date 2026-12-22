@@ -173,7 +173,10 @@ including O0 functions whose arguments stay in registers.
   s0–s15; first group that cannot fit closes the register window and
   goes to the caller stack in argument order. The 16-entry FP metadata
   records only occupied register units, with explicit S/D lane tags for
-  groups, consumed by both emitters. Integer complex stays core/stack;
+  groups, consumed by both emitters. A shared outgoing call-slot planner
+  decodes those tags and uses the ABI32 scalar backfill/spill rules without
+  reading emitter state. The raw and text emitters still move registers and
+  load from spills in their respective forms. Integer complex stays core/stack;
   half, extended/decimal, other aggregates, variadic and nested
   signatures are outside this path. Named scalar VFP placement streams
   without the old 64-argument prescan cutoff; only s0–s15 hold register

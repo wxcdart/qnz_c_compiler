@@ -2,7 +2,7 @@
  * Expected positions come from the AAPCS32 VFP rules and from the layouts
  * riscv32-linux-musl-gcc (ilp32) produces for the same signatures. */
 #include <stdio.h>
-#include "zero_cc/ir/lowering/abi32.h"
+#include "zero_cc/ir/lowering/a32_vfp_call_slots.h"
 
 static int fails;
 
@@ -28,7 +28,44 @@ static void expect_total(const char *name, const Abi32Assign *a, uint32_t stack)
     }
 }
 
+static void check_vfp_call_slots(void) {
+    enum { SINGLE_TAG = 4, DOUBLE_TAG = 5 };
+    ZcA32VfpScalarTags strict = {SINGLE_TAG, DOUBLE_TAG, false};
+    ZcA32VfpScalarTags compat = {SINGLE_TAG, DOUBLE_TAG, true};
+    ZcA32VfpCallSlot slots[10];
+    uint8_t group[] = {ABI32_A32_FPSLOT_S0 + 3, ABI32_A32_FPSLOT_D0 + 2, 0};
+    uint8_t backfill[] = {DOUBLE_TAG, SINGLE_TAG, DOUBLE_TAG, SINGLE_TAG};
+    uint8_t overflow[] = {DOUBLE_TAG, DOUBLE_TAG, DOUBLE_TAG, DOUBLE_TAG,
+                          DOUBLE_TAG, DOUBLE_TAG, DOUBLE_TAG, SINGLE_TAG,
+                          DOUBLE_TAG, SINGLE_TAG};
+    uint8_t compatibility[] = {SINGLE_TAG, DOUBLE_TAG + 1};
+    uint8_t legacy[] = {0, SINGLE_TAG};
+    if (!zc_a32_plan_vfp_call(group, 3, strict, slots) ||
+        zc_a32_vfp_call_reg(slots[0]) != 67 || zc_a32_vfp_call_reg(slots[1]) != 2 ||
+        zc_a32_vfp_call_reg(slots[2]) != -1) {
+        puts("FAIL a32 VFP explicit lanes"); fails++;
+    }
+    if (!zc_a32_plan_vfp_call(backfill, 4, strict, slots) ||
+        zc_a32_vfp_call_reg(slots[0]) != 0 || zc_a32_vfp_call_reg(slots[1]) != 66 ||
+        zc_a32_vfp_call_reg(slots[2]) != 2 || zc_a32_vfp_call_reg(slots[3]) != 67) {
+        puts("FAIL a32 VFP scalar backfill"); fails++;
+    }
+    if (!zc_a32_plan_vfp_call(overflow, 10, strict, slots) ||
+        zc_a32_vfp_call_reg(slots[7]) != 78 || zc_a32_vfp_call_reg(slots[8]) != -1 ||
+        zc_a32_vfp_call_reg(slots[9]) != -1) {
+        puts("FAIL a32 VFP spill closes remaining lanes"); fails++;
+    }
+    if (zc_a32_plan_vfp_call(legacy, 2, compat, slots) ||
+        zc_a32_plan_vfp_call(legacy, 0, compat, slots) ||
+        zc_a32_plan_vfp_call(compatibility, 2, strict, slots) ||
+        !zc_a32_plan_vfp_call(compatibility, 2, compat, slots) ||
+        zc_a32_vfp_call_reg(slots[1]) != 1) {
+        puts("FAIL a32 VFP legacy/compatibility guards"); fails++;
+    }
+}
+
 int main(void) {
+    check_vfp_call_slots();
     Abi32Assign a;
     {   /* int, schar, short, schar, ull, double, short, ushort, ll */
         Abi32Arg v[] = {I32, I32, I32, I32, I64, F64, I32, I32, I64};

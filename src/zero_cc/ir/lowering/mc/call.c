@@ -4,7 +4,7 @@
  */
 
 #include "zero_cc/ir/lowering/internal.h"
-#include "zero_cc/ir/lowering/abi32.h"
+#include "zero_cc/ir/lowering/a32_vfp_call_slots.h"
 #include "zero_cc/ir/lowering/x86_fib_stage.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/isa_backend_avx512.h"
@@ -160,32 +160,10 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
     if (have_fp_table && !is_ms_call) {
         int fp_count = meta.fp_count;
         int fp_reg_cap = BE(c)->conv ? BE(c)->conv->fp_arg_reg_count : 8;
-        /* AArch32 hard-float: use the lane chosen by grouped lowering, or
-         * for plain scalar slots apply the same AAPCS-VFP allocation here.
-         * The loader gets a D register, or 64 + the S register. */
-        int vfp_place[IR_CALL_MAX_ARGS];
-        bool vfp_by_abi = false;
-        if (c->tgt.isa == ISA_AARCH32 && abi32_a32_fpslot_reg(meta.fp_kinds[0]) >= 0) {
-            vfp_by_abi = true;
-            for (int f = 0; f < fp_count; f++) vfp_place[f] = abi32_a32_fpslot_reg(meta.fp_kinds[f]);
-        } else if (c->tgt.isa == ISA_AARCH32 && meta.fp_kinds[0] >= ZC_FPSLOT_F32) {
-            Abi32Arg aa[ABI32_MAX_ARGS];
-            int aa_count = fp_count < ABI32_MAX_ARGS ? fp_count : ABI32_MAX_ARGS;
-            Abi32Assign as;
-            vfp_by_abi = true;
-            for (int f = 0; f < aa_count; f++) {
-                aa[f] = (Abi32Arg){ meta.fp_kinds[f] == ZC_FPSLOT_F32 ? ABI32_FP32 : ABI32_FP64, 0, 0 };
-                if (meta.fp_kinds[f] < ZC_FPSLOT_F32) vfp_by_abi = false;
-            }
-            if (vfp_by_abi && abi32_assign(ABI32_ISA_AARCH32, aa, aa_count, 0, 0, &as) == 0) {
-                for (int f = 0; f < fp_count; f++) {
-                    if (f >= aa_count) { vfp_place[f] = -1; continue; }
-                    if (as.locs[f].kind == ABI32_LOC_VFP_S) vfp_place[f] = 64 + as.locs[f].first;
-                    else if (as.locs[f].kind == ABI32_LOC_VFP_D) vfp_place[f] = as.locs[f].first;
-                    else vfp_place[f] = -1;
-                }
-            } else vfp_by_abi = false;
-        }
+        ZcA32VfpCallSlot vfp_place[IR_CALL_MAX_ARGS];
+        bool vfp_by_abi = c->tgt.isa == ISA_AARCH32 &&
+            zc_a32_plan_vfp_call(meta.fp_kinds, fp_count,
+                (ZcA32VfpScalarTags){ZC_FPSLOT_F32, ZC_FPSLOT_F64, true}, vfp_place);
         /* Sprint 585: VFP placement covers up to 16 register arguments
          * (s0..s15); the legacy window stays at fp_reg_cap. */
         int fp_loop_cap = vfp_by_abi ? fp_count : fp_reg_cap;
@@ -195,8 +173,8 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             int fp_arg_reg = backend_get_fp_arg_reg(BE(c), f);
             if (fp_arg_reg < 0) fp_arg_reg = f;
             if (vfp_by_abi) {
-                if (vfp_place[f] < 0) continue;
-                fp_arg_reg = vfp_place[f];
+                fp_arg_reg = zc_a32_vfp_call_reg(vfp_place[f]);
+                if (fp_arg_reg < 0) continue;
                 vkind = 0;
             }
             /* Load FP arg from stack slot into FP register */

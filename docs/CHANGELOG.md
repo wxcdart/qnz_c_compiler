@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1037: Share fixed AArch32 outgoing VFP lane selection across raw and text call emission without changing moves, stack placement, or output.
+
 - Sprint 1036: Allocate the full target-width `__builtin_va_list` for direct block-scope declarations, just as for `<stdarg.h>` and typedef aliases.
 
 - Sprint 1035: Forward variadic capturing callbacks on hosted Linux ARMv7-A and RV32 without moving the incoming argument lanes, stack, or hidden result pointer.
