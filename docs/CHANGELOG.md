@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1019: Add opt-in shared pass tickets for the eight structural opcode-table sub-gates. Unproven closures, including compiler execution gates, do not use shared tickets.
 - Sprint 1021: AArch32 float casts and signaling-NaN fixups keep temporary frame slots clear of saved registers.
 - Sprint 1018: Carry compiler gate results over a rebase only when prior tested revisions and compiler SHA-256 prove that both Git deltas are inert. Keep policy checks, reduced disjoint regates, and full shared-input regates.
 

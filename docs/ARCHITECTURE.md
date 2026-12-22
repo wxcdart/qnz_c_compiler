@@ -69,6 +69,8 @@ The common scalar float path represents `float` computations in double-width tem
 
 Use the [change-to-gate table](../AGENTS.md#6-change-class-to-gate) and [verification guide](./okf/build-and-verification.md). `make test-simd` exists: it runs the float and integer vectorizer corpora plus the AVX-512, NEON, SVE and RVV gates when their prerequisites are available. `make test-zir-parity` covers canonical round trips and execution parity; `make test-zir-python` checks the generated builder; `make test-opcode-table` checks stable opcode names, the hosted registry and the generated README IR counts. Use the appropriate raw/text differential and actual target execution for emitter changes. Do not count a skipped target as a pass. The per-push/PR AVX-512 codegen gate is required; the separate Intel SDE execution check runs nightly or by manual dispatch.
 
+The [opt-in shared ticket pilot](./okf/build-and-verification.md#shared-pass-tickets-opt-in) reuses eight audited structural opcode-table sub-gates across trees when their inputs match. It does not skip compiler execution gates or change landing policy.
+
 On an inert rebase, `make check-land` can carry the tested compiler gates only with the prior green base, head and compiler SHA-256. The selector checks both Git deltas against its audited bookkeeping inventory. Disjoint product changes still run the reduced regate; overlap or shared inputs require the full regate.
 
 The installed-package `package-neon` gate tests both shipped musl artifacts in an offline consumer. Its Python runner also stages the required fixtures; do not maintain a second fixture list in the container wrapper. See [offline installed-package CI](./okf/own-linker.md#offline-installed-package-ci-consumer).

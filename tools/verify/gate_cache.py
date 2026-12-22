@@ -13,6 +13,7 @@ Cache lives outside the repo: $ZC_GATE_CACHE_DIR or
 ~/.cache/zerocc-gates. Set ZC_GATE_CACHE=off to bypass entirely
 (CI exact-tree runs should bypass or use a fresh cache dir).
 
+Shared mode is opt-in for audited sub-gates only (see verification guide).
 Usage: gate_cache.py run --gate test -- python3 tools/verify/test_runner.py
 """
 import hashlib
@@ -20,8 +21,10 @@ import json
 import os
 import platform
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -103,9 +106,92 @@ def extract_counts(text):
     return [m.group(1).strip() for m in COUNT_RE.finditer(text)][-3:]
 
 
+def run_shared(gate, cmd, root):
+    """Return None for a full, uncached fallback when closure isn't proven."""
+    import gate_inputs as inputs
+    from gate_tickets import GitTickets, ID
+
+    runner = os.environ.get("ZC_GATE_RUNNER", "")
+    if (gate != "opcode-table" or cmd != ["make", "test-opcode-table"]
+            or not ID.fullmatch(runner)):
+        return None
+    if any(os.environ.get(name) for name in (
+            "MAKEFLAGS", "MFLAGS", "MAKEFILES", "GNUMAKEFLAGS", "PYTHONHOME",
+            "PYTHONPATH", "PYTHONUSERBASE", "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT")):
+        return None
+    make = shutil.which("make")
+    python = shutil.which("python3")
+    if not make or not python or Path(python).resolve() != Path(sys.executable).resolve():
+        return None
+    env = {"PATH": os.defpath, "LC_ALL": "C.UTF-8", "TZ": "UTC"}
+    if not shutil.which("make", path=env["PATH"]) or (
+            Path(make).resolve() != Path(shutil.which("make", path=env["PATH"])).resolve()):
+        return None
+    try:
+        head = inputs.git(root, "rev-parse", "HEAD").decode("ascii").strip()
+        if inputs.git(root, "status", "--porcelain=v1", "--untracked-files=all"):
+            return None
+        entries = inputs.tree_members(root, head)
+        provisional = [inputs.input_set(entries, spec, "") for spec in inputs.SPECS]
+        all_members = {name for _, members in provisional for name in members}
+        inputs.check_inputs(root, entries, all_members)
+        effective = subprocess.run([make, "--no-print-directory", "-n", *cmd[1:]],
+                                   cwd=root, check=True, capture_output=True,
+                                   text=True, timeout=12)
+        if effective.stderr or effective.stdout.splitlines() != [s.recipe() for s in inputs.SPECS]:
+            return None
+        toolchain = inputs.tool_identity(env)
+        current = [inputs.input_set(entries, spec, toolchain) for spec in inputs.SPECS]
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        reason = str(exc) if isinstance(exc, inputs.Unproven) else type(exc).__name__
+        print(f"[gate-cache] closure check failed: {reason}", flush=True)
+        return None
+    tickets = GitTickets(root, os.environ.get("ZC_GATE_CACHE_REMOTE", "origin"))
+    pending = []
+    try:
+        for spec, (digest, members) in zip(inputs.SPECS, current):
+            ticket = tickets.lookup(spec.gate, digest, toolchain)
+            if ticket:
+                print(f"[gate-cache] SHARED HIT {spec.gate} key={digest[:12]} "
+                      f"runner={ticket['runner_id']} at {ticket['timestamp']}: "
+                      + "; ".join(ticket["counts"] or ["rc=0"]), flush=True)
+                continue
+            with tempfile.TemporaryDirectory(prefix="zc-gate-") as temp:
+                isolated = Path(temp)
+                inputs.snapshot(root, isolated, members)
+                start = time.perf_counter()
+                proc = subprocess.run([python, "-S", "-B", inputs.VERIFY + spec.script, *spec.args],
+                                      cwd=isolated, env=env, stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, text=True, timeout=60)
+                print(proc.stdout, end="", flush=True)
+                if proc.returncode != 0:
+                    return None  # Re-run canonical gate, even if the snapshot differs.
+                pending.append((spec.gate, digest, int((time.perf_counter() - start) * 1000),
+                                extract_counts(proc.stdout)))
+        if inputs.git(root, "rev-parse", "HEAD").decode("ascii").strip() != head or (
+                inputs.git(root, "status", "--porcelain=v1", "--untracked-files=all")):
+            return None
+        inputs.check_inputs(root, entries, all_members)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        reason = str(exc) if isinstance(exc, inputs.Unproven) else type(exc).__name__
+        print(f"[gate-cache] closure check failed: {reason}", flush=True)
+        return None
+    for name, digest, duration, counts in pending:
+        if tickets.publish(name, digest, toolchain, runner, duration, counts):
+            print(f"[gate-cache] published {name} key={digest[:12]}", flush=True)
+    return 0
+
+
 def run_gate(gate, cmd, root=None):
     root = root or repo_root()
-    if os.environ.get("ZC_GATE_CACHE") == "off":
+    mode = os.environ.get("ZC_GATE_CACHE")
+    if mode == "off" or os.environ.get("CI"):
+        return subprocess.run(cmd, cwd=root).returncode
+    if mode == "shared":
+        result = run_shared(gate, cmd, root)
+        if result is not None:
+            return result
+        print(f"[gate-cache] no proven shared closure for {gate}; running uncached", flush=True)
         return subprocess.run(cmd, cwd=root).returncode
     key = tree_key(root, gate, cmd) + "-" + toolchain_fingerprint()
     entry = cache_dir() / f"{gate}-{key}.json"

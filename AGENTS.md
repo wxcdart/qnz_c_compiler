@@ -45,7 +45,9 @@ Before scanning the 80+ historical files in `docs/`, **always consult the Open K
   make check-land          # auto-scoped landing gates (tools/verify/gate_select.py; ZC_GATE_SCOPE=none|abbrev|full override, ZC_GATE_BASE=<ref>)
   # Gate cache: make test/test-driver skip re-running on an unchanged code tree
   # (tools/verify/gate_cache.py; MD/claim-only rebases hit and cite stored counts).
-  # ZC_GATE_CACHE=off bypasses (CI exact-tree runs); ZC_TEST_JOBS=1 forces serial tests.
+  # ZC_GATE_CACHE=off (or CI) bypasses; ZC_TEST_JOBS=1 forces serial tests.
+  # Shared pass tickets are opt-in and cover only the structural opcode-table
+  # sub-gates; see docs/okf/build-and-verification.md#shared-pass-tickets-opt-in.
   make test-opt            # optimizer sweep: -O0..-O3, JIT + AOT, via zerocc itself
   make test-san            # zero_san flag-ON soundness sweep: test/san san_ok_*/san_trap_* at -O0..-O3 in JIT + AOT + cross-ISA qemu smoke
   make test-torture        # GCC c-torture conformance gate (ratcheted against test/torture/baseline.json; MANDATORY gcc-15 reference — the gate hard-fails without it, TORTURE_GCC overrides)
@@ -189,7 +191,7 @@ Every miscompile fix lands with a regression test named for the bug.
      | Proven inert rebase of a tested candidate | No compiler regate; run style, OKF lint and check-claims; carry prior counts |
      | Conflict-free rebase, disjoint files | Abbreviated: `make test` + `make test-driver` + affected catching gates; CI is the exact-tree check |
      | Overlap: shared headers, IR registry/opcode tables, build files (`Makefile`), gate infra, or incoming files intersecting the claim `touch` globs | Full regate: clean build + `make test` + `make test-driver` + catching gates + style/OKF/claims |
-     | Gate-cache hit (`tools/verify/gate_cache.py`) | Cite the cached counts with the cache key; a hit is only valid for the identical code tree + gate + toolchain fingerprint |
+     | Gate-cache hit (`tools/verify/gate_cache.py`) | Cite counts and the cache key; local hits require identical code-tree, gate and toolchain keys, and shared structural hits require a proven per-sub-gate closure |
      | CI | Runs the exact landed tree with `ZC_GATE_CACHE=off` (cache never validates itself) |
 
    - **Inert rebase proof (Sprint 1018).** From the green gate ledger pass `ZC_GATE_TESTED_BASE`, `ZC_GATE_TESTED_HEAD`, and `ZC_GATE_TESTED_COMPILER_SHA` to `make check-land`. These are the original tested base/commit and SHA-256 of the tested compiler, not values reconstructed after the rebase. The selector checks both incoming-base and tested-to-current tree deltas, ancestry, a clean worktree and matching compiler bytes. Only regular non-executable entries on the audited bookkeeping inventory qualify. Other Markdown or assets are not automatically inert; README/IR/backend docs feed the opcode and support checks. Reaudit the inventory if a compiler gate begins consuming a listed path. No carry with `ZC_GATE_CACHE=off`.

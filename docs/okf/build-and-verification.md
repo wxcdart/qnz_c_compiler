@@ -341,6 +341,45 @@ ratchets for the load-bearing gates follow the tables.
 
 ## 5. Gate mechanics that bite
 
+### Shared pass tickets (opt-in)
+
+Sprint 1019 adds shared reuse for the eight structural Python checks inside
+`make test-opcode-table`. Default Makefile callers are unchanged. On a reviewed
+Linux host with a clean committed checkout and a Git remote you trust to write
+pass evidence, opt in explicitly:
+
+```sh
+ZC_GATE_CACHE=shared ZC_GATE_RUNNER=lane-id \
+  python3 tools/verify/gate_cache.py run --gate opcode-table -- make test-opcode-table
+```
+
+`ZC_GATE_CACHE_REMOTE` defaults to `origin`. Use a non-sensitive runner label.
+`CI` and `ZC_GATE_CACHE=off` disable both reuse and publication. A ticket is
+trusted-writer evidence, not a signature or proof that arbitrary remote writers
+ran the gate. Never point shared mode at an untrusted remote.
+
+Each key binds the audited Makefile, actual effective recipe, reviewed Python
+sources and transitive imports, source/fixture bytes and path membership, host,
+interpreter, standard library and native toolchain libraries. A miss runs a
+snapshot of that sub-gate's exact tracked inputs in a temporary directory.
+Different Git trees can share the same input key; one input change does not
+invalidate unrelated sub-gates. A changed recipe or checker needs re-audit, not
+merely a fresh digest. Tracked edits, an unreviewed host, unsupported flags,
+missing files or an unproven closure cause an uncached canonical gate run.
+
+Tickets live at `refs/gatecache/<digest>/<sub-gate>` and are written with a
+create-only Git lease after the gate passes. Bad, unavailable or expired tickets
+never skip a check. Tickets expire after 21 days; an expired ref remains
+immutable until a cache administrator prunes it. No off-by-default deployment
+or lane switch is implied by landing the code. Run the cross-clone fixture via
+`python3 tools/verify/test_gate_cache.py --shared-fixtures`; it uses a disposable
+local bare origin and requires the reviewed Linux Python/Make environment.
+
+**Not covered:** native, driver, sanitizer and optimizer execution gates.
+Those gates still run without shared reuse in shared mode. `-MMD` alone does
+not establish generated, system-header, linker or runtime dependencies. This
+pilot does not change the reduced disjoint regate or exact-tree CI requirements.
+
 ### Optimizer sweep (`make test-opt`)
 
 `tools/verify/opt_sweep.py` compiles/runs every standalone test at

@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T13:58:00Z
+timestamp: 2026-12-22T14:47:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-22 — Updated `build-and-verification.md`
+- Sprint 1019 adds opt-in per-input pass tickets for structural opcode-table sub-gates; compiler execution gates remain uncached in shared mode.
 
 - Sprint 1021: AArch32 scalar float conversion temporaries and signaling-NaN scratch start after the callee-save area, including with promoted arguments. The GCC split-TU sentinel checks r4–r6 in both emitters.
 
@@ -509,15 +512,3 @@ See [Frontend and Types](./frontend-and-types.md).
 
 ## 2026-12-20 — Updated `isa-backends.md`
 - Sprint 884: retain full precision in x86-64 checked-overflow builtins involving 128-bit integers.
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 885: match the fixed-signature AArch64 two-float record calling convention.
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 886: match the fixed-signature RV64 LP64D two-float record calling convention.
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 898: preserve the local context object named by emitted trampoline assembly.
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 887: return fixed AArch32 16-byte vectors in two VFP lanes.
