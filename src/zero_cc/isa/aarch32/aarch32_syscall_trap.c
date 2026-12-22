@@ -606,6 +606,19 @@ void aarch32_emit_dec(ZeroCCCompiler *c, int dst) {
  * ===================================================================== */
 
 void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
+    if (nf->has_variadic_chain) {
+        arm32_emit_u32(c, 0xE300C000u); /* movw ip, #0 */
+        arm32_emit_u32(c, 0xE340C000u); /* movt ip, #0 */
+        if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+            ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
+            r->text_patch_offset = me_get_offset(c) - 4;
+            snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", nf->tramp_ctx_name);
+            r->is_call = false;
+        } else zero_cc_reloc_overflow_note(c);
+        int32_t diff = (int32_t)(nf->text_offset - (me_get_offset(c) + 8));
+        arm32_emit_u32(c, 0xEA000000u | (((uint32_t)(diff >> 2)) & 0x00FFFFFFu)); /* b */
+        return;
+    }
     if (c->tgt.isa != ISA_AARCH32) return;
     size_t C = nf->nested_captured_count;
     size_t U = nf->param_count - C;

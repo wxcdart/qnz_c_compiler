@@ -441,6 +441,9 @@ typedef struct ZeroCCFunction {
     bool is_tramp_stub;                      /* this entry IS a trampoline stub (no AST body) */
     size_t tramp_pool_owner;                 /* lexical owner index plus one, or zero */
     int32_t tramp_pool_ctx_off, tramp_pool_cookie_off;
+    bool has_variadic_chain;                /* ILP32 static chain, outside public arguments */
+    int32_t variadic_chain_off;             /* saved incoming static chain */
+    int32_t variadic_gp_save_off;           /* exact register-save base for va_start */
     bool has_tramp_pool_children;
 
 

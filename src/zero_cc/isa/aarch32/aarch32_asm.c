@@ -19,10 +19,12 @@ static void aarch32_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
         fprintf(out, "\tpush\t{r0, r1, r2, r3, r12}\n");
         if (c->lowering.is_frameless) return;
     }
+    bool save_chain = cur_fn && cur_fn->has_variadic_chain;
     if (c->lowering.frame_align > 16) {
         size_t frame = (size_t)c->lowering.frame_delta;
         uint32_t N = (uint32_t)c->lowering.frame_align;
         fprintf(out, "\tpush\t{r11, lr}\n");
+        if (save_chain) fprintf(out, "\tmov\tlr, ip\n");
         fprintf(out, "\tadd\tr11, sp, #0\n");
         uint32_t enc = arm32_encode_imm((int64_t)(N - 1));
         if (enc != 0xFFFFFFFFu) {
@@ -44,6 +46,7 @@ static void aarch32_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     } else {
         size_t sz = (stack_size + 7) & ~7;
         fprintf(out, "\tpush\t{r11, lr}\n");
+        if (save_chain) fprintf(out, "\tmov\tlr, ip\n");
         if (c->tgt.is_thumb) {
             fprintf(out, "\tmov\tr11, sp\n");
         } else {
@@ -67,6 +70,8 @@ static void aarch32_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
             }
         }
     }
+    if (save_chain) aarch32_emit_store_asm(c, 14, zero_cc_frame_base_reg(c),
+                                            zero_cc_frame_disp(c, -cur_fn->variadic_chain_off), out);
     uint32_t mask = c->regalloc.used_callee_saved_gpr_mask;
     if (mask && BE(c)->conv && BE(c)->conv->callee_saved_gpr) {
         const int *callee_saved = BE(c)->conv->callee_saved_gpr;
@@ -529,8 +534,9 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
     int int_arg_idx = 0;
     int fp_arg_idx = 0;
     int indirect_temp = -1;
-    int int_src_regs[4];
-    int int_reg_temps[4];
+    int chain_temp = -1;
+    int int_src_regs[5];
+    int int_reg_temps[5];
     int fp_arg_temps[16];
     int int_arg_temps[IR_CALL_MAX_ARGS];
     int total_int_count = 0;
@@ -543,6 +549,8 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
 
         if (arg_is_fp == 2) {
             indirect_temp = temp;
+        } else if (arg_is_fp == ZC_CALL_ARG_CHAIN) {
+            chain_temp = temp;
         } else if (arg_is_fp == 1 && (stack_pos ? stack_pos[i] : 255) >= 255 && fp_arg_idx < 16) {
             /* Collected; moved in parallel below (sequential fcpyd
              * clobbers sources already in d0..d7). */
@@ -752,6 +760,12 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
     }
 
     /* Parallel move of integer arguments via stack so r0..r3 don't clobber each other */
+    int chain_idx = -1;
+    if (chain_temp >= 0) {
+        chain_idx = int_arg_idx;
+        int_reg_temps[int_arg_idx] = chain_temp;
+        int_src_regs[int_arg_idx++] = regalloc_get_reg_for_temp(&c->regalloc, chain_temp);
+    }
     if (int_arg_idx > 0) {
         int alloc_bytes = ((int_arg_idx * 4) + 7) & ~7;
         fprintf(out, "\tsub\tsp, sp, #%d\n", alloc_bytes);
@@ -767,7 +781,7 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
             }
         }
         for (int a = 0; a < int_arg_idx; a++) {
-            fprintf(out, "\tldr\t%s, [sp, #%d]\n", int_arg_regs[a], a * 4);
+            fprintf(out, "\tldr\t%s, [sp, #%d]\n", (a == chain_idx ? "r12" : int_arg_regs[a]), a * 4);
         }
         fprintf(out, "\tadd\tsp, sp, #%d\n", alloc_bytes);
     }

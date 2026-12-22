@@ -36,7 +36,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                 if (c->loc.syms[i].stack_offset > top_local) top_local = c->loc.syms[i].stack_offset;
             }
             int slot_sz = zc_target_traits(c)->is_32bit ? 4 : 8;
-            int32_t save_base = top_local + slot_sz;
+            int32_t save_base = fn->has_variadic_chain ? fn->variadic_gp_save_off : top_local + slot_sz;
 
             /* Named params consume the GP/FP streams in order (mirror the prologue's param-save loop,
              * incl. the hidden sret pointer and multi-chunk struct params). */
@@ -50,7 +50,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
              * 1, double an aligned pair). */
             uint32_t a32_used = 0;
             bool a32_plain = c->tgt.isa == ISA_AARCH32 && !fn->is_nested;
-            for (size_t p = 0; p < fn->param_count && p < c->loc.count; p++) {
+            for (size_t p = fn->has_variadic_chain ? fn->nested_captured_count : 0;
+                 p < fn->param_count && p < c->loc.count; p++) {
                 ZeroCCSym *ps = &c->loc.syms[p];
                 if (!ps->is_param) continue;
                 if (a32_plain && (zero_cc_type_is_complex(&ps->type) ||
@@ -64,7 +65,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                 /* (the zc_half_fp_abi term: a named _Float16 parameter consumes an SSE register slot under
                  * the x86-64 gcc ABI, so the FP stream starts past it - matching the prologue's param-save
                  * loop.) */
-                if (c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
+                if (c->tgt.isa == ISA_AARCH32 && fn->is_variadic && (!fn->is_nested || fn->has_variadic_chain) &&
                     zc_a32_base_fp_scalar(&ps->type)) pfp = false; /* use core-word accounting */
                 /* Aggregates above the reference threshold take ONE hidden-pointer slot (psABI; 9-16B on
                  * the 32-bit targets, >16B elsewhere), not one slot per chunk. */
@@ -114,7 +115,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                             for (int w = 0; w < 2; w++) {
                                 if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                             }
-                        } else if (fn->is_variadic && !fn->is_nested && zc_a32_base_complex_double(&ps->type)) {
+                        } else if (fn->is_variadic && (!fn->is_nested || fn->has_variadic_chain) && zc_a32_base_complex_double(&ps->type)) {
                             for (int half = 0; half < 2; half++)
                                 (void)abi32_a32_take_i64_pair(&gp_idx, &stack_named);
                         } else {
@@ -255,7 +256,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                 } else {
                     if (zc_scalar_layout(c, ps->type.size == 8 ? 8 : 4, false).words == 2) {
                         const Abi32A32PairRule *rule = NULL;
-                        if (c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested) {
+                        if (c->tgt.isa == ISA_AARCH32 && fn->is_variadic && (!fn->is_nested || fn->has_variadic_chain)) {
                             if (zc_scalar_i64_pair(c, &ps->type)) rule = abi32_a32_base_pair_rule(ABI32_INT64);
                             else if (zc_a32_base_fp_scalar(&ps->type)) rule = abi32_a32_base_pair_rule(ABI32_FP64);
                         }
@@ -959,7 +960,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         (t_t->kind == TYPE_KIND_DOUBLE && !t_t->is_long_double &&
                          !t_t->is_float128 && !t_t->is_decimal));
                     const Abi32A32PairRule *rule = c->tgt.isa == ISA_AARCH32 && ordinary_pair &&
-                        fn && fn->is_variadic && !fn->is_nested
+                        fn && fn->is_variadic && (!fn->is_nested || fn->has_variadic_chain)
                         ? abi32_a32_base_pair_rule(scalar.floating ? ABI32_FP64 : ABI32_INT64) : NULL;
                     int step_bytes = rule ? rule->words * 4 : (int)scalar.value_bytes;
                     int core_pad_mask = rule ? (rule->core_align_words - 1) * 4 : 4;

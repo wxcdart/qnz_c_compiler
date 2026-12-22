@@ -21,6 +21,7 @@
  * This file mirrors the AArch64 backend structure but with 32-bit ARM encodings.
  * ========================================================================= */
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
+#include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
 #include "zero_cc/isa/isa_backend_int128.h"
 #include "zero_cc/ir/ir.h"
@@ -163,11 +164,13 @@ static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
         return;
     }
 
+    bool save_chain = cur_fn && cur_fn->has_variadic_chain;
     if (c->lowering.frame_align > 16) {
         size_t frame = (size_t)c->lowering.frame_delta;
         uint32_t N = (uint32_t)c->lowering.frame_align;
         /* STMDB sp!, {r11, lr}  (push {r11, lr}) */
         arm32_emit_u32(c, 0xE92D4800u);
+        if (save_chain) arm32_emit_u32(c, 0xE1A0E00Cu); /* mov lr, ip */
         /* ADD r11, sp, #0  (set frame pointer) */
         arm32_emit_u32(c, 0xE28DB000u);
         /* Realign SP to N: BIC sp, sp, #(N-1) */
@@ -187,11 +190,14 @@ static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
                 arm32_emit_u32(c, 0xE04DD00Cu);
             }
         }
+        if (save_chain) aarch32_emit_store(c, 14, zero_cc_frame_base_reg(c),
+                                            zero_cc_frame_disp(c, -cur_fn->variadic_chain_off));
         return;
     }
 
     /* STMDB sp!, {r11, lr}  (push {r11, lr}) */
     arm32_emit_u32(c, 0xE92D4800u);
+    if (save_chain) arm32_emit_u32(c, 0xE1A0E00Cu); /* mov lr, ip */
     /* ADD r11, sp, #0  (set frame pointer) */
     arm32_emit_u32(c, 0xE28DB000u);
     if (stack_size > 0) {
@@ -205,6 +211,8 @@ static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
             arm32_emit_u32(c, 0xE04DD00Cu);
         }
     }
+    if (save_chain) aarch32_emit_store(c, 14, zero_cc_frame_base_reg(c),
+                                        zero_cc_frame_disp(c, -cur_fn->variadic_chain_off));
 }
 
 static void aarch32_emit_leave(ZeroCCCompiler *c) {

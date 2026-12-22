@@ -458,6 +458,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
     comp->opts.opt_level = (OptLevel)opts->opt_level;
+    comp->tgt.hosted_linux = !opts->baremetal && !opts->is_pe && !opts->is_macho;
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
@@ -546,6 +547,7 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
     comp->opts.opt_level = (OptLevel)opts->opt_level;
+    comp->tgt.hosted_linux = !opts->baremetal && !opts->is_pe && !opts->is_macho;
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
@@ -873,6 +875,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
         !opts->is_macho && !opts->is_shared && !opts->baremetal && zc_x86_tramp_pool_requested();
     /* Store optimization level in compiler for use by AST lowering */
     comp->opts.opt_level = (OptLevel)opts->opt_level;
+    comp->tgt.hosted_linux = !opts->baremetal && !opts->is_pe && !opts->is_macho;
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;

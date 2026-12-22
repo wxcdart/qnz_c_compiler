@@ -175,3 +175,58 @@ struct S24 mx_fixed_capture_sret(int guard)
     }
     return mx_call_fixed_sret(sret_cb);
 }
+
+/* The static-chain thunk must not touch either unnamed argument stream. */
+typedef int (*MxVarScalar)(int, ...);
+typedef struct S24 (*MxVarSret)(int, int, int, int, int, int, int, double, ...);
+int mx_call_var_scalar(MxVarScalar);
+struct S24 mx_call_var_sret(MxVarSret);
+
+int mx_var_capture_scalar(int guard, int direct)
+{
+    int scalar(int lead, ...)
+    {
+        /* Large entry frames must not use the incoming chain as scratch. */
+        volatile char frame[4181];
+        frame[4180] = 37;
+        va_list ap, copy;
+        va_start(ap, lead);
+        va_copy(copy, ap);
+        int first = va_arg(ap, int);
+        long long wide = va_arg(ap, long long);
+        double floating = va_arg(ap, double);
+        int last = va_arg(ap, int);
+        int again = va_arg(copy, int);
+        va_end(copy);
+        va_end(ap);
+        guard += 2;
+        return guard == 75 && frame[4180] == 37 && lead == 11 && first == 23 && again == 23 &&
+               wide == 0x1122334455667788LL && floating == 9.625 && last == 91;
+    }
+    int ok = direct ? scalar(11, 23, 0x1122334455667788LL, 9.625, 91)
+                    : mx_call_var_scalar(scalar);
+    return ok && guard == 75;
+}
+
+struct S24 mx_var_capture_sret(int guard, int direct)
+{
+    struct S24 sret(int a, int b, int c, int d, int e, int f, int g, double named, ...)
+    {
+        va_list ap, copy;
+        va_start(ap, named);
+        va_copy(copy, ap);
+        long long wide = va_arg(ap, long long);
+        double other = va_arg(ap, double);
+        int tail = va_arg(ap, int);
+        long long again = va_arg(copy, long long);
+        va_end(copy);
+        va_end(ap);
+        struct S24 r = {guard, a == 11 && b == 22 && c == 33 && d == 44 && e == 55 && f == 66 && g == 77,
+                        named == 8.125, wide == 0x1122334455667788LL && wide == again,
+                        other == 9.625, tail == 91};
+        return r;
+    }
+    if (direct)
+        return sret(11, 22, 33, 44, 55, 66, 77, 8.125, 0x1122334455667788LL, 9.625, 91);
+    return mx_call_var_sret(sret);
+}

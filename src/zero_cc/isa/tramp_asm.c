@@ -591,7 +591,7 @@ static void tramp_asm_emit_aarch32(ZeroCCCompiler *c,
 void zero_cc_emit_tramp_stub_asm(ZeroCCCompiler *c,
                                  const ZeroCCFunction *nf) {
     ZeroCCTrampAsmPlan p;
-    if (!tramp_asm_build(c, nf, &p)) return;
+    if (!nf->has_variadic_chain && !tramp_asm_build(c, nf, &p)) return;
     /* Text references bypass machine relocations and IR, so IPO must
      * keep this local object even when the stub has no C address use. */
     ZeroCCGlobalVar *ctx = find_global_var(c, nf->tramp_ctx_name);
@@ -603,6 +603,14 @@ void zero_cc_emit_tramp_stub_asm(ZeroCCCompiler *c,
     if (c->tgt.isa == ISA_AARCH32 && c->tgt.is_thumb)
         fprintf(out, "\t.thumb_func\n");
     fprintf(out, "%s:\n", nf->tramp_stub_name);
+    if (nf->has_variadic_chain) {
+        if (c->tgt.isa == ISA_AARCH32)
+            fprintf(out, "\tmovw\tip, #:lower16:%s\n\tmovt\tip, #:upper16:%s\n\tb\t%s\n",
+                    nf->tramp_ctx_name, nf->tramp_ctx_name, zero_cc_fn_emit_symbol(nf));
+        else
+            fprintf(out, "\tlla\tt2, %s\n\ttail\t%s\n", nf->tramp_ctx_name, zero_cc_fn_emit_symbol(nf));
+        return;
+    }
     switch (c->tgt.isa) {
     case ISA_X86_64:  tramp_asm_emit_x86(c, nf, &p, out); break;
     case ISA_AARCH64: tramp_asm_emit_aarch64(c, nf, &p, out); break;

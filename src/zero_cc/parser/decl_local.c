@@ -1127,8 +1127,13 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
 
                             /* Register the callback stub and its data storage. */
                             nf->tramp_stub_fn_idx = -1;
+                            bool variadic_chain = c->tgt.hosted_linux && nf->is_variadic && !nf->goto_pair_count &&
+                                nf->nested_captured_count && !c->tgt.is_thumb &&
+                                (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32);
+                            for (size_t ci = 0; variadic_chain && ci < nf->nested_captured_count; ci++)
+                                variadic_chain = nf->nested_capture_byref[ci];
                             if ((nf->nested_captured_count > 0 || nf->goto_pair_count > 0) &&
-                                !nf->is_variadic &&
+                                (!nf->is_variadic || variadic_chain) &&
                                 c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
                                 bool stub_ok = true;
                                 for (size_t ci = 0; ci < nf->nested_captured_count; ci++) {
@@ -1137,12 +1142,13 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                         if (csz == 0 || csz > 32) { stub_ok = false; break; }
                                     }
                                 }
-                                if (stub_ok) {
+                                if (stub_ok && !variadic_chain) {
                                     int units = c->tgt.isa == ISA_X86_64 ? zc_x86_tramp_total_units(c, nf)
                                                                         : zero_cc_tramp_total_units_isa(c, nf);
                                     if (units > ZERO_CC_TRAMP_MAX_UNITS) stub_ok = false;
                                 }
                                 if (stub_ok) {
+                                    nf->has_variadic_chain = variadic_chain;
                                     size_t nf_idx = c->syms.function_count - 1;
                                     char nf_name_tmp[128];
                                     snprintf(nf_name_tmp, sizeof(nf_name_tmp), "%s", nf->name);
@@ -1150,8 +1156,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                              "__zf%u_%.106s_tramp", (unsigned)nf_idx, nf_name_tmp);
                                     snprintf(nf->tramp_ctx_name, sizeof(nf->tramp_ctx_name),
                                              "__zf%u_%.108s_ctx", (unsigned)nf_idx, nf_name_tmp);
-                                    /* Sprint 99: pair words (16 bytes each) follow the
-                                     * captures in the ctx. */
+                                    /* Nonlocal goto frame pairs follow captures (16 bytes each). */
                                     nf->tramp_ctx_size = 32 * nf->nested_captured_count +
                                                           16 * (size_t)nf->goto_pair_count;
                                     if (c->x86_tramp_pool_aot && !nf->is_ms_abi &&
@@ -1169,9 +1174,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                     ctx_t.align = 16;
                                     (void)zero_cc_add_global_var(c, nf->tramp_ctx_name, ctx_t,
                                                                   0, ctx_storage, true, false);
-                                    /* Data layout (mirrors a zero-initialized global: .data
-                                     * bytes or a .bss running offset) - without it the ctx
-                                     * symbol would be undefined in AOT output. */
+                                    /* Reserve the context in .data or .bss for AOT relocation. */
                                     {
                                         size_t coff;
                                         if (ctx_storage >= 256) {
@@ -1200,6 +1203,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                              "%s", tramp_tmp);
                                     sf->is_nested = true;
                                     sf->is_tramp_stub = true;
+                                    sf->is_variadic = variadic_chain;
                                     sf->return_type = nf->return_type;
                                     sf->returns_struct = nf->returns_struct;
                                     sf->ret_struct_sz = nf->ret_struct_sz;
@@ -1222,20 +1226,17 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             }
                         }
 
-                        /* Skip past the body (brace-depth counted) */
-                        c->lex.token_pos++; /* consume '{' */
+                        c->lex.token_pos++; /* '{'; skip its brace-balanced body */
                         int bdepth = 1;
                         while (c->lex.token_pos < c->lex.token_count && bdepth > 0) {
                             if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) bdepth++;
                             else if (c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) bdepth--;
                             c->lex.token_pos++;
                         }
-                        /* Store body end (points past '}') */
                         if (c->syms.function_count > 0) {
                             c->syms.functions[c->syms.function_count - 1].nested_body_end = c->lex.token_pos;
                         }
 
-                        /* Return a declaration AST node so the name is visible */
                         ASTRef func_ref = zero_cc_ast_alloc_node(arena, NODE_DECL);
                         ZeroCCASTNode *func_node = zero_cc_ast_get(arena, func_ref);
                         func_node->line = line;

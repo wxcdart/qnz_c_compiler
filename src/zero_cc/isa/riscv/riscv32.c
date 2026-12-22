@@ -338,6 +338,9 @@ static void riscv32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
             riscv64_emit_mov_imm(c, RV64_T0, (int64_t)frame);
             riscv_emit_u32(c, rv64_R(RV64_SP, RV64_SP, RV64_T0, 0, 0x20)); /* sub sp, sp, t0 */
         }
+        if (cur_fn && cur_fn->has_variadic_chain)
+            BE(c)->core.emit_store(c, 7 /* t2 */, zero_cc_frame_base_reg(c),
+                                  zero_cc_frame_disp(c, -cur_fn->variadic_chain_off));
         return;
     }
 
@@ -362,6 +365,9 @@ static void riscv32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
         riscv_emit_u32(c, rv64_S(RV64_SP, RV64_S0, 2, (int16_t)aligned, 0x23));       /* sw s0, aligned(sp) */
         riscv_emit_u32(c, rv64_I(RV64_S0, RV64_SP, 0, (int16_t)aligned, 0x13));       /* addi s0, sp, aligned */
     }
+    if (cur_fn && cur_fn->has_variadic_chain)
+        BE(c)->core.emit_store(c, 7 /* t2 */, zero_cc_frame_base_reg(c),
+                              zero_cc_frame_disp(c, -cur_fn->variadic_chain_off));
 }
 
 static void riscv32_emit_leave(ZeroCCCompiler *c) {

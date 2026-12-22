@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T22:11:49Z
+timestamp: 2026-12-22T22:41:45Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -683,7 +683,15 @@ using the native ILP32 streams before adding hidden captures. AArch32 uses
 its VFP word planner for backfill and aligned spills. RV32 uses fa0-fa7,
 then whole or split integer/stack words; the fixed nested caller and callee
 use the same fallback. Both stubs forward the hidden result pointer first
-and align the final call stack. Variadic address-taking is unchanged.
+and align the final call stack.
+
+Variadic capturing callbacks (Sprint 1035) do not repack public arguments:
+Linux ARMv7-A and RV32 stubs load the context into `ip`/`r12` or `t2` and
+branch without changing SP, the return address or any argument lane. The
+body saves the static chain in the frame and binds each capture mirror,
+without counting captures in `va_start` or moving the hidden result pointer.
+Direct calls pass an activation-local context in the same register. Fixed
+stubs and the existing address-taken callback lifetime are unchanged.
 
 Indirect calls through nested function pointers, all five targets.
 Each capturing nested function gets a static context object

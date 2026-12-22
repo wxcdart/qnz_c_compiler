@@ -2705,12 +2705,13 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             ZcGroupResult group_result = zc_group_decl_result(c, &call_ret_type, callee_is_ms_abi, ret_variadic);
             bool callee_uses_sret = group_result.indirect;
             gp_stream = (int)group_result.reserved_gp;
+            bool chain_call = !is_indirect_call && callee_fn && callee_fn->has_variadic_chain;
             /* A capturing nested callee's hidden params (by-reference
              * captures and nonlocal-goto pairs) take GP slots ahead of the
              * user args, so the user args' register/stack split starts
              * after them. */
             if (callee_is_ident &&
-                callee_fn && callee_fn->is_nested) {
+                callee_fn && callee_fn->is_nested && !chain_call) {
                 for (size_t hci = 0; hci < callee_fn->nested_captured_count; hci++) {
                     bool hbyref = callee_fn->nested_capture_byref && callee_fn->nested_capture_byref[hci];
                     bool hfp = callee_fn->nested_capture_types &&
@@ -3001,7 +3002,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 {
                     bool arg_is_var_arg = is_callee_variadic && (param_idx > named_params);
                     const ZeroCCType *a32_named_cx_double = c->tgt.isa == ISA_AARCH32 && is_callee_variadic &&
-                        !arg_is_var_arg && !(callee_fn && callee_fn->is_nested) &&
+                        !arg_is_var_arg && (!(callee_fn && callee_fn->is_nested) || chain_call) &&
                         zc_a32_base_complex_double(formal) ? formal : NULL;
                     bool cx_x87 = c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi && !(callee_fn && callee_fn->is_nested);
                     if (lower_call_arg_complex(c, arg_node, &callee_fn, &fp_arg_idx, fp_regs_avail,
@@ -3027,7 +3028,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 bool is_var_arg = is_callee_variadic && (param_idx > named_params); /* same value lower_call_arg_complex saw */
 
                 bool a32_named_fp = c->tgt.isa == ISA_AARCH32 && is_callee_variadic &&
-                    !is_var_arg && !(callee_fn && callee_fn->is_nested) &&
+                    !is_var_arg && (!(callee_fn && callee_fn->is_nested) || chain_call) &&
                     param_idx <= eff_param_count && zc_a32_base_fp_scalar(&eff_params[param_idx - 1]);
                 if (c->expr.is_float && a32_named_fp && abi_float_arg) {
                     zc_ilp32_call_spill_float(c, temp, gp_regs_avail, &gp_stream, &stack_arg_count,
@@ -3050,7 +3051,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             arg_ti && (arg_ti->kind == TYPE_KIND_FLOAT || arg_ti->kind == TYPE_KIND_DOUBLE) &&
                             !arg_ti->is_long_double && !arg_ti->is_float128 && !arg_ti->is_decimal;
                         const Abi32A32PairRule *rule = c->tgt.isa == ISA_AARCH32 && ordinary_fp &&
-                            (!callee_fn || !callee_fn->is_nested) ? abi32_a32_base_pair_rule(ABI32_FP64) : NULL;
+                            (!callee_fn || !callee_fn->is_nested || chain_call) ? abi32_a32_base_pair_rule(ABI32_FP64) : NULL;
                         int gp = gp_stream, stack = stack_arg_count;
                         int core_pad = 0;
                         ZcScalarPair pair;
@@ -3253,7 +3254,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             if ((fp_spill_offsets[f] >> 24) != ZC_FPSLOT_F64) a32_double_window = false;
                     }
                     if (c->tgt.isa == ISA_RISCV32 && fp_stream >= fp_regs_avail &&
-                        (!(callee_fn && callee_fn->is_nested) || rv32_fixed_nested) &&
+                        (!(callee_fn && callee_fn->is_nested) || chain_call || rv32_fixed_nested) &&
                         abi_float_arg && !is_var_arg &&
                         int_arg_idx + fp_arg_idx <= IR_CALL_MAX_ARGS - 2) {
                         /* Named float past the fa window: ilp32d passes its raw
@@ -3264,7 +3265,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                                   &int_arg_idx, int_spill_offsets, int_spill_stack_pos);
                         fp_stream++;
                     } else if ((a32_double_window || c->tgt.isa == ISA_RISCV32) && fp_stream >= fp_regs_avail &&
-                        (!(callee_fn && callee_fn->is_nested) || rv32_fixed_nested) &&
+                        (!(callee_fn && callee_fn->is_nested) || chain_call || rv32_fixed_nested) &&
                         !abi_float_arg && !arg_is_f32_va && !arg_is_long_double && !arg_is_wide_fp &&
                         int_arg_idx + fp_arg_idx <= IR_CALL_MAX_ARGS - 2) {
                         zc_ilp32_call_spill_double(c, temp, gp_regs_avail, &gp_stream, &stack_arg_count,
@@ -3344,14 +3345,22 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             /* Then reload user integer arguments */
             uint8_t all_arg_stack_pos[IR_CALL_MAX_ARGS];
 
-            /* Phase 2/3a: When calling a nested function, pass captured
-             * variables as leading arguments. The nested function's
-             * signature expects captured values first, then user args.
-             * Phase 3a: scalar captures (size <= 8) are BY REFERENCE -
-             * pass the ADDRESS of the enclosing storage (the nested
-             * function mirrors the pointee and flushes writes back);
-             * aggregate captures stay by-value. */
-            if (!is_indirect_call && callee_fn && callee_fn->is_nested &&
+            /* Variadic calls use a private static chain; the legacy ABI
+             * passes captures as leading arguments. */
+            int chain = TEMP_NONE;
+            if (chain_call) {
+                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                c->loc.stack_frame += (int32_t)(32 * callee_fn->nested_captured_count);
+                int32_t chain_off = c->loc.stack_frame;
+                chain = zc_alloc_temp(c);
+                ir_emit_lea(c, chain, BE(c)->fp_reg, -chain_off);
+                for (size_t ci = 0; ci < callee_fn->nested_captured_count; ci++) {
+                    ZeroCCSym *sym = zero_cc_find_local(c, callee_fn->param_names[ci]);
+                    if (!sym) sym = &callee_fn->enclosing_local_snapshot[ci];
+                    int ptr = zc_sym_addr(c, sym, 0);
+                    ir_emit_store(c, ptr, BE(c)->fp_reg, -chain_off + (int32_t)(32 * ci));
+                }
+            } else if (!is_indirect_call && callee_fn && callee_fn->is_nested &&
                 callee_fn->nested_captured_count > 0 &&
                 callee_fn->enclosing_local_snapshot) {
                 int cap_gp = (int)group_result.reserved_gp, cap_stk = 0;
@@ -3500,6 +3509,15 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
             if (callee_uses_sret) all_arg_stack_pos[0] = callee_is_ms_abi ? 240 : 255;  /* sret entry is always a register arg */
 
+            if (chain_call) {
+                if (all_arg_count == IR_CALL_MAX_ARGS) {
+                    diag_report_error_at_token(c, "too many arguments for variadic capturing call");
+                    return VREG_0;
+                }
+                all_arg_temps[all_arg_count] = chain;
+                all_arg_is_fp[all_arg_count] = ZC_CALL_ARG_CHAIN;
+                all_arg_stack_pos[all_arg_count++] = 255;
+            }
 
             /* Emit IR call (NULL name for indirect calls) */
             /* The emitted symbol is the function's actual emission name:
@@ -3715,7 +3733,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * is consumed. */
                 int fp_res = zc_alloc_temp(c);
                 if (c->tgt.isa == ISA_AARCH32 && (is_callee_variadic || abi_sig_variadic) &&
-                    !callee_is_ms_abi && !(callee_fn && callee_fn->is_nested) &&
+                    !callee_is_ms_abi && (!(callee_fn && callee_fn->is_nested) || chain_call) &&
                     zc_a32_base_fp_scalar(&call_ret_type)) {
                     /* Base PCS returns a float in r0 or a double in r0:r1.
                      * Save both raw words before allocating an address temp. */

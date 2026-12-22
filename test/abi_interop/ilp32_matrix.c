@@ -15,6 +15,7 @@
  * expect: stack=8589934650 indirect=3
  * expect: indirect_fixed_sret=17,1,1,1,1,1 indirect_var_sret=73,1,1,1,1,1
  * expect: fixed_capture_scalar=1 fixed_capture_direct=1 fixed_capture_sret=73,1,1,1,1,1
+ * expect: var_capture_scalar=1 var_capture_direct=1 var_capture_sret=73,1,1,1,1,1 var_capture_sret_direct=73,1,1,1,1,1
  */
 int printf(const char *, ...);
 typedef float v2f __attribute__((vector_size(8)));
@@ -74,7 +75,7 @@ __attribute__((noinline)) struct S24 mx_call_fixed_sret(MxFixedSret f)
              8.25, 9.5, 10.75, 11.125f, 22, 33, 44, 55);
 }
 
-static __attribute__((noinline)) struct S24 mx_call_var_sret(MxVarSret f)
+__attribute__((noinline)) struct S24 mx_call_var_sret(MxVarSret f)
 {
     return f(11, 22, 33, 44, 55, 66, 77, 8.125,
              0x1122334455667788LL, 9.625, 91);
@@ -93,6 +94,15 @@ __attribute__((noinline)) int mx_call_capture_scalar(MxCaptureScalar f)
 {
     return f(11, 22, 33, 44, 55, 66, 77, 1.125, 2.25, 3.5, 4.125,
              5.25, 6.5, 7.125, 8.25, 9.5, 10.75f);
+}
+
+typedef int (*MxVarScalar)(int, ...);
+int mx_var_capture_scalar(int, int);
+struct S24 mx_var_capture_sret(int, int);
+
+__attribute__((noinline)) int mx_call_var_scalar(MxVarScalar f)
+{
+    return f(11, 23, 0x1122334455667788LL, 9.625, 91);
 }
 
 int main(void) {
@@ -150,5 +160,12 @@ int main(void) {
     printf("fixed_capture_scalar=%d fixed_capture_direct=%d fixed_capture_sret=%d,%d,%d,%d,%d,%d\n",
            cap_scalar, cap_direct, cap_sret.a, cap_sret.b, cap_sret.c,
            cap_sret.d, cap_sret.e, cap_sret.f);
+    int vc = mx_var_capture_scalar(73, 0);
+    int vd = mx_var_capture_scalar(73, 1);
+    struct S24 vs = mx_var_capture_sret(73, 0);
+    struct S24 vsd = mx_var_capture_sret(73, 1);
+    printf("var_capture_scalar=%d var_capture_direct=%d var_capture_sret=%d,%d,%d,%d,%d,%d "
+           "var_capture_sret_direct=%d,%d,%d,%d,%d,%d\n", vc, vd,
+           vs.a, vs.b, vs.c, vs.d, vs.e, vs.f, vsd.a, vsd.b, vsd.c, vsd.d, vsd.e, vsd.f);
     return 0;
 }

@@ -35,6 +35,25 @@ void riscv64_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm);
 
 void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     if (c->tgt.isa != ISA_RISCV64 && c->tgt.isa != ISA_RISCV32) return;
+    if (nf->has_variadic_chain) {
+        const int chain = 7; /* t2 */
+        riscv_emit_u32(c, (uint32_t)(chain << 7) | 0x17u);
+        riscv_emit_u32(c, rv64_I(chain, chain, 0, 0, 0x13));
+        if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+            ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
+            r->text_patch_offset = me_get_offset(c) - 4;
+            snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", nf->tramp_ctx_name);
+            r->is_call = false;
+        } else zero_cc_reloc_overflow_note(c);
+        /* The nested body can exceed JAL's reach. Use t1, leaving t2,
+         * all public arguments and the caller's return address intact. */
+        const int target = 6; /* t1 */
+        int32_t disp = (int32_t)(nf->text_offset - me_get_offset(c));
+        int32_t hi = (int32_t)(((int64_t)disp + 2048) >> 12);
+        riscv_emit_u32(c, ((uint32_t)hi << 12) | (uint32_t)(target << 7) | 0x17u);
+        riscv_emit_u32(c, rv64_I(0, target, 0, (int16_t)((int64_t)disp - (int64_t)hi * 4096), 0x67));
+        return;
+    }
     bool is_32 = (c->tgt.isa == ISA_RISCV32);
     int gpr_sz = is_32 ? 4 : 8;
     int f3_gpr = is_32 ? 2 : 3; /* funct3: 2 for lw/sw, 3 for ld/sd */

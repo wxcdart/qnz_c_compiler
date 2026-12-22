@@ -90,6 +90,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
 
     int indirect_callee_temp = -1;
     int aarch64_sret_temp = -1;
+    int chain_temp = -1;
     int arg_temps[IR_CALL_MAX_ARGS] = {0};
     int arg_is_64[IR_CALL_MAX_ARGS] = {0};
     (void)arg_is_64;
@@ -99,6 +100,8 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             indirect_callee_temp = call_arg_temps[a];
         } else if (call_arg_is_fp[a] == 3) {
             aarch64_sret_temp = call_arg_temps[a];
+        } else if (call_arg_is_fp[a] == ZC_CALL_ARG_CHAIN) {
+            chain_temp = call_arg_temps[a];
         } else if (call_arg_is_fp[a] == 0 &&
                    call_arg_stack_pos[a] >= 255) {
             /* Sprint 158: only REGISTER int args go to the
@@ -319,7 +322,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                 }
                 continue;
             }
-            if (call_arg_is_fp[ai] == 2 || call_arg_is_fp[ai] == 3) continue;
+            if (call_arg_is_fp[ai] != 0) continue;
             int pos = call_arg_stack_pos[ai];
             if (pos < arg_limit && pos < IR_CALL_MAX_ARGS) {
                 stack_meta_temp[pos] = call_arg_temps[ai];
@@ -472,6 +475,11 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
         x86_fib_emit_arg(c, instr, NULL);
     } else {
         int n_args = (arg_count < int_arg_count) ? arg_count : int_arg_count;
+        int chain_idx = -1;
+        if (chain_temp >= 0) {
+            chain_idx = n_args;
+            arg_temps[n_args++] = chain_temp;
+        }
         /* The scratch area lives below the outgoing stack arguments and
          * is removed before the call. Snapshot all register inputs before
          * any destination register can overwrite another argument. */
@@ -491,7 +499,8 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             stage_outgoing_slot(c, aligned_aarch64, r, a, slot_sz, &extra_sp);
         }
         for (int a = n_args - 1; a >= 0; a--) {
-            int dst_reg = backend_get_int_arg_reg(BE(c), a);
+            int dst_reg = a == chain_idx ? (c->tgt.isa == ISA_AARCH32 ? 12 : 7)
+                                         : backend_get_int_arg_reg(BE(c), a);
             if (dst_reg < 0) {
                 /* Argument is stack-passed, skip register assignment */
                 continue;

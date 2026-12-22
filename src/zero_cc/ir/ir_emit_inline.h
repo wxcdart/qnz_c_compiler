@@ -24,9 +24,12 @@ static inline void ir_insert_label(ZeroCCCompiler *c, size_t idx, uint16_t label
     ir_insert_at(c, idx, (Instr){.op = OP_LABEL, .temp_dest= TEMP_NONE, .temp_src1= TEMP_NONE, .temp_src2= TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF, .imm = 0, .imm64 = 0, .label_idx = label_idx});
 }
 
+/* The static chain occupies a private register, not a public GP or FP lane. */
+#define ZC_CALL_ARG_CHAIN 4
+
 /* Emit a call-argument pseudo-instruction (Sprint 151c). Emitted immediately
  * after OP_CALL/OP_SYSCALL/OP_CLONE, one per argument beyond the first two.
- * `is_fp`: 0=integer, 1=FP, 2=indirect callee, 3=sret. `stack_pos`: position
+ * `is_fp`: 0=integer, 1=FP, 2=indirect callee, 3=sret, 4=static chain. `stack_pos`: position
  * in the combined stack-arg list, or 255 for a register argument. */
 static inline void ir_emit_call_arg(ZeroCCCompiler *c, uint32_t arg_temp, int is_fp, uint8_t stack_pos) {
     ir_emit(c, (Instr){.op = OP_CALL_ARG, .temp_dest= TEMP_NONE, .temp_src1 = arg_temp,

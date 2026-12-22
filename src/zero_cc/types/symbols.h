@@ -279,6 +279,7 @@ typedef struct ZeroCCTargetState {
     ZeroCCISA isa;                        /* Target ISA */
     const ZeroCCISABackend *isa_backend;  /* ISA-specific codegen backend */
     bool is_thumb;                        /* ARM Thumb / Thumb-2 mode (Sprint 275) */
+    bool hosted_linux;                    /* Driver-selected hosted ELF Unix target */
     /* Backend pointers */
     const ZeroCCTLSBackend *tls_backend;  /* TLS variable handling */
     bool has_avx;                          /* -mavx: enable 256-bit AVX vectors */

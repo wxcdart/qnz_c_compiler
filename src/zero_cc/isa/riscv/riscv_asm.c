@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/isa/riscv/riscv_common.h"
 #include "zero_cc/isa/riscv/riscv_internal.h"
 #include "zero_cc/ir/ir.h"
@@ -73,9 +74,7 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     size_t total_alloc = aligned_sz + 16; /* 16 bytes for ra and s0 above s0 */
 
     if (c->lowering.frame_align > 16) {
-        /* C11 _Alignas(N) realign mode: save ra/s0, s0 = pre-realign base,
-         * andi sp to N, allocate the N-rounded frame below SP'. CSR slots
-         * are SP-anchored at frame-offset(sp). Epilogue = FP-mode leave. */
+        /* Realignment anchors saved registers to SP and the epilogue to s0. */
         const char *st_op = zc_target_is_32bit(c) ? "sw" : "sd";
         size_t N = (size_t)c->lowering.frame_align;
         size_t frame = (size_t)c->lowering.frame_delta;
@@ -94,7 +93,6 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
         if (frame <= 2047) {
             fprintf(out, "\taddi\tsp, sp, -%zu\n", frame);
         } else {
-            /* addi's 12-bit immediate caps the frame at 2047 */
             fprintf(out, "\tli\tt0, %zu\n", frame);
             fprintf(out, "\tsub\tsp, sp, t0\n");
         }
@@ -123,13 +121,14 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
             fprintf(out, "\t%s\tsp, %d(sp)\n", st_op,
                     (int)(frame - (size_t)c->lowering.sp_snap_off));
         }
+        if (cur_fn && cur_fn->has_variadic_chain)
+            BE(c)->core.emit_store_asm(c, 7 /* t2 */, zero_cc_frame_base_reg(c),
+                                      zero_cc_frame_disp(c, -cur_fn->variadic_chain_off), out);
         return;
     }
 
     if (c->lowering.omit_frame_pointer) {
-        /* Option 4: no frame pointer (s0). The decision in lowering/core.c
-         * guarantees total_alloc <= 2047. The s0 slot is left unused, so
-         * slot geometry (and the delta) match the FP layout. */
+        /* FP omission preserves the s0 slot and frame geometry. */
         const char *s = (c->tgt.isa == ISA_RISCV32) ? "sw" : "sd";
         fprintf(out, "\taddi\tsp, sp, -%zu\n", total_alloc);
         fprintf(out, "\t%s\tra, %zu(sp)\n", s, aligned_sz + 8);
@@ -157,13 +156,15 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
                         (int)(aligned_sz - (size_t)c->lowering.fp_snap_off));
             }
         }
+        if (cur_fn && cur_fn->has_variadic_chain)
+            BE(c)->core.emit_store_asm(c, 7 /* t2 */, zero_cc_frame_base_reg(c),
+                                      zero_cc_frame_disp(c, -cur_fn->variadic_chain_off), out);
         return;
     }
 
     const char *st_op = (c->tgt.isa == ISA_RISCV32) ? "sw" : "sd";
     if (total_alloc > 2047 || aligned_sz > 2047) {
-        /* Large frames exceed the 12-bit offsets. Compute the save-slot
-         * address in t0, then save the caller's s0 before replacing it. */
+        /* A large frame needs a computed save-slot address. */
         fprintf(out, "\tli\tt0, %zu\n", total_alloc);
         fprintf(out, "\tsub\tsp, sp, t0\n");
         fprintf(out, "\tli\tt1, %zu\n", aligned_sz);
@@ -203,6 +204,9 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
             fprintf(out, "\tsd\tsp, -%d(s0)\n", (int)c->lowering.sp_snap_off);
         }
     }
+    if (cur_fn && cur_fn->has_variadic_chain)
+        BE(c)->core.emit_store_asm(c, 7 /* t2 */, zero_cc_frame_base_reg(c),
+                                  zero_cc_frame_disp(c, -cur_fn->variadic_chain_off), out);
 }
 
 static void riscv_emit_stack_guard_init_asm(ZeroCCCompiler *c, int32_t slot_off, FILE *out) {
@@ -736,7 +740,6 @@ static void riscv_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32_t
     }
 }
 
-/* CALL - Full RISC-V LP64D ABI compliance (including sret in a0 and indirect jalr calls) */
 static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, int *arg_temps, int *is_fp, int *stack_pos, FILE *out) {
     static const char *int_arg_regs[] = {"a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"};
     static const char *fp_arg_regs[] = {"fa0", "fa1", "fa2", "fa3", "fa4", "fa5", "fa6", "fa7"};
@@ -744,7 +747,8 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
     int int_arg_idx = 0;
     int fp_arg_idx = 0;
     int indirect_temp = -1;
-    int int_src_regs[8], int_reg_temps[8];
+    int chain_temp = -1;
+    int int_src_regs[9], int_reg_temps[9];
     int fp_arg_temps[8];
     int int_arg_temps[IR_CALL_MAX_ARGS];
     int total_int_count = 0;
@@ -753,17 +757,13 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
     for (int i = 0; i < arg_count; i++) {
         int temp = arg_temps[i];
         int phys_reg = regalloc_get_reg_for_temp(&c->regalloc, temp);
-        const char *reg_name = (phys_reg >= 0 && phys_reg < BE(c)->regs->num_fp_regs)
-                                   ? BE(c)->regs->fp_regs[phys_reg]
-                                   : BE(c)->core.get_vec_reg_name(phys_reg);
         int arg_is_fp = is_fp ? is_fp[i] : 0;
 
         if (arg_is_fp == 2) {
             indirect_temp = temp;
+        } else if (arg_is_fp == ZC_CALL_ARG_CHAIN) {
+            chain_temp = temp;
         } else if (arg_is_fp == 1 && (stack_pos ? stack_pos[i] : 255) >= 255 && fp_arg_idx < 8) {
-            /* Collected; moved in parallel below (sequential fmv.d
-             * clobbers sources already in fa0..fa7). */
-            (void)reg_name;
             fp_arg_temps[fp_arg_idx++] = temp;
         } else if (arg_is_fp == 0) {
             int_arg_temps[total_int_count++] = temp;
@@ -772,8 +772,6 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
             }
         }
     }
-
-    /* Save indirect callee into t1 before clobbering argument registers */
     if (!func_name && indirect_temp >= 0) {
         int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, indirect_temp);
         if (sp >= 0) {
@@ -813,8 +811,7 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
                 if (arg_is_fp == 1) {
                     int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[i]);
                     if (sp >= 0) {
-                        /* Spilled FP stack arg: copy the spill slot's
-                         * 8 bytes via t0 (phys_reg is meaningless). */
+                        /* Copy the full spilled FP value through t0. */
                         int32_t off = spill_base_offset + (sp + 1) * 8;
                         BE(c)->core.emit_load_asm(c, 5 /* t0 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, stack_alloc), out);
                         fprintf(out, "\t%s\tt0, %d(sp)\n", st_ptr, pos * 8);
@@ -843,7 +840,6 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
             }
         }
     } else {
-        /* Legacy: int args beyond 8, in order (old behaviour) */
         n_stack = legacy_n_stack;
         stack_alloc = ((n_stack * ptr_slot) + 15) & ~15;
         if (n_stack > 0) {
@@ -913,6 +909,12 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
     }
 
     /* Parallel move of integer arguments via stack so a0..a7 don't clobber each other */
+    int chain_idx = -1;
+    if (chain_temp >= 0) {
+        chain_idx = int_arg_idx;
+        int_reg_temps[int_arg_idx] = chain_temp;
+        int_src_regs[int_arg_idx++] = regalloc_get_reg_for_temp(&c->regalloc, chain_temp);
+    }
     if (int_arg_idx > 0) {
         int alloc_bytes = ((int_arg_idx * ptr_slot) + 15) & ~15;
         fprintf(out, "\taddi\tsp, sp, -%d\n", alloc_bytes);
@@ -927,7 +929,7 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
             }
         }
         for (int a = 0; a < int_arg_idx; a++) {
-            fprintf(out, "\t%s\t%s, %d(sp)\n", ld_ptr, int_arg_regs[a], a * ptr_slot);
+            fprintf(out, "\t%s\t%s, %d(sp)\n", ld_ptr, (a == chain_idx ? "t2" : int_arg_regs[a]), a * ptr_slot);
         }
         fprintf(out, "\taddi\tsp, sp, %d\n", alloc_bytes);
     }
@@ -938,7 +940,6 @@ static void riscv_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int ar
         fprintf(out, "\tcall\t%s\n", func_name);
     }
 
-    /* Clean up stack arguments after call */
     if (n_stack > 0) {
         fprintf(out, "\taddi\tsp, sp, %d\n", stack_alloc);
     }

@@ -531,7 +531,12 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
 
     bool a32_group_mode = lowering_fn && zc_group_uses_a32_vfp(c, lowering_fn->param_types,
         lowering_fn->param_count, lowering_fn->is_variadic);
-    if (a32_group_mode) can_promote_params = false;
+    if (a32_group_mode || (lowering_fn && lowering_fn->has_variadic_chain))
+        can_promote_params = false;
+    if (lowering_fn && lowering_fn->has_variadic_chain) {
+        c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+        lowering_fn->variadic_chain_off = c->loc.stack_frame;
+    }
     bool struct_loop_unsigned = false;
     bool struct_loop = struct_loop_match(c, arena, root, lowering_fn, is_ms_fn, &struct_loop_unsigned);
     bool scalar_copy = x86_copy_match(c, arena, root, lowering_fn, is_ms_fn);
@@ -568,6 +573,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         int a32_vfp[ZC_A32_VFP_MAX];
         uint32_t a32_group_used = 0;
         bool a32_vfp_on = false, a32_double_window = false;
+        bool public_args = !fn->is_nested || fn->has_variadic_chain;
         bool rv32_fixed_nested = c->tgt.isa == ISA_RISCV32 && zc_tramp_fixed_scalar(fn);
         zc_a32_param_vfp(c, fn, a32_vfp, &a32_vfp_on, &a32_double_window);
 
@@ -651,7 +657,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
             }
         } else {
-        for (size_t p = 0; p < fn->param_count && p < (size_t)c->loc.count; p++) {
+        for (size_t p = fn->has_variadic_chain ? fn->nested_captured_count : 0;
+             p < fn->param_count && p < (size_t)c->loc.count; p++) {
             ZeroCCSym *sym = &c->loc.syms[p];
             if (!sym->is_param) continue;
             /* Phase 3b: a by-ref capture's ABI param is a POINTER (GPR),
@@ -667,7 +674,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 zc_a32_group_save_composite(c, sym, &int_idx, &stack_idx)) continue; /* 825 */
             ZcHfaLayout hfa = zc_hfa_named_layout(c, fn, sym);
             if (zc_fp_record_save_named(c, hfa, sym, &hfa_stack, &xmm_idx, &stack_idx)) continue;
-            bool a32_base_fp = c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
+            bool a32_base_fp = c->tgt.isa == ISA_AARCH32 && fn->is_variadic && public_args &&
                                !cap_byref && zc_a32_base_fp_scalar(&sym->type);
             bool is_fp = !cap_byref && !a32_base_fp &&
                          (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
@@ -696,7 +703,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 zc_a32_save_core_pair_param(c, sym->stack_offset, &int_idx, &stack_idx);
             } else if (is_64_scalar || (a32_base_fp && zc_scalar_layout_zt(c, &sym->type).words == 2)) {
                 const Abi32A32PairRule *rule = c->tgt.isa == ISA_AARCH32 &&
-                    fn->is_variadic && !fn->is_nested
+                    fn->is_variadic && public_args
                     ? abi32_a32_base_pair_rule(is_64_scalar ? ABI32_INT64 : ABI32_FP64) : NULL;
                 ZcScalarPair pair;
                 if (rule) {
@@ -877,7 +884,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         stack_idx++;
                     }
                 }
-            } else if (is_fp && c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
+            } else if (is_fp && c->tgt.isa == ISA_AARCH32 && fn->is_variadic && public_args &&
                        zc_a32_save_var_cx_param(c, sym, &int_idx, &stack_idx)) {
             } else if (is_fp && zero_cc_type_is_complex(&sym->type)) {
                 /* C99 complex: psABI _Complex float in ONE FP register;
@@ -1114,7 +1121,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 xmm_idx++;
             } else if (is_fp && c->tgt.isa == ISA_RISCV32 && sym->type.tag == TYPE_FLOAT &&
-                       (!fn->is_nested || rv32_fixed_nested)) {
+                       (public_args || rv32_fixed_nested)) {
                 /* Mirror the caller's named-float overflow word stream
                  * (Sprint 584): the raw 4-byte pattern arrives in the next
                  * free a-register, then the stack, after the fa window. */
@@ -1130,7 +1137,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 xmm_idx++;
             } else if (is_fp && (a32_double_window || c->tgt.isa == ISA_RISCV32) &&
                        sym->type.tag == TYPE_DOUBLE && !sym->type.is_long_double &&
-                       (!fn->is_nested || rv32_fixed_nested)) {
+                       (public_args || rv32_fixed_nested)) {
                 /* Mirror the caller's named-double overflow word stream. */
                 int cap = BE(c)->conv->int_arg_reg_count;
                 bool rv32 = c->tgt.isa == ISA_RISCV32;
@@ -1201,10 +1208,33 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                                 BE(c)->conv->fp_arg_reg_count == 8) ? 128 : 0;
             if (c->tgt.isa == ISA_AARCH64) va_vec_bytes = ZC_A64_VA_Q_SAVE_BYTES;
             c->loc.stack_frame = (int32_t)(((size_t)(base_spill_offset + va_slots * slot_size + va_vec_bytes) + 15) & ~(size_t)15);
-            ir_emit_variadic_spill(c, (int)fn->param_count, base_spill_offset);
+            int named_count = (int)fn->param_count;
+            if (fn->has_variadic_chain) {
+                named_count -= (int)fn->nested_captured_count;
+                fn->variadic_gp_save_off = base_spill_offset;
+            }
+            ir_emit_variadic_spill(c, named_count, base_spill_offset);
         }
 
         c->lowering.incoming_stack_args = (stack_idx > 0);
+
+        /* Public argument registers are saved before resolving the capture mirrors. */
+        if (fn->has_variadic_chain) {
+            int chain = zc_alloc_temp(c);
+            ir_emit_load(c, chain, BE(c)->fp_reg, -fn->variadic_chain_off);
+            for (size_t p = 0; p < fn->nested_captured_count; p++) {
+                int ptr = zc_alloc_temp(c);
+                int addr = chain;
+                if (p) {
+                    int offset = zc_alloc_temp(c);
+                    addr = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, offset, (int64_t)(32 * p));
+                    ir_emit_add(c, addr, chain, offset);
+                }
+                ir_emit_load_32(c, ptr, addr);
+                ir_emit_store(c, ptr, BE(c)->fp_reg, -c->loc.syms[p].stack_offset);
+            }
+        }
 
         /* All argument registers are saved; deferred copies can use temps. */
         zc_a64_hfa_reload_named(c, &hfa_stack);
@@ -1462,7 +1492,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
 
     if (c->tgt.isa == ISA_AARCH32 && lowering_fn && lowering_fn->is_variadic &&
-        !is_ms_fn && !lowering_fn->is_nested && zc_a32_base_fp_scalar(&lowering_fn->return_type)) {
+        !is_ms_fn && (!lowering_fn->is_nested || lowering_fn->has_variadic_chain) &&
+        zc_a32_base_fp_scalar(&lowering_fn->return_type)) {
         /* Every return has staged its ABI-width value in s0/d0. Move the
          * raw bits to r0 or r0:r1 for base PCS at the common exit. */
         c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;

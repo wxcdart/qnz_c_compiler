@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1035: Forward variadic capturing callbacks on hosted Linux ARMv7-A and RV32 without moving the incoming argument lanes, stack, or hidden result pointer.
 - Sprint 1034: Fix AArch32 and RV32 fixed-prototype capturing callback arguments and hidden struct-return pointers in raw and text output.
 - Sprint 1032: Preserve fixed and variadic prototypes on tagged aggregate-return function-pointer typedefs so indirect ILP32 struct-return calls use the declared argument placement.
 - Sprint 1033: Compress Step 0 of the joint-hardening plan to its outcome (905/906 landed, 907 closed cannot-reproduce with its reopen condition, 917 parked, Sprint 780 gate deviation still unratified); drop the historical CI snapshot and Sprint 941 chronicle. Markdown only.
