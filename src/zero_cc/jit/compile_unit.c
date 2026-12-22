@@ -1153,18 +1153,18 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                     if (dim_count == 1 && count == 1 && ptr_depth == 0 &&
                         gtype.tag == TYPE_UINT16 && first_init->type == TK_STRING && first_init->is_utf16)
                         count = (int64_t)(zero_cc_token_str_len(first_init) / 2 + 1);
-                    /* C99 6.7.8p12: a top-level `[N]` designator forces the
-                     * inferred bound to at least N+1 (`int a[] = {[3] = 7}`
-                     * is a 4-element array, not the 2 that element counting
-                     * gives). A top-level designator names an element of the
-                     * OUTERMOST dimension, so apply only when the unsized
-                     * dimension is the first one; in `T a[2][] = {...}` it
-                     * names a known outer row. */
+                    size_t designated = 0;
                     if (dim_count > 0 && dims[0] == 0) {
-                        int64_t dmax = zc_designator_max_index(c, c->lex.token_pos + 1);
-                        if (dmax >= 0 && (size_t)(dmax + 1) > (size_t)count) count = dmax + 1;
+                        ZeroCCType row = gtype;
+                        for (int di = dim_count - 1; di > 0; di--) {
+                            if (dims[di] <= 0) break;
+                            row = zero_cc_type_array(&row, (ssize_t)dims[di]);
+                        }
+                        designated = zc_measure_designated_array(c, &row, c->lex.token_pos + 1);
                     }
-                    if (!top_level_baced) {
+                    if (designated && designated <= INT64_MAX) {
+                        count = (int64_t)designated;
+                    } else if (!top_level_baced) {
                         /* Flat initializer: elements fill the known
                          * (non-inferred) dimensions. */
                         int64_t known = 1;

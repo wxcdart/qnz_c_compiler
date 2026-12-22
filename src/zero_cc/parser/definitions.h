@@ -284,8 +284,8 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                                         q++;
                                     }
                                     if (any && !trailing) cnt++;
-                                    int64_t dmax = zc_designator_max_index(c, ub + 1);
-                                    if (dmax >= 0 && dmax + 1 > cnt) cnt = dmax + 1;
+                                    size_t designated = zc_measure_designated_array(c, &vt, ub + 1);
+                                    if (designated && designated <= INT64_MAX) cnt = (int64_t)designated;
                                     inferred = (cnt > 0) ? cnt : 1;
                                 }
                                 if (inferred < 0) {

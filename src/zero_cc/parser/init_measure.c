@@ -23,6 +23,101 @@
 
 ZeroCCFunction *zero_cc_resolve_callee(ZeroCCCompiler *c, const char *name);
 
+/* Skip one value without treating a comma in a call, subscript, or compound
+ * literal as an initializer separator. */
+static size_t zc_init_value_end(const ZeroCCCompiler *c, size_t pos) {
+    size_t paren = 0, bracket = 0, brace = 0;
+    for (; pos < c->lex.token_count; pos++) {
+        ZeroCCTokType kind = c->lex.tokens[pos].type;
+        if (!paren && !bracket && !brace && (kind == TK_COMMA || kind == TK_RBRACE)) break;
+        if (kind == TK_LPAREN) paren++;
+        else if (kind == TK_RPAREN && paren) paren--;
+        else if (kind == TK_LBRACKET) bracket++;
+        else if (kind == TK_RBRACKET && bracket) bracket--;
+        else if (kind == TK_LBRACE) brace++;
+        else if (kind == TK_RBRACE && brace) brace--;
+    }
+    return pos;
+}
+
+/* Recognize whole record values used by the sizing pre-pass, without
+ * parsing expressions that may allocate ASTs or lower code. */
+static bool zc_init_whole_record(ZeroCCCompiler *c, size_t value, const ZeroCCType *type) {
+    if (type->tag != TYPE_STRUCT && type->tag != TYPE_UNION) return false;
+    if (zc_probe_clit_init(c, value, NULL, NULL)) return true;
+    bool indirect = c->lex.tokens[value].type == TK_STAR;
+    size_t pos = value + (indirect ? 1 : 0);
+    if (pos + 1 >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT) return false;
+    const char *name = c->lex.tokens[pos].str_val;
+    ZeroCCTokType next = c->lex.tokens[pos + 1].type;
+    const ZeroCCType *actual = NULL;
+    if (next == TK_LPAREN) {
+        ZeroCCFunction *fn = zero_cc_find_function(c, name);
+        if (fn) actual = &fn->return_type;
+    } else if (next == TK_LBRACKET || next == TK_COMMA || next == TK_RBRACE) {
+        ZeroCCSym *sym = zero_cc_find_local(c, name);
+        ZeroCCGlobalVar *global = sym ? NULL : find_global_var(c, name);
+        actual = sym ? &sym->type : global ? &global->type : NULL;
+        if (next == TK_LBRACKET) indirect = true;
+    }
+    if (indirect && actual) actual = actual->base;
+    return actual && actual->tag == type->tag && actual->members == type->members;
+}
+
+size_t zc_measure_designated_array(ZeroCCCompiler *c, ZeroCCType *elem, size_t brace_pos) {
+    if (!elem || !elem->size || brace_pos >= c->lex.token_count ||
+        c->lex.tokens[brace_pos].type != TK_LBRACE) return 0;
+    size_t pos = brace_pos + 1;
+    /* Leave positional-only sizing alone, including whole-string arrays. */
+    while (pos < c->lex.token_count && c->lex.tokens[pos].type != TK_LBRACKET) {
+        pos = zc_init_value_end(c, pos);
+        if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_COMMA) return 0;
+        pos++;
+    }
+    ZeroCCType array = {.tag = TYPE_ARRAY, .base = elem, .align = elem->align};
+    size_t per = zc_object_count_scalar_leaves(elem);
+    if (!per) return 0;
+    size_t saved = c->lex.token_pos, cursor = 0, extent = 0;
+    c->lex.token_pos = brace_pos + 1;
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
+        ZcInitTarget target = {0};
+        bool designated, range;
+        int64_t lo, hi;
+        size_t step;
+        if (!zc_init_parse_designators(c, &c->lex.token_pos, &array, 0, &target,
+                                      &designated, &range, &lo, &hi, &step)) goto fail;
+        size_t value = c->lex.token_pos;
+        if (value >= c->lex.token_count) goto fail;
+        if (!designated && !zc_init_resolve_positional(&array, &cursor, 0, 0, &target,
+                                                      c->lex.tokens, value, c->lex.token_count)) goto fail;
+        ZeroCCTokType kind = c->lex.tokens[value].type;
+        bool whole = kind == TK_LBRACE || (kind == TK_STRING && target.arr_ctx_size) ||
+                     target.val_type.is_complex ||
+                     (!target.is_scalar && zc_init_whole_record(c, value, &target.val_type));
+        size_t span = whole ? target.advance : 1;
+        size_t start = designated ? target.leaf_idx : cursor;
+        if (range) {
+            uint64_t repeats = (uint64_t)hi - (uint64_t)lo;
+            if (!target.advance || repeats > (SIZE_MAX - start) / target.advance) goto fail;
+            size_t skipped = (size_t)repeats * target.advance;
+            if (span > SIZE_MAX - skipped) goto fail;
+            span += skipped;
+        }
+        if (!span || span > SIZE_MAX - start) goto fail;
+        zc_init_advance_cursor(&cursor, designated, &target, span);
+        if (cursor > extent) extent = cursor;
+        size_t end = zc_init_value_end(c, value);
+        if (end == value || end >= c->lex.token_count) goto fail;
+        c->lex.token_pos = end;
+        if (c->lex.tokens[end].type == TK_COMMA) c->lex.token_pos++;
+    }
+    c->lex.token_pos = saved;
+    return extent / per + (extent % per != 0);
+fail:
+    c->lex.token_pos = saved;
+    return 0;
+}
+
 /* Measure (WITHOUT consuming tokens) the byte size of an unsized-array
  * initializer so the array can be fully sized (stack slot + data
  * reservation) BEFORE zero_cc_add_local / zero_cc_static_local_register.
@@ -45,6 +140,11 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
         return zero_cc_token_str_len(tok) + width;
     }
     if (first != TK_LBRACE) return 0;
+    size_t designated_count = zc_measure_designated_array(c, elem, brace_pos);
+    if (designated_count && designated_count <= SIZE_MAX / elem_sz) {
+        if (out_count) *out_count = designated_count;
+        return designated_count * elem_sz;
+    }
     size_t q = brace_pos + 1; /* first token after '{' */
     while (q < c->lex.token_count) {
         ZeroCCTokType tt = c->lex.tokens[q].type;
@@ -155,15 +255,6 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
                 q++;
             }
         }
-    }
-    /* C99 6.7.8p12: a top-level `[N]` designator forces the inferred bound to
-     * at least N+1 (`int a[] = {[3] = 7, [0] = 1}` is a 4-element array, not
-     * the 2 that element counting gives). The implicitly initialized elements
-     * are zero-filled full-size objects, so pad `total` with elem_sz each. */
-    int64_t dmax = zc_designator_max_index(c, brace_pos);
-    if (dmax >= 0 && (size_t)(dmax + 1) > count) {
-        total += ((size_t)(dmax + 1) - count) * elem_sz;
-        count = (size_t)(dmax + 1);
     }
     if (out_count) *out_count = count;
     return total;

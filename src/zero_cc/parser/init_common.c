@@ -1914,13 +1914,7 @@ static void zc_static_local_data_reloc(ZeroCCDataReloc *dr, ZeroCCSym *sym,
 }
 
 static void zc_init_cursor_leaf(size_t *cursor, bool has_desig, const ZcInitTarget *tgt) {
-    if (!cursor) return;
-    if (has_desig) {
-        size_t nc = tgt->leaf_idx + 1;
-        if (nc > *cursor) *cursor = nc;
-    } else {
-        *cursor += tgt->advance;
-    }
+    zc_init_advance_cursor(cursor, has_desig, tgt, has_desig ? 1 : tgt->advance);
 }
 
 static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_type,
@@ -2002,12 +1996,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 memcpy(buf + tgt.abs_off + i * step, buf + tgt.abs_off, tgt.val_type.size);
             }
             if (cursor) {
-                if (has_desig) {
-                    size_t next = tgt.leaf_idx + count * tgt.advance;
-                    if (next > *cursor) *cursor = next;
-                } else {
-                    *cursor += tgt.advance;
-                }
+                zc_init_advance_cursor(cursor, has_desig, &tgt, has_desig ? count * tgt.advance : tgt.advance);
             }
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
                 c->lex.token_pos++;
@@ -2030,13 +2019,8 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                                            transparent ? cursor : &sub_cursor,
                                            fam_bytes, tracker);
             if (cursor && !transparent) {
-                if (has_desig) {
-                    size_t cnt = is_range ? (size_t)(desig_hi - desig_lo + 1) : 1;
-                    size_t nc = tgt.leaf_idx + cnt * tgt.advance;
-                    if (nc > *cursor) *cursor = nc;
-                } else {
-                    *cursor += tgt.advance;
-                }
+                size_t cnt = is_range ? (size_t)(desig_hi - desig_lo + 1) : 1;
+                zc_init_advance_cursor(cursor, has_desig, &tgt, has_desig ? cnt * tgt.advance : tgt.advance);
             }
             if (is_range && !transparent) {
                 for (int64_t k = desig_lo + 1; k <= desig_hi; k++) {
@@ -2083,12 +2067,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                     size_t elem_step = term_sz;
                     size_t str_adv = tgt.is_scalar ?
                         (tgt.in_member ? (tgt.arr_ctx_size / elem_step) : (copy / elem_step)) : tgt.advance;
-                    if (has_desig) {
-                        size_t nc = tgt.leaf_idx + str_adv;
-                        if (nc > *cursor) *cursor = nc;
-                    } else {
-                        *cursor += str_adv;
-                    }
+                    zc_init_advance_cursor(cursor, has_desig, &tgt, str_adv);
                 }
             } else if (tgt.val_type.tag == TYPE_PTR ||
                        (tgt.is_scalar && tgt.val_type.tag == TYPE_INT64 &&
@@ -2110,12 +2089,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             } else {
                 c->lex.token_pos++;
                 if (cursor) {
-                    if (has_desig) {
-                        size_t nc = tgt.leaf_idx + 1;
-                        if (nc > *cursor) *cursor = nc;
-                    } else {
-                        *cursor += 1;
-                    }
+                    zc_init_advance_cursor(cursor, has_desig, &tgt, 1);
                 }
             }
         } else if (c->lex.token_pos + 2 < c->lex.token_count &&
@@ -2468,12 +2442,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 }
             }
             if (cursor) {
-                if (has_desig) {
-                    size_t nc = tgt.leaf_idx + tgt.advance;
-                    if (nc > *cursor) *cursor = nc;
-                } else {
-                    *cursor += tgt.advance;
-                }
+                zc_init_advance_cursor(cursor, has_desig, &tgt, tgt.advance);
             }
         } else if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
                    zc_probe_cast_fn_elem(c, c->lex.token_pos, &cast_str_close, fn_probe_name, sizeof(fn_probe_name))) {
@@ -2549,25 +2518,15 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 w = lsz ? lsz : 4;
                 wfull = w;
                 if (cursor) {
-                    if (has_desig) {
-                        size_t cnt = is_range ? (size_t)(desig_hi - desig_lo + 1) : 1;
-                        size_t nc = tgt.leaf_idx + cnt;
-                        if (nc > *cursor) *cursor = nc;
-                    } else {
-                        *cursor += 1; /* one leaf, not the whole sub-object */
-                    }
+                    size_t cnt = is_range ? (size_t)(desig_hi - desig_lo + 1) : 1;
+                    zc_init_advance_cursor(cursor, has_desig, &tgt, has_desig ? cnt : 1);
                 }
             } else {
                 if (w > 8) w = 8;
                 if (w == 0) w = 4;
                 if (cursor) {
-                    if (has_desig) {
-                        size_t cnt = is_range ? (size_t)(desig_hi - desig_lo + 1) : 1;
-                        size_t nc = tgt.leaf_idx + cnt;
-                        if (nc > *cursor) *cursor = nc;
-                    } else {
-                        *cursor += tgt.advance;
-                    }
+                    size_t cnt = is_range ? (size_t)(desig_hi - desig_lo + 1) : 1;
+                    zc_init_advance_cursor(cursor, has_desig, &tgt, has_desig ? cnt : tgt.advance);
                 }
             }
             /* Sprint 450: a packed field can cross its declared
@@ -2762,55 +2721,6 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
         }
     }
     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) c->lex.token_pos++;
-}
-
-int64_t zc_designator_max_index(ZeroCCCompiler *c, size_t brace_pos) {
-    if (!c || brace_pos >= c->lex.token_count ||
-        c->lex.tokens[brace_pos].type != TK_LBRACE) return -1;
-    int64_t max_idx = -1;
-    size_t q = brace_pos + 1; /* first token after '{' */
-    int depth = 1;
-    bool at_element_start = true;
-    while (q < c->lex.token_count && depth > 0) {
-        ZeroCCTokType qt = c->lex.tokens[q].type;
-        if (qt == TK_LBRACE) { depth++; at_element_start = false; q++; continue; }
-        if (qt == TK_RBRACE) {
-            depth--;
-            at_element_start = false;
-            q++;
-            if (depth == 0) break;
-            continue;
-        }
-        if (depth != 1) { q++; continue; }
-        if (qt == TK_COMMA) { at_element_start = true; q++; continue; }
-        if (at_element_start && qt == TK_LBRACKET) {
-            /* Top-level index designator `[N]` or `[lo ... hi]`. The index is
-             * a constant expression; evaluate it with a save/restore so this
-             * stays a pure probe (zero_cc_eval_const_expr advances
-             * c->lex.token_pos and can stop early on a non-constant index, in
-             * which case we bail with the current max). */
-            size_t save = c->lex.token_pos;
-            q++; /* [ */
-            c->lex.token_pos = q;
-            int64_t dlo = zero_cc_eval_const_expr(c);
-            int64_t dhi = dlo;
-            q = c->lex.token_pos; /* token after the index expr (']' or '...') */
-            if (q < c->lex.token_count && c->lex.tokens[q].type == TK_ELLIPSIS) {
-                c->lex.token_pos = q + 1;
-                dhi = zero_cc_eval_const_expr(c);
-                q = c->lex.token_pos; /* token after the hi expr (']') */
-            }
-            c->lex.token_pos = save;
-            if (dlo < 0 || dhi < dlo) { c->lex.token_pos = save; q = save; break; }
-            if (dhi > max_idx) max_idx = dhi;
-            if (q < c->lex.token_count && c->lex.tokens[q].type == TK_RBRACKET) q++;
-            at_element_start = false; /* '=' (or a nested '{') follows */
-            continue;
-        }
-        at_element_start = false;
-        q++;
-    }
-    return max_idx;
 }
 
 bool zero_cc_static_local_register(ZeroCCCompiler *c, ZeroCCSym *sym) {

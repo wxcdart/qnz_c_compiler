@@ -12,7 +12,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 995 | [Joint 1 ILP32 differential placement matrix gate](in-flight/995.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 4 after 994 |
 | 996 | [Joint 1 AArch32 declarative placement table extraction](in-flight/996.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 5 after 995 |
 | 997 | [Joint 1 RISC-V32 declarative placement table extraction](in-flight/997.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 6 after 996 |
-| 969 | [Aggregate initializer continuation and inferred array bounds](in-flight/969.md) | Instinct compiler lane | claimed | `8aed2fff` | 2026-12-28T23:18:37-05:00 |  |
 
 ## Parked claims
 

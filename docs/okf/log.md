@@ -12,6 +12,8 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+- Sprint 969: static and automatic aggregate initializers reset the positional leaf after a designation instead of keeping a monotonically increasing cursor. Pre-allocation bound inference uses the separate largest reached extent for designated unsized arrays; nested row shape comes from the target type. Regression: `test/jit/designated_init_continuation.c`.
+
 Newest first. This file is capped at ~30 KB (roughly the current month);
 older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap

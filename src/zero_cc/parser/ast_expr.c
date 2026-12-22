@@ -315,13 +315,8 @@ static ASTRef parse_brace_init_list_ast_impl(ZeroCCCompiler *c, ZeroCCASTArena *
                 elem_count += sub_count;
             }
             if (leaf_cursor && !transparent) {
-                if (has_desig) {
-                    size_t cnt = is_range ? (size_t)(desig_hi - desig_lo + 1) : 1;
-                    size_t nc = tgt.leaf_idx + cnt * tgt.advance;
-                    if (nc > *leaf_cursor) *leaf_cursor = nc;
-                } else {
-                    *leaf_cursor += tgt.advance;
-                }
+                size_t cnt = is_range ? (size_t)(desig_hi - desig_lo + 1) : 1;
+                zc_init_advance_cursor(leaf_cursor, has_desig, &tgt, has_desig ? cnt * tgt.advance : tgt.advance);
             }
             /* Range designator with a sub-aggregate value: re-parse the same
              * brace tokens for each element of the range (C99 6.7.9). */
@@ -405,12 +400,7 @@ static ASTRef parse_brace_init_list_ast_impl(ZeroCCCompiler *c, ZeroCCASTArena *
                     if (leaf_cursor) {
                         size_t str_adv = tgt.is_scalar ?
                             (tgt.in_member ? (tgt.arr_ctx_size / width) : copy_words) : tgt.advance;
-                        if (has_desig) {
-                            size_t nc = tgt.leaf_idx + str_adv;
-                            if (nc > *leaf_cursor) *leaf_cursor = nc;
-                        } else {
-                            *leaf_cursor += str_adv;
-                        }
+                        zc_init_advance_cursor(leaf_cursor, has_desig, &tgt, str_adv);
                     }
                 } else {
                     size_t copy = (sl + 1 <= cap) ? (sl + 1) : cap;
@@ -438,12 +428,7 @@ static ASTRef parse_brace_init_list_ast_impl(ZeroCCCompiler *c, ZeroCCASTArena *
                          * copied bytes. */
                         size_t str_adv = tgt.is_scalar ?
                             (tgt.in_member ? tgt.arr_ctx_size : copy) : tgt.advance;
-                        if (has_desig) {
-                            size_t nc = tgt.leaf_idx + str_adv;
-                            if (nc > *leaf_cursor) *leaf_cursor = nc;
-                        } else {
-                            *leaf_cursor += str_adv;
-                        }
+                        zc_init_advance_cursor(leaf_cursor, has_desig, &tgt, str_adv);
                     }
                 }
             }
@@ -555,13 +540,8 @@ static ASTRef parse_brace_init_list_ast_impl(ZeroCCCompiler *c, ZeroCCASTArena *
                         elem_count++;
                     }
                     if (leaf_cursor) {
-                        if (has_desig) {
-                            size_t cnt = is_range ? (size_t)(desig_hi - desig_lo + 1) : 1;
-                            size_t nc = tgt.leaf_idx + cnt * adv;
-                            if (nc > *leaf_cursor) *leaf_cursor = nc;
-                        } else {
-                            *leaf_cursor += adv;
-                        }
+                        size_t cnt = is_range ? (size_t)(desig_hi - desig_lo + 1) : 1;
+                        zc_init_advance_cursor(leaf_cursor, has_desig, &tgt, has_desig ? cnt * adv : adv);
                     }
                 }
             }

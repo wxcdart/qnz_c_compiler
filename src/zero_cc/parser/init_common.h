@@ -43,6 +43,12 @@ typedef struct {
     size_t union_count;
 } ZcInitTarget;
 
+/* A designation resets the next leaf, even when it moves backward. */
+static inline void zc_init_advance_cursor(size_t *cursor, bool designated,
+                                          const ZcInitTarget *target, size_t leaves) {
+    if (cursor) *cursor = (designated ? target->leaf_idx : *cursor) + leaves;
+}
+
 /* Active-member tracker shared by one whole brace initializer (nested
  * sub-lists included).  Applying a target's crossings records each
  * union's newly initialized member and reports the regions that must
@@ -103,13 +109,9 @@ static inline void zc_write_ext80(uint8_t *buf, size_t off, size_t cap, uint64_t
     for (unsigned i = 0; i < 8; i++) buf[off + i] = (uint8_t)(sig >> (8 * i));
     for (unsigned i = 0; i < 8; i++) buf[off + 8 + i] = (uint8_t)(se >> (8 * i));
 }
-/* C99 6.7.8p12 / C23 6.7.10: for an UNSIZED array whose initializer is a
- * brace list, a top-level `[N]` designator forces the inferred bound to at
- * least N+1 (element counting alone under-infers `int a[] = {[3]=7}`).
- * Pure token scan of the brace list starting at brace_pos (must be TK_LBRACE):
- * returns the max top-level designator index (range HI for `[lo ... hi]`),
- * or -1 when the list has no top-level index designator. */
-int64_t zc_designator_max_index(ZeroCCCompiler *c, size_t brace_pos);
+/* Infer the outer element count of a braced list with index designators.
+ * Returns zero for a positional-only list or on failure. */
+size_t zc_measure_designated_array(ZeroCCCompiler *c, ZeroCCType *elem, size_t brace_pos);
 size_t zc_measure_fam_init_bytes(ZeroCCCompiler *c, const ZeroCCType *st);
 bool zc_probe_cast_amp(ZeroCCCompiler *c);
 void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type, uint8_t *buf, size_t buf_off, size_t buf_cap, size_t data_patch_off, size_t *cursor, size_t fam_bytes);
