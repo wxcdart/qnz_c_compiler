@@ -8,6 +8,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 985 | [CI isa_qemu complex mismatch fix (suspect 974 regression)](in-flight/985.md) | Develop | claimed | `bb4a9330` | 2026-12-28T20:31:00-05:00 | 14 after 984 |
 | 977 | [Linker-script expression silent-zero diagnostics or support](in-flight/977.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 15 after 976 |
 | 978 | [Atomic complex parts, const bitfield init, ILP32 int128 shift count](in-flight/978.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 16 after 971,977 |
 | 979 | [Link failures zc_shl64/zc_shl128_v/zc_ext80_complex_product/test-fuzz dep](in-flight/979.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 17 after 971,978 |
