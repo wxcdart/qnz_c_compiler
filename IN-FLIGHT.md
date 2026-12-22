@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 981 | [Diagnostics-only invalid accepts](in-flight/981.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 19 after 971,980 |
+| 989 | [RV32 raw/text parity for NaN assignment to a Boolean bit-field](in-flight/989.md) | Instinct compiler lane | claimed | `a0f989bb` | 2026-12-28T22:42:50-05:00 |  |
 
 ## Parked claims
 
