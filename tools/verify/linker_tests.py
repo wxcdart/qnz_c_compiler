@@ -1032,6 +1032,23 @@ def case_partial_link():
                   not (folder / "failed.o").exists(), p.stderr)
 
 
+def case_hosted_t_script():
+    # Sprint 1003: hosted --zerocc-link -T with a canonical SECTIONS
+    # script must keep the hosted runtime/stub (was: -T implied
+    # baremetal, binary segfaulted at startup).
+    with tempfile.TemporaryDirectory(prefix="zerocc_hosted_t_") as work:
+        exe = os.path.join(work, "app")
+        rc, _, err = zc(["--zerocc-link", "-T", src("hosted_t_script.ld"),
+                         src("hosted_t_script.c"), "-o", exe])
+        if rc != 0:
+            check("hosted_t_script", False, f"link failed: {err.strip()}")
+            return
+        code, out = run_exe(exe)
+        check("hosted_t_script",
+              code == 0 and "hello data 5 bss 0 sym 0x1234" in out,
+              f"rc={code} out={out.strip()!r}")
+
+
 def case_strip_bss_preservation():
     strip = shutil.which("strip")
     if not strip:
@@ -1116,6 +1133,7 @@ def main(argv=None):
     case_link_run("str2", ["str2_main.c", "str2_impl.c"])
     case_link_run("chain3", ["c3_top.c", "c3_mid.c", "c3_leaf.c"])
     case_strip_bss_preservation()
+    case_hosted_t_script()
 
     print("-- x86-64 relocatable partial linking --")
     case_partial_link()

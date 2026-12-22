@@ -664,13 +664,15 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             opts->no_zerocc_rt = 1;
         }
         else if (strcmp(arg, "-T") == 0 && i + 1 < argc) {
+            /* Sprint 1003: -T alone does not imply baremetal; a
+             * hosted canonical SECTIONS script must keep the hosted
+             * runtime/stub. Baremetal scripts (MEMORY regions or a
+             * non-hosted ENTRY) are detected after parsing below. */
             opts->linker_script = argv[++i];
-            opts->baremetal = 1;
             opts->zerocc_link = 1;
         }
         else if (strncmp(arg, "-T", 2) == 0 && arg[2]) {
             opts->linker_script = arg + 2;
-            opts->baremetal = 1;
             opts->zerocc_link = 1;
         }
         else if (strcmp(arg, "--zerocc-link") == 0) {
@@ -1016,6 +1018,43 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             if (strcmp(opts->output_file + olen - 6, ".dylib") == 0 ||
                 strcmp(opts->output_file + olen - 6, ".DYLIB") == 0) {
                 opts->is_shared = 1;
+            }
+        }
+    }
+
+    /* Sprint 1003: baremetal script detection. A script with MEMORY
+     * regions or ENTRY(<non-hosted>) selects the baremetal runtime
+     * and defines; a plain hosted SECTIONS script does not. Explicit
+     * --baremetal/-ffreestanding/target already set the flag. */
+    if (opts->linker_script && !opts->baremetal) {
+        FILE *sf = fopen(opts->linker_script, "rb");
+        if (sf) {
+            static char sbuf[65536];
+            size_t sn = fread(sbuf, 1, sizeof(sbuf) - 1, sf);
+            fclose(sf);
+            sbuf[sn] = '\0';
+            const char *p = sbuf;
+            while (*p) {
+                if (strncmp(p, "MEMORY", 6) == 0 &&
+                    !(p[6] >= 'A' && p[6] <= 'Z') && !(p[6] >= 'a' && p[6] <= 'z') &&
+                    !(p[6] >= '0' && p[6] <= '9') && p[6] != '_') {
+                    opts->baremetal = 1;
+                    break;
+                }
+                if (strncmp(p, "ENTRY", 5) == 0) {
+                    const char *q = p + 5;
+                    while (*q == ' ' || *q == '\t' || *q == '\n' || *q == '\r') q++;
+                    if (*q == '(') {
+                        q++;
+                        while (*q == ' ' || *q == '\t') q++;
+                        if (strncmp(q, "main", 4) != 0 &&
+                            strncmp(q, "_start", 6) != 0) {
+                            opts->baremetal = 1;
+                            break;
+                        }
+                    }
+                }
+                p++;
             }
         }
     }

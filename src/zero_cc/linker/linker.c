@@ -2660,7 +2660,7 @@ int zero_cc_link_exec_ext(const char *out_path,
             return -1;
         }
         L->has_script = true;
-        L->baremetal = true;
+        /* Sprint 1003: script != baremetal; see driver_opts.h. */
     }
 
     int rc = -1;

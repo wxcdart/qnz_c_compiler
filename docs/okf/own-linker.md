@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-22T02:25:03Z
+timestamp: 2026-12-22T13:02:31Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -119,7 +119,7 @@ through), or `.a` (archive extraction).
      `.data.<name>`, `.bss.<name>`, `.rodata.<name>`), routing relocation sections
      (`.rela.text.<fn_sym>`, `.rela.data.<name>`) with offsets normalized to the individual
      section. `ELF_MAX_SECTIONS` scaled to 4096 to support fine-grained modular sections.
-6. **Layout**: `.text` starts at the target's default address listed above unless a linker script or static PIE selects a different layout.
+6. **Layout**: `.text` starts at the target's default address listed above unless a linker script or static PIE selects a different layout. `-T script` alone does not imply baremetal (Sprint 1003): a hosted canonical SECTIONS script keeps the hosted runtime/stub; baremetal is detected from MEMORY regions or a non-hosted `ENTRY(...)`, or explicit `--baremetal`/freestanding/target flags.
    `.rodata` follows it, `.data` is page-aligned (RW segment), and `.bss` follows
    `.data` (page-aligned when `.data` is empty). Input sections are
    merged **by name family** (`.text*`/`.rodata*`/`.data*`/`.bss*` —
