@@ -314,4 +314,65 @@ static inline void zc_a32_group_call_f128_stack(ZeroCCCompiler *c, int temp,
     }
 }
 
+/* Sprint 1022: AAPCS32 align-8 composite (e.g. union{long long;
+ * struct{int,int}}) starts on an even core register, or an even
+ * stack word once core registers are exhausted -- after an sret
+ * pointer in r0 its words are r2/r3, not r1/r2. Emit the skipped
+ * word as an explicit dummy slot (abi32_a32_place_words rule). */
+static inline void zc_a32_align8_composite_pad(ZeroCCCompiler *c, size_t arg_align,
+        int gp_regs_avail, int *gp_stream, int *int_arg_idx,
+        int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos,
+        int *stack_arg_count) {
+    if (arg_align < 8) return;
+    if ((*gp_stream & 1) && *gp_stream < gp_regs_avail) {
+        int dummy = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, dummy, 0);
+        lower_call_cx_word_slot(c, dummy, gp_regs_avail, gp_stream, int_arg_idx,
+                                int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+    }
+    if (*gp_stream >= gp_regs_avail && (*stack_arg_count & 1)) {
+        int dummy = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, dummy, 0);
+        lower_call_cx_word_slot(c, dummy, gp_regs_avail, gp_stream, int_arg_idx,
+                                int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+    }
+}
+
+/* Sprint 472: place an 8-byte spill slot as an even-aligned GP register pair (or 8-byte-aligned stack
+ * slot) - the AAPCS32/ILP32 convention for a variadic 8-byte argument on a 32-bit target. Mirrors the
+ * scalar double var-arg path below. */
+static inline void zc_ilp32_va_pair_place(ZeroCCCompiler *c, int32_t slot, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int *stack_arg_count) {
+    if ((*gp_stream) < gp_regs_avail && ((*gp_stream) & 1)) {
+        int dummy = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, dummy, 0);
+        int_spill_stack_pos[(*int_arg_idx)] = 255;
+        (*gp_stream)++;
+        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+        c->loc.stack_frame += 8;
+        int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
+        ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
+        (*int_arg_idx)++;
+    }
+    if ((*gp_stream) + 1 < gp_regs_avail) {
+        int_spill_stack_pos[(*int_arg_idx)] = 255;
+        int_spill_offsets[(*int_arg_idx)] = slot;
+        (*gp_stream)++;
+        (*int_arg_idx)++;
+        int_spill_stack_pos[(*int_arg_idx)] = 255;
+        int_spill_offsets[(*int_arg_idx)] = slot - 4;
+        (*gp_stream)++;
+        (*int_arg_idx)++;
+    } else {
+        (*gp_stream) = gp_regs_avail;
+        if ((*stack_arg_count) & 1) (*stack_arg_count)++;
+        int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
+        int_spill_offsets[(*int_arg_idx)] = slot;
+        (*int_arg_idx)++;
+        int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
+        int_spill_offsets[(*int_arg_idx)] = slot - 4;
+        (*int_arg_idx)++;
+    }
+}
+
+
 #endif

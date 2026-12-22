@@ -47,19 +47,10 @@ ISAS = {
 }
 
 
-# Known placement disagreements exposed by this matrix (Sprint 995),
-# ratcheted by field: any OTHER field mismatch fails. These are Joint 2
-# classification territory (claims 1012-1016); remove entries as they
-# land -- a known field turning correct prints RATCHET-SHRINK.
-KNOWN_WRONG = {
-    ("aarch32", "zg"): {"vec8", "u8"},
-    # a32 gz pair/pairret: callee pair placement wrong at O1+ (996)
-    ("aarch32", "gz"): {"mix", "vec8", "u8", "pair", "pairret"},
-    ("aarch32", "zz"): {"vec8"},
-    ("riscv32", "zg"): {"hfa2", "hfad2", "vec8"},
-    ("riscv32", "gz"): {"hfa2", "hfa4", "hfad2", "vec8"},
-    ("riscv32", "zz"): {"vec8"},
-}
+# Sprint 1022 cleared the Sprint 995 known-wrong ratchet: every
+# field must match in every direction. mix/pair/pairret had already
+# turned correct upstream; vec8, a32 union8 and rv32 HFA placement
+# were fixed in 1022.
 
 
 def field_map(text):
@@ -187,23 +178,13 @@ def main(argv=None):
                         failed += 1
                         continue
                     rc, out, err = run([cfg["qemu"], exe], timeout=30)
-                    direction = name.split("-")[0]
-                    known = KNOWN_WRONG.get((isa, direction), set())
                     wf, gf = field_map(want), field_map(out)
                     wrong = {k for k in wf if gf.get(k) != wf[k]}
-                    unexpected = wrong - known
-                    if rc == 0 and not unexpected:
+                    if rc == 0 and not wrong:
                         passed += 1
-                        if wrong:
-                            print(f"known {isa} -O{opt} {name}: "
-                                  f"{sorted(wrong)} (Joint 2 ratchet)")
-                        if known - wrong and direction != "gg":
-                            print(f"RATCHET-SHRINK {isa} -O{opt} {name}: "
-                                  f"{sorted(known - wrong)} now correct, "
-                                  f"remove from KNOWN_WRONG")
                     else:
                         print(f"FAIL {isa} -O{opt} {name} rc={rc} "
-                              f"unexpected={sorted(unexpected)}\n"
+                              f"wrong={sorted(wrong)}\n"
                               f"  want: {want!r}\n  got:  {out!r}")
                         failed += 1
     print(f"ilp32_matrix: {passed} passed, {failed} failed, "

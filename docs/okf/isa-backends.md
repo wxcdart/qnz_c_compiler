@@ -97,11 +97,18 @@ emitters changed (non-static, declared in the per-ISA `*_internal.h`).
 differential zg/gz/zz/gg, AArch32 + RISC-V32, O0-O3, raw + text, over
 scalar/pair-boundary/FP/HFA/vector/struct-sret/union/complex/variadic/
 indirect/stack-overflow rows (`test/abi_interop/ilp32_matrix*.c`).
-Known-wrong fields are ratcheted in the runner (vec8 both ISAs, a32
-union8/mix/callee-pair-O1+, rv32 HFA2/HFAD2/HFA4 — Joint 2 claims
-1012-1016 and 996 territory); any other field mismatch fails, and a
-ratcheted field turning correct prints RATCHET-SHRINK. __int128 rows
-stay expected-value oracles (167/168); GCC rejects __int128 on ILP32.
+Sprint 1022 cleared the Sprint 995 known-wrong ratchet (mix/pair/
+pairret had already turned correct upstream): every field must now
+match in every direction. The fixes: AAPCS-VFP fixed vec8 returns in
+d0 (variadic/RV32 vec8 in the core pair, both words); AArch32 align-8
+composites start on an even core register (r2/r3 after an sret r0)
+or even stack word on both caller and callee; RISC-V32 ilp32d
+two-FP-leaf structs (`struct{float,float}`, `struct{double,double}`)
+pass and return in fa0/fa1, beating the >2*XLEN by-reference rule,
+with the integer/by-ref fallback when fewer than two fa registers
+remain. Mixed-leaf and single-leaf FP structs on RV32 keep the
+integer convention (named residual). __int128 rows stay
+expected-value oracles (167/168); GCC rejects __int128 on ILP32.
 
 Sprint 996 extraction (narrowed scope): AArch32 composite word
 placement now goes through `abi32_a32_place_words`/`abi32_a32_even_word`

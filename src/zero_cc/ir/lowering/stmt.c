@@ -2043,6 +2043,25 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 zc_emit_ret_regs_from(c, &sym->type, addr);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
+            } else if (!uses_sret && zc_rv32_fp_pair(c, &sym->type, NULL)) {
+                /* Sprint 1022: RV32 two-FP-leaf struct returns fa0/fa1. */
+                unsigned elem = 0;
+                zc_rv32_fp_pair(c, &sym->type, &elem);
+                int addr = zc_alloc_temp(c);
+                ir_emit_lea(c, addr, BE(c)->fp_reg, struct_offset);
+                zc_rv32_fp_pair_load_lanes(c, elem, addr);
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return;
+            } else if (!uses_sret && c->tgt.isa == ISA_AARCH32 && cur_fn2 && !cur_fn2->is_variadic &&
+                       zero_cc_type_is_vector(&sym->type) && sym->type.size == 8) {
+                /* Sprint 1022: AAPCS-VFP fixed 8-byte vector returns in
+                 * d0, matching its argument placement; the core-pair
+                 * path below disagreed with GCC callers. */
+                int addr = zc_alloc_temp(c);
+                ir_emit_lea(c, addr, BE(c)->fp_reg, struct_offset);
+                ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)addr);
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return;
             } else if (!uses_sret && zc_target_is_32bit(c) && sym->type.size > 4 && sym->type.size <= 8) {
                 /* ILP32 ABI: 5-8 byte struct returned across a0/r0 (VREG_0) and a1/r1 (VREG_2) */
                 ir_emit_load(c, VREG_0, BE(c)->fp_reg, struct_offset);
@@ -2424,6 +2443,29 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ir_emit_jmp(c, c->lowering.epilogue_label);
                     return;
                 }
+                if (fn_ret.size == 8 && c->tgt.isa == ISA_AARCH32 &&
+                    !(cur_fn && cur_fn->is_variadic)) {
+                    /* Sprint 1022: fixed AAPCS-VFP vec8 result in d0. */
+                    ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)result_temp);
+                    ir_emit_jmp(c, c->lowering.epilogue_label);
+                    return;
+                }
+                if (fn_ret.size == 8 && zc_target_is_32bit(c)) {
+                    /* Sprint 1022: variadic AArch32 / RISC-V32 vec8
+                     * result in the core pair, one word each. */
+                    int w0 = zc_alloc_temp(c);
+                    ir_emit_deref(c, w0, result_temp);
+                    int off = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, off, 4);
+                    int a2 = zc_alloc_temp(c);
+                    ir_emit_add(c, a2, result_temp, off);
+                    int w1 = zc_alloc_temp(c);
+                    ir_emit_deref(c, w1, a2);
+                    ir_emit_mov_reg(c, VREG_0, w0);
+                    ir_emit_mov_reg(c, VREG_2, w1);
+                    ir_emit_jmp(c, c->lowering.epilogue_label);
+                    return;
+                }
                 /* Load both chunks into temps first and move them into the return
                  * registers last: the pinned return register has no later use, so
                  * the allocator may hand it to a later scratch temp (the high-half
@@ -2520,6 +2562,18 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         {
             ZeroCCType fn_ret_s = zero_cc_get_current_fn_ret_type(c);
             if ((fn_ret_s.tag == TYPE_STRUCT || fn_ret_s.tag == TYPE_UNION) && fn_ret_s.size > 0) {
+                if (zc_rv32_fp_pair(c, &fn_ret_s, NULL) && ret_expr->tag != NODE_CALL) {
+                    /* Sprint 1022: load fa0/fa1 from the object address;
+                     * a nested call already placed them there. */
+                    unsigned elem = 0;
+                    zc_rv32_fp_pair(c, &fn_ret_s, &elem);
+                    int src = result_temp;
+                    if (ret_expr->tag == NODE_UNOP && (ret_expr->aux.op == '*' || ret_expr->aux.op == TK_STAR))
+                        src = lower_expr(c, arena, ret_expr->left);
+                    zc_rv32_fp_pair_load_lanes(c, elem, src);
+                    ir_emit_jmp(c, c->lowering.epilogue_label);
+                    return;
+                }
                 if (cur_fn && !cur_fn->is_variadic && zc_hfa_a32_result(c, &fn_ret_s).lanes) {
                     /* Sprint 830: load lanes from object address; single-word value spills first. */
                     int src = result_temp;

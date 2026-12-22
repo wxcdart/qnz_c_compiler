@@ -336,6 +336,8 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
         return true;
     if (type->tag == TYPE_STRUCT || type->tag == TYPE_UNION) {
         if (zc_a32_hfa_return(c, type, NULL, NULL)) return false; /* 830: s/d lanes */
+        /* Sprint 1022: RV32 two-FP-leaf struct returns in fa0/fa1. */
+        if (c && c->tgt.isa == ISA_RISCV32 && zc_rv32_fp_pair_type(type, NULL)) return false;
         if (c && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi) {
             if (zc_abi_struct_x87_return(type)) return false; /* ST0 */
             if (c->opts.ext80_long_double && zc_abi_type_has_ld_member(type)) return true;

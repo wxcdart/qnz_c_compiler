@@ -915,6 +915,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
             } else if (!cap_byref && !is_fp && (zero_cc_type_is_complex(&sym->type) ||
                                    (zc_target_is_32bit(c) && zero_cc_type_is_struct_or_union(&sym->type) &&
+                                    sym->type.size > 4 && sym->type.size <= 8) ||
+                                   /* Sprint 1022: RISC-V32 vec8 parameter is
+                                    * two core words; save both lanes. */
+                                   (c->tgt.isa == ISA_RISCV32 && zero_cc_type_is_vector(&sym->type) &&
                                     sym->type.size > 4 && sym->type.size <= 8))) {
                 /* Integer complex parameter:
                  * <= 8 bytes (_Complex char/short/int) fits in 1 GPR.
@@ -922,6 +926,14 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 /* 32-bit targets: every 4-byte word is its own register or
                  * stack word (real half first), 4-byte stack stride. */
                 bool cx32 = zc_target_is_32bit(c) && sym->type.size > 4;
+                /* Sprint 1022: AAPCS32 align-8 composite starts on an
+                 * even core register (r2/r3 after an sret r0) or an
+                 * even stack word; skip the dummy word. */
+                if (c->tgt.isa == ISA_AARCH32 && zero_cc_type_is_struct_or_union(&sym->type) &&
+                    sym->type.align >= 8 && sym->type.size > 4 && sym->type.size <= 8) {
+                    if ((int_idx & 1) && int_idx < BE(c)->conv->int_arg_reg_count) int_idx++;
+                    if (int_idx >= BE(c)->conv->int_arg_reg_count && (stack_idx & 1)) stack_idx++;
+                }
                 int cx_chunk = cx32 ? 4 : 8;
                 int num_chunks = (int)((sym->type.size + (size_t)cx_chunk - 1) / (size_t)cx_chunk);
                 for (int ch = 0; ch < num_chunks; ch++) {

@@ -189,4 +189,66 @@ static inline bool zc_a32_hfa_materialize(ZeroCCCompiler *c, const ZeroCCType *t
     return true;
 }
 
+/* Sprint 1022: ILP32 8-byte vector result materialization. AAPCS-VFP
+ * fixed prototypes return it in d0; a variadic AArch32 callee and
+ * RISC-V32 return two core words. The generic path stored one
+ * 64-bit unit from VREG_0, dropping the second word. */
+static inline void zc_ilp32_vec8_ret_store(ZeroCCCompiler *c, bool ret_variadic,
+                                           int32_t res_off, size_t call_ir_idx) {
+    if (c->tgt.isa == ISA_AARCH32 && !ret_variadic) {
+        int va = zc_alloc_temp(c);
+        ir_emit_lea(c, va, BE(c)->fp_reg, -res_off);
+        ir_emit_vstoresd(c, (uint32_t)va, (uint32_t)VREG_F0);
+        return;
+    }
+    if (call_ir_idx < ir_get_count(c)) {
+        Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
+        li->call_ret_size = 8;
+    }
+    int t0 = zc_alloc_temp(c);
+    ir_emit_mov_reg(c, t0, VREG_0);
+    ir_emit_store(c, t0, BE(c)->fp_reg, -res_off);
+    int t1 = zc_alloc_temp(c);
+    ir_emit_mov_reg(c, t1, VREG_2);
+    ir_emit_store(c, t1, BE(c)->fp_reg, -res_off + 4);
+}
+
+/* Sprint 1022: RISC-V32 two-FP-leaf struct lanes are separate fa
+ * registers (fa0/fa1), unlike AArch32 S lanes packed in d registers. */
+static inline bool zc_rv32_fp_pair(const ZeroCCCompiler *c, const ZeroCCType *t,
+                                   unsigned *elem_out) {
+    return c && c->tgt.isa == ISA_RISCV32 && zc_rv32_fp_pair_type(t, elem_out);
+}
+static inline void zc_rv32_fp_pair_load_lanes(ZeroCCCompiler *c, unsigned elem, int addr) {
+    int a2 = zc_a32_hfa_lane_addr(c, addr, 1, elem);
+    if (elem == 8) {
+        ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)addr);
+        ir_emit_vloadsd(c, (uint32_t)VREG_F1, (uint32_t)a2);
+    } else {
+        ir_emit_vloadss_raw(c, (uint32_t)VREG_F0, (uint32_t)addr);
+        ir_emit_vloadss_raw(c, (uint32_t)VREG_F1, (uint32_t)a2);
+    }
+}
+static inline bool zc_rv32_fp_pair_materialize(ZeroCCCompiler *c, const ZeroCCType *t,
+                                               int *out_temp) {
+    unsigned elem = 0;
+    if (!zc_rv32_fp_pair(c, t, &elem)) return false;
+    if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + (int32_t)((t->size + 7) & ~(size_t)7);
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+    int a2 = zc_a32_hfa_lane_addr(c, addr, 1, elem);
+    if (elem == 8) {
+        ir_emit_vstoresd(c, (uint32_t)addr, (uint32_t)VREG_F0);
+        ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)VREG_F1);
+    } else {
+        ir_emit_vstoress_raw(c, (uint32_t)addr, (uint32_t)VREG_F0);
+        ir_emit_vstoress_raw(c, (uint32_t)a2, (uint32_t)VREG_F1);
+    }
+    c->expr.is_float = 0;
+    *out_temp = addr;
+    return true;
+}
+
 #endif

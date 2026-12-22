@@ -43,4 +43,16 @@ static inline bool zc_a32_hfa_return_type(const ZeroCCType *t, unsigned *elem_ou
     return true;
 }
 
+/* Sprint 1022: RISC-V32 ilp32d two-FP-leaf struct (psABI): exactly
+ * two homogeneous float/double leaves travel in two fa registers
+ * for argument and return, beating the >2*XLEN by-reference rule
+ * for struct{double,double}. Mixed-leaf and single-leaf structs
+ * keep the integer convention for now (named residual). */
+static inline bool zc_rv32_fp_pair_type(const ZeroCCType *t, unsigned *elem_out) {
+    unsigned elem = 0, leaves = 0;
+    if (!zc_a32_hfa_return_type(t, &elem, &leaves) || leaves != 2) return false;
+    if (elem_out) *elem_out = elem;
+    return true;
+}
+
 #endif

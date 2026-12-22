@@ -812,7 +812,8 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
         *out_temp = addr;
         return true;
     }
-    if (!callee_uses_sret /* Sprint 830: HFA return in s0-s3 / d0-d3 */ && !callee_is_variadic && zc_a32_hfa_materialize(c, &call_ret_type, out_temp)) return true;
+    if (!callee_uses_sret && ((!callee_is_variadic && zc_a32_hfa_materialize(c, &call_ret_type, out_temp)) ||
+        zc_rv32_fp_pair_materialize(c, &call_ret_type, out_temp))) return true; /* 830/1022 */
     /* Check if function returns a 9-16 byte struct/union */
     if (!callee_uses_sret && (call_ret_type.tag == TYPE_STRUCT || call_ret_type.tag == TYPE_UNION) &&
         call_ret_type.size > 8 && call_ret_type.size <= 16) {
@@ -877,6 +878,7 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
 /* Sprint 400: vector return: materialize into an aligned stack temp and hand back its address. Stores the result temp in *out_temp and returns true when it applies. */
 static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx,
                                   bool callee_uses_sret, bool callee_is_ms_abi, ZcShortVectorLayout layout,
+                                  bool ret_variadic,
                                   int *out_temp) {
     bool a32_vec128 = !callee_uses_sret && layout.lane == ZC_SHORT_VEC_A32_D0_D1_RETURN;
     if (a32_vec128 && !layout.core_result) {
@@ -928,7 +930,9 @@ static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, s
             *out_temp = va;
             return true;
         }
-        if (a32_vec128) {
+        if (vsz == 8 && zc_target_is_32bit(c))
+            zc_ilp32_vec8_ret_store(c, ret_variadic, res_off, call_ir_idx);
+        else if (a32_vec128) {
             /* Save all result words before materializing the address temp. */
             for (unsigned i = 0; i < layout.lanes; i++)
                 ir_emit_store(c, zc_a32_vec128_core_result_reg(i), BE(c)->fp_reg, -res_off + (int)(i * layout.lane_bytes));
@@ -1008,42 +1012,6 @@ static bool lower_call_arg_vla_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena, 
         return true;
     }
     return false;
-}
-
-/* Sprint 472: place an 8-byte spill slot as an even-aligned GP register pair (or 8-byte-aligned stack
- * slot) - the AAPCS32/ILP32 convention for a variadic 8-byte argument on a 32-bit target. Mirrors the
- * scalar double var-arg path below. */
-static void lower_call_arg32_va_pair(ZeroCCCompiler *c, int32_t slot, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int *stack_arg_count) {
-    if ((*gp_stream) < gp_regs_avail && ((*gp_stream) & 1)) {
-        int dummy = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, dummy, 0);
-        int_spill_stack_pos[(*int_arg_idx)] = 255;
-        (*gp_stream)++;
-        c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-        c->loc.stack_frame += 8;
-        int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-        ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
-        (*int_arg_idx)++;
-    }
-    if ((*gp_stream) + 1 < gp_regs_avail) {
-        int_spill_stack_pos[(*int_arg_idx)] = 255;
-        int_spill_offsets[(*int_arg_idx)] = slot;
-        (*gp_stream)++;
-        (*int_arg_idx)++;
-        int_spill_stack_pos[(*int_arg_idx)] = 255;
-        int_spill_offsets[(*int_arg_idx)] = slot - 4;
-        (*gp_stream)++;
-        (*int_arg_idx)++;
-    } else {
-        (*gp_stream) = gp_regs_avail;
-        if ((*stack_arg_count) & 1) (*stack_arg_count)++;
-        int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
-        int_spill_offsets[(*int_arg_idx)] = slot;
-        (*int_arg_idx)++;
-        int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
-        int_spill_offsets[(*int_arg_idx)] = slot - 4;
-        (*int_arg_idx)++;
-    }
 }
 
 /* Sprint 401: C99 complex argument: loads the real and imaginary halves and spills them to the FP or GPR argument streams. Returns true when the argument was handled and the loop advances. */
@@ -1271,7 +1239,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                         (*int_arg_idx)++;
                     } else {
                         ir_emit_fstore(c, (uint32_t)hv, TEMP_NONE, -slot);
-                        lower_call_arg32_va_pair(c, slot, gp_regs_avail, gp_stream, int_arg_idx,
+                        zc_ilp32_va_pair_place(c, slot, gp_regs_avail, gp_stream, int_arg_idx,
                                                  int_spill_offsets, int_spill_stack_pos, stack_arg_count);
                     }
                 }
@@ -2213,6 +2181,10 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                         (vti_a && type_is_vector(vti_a));
         arg_is_vec_xmm = is_vec_a;
     }
+    if (c->tgt.isa == ISA_AARCH32 && arg_is_struct_u && !big_struct_ptr_conv && arg_struct_sz > 4 && arg_struct_sz <= 8)
+        zc_a32_align8_composite_pad(c, eff_param_count > 0 && param_idx >= 1 && param_idx <= eff_param_count
+            ? eff_params[param_idx - 1].align : arg_struct_sym ? arg_struct_sym->type.align : 0,
+            gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count);
     /* Integer or struct argument: spill to stack slot(s) */
     if (arg_is_vec_xmm) {
         c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
@@ -2367,7 +2339,8 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
      *    order (System V) and reads from mem_arg_chunk_src;
      *    other ISAs keep the hidden-pointer convention
      *    (big_struct_ptr_conv above), so no extra chunks. */
-    if ((arg_struct_sz > 8 || (zc_target_is_32bit(c) && arg_is_struct_u && arg_struct_sz > 4)) &&
+    if ((arg_struct_sz > 8 || (zc_target_is_32bit(c) && arg_is_struct_u && arg_struct_sz > 4) ||
+         (c->tgt.isa == ISA_RISCV32 && arg_struct_sz == 8 && vec_ty && type_is_vector(vec_ty))) && /* 1022 vec8 tail */
         !big_struct_ptr_conv && !mem_arg_range_done && !arg_is_vec_xmm) {
         lower_call_arg_struct_tail(c, arg_is_struct_u, arg_node, arg_struct_sym, arg_struct_sz, big_mem_arg, big_mem_chunks, fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, fp_stream, gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, is_mem_struct, mem_arg_chunk_src, mem_struct_addr, stack_arg_count);
     }
@@ -3759,7 +3732,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 ZcShortVectorLayout vec = zc_short_vector_result(c, &call_ret_type, ret_variadic);
                 if (!callee_uses_sret && !is_callee_variadic && vec.lane == ZC_SHORT_VEC_A64_D) return zc_a64_read_vec8(c);
                 if (lower_call_vector_ret(c, call_ret_type, call_ir_idx, callee_uses_sret,
-                                          callee_is_ms_abi, vec, &ret_temp_rt)) return ret_temp_rt;
+                                          callee_is_ms_abi, vec, ret_variadic, &ret_temp_rt)) return ret_temp_rt;
             }
 
             {

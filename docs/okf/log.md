@@ -32,6 +32,7 @@ status: active
 
 ## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 1012: share complex value layout across ABI lowering boundaries
+- Sprint 1022: clear ILP32 matrix known-wrong ratchet (vec8 d0/core-pair, a32 align-8 composite even placement, rv32 two-FP-leaf fa pair); matrix 56/56 no ratchet.
 
 ## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 1010: share short-vector classification for fixed AArch32 d0/d1 and AArch64 D/Q results; retain Sprint 1025 variadic r0-r3 returns.

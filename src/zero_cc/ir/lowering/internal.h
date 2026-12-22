@@ -719,7 +719,7 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
          * materialized into a frame object (address form) at any size,
          * including the 4-byte single-float struct. */
         if (ti && ti->kind == TYPE_KIND_STRUCT && ti->details.record.tag &&
-            c->tgt.isa == ISA_AARCH32) {
+            (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32)) {
             const ZeroCCType *st = zero_cc_find_struct(c, ti->details.record.tag);
             bool cal_variadic = false;
             ZeroCCASTNode *cal = zero_cc_ast_get(arena, node->left);
@@ -734,7 +734,7 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
                     cti->details.pointer.base->details.function.is_variadic)
                     cal_variadic = true;
             }
-            if (!cal_variadic && st && zc_a32_hfa_return(c, st, NULL, NULL)) return true;
+            if (st && ((c->tgt.isa == ISA_RISCV32 && zc_rv32_fp_pair_type(st, NULL)) || (!cal_variadic && zc_a32_hfa_return(c, st, NULL, NULL)))) return true; /* 830/1022 */
         }
     } else if (node->tag == NODE_COMPOUND_LIT) {
         TypeInfo *ti = ast_node_get_typeinfo(c, node);

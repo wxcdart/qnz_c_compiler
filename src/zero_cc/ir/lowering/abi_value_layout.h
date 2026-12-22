@@ -153,7 +153,7 @@ static inline ZcRv64F32Pair zc_rv64_f32_pair_type(const TypeInfo *t) {
 
 /* Placement remains target-owned: A64 overflows the whole group to the
  * stack; RV64 falls back to the ordinary integer aggregate path. */
-typedef enum { ZC_HFA_NONE, ZC_HFA_A64, ZC_HFA_RV64, ZC_HFA_A32_RETURN } ZcHfaRoute;
+typedef enum { ZC_HFA_NONE, ZC_HFA_A64, ZC_HFA_RV64, ZC_HFA_RV32, ZC_HFA_A32_RETURN } ZcHfaRoute;
 typedef enum {
     ZC_HFA_NO_USE,
     ZC_HFA_FIXED_ARG,
@@ -184,6 +184,29 @@ static inline bool zc_hfa_return_width(ZcHfaRoute route, unsigned lane_bytes) {
     }
 }
 
+
+/* Sprint 1022: RV32 ilp32d two same-width FP leaves (float or double)
+ * pass/return in fa0/fa1 at fixed boundaries. */
+static inline bool zc_rv32_fp_leaves(const TypeInfo *t, unsigned *elem,
+                                     unsigned *lanes, unsigned depth) {
+    if (!t || !depth) return false;
+    if ((t->kind == TYPE_KIND_FLOAT || t->kind == TYPE_KIND_DOUBLE) &&
+        !t->is_decimal && (type_size(t) == 4 || type_size(t) == 8)) {
+        if (!*elem) *elem = (unsigned)type_size(t);
+        if ((unsigned)type_size(t) != *elem) return false;
+        return ++*lanes <= 2;
+    }
+    if (t->kind != TYPE_KIND_STRUCT || t->details.record.is_vla_struct ||
+        !t->details.record.fields) return false;
+    unsigned initial = *lanes;
+    for (size_t i = 0; i < t->details.record.field_count; ++i) {
+        const struct StructField *f = &t->details.record.fields[i];
+        if (f->is_bitfield || f->is_flexible ||
+            !zc_rv32_fp_leaves(f->type, elem, lanes, depth - 1)) return false;
+    }
+    return *lanes > initial;
+}
+
 static inline ZcHfaLayout zc_hfa_layout_ti(const ZeroCCCompiler *c, const TypeInfo *type,
                                           ZcHfaUse use) {
     if (use == ZC_HFA_NO_USE) return (ZcHfaLayout){0};
@@ -204,6 +227,12 @@ static inline ZcHfaLayout zc_hfa_layout_ti(const ZeroCCCompiler *c, const TypeIn
         ZcRv64F32Pair pair = zc_rv64_f32_pair_type(type);
         if (pair.lanes) l = (ZcHfaLayout){ .route = ZC_HFA_RV64, .lane_bytes = pair.lane_bytes,
                                            .lanes = pair.lanes };
+    } else if (c->tgt.isa == ISA_RISCV32 && use == ZC_HFA_FIXED_ARG &&
+               type && type->kind == TYPE_KIND_STRUCT) {
+        unsigned elem = 0, lanes = 0;
+        if (zc_rv32_fp_leaves(type, &elem, &lanes, 16) && lanes == 2 &&
+            type_size(type) == elem * 2)
+            l = (ZcHfaLayout){ .route = ZC_HFA_RV32, .lane_bytes = elem, .lanes = lanes };
     }
     if (use == ZC_HFA_FIXED_RETURN && !zc_hfa_return_width(l.route, l.lane_bytes))
         return (ZcHfaLayout){0};
@@ -214,7 +243,7 @@ static inline ZcHfaUse zc_hfa_call_use(const ZeroCCCompiler *c, const ZeroCCFunc
                                        bool variadic) {
     if (fn && fn->is_nested) return ZC_HFA_NO_USE;
     if (c->tgt.isa == ISA_AARCH64) return variadic ? ZC_HFA_VAR_RECORD : ZC_HFA_FIXED_ARG;
-    if (c->tgt.isa == ISA_RISCV64 && !variadic) return ZC_HFA_FIXED_ARG;
+    if ((c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) && !variadic) return ZC_HFA_FIXED_ARG;
     return ZC_HFA_NO_USE;
 }
 
@@ -224,7 +253,7 @@ static inline ZcHfaLayout zc_hfa_named_layout(const ZeroCCCompiler *c, const Zer
     const ZeroCCType *t = &sym->type;
     if (use == ZC_HFA_NO_USE || !c->sem_ctx) return (ZcHfaLayout){0};
     if (c->tgt.isa == ISA_AARCH64 && zero_cc_type_is_complex(t)) use = ZC_HFA_NAMED_COMPLEX;
-    else if (use == ZC_HFA_FIXED_ARG && (t->tag != TYPE_STRUCT || t->size != 8))
+    else if (use == ZC_HFA_FIXED_ARG && (t->tag != TYPE_STRUCT || (t->size != 8 && !(c->tgt.isa == ISA_RISCV32 && t->size == 16))))
         return (ZcHfaLayout){0};
     else if (use == ZC_HFA_VAR_RECORD && t->tag != TYPE_STRUCT && t->tag != TYPE_UNION)
         return (ZcHfaLayout){0};
