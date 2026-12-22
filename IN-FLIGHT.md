@@ -11,7 +11,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 979 | [Link failures zc_shl64/zc_shl128_v/zc_ext80_complex_product/test-fuzz dep](in-flight/979.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 17 after 971,978 |
 | 980 | [Virtual-header exclusion implicit declaration binding](in-flight/980.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 18 after 979 |
 | 981 | [Diagnostics-only invalid accepts](in-flight/981.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 19 after 971,980 |
-| 988 | [Provision cross GCC for Heavy and Nightly emitter comparisons](in-flight/988.md) | Instinct compiler lane | claimed | `3c18d642` | 2026-12-28T22:29:28-05:00 |  |
 
 ## Parked claims
 

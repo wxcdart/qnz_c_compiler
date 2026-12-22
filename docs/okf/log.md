@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T02:55:08Z
+timestamp: 2026-12-22T03:29:59Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-22 — Updated `build-and-verification.md`
+- Sprint 988: provision all three GNU cross compilers in Heavy and nightly cross-emitter jobs.
 
 ## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 978: own-linker _start stubs forward argc/stack; wrapper derives argv/envp

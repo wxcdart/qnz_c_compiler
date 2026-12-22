@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-22T01:19:04Z
+timestamp: 2026-12-22T03:29:59Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -185,6 +185,12 @@ most an optional informational probe. A host gcc without `_Float16` or
 `__bf16` support cannot build `zero_rt` — put a newer gcc first in `PATH`.
 
 ## 2. CI vs nightly, and ratchet rules
+
+- **Heavy and nightly cross-emitter checks:** The `coverage-mutation-emitter`
+  job installs the GNU AArch64, ARM hard-float, and RISC-V cross compilers
+  alongside QEMU. The gate checks for those tools before comparing raw AOT
+  with text emission over AArch64, AArch32, RV64, and RV32. It does not
+  reuse tooling installed in the separate SIMD or regular CI jobs.
 
 - **Per-push/PR CI** (`.github/workflows/ci.yml`): style check,
   `make test-opcode-table`, cold driver regression + no-op rebuild check,

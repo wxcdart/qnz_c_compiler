@@ -110,7 +110,8 @@ jobs:
       - name: Install host packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils
+          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf gcc-riscv64-linux-gnu
 
       - name: Cache Bootlin gcc 15 toolchain
         id: toolchain-cache
