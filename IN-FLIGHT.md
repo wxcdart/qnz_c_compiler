@@ -21,6 +21,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1016 | [Joint 2 route fixed-vector consumers through the shared ABI layout](in-flight/1016.md) | Instinct compiler lane | claimed | `80f52430` | 2026-12-29T08:02:50-05:00 | 41 after 1015 |
 | 1018 | [Prove inert rebases before skipping compiler gates](in-flight/1018.md) | Instinct compiler lane | claimed | `72fcc303` | 2026-12-29T08:32:09-05:00 | 42 |
 | 1019 | [Share verified pass tickets by sub-gate input digest](in-flight/1019.md) | Instinct compiler lane | claimed | `3dd74206` | 2026-12-29T08:32:09-05:00 | 43 after 1018 |
+| 1020 | [Add a CAS landing lease and FIFO priority tickets](in-flight/1020.md) | Instinct compiler lane | claimed | `ffb02aab` | 2026-12-29T08:32:09-05:00 | 44 after 1019 |
 
 ## Parked claims
 
