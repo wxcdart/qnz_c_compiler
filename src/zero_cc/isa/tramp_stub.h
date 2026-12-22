@@ -468,8 +468,7 @@ static inline ZcA32GroupPlace zc_tramp_rv32_scalar_place(const ZeroCCType *t,
     if (zc_tramp_plain_fp(t) && cur->fp < ABI32_RV32_FP_REGS) {
         pl.lane = cur->fp++;
     } else if (t->tag != TYPE_PTR && t->size == 8) {
-        if (cur->gp >= ABI32_RV32_CORE_REGS) cur->stack = (cur->stack + 1) & ~1;
-        Abi32Rv32Pair pair = abi32_rv32_take_pair(&cur->gp, &cur->stack, false);
+        Abi32Rv32Pair pair = abi32_rv32_take_named_scalar_pair(&cur->gp, &cur->stack);
         pl.gpr = pair.gpr;
         pl.gpr_words = pair.gpr_words;
         pl.stack = pair.stack;

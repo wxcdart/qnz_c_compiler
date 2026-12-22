@@ -158,6 +158,25 @@ int main(void) {
         expect("rv32-fp", &a, 0, ABI32_LOC_CORE, 0, 1, 0);
         expect("rv32-fp", &a, 1, ABI32_LOC_CORE, 1, 2, 0);
     }
+    {   /* Only fully stacked named scalar pairs align the stack. */
+        const int cases[][7] = {
+            /* GPR/stack in; first GPR, register words, first stack; cursors out. */
+            {1, 1,  1, 2, -1, 3, 1},
+            {7, 1,  7, 1,  1, 8, 2},
+            {8, 1, -1, 0,  2, 8, 4},
+            {8, 2, -1, 0,  2, 8, 4},
+        };
+        for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+            const int *v = cases[i];
+            int gp = v[0], stack = v[1];
+            Abi32Rv32Pair loc = abi32_rv32_take_named_scalar_pair(&gp, &stack);
+            if (loc.gpr != v[2] || loc.gpr_words != v[3] || loc.stack != v[4] ||
+                gp != v[5] || stack != v[6]) {
+                printf("FAIL rv32 named scalar pair case %u\n", i);
+                fails++;
+            }
+        }
+    }
     {   /* Both table rows use one placement recipe and identical cursors. */
         const Abi32Class classes[] = {ABI32_INT64, ABI32_FP64};
         const int cases[][7] = {

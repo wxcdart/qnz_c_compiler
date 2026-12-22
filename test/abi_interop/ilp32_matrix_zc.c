@@ -200,6 +200,25 @@ int mx_capture_composite(int guard)
 }
 #endif
 
+#if defined(__riscv) && __riscv_xlen == 32
+typedef int (*MxNamedPairCallback)(int, int, int, int, int, int, int,
+                                   long long, int, long long, int);
+int mx_call_capture_named_pair(MxNamedPairCallback);
+
+int mx_capture_named_pair(int guard)
+{
+    int callback(int a, int b, int c, int d, int e, int f, int g,
+                 long long split, int middle, long long full, int tail)
+    {
+        guard += 3;
+        return guard == 76 && a == 11 && b == 22 && c == 33 && d == 44 &&
+               e == 55 && f == 66 && g == 77 && split == 0x1122334455667788LL &&
+               middle == 88 && full == -0x102030405060708LL && tail == 99;
+    }
+    return mx_call_capture_named_pair(callback) && guard == 76;
+}
+#endif
+
 /* The static-chain thunk must not touch either unnamed argument stream. */
 typedef int (*MxVarScalar)(int, ...);
 typedef struct S24 (*MxVarSret)(int, int, int, int, int, int, int, double, ...);

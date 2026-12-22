@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-22: Updated `isa-backends.md`
+- Sprint 1039: Consolidate RV32 named scalar pair placement with the existing packed and split rules.
+
+## 2026-12-22: Updated `isa-backends.md`
 - Sprint 1038: Share word placement for non-HFA composites on both sides of fixed AArch32 group trampolines.
 
 ## 2026-12-22: Updated `isa-backends.md`

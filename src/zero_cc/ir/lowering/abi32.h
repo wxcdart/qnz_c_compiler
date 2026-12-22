@@ -179,6 +179,14 @@ static inline Abi32Rv32Pair abi32_rv32_take_pair(int *gpr, int *stack,
     return r;
 }
 
+/* Named scalar pairs start at any available GPR and may split at a7.
+ * Align only a fully stacked pair. The general two-word rule above
+ * deliberately does not add this padding to named aggregates. */
+static inline Abi32Rv32Pair abi32_rv32_take_named_scalar_pair(int *gpr, int *stack) {
+    if (*gpr >= ABI32_RV32_CORE_REGS) *stack = (*stack + 1) & ~1;
+    return abi32_rv32_take_pair(gpr, stack, 0);
+}
+
 /* Reserve consecutive aligned S lanes, or return -1 and close VFP.
  * Start with used == 0. Stack positions are tracked independently. */
 int abi32_a32_take_vfp(uint32_t *used, unsigned lanes, unsigned align);

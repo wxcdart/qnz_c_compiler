@@ -317,8 +317,8 @@ typedef struct {
 static inline ZcScalarPair zc_scalar_arg32_pair(const ZeroCCCompiler *c, bool rv32_named,
                                                int cap, int *gp, int *stack) {
     if (c->tgt.isa == ISA_RISCV32 && cap == ABI32_RV32_CORE_REGS) {
-        if (rv32_named && *gp >= cap) *stack = abi32_a32_even_word(*stack);
-        Abi32Rv32Pair p = abi32_rv32_take_pair(gp, stack, !rv32_named);
+        Abi32Rv32Pair p = rv32_named ? abi32_rv32_take_named_scalar_pair(gp, stack)
+                                    : abi32_rv32_take_pair(gp, stack, 1);
         return (ZcScalarPair){p.gpr, p.gpr_words, p.stack};
     }
     if (c->tgt.isa == ISA_AARCH32 && cap == 4) {

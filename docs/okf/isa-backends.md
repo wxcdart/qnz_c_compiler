@@ -254,7 +254,11 @@ or branch, rather than keeping a scratch ordering value across the IR.
   initialized literal object (607). Capturing adapters: a named
   `long long` consumes successive entry words — second word saved `a2`
   after a preceding `int`, or incoming stack word 0 when the first word
-  starts at `a7` (902). Nested-function adapters share the first
+  starts at `a7` (902). The named scalar pair decision also aligns fully
+  stacked pairs (1039). Caller marshalling, callee saves, named `va_start`
+  accounting, and fixed trampoline entry/target placement use that rule;
+  unnamed arguments and aggregates keep their own rules. Nested-function
+  adapters share the first
   incoming FP save offset calculation; on RV32 it follows all eight
   integer save slots, 8-byte aligned (718). Text call emitter loads
   kind-0 fpslot helper arguments (scalar `_Float16`/`__bf16` and complex

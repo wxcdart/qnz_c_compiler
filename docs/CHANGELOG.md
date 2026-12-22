@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1039: Share RV32 named scalar pair placement without changing register/stack splits, padding or unnamed arguments.
+
 - Sprint 1038: Share non-HFA composite argument placement in fixed AArch32 trampolines without changing their register moves or output.
 
 - Sprint 1037: Share fixed AArch32 outgoing VFP lane selection across raw and text call emission without changing moves, stack placement, or output.

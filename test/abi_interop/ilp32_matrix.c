@@ -15,7 +15,7 @@
  * expect: stack=8589934650 indirect=3
  * expect: indirect_fixed_sret=17,1,1,1,1,1 indirect_var_sret=73,1,1,1,1,1
  * expect: fixed_capture_scalar=1 fixed_capture_direct=1 fixed_capture_sret=73,1,1,1,1,1
- * expect: fixed_capture_composite=1
+ * expect: fixed_capture_composite=1 fixed_capture_named_pair=1
  * expect: var_capture_scalar=1 var_capture_direct=1 var_capture_sret=73,1,1,1,1,1 var_capture_sret_direct=73,1,1,1,1,1
  */
 int printf(const char *, ...);
@@ -113,6 +113,21 @@ __attribute__((noinline)) int mx_call_capture_composite(MxCompositeCallback f)
 }
 #endif
 
+#if defined(__riscv) && __riscv_xlen == 32
+typedef int (*MxNamedPairCallback)(int, int, int, int, int, int, int,
+                                   long long, int, long long, int);
+int mx_capture_named_pair(int);
+
+/* Public entry splits the first pair at a7. The hidden capture pushes
+ * it entirely to the private stack; the middle word then leaves an
+ * odd stack cursor there before the second pair. */
+__attribute__((noinline)) int mx_call_capture_named_pair(MxNamedPairCallback f)
+{
+    return f(11, 22, 33, 44, 55, 66, 77, 0x1122334455667788LL, 88,
+             -0x102030405060708LL, 99);
+}
+#endif
+
 typedef int (*MxVarScalar)(int, ...);
 int mx_var_capture_scalar(int, int);
 struct S24 mx_var_capture_sret(int, int);
@@ -183,6 +198,12 @@ int main(void) {
     cap_composite = mx_capture_composite(73);
 #endif
     printf("fixed_capture_composite=%d\n", cap_composite);
+    /* This row tests the RV32 named-pair boundary, not AArch32's. */
+    int cap_pair = 1;
+#if defined(__riscv) && __riscv_xlen == 32
+    cap_pair = mx_capture_named_pair(73);
+#endif
+    printf("fixed_capture_named_pair=%d\n", cap_pair);
     int vc = mx_var_capture_scalar(73, 0);
     int vd = mx_var_capture_scalar(73, 1);
     struct S24 vs = mx_var_capture_sret(73, 0);
