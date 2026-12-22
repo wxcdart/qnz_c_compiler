@@ -45,10 +45,16 @@ void riscv64_emit_sub64(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi, i
 }
 
 void riscv64_emit_mul64(ZeroCCCompiler *c, int dlo, int dhi, int alo, int a_hi, int blo, int bhi) {
-    riscv64_emit_mul(c, dlo, alo, blo);
+    /* Sprint 1023: every source read precedes the dlo write. The spill
+     * dispatch puts a spilled destination in-place into src1's scratch
+     * pair when dst/src1/src2 all spill, so dlo == alo (and dhi == a_hi);
+     * writing dlo first corrupted the mulhu and cross terms below
+     * (Sprint 1001's RISC-V32 mag[1] corruption). Text twin:
+     * riscv_emit_mul64_asm. */
     riscv_emit_u32(c, rv64_R(RV_REG(RV64_T0), RV_REG(alo), RV_REG(blo), 3, 1));
     riscv_emit_u32(c, rv64_R(RV_REG(RV64_T5), RV_REG(a_hi), RV_REG(blo), 0, 1));
     riscv_emit_u32(c, rv64_R(RV_REG(RV64_T2), RV_REG(alo), RV_REG(bhi), 0, 1));
+    riscv64_emit_mul(c, dlo, alo, blo);
     riscv64_emit_add(c, RV64_T0, RV64_T0, RV64_T5);
     riscv64_emit_add(c, RV64_T0, RV64_T0, RV64_T2);
     riscv64_emit_mov_reg(c, dhi, RV64_T0);

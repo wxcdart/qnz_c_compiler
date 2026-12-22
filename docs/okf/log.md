@@ -25,6 +25,9 @@ status: active
 
 - Sprint 1021: AArch32 scalar float conversion temporaries and signaling-NaN scratch start after the callee-save area, including with promoted arguments. The GCC split-TU sentinel checks r4–r6 in both emitters.
 
+## 2026-12-22 — Updated `ir-and-regalloc.md`
+- Sprint 1023: pair spill in-place contract; RISC-V32 mul64 reads sources before writing dlo, Sprint 1001 split helper removed.
+
 ## 2026-12-22 — Updated `build-and-verification.md`
 - Sprint 1018 requires tested revisions, audited inert deltas and matching compiler bytes before carrying local compiler gates over a rebase.
 

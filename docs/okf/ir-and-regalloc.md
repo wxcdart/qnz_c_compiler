@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-21T18:39:46Z
+timestamp: 2026-12-22T14:57:32Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -627,6 +627,22 @@ GCC" figure was retracted in Sprint 35 Phase 4; see
   `scratch_reg1/2`, FP via `fp_scratch_reg1/2` = physical 15/14,
   deliberately outside the allocatable XMM pool 0–7; VEC allocation on
   x86/AArch64 skips them).
+- **Pair spill in-place contract (Sprint 1023):** when a binary
+  GPR64/GPR128 op's dst, src1, and src2 all spill, both dispatchers
+  (`mc/mc.c`, `asm_emitter.c`) reload src1/src2 into the two scratch
+  pairs and put dst **in-place into src1's pair** (`dlo == alo`,
+  `dhi == ahi`). Every binary pair emitter must therefore be
+  alias-safe for `d == a` (and `d == b`): all source reads precede
+  any dest write that could clobber them. RISC-V32 `mul64` violated
+  this (raw and text): it wrote `dlo` first, then read `alo` for
+  `mulhu` and the `alo * bhi` cross term, corrupting the high word
+  under exactly the pressure of Sprint 1001's inlined
+  `zc_checked_overflow128` multiply loop (`mag[1]` wrong; the split
+  helper was the workaround, now removed). `mul64` now computes
+  `mulhu` and both cross terms before writing `dlo`, matching
+  AArch32's order. Regression: the inlined shape in
+  `test/isa_qemu/167_overflow128.c` (`checked128_inline`), which
+  fails pre-fix on RISC-V32 at every opt level.
 - **XMM↔VEC cross-marking (C8):** XMM and VEC temps share physical
   registers 0–7 on x86/AArch64; allocation cross-marks both pools at
   0–7 (allocate and expire) so a VEC load cannot clobber an XMM temp.

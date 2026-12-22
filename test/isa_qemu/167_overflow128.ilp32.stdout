@@ -5,3 +5,7 @@ mul_ov 1 hi 0 lo 0
 mul_ok 0 1000000000000
 uadd_ov 1 0
 mixed_ov 1 1
+inline_mul_1e6 ov=0 out=d4a51000 000000e8 00000000 00000000
+inline_mul_wide ov=0 out=00000001 ffffffff fffffffe 00000000
+inline_mul_mix ov=1 out=ca5f6bf0 508dfea4 d4ea88b0 b768e72e
+inline_add_mix ov=0 out=3456789a cdf01223 11111111 00000000

@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Sprint 1026: Add a GitHub API transport to the landing lease. GraphQL `updateRefs` fenced by `beforeOid` gives the same atomic lock+main compare-and-swap as `push --atomic --force-with-lease` for lanes whose only write path is the API; candidate commits upload through the Git Data API with tree-hash assertion. Queue state moves from a bare blob to a commit carrying `state.json` (the only target type `updateRefs` accepts); both transports read the legacy blob and convert on first write.
+- Sprint 1023: fix the Sprint 1001 RISC-V32 residual at the root and remove its workaround. It was not the allocator: when a 64-bit multiply's dst/src1/src2 all spill, the spill dispatch puts dst in-place into src1's scratch pair, and RISC-V32 `mul64` (raw and text emitters) wrote `dlo` before reading `alo` for `mulhu`/cross terms, corrupting the high word. `mul64` now reads all sources before writing `dlo` (AArch32 order); the `zc_checked_overflow128` multiply loop is inlined again in `zero_rt`. Regression: inlined shape in `test/isa_qemu/167_overflow128.c`, failing pre-fix on RISC-V32 at -O0..-O3.
 - Sprint 1020: Add an opt-in cross-clone FIFO landing queue and lease CAS that fences the actual fast-forward. Keep the manual window until lane adoption.
 - Sprint 1009: Share the fixed AArch64 short-vector classification while keeping 8-byte D lanes and 16-byte Q lanes distinct.
 - Sprint 1019: Add opt-in shared pass tickets for the eight structural opcode-table sub-gates. Unproven closures, including compiler execution gates, do not use shared tickets.

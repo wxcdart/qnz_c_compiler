@@ -242,10 +242,12 @@ void riscv_emit_mul64_asm(ZeroCCCompiler *c, int dlo, int dhi, int alo, int ahi,
     const char *blo_n = BE(c)->core.get_hw_reg_name(blo), *bhi_n = BE(c)->core.get_hw_reg_name(bhi);
     const char *t0_n = BE(c)->core.get_hw_reg_name(5), *t2_n = BE(c)->core.get_hw_reg_name(7),
                *t5_n = BE(c)->core.get_hw_reg_name(30);
-    fprintf(out, "\tmul\t%s, %s, %s\n", dlo_n, alo_n, blo_n);   /* P0.lo */
+    /* Sprint 1023: source reads before the dlo write (in-place spilled
+     * destination, dlo == alo); raw twin riscv64_emit_mul64. */
     fprintf(out, "\tmulhu\t%s, %s, %s\n", t0_n, alo_n, blo_n);  /* P0.hi */
     fprintf(out, "\tmul\t%s, %s, %s\n", t5_n, ahi_n, blo_n);   /* P1a.lo */
     fprintf(out, "\tmul\t%s, %s, %s\n", t2_n, alo_n, bhi_n);   /* P1b.lo */
+    fprintf(out, "\tmul\t%s, %s, %s\n", dlo_n, alo_n, blo_n);   /* P0.lo */
     fprintf(out, "\tadd\t%s, %s, %s\n", t0_n, t0_n, t5_n);
     fprintf(out, "\tadd\t%s, %s, %s\n", t0_n, t0_n, t2_n);
     fprintf(out, "\tmv\t%s, %s\n", dhi_n, t0_n);

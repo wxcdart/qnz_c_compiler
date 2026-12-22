@@ -483,22 +483,6 @@ static int zc_checked128_compare(const uint32_t *a, const uint32_t *b, int words
     return 0;
 }
 
-
-/* Separate function: inlining this loop beside the add/sub branch
- * miscompiles on RISC-V32 (mag[1] corrupted; register allocation
- * across the branches). Sprint 1001. */
-static void zc_checked128_mul(const uint32_t *aw, const uint32_t *bw, uint32_t *mag) {
-    for (unsigned i = 0; i < 4; i++) {
-        uint64_t carry = 0;
-        for (unsigned j = 0; j < 4; j++) {
-            uint64_t v = (uint64_t)aw[i] * bw[j] + mag[i + j] + carry;
-            mag[i + j] = (uint32_t)v;
-            carry = v >> 32;
-        }
-        mag[i + 4] = (uint32_t)carry;
-    }
-}
-
 uint32_t zc_checked_overflow128(const uint32_t *a, const uint32_t *b,
                                uint32_t flags, uint32_t *out) {
     uint32_t aw[4], bw[4], mag[8], bound[8];
@@ -511,7 +495,17 @@ uint32_t zc_checked_overflow128(const uint32_t *a, const uint32_t *b,
     unsigned op = flags & 3, negative;
     if (op == 2) {
         negative = an ^ bn;
-        zc_checked128_mul(aw, bw, mag);
+        /* Sprint 1023: inlined again; the Sprint 1001 split worked
+         * around the RISC-V32 mul64 in-place spill aliasing bug. */
+        for (unsigned i = 0; i < 4; i++) {
+            uint64_t carry = 0;
+            for (unsigned j = 0; j < 4; j++) {
+                uint64_t v = (uint64_t)aw[i] * bw[j] + mag[i + j] + carry;
+                mag[i + j] = (uint32_t)v;
+                carry = v >> 32;
+            }
+            mag[i + 4] = (uint32_t)carry;
+        }
     } else {
         if (op == 1) bn ^= 1;
         if (an == bn) {
