@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T04:06:53Z
+timestamp: 2026-12-22T04:24:29Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -544,7 +544,10 @@ low-word-only consumers (raw segfault, text `mov ??, r1`);
 `zc_lower_binop64` declines such shifts. The scalar path truncates the
 count to its low word and clears the pair flag before returning
 (Sprint 971); widening then extends the 32-bit shift, and anonymous
-variadic arguments consume one word on AArch32 and RV32.
+variadic arguments consume one word on AArch32 and RV32. Split-TU
+GCC<->ZeroCC coverage for that result (fixed, variadic sentinel,
+stack pad, widen) is gated in CI ilp32 by
+`test/abi_interop/ilp32/shift_ll_count/run.sh` (Sprint 993, 56/56).
 Pointers/long are 4 bytes on
 AArch32/RV32 (`type_set_target_metrics`). `va_list` is the 20-byte
 5-pointer stream (gp, gp_end, fp, fp_end, ovf); pointer `va_arg` is

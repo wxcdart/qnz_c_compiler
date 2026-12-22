@@ -453,6 +453,11 @@ jobs:
       - name: Thumb GNU-text word compare-exchange
         run: sh test/abi_interop/aarch32/thumb_word_cas/run.sh
 
+      - name: ILP32 ll-count shift split-TU interop (971)
+        run: |
+          ISA=aarch32 sh test/abi_interop/ilp32/shift_ll_count/run.sh
+          ISA=riscv32 sh test/abi_interop/ilp32/shift_ll_count/run.sh
+
       - name: ILP32 differential smoke (80 deterministic cases)
         run: python3 tools/verify/ilp32_fuzz.py --seed 1 --n 8 --jobs 4
 
