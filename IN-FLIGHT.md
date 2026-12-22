@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1001 | [Fix __builtin_*_overflow __int128 off x86](in-flight/1001.md) | Muse develop lane | claimed | `70042ea0` | 2026-12-29T06:45:00-05:00 | 13 after 1000 |
 | 1002 | [Fix 32-bit __int128 bitfields width>32 (AArch32 >=65 segfault)](in-flight/1002.md) | Muse develop lane | claimed | `70042ea0` | 2026-12-29T06:45:00-05:00 | 14 after 1001 |
 | 1003 | [Fix hosted --zerocc-link -T script startup segfault](in-flight/1003.md) | Muse develop lane | claimed | `70042ea0` | 2026-12-29T06:45:00-05:00 | 15 after 1002 |
 | 995 | [Joint 1 ILP32 differential placement matrix gate](in-flight/995.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 20 after 994 |

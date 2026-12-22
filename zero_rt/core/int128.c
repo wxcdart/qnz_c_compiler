@@ -458,7 +458,9 @@ void zc_sar64_v(uint64_t a_lo, uint64_t a_hi, uint64_t n, uint64_t *o0, uint64_t
 }
 
 
-#if defined(__x86_64__) && !defined(_WIN32)
+/* Sprint 1001: exact builtin overflow arithmetic on every target
+ * (was x86-64 only, matching the lowering gate). */
+#if !defined(_WIN32)
 /* Exact builtin overflow arithmetic. Operands arrive as four little-endian
  * two's-complement words with independently selected signedness. Compute
  * sign and magnitude in enough words for two full-width operands, compare
@@ -481,6 +483,22 @@ static int zc_checked128_compare(const uint32_t *a, const uint32_t *b, int words
     return 0;
 }
 
+
+/* Separate function: inlining this loop beside the add/sub branch
+ * miscompiles on RISC-V32 (mag[1] corrupted; register allocation
+ * across the branches). Sprint 1001. */
+static void zc_checked128_mul(const uint32_t *aw, const uint32_t *bw, uint32_t *mag) {
+    for (unsigned i = 0; i < 4; i++) {
+        uint64_t carry = 0;
+        for (unsigned j = 0; j < 4; j++) {
+            uint64_t v = (uint64_t)aw[i] * bw[j] + mag[i + j] + carry;
+            mag[i + j] = (uint32_t)v;
+            carry = v >> 32;
+        }
+        mag[i + 4] = (uint32_t)carry;
+    }
+}
+
 uint32_t zc_checked_overflow128(const uint32_t *a, const uint32_t *b,
                                uint32_t flags, uint32_t *out) {
     uint32_t aw[4], bw[4], mag[8], bound[8];
@@ -493,15 +511,7 @@ uint32_t zc_checked_overflow128(const uint32_t *a, const uint32_t *b,
     unsigned op = flags & 3, negative;
     if (op == 2) {
         negative = an ^ bn;
-        for (unsigned i = 0; i < 4; i++) {
-            uint64_t carry = 0;
-            for (unsigned j = 0; j < 4; j++) {
-                uint64_t v = (uint64_t)aw[i] * bw[j] + mag[i + j] + carry;
-                mag[i + j] = (uint32_t)v;
-                carry = v >> 32;
-            }
-            mag[i + 4] = (uint32_t)carry;
-        }
+        zc_checked128_mul(aw, bw, mag);
     } else {
         if (op == 1) bn ^= 1;
         if (an == bn) {

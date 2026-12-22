@@ -12,8 +12,78 @@
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
 #include "zero_cc/ir/lowering/builtins/sve_pred.h"
 
+/* Sprint 1001: on ILP32 a __int128 temp is a slot address (wide32
+ * model), so marshal by copying words, not OP_STORE128. */
+static void zc_ovf_copy16(ZeroCCCompiler *c, int dst, int src) {
+    for (int i = 0; i < 4; i++) {
+        int off = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, off, i * 4);
+        int sa = zc_alloc_temp(c);
+        ir_emit_add(c, sa, src, off);
+        int w = zc_alloc_temp(c);
+        ir_emit_load_32(c, w, sa);
+        int da = zc_alloc_temp(c);
+        ir_emit_add(c, da, dst, off);
+        ir_emit_store_32(c, w, da);
+    }
+}
+
 /* Marshal two's-complement limbs for the exact wide checked-arithmetic helper. */
 static void zc_ovf_wide_arg(ZeroCCCompiler *c, int addr, int value, int width, bool is_unsigned) {
+    if (zc_target_is_32bit(c)) {
+        if (width == 16) { zc_ovf_copy16(c, addr, value); return; }
+        if (width == 8) {
+            ir_emit_store64(c, value, addr, 0);
+            int hi = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, hi, is_unsigned ? 0 : -1);
+            /* sign fill overwritten below when value is negative:
+             * store64 wrote both words; extend from bit 63 via
+             * arithmetic shift of the high word. */
+            int off = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, off, 4);
+            int ha = zc_alloc_temp(c);
+            ir_emit_add(c, ha, addr, off);
+            int hw = zc_alloc_temp(c);
+            ir_emit_load_32(c, hw, ha);
+            int sh = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, sh, 31);
+            if (!is_unsigned) ir_emit_sar(c, hi, hw, sh);
+            int off8 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, off8, 8);
+            int a8 = zc_alloc_temp(c);
+            ir_emit_add(c, a8, addr, off8);
+            ir_emit_store_32(c, hi, a8);
+            int off12 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, off12, 12);
+            int a12 = zc_alloc_temp(c);
+            ir_emit_add(c, a12, addr, off12);
+            ir_emit_store_32(c, hi, a12);
+            return;
+        }
+        int v = value;
+        if (width < 4) {
+            v = zc_alloc_temp(c);
+            ir_emit_mov_reg(c, v, value);
+            if (is_unsigned) ir_emit_zext(c, v, width);
+            else ir_emit_sext(c, v, width);
+        }
+        ir_emit_store_32(c, v, addr);
+        int hi = zc_alloc_temp(c);
+        if (is_unsigned) ir_emit_mov_imm(c, hi, 0);
+        else {
+            int sh = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, sh, 31);
+            ir_emit_sar(c, hi, v, sh);
+        }
+        for (int i = 1; i < 4; i++) {
+            int off = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, off, i * 4);
+            int da = zc_alloc_temp(c);
+            ir_emit_add(c, da, addr, off);
+            ir_emit_store_32(c, hi, da);
+        }
+        return;
+    }
     if (width < 16) {
         if (width < 8) {
             int normalized = zc_alloc_temp(c);
@@ -50,9 +120,14 @@ static int zc_ovf_wide(ZeroCCCompiler *c, int a, int b, int target, int aw, int 
     ir_emit_mov_reg(c, overflow, VREG_0);
     if (!pred) {
         int value = zc_alloc_temp(c);
-        if (width == 16) {
+        if (width == 16 && zc_target_is_32bit(c)) {
+            zc_ovf_copy16(c, target, r_addr);
+        } else if (width == 16) {
             ir_emit_load128(c, value, r_addr);
             ir_emit_store128(c, value, target);
+        } else if (width == 8 && zc_target_is_32bit(c)) {
+            ir_emit_load64(c, value, r_addr, 0);
+            ir_emit_store64(c, value, target, 0);
         } else {
             ir_emit_deref(c, value, r_addr);
             if (width == 1) ir_emit_store_byte(c, value, target);
@@ -127,7 +202,11 @@ bool zc_lower_builtin_overflow(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCA
                 an2 = zero_cc_ast_get(arena, mo_arg);
             }
 
-            bool wide = c->tgt.isa == ISA_X86_64 && !c->is_win64_abi;
+            /* Sprint 1001: wide __int128 path on every ISA (was
+             * x86-64 only; off-x86 fell into the 64-bit path and
+             * returned garbage). zc_checked_overflow128 is in
+             * zero_rt for all targets. */
+            bool wide = !c->is_win64_abi;
             int width = an2 ? zc_atomic_access_width(c, an2) : 4;
             int t_signed = 1;
 
