@@ -1155,6 +1155,60 @@ def check_wide_atomics(scratch):
                   f"compile={rc} return={result} err={err!r}")
 
 
+# Parallel shard for the standalone check_* functions: each runs in its
+# own process with its own scratch dir; results and output merge back
+# in declaration order so counts and failure attribution are identical
+# to the serial run. ZC_TEST_JOBS=1 forces serial.
+PARALLEL_CHECKS = [
+    "check_jit_phase_reporting", "check_preprocessed_assembly",
+    "check_grouped_brace_address", "check_grouped_array_decay",
+    "check_null_base_offset_diagnostics", "check_wide_atomics",
+    "check_member_load_width", "check_fib_edge_loop",
+    "check_scalar_reduce", "check_scan_byte_mul33",
+    "check_halfword_extends", "check_scan_cursor_oracle",
+    "check_unsigned_mix", "check_byte_zero_branch",
+    "check_signed_comparator", "check_scalar_matmul_nest",
+    "check_aarch64_matmul", "check_aarch64_call_stage",
+    "check_matmul_packed_env", "check_matmul_quad_env",
+    "check_struct_conditional_addr", "check_x86_scalar_copy",
+    "check_x86_inline_text_alignment", "check_lp64_cross_struct_addr",
+]
+
+
+def _run_one_check(name):
+    import contextlib
+    import inspect
+    import io
+    fn = globals()[name]
+    start = len(RESULTS)
+    buf = io.StringIO()
+    with tempfile.TemporaryDirectory(prefix="zerocc_driver_") as tmp:
+        with contextlib.redirect_stdout(buf):
+            if inspect.signature(fn).parameters:
+                fn(Path(tmp))
+            else:
+                fn()
+    results = RESULTS[start:]
+    del RESULTS[start:]
+    return name, results, buf.getvalue()
+
+
+def run_parallel_checks():
+    jobs = int(os.environ.get("ZC_TEST_JOBS", "0")) or (os.cpu_count() or 1)
+    if jobs <= 1:
+        for name in PARALLEL_CHECKS:
+            _, results, out = _run_one_check(name)
+            RESULTS.extend(results)
+            sys.stdout.write(out)
+        return
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        for _name, results, out in pool.map(_run_one_check,
+                                            PARALLEL_CHECKS):
+            RESULTS.extend(results)
+            sys.stdout.write(out)
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -1165,30 +1219,7 @@ def main():
         # @file storage must survive argument parsing, vector growth and
         # dispatch; help and parse-error exits must release it too.
         scratch = Path(tmp)
-        check_jit_phase_reporting()
-        check_preprocessed_assembly(tmp)
-        check_grouped_brace_address(scratch)
-        check_grouped_array_decay(scratch)
-        check_null_base_offset_diagnostics(scratch)
-        check_wide_atomics(scratch)
-        check_member_load_width(scratch)
-        check_fib_edge_loop(scratch)
-        check_scalar_reduce(scratch)
-        check_scan_byte_mul33(scratch)
-        check_halfword_extends(scratch)
-        check_scan_cursor_oracle(scratch)
-        check_unsigned_mix(scratch)
-        check_byte_zero_branch(scratch)
-        check_signed_comparator(scratch)
-        check_scalar_matmul_nest(scratch)
-        check_aarch64_matmul(scratch)
-        check_aarch64_call_stage(scratch)
-        check_matmul_packed_env(scratch)
-        check_matmul_quad_env(scratch)
-        check_struct_conditional_addr(scratch)
-        check_x86_scalar_copy(scratch)
-        check_x86_inline_text_alignment(scratch)
-        check_lp64_cross_struct_addr(scratch)
+        run_parallel_checks()
         source = scratch / "response.c"
         source.write_text("int response_probe(void) { return 42; }\n")
         flags = scratch / "flags.rsp"

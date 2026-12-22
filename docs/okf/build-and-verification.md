@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-21T22:46:25Z
+timestamp: 2026-12-22T00:54:28Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -624,6 +624,20 @@ including Markdown-only claim pushes. Gate bundles: `make check-fast`
 build, `make test`, test-driver, style, OKF lint, claims). Sprint 970
 was claimed under the old hand-edited table, so its migration commit
 is the checker's single bootstrap exemption from the deletion rule.
+
+Gate-result cache + parallel tests: `make test`/`make test-driver`
+run through `tools/verify/gate_cache.py`, keyed by SHA-256 over
+code-relevant files (`src/`, `zero_rt/`, `python/`, `test/`, `tools/`,
+`Makefile`) + gate + command + toolchain fingerprint. Markdown and
+`in-flight/` changes hit and cite stored counts; only rc=0 runs store.
+Cache lives outside the repo (`~/.cache/zerocc-gates`,
+`ZC_GATE_CACHE_DIR` overrides, `ZC_GATE_CACHE=off` bypasses — CI
+exact-tree runs bypass or use a fresh dir). Fixture:
+`tools/verify/test_gate_cache.py` (hit/miss/MD-hit/invalidation).
+`test_runner.py --jobs` (env `ZC_TEST_JOBS`, default CPU count) shards
+test binaries across threads; driver `check_*` functions shard across
+processes with per-function scratch. Both merge results in declaration
+order, so counts and failure attribution match the serial run.
 
 ## 6. Tool maintenance
 

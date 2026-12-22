@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-21T23:59:36Z
+timestamp: 2026-12-22T00:54:28Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -18,6 +18,14 @@ older entries are archived in
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
 
+## 2026-12-22 — Updated `build-and-verification.md`
+- Sprint 983: gate-scope decision table and check-land auto-selection (gate_select.py).
+
+## 2026-12-22 — Updated `build-and-verification.md`
+- Sprint 983: gate-result cache (code-tree key, MD/claim hits) and parallel test/driver sharding.
+
+## 2026-12-22 — Updated `build-and-verification.md`
+- Gate-result cache + parallel test/driver (Sprint 983)
 ## 2026-12-21 — Updated `isa-backends.md`
 - Sprint 971: truncate scalar shift counts without leaking pair metadata into widening or variadic consumers.
 
@@ -564,23 +572,3 @@ Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; pr
 ## 2026-12-19 — Updated `ir-and-regalloc.md`
 - Sprint 801: lower the bundled SSE2 unsigned byte average with existing vector IR.
 
-## 2026-12-19 — Updated `abi-sysv-x86_64.md`
-- Sprint 807: classify stored aggregate fields without following pointer referents.
-
-## 2026-12-19 — Updated `optimization-passes.md`
-- Sprint 804: normalize a proved single signed-int local and immediate return in the inlining copy of same-TU x86-64 static inline helpers. No new caller local or LTO behavior.
-
-## 2026-12-19 — Updated `global-data-relocs.md`
-- Sprint 797: keep and emit text data targets reached through kind-4 static-local initializers.
-
-## 2026-12-19 — Updated `inline-assembly-roadmap.md`
-- Sprint 798: normalize named inline-asm operands to existing slots 0–9 before emission.
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 802: quote literal spellings in macro stringification.
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 806: keep the extern initializer probe inside one declaration.
-
-## 2026-12-19 — Updated `ir-and-regalloc.md`
-- Sprint 808: verify scalar lowering for four bundled SSE2 compatibility intrinsics.

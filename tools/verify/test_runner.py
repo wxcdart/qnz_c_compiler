@@ -391,6 +391,11 @@ def main():
                              "targets use build_asan so the sanitizer rebuild is "
                              "isolated from the normal tree)")
     parser.add_argument("--verbose", "-v", action="store_true", help="Print detailed output")
+    parser.add_argument("--jobs", "-j", type=int,
+                        default=int(os.environ.get("ZC_TEST_JOBS", "0")),
+                        help="Parallel test processes (0 = CPU count, "
+                             "1 = serial). Results print in test order "
+                             "regardless of completion order.")
     parser.add_argument("tests", nargs="*", help="Optional specific tests to run")
 
     args = parser.parse_args()
@@ -437,31 +442,33 @@ def main():
         target_str = f" (target={args.target})" if args.mode == "aot" else ""
         print(colorize(f"=== ZeroCC Test Suite{mode_str}{cat_str}{target_str} ({len(test_items)} tests) ===", BOLD))
 
-    results = []
-    overall_start = time.perf_counter()
-
-    for name, path, category in test_items:
+    def run_one(item):
+        name, path, category = item
         if args.mode == "aot":
-            res = run_aot_test(
-                name=name,
-                source_path=path,
-                category=category,
-                root_dir=root_dir,
-                zerocc_path=zerocc_path,
-                target=args.target,
-                timeout_sec=args.timeout,
-                verbose=args.verbose
-            )
-        else:
-            res = run_single_test(
-                name=name,
-                path=path,
-                category=category,
-                timeout_sec=args.timeout,
-                use_valgrind=args.valgrind
-            )
+            return run_aot_test(
+                name=name, source_path=path, category=category,
+                root_dir=root_dir, zerocc_path=zerocc_path,
+                target=args.target, timeout_sec=args.timeout,
+                verbose=args.verbose)
+        return run_single_test(
+            name=name, path=path, category=category,
+            timeout_sec=args.timeout, use_valgrind=args.valgrind)
 
-        results.append(res)
+    # Parallel shard: test binaries are independent processes; threads
+    # only wait on subprocesses. AOT mode writes per-basename artifacts
+    # that can collide across categories, so it stays serial.
+    jobs = args.jobs or (os.cpu_count() or 1)
+    if args.mode == "aot" or args.valgrind:
+        jobs = 1
+    overall_start = time.perf_counter()
+    if jobs > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            results = list(pool.map(run_one, test_items))
+    else:
+        results = [run_one(item) for item in test_items]
+
+    for res in results:
 
         if not args.tap:
             status_tag = colorize("[PASS]", GREEN) if res.passed else colorize("[FAIL]", RED)

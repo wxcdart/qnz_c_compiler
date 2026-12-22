@@ -611,8 +611,10 @@ $(TEST_BIN_DIR)/%: test/%.c $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXT
 	@mkdir -p $(dir $@)
 	$(ZC_TEST_CC) $(CFLAGS) -Wno-incompatible-pointer-types $(ZC_MUSL_LINK) $< $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXTRA_OBJS) $(ZC_DLCFN_OBJ) $(ZC_DYNLINK_OBJ) $(ZC_COMPLEX_OBJ) $(ZC_ATOMIC_OBJ) $(JIT_INT128_OBJ) $(JIT_SOFT_FLOAT_OBJ) $(JIT_SOFT_QUAD_OBJ) $(JIT_SOFT_DECIMAL_OBJ) $(JIT_SAN_OBJ) $(JIT_ASAN_OBJ) $(LDFLAGS) -o $@
 
+# Gate-result cache (tools/verify/gate_cache.py): unchanged code tree
+# hits and cites stored counts; ZC_GATE_CACHE=off bypasses.
 test: all
-	@python3 tools/verify/test_runner.py
+	@python3 tools/verify/gate_cache.py run --gate test -- python3 tools/verify/test_runner.py
 
 # Optimizer sweep: compile & run every test at -O0/-O1/-O2/-O3 in BOTH JIT
 # and AOT modes with the zerocc compiler itself, comparing exit code + stdout
@@ -664,12 +666,14 @@ test-target-asan: $(ZC_BIN)
 # (JIT --run, AOT -o, per-input -c/-S, duplicate-def / missing-main errors).
 # The -L/-l archive check uses --bundled-sysroot on a clean build.
 test-driver: $(ZC_BIN) sysroot-x86_64
-	@python3 tools/verify/driver_tests.py
+	@python3 tools/verify/gate_cache.py run --gate test-driver -- python3 tools/verify/driver_tests.py
 
 # In-flight claim system (Sprint 970): per-sprint in-flight/NNN.md
 # claims, generated IN-FLIGHT.md index. See in-flight/README.md.
 .PHONY: check-claims check-fast check-land
 check-claims:
+	@python3 tools/verify/test_gate_cache.py
+	@python3 tools/verify/test_gate_select.py
 	@python3 tools/verify/test_check_claims.py
 	@python3 tools/verify/check_claims.py
 
@@ -683,13 +687,11 @@ check-fast: check-claims test-driver
 # OKF lint, claims. Sprint-specific catching gates run in addition;
 # Markdown-only and disjoint-rebase rules in AGENTS.md section 9
 # still govern when this bundle may be abbreviated.
+# Scope auto-selected by gate_select.py (AGENTS.md S9.5 decision
+# table); override with ZC_GATE_SCOPE=none|abbrev|full, base with
+# ZC_GATE_BASE=<ref> (default origin/main).
 check-land:
-	@$(MAKE) clean
-	@$(MAKE) test
-	@$(MAKE) test-driver
-	@python3 tools/verify/style_check.py
-	@python3 tools/okf/okf.py lint
-	@$(MAKE) check-claims
+	@python3 tools/verify/gate_select.py
 
 # M1 slice 5 acceptance gate (Sprint 639): C/ZIR equivalent corpus
 # execution parity at -O0/-O2/-O3, canonical printer-loader-printer
