@@ -568,6 +568,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         int a32_vfp[ZC_A32_VFP_MAX];
         uint32_t a32_group_used = 0;
         bool a32_vfp_on = false, a32_double_window = false;
+        bool rv32_fixed_nested = c->tgt.isa == ISA_RISCV32 && zc_tramp_fixed_scalar(fn);
         zc_a32_param_vfp(c, fn, a32_vfp, &a32_vfp_on, &a32_double_window);
 
         /* Struct returns that use hidden sret pointer:
@@ -1113,7 +1114,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 xmm_idx++;
             } else if (is_fp && c->tgt.isa == ISA_RISCV32 && sym->type.tag == TYPE_FLOAT &&
-                       !fn->is_nested) {
+                       (!fn->is_nested || rv32_fixed_nested)) {
                 /* Mirror the caller's named-float overflow word stream
                  * (Sprint 584): the raw 4-byte pattern arrives in the next
                  * free a-register, then the stack, after the fa window. */
@@ -1129,7 +1130,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 xmm_idx++;
             } else if (is_fp && (a32_double_window || c->tgt.isa == ISA_RISCV32) &&
                        sym->type.tag == TYPE_DOUBLE && !sym->type.is_long_double &&
-                       !fn->is_nested) {
+                       (!fn->is_nested || rv32_fixed_nested)) {
                 /* Mirror the caller's named-double overflow word stream. */
                 int cap = BE(c)->conv->int_arg_reg_count;
                 bool rv32 = c->tgt.isa == ISA_RISCV32;

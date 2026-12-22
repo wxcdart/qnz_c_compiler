@@ -2723,6 +2723,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
             int ms_slot = callee_uses_sret ? 1 : 0;
 
+            bool rv32_fixed_nested = c->tgt.isa == ISA_RISCV32 &&
+                                     zc_tramp_fixed_scalar(callee_fn);
             bool is_callee_variadic = (callee_fn && callee_fn->is_variadic) ||
                 (name && (strcmp(name, "printf") == 0 || strcmp(name, "sprintf") == 0 ||
                           strcmp(name, "snprintf") == 0 || strcmp(name, "fprintf") == 0));
@@ -3251,7 +3253,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             if ((fp_spill_offsets[f] >> 24) != ZC_FPSLOT_F64) a32_double_window = false;
                     }
                     if (c->tgt.isa == ISA_RISCV32 && fp_stream >= fp_regs_avail &&
-                        !(callee_fn && callee_fn->is_nested) &&
+                        (!(callee_fn && callee_fn->is_nested) || rv32_fixed_nested) &&
                         abi_float_arg && !is_var_arg &&
                         int_arg_idx + fp_arg_idx <= IR_CALL_MAX_ARGS - 2) {
                         /* Named float past the fa window: ilp32d passes its raw
@@ -3262,7 +3264,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                                   &int_arg_idx, int_spill_offsets, int_spill_stack_pos);
                         fp_stream++;
                     } else if ((a32_double_window || c->tgt.isa == ISA_RISCV32) && fp_stream >= fp_regs_avail &&
-                        !(callee_fn && callee_fn->is_nested) &&
+                        (!(callee_fn && callee_fn->is_nested) || rv32_fixed_nested) &&
                         !abi_float_arg && !arg_is_f32_va && !arg_is_long_double && !arg_is_wide_fp &&
                         int_arg_idx + fp_arg_idx <= IR_CALL_MAX_ARGS - 2) {
                         zc_ilp32_call_spill_double(c, temp, gp_regs_avail, &gp_stream, &stack_arg_count,

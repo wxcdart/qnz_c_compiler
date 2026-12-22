@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T20:34:19Z
+timestamp: 2026-12-22T22:11:49Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -677,6 +677,13 @@ a0–a5, `ecall`, word-sized slots on RV32. Gate:
 `test/isa_qemu/13_syscall.c` under `make test-isa-qemu`.
 
 ## Trampoline stubs (93; cross-ISA 97, 189)
+
+Fixed scalar capturing callbacks (Sprint 1034) re-place the public arguments
+using the native ILP32 streams before adding hidden captures. AArch32 uses
+its VFP word planner for backfill and aligned spills. RV32 uses fa0-fa7,
+then whole or split integer/stack words; the fixed nested caller and callee
+use the same fallback. Both stubs forward the hidden result pointer first
+and align the final call stack. Variadic address-taking is unchanged.
 
 Indirect calls through nested function pointers, all five targets.
 Each capturing nested function gets a static context object

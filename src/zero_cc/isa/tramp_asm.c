@@ -60,6 +60,7 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
     bool is_32 = c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32;
     bool has_sret = is_x86 && (ext80 ? zero_cc_abi_type_uses_sret_var(c, &nf->return_type, false, nf->is_variadic)
                                   : nf->ret_struct_sz > 16);
+    has_sret = has_sret || zc_tramp_ilp32_sret(c, nf);
     p->word = is_32 ? 4 : 8;
     p->gpr_cap = is_x86 ? 6 : (c->tgt.isa == ISA_AARCH32 ? 4 : 8);
     if (c->tgt.isa == ISA_AARCH64) {
@@ -78,24 +79,22 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         p->fp_stride = 16;
     }
 
-    /* Sprint 750: AArch32 VFP-group signatures re-marshal at word
-     * level, mirroring the raw trampoline. */
-    if (c->tgt.isa == ISA_AARCH32) {
-        ZeroCCTrampA32GroupPlan gp;
-        if (zero_cc_tramp_a32_group_build(nf, p->entry_gpr_off,
-                                          p->entry_fp_off, p->entry_st_off, &gp)) {
-            memcpy(p->u, gp.u, sizeof(p->u));
-            p->n = gp.n;
-            p->entry_stack_n = gp.entry_stack_n;
-            p->fin_stack_n = gp.fin_stack_n;
-            p->copy_words = 0;
-            int stack_bytes = 4 * gp.fin_stack_n;
-            int stack_pad = ((stack_bytes + 7) & ~7) - stack_bytes;
-            size_t D = (size_t)p->entry_st_off + 4 * (size_t)gp.entry_stack_n +
-                       (size_t)stack_pad;
-            p->frame = (D + 7) & ~(size_t)7;
-            return true;
-        }
+    ZeroCCTrampPlan32 gp;
+    bool have_plan = c->tgt.isa == ISA_AARCH32 &&
+        zero_cc_tramp_a32_group_build(nf, has_sret, p->entry_gpr_off,
+                                      p->entry_fp_off, p->entry_st_off, &gp);
+    if (c->tgt.isa == ISA_RISCV32)
+        have_plan = zc_tramp_rv32_build(nf, has_sret, p->entry_gpr_off,
+                                      p->entry_fp_off, p->entry_st_off, &gp);
+    if (have_plan) {
+        memcpy(p->u, gp.u, (size_t)gp.n * sizeof(*p->u));
+        p->n = gp.n;
+        p->entry_stack_n = gp.entry_stack_n;
+        p->fin_stack_n = gp.fin_stack_n;
+        p->frame = zc_tramp_pre_push_frame((size_t)p->entry_st_off +
+                     4 * (size_t)gp.entry_stack_n, 4 * gp.fin_stack_n,
+                     c->tgt.isa == ISA_AARCH32 ? 8 : 16);
+        return true;
     }
 
     /* Pass 1: entry geometry of the user call's units. */
@@ -128,7 +127,7 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
     }
     p->entry_stack_n = e_shared;
 
-    /* Pass 2: final units - sret (x86), captures, goto pairs, user. */
+    /* Pass 2: final units - sret, captures, goto pairs, user. */
     int n = 0, gpr_run = 0, fp_run = 0, decl_stack_run = 0;
     p->copy_words = 0;
     if (has_sret) {
@@ -136,7 +135,7 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         p->u[n].fin_slot = gpr_run++;
         p->u[n].fin_stack = -1;
         p->u[n].src = 1;
-        p->u[n].src_off = -8;
+        p->u[n].src_off = is_x86 ? -8 : p->entry_gpr_off;
         n++;
     }
     for (size_t ci = 0; ci < C; ci++) {
@@ -241,10 +240,13 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
             if (p->u[i].fin_stack >= 0)
                 stack_bytes += p->u[i].word ? 4 : p->u[i].is_fp ? 8 : p->word;
         int align = c->tgt.isa == ISA_AARCH32 ? 8 : 16;
-        int stack_pad = ((stack_bytes + align - 1) & ~(align - 1)) - stack_bytes;
         D = (size_t)p->entry_st_off + (size_t)p->word * (size_t)p->entry_stack_n +
-            (size_t)p->word * (size_t)p->copy_words + (size_t)stack_pad;
-        D = (D + (size_t)align - 1) & ~((size_t)align - 1);
+            (size_t)p->word * (size_t)p->copy_words;
+        if (is_32) D = zc_tramp_pre_push_frame(D, stack_bytes, align);
+        else {
+            int pad = ((stack_bytes + align - 1) & ~(align - 1)) - stack_bytes;
+            D = (D + (size_t)pad + (size_t)align - 1) & ~((size_t)align - 1);
+        }
     }
     p->frame = D;
     return true;
@@ -452,7 +454,9 @@ static void tramp_asm_emit_riscv(ZeroCCCompiler *c,
                 fprintf(out, "\taddi\tsp, sp, -8\n");
                 fprintf(out, "\tfsd\tft8, 0(sp)\n");
             } else {
-                if (a->src == 0) {
+                if (a->src == 6) {
+                    fprintf(out, "\tmv\tt1, zero\n");
+                } else if (a->src == 0) {
                     fprintf(out, "\t%s\tt1, %d(t0)\n", lw, a->src_off);
                 } else if (a->src == 5) {
                     fprintf(out, "\tli\tt1, %d\n", -a->src_off);

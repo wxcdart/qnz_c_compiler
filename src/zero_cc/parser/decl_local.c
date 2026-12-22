@@ -1139,7 +1139,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                 }
                                 if (stub_ok) {
                                     int units = c->tgt.isa == ISA_X86_64 ? zc_x86_tramp_total_units(c, nf)
-                                                                        : zero_cc_tramp_total_units_isa(nf, c->tgt.isa);
+                                                                        : zero_cc_tramp_total_units_isa(c, nf);
                                     if (units > ZERO_CC_TRAMP_MAX_UNITS) stub_ok = false;
                                 }
                                 if (stub_ok) {

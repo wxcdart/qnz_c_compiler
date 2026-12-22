@@ -125,3 +125,53 @@ struct S24 mx_indirect_var_result(int a, int b, int c, int d, int e, int f,
                     wide == 0x1122334455667788LL, other == 9.625, tail == 91};
     return r;
 }
+
+/* Fixed callbacks cross back into the main TU while the capture lives.
+ * The scalar case checks a by-reference write and the RV32 overflow
+ * boundary. The result case also backfills/exhausts AArch32 VFP lanes. */
+typedef int (*MxCaptureScalar)(int, int, int, int, int, int, int,
+                              double, double, double, double, double,
+                              double, double, double, double, float);
+typedef struct S24 (*MxFixedSret)(int, float, double, float, double,
+                                  double, double, double, double, double,
+                                  double, float, int, int, int, int);
+int mx_call_capture_scalar(MxCaptureScalar);
+struct S24 mx_call_fixed_sret(MxFixedSret);
+
+int mx_fixed_capture_scalar(int guard, int direct)
+{
+    int scalar_cb(int a, int b, int c, int d, int e, int f, int g,
+                  double f0, double f1, double f2, double f3, double f4,
+                  double f5, double f6, double f7, double spill, float tail)
+    {
+        guard += 2;
+        return guard == 75 && a == 11 && b == 22 && c == 33 && d == 44 &&
+               e == 55 && f == 66 && g == 77 && f0 == 1.125 && f1 == 2.25 &&
+               f2 == 3.5 && f3 == 4.125 && f4 == 5.25 && f5 == 6.5 &&
+               f6 == 7.125 && f7 == 8.25 && spill == 9.5 && tail == 10.75f;
+    }
+    int ok;
+    if (direct)
+        ok = scalar_cb(11, 22, 33, 44, 55, 66, 77, 1.125, 2.25,
+                       3.5, 4.125, 5.25, 6.5, 7.125, 8.25, 9.5, 10.75f);
+    else
+        ok = mx_call_capture_scalar(scalar_cb);
+    return ok && guard == 75;
+}
+
+struct S24 mx_fixed_capture_sret(int guard)
+{
+    struct S24 sret_cb(int a, float s0, double d1, float s1,
+                       double d2, double d3, double d4, double d5,
+                       double d6, double d7, double spill,
+                       float tail, int b, int c, int d, int e)
+    {
+        struct S24 r = {guard, a == 11 && b == 22 && c == 33 && d == 44 && e == 55,
+                        s0 == 1.25f && d1 == 2.5 && s1 == 3.75f,
+                        d2 == 4.125 && d3 == 5.25 && d4 == 6.5 && d5 == 7.125 &&
+                        d6 == 8.25 && d7 == 9.5,
+                        spill == 10.75, tail == 11.125f};
+        return r;
+    }
+    return mx_call_fixed_sret(sret_cb);
+}

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1034: Fix AArch32 and RV32 fixed-prototype capturing callback arguments and hidden struct-return pointers in raw and text output.
 - Sprint 1032: Preserve fixed and variadic prototypes on tagged aggregate-return function-pointer typedefs so indirect ILP32 struct-return calls use the declared argument placement.
 - Sprint 1033: Compress Step 0 of the joint-hardening plan to its outcome (905/906 landed, 907 closed cannot-reproduce with its reopen condition, 917 parked, Sprint 780 gate deviation still unratified); drop the historical CI snapshot and Sprint 941 chronicle. Markdown only.
 - Sprint 1031: Share one AArch32 base-PCS placement recipe for `long long` and `double` in variadic calls, named parameter saves and `va_list`; keep register moves per ISA.

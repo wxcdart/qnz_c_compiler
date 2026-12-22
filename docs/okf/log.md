@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T21:39:16Z
+timestamp: 2026-12-22T22:11:49Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-22: Updated `isa-backends.md`
+- Sprint 1034: Fix fixed capturing callback placement and result-pointer forwarding on AArch32 and RV32.
 
 ## 2026-12-22: Updated `frontend-and-types.md`
 - Sprint 1032: Preserve tagged aggregate-return function-pointer prototypes for indirect calls.

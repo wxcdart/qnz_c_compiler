@@ -14,6 +14,7 @@
  * expect: base_named=1 base_named_int=1 base_tail=1 base_r3=1
  * expect: stack=8589934650 indirect=3
  * expect: indirect_fixed_sret=17,1,1,1,1,1 indirect_var_sret=73,1,1,1,1,1
+ * expect: fixed_capture_scalar=1 fixed_capture_direct=1 fixed_capture_sret=73,1,1,1,1,1
  */
 int printf(const char *, ...);
 typedef float v2f __attribute__((vector_size(8)));
@@ -67,7 +68,7 @@ struct S24 mx_indirect_fixed_result(int, float, double, float, double, double,
                                     int, int, int, int);
 struct S24 mx_indirect_var_result(int, int, int, int, int, int, int, double, ...);
 
-static __attribute__((noinline)) struct S24 mx_call_fixed_sret(MxFixedSret f)
+__attribute__((noinline)) struct S24 mx_call_fixed_sret(MxFixedSret f)
 {
     return f(11, 1.25f, 2.5, 3.75f, 4.125, 5.25, 6.5, 7.125,
              8.25, 9.5, 10.75, 11.125f, 22, 33, 44, 55);
@@ -77,6 +78,21 @@ static __attribute__((noinline)) struct S24 mx_call_var_sret(MxVarSret f)
 {
     return f(11, 22, 33, 44, 55, 66, 77, 8.125,
              0x1122334455667788LL, 9.625, 91);
+}
+
+/* Nine named doubles exhaust the RV32 fa window. With seven named ints,
+ * the last double straddles a7 and the stack on entry; the trampoline's
+ * hidden capture pushes both words to the stack for the private body. */
+typedef int (*MxCaptureScalar)(int, int, int, int, int, int, int,
+                              double, double, double, double, double,
+                              double, double, double, double, float);
+int mx_fixed_capture_scalar(int, int);
+struct S24 mx_fixed_capture_sret(int);
+
+__attribute__((noinline)) int mx_call_capture_scalar(MxCaptureScalar f)
+{
+    return f(11, 22, 33, 44, 55, 66, 77, 1.125, 2.25, 3.5, 4.125,
+             5.25, 6.5, 7.125, 8.25, 9.5, 10.75f);
 }
 
 int main(void) {
@@ -128,5 +144,11 @@ int main(void) {
     printf("indirect_fixed_sret=%d,%d,%d,%d,%d,%d indirect_var_sret=%d,%d,%d,%d,%d,%d\n",
            fixed.a, fixed.b, fixed.c, fixed.d, fixed.e, fixed.f,
            var.a, var.b, var.c, var.d, var.e, var.f);
+    int cap_scalar = mx_fixed_capture_scalar(73, 0);
+    int cap_direct = mx_fixed_capture_scalar(73, 1);
+    struct S24 cap_sret = mx_fixed_capture_sret(73);
+    printf("fixed_capture_scalar=%d fixed_capture_direct=%d fixed_capture_sret=%d,%d,%d,%d,%d,%d\n",
+           cap_scalar, cap_direct, cap_sret.a, cap_sret.b, cap_sret.c,
+           cap_sret.d, cap_sret.e, cap_sret.f);
     return 0;
 }

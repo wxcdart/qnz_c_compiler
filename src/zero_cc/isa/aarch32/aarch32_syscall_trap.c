@@ -613,9 +613,10 @@ void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
     int entry_fp_off = 24;
     int entry_st_off = 88;
     /* Sprint 750: VFP-group signatures re-marshal at word level. */
-    ZeroCCTrampA32GroupPlan group_plan;
-    bool group = zero_cc_tramp_a32_group_build(nf, entry_gpr_off, entry_fp_off,
-                                               entry_st_off, &group_plan);
+    bool has_sret = zc_tramp_ilp32_sret(c, nf);
+    ZeroCCTrampPlan32 group_plan;
+    bool group = zero_cc_tramp_a32_group_build(nf, has_sret, entry_gpr_off,
+                                               entry_fp_off, entry_st_off, &group_plan);
     ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
     int n = 0, copy_words = 0, entry_stack_n = 0, fin_stack_n = 0;
     memset(u, 0, sizeof(u));
@@ -631,7 +632,7 @@ void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
     bool ue_isfp[ZERO_CC_TRAMP_MAX_UNITS];
     int  ue_reg[ZERO_CC_TRAMP_MAX_UNITS];
     int  ue_stk[ZERO_CC_TRAMP_MAX_UNITS];
-    int ue_n = 0, e_gpr = 0, e_fp = 0, e_shared = 0;
+    int ue_n = 0, e_gpr = has_sret, e_fp = 0, e_shared = 0;
     for (size_t ui = 0; ui < U && ue_n < ZERO_CC_TRAMP_MAX_UNITS; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
         int slots = zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
@@ -654,7 +655,10 @@ void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
     entry_stack_n = e_shared;
 
     /* ---- pass 2: final unit list (captures first, then user params) ---- */
-    int gpr_run = 0, fp_run = 0, decl_stack_run = 0;
+    int gpr_run = has_sret, fp_run = 0, decl_stack_run = 0;
+    if (has_sret)
+        u[n++] = (ZeroCCTrampUnit){.fin_slot = 0, .fin_stack = -1,
+                                 .src = 1, .src_off = entry_gpr_off};
 
     for (size_t ci = 0; ci < C; ci++) {
         if (nf->nested_capture_byref[ci]) {
@@ -742,9 +746,7 @@ tramp_frame:;
         if (u[i].fin_stack >= 0)
             stack_bytes += u[i].word ? 4 : u[i].is_fp ? 8 : 4;
     }
-    int stack_pad = ((stack_bytes + 7) & ~7) - stack_bytes;
-    D += (size_t)stack_pad;
-    D = (D + 7) & ~(size_t)7;
+    D = zc_tramp_pre_push_frame(D, stack_bytes, 8);
 
     /* ---- prologue ---- */
     arm32_emit_u32(c, 0xE92D4800u); /* STMDB sp!, {r11, lr} */

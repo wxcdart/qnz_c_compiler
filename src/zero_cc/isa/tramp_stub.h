@@ -248,7 +248,7 @@ typedef struct {
     int n;
     int entry_stack_n;
     int fin_stack_n;
-} ZeroCCTrampA32GroupPlan;
+} ZeroCCTrampPlan32;
 
 typedef struct {
     int lane;       /* first S lane, -1 = not lane-placed */
@@ -280,7 +280,7 @@ static inline ZcA32GroupPlace zc_a32_group_place(const ZeroCCType *t,
      * aligned stack pair); wider competitors split word by word. */
     /* Sprint 765: __int128 is one hidden-pointer word, like a
      * >8B aggregate, not four value words. */
-    pl.words = (zero_cc_type_is_integer(t) && t->size == 16)
+    pl.words = t->tag == TYPE_PTR || (zero_cc_type_is_integer(t) && t->size == 16)
                    ? 1 : (int)((t->size + 3) / 4);
     /* Sprint 825: 8-byte-aligned composite starts on an even core
      * register, or an even stack word once registers are closed. */
@@ -309,7 +309,7 @@ static inline ZcA32GroupPlace zc_a32_group_place(const ZeroCCType *t,
     return pl;
 }
 
-static inline bool zc_tramp_a32_group_push(ZeroCCTrampA32GroupPlan *p,
+static inline bool zc_tramp_plan32_push(ZeroCCTrampPlan32 *p,
         bool is_fp, int fin_slot, int fin_stack, int src, int src_off) {
     if (p->n >= ZERO_CC_TRAMP_MAX_UNITS) return false;
     ZeroCCTrampUnit *a = &p->u[p->n++];
@@ -322,38 +322,53 @@ static inline bool zc_tramp_a32_group_push(ZeroCCTrampA32GroupPlan *p,
     return true;
 }
 
-/* Scalar capturing adapters with a named 64-bit integer also need the
- * word planner: legacy units ignore the even-register hole and can lose
- * the following caller-stack word. Keep non-scalar shapes on their
- * existing paths unless they already qualify for the VFP-group plan. */
+/* The fixed scalar callback path uses only these value shapes. Hidden
+ * by-reference captures are handled separately as one XLEN pointer. */
+static inline bool zc_tramp_plain_fp(const ZeroCCType *t) {
+    return (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) &&
+           !t->is_complex && !t->is_half && !t->is_bf16 &&
+           !t->is_long_double && !t->is_float128 && !t->is_decimal;
+}
+
+static inline bool zc_tramp_fixed_scalar(const ZeroCCFunction *nf) {
+    if (!nf || !nf->is_nested || nf->is_variadic || !nf->nested_captured_count ||
+        nf->goto_pair_count || !nf->param_types ||
+        nf->param_count < nf->nested_captured_count) return false;
+    for (size_t i = 0; i < nf->nested_captured_count; i++)
+        if (!nf->nested_capture_byref[i]) return false;
+    for (size_t i = nf->nested_captured_count; i < nf->param_count; i++) {
+        const ZeroCCType *t = &nf->param_types[i];
+        if (t->tag != TYPE_PTR && !zc_tramp_plain_fp(t) &&
+            !(zero_cc_type_is_integer(t) && !t->is_complex && t->size <= 8))
+            return false;
+    }
+    return true;
+}
+
+static inline bool zc_tramp_ilp32_sret(const ZeroCCCompiler *c,
+                                      const ZeroCCFunction *nf) {
+    return (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32) &&
+           zero_cc_abi_type_uses_sret_var(c, &nf->return_type,
+                                          nf->is_ms_abi, nf->is_variadic);
+}
+
+/* Plain scalar fixed prototypes need the word planner as well: VFP
+ * backfill, overflow slots and the hidden result word are not expressible
+ * as the legacy list of 64-bit FP units. */
 static inline bool zc_tramp_a32_uses_word_plan(const ZeroCCFunction *nf) {
     size_t captures = nf->nested_captured_count;
     if (nf->is_variadic || nf->param_count < captures || !nf->param_types)
         return false;
-    if (zc_a32_group_signature(nf->param_types + captures, nf->param_count - captures) &&
-        zc_a32_group_signature(nf->param_types, nf->param_count)) return true;
-    if (!captures || nf->goto_pair_count) return false;
-    const ZeroCCType *ret = &nf->return_type;
-    if (ret->tag != TYPE_VOID && ret->tag != TYPE_PTR &&
-        !(zero_cc_type_is_integer(ret) && !ret->is_complex && ret->size <= 8))
-        return false;
-    bool has_pair = false;
-    for (size_t i = 0; i < nf->param_count; i++) {
-        const ZeroCCType *t = &nf->param_types[i];
-        if (t->tag == TYPE_PTR) continue;
-        if (!zero_cc_type_is_integer(t) || t->is_complex || t->size > 8)
-            return false;
-        if (i < captures && t->size > 4) return false;
-        if (i >= captures && t->size == 8) has_pair = true;
-    }
-    return has_pair;
+    return zc_tramp_fixed_scalar(nf) ||
+           (zc_a32_group_signature(nf->param_types + captures, nf->param_count - captures) &&
+            zc_a32_group_signature(nf->param_types, nf->param_count));
 }
 
 /* Returns false when the signature uses the legacy unit model or the
  * word count overflows. */
 static inline bool zero_cc_tramp_a32_group_build(const ZeroCCFunction *nf,
-        int entry_gpr_off, int entry_fp_off, int entry_st_off,
-        ZeroCCTrampA32GroupPlan *p) {
+        bool has_sret, int entry_gpr_off, int entry_fp_off, int entry_st_off,
+        ZeroCCTrampPlan32 *p) {
     size_t C = nf->nested_captured_count;
     if (!zc_tramp_a32_uses_word_plan(nf)) return false;
     p->n = 0;
@@ -364,13 +379,6 @@ static inline bool zero_cc_tramp_a32_group_build(const ZeroCCFunction *nf,
     ZcA32GroupPlace entry[ZERO_CC_MAX_PARAMS];
     size_t U = nf->param_count - C;
     if (U > ZERO_CC_MAX_PARAMS) return false;
-    /* Hidden sret pointer consumes r0 on both sides (AArch32 struct
-     * return >4B, vector return >8B; mirrors abi_classify). */
-    const ZeroCCType *rt = &nf->return_type;
-    bool has_sret = (rt->tag == TYPE_STRUCT && (rt->size > 4 || rt->size == 0) &&
-                     !zc_a32_hfa_return_type(rt, NULL, NULL)) || /* 830: HFA lanes */
-                    (zero_cc_type_is_vector(rt) && rt->size > 8) ||
-                    rt->tag == TYPE_INT128 || rt->tag == TYPE_UINT128;
     uint32_t used = 0;
     int gpr = has_sret ? 1 : 0, stack = 0;
     for (size_t ui = 0; ui < U; ui++)
@@ -383,20 +391,20 @@ static inline bool zero_cc_tramp_a32_group_build(const ZeroCCFunction *nf,
     gpr = 0;
     stack = 0;
     if (has_sret) {
-        if (!zc_tramp_a32_group_push(p, false, gpr++, -1, 1, entry_gpr_off))
+        if (!zc_tramp_plan32_push(p, false, gpr++, -1, 1, entry_gpr_off))
             return false;
     }
     for (size_t ci = 0; ci < C; ci++) {
         int fin_slot = gpr < 4 ? gpr++ : -1;
         int fin_stack = fin_slot < 0 ? stack++ : -1;
-        if (!zc_tramp_a32_group_push(p, false, fin_slot, fin_stack, 0, (int)(32 * ci)))
+        if (!zc_tramp_plan32_push(p, false, fin_slot, fin_stack, 0, (int)(32 * ci)))
             return false;
     }
     for (int pi = 0; pi < nf->goto_pair_count; pi++)
         for (int w = 0; w < 2; w++) {
             int fin_slot = gpr < 4 ? gpr++ : -1;
             int fin_stack = fin_slot < 0 ? stack++ : -1;
-            if (!zc_tramp_a32_group_push(p, false, fin_slot, fin_stack, 0,
+            if (!zc_tramp_plan32_push(p, false, fin_slot, fin_stack, 0,
                                          (int)(32 * C + 16 * pi) + 4 * w))
                 return false;
         }
@@ -419,11 +427,11 @@ static inline bool zero_cc_tramp_a32_group_build(const ZeroCCFunction *nf,
             }
             bool ok;
             if (fin.lane >= 0)
-                ok = zc_tramp_a32_group_push(p, true, fin.lane + w, -1, src, src_off);
+                ok = zc_tramp_plan32_push(p, true, fin.lane + w, -1, src, src_off);
             else if (w < fin.gpr_words)
-                ok = zc_tramp_a32_group_push(p, false, fin.gpr + w, -1, src, src_off);
+                ok = zc_tramp_plan32_push(p, false, fin.gpr + w, -1, src, src_off);
             else
-                ok = zc_tramp_a32_group_push(p, false, -1,
+                ok = zc_tramp_plan32_push(p, false, -1,
                                              fin.stack + (w - fin.gpr_words),
                                              src, src_off);
             if (!ok) return false;
@@ -435,42 +443,117 @@ static inline bool zero_cc_tramp_a32_group_build(const ZeroCCFunction *nf,
         for (int i = 0; i < p->n; i++)
             if (p->u[i].fin_stack == s) { covered = true; break; }
         if (!covered &&
-            !zc_tramp_a32_group_push(p, false, -1, s, 6, 0))
+            !zc_tramp_plan32_push(p, false, -1, s, 6, 0))
             return false;
     }
     p->fin_stack_n = stack;
     return true;
 }
 
-/* Total units the function's trampoline stub would need: captures (by-ref
- * = 1 pointer word; by-value = unit slots of the captured type) plus the
- * user parameters. A >16B struct RETURN adds nothing (x86-64/RISC-V: the
- * sret pointer is a pass-through of the entry's first integer slot;
- * AArch64: it travels in x8 and never touches the streams). */
-static inline int zero_cc_tramp_total_units_isa(const ZeroCCFunction *nf, ZeroCCISA isa) {
-    /* Sprint 750: AArch32 group stubs count 4-byte words (plus stack
-     * padding), not legacy units; count the actual plan so registration
-     * rejects exactly the signatures the builder cannot emit. */
-    if (isa == ISA_AARCH32 && zc_tramp_a32_uses_word_plan(nf)) {
-        ZeroCCTrampA32GroupPlan plan;
-        if (zero_cc_tramp_a32_group_build(nf, 4, 24, 88, &plan))
-            return plan.n;
-        return ZERO_CC_TRAMP_MAX_UNITS + 1;
+typedef struct {
+    int gp, fp, stack;
+} ZcTrampRv32Cursor;
+
+/* Uses ilp32d's named rules: after fa0-fa7, FP values travel through
+ * the integer stream, including a split a7/stack double. A fully
+ * stacked double begins at an aligned pair. */
+static inline ZcA32GroupPlace zc_tramp_rv32_scalar_place(const ZeroCCType *t,
+                                                         ZcTrampRv32Cursor *cur) {
+    ZcA32GroupPlace pl = {-1, -1, -1, 1, 0};
+    if (zc_tramp_plain_fp(t) && cur->fp < ABI32_RV32_FP_REGS) {
+        pl.lane = cur->fp++;
+    } else if (t->tag != TYPE_PTR && t->size == 8) {
+        if (cur->gp >= ABI32_RV32_CORE_REGS) cur->stack = (cur->stack + 1) & ~1;
+        Abi32Rv32Pair pair = abi32_rv32_take_pair(&cur->gp, &cur->stack, false);
+        pl.gpr = pair.gpr;
+        pl.gpr_words = pair.gpr_words;
+        pl.stack = pair.stack;
+        pl.words = 2;
+    } else if (cur->gp < ABI32_RV32_CORE_REGS) {
+        pl.gpr = cur->gp++;
+        pl.gpr_words = 1;
+    } else {
+        pl.stack = cur->stack++;
     }
-    int n = 0;
+    return pl;
+}
+
+static inline bool zc_tramp_rv32_build(const ZeroCCFunction *nf, bool has_sret,
+        int entry_gpr_off, int entry_fp_off, int entry_st_off, ZeroCCTrampPlan32 *p) {
+    if (!zc_tramp_fixed_scalar(nf)) return false;
+    ZcTrampRv32Cursor en = {.gp = has_sret}, fin = {.gp = has_sret};
+    p->n = 0;
+    if (has_sret && !zc_tramp_plan32_push(p, false, 0, -1, 1, entry_gpr_off))
+        return false;
+    for (size_t i = 0; i < nf->nested_captured_count; i++) {
+        int reg = fin.gp < ABI32_RV32_CORE_REGS ? fin.gp++ : -1;
+        int stack = reg < 0 ? fin.stack++ : -1;
+        if (!zc_tramp_plan32_push(p, false, reg, stack, 0, (int)(32 * i)))
+            return false;
+    }
+    for (size_t i = nf->nested_captured_count; i < nf->param_count; i++) {
+        ZcA32GroupPlace in = zc_tramp_rv32_scalar_place(&nf->param_types[i], &en);
+        ZcA32GroupPlace out = zc_tramp_rv32_scalar_place(&nf->param_types[i], &fin);
+        for (int w = 0; w < out.words; w++) {
+            int src, off;
+            if (in.lane >= 0) {
+                src = 2;
+                off = entry_fp_off + 16 * in.lane;
+            } else if (w < in.gpr_words) {
+                src = 1;
+                off = entry_gpr_off + 4 * (in.gpr + w);
+            } else {
+                src = 3;
+                off = entry_st_off + 4 * (in.stack + w - in.gpr_words);
+            }
+            int slot = out.lane >= 0 ? out.lane :
+                       w < out.gpr_words ? out.gpr + w : -1;
+            int stack = slot < 0 ? out.stack + w - out.gpr_words : -1;
+            if (!zc_tramp_plan32_push(p, out.lane >= 0, slot, stack, src, off))
+                return false;
+        }
+    }
+    for (int s = 0; s < fin.stack; s++) {
+        bool covered = false;
+        for (int i = 0; i < p->n; i++)
+            if (p->u[i].fin_stack == s) { covered = true; break; }
+        if (!covered && !zc_tramp_plan32_push(p, false, -1, s, 6, 0))
+            return false;
+    }
+    p->entry_stack_n = en.stack;
+    p->fin_stack_n = fin.stack;
+    return true;
+}
+
+/* Frame room before pushes: align the *caller's final SP*, not the
+ * pre-push SP. save_bytes already includes all entry spill storage. */
+static inline size_t zc_tramp_pre_push_frame(size_t save_bytes, int stack_bytes, int align) {
+    return ((save_bytes + (size_t)stack_bytes + (size_t)align - 1) &
+            ~((size_t)align - 1)) - (size_t)stack_bytes;
+}
+
+/* Validate the same bounded ILP32 plan at registration and emission. */
+static inline int zero_cc_tramp_total_units_isa(const ZeroCCCompiler *c,
+                                                const ZeroCCFunction *nf) {
+    ZeroCCISA isa = c->tgt.isa;
+    bool sret = zc_tramp_ilp32_sret(c, nf);
+    ZeroCCTrampPlan32 p;
+    if (isa == ISA_AARCH32 && zc_tramp_a32_uses_word_plan(nf))
+        return zero_cc_tramp_a32_group_build(nf, sret, 4, 24, 88, &p)
+               ? p.n : ZERO_CC_TRAMP_MAX_UNITS + 1;
+    if (isa == ISA_RISCV32 && zc_tramp_fixed_scalar(nf)) {
+        int fp_off = zero_cc_riscv_tramp_fp_save_offset(4);
+        return zc_tramp_rv32_build(nf, sret, 4, fp_off, fp_off + 8 * 16, &p)
+               ? p.n : ZERO_CC_TRAMP_MAX_UNITS + 1;
+    }
+    int n = sret;
     for (size_t ci = 0; ci < nf->nested_captured_count; ci++) {
         n += nf->nested_capture_byref[ci] ? 1 :
              zero_cc_tramp_unit_slots_isa(&nf->nested_capture_types[ci], isa);
     }
-    for (size_t p = nf->nested_captured_count; p < nf->param_count; p++) {
-        n += zero_cc_tramp_unit_slots_isa(&nf->param_types[p], isa);
-    }
+    for (size_t i = nf->nested_captured_count; i < nf->param_count; i++)
+        n += zero_cc_tramp_unit_slots_isa(&nf->param_types[i], isa);
     return n;
 }
-
-static inline int zero_cc_tramp_total_units(const ZeroCCFunction *nf) {
-    return zero_cc_tramp_total_units_isa(nf, ISA_X86_64);
-}
-
 
 #endif /* ZERO_CC_ISA_TRAMP_STUB_H */
