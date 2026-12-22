@@ -1,6 +1,7 @@
 # CHANGELOG
 
 ## [Unreleased]
+- Sprint 984: nightly CI rebalance. Per-push CI drops NEON/SVE/RVV/AVX-512 full suites, header coverage, verify-ir mutation fuzz, and cross emitter-diff to nightly + path-filtered `heavy.yml`; differential fuzz 120 -> 40 seeds in CI (full nightly); five-ISA differential one opt level in CI, both nightly. Nightly gains the previously ungated suites (test-san, baremetal, linker, lto/pgo, pe/macho, c23, preproc, asm, project-diff, smoke lua/suckless/nginx, isa128, dlfcn-isa); self-host moves to weekly `weekly.yml`. All workflows `ZC_GATE_CACHE=off`. Nightly/heavy/weekly cannot be fully verified locally: YAML parses and every referenced make target exists (checked); first scheduled runs are the real verification.
 
 - Sprint 976: fix TLS initializer widths for `_Complex float`, `_Float16`, and `__bf16`. The TLS declaration path evaluated every floating initializer as a scalar double: `_Thread_local float _Complex tc = 1.5f + 2.5f*I` stored 4+0i (re+im summed into the real slot), `_Float16 th = 1.5` stored bits `0001`, and `__bf16` stored 0. Complex initializers now go through the shared `zc_encode_complex_init` constant encoder (both parts at element width, incl. integer complex), and half/bf16 store binary16/bfloat16 bits via `zero_cc_double_to_half_bits`/`zero_cc_double_to_bf16_bits` (negative zero preserved). Types over 8 bytes (`_Complex double`, `long double`) remain diagnosed as unsupported TLS types. Regression `test/jit/tls_init_widths.c`.
 

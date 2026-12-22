@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T00:54:28Z
+timestamp: 2026-12-22T01:19:04Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-22 — Updated `build-and-verification.md`
+- Sprint 984: nightly CI rebalance, heavy path-filtered workflow, weekly self-host.
 
 ## 2026-12-22 — Updated `frontend-and-types.md`
 - Sprint 976: TLS initializer widths for _Complex float, _Float16, __bf16.
@@ -563,7 +566,4 @@ Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; pr
 
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 768: expat 2.6.4 pinned x86-64 smoke gate and 3 compiler fixes
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 794: libmpdec (mpdecimal 4.0.0) pinned x86-64 smoke gate
 

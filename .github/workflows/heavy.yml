@@ -1,0 +1,149 @@
+name: Heavy path-filtered gates
+
+# Sprint 984: suites moved out of per-push CI run here when relevant
+# paths change, and unconditionally in nightly.yml.  A red run is a
+# real gate failure (no continue-on-error).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/zero_cc/isa/**'
+      - 'src/zero_cc/ir/**'
+      - 'src/zero_cc/opt/**'
+      - 'src/zero_cc/linker/**'
+      - 'src/zero_cc/parser/**'
+      - 'src/zero_cc/lexer/**'
+      - 'src/zero_cc/semantic/**'
+      - 'src/zero_cc/core/**'
+      - 'include/**'
+      - 'test/isa_qemu/**'
+      - 'test/simd/**'
+      - 'tools/verify/**'
+      - 'Makefile'
+      - '.github/workflows/heavy.yml'
+      - '.github/workflows/nightly.yml'
+  pull_request:
+    paths:
+      - 'src/zero_cc/isa/**'
+      - 'src/zero_cc/ir/**'
+      - 'src/zero_cc/opt/**'
+      - 'src/zero_cc/linker/**'
+      - 'src/zero_cc/parser/**'
+      - 'src/zero_cc/lexer/**'
+      - 'src/zero_cc/semantic/**'
+      - 'src/zero_cc/core/**'
+      - 'include/**'
+      - 'test/isa_qemu/**'
+      - 'test/simd/**'
+      - 'tools/verify/**'
+      - 'Makefile'
+      - '.github/workflows/heavy.yml'
+      - '.github/workflows/nightly.yml'
+
+permissions:
+  contents: read
+
+env:
+  ZC_GATE_CACHE: "off"
+  BOOTLIN_URL: https://toolchains.bootlin.com/downloads/releases/toolchains/x86-64/tarballs/x86-64--glibc--stable-2026.08-1.tar.xz
+  BOOTLIN_SHA256: cde893afab04ac7dcd15c46aac214ff550441b982536124c88a71146a0eeedd3
+
+jobs:
+  simd-full:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils
+
+      - name: Cache Bootlin gcc 15 toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/bootlin
+          key: bootlin-x86-64-glibc-stable-2026.08-1-${{ env.BOOTLIN_SHA256 }}
+
+      - name: Download and verify Bootlin toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/bootlin
+          curl -fsSL -o /tmp/bootlin.tar.xz "$BOOTLIN_URL"
+          echo "$BOOTLIN_SHA256  /tmp/bootlin.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/bootlin.tar.xz -C ~/bootlin --strip-components=1
+          if [ -x ~/bootlin/relocate-sdk.sh ]; then ~/bootlin/relocate-sdk.sh; fi
+
+      - name: Put gcc 15 first on PATH
+        run: |
+          mkdir -p ~/bin
+          for n in gcc gcc-15 cc; do
+            printf '#!/bin/sh\nexec "$HOME/bootlin/bin/x86_64-linux-gcc" "$@"\n' > ~/bin/$n
+            chmod +x ~/bin/$n
+          done
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          ~/bin/gcc-15 --version | head -1
+      - name: Build
+        run: |
+          make -j"$(nproc)" musl
+          make -j"$(nproc)" all ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+      - name: NEON GNU interop gate (qemu-user, aarch64)
+        run: |
+          sudo apt-get install -y --no-install-recommends gcc-13-aarch64-linux-gnu libc6-dev-arm64-cross
+          neon_bin=$(mktemp -d)
+          printf '%s\n' '#!/bin/sh' 'exec /usr/bin/aarch64-linux-gnu-gcc-13 "$@"' > "$neon_bin/aarch64-linux-gnu-gcc"
+          chmod +x "$neon_bin/aarch64-linux-gnu-gcc"
+          PATH="$neon_bin:$PATH" ZC_NEON_STRICT=1 make test-neon-qemu-gnu
+      - name: SVE execution gate (qemu-user, VL 128/256/512)
+        run: make test-sve-qemu
+      - name: RVV execution gate (qemu-user, VLEN 128/256/512)
+        run: make test-rvv-qemu
+      - name: AVX-512 gate (codegen diff; hardware execution on AVX-512 hosts)
+        run: make test-avx512
+  coverage-mutation-emitter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils
+
+      - name: Cache Bootlin gcc 15 toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/bootlin
+          key: bootlin-x86-64-glibc-stable-2026.08-1-${{ env.BOOTLIN_SHA256 }}
+
+      - name: Download and verify Bootlin toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/bootlin
+          curl -fsSL -o /tmp/bootlin.tar.xz "$BOOTLIN_URL"
+          echo "$BOOTLIN_SHA256  /tmp/bootlin.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/bootlin.tar.xz -C ~/bootlin --strip-components=1
+          if [ -x ~/bootlin/relocate-sdk.sh ]; then ~/bootlin/relocate-sdk.sh; fi
+
+      - name: Put gcc 15 first on PATH
+        run: |
+          mkdir -p ~/bin
+          for n in gcc gcc-15 cc; do
+            printf '#!/bin/sh\nexec "$HOME/bootlin/bin/x86_64-linux-gcc" "$@"\n' > ~/bin/$n
+            chmod +x ~/bin/$n
+          done
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          ~/bin/gcc-15 --version | head -1
+      - name: Build
+        run: |
+          make -j"$(nproc)" musl
+          make -j"$(nproc)" all ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+      - name: Virtual and bundled header coverage
+        run: python3 tools/verify/header_coverage.py
+      - name: IR verifier mutation fuzz
+        run: make test-verify-ir-fuzz
+      - name: Cross emitter diff (raw AOT vs -S text twin, qemu)
+        run: make test-emitter-diff-cross

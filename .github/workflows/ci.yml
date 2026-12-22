@@ -1,4 +1,7 @@
 name: CI
+# Sprint 984: heavy suites (NEON/SVE/RVV/AVX-512, header coverage,
+# verify-ir mutation, cross emitter-diff, five-ISA second opt level)
+# run nightly and path-filtered via heavy.yml, not per-push here.
 
 on:
   push:
@@ -11,6 +14,7 @@ permissions:
   contents: read
 
 env:
+  ZC_GATE_CACHE: "off"  # CI validates the exact tree (Sprint 983)
   # Reference compiler for the differential gates: Bootlin "stable" x86-64
   # glibc toolchain 2026.08-1 (gcc 15.3).  Pinned by sha256.
   BOOTLIN_URL: https://toolchains.bootlin.com/downloads/releases/toolchains/x86-64/tarballs/x86-64--glibc--stable-2026.08-1.tar.xz
@@ -92,10 +96,6 @@ jobs:
           make -j"$(nproc)" build/bin/zerocc ZC_DFP_CC="$dfp_cc"
           test "$before" = "$(stat -c '%i:%y:%z' build/bin/zerocc)"
 
-      - name: Virtual and bundled header coverage
-        # The cold driver step has already built the compiler and native sysroot.
-        run: python3 tools/verify/header_coverage.py
-
       - name: gnu23 compile probe (warning-only, non-blocking)
         # Sprint 528: the project builds as gnu17; surface gnu23 blockers
         # (keyword collisions, removed constructs) without gating on them.
@@ -161,8 +161,8 @@ jobs:
           done
           exit "$failed"
 
-      - name: Differential fuzz (default 120 seeds)
-        run: python3 tools/fuzz/fuzz_diff.py
+      - name: Differential fuzz (40 seeds; full 120+ nightly, Sprint 984)
+        run: python3 tools/fuzz/fuzz_diff.py --seeds 40
 
       - name: Optimizer sweep (JIT and AOT)
         # zerocc's AOT link shells out to `gcc`, which the PATH shim points
@@ -182,13 +182,12 @@ jobs:
         # it directly instead of the relaxed internal rules.
         run: make test-verify-ir
 
-      - name: IR verifier corpus and mutation fuzz
+      - name: IR verifier corpus (mutation fuzz nightly, Sprint 984)
         # Sprint 560: wire the Sprint 415 gates into CI - full c-torture
         # compile/execute corpus verified in AOT_FULL mode, plus the
         # ASan/UBSan mutation fuzz over the error-returning verifier.
         run: |
           make test-verify-ir-corpus
-          make test-verify-ir-fuzz
 
       - name: Type-tag verifier (strict full corpus)
         # Sprint 534: full sweep corpus (was a 16-file sample).  Strict:
@@ -204,32 +203,6 @@ jobs:
           python3 tools/verify/torture_run.py --ci-subset --parallel 4
           python3 tools/verify/runperf.py --check --size-only --runs 1
 
-      - name: NEON GNU interop gate (qemu-user, aarch64)
-        # Separate interop check: the same fixtures linked with the system
-        # cross GCC and its glibc libm (the Sprint 576 path).
-        # Expose the unversioned driver name only within this step.
-        run: |
-          sudo apt-get install -y --no-install-recommends gcc-13-aarch64-linux-gnu libc6-dev-arm64-cross
-          neon_bin=$(mktemp -d)
-          trap 'rm -rf "$neon_bin"' EXIT
-          printf '%s\n' '#!/bin/sh' 'exec /usr/bin/aarch64-linux-gnu-gcc-13 "$@"' > "$neon_bin/aarch64-linux-gnu-gcc"
-          chmod +x "$neon_bin/aarch64-linux-gnu-gcc"
-          PATH="$neon_bin:$PATH" ZC_NEON_STRICT=1 make test-neon-qemu-gnu
-
-      - name: SVE execution gate (qemu-user, VL 128/256/512)
-        run: make test-sve-qemu
-
-      - name: RVV execution gate (qemu-user, VLEN 128/256/512)
-        run: make test-rvv-qemu
-
-      - name: AVX-512 gate (codegen diff; hardware execution only on AVX-512 hosts)
-        run: |
-          if grep -q avx512f /proc/cpuinfo; then
-            echo "runner has AVX-512: hardware execution included"
-          else
-            echo "runner has no AVX-512: codegen diff only, hardware execution is skipped by the script"
-          fi
-          make test-avx512
 
   package-neon:
     runs-on: ubuntu-24.04
@@ -313,10 +286,3 @@ jobs:
           python3 tools/verify/isa_qemu_diff.py --strict --opt-level 3 \
             --only 61_loop_idiom_overlap.c 62_loop_idiom_proof.c
 
-      - name: Cross emitter diff (raw AOT vs -S text twin, qemu)
-        # Sprint 562: the non-x86 twins had no diff gate.  Full
-        # isa_qemu corpus x 4 cross ISAs x -O0..-O3 = 1,040 tasks;
-        # ~2-5 min at --jobs 4 on a slow shared VM, so it fits this
-        # job's 30-minute budget per-PR (no nightly shard needed).
-        # Skips are printed and counted by reason.
-        run: make test-emitter-diff-cross
