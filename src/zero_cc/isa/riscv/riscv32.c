@@ -13,6 +13,7 @@
  * keeps a single definition of every shared emitter in riscv64.c.
  * ========================================================================= */
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/ir/lowering/abi32.h"
 #include "zero_cc/isa/riscv/riscv_common.h"
 #include "zero_cc/isa/riscv/riscv_pair_branch.h"
 #include "zero_cc/isa/isa_backend_int128.h"
@@ -282,9 +283,9 @@ static const int riscv32_callee_saved_gpr[] = {8, 9, 18, 19, 20, 21, 22, 23, 24,
 
 static const ISACallingConvention riscv32_conv = {
     .int_arg_regs = riscv32_int_arg_regs,
-    .int_arg_reg_count = 8,
+    .int_arg_reg_count = ABI32_RV32_CORE_REGS,
     .fp_arg_regs = riscv32_fp_arg_regs,
-    .fp_arg_reg_count = 8,
+    .fp_arg_reg_count = ABI32_RV32_FP_REGS,
     .callee_saved_gpr = riscv32_callee_saved_gpr,
     .callee_saved_gpr_count = 12,
     .callee_save_slot_offsets = (const int32_t[]){8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96},

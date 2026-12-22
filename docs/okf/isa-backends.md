@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T13:16:44Z
+timestamp: 2026-12-22T13:58:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -102,6 +102,13 @@ in `abi32.h`, consumed by caller marshalling and callee parameter save
 in `a32_vfp_groups.h`; matrix identical before/after (56 passed, same
 known-wrong ratchet). Shared-consumer rewiring (call.c/varargs.c/
 complex_abi.c/ret_regs.h) remains deferred until after Joint 2.
+
+Sprint 997 extraction (narrowed scope): RISC-V32 placement rule rows
+live in `abi32.h` (`abi32_rv32_take_pair`: named 64-bit pairs pack
+with no even rule and may split a7/stack; variadic pairs even-pair,
+never split; `ABI32_RV32_CORE_REGS`/`FP_REGS` consumed by the
+riscv32.c descriptor). Matrix identical before/after. Shared-consumer
+rewiring deferred until after Joint 2.
 
 ## AArch32 ABI rules
 

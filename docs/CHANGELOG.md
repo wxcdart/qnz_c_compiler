@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 997: Joint 1 RISC-V32 placement extraction (narrowed): rule rows in `abi32.h` (`abi32_rv32_take_pair`, core/FP reg counts consumed by riscv32.c descriptor). No behavior change; ILP32 matrix identical. Shared-consumer rewiring deferred until after Joint 2.
 - Sprint 1008: Share the AArch64 HFA layout across variadic callers, named parameters and `va_arg`. Keep fixed binary32 pair eligibility and top-level complex conversion separate.
 - Sprint 1017: The strict QEMU gate now runs the ILP32 wide-integer fixtures against independent expected output when GCC does not support the type, and links the RV32 reference atomic fixture with its matching libatomic.
 - Sprint 1011: AArch64 regular generated functions no longer overwrite the callee-saved FP/SIMD lanes. Scratch moves to caller-saved registers in both emitters, and the allocator leaves v8-v15 untouched. A new mixed-GCC regression checks the low 64 bits of all eight preserved lanes.

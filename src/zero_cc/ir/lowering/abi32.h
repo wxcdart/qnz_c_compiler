@@ -116,6 +116,52 @@ static inline Abi32A32Words abi32_a32_place_words(int gpr, int stack,
     return r;
 }
 
+/* Sprint 997: RISC-V32 rule rows (own rules, not AArch32 flags).
+ * Named 64-bit pairs pack with no even rule and may split between a7
+ * and the stack; variadic pairs take an even register pair or an
+ * aligned stack pair, never split. FP args use fa0-fa7 (ilp32d).
+ * Shared consumers (call.c/core.c/varargs.c) adopt these after
+ * Joint 2; the backend descriptor already takes its counts here. */
+enum { ABI32_RV32_CORE_REGS = 8, ABI32_RV32_FP_REGS = 8 };
+
+typedef struct {
+    int gpr;        /* first core register, or -1 when fully stacked */
+    int gpr_words;  /* words in core registers (0, 1 split, or 2)    */
+    int stack;      /* first stack word, or -1 when fully in regs    */
+} Abi32Rv32Pair;
+
+static inline Abi32Rv32Pair abi32_rv32_take_pair(int *gpr, int *stack,
+                                                 int variadic) {
+    if (variadic) {
+        int first = (*gpr + 1) & ~1;
+        if (first + 1 < ABI32_RV32_CORE_REGS) {
+            *gpr = first + 2;
+            return (Abi32Rv32Pair){ .gpr = first, .gpr_words = 2,
+                                    .stack = -1 };
+        }
+        *gpr = ABI32_RV32_CORE_REGS;
+        first = (*stack + 1) & ~1;
+        *stack = first + 2;
+        return (Abi32Rv32Pair){ .gpr = -1, .gpr_words = 0,
+                                .stack = first };
+    }
+    if (*gpr + 1 < ABI32_RV32_CORE_REGS) {
+        Abi32Rv32Pair r = { .gpr = *gpr, .gpr_words = 2, .stack = -1 };
+        *gpr += 2;
+        return r;
+    }
+    if (*gpr < ABI32_RV32_CORE_REGS) {
+        Abi32Rv32Pair r = { .gpr = *gpr, .gpr_words = 1,
+                            .stack = *stack };
+        *gpr = ABI32_RV32_CORE_REGS;
+        *stack += 1;
+        return r;
+    }
+    Abi32Rv32Pair r = { .gpr = -1, .gpr_words = 0, .stack = *stack };
+    *stack += 2;
+    return r;
+}
+
 /* Reserve consecutive aligned S lanes, or return -1 and close VFP.
  * Start with used == 0. Stack positions are tracked independently. */
 int abi32_a32_take_vfp(uint32_t *used, unsigned lanes, unsigned align);
