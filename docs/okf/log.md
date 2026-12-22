@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T02:20:12Z
+timestamp: 2026-12-22T02:23:09Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-22 — Updated `isa-backends.md`
+- Sprint 987: heavy/nightly header coverage via make test-header-coverage (sysroot prerequisite).
 
 ## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 986: isa_qemu_diff parallel sharding (deterministic merge, serial fallback) and CI long-pole jobs sharded toward 10-minute wall; no suite leaves per-push CI.
@@ -558,18 +561,4 @@ Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; pr
 
 ## 2026-12-19 — Updated `frontend-and-types.md`
 - Sprint 786: expand GNU automatic-local cleanup calls on C scope exits and preserve evaluated returns.
-
-## 2026-12-19 — Updated `optimization-passes.md`
-- Sprint 787: use the shared epilogue for inlined sibling-return fallbacks.
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 792: preserve pointer-member qualifier scope in struct and union declarators.
-
-- Sprint 791: document automatic block-scope GNU auto type
-
-## 2026-12-19 — Updated `isa-backends.md`
-- Sprint 782: use a single stack adjustment on small proved AArch64 integer leaves; keep the original slot geometry without saving or restoring x30. Both emitters share the final-IR eligibility decision.
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 768: expat 2.6.4 pinned x86-64 smoke gate and 3 compiler fixes
 

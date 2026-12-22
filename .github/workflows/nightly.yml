@@ -474,7 +474,7 @@ jobs:
           make -j"$(nproc)" musl
           make -j"$(nproc)" all ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
       - name: Virtual and bundled header coverage
-        run: python3 tools/verify/header_coverage.py
+        run: make test-header-coverage
       - name: IR verifier mutation fuzz
         run: make test-verify-ir-fuzz
       - name: Cross emitter diff (raw AOT vs -S text twin, qemu)
