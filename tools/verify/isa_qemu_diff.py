@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from tools import find_repo_root
 from tools.verify.qemu_smoke import QemuSmokeError, qemu_env, verify_guest
 import argparse
+import concurrent.futures
 import os
 import shutil
 import subprocess
@@ -129,6 +130,72 @@ def isa_opt_outs(test):
     return opt_outs
 
 
+
+def run_one(job):
+    """One (isa, test) comparison. Returns (isa, name, kind, line) where
+    kind is ok/mismatch/timeout/build-fail/skip. Sprint 986: workers
+    run in separate processes; the parent merges in (isa, test) order
+    so output and counts are identical to the serial run."""
+    isa, test_name, work, opt_level, timeout, strict, skipped = job
+    if skipped:
+        return isa, test_name, "skip", f"  skip(isa)  {test_name:<18}"
+    cfg = ISAS[isa]
+    t = TEST_DIR / test_name
+    exe_zc = Path(work) / f"{t.stem}_{isa}_zc"
+    exe_rf = Path(work) / f"{t.stem}_{isa}_ref"
+    bz = build_zerocc(cfg, t, exe_zc, "-O" + opt_level)
+    if bz is None or bz.returncode != 0:
+        if bz is not None and bz.returncode is not None and bz.returncode < 0:
+            msg = f"zerocc crashed (signal {-bz.returncode})"
+        else:
+            msg = snip(bz.stderr.splitlines()[-1] if bz and bz.stderr else '')[:70]
+        return isa, test_name, "build-fail", f"  BUILD-FAIL {test_name:<18} ({msg})"
+    br = build_ref(cfg, t, exe_rf)
+    if br is None or br.returncode != 0:
+        return isa, test_name, "build-fail", (
+            f"  REF-FAIL   {test_name:<18} "
+            f"({snip(br.stderr.splitlines()[-1] if br and br.stderr else '')[:70]})")
+    zo, zrc, zto = run_exe(cfg, exe_zc, timeout)
+    ro, rrc, rto = run_exe(cfg, exe_rf, timeout)
+    if zto or rto:
+        return isa, test_name, "timeout", (
+            f"  TIMEOUT    {test_name:<18} (zc_timeout={zto} ref_timeout={rto})")
+    if norm(zo) == norm(ro) and zrc == rrc and (not strict or zrc >= 0):
+        return isa, test_name, "ok", f"  ok         {test_name:<18} rc={zrc}"
+    zd = norm(zo)[:60].decode("utf-8", "replace")
+    rd = norm(ro)[:60].decode("utf-8", "replace")
+    return isa, test_name, "mismatch", (
+        f"  MISMATCH   {test_name:<18} zc(rc={zrc})=<{zd}>  "
+        f"ref(rc={rrc})=<{rd}>")
+
+
+def merge_results(isas, test_names, results):
+    """Order worker results exactly as the serial loop printed them:
+    ISA sections in request order, fixtures in sorted order. Returns
+    (lines, counts) with counts[isa] = dict(ok, mismatch, timeout,
+    build-fail). Deterministic regardless of completion order."""
+    by_key = {(isa, name): (kind, line) for isa, name, kind, line in results}
+    lines = []
+    counts = {}
+    for isa in isas:
+        cfg = ISAS[isa]
+        lines.append(f"\n=== {isa}  (zerocc target={cfg['target']}, "
+                     f"ref={cfg['ref']} [static musl], run={cfg['qemu']}, "
+                     f"RAW binary path) ===")
+        c = {"ok": 0, "mismatch": 0, "timeout": 0, "build-fail": 0}
+        for name in test_names:
+            kind, line = by_key[(isa, name)]
+            lines.append(line)
+            if kind in c:
+                c[kind] += 1
+        n = sum(c.values())
+        lines.append(f"  [{isa}] {c['ok']} ok, {c['mismatch']} mismatch, "
+                     f"{c['timeout']} timeout, {c['build-fail']} build-fail  "
+                     f"({n} tests)")
+        counts[isa] = c
+    return lines, counts
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -143,6 +210,12 @@ def main():
     ap.add_argument("--timeout", type=int, default=15, help="per-run timeout (s)")
     ap.add_argument("--text", action="store_true", help="use text assembly + cross-assembler escape hatch (ZC_TEXT_AOT=1)")
     ap.add_argument("--list", action="store_true", help="list test files and exit")
+    ap.add_argument("--jobs", type=int,
+                    default=int(os.environ.get("ZC_ISA_QEMU_JOBS", "0")),
+                    help="parallel worker processes (0 = CPU count, "
+                         "1 = serial; default from ZC_ISA_QEMU_JOBS)")
+    ap.add_argument("--serial", action="store_true",
+                    help="force the serial loop (same output as --jobs 1)")
     args = ap.parse_args()
 
     if args.text:
@@ -185,62 +258,28 @@ def main():
         print(f"[error] QEMU guest preflight failed: {exc}", file=sys.stderr)
         return 2
 
-    total = pass_ = fail = timeout = buildfail = 0
     work = Path(tempfile.mkdtemp(prefix="isa_qemu_"))
     opt_outs = {test: isa_opt_outs(test) for test in tests}
     expected = sum(isa not in opt_outs[test]
                    for isa in args.isas for test in tests)
-
-    for isa in args.isas:
-        cfg = ISAS[isa]
-        s_pass = s_fail = s_to = s_bf = 0
-        print(f"\n=== {isa}  (zerocc target={cfg['target']}, "
-              f"ref={cfg['ref']} [static musl], run={cfg['qemu']}, RAW binary path) ===")
-        for t in tests:
-            if isa in opt_outs[t]:
-                print(f"  skip(isa)  {t.name:<18}")
-                continue
-            total += 1
-            exe_zc = work / f"{t.stem}_{isa}_zc"
-            exe_rf = work / f"{t.stem}_{isa}_ref"
-
-            bz = build_zerocc(cfg, t, exe_zc, "-O" + args.opt_level)
-            if bz is None or bz.returncode != 0:
-                s_bf += 1; buildfail += 1; total -= 1
-                if bz is not None and bz.returncode is not None and bz.returncode < 0:
-                    msg = f"zerocc crashed (signal {-bz.returncode})"
-                else:
-                    msg = snip(bz.stderr.splitlines()[-1] if bz and bz.stderr else '')[:70]
-                print(f"  BUILD-FAIL {t.name:<18} ({msg})")
-                continue
-
-            br = build_ref(cfg, t, exe_rf)
-            if br is None or br.returncode != 0:
-                s_bf += 1; buildfail += 1; total -= 1
-                print(f"  REF-FAIL   {t.name:<18} "
-                      f"({snip(br.stderr.splitlines()[-1] if br and br.stderr else '')[:70]})")
-                continue
-
-            zo, zrc, zto = run_exe(cfg, exe_zc, args.timeout)
-            ro, rrc, rto = run_exe(cfg, exe_rf, args.timeout)
-            if zto or rto:
-                s_to += 1; timeout += 1; total -= 1
-                print(f"  TIMEOUT    {t.name:<18} (zc_timeout={zto} ref_timeout={rto})")
-                continue
-
-            if norm(zo) == norm(ro) and zrc == rrc and (not args.strict or zrc >= 0):
-                s_pass += 1; pass_ += 1
-                print(f"  ok         {t.name:<18} rc={zrc}")
-            else:
-                s_fail += 1; fail += 1
-                zd = norm(zo)[:60].decode("utf-8", "replace")
-                rd = norm(ro)[:60].decode("utf-8", "replace")
-                print(f"  MISMATCH   {t.name:<18} zc(rc={zrc})=<{zd}>  "
-                      f"ref(rc={rrc})=<{rd}>")
-
-        n = s_pass + s_fail + s_to + s_bf
-        print(f"  [{isa}] {s_pass} ok, {s_fail} mismatch, {s_to} timeout, {s_bf} build-fail  ({n} tests)")
-
+    jobs = 1 if args.serial else (args.jobs or (os.cpu_count() or 1))
+    jobs = max(1, jobs)
+    job_list = [(isa, t.name, str(work), args.opt_level, args.timeout,
+                 args.strict, isa in opt_outs[t])
+                for isa in args.isas for t in tests]
+    if jobs == 1:
+        results = [run_one(j) for j in job_list]
+    else:
+        with concurrent.futures.ProcessPoolExecutor(max_workers=jobs) as ex:
+            results = list(ex.map(run_one, job_list))
+    lines, counts = merge_results(args.isas, [t.name for t in tests], results)
+    for line in lines:
+        print(line)
+    pass_ = sum(c["ok"] for c in counts.values())
+    fail = sum(c["mismatch"] for c in counts.values())
+    timeout = sum(c["timeout"] for c in counts.values())
+    buildfail = sum(c["build-fail"] for c in counts.values())
+    total = pass_ + fail
     print(f"\n=== TOTAL: {pass_} ok, {fail} mismatch, {timeout} timeout, "
           f"{buildfail} build-fail  ({total} isa-tests) ===")
     shutil.rmtree(work, ignore_errors=True)

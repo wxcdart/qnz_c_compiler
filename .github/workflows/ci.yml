@@ -1,5 +1,7 @@
 name: CI
-# Sprint 984: heavy suites (NEON/SVE/RVV/AVX-512, header coverage,
+# Sprint 986: long-pole suites (emitter diff per level, optimizer
+# sweep JIT/AOT, IR verifier, type-tag) run as parallel jobs; no
+# step moved out of per-push CI. Sprint 984: heavy suites (NEON/SVE/RVV/AVX-512, header coverage,
 # verify-ir mutation, cross emitter-diff, five-ISA second opt level)
 # run nightly and path-filtered via heavy.yml, not per-push here.
 
@@ -150,30 +152,172 @@ jobs:
           python3 tools/verify/zir_parity.py --targets x86-64
           python3 tools/verify/zir_python_gate.py
 
-      - name: Emitter diff (JIT vs -S)
-        # Keep optimization levels sequential: some fixtures reuse a fixed
-        # filename. Parallelize distinct fixtures within each level only.
-        run: |
-          failed=0
-          for level in 0 1 2 3; do
-            echo "x86 emitter diff -O${level} (2 workers)"
-            python3 tools/verify/emitter_diff.py -O "$level" --jobs 2 || failed=1
-          done
-          exit "$failed"
-
       - name: Differential fuzz (40 seeds; full 120+ nightly, Sprint 984)
         run: python3 tools/fuzz/fuzz_diff.py --seeds 40
 
-      - name: Optimizer sweep (JIT and AOT)
-        # zerocc's AOT link shells out to `gcc`, which the PATH shim points
-        # at the Bootlin toolchain; its libm tags symbols (sqrtf) at the
-        # toolchain glibc (2.43) that the runner's older system glibc cannot
-        # provide, so every AOT binary referencing them dies at startup
-        # (rc=1).  Link and reference-build with the system gcc here.
+      - name: Optimizer c-torture sample and runperf size gate
+        # Preserve the system gcc shim for AOT linking; gcc-15 remains the
+        # differential reference for c-torture on PATH.
         run: |
           export PATH="$HOME/bin-sys:$PATH"
-          python3 tools/verify/opt_sweep.py --jit-only
-          python3 tools/verify/opt_sweep.py --aot-only
+          python3 tools/verify/torture_run.py --ci-subset --parallel 4
+          python3 tools/verify/runperf.py --check --size-only --runs 1
+
+
+  emitter-diff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        level: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils
+
+      - name: Cache Bootlin gcc 15 toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/bootlin
+          key: bootlin-x86-64-glibc-stable-2026.08-1-${{ env.BOOTLIN_SHA256 }}
+
+      - name: Download and verify Bootlin toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/bootlin
+          curl -fsSL -o /tmp/bootlin.tar.xz "$BOOTLIN_URL"
+          echo "$BOOTLIN_SHA256  /tmp/bootlin.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/bootlin.tar.xz -C ~/bootlin --strip-components=1
+          if [ -x ~/bootlin/relocate-sdk.sh ]; then ~/bootlin/relocate-sdk.sh; fi
+
+      - name: Put gcc 15 first on PATH
+        run: |
+          mkdir -p ~/bin
+          for n in gcc gcc-15 cc; do
+            printf '#!/bin/sh\nexec "$HOME/bootlin/bin/x86_64-linux-gcc" "$@"\n' > ~/bin/$n
+            chmod +x ~/bin/$n
+          done
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          ~/bin/gcc-15 --version | head -1
+
+      - name: Build ZeroCC
+        run: |
+          mkdir -p ~/bin-sys
+          printf '#!/bin/sh\nexec /usr/bin/gcc "$@"\n' > ~/bin-sys/gcc
+          chmod +x ~/bin-sys/gcc
+          make -j"$(nproc)" musl
+          make -j"$(nproc)" all ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+
+      - name: Emitter diff (JIT vs -S) -O${{ matrix.level }}
+        # Sprint 986: one job per opt level (fixtures reuse fixed
+        # filenames within a level; distinct fixtures parallelize).
+        run: python3 tools/verify/emitter_diff.py -O "${{ matrix.level }}" --jobs 4
+
+  opt-sweep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, aot]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils
+
+      - name: Cache Bootlin gcc 15 toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/bootlin
+          key: bootlin-x86-64-glibc-stable-2026.08-1-${{ env.BOOTLIN_SHA256 }}
+
+      - name: Download and verify Bootlin toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/bootlin
+          curl -fsSL -o /tmp/bootlin.tar.xz "$BOOTLIN_URL"
+          echo "$BOOTLIN_SHA256  /tmp/bootlin.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/bootlin.tar.xz -C ~/bootlin --strip-components=1
+          if [ -x ~/bootlin/relocate-sdk.sh ]; then ~/bootlin/relocate-sdk.sh; fi
+
+      - name: Put gcc 15 first on PATH
+        run: |
+          mkdir -p ~/bin
+          for n in gcc gcc-15 cc; do
+            printf '#!/bin/sh\nexec "$HOME/bootlin/bin/x86_64-linux-gcc" "$@"\n' > ~/bin/$n
+            chmod +x ~/bin/$n
+          done
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          ~/bin/gcc-15 --version | head -1
+
+      - name: Build ZeroCC
+        run: |
+          mkdir -p ~/bin-sys
+          printf '#!/bin/sh\nexec /usr/bin/gcc "$@"\n' > ~/bin-sys/gcc
+          chmod +x ~/bin-sys/gcc
+          make -j"$(nproc)" musl
+          make -j"$(nproc)" all ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+
+      - name: Optimizer sweep (${{ matrix.mode }})
+        # Sprint 986: JIT and AOT halves run as parallel jobs. System
+        # gcc shim for AOT linking (Bootlin libm tags, see test job).
+        run: |
+          export PATH="$HOME/bin-sys:$PATH"
+          python3 tools/verify/opt_sweep.py --${{ matrix.mode }}-only
+
+  verifier:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils
+
+      - name: Cache Bootlin gcc 15 toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/bootlin
+          key: bootlin-x86-64-glibc-stable-2026.08-1-${{ env.BOOTLIN_SHA256 }}
+
+      - name: Download and verify Bootlin toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/bootlin
+          curl -fsSL -o /tmp/bootlin.tar.xz "$BOOTLIN_URL"
+          echo "$BOOTLIN_SHA256  /tmp/bootlin.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/bootlin.tar.xz -C ~/bootlin --strip-components=1
+          if [ -x ~/bootlin/relocate-sdk.sh ]; then ~/bootlin/relocate-sdk.sh; fi
+
+      - name: Put gcc 15 first on PATH
+        run: |
+          mkdir -p ~/bin
+          for n in gcc gcc-15 cc; do
+            printf '#!/bin/sh\nexec "$HOME/bootlin/bin/x86_64-linux-gcc" "$@"\n' > ~/bin/$n
+            chmod +x ~/bin/$n
+          done
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          ~/bin/gcc-15 --version | head -1
+
+      - name: Build ZeroCC
+        run: |
+          mkdir -p ~/bin-sys
+          printf '#!/bin/sh\nexec /usr/bin/gcc "$@"\n' > ~/bin-sys/gcc
+          chmod +x ~/bin-sys/gcc
+          make -j"$(nproc)" musl
+          make -j"$(nproc)" all ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
 
       - name: IR verifier scan (AOT_FULL)
         # Sprint 560: AOT_FULL is a superset of INTERNAL (operand shape
@@ -189,19 +333,57 @@ jobs:
         run: |
           make test-verify-ir-corpus
 
+
+  type-tag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils
+
+      - name: Cache Bootlin gcc 15 toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/bootlin
+          key: bootlin-x86-64-glibc-stable-2026.08-1-${{ env.BOOTLIN_SHA256 }}
+
+      - name: Download and verify Bootlin toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/bootlin
+          curl -fsSL -o /tmp/bootlin.tar.xz "$BOOTLIN_URL"
+          echo "$BOOTLIN_SHA256  /tmp/bootlin.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/bootlin.tar.xz -C ~/bootlin --strip-components=1
+          if [ -x ~/bootlin/relocate-sdk.sh ]; then ~/bootlin/relocate-sdk.sh; fi
+
+      - name: Put gcc 15 first on PATH
+        run: |
+          mkdir -p ~/bin
+          for n in gcc gcc-15 cc; do
+            printf '#!/bin/sh\nexec "$HOME/bootlin/bin/x86_64-linux-gcc" "$@"\n' > ~/bin/$n
+            chmod +x ~/bin/$n
+          done
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          ~/bin/gcc-15 --version | head -1
+
+      - name: Build ZeroCC
+        run: |
+          mkdir -p ~/bin-sys
+          printf '#!/bin/sh\nexec /usr/bin/gcc "$@"\n' > ~/bin-sys/gcc
+          chmod +x ~/bin-sys/gcc
+          make -j"$(nproc)" musl
+          make -j"$(nproc)" all ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+
       - name: Type-tag verifier (strict full corpus)
         # Sprint 534: full sweep corpus (was a 16-file sample).  Strict:
         # compile failure, timeout, producer flag/tag mismatch, missing
         # tag dump, or verifier violation all fail; no silent skips.
         run: python3 tools/verify/type_tag_verifier.py --ci --jobs 4
-
-      - name: Optimizer c-torture sample and runperf size gate
-        # Preserve the system gcc shim for AOT linking; gcc-15 remains the
-        # differential reference for c-torture on PATH.
-        run: |
-          export PATH="$HOME/bin-sys:$PATH"
-          python3 tools/verify/torture_run.py --ci-subset --parallel 4
-          python3 tools/verify/runperf.py --check --size-only --runs 1
 
 
   package-neon:

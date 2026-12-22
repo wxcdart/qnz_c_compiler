@@ -677,6 +677,7 @@ test-driver: $(ZC_BIN) sysroot-x86_64
 check-claims:
 	@python3 tools/verify/test_gate_cache.py
 	@python3 tools/verify/test_gate_select.py
+	@python3 tools/verify/test_isa_qemu_diff.py
 	@python3 tools/verify/test_check_claims.py
 	@python3 tools/verify/check_claims.py
 
