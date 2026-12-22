@@ -1,6 +1,6 @@
 # ZeroCC joint-hardening plan
 
-*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994 and 1029.*
+*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029 and 1033.*
 
 *Progress reviewed on 2026-12-22 at `718f460d`. Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
@@ -31,240 +31,30 @@ whack-a-mole pattern. The remedy is not a rewrite. For each joint:
    compiler SHA-256 is unchanged. If code, tests or build inputs change,
    rerun affected gates on the exact candidate tree before pushing.
 
-## Step 0: Clear only overlapping claims
+## Step 0: Clear only overlapping claims — done
 
-These outcomes affect which structural slices can start. The live board,
-not this snapshot, records active claims and ownership.
+Step 0 is complete (compressed in Sprint 1033; the historical CI
+snapshots and Sprint 941 chronicle it carried live in `git log`,
+`docs/CHANGELOG.md`, and the OKF log). The overlapping claims it
+tracked no longer block any structural slice:
 
-- **905 landed** in [`e65557ab`](https://github.com/wxcdart/qnz_c_compiler/commit/e65557ab8084b727cd1e66309f72e93cc9a20259). The
-  full-width automatic brace initializer fix passed the exact x86-64
-  regression, adjacent controls and the focused GCC matrix. It no longer
-  blocks initializer inventory or a non-overlapping extraction.
-- **906** landed separately in
-  [`ab8bc9d0`](https://github.com/wxcdart/qnz_c_compiler/commit/ab8bc9d07216ac6a3a5a098680af6c8f9327ea7d).
-  Its regression covers the direct signed `__int128:33` comparison against
-  `long long`, with the stored value and explicit cast as controls. This is
-  precision/conversion evidence, not initializer or ABI-placement evidence.
-- **907 closed as cannot reproduce** in [`27775646`](https://github.com/wxcdart/qnz_c_compiler/commit/27775646d5bfd89f21d69f5ac16e55454419b11e).
-  A 576-declaration sweep did not reproduce the reported `int64_t:33`
-  by-value corruption. No compiler change. Reopen separately only if the
-  original `BF` declaration and `make_bf`/`use_bf` bodies, or an equivalent
-  reproducible case, become available.
+- **905 and 906 landed** (`e65557ab`, `ab8bc9d0`): full-width brace
+  initializer and signed `__int128:33` comparison. Neither blocks
+  initializer inventory or a non-overlapping extraction.
+- **907 closed as cannot reproduce** (`27775646`): a 576-declaration
+  sweep did not reproduce the reported `int64_t:33` by-value
+  corruption. Reopen separately only if the original `BF` declaration
+  and `make_bf`/`use_bf` bodies, or an equivalent reproducible case,
+  become available.
 - **917 remains parked.** The native MinGW Win64 unwind harness is test
   tooling, separate from the landed Sprint 900 fix and not a dependency
   for the other tracks.
 
-The 901–903, 908–914 and 916 claims landed. Sprint 923 completed the first
-AArch32 extraction, not the ABI track. Sprint 938's layout freeze and Sprint
-940's final static PIE placement and bounds check are separate landed slices
-of [Joint 8](#joint-8--own-linker-layout-ordering-closed-with-contract).
-
-**Historical hosted CI snapshot (2026-12-21):** The [Sprint 906 run](https://github.com/wxcdart/qnz_c_compiler/actions/runs/50860038053) for `30880b43`
-was in progress at review time. The [Sprint 905 run](https://github.com/wxcdart/qnz_c_compiler/actions/runs/50855110586)
-for `3481689c` was in progress at review time.
-These runs are separate from the local gates recorded with the landings.
-The [prior run for `832a14af`](https://github.com/wxcdart/qnz_c_compiler/actions/runs/50839105422)
-(Sprint 940's product plus its board close) passed `test`, `ilp32` and
-`package-neon`. Markdown-only pushes to `main` do not run those workflows;
-do not attribute these results to later commit SHAs.
-
-<details>
-<summary>Sprint 941 historical notes (not current queue or CI state)</summary>
-
-The notes below preserve the intermediate snapshots from the 941 refresh.
-Use the live board and exact current CI runs for sequencing decisions.
-
-- Landed since the first draft: 878 (designated words in quad unions), 879
-  (ILP32 wide vector-lane div/rem), 883 (ext80 isnan/isinf), 884 (checked
-  integer precision — `__builtin_*_overflow` `__int128`), 885/886 (AArch64 and
-  RV64 fixed two-float HFA records in FP lanes), 887 (AArch32 fixed 128-bit
-  GNU vectors in VFP lanes), 898 (nested trampoline context retained by text
-  path), 888 (AArch64 8-byte GNU vectors in D lanes), 904 (host guard for the
-  888 d15 fixture, `c202d669`), 889 (x86-64 128-bit atomic store/load,
-  `c8983107`), 890 (unprioritized GNU constructors before main, `cf9eeba6`),
-  891 (virtual `math.h` APIs, `6c0c5c80`), 892 (glibc `wchar.h` GNU va_list
-  typedef, `54b655af`), 893 (UTF-16 literal code units, `b37a1edd`), 915
-  (nightly fuzz oracle: representable signed 128-bit checks, `9c07e574`),
-  894 (fmin signed zero, `659c4b7e`), 895 (call-live register pairs,
-  `45ac986e`), 896 (VLA type-name `sizeof`, `fe891098`), 897 (ILP32 wide
-  aggregate brace stores, `7b632221`), 900 (Win64 PE unwindable frames,
-  `a0f6f82d`; 899 folded into it), 918 (this plan published to
-  `docs/joint_hardening_plan.md`, `3c4e0dad`, board `fc1a9888`; docs-only),
-  908 (wide-atomics diagnostics/lock-free reporting, `d11af245`), 916
-  (builtin `va_list` sized as five target pointer slots, `a31c5b05`,
-  board `c10a09aa`), 901 (RV32 indirect typedef `long long` placement,
-  `1bb431d1`), 902 (RV32 capturing-trampoline `long long` entry pair,
-  `7f7f2f97`), 903 (AArch32 capturing trampoline trailing integer,
-  `9e138aa2`, board `e3e73361`) — the three ILP32 calling-path splits,
-  each GCC split-TU 12/12 with strict five-ISA 713/713, native 576,
-  driver 689, target sanitizer 870; 910 (full zero_rt allocator size
-  checks, `ea795553`, board `eba874fb`: checked size/alignment arithmetic,
-  non-destructive failed realloc, bundled musl unchanged; native 576/576,
-  driver 693/693, target sanitizer 870/870, with maintainer-approved
-  910-only carry for three exact-base bare-metal failures tracked in 920),
-  911 (x86-64 bundled binary128/decimal helpers staged into slim
-  `libzerort.a`, `52216ee6`, board `dc9b75f6`: installed release-math
-  40/40 incl. binary128 and Decimal32/64/128 O0–O3 empty-PATH, sysroot
-  27/27 reproducible, native 576, driver 693, target sanitizer 870; only
-  the x86-64 slim archive gained members, musl unchanged — but see the
-  package-neon CI red below), 925 (native package-neon staging through
-  the Makefile so `asan_musl.o` is built, `a239268f`; locally both
-  packages built, 96 installed checks pass — but CI package-neon still
-  fails, now at the installed-gate step, see CI note), 926 (AArch32
-  GNU-text ARM definitions typed `STT_FUNC` so GNU ld mode-switches
-  from default-Thumb GCC callers, `00f39568`; split-TU O0–O3, raw
-  objects byte-identical across 1,446 five-ISA cells), 913 (bundled
-  ASan live musl heap bounds, `a51c99cb`; installed 121/121 both
-  producers, strict five-ISA 723/723 O1+O2), 914 (bundled ASan
-  freed-heap quarantine / use-after-free, `8ed51a7e`; installed
-  137/137 both producers), 922 (AArch32 ARM word compare-exchange
-  operand aliasing, `9e560b59`, board `937ff5b0`; raw+text O0–O3,
-  strict five-ISA 725 O1+O2). 913–914 complete the bundled x86-64 ASan
-  queue (912 stack/global, 913 live bounds, 914 lifetime); 922 was
-  previously parked, now landed — do not re-queue it. Landed since
-  `937ff5b0`: 920 (bare-metal ARM GOT reservation before layout
-  allocation, `46c01491`, board `c0270a16`: four GOT synthesis sites
-  bumped `.data` by 1024 without extending content — no-`.data`
-  Cortex-M links segfaulted, `_sbss` landed below `_edata`; reserve
-  once in `layout_sections` via `outsec_zero_extend`, shared by
-  script/non-script paths; test-baremetal PASS, native 576/576,
-  driver 493/493), 927 (optimizer must not scalarize loop stores
-  across atomic RMW/fences, `4f58a60a`, board `4b852ca5`: CAS retry
-  loop's expected-value slot was hoisted across the atomic op;
-  native 577/577, optimizer sweep 444 matches, SIMD subgates pass,
-  mixed ARM raw/text O0–O3). New claim: 928 external `SHN_COMMON`
-  (`gcc -fcommon`) own-linker repair (Develop, bugs-first,
-  Walter-approved 2026-12-21; sibling of 920 — exempt commons in
-  the relocation undefined check and allocate commons before
-  VMA/LMA layout so `_sbss >= _edata`). 920/928 are the own-linker
-  layout joint in miniature: allocation order re-derived per
-  synthesis site instead of once in layout. Landed since
-  `4b852ca5`: 928 (external `SHN_COMMON` commons allocated before
-  layout, `6a34097e`), 931 (complex `__real__`/`__imag__` compound
-  assignment and inc/dec, `dc1bd757`; differential 88/88, native
-  578/578, driver 493/493), 932 (union designated-init member
-  switch zero-reinitializes union, `7a968581`; differential 48/48,
-  native 579/579, driver 493/493), 929 (grouped static aggregate
-  array-pointer relocations, `9c1ddfd0`; native 580/580, driver
-  566/566, zero_san 870/870 — rebased/regate over 932's
-  initializer-file change), 930 (installed-package NEON fixture
-  staging, `ce549e52`, board `9bce16c1`; exact landing tree
-  137/137 pinned consumer). New claim: 933 precision-aware
-  bitfield reduce (Develop, after 932). Active claims at
-  `9bce16c1`: 905–907, 917, 919, 921, 933. Claims 889–907 have
-  not all cleared at that checkpoint (905–907 remained).
-  858 was reconciled as superseded by 865. Still claimed at that checkpoint: 905 x86-64 `int64_t:64`
-  bitfield brace initialization, 906 signed `__int128:33` comparison, 907
-  investigation of the reported `int64_t:33` by-value corruption (not
-  reproduced; needs the exact declaration/bodies), 917
-  MinGW-only Win64 unwind testing. New claims since the last update: 919
-  host ASan portability + wide-literal intern leak (claimed; parked —
-  inherited reds matched exact bases, incl. Conda GCC 14.4
-  `fmin_builtin_signed_zero` failing standalone without ZeroCC), 920
-  bare-metal Cortex-M vector-table + AArch32/Thumb `_sbss >= _edata`
-  failures (claimed; widened `205d6106` to the three inherited exact-base
-  checks carried by 910),
-  921 host ASan ext80 nested-function trampoline crash (claimed; matched
-  exact base, split from 919). 920 has since landed and 928 is newly
-  claimed (see above); active claims at `4b852ca5`: 905–907, 917,
-  919, 921, 928. At that checkpoint, 905–907 were still open.
-  Do not re-queue claimed scopes inside a refactor.
-- CI: the type-tag-strict red from the 868 tip is cleared, and 904's landing
-  cleared the 888 test-job red. The five-ISA QEMU differential red through
-  893–897 is cleared by 916: root cause was builtin `va_list` sized from an
-  incorrect numeric ISA instead of target pointer width; its board row
-  records strict five-ISA CI O2 713/713 and all 12 original RV64 cases at
-  O1, native 576, driver 689, target sanitizer 870, with no
-  baseline/skip/settings changes. Push CI for `e3e73361` completed
-  success 2026-12-20 ~19:18 ET: `test`, `ilp32`, and `package-neon`
-  all success (Actions run 50697171887); the 901/902 intermediate tips
-  and `c10a09aa` (916 board) are also CI success. Push CI for 910 product
-  `ea795553` completed success (Actions run 50705156928: `test`,
-  `ilp32`, `package-neon` all success). Push CI for 911 board `dc9b75f6`
-  completed failure (Actions run 50706317402): `test` and `ilp32`
-  success, `package-neon` failure — the installed gate went 24/40
-  because all 16 new numeric-helper runs failed with
-  `/input/test/sysroot/numeric_helpers.c: No such file or directory`
-  (fixture not staged into the CI container input; the 24 pre-existing
-  math/NEON/hello runs passed). That red is 911's gate wiring, not a
-  helper-coverage result, and is unclaimed on the board at `f79407bf`.
-  Landed since: 924 (RISC-V text large-frame `s0` save, `9cf64509`),
-  909 (locked 32/64-byte whole-object atomics, `76d803a3`), 923
-  (AArch32 fixed integer-pair placement extraction, `ce870930` — Joint 1's
-  first extraction slice), 912 (bundled native ASan stack/global,
-  `e69c71af`, board `ab5cd9f6`), then 925/926/913/914/922 above.
-  Still claimed then: 905–907, 917, 919–921 (920 landed since, 928
-  claimed since; see above).
-  CI at 2026-12-21 ~02:35 ET (all completed runs; no run yet for board
-  tip `937ff5b0`): 923 `ce870930` (run 50718560814) and 912 board
-  `ab5cd9f6` (50719396879) failed `ilp32` at the AArch32 fixed
-  integer-pair split-TU interop step plus `package-neon`, `test`
-  success. 925 `a239268f` (50721899143) still failed both — `ilp32`
-  same step, `package-neon` now at the installed-package gate step
-  rather than the build/staging step (925 moved the failure later;
-  its local 96/96 did not clear CI). From 926 `00f39568`
-  (50723524672) through 913 `a51c99cb` (50725684624), 914 board
-  `4b657a5f` (50731285157), and 922 `9e560b59` (50733403710):
-  `test`+`ilp32` success, `package-neon` failure at the
-  installed-package NEON gate step only. So the 923 ilp32 red is
-  cleared at/after 926 (consistent with 926's GNU-text interworking
-  fix; not separately attributed), and the sole remaining CI red is
-  `package-neon` installed-gate, cause not visible from job/step
-  status alone and unclaimed on the board. Do not call tip CI green.
-  Update 2026-12-21 ~07:11 ET: 920 product `46c01491` (run
-  50792452247) completed `test`+`ilp32` success, `package-neon`
-  failure at the same installed-package NEON gate step. Tip
-  `4b852ca5` run 50797534249 in progress at check time, with
-  `package-neon` already failed at that same step and
-  `test`/`ilp32` still running — so the sole CI red remains
-  `package-neon` installed-gate, still unclaimed; do not call tip
-  CI green. Update 2026-12-21 ~09:18 ET: 930 claimed and landed
-  the package-neon staging fix. 932 product `7a968581` (run
-  50812564682) completed `test`+`ilp32` success, `package-neon`
-  failure at installed-gate (pre-930). 929 board `92183fb6` run
-  50818414232 in progress: `ilp32` success, `package-neon`
-  failure (pre-930 tree), `test` running. Tip `9bce16c1` run
-  50819496970 in progress: `package-neon` **success** and
-  `ilp32` success, `test` still running — the long-standing
-  package-neon red is cleared by 930; do not call tip CI green
-  until `test` completes.
-  Remaining known reds are the exact-base
-  host-ASan failures carried for 908/916 only and now claimed as 919
-  (parked) and 921, plus 920 Cortex-M. The nightly heavy tier failure on
-  `ab1b020c` is attributed and fixed by 915 (fuzz oracle emitting
-  unrepresentable signed 128-bit checks).
-- One process decision to ratify or reject: Sprint 780's final rebase used
-  abbreviated gates after four full regates livelocked against other smoke
-  lanes, although the incoming movement overlapped (CI passed). Until
-  ratified, abbreviated-on-overlap is not precedent. Still unratified
-  at `832a14af`.
-
-- Landed since `9bce16c1`: 933 (precision-aware bitfield reduce,
-  `3c32a4a2`), 934 (own-linker `.bss` memsz includes alignment gaps,
-  `c95f49b0`), 919 (host ASan portability + wide-literal intern leak),
-  921 (host ASan ext80 trampoline), 935 (unknown script memory region
-  is a link error, `05477d43`), 936 (explicit script section VMA
-  honored, `dc166c0e`), 937 (NOLOAD canonical extent as memsz,
-  `1a747a42`), 938 (layout-freeze invariant, `df21ca81`), 939 (Thumb
-  GNU-text word compare-exchange, `1cd02422`), 940 (static PIE
-  reservation derived from final ELF layout, `80430de9`, board
-  `832a14af`). 935–938 + 940 with 920/928/934 close the own-linker
-  layout joint — see Joint 8. Active claims at `832a14af`: only
-  905–907 and 917 at that checkpoint. The package-neon
-  installed-gate red standing since 911 was cleared by 930.
-- CI at `832a14af`: tip run 50839105422 in progress at check time —
-  do not call tip green. Prior tips `7359c693` (939 board, run
-  50834993080), `df21ca81` (938), `1a747a42` (937), and `dc166c0e`
-  (936) completed success.
-- Reality check on sequencing: the inventory sprints (Step 0′) were
-  never dispatched — bugs-first work consumed all capacity. Joint 1
-  extraction still has exactly one slice (923). The plan's order is
-  aspirational until an inventory actually runs; that is a capacity
-  fact, not evidence the joints are wrong — 2026-12-21's bugs
-  (cxpart, union designators, bitfield precision, seven linker-layout
-  instances) all landed inside named joints.
-
-</details>
+One process decision from that period is still open: Sprint 780's
+final rebase used abbreviated gates after four full regates livelocked
+against other smoke lanes, although the incoming movement overlapped
+(CI passed). Until ratified or rejected, abbreviated-on-overlap is not
+precedent.
 
 Read-only inventory can run in parallel. Before editing, let overlapping
 claims land or agree on non-overlapping file and test boundaries. This plan

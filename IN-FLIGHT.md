@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1032 | [Preserve indirect aggregate-result call prototypes](in-flight/1032.md) | Instinct compiler lane | claimed | `8509b93c16fa2791e3c661bc558a149c13b105a1` | 2026-12-29T16:33:53-05:00 | after 1031 |
-| 1033 | [Compress Step 0 in the joint-hardening plan](in-flight/1033.md) | Develop | claimed | `e4102003bccedcdf7137da3cc6c57d5f046f7275` | 2026-12-29T16:35:28-05:00 |  |
 
 ## Parked claims
 

@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T20:41:18Z
+timestamp: 2026-12-22T21:36:13Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-22 — Updated `log.md`
+- Sprint 1033: compress Step 0 of docs/joint_hardening_plan.md (606 to 396 lines); Step 0 done, 907 reopen condition, parked 917 and unratified Sprint 780 deviation preserved.
 
 ## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 1031: Table-drive AArch32 variadic scalar-pair placement while keeping the moves in each ISA emitter.
