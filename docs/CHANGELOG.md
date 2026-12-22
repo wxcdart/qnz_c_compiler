@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1020: Add an opt-in cross-clone FIFO landing queue and lease CAS that fences the actual fast-forward. Keep the manual window until lane adoption.
 - Sprint 1009: Share the fixed AArch64 short-vector classification while keeping 8-byte D lanes and 16-byte Q lanes distinct.
 - Sprint 1019: Add opt-in shared pass tickets for the eight structural opcode-table sub-gates. Unproven closures, including compiler execution gates, do not use shared tickets.
 - Sprint 1021: AArch32 float casts and signaling-NaN fixups keep temporary frame slots clear of saved registers.

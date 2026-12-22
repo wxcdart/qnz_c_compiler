@@ -71,6 +71,8 @@ Use the [change-to-gate table](../AGENTS.md#6-change-class-to-gate) and [verific
 
 The [opt-in shared ticket pilot](./okf/build-and-verification.md#shared-pass-tickets-opt-in) reuses eight audited structural opcode-table sub-gates across trees when their inputs match. It does not skip compiler execution gates or change landing policy.
 
+The [opt-in landing queue](./okf/build-and-verification.md#opt-in-landing-queue) couples the lease CAS and the actual main fast-forward in one Git transaction. It does not change the manual window until participating lanes adopt it.
+
 On an inert rebase, `make check-land` can carry the tested compiler gates only with the prior green base, head and compiler SHA-256. The selector checks both Git deltas against its audited bookkeeping inventory. Disjoint product changes still run the reduced regate; overlap or shared inputs require the full regate.
 
 The installed-package `package-neon` gate tests both shipped musl artifacts in an offline consumer. Its Python runner also stages the required fixtures; do not maintain a second fixture list in the container wrapper. See [offline installed-package CI](./okf/own-linker.md#offline-installed-package-ci-consumer).

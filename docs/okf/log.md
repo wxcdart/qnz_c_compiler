@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T14:47:00Z
+timestamp: 2026-12-22T14:56:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-22 — Updated `build-and-verification.md`
+- Sprint 1020 adds a disposable-remote-tested FIFO queue and an atomic landing lease fence; production adoption remains off.
 
 - Sprint 1009: Joint 2 shares the typed AArch64 fixed short-vector classifier across the existing D/Q queries. Argument placement, the separate semantic-type fallback and variadic lowering stay unchanged.
 
@@ -508,9 +511,3 @@ See [Frontend and Types](./frontend-and-types.md).
 
 ## 2026-12-20 — Updated `frontend-and-types.md`
 - Sprint 878: keep the declared binary128 initializer target distinct from overlapping union words.
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 879: use the scalar address-form div/mod helper for each ILP32 128-bit vector lane.
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 884: retain full precision in x86-64 checked-overflow builtins involving 128-bit integers.

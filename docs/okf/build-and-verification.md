@@ -380,6 +380,44 @@ Those gates still run without shared reuse in shared mode. `-MMD` alone does
 not establish generated, system-header, linker or runtime dependencies. This
 pilot does not change the reduced disjoint regate or exact-tree CI requirements.
 
+### Opt-in landing queue
+
+Sprint 1020 provides `tools/verify/landing_lease.py` for participating lanes.
+It is not wired to the Makefile, CI, or any lane. Keep the existing manual
+window until the maintainer releases the hold and all participants adopt it.
+Use only one authenticated remote with identical fetch and push destinations.
+Custom refs and atomic updates must be supported; there is no non-atomic fallback.
+
+The `refs/locks/develop` ref stores a versioned FIFO queue and at most one
+lease. Compare-and-swap appends tickets in server-accepted order, not by
+comparing participants' clocks. The front ticket can acquire or renew a
+bounded lease. An explicit `release --retry` preserves its position and a
+subsequent acquisition gets a new fence. A crashed holder's expired lease
+is removed on the next eligible state change so the queue can advance.
+Waiting tickets expire after two hours; cancel a waiting ticket if leaving
+rather than blocking the queue. A CAS conflict is not an acquire or release:
+read `status`, reconcile, and retry the same ticket where appropriate.
+
+On a disposable remote, `new-id` generates a local ticket, `status` reads the
+queue, and `--enable enqueue TICKET --owner RUNNER --lane LANE` adds the ticket.
+`--enable acquire TICKET --seconds 300` returns the current fence and deadline.
+After fetching, rebasing, and recording the exact required green gates, use
+`--enable land TICKET FENCE --base BASE_SHA --head TESTED_SHA`. The `land`
+operation does not run gates or check commit authorship for you. It checks the
+current base and local ancestry, then pushes a normal fast-forward to `main`
+and a fresh lease generation in one atomic Git transaction. A concurrently
+replaced or deleted lease rejects both updates. Use `renew` before expiry;
+if a push response is uncertain, read `status` and `main` before another push.
+
+The default Git server compares ref IDs, not timestamps. Participants need
+synchronized clocks; the client refuses to start a push after its deadline,
+but it cannot guarantee a server-side wall-clock cutoff for an already in-flight
+push. A successor's CAS takeover fences the old owner at the actual ref
+transaction. Direct pushes by unadopted lanes bypass the queue; this is an
+opt-in coordination protocol between trusted writers, not access control.
+The fixture command is `python3 tools/verify/test_landing_lease.py`; it does not
+use production refs.
+
 ### Optimizer sweep (`make test-opt`)
 
 `tools/verify/opt_sweep.py` compiles/runs every standalone test at
