@@ -19,6 +19,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 997 | [Joint 1 RISC-V32 declarative placement table extraction](in-flight/997.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 22 after 996 |
 | 1006 | [Restore AArch64 variadic long-double HFA object bytes](in-flight/1006.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 30 |
 | 1007 | [Joint 2 RV64 fixed two-float pair classification](in-flight/1007.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 31 after 1006 |
+| 1008 | [Joint 2 AArch64 variadic HFA shape classification](in-flight/1008.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 32 after 1007 |
 
 ## Parked claims
 
