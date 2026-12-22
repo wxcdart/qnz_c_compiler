@@ -558,7 +558,7 @@ $(TEST_BIN_DIR)/jit/atomic_complex_plain_load_store: test/jit/atomic_complex_pla
 # (host gcc takes the atomic_store equivalent; zerocc runs __real__ store).
 $(TEST_BIN_DIR)/jit/atomic_complex_part_assign: test/jit/atomic_complex_part_assign.c
 	@mkdir -p $(dir $@)
-	$(ZC_DFP_TEST_CC) -std=gnu17 -Wall -Wextra -Isrc -Iinclude $< -latomic -lm -o $@
+	$(CC) -std=gnu17 -Wall -Wextra -Isrc -Iinclude $< -latomic -lm -o $@
 
 # Sprint 889: the host reference uses its own libatomic for 16-byte integers.
 $(TEST_BIN_DIR)/jit/atomic_int128_load_store: test/jit/atomic_int128_load_store.c

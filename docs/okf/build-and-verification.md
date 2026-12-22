@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-22T03:29:59Z
+timestamp: 2026-12-22T04:07:09Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -723,3 +723,7 @@ reloc_pair_check, vtable_check, struct/prologue verifiers, …), `okf/`
 - See [Frontend, Type System & Semantic Analysis](./frontend-and-types.md)
 - See [Own Linker](./own-linker.md) and
   [Performance Measurements](./perf-measurements.md)
+
+Sprint 991: host-reference fixtures needing libatomic (e.g.
+`atomic_complex_part_assign`) build with `$(CC) -latomic`, not the
+musl-gcc DFP route; the latter left the test binary missing in CI.

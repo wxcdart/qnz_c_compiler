@@ -6,9 +6,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-| Sprint | Title | Owner | Status | Base | Expires | Order |
-| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 991 | [CI fixture build rule for atomic_complex_part_assign](in-flight/991.md) | Muse develop lane | claimed | `54ca02b7` | 2026-12-28T23:10:00-05:00 |  |
+_None._
 
 ## Parked claims
 
