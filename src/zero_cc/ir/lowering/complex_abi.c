@@ -3,13 +3,15 @@
  * GP word slots, va_list unit reads, RV64 psABI complex paths) */
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/x87_ext80_complex.h"
 
 /* Sprint 400: complex return: materialize the {real, imag} pair into an aligned stack object and hand back its address. Stores the result temp in *out_temp and returns true when the call returns a _Complex value. */
 bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_x87_long_double_abi, bool callee_uses_sret, int *out_temp) {
-    if (callee_uses_sret && call_ret_type.is_complex) { /* 834: variadic A32 sret */
-        if (c->tgt.isa == ISA_RISCV64 && call_ret_type.base &&
-            call_ret_type.base->tag == TYPE_DOUBLE && call_ret_type.base->size == 16) {
+    if (!call_ret_type.is_complex) return false;
+    ZcComplexLayout layout = zc_complex_result_layout(c, &call_ret_type, false);
+    if (callee_uses_sret) {
+        if (layout.result == ZC_CX_RET_RV64_QUAD_SRET && call_ret_type.base->tag == TYPE_DOUBLE) {
             /* Sprint 974: the sret buffer holds binary128 parts; the
              * internal object keeps double payloads at stride 16. */
             int buf = zc_alloc_temp(c); ir_emit_mov_reg(c, buf, VREG_0);
@@ -44,17 +46,15 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
         c->expr.is_float = 0; *out_temp = res; return true;
     }
     /* Materialize {real, imag} into a stack object; return its address. */
-    if (call_ret_type.is_complex) {
-        bool is_fp = (call_ret_type.base && (call_ret_type.base->tag == TYPE_FLOAT || call_ret_type.base->tag == TYPE_DOUBLE));
-        size_t cesz = (call_ret_type.base && call_ret_type.base->size > 0) ? call_ret_type.base->size : (is_fp ? 8 : 4);
-        size_t csz = call_ret_type.size ? call_ret_type.size : cesz * 2;
+    {
+        size_t cesz = layout.part_bytes, csz = layout.object_bytes;
         c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
         c->loc.stack_frame = (c->loc.stack_frame + (int32_t)csz + 7) & ~7;
         int32_t cres_off = c->loc.stack_frame;
         int caddr = zc_alloc_temp(c);
         ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
 
-        if (is_fp) {
+        if (layout.floating) {
             /* _Complex long double: x87 ST0:ST1 (526). */
             if (call_ret_type.is_long_double && callee_uses_x87_long_double_abi) {
                 if (zc_zt_is_ext80_complex(c, &call_ret_type)) {
@@ -74,19 +74,19 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
                 Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
                 li->call_ret_size = (uint8_t)(csz & 0xFF);
             }
-            if (cesz == 4 && zc_cfloat_return_packed(c)) {
+            if (layout.result == ZC_CX_RET_PACKED_F32) {
                 /* x86 ABI: real low32 / imag high32 = object layout. */
                 ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
             } else if (cesz == 4) {
                 /* AArch32: s0/s1 lanes of d0; AArch64 and RISC-V: two FP regs. */
-                bool a32 = c->tgt.isa == ISA_AARCH32;
+                bool a32 = layout.result == ZC_CX_RET_A32_SPAIR;
                 if (a32) ir_emit_vstoress_raw_lane(c, (uint32_t)caddr, (uint32_t)VREG_F0, 0);
                 else ir_emit_vstoress_raw(c, (uint32_t)caddr, (uint32_t)VREG_F0);
                 int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 4);
                 int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
                 if (a32) ir_emit_vstoress_raw_lane(c, (uint32_t)a2, (uint32_t)VREG_F0, 1);
                 else ir_emit_vstoress_raw(c, (uint32_t)a2, (uint32_t)VREG_F1);
-            } else if (cesz == 16 && c->tgt.isa == ISA_AARCH64) {
+            } else if (layout.result == ZC_CX_RET_A64_QUAD) {
                 /* Sprint 985: q0/q1 hold binary128 parts; convert to
                  * the internal double-payload object. */
                 ir_emit_vstore(c, (uint32_t)caddr, (uint32_t)VREG_F0);
@@ -112,8 +112,7 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
             }
         } else {
             /* Integer complex: 8B on 32-bit returns in the pair (425). */
-            if (csz > 8 || (csz == 8 && zc_target_is_32bit(c))) {
-                const int pair_off = (csz > 8) ? 8 : 4;
+            if (layout.int_pair_offset) {
                 if (call_ir_idx < ir_get_count(c)) {
                     Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
                     li->call_ret_size = (uint8_t)(csz & 0xFF);
@@ -123,7 +122,7 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
                 ir_emit_store(c, t0, BE(c)->fp_reg, -cres_off);
                 int t1 = zc_alloc_temp(c);
                 ir_emit_mov_reg(c, t1, VREG_2);
-                ir_emit_store(c, t1, BE(c)->fp_reg, -cres_off + pair_off);
+                ir_emit_store(c, t1, BE(c)->fp_reg, -cres_off + (int)layout.int_pair_offset);
             } else {
                 int t0 = zc_alloc_temp(c);
                 ir_emit_mov_reg(c, t0, VREG_0);
@@ -139,7 +138,6 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
         *out_temp = caddr;
         return true;
     }
-    return false;
 }
 
 
@@ -216,7 +214,9 @@ bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, int32_t esz,
                              int32_t sym_off, int xmm_idx, int *int_idx,
                              int *stack_idx, int32_t *dst_off, int *count) {
     if (c->tgt.isa != ISA_RISCV64 || nested) return false;
-    if (esz == 16) {
+    ZcComplexArgRoute route = zc_complex_rv64_arg_route((size_t)esz, false,
+                                                       BE(c)->conv->fp_arg_reg_count - xmm_idx);
+    if (route == ZC_CX_ARG_RV64_QUAD_REF) {
         if (*int_idx < BE(c)->conv->int_arg_reg_count) {
             ir_emit_param_save_int(c, *int_idx, sym_off);
             (*int_idx)++;
@@ -229,9 +229,8 @@ bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, int32_t esz,
         if (*count < 64) dst_off[(*count)++] = sym_off;
         return true;
     }
-    if ((esz == 4 || esz == 8) &&
-        xmm_idx + 2 > BE(c)->conv->fp_arg_reg_count) {
-        int words = (esz == 4) ? 1 : 2;
+    if (route == ZC_CX_ARG_RV64_GP) {
+        int words = (int)zc_complex_rv64_gp_words((size_t)esz);
         for (int w = 0; w < words; w++) {
             int32_t dst = sym_off - w * 8;
             if (*int_idx < BE(c)->conv->int_arg_reg_count) {
@@ -298,12 +297,11 @@ bool zc_cx_rv_sret_return(ZeroCCCompiler *c, int caddr, int32_t sret_off) {
  * named _Complex placement (see zc_cx_rv_param_incoming). */
 void zc_cx_rv_va_start_count(size_t el_size, int fp_regs, int gp_regs,
                              int *fp_idx, int *gp_idx, int *stack_named) {
-    if (el_size == 16) {
-        if (*gp_idx < gp_regs) (*gp_idx)++; else (*stack_named)++;
-    } else if (*fp_idx + 2 <= fp_regs) {
+    ZcComplexArgRoute route = zc_complex_rv64_arg_route(el_size, false, fp_regs - *fp_idx);
+    if (route == ZC_CX_ARG_RV64_FP) {
         *fp_idx += 2;
     } else {
-        int words = (el_size == 4) ? 1 : 2;
+        int words = (int)zc_complex_rv64_gp_words(el_size);
         for (int w = 0; w < words; w++) {
             if (*gp_idx < gp_regs) (*gp_idx)++; else (*stack_named)++;
         }
@@ -322,11 +320,12 @@ int zc_cx_rv_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     c->loc.stack_frame += (int32_t)(el_sz * 2 > 16 ? el_sz * 2 : 16);
     int obj = zc_alloc_temp(c);
     ir_emit_lea(c, obj, BE(c)->fp_reg, -c->loc.stack_frame);
-    if (el_sz == 4) {
+    ZcComplexArgRoute route = zc_complex_rv64_arg_route(el_sz, true, 0);
+    if (route == ZC_CX_ARG_RV64_GP && zc_complex_rv64_gp_words(el_sz) == 1) {
         int wv = zc_alloc_temp(c);
         zc_va_read_unit(c, ap_addr, false, wv);
         ir_emit_store_64(c, wv, obj);
-    } else if (el_sz == 8) {
+    } else if (route == ZC_CX_ARG_RV64_GP) {
         int rv = zc_alloc_temp(c);
         zc_va_read_unit(c, ap_addr, false, rv);
         ir_emit_store_64(c, rv, obj);

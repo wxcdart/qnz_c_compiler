@@ -55,13 +55,6 @@ static inline int zc_a64_read_vec8(ZeroCCCompiler *c) {
     return addr;
 }
 
-/* Only the x86 ABI uses one packed FP return register for two float
- * components. AArch64 and RISC-V use two scalar FP return registers;
- * AArch32 hard-float uses two S lanes, handled at its ABI boundary. */
-static inline bool zc_cfloat_return_packed(const ZeroCCCompiler *c) {
-    return c->tgt.isa == ISA_X86_64;
-}
-
 /* Build {real, 0} at the declared floating-complex element width.
  * Return marshalling then applies the same ABI as a complex operand. */
 static inline int zc_cx_scalar_return_object(ZeroCCCompiler *c, int model, unsigned esz) {

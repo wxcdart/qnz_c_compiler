@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T16:35:43Z
+timestamp: 2026-12-22T16:53:45Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-22 — Updated `isa-backends.md`
+- Sprint 1012: share complex value layout across ABI lowering boundaries
 
 ## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 1010: share short-vector classification for fixed AArch32 d0/d1 and AArch64 D/Q results; retain Sprint 1025 variadic r0-r3 returns.

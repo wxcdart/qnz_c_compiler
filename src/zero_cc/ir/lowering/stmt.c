@@ -8,6 +8,7 @@
 #include <stdio.h>
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/x87_ext80_complex.h"
 #include "zero_cc/core/lto.h"
@@ -1730,16 +1731,12 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         }
         bool ret_cx_type = (cur_fn2 && zero_cc_type_is_complex(&cur_fn2->return_type));
         if (ret_cx_type) {
-            bool ret_cx_is_fp = (cur_fn2->return_type.base &&
-                                 (cur_fn2->return_type.base->tag == TYPE_FLOAT ||
-                                  cur_fn2->return_type.base->tag == TYPE_DOUBLE ||
-                                  cur_fn2->return_type.base->is_long_double));
-            size_t ret_esz = (cur_fn2->return_type.base && cur_fn2->return_type.base->size > 0)
-                             ? cur_fn2->return_type.base->size : (ret_cx_is_fp ? 8 : 4);
-            size_t ret_csz = cur_fn2->return_type.size ? cur_fn2->return_type.size : ret_esz * 2;
+            ZcComplexLayout layout = zc_complex_result_layout(c, &cur_fn2->return_type, true);
+            bool ret_cx_is_fp = layout.floating;
+            size_t ret_esz = layout.part_bytes, ret_csz = layout.object_bytes;
             /* Sprint 834: AArch32 _Complex float returns in s0/s1;
              * a variadic AArch32 floating _Complex return is sret. */
-            bool a32_cf = c->tgt.isa == ISA_AARCH32 && ret_cx_is_fp && ret_esz == 4;
+            bool a32_cf = layout.result == ZC_CX_RET_A32_SPAIR;
             bool a32_cx_sret = c->tgt.isa == ISA_AARCH32 && ret_cx_is_fp &&
                                ret_esz <= 8 && cur_fn2->is_variadic;
             bool scalar_cx_object = c->tgt.isa != ISA_X86_64 && ret_cx_is_fp &&
@@ -1867,14 +1864,14 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
             }
-            if (ret_cx_is_fp && ret_esz == 16 && c->tgt.isa == ISA_RISCV64 &&
+            if (layout.result == ZC_CX_RET_RV64_QUAD_SRET &&
                 zc_cx_rv_sret_return(c, caddr, cur_fn2->sret_stack_offset)) {
                 return;
             }
             if (ret_cx_is_fp) {
                 int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)ret_esz);
                 int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
-                if (ret_esz == 4 && zc_cfloat_return_packed(c)) {
+                if (layout.result == ZC_CX_RET_PACKED_F32) {
                     /* psABI: a _Complex float return is ONE register - real
                      * in the low 32 bits, imaginary in the HIGH 32 bits.
                      * The stack object already holds that exact 8-byte bit
@@ -1890,7 +1887,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     /* AArch64 and RISC-V: two separate float registers. */
                     ir_emit_vloadss_raw(c, (uint32_t)VREG_F0, (uint32_t)caddr);
                     ir_emit_vloadss_raw(c, (uint32_t)VREG_F1, (uint32_t)a2);
-                } else if (ret_esz == 16 && c->tgt.isa == ISA_AARCH64) {
+                } else if (layout.result == ZC_CX_RET_A64_QUAD) {
                     /* Sprint 985: q0/q1 hold binary128 parts; the
                      * internal object is double payloads, so build
                      * the ABI object first. */
@@ -1919,7 +1916,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ir_emit_vloadsd(c, (uint32_t)VREG_F1, (uint32_t)a2);
                 }
             } else {
-                if (ret_csz <= 8 && !(ret_csz == 8 && zc_target_is_32bit(c))) {
+                if (!layout.int_pair_offset) {
                     if (ret_csz == 1 || ret_csz == 2) ir_emit_load_16(c, VREG_0, caddr);
                     else if (ret_csz == 4) ir_emit_load_32(c, VREG_0, caddr);
                     else ir_emit_deref(c, VREG_0, caddr);
@@ -1932,7 +1929,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                      * returned the stack address as the real part). */
                     int w0 = zc_alloc_temp(c);
                     ir_emit_deref(c, w0, caddr);
-                    int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, ret_csz > 8 ? 8 : 4);
+                    int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)layout.int_pair_offset);
                     int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
                     int w1 = zc_alloc_temp(c);
                     ir_emit_deref(c, w1, a2);

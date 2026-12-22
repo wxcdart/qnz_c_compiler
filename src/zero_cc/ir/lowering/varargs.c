@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/ir/lowering/x87_ld_convert.h"
 #include "zero_cc/parser/vla_struct.h"
@@ -146,16 +147,15 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                      * double/long double and _Complex long long, so the first variadic read returned the
                      * named value's second half. x86-64 _Complex long double is the stack case above. */
                     const ZeroCCType *el = ps->type.base;
-                    bool el_fp = el->tag == TYPE_FLOAT || el->tag == TYPE_DOUBLE ||
-                                 el->is_long_double;
-                    if (el_fp && c->tgt.isa == ISA_RISCV64 && !fn->is_nested &&
-                        (el->size == 4 || el->size == 8 || el->size == 16)) {
-                        zc_cx_rv_va_start_count(el->size, fp_regs, gp_regs,
+                    ZcComplexLayout layout = zc_complex_layout(c, el->size, ps->type.size,
+                                                                 zero_cc_type_is_floating(el) || el->is_long_double);
+                    ZcComplexArgRoute route = zc_complex_arg_route(c, layout, fn->is_nested, false, fp_regs - fp_idx);
+                    if (route == ZC_CX_ARG_RV64_FP || route == ZC_CX_ARG_RV64_GP ||
+                        route == ZC_CX_ARG_RV64_QUAD_REF) {
+                        zc_cx_rv_va_start_count(layout.part_bytes, fp_regs, gp_regs,
                                                 &fp_idx, &gp_idx, &stack_named);
-                    } else if (el_fp) {
-                        int slots = (el->size == 4 &&
-                                     zc_target_complex_float_in_single_fp_reg(c)) ? 1 : 2;
-                        for (int sl = 0; sl < slots; sl++) {
+                    } else if (layout.floating) {
+                        for (unsigned sl = 0; sl < layout.fp_units; sl++) {
                             if (fp_idx < fp_regs) fp_idx++; else stack_named++;
                         }
                     } else {
@@ -478,8 +478,12 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
          * address. */
         if (t_t && t_t->kind == TYPE_KIND_COMPLEX) {
             TypeInfo *el = t_t->details.array.base;
-            size_t el_sz = el ? type_size(el) : 8;
-            bool el_fp = el ? type_is_floating(el) : true;
+            ZcComplexLayout layout = zc_complex_layout(c, el ? type_size(el) : 8, 0,
+                                                         el ? type_is_floating(el) : true);
+            size_t el_sz = layout.part_bytes;
+            bool el_fp = layout.floating;
+            ZeroCCFunction *va_fn = zero_cc_get_current_fn(c);
+            ZcComplexArgRoute route = zc_complex_arg_route(c, layout, va_fn && va_fn->is_nested, true, 0);
             if (zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_ARM32 ||
                 zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) {
                 /* Sprint 472: 32-bit va_list - 4-byte fields (+0 gp,
@@ -490,7 +494,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                  * convention, matching the caller); integer complex is
                  * csz/4 plain words. Materialize the halves into a
                  * 16-byte stack object and return its address. */
-                size_t csz32 = el_sz * 2;
+                size_t csz32 = layout.object_bytes;
                 bool ok32 = el_fp ? (el_sz == 4 || el_sz == 8 || el_sz == 16)
                                   : (csz32 == 2 || csz32 == 4 || csz32 == 8 || csz32 == 16);
                 if (ok32) {
@@ -510,7 +514,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         c->loc.stack_frame += (int32_t)(csz32 > 16 ? csz32 : 16);
                         int obj = zc_alloc_temp(c);
                         ir_emit_lea(c, obj, BE(c)->fp_reg, -c->loc.stack_frame);
-                        if (el_fp && el_sz >= 8 && zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) {
+                        if (route == ZC_CX_ARG_RV32_REF && zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) {
                             /* Sprint 813: anonymous _Complex double arrives by
                              * reference: one GP word pointing at the caller copy. */
                             int ptr = zc_alloc_temp(c);
@@ -640,15 +644,12 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             /* Sprint 985: nested callees keep the internal FP-stream
              * convention on the caller side, so va_arg must not read
              * the psABI GP stream there. */
-            ZeroCCFunction *va_fn = zero_cc_get_current_fn(c);
-            if (c->tgt.isa == ISA_RISCV64 && el_fp &&
-                !(va_fn && va_fn->is_nested) &&
-                (el_sz == 4 || el_sz == 8 || el_sz == 16)) {
+            if (route == ZC_CX_ARG_RV64_GP || route == ZC_CX_ARG_RV64_QUAD_REF) {
                 int rv_obj = zc_cx_rv_va_arg(c, arena, node, el_sz);
                 if (rv_obj != TEMP_NONE) return rv_obj;
             }
-            bool one_slot = el_fp && el_sz == 4 && zc_target_complex_float_in_single_fp_reg(c);
-            size_t csz = el_sz * 2;
+            bool one_slot = layout.fp_units == 1;
+            size_t csz = layout.object_bytes;
             if (!c->is_win64_abi && (el_fp || el_sz == 1 || el_sz == 2 || el_sz == 4 || el_sz == 8) &&
                 (one_slot || csz == 2 || csz == 4 || csz == 8 || csz == 16 || csz == 32)) {
                 int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);

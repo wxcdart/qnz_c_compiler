@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/x87_ld_convert.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
@@ -881,11 +882,12 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 /* C99 complex: psABI _Complex float in ONE FP register;
                  * _Complex double (RV32 _Complex float) in TWO FP slots. */
                 int32_t esz = sym->type.base ? (int32_t)sym->type.base->size : 8; if (esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
-                bool is_flt = (esz == 4);
+                ZcComplexLayout layout = zc_complex_layout(c, (size_t)esz, sym->type.size, true);
+                bool is_flt = (layout.part_bytes == 4);
                 if (zc_cx_rv_param_incoming(c, fn->is_nested, esz, sym->stack_offset,
                                             xmm_idx, &int_idx, &stack_idx,
                                             rv_cxld_dst_off, &rv_cxld_count)) {
-                } else                 if (is_flt && zc_target_complex_float_in_single_fp_reg(c)) {
+                } else if (layout.fp_units == 1) {
                     if (xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                         ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 0);
                     } else {

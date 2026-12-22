@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/ir/lowering/a32_vfp_groups.h"
@@ -1083,33 +1084,17 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
             pt_cx->tag == TYPE_FLOAT || pt_cx->tag == TYPE_DOUBLE,
             pt_cx->tag == TYPE_BOOL, pt_cx->size, zero_cc_type_is_unsigned(pt_cx));
     } else if (param_is_cx || arg_is_cx) {
-        /* The declared width sets the ABI; an unprototyped call uses the argument width. */
-        size_t cesz = 8;
-        if (param_is_cx && cx_formal->base &&
-            cx_formal->base->size > 0) {
-            cesz = cx_formal->base->size;
-        } else if (cx_ati && cx_ati->details.array.base) {
-            cesz = type_size(cx_ati->details.array.base);
-        }
-        /* Read the argument's own element width, not the formal's. */
-        size_t read_esz = cesz;
-        if (arg_is_cx && cx_ati && cx_ati->details.array.base)
-            read_esz = type_size(cx_ati->details.array.base);
-        /* Sprint 985: half/bf16 elements are FP only on AArch64
-         * (h-lane HFA); other targets keep the integer-word path
-         * their param save expects. */
-        bool el_is_fp = (param_is_cx && cx_formal->base) ?
-                        (cx_formal->base->tag == TYPE_FLOAT ||
-                         cx_formal->base->tag == TYPE_DOUBLE ||
-                         (c->tgt.isa == ISA_AARCH64 &&
-                          zc_cx_elem_half_zt(cx_formal->base) != 0)) :
-                        ((cx_ati && cx_ati->details.array.base) ? type_is_floating(cx_ati->details.array.base) : true);
-        int arg_half = (cx_ati && cx_ati->details.array.base) ?
-                       zc_cx_elem_half_ti(cx_ati->details.array.base) : 0;
-        if (el_is_fp && cesz != 2 && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16; 2 = _Float16/__bf16 (985) */
-        if (!el_is_fp && cesz != 1 && cesz != 2 && cesz != 4 && cesz != 8) cesz = 4;
-        size_t csz = cesz * 2;
-        if (is_var_arg && arg_is_cx && el_is_fp && cesz >= 8 && c->tgt.isa == ISA_RISCV32) {
+        const ZeroCCType *formal_elem = param_is_cx ? cx_formal->base : NULL;
+        const TypeInfo *actual_elem = cx_ati ? cx_ati->details.array.base : NULL;
+        ZcComplexLayout layout = zc_complex_call_layout(c, formal_elem, actual_elem);
+        size_t cesz = layout.part_bytes, csz = layout.object_bytes;
+        size_t read_esz = arg_is_cx && actual_elem ? type_size(actual_elem) :
+                          zc_complex_call_part(formal_elem, actual_elem);
+        int arg_half = zc_cx_elem_half_ti(actual_elem);
+        bool cx_nested = (*callee_fn) && (*callee_fn)->is_nested;
+        ZcComplexArgRoute route = zc_complex_arg_route(c, layout, cx_nested, is_var_arg,
+                                                      fp_regs_avail - *fp_stream);
+        if (arg_is_cx && route == ZC_CX_ARG_RV32_REF) {
             /* Sprint 813: psABI aggregate > 2*XLEN is by reference: anonymous
              * _Complex double marshals one GP word pointing at a caller copy,
              * not even-aligned half pairs (AAPCS32 shape below). Named still
@@ -1130,7 +1115,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                                     int_spill_offsets, int_spill_stack_pos, stack_arg_count);
             c->expr.is_float = 0; return true;
         }
-        if (el_is_fp) {
+        if (layout.floating) {
             int r_val = TEMP_NONE, i_val = TEMP_NONE;
             if (!arg_is_cx) {
                 r_val = (*temp);
@@ -1166,9 +1151,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                     int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
                     int_spill_offsets[(*int_arg_idx)] = arg_slot - ch * 8; (*int_arg_idx)++; }
                 c->expr.is_float = 0; return true; }
-            bool cx_nested = (*callee_fn) && (*callee_fn)->is_nested;
-            if (!cx_nested && c->tgt.isa == ISA_AARCH64 &&
-                (cesz == 2 || cesz == 4 || cesz == 8 || cesz == 16)) {
+            if (route == ZC_CX_ARG_A64_HFA) {
                 /* Sprint 974: AAPCS64 floating _Complex is a two-lane
                  * HFA (s/d/q pair, whole object on the stack past the
                  * FP window). Marshal the raw object when the widths
@@ -1206,7 +1189,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                                     stack_arg_count);
                 c->expr.is_float = 0; return true;
             }
-            if (!cx_nested && c->tgt.isa == ISA_RISCV64 && cesz == 16) {
+            if (route == ZC_CX_ARG_RV64_QUAD_REF) {
                 /* Sprint 974: psABI _Complex long double / _Float128
                  * (> 2*XLEN) is by reference: one GP/stack slot
                  * pointing at a caller copy whose parts are true
@@ -1224,14 +1207,13 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                                         int_spill_offsets, int_spill_stack_pos, stack_arg_count);
                 c->expr.is_float = 0; return true;
             }
-            if (!cx_nested && c->tgt.isa == ISA_RISCV64 && (cesz == 4 || cesz == 8) &&
-                (is_var_arg || (*fp_stream) + 2 > fp_regs_avail)) {
+            if (route == ZC_CX_ARG_RV64_GP) {
                 /* Sprint 974: psABI anonymous variadic floating
                  * _Complex rides the GP stream (float packed into one
                  * word, double as two words), and a named _Complex
                  * that does not wholly fit the remaining fa registers
                  * falls back to the GP stream whole, never split. */
-                if (cesz == 4) {
+                if (zc_complex_rv64_gp_words(cesz) == 1) {
                     c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
                     int32_t slot = c->loc.stack_frame;
                     int sa = zc_alloc_temp(c);
@@ -1293,7 +1275,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                                                  int_spill_offsets, int_spill_stack_pos, stack_arg_count);
                     }
                 }
-            } else if (cesz == 4 && zc_target_complex_float_in_single_fp_reg(c)) {
+            } else if (layout.fp_units == 1) {
                 /* psABI: _Complex float travels in ONE FP
                  * slot - the register's low 32 bits hold the
                  * real half and the HIGH 32 bits the

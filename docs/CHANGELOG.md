@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1012: Share complex ABI boundary layout across calls, named parameters, returns, `va_start`, and `va_arg`. Preserve target placement and conversions, including half/quad arguments and the nested-function convention.
 - Sprint 1010: Share fixed short-vector classification while keeping AArch32 128-bit return lanes distinct from AArch64 Q registers. Preserve Sprint 1025's variadic return in r0-r3.
 - Sprint 1025: return AArch32 variadic 128-bit vectors in r0-r3 instead of through a hidden pointer. Fixed VFP results and same-size non-HFA aggregates keep their existing conventions. Separate GCC and ZeroCC caller/callee builds cover direct and indirect calls with both emitters.
 - Sprint 1026: Add a GitHub API transport to the landing lease. GraphQL `updateRefs` fenced by `beforeOid` gives the same atomic lock+main compare-and-swap as `push --atomic --force-with-lease` for lanes whose only write path is the API; candidate commits upload through the Git Data API with tree-hash assertion. Queue state moves from a bare blob to a commit carrying `state.json` (the only target type `updateRefs` accepts); both transports read the legacy blob and convert on first write.
