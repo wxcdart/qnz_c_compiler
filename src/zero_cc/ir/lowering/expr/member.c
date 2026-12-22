@@ -154,6 +154,21 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
          * word and the field came back zero. */
         bool member_bf64 = (node->flags & NODE_MEMBER_IS_BITFIELD) &&
             ((int)(node->aux.step & 0xFF) + (int)((node->aux.step >> 8) & 0xFF)) > 32;
+        /* Sprint 1002: ILP32 declared __int128 field wider than 32
+         * bits reads byte-wise into an address-form slot. */
+        if (zc_target_is_32bit(c) && (node->flags & NODE_MEMBER_IS_BITFIELD) &&
+            (int)((node->aux.step >> 8) & 0xFF) > 32 &&
+            ((int)((node->aux.step >> 8) & 0xFF) > 64 ||
+             (member_ti && member_ti->kind == TYPE_KIND_INT128)) &&
+            ((node->aux.step >> 17) & 1) == 0) {
+            int bf_addr = zero_cc_lower_lvalue_addr(c, arena, ref);
+            if (bf_addr != TEMP_NONE) {
+                return zc_bf_w32_i128_load(c, bf_addr,
+                    (int)(node->aux.step & 0xFF),
+                    (int)((node->aux.step >> 8) & 0xFF),
+                    ((node->aux.step >> 16) & 1) != 0);
+            }
+        }
         /* Sprint 450: a field of at most 64 bits crossing the 64-bit
          * boundary (packed straddle) reads byte-wise from its
          * container address - the load128 path has no 32-bit emitter

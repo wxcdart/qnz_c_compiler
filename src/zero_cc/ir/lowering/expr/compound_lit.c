@@ -354,6 +354,14 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
                     if (zc_type_bf_is_bool(&sym->type, abs_off, boff))
                         val_temp = zc_bool_init_value(c, val_temp, elem_reg_ti);
+                    if (bw <= 64 && !bf_sso && zc_target_is_32bit(c) &&
+                        c->expr.is_128) {
+                        /* Sprint 1002: __int128 RHS into a 33..64-bit
+                         * field on ILP32 (slot address, not a pair). */
+                        zc_bf_w32_i128_store(c, addr_temp, boff, bw, val_temp);
+                        cur_ref = elem_node->next;
+                        continue;
+                    }
                     if (bw <= 64 && !bf_sso) {
                         /* Sprint 450: packed straddle across the
                          * 64-bit boundary - byte-window store (the
@@ -374,6 +382,17 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                         if (bf_wide) ir_emit_and64(c, masked, v, vm_t);
                         else ir_emit_and(c, masked, v, vm_t);
                         zc_bf_store_bytes(c, addr_temp, boff, bw, masked, bf_wide);
+                        cur_ref = elem_node->next;
+                        continue;
+                    }
+                    if (zc_target_is_32bit(c) && !bf_sso) {
+                        /* Sprint 1002: bw > 64 on ILP32 - word-domain
+                         * store (GPR128 RMW has no 32-bit emitter). */
+                        int slot = c->expr.is_128 ? val_temp
+                            : zc_w32_i128_from_scalar(c, val_temp,
+                                                      c->expr.is_64,
+                                                      !bf_signed);
+                        zc_bf_w32_i128_store(c, addr_temp, boff, bw, slot);
                         cur_ref = elem_node->next;
                         continue;
                     }
@@ -444,6 +463,32 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     }
                     if (zc_type_bf_is_bool(&sym->type, abs_off, boff))
                         val_temp = zc_bool_init_value(c, val_temp, elem_reg_ti);
+                    if (zc_target_is_32bit(c) && !bf_sso && bw > 32 &&
+                        (c->expr.is_128 ||
+                         (elem_reg_ti && elem_reg_ti->kind == TYPE_KIND_INT128))) {
+                        /* Sprint 1002: __int128 field 33..64 bits,
+                         * ILP32 word-domain store. */
+                        bool bf_signed = false;
+                        if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
+                            for (size_t bmi = 0; bmi < sym->type.member_count; bmi++) {
+                                const ZeroCCStructMember *bmf = &sym->type.members[bmi];
+                                if (bmf->is_bitfield && bmf->offset == abs_off &&
+                                    bmf->bit_offset == boff) {
+                                    bf_signed = bmf->is_signed;
+                                    break;
+                                }
+                            }
+                        }
+                        int slot = c->expr.is_128 ? val_temp
+                            : zc_w32_i128_from_scalar(c, val_temp,
+                                                      c->expr.is_64,
+                                                      !bf_signed);
+                        int addr_temp = zc_alloc_temp(c);
+                        ir_emit_lea(c, addr_temp, TEMP_NONE, abs_store_off);
+                        zc_bf_w32_i128_store(c, addr_temp, boff, bw, slot);
+                        cur_ref = elem_node->next;
+                        continue;
+                    }
                     uint64_t vmask = (bw >= 64) ? ~0ULL : ((1ULL << bw) - 1);
                     uint64_t fmask = (bw >= 64) ? ~0ULL : (vmask << boff);
                     /* Sprint 450: an 8-byte container on a 32-bit

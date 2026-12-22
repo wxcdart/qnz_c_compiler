@@ -381,6 +381,130 @@ void zc_bf_store_bytes(ZeroCCCompiler *c, int addr_temp, int bit_offset,
     }
 }
 
+/* Sprint 1002: declared __int128 bit-field wider than 32 bits on
+ * ILP32. The GPR128 RMW path has no 32-bit emitter (temps there are
+ * slot addresses), and the 64-bit container path truncates the RHS.
+ * Word-domain load/store into an address-form slot. Little-endian
+ * units only; callers exclude scalar_storage_order big-endian. */
+static int bf_w32_word_addr(ZeroCCCompiler *c, int addr, int word_idx) {
+    return bf_byte_addr(c, addr, word_idx * 4);
+}
+static int bf_w32_imm(ZeroCCCompiler *c, int32_t v) {
+    int t = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, t, v);
+    return t;
+}
+static int bf_w32_shift(ZeroCCCompiler *c, int v, int amt, bool left) {
+    if (!amt) return v;
+    int a = bf_w32_imm(c, amt);
+    int t = zc_alloc_temp(c);
+    if (left) ir_emit_shl(c, t, v, a);
+    else ir_emit_shr(c, t, v, a);
+    return t;
+}
+
+int zc_bf_w32_i128_load(ZeroCCCompiler *c, int addr_temp, int bit_offset,
+                        int bit_width, bool is_signed) {
+    int slot = zc_w32_i128_slot(c);
+    int first_w = bit_offset / 32;
+    int last_w = (bit_offset + bit_width - 1) / 32;
+    int uw[8];
+    for (int i = first_w; i <= last_w && i < 8; i++) {
+        uw[i] = zc_alloc_temp(c);
+        ir_emit_load_32(c, uw[i], bf_w32_word_addr(c, addr_temp, i));
+    }
+    int vw[4];
+    for (int k = 0; k < 4; k++) {
+        int pos = bit_offset + k * 32;
+        if (k * 32 >= bit_width) { vw[k] = bf_w32_imm(c, 0); continue; }
+        int wi = pos / 32, sh = pos % 32;
+        int v = bf_w32_shift(c, uw[wi], sh, false);
+        if (sh && wi + 1 <= last_w) {
+            int hi = bf_w32_shift(c, uw[wi + 1], 32 - sh, true);
+            int t = zc_alloc_temp(c);
+            ir_emit_or(c, t, v, hi);
+            v = t;
+        }
+        vw[k] = v;
+    }
+    if (bit_width % 32) {
+        int k = bit_width / 32;
+        int m = bf_w32_imm(c, (int32_t)((1u << (bit_width % 32)) - 1u));
+        int t = zc_alloc_temp(c);
+        ir_emit_and(c, t, vw[k], m);
+        vw[k] = t;
+    }
+    if (is_signed && bit_width < 128) {
+        int k = (bit_width - 1) / 32, sb = (bit_width - 1) % 32;
+        int s1 = bf_w32_shift(c, vw[k], sb, false);
+        int one = bf_w32_imm(c, 1);
+        int sign = zc_alloc_temp(c);
+        ir_emit_and(c, sign, s1, one);
+        int neg = zc_alloc_temp(c);
+        ir_emit_neg(c, neg, sign); /* 0 or -1 */
+        if (bit_width % 32) {
+            unsigned keep = (1u << (bit_width % 32)) - 1u;
+            int km = bf_w32_imm(c, (int32_t)keep);
+            int kept = zc_alloc_temp(c);
+            ir_emit_and(c, kept, vw[k], km);
+            int fm = bf_w32_imm(c, (int32_t)~keep);
+            int fill = zc_alloc_temp(c);
+            ir_emit_and(c, fill, neg, fm);
+            int t = zc_alloc_temp(c);
+            ir_emit_or(c, t, kept, fill);
+            vw[k] = t;
+        }
+        for (int i = k + 1; i < 4; i++) vw[i] = neg;
+    }
+    for (int k = 0; k < 4; k++)
+        ir_emit_store_32(c, vw[k], bf_w32_word_addr(c, slot, k));
+    c->expr.is_float = 0;
+    c->expr.is_128 = 1;
+    c->expr.is_64 = 0;
+    return slot;
+}
+
+void zc_bf_w32_i128_store(ZeroCCCompiler *c, int addr_temp, int bit_offset,
+                          int bit_width, int slot) {
+    int first_w = bit_offset / 32;
+    int last_w = (bit_offset + bit_width - 1) / 32;
+    int vw[4];
+    for (int k = 0; k < 4; k++) {
+        vw[k] = zc_alloc_temp(c);
+        ir_emit_load_32(c, vw[k], bf_w32_word_addr(c, slot, k));
+    }
+    for (int wi = first_w; wi <= last_w && wi < 8; wi++) {
+        int lo = wi * 32 > bit_offset ? wi * 32 : bit_offset;
+        int hi = (wi + 1) * 32 < bit_offset + bit_width
+                     ? (wi + 1) * 32 : bit_offset + bit_width;
+        unsigned keep = 0;
+        for (int b = lo; b < hi; b++) keep |= 1u << (b - wi * 32);
+        int a = bf_w32_word_addr(c, addr_temp, wi);
+        int cur = zc_alloc_temp(c);
+        ir_emit_load_32(c, cur, a);
+        int cm = bf_w32_imm(c, (int32_t)~keep);
+        int cleared = zc_alloc_temp(c);
+        ir_emit_and(c, cleared, cur, cm);
+        /* Value bits for this unit word: value bit lo-bit_offset. */
+        int q = lo - bit_offset;
+        int vk = q / 32, sh = q % 32;
+        int bits = bf_w32_shift(c, vw[vk], sh, false);
+        if (sh && vk + 1 < 4) {
+            int hi_bits = bf_w32_shift(c, vw[vk + 1], 32 - sh, true);
+            int t = zc_alloc_temp(c);
+            ir_emit_or(c, t, bits, hi_bits);
+            bits = t;
+        }
+        bits = bf_w32_shift(c, bits, lo - wi * 32, true);
+        int km = bf_w32_imm(c, (int32_t)keep);
+        int masked = zc_alloc_temp(c);
+        ir_emit_and(c, masked, bits, km);
+        int comb = zc_alloc_temp(c);
+        ir_emit_or(c, comb, cleared, masked);
+        ir_emit_store_32(c, comb, a);
+    }
+}
+
 /* _Bool bit-field conversion (C99 6.3.1.2 + 6.5.16.1): the value stored
  * is the source converted to _Bool (value != 0), NOT the source masked
  * to the field width - s.f = 2, s.f = 0.5 and s.f += 2 all store 1.
@@ -515,6 +639,52 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
     bool is_bool = ((left_node->aux.step >> 22) & 1) != 0 ||
                    (bf_ti && bf_ti->kind == TYPE_KIND_BOOL);
     bool op_is_compound = (op != TK_ASSIGN && op != '=');
+    /* Sprint 1002: ILP32 declared __int128 field wider than 32 bits:
+     * byte-domain RMW on an address-form slot. */
+    if (zc_target_is_32bit(c) && !sso_be && bit_width > 32 &&
+        (bit_width > 64 || (bf_ti && bf_ti->kind == TYPE_KIND_INT128))) {
+        int old_slot = TEMP_NONE;
+        int val_slot;
+        if (op_is_compound) {
+            old_slot = zc_bf_w32_i128_load(c, addr_temp, bit_offset,
+                                           bit_width, is_signed);
+            int rhs_slot = right_is_128 ? right_temp
+                : zc_w32_i128_from_scalar(c, right_temp, right_is_64,
+                                          right_unsigned);
+            switch (op) {
+                case TK_ADD_ASSIGN:
+                    val_slot = zc_w32_i128_binop(c, TK_PLUS, old_slot, rhs_slot, !is_signed); break;
+                case TK_SUB_ASSIGN:
+                    val_slot = zc_w32_i128_binop(c, TK_MINUS, old_slot, rhs_slot, !is_signed); break;
+                case TK_MUL_ASSIGN:
+                    val_slot = zc_w32_i128_binop(c, TK_STAR, old_slot, rhs_slot, !is_signed); break;
+                case TK_AND_ASSIGN:
+                    val_slot = zc_w32_i128_binop(c, TK_AMP, old_slot, rhs_slot, !is_signed); break;
+                case TK_OR_ASSIGN:
+                    val_slot = zc_w32_i128_binop(c, TK_PIPE, old_slot, rhs_slot, !is_signed); break;
+                case TK_XOR_ASSIGN:
+                    val_slot = zc_w32_i128_binop(c, TK_CARET, old_slot, rhs_slot, !is_signed); break;
+                case TK_DIV_ASSIGN:
+                    val_slot = zc_w32_i128_divmod(c, TK_SLASH, old_slot, rhs_slot, !is_signed); break;
+                case TK_MOD_ASSIGN:
+                    val_slot = zc_w32_i128_divmod(c, TK_PERCENT, old_slot, rhs_slot, !is_signed); break;
+                case TK_SHL_ASSIGN:
+                    val_slot = zc_w32_i128_shift(c, TK_SHL, old_slot, right_temp, !is_signed); break;
+                case TK_SHR_ASSIGN:
+                    val_slot = zc_w32_i128_shift(c, TK_SHR, old_slot, right_temp, !is_signed); break;
+                default: val_slot = rhs_slot; break;
+            }
+        } else {
+            val_slot = right_is_128 ? right_temp
+                : zc_w32_i128_from_scalar(c, right_temp, right_is_64,
+                                          right_unsigned);
+        }
+        zc_bf_w32_i128_store(c, addr_temp, bit_offset, bit_width, val_slot);
+        if (post) return old_slot;
+        /* Assignment value: field value masked/sign-extended. */
+        return zc_bf_w32_i128_load(c, addr_temp, bit_offset, bit_width,
+                                   is_signed);
+    }
     /* FP/complex RHS temp must not be widened as an integer pair/128. */
     bool bool_special_rhs = is_bool &&
         (right_is_float ||

@@ -1352,6 +1352,11 @@ int zc_bf_load_bytes(ZeroCCCompiler *c, int addr_temp, int bit_offset,
                      int bit_width, bool wide);
 void zc_bf_store_bytes(ZeroCCCompiler *c, int addr_temp, int bit_offset,
                        int bit_width, int masked_val, bool wide);
+/* Sprint 1002: ILP32 declared __int128 bit-field width > 32. */
+int zc_bf_w32_i128_load(ZeroCCCompiler *c, int addr_temp, int bit_offset,
+                        int bit_width, bool is_signed);
+void zc_bf_w32_i128_store(ZeroCCCompiler *c, int addr_temp, int bit_offset,
+                          int bit_width, int slot);
 int assign_member_bitfield(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                            ZeroCCASTNode *assign_node, ZeroCCASTNode *left_node,
                            int addr_temp, int right_temp, bool right_is_128,
