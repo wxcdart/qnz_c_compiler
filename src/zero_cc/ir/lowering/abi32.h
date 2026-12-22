@@ -85,6 +85,37 @@ static inline Abi32A32Pair abi32_a32_take_i64_pair(int *gpr, int *stack) {
     return (Abi32A32Pair){ .gpr = -1, .stack = first };
 }
 
+/* Sprint 996: AArch32 composite (non-HFA aggregate) word placement,
+ * shared by caller marshalling and callee parameter save. Pure: given
+ * the core/stack word cursors, an 8-byte-aligned aggregate skips one
+ * core register when the next is odd (dummy_core; the caller emits a
+ * dummy word, the callee just skips) or even-aligns the stack cursor
+ * once core registers are exhausted. Words then split core-then-stack
+ * in argument order. Callers advance their own cursors from the
+ * result (caller counts every word, callee stops at r3). */
+static inline int abi32_a32_even_word(int pos) { return (pos + 1) & ~1; }
+
+typedef struct {
+    int dummy_core;   /* 1 when an odd core register is skipped        */
+    int core_first;   /* first core register used (after any dummy)    */
+    int core_words;   /* words placed in core registers                */
+    int stack_first;  /* first stack word used                         */
+} Abi32A32Words;
+
+static inline Abi32A32Words abi32_a32_place_words(int gpr, int stack,
+                                                  unsigned words,
+                                                  int align8) {
+    Abi32A32Words r;
+    r.dummy_core = (align8 && gpr < 4 && (gpr & 1)) ? 1 : 0;
+    r.core_first = gpr + r.dummy_core;
+    if (align8 && r.core_first >= 4) stack = abi32_a32_even_word(stack);
+    int room = 4 - r.core_first;
+    if (room < 0) room = 0;
+    r.core_words = (int)words < room ? (int)words : room;
+    r.stack_first = stack;
+    return r;
+}
+
 /* Reserve consecutive aligned S lanes, or return -1 and close VFP.
  * Start with used == 0. Stack positions are tracked independently. */
 int abi32_a32_take_vfp(uint32_t *used, unsigned lanes, unsigned align);

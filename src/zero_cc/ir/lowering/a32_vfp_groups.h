@@ -8,7 +8,7 @@
 #include "zero_cc/isa/tramp_stub.h" /* A32VfpShape + group signature (750) */
 
 static inline int zc_a32_vfp_stack_word(int pos, A32VfpShape shape) {
-    return shape.words == 2 ? (pos + 1) & ~1 : pos;
+    return shape.words == 2 ? abi32_a32_even_word(pos) : pos;
 }
 
 static inline int zc_a32_vfp_addr(ZeroCCCompiler *c, int base, unsigned off) {
@@ -146,22 +146,30 @@ static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, ZeroCCASTArena *aren
         int slot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) +
                                         (int)((param->size + 7) & ~(size_t)7);
         zc_a32_spill_stack_words(c, temp, slot, words);
-        if (param->align >= 8) {
-            if (*gp_stream < 4 && (*gp_stream & 1)) {
-                int dummy = zc_alloc_temp(c);
-                ir_emit_mov_imm(c, dummy, 0);
-                int dslot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
-                ir_emit_store(c, dummy, BE(c)->fp_reg, -dslot);
-                if (*ni + *nf < IR_CALL_MAX_ARGS) {
-                    ipos[*ni] = 255; ioff[(*ni)++] = dslot;
-                }
-                (*gp_stream)++;
+        Abi32A32Words place = abi32_a32_place_words(
+            *gp_stream, *stack, words, param->align >= 8);
+        if (place.dummy_core) {
+            int dummy = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, dummy, 0);
+            int dslot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+            ir_emit_store(c, dummy, BE(c)->fp_reg, -dslot);
+            if (*ni + *nf < IR_CALL_MAX_ARGS) {
+                ipos[*ni] = 255; ioff[(*ni)++] = dslot;
             }
-            if (*gp_stream >= 4) *stack = (*stack + 1) & ~1;
         }
-        for (unsigned w = 0; w < words && *ni + *nf < IR_CALL_MAX_ARGS; w++) {
-            ipos[*ni] = *gp_stream < 4 ? 255 : (uint8_t)(*stack)++;
-            (*gp_stream)++;
+        /* Cursors advance only for emitted words (IR_CALL_MAX_ARGS cap),
+         * matching the pre-extraction loop exactly. */
+        unsigned emitted = words;
+        int room = IR_CALL_MAX_ARGS - (*ni + *nf);
+        if (room < 0) room = 0;
+        if (emitted > (unsigned)room) emitted = (unsigned)room;
+        *gp_stream = place.core_first + (int)emitted;
+        *stack = place.stack_first +
+                 (emitted > (unsigned)place.core_words
+                      ? (int)emitted - place.core_words : 0);
+        for (unsigned w = 0; w < emitted; w++) {
+            ipos[*ni] = (int)w < place.core_words
+                ? 255 : (uint8_t)(place.stack_first + (int)w - place.core_words);
             ioff[(*ni)++] = slot - (int)(4 * w);
         }
         return true;
@@ -252,16 +260,17 @@ static inline bool zc_a32_group_save_composite(ZeroCCCompiler *c, const ZeroCCSy
         int *int_idx, int *stack) {
     if (!zc_a32_composite_competitor(&sym->type)) return false;
     unsigned words = (unsigned)((sym->type.size + 3) / 4);
-    if (sym->type.align >= 8) {
-        if (*int_idx < 4 && (*int_idx & 1)) (*int_idx)++;
-        if (*int_idx >= 4) *stack = (*stack + 1) & ~1;
-    }
+    Abi32A32Words place = abi32_a32_place_words(
+        *int_idx, *stack, words, sym->type.align >= 8);
+    *int_idx = place.core_first + place.core_words;
+    *stack = place.stack_first + (int)words - place.core_words;
     for (unsigned w = 0; w < words; w++) {
         int32_t dst = sym->stack_offset - (int)(4 * w);
-        if (*int_idx < 4) {
-            ir_emit_param_save_int(c, (*int_idx)++, dst);
+        if ((int)w < place.core_words) {
+            ir_emit_param_save_int(c, place.core_first + (int)w, dst);
         } else {
-            int32_t off = zc_target_caller_arg_offset(c) + 4 * (*stack)++;
+            int32_t off = zc_target_caller_arg_offset(c) +
+                          4 * (place.stack_first + (int)w - place.core_words);
             ir_emit_load(c, VREG_0, BE(c)->fp_reg, off);
             ir_emit_store(c, VREG_0, BE(c)->fp_reg, -dst);
         }

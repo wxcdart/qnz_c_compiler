@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T13:10:12Z
+timestamp: 2026-12-22T13:16:44Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -95,6 +95,13 @@ union8/mix/callee-pair-O1+, rv32 HFA2/HFAD2/HFA4 — Joint 2 claims
 1012-1016 and 996 territory); any other field mismatch fails, and a
 ratcheted field turning correct prints RATCHET-SHRINK. __int128 rows
 stay expected-value oracles (167/168); GCC rejects __int128 on ILP32.
+
+Sprint 996 extraction (narrowed scope): AArch32 composite word
+placement now goes through `abi32_a32_place_words`/`abi32_a32_even_word`
+in `abi32.h`, consumed by caller marshalling and callee parameter save
+in `a32_vfp_groups.h`; matrix identical before/after (56 passed, same
+known-wrong ratchet). Shared-consumer rewiring (call.c/varargs.c/
+complex_abi.c/ret_regs.h) remains deferred until after Joint 2.
 
 ## AArch32 ABI rules
 
