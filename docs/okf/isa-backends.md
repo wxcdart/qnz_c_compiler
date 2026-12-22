@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T02:55:08Z
+timestamp: 2026-12-22T03:45:18Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -137,6 +137,12 @@ emitters changed (non-static, declared in the per-ISA `*_internal.h`).
   [own-linker.md](./own-linker.md).
 
 ## RISC-V ABI rules
+
+RISC-V scalar FP compare consumers emit the requested predicate directly in
+raw and GNU text output. Unordered comparisons are unequal, not equal:
+`!=` inverts `feq.d`; ordered predicates use `flt.d` or `fle.d`. Both
+emitters use the recorded operand registers when materializing a result
+or branch, rather than keeping a scratch ordering value across the IR.
 
 - RV64 LP64D: named `float` register arguments reload with `flw` in
   both emitters for NaN-boxed singles (586). Named float/double

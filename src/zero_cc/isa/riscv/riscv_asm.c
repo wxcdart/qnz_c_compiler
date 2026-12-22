@@ -542,6 +542,25 @@ static void riscv_emit_alu_imm_asm(ZeroCCCompiler *c, uint16_t op, int dst,
     fprintf(out, "\t%s\t%s, %s, %lld\n", mnem, d, s, (long long)v);
 }
 
+/* Materialize the exact FP predicate at its consumer, like raw emission.
+ * Two ordered less-than tests cannot distinguish equality from unordered. */
+static void riscv_emit_fp_pred_asm(ZeroCCCompiler *c, const char *dst_name,
+                                  int cond, FILE *out) {
+    const char *s1 = BE(c)->regs->fp_regs[c->lowering.cmp_src1];
+    const char *s2 = BE(c)->regs->fp_regs[c->lowering.cmp_src2];
+    switch (cond) {
+        case CC_LT: fprintf(out, "\tflt.d\t%s, %s, %s\n", dst_name, s1, s2); break;
+        case CC_LE: fprintf(out, "\tfle.d\t%s, %s, %s\n", dst_name, s1, s2); break;
+        case CC_GT: fprintf(out, "\tflt.d\t%s, %s, %s\n", dst_name, s2, s1); break;
+        case CC_GE: fprintf(out, "\tfle.d\t%s, %s, %s\n", dst_name, s2, s1); break;
+        case CC_EQ: fprintf(out, "\tfeq.d\t%s, %s, %s\n", dst_name, s1, s2); break;
+        default:
+            fprintf(out, "\tfeq.d\t%s, %s, %s\n", dst_name, s1, s2);
+            fprintf(out, "\txori\t%s, %s, 1\n", dst_name, dst_name);
+            break;
+    }
+}
+
 /* COND_SET: materialize predicate into dst (mirrors riscv64_emit_cond_set). */
 static void riscv_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE *out) {
     const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
@@ -550,29 +569,7 @@ static void riscv_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE *
         return;
     }
     if (c->lowering.cmp_is_fp) {
-        switch (cond) {
-            case 0: /* CC_LT: t0 < 0 */
-                fprintf(out, "\tslt\t%s, t0, zero\n", dst_name);
-                break;
-            case 1: /* CC_LE: !(t0 > 0) */
-                fprintf(out, "\tsgt\t%s, t0, zero\n", dst_name);
-                fprintf(out, "\txori\t%s, %s, 1\n", dst_name, dst_name);
-                break;
-            case 2: /* CC_GT: t0 > 0 */
-                fprintf(out, "\tsgt\t%s, t0, zero\n", dst_name);
-                break;
-            case 3: /* CC_GE: !(t0 < 0) */
-                fprintf(out, "\tslt\t%s, t0, zero\n", dst_name);
-                fprintf(out, "\txori\t%s, %s, 1\n", dst_name, dst_name);
-                break;
-            case 4: /* CC_EQ: t0 == 0 */
-                fprintf(out, "\tseqz\t%s, t0\n", dst_name);
-                break;
-            case 5: /* CC_NE: t0 != 0 */
-            default:
-                fprintf(out, "\tsnez\t%s, t0\n", dst_name);
-                break;
-        }
+        riscv_emit_fp_pred_asm(c, dst_name, cond, out);
         return;
     }
     const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
@@ -1082,7 +1079,8 @@ static void riscv_emit_jeq_asm(ZeroCCCompiler *c, const char *label, FILE *out) 
         return;
     }
     if (c->lowering.cmp_is_fp) {
-        fprintf(out, "\tbeq\tt0, zero, %s\n", label);
+        riscv_emit_fp_pred_asm(c, "t0", CC_EQ, out);
+        fprintf(out, "\tbne\tt0, zero, %s\n", label);
     } else {
         const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
         const char *s2_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src2);
@@ -1098,6 +1096,7 @@ static void riscv_emit_jne_asm(ZeroCCCompiler *c, const char *label, FILE *out) 
         return;
     }
     if (c->lowering.cmp_is_fp) {
+        riscv_emit_fp_pred_asm(c, "t0", CC_NE, out);
         fprintf(out, "\tbne\tt0, zero, %s\n", label);
     } else {
         const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
@@ -1114,7 +1113,8 @@ static void riscv_emit_jlt_asm(ZeroCCCompiler *c, const char *label, FILE *out) 
         return;
     }
     if (c->lowering.cmp_is_fp) {
-        fprintf(out, "\tblt\tt0, zero, %s\n", label);
+        riscv_emit_fp_pred_asm(c, "t0", CC_LT, out);
+        fprintf(out, "\tbne\tt0, zero, %s\n", label);
     } else {
         const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
         const char *s2_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src2);
@@ -1130,7 +1130,8 @@ static void riscv_emit_jle_asm(ZeroCCCompiler *c, const char *label, FILE *out) 
         return;
     }
     if (c->lowering.cmp_is_fp) {
-        fprintf(out, "\tble\tt0, zero, %s\n", label);
+        riscv_emit_fp_pred_asm(c, "t0", CC_LE, out);
+        fprintf(out, "\tbne\tt0, zero, %s\n", label);
     } else {
         const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
         const char *s2_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src2);
@@ -1146,7 +1147,8 @@ static void riscv_emit_jgt_asm(ZeroCCCompiler *c, const char *label, FILE *out) 
         return;
     }
     if (c->lowering.cmp_is_fp) {
-        fprintf(out, "\tbgt\tt0, zero, %s\n", label);
+        riscv_emit_fp_pred_asm(c, "t0", CC_GT, out);
+        fprintf(out, "\tbne\tt0, zero, %s\n", label);
     } else {
         const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
         const char *s2_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src2);
@@ -1162,7 +1164,8 @@ static void riscv_emit_jge_asm(ZeroCCCompiler *c, const char *label, FILE *out) 
         return;
     }
     if (c->lowering.cmp_is_fp) {
-        fprintf(out, "\tbge\tt0, zero, %s\n", label);
+        riscv_emit_fp_pred_asm(c, "t0", CC_GE, out);
+        fprintf(out, "\tbne\tt0, zero, %s\n", label);
     } else {
         const char *s1_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src1);
         const char *s2_name = BE(c)->core.get_hw_reg_name(c->lowering.cmp_src2);
@@ -1235,13 +1238,9 @@ static void riscv_emit_fp_mov_asm(ZeroCCCompiler *c, int dst, int src, FILE *out
     fprintf(out, "\tfmv.d\t%s, %s\n", dst_name, src_name);
 }
 
-/* FP CMP: three-way sign into t0 (-1 if src1 < src2, +1 if src1 > src2, 0 if eq) */
+/* FP CMP: the dispatch records operands; no instruction until consumed. */
 static void riscv_emit_fp_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *out) {
-    const char *s1 = (src1 >= 0 && src1 < 32) ? BE(c)->regs->fp_regs[src1] : "fa0";
-    const char *s2 = (src2 >= 0 && src2 < 32) ? BE(c)->regs->fp_regs[src2] : "fa1";
-    fprintf(out, "\tflt.d\tt1, %s, %s\n", s1, s2);
-    fprintf(out, "\tflt.d\tt0, %s, %s\n", s2, s1);
-    fprintf(out, "\tsub\tt0, t0, t1\n");
+    (void)c; (void)src1; (void)src2; (void)out;
 }
 
 /* VARIADIC_SPILL: spill incoming a0..a7 and fa0..fa7 into the 16-slot save area */
