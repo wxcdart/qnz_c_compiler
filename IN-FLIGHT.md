@@ -12,14 +12,15 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 996 | [Joint 1 AArch32 declarative placement table extraction](in-flight/996.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 21 after 995 |
 | 997 | [Joint 1 RISC-V32 declarative placement table extraction](in-flight/997.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 22 after 996 |
 | 1011 | [Preserve AArch64 callee-saved FP registers across mixed calls](in-flight/1011.md) | Instinct compiler lane | claimed | `0f097b92` | 2026-12-29T07:43:41-05:00 | 32 after 1007 |
-| 1008 | [Joint 2 AArch64 variadic HFA shape classification](in-flight/1008.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 33 after 1011 |
-| 1009 | [Joint 2 AArch64 fixed short-vector classification](in-flight/1009.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 34 after 1008 |
-| 1010 | [Joint 2 AArch32 fixed 128-bit vector return classification](in-flight/1010.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 35 after 1009 |
-| 1012 | [Joint 2 share complex ABI classification across call boundaries](in-flight/1012.md) | Instinct compiler lane | claimed | `738b629c` | 2026-12-29T08:02:34-05:00 | 36 after 1010 |
-| 1013 | [Joint 2 route HFA consumers through the shared ABI layout](in-flight/1013.md) | Instinct compiler lane | claimed | `d27221fb` | 2026-12-29T08:02:38-05:00 | 37 after 1012 |
-| 1014 | [Joint 2 share scalar and pair ABI layout in common consumers](in-flight/1014.md) | Instinct compiler lane | claimed | `a64a4c6a` | 2026-12-29T08:02:42-05:00 | 38 after 1013 |
-| 1015 | [Joint 2 share grouped and indirect ABI layout in common consumers](in-flight/1015.md) | Instinct compiler lane | claimed | `a3235614` | 2026-12-29T08:02:46-05:00 | 39 after 1014 |
-| 1016 | [Joint 2 route fixed-vector consumers through the shared ABI layout](in-flight/1016.md) | Instinct compiler lane | claimed | `80f52430` | 2026-12-29T08:02:50-05:00 | 40 after 1015 |
+| 1017 | [Keep ILP32 QEMU reference checks executable](in-flight/1017.md) | Instinct compiler lane | claimed | `0ff4dab0` | 2026-12-29T08:11:19-05:00 | 33 after 1011 |
+| 1008 | [Joint 2 AArch64 variadic HFA shape classification](in-flight/1008.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 34 after 1017 |
+| 1009 | [Joint 2 AArch64 fixed short-vector classification](in-flight/1009.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 35 after 1008 |
+| 1010 | [Joint 2 AArch32 fixed 128-bit vector return classification](in-flight/1010.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 36 after 1009 |
+| 1012 | [Joint 2 share complex ABI classification across call boundaries](in-flight/1012.md) | Instinct compiler lane | claimed | `738b629c` | 2026-12-29T08:02:34-05:00 | 37 after 1010 |
+| 1013 | [Joint 2 route HFA consumers through the shared ABI layout](in-flight/1013.md) | Instinct compiler lane | claimed | `d27221fb` | 2026-12-29T08:02:38-05:00 | 38 after 1012 |
+| 1014 | [Joint 2 share scalar and pair ABI layout in common consumers](in-flight/1014.md) | Instinct compiler lane | claimed | `a64a4c6a` | 2026-12-29T08:02:42-05:00 | 39 after 1013 |
+| 1015 | [Joint 2 share grouped and indirect ABI layout in common consumers](in-flight/1015.md) | Instinct compiler lane | claimed | `a3235614` | 2026-12-29T08:02:46-05:00 | 40 after 1014 |
+| 1016 | [Joint 2 route fixed-vector consumers through the shared ABI layout](in-flight/1016.md) | Instinct compiler lane | claimed | `80f52430` | 2026-12-29T08:02:50-05:00 | 41 after 1015 |
 
 ## Parked claims
 
