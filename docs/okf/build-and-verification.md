@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-22T04:07:09Z
+timestamp: 2026-12-22T13:35:15Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -638,6 +638,17 @@ including Markdown-only claim pushes. Gate bundles: `make check-fast`
 build, `make test`, test-driver, style, OKF lint, claims). Sprint 970
 was claimed under the old hand-edited table, so its migration commit
 is the checker's single bootstrap exemption from the deletion rule.
+
+Sprint 1018 allows compiler gate carry-over only for a proven inert rebase.
+Supply the prior green base, head and compiler SHA-256 from the gate ledger
+via `ZC_GATE_TESTED_BASE`, `ZC_GATE_TESTED_HEAD`, and
+`ZC_GATE_TESTED_COMPILER_SHA` to `make check-land`. Both the incoming base
+delta and the entire tested-to-current candidate delta must contain only
+regular, non-executable entries on the audited bookkeeping inventory.
+The current compiler bytes must also match, the worktree must be clean,
+and CI/cache-off cannot use this shortcut. Path disjointness alone still
+requires the reduced regate. README and IR/backend docs can feed verification;
+unclassified docs and assets do not qualify. Style, OKF lint and claims still run.
 
 Gate-result cache + parallel tests: `make test`/`make test-driver`
 run through `tools/verify/gate_cache.py`, keyed by SHA-256 over

@@ -12,6 +12,31 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-22 — Updated `build-and-verification.md`
+- Sprint 1018 requires tested revisions, audited inert deltas and matching compiler bytes before carrying local compiler gates over a rebase.
+
+- Sprint 1008: Joint 2 uses explicit AArch64 HFA eligibility modes for fixed binary32 struct pairs, variadic records and complex objects. Consumers share member offsets and packed object size; FP placement and complex conversion stay unchanged.
+
+- Sprint 1017: Restore the five missing strict QEMU checks. Probe the ILP32 GCC reference for `__int128` support before choosing a fixture oracle; compare both stdout and success status and keep unexpected reference failures red. Link the RV32 GCC atomic fixture with static libatomic.
+
+- Sprint 1011: AArch64 callee-saved FP/SIMD lanes are no longer used by normal register allocation or emitter scratch. Both emitters use reserved caller-saved v28/v29 for general FP scratch and v30 for vector narrowing/multiply-high; v16 remains reserved for existing helpers. GCC-caller sentinel checks and the stock complex split-TU matrix cover both emitters.
+
+- Sprint 1007: Joint 2 shares the RV64 LP64D fixed two-float descriptor across outbound, named incoming and return lowering. Classification boundaries, register placement and GP/stack fallback are unchanged.
+
+- Sprint 1006: AArch64 variadic long-double HFA records retain their binary128 object bytes in both incoming paths. Top-level complex conversion is unchanged.
+
+- Sprint 1005: Joint 2 reuses the AArch64 fixed two-float HFA descriptor for return production and reception as well as arguments. Placement unchanged; fixture 147 and an isolated return-only probe checked direct and indirect calls.
+
+- Sprint 1004: Joint 2 starts with AArch64 fixed two-float HFA argument classification shared by outgoing and incoming paths. Lane placement, fallback and return/variadic classification remain separate and unchanged. The existing fixture 147 split-TU check is the interop gate.
+
+- Sprint 969: static and automatic aggregate initializers reset the positional leaf after a designation instead of keeping a monotonically increasing cursor. Pre-allocation bound inference uses the separate largest reached extent for designated unsized arrays; nested row shape comes from the target type. Regression: `test/jit/designated_init_continuation.c`.
+
+Newest first. This file is capped at ~30 KB (roughly the current month);
+older entries are archived in
+[docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
+rule in AGENTS.md section 3. New entries are prepended by
+`python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
 - Sprint 1008: Joint 2 uses explicit AArch64 HFA eligibility modes for fixed binary32 struct pairs, variadic records and complex objects. Consumers share member offsets and packed object size; FP placement and complex conversion stay unchanged.
 
 - Sprint 1017: Restore the five missing strict QEMU checks. Probe the ILP32 GCC reference for `__int128` support before choosing a fixture oracle; compare both stdout and success status and keep unexpected reference failures red. Link the RV32 GCC atomic fixture with static libatomic.
@@ -494,90 +519,3 @@ See [Frontend and Types](./frontend-and-types.md).
 
 ## 2026-12-20 — Updated `isa-backends.md`
 - Sprint 887: return fixed AArch32 16-byte vectors in two VFP lanes.
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 888: match fixed AArch64 eight-byte GNU vector ABI and preserve the text narrowing scratch.
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 893: UTF-16 literal code-unit width and initializer storage
-
-## 2026-12-20 — Updated `build-and-verification.md`
-- Sprint 915: emit representable signed 128-bit nightly fuzz checkpoints
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 894: provider-independent signed-zero fold for explicit double fmin builtin
-
-## 2026-12-20 — Updated `ir-and-regalloc.md`
-- Sprint 895: preserve call-live register pairs when stealing under pressure.
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 896: evaluate size-determining explicit VLA bounds in `sizeof(type-name)`.
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 897: write the full address-form ILP32 four-word initializer for wide aggregate leaves.
-
-## 2026-12-20 — Updated `own-linker.md`
-- Sprint 900: machine-grounded Win64 SEH with true RBP chains and probed body allocation
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 908: reject unsupported wide generic atomics and report them not lock-free
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 916: allocate the builtin va_list record from the target pointer width
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 901: preserve scalar-base function-pointer typedef prototypes for fixed RV32 indirect call placement
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 902: advance each named RV32 long long trampoline entry word
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 903: preserve AArch32 scalar capturing callback stack tails with the existing word planner
-
-## 2026-12-20 — Updated `zero-rt.md`
-- Sprint 910: bound freestanding heap request, alignment and arena arithmetic
-
-## 2026-12-20 — Updated `zero-rt.md`
-- Sprint 911: ship existing x86-64 binary128 and decimal helpers in the slim bundle
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 924: save incoming RISC-V s0 before installing the large-frame text prologue base
-
-## 2026-12-20 — Updated `isa-backends.md` and `zero-rt.md`
-- Sprint 909: shared zero_rt locked whole-object 32/64-byte atomics and raw AArch64 fence parity
-
-## 2026-12-20 — Updated `zero-rt.md`
-- Sprint 912: ship libc-backed stack/global ASan in the native x86-64 musl bundle
-
-## 2026-12-20 — Updated `zero-rt.md`
-- Sprint 913: enable live musl heap redzones and whole-access shadow checks in native bundled ASan
-
-## 2026-12-19: Sprint 857 nested-function context design
-
-Design only: activation-bound nested-function contexts via a frame-resident
-ctx object and a per-activation patched trampoline template, replacing the
-single static ctx global shared by all activations. See
-`docs/nested_function_contexts.md` and [ISA Backends](./isa-backends.md).
-
-## 2026-12-19: Sprint 840 nested-cast/grouped address initializer scaling
-
-Trailing +/- in static address initializers scales by the left operand's
-type under nested casts and grouping, in brace and scalar paths, including
-array members; grouped function-pointer slots relocate at pointer width;
-ILP32 text data relocs are pointer-width and R_ARM_ABS32 embeds its addend
-for the system linker. See [Frontend and Types](./frontend-and-types.md).
-
-## 2026-12-19: Sprint 834 AArch32 _Complex float return lanes
-
-_Complex float returns in s0/s1; variadic floating _Complex return is sret. See
-[ISA Backends](./isa-backends.md).
-
-## 2026-12-19: Sprint 831 brace-initializer parenthesized addresses
-
-Cast/grouping parentheses around a brace-initializer address leaf now
-emit a data reloc (PCRE2 `pcre2posix_test` fix). See
-[Frontend and Types](./frontend-and-types.md).
-
-## 2026-12-19: Sprint 793 x86-64 inline register cmova
-
-Encode the register-only unsigned-above conditional move used by zstd, preserving existing text-assembler behavior. See [ISA Backends](./isa-backends.md).

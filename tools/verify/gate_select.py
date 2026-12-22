@@ -2,27 +2,35 @@
 """Sprint 983: automatic landing-gate scope selection (AGENTS.md S9.5).
 
 Decision table:
-  MD/claim-only change        -> none   (style + OKF lint + claims)
+  Proven inert rebase        -> none   (style + OKF lint + claims)
   conflict-free disjoint      -> abbrev (make test + test-driver + catching)
   overlap / shared inputs     -> full   (clean build + test + driver + catching)
 Shared inputs: Makefile, headers under src//include/, IR registry /
 opcode tables, gate infrastructure under tools/verify/.
 A cache hit cites the cached counts with its key (gate_cache.py);
 CI runs the exact tree with ZC_GATE_CACHE=off.
-Override: ZC_GATE_SCOPE=none|abbrev|full (or --scope).
+Override: ZC_GATE_SCOPE=none|abbrev|full (or --scope);
+none requires the same proof as automatic selection.
 """
 import argparse
 import fnmatch
+import hashlib
 import os
+from pathlib import Path
+import re
 import subprocess
 import sys
 
 SHARED_EXACT = {"Makefile"}
 SHARED_PATTERNS = (
-    "src/**/*.h", "include/**/*.h",
+    "src/**/*.h", "include/**/*.h", "src/zero_cc/driver/*",
     "*registry*", "*opcode*table*", "tools/verify/*.py",
 )
 CATCHING = (
+    ("README.md", ["make test-opcode-table"]),
+    ("docs/ir_text_format.md", ["make test-opcode-table"]),
+    ("docs/okf/isa-backends.md", ["make test-opcode-table"]),
+    ("docs/results/native/*", ["make test-opcode-table"]),
     ("src/zero_cc/linker/*", ["make test-baremetal"]),
     ("test/linker/*", ["make test-baremetal"]),
     ("src/zero_cc/parser/*", ["python3 tools/verify/diag_battery.py"]),
@@ -35,8 +43,30 @@ CATCHING = (
 )
 
 
-def is_md_only(path):
-    return path.endswith(".md") or path.startswith("in-flight/")
+# Closed inventory of project bookkeeping. Other Markdown (e.g. README.md
+# and the IR text spec) can feed verification. Unknown docs/assets are not
+# assumed to have no reverse dependencies. These paths are still checked
+# by style/OKF/claims as appropriate, even when compiler gates carry over.
+PROSE_ONLY = frozenset({"IN-FLIGHT.md", "docs/CHANGELOG.md", "docs/okf/log.md",
+                        "docs/okf-archive/log-2026.md"})
+CLAIM_FILE = re.compile(r"in-flight/[0-9]+\.md\Z")
+
+
+def inert_entries(raw):
+    """Classify both sides of a NUL-delimited Git raw diff; no rename pairing."""
+    fields = raw.split(b"\0")
+    if fields.pop() != b"" or len(fields) % 2:
+        return False
+    for meta, name in zip(fields[::2], fields[1::2]):
+        modes = meta.split(b" ")
+        if (len(modes) != 5 or modes[4] not in {b"A", b"D", b"M"}
+                or modes[0] not in {b":000000", b":100644"}
+                or modes[1] not in {b"000000", b"100644"}):
+            return False
+        path = os.fsdecode(name)
+        if path not in PROSE_ONLY and not CLAIM_FILE.fullmatch(path):
+            return False
+    return True
 
 
 def glob_match(path, pat):
@@ -62,22 +92,64 @@ def catching_gates(changed, touch):
     return gates
 
 
-def select(changed, touch=(), incoming=()):
-    """Return (scope, catching) per the AGENTS.md decision table."""
+def select(changed, touch=(), incoming=(), *, inert_rebase=False):
+    """Return (scope, catching); callers must prove any inert carry-over."""
     changed = list(changed)
-    if changed and all(is_md_only(p) for p in changed):
+    if inert_rebase:
         return "none", []
     overlap = bool(set(changed) & set(incoming))
     touch_hit = any(glob_match(p, t) for p in incoming for t in touch)
     shared = any(is_shared(p) for p in changed) or \
         any(is_shared(p) for p in incoming)
     scope = "full" if (overlap or touch_hit or shared) else "abbrev"
-    return scope, catching_gates(changed, touch)
+    return scope, catching_gates(changed + list(incoming), touch)
+
+
+def git_bytes(*args):
+    return subprocess.run(["git", *args], capture_output=True, check=True).stdout
 
 
 def git(*args):
-    return subprocess.run(["git"] + list(args), capture_output=True,
-                          text=True, check=True).stdout
+    return os.fsdecode(git_bytes(*args))
+
+
+def revision(ref):
+    return git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}").strip()
+
+
+def ancestor(older, newer):
+    return subprocess.run(["git", "merge-base", "--is-ancestor", older, newer],
+                          capture_output=True).returncode == 0
+
+
+def diff_paths(a, b):
+    return [os.fsdecode(p) for p in git_bytes(
+        "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", a, b
+    ).split(b"\0") if p]
+
+
+def inert_between(a, b):
+    return inert_entries(git_bytes("diff", "--raw", "--no-renames", "--no-ext-diff",
+                                  "-z", a, b))
+
+
+def prove_inert(tested_base, tested_head, base, head, compiler_sha, status):
+    if status or tested_base == base or not re.fullmatch(r"[0-9a-f]{64}", compiler_sha):
+        return False
+    if not (ancestor(tested_base, tested_head) and ancestor(tested_base, base)
+            and ancestor(base, head)):
+        return False
+    if not (inert_between(tested_base, base) and inert_between(tested_head, head)):
+        return False
+    compiler = Path(os.environ.get("BUILD_DIR", "build")) / "bin" / "zerocc"
+    try:
+        with compiler.open("rb") as handle:
+            checksum = hashlib.sha256()
+            for block in iter(lambda: handle.read(1024 * 1024), b""):
+                checksum.update(block)
+            return checksum.hexdigest() == compiler_sha
+    except OSError:
+        return False
 
 
 def claim_touch(base, changed):
@@ -103,23 +175,41 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default=os.environ.get("ZC_GATE_BASE",
                                                      "origin/main"))
-    ap.add_argument("--scope", default=os.environ.get("ZC_GATE_SCOPE",
-                                                      "auto"))
+    ap.add_argument("--scope", choices=("auto", "none", "abbrev", "full"),
+                    default=os.environ.get("ZC_GATE_SCOPE", "auto"))
+    ap.add_argument("--tested-base", default=os.environ.get("ZC_GATE_TESTED_BASE"))
+    ap.add_argument("--tested-head", default=os.environ.get("ZC_GATE_TESTED_HEAD"))
+    ap.add_argument("--tested-compiler-sha", default=os.environ.get("ZC_GATE_TESTED_COMPILER_SHA"))
     ap.add_argument("--print", action="store_true", dest="print_only")
     args = ap.parse_args()
 
-    merge_base = git("merge-base", args.base, "HEAD").strip()
-    changed = git("diff", "--name-only", f"{args.base}...HEAD").split()
-    changed += [line[3:] for line in
-                git("status", "--porcelain").splitlines() if len(line) > 3]
-    incoming = git("diff", "--name-only",
-                   f"{merge_base}..{args.base}").split()
-    touch = claim_touch(args.base, changed)
-    scope, catching = select(changed, touch, incoming)
+    prior = (args.tested_base, args.tested_head, args.tested_compiler_sha)
+    if any(prior) and not all(prior):
+        ap.error("carry-over requires tested base, head and compiler SHA-256")
+    try:
+        base, head = revision(args.base), revision("HEAD")
+        merge_base = git("merge-base", base, head).strip()
+        local = git_bytes("status", "--porcelain=v1", "--no-renames", "-z",
+                          "--untracked-files=all", "--ignore-submodules=none")
+        changed = diff_paths(merge_base, head)
+        changed.extend(os.fsdecode(line[3:]) for line in local.split(b"\0") if line)
+        tested_base, tested_head = (revision(prior[0]), revision(prior[1])) if all(prior) else (None, None)
+        if tested_base and not (ancestor(tested_base, base) and ancestor(tested_base, tested_head)):
+            ap.error("tested base must be an ancestor of the tested head and current base")
+        incoming = diff_paths(tested_base or merge_base, base)
+        touch = claim_touch(base, changed)
+        inert = bool(tested_base and os.environ.get("ZC_GATE_CACHE") != "off" and
+                     prove_inert(tested_base, tested_head, base, head, prior[2], local))
+    except subprocess.CalledProcessError as exc:
+        ap.error(f"cannot inspect Git revisions: {os.fsdecode(exc.stderr).strip()}")
+    scope, catching = select(changed, touch, incoming, inert_rebase=inert)
+    if args.scope == "none" and not inert:
+        ap.error("none requires a proven inert rebase of a green candidate")
     if args.scope != "auto":
         scope = args.scope
-    print(f"[gate-select] base={args.base} changed={len(changed)} "
-          f"incoming={len(incoming)} touch={touch} scope={scope} "
+        catching = catching_gates(changed + incoming, touch) if scope != "none" else []
+    print(f"[gate-select] base={base} head={head} changed={len(changed)} "
+          f"incoming={len(incoming)} touch={touch} inert_rebase={inert} scope={scope} "
           f"catching={catching}")
     if args.print_only:
         return 0

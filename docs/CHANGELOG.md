@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1018: Carry compiler gate results over a rebase only when prior tested revisions and compiler SHA-256 prove that both Git deltas are inert. Keep policy checks, reduced disjoint regates, and full shared-input regates.
+
 - Sprint 997: Joint 1 RISC-V32 placement extraction (narrowed): rule rows in `abi32.h` (`abi32_rv32_take_pair`, core/FP reg counts consumed by riscv32.c descriptor). No behavior change; ILP32 matrix identical. Shared-consumer rewiring deferred until after Joint 2.
 - Sprint 1008: Share the AArch64 HFA layout across variadic callers, named parameters and `va_arg`. Keep fixed binary32 pair eligibility and top-level complex conversion separate.
 - Sprint 1017: The strict QEMU gate now runs the ILP32 wide-integer fixtures against independent expected output when GCC does not support the type, and links the RV32 reference atomic fixture with its matching libatomic.
