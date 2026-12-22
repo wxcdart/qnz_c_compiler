@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1031: Share one AArch32 base-PCS placement recipe for `long long` and `double` in variadic calls, named parameter saves and `va_list`; keep register moves per ISA.
 - Sprint 1028: Restore RV32 musl preprocessing and build a matching static libatomic from verified GCC 13.3.0 source for strict QEMU fixture 166. Keep the compiler, ABI and strict gate policy unchanged.
 - Sprint 1030: Restore AArch32 aligned variadic aggregate reads and stop emitting a duplicate word for anonymous RV32 8-byte vector arguments.
 - Sprint 1029: Refresh Joint Hardening Plan progress through Joint 2 Sprint 1016 and the landed ILP32 placement slices. Preserve existing claim ownership, scope and priorities.

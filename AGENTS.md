@@ -37,6 +37,7 @@ Before scanning the 80+ historical files in `docs/`, **always consult the Open K
   python3 tools/analysis/pytrace.py --strace ./build/bin/zerocc --run test.c  # system call trace
   python3 tools/analysis/pytrace.py -i ./build/bin/zerocc --run test.c        # interactive step/breakpoints
   ```
+- **Argument placement vs. moves**: AArch32 base-PCS scalar pairs in variadic signatures read one placement rule in caller lowering, named parameter save, `va_start`, and `va_arg`. Add a row when a class reuses that recipe. Do not re-derive destinations in an emitter; keep instruction choice and register moves per ISA.
 - **Regression Suite & Verifiers**:
   ```bash
   make test

@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T20:19:25Z
+timestamp: 2026-12-22T20:34:19Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -143,6 +143,14 @@ stack slot and return the object's address. Ordinary two-word aggregates
 keep the word-stream read. RV32 anonymous 8-byte vectors emit both words
 once through the aligned pair path, without a second fixed-vector tail.
 The existing strict QEMU fixtures 31 and 71 distinguish both regressions.
+
+Sprint 1031 makes the ordinary AArch32 variadic scalar pair recipe
+row-driven. `ABI32_INT64` and `ABI32_FP64` share a two-word core pair
+starting on an even register, or an 8-byte-aligned stack pair without
+splitting. Caller lowering and named parameter save evaluate that rule;
+`va_start` counts named pairs and `va_arg` uses the same width and
+alignment on its register-save and overflow cursors. Fixed VFP, aggregate
+and vector placement, RV32, and emitter register moves are unchanged.
 
 ## AArch32 ABI rules
 

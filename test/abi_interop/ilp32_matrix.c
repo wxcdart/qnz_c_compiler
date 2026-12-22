@@ -11,6 +11,7 @@
  * expect: vec8=2,2 vec16=4,3,2,1 s4=2 s8=2,1 s12=3,2,1
  * expect: s16=4,3,2,1 s24=6,5,4,3,2,1 u8=8589934594
  * expect: cfloat=3,4 cdouble=3,4 variadic=8589934618
+ * expect: base_named=1 base_named_int=1 base_tail=1 base_r3=1
  * expect: stack=8589934650 indirect=3
  */
 int printf(const char *, ...);
@@ -46,6 +47,10 @@ union U8 mx_u8(union U8);
 float _Complex mx_cfloat(float _Complex);
 double _Complex mx_cdouble(double _Complex);
 long long mx_variadic(int, ...);
+int mx_base_named(int, double, int, ...);
+int mx_base_named_int(int, long long, int, ...);
+int mx_base_tail(int, ...);
+int mx_base_r3(int, int, int, ...);
 long long mx_stack(int,int,int,int,int,int,int,int,int,int,long long,double);
 int mx_indirect_target(int, long long);
 
@@ -84,6 +89,11 @@ int main(void) {
            (int)__real__ cf, (int)__imag__ cf,
            (int)__real__ cd, (int)__imag__ cd,
            mx_variadic(4, 10, 0x200000000LL, 5.0, 7));
+    printf("base_named=%d base_named_int=%d base_tail=%d base_r3=%d\n",
+           mx_base_named(11, 2.25, 17, 0x1234567802030405ULL, 89),
+           mx_base_named_int(31, -0x102030405LL, 49, 8.125, 71),
+           mx_base_tail(23, 3.75, -5, -0x102030405LL, 55),
+           mx_base_r3(3, 7, 11, 6.5, 73));
     int (*fp)(int, long long) = mx_indirect_target;
     printf("stack=%lld indirect=%d\n",
            mx_stack(1,2,3,4,5,6,7,8,9,10, 0x200000000LL, 3.0),

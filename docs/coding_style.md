@@ -195,6 +195,11 @@ the prefix presence.
 - Every ISA has a machine-code emitter and a text-asm emitter for the same
   operation. A change to one is made to both in the same commit, and the
   commit message says so. (The stage B JIT-versus-AOT diff gate checks this.)
+- Keep ABI placement separate from physical moves. For AArch32 base-PCS
+  variadic scalar pairs, the `abi32` rule selects the core/stack location;
+  caller, callee and variadic cursors consume it. Add a row for a class
+  that reuses an existing recipe. Keep register moves and instruction
+  encodings target-local.
 - Document scratch registers. On x86-64, r10 and r11 are emitter scratch and
   a spilled operand may already be reloaded into r10, so an emitter must not
   use r10 as scratch for an operand that can live there. Copy the operand

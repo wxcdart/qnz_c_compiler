@@ -254,8 +254,14 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     }
                 } else {
                     if (zc_scalar_layout(c, ps->type.size == 8 ? 8 : 4, false).words == 2) {
-                        (void)zc_scalar_arg32_pair(c, c->tgt.isa == ISA_RISCV32, gp_regs,
-                                                  &gp_idx, &stack_named);
+                        const Abi32A32PairRule *rule = NULL;
+                        if (c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested) {
+                            if (zc_scalar_i64_pair(c, &ps->type)) rule = abi32_a32_base_pair_rule(ABI32_INT64);
+                            else if (zc_a32_base_fp_scalar(&ps->type)) rule = abi32_a32_base_pair_rule(ABI32_FP64);
+                        }
+                        if (rule) (void)abi32_a32_take_base_pair(rule, &gp_idx, &stack_named, NULL);
+                        else (void)zc_scalar_arg32_pair(c, c->tgt.isa == ISA_RISCV32, gp_regs,
+                                                       &gp_idx, &stack_named);
                     } else {
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                     }
@@ -948,6 +954,16 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 } else if (is_vec8) {
                     zc_va32_unit8_addr(c, addr_gp, addr_gp_end, addr_ovf, gp_save_bytes, result_temp);
                 } else if (scalar.words == 2) {
+                    ZeroCCFunction *fn = zero_cc_get_current_fn(c);
+                    bool ordinary_pair = t_t && (t_t->kind == TYPE_KIND_LONG ||
+                        (t_t->kind == TYPE_KIND_DOUBLE && !t_t->is_long_double &&
+                         !t_t->is_float128 && !t_t->is_decimal));
+                    const Abi32A32PairRule *rule = c->tgt.isa == ISA_AARCH32 && ordinary_pair &&
+                        fn && fn->is_variadic && !fn->is_nested
+                        ? abi32_a32_base_pair_rule(scalar.floating ? ABI32_FP64 : ABI32_INT64) : NULL;
+                    int step_bytes = rule ? rule->words * 4 : (int)scalar.value_bytes;
+                    int core_pad_mask = rule ? (rule->core_align_words - 1) * 4 : 4;
+                    int stack_align_bytes = rule ? rule->stack_align_words * 4 : (int)scalar.value_bytes;
                     /* Double or 64-bit int: 8-byte aligned, 8 bytes size.
                      * In AAPCS32/ILP32, an 8-byte argument in registers must begin in an even-numbered
                      * register pair. The register save area runs from (gp_end_val - gp_save_bytes) to
@@ -968,7 +984,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     ir_emit_sub(c, reg_off, gp_val, gp_start);
 
                     int t4_val = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, t4_val, 4);
+                    ir_emit_mov_imm(c, t4_val, core_pad_mask);
                     int is_odd = zc_alloc_temp(c);
                     ir_emit_and(c, is_odd, reg_off, t4_val);
 
@@ -977,7 +993,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
 
                     /* Check if gp_aligned + 8 <= gp_end_val */
                     int step8 = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, step8, scalar.value_bytes);
+                    ir_emit_mov_imm(c, step8, step_bytes);
                     int gp_next = zc_alloc_temp(c);
                     ir_emit_add(c, gp_next, gp_aligned, step8);
 
@@ -1003,11 +1019,11 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
 
                     /* Align ovf up to 8 */
                     int ot7 = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, ot7, (int)scalar.value_bytes - 1);
+                    ir_emit_mov_imm(c, ot7, stack_align_bytes - 1);
                     int ot_add = zc_alloc_temp(c);
                     ir_emit_add(c, ot_add, ovf_val, ot7);
                     int ot_mask = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, ot_mask, -(int)scalar.value_bytes);
+                    ir_emit_mov_imm(c, ot_mask, -stack_align_bytes);
                     int ovf_aligned = zc_alloc_temp(c);
                     ir_emit_and(c, ovf_aligned, ot_add, ot_mask);
 
@@ -1017,7 +1033,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         ir_emit_load64(c, result_temp, ovf_aligned, 0);
                     }
                     int ostep8 = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, ostep8, scalar.value_bytes);
+                    ir_emit_mov_imm(c, ostep8, step_bytes);
                     int new_ovf = zc_alloc_temp(c);
                     ir_emit_add(c, new_ovf, ovf_aligned, ostep8);
                     ir_emit_store_32(c, new_ovf, addr_ovf);

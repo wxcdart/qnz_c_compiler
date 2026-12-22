@@ -121,6 +121,38 @@ int main(void) {
         expect("rv32-fp", &a, 0, ABI32_LOC_CORE, 0, 1, 0);
         expect("rv32-fp", &a, 1, ABI32_LOC_CORE, 1, 2, 0);
     }
+    {   /* Both table rows use one placement recipe and identical cursors. */
+        const Abi32Class classes[] = {ABI32_INT64, ABI32_FP64};
+        const int cases[][7] = {
+            /* GPR/stack in, first GPR/stack, GPR/stack out, core padding. */
+            {0, 0,  0, -1, 2, 0, 0},
+            {1, 0,  2, -1, 4, 0, 1},
+            {3, 1, -1,  2, 4, 4, 1},
+            {4, 1, -1,  2, 4, 4, 0},
+        };
+        for (unsigned i = 0; i < sizeof(classes) / sizeof(classes[0]); i++) {
+            const Abi32A32PairRule *rule = abi32_a32_base_pair_rule(classes[i]);
+            if (!rule || rule->words != 2 || rule->core_align_words != 2 ||
+                rule->stack_align_words != 2) {
+                printf("FAIL a32 base pair row %u\n", i);
+                fails++;
+                continue;
+            }
+            for (unsigned j = 0; j < sizeof(cases) / sizeof(cases[0]); j++) {
+                int gp = cases[j][0], stack = cases[j][1], pad = -1;
+                Abi32A32Pair p = abi32_a32_take_base_pair(rule, &gp, &stack, &pad);
+                if (p.gpr != cases[j][2] || p.stack != cases[j][3] ||
+                    gp != cases[j][4] || stack != cases[j][5] || pad != cases[j][6]) {
+                    printf("FAIL a32 base pair row %u case %u\n", i, j);
+                    fails++;
+                }
+            }
+        }
+        if (abi32_a32_base_pair_rule(ABI32_FP32) || abi32_a32_base_pair_rule(ABI32_WORDS)) {
+            printf("FAIL a32 base pair admitted an out-of-scope class\n");
+            fails++;
+        }
+    }
     {   /* Sprint 1024: every abi32_ret descriptor row. */
         struct { Abi32RetIn in; Abi32RetKind kind; int nwords, lanes, lane_bytes, packed; const char *name; } rows[] = {
             {{ABI32_ISA_AARCH32,0,ABI32_RCLS_VOID,0,0,0}, ABI32_RET_VOID,0,0,0,0,"a32 void"},

@@ -50,6 +50,48 @@ long long mx_variadic(int n, ...) {
     va_end(ap);
     return acc;
 }
+/* AArch32: the named double uses r2:r3; tag uses the first stack word,
+ * so the anonymous pair must skip the next (odd) stack word. */
+int mx_base_named(int lead, double value, int tag, ...) {
+    va_list ap;
+    va_start(ap, tag);
+    unsigned long long wide = va_arg(ap, unsigned long long);
+    int end = va_arg(ap, int);
+    va_end(ap);
+    return lead == 11 && value == 2.25 && tag == 17 &&
+           wide == 0x1234567802030405ULL && end == 89;
+}
+int mx_base_named_int(int lead, long long wide, int tag, ...) {
+    va_list ap;
+    va_start(ap, tag);
+    double value = va_arg(ap, double);
+    int end = va_arg(ap, int);
+    va_end(ap);
+    return lead == 31 && wide == -0x102030405LL && tag == 49 &&
+           value == 8.125 && end == 71;
+}
+/* AArch32: r1 is skipped for the first anonymous pair. The next pair
+ * starts at the even overflow position after a trailing int word. */
+int mx_base_tail(int lead, ...) {
+    va_list ap;
+    va_start(ap, lead);
+    double first = va_arg(ap, double);
+    int odd = va_arg(ap, int);
+    long long second = va_arg(ap, long long);
+    int end = va_arg(ap, int);
+    va_end(ap);
+    return lead == 23 && first == 3.75 && odd == -5 &&
+           second == -0x102030405LL && end == 55;
+}
+/* AArch32: r3 alone is not enough to take the pair. */
+int mx_base_r3(int a, int b, int c, ...) {
+    va_list ap;
+    va_start(ap, c);
+    double value = va_arg(ap, double);
+    int end = va_arg(ap, int);
+    va_end(ap);
+    return a == 3 && b == 7 && c == 11 && value == 6.5 && end == 73;
+}
 long long mx_stack(int a,int b,int c,int d,int e,int f,int g,int h,
                    int i,int j, long long v, double x) {
     return v + a+b+c+d+e+f+g+h+i+j + (long long)x;

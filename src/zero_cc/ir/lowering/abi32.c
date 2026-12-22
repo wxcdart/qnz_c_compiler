@@ -7,6 +7,32 @@
 
 static uint32_t a32_up(uint32_t v, uint32_t a) { return (v + a - 1) & ~(a - 1); }
 
+static const Abi32A32PairRule a32_base_even_pair = {2, 2, 2};
+static const Abi32A32PairRule *const a32_base_pairs[] = {
+    [ABI32_INT64] = &a32_base_even_pair,
+    [ABI32_FP64]  = &a32_base_even_pair,
+};
+
+const Abi32A32PairRule *abi32_a32_base_pair_rule(Abi32Class cls) {
+    unsigned idx = (unsigned)cls;
+    return idx < sizeof(a32_base_pairs) / sizeof(a32_base_pairs[0])
+        ? a32_base_pairs[idx] : 0;
+}
+
+Abi32A32Pair abi32_a32_take_base_pair(const Abi32A32PairRule *rule,
+                                      int *gpr, int *stack, int *core_pad) {
+    int core = (int)a32_up((uint32_t)*gpr, (uint32_t)rule->core_align_words);
+    if (core_pad) *core_pad = *gpr < A32_CORE_REGS ? core - *gpr : 0;
+    if (core + rule->words <= A32_CORE_REGS) {
+        *gpr = core + rule->words;
+        return (Abi32A32Pair){ .gpr = core, .stack = -1 };
+    }
+    *gpr = A32_CORE_REGS;
+    int first = (int)a32_up((uint32_t)*stack, (uint32_t)rule->stack_align_words);
+    *stack = first + rule->words;
+    return (Abi32A32Pair){ .gpr = -1, .stack = first };
+}
+
 /* AAPCS32 VFP: 'svfp' is a bit mask of the 16 single registers s0..s15 in use.
  * A float takes the lowest free single (back-filling a half left over by an
  * earlier double), a double the lowest free aligned pair. Once any floating

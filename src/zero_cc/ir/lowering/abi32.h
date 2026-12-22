@@ -66,12 +66,29 @@ static inline int abi32_a32_fpslot_reg(unsigned kind) {
     return (int)(kind - ABI32_A32_FPSLOT_D0);
 }
 
+/* Scalar pairs in an ordinary AArch32 variadic signature use the base
+ * PCS for both the named prefix and the anonymous tail. This recipe
+ * uses the core bank, never splits, and closes the core stream on spill.
+ * The runtime va_list reader uses the same word counts and alignments. */
+typedef struct {
+    int words;
+    int core_align_words;
+    int stack_align_words;
+} Abi32A32PairRule;
+
+const Abi32A32PairRule *abi32_a32_base_pair_rule(Abi32Class cls);
+
 /* Take one fixed AArch32 integer pair. Both cursors count words; the
  * unused location is -1. A pair never splits across registers and stack. */
 typedef struct {
     int gpr;
     int stack;
 } Abi32A32Pair;
+
+/* core_pad includes a skipped last core slot even if the pair spills.
+ * A caller can preserve its existing dummy-word convention separately. */
+Abi32A32Pair abi32_a32_take_base_pair(const Abi32A32PairRule *rule,
+                                      int *gpr, int *stack, int *core_pad);
 
 static inline Abi32A32Pair abi32_a32_take_i64_pair(int *gpr, int *stack) {
     int first = (*gpr + 1) & ~1;

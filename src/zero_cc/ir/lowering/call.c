@@ -2242,7 +2242,16 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         bool rv32_named = c->tgt.isa == ISA_RISCV32 && !(is_callee_variadic && param_idx > named_params);
         int gp = *gp_stream, stack = *stack_arg_count;
         bool a32_fixed = c->tgt.isa == ISA_AARCH32 && p64 && !ilp32_vec8 && !is_callee_variadic;
-        ZcScalarPair pair = zc_scalar_arg32_pair(c, rv32_named, a32_fixed ? 4 : gp_regs_avail, &gp, &stack);
+        const Abi32A32PairRule *rule = c->tgt.isa == ISA_AARCH32 && is_callee_variadic &&
+            !ilp32_vec8 && (!callee_fn || !callee_fn->is_nested)
+            ? abi32_a32_base_pair_rule(ABI32_INT64) : NULL;
+        ZcScalarPair pair;
+        if (rule) {
+            Abi32A32Pair p = abi32_a32_take_base_pair(rule, &gp, &stack, NULL);
+            pair = (ZcScalarPair){p.gpr, p.gpr >= 0 ? rule->words : 0, p.stack};
+        } else {
+            pair = zc_scalar_arg32_pair(c, rv32_named, a32_fixed ? 4 : gp_regs_avail, &gp, &stack);
+        }
         bool pad = pair.gpr > *gp_stream;
         if (pad) (*gp_stream)++;
         if (!pair.gpr_words && !rv32_named) *gp_stream = gp;
@@ -3035,21 +3044,33 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
                     if (zc_target_is_32bit(c)) {
                         /* 32-bit targets: double is passed in an even-aligned pair of 32-bit GPRs or 8-byte aligned stack. */
-                        if (gp_stream < gp_regs_avail) {
-                            if (gp_stream & 1) {
-                                int dummy = zc_alloc_temp(c);
-                                ir_emit_mov_imm(c, dummy, 0);
-                                int_spill_stack_pos[int_arg_idx] = 255;
-                                gp_stream++;
-                                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                                c->loc.stack_frame += 8;
-                                int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
-                                ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
-                                int_arg_idx++;
-                            }
-                        }
+                        bool ordinary_fp = formal ? zc_a32_base_fp_scalar(formal) :
+                            arg_ti && (arg_ti->kind == TYPE_KIND_FLOAT || arg_ti->kind == TYPE_KIND_DOUBLE) &&
+                            !arg_ti->is_long_double && !arg_ti->is_float128 && !arg_ti->is_decimal;
+                        const Abi32A32PairRule *rule = c->tgt.isa == ISA_AARCH32 && ordinary_fp &&
+                            (!callee_fn || !callee_fn->is_nested) ? abi32_a32_base_pair_rule(ABI32_FP64) : NULL;
                         int gp = gp_stream, stack = stack_arg_count;
-                        ZcScalarPair pair = zc_scalar_arg32_pair(c, false, gp_regs_avail, &gp, &stack);
+                        int core_pad = 0;
+                        ZcScalarPair pair;
+                        if (rule) {
+                            Abi32A32Pair p = abi32_a32_take_base_pair(rule, &gp, &stack, &core_pad);
+                            pair = (ZcScalarPair){p.gpr, p.gpr >= 0 ? rule->words : 0, p.stack};
+                        } else {
+                            core_pad = gp < gp_regs_avail ? gp & 1 : 0;
+                            gp += core_pad;
+                            pair = zc_scalar_arg32_pair(c, false, gp_regs_avail, &gp, &stack);
+                        }
+                        for (int pad = 0; pad < core_pad; ++pad) {
+                            int dummy = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, dummy, 0);
+                            int_spill_stack_pos[int_arg_idx] = 255;
+                            gp_stream++;
+                            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+                            c->loc.stack_frame += 8;
+                            int_spill_offsets[int_arg_idx] = c->loc.stack_frame;
+                            ir_emit_store(c, dummy, BE(c)->fp_reg, -int_spill_offsets[int_arg_idx]);
+                            int_arg_idx++;
+                        }
                         if (pair.gpr_words) {
                             /* Fits in register pair (e.g. r2:r3) */
                             int_spill_stack_pos[int_arg_idx] = 255;

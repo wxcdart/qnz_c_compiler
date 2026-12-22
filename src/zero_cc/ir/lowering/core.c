@@ -694,8 +694,17 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             } else if (is_64_scalar && c->tgt.isa == ISA_AARCH32 && !fn->is_variadic) {
                 zc_a32_save_core_pair_param(c, sym->stack_offset, &int_idx, &stack_idx);
             } else if (is_64_scalar || (a32_base_fp && zc_scalar_layout_zt(c, &sym->type).words == 2)) {
-                ZcScalarPair pair = zc_scalar_arg32_pair(c, is_64_scalar && c->tgt.isa == ISA_RISCV32,
-                                                         BE(c)->conv->int_arg_reg_count, &int_idx, &stack_idx);
+                const Abi32A32PairRule *rule = c->tgt.isa == ISA_AARCH32 &&
+                    fn->is_variadic && !fn->is_nested
+                    ? abi32_a32_base_pair_rule(is_64_scalar ? ABI32_INT64 : ABI32_FP64) : NULL;
+                ZcScalarPair pair;
+                if (rule) {
+                    Abi32A32Pair p = abi32_a32_take_base_pair(rule, &int_idx, &stack_idx, NULL);
+                    pair = (ZcScalarPair){p.gpr, p.gpr >= 0 ? rule->words : 0, p.stack};
+                } else {
+                    pair = zc_scalar_arg32_pair(c, is_64_scalar && c->tgt.isa == ISA_RISCV32,
+                                                BE(c)->conv->int_arg_reg_count, &int_idx, &stack_idx);
+                }
                 for (int w = 0; w < 2; w++) {
                     int32_t dst = sym->stack_offset - 4 * w;
                     if (w < pair.gpr_words) {
