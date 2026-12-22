@@ -876,11 +876,11 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
 
 /* Sprint 400: vector return: materialize into an aligned stack temp and hand back its address. Stores the result temp in *out_temp and returns true when it applies. */
 static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx,
-                                  bool callee_uses_sret, bool callee_is_ms_abi, bool ret_variadic,
+                                  bool callee_uses_sret, bool callee_is_ms_abi, ZcShortVectorLayout layout,
                                   int *out_temp) {
-    bool a32_vec128 = !callee_uses_sret && zc_a32_abi_vec128(c, &call_ret_type);
-    if (a32_vec128 && !ret_variadic) {
-        *out_temp = zc_a32_hfa_store_lanes(c, &call_ret_type, 8, 2);
+    bool a32_vec128 = !callee_uses_sret && layout.lane == ZC_SHORT_VEC_A32_D0_D1_RETURN;
+    if (a32_vec128 && !layout.core_result) {
+        *out_temp = zc_a32_hfa_store_lanes(c, &call_ret_type, layout.lane_bytes, layout.lanes);
         return true;
     }
     if (!callee_uses_sret && call_ret_type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&call_ret_type) &&
@@ -918,7 +918,7 @@ static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, s
             return true;
         }
         if (vsz == 16 && !callee_is_ms_abi &&
-            (zc_target_traits(c)->pass_large_struct_by_value_on_stack || zc_a64_abi_vec128(c, &call_ret_type))) {
+            (zc_target_traits(c)->pass_large_struct_by_value_on_stack || layout.lane == ZC_SHORT_VEC_A64_Q)) {
             /* SysV XMM0 or AAPCS64 q0 holds the complete short vector. */
             c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
             res_off = c->loc.stack_frame;
@@ -930,8 +930,8 @@ static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, s
         }
         if (a32_vec128) {
             /* Save all result words before materializing the address temp. */
-            for (unsigned i = 0; i < 4; i++)
-                ir_emit_store(c, zc_a32_vec128_core_result_reg(i), BE(c)->fp_reg, -res_off + (int)i * 4);
+            for (unsigned i = 0; i < layout.lanes; i++)
+                ir_emit_store(c, zc_a32_vec128_core_result_reg(i), BE(c)->fp_reg, -res_off + (int)(i * layout.lane_bytes));
         } else if (vsz > 8) {
             if (call_ir_idx < ir_get_count(c)) {
                 Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
@@ -2850,7 +2850,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 if (c->tgt.isa == ISA_AARCH64 && !is_callee_variadic && !abi_sig_variadic &&
                     !(callee_fn && callee_fn->is_nested)) {
                     TypeInfo *vti = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-                    a64_short_vec = zc_a64_fixed_short_vector_arg(c, param_idx < eff_param_count ? &eff_params[param_idx] : NULL, vti);
+                    a64_short_vec = formal ? zc_short_vector_layout(c, formal, false).bytes :
+                                             zc_a64_fixed_short_vector_arg(c, NULL, vti);
                 }
                 bool arg_is_wide_fp = false; /* __float128 takes 2 FP slots */
                 bool arg_is_f128 = false; /* quad-model __float128 arg: address-form, 2 FP slots */
@@ -3755,9 +3756,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             c->expr.is_float = 0;
             {
                 int ret_temp_rt = 0;
-                if (!callee_uses_sret && !is_callee_variadic && zc_a64_abi_vec8(c, &call_ret_type)) return zc_a64_read_vec8(c);
+                ZcShortVectorLayout vec = zc_short_vector_result(c, &call_ret_type, ret_variadic);
+                if (!callee_uses_sret && !is_callee_variadic && vec.lane == ZC_SHORT_VEC_A64_D) return zc_a64_read_vec8(c);
                 if (lower_call_vector_ret(c, call_ret_type, call_ir_idx, callee_uses_sret,
-                                          callee_is_ms_abi, ret_variadic, &ret_temp_rt)) return ret_temp_rt;
+                                          callee_is_ms_abi, vec, &ret_temp_rt)) return ret_temp_rt;
             }
 
             {

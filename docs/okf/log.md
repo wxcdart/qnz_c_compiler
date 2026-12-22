@@ -16,6 +16,9 @@ status: active
 - Sprint 1027: Test gate-cache hits and the CI bypass separately.
 
 ## 2026-12-22 — Updated `isa-backends.md`
+- Sprint 1016: route fixed-vector lowering through the shared typed layout
+
+## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 1015: share grouped stack layout and indirect result-pointer decisions
 
 ## 2026-12-22 — Updated `isa-backends.md`

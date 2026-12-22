@@ -354,4 +354,34 @@ static inline ZcGroupResult zc_group_current_result(const ZeroCCCompiler *c, con
     return zc_group_result(c, zero_cc_abi_type_uses_sret(c, t));
 }
 
+/* Distinguish a single AArch64 D/Q lane from an AArch32 D-register
+ * pair, even when the total payload widths are the same. */
+typedef struct {
+    ZcShortVectorLane lane;
+    unsigned bytes, lane_bytes, lanes;
+    bool core_result;
+} ZcShortVectorLayout;
+
+static inline ZcShortVectorLayout zc_short_vector_layout(const ZeroCCCompiler *c,
+                                                        const ZeroCCType *type, bool result) {
+    ZcShortVectorLane lane = zc_abi_short_vector_lane(c, type, result);
+    switch (lane) {
+    case ZC_SHORT_VEC_A64_D: return (ZcShortVectorLayout){lane, 8, 8, 1, false};
+    case ZC_SHORT_VEC_A64_Q: return (ZcShortVectorLayout){lane, 16, 16, 1, false};
+    case ZC_SHORT_VEC_A32_D0_D1_RETURN: return (ZcShortVectorLayout){lane, 16, 8, 2, false};
+    default: return (ZcShortVectorLayout){0};
+    }
+}
+
+static inline ZcShortVectorLayout zc_short_vector_result(const ZeroCCCompiler *c,
+                                                        const ZeroCCType *type, bool variadic) {
+    ZcShortVectorLayout layout = zc_short_vector_layout(c, type, true);
+    if (layout.lane == ZC_SHORT_VEC_A32_D0_D1_RETURN && variadic) {
+        layout.core_result = true;
+        layout.lane_bytes = 4;
+        layout.lanes = 4;
+    }
+    return layout;
+}
+
 #endif

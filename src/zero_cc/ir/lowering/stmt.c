@@ -1557,25 +1557,27 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             zc_ext80_return_small_struct(c, arena, node->left, ext_fn)) return;
         if (ext_fn && zc_return_f32_pair(c, arena, node->left,
                 zc_hfa_fixed_pair_result(c, &ext_fn->return_type, ext_fn->is_variadic, ext_fn->is_nested))) return;
-        if (ext_fn && (zc_a32_abi_vec128(c, &ext_fn->return_type) ||
-                       (!ext_fn->is_variadic && zc_a64_abi_vec8(c, &ext_fn->return_type)))) {
+        ZcShortVectorLayout vec = ext_fn ? zc_short_vector_result(c, &ext_fn->return_type, ext_fn->is_variadic) :
+                                           (ZcShortVectorLayout){0};
+        if (ext_fn && (vec.lane == ZC_SHORT_VEC_A32_D0_D1_RETURN ||
+                      (vec.lane == ZC_SHORT_VEC_A64_D && !ext_fn->is_variadic))) {
             int addr = lower_expr(c, arena, node->left);
-            if (c->tgt.isa == ISA_AARCH32 && ext_fn->is_variadic) {
+            if (vec.core_result) {
                 if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
                     c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
-                c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 16;
+                c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + (int32_t)vec.bytes;
                 int32_t off = -c->loc.stack_frame;
                 /* Finish reading the source before writing pinned r0-r3. */
-                for (unsigned i = 0; i < 4; i++) {
+                for (unsigned i = 0; i < vec.lanes; i++) {
                     int word = zc_alloc_temp(c);
-                    int src = zc_a32_hfa_lane_addr(c, addr, i, 4);
+                    int src = zc_a32_hfa_lane_addr(c, addr, i, vec.lane_bytes);
                     ir_emit_load_32(c, word, src);
-                    ir_emit_store(c, word, BE(c)->fp_reg, off + (int)i * 4);
+                    ir_emit_store(c, word, BE(c)->fp_reg, off + (int)(i * vec.lane_bytes));
                 }
-                for (unsigned i = 0; i < 4; i++)
-                    ir_emit_load(c, zc_a32_vec128_core_result_reg(i), BE(c)->fp_reg, off + (int)i * 4);
-            } else if (c->tgt.isa == ISA_AARCH32) {
-                zc_a32_hfa_load_lanes(c, 8, 2, addr);
+                for (unsigned i = 0; i < vec.lanes; i++)
+                    ir_emit_load(c, zc_a32_vec128_core_result_reg(i), BE(c)->fp_reg, off + (int)(i * vec.lane_bytes));
+            } else if (vec.lane == ZC_SHORT_VEC_A32_D0_D1_RETURN) {
+                zc_a32_hfa_load_lanes(c, vec.lane_bytes, vec.lanes, addr);
             } else {
                 ir_emit_vloadsd(c, VREG_F0, (uint32_t)addr);
             }
@@ -2072,7 +2074,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 return;
             } else if (!uses_sret && sym->type.tag == TYPE_USER_0 && sym->type.size == 16 &&
                        zero_cc_type_is_vector(&sym->type) &&
-                       (zc_target_traits(c)->pass_large_struct_by_value_on_stack || zc_a64_abi_vec128(c, &sym->type))) {
+                       (zc_target_traits(c)->pass_large_struct_by_value_on_stack || zc_short_vector_layout(c, &sym->type, true).lane == ZC_SHORT_VEC_A64_Q)) {
                 /* SysV XMM0 or AAPCS64 q0 holds the complete short vector. */
                 int va0 = zc_alloc_temp(c);
                 ir_emit_lea(c, va0, BE(c)->fp_reg, struct_offset);
@@ -2416,7 +2418,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                  * literal): the expression lowered to the address of a 16/8B
                  * stack object; load the 8-byte chunks into the register pair. */
                 if (fn_ret.size == 16 && (zc_target_traits(c)->pass_large_struct_by_value_on_stack ||
-                                          zc_a64_abi_vec128(c, &fn_ret))) {
+                                          zc_short_vector_layout(c, &fn_ret, true).lane == ZC_SHORT_VEC_A64_Q)) {
                     /* SysV XMM0 or AAPCS64 q0 holds the complete short vector. */
                     ir_emit_vload(c, (uint32_t)VREG_F0, (uint32_t)result_temp);
                     ir_emit_jmp(c, c->lowering.epilogue_label);

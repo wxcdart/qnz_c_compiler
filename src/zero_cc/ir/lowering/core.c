@@ -417,7 +417,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         can_promote_params = false; break;
                     }
                     /* Complex and HFA parameters need frame storage for their lanes. */
-                    if (zero_cc_type_is_complex(&sym->type) || zc_hfa_named_layout(c, fn, sym).lanes || zc_a64_abi_vec8(c, &sym->type)) {
+                    if (zero_cc_type_is_complex(&sym->type) || zc_hfa_named_layout(c, fn, sym).lanes ||
+                        zc_short_vector_layout(c, &sym->type, false).lane == ZC_SHORT_VEC_A64_D) {
                         can_promote_params = false; break;
                     }
                     /* _Float16 (FP-register ABI): the promoted-vreg model
@@ -680,6 +681,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             bool is_128_scalar = !cap_byref && (sym->type.tag == TYPE_INT128 || sym->type.tag == TYPE_UINT128);
             if (is_128_scalar) is_multi_chunk_struct = true;
             bool is_64_scalar = !cap_byref && zc_scalar_i64_pair(c, &sym->type);
+            ZcShortVectorLayout a64_vec;
             if (!cap_byref && (!fn->is_nested || c->opts.ext80_long_double) && c->tgt.isa == ISA_X86_64 && !is_ms_fn && (sym->type.is_long_double || (zero_cc_type_is_complex(&sym->type) && sym->type.base && sym->type.base->is_long_double))) {
                 /* Sprint 524/526: LD/_Complex LD param (fixed or named variadic): SysV x87 stack slot. */
                 bool cx = zero_cc_type_is_complex(&sym->type); if (stack_idx & 1) stack_idx++;
@@ -781,8 +783,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 }
             } else if (!cap_byref && !fn->is_variadic && !fn->is_nested &&
-                       (zc_a64_abi_vec128(c, &sym->type) || zc_a64_abi_vec8(c, &sym->type))) {
-                zc_a64_save_short_vector(c, sym->type.size, sym->stack_offset, &xmm_idx, &stack_idx,
+                       (a64_vec = zc_short_vector_layout(c, &sym->type, false)).bytes) {
+                zc_a64_save_short_vector(c, a64_vec.bytes, sym->stack_offset, &xmm_idx, &stack_idx,
                                          &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt);
             } else if (is_multi_chunk_struct && sym->type.tag == TYPE_USER_0 &&
                        zero_cc_abi_vec512_in_zmm(c, &sym->type, is_ms_fn) &&
