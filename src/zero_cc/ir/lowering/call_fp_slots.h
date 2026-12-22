@@ -108,18 +108,31 @@ static inline void zc_ilp32_call_spill_float(ZeroCCCompiler *c, int temp, int gp
  * named double can split between a7 and the first stack word. */
 static inline void zc_ilp32_call_spill_double(ZeroCCCompiler *c, int temp, int gp_cap,
                                               int *gp_stream, int *stack_count, int *int_idx,
-                                              int32_t *offsets, uint8_t *positions) {
+                                              int32_t *offsets, uint8_t *positions,
+                                              const ZeroCCType *fixed_param) {
     bool rv32 = c->tgt.isa == ISA_RISCV32;
-    if ((!rv32 || *gp_stream >= gp_cap) && (*stack_count & 1)) (*stack_count)++;
+    bool shared = rv32 && gp_cap == ABI32_RV32_CORE_REGS && fixed_param &&
+                  fixed_param->tag == TYPE_DOUBLE && !fixed_param->is_decimal && !fixed_param->is_complex;
+    Abi32Rv32Pair pair = {0};
+    if (shared) {
+        pair = abi32_rv32_take_named_scalar_pair(gp_stream, stack_count);
+    } else if ((!rv32 || *gp_stream >= gp_cap) && (*stack_count & 1)) {
+        (*stack_count)++;
+    }
     c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
     int32_t slot = c->loc.stack_frame;
     ir_emit_fstore(c, (uint32_t)temp, TEMP_NONE, -slot);
     for (int w = 0; w < 2; w++) {
-        bool in_gp = rv32 && *gp_stream < gp_cap;
         int i = (*int_idx)++;
-        positions[i] = in_gp ? 255 : (uint8_t)((*stack_count)++);
+        if (shared) {
+            positions[i] = w < pair.gpr_words ? 255 : (uint8_t)(pair.stack + w - pair.gpr_words);
+        } else if (rv32 && *gp_stream < gp_cap) {
+            positions[i] = 255;
+            (*gp_stream)++;
+        } else {
+            positions[i] = (uint8_t)((*stack_count)++);
+        }
         offsets[i] = slot - 4 * w;
-        if (in_gp) (*gp_stream)++;
     }
 }
 

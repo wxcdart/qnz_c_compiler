@@ -15,7 +15,7 @@
  * expect: stack=8589934650 indirect=3
  * expect: indirect_fixed_sret=17,1,1,1,1,1 indirect_var_sret=73,1,1,1,1,1
  * expect: fixed_capture_scalar=1 fixed_capture_direct=1 fixed_capture_sret=73,1,1,1,1,1
- * expect: fixed_capture_composite=1 fixed_capture_named_pair=1
+ * expect: fixed_capture_composite=1 fixed_capture_named_pair=1 fixed_double_overflow=1
  * expect: var_capture_scalar=1 var_capture_direct=1 var_capture_sret=73,1,1,1,1,1 var_capture_sret_direct=73,1,1,1,1,1
  */
 int printf(const char *, ...);
@@ -128,6 +128,13 @@ __attribute__((noinline)) int mx_call_capture_named_pair(MxNamedPairCallback f)
 }
 #endif
 
+#if defined(__riscv) && __riscv_xlen == 32
+int mx_fixed_double_overflow(int, int, int, int, int, int, int,
+                             double, double, double, double,
+                             double, double, double, double,
+                             double, int, int, double, int);
+#endif
+
 typedef int (*MxVarScalar)(int, ...);
 int mx_var_capture_scalar(int, int);
 struct S24 mx_var_capture_sret(int, int);
@@ -204,6 +211,15 @@ int main(void) {
     cap_pair = mx_capture_named_pair(73);
 #endif
     printf("fixed_capture_named_pair=%d\n", cap_pair);
+    /* This row tests the RV32 fa0-fa7 boundary, not AArch32's. */
+    int double_overflow = 1;
+#if defined(__riscv) && __riscv_xlen == 32
+    double_overflow = mx_fixed_double_overflow(11, 22, 33, 44, 55, 66, 77,
+                                               1.125, 2.25, 3.5, 4.125,
+                                               5.25, 6.5, 7.125, 8.25,
+                                               -9.625, 88, 99, 10.375, 111);
+#endif
+    printf("fixed_double_overflow=%d\n", double_overflow);
     int vc = mx_var_capture_scalar(73, 0);
     int vd = mx_var_capture_scalar(73, 1);
     struct S24 vs = mx_var_capture_sret(73, 0);

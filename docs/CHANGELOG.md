@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1040: Share fixed RV32 double overflow placement between callers and callees without changing the FP window or register moves.
+
 - Sprint 1039: Share RV32 named scalar pair placement without changing register/stack splits, padding or unnamed arguments.
 
 - Sprint 1038: Share non-HFA composite argument placement in fixed AArch32 trampolines without changing their register moves or output.

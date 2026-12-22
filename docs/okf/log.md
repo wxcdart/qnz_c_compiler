@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-22: Updated `isa-backends.md`
+- Sprint 1040: Reuse RV32 named pair placement for fixed double arguments after the FP registers fill.
+
+## 2026-12-22: Updated `isa-backends.md`
 - Sprint 1039: Consolidate RV32 named scalar pair placement with the existing packed and split rules.
 
 ## 2026-12-22: Updated `isa-backends.md`

@@ -219,6 +219,22 @@ int mx_capture_named_pair(int guard)
 }
 #endif
 
+#if defined(__riscv) && __riscv_xlen == 32
+/* fa0-fa7 fill first. The next double splits across a7 and stack
+ * word 0; two intervening words force word 3 to be skipped before
+ * the fully stacked double. */
+int mx_fixed_double_overflow(int a, int b, int c, int d, int e, int f, int g,
+                             double f0, double f1, double f2, double f3,
+                             double f4, double f5, double f6, double f7,
+                             double split, int t0, int t1, double full, int tail)
+{
+    return a == 11 && b == 22 && c == 33 && d == 44 && e == 55 && f == 66 &&
+           g == 77 && f0 == 1.125 && f1 == 2.25 && f2 == 3.5 && f3 == 4.125 &&
+           f4 == 5.25 && f5 == 6.5 && f6 == 7.125 && f7 == 8.25 &&
+           split == -9.625 && t0 == 88 && t1 == 99 && full == 10.375 && tail == 111;
+}
+#endif
+
 /* The static-chain thunk must not touch either unnamed argument stream. */
 typedef int (*MxVarScalar)(int, ...);
 typedef struct S24 (*MxVarSret)(int, int, int, int, int, int, int, double, ...);

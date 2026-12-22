@@ -1141,21 +1141,29 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 /* Mirror the caller's named-double overflow word stream. */
                 int cap = BE(c)->conv->int_arg_reg_count;
                 bool rv32 = c->tgt.isa == ISA_RISCV32;
-                if (!rv32 || int_idx >= cap) {
-                    if (stack_idx & 1) stack_idx++;
+                bool shared = rv32 && !fn->is_variadic && cap == ABI32_RV32_CORE_REGS &&
+                              !sym->type.is_decimal && !sym->type.is_complex && !sym->type.is_float128;
+                Abi32Rv32Pair pair = {0};
+                if (shared) pair = abi32_rv32_take_named_scalar_pair(&int_idx, &stack_idx);
+                if (shared ? !pair.gpr_words : (!rv32 || int_idx >= cap)) {
+                    if (!shared && (stack_idx & 1)) stack_idx++;
+                    int first_stack = shared ? pair.stack : stack_idx;
                     /* Preserve later register args before loading from the caller stack. */
                     if (fpstack_copy_count < 64) {
-                        fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 4 * stack_idx;
+                        fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 4 * first_stack;
                         fpstack_dst_off[fpstack_copy_count] = sym->stack_offset;
                         fpstack_is_flt[fpstack_copy_count++] = 0;
                     }
-                    stack_idx += 2;
+                    if (!shared) stack_idx += 2;
                 } else {
-                    ir_emit_param_save_int(c, int_idx++, sym->stack_offset);
-                    if (int_idx < cap) {
-                        ir_emit_param_save_int(c, int_idx++, sym->stack_offset - 4);
+                    int first_gp = shared ? pair.gpr : int_idx++;
+                    ir_emit_param_save_int(c, first_gp, sym->stack_offset);
+                    if (shared ? pair.gpr_words == 2 : int_idx < cap) {
+                        int second_gp = shared ? pair.gpr + 1 : int_idx++;
+                        ir_emit_param_save_int(c, second_gp, sym->stack_offset - 4);
                     } else {
-                        int32_t src = zc_target_caller_arg_offset(c) + 4 * stack_idx++;
+                        int first_stack = shared ? pair.stack : stack_idx++;
+                        int32_t src = zc_target_caller_arg_offset(c) + 4 * first_stack;
                         int word = zc_alloc_temp(c);
                         ir_emit_load(c, word, BE(c)->fp_reg, src);
                         ir_emit_store(c, word, BE(c)->fp_reg, -(sym->stack_offset - 4));
