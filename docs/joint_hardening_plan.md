@@ -317,6 +317,34 @@ differential — say so in the fixture, don't fake an oracle.
 **Done when** a new argument class is added by adding table rows, and the
 matrix fails if any one path disagrees.
 
+**Inventory (Sprint 994, read-only, base `5de51ed0`).** A pure placement
+layer already exists — `src/zero_cc/ir/lowering/abi32.{h,c}` (Sprint 462):
+`abi32_assign` (whole-signature locations), `abi32_ret`,
+`abi32_a32_take_i64_pair` (923), `abi32_a32_take_vfp`. Adoption is the
+gap, not the table shape:
+
+| Decision site | AArch32 today | RISC-V32 today |
+|---|---|---|
+| Caller fixed scalar/pair | `call.c` pair via `abi32_a32_take_i64_pair`; rest inline cursor math | `call.c` inline; named pairs split at a7 (`rv32_named`), variadic even-pair/no-split inline |
+| Caller FP/HFA/group | `a32_vfp_groups.h` + `call_fp_slots.h` via `abi32_a32_take_vfp`; whole-FP-sequence `abi32_assign` only in `mc/call.c` and `aarch32_asm.c` text path | soft-float: FP as core words inline in `call.c`; no `abi32_assign` consumer |
+| Callee param save | `a32_param_save.h` pair via shared rule; groups via `a32_vfp_groups.h` | inline in `core.c` |
+| Variadic / `va_arg` | `varargs.c` pair + VFP via shared helpers | inline in `varargs.c` |
+| Trampoline | `isa/tramp_stub.h` pair + VFP via shared helpers | inline in `isa/tramp_stub.h` |
+| Return / sret | `ret_regs.h` + `complex_abi.c`; `abi32_ret` has **no callers** | same, inline |
+| Complex classification | `complex_abi.c` per-shape (Joint 2 input) | same |
+
+Argument classes for the 995 matrix rows, per ISA separately: int32/
+pointer, int64 pair (named/variadic/stack-split boundary), float,
+double, `_Float16`/`__bf16`, HFA 2-4, vector 8/16B, struct 4/8/12/16/>16B
+(sret), union 8B, `_Complex float/double/long double`, `__int128`
+(expected-value oracle), indirect call, capturing trampoline, stack
+overflow tail. Extraction order stands: 995 matrix gate first, then
+996 AArch32 consumers onto `abi32_assign`/`abi32_ret`, then 997
+RISC-V32 (needs its own rule rows in `abi32.c`, not AArch32 flags).
+Probe 2026-12-21 late (`be175df9`) AArch32 call-dense pair high-word
+corruption is a 995 matrix row (call-count boundary), bugs-first if it
+reproduces inside the matrix fixture.
+
 ## Joint 2 — Complex / HFA / vector classification (all ISAs)
 
 **Evidence.** Fixed-signature HFA arg *and* return was broken on AArch64 and

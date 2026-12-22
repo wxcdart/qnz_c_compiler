@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 994: Joint 1 ILP32 placement inventory (read-only): decision-site x argument-class table in joint hardening plan; abi32 layer adoption gaps named (abi32_ret no callers, RV32 inline). No behavior change.
 - Sprint 993: gate 971 ll-count shift result split-TU GCC<->ZeroCC interop on AArch32/RV32 (`test/abi_interop/ilp32/shift_ll_count/`, O0-O3 raw/text both directions, 56/56) in CI ilp32 job. Test-only.
 - Sprint 969: resume positional aggregate initialization after the latest designator even when it moves backward. Size designated unsized arrays using the farthest initialized element, including continuation after a designator and nested rows. Regression covers file, block-static, and automatic storage.
 - Sprint 991: `atomic_complex_part_assign` fixture host build uses `$(CC)` libatomic route like its siblings; Sprint 978's musl-gcc DFP route left the binary missing in CI (unit job 590/591).

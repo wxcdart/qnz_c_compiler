@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T04:24:29Z
+timestamp: 2026-12-22T04:35:42Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -548,6 +548,12 @@ variadic arguments consume one word on AArch32 and RV32. Split-TU
 GCC<->ZeroCC coverage for that result (fixed, variadic sentinel,
 stack pad, widen) is gated in CI ilp32 by
 `test/abi_interop/ilp32/shift_ll_count/run.sh` (Sprint 993, 56/56).
+Joint 1 inventory (994): `abi32.{h,c}` placement layer exists;
+AArch32 pair/VFP helpers shared by caller/callee/va/trampoline, but
+`abi32_assign` is consumed only by mc/text FP paths, `abi32_ret` has
+no callers, and RISC-V32 placement is still inline per site — see
+`docs/joint_hardening_plan.md` Joint 1 table; 995 matrix, then
+996/997 extraction per ISA.
 Pointers/long are 4 bytes on
 AArch32/RV32 (`type_set_target_metrics`). `va_list` is the 20-byte
 5-pointer stream (gp, gp_end, fp, fp_end, ovf); pointer `va_arg` is
