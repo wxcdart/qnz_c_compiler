@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1028: Restore RV32 musl preprocessing and build a matching static libatomic from verified GCC 13.3.0 source for strict QEMU fixture 166. Keep the compiler, ABI and strict gate policy unchanged.
 - Sprint 1030: Restore AArch32 aligned variadic aggregate reads and stop emitting a duplicate word for anonymous RV32 8-byte vector arguments.
 - Sprint 1029: Refresh Joint Hardening Plan progress through Joint 2 Sprint 1016 and the landed ILP32 placement slices. Preserve existing claim ownership, scope and priorities.
 - Sprint 1027: Run the cache self-test independently of the host CI environment and assert that CI bypasses both reads and writes. Keep production caching off in CI.

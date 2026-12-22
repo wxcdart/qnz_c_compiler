@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-22: Sprint 1028 RV32 musl reference
+
+Updated [isa-backends.md](./isa-backends.md): bypass linking for preprocessing, and verify and build a matching RV32 soft-float libatomic from pinned GCC 13.3.0 source for fixture 166. Strict QEMU and existing fixture expectations are unchanged.
+
 ## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 1030: Match AArch32 aligned variadic aggregate reads and emit each RV32 variadic vector word once.
 
@@ -468,54 +472,3 @@ constant evaluator instead of treating them as symbol addresses. See
 Callback-table null entries and scalar pointer differences now consume
 their grouped delimiters before returning to the declaration parser.
 See [Frontend and Types](./frontend-and-types.md).
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 841: carry an eligible terminal macro name across a replacement-rescan boundary.
-
-## 2026-12-20 — Updated `inline-assembly-roadmap.md`
-- Sprint 842: delimit symbolic inline-asm slots through slot 15.
-
-## 2026-12-20 — Updated `own-linker.md`
-- Sprint 843: add bounded x86-64 ELF64 relocatable partial linking.
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 844: honor phase-2 splices in line comments during replacement rescans and argument scans.
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 845: preserve each star qualifier in a single parenthesized record-member function-pointer group.
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 846: preserve signed integer constant-expression semantics when initializing static floating objects.
-
-## 2026-12-20 — Updated `own-linker.md`
-- Sprint 847: publish each extracted ELF archive member to the symbol table before testing the next member.
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 848: retain and size the final flexible-array initializer before trailing commas.
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 849: omit untargetable dead if arms without leaving references from disabled dispatch.
-
-## 2026-12-20 — Updated `ir-and-regalloc.md`
-- Sprint 851: packed x86 SSE2 compare, low-byte interleave, signed minimum and unsigned saturating pack.
-
-## 2026-12-20 — Updated `own-linker.md`
-- Sprint 850: preserve .bss in the writable load segment after strip
-
-## 2026-12-20 — Updated `own-linker.md`
-- Sprint 852: report own-linker tests skipped for missing tools and make strict coverage enforceable.
-
-## 2026-12-20 — Updated `build-and-verification.md`
-- Sprint 855: document musl archive suffix handling and linker gate runtime prerequisites.
-
-## 2026-12-20 — Updated `own-linker.md`
-- Sprint 855: document the zero_rt prerequisite for stack-protector linker cases.
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 854: static-local pointer chain liveness, mirror, and scalar initializer forms
-
-## 2026-12-20 — Updated `frontend-and-types.md`
-- Sprint 856: share ILP32 wide-bitfield pair and packed-byte RMW between compound assignment and pre/post increment/decrement.
-
-## 2026-12-20 — Updated `isa-backends.md`
-- Sprint 859: use typed scalar-to-complex return objects and separate AArch64/RV64 float return registers; keep argument ABI unchanged.

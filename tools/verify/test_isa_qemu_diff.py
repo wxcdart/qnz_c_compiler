@@ -5,7 +5,9 @@ Worker results arriving in any completion order must merge into the
 exact serial output: ISA sections in request order, fixtures sorted,
 counts per ISA. Run directly or via make check-claims.
 """
+import os
 import random
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -54,6 +56,57 @@ def check_reference_modes():
         assert "-latomic" not in run.call_args.args[0]
 
 
+def check_stock_rv32_wrapper():
+    setup = (sweep.REPO / "tools/toolchain/setup_musl_cross.sh").read_text()
+    template = setup.split("<<'RVEOF'\n", 1)[1].split("\nRVEOF\n", 1)[0]
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        gcc = root / "riscv64-linux-gnu-gcc"
+        gcc.write_text("#!/bin/sh\n"
+                       "printf '%s\\n' \"$*\" >> \"$ARGS_LOG\"\n"
+                       "if [ \"$1\" = -march=rv32gc ] && [ \"$2\" = -mabi=ilp32 ]; then exit 0; fi\n"
+                       "exit 99\n")
+        gcc.chmod(0o755)
+        archive = root / "libatomic.a"
+        wrapper = root / "musl-gcc-riscv32"
+        wrapper.write_text(template.replace("__PREFIX__", tmp).replace("__GCCINC__", tmp)
+                           .replace("__LIBATOMIC__", str(archive)))
+        probe = root / "probe.c"
+        probe.touch()
+        log = root / "gcc-args"
+        env = {**os.environ, "PATH": tmp + os.pathsep + os.environ["PATH"],
+               "ARGS_LOG": str(log)}
+        command = ["bash", str(wrapper)]
+        result = subprocess.run([*command, "-dM", "-E", "-x", "c", str(probe)],
+                                env=env, check=False, capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+        calls = log.read_text().splitlines()
+        assert len(calls) == 1 and "-dM -E -x c" in calls[0], calls
+        assert " -c " not in calls[0] and "/Scrt1.o" not in calls[0], calls
+
+        # Exercise the generated wrapper, not only the Python runner arguments.
+        readelf = root / "readelf"
+        readelf.write_text("#!/bin/sh\n"
+                           "[ -f \"$2\" ] || exit 1\n"
+                           "cat \"$2\"\n")
+        readelf.chmod(0o755)
+        args = [*command, "-static", str(probe), "-o", str(root / "output"), "-lc"]
+        for header in ("", "Class: ELF64\nMachine: RISC-V\nFlags: double-float ABI\n"):
+            if header:
+                archive.write_text(header)
+            result = subprocess.run([*args, "-latomic"], env=env,
+                                    check=False, capture_output=True, text=True)
+            assert result.returncode == 2 and "expected an ELF32" in result.stderr, result
+        assert log.read_text().splitlines() == calls
+        archive.write_text("Class: ELF32\nMachine: RISC-V\nFlags: 0x1, RVC, soft-float ABI\n")
+        subprocess.run([*args, "-latomic"], env=env, check=True)
+        compile_call, link_call = log.read_text().splitlines()[1:]
+        assert " -c " in compile_call and "atomic" not in compile_call, compile_call
+        assert f" {archive} {root}/lib/libc.a " in link_call, link_call
+        subprocess.run(args, env=env, check=True)
+        assert "libatomic" not in log.read_text().splitlines()[-1]
+
+
 def check_oracle_comparison():
     name = "167_overflow128.c"
     success = SimpleNamespace(returncode=0)
@@ -82,6 +135,7 @@ def check_oracle_comparison():
 
 def main():
     check_reference_modes()
+    check_stock_rv32_wrapper()
     check_oracle_comparison()
     print("test_isa_qemu_diff: reference capability, scoped atomic link and ILP32 oracle checks ok")
     lines, counts = merge_results(ISAS, TESTS, RESULTS)

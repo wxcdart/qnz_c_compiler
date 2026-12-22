@@ -60,6 +60,13 @@ emitters changed (non-static, declared in the per-ISA `*_internal.h`).
   oracle explicitly. The reference linker adds libatomic only for the
   RV32 wide-atomic fixture. Unexpected reference errors still fail the
   strict gate.
+- Sprint 1028: the generated RV32 musl wrapper routes `-E` directly to
+  GCC for macro probes. RV32 setup verifies the pinned GCC 13.3.0 source
+  and builds only its static libatomic against RV32 musl headers and
+  the existing soft-float ABI. The wrapper checks the archive for ELF32
+  RISC-V soft-float members and links it after the objects only when
+  `-latomic` is requested. The compiler versions and strict QEMU policy
+  are unchanged.
 - AArch64 FP/SIMD preservation (1011): AAPCS64 preserves the low 64 bits
   of v8–v15. Regular functions do not have FP save slots, so both the
   scalar and vector allocator pools exclude those registers. Raw and
