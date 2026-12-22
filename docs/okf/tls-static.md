@@ -4,7 +4,7 @@ title: Static TLS (_Thread_local) Support
 description: x86-64 local-exec thread-local storage in ZeroCC ELF output, the JIT single-slot fallback, declaration and IR paths, and verified fixture coverage.
 resource: backend/tls-static
 tags: [tls, thread-local, tdata, tbss, tpoff, x86-64, elf, jit, aot, abi]
-timestamp: 2026-12-22T00:25:20Z
+timestamp: 2026-12-22T00:31:24Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -92,6 +92,14 @@ address (stale reads, invisible writes, `&x` fault). A definition after
 an extern declaration in the same TU supersedes it. The own linker
 still rejects `.tdata` sections. Regression:
 `test/driver/tls_extern_{main,impl}.c` (`tls-extern2`).
+
+Initializer encoding (Sprint 976): `_Complex` initializers (element
+widths summing to at most 8 bytes) use the shared
+`zc_encode_complex_init` encoder; `_Float16`/`__bf16` store
+binary16/bfloat16 bits. Before this the scalar-double evaluation
+summed complex parts into the real slot and truncated half/bf16
+patterns. `_Complex double` and `long double` TLS remain diagnosed
+(over the 8-byte limit). Regression `test/jit/tls_init_widths.c`.
 
 ## Verification
 

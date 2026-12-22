@@ -18,6 +18,12 @@ older entries are archived in
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
 
+## 2026-12-22 — Updated `frontend-and-types.md`
+- Sprint 976: TLS initializer widths for _Complex float, _Float16, __bf16.
+
+## 2026-12-22 — Updated `tls-static.md`
+- Sprint 976: TLS complex/half/bf16 initializer encoding via shared complex encoder and half/bf16 bit converters.
+
 ## 2026-12-22 — Updated `multi-tu.md`
 - Sprint 975: cross-TU extern _Thread_local aliases defining TU slot via TPOFF (was stale template copy).
 
@@ -560,32 +566,4 @@ Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; pr
 
 ## 2026-12-19 — Updated `build-and-verification.md`
 - Sprint 794: libmpdec (mpdecimal 4.0.0) pinned x86-64 smoke gate
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 795: libxml2 2.13.5 pinned x86-64 smoke gate and #define string-literal comment fix
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 796: libuv 1.49.2 pinned x86-64 smoke gate and 3 compiler fixes
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 780: document pinned suckless sbase/ubase smoke gate
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 781: document pinned nginx smoke gate
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 799: preserve pointer type in conditionals with a literal-zero arm.
-- Sprint 803: type unevaluated comma operands in GNU and C23 typeof
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 800: accept correctly qualified callback table parameters.
-
-## 2026-12-19 — Updated `ir-and-regalloc.md`
-- Sprint 801: lower the bundled SSE2 unsigned byte average with existing vector IR.
-
-## 2026-12-19 — Updated `abi-sysv-x86_64.md`
-- Sprint 807: classify stored aggregate fields without following pointer referents.
-
-## 2026-12-19 — Updated `optimization-passes.md`
-- Sprint 804: normalize a proved single signed-int local and immediate return in the inlining copy of same-TU x86-64 static inline helpers. No new caller local or LTO behavior.
 

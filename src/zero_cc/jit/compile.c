@@ -15,6 +15,7 @@
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/parser/const_eval.h"
+#include "zero_cc/parser/init_common.h"
 #include "zero_cc/parser/cleanup.h"
 #include "zero_cc/semantic/decl.h"
 #include "zero_cc/semantic/type.h"
@@ -2087,9 +2088,29 @@ void zero_cc_decl_thread_local(ZeroCCCompiler *c, SemContext *shared_ctx, Arena 
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
             return;
         }
-        bool is_flt = (vtype.tag == TYPE_FLOAT || vtype.tag == TYPE_DOUBLE) ||
-                      (vtype.base && (vtype.base->tag == TYPE_FLOAT || vtype.base->tag == TYPE_DOUBLE));
-        if (is_flt) {
+        if (vtype.is_complex) {
+            /* Sprint 976: shared complex constant encoder writes both
+             * parts at element width (float/int complex <= 8 bytes);
+             * the scalar float path summed re+im into the real slot. */
+            uint8_t buf[8] = {0};
+            if (!zc_encode_complex_init(c, &vtype, buf, sizeof(buf))) {
+                diag_report_error_at_token(c,
+                    "unsupported _Thread_local _Complex initializer");
+                while (c->lex.token_pos < c->lex.token_count &&
+                       c->lex.tokens[c->lex.token_pos].type != TK_SEMI &&
+                       c->lex.tokens[c->lex.token_pos].type != TK_EOF) c->lex.token_pos++;
+                if (c->lex.token_pos < c->lex.token_count &&
+                    c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
+                return;
+            }
+            memcpy(&init_val, buf, sizeof(init_val));
+        } else if (vtype.is_half || vtype.is_bf16) {
+            /* Sprint 976: 2-byte FP object holds binary16/bfloat16
+             * bits, not the low bytes of a float/double pattern. */
+            double dv = zero_cc_eval_const_expr_float(c);
+            init_val = vtype.is_half ? zero_cc_double_to_half_bits(dv)
+                                     : zero_cc_double_to_bf16_bits(dv);
+        } else if (vtype.tag == TYPE_FLOAT || vtype.tag == TYPE_DOUBLE) {
             double dv = zero_cc_eval_const_expr_float(c);
             if (vtype.tag == TYPE_FLOAT) {
                 /* The TLS backend writes the low bytes of init_val. */
