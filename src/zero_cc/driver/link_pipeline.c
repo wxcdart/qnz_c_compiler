@@ -852,10 +852,28 @@ static void pipeline_resolve_target(CompileOptions *opts, ZcLinkPipeline *pipe) 
         rt_path[0] = '\0';
         char rtp[1100];
         snprintf(rtp, sizeof rtp, "%s/lib/libzerort.a", opts->sysroot_path);
-        if (access(rtp, R_OK) == 0) snprintf(rt_path, sizeof pipe->rt_path, "%s", rtp);
+        /* Keep the expected path even when missing (Sprint 979): use
+         * sites access()-check before linking it, and the missing-archive
+         * diagnostic needs the path to name. */
+        snprintf(rt_path, sizeof pipe->rt_path, "%s", rtp);
     }
 
     pipe->target_isa = target_isa;
+}
+
+/* Sprint 979: a missing zero_rt archive used to be silently omitted from
+ * the link, surfacing only as undefined references to compiler-support
+ * helpers (zc_shl128_v, zc_ext80_complex_product, zc_shl64, ...) on a
+ * cold tree where only the compiler binary was built. Name the expected
+ * archive and the remedy when a link fails without it. */
+static void pipeline_note_missing_rt(CompileOptions *opts, ZcLinkPipeline *pipe) {
+    if (opts->no_zerocc_rt || !pipe->rt_path[0]) return;
+    if (access(pipe->rt_path, R_OK) == 0) return;
+    fprintf(stderr,
+            "Error: zero_rt archive not found at %s; compiler-support "
+            "symbols (zc_*) cannot resolve. Build it (make all) or point "
+            "the matching ZERO_RT_*_A environment variable at it.\n",
+            pipe->rt_path);
 }
 
 static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
@@ -1029,6 +1047,7 @@ static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
     }
     if (lr != 0) {
         fprintf(stderr, "Error: linking failed: %s\n", link_err);
+        pipeline_note_missing_rt(opts, pipe);
         return 1;
     }
     return 0;
@@ -1214,6 +1233,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
 
     if (ret != 0) {
         fprintf(stderr, "Error: Linking failed\n");
+        pipeline_note_missing_rt(opts, pipe);
         return 1;
     }
 

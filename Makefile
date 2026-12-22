@@ -630,7 +630,7 @@ test: all
 # against the -O0 baseline. This is the definitive optimizer regression gate
 # (the normal test suite compiles test binaries with the host compiler, so it
 # never exercises zerocc's optimization passes).
-test-opt: $(ZC_BIN)
+test-opt: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
 	@python3 tools/verify/opt_sweep.py
 
 # Machine-code emitter (JIT) vs text emitter (-S, linked by host gcc) behavior
@@ -887,7 +887,7 @@ test-preproc: $(ZC_BIN)
 # gcc-15/14/gcc, -std=gnu11 -O2) at -O0 AOT + -O0 JIT; failing seeds
 # ratchet into test/fuzz/baseline.json with the source persisted as
 # test/fuzz/seed_<seed>.c.
-test-fuzz: $(ZC_BIN)
+test-fuzz: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
 	@python3 tools/fuzz/fuzz_diff.py
 
 # AVX-512 integer intrinsic fuzzer (Sprint 342): seeded random intrinsic
@@ -1608,7 +1608,7 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/atomic.o: zero_rt/core/atomic.c zero_rt
 # and the cross toolchains (aarch64-linux-gnu-gcc, riscv64-linux-gnu-gcc).
 # The harness preflights these and reports exactly what is missing. As of
 # All 5 ISAs are green (80/80); this gate keeps them honest.
-test-isa-qemu: $(ZC_BIN)
+test-isa-qemu: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a $(BUILD_DIR)/lib/zero_rt_aarch64.a $(BUILD_DIR)/lib/zero_rt_aarch32.a $(BUILD_DIR)/lib/zero_rt_riscv64.a $(BUILD_DIR)/lib/zero_rt_riscv32.a
 	@python3 tools/verify/isa_qemu_diff.py
 
 # NEON intrinsic execution gate: test/neon_qemu/*.c built with --target aarch64

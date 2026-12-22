@@ -2804,6 +2804,34 @@ def main():
             check(f"wchar-bundled-{order}", rc == 0 and result == 0,
                   f"compile={rc} return={result} err={err!r}")
 
+    # Sprint 979: a cold tree (compiler binary without its zero_rt
+    # archive) must name the missing archive when a link needs a
+    # compiler-support helper, on both the system and own linkers,
+    # instead of only reporting undefined zc_* references.
+    with tempfile.TemporaryDirectory(prefix="zerocc-cold-rt-") as tmp:
+        cold_bin = Path(tmp) / "bin"
+        cold_bin.mkdir()
+        cold_zc = cold_bin / "zerocc"
+        shutil.copyfile(BIN, cold_zc)
+        cold_zc.chmod(0o755)
+        cold_src = Path(tmp) / "bf_shift.c"
+        cold_src.write_text(
+            "struct S { __int128 a:70; };\n"
+            "int main(int argc, char **argv) { (void)argv; struct S s;"
+            " s.a = argc; s.a <<= 2; return (int)s.a != 4; }\n")
+        for mode, flags in (("sys", []), ("own", ["--zerocc-link"])):
+            exe = os.path.join(tmp, f"cold-{mode}")
+            env = {k: v for k, v in os.environ.items()
+                   if not k.startswith("ZERO_RT")}
+            p = subprocess.run([str(cold_zc), "-O2", *flags, str(cold_src),
+                                "-o", exe], capture_output=True, text=True,
+                               timeout=60, env=env)
+            check(f"cold-zero-rt-diagnostic-{mode}",
+                  p.returncode != 0 and
+                  "zero_rt archive not found" in p.stderr and
+                  "zero_rt.a" in p.stderr,
+                  f"rc={p.returncode} err={p.stderr!r}")
+
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} driver tests passed")
     if failed:

@@ -19,6 +19,7 @@ rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
 
 ## 2026-12-22 — Updated `build-and-verification.md`
+- Sprint 979: missing zero_rt archive named on link failure; test-opt/test-fuzz/test-isa-qemu declare archive deps
 - Sprint 988: provision all three GNU cross compilers in Heavy and nightly cross-emitter jobs.
 
 ## 2026-12-22 — Updated `isa-backends.md`

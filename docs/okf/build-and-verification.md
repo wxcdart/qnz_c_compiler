@@ -593,6 +593,14 @@ source inventory, and stage objects keep repository-relative paths so
   LMA/VMA separation, boundary symbols (`_sidata`, `_sdata`, `_edata`,
   `_sbss`, `_ebss`, `_stack_top`), `__STDC_HOSTED__=0`/`__BAREMETAL__=1`,
   capacity-overflow reporting, all 5 ISAs.
+- **Cold-tree zero_rt archive** (Sprint 979): AOT links resolve
+  compiler-support helpers (`zc_shl128_v`, `zc_ext80_complex_product`,
+  AArch32 `zc_shl64`, …) from the per-target `zero_rt*.a` beside the
+  compiler binary. A missing archive is no longer silently omitted: a
+  failed link (system or own linker) names the expected archive path and
+  the remedy (`make all` or the matching `ZERO_RT_*_A`). Gates that
+  AOT-link declare the archive dependency (`test-opt`, `test-fuzz`,
+  `test-isa-qemu` for all five ISAs), so a cold tree builds it first.
 - **AVX-512 fuzz/SDE**: `test-fuzz-avx512` chains 25–50 intrinsics over 14
   vector registers (`FUZZ_FROM`/`FUZZ_TO`/`FUZZ_LEVEL`, default seeds
   1–40 at -O2; needs AVX-512 F/BW/DQ/CD/VL/VBMI/VBMI2/VPOPCNTDQ/BITALG,
