@@ -226,34 +226,39 @@ static inline ABIStructClassification zero_cc_classify_return(const ZeroCCCompil
 }
 
 typedef enum {
-    ZC_A64_SHORT_VEC_NONE = 0,
-    ZC_A64_SHORT_VEC_D = 8,
-    ZC_A64_SHORT_VEC_Q = 16,
-} ZcA64ShortVector;
+    ZC_SHORT_VEC_NONE = 0,
+    ZC_SHORT_VEC_A64_D,
+    ZC_SHORT_VEC_A64_Q,
+    ZC_SHORT_VEC_A32_D0_D1_RETURN,
+} ZcShortVectorLane;
 
-/* Fixed AAPCS64 short vectors take one SIMD register: low D or full Q.
- * Do not classify equally sized non-vectors or unnamed variadic values
- * as fixed vectors; the latter use their existing call/va_arg rules. */
-static inline ZcA64ShortVector zc_a64_abi_short_vector(const ZeroCCCompiler *c,
-                                                     const ZeroCCType *type) {
-    if (!c || c->tgt.isa != ISA_AARCH64 || !type || type->tag != TYPE_USER_0 ||
-        (type->size != ZC_A64_SHORT_VEC_D && type->size != ZC_A64_SHORT_VEC_Q) ||
-        !zero_cc_type_is_vector(type)) return ZC_A64_SHORT_VEC_NONE;
-    return (ZcA64ShortVector)type->size;
+/* AAPCS64 fixed short vectors take one SIMD register: low D or full Q.
+ * AAPCS-VFP uses the d0/d1 pair for a fixed 16-byte result only.
+ * Callers select r0-r3 for a variadic AArch32 result. */
+static inline ZcShortVectorLane zc_abi_short_vector_lane(const ZeroCCCompiler *c,
+                                                       const ZeroCCType *type,
+                                                       bool is_return) {
+    if (!c || !type || type->tag != TYPE_USER_0) return ZC_SHORT_VEC_NONE;
+    ZcShortVectorLane lane = ZC_SHORT_VEC_NONE;
+    if (c->tgt.isa == ISA_AARCH64) {
+        if (type->size == 8) lane = ZC_SHORT_VEC_A64_D;
+        if (type->size == 16) lane = ZC_SHORT_VEC_A64_Q;
+    } else if (c->tgt.isa == ISA_AARCH32 && is_return && type->size == 16) {
+        lane = ZC_SHORT_VEC_A32_D0_D1_RETURN;
+    }
+    return lane != ZC_SHORT_VEC_NONE && zero_cc_type_is_vector(type) ? lane : ZC_SHORT_VEC_NONE;
 }
 
 static inline bool zc_a64_abi_vec128(const ZeroCCCompiler *c, const ZeroCCType *type) {
-    return zc_a64_abi_short_vector(c, type) == ZC_A64_SHORT_VEC_Q;
+    return zc_abi_short_vector_lane(c, type, false) == ZC_SHORT_VEC_A64_Q;
 }
 
 static inline bool zc_a64_abi_vec8(const ZeroCCCompiler *c, const ZeroCCType *type) {
-    return zc_a64_abi_short_vector(c, type) == ZC_A64_SHORT_VEC_D;
+    return zc_abi_short_vector_lane(c, type, false) == ZC_SHORT_VEC_A64_D;
 }
 
-/* Fixed AAPCS-VFP 128-bit vector results occupy d0/d1. */
-static inline bool zc_a32_abi_vec128(const ZeroCCCompiler *c, const ZeroCCType *t) {
-    return c && c->tgt.isa == ISA_AARCH32 && t && t->tag == TYPE_USER_0 &&
-           t->size == 16 && zero_cc_type_is_vector(t);
+static inline bool zc_a32_abi_vec128(const ZeroCCCompiler *c, const ZeroCCType *type) {
+    return zc_abi_short_vector_lane(c, type, true) == ZC_SHORT_VEC_A32_D0_D1_RETURN;
 }
 
 /* Base AAPCS32 returns variadic containerized vectors in four core words. */

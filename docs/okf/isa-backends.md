@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T16:16:17Z
+timestamp: 2026-12-22T16:35:43Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -49,6 +49,11 @@ emitters changed (non-static, declared in the per-ISA `*_internal.h`).
   for the existing D and Q queries. Variadic classification and the
   separate argument fallback are unchanged.
   Fixtures: `test/abi_interop/aarch64_vec128/`, `aarch64_vec64/`.
+- AArch32 fixed 16-byte vector results keep their distinct AAPCS-VFP
+  d0/d1 row in the shared typed classifier (1010). Fixed indirect calls
+  still use those lanes; true variadic results keep the base PCS r0-r3
+  convention from Sprint 1025.
+  Fixture: `test/abi_interop/a32_fixed_vec128_ret/`.
 - The strict ISA QEMU runner (1017) keeps both ILP32 `__int128` fixtures
   eligible. If the static-musl GCC reference lacks the type, only those
   fixtures use checked stdout and require exit 0; results identify that
