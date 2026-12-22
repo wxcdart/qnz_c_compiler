@@ -228,7 +228,12 @@ image (falling back to the normal auto-detect when absent) — e.g.
 `-fsanitize=leak` requests zero_rt's `zeroc_leak_main_wrapper`, the
 `zeroc_main_wrapper` variant that enables the freestanding atexit leak
 report first. See [Zero_RT](./zero-rt.md) and
-[sanitizer-roadmap](./sanitizer-roadmap.md) §4h.
+[sanitizer-roadmap](./sanitizer-roadmap.md) §4h. **Arguments (Sprint
+978):** the stub loads `argc` from the initial stack and passes the
+initial stack pointer as argument two on every ISA; the wrapper derives
+`argv = stack + 1`, `envp = argv + argc + 1`, sets `environ`, and calls
+`main(argc, argv, envp)`. Stub reservations grew accordingly (x86-64 32,
+AArch64/AArch32 24, RISC-V 28 bytes).
 
 ## Static PIE on x86-64
 

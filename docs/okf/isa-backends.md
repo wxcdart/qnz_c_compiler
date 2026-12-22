@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T02:23:09Z
+timestamp: 2026-12-22T02:55:08Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -125,6 +125,16 @@ emitters changed (non-static, declared in the per-ISA `*_internal.h`).
   symbol for a Thumb function) (589). ARM-mode GNU-text definitions emit
   `.type <symbol>, %function` for ARM/Thumb interworking under GNU ld;
   Thumb definitions keep `.thumb_func`; raw output unchanged (926).
+
+- Own-linker `_start` stubs forward the process arguments (Sprint 978):
+  every ISA stub (x86-64, AArch64, AArch32, RISC-V 64/32) loads `argc`
+  from the initial stack and passes the initial stack pointer as the
+  second argument; `zeroc_main_wrapper` derives `argv`/`envp`, sets
+  `environ`, and calls `main(argc, argv, envp)`. Before this, `main`
+  received garbage (or 0 on riscv32) for `argc` and no valid
+  `argv`/`envp` under `--zerocc-link`. Regression
+  `test/isa_qemu/161_main_argc_argv_envp.c`; see
+  [own-linker.md](./own-linker.md).
 
 ## RISC-V ABI rules
 

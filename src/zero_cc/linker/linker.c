@@ -2313,16 +2313,17 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             int32_t rel = (int32_t)(main_vma - (text->vma + 0x56));
             memcpy(st + 0x52, &rel, 4);
         } else {
-            st[0] = 0x31; st[1] = 0xf9;
-            st[2] = 0xe8;
-            int32_t rel = (int32_t)(main_vma - (text->vma + 7));
-            st[3] = (uint8_t)(rel);
-            st[4] = (uint8_t)(rel >> 8);
-            st[5] = (uint8_t)(rel >> 16);
-            st[6] = (uint8_t)(rel >> 24);
-            st[7] = 0x89; st[8] = 0xc7;
-            st[9] = 0xb8; st[10] = 0x3c; st[11] = 0; st[12] = 0; st[13] = 0;
-            st[14] = 0x0f; st[15] = 0x05;
+            /* Sprint 978: xor rbp,rbp; mov rdi,[rsp] (argc); lea rsi,[rsp]
+             * (initial stack); call target; mov edi,eax; mov eax,60;
+             * syscall. 25 bytes in the 32-byte reservation. */
+            static const uint8_t stub[25] = {
+                0x31, 0xf9, 0x48, 0x8b, 0x3c, 0x24, 0x48, 0x8d, 0x34, 0x24,
+                0xe8, 0, 0, 0, 0, /* call rel32 (patched below) */
+                0x89, 0xc7, 0xb8, 0x3c, 0, 0, 0, 0x0f, 0x05, 0x90,
+            };
+            memcpy(st, stub, sizeof(stub));
+            int32_t rel = (int32_t)(main_vma - (text->vma + 15));
+            memcpy(st + 11, &rel, 4);
         }
     }
 

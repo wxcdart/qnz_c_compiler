@@ -81,23 +81,34 @@ static void rt_run_constructors(void) {
 #endif
 }
 
-void zeroc_main_wrapper(void) {
-    extern int main(void);
+/* Sprint 978: the own-linker _start stub forwards argc and the initial
+ * stack pointer; argv/envp follow argc on that stack. Previously main
+ * was called with no arguments, so argc/argv were register garbage
+ * (deterministically 0 on riscv32). */
+static int rt_call_main(int argc, void *initial_stack) {
+    extern int main(int, char **, char **);
+    extern char **environ;
+    char **argv = (char **)((char *)initial_stack + sizeof(void *));
+    char **envp = argv + argc + 1;
+    environ = envp;
+    return main(argc, argv, envp);
+}
+
+void zeroc_main_wrapper(int argc, void *initial_stack) {
     rt_entry_setup();
     rt_run_constructors();
-    exit(main());
+    exit(rt_call_main(argc, initial_stack));
 }
 
 /* --zerocc-link stub target when -fsanitize=leak (Sprint 169): enable the
  * freestanding atexit leak report, then take the normal entry path. The
  * own linker selects it over zeroc_main_wrapper when the driver passes it
  * as the requested entry wrapper. */
-void zeroc_leak_main_wrapper(void) {
-    extern int main(void);
+void zeroc_leak_main_wrapper(int argc, void *initial_stack) {
     zeroc_rt_leak_report_set(1);
     rt_entry_setup();
     rt_run_constructors();
-    exit(main());
+    exit(rt_call_main(argc, initial_stack));
 }
 
 __attribute__((weak)) char **environ = 0;

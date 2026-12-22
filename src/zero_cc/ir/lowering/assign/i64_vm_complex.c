@@ -814,7 +814,18 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         if (is_compound && pesz > 8) {
                             /* Wide part: leave to the wide/ext80 paths. */
                         } else {
-                        int paddr = lower_expr(c, arena, left_node->right);
+                        /* Sprint 978: _Atomic _Complex operand: lower_expr
+                         * yields the loaded value, not the object address;
+                         * part stores must go through the lvalue address. */
+                        bool cx_atomic = (cxati && (cxati->modifiers & TYPE_MOD_ATOMIC)) ||
+                            (cxan && cxan->tag == NODE_IDENT &&
+                             ((zero_cc_find_local(c, cxan->s.str) &&
+                               zero_cc_find_local(c, cxan->s.str)->is_atomic) ||
+                              (find_global_var(c, cxan->s.str) &&
+                               find_global_var(c, cxan->s.str)->type.is_atomic)));
+                        int paddr = cx_atomic
+                            ? zero_cc_lower_lvalue_addr(c, arena, left_node->right)
+                            : lower_expr(c, arena, left_node->right);
                         if (cxpart_imag) {
                             int po = zc_alloc_temp(c);
                             ir_emit_mov_imm(c, po, (int)pesz);

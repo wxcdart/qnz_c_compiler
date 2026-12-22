@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 978 | [Atomic complex parts, const bitfield init, ILP32 int128 shift count](in-flight/978.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 16 after 971,977 |
 | 979 | [Link failures zc_shl64/zc_shl128_v/zc_ext80_complex_product/test-fuzz dep](in-flight/979.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 17 after 971,978 |
 | 980 | [Virtual-header exclusion implicit declaration binding](in-flight/980.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 18 after 979 |
 | 981 | [Diagnostics-only invalid accepts](in-flight/981.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 19 after 971,980 |

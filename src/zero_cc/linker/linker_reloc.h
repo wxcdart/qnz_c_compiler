@@ -542,61 +542,65 @@ static inline int linker_reloc_riscv(ZcLink *L, uint8_t *site, uint32_t type,
 
 /* Entry stub emitters */
 static inline void linker_stub_riscv(uint8_t *st, uint64_t text_vma, uint64_t main_vma) {
-    int64_t d = (int64_t)(main_vma - text_vma);
+    /* Sprint 978: forward argc + initial stack pointer (argv/envp are
+     * derived by zeroc_main_wrapper) instead of calling with garbage. */
+    int64_t d = (int64_t)(main_vma - (text_vma + 8));
     int32_t imm_hi = (int32_t)((d + 0x800) >> 12);
     int32_t imm_lo = (int32_t)(d & 0xFFF);
-    uint32_t w0 = 0x00000317u | ((uint32_t)imm_hi << 12);
-    uint32_t w1 = 0x00030313u | (((uint32_t)imm_lo & 0xFFFu) << 20);
-    uint32_t w2 = 0x000300e7u; /* jalr ra, t1, 0 */
-    uint32_t w3 = 0x05d00893u; /* li a7, 93 */
-    uint32_t w4 = 0x00000073u; /* ecall */
-    st[0] = (uint8_t)w0; st[1] = (uint8_t)(w0 >> 8);
-    st[2] = (uint8_t)(w0 >> 16); st[3] = (uint8_t)(w0 >> 24);
-    st[4] = (uint8_t)w1; st[5] = (uint8_t)(w1 >> 8);
-    st[6] = (uint8_t)(w1 >> 16); st[7] = (uint8_t)(w1 >> 24);
-    st[8] = (uint8_t)w2; st[9] = (uint8_t)(w2 >> 8);
-    st[10] = (uint8_t)(w2 >> 16); st[11] = (uint8_t)(w2 >> 24);
-    st[12] = (uint8_t)w3; st[13] = (uint8_t)(w3 >> 8);
-    st[14] = (uint8_t)(w3 >> 16); st[15] = (uint8_t)(w3 >> 24);
-    st[16] = (uint8_t)w4; st[17] = (uint8_t)(w4 >> 8);
-    st[18] = (uint8_t)(w4 >> 16); st[19] = (uint8_t)(w4 >> 24);
+    uint32_t w[7];
+    w[0] = 0x00012503u; /* lw a0, 0(sp) */
+    w[1] = 0x00010593u; /* mv a1, sp */
+    w[2] = 0x00000317u | ((uint32_t)imm_hi << 12); /* auipc t1, imm_hi */
+    w[3] = 0x00030313u | (((uint32_t)imm_lo & 0xFFFu) << 20); /* addi t1, t1, imm_lo */
+    w[4] = 0x000300e7u; /* jalr ra, t1, 0 */
+    w[5] = 0x05d00893u; /* li a7, 93 */
+    w[6] = 0x00000073u; /* ecall */
+    for (int i = 0; i < 7; i++) {
+        st[4*i] = (uint8_t)w[i]; st[4*i+1] = (uint8_t)(w[i] >> 8);
+        st[4*i+2] = (uint8_t)(w[i] >> 16); st[4*i+3] = (uint8_t)(w[i] >> 24);
+    }
 }
 
 static inline void linker_stub_aarch64(uint8_t *st, uint64_t text_vma, uint64_t main_vma) {
-    /* mov x8, #94 (exit_group): 0xD2800BC8 */
-    st[0] = 0xc8; st[1] = 0x0b; st[2] = 0x80; st[3] = 0xd2;
-    int32_t rel = (int32_t)((main_vma - (text_vma + 4)) >> 2);
-    st[4] = (uint8_t)(rel & 0xFF);
-    st[5] = (uint8_t)((rel >> 8) & 0xFF);
-    st[6] = (uint8_t)((rel >> 16) & 0xFF);
-    st[7] = (uint8_t)(0x94 | ((rel >> 24) & 0x3));
-    /* svc #0: 0xD4000001 */
-    st[8] = 0x01; st[9] = 0x00; st[10] = 0x00; st[11] = 0xd4;
-    /* nop (pad to 16-byte reservation): 0xD503201F */
-    st[12] = 0x1f; st[13] = 0x20; st[14] = 0x03; st[15] = 0xd5;
+    /* Sprint 978: ldr x0, [sp] (argc); mov x1, sp (initial stack);
+     * mov x8, #94 (exit_group); bl target; svc #0; nop. 24 bytes. */
+    static const uint8_t head[12] = {
+        0xe0, 0x03, 0x40, 0xf9, /* ldr x0, [sp] */
+        0xe1, 0x03, 0x00, 0x91, /* mov x1, sp */
+        0xc8, 0x0b, 0x80, 0xd2, /* mov x8, #94 */
+    };
+    memcpy(st, head, sizeof(head));
+    int32_t rel = (int32_t)((main_vma - (text_vma + 12)) >> 2);
+    st[12] = (uint8_t)(rel & 0xFF);
+    st[13] = (uint8_t)((rel >> 8) & 0xFF);
+    st[14] = (uint8_t)((rel >> 16) & 0xFF);
+    st[15] = (uint8_t)(0x94 | ((rel >> 24) & 0x3));
+    st[16] = 0x01; st[17] = 0x00; st[18] = 0x00; st[19] = 0xd4; /* svc #0 */
+    st[20] = 0x1f; st[21] = 0x20; st[22] = 0x03; st[23] = 0xd5; /* nop */
 }
 
 static inline void linker_stub_arm(uint8_t *st, uint64_t text_vma, uint64_t main_vma) {
+    /* Sprint 978: ldr r0, [sp] (argc); mov r1, sp (initial stack);
+     * bl/blx target; mov r7, #1; swi #0; nop. 24 bytes. */
+    uint32_t w[6];
+    w[0] = 0xE59D0000u; /* ldr r0, [sp] */
+    w[1] = 0xE1A0100Du; /* mov r1, sp */
     if (main_vma & 1) {
-        /* Interworking: main is in Thumb mode, emit blx */
-        int64_t d = (int64_t)main_vma - (int64_t)(text_vma + 8);
+        int64_t d = (int64_t)main_vma - (int64_t)(text_vma + 16);
         uint32_t H = (uint32_t)((d >> 1) & 1);
         uint32_t imm24 = (uint32_t)((d >> 2) & 0x00FFFFFFu);
-        uint32_t blx = 0xFA000000u | (H << 24) | imm24;
-        st[0] = (uint8_t)blx; st[1] = (uint8_t)(blx >> 8);
-        st[2] = (uint8_t)(blx >> 16); st[3] = (uint8_t)(blx >> 24);
+        w[2] = 0xFA000000u | (H << 24) | imm24; /* blx */
     } else {
-        int32_t rel = (int32_t)((main_vma - (text_vma + 8)) >> 2); /* PC is +8 from bl */
-        uint32_t bl = 0xEB000000u | (rel & 0xFFFFFF);
-        st[0] = (uint8_t)bl; st[1] = (uint8_t)(bl >> 8);
-        st[2] = (uint8_t)(bl >> 16); st[3] = (uint8_t)(bl >> 24);
+        int32_t rel = (int32_t)((main_vma - (text_vma + 16)) >> 2);
+        w[2] = 0xEB000000u | (rel & 0xFFFFFF); /* bl */
     }
-    /* mov r7, #1: 0xE3A07001 */
-    st[4] = 0x01; st[5] = 0x70; st[6] = 0xA0; st[7] = 0xE3;
-    /* swi #0: 0xEF000000 */
-    st[8] = 0x00; st[9] = 0x00; st[10] = 0x00; st[11] = 0xEF;
-    /* nop (mov r0, r0): 0xE1A00000 */
-    st[12] = 0x00; st[13] = 0x00; st[14] = 0xA0; st[15] = 0xE1;
+    w[3] = 0xE3A07001u; /* mov r7, #1 */
+    w[4] = 0xEF000000u; /* swi #0 */
+    w[5] = 0xE1A00000u; /* nop */
+    for (int i = 0; i < 6; i++) {
+        st[4*i] = (uint8_t)w[i]; st[4*i+1] = (uint8_t)(w[i] >> 8);
+        st[4*i+2] = (uint8_t)(w[i] >> 16); st[4*i+3] = (uint8_t)(w[i] >> 24);
+    }
 }
 
 /* Forward declarations of target linker hooks */
@@ -611,7 +615,7 @@ static inline const TargetLinkerOps *zero_cc_get_linker_ops(uint16_t machine) {
         .name = "aarch64",
         .default_text_base = 0x400000ULL,
         .default_elf_flags = 0,
-        .plt_stub_size = 16,
+        .plt_stub_size = 24,
         .apply_reloc = linker_reloc_aarch64,
         .emit_start_stub = linker_stub_aarch64,
         .reserve_thunks = NULL,
@@ -622,7 +626,7 @@ static inline const TargetLinkerOps *zero_cc_get_linker_ops(uint16_t machine) {
         .name = "aarch32",
         .default_text_base = 0x8000ULL,
         .default_elf_flags = 0x00000200u,
-        .plt_stub_size = 16,
+        .plt_stub_size = 24,
         .apply_reloc = linker_reloc_arm,
         .emit_start_stub = linker_stub_arm,
         .reserve_thunks = NULL,
@@ -633,7 +637,7 @@ static inline const TargetLinkerOps *zero_cc_get_linker_ops(uint16_t machine) {
         .name = "riscv",
         .default_text_base = 0x10000ULL,
         .default_elf_flags = 4,
-        .plt_stub_size = 20,
+        .plt_stub_size = 28,
         .apply_reloc = linker_reloc_riscv,
         .emit_start_stub = linker_stub_riscv,
         .reserve_thunks = NULL,
@@ -644,7 +648,7 @@ static inline const TargetLinkerOps *zero_cc_get_linker_ops(uint16_t machine) {
         .name = "x86-64",
         .default_text_base = 0x400000ULL,
         .default_elf_flags = 0,
-        .plt_stub_size = 16,
+        .plt_stub_size = 32,
         .apply_reloc = NULL, /* inlined in linker.c due to static PIE and far thunks */
         .emit_start_stub = NULL,
         .reserve_thunks = linker_reserve_thunks_x86_64,

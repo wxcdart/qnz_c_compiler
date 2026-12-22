@@ -494,7 +494,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                     }
                     { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
-                if (sym->is_const || sym->type.is_const) {
+                if ((sym->is_const || sym->type.is_const)) {
                     diag_report_error_at_token(c, "cannot assign to member of const-qualified struct '%s'", base_node->s.str);
                     { *res = TEMP_NONE; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
@@ -504,7 +504,11 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                     { *res = TEMP_NONE; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 for (size_t m_i = 0; m_i < sym->type.member_count; m_i++) {
-                    if (sym->type.members[m_i].offset == (size_t)member_offset) {
+                    /* Sprint 978: bitfields share a unit offset; match
+                     * by name too or a const bitfield poisons siblings. */
+                    if (sym->type.members[m_i].offset == (size_t)member_offset &&
+                        (!innermost || !innermost->member_name || !sym->type.members[m_i].name ||
+                         strcmp(sym->type.members[m_i].name, innermost->member_name) == 0)) {
                         if (sym->type.members[m_i].is_const) {
                             diag_report_error_at_token(c, "cannot assign to const-qualified member '%s'", sym->type.members[m_i].name);
                             { *res = TEMP_NONE; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
