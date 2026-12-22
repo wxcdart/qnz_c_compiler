@@ -8,6 +8,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 983 | [Gate-result cache and parallel test/driver gates](in-flight/983.md) | Develop | claimed | `61e418f2` | 2026-12-28T19:46:00-05:00 | 11 after 971 |
 | 974 | [Complex ABI cluster RV64/AArch64 vs GCC](in-flight/974.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 12 after 971,973 |
 | 975 | [Split-TU TLS extern stale copy and address segfault](in-flight/975.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 13 after 971,974 |
 | 976 | [TLS initializer widths complex/half/bf16](in-flight/976.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 14 after 971,975 |
