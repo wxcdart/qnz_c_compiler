@@ -69,9 +69,27 @@ static inline int zc_cx_scalar_return_object(ZeroCCCompiler *c, int model, unsig
      * must not overlap the callee-save reserve at the frame top. */
     if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
         c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
-    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 16;
+    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + (esz == 16 ? 32 : 16);
     int addr = zc_alloc_temp(c);
     ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+    if (esz == 16) {
+        /* Sprint 974: zero the whole object, then stamp the real part
+         * at element width (quad on AArch64, double payload on RV64). */
+        int z = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, z, 0);
+        for (int w = 0; w < 4; w++) {
+            int a = addr;
+            if (w) {
+                int o = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, o, w * 8);
+                a = zc_alloc_temp(c);
+                ir_emit_add(c, a, addr, o);
+            }
+            ir_emit_store_64(c, z, a);
+        }
+        zc_cx_store_fp_part(c, addr, model, 16, 0);
+        return addr;
+    }
     if (esz == 4) {
         ir_emit_vstoress(c, (uint32_t)addr, (uint32_t)model);
     } else {

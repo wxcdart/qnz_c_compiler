@@ -94,7 +94,7 @@ struct TargetTraits {
     uint32_t  dwarf_sec_reloc;     /* Target relocation type for section offset in DWARF */
     uint8_t   dwarf_fp_reg;        /* DWARF register number for frame pointer (6 on x86-64, 29 on aarch64, 11 on aarch32, 8 on riscv) */
     uint8_t   text_sym_reloc_field;/* 8 on x86-64, 4 on aarch64/aarch32/riscv64/riscv32 */
-    bool      complex_float_in_single_fp_reg; /* true on x86-64/aarch64/riscv64, false on rv32/aarch32 */
+    bool      complex_float_in_single_fp_reg; /* Sprint 974: true only on x86-64 (SysV packed xmm); AAPCS64/psABI use two FP regs */
     bool      plain_char_unsigned; /* plain char is unsigned (AAPCS/AAPCS64/RISC-V psABI); signed on x86-64 SysV */
     bool      wchar_unsigned;      /* wchar_t is unsigned int (AAPCS/AAPCS64); int on x86-64/RISC-V */
     TargetRegDesc regs;
@@ -259,7 +259,7 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                 .dwarf_sec_reloc = 258,  /* R_AARCH64_ABS32 */
                 .dwarf_fp_reg = 29,      /* x29 */
                 .text_sym_reloc_field = 4,
-                .complex_float_in_single_fp_reg = true,
+                .complex_float_in_single_fp_reg = false,
                 .plain_char_unsigned = true,
                 .wchar_unsigned = true,
                 .regs = {
@@ -402,7 +402,7 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                 .dwarf_sec_reloc = 1,    /* R_RISCV_32 */
                 .dwarf_fp_reg = 8,       /* s0 / fp */
                 .text_sym_reloc_field = 4,
-                .complex_float_in_single_fp_reg = true,
+                .complex_float_in_single_fp_reg = false,
                 .plain_char_unsigned = true,
                 .wchar_unsigned = false,
                 .regs = {

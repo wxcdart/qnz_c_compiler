@@ -117,12 +117,16 @@ typedef struct {
 static inline ZcA64VarHfa zc_a64_named_hfa(ZeroCCCompiler *c, const ZeroCCFunction *fn,
                                          const ZeroCCSym *sym) {
     if (c->tgt.isa != ISA_AARCH64 || fn->is_nested || !c->sem_ctx ||
-        (sym->type.tag != TYPE_STRUCT && sym->type.tag != TYPE_UNION)) return (ZcA64VarHfa){0};
-    if (!fn->is_variadic && (sym->type.tag != TYPE_STRUCT || sym->type.size != 8))
+        (sym->type.tag != TYPE_STRUCT && sym->type.tag != TYPE_UNION &&
+         !zero_cc_type_is_complex(&sym->type))) return (ZcA64VarHfa){0};
+    bool is_cx = zero_cc_type_is_complex(&sym->type);
+    if (!is_cx && !fn->is_variadic && (sym->type.tag != TYPE_STRUCT || sym->type.size != 8))
         return (ZcA64VarHfa){0};
     const TypeInfo *type = zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, sym->type);
     ZcA64VarHfa hfa = zc_a64_var_hfa_type(type);
-    return fn->is_variadic || zc_a64_fixed_f32_pair(type, hfa) ? hfa : (ZcA64VarHfa){0};
+    /* Sprint 974: floating _Complex parameters take the HFA placement
+     * in fixed and variadic signatures alike. */
+    return is_cx || fn->is_variadic || zc_a64_fixed_f32_pair(type, hfa) ? hfa : (ZcA64VarHfa){0};
 }
 
 static inline bool zc_fp_record_needs_frame(ZeroCCCompiler *c, const ZeroCCFunction *fn,

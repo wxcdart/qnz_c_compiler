@@ -118,6 +118,42 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     c->expr.is_float = 1;
                     return hr;
                 }
+                if (cast_ti->kind == TYPE_KIND_COMPLEX) {
+                    /* Sprint 974: scalar binary128 -> _Complex is
+                     * (value, 0), not an integer conversion of the
+                     * quad object address. */
+                    const TypeInfo *cel = cast_ti->details.array.base;
+                    size_t cesz = cel ? type_size(cel) : 8;
+                    int c_half = zc_cx_elem_half_ti(cel);
+                    bool is_target_fp = cel ? zc_cx_elem_fp_ti(cel) : true;
+                    if (is_target_fp && c_half == 0 && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8;
+                    int model = (c->tgt.isa == ISA_AARCH64)
+                        ? zc_cx_quad_to_double(c, addr)
+                        : zc_emit_f128_to_double(c, addr);
+                    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                    c->loc.stack_frame = (c->loc.stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
+                    int32_t coff = c->loc.stack_frame;
+                    int ca = zc_alloc_temp(c);
+                    ir_emit_lea(c, ca, BE(c)->fp_reg, -coff);
+                    int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)cesz);
+                    int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, ca, o2);
+                    if (is_target_fp) {
+                        int zr = zc_alloc_temp(c);
+                        ir_emit_fmov_imm(c, (uint32_t)zr, (int64_t)zc_rodata_double_offset(c, 0.0));
+                        zc_cx_store_fp_part(c, ca, model, cesz, c_half);
+                        zc_cx_store_fp_part(c, a2, zr, cesz, c_half);
+                    } else {
+                        int tr = zc_alloc_temp(c);
+                        ir_emit(c, (Instr){.op = OP_CVTTSD2SI, .temp_dest = tr, .temp_src1 = model, .temp_src2 = TEMP_NONE, .imm = 0, .label_idx = 0});
+                        int zi = zc_alloc_temp(c); ir_emit_mov_imm(c, zi, 0);
+                        if (cesz == 1) { ir_emit_store_byte(c, tr, ca); ir_emit_store_byte(c, zi, a2); }
+                        else if (cesz == 2) { ir_emit_store_16(c, tr, ca); ir_emit_store_16(c, zi, a2); }
+                        else if (cesz == 4) { ir_emit_store_32(c, tr, ca); ir_emit_store_32(c, zi, a2); }
+                        else { ir_emit_store_64(c, tr, ca); ir_emit_store_64(c, zi, a2); }
+                    }
+                    c->expr.is_float = 0;
+                    return ca;
+                }
                 switch (cast_ti->kind) {
                     case TYPE_KIND_DOUBLE: {
                         /* Also covers (long double)quad: the long-double

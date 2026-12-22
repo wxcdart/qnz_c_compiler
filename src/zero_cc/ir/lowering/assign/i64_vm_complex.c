@@ -519,6 +519,13 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                                 lower_extend_narrow(c, ri, rel);
                             }
                         }
+                    } else if (c->tgt.isa == ISA_AARCH64 && zc_ti_is_quad(c, rhs_ti_c)) {
+                        /* Sprint 974: scalar binary128 operand is an
+                         * address-form quad object. */
+                        rhs_fp2 = true;
+                        rr = zc_cx_quad_to_double(c, rhs_v);
+                        ir_emit_fmov_imm(c, (uint32_t)ri,
+                                         (int64_t)zc_rodata_double_offset(c, 0.0));
                     } else if (c->expr.is_float) {
                         rhs_fp2 = true;
                         ir_emit_fmov(c, (uint32_t)rr, (uint32_t)rhs_v);
@@ -1028,7 +1035,9 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     }
                 } else {
                     if (lhs_is_fp) {
-                        if (rv_is_float) {
+                        if (c->tgt.isa == ISA_AARCH64 && zc_ti_is_quad(c, rhs_ti_a)) {
+                            rh = zc_cx_quad_to_double(c, rv);
+                        } else if (rv_is_float) {
                             ir_emit_fmov(c, rh, (uint32_t)rv);
                         } else {
                             rh = zc_emit_int_to_double(c, rv, rhs_ti_a);

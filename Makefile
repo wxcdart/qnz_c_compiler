@@ -105,6 +105,9 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/ir/lowering/expr/member.o \
 	src/zero_cc/ir/lowering/lvalue.o \
 	src/zero_cc/ir/lowering/call.o \
+	src/zero_cc/ir/lowering/complex_abi.o \
+	src/zero_cc/ir/lowering/prescan.o \
+	src/zero_cc/ir/lowering/asm_stmt.o \
 	src/zero_cc/ir/lowering/builtins/builtins.o \
 	src/zero_cc/ir/lowering/builtins/frame.o \
 	src/zero_cc/ir/lowering/builtins/jump.o \

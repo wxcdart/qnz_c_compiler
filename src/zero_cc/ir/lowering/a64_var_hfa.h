@@ -69,7 +69,11 @@ static inline bool zc_a64_var_hfa_leaves(const TypeInfo *type, unsigned *width,
 
 static inline ZcA64VarHfa zc_a64_var_hfa_type(const TypeInfo *type) {
     ZcA64VarHfa result = {0};
-    if (!type || (type->kind != TYPE_KIND_STRUCT && type->kind != TYPE_KIND_UNION) ||
+    /* Sprint 974: a floating _Complex is a two-lane HFA on AAPCS64
+     * (s0/s1, d0/d1, q0/q1; whole object on the stack past the FP
+     * window), exactly like the record shape. */
+    if (!type || (type->kind != TYPE_KIND_STRUCT && type->kind != TYPE_KIND_UNION &&
+                  type->kind != TYPE_KIND_COMPLEX) ||
         !zc_a64_var_hfa_leaves(type, &result.lane_bytes, &result.lanes, 24))
         return (ZcA64VarHfa){0};
     result.stack_slots = (unsigned)((type_size(type) + 7) / 8);

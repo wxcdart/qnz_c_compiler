@@ -791,93 +791,6 @@ static void lower_call_specialize(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
     *name_io = name;
 }
 
-/* Sprint 400: complex return: materialize the {real, imag} pair into an aligned stack object and hand back its address. Stores the result temp in *out_temp and returns true when the call returns a _Complex value. */
-static bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_x87_long_double_abi, bool callee_uses_sret, int *out_temp) {
-    if (callee_uses_sret && call_ret_type.is_complex) { /* 834: variadic A32 sret */
-        int res = zc_alloc_temp(c); ir_emit_mov_reg(c, res, VREG_0);
-        c->expr.is_float = 0; *out_temp = res; return true;
-    }
-    /* Materialize {real, imag} into a stack object; return its address. */
-    if (call_ret_type.is_complex) {
-        bool is_fp = (call_ret_type.base && (call_ret_type.base->tag == TYPE_FLOAT || call_ret_type.base->tag == TYPE_DOUBLE));
-        size_t cesz = (call_ret_type.base && call_ret_type.base->size > 0) ? call_ret_type.base->size : (is_fp ? 8 : 4);
-        size_t csz = call_ret_type.size ? call_ret_type.size : cesz * 2;
-        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-        c->loc.stack_frame = (c->loc.stack_frame + (int32_t)csz + 7) & ~7;
-        int32_t cres_off = c->loc.stack_frame;
-        int caddr = zc_alloc_temp(c);
-        ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
-
-        if (is_fp) {
-            /* _Complex long double: x87 ST0:ST1 (526). */
-            if (call_ret_type.is_long_double && callee_uses_x87_long_double_abi) {
-                if (zc_zt_is_ext80_complex(c, &call_ret_type)) {
-                    *out_temp = zc_ext80_complex_from_st(c);
-                    return true;
-                }
-                c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
-                int32_t scr_off = c->loc.stack_frame;
-                zc_x87_ld_from_st0(c, -scr_off, -cres_off);
-                zc_x87_ld_from_st0(c, -(scr_off - 16), -(cres_off - 16));
-                c->expr.is_float = 0;
-                *out_temp = caddr;
-                return true;
-            }
-            if (call_ir_idx < ir_get_count(c)) {
-                /* Keep VREG_F0/VREG_F1 (xmm0/xmm1) live across the call */
-                Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
-                li->call_ret_size = (uint8_t)(csz & 0xFF);
-            }
-            if (cesz == 4 && zc_cfloat_return_packed(c)) {
-                /* x86 ABI: real low32 / imag high32 = object layout. */
-                ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
-            } else if (cesz == 4) {
-                /* AArch32: s0/s1 lanes of d0; AArch64 and RISC-V: two FP regs. */
-                bool a32 = c->tgt.isa == ISA_AARCH32;
-                if (a32) ir_emit_vstoress_raw_lane(c, (uint32_t)caddr, (uint32_t)VREG_F0, 0);
-                else ir_emit_vstoress_raw(c, (uint32_t)caddr, (uint32_t)VREG_F0);
-                int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 4);
-                int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
-                if (a32) ir_emit_vstoress_raw_lane(c, (uint32_t)a2, (uint32_t)VREG_F0, 1);
-                else ir_emit_vstoress_raw(c, (uint32_t)a2, (uint32_t)VREG_F1);
-            } else {
-                ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
-                int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)cesz);
-                int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
-                ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)VREG_F1);
-            }
-        } else {
-            /* Integer complex: 8B on 32-bit returns in the pair (425). */
-            if (csz > 8 || (csz == 8 && zc_target_is_32bit(c))) {
-                const int pair_off = (csz > 8) ? 8 : 4;
-                if (call_ir_idx < ir_get_count(c)) {
-                    Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
-                    li->call_ret_size = (uint8_t)(csz & 0xFF);
-                }
-                int t0 = zc_alloc_temp(c);
-                ir_emit_mov_reg(c, t0, VREG_0);
-                ir_emit_store(c, t0, BE(c)->fp_reg, -cres_off);
-                int t1 = zc_alloc_temp(c);
-                ir_emit_mov_reg(c, t1, VREG_2);
-                ir_emit_store(c, t1, BE(c)->fp_reg, -cres_off + pair_off);
-            } else {
-                int t0 = zc_alloc_temp(c);
-                ir_emit_mov_reg(c, t0, VREG_0);
-                int a0 = zc_alloc_temp(c);
-                ir_emit_lea(c, a0, BE(c)->fp_reg, -cres_off);
-                if (csz == 1) ir_emit_store_byte(c, t0, a0);
-                else if (csz == 2) ir_emit_store_16(c, t0, a0);
-                else if (csz == 4) ir_emit_store_32(c, t0, a0);
-                else ir_emit_store_64(c, t0, a0);
-            }
-        }
-        c->expr.is_float = 0;
-        *out_temp = caddr;
-        return true;
-    }
-    return false;
-}
-
 /* Sprint 400: 9-16 byte struct return: SSE-class pairs are materialized into a stack object and returned by address, integer pairs stay in the register pair. Stores the result temp in *out_temp and returns true when it applies. */
 static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_sret, bool callee_is_variadic, int *out_temp) {
     /* Sprint 527: struct { long double x; } returns in x87 ST0. */
@@ -1088,20 +1001,6 @@ static bool lower_call_arg_vla_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena, 
     return false;
 }
 
-/* Sprint 427: one 4-byte word of an integer _Complex argument on a 32-bit target: spill it to its own GPR/stack slot. */
-static void lower_call_cx_word_slot(ZeroCCCompiler *c, int val, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int *stack_arg_count) {
-    int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
-    (*gp_stream)++;
-    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-    c->loc.stack_frame += 8;
-    int32_t slot = c->loc.stack_frame;
-    ir_emit_store(c, val, BE(c)->fp_reg, -slot);
-    if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
-        int_spill_offsets[(*int_arg_idx)] = slot;
-        (*int_arg_idx)++;
-    }
-}
-
 /* Sprint 472: place an 8-byte spill slot as an even-aligned GP register pair (or 8-byte-aligned stack
  * slot) - the AAPCS32/ILP32 convention for a variadic 8-byte argument on a 32-bit target. Mirrors the
  * scalar double var-arg path below. */
@@ -1231,16 +1130,12 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 /* Read both halves out of the argument object
                  * (read_esz = the argument's own element
                  * width; no OOB read on mixed-width calls). */
-                r_val = zc_alloc_temp(c);
-                if (read_esz == 4) ir_emit_vloadss(c, (uint32_t)r_val, (uint32_t)(*temp));
-                else ir_emit_vloadsd(c, (uint32_t)r_val, (uint32_t)(*temp));
+                r_val = zc_cx_load_fp_part(c, (*temp), read_esz, 0);
                 int o2 = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, o2, (int)read_esz);
                 int la = zc_alloc_temp(c);
                 ir_emit_add(c, la, (*temp), o2);
-                i_val = zc_alloc_temp(c);
-                if (read_esz == 4) ir_emit_vloadss(c, (uint32_t)i_val, (uint32_t)la);
-                else ir_emit_vloadsd(c, (uint32_t)i_val, (uint32_t)la);
+                i_val = zc_cx_load_fp_part(c, la, read_esz, 0);
             }
             if (cesz == 16 && x87_ext) { /* SysV MEMORY class: 32B stack object, 80-bit parts */
                 int32_t half_slot[2]; for (int half = 0; half < 2; half++) {
@@ -1256,6 +1151,86 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                     int_spill_stack_pos[(*int_arg_idx)] = (uint8_t)((*stack_arg_count)++);
                     int_spill_offsets[(*int_arg_idx)] = arg_slot - ch * 8; (*int_arg_idx)++; }
                 c->expr.is_float = 0; return true; }
+            bool cx_nested = (*callee_fn) && (*callee_fn)->is_nested;
+            if (!cx_nested && c->tgt.isa == ISA_AARCH64 &&
+                (cesz == 4 || cesz == 8 || cesz == 16)) {
+                /* Sprint 974: AAPCS64 floating _Complex is a two-lane
+                 * HFA (s/d/q pair, whole object on the stack past the
+                 * FP window). Marshal the raw object when the widths
+                 * match so quad parts cross bit-exact; otherwise build
+                 * the formal-width object from the model parts. */
+                int src = (*temp);
+                if (!arg_is_cx || read_esz != cesz) {
+                    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + (int32_t)csz;
+                    src = zc_alloc_temp(c);
+                    ir_emit_lea(c, src, BE(c)->fp_reg, -c->loc.stack_frame);
+                    zc_cx_store_fp_part(c, src, r_val, cesz, 0);
+                    int o2 = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, o2, (int)cesz);
+                    int sa = zc_alloc_temp(c);
+                    ir_emit_add(c, sa, src, o2);
+                    zc_cx_store_fp_part(c, sa, i_val, cesz, 0);
+                }
+                ZcA64VarHfa hfa = { .lane_bytes = (uint8_t)cesz, .lanes = 2 };
+                zc_a64_call_var_hfa(c, src, hfa, fp_arg_idx, fp_stream, fp_regs_avail,
+                                    fp_spill_offsets, fp_spill_stack_pos,
+                                    int_arg_idx, int_spill_offsets, int_spill_stack_pos,
+                                    stack_arg_count);
+                c->expr.is_float = 0; return true;
+            }
+            if (!cx_nested && c->tgt.isa == ISA_RISCV64 && cesz == 16) {
+                /* Sprint 974: psABI _Complex long double / _Float128
+                 * (> 2*XLEN) is by reference: one GP/stack slot
+                 * pointing at a caller copy whose parts are true
+                 * binary128, named and anonymous alike. */
+                c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
+                int copy_addr = zc_alloc_temp(c);
+                ir_emit_lea(c, copy_addr, BE(c)->fp_reg, -c->loc.stack_frame);
+                zc_cx_double_to_quad(c, copy_addr, r_val);
+                int o2 = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, o2, 16);
+                int ca = zc_alloc_temp(c);
+                ir_emit_add(c, ca, copy_addr, o2);
+                zc_cx_double_to_quad(c, ca, i_val);
+                lower_call_cx_word_slot(c, copy_addr, gp_regs_avail, gp_stream, int_arg_idx,
+                                        int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+                c->expr.is_float = 0; return true;
+            }
+            if (!cx_nested && c->tgt.isa == ISA_RISCV64 && (cesz == 4 || cesz == 8) &&
+                (is_var_arg || (*fp_stream) + 2 > fp_regs_avail)) {
+                /* Sprint 974: psABI anonymous variadic floating
+                 * _Complex rides the GP stream (float packed into one
+                 * word, double as two words), and a named _Complex
+                 * that does not wholly fit the remaining fa registers
+                 * falls back to the GP stream whole, never split. */
+                if (cesz == 4) {
+                    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+                    int32_t slot = c->loc.stack_frame;
+                    int sa = zc_alloc_temp(c);
+                    ir_emit_lea(c, sa, BE(c)->fp_reg, -slot);
+                    ir_emit_vstoress(c, (uint32_t)sa, (uint32_t)r_val);
+                    int o4 = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, o4, 4);
+                    int sa2 = zc_alloc_temp(c);
+                    ir_emit_add(c, sa2, sa, o4);
+                    ir_emit_vstoress(c, (uint32_t)sa2, (uint32_t)i_val);
+                    int wv = zc_alloc_temp(c);
+                    ir_emit_load(c, wv, BE(c)->fp_reg, -slot);
+                    lower_call_cx_word_slot(c, wv, gp_regs_avail, gp_stream, int_arg_idx,
+                                            int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+                } else {
+                    for (int half = 0; half < 2; half++) {
+                        c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+                        int32_t slot = c->loc.stack_frame;
+                        ir_emit_fstore(c, (uint32_t)(half ? i_val : r_val), TEMP_NONE, -slot);
+                        int wv = zc_alloc_temp(c);
+                        ir_emit_load(c, wv, BE(c)->fp_reg, -slot);
+                        lower_call_cx_word_slot(c, wv, gp_regs_avail, gp_stream, int_arg_idx,
+                                                int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+                    }
+                }
+                c->expr.is_float = 0; return true;
+            }
             if ((is_var_arg || a32_named_cx_double || (c->tgt.isa == ISA_AARCH32 && cesz == 4 &&
                                 *callee_fn && (*callee_fn)->is_variadic)) &&
                 zc_target_is_32bit(c) &&
@@ -1324,13 +1299,13 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                             gp_regs_avail, gp_stream, int_arg_idx,
                             int_spill_offsets, int_spill_stack_pos,
                             stack_arg_count)) continue;
-                    fp_spill_stack_pos[(*fp_arg_idx)] = ((*fp_stream) < fp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
-                    (*fp_stream)++;
-                    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                    c->loc.stack_frame += 8;
-                    fp_spill_offsets[(*fp_arg_idx)] = c->loc.stack_frame;
-                    ir_emit_fstore(c, (uint32_t)hv, TEMP_NONE, -fp_spill_offsets[(*fp_arg_idx)]);
-                    (*fp_arg_idx)++;
+                    /* Sprint 974: spill at element width with the FP
+                     * slot width tag, so a _Complex float half reloads
+                     * as flw (NaN-boxed) on RISC-V, not as the low
+                     * bytes of a double. */
+                    zc_call_spill_fp(c, hv, cesz == 4, is_var_arg, fp_arg_idx,
+                                     fp_stream, fp_regs_avail, stack_arg_count,
+                                     fp_spill_offsets, fp_spill_stack_pos);
                 }
             }
         } else {

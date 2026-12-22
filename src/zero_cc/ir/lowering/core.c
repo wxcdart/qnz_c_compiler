@@ -87,193 +87,6 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
  * section directly. The scan is conservative (marks whole arrays, marks on
  * any `&`), which is safe: over-marking only loses the mirror fast path.
  * ========================================================================= */
-/* If `operand` is the operand of an address-of, mark the static local it
- * names (walking through member chains to the base identifier).  Marks ALL
- * static locals with the name (shadowing is rare; over-marking is safe). */
-static void zc_prescan_mark_addr_of(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef operand) {
-    if (operand == AST_NULL) return;
-    ZeroCCASTNode *n = zero_cc_ast_get(arena, operand);
-    if (!n) return;
-    if (n->tag == NODE_MEMBER || n->tag == NODE_INDEX) {
-        zc_prescan_mark_addr_of(c, arena, n->left);
-        return;
-    }
-    if (n->tag == NODE_IDENT && n->s.str) {
-        for (size_t i = 0; i < c->loc.count; i++) {
-            ZeroCCSym *s = &c->loc.syms[i];
-            if (s->name[0] && strcmp(s->name, n->s.str) == 0) {
-                if (s->is_static_local) {
-                    s->static_addr_taken = true;
-                } else {
-                    s->addr_taken = true;
-                }
-            }
-        }
-    }
-}
-
-/* Recursively visit every expression/statement sub-node of `ref`, marking
- * statics whose address is taken via `&`. */
-static void zc_prescan_visit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
-    if (ref == AST_NULL) return;
-    ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
-    if (!n) return;
-    switch (n->tag) {
-        case NODE_UNOP:
-            if (n->aux.op == '&' || n->aux.op == TK_AMP) zc_prescan_mark_addr_of(c, arena, n->left);
-            zc_prescan_visit(c, arena, n->left);
-            break;
-        case NODE_BINOP:
-        case NODE_COMMA:
-            zc_prescan_visit(c, arena, n->left);
-            zc_prescan_visit(c, arena, n->right);
-            break;
-        case NODE_ASSIGN:
-            zc_prescan_visit(c, arena, n->left);
-            zc_prescan_visit(c, arena, n->right);
-            break;
-        case NODE_TERNARY:
-            zc_prescan_visit(c, arena, n->left);
-            zc_prescan_visit(c, arena, n->right);
-            zc_prescan_visit(c, arena, n->aux.alt);
-            break;
-        case NODE_CAST:
-            zc_prescan_visit(c, arena, n->left);
-            break;
-        case NODE_MEMBER:
-            /* Member access: follow the base without marking base ident as bare use */
-            {
-                ASTRef curr = n->left;
-                while (curr != AST_NULL) {
-                    ZeroCCASTNode *mn = zero_cc_ast_get(arena, curr);
-                    if (!mn) break;
-                    if (mn->tag == NODE_MEMBER) {
-                        curr = mn->left;
-                    } else if (mn->tag == NODE_IDENT) {
-                        break;
-                    } else {
-                        zc_prescan_visit(c, arena, curr);
-                        break;
-                    }
-                }
-            }
-            break;
-        case NODE_IDENT:
-            if (n->s.str) {
-                for (size_t i = 0; i < c->loc.count; i++) {
-                    ZeroCCSym *s = &c->loc.syms[i];
-                    if (s->name[0] && strcmp(s->name, n->s.str) == 0) { s->has_bare_use = true; }
-                }
-            }
-            break;
-        case NODE_INDEX:
-            zc_prescan_visit(c, arena, n->left);
-            zc_prescan_visit(c, arena, n->right);
-            break;
-        case NODE_CALL: {
-            zc_prescan_visit(c, arena, n->left);
-            ASTRef a = n->right;
-            while (a != AST_NULL) {
-                ZeroCCASTNode *an = zero_cc_ast_get(arena, a);
-                zc_prescan_visit(c, arena, a);
-                a = an ? an->next : AST_NULL;
-            }
-            break;
-        }
-        case NODE_COMPOUND_LIT:
-            if (n->aux.step > 0 && (size_t)(n->aux.step - 1) < c->loc.count) {
-                c->loc.syms[n->aux.step - 1].has_bare_use = true;
-            }
-            zc_prescan_visit(c, arena, n->left);
-            zc_prescan_visit(c, arena, n->right);
-            break;
-        case NODE_VA_ARG:
-        case NODE_VA_START:
-            zc_prescan_visit(c, arena, n->left);
-            zc_prescan_visit(c, arena, n->right);
-            break;
-        case NODE_STMT_EXPR:
-            zc_prescan_visit(c, arena, n->left);
-            break;
-        case NODE_BLOCK: {
-            ASTRef s = n->left;
-            while (s != AST_NULL) {
-                ZeroCCASTNode *sn = zero_cc_ast_get(arena, s);
-                zc_prescan_visit(c, arena, s);
-                s = sn ? sn->next : AST_NULL;
-            }
-            break;
-        }
-        case NODE_EXPR_STMT:
-        case NODE_RETURN:
-        case NODE_LABEL:
-            zc_prescan_visit(c, arena, n->left);
-            break;
-        case NODE_ASM: {
-            /* Sprint 135: operand expressions live in the asm payload */
-            if (n->int_val >= 0 && (size_t)n->int_val < c->asm_st.stmt_count) {
-                ZeroCCAsmStmt *as = &c->asm_st.stmts[n->int_val];
-                for (int i = 0; i < as->out_count; i++) {
-                    zc_prescan_visit(c, arena, as->out_exprs[i]);
-                }
-                for (int i = 0; i < as->in_count; i++) {
-                    zc_prescan_visit(c, arena, as->in_exprs[i]);
-                }
-            }
-            break;
-        }
-        case NODE_IF:
-            zc_prescan_visit(c, arena, n->left);
-            zc_prescan_visit(c, arena, n->right);
-            zc_prescan_visit(c, arena, n->aux.alt);
-            break;
-        case NODE_WHILE:
-        case NODE_DO_WHILE:
-            zc_prescan_visit(c, arena, n->left);
-            zc_prescan_visit(c, arena, n->right);
-            break;
-        case NODE_FOR:
-            zc_prescan_visit(c, arena, n->left);
-            zc_prescan_visit(c, arena, n->right);
-            zc_prescan_visit(c, arena, n->aux.alt);   /* body */
-            zc_prescan_visit(c, arena, n->aux.step);  /* step */
-            break;
-        case NODE_SWITCH:
-            zc_prescan_visit(c, arena, n->left);
-            zc_prescan_visit(c, arena, n->right);
-            break;
-        case NODE_CASE:
-            zc_prescan_visit(c, arena, n->left);
-            zc_prescan_visit(c, arena, n->right);
-            break;
-        case NODE_DEFAULT:
-        case NODE_DECL:
-            if (n->left != AST_NULL && n->aux.step > 0 && (size_t)(n->aux.step - 1) < c->loc.count) {
-                ZeroCCSym *s = &c->loc.syms[n->aux.step - 1];
-                if (s->type.tag == TYPE_STRUCT) s->has_bare_use = true;
-            }
-            zc_prescan_visit(c, arena, n->left);
-            break;
-        case NODE_STATIC_ASSERT:
-            zc_prescan_visit(c, arena, n->left);
-            break;
-        default:
-            break;
-    }
-}
-
-/* Mark every static local in the current function whose address can be
- * materialized: any static array (decays to a pointer) and any static that
- * appears as the operand of `&` (directly or as the base of a member chain).
- * Must run before lowering so the flag is visible to every access site. */
-static void zero_cc_prescan_static_addr_taken(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef body) {
-    for (size_t i = 0; i < c->loc.count; i++) {
-        ZeroCCSym *s = &c->loc.syms[i];
-        if (s->is_static_local && s->type.tag == TYPE_ARRAY) s->static_addr_taken = true;
-    }
-    zc_prescan_visit(c, arena, body);
-}
-
 /* Copy native words: an ILP32 dereference loads four bytes.
  * Keep the existing input and output instruction order on LP64. */
 /* data -> stack slot (prologue) */
@@ -763,6 +576,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         uint8_t fpstack_is_flt[2 * ZERO_CC_MAX_PARAMS];
         int fpstack_copy_count = 0;
         ZcA64IncomingHfas hfa_stack = {.count = 0};
+        int32_t rv_cxld_dst_off[64]; /* Sprint 974: deferred RV64 cx-LD */
+        int rv_cxld_count = 0;
         if (uses_sret) {
             if (!zc_target_traits(c)->sret_consumes_arg0) {
                 ir_emit_param_save_int(c, zc_target_traits(c)->sret_gpr, fn->sret_stack_offset);
@@ -1051,7 +866,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                  * _Complex double (RV32 _Complex float) in TWO FP slots. */
                 int32_t esz = sym->type.base ? (int32_t)sym->type.base->size : 8; if (esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
                 bool is_flt = (esz == 4);
-                if (is_flt && zc_target_complex_float_in_single_fp_reg(c)) {
+                if (zc_cx_rv_param_incoming(c, fn->is_nested, esz, sym->stack_offset,
+                                            xmm_idx, &int_idx, &stack_idx,
+                                            rv_cxld_dst_off, &rv_cxld_count)) {
+                } else                 if (is_flt && zc_target_complex_float_in_single_fp_reg(c)) {
                     if (xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                         ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 0);
                     } else {
@@ -1371,6 +1189,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             zc_x87_ld_param_in(c, ld_convert_src[ld], ld_convert_dst[ld], is_ms_fn);
 
         zc_reload_fpstack_params(c, fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt);
+
+        zc_cx_rv_convert_params(c, rv_cxld_dst_off, rv_cxld_count);
 
         /* Deferred inbound LD-member conversion (see ld_param_* above). */
         for (int lp = 0; lp < ld_param_count; lp++) {

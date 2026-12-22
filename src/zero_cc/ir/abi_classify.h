@@ -307,6 +307,11 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
     if (c && (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32) &&
         (type->tag == TYPE_INT128 || type->tag == TYPE_UINT128))
         return true;
+    /* Sprint 974: RV64 _Complex long double / _Float128 is > 2*XLEN,
+     * returned through the hidden sret pointer (psABI). */
+    if (c && c->tgt.isa == ISA_RISCV64 && type->is_complex && type->base &&
+        type->base->tag == TYPE_DOUBLE && type->base->size == 16)
+        return true;
     if (type->tag == TYPE_STRUCT || type->tag == TYPE_UNION) {
         if (zc_a32_hfa_return(c, type, NULL, NULL)) return false; /* 830: s/d lanes */
         if (c && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi) {

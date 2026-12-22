@@ -608,6 +608,166 @@ void lower_stmt_goto(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
  * double model; a 2-byte _Float16/__bf16 part converts through its
  * bits, a 4-byte float part widens/narrows, wider parts are doubles
  * (long double keeps its 16-byte stride slot). */
+
+/* Sprint 974: binary128 <-> double-model conversion (see internal.h).
+ * Branchless bit surgery; the only wide step is the 113-bit
+ * significand shift in the subnormal-double case. */
+static int zc_cx_imm(ZeroCCCompiler *c, int64_t v) {
+    int t = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, (uint32_t)t, v);
+    return t;
+}
+static int zc_cx_bin(ZeroCCCompiler *c, int op, int a, int b) {
+    int t = zc_alloc_temp(c);
+    ir_emit(c, (Instr){.op = (uint16_t)op, .temp_dest = (uint32_t)t,
+                       .temp_src1 = (uint32_t)a, .temp_src2 = (uint32_t)b});
+    return t;
+}
+static int zc_cx_sh(ZeroCCCompiler *c, int op, int a, int64_t n) {
+    return zc_cx_bin(c, op, a, zc_cx_imm(c, n));
+}
+static int zc_cx_cmp(ZeroCCCompiler *c, int a, int b, int cc) {
+    int t = zc_alloc_temp(c);
+    ir_emit_cmp(c, (uint32_t)a, (uint32_t)b);
+    ir_emit_cond_set(c, (uint32_t)t, cc);
+    return t;
+}
+/* cond is 0/1: cond ? a : b */
+static int zc_cx_sel(ZeroCCCompiler *c, int cond, int a, int b) {
+    int m = zc_cx_bin(c, OP_SUB, zc_cx_imm(c, 0), cond);
+    int nm = zc_cx_bin(c, OP_XOR, m, zc_cx_imm(c, -1));
+    return zc_cx_bin(c, OP_OR, zc_cx_bin(c, OP_AND, a, m),
+                     zc_cx_bin(c, OP_AND, b, nm));
+}
+
+void zc_cx_double_to_quad(ZeroCCCompiler *c, int addr, int val) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    int32_t slot = c->loc.stack_frame;
+    ir_emit_fstore(c, (uint32_t)val, TEMP_NONE, -slot);
+    int d = zc_alloc_temp(c);
+    ir_emit_load(c, d, BE(c)->fp_reg, -slot);
+    int sign = zc_cx_bin(c, OP_AND, d, zc_cx_imm(c, (int64_t)0x8000000000000000ULL));
+    int exp = zc_cx_bin(c, OP_AND, zc_cx_sh(c, OP_SHR, d, 52), zc_cx_imm(c, 0x7FF));
+    int frac = zc_cx_bin(c, OP_AND, d, zc_cx_imm(c, 0x000FFFFFFFFFFFFFLL));
+    int is_sub = zc_cx_bin(c, OP_AND,
+        zc_cx_cmp(c, exp, zc_cx_imm(c, 0), CC_EQ),
+        zc_cx_cmp(c, frac, zc_cx_imm(c, 0), CC_NE));
+    /* Normalize a subnormal double: leading-bit position p, mantissa
+     * shifted so the implicit bit lands at bit 52. */
+    int p = zc_cx_bin(c, OP_SUB, zc_cx_imm(c, 63), zc_emit_clz_nbits(c, frac, 64));
+    int sh = zc_cx_bin(c, OP_SUB, zc_cx_imm(c, 52), p);
+    int frac_norm = zc_cx_bin(c, OP_AND, zc_cx_bin(c, OP_SHL, frac, sh),
+                              zc_cx_imm(c, 0x000FFFFFFFFFFFFFLL));
+    int exp_norm = zc_cx_bin(c, OP_SUB, p, zc_cx_imm(c, 51));
+    int frac_eff = zc_cx_sel(c, is_sub, frac_norm, frac);
+    int exp_eff = zc_cx_sel(c, is_sub, exp_norm, exp);
+    int is_inf_nan = zc_cx_cmp(c, exp, zc_cx_imm(c, 0x7FF), CC_EQ);
+    int is_nan = zc_cx_bin(c, OP_AND, is_inf_nan,
+                           zc_cx_cmp(c, frac, zc_cx_imm(c, 0), CC_NE));
+    frac_eff = zc_cx_sel(c, is_nan,
+        zc_cx_bin(c, OP_OR, frac_eff, zc_cx_imm(c, 0x0008000000000000LL)), frac_eff);
+    int qexp = zc_cx_bin(c, OP_ADD, exp_eff, zc_cx_imm(c, 15360));
+    qexp = zc_cx_sel(c, is_inf_nan, zc_cx_imm(c, 0x7FFF), qexp);
+    int is_zero = zc_cx_bin(c, OP_AND,
+        zc_cx_cmp(c, exp, zc_cx_imm(c, 0), CC_EQ),
+        zc_cx_cmp(c, frac, zc_cx_imm(c, 0), CC_EQ));
+    qexp = zc_cx_sel(c, is_zero, zc_cx_imm(c, 0), qexp);
+    int hi = zc_cx_bin(c, OP_OR, sign,
+        zc_cx_bin(c, OP_OR, zc_cx_sh(c, OP_SHL, qexp, 48),
+                  zc_cx_sh(c, OP_SHR, frac_eff, 4)));
+    int lo = zc_cx_sh(c, OP_SHL, frac_eff, 60);
+    ir_emit_store_64(c, (uint32_t)lo, (uint32_t)addr);
+    int a8 = zc_cx_bin(c, OP_ADD, addr, zc_cx_imm(c, 8));
+    ir_emit_store_64(c, (uint32_t)hi, (uint32_t)a8);
+}
+
+int zc_cx_quad_to_double(ZeroCCCompiler *c, int addr) {
+    int lo = zc_alloc_temp(c);
+    ir_emit_deref(c, lo, addr);
+    int a8 = zc_cx_bin(c, OP_ADD, addr, zc_cx_imm(c, 8));
+    int hi = zc_alloc_temp(c);
+    ir_emit_deref(c, hi, a8);
+    int sign = zc_cx_bin(c, OP_AND, hi, zc_cx_imm(c, (int64_t)0x8000000000000000ULL));
+    int qexp = zc_cx_bin(c, OP_AND, zc_cx_sh(c, OP_SHR, hi, 48), zc_cx_imm(c, 0x7FFF));
+    int hfrac = zc_cx_bin(c, OP_AND, hi, zc_cx_imm(c, 0x0000FFFFFFFFFFFFLL));
+    int dfrac = zc_cx_bin(c, OP_OR, zc_cx_sh(c, OP_SHL, hfrac, 4),
+                          zc_cx_sh(c, OP_SHR, lo, 60));
+    int dexp = zc_cx_bin(c, OP_SUB, qexp, zc_cx_imm(c, 15360));
+    /* Normal double with RNE on the discarded 60 bits. A carry out of
+     * the fraction increments the exponent field, reaching inf at the
+     * overflow threshold. */
+    int guard = zc_cx_bin(c, OP_AND, zc_cx_sh(c, OP_SHR, lo, 59), zc_cx_imm(c, 1));
+    int sticky = zc_cx_cmp(c,
+        zc_cx_bin(c, OP_AND, lo, zc_cx_imm(c, 0x07FFFFFFFFFFFFFFLL)),
+        zc_cx_imm(c, 0), CC_NE);
+    int inc = zc_cx_bin(c, OP_AND, guard,
+        zc_cx_bin(c, OP_OR, sticky,
+                  zc_cx_bin(c, OP_AND, dfrac, zc_cx_imm(c, 1))));
+    int bits = zc_cx_bin(c, OP_ADD,
+        zc_cx_bin(c, OP_OR, sign, zc_cx_sh(c, OP_SHL, dexp, 52)),
+        zc_cx_bin(c, OP_ADD, dfrac, inc));
+    /* Subnormal double (dexp <= 0): round the 113-bit significand
+     * right by shift = 61 - dexp; past 114 the result is zero. */
+    int shift = zc_cx_bin(c, OP_SUB, zc_cx_imm(c, 61), dexp);
+    int m_hi = zc_cx_bin(c, OP_OR, zc_cx_imm(c, 0x0001000000000000LL), hfrac);
+    int sh_lo = zc_cx_bin(c, OP_SUB, shift, zc_cx_imm(c, 64));
+    int kept_hi = zc_cx_bin(c, OP_SHR, m_hi, sh_lo);
+    int kept_lo = zc_cx_bin(c, OP_OR,
+        zc_cx_bin(c, OP_SHL, m_hi, zc_cx_bin(c, OP_SUB, zc_cx_imm(c, 64), shift)),
+        zc_cx_bin(c, OP_SHR, lo, shift));
+    int ge64 = zc_cx_cmp(c, shift, zc_cx_imm(c, 64), CC_GE);
+    int kept = zc_cx_sel(c, ge64, kept_hi, kept_lo);
+    int g_hi = zc_cx_bin(c, OP_AND,
+        zc_cx_bin(c, OP_SHR, m_hi, zc_cx_bin(c, OP_SUB, shift, zc_cx_imm(c, 65))),
+        zc_cx_imm(c, 1));
+    int g_lo = zc_cx_bin(c, OP_AND,
+        zc_cx_bin(c, OP_SHR, lo, zc_cx_bin(c, OP_SUB, shift, zc_cx_imm(c, 1))),
+        zc_cx_imm(c, 1));
+    int guard2 = zc_cx_sel(c, ge64, g_hi, g_lo);
+    int sticky_hi = zc_cx_bin(c, OP_OR,
+        zc_cx_cmp(c, lo, zc_cx_imm(c, 0), CC_NE),
+        zc_cx_cmp(c, zc_cx_bin(c, OP_AND, m_hi,
+            zc_cx_bin(c, OP_SUB,
+                zc_cx_bin(c, OP_SHL, zc_cx_imm(c, 1),
+                          zc_cx_bin(c, OP_SUB, shift, zc_cx_imm(c, 65))),
+                zc_cx_imm(c, 1))),
+            zc_cx_imm(c, 0), CC_NE));
+    int sticky_lo = zc_cx_cmp(c, zc_cx_bin(c, OP_AND, lo,
+        zc_cx_bin(c, OP_SUB,
+            zc_cx_bin(c, OP_SHL, zc_cx_imm(c, 1),
+                      zc_cx_bin(c, OP_SUB, shift, zc_cx_imm(c, 1))),
+            zc_cx_imm(c, 1))),
+        zc_cx_imm(c, 0), CC_NE);
+    int sticky2 = zc_cx_sel(c, ge64, sticky_hi, sticky_lo);
+    int inc2 = zc_cx_bin(c, OP_AND, guard2,
+        zc_cx_bin(c, OP_OR, sticky2,
+                  zc_cx_bin(c, OP_AND, kept, zc_cx_imm(c, 1))));
+    int sub_bits = zc_cx_bin(c, OP_OR, sign, zc_cx_bin(c, OP_ADD, kept, inc2));
+    int is_sub = zc_cx_cmp(c, dexp, zc_cx_imm(c, 0), CC_LE);
+    int is_tiny = zc_cx_cmp(c, shift, zc_cx_imm(c, 114), CC_GT);
+    sub_bits = zc_cx_sel(c, is_tiny, sign, sub_bits);
+    bits = zc_cx_sel(c, is_sub, sub_bits, bits);
+    /* Overflow and inf/NaN. */
+    int inf_bits = zc_cx_bin(c, OP_OR, sign, zc_cx_imm(c, 0x7FF0000000000000LL));
+    int is_over = zc_cx_cmp(c, dexp, zc_cx_imm(c, 0x7FF), CC_GE);
+    bits = zc_cx_sel(c, is_over, inf_bits, bits);
+    int is_inf_nan = zc_cx_cmp(c, qexp, zc_cx_imm(c, 0x7FFF), CC_EQ);
+    int frac_nz = zc_cx_bin(c, OP_OR,
+        zc_cx_cmp(c, hfrac, zc_cx_imm(c, 0), CC_NE),
+        zc_cx_cmp(c, lo, zc_cx_imm(c, 0), CC_NE));
+    int nan_bits = zc_cx_bin(c, OP_OR, inf_bits,
+        zc_cx_sel(c, frac_nz,
+            zc_cx_bin(c, OP_OR, dfrac, zc_cx_imm(c, 0x0008000000000000LL)),
+            zc_cx_imm(c, 0)));
+    bits = zc_cx_sel(c, is_inf_nan, nan_bits, bits);
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    int32_t slot = c->loc.stack_frame;
+    ir_emit_store(c, (uint32_t)bits, BE(c)->fp_reg, -slot);
+    int r = zc_alloc_temp(c);
+    ir_emit_fload(c, (uint32_t)r, TEMP_NONE, -slot);
+    return r;
+}
+
 int zc_cx_load_fp_part(ZeroCCCompiler *c, int addr, size_t esz, int half_kind) {
     int r = zc_alloc_temp(c);
     if (esz == 2 && half_kind != 0) {
@@ -617,6 +777,10 @@ int zc_cx_load_fp_part(ZeroCCCompiler *c, int addr, size_t esz, int half_kind) {
         else zc_emit_cvtbf2d(c, (uint32_t)r, (uint32_t)bits);
     } else if (esz == 4) {
         ir_emit_vloadss(c, (uint32_t)r, (uint32_t)addr);
+    } else if (esz == 16 && c->tgt.isa == ISA_AARCH64) {
+        /* Sprint 974: the part is a true binary128 object; the double
+         * model value is its rounded conversion, not its low bytes. */
+        return zc_cx_quad_to_double(c, addr);
     } else {
         ir_emit_vloadsd(c, (uint32_t)r, (uint32_t)addr);
     }
@@ -632,6 +796,8 @@ void zc_cx_store_fp_part(ZeroCCCompiler *c, int addr, int val, size_t esz,
         ir_emit_store_16(c, bits, addr);
     } else if (esz == 4) {
         ir_emit_vstoress(c, (uint32_t)addr, (uint32_t)val);
+    } else if (esz == 16 && c->tgt.isa == ISA_AARCH64) {
+        zc_cx_double_to_quad(c, addr, val);
     } else {
         ir_emit_vstoresd(c, (uint32_t)addr, (uint32_t)val);
     }

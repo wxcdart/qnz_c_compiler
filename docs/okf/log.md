@@ -18,6 +18,11 @@ older entries are archived in
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
 
+## 2026-12-22 — Updated `frontend-and-types.md`
+- Sprint 974: complex call-ABI classification per target; AArch64 quad part conversion and scalar-quad to complex conversions.
+
+## 2026-12-22 — Updated `isa-backends.md`
+- Sprint 974: AArch64 floating _Complex HFA lanes + binary128 parts; RV64 GP-stream variadic complex, whole-aggregate fa fallback, by-reference/sret _Complex long double; complex float packing x86-64 only.
 ## 2026-12-22 — Updated `build-and-verification.md`
 - Sprint 983: gate-scope decision table and check-land auto-selection (gate_select.py).
 
@@ -571,4 +576,10 @@ Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; pr
 
 ## 2026-12-19 — Updated `ir-and-regalloc.md`
 - Sprint 801: lower the bundled SSE2 unsigned byte average with existing vector IR.
+
+## 2026-12-19 — Updated `abi-sysv-x86_64.md`
+- Sprint 807: classify stored aggregate fields without following pointer referents.
+
+## 2026-12-19 — Updated `optimization-passes.md`
+- Sprint 804: normalize a proved single signed-int local and immediate return in the inlining copy of same-TU x86-64 static inline helpers. No new caller local or LTO behavior.
 

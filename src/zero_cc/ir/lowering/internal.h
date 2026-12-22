@@ -27,6 +27,8 @@
 #include "zero_cc/types/type_info.h"
 #include "zero_cc/opt/opt_pass.h"
 #include "zero_cc/ir/abi_classify.h"
+void zc_cx_store_fp_part(ZeroCCCompiler *c, int addr, int val, size_t esz,
+                         int half_kind);
 #include "zero_cc/ir/lowering/ret_regs.h"
 #include "zero_cc/ir/lowering/a64_var_hfa.h"
 #include "zero_cc/ir/regalloc.h"
@@ -533,8 +535,24 @@ static inline bool zc_cx_elem_fp_zt(const ZeroCCType *el) {
                   zc_cx_elem_half_zt(el) != 0);
 }
 int zc_cx_load_fp_part(ZeroCCCompiler *c, int addr, size_t esz, int half_kind);
-void zc_cx_store_fp_part(ZeroCCCompiler *c, int addr, int val, size_t esz,
-                         int half_kind);
+/* Sprint 974: binary128 <-> double-model conversion at the _Complex
+ * long double / _Float128 boundary (AArch64 object parts are true
+ * quad; RISC-V64 parts cross by reference/sret as quad while the
+ * internal object keeps the double payload). Inline IR, no helper
+ * call: the tf helper ABI itself differs per target. */
+int zc_cx_quad_to_double(ZeroCCCompiler *c, int addr);
+void zc_cx_double_to_quad(ZeroCCCompiler *c, int addr, int val);
+/* Sprint 974 splits (SIZ001): complex_abi.c, prescan.c, asm_stmt.c. */
+bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_x87_long_double_abi, bool callee_uses_sret, int *out_temp);
+void lower_call_cx_word_slot(ZeroCCCompiler *c, int val, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int *stack_arg_count);
+void zc_va_read_unit(ZeroCCCompiler *c, int ap_addr, bool fp, int dst);
+bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, int32_t esz, int32_t sym_off, int xmm_idx, int *int_idx, int *stack_idx, int32_t *dst_off, int *count);
+void zc_cx_rv_convert_params(ZeroCCCompiler *c, const int32_t *dst_off, int count);
+bool zc_cx_rv_sret_return(ZeroCCCompiler *c, int caddr, int32_t sret_off);
+void zc_cx_rv_va_start_count(size_t el_size, int fp_regs, int gp_regs, int *fp_idx, int *gp_idx, int *stack_named);
+int zc_cx_rv_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, size_t el_sz);
+void zero_cc_prescan_static_addr_taken(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef body);
+void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);
 
 /* __float128 quad model (x86-64 only): a __float128 / _Float128 /
 /* __float128 / AArch64 long double quad model: a binary128 rvalue is an

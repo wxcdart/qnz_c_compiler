@@ -148,7 +148,11 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     const ZeroCCType *el = ps->type.base;
                     bool el_fp = el->tag == TYPE_FLOAT || el->tag == TYPE_DOUBLE ||
                                  el->is_long_double;
-                    if (el_fp) {
+                    if (el_fp && c->tgt.isa == ISA_RISCV64 && !fn->is_nested &&
+                        (el->size == 4 || el->size == 8 || el->size == 16)) {
+                        zc_cx_rv_va_start_count(el->size, fp_regs, gp_regs,
+                                                &fp_idx, &gp_idx, &stack_named);
+                    } else if (el_fp) {
                         int slots = (el->size == 4 &&
                                      zc_target_complex_float_in_single_fp_reg(c)) ? 1 : 2;
                         for (int sl = 0; sl < slots; sl++) {
@@ -385,53 +389,6 @@ static void zc_va32_unit8_addr(ZeroCCCompiler *c, int addr_gp, int addr_gp_end,
     ir_emit_add(c, new_ovf, ovf_aligned, ostep8);
     ir_emit_store_32(c, new_ovf, addr_ovf);
     ir_emit_label(c, end_label);
-}
-
-/* Sprint 472: read one 8-byte unit of a va_list stream (fp=true -> the
- * FP save slots at ap+16/+24, else the GP slots at ap+0/+8) into `dst`,
- * with the shared overflow pointer (ap+32) as fallback when the stream
- * is exhausted. Mirrors the scalar path's stream-advance convention:
- * save slots extend downward, so the stream pointer decreases by 8 per
- * unit while the overflow pointer increases. */
-static void zc_va_read_unit(ZeroCCCompiler *c, int ap_addr, bool fp, int dst) {
-    int off_pf = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, off_pf, fp ? 16 : 0);
-    int addr_ptr_field = zc_alloc_temp(c);
-    ir_emit_add(c, addr_ptr_field, ap_addr, off_pf);
-    int off_ef = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, off_ef, fp ? 24 : 8);
-    int addr_end_field = zc_alloc_temp(c);
-    ir_emit_add(c, addr_end_field, ap_addr, off_ef);
-    int off_ovf = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, off_ovf, 32);
-    int addr_ovf_field = zc_alloc_temp(c);
-    ir_emit_add(c, addr_ovf_field, ap_addr, off_ovf);
-    int hp = zc_alloc_temp(c);
-    ir_emit_deref(c, hp, addr_ptr_field);
-    int he = zc_alloc_temp(c);
-    ir_emit_deref(c, he, addr_end_field);
-    int hd = zc_alloc_temp(c);
-    ir_emit_sub(c, hd, hp, he);
-    uint16_t ov_lbl = c->ir.next_label++;
-    uint16_t ok_lbl = c->ir.next_label++;
-    ir_emit_je(c, (uint32_t)hd, ov_lbl);
-    ir_emit_deref(c, dst, hp);
-    int hn8 = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, hn8, -8);
-    int hp2 = zc_alloc_temp(c);
-    ir_emit_add(c, hp2, hp, hn8);
-    ir_emit_store_64(c, hp2, addr_ptr_field);
-    ir_emit_jmp(c, ok_lbl);
-    ir_emit_label(c, ov_lbl);
-    int ho = zc_alloc_temp(c);
-    ir_emit_deref(c, ho, addr_ovf_field);
-    ir_emit_deref(c, dst, ho);
-    int ho8 = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, ho8, 8);
-    int ho2 = zc_alloc_temp(c);
-    ir_emit_add(c, ho2, ho, ho8);
-    ir_emit_store_64(c, ho2, addr_ovf_field);
-    ir_emit_label(c, ok_lbl);
 }
 
 int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
@@ -679,6 +636,11 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     c->expr.is_float = 0;
                     return obj;
                 }
+            }
+            if (c->tgt.isa == ISA_RISCV64 && el_fp &&
+                (el_sz == 4 || el_sz == 8 || el_sz == 16)) {
+                int rv_obj = zc_cx_rv_va_arg(c, arena, node, el_sz);
+                if (rv_obj != TEMP_NONE) return rv_obj;
             }
             bool one_slot = el_fp && el_sz == 4 && zc_target_complex_float_in_single_fp_reg(c);
             size_t csz = el_sz * 2;

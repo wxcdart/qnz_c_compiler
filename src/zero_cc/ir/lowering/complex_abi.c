@@ -1,0 +1,356 @@
+/* AST Lowering - _Complex ABI placement (Sprint 974 split from
+ * call.c/varargs.c for SIZ001; complex return materialization,
+ * GP word slots, va_list unit reads, RV64 psABI complex paths) */
+
+#include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/x87_ext80_complex.h"
+
+/* Sprint 400: complex return: materialize the {real, imag} pair into an aligned stack object and hand back its address. Stores the result temp in *out_temp and returns true when the call returns a _Complex value. */
+bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_x87_long_double_abi, bool callee_uses_sret, int *out_temp) {
+    if (callee_uses_sret && call_ret_type.is_complex) { /* 834: variadic A32 sret */
+        if (c->tgt.isa == ISA_RISCV64 && call_ret_type.base &&
+            call_ret_type.base->tag == TYPE_DOUBLE && call_ret_type.base->size == 16) {
+            /* Sprint 974: the sret buffer holds binary128 parts; the
+             * internal object keeps double payloads at stride 16. */
+            int buf = zc_alloc_temp(c); ir_emit_mov_reg(c, buf, VREG_0);
+            c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
+            int obj = zc_alloc_temp(c);
+            ir_emit_lea(c, obj, BE(c)->fp_reg, -c->loc.stack_frame);
+            int rv = zc_cx_quad_to_double(c, buf);
+            ir_emit_vstoresd(c, (uint32_t)obj, (uint32_t)rv);
+            int o16 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o16, 16);
+            int buf2 = zc_alloc_temp(c);
+            ir_emit_add(c, buf2, buf, o16);
+            int obj2 = zc_alloc_temp(c);
+            ir_emit_add(c, obj2, obj, o16);
+            int iv = zc_cx_quad_to_double(c, buf2);
+            ir_emit_vstoresd(c, (uint32_t)obj2, (uint32_t)iv);
+            int z0 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, z0, 0);
+            int o8 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o8, 8);
+            int obj3 = zc_alloc_temp(c);
+            ir_emit_add(c, obj3, obj, o8);
+            ir_emit_store_64(c, z0, obj3);
+            int o24 = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, o24, 24);
+            int obj4 = zc_alloc_temp(c);
+            ir_emit_add(c, obj4, obj, o24);
+            ir_emit_store_64(c, z0, obj4);
+            c->expr.is_float = 0; *out_temp = obj; return true;
+        }
+        int res = zc_alloc_temp(c); ir_emit_mov_reg(c, res, VREG_0);
+        c->expr.is_float = 0; *out_temp = res; return true;
+    }
+    /* Materialize {real, imag} into a stack object; return its address. */
+    if (call_ret_type.is_complex) {
+        bool is_fp = (call_ret_type.base && (call_ret_type.base->tag == TYPE_FLOAT || call_ret_type.base->tag == TYPE_DOUBLE));
+        size_t cesz = (call_ret_type.base && call_ret_type.base->size > 0) ? call_ret_type.base->size : (is_fp ? 8 : 4);
+        size_t csz = call_ret_type.size ? call_ret_type.size : cesz * 2;
+        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+        c->loc.stack_frame = (c->loc.stack_frame + (int32_t)csz + 7) & ~7;
+        int32_t cres_off = c->loc.stack_frame;
+        int caddr = zc_alloc_temp(c);
+        ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
+
+        if (is_fp) {
+            /* _Complex long double: x87 ST0:ST1 (526). */
+            if (call_ret_type.is_long_double && callee_uses_x87_long_double_abi) {
+                if (zc_zt_is_ext80_complex(c, &call_ret_type)) {
+                    *out_temp = zc_ext80_complex_from_st(c);
+                    return true;
+                }
+                c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
+                int32_t scr_off = c->loc.stack_frame;
+                zc_x87_ld_from_st0(c, -scr_off, -cres_off);
+                zc_x87_ld_from_st0(c, -(scr_off - 16), -(cres_off - 16));
+                c->expr.is_float = 0;
+                *out_temp = caddr;
+                return true;
+            }
+            if (call_ir_idx < ir_get_count(c)) {
+                /* Keep VREG_F0/VREG_F1 (xmm0/xmm1) live across the call */
+                Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
+                li->call_ret_size = (uint8_t)(csz & 0xFF);
+            }
+            if (cesz == 4 && zc_cfloat_return_packed(c)) {
+                /* x86 ABI: real low32 / imag high32 = object layout. */
+                ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
+            } else if (cesz == 4) {
+                /* AArch32: s0/s1 lanes of d0; AArch64 and RISC-V: two FP regs. */
+                bool a32 = c->tgt.isa == ISA_AARCH32;
+                if (a32) ir_emit_vstoress_raw_lane(c, (uint32_t)caddr, (uint32_t)VREG_F0, 0);
+                else ir_emit_vstoress_raw(c, (uint32_t)caddr, (uint32_t)VREG_F0);
+                int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 4);
+                int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
+                if (a32) ir_emit_vstoress_raw_lane(c, (uint32_t)a2, (uint32_t)VREG_F0, 1);
+                else ir_emit_vstoress_raw(c, (uint32_t)a2, (uint32_t)VREG_F1);
+            } else if (cesz == 16 && c->tgt.isa == ISA_AARCH64) {
+                /* Sprint 974: q0/q1 hold the binary128 parts. */
+                ir_emit_vstore(c, (uint32_t)caddr, (uint32_t)VREG_F0);
+                int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, 16);
+                int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
+                ir_emit_vstore(c, (uint32_t)a2, (uint32_t)VREG_F1);
+            } else {
+                ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
+                int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)cesz);
+                int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
+                ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)VREG_F1);
+            }
+        } else {
+            /* Integer complex: 8B on 32-bit returns in the pair (425). */
+            if (csz > 8 || (csz == 8 && zc_target_is_32bit(c))) {
+                const int pair_off = (csz > 8) ? 8 : 4;
+                if (call_ir_idx < ir_get_count(c)) {
+                    Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
+                    li->call_ret_size = (uint8_t)(csz & 0xFF);
+                }
+                int t0 = zc_alloc_temp(c);
+                ir_emit_mov_reg(c, t0, VREG_0);
+                ir_emit_store(c, t0, BE(c)->fp_reg, -cres_off);
+                int t1 = zc_alloc_temp(c);
+                ir_emit_mov_reg(c, t1, VREG_2);
+                ir_emit_store(c, t1, BE(c)->fp_reg, -cres_off + pair_off);
+            } else {
+                int t0 = zc_alloc_temp(c);
+                ir_emit_mov_reg(c, t0, VREG_0);
+                int a0 = zc_alloc_temp(c);
+                ir_emit_lea(c, a0, BE(c)->fp_reg, -cres_off);
+                if (csz == 1) ir_emit_store_byte(c, t0, a0);
+                else if (csz == 2) ir_emit_store_16(c, t0, a0);
+                else if (csz == 4) ir_emit_store_32(c, t0, a0);
+                else ir_emit_store_64(c, t0, a0);
+            }
+        }
+        c->expr.is_float = 0;
+        *out_temp = caddr;
+        return true;
+    }
+    return false;
+}
+
+
+/* Sprint 427: one 4-byte word of an integer _Complex argument on a 32-bit target: spill it to its own GPR/stack slot. */
+void lower_call_cx_word_slot(ZeroCCCompiler *c, int val, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int *stack_arg_count) {
+    int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
+    (*gp_stream)++;
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int32_t slot = c->loc.stack_frame;
+    ir_emit_store(c, val, BE(c)->fp_reg, -slot);
+    if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
+        int_spill_offsets[(*int_arg_idx)] = slot;
+        (*int_arg_idx)++;
+    }
+}
+
+
+/* Sprint 472: read one 8-byte unit of a va_list stream (fp=true -> the
+ * FP save slots at ap+16/+24, else the GP slots at ap+0/+8) into `dst`,
+ * with the shared overflow pointer (ap+32) as fallback when the stream
+ * is exhausted. Mirrors the scalar path's stream-advance convention:
+ * save slots extend downward, so the stream pointer decreases by 8 per
+ * unit while the overflow pointer increases. */
+void zc_va_read_unit(ZeroCCCompiler *c, int ap_addr, bool fp, int dst) {
+    int off_pf = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, off_pf, fp ? 16 : 0);
+    int addr_ptr_field = zc_alloc_temp(c);
+    ir_emit_add(c, addr_ptr_field, ap_addr, off_pf);
+    int off_ef = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, off_ef, fp ? 24 : 8);
+    int addr_end_field = zc_alloc_temp(c);
+    ir_emit_add(c, addr_end_field, ap_addr, off_ef);
+    int off_ovf = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, off_ovf, 32);
+    int addr_ovf_field = zc_alloc_temp(c);
+    ir_emit_add(c, addr_ovf_field, ap_addr, off_ovf);
+    int hp = zc_alloc_temp(c);
+    ir_emit_deref(c, hp, addr_ptr_field);
+    int he = zc_alloc_temp(c);
+    ir_emit_deref(c, he, addr_end_field);
+    int hd = zc_alloc_temp(c);
+    ir_emit_sub(c, hd, hp, he);
+    uint16_t ov_lbl = c->ir.next_label++;
+    uint16_t ok_lbl = c->ir.next_label++;
+    ir_emit_je(c, (uint32_t)hd, ov_lbl);
+    ir_emit_deref(c, dst, hp);
+    int hn8 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, hn8, -8);
+    int hp2 = zc_alloc_temp(c);
+    ir_emit_add(c, hp2, hp, hn8);
+    ir_emit_store_64(c, hp2, addr_ptr_field);
+    ir_emit_jmp(c, ok_lbl);
+    ir_emit_label(c, ov_lbl);
+    int ho = zc_alloc_temp(c);
+    ir_emit_deref(c, ho, addr_ovf_field);
+    ir_emit_deref(c, dst, ho);
+    int ho8 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, ho8, 8);
+    int ho2 = zc_alloc_temp(c);
+    ir_emit_add(c, ho2, ho, ho8);
+    ir_emit_store_64(c, ho2, addr_ovf_field);
+    ir_emit_label(c, ok_lbl);
+}
+
+
+/* Sprint 974: RV64 named _Complex parameter placement. Long double
+ * arrives by reference (pointer saved in the sym slot, conversion
+ * deferred to zc_cx_rv_convert_params); float/double that does not
+ * wholly fit the remaining fa registers falls back to the GP stream
+ * whole (float packed one word, double two words), then the stack.
+ * Returns true when the parameter was placed here. */
+bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, int32_t esz,
+                             int32_t sym_off, int xmm_idx, int *int_idx,
+                             int *stack_idx, int32_t *dst_off, int *count) {
+    if (c->tgt.isa != ISA_RISCV64 || nested) return false;
+    if (esz == 16) {
+        if (*int_idx < BE(c)->conv->int_arg_reg_count) {
+            ir_emit_param_save_int(c, *int_idx, sym_off);
+            (*int_idx)++;
+        } else {
+            int32_t caller_off = 16 + 8 * (*stack_idx);
+            ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
+            ir_emit_store(c, VREG_0, BE(c)->fp_reg, -sym_off);
+            (*stack_idx)++;
+        }
+        if (*count < 64) dst_off[(*count)++] = sym_off;
+        return true;
+    }
+    if ((esz == 4 || esz == 8) &&
+        xmm_idx + 2 > BE(c)->conv->fp_arg_reg_count) {
+        int words = (esz == 4) ? 1 : 2;
+        for (int w = 0; w < words; w++) {
+            int32_t dst = sym_off - w * 8;
+            if (*int_idx < BE(c)->conv->int_arg_reg_count) {
+                ir_emit_param_save_int(c, *int_idx, dst);
+                (*int_idx)++;
+            } else {
+                int32_t caller_off = 16 + 8 * (*stack_idx);
+                ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
+                ir_emit_store(c, VREG_0, BE(c)->fp_reg, -dst);
+                (*stack_idx)++;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+/* Sprint 974: convert deferred by-reference RV64 _Complex long
+ * double params (binary128 parts) into the internal double-payload
+ * object at stride 16, after all argument registers are saved. */
+void zc_cx_rv_convert_params(ZeroCCCompiler *c, const int32_t *dst_off,
+                             int count) {
+    for (int q = 0; q < count; q++) {
+        int pt = zc_alloc_temp(c);
+        ir_emit_load(c, pt, BE(c)->fp_reg, -dst_off[q]);
+        int rv = zc_cx_quad_to_double(c, pt);
+        ir_emit_fstore(c, (uint32_t)rv, TEMP_NONE, -dst_off[q]);
+        int o16 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, o16, 16);
+        int pt2 = zc_alloc_temp(c);
+        ir_emit_add(c, pt2, pt, o16);
+        int iv = zc_cx_quad_to_double(c, pt2);
+        ir_emit_fstore(c, (uint32_t)iv, TEMP_NONE, -(dst_off[q] - 16));
+        int z0 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, z0, 0);
+        ir_emit_store(c, z0, BE(c)->fp_reg, -(dst_off[q] - 8));
+        ir_emit_store(c, z0, BE(c)->fp_reg, -(dst_off[q] - 24));
+    }
+}
+
+/* Sprint 974: RV64 _Complex long double return: the sret object
+ * holds true binary128 parts; jump to the epilogue with the sret
+ * pointer in the return register. */
+bool zc_cx_rv_sret_return(ZeroCCCompiler *c, int caddr, int32_t sret_off) {
+    int dst = zc_alloc_temp(c);
+    ir_emit_load(c, dst, BE(c)->fp_reg, -sret_off);
+    int rv = zc_cx_load_fp_part(c, caddr, 16, 0);
+    zc_cx_double_to_quad(c, dst, rv);
+    int o16 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, o16, 16);
+    int sa = zc_alloc_temp(c);
+    ir_emit_add(c, sa, caddr, o16);
+    int da = zc_alloc_temp(c);
+    ir_emit_add(c, da, dst, o16);
+    int iv = zc_cx_load_fp_part(c, sa, 16, 0);
+    zc_cx_double_to_quad(c, da, iv);
+    ir_emit_load(c, VREG_0, BE(c)->fp_reg, -sret_off);
+    c->expr.is_float = 0;
+    ir_emit_jmp(c, c->lowering.epilogue_label);
+    return true;
+}
+
+/* Sprint 974: va_start slot accounting mirroring the RV64 psABI
+ * named _Complex placement (see zc_cx_rv_param_incoming). */
+void zc_cx_rv_va_start_count(size_t el_size, int fp_regs, int gp_regs,
+                             int *fp_idx, int *gp_idx, int *stack_named) {
+    if (el_size == 16) {
+        if (*gp_idx < gp_regs) (*gp_idx)++; else (*stack_named)++;
+    } else if (*fp_idx + 2 <= fp_regs) {
+        *fp_idx += 2;
+    } else {
+        int words = (el_size == 4) ? 1 : 2;
+        for (int w = 0; w < words; w++) {
+            if (*gp_idx < gp_regs) (*gp_idx)++; else (*stack_named)++;
+        }
+    }
+}
+
+/* Sprint 974: RV64 anonymous variadic floating _Complex rides the
+ * GP stream: float packed in one word, double as two words, long
+ * double by reference to a binary128 caller copy. Returns the
+ * internal object address, or TEMP_NONE to fall through. */
+int zc_cx_rv_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                    ZeroCCASTNode *node, size_t el_sz) {
+    int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+    if (ap_addr == TEMP_NONE) return TEMP_NONE;
+    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+    c->loc.stack_frame += (int32_t)(el_sz * 2 > 16 ? el_sz * 2 : 16);
+    int obj = zc_alloc_temp(c);
+    ir_emit_lea(c, obj, BE(c)->fp_reg, -c->loc.stack_frame);
+    if (el_sz == 4) {
+        int wv = zc_alloc_temp(c);
+        zc_va_read_unit(c, ap_addr, false, wv);
+        ir_emit_store_64(c, wv, obj);
+    } else if (el_sz == 8) {
+        int rv = zc_alloc_temp(c);
+        zc_va_read_unit(c, ap_addr, false, rv);
+        ir_emit_store_64(c, rv, obj);
+        int iv = zc_alloc_temp(c);
+        zc_va_read_unit(c, ap_addr, false, iv);
+        int o8 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, o8, 8);
+        int obj2 = zc_alloc_temp(c);
+        ir_emit_add(c, obj2, obj, o8);
+        ir_emit_store_64(c, iv, obj2);
+    } else {
+        int pt = zc_alloc_temp(c);
+        zc_va_read_unit(c, ap_addr, false, pt);
+        int rv = zc_cx_quad_to_double(c, pt);
+        ir_emit_vstoresd(c, (uint32_t)obj, (uint32_t)rv);
+        int o16 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, o16, 16);
+        int pt2 = zc_alloc_temp(c);
+        ir_emit_add(c, pt2, pt, o16);
+        int iv = zc_cx_quad_to_double(c, pt2);
+        int obj2 = zc_alloc_temp(c);
+        ir_emit_add(c, obj2, obj, o16);
+        ir_emit_vstoresd(c, (uint32_t)obj2, (uint32_t)iv);
+        int z0 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, z0, 0);
+        int o8 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, o8, 8);
+        int obj3 = zc_alloc_temp(c);
+        ir_emit_add(c, obj3, obj, o8);
+        ir_emit_store_64(c, z0, obj3);
+        int o24 = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, o24, 24);
+        int obj4 = zc_alloc_temp(c);
+        ir_emit_add(c, obj4, obj, o24);
+        ir_emit_store_64(c, z0, obj4);
+    }
+    c->expr.is_float = 0;
+    return obj;
+}
