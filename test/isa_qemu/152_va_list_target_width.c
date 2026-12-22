@@ -23,7 +23,31 @@ static int read_pair(int first, ...)
     return first == 3 && left == 5 && right == 5 && tail == 7;
 }
 
+#ifdef __ZEROCC__
+static int read_direct(int first, int second, int third, ...)
+{
+    __builtin_va_list args, copy;
+    BuiltinVaList control;
+    if (sizeof(args) != sizeof(control) || sizeof(copy) != sizeof(va_list) ||
+        __alignof__(args) != __alignof__(control)) {
+        return 0;
+    }
+    va_start(args, third);
+    va_copy(copy, args);
+    int left = va_arg(args, int);
+    int right = va_arg(copy, int);
+    int tail = va_arg(args, int);
+    va_end(copy);
+    va_end(args);
+    return first == 3 && second == 5 && third == 7 &&
+           left == 11 && right == 11 && tail == 13;
+}
+#endif
+
 int main(void)
 {
+#ifdef __ZEROCC__
+    if (!read_direct(3, 5, 7, 11, 13)) return 1;
+#endif
     return !read_pair(3, 5, 7);
 }

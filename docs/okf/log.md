@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-22: Updated `frontend-and-types.md`
+- Sprint 1036: Recognize direct block-scope `__builtin_va_list` declarations and keep the existing target-width layout.
+
 ## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 1035: Tail-transfer variadic capturing callbacks with an out-of-band static chain on ARMv7-A and RV32.
 

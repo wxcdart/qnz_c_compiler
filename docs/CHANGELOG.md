@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1036: Allocate the full target-width `__builtin_va_list` for direct block-scope declarations, just as for `<stdarg.h>` and typedef aliases.
+
 - Sprint 1035: Forward variadic capturing callbacks on hosted Linux ARMv7-A and RV32 without moving the incoming argument lanes, stack, or hidden result pointer.
 - Sprint 1034: Fix AArch32 and RV32 fixed-prototype capturing callback arguments and hidden struct-return pointers in raw and text output.
 - Sprint 1032: Preserve fixed and variadic prototypes on tagged aggregate-return function-pointer typedefs so indirect ILP32 struct-return calls use the declared argument placement.

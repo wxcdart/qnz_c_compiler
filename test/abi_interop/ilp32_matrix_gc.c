@@ -85,7 +85,11 @@ int mx_base_tail(int lead, ...) {
 }
 /* AArch32: r3 alone is not enough to take the pair. */
 int mx_base_r3(int a, int b, int c, ...) {
+#ifdef __ZEROCC__
+    __builtin_va_list ap;
+#else
     va_list ap;
+#endif
     va_start(ap, c);
     double value = va_arg(ap, double);
     int end = va_arg(ap, int);

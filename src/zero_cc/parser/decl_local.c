@@ -246,10 +246,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
         }
     }
 
-    /* C89 implicit-int local declaration: `register length;` / `x;` -
-     * no type specifier; the identifier is the variable name and the
-     * base defaults to int.  Force the base to int and skip consuming
-     * the name token (the declarator parser owns it). */
+    /* C89 implicit int (`register length;` / `x;`): default the base to
+     * int and leave the name token for the declarator parser. */
     bool implicit_int_local = false;
     bool auto_deduce = false;         /* C23 `auto` type deduction pending */
     /* A name already declared (global, extern object, or function) makes
@@ -284,28 +282,29 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 t = TK_INT;
                 implicit_int_local = true;
             } else {
-                /* C23 `auto` without an explicit type specifier: force a
-                 * type-specifier token so the normal declaration path runs,
-                 * but mark for auto type deduction. The base type will be
-                 * overridden to void (placeholder) below. `implicit_int_local`
-                 * must be set so the identifier token is NOT consumed as a
-                 * type token - the declarator parser owns it. */
+                /* C23 `auto`: use a void placeholder for deduction and
+                 * leave the identifier for the declarator parser. */
                 t = TK_VOID;
                 implicit_int_local = true;
                 auto_deduce = true;
             }
         }
     }
+    /* Use the existing va_list resolver without changing shared type-name lookahead. */
+    bool is_decl_type = is_type_specifier(c, t) ||
+        (t == TK_IDENT && c->lex.token_pos < c->lex.token_count &&
+         strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__builtin_va_list") == 0);
     /* C23 `auto` with a non-identifier declarator (`auto *p = &x;`): after
      * consuming `auto`, the next token may be `*` (pointer), `(`
      * (function pointer), etc. Force a type-specifier token so the normal
      * declaration path runs and the declarator parser owns the `*`/etc. */
-    if (is_auto && !auto_deduce && !is_type_specifier(c, t)) {
+    if (is_auto && !auto_deduce && !is_decl_type) {
         t = TK_VOID;
         implicit_int_local = true;
         auto_deduce = true;
+        is_decl_type = true;
     }
-    if (is_type_specifier(c, t)) {
+    if (is_decl_type) {
         size_t type_start_pos = c->lex.token_pos;
         ZeroCCTokType type_tok = t;
         bool decl_is_unsigned = false, decl_is_signed = false;
