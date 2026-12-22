@@ -59,7 +59,7 @@ typedef struct {
     bool     is_hidden;
     bool     has_value;
     bool     is_at_end;
-    char     expr_str[64];
+    char     expr_str[128];
     char     section_ref[32];
 } ZcScriptSymbol;
 
@@ -305,6 +305,191 @@ static inline const char *zc_script_unsupported_kw(const char *p,
     return NULL;
 }
 
+
+/* Sprint 977: full script-expression evaluation at link time.
+ * Symbol references, ABSOLUTE(), SIZEOF(), ADDR(), LOADADDR(),
+ * MAX()/MIN(), unary operators. Unknown identifiers/functions fail
+ * (return false) so callers diagnose instead of silently using 0. */
+typedef struct {
+    void *ctx;
+    bool (*sym)(void *ctx, const char *name, uint64_t *val);
+    /* kind: 0 = ADDR, 1 = SIZEOF, 2 = LOADADDR */
+    bool (*sec)(void *ctx, const char *name, int kind, uint64_t *val);
+} ZcScriptExprResolver;
+
+static bool zc_eval_expr(const char **pp, const ZcLinkScript *script,
+                         const ZcScriptExprResolver *res, uint64_t *val);
+
+static bool zc_eval_term(const char **pp, const ZcLinkScript *script,
+                         const ZcScriptExprResolver *res, uint64_t *val) {
+    const char *p = zc_skip_ws_and_comments(*pp);
+    if (!p || !*p) return false;
+    if (*p == '-' || *p == '~' || *p == '!' || *p == '+') {
+        char op = *p;
+        p++;
+        if (!zc_eval_term(&p, script, res, val)) return false;
+        if (op == '-') *val = (uint64_t)(-(int64_t)*val);
+        else if (op == '~') *val = ~*val;
+        else if (op == '!') *val = (*val == 0);
+        *pp = p;
+        return true;
+    }
+    if (*p == '(') {
+        p++;
+        if (!zc_eval_expr(&p, script, res, val)) return false;
+        p = zc_skip_ws_and_comments(p);
+        if (*p != ')') return false;
+        *pp = p + 1;
+        return true;
+    }
+    if (*p == '.' && !isalnum((unsigned char)p[1])) {
+        if (!res || !res->sym || !res->sym(res->ctx, ".", val)) return false;
+        *pp = p + 1;
+        return true;
+    }
+    if (isalpha((unsigned char)*p) || *p == '_') {
+        char name[64];
+        size_t len = 0;
+        const char *q = p;
+        while (*q && (isalnum((unsigned char)*q) || *q == '_') &&
+               len + 1 < sizeof(name)) {
+            name[len++] = *q++;
+        }
+        name[len] = '\0';
+        const char *after = zc_skip_ws_and_comments(q);
+        if (*after == '(') {
+            const char *arg = zc_skip_ws_and_comments(after + 1);
+            if (strcasecmp(name, "ABSOLUTE") == 0) {
+                if (!zc_eval_expr(&arg, script, res, val)) return false;
+            } else if (strcasecmp(name, "MAX") == 0 ||
+                       strcasecmp(name, "MIN") == 0) {
+                uint64_t a = 0, b = 0;
+                if (!zc_eval_expr(&arg, script, res, &a)) return false;
+                arg = zc_skip_ws_and_comments(arg);
+                if (*arg != ',') return false;
+                arg++;
+                if (!zc_eval_expr(&arg, script, res, &b)) return false;
+                bool is_max = strcasecmp(name, "MAX") == 0;
+                *val = is_max ? (a > b ? a : b) : (a < b ? a : b);
+            } else if (strcasecmp(name, "ADDR") == 0 ||
+                       strcasecmp(name, "SIZEOF") == 0 ||
+                       strcasecmp(name, "LOADADDR") == 0) {
+                char sname[32];
+                size_t sl = 0;
+                while (*arg && *arg != ')' && !isspace((unsigned char)*arg) &&
+                       sl + 1 < sizeof(sname)) {
+                    sname[sl++] = *arg++;
+                }
+                sname[sl] = '\0';
+                int kind = strcasecmp(name, "ADDR") == 0 ? 0 :
+                           strcasecmp(name, "SIZEOF") == 0 ? 1 : 2;
+                if (!res || !res->sec ||
+                    !res->sec(res->ctx, sname, kind, val)) return false;
+            } else if (strcasecmp(name, "ORIGIN") == 0 ||
+                       strcasecmp(name, "org") == 0 ||
+                       strcasecmp(name, "LENGTH") == 0 ||
+                       strcasecmp(name, "len") == 0) {
+                char rname[32];
+                size_t rl = 0;
+                while (*arg && (isalnum((unsigned char)*arg) || *arg == '_') &&
+                       rl + 1 < sizeof(rname)) {
+                    rname[rl++] = *arg++;
+                }
+                rname[rl] = '\0';
+                const ZcMemoryRegion *mr = zc_script_find_region(script, rname);
+                if (!mr) return false;
+                *val = (strcasecmp(name, "ORIGIN") == 0 ||
+                        strcasecmp(name, "org") == 0) ? mr->origin : mr->length;
+            } else if (strcasecmp(name, "ALIGN") == 0) {
+                /* ALIGN(n) as a value is the alignment itself in the
+                 * section-attribute contexts that use zc_parse_expr;
+                 * in a symbol expression GNU means align_up(., n),
+                 * which needs the location counter: resolve via "." */
+                uint64_t al = 0, dot = 0;
+                if (!zc_eval_expr(&arg, script, res, &al)) return false;
+                if (al == 0 || (al & (al - 1)) != 0) return false;
+                if (!res || !res->sym || !res->sym(res->ctx, ".", &dot))
+                    return false;
+                *val = (dot + al - 1) & ~(al - 1);
+            } else {
+                return false; /* unknown function: diagnose, never 0 */
+            }
+            arg = zc_skip_ws_and_comments(arg);
+            if (*arg != ')') return false;
+            *pp = arg + 1;
+            return true;
+        }
+        if (!res || !res->sym || !res->sym(res->ctx, name, val)) return false;
+        *pp = q;
+        return true;
+    }
+    const char *np = zc_parse_num(p, val);
+    if (!np) return false;
+    *pp = np;
+    return true;
+}
+
+static bool zc_eval_factor(const char **pp, const ZcLinkScript *script,
+                           const ZcScriptExprResolver *res, uint64_t *val) {
+    if (!zc_eval_term(pp, script, res, val)) return false;
+    for (;;) {
+        const char *p = zc_skip_ws_and_comments(*pp);
+        if (*p != '*' && *p != '/' && *p != '%') { *pp = p; return true; }
+        char op = *p;
+        p++;
+        uint64_t rhs = 0;
+        if (!zc_eval_term(&p, script, res, &rhs)) return false;
+        if (op == '*') *val *= rhs;
+        else {
+            if (rhs == 0) return false;
+            *val = op == '/' ? *val / rhs : *val % rhs;
+        }
+        *pp = p;
+    }
+}
+
+static bool zc_eval_expr(const char **pp, const ZcLinkScript *script,
+                         const ZcScriptExprResolver *res, uint64_t *val) {
+    if (!zc_eval_factor(pp, script, res, val)) return false;
+    for (;;) {
+        const char *p = zc_skip_ws_and_comments(*pp);
+        if ((p[0] == '<' && p[1] == '<') || (p[0] == '>' && p[1] == '>')) {
+            bool left = p[0] == '<';
+            p += 2;
+            uint64_t rhs = 0;
+            if (!zc_eval_factor(&p, script, res, &rhs)) return false;
+            *val = left ? (*val << rhs) : (*val >> rhs);
+            *pp = p;
+            continue;
+        }
+        if (*p != '+' && *p != '-' && *p != '&' && *p != '|' && *p != '^') {
+            *pp = p;
+            return true;
+        }
+        char op = *p;
+        p++;
+        uint64_t rhs = 0;
+        if (!zc_eval_factor(&p, script, res, &rhs)) return false;
+        if (op == '+') *val += rhs;
+        else if (op == '-') *val -= rhs;
+        else if (op == '&') *val &= rhs;
+        else if (op == '|') *val |= rhs;
+        else *val ^= rhs;
+        *pp = p;
+    }
+}
+
+/* Evaluate a complete script expression; trailing garbage fails. */
+static inline bool zc_eval_script_expr(const char *expr,
+                                       const ZcLinkScript *script,
+                                       const ZcScriptExprResolver *res,
+                                       uint64_t *val) {
+    const char *p = expr;
+    if (!zc_eval_expr(&p, script, res, val)) return false;
+    p = zc_skip_ws_and_comments(p);
+    return *p == '\0';
+}
+
 static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript *script,
                                               char *err, size_t errsz) {
     memset(script, 0, sizeof(*script));
@@ -515,7 +700,7 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                         p = zc_skip_ws_and_comments(p);
                         if (*p == '=') {
                             p = zc_skip_ws_and_comments(p + 1);
-                            char expr_buf[64];
+                            char expr_buf[128];
                             size_t elen = 0;
                             while (*p && *p != ')' && *p != ';' && elen + 1 < sizeof(expr_buf)) {
                                 expr_buf[elen++] = *p++;
@@ -552,7 +737,7 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                         p = zc_skip_ws_and_comments(p);
                         if (*p == '=') {
                             p = zc_skip_ws_and_comments(p + 1);
-                            char expr_buf[64];
+                            char expr_buf[128];
                             size_t elen = 0;
                             while (*p && *p != ';' && elen + 1 < sizeof(expr_buf)) {
                                 expr_buf[elen++] = *p++;
@@ -584,6 +769,10 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                  * the counter in GNU ld and must not be ignored. */
                 if (*p == '.' && *(p + 1) != '.' && !isalnum((unsigned char)*(p + 1))) {
                     const char *q = zc_skip_ws_and_comments(p + 1);
+                    if ((*q == '+' || *q == '-') && q[1] == '=') {
+                        return zc_script_unsupported(
+                            err, errsz, ". += <location counter>");
+                    }
                     if (*q == '=') {
                         q = zc_skip_ws_and_comments(q + 1);
                         if (!zc_script_kw(q, "ALIGN")) {
@@ -723,11 +912,25 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                          * (the ALIGN form is handled below). */
                         if (*p == '.' && !isalnum((unsigned char)p[1])) {
                             const char *q = zc_skip_ws_and_comments(p + 1);
+                            if ((*q == '+' || *q == '-') && q[1] == '=') {
+                                return zc_script_unsupported(
+                                    err, errsz, ". += <location counter>");
+                            }
                             if (*q == '=') {
                                 q = zc_skip_ws_and_comments(q + 1);
                                 if (!zc_script_kw(q, "ALIGN")) {
                                     return zc_script_unsupported(
                                         err, errsz, ". = <location counter>");
+                                }
+                                if (sec_pattern_seen) {
+                                    /* Position alignment after input
+                                     * sections would move following
+                                     * inputs; not implemented, and
+                                     * treating it as section alignment
+                                     * silently misplaces symbols. */
+                                    return zc_script_unsupported(
+                                        err, errsz,
+                                        ". = ALIGN(...) after input sections");
                                 }
                             }
                         }
@@ -776,6 +979,11 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                         }
 
                         /* Alignment inside body: ALIGN(expr) or . = ALIGN(expr); */
+                        if (strncasecmp(p, "ALIGN", 5) == 0 && sec_pattern_seen) {
+                            return zc_script_unsupported(
+                                err, errsz,
+                                "ALIGN(...) after input sections");
+                        }
                         if (strncasecmp(p, "ALIGN", 5) == 0 || (p[0] == '.' && strstr(p, "ALIGN"))) {
                             const char *ap = zc_strcasestr(p, "ALIGN");
                             if (ap) {
@@ -813,7 +1021,7 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                                 sp = zc_skip_ws_and_comments(sp);
                                 if (*sp == '=') {
                                     sp = zc_skip_ws_and_comments(sp + 1);
-                                    char expr_buf[64];
+                                    char expr_buf[128];
                                     size_t elen = 0;
                                     while (*sp && *sp != ')' && *sp != ';' && elen + 1 < sizeof(expr_buf)) {
                                         expr_buf[elen++] = *sp++;

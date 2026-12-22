@@ -334,6 +334,69 @@ SECTIONS {
 
         print("ok   extended linker script (MEMORY, > REGION AT> LMA, NOLOAD, PROVIDE/PROVIDE_HIDDEN, ALIGN)")
 
+def test_linker_script_expressions():
+    """Sprint 977: script symbol expressions evaluate (never silent 0);
+    location-counter advance inside a section is diagnosed by name."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        c_path = tmp / "main.c"
+        c_path.write_text("""
+extern int prov_sym;
+int my_data = 42;
+int my_bss;
+void Reset_Handler(void) { my_bss = prov_sym + my_data; }
+""")
+        head = """
+MEMORY { ROM (rx) : ORIGIN = 0x08000000, LENGTH = 256K
+         RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 64K }
+ENTRY(Reset_Handler)
+"""
+        ld = tmp / "expr.ld"
+        ld.write_text(head + """
+SECTIONS {
+    .text : { _stext = .; *(.text*) _etext = .; } > ROM
+    .data : { *(.data*) } > RAM
+    .bss : { *(.bss*) } > RAM
+    PROVIDE(prov_sym = 1);
+    _sz = _etext - _stext;
+    _abs = ABSOLUTE(_etext);
+    _addr = ADDR(.text);
+    _sizeof = SIZEOF(.text);
+    _mx = MAX(3, 7);
+    _mn = MIN(3, 7);
+}
+""")
+        out = tmp / "expr.elf"
+        res = subprocess.run([str(ZEROCC), "--target", "aarch32", "--baremetal",
+                              "-T", str(ld), str(c_path), "-o", str(out)],
+                             capture_output=True, text=True)
+        assert res.returncode == 0, f"expr link failed: {res.stderr}"
+        syms = parse_elf(out)["syms"]
+        size = syms["_etext"]["value"] - syms["_stext"]["value"]
+        assert size > 0
+        assert syms["_sz"]["value"] == size, syms["_sz"]
+        assert syms["_abs"]["value"] == syms["_etext"]["value"]
+        assert syms["_addr"]["value"] == 0x08000000
+        assert syms["_sizeof"]["value"] == size
+        assert syms["_mx"]["value"] == 7
+        assert syms["_mn"]["value"] == 3
+        for name, body in [
+            ("align", ".text : { *(.text*) . = ALIGN(256); _a = .; } > ROM"),
+            ("advance", ".text : { *(.text*) . += 0x100; _a = .; } > ROM"),
+        ]:
+            bad = tmp / f"{name}.ld"
+            bad.write_text(head + "SECTIONS { " + body +
+                           " .data : { *(.data*) } > RAM"
+                           " .bss : { *(.bss*) } > RAM PROVIDE(prov_sym = 1); }")
+            res = subprocess.run([str(ZEROCC), "--target", "aarch32",
+                                  "--baremetal", "-T", str(bad),
+                                  str(c_path), "-o", str(tmp / f"{name}.elf")],
+                                 capture_output=True, text=True)
+            assert res.returncode != 0, f"{name}: expected diagnostic"
+            assert "unsupported linker script construct" in res.stderr, res.stderr
+        print("ok   linker script expressions (977)")
+
+
 def test_baremetal_preproc():
     # Test __STDC_HOSTED__=0 and __BAREMETAL__=1 in -ffreestanding mode
     with tempfile.NamedTemporaryFile("w", suffix=".c") as f:
@@ -1128,6 +1191,7 @@ def main():
     test_baremetal_semihosting()
     test_overflow_check()
     test_extended_linker_script()
+    test_linker_script_expressions()
     test_unknown_region_diagnostic()
     test_explicit_vma()
     test_noload_canonical_data()

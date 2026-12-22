@@ -971,6 +971,39 @@ static int script_region_idx(const ZcLinkScript *sc, const char *name) {
     return -1;
 }
 
+
+/* Sprint 977: script-expression resolver for layout-time evaluation. */
+typedef struct { ZcLink *L; uint64_t values[ZC_SCRIPT_MAX_SYMBOLS];
+    bool done[ZC_SCRIPT_MAX_SYMBOLS]; const ZcScriptSymbol *cur; } ZcScriptEvalCtx;
+static bool zc_script_eval_sym(void *vctx, const char *name, uint64_t *val) {
+    ZcScriptEvalCtx *ctx = vctx; ZcLink *L = ctx->L;
+    if (strcmp(name, ".") == 0) {
+        const ZcScriptSymbol *ss = ctx->cur;
+        int out = (ss && ss->section_ref[0]) ? outsec_for_name(ss->section_ref) : -1;
+        if (out < 0) return false;
+        *val = L->outsec[out].vma;
+        if (ss->is_at_end) *val += L->outsec[out].nobits ? L->outsec[out].memsz
+                                                         : L->outsec[out].size;
+        return true;
+    }
+    for (int i = 0; i < L->script.symbol_count; i++)
+        if (strcmp(L->script.symbols[i].name, name) == 0) {
+            if (!ctx->done[i]) return false;
+            *val = ctx->values[i]; return true;
+        }
+    ZcLinkSym *ls = sym_find(L, name);
+    if (ls && ls->obj >= 0) { *val = ls->vma; return true; }
+    return false;
+}
+static bool zc_script_eval_sec(void *vctx, const char *name, int kind, uint64_t *val) {
+    ZcScriptEvalCtx *ctx = vctx; int out = outsec_for_name(name);
+    if (out < 0) return false;
+    if (kind == 0) *val = ctx->L->outsec[out].vma;
+    else if (kind == 1) *val = ctx->L->outsec[out].nobits ? ctx->L->outsec[out].memsz
+                                                          : ctx->L->outsec[out].size;
+    else *val = ctx->L->outsec[out].lma;
+    return true;
+}
 static int layout_sections(ZcLink *L, char *err, size_t errsz) {
     const char *names[4] = {".text", ".rodata", ".data", ".bss"};
     for (int i = 0; i < 4; i++) {
@@ -1350,69 +1383,60 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         }
     }
 
-    /* Script-defined symbols (PROVIDE, PROVIDE_HIDDEN, sym = expr, .) */
+    /* Script-defined symbols (PROVIDE, PROVIDE_HIDDEN, sym = expr, .)
+     * Sprint 977: expressions evaluate with symbol/section resolution
+     * (multi-pass for forward references); an expression that cannot
+     * evaluate is a link error naming it, never a silent 0. */
     if (L->has_script) {
-        for (int si = 0; si < L->script.symbol_count; si++) {
-            const ZcScriptSymbol *ss = &L->script.symbols[si];
-            ZcLinkSym *ls = ss->is_provide ? sym_find(L, ss->name) :
-                            (L->baremetal ? sym_get(L, ss->name) : sym_find(L, ss->name));
-            if (!ls) continue;
-            if (ss->is_provide && ls->obj >= 0) continue;
-
-            uint64_t val = 0;
-            const char *ep = ss->expr_str;
-            while (*ep && isspace((unsigned char)*ep)) ep++;
-
-            if (strncasecmp(ep, "LOADADDR", 8) == 0) {
-                const char *lp = strchr(ep, '(');
-                if (lp) {
-                    char sname[32];
-                    size_t sl = 0;
-                    lp++;
-                    while (*lp && *lp != ')' && !isspace((unsigned char)*lp) &&
-                           sl + 1 < sizeof(sname)) {
-                        sname[sl++] = *lp++;
-                    }
-                    sname[sl] = '\0';
-                    int out = outsec_for_name(sname);
-                    if (out >= 0) val = L->outsec[out].lma;
+        ZcScriptEvalCtx ectx;
+        memset(&ectx, 0, sizeof(ectx));
+        ectx.L = L;
+        ZcScriptExprResolver res = {&ectx, zc_script_eval_sym,
+                                    zc_script_eval_sec};
+        for (int pass = 0; pass <= L->script.symbol_count; pass++) {
+            bool progress = false;
+            for (int si = 0; si < L->script.symbol_count; si++) {
+                if (ectx.done[si]) continue;
+                const ZcScriptSymbol *ss = &L->script.symbols[si];
+                ZcLinkSym *ls = sym_find(L, ss->name);
+                if (ss->is_provide && (!ls || ls->obj >= 0)) {
+                    /* PROVIDE only defines when referenced+undefined;
+                     * mark done so dependents fail loudly if used. */
+                    ectx.done[si] = true;
+                    progress = true;
+                    continue;
                 }
-            } else if (strncasecmp(ep, "ADDR", 4) == 0) {
-                const char *lp = strchr(ep, '(');
-                if (lp) {
-                    char sname[32];
-                    size_t sl = 0;
-                    lp++;
-                    while (*lp && *lp != ')' && !isspace((unsigned char)*lp) &&
-                           sl + 1 < sizeof(sname)) {
-                        sname[sl++] = *lp++;
-                    }
-                    sname[sl] = '\0';
-                    int out = outsec_for_name(sname);
-                    if (out >= 0) val = L->outsec[out].vma;
+                ectx.cur = ss;
+                uint64_t val = 0;
+                const char *ep = ss->expr_str;
+                while (*ep && isspace((unsigned char)*ep)) ep++;
+                bool ok;
+                if (strcmp(ep, ".") == 0) {
+                    ok = zc_script_eval_sym(&ectx, ".", &val);
+                } else {
+                    ok = zc_eval_script_expr(ep, &L->script, &res, &val);
                 }
-            } else if (strcmp(ep, ".") == 0) {
-                int out = ss->section_ref[0] ? outsec_for_name(ss->section_ref) : -1;
-                if (out >= 0) {
-                    val = L->outsec[out].vma;
-                    if (ss->is_at_end) {
-                        /* Nobits extent lives in memsz (size is 0):
-                         * .bss always, canonical sections under
-                         * (NOLOAD) since Sprint 937. End boundary
-                         * symbols must use it (Sprint 950: same-line
-                         * _edata = .; after a pattern is now parsed). */
-                        val += (L->outsec[out].nobits ? L->outsec[out].memsz
-                                                      : L->outsec[out].size);
-                    }
+                if (!ok) continue;
+                ectx.values[si] = val;
+                ectx.done[si] = true;
+                progress = true;
+                if (!ls && L->baremetal) ls = sym_get(L, ss->name);
+                if (ls && !(ss->is_provide && ls->obj >= 0)) {
+                    ls->vma = val;
+                    ls->obj = 0; /* mark as defined */
+                    if (ss->is_hidden) ls->is_hidden = true;
                 }
-            } else {
-                zc_parse_expr(ep, &L->script, &val);
             }
-
-            ls->vma = val;
-            ls->obj = 0; /* mark as defined */
-            if (ss->is_hidden) {
-                ls->is_hidden = true;
+            if (!progress) break;
+        }
+        for (int si = 0; si < L->script.symbol_count; si++) {
+            if (!ectx.done[si]) {
+                const ZcScriptSymbol *ss = &L->script.symbols[si];
+                snprintf(err, errsz,
+                         "unsupported linker script expression '%s' "
+                         "for symbol '%s' (not implemented; refusing "
+                         "to use 0)", ss->expr_str, ss->name);
+                return -1;
             }
         }
     }
