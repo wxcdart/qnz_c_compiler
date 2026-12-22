@@ -45,7 +45,9 @@ emitters changed (non-static, declared in the per-ISA `*_internal.h`).
   one 8-aligned stack slot once the FP window is full, later GP placement
   and 16-byte alignment unchanged, raw bits preserved, text narrowing
   saves/restores its callee-saved vector scratch so a GCC caller's `d15`
-  survives (888). Variadic aggregate classification is separate.
+  survives (888). Sprint 1009 shares one typed short-vector classifier
+  for the existing D and Q queries. Variadic classification and the
+  separate argument fallback are unchanged.
   Fixtures: `test/abi_interop/aarch64_vec128/`, `aarch64_vec64/`.
 - The strict ISA QEMU runner (1017) keeps both ILP32 `__int128` fixtures
   eligible. If the static-musl GCC reference lacks the type, only those

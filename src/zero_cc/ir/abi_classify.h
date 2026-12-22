@@ -224,20 +224,29 @@ static inline ABIStructClassification zero_cc_classify_return(const ZeroCCCompil
     return abi_classify_return(c ? c->tgt.isa : ISA_X86_64, type);
 }
 
-/*
- * Check if a return type requires sret (hidden pointer return) under target ABI.
- */
-/* AAPCS64 short 128-bit vectors occupy one SIMD register. They are
- * not 16-byte composites split between two general-purpose slots. */
-static inline bool zc_a64_abi_vec128(const ZeroCCCompiler *c, const ZeroCCType *type) {
-    return c && c->tgt.isa == ISA_AARCH64 && type && type->tag == TYPE_USER_0 &&
-           type->size == 16 && zero_cc_type_is_vector(type);
+typedef enum {
+    ZC_A64_SHORT_VEC_NONE = 0,
+    ZC_A64_SHORT_VEC_D = 8,
+    ZC_A64_SHORT_VEC_Q = 16,
+} ZcA64ShortVector;
+
+/* Fixed AAPCS64 short vectors take one SIMD register: low D or full Q.
+ * Do not classify equally sized non-vectors or unnamed variadic values
+ * as fixed vectors; the latter use their existing call/va_arg rules. */
+static inline ZcA64ShortVector zc_a64_abi_short_vector(const ZeroCCCompiler *c,
+                                                     const ZeroCCType *type) {
+    if (!c || c->tgt.isa != ISA_AARCH64 || !type || type->tag != TYPE_USER_0 ||
+        (type->size != ZC_A64_SHORT_VEC_D && type->size != ZC_A64_SHORT_VEC_Q) ||
+        !zero_cc_type_is_vector(type)) return ZC_A64_SHORT_VEC_NONE;
+    return (ZcA64ShortVector)type->size;
 }
 
-/* AAPCS64 fixed 64-bit short vectors occupy the low D lane, not X. */
-static inline bool zc_a64_abi_vec8(const ZeroCCCompiler *c, const ZeroCCType *t) {
-    return c && c->tgt.isa == ISA_AARCH64 && t && t->tag == TYPE_USER_0 &&
-           t->size == 8 && zero_cc_type_is_vector(t);
+static inline bool zc_a64_abi_vec128(const ZeroCCCompiler *c, const ZeroCCType *type) {
+    return zc_a64_abi_short_vector(c, type) == ZC_A64_SHORT_VEC_Q;
+}
+
+static inline bool zc_a64_abi_vec8(const ZeroCCCompiler *c, const ZeroCCType *type) {
+    return zc_a64_abi_short_vector(c, type) == ZC_A64_SHORT_VEC_D;
 }
 
 /* Fixed AAPCS-VFP 128-bit vector results occupy d0/d1. */
@@ -279,6 +288,7 @@ static inline bool zc_a32_hfa_return(const ZeroCCCompiler *c, const ZeroCCType *
     return true;
 }
 
+/* Check for a hidden return pointer under the target/result ABI. */
 static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const ZeroCCType *type, bool is_ms_abi) {
     if (!type) return false;
     if (c && c->tgt.isa == ISA_X86_64 && (is_ms_abi || c->is_win64_abi)) {

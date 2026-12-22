@@ -12,6 +12,8 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+- Sprint 1009: Joint 2 shares the typed AArch64 fixed short-vector classifier across the existing D/Q queries. Argument placement, the separate semantic-type fallback and variadic lowering stay unchanged.
+
 ## 2026-12-22 — Updated `build-and-verification.md`
 - Sprint 1019 adds opt-in per-input pass tickets for structural opcode-table sub-gates; compiler execution gates remain uncached in shared mode.
 
