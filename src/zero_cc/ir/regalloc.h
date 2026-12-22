@@ -1000,6 +1000,8 @@ static int regalloc_get_reg_for_temp(RegAllocator *ra, int temp_id) {
         return traits->ret_gpr_hi;
     }
 
+    if (temp_id == VREG_A32_R2 && ra->target_isa == ISA_AARCH32) return 2;
+
     if (zc_temp_is_vreg((uint32_t)temp_id)) {
         return zc_vreg_hw_num((uint32_t)temp_id);
     }

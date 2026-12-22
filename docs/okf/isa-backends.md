@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T13:58:00Z
+timestamp: 2026-12-22T16:16:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -148,7 +148,10 @@ including O0 functions whose arguments stay in registers.
   even pair or aligned stack pair); callee saves and `va_start` count
   the same words (611). Variadic results: float in `r0`, double in
   `r0:r1`, caller reconstructs from core words, direct and indirect
-  (612). `_Float16`/`__bf16` variadic: one core/stack word per argument
+  (612). A true variadic 16-byte containerized vector returns in `r0`
+  through `r3`, including calls through typed variadic pointers (1025).
+  Fixed prototypes keep `d0`/`d1`; same-size non-HFA aggregates still
+  use a hidden return pointer. `_Float16`/`__bf16` variadic: one core/stack word per argument
   including named parameters, result in `r0`, `va_arg` reads the low
   half; fixed prototypes keep the S-lane VFP variant (600).
 - Half arithmetic keeps the double value model; private conversion

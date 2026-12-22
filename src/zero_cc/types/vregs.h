@@ -15,7 +15,7 @@
  *   - Physical/ABI register tokens carry VREG_TAG_BIT (0x40000000u):
  *       VREG_0 .. VREG_15   = 0x40000000u + 0..15  (integer ABI/phys bank)
  *       VREG_F0 .. VREG_F15 = 0x40000010u + 0..15  (float ABI/phys bank)
- *       VREG_SP, VREG_FP, VREG_FLAGS = 0x40000020u + 0..2
+ *       VREG_SP, VREG_FP, VREG_FLAGS, VREG_A32_R2 = 0x40000020u + 0..3
  *   - TEMP_NONE = 0x7FFFFFFFu ("no temp" sentinel, outside both ranges).
  *
  * Both VREG_TAG_BIT and TEMP_NONE fit in positive signed int32_t so signed/
@@ -68,13 +68,14 @@
 #define VREG_F14    ((int)(VREG_FP_BASE + 14u))   /* Float temp */
 #define VREG_F15    ((int)(VREG_FP_BASE + 15u))   /* Float temp */
 
-/* Special virtual registers (bank 2: 32..34) */
+/* Special virtual registers (bank 2: 32..35) */
 #define VREG_SP     ((int)(VREG_SPEC_BASE + 0u))  /* Stack pointer - use BE(c)->sp_reg */
 #define VREG_FP     ((int)(VREG_SPEC_BASE + 1u))  /* Frame pointer - use BE(c)->fp_reg */
 #define VREG_FLAGS  ((int)(VREG_SPEC_BASE + 2u))  /* Condition flags */
+#define VREG_A32_R2 ((int)(VREG_SPEC_BASE + 3u))  /* AArch32 physical r2, distinct from VREG_2. */
 
-/* Total number of compact VREG slots (0..15 GPR, 16..31 FP, 32..34 special) */
-#define VREG_COUNT  35
+/* Total number of compact VREG slots (0..15 GPR, 16..31 FP, 32..35 special) */
+#define VREG_COUNT  36
 
 /* First temp ID available for user virtual temporary allocation */
 #define VREG_USER_START 16
@@ -99,7 +100,7 @@ static inline bool zc_temp_is_user(uint32_t id) {
     return id >= (uint32_t)VREG_USER_START && id < VREG_TAG_BIT;
 }
 
-/* Compact index in [0, VREG_COUNT) for a VREG_* token (0..15 GPR, 16..31 FP, 32..34 special). */
+/* Compact index in [0, VREG_COUNT) for a VREG_* token (0..15 GPR, 16..31 FP, 32..35 special). */
 static inline int zc_vreg_index(uint32_t id) {
     return (int)(id - VREG_GPR_BASE);
 }

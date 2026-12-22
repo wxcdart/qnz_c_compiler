@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T15:45:45Z
+timestamp: 2026-12-22T16:16:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-22 — Updated `isa-backends.md`
+- Sprint 1025: AAPCS32 variadic 128-bit vector results use r0-r3; fixed VFP and non-HFA aggregate return conventions stay unchanged.
 
 ## 2026-12-22 — Updated `build-and-verification.md`
 - Sprint 1026: GitHub API transport for the landing lease (updateRefs CAS, commit-carried queue state)

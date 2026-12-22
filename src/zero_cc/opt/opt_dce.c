@@ -283,6 +283,17 @@ static int compute_liveness_fixpoint(ZeroCCCompiler *c, int count) {
     /* Return values are live at function exit */
     mark_live(VREG_0);
     mark_live(VREG_2);
+    if (c->tgt.isa == ISA_AARCH32) {
+        for (int i = 0; i < count; i++) {
+            const Instr *instr = ir_get(c, i);
+            if (instr && instr->op == OP_MOV && instr->temp_dest == VREG_A32_R2) {
+                /* A base-PCS 128-bit vector return writes all four words. */
+                mark_live(VREG_A32_R2);
+                mark_live(VREG_3);
+                break;
+            }
+        }
+    }
     mark_live(VREG_F0);
     mark_live(VREG_F1);
     mark_live(VREG_F2); /* Sprint 830: AArch32 HFA return d2 */

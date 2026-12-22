@@ -1555,11 +1555,28 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         if (zc_ext80_return_abi(c, arena, node->left, ext_fn) ||
             zc_ext80_return_small_struct(c, arena, node->left, ext_fn) ||
             zc_return_f32_pair(c, arena, node->left, ext_fn)) return;
-        if (ext_fn && !ext_fn->is_variadic &&
-            (zc_a32_abi_vec128(c, &ext_fn->return_type) || zc_a64_abi_vec8(c, &ext_fn->return_type))) {
+        if (ext_fn && (zc_a32_abi_vec128(c, &ext_fn->return_type) ||
+                       (!ext_fn->is_variadic && zc_a64_abi_vec8(c, &ext_fn->return_type)))) {
             int addr = lower_expr(c, arena, node->left);
-            if (c->tgt.isa == ISA_AARCH32) zc_a32_hfa_load_lanes(c, 8, 2, addr);
-            else ir_emit_vloadsd(c, VREG_F0, (uint32_t)addr);
+            if (c->tgt.isa == ISA_AARCH32 && ext_fn->is_variadic) {
+                if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+                    c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+                c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 16;
+                int32_t off = -c->loc.stack_frame;
+                /* Finish reading the source before writing pinned r0-r3. */
+                for (unsigned i = 0; i < 4; i++) {
+                    int word = zc_alloc_temp(c);
+                    int src = zc_a32_hfa_lane_addr(c, addr, i, 4);
+                    ir_emit_load_32(c, word, src);
+                    ir_emit_store(c, word, BE(c)->fp_reg, off + (int)i * 4);
+                }
+                for (unsigned i = 0; i < 4; i++)
+                    ir_emit_load(c, zc_a32_vec128_core_result_reg(i), BE(c)->fp_reg, off + (int)i * 4);
+            } else if (c->tgt.isa == ISA_AARCH32) {
+                zc_a32_hfa_load_lanes(c, 8, 2, addr);
+            } else {
+                ir_emit_vloadsd(c, VREG_F0, (uint32_t)addr);
+            }
             c->expr.is_float = 0;
             ir_emit_jmp(c, c->lowering.epilogue_label);
             return;

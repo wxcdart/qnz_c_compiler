@@ -874,17 +874,21 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
 }
 
 /* Sprint 400: vector return: materialize into an aligned stack temp and hand back its address. Stores the result temp in *out_temp and returns true when it applies. */
-static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_sret, bool callee_is_ms_abi, int *out_temp) {
-    if (!callee_uses_sret && zc_a32_abi_vec128(c, &call_ret_type)) {
+static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx,
+                                  bool callee_uses_sret, bool callee_is_ms_abi, bool ret_variadic,
+                                  int *out_temp) {
+    bool a32_vec128 = !callee_uses_sret && zc_a32_abi_vec128(c, &call_ret_type);
+    if (a32_vec128 && !ret_variadic) {
         *out_temp = zc_a32_hfa_store_lanes(c, &call_ret_type, 8, 2);
         return true;
     }
-    /* Other vectors materialize their ABI register image in a frame object. */
     if (!callee_uses_sret && call_ret_type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&call_ret_type) &&
         ((call_ret_type.size >= 1 && call_ret_type.size <= 16) ||
          zero_cc_abi_vec256_in_ymm(c, &call_ret_type, callee_is_ms_abi) ||
          zero_cc_abi_vec512_in_zmm(c, &call_ret_type, callee_is_ms_abi))) {
         size_t vsz = call_ret_type.size;
+        if (a32_vec128 && c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+            c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
         if (vsz > 16) c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
         c->loc.stack_frame = (c->loc.stack_frame + (int32_t)vsz + 7) & ~7;
         int32_t res_off = c->loc.stack_frame;
@@ -923,7 +927,11 @@ static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, s
             *out_temp = va;
             return true;
         }
-        if (vsz > 8) {
+        if (a32_vec128) {
+            /* Save all result words before materializing the address temp. */
+            for (unsigned i = 0; i < 4; i++)
+                ir_emit_store(c, zc_a32_vec128_core_result_reg(i), BE(c)->fp_reg, -res_off + (int)i * 4);
+        } else if (vsz > 8) {
             if (call_ir_idx < ir_get_count(c)) {
                 Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
                 li->call_ret_size = (uint8_t)(call_ret_type.size & 0xFF);
@@ -3765,11 +3773,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
 
             c->expr.is_float = 0;
-
             {
                 int ret_temp_rt = 0;
                 if (!callee_uses_sret && !is_callee_variadic && zc_a64_abi_vec8(c, &call_ret_type)) return zc_a64_read_vec8(c);
-                if (lower_call_vector_ret(c, call_ret_type, call_ir_idx, callee_uses_sret, callee_is_ms_abi, &ret_temp_rt)) return ret_temp_rt;
+                if (lower_call_vector_ret(c, call_ret_type, call_ir_idx, callee_uses_sret,
+                                          callee_is_ms_abi, ret_variadic, &ret_temp_rt)) return ret_temp_rt;
             }
 
             {

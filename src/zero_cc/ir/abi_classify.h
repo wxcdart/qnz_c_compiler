@@ -9,6 +9,7 @@
 #include "zero_cc/types/type_funcs.h"
 #include "zero_cc/isa/target_traits.h"
 #include "zero_cc/types/symbols.h"
+#include "zero_cc/types/vregs.h"
 #include "zero_cc/ir/hfa_return.h"
 
 /*
@@ -255,6 +256,12 @@ static inline bool zc_a32_abi_vec128(const ZeroCCCompiler *c, const ZeroCCType *
            t->size == 16 && zero_cc_type_is_vector(t);
 }
 
+/* Base AAPCS32 returns variadic containerized vectors in four core words. */
+static inline int zc_a32_vec128_core_result_reg(unsigned word) {
+    static const int regs[4] = {VREG_0, VREG_2, VREG_A32_R2, VREG_3};
+    return regs[word];
+}
+
 /* SysV x86-64 with -mavx: a 32-byte vector (__m256 & co) is SSE/SSEUP class,
  * passed in one YMM register and returned in YMM0 (gcc does the same). */
 static inline bool zero_cc_abi_vec256_in_ymm(const ZeroCCCompiler *c, const ZeroCCType *type, bool is_ms_abi) {
@@ -355,7 +362,6 @@ static inline bool zc_a32_fixed_union8_sret(const ZeroCCCompiler *c, const ZeroC
 static inline bool zero_cc_abi_type_uses_sret_var(const ZeroCCCompiler *c,
         const ZeroCCType *type, bool is_ms_abi, bool is_variadic) {
     if (zc_a32_fixed_union8_sret(c, type, is_variadic)) return true;
-    if (is_variadic && zc_a32_abi_vec128(c, type)) return true;
     if (is_variadic && type && type->size > 4 &&
         zc_a32_hfa_return(c, type, NULL, NULL)) return true;
     if (is_variadic && c && c->tgt.isa == ISA_AARCH32 && type &&
