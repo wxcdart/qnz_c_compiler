@@ -8,9 +8,15 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 995 | [Joint 1 ILP32 differential placement matrix gate](in-flight/995.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 4 after 994 |
-| 996 | [Joint 1 AArch32 declarative placement table extraction](in-flight/996.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 5 after 995 |
-| 997 | [Joint 1 RISC-V32 declarative placement table extraction](in-flight/997.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 6 after 996 |
+| 998 | [Fix anonymous-union local member aliasing (all ISAs)](in-flight/998.md) | Muse develop lane | claimed | `70042ea0` | 2026-12-29T06:45:00-05:00 | 10 |
+| 999 | [Fix AArch32 call-dense 64-bit pair high-word corruption](in-flight/999.md) | Muse develop lane | claimed | `70042ea0` | 2026-12-29T06:45:00-05:00 | 11 after 998 |
+| 1000 | [Fix ILP32 local _Atomic long long (AArch32+RISC-V32)](in-flight/1000.md) | Muse develop lane | claimed | `70042ea0` | 2026-12-29T06:45:00-05:00 | 12 after 999 |
+| 1001 | [Fix __builtin_*_overflow __int128 off x86](in-flight/1001.md) | Muse develop lane | claimed | `70042ea0` | 2026-12-29T06:45:00-05:00 | 13 after 1000 |
+| 1002 | [Fix 32-bit __int128 bitfields width>32 (AArch32 >=65 segfault)](in-flight/1002.md) | Muse develop lane | claimed | `70042ea0` | 2026-12-29T06:45:00-05:00 | 14 after 1001 |
+| 1003 | [Fix hosted --zerocc-link -T script startup segfault](in-flight/1003.md) | Muse develop lane | claimed | `70042ea0` | 2026-12-29T06:45:00-05:00 | 15 after 1002 |
+| 995 | [Joint 1 ILP32 differential placement matrix gate](in-flight/995.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 20 after 994 |
+| 996 | [Joint 1 AArch32 declarative placement table extraction](in-flight/996.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 21 after 995 |
+| 997 | [Joint 1 RISC-V32 declarative placement table extraction](in-flight/997.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 22 after 996 |
 
 ## Parked claims
 
