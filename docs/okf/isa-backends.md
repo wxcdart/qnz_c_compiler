@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T18:29:49Z
+timestamp: 2026-12-22T20:19:25Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -129,6 +129,13 @@ descriptor (void/int/FP/complex/HFA/words/vector, variadic input for
 the AAPCS32 base PCS, FP lane count/bytes/packed output). Return
 consumers in `ret_regs.h` and `complex_abi.c` ask it instead of
 re-deriving per ISA; behavior-preserving, matrix identical.
+
+Sprint 1030 keeps the caller and `va_arg` in sync for 5–8 byte AArch32
+composites aligned to 8 bytes: consume an even core pair or an aligned
+stack slot and return the object's address. Ordinary two-word aggregates
+keep the word-stream read. RV32 anonymous 8-byte vectors emit both words
+once through the aligned pair path, without a second fixed-vector tail.
+The existing strict QEMU fixtures 31 and 71 distinguish both regressions.
 
 ## AArch32 ABI rules
 

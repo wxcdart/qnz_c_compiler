@@ -2339,8 +2339,9 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
      *    order (System V) and reads from mem_arg_chunk_src;
      *    other ISAs keep the hidden-pointer convention
      *    (big_struct_ptr_conv above), so no extra chunks. */
+    /* A variadic ILP32 vec8 already emitted both words through the pair path. */
     if ((arg_struct_sz > 8 || (zc_target_is_32bit(c) && arg_is_struct_u && arg_struct_sz > 4) ||
-         (c->tgt.isa == ISA_RISCV32 && arg_struct_sz == 8 && vec_ty && type_is_vector(vec_ty))) && /* 1022 vec8 tail */
+         (c->tgt.isa == ISA_RISCV32 && !ilp32_vec8 && arg_struct_sz == 8 && vec_ty && type_is_vector(vec_ty))) &&
         !big_struct_ptr_conv && !mem_arg_range_done && !arg_is_vec_xmm) {
         lower_call_arg_struct_tail(c, arg_is_struct_u, arg_node, arg_struct_sym, arg_struct_sz, big_mem_arg, big_mem_chunks, fp_arg_idx, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos, fp_stream, gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, is_mem_struct, mem_arg_chunk_src, mem_struct_addr, stack_arg_count);
     }

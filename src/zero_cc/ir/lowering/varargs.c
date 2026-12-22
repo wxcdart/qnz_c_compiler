@@ -882,9 +882,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) {
             int result_temp = zc_alloc_temp(c);
             int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
-            /* 8-byte scalars only: an 8-byte struct/union is two
-             * unaligned word slots, handled by the aggregate path
-             * below (Sprint 451). */
+            /* Aggregates are handled separately from scalar pairs below. */
             ZcScalarLayout scalar = zc_scalar_va_layout(c, t_t, is_fp);
             /* AAPCS32 base PCS: an anonymous _Float16/__bf16 argument
              * occupies one 4-byte word (register save slot or overflow
@@ -913,20 +911,12 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
 
                 int gp_save_bytes = (zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) ? 32 : 16;
 
-                /* Sprint 451: struct/union va_arg. The caller passes
-                 * 5-8B aggregates as two word slots (no even-pair
-                 * alignment - that rule is for 8-byte scalars) and
-                 * anything larger by hidden pointer (the 8-byte
-                 * aggregate reference threshold). Neither shape is
-                 * the 8-byte scalar path below: an 8-byte struct
-                 * there was read from the wrong slot into a register
-                 * pair the consumer never reads, and other sizes
-                 * fell into the 4-byte path, leaving the rest of the
-                 * argument in the stream. Deliver both shapes in
-                 * address form (see ast_expr_is_struct_addr): the
-                 * hidden pointer directly, or a materialized stack
-                 * object for the two-word case (the words may
-                 * straddle the register/stack boundary). */
+                /* Deliver aggregate va_arg in address form (Sprint 451).
+                 * Over 8B passes by reference. AAPCS32 composites with
+                 * 8-byte alignment occupy an even register pair or an
+                 * aligned overflow slot (Sprint 1022 caller padding).
+                 * Other 5-8B aggregates copy two words that can straddle
+                 * the register/stack boundary. */
                 size_t struct_sz = (t_t && (t_t->kind == TYPE_KIND_STRUCT ||
                                             t_t->kind == TYPE_KIND_UNION))
                                        ? type_size(t_t) : 0;
@@ -936,6 +926,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 bool is_i128_va = t_t && t_t->kind == TYPE_KIND_INT128;
                 if (struct_sz > 8 || is_i128_va) {
                     zc_va32_read_word(c, addr_gp, addr_gp_end, addr_ovf, result_temp);
+                } else if (struct_sz > 4 && c->tgt.isa == ISA_AARCH32 && type_align(t_t) >= 8) {
+                    zc_va32_unit8_addr(c, addr_gp, addr_gp_end, addr_ovf, gp_save_bytes, result_temp);
                 } else if (struct_sz > 4) {
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;

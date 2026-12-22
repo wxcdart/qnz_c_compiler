@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1028 | [Restore the stock RV32 musl reference in strict QEMU](in-flight/1028.md) | Instinct compiler lane | claimed | `eeaad8cefb6bdeebbd5431643b1ff407e9de679e` | 2026-12-29T14:15:47-05:00 | 49 after 1027 |
-| 1030 | [Restore AArch32 aggregate and RV32 vector variadic placement](in-flight/1030.md) | Instinct compiler lane | claimed | `70374fd60550a545cc524a16d55b6089857dd9f9` | 2026-12-29T15:17:38-05:00 |  |
 
 ## Parked claims
 
