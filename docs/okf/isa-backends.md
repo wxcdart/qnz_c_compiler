@@ -47,6 +47,12 @@ emitters changed (non-static, declared in the per-ISA `*_internal.h`).
   saves/restores its callee-saved vector scratch so a GCC caller's `d15`
   survives (888). Variadic aggregate classification is separate.
   Fixtures: `test/abi_interop/aarch64_vec128/`, `aarch64_vec64/`.
+- The strict ISA QEMU runner (1017) keeps both ILP32 `__int128` fixtures
+  eligible. If the static-musl GCC reference lacks the type, only those
+  fixtures use checked stdout and require exit 0; results identify that
+  oracle explicitly. The reference linker adds libatomic only for the
+  RV32 wide-atomic fixture. Unexpected reference errors still fail the
+  strict gate.
 - AArch64 FP/SIMD preservation (1011): AAPCS64 preserves the low 64 bits
   of v8–v15. Regular functions do not have FP save slots, so both the
   scalar and vector allocator pools exclude those registers. Raw and

@@ -41,6 +41,8 @@ from pathlib import Path
 REPO = find_repo_root()
 ZEROC = REPO / "build" / "bin" / "zerocc"
 TEST_DIR = REPO / "test" / "isa_qemu"
+ILP32 = {"aarch32", "riscv32"}
+INT128_ORACLE_TESTS = {"167_overflow128.c", "168_bitfield128_ilp32.c"}
 
 # isa -> zerocc --target value, the static-musl reference wrapper, the QEMU
 # runner, and the setup_musl_cross.sh args to (re)build that reference.
@@ -88,10 +90,24 @@ def build_zerocc(cfg, src, exe, opt_level, timeout=60):
                env=dict(os.environ), timeout=timeout, text=True)
 
 
-def build_ref(cfg, src, exe, timeout=60):
+def reference_has_int128(cfg, probe):
+    """Probe GCC's target type support, not an individual fixture failure."""
+    r = run([cfg["ref"], *cfg.get("ref_flags", []), "-dM", "-E", "-x", "c",
+             str(probe)], text=True)
+    if r is None or r.returncode != 0:
+        reason = "timed out" if r is None else snip(r.stderr)
+        raise QemuSmokeError(f"{cfg['ref']} int128 capability probe: {reason}")
+    return any(line.startswith("#define __SIZEOF_INT128__ ")
+               for line in r.stdout.splitlines())
+
+
+def build_ref(isa, cfg, src, exe, timeout=60):
     """Build the reference static-musl executable with the musl-gcc-<arch> wrapper."""
+    libs = ["-lc"]
+    if isa == "riscv32" and src.name == "166_atomic_ll_ilp32.c":
+        libs.append("-latomic")  # RV32 GCC emits library calls for 64-bit atomics.
     return run([cfg["ref"], "-static", "-O2", *cfg.get("ref_flags", []),
-                str(src), "-o", str(exe), "-lc"], timeout=timeout, text=True)
+                str(src), "-o", str(exe), *libs], timeout=timeout, text=True)
 
 
 def run_exe(cfg, exe, timeout=15):
@@ -136,7 +152,7 @@ def run_one(job):
     kind is ok/mismatch/timeout/build-fail/skip. Sprint 986: workers
     run in separate processes; the parent merges in (isa, test) order
     so output and counts are identical to the serial run."""
-    isa, test_name, work, opt_level, timeout, strict, skipped = job
+    isa, test_name, work, opt_level, timeout, strict, skipped, use_oracle = job
     if skipped:
         return isa, test_name, "skip", f"  skip(isa)  {test_name:<18}"
     cfg = ISAS[isa]
@@ -150,23 +166,34 @@ def run_one(job):
         else:
             msg = snip(bz.stderr.splitlines()[-1] if bz and bz.stderr else '')[:70]
         return isa, test_name, "build-fail", f"  BUILD-FAIL {test_name:<18} ({msg})"
-    br = build_ref(cfg, t, exe_rf)
-    if br is None or br.returncode != 0:
-        return isa, test_name, "build-fail", (
-            f"  REF-FAIL   {test_name:<18} "
-            f"({snip(br.stderr.splitlines()[-1] if br and br.stderr else '')[:70]})")
+    if use_oracle:
+        # These fixtures print arithmetic values, not pointer sizes or layout.
+        # The independent output was checked with GCC on x86-64, AArch64 and RV64.
+        try:
+            ro = t.with_suffix(".ilp32.stdout").read_bytes()
+        except OSError as exc:
+            return isa, test_name, "build-fail", f"  REF-FAIL   {test_name:<18} ({exc})"
+        rrc, rto = 0, False
+    else:
+        br = build_ref(isa, cfg, t, exe_rf)
+        if br is None or br.returncode != 0:
+            return isa, test_name, "build-fail", (
+                f"  REF-FAIL   {test_name:<18} "
+                f"({snip(br.stderr.splitlines()[-1] if br and br.stderr else '')[:70]})")
     zo, zrc, zto = run_exe(cfg, exe_zc, timeout)
-    ro, rrc, rto = run_exe(cfg, exe_rf, timeout)
+    if not use_oracle:
+        ro, rrc, rto = run_exe(cfg, exe_rf, timeout)
     if zto or rto:
         return isa, test_name, "timeout", (
             f"  TIMEOUT    {test_name:<18} (zc_timeout={zto} ref_timeout={rto})")
+    oracle_label = " (ILP32 output oracle)" if use_oracle else ""
     if norm(zo) == norm(ro) and zrc == rrc and (not strict or zrc >= 0):
-        return isa, test_name, "ok", f"  ok         {test_name:<18} rc={zrc}"
+        return isa, test_name, "ok", f"  ok         {test_name:<18} rc={zrc}{oracle_label}"
     zd = norm(zo)[:60].decode("utf-8", "replace")
     rd = norm(ro)[:60].decode("utf-8", "replace")
     return isa, test_name, "mismatch", (
         f"  MISMATCH   {test_name:<18} zc(rc={zrc})=<{zd}>  "
-        f"ref(rc={rrc})=<{rd}>")
+        f"ref(rc={rrc})=<{rd}>{oracle_label}")
 
 
 def merge_results(isas, test_names, results):
@@ -249,23 +276,30 @@ def main():
         print("reference via tools/setup_musl_cross.sh (see lines above) and re-run.")
         return 2
 
+    opt_outs = {test: isa_opt_outs(test) for test in tests}
+    oracle_isas = set()
     try:
         with tempfile.TemporaryDirectory(prefix="isa_qemu_smoke_") as smoke:
+            probe = Path(smoke) / "ref_int128_macros.c"
+            probe.write_text("")
             for isa in dict.fromkeys(args.isas):
                 cfg = ISAS[isa]
                 verify_guest(isa, [cfg["ref"]], cfg["qemu"], smoke, args.timeout)
+                need_probe = isa in ILP32 and any(t.name in INT128_ORACLE_TESTS
+                                                and isa not in opt_outs[t] for t in tests)
+                if need_probe and not reference_has_int128(cfg, probe):
+                    oracle_isas.add(isa)
     except QemuSmokeError as exc:
         print(f"[error] QEMU guest preflight failed: {exc}", file=sys.stderr)
         return 2
 
     work = Path(tempfile.mkdtemp(prefix="isa_qemu_"))
-    opt_outs = {test: isa_opt_outs(test) for test in tests}
     expected = sum(isa not in opt_outs[test]
                    for isa in args.isas for test in tests)
     jobs = 1 if args.serial else (args.jobs or (os.cpu_count() or 1))
     jobs = max(1, jobs)
     job_list = [(isa, t.name, str(work), args.opt_level, args.timeout,
-                 args.strict, isa in opt_outs[t])
+                 args.strict, isa in opt_outs[t], isa in oracle_isas and t.name in INT128_ORACLE_TESTS)
                 for isa in args.isas for t in tests]
     if jobs == 1:
         results = [run_one(j) for j in job_list]

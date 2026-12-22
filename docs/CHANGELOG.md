@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1017: The strict QEMU gate now runs the ILP32 wide-integer fixtures against independent expected output when GCC does not support the type, and links the RV32 reference atomic fixture with its matching libatomic.
 - Sprint 1011: AArch64 regular generated functions no longer overwrite the callee-saved FP/SIMD lanes. Scratch moves to caller-saved registers in both emitters, and the allocator leaves v8-v15 untouched. A new mixed-GCC regression checks the low 64 bits of all eight preserved lanes.
 - Sprint 995: Joint 1 ILP32 differential placement matrix gate (`tools/verify/ilp32_matrix.py`, `make test-ilp32-matrix`): split-TU GCC zg/gz/zz/gg AArch32+RISC-V32 O0-O3 raw+text over scalar/pair/FP/HFA/vector/struct/union/complex/variadic/indirect/stack rows; 56 combos pass with a known-wrong field ratchet for Joint 2/996 rows (vec8, a32 union8/mix/callee-pair, rv32 HFA). __int128 stays expected-value oracle.
 - Sprint 1003: fix hosted `--zerocc-link -T` script startup segfault. `-T` implied baremetal in the driver (and again in the linker), so a canonical hosted SECTIONS script linked against the baremetal runtime with no hosted stub and crashed at startup. `-T` now only selects the own linker; baremetal is detected from the script itself (MEMORY regions or a non-hosted `ENTRY(...)`) or explicit `--baremetal`/freestanding/target flags. Regression `test/linker/hosted_t_script.{c,ld}` via `tools/verify/linker_tests.py` (`hosted_t_script`).
