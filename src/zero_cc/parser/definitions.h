@@ -23,8 +23,11 @@ static inline bool zc_typedef_has_aggregate_base(const ZeroCCCompiler *c, size_t
     return false;
 }
 
+static inline ZeroCCType zc_apply_function_typedef_suffix(
+    ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCType result);
+
 /* Typedef or Standalone Struct/Union Definition */
-static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
+static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     /* Sprint 68: storage-class prefixes on file-scope struct/union
      * definitions with declarators: `static struct S { ... } u;`,
      * `const static union { ... } v;`.  The specifiers may interleave in
@@ -587,7 +590,7 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                     c->lex.token_pos++;
                 }
             }
-            /* Function pointer typedef over an opaque struct:
+            /* Function pointer typedef over a tagged struct:
              * `typedef struct JSObjectMap *(*Op)(struct JSObject *);`
              * (c-torture pta-1). The skipped stars belong to the
              * declarator `(*Op)`, so the type is pointer-to-function.
@@ -603,22 +606,25 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c) {
                     c->lex.token_pos++;
                 }
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
+                bool register_alias = is_typedef && fp_alias[0] != '\0';
+                /* Stars before `(*Alias)` belong to the return type. */
+                ZeroCCType ret_t = st;
+                if (register_alias)
+                    for (int pd = 0; pd < ptr_depth; pd++) ret_t = zero_cc_type_ptr(&ret_t);
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
-                    int pdepth = 1;
-                    c->lex.token_pos++;
-                    while (c->lex.token_pos < c->lex.token_count && pdepth > 0) {
-                        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) pdepth++;
-                        else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) pdepth--;
+                    if (register_alias) {
+                        ret_t = zc_apply_function_typedef_suffix(c, arena, ret_t);
+                    } else {
+                        int pdepth = 1;
                         c->lex.token_pos++;
+                        while (c->lex.token_pos < c->lex.token_count && pdepth > 0) {
+                            ZeroCCTokType tok = c->lex.tokens[c->lex.token_pos++].type;
+                            if (tok == TK_LPAREN) pdepth++;
+                            else if (tok == TK_RPAREN) pdepth--;
+                        }
                     }
                 }
-                if (is_typedef && fp_alias[0] != '\0') {
-                    /* C99 6.7.5.3: the `ptr_depth` stars before `(` belong
-                     * to the RETURN type (a `typedef struct S *(*Op)(args);`
-                     * call returns struct S*), so the funcptr's pointee is
-                     * the fully-starred type (c-torture pta-1). */
-                    ZeroCCType ret_t = st;
-                    for (int pd = 0; pd < ptr_depth; pd++) ret_t = zero_cc_type_ptr(&ret_t);
+                if (register_alias) {
                     ZeroCCType fp_type = zero_cc_type_ptr(&ret_t);
                     fp_type.is_func_ptr = true;
                     zero_cc_register_typedef(c, fp_alias, fp_type);

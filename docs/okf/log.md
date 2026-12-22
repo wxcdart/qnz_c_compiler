@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T21:36:13Z
+timestamp: 2026-12-22T21:39:16Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-22: Updated `frontend-and-types.md`
+- Sprint 1032: Preserve tagged aggregate-return function-pointer prototypes for indirect calls.
 
 ## 2026-12-22 — Updated `log.md`
 - Sprint 1033: compress Step 0 of docs/joint_hardening_plan.md (606 to 396 lines); Step 0 done, 907 reopen condition, parked 917 and unratified Sprint 780 deviation preserved.

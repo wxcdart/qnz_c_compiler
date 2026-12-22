@@ -479,7 +479,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
             tp++;
         }
         if (zc_typedef_has_aggregate_base(c, tp)) {
-            zero_cc_stmt_typedef_struct(c);
+            zero_cc_stmt_typedef_struct(c, arena);
         } else if (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_ENUM) {
             zero_cc_stmt_typedef_enum(c);
         } else {

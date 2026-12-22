@@ -1890,7 +1890,7 @@ bool zero_cc_compile_top_level_decl(ZeroCCCompiler *c) {
         if (sp > c->lex.token_pos && sp < c->lex.token_count &&
             (c->lex.tokens[sp].type == TK_STRUCT || c->lex.tokens[sp].type == TK_UNION) &&
             zc_filescope_struct_def_at(c, sp)) {
-            zero_cc_stmt_typedef_struct(c);
+            zero_cc_stmt_typedef_struct(c, c->tu_ast_arena);
             return true;
         }
     }
@@ -1906,7 +1906,7 @@ bool zero_cc_compile_top_level_decl(ZeroCCCompiler *c) {
             }
         }
         if (zc_typedef_has_aggregate_base(c, tp)) {
-            zero_cc_stmt_typedef_struct(c);
+            zero_cc_stmt_typedef_struct(c, c->tu_ast_arena);
             return true;
         } else if (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_ENUM) {
             zero_cc_stmt_typedef_enum(c);
@@ -1945,7 +1945,7 @@ bool zero_cc_compile_top_level_decl(ZeroCCCompiler *c) {
             zero_cc_consume_packed_attr_at(c, &p); /* or between tag and body */
         }
         if (p < c->lex.token_count && c->lex.tokens[p].type == TK_LBRACE) {
-            zero_cc_stmt_typedef_struct(c);
+            zero_cc_stmt_typedef_struct(c, c->tu_ast_arena);
             return true;
         }
         return false;

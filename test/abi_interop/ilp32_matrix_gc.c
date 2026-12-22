@@ -97,3 +97,31 @@ long long mx_stack(int a,int b,int c,int d,int e,int f,int g,int h,
     return v + a+b+c+d+e+f+g+h+i+j + (long long)x;
 }
 int mx_indirect_target(int a, long long v) { return a + (int)(v >> 32); }
+
+struct S24 mx_indirect_fixed_result(int a, float s0, double d1, float s1,
+                                    double d2, double d3, double d4, double d5,
+                                    double d6, double d7, double spill,
+                                    float tail, int b, int c, int d, int e)
+{
+    struct S24 r = {17, a == 11 && b == 22 && c == 33 && d == 44 && e == 55,
+                    s0 == 1.25f && d1 == 2.5 && s1 == 3.75f,
+                    d2 == 4.125 && d3 == 5.25 && d4 == 6.5 && d5 == 7.125 &&
+                    d6 == 8.25 && d7 == 9.5,
+                    spill == 10.75, tail == 11.125f};
+    return r;
+}
+
+struct S24 mx_indirect_var_result(int a, int b, int c, int d, int e, int f,
+                                  int g, double named, ...)
+{
+    va_list ap;
+    va_start(ap, named);
+    long long wide = va_arg(ap, long long);
+    double other = va_arg(ap, double);
+    int tail = va_arg(ap, int);
+    va_end(ap);
+    struct S24 r = {73, a == 11 && b == 22 && c == 33 && d == 44 && e == 55 &&
+                    f == 66 && g == 77, named == 8.125,
+                    wide == 0x1122334455667788LL, other == 9.625, tail == 91};
+    return r;
+}

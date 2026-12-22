@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-22T12:47:54Z
+timestamp: 2026-12-22T21:35:29Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -62,6 +62,7 @@ placement: [abi-sysv-x86_64.md](./abi-sysv-x86_64.md),
 
 ## 4. Declarators, typedefs, function pointers, prototypes
 
+- Sprint 1032: For `typedef struct S (*F)(int, double, ...);`, the tagged aggregate branch keeps the return type and uses the same suffix parser as scalar typedefs. The function pointer carries both the named parameter types and the variadic flag, so indirect calls keep the ABI rule for named FP arguments even when a hidden result pointer is passed.
 - One declarator state machine (`parser/zero_cc_declarator_stack.h`): pointer/array/function chunks carrying qualifiers, `is_func_ptr`, array properties (`array_len`, `is_vla`, `is_static_array`, `dim_expr`), prototype properties (`param_list`, `param_count`, `param_tis`, `has_prototype`, `is_variadic`); levels separate prefix pointers from suffixes; construction unwinds inside-out (`zero_cc_declarator_apply`; `_apply_return` skips the function chunk). A declarator is a function iff the modifier binding the name is a function chunk (`int (*(*fp)(int))[4]` is a variable). Abstract declarators work in casts/`sizeof`. Reject array of functions, function returning array/function, dynamic inner VLA dimensions.
 - The stack is the sole prototype parser (legacy parser deleted); all paths route through `zero_cc_parse_fn_declarator`, K&R pre-scan first (§9). Registration uses canonical heap `param_zt` (the `TypeInfo` round-trip drops member tables), clones VLA dims into `dim_arena`, copies the asm label out, walks params once (O(n)). Unparseable shapes abandon the declaration (REJECT): multi-dim VLA pointer-array params, named anonymous-struct-definition params, `__GIMPLE`.
 - Parameters: `param_names`/`param_types` are `fn_arena` slices (deep-copied on multi-TU merge; none for zero params). `param_zt` is unbounded (10,000-param prototypes register; 299 args vs 300 params rejects). `ZERO_CC_MAX_PARAMS` = `IR_CALL_MAX_ARGS` = 256 bounds fixed side tables, not registration: VLA `dim_exprs[256]` and several loops guard at 256, chunk `param_tis[64]` caches the first 64 `TypeInfo`s (bounds-checked; `param_zt` canonical), nested K&R `kr_matched[64]` (`decl_local.c`; 256 in `jit/compile.c`).

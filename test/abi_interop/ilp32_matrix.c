@@ -13,6 +13,7 @@
  * expect: cfloat=3,4 cdouble=3,4 variadic=8589934618
  * expect: base_named=1 base_named_int=1 base_tail=1 base_r3=1
  * expect: stack=8589934650 indirect=3
+ * expect: indirect_fixed_sret=17,1,1,1,1,1 indirect_var_sret=73,1,1,1,1,1
  */
 int printf(const char *, ...);
 typedef float v2f __attribute__((vector_size(8)));
@@ -53,6 +54,30 @@ int mx_base_tail(int, ...);
 int mx_base_r3(int, int, int, ...);
 long long mx_stack(int,int,int,int,int,int,int,int,int,int,long long,double);
 int mx_indirect_target(int, long long);
+
+/* Tagged aggregate-result typedefs must carry the fixed/variadic suffix.
+ * The fixed call backfills s1 and then exhausts AArch32 VFP lanes. Both
+ * signatures have a hidden result pointer and stack arguments. */
+typedef struct S24 (*MxFixedSret)(int, float, double, float, double,
+                                  double, double, double, double, double,
+                                  double, float, int, int, int, int);
+typedef struct S24 (*MxVarSret)(int, int, int, int, int, int, int, double, ...);
+struct S24 mx_indirect_fixed_result(int, float, double, float, double, double,
+                                    double, double, double, double, double, float,
+                                    int, int, int, int);
+struct S24 mx_indirect_var_result(int, int, int, int, int, int, int, double, ...);
+
+static __attribute__((noinline)) struct S24 mx_call_fixed_sret(MxFixedSret f)
+{
+    return f(11, 1.25f, 2.5, 3.75f, 4.125, 5.25, 6.5, 7.125,
+             8.25, 9.5, 10.75, 11.125f, 22, 33, 44, 55);
+}
+
+static __attribute__((noinline)) struct S24 mx_call_var_sret(MxVarSret f)
+{
+    return f(11, 22, 33, 44, 55, 66, 77, 8.125,
+             0x1122334455667788LL, 9.625, 91);
+}
 
 int main(void) {
     long long pair = mx_pair_boundary(1, 2, 3, 0x200000000LL);
@@ -98,5 +123,10 @@ int main(void) {
     printf("stack=%lld indirect=%d\n",
            mx_stack(1,2,3,4,5,6,7,8,9,10, 0x200000000LL, 3.0),
            fp(1, 0x200000000LL));
+    struct S24 fixed = mx_call_fixed_sret(mx_indirect_fixed_result);
+    struct S24 var = mx_call_var_sret(mx_indirect_var_result);
+    printf("indirect_fixed_sret=%d,%d,%d,%d,%d,%d indirect_var_sret=%d,%d,%d,%d,%d,%d\n",
+           fixed.a, fixed.b, fixed.c, fixed.d, fixed.e, fixed.f,
+           var.a, var.b, var.c, var.d, var.e, var.f);
     return 0;
 }
