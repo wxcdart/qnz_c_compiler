@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/isa/target_traits.h"
 #include "zero_cc/isa/tramp_stub.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/ir/asm_emitter.h"
@@ -1275,8 +1276,8 @@ ZeroCCISABackend aarch64_backend = {  /* writable: ASM emit pointers are filled 
     .sp_reg = 31,  /* sp */
     .scratch_reg1 = 9,                         /* x9 (non-argument/return) */
     .scratch_reg2 = 10,                        /* x10 (non-argument/return) */
-    .fp_scratch_reg1 = 15,                     /* d15 - outside XMM pool 0-7 */
-    .fp_scratch_reg2 = 14,                     /* d14 - outside XMM pool 0-7 */
+    .fp_scratch_reg1 = ZC_A64_FP_SCRATCH1,
+    .fp_scratch_reg2 = ZC_A64_FP_SCRATCH2,
     /* 128-bit spill scratch (reserved; not in the 64-bit or GPR128 pools, and
      * NOT x9/x10 which the AArch64 mul128 uses as internal scratch, and NOT
      * x16 which is the dedicated large-offset address scratch):

@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/isa/target_traits.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/ir/asm_emitter.h"
@@ -524,13 +525,14 @@ void aarch64_emit_v128_store_narrow_asm(ZeroCCCompiler *c, int src, int base, in
     const char *bname = BE(c)->core.get_hw_reg_name(base);
     int esz = esz_in & 0xFF;
     if (esz == 4) {
-        fprintf(out, "\tfcvtn\tv15.2s, %s.2d\n", src_name);
+        const int tmp = ZC_A64_VEC_SCRATCH;
+        fprintf(out, "\tfcvtn\tv%d.2s, %s.2d\n", tmp, src_name);
         if (stride == 4) {
-            fprintf(out, "\tstr\td15, [%s]\n", bname);
+            fprintf(out, "\tstr\td%d, [%s]\n", tmp, bname);
         } else {
-            fprintf(out, "\tst1\t{v15.s}[0], [%s]\n", bname);
+            fprintf(out, "\tst1\t{v%d.s}[0], [%s]\n", tmp, bname);
             fprintf(out, "\tadd\tx16, %s, #%d\n", bname, stride);
-            fprintf(out, "\tst1\t{v15.s}[1], [x16]\n");
+            fprintf(out, "\tst1\t{v%d.s}[1], [x16]\n", tmp);
         }
         return;
     }
@@ -1016,10 +1018,10 @@ void aarch64_emit_v128_mulhi_asm(ZeroCCCompiler *c, int dst, int src1, int src2,
     const char *d = BE(c)->core.get_vec_reg_name(dst);
     const char *s1 = BE(c)->core.get_vec_reg_name(src1);
     const char *s2 = BE(c)->core.get_vec_reg_name(src2);
-    fprintf(out, "\t%s2\tv13.2d, %s.4s, %s.4s\n", is_unsigned ? "umull" : "smull", s1, s2);
+    fprintf(out, "\t%s2\tv%d.2d, %s.4s, %s.4s\n", is_unsigned ? "umull" : "smull", ZC_A64_VEC_SCRATCH, s1, s2);
     fprintf(out, "\t%s\t%s.2d, %s.2s, %s.2s\n", is_unsigned ? "umull" : "smull", d, s1, s2);
     fprintf(out, "\tshrn\t%s.2s, %s.2d, #32\n", d, d);
-    fprintf(out, "\tshrn2\t%s.4s, v13.2d, #32\n", d);
+    fprintf(out, "\tshrn2\t%s.4s, v%d.2d, #32\n", d, ZC_A64_VEC_SCRATCH);
 }
 
 void aarch64_emit_v128_shr_imm_asm(ZeroCCCompiler *c, int dst, int src, int shift, int is_arith, FILE *out) {

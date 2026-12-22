@@ -8,6 +8,15 @@
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/types/vregs.h"
 
+/* AAPCS64 saves the low 64 bits of v8-v15. Without FP save slots,
+ * leave them unallocated and keep emitter scratch in caller-saved lanes. */
+enum {
+    ZC_A64_FP_SCRATCH1 = 28,
+    ZC_A64_FP_SCRATCH2 = 29,
+    ZC_A64_VEC_SCRATCH = 30,
+};
+#define ZC_A64_FP_VEC_RESERVED (0xff00u | (1u << 16) | (1u << ZC_A64_VEC_SCRATCH))
+
 /*
  * Target Register File & Allocation Descriptor (Phase 2 Refactoring).
  */
@@ -26,6 +35,7 @@ typedef struct TargetRegDesc {
     int      num_gprs;                   /* Number of general purpose registers */
     int      num_fp_regs;                /* Number of floating point registers */
     int      num_vec_regs;               /* Number of vector registers */
+    uint32_t reserved_fp_mask;           /* Scalar FP registers unavailable to the allocator */
     uint32_t reserved_vec_mask;          /* Vector registers the allocator must never hand out (e.g. x86 zmm31 emitter scratch) */
     bool     vec_aliases_xmm;            /* True if vector registers share physical register file with FP */
     const char * const *vec_reg_names;   /* Vector register names table (or NULL if no vector unit) */
@@ -277,11 +287,13 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                     .num_gprs = 32,
                     .num_fp_regs = 32,
                     .num_vec_regs = 32,
-                    .reserved_vec_mask = (1u << 13),  /* v13: emitter scratch */
+                    /* v8-v15: callee-saved; v16/v30: fixed emitter scratch. */
+                    .reserved_fp_mask = ZC_A64_FP_VEC_RESERVED,
+                    .reserved_vec_mask = ZC_A64_FP_VEC_RESERVED,
                     .vec_aliases_xmm = true,
                     .vec_reg_names = s_vec_regs_aarch64,
-                    .fp_scratch_reg1 = 15,
-                    .fp_scratch_reg2 = 14,
+                    .fp_scratch_reg1 = ZC_A64_FP_SCRATCH1,
+                    .fp_scratch_reg2 = ZC_A64_FP_SCRATCH2,
                     .alloc_pool = s_aarch64_alloc_pool,
                     .alloc_pool_count = sizeof(s_aarch64_alloc_pool) / sizeof(s_aarch64_alloc_pool[0]),
                     .pair_cs_pool = s_aarch64_pair_cs_pool,

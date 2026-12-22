@@ -214,7 +214,7 @@ void aarch64_emit_fp_cvth2d(ZeroCCCompiler *c, int fp_dst, int int_src) {
 
 /* double -> _Float16 bits (into a GPR), native FCVT: single rounding,
  * round-to-nearest-even - exactly what gcc emits. fcvt h15, d<src>
- * (fp_scratch_reg1) then fmov w<dst>, s15 reads the low 32 (the half
+ * (fp_scratch_reg1) then fmov w<dst>, s<scratch> reads the low 32 (the half
  * pattern sits in the low 16). fcvt h7, d2 = 0x1E63C047;
  * fmov w9, s1 = 0x1E260029. */
 void aarch64_emit_fp_cvtd2h(ZeroCCCompiler *c, int int_dst, int fp_src) {

@@ -47,6 +47,12 @@ emitters changed (non-static, declared in the per-ISA `*_internal.h`).
   saves/restores its callee-saved vector scratch so a GCC caller's `d15`
   survives (888). Variadic aggregate classification is separate.
   Fixtures: `test/abi_interop/aarch64_vec128/`, `aarch64_vec64/`.
+- AArch64 FP/SIMD preservation (1011): AAPCS64 preserves the low 64 bits
+  of v8–v15. Regular functions do not have FP save slots, so both the
+  scalar and vector allocator pools exclude those registers. Raw and
+  text emitters use caller-saved v28/v29 for FP scratch and v30 for
+  narrowing and multiply-high; v16 stays reserved for existing helpers.
+  Named split-TU regression: `test/isa_qemu/aarch64_callee_saved_fp_scratch.c`.
 - Scalar FP builtins read bit patterns, not scaled values:
   `__builtin_isnormal` inspects the exponent (high 32-bit word works on
   ILP32/LP64; widened `float` keeps the binary32 threshold; quad keeps

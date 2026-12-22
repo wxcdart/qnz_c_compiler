@@ -12,6 +12,8 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+- Sprint 1011: AArch64 callee-saved FP/SIMD lanes are no longer used by normal register allocation or emitter scratch. Both emitters use reserved caller-saved v28/v29 for general FP scratch and v30 for vector narrowing/multiply-high; v16 remains reserved for existing helpers. GCC-caller sentinel checks and the stock complex split-TU matrix cover both emitters.
+
 - Sprint 1007: Joint 2 shares the RV64 LP64D fixed two-float descriptor across outbound, named incoming and return lowering. Classification boundaries, register placement and GP/stack fallback are unchanged.
 
 - Sprint 1006: AArch64 variadic long-double HFA records retain their binary128 object bytes in both incoming paths. Top-level complex conversion is unchanged.

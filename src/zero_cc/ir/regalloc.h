@@ -172,6 +172,7 @@ static void regalloc_set_isa(RegAllocator *ra, ZeroCCISA isa) {
     for (int i = 0; i < XMM_COUNT; i++) {
         bool is_avail = (i < traits->regs.num_fp_regs);
         if (i == traits->regs.fp_scratch_reg1 || i == traits->regs.fp_scratch_reg2) is_avail = false;
+        if (traits->regs.reserved_fp_mask & (1u << i)) is_avail = false;
         ra->xmm_free[i] = is_avail;
     }
     for (int i = 0; i < 32; i++) {
@@ -533,16 +534,15 @@ static int alloc_reg(RegAllocator *ra, LiveInterval *interval) {
         }
         return -1;
     } else if (interval->reg_class == REG_CLASS_XMM) {
-        /* All FP registers are caller-saved on every supported ABI: an FP
-         * interval that spans a call cannot live in a register - force the
-         * (class-aware) spill path (C8). */
+        /* The allocatable FP pool has no callee-saved registers. Spill an
+         * FP interval that spans a call using the class-aware path (C8). */
         if (interval->spans_call) return -1;
         int num_fp = regs->num_fp_regs > 0 ? regs->num_fp_regs : 8;
         for (int i = 0; i < num_fp; i++) {
             if (i == regs->fp_scratch_reg1 || i == regs->fp_scratch_reg2) continue;
-            if (ra->xmm_free[i] && !(ra->extra_reserved_vec_mask & (1u << i))) {
+            if (ra->xmm_free[i] && !((regs->reserved_fp_mask | ra->extra_reserved_vec_mask) & (1u << i))) {
                 ra->xmm_free[i] = false;
-                /* x86/AArch64: VEC index i (i<8) is the same physical
+                /* x86/AArch64: VEC index i is the same physical
                  * register as xmm i - never double-allocate (C8). */
                 if (regs->vec_aliases_xmm && i < 32) {
                     ra->vec_free[i] = false;
@@ -665,7 +665,8 @@ static int regalloc_try_hint(RegAllocator *ra, LiveInterval *interval) {
     } else if (interval->reg_class == REG_CLASS_XMM) {
         if (interval->spans_call) return -1;
         int num_fp = regs->num_fp_regs > 0 ? regs->num_fp_regs : 8;
-        if (reg < 0 || reg >= num_fp || (ra->extra_reserved_vec_mask & (1u << reg))) return -1;
+        if (reg < 0 || reg >= num_fp) return -1;
+        if ((regs->reserved_fp_mask | ra->extra_reserved_vec_mask) & (1u << reg)) return -1;
         if (reg == regs->fp_scratch_reg1 || reg == regs->fp_scratch_reg2) return -1;
     } else if (interval->reg_class == REG_CLASS_VEC) {
         if (interval->spans_call) return -1;

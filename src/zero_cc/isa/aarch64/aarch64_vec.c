@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/isa/target_traits.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/aarch64/aarch64_internal.h"
 
@@ -598,15 +599,16 @@ void aarch64_emit_v128_load_widen(ZeroCCCompiler *c, int dst, int base, int stri
 /* Sprint 619: store low esz bytes of each dword lane via lane st1. */
 void aarch64_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int stride, int esz_in) {
     int esz = esz_in & 0xFF;
-    if (esz == 4) { /* Sprint 646 FP via v15 scratch */
-        arm64_emit_u32(c, 0x0E616800u | ((src & 0x1F) << 5) | 15); /* fcvtn v15.2s,v.2d */
+    if (esz == 4) { /* Sprint 646 FP via caller-saved scratch. */
+        const int tmp = ZC_A64_VEC_SCRATCH;
+        arm64_emit_u32(c, 0x0E616800u | ((src & 0x1F) << 5) | tmp); /* fcvtn v<tmp>.2s,v.2d */
         if (stride == 4) {
-            arm64_emit_u32(c, 0xFD000000u | ((base & 0x1F) << 5) | 15); /* str d15,[x] */
+            arm64_emit_u32(c, 0xFD000000u | ((base & 0x1F) << 5) | tmp); /* str d<tmp>,[x] */
         } else {
             static const uint32_t st1_s[2] = { 0x0D008000u, 0x0D009000u };
-            arm64_emit_u32(c, st1_s[0] | ((base & 0x1F) << 5) | 15);
+            arm64_emit_u32(c, st1_s[0] | ((base & 0x1F) << 5) | tmp);
             arm64_emit_u32(c, 0x91000000u | (((uint32_t)stride & 0xFFF) << 10) | ((base & 0x1F) << 5) | 16);
-            arm64_emit_u32(c, st1_s[1] | (16 << 5) | 15);
+            arm64_emit_u32(c, st1_s[1] | (16 << 5) | tmp);
         }
         return;
     }
@@ -731,9 +733,9 @@ void aarch64_emit_v128_cmp(ZeroCCCompiler *c, int dst, int src1, int src2, int c
 }
 
 /* Sprint 657: dword-lane multiply-high / shift-right-immediate.
- * v13 is reserved emitter scratch (target_traits). */
+ * The intermediate uses reserved caller-saved emitter scratch. */
 void aarch64_emit_v128_mulhi(ZeroCCCompiler *c, int dst, int src1, int src2, int is_unsigned) {
-    int d = dst & 0x1F, s1 = src1 & 0x1F, s2 = src2 & 0x1F, tmp = 13;
+    int d = dst & 0x1F, s1 = src1 & 0x1F, s2 = src2 & 0x1F, tmp = ZC_A64_VEC_SCRATCH;
     uint32_t lo = is_unsigned ? 0x2EA0C000u : 0x0EA0C000u; /* umull/smull .2d,.2s,.2s */
     uint32_t hi = is_unsigned ? 0x6EA0C000u : 0x4EA0C000u; /* umull2/smull2 .2d,.4s,.4s */
     arm64_emit_u32(c, hi | (s2 << 16) | (s1 << 5) | tmp);
