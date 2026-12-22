@@ -1,0 +1,57 @@
+/* Sprint 995 ILP32 placement matrix provider (shared by _gc/_zc TUs). */
+#include <stdarg.h>
+typedef float v2f __attribute__((vector_size(8)));
+typedef float v4f __attribute__((vector_size(16)));
+struct H2 { float a, b; };
+struct H3 { float a, b, c; };
+struct H4 { float a, b, c, d; };
+struct HD2 { double a, b; };
+struct S4 { int a; };
+struct S8 { int a, b; };
+struct S12 { int a, b, c; };
+struct S16 { int a, b, c, d; };
+struct S24 { int a, b, c, d, e, f; };
+union U8 { long long ll; struct { int lo, hi; } w; };
+
+long long mx_pair_boundary(int a, int b, int c, long long v) {
+    return v + a + b + c;
+}
+long long mx_pair_ret(int a, long long v) { return v * 3 + a; }
+double mx_mix_fd(float f, double d) { return d + f; }
+float mx_ret_f(double d) { return (float)(d * 2.0); }
+double mx_ret_d(float f) { return f * 3.0; }
+struct H2 mx_hfa2(struct H2 h) { struct H2 r = {h.b, h.a + 1.0f}; return r; }
+struct H3 mx_hfa3(struct H3 h) { struct H3 r = {h.c, h.b, h.a}; return r; }
+struct H4 mx_hfa4(struct H4 h) {
+    struct H4 r = {h.d, h.c, h.b, h.a}; return r;
+}
+struct HD2 mx_hfad2(struct HD2 h) { struct HD2 r = {h.b, h.a}; return r; }
+v2f mx_vec8(v2f v) { v2f r = {v[1], v[0] + 1.0f}; return r; }
+v4f mx_vec16(v4f v) { v4f r = {v[3], v[2], v[1], v[0]}; return r; }
+struct S4 mx_s4(struct S4 s) { struct S4 r = {s.a + 1}; return r; }
+struct S8 mx_s8(struct S8 s) { struct S8 r = {s.b, s.a}; return r; }
+struct S12 mx_s12(struct S12 s) { struct S12 r = {s.c, s.b, s.a}; return r; }
+struct S16 mx_s16(struct S16 s) {
+    struct S16 r = {s.d, s.c, s.b, s.a}; return r;
+}
+struct S24 mx_s24(struct S24 s) {
+    struct S24 r = {s.f, s.e, s.d, s.c, s.b, s.a}; return r;
+}
+union U8 mx_u8(union U8 u) { union U8 r; r.ll = u.ll + 0x100000001LL; return r; }
+float _Complex mx_cfloat(float _Complex z) { return z * 2.0f + 1.0f; }
+double _Complex mx_cdouble(double _Complex z) { return z * 2.0 + 1.0; }
+long long mx_variadic(int n, ...) {
+    va_list ap; va_start(ap, n);
+    long long acc = n;
+    acc += va_arg(ap, int);
+    acc += va_arg(ap, long long);
+    acc += (long long)va_arg(ap, double);
+    acc += va_arg(ap, int);
+    va_end(ap);
+    return acc;
+}
+long long mx_stack(int a,int b,int c,int d,int e,int f,int g,int h,
+                   int i,int j, long long v, double x) {
+    return v + a+b+c+d+e+f+g+h+i+j + (long long)x;
+}
+int mx_indirect_target(int a, long long v) { return a + (int)(v >> 32); }

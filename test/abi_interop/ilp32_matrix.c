@@ -1,0 +1,92 @@
+/* Sprint 995: Joint 1 ILP32 differential placement matrix (main TU).
+ * Split-TU GCC differential zg/gz/zz/gg, AArch32 + RISC-V32, O0-O3,
+ * raw + text. Rows: scalar, 64-bit pair boundary, float/double,
+ * HFA 2-4 + double HFA, vector 8/16B, struct 4/8/12/16/24B (sret),
+ * union 8B, _Complex float/double, variadic tail, indirect call,
+ * stack-overflow tail. __int128 rows are NOT here: GCC rejects
+ * __int128 on ILP32, so those use expected-value oracles in
+ * test/isa_qemu (167/168), not a faked GCC differential.
+ * expect: pair=8589934598 pairret=12884901893 mix=7 retf=5 retd=6
+ * expect: hfa2=2,2 hfa3=3,2,1 hfa4=4,3,2,1 hfad2=2,1
+ * expect: vec8=2,2 vec16=4,3,2,1 s4=2 s8=2,1 s12=3,2,1
+ * expect: s16=4,3,2,1 s24=6,5,4,3,2,1 u8=8589934594
+ * expect: cfloat=3,4 cdouble=3,4 variadic=8589934618
+ * expect: stack=8589934650 indirect=3
+ */
+int printf(const char *, ...);
+typedef float v2f __attribute__((vector_size(8)));
+typedef float v4f __attribute__((vector_size(16)));
+struct H2 { float a, b; };
+struct H3 { float a, b, c; };
+struct H4 { float a, b, c, d; };
+struct HD2 { double a, b; };
+struct S4 { int a; };
+struct S8 { int a, b; };
+struct S12 { int a, b, c; };
+struct S16 { int a, b, c, d; };
+struct S24 { int a, b, c, d, e, f; };
+union U8 { long long ll; struct { int lo, hi; } w; };
+long long mx_pair_boundary(int, int, int, long long);
+long long mx_pair_ret(int, long long);
+double mx_mix_fd(float, double);
+float mx_ret_f(double);
+double mx_ret_d(float);
+struct H2 mx_hfa2(struct H2);
+struct H3 mx_hfa3(struct H3);
+struct H4 mx_hfa4(struct H4);
+struct HD2 mx_hfad2(struct HD2);
+v2f mx_vec8(v2f);
+v4f mx_vec16(v4f);
+struct S4 mx_s4(struct S4);
+struct S8 mx_s8(struct S8);
+struct S12 mx_s12(struct S12);
+struct S16 mx_s16(struct S16);
+struct S24 mx_s24(struct S24);
+union U8 mx_u8(union U8);
+float _Complex mx_cfloat(float _Complex);
+double _Complex mx_cdouble(double _Complex);
+long long mx_variadic(int, ...);
+long long mx_stack(int,int,int,int,int,int,int,int,int,int,long long,double);
+int mx_indirect_target(int, long long);
+
+int main(void) {
+    long long pair = mx_pair_boundary(1, 2, 3, 0x200000000LL);
+    long long pairret = mx_pair_ret(5, 0x100000000LL);
+    printf("pair=%lld pairret=%lld mix=%d retf=%d retd=%d\n", pair, pairret,
+           (int)mx_mix_fd(2.0f, 5.0), (int)mx_ret_f(2.5),
+           (int)mx_ret_d(2.0f));
+    struct H2 h2 = mx_hfa2((struct H2){1, 2});
+    struct H3 h3 = mx_hfa3((struct H3){1, 2, 3});
+    struct H4 h4 = mx_hfa4((struct H4){1, 2, 3, 4});
+    struct HD2 hd = mx_hfad2((struct HD2){1, 2});
+    printf("hfa2=%d,%d hfa3=%d,%d,%d hfa4=%d,%d,%d,%d hfad2=%d,%d\n",
+           (int)h2.a, (int)h2.b, (int)h3.a, (int)h3.b, (int)h3.c,
+           (int)h4.a, (int)h4.b, (int)h4.c, (int)h4.d,
+           (int)hd.a, (int)hd.b);
+    v2f v8 = mx_vec8((v2f){1, 2});
+    v4f v16 = mx_vec16((v4f){1, 2, 3, 4});
+    struct S4 s4 = mx_s4((struct S4){1});
+    struct S8 s8 = mx_s8((struct S8){1, 2});
+    struct S12 s12 = mx_s12((struct S12){1, 2, 3});
+    struct S16 s16 = mx_s16((struct S16){1, 2, 3, 4});
+    struct S24 s24 = mx_s24((struct S24){1, 2, 3, 4, 5, 6});
+    printf("vec8=%d,%d vec16=%d,%d,%d,%d s4=%d s8=%d,%d s12=%d,%d,%d\n",
+           (int)v8[0], (int)v8[1], (int)v16[0], (int)v16[1], (int)v16[2],
+           (int)v16[3], s4.a, s8.a, s8.b, s12.a, s12.b, s12.c);
+    union U8 u; u.ll = 0x100000001LL;
+    union U8 uo = mx_u8(u);
+    float _Complex cf = mx_cfloat(1.0f + 2.0fi);
+    double _Complex cd = mx_cdouble(1.0 + 2.0i);
+    printf("s16=%d,%d,%d,%d s24=%d,%d,%d,%d,%d,%d u8=%lld\n",
+           s16.a, s16.b, s16.c, s16.d, s24.a, s24.b, s24.c, s24.d,
+           s24.e, s24.f, uo.ll);
+    printf("cfloat=%d,%d cdouble=%d,%d variadic=%lld\n",
+           (int)__real__ cf, (int)__imag__ cf,
+           (int)__real__ cd, (int)__imag__ cd,
+           mx_variadic(4, 10, 0x200000000LL, 5.0, 7));
+    int (*fp)(int, long long) = mx_indirect_target;
+    printf("stack=%lld indirect=%d\n",
+           mx_stack(1,2,3,4,5,6,7,8,9,10, 0x200000000LL, 3.0),
+           fp(1, 0x200000000LL));
+    return 0;
+}

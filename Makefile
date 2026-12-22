@@ -934,6 +934,12 @@ test-asm: $(ZC_BIN)
 test-abi-interop: $(ZC_BIN)
 	@python3 tools/verify/abi_interop.py
 
+# Joint 1 ILP32 placement matrix (Sprint 995): split-TU GCC differential
+# zg/gz/zz/gg AArch32+RISC-V32 O0-O3 raw+text, known-wrong field ratchet
+# for Joint 2 classification rows. Needs cross gcc + qemu (CI ilp32 job).
+test-ilp32-matrix: $(ZC_BIN)
+	@python3 tools/verify/ilp32_matrix.py
+
 # Project-differential gate (Verification & Scale #1): real-world TUs
 # (cJSON, zlib, the sqlite amalgamation) must compile under zerocc at every
 # level, differential against host gcc acceptance of the same TU.

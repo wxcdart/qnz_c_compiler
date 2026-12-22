@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T12:35:47Z
+timestamp: 2026-12-22T13:10:12Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -71,6 +71,18 @@ emitters changed (non-static, declared in the per-ISA `*_internal.h`).
   slots deterministically store argument 0 (never read by callee);
   `-S` output no longer depends on stack contents. x86-64 tracks
   assigned slots (`stack_pos_set`) and was unchanged.
+
+## ILP32 placement matrix gate (995)
+
+`tools/verify/ilp32_matrix.py` (`make test-ilp32-matrix`): split-TU GCC
+differential zg/gz/zz/gg, AArch32 + RISC-V32, O0-O3, raw + text, over
+scalar/pair-boundary/FP/HFA/vector/struct-sret/union/complex/variadic/
+indirect/stack-overflow rows (`test/abi_interop/ilp32_matrix*.c`).
+Known-wrong fields are ratcheted in the runner (vec8 both ISAs, a32
+union8/mix/callee-pair-O1+, rv32 HFA2/HFAD2/HFA4 — Joint 2 claims
+1012-1016 and 996 territory); any other field mismatch fails, and a
+ratcheted field turning correct prints RATCHET-SHRINK. __int128 rows
+stay expected-value oracles (167/168); GCC rejects __int128 on ILP32.
 
 ## AArch32 ABI rules
 

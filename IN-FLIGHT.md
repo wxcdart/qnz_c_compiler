@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 995 | [Joint 1 ILP32 differential placement matrix gate](in-flight/995.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 20 after 994 |
 | 996 | [Joint 1 AArch32 declarative placement table extraction](in-flight/996.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 21 after 995 |
 | 997 | [Joint 1 RISC-V32 declarative placement table extraction](in-flight/997.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 22 after 996 |
 | 1011 | [Preserve AArch64 callee-saved FP registers across mixed calls](in-flight/1011.md) | Instinct compiler lane | claimed | `0f097b92` | 2026-12-29T07:43:41-05:00 | 32 after 1007 |
