@@ -147,11 +147,25 @@ def declaration_probe(header, name):
     return CALLS.get(header, {}).get(name, f"(void)&{name};")
 
 
+def exclusion_table_failures():
+    """Sprint 980: the compiler rejects implicit declarations of excluded
+    names from a table in semantic/visitor.c; it must mirror EXCLUSIONS."""
+    visitor = (ROOT / "src/zero_cc/semantic/visitor.c").read_text(encoding="utf-8")
+    table = dict(re.findall(r'\{"(\w+)",\s*"([\w/]+\.h)"\}', visitor))
+    expected = {name: header for header, names in EXCLUSIONS.items()
+                for name in names}
+    if table != expected:
+        return [f"visitor.c virtual-header exclusion table drifted from "
+                f"EXCLUSIONS: table-only={sorted(table.items() - expected.items())} "
+                f"registry-only={sorted(expected.items() - table.items())}"]
+    return []
+
+
 def check_headers(zc, gcc, reference, sysroot, scratch):
     headers = set(HEADER_TEST.findall(REGISTRY.read_text(encoding="utf-8")))
     if not headers or (VIRTUAL_ONLY | MUSL_FIRST | EXCLUSIONS.keys()) - headers:
         raise ValueError("virtual header registry no longer matches coverage policy")
-    failures = []
+    failures = exclusion_table_failures()
     counts = dict(virtual=0, paired=0, names=0, excluded=0)
     for header in sorted(headers):
         arch, type_name = VECTOR_TYPES.get(header, ("x86-64", None))

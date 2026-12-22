@@ -70,6 +70,7 @@ CATEGORIES = [
         r"incompatible types|incompatible return type|makes (integer|pointer) from")),
     ("implicit-decl", re.compile(r"implicit declaration of (function|variable)")),
     ("called-not-func", re.compile(r"called object is not a function|is not a (function|callable)")),
+    ("virtual-header-exclusion", re.compile(r"virtual-header exclusion")),
 ]
 
 

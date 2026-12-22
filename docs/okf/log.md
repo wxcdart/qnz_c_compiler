@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T03:29:59Z
+timestamp: 2026-12-22T03:36:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-22 — Updated `frontend-and-types.md`
+- Sprint 980: virtual-header exclusion calls are compile errors, not implicit host-libc binding
 
 ## 2026-12-22 — Updated `build-and-verification.md`
 - Sprint 979: missing zero_rt archive named on link failure; test-opt/test-fuzz/test-isa-qemu declare archive deps
@@ -517,61 +520,3 @@ emit a data reloc (PCRE2 `pcre2posix_test` fix). See
 ## 2026-12-19: Sprint 793 x86-64 inline register cmova
 
 Encode the register-only unsigned-above conditional move used by zstd, preserving existing text-assembler behavior. See [ISA Backends](./isa-backends.md).
-
-## 2026-12-19: Sprint 789 preprocessor macro dump
-
-Expose the active macro table with `-E -dM`; ordinary preprocessed text and the existing preprocessing API remain unchanged. See [Build and Verification](./build-and-verification.md).
-
-## 2026-12-19: Sprint 788 preprocessor dependency forwarding
-
-Route `-Wp,-MD,FILE` to the dependency tracker, using the source basename by default and keeping GCC target overrides. See [Build and Verification](./build-and-verification.md).
-
-## 2026-12-19: Sprint 785 bundled POSIX limits
-
-Select the sysroot `limits.h` when configured so POSIX code sees `SSIZE_MAX`; preserve the virtual fallback. See [Build and Verification](./build-and-verification.md).
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 761: pinned libffi 3.4.6 x86-64 O0/O2/O3 smoke gate + trailing typedef __mode__ fix
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 763: ncurses 6.5 pinned x86-64 smoke gate and 5 compiler fixes
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 766: GNU readline 8.2 pinned x86-64 smoke gate and 3 compiler fixes
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 767: util-linux 2.40.2 libuuid pinned x86-64 smoke gate, parenthesized fn-type param fix, sys/file.h LOCK_* constants
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 770: document multiline conditional directive comments and physical line tracking
-
-## 2026-12-19 — Updated `multi-tu.md`
-- Sprint 771: document -MD system-inclusive and -MMD user-only dependency output
-
-## 2026-12-19 — Updated `hermetic-toolchain-roadmap.md`
-- Sprint 772: document bundled fcntl.h precedence and hosted POSIX coverage
-
-## 2026-12-19 — Updated `hermetic-toolchain-roadmap.md`
-- Sprint 773: document bundled sys/time.h and its select interface
-
-## 2026-12-19 — Updated `build-and-verification.md`
-- Sprint 778: Lua 5.4.9 pinned x86-64 smoke gate; sizeof array-decay walker, array-param element qualifiers, peephole double-NOT redefined-source fixes
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 776: document the standard memory_order API in stdatomic.h
-
-## 2026-12-19 — Updated `isa-backends.md`
-- Sprint 774: x86-64 SysV signed argument guards can return an immediate before frame setup on both emitters. Keep the framed call arm and ABI, with no change for debug, hardening, and unsupported guard shapes.
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 784: distinguish typedef cast types from runtime values in array bounds.
-
-## 2026-12-19 — Updated `isa-backends.md`
-- Sprint 783: document the x86-64 PAUSE builtin and compiler barrier
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 790: document qualified aggregate typedef dispatch
-
-## 2026-12-19 — Updated `frontend-and-types.md`
-- Sprint 786: expand GNU automatic-local cleanup calls on C scope exits and preserve evaluated returns.
-

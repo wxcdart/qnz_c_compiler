@@ -243,6 +243,48 @@ bool sem_implicit_fn_decl(SemContext *ctx, uint32_t line, uint32_t col, const ch
         strcmp(name, "alloca") == 0) {
         return false;
     }
+    /* Sprint 980: names the bundled virtual headers deliberately exclude
+     * (tools/verify/header_coverage.py EXCLUSIONS is the registry; the
+     * coverage gate checks this table against it). An implicit declaration
+     * would silently bind the host libc symbol with an int(...) guess, so
+     * reject the call at compile time instead of warning. A user-supplied
+     * declaration (real header, own prototype) is found by scope lookup
+     * above and never reaches here. */
+    static const struct { const char *name; const char *header; }
+    virtual_header_exclusions[] = {
+        {"isalnum_l", "ctype.h"}, {"isalpha_l", "ctype.h"},
+        {"isblank_l", "ctype.h"}, {"iscntrl_l", "ctype.h"},
+        {"isdigit_l", "ctype.h"}, {"isgraph_l", "ctype.h"},
+        {"islower_l", "ctype.h"}, {"isprint_l", "ctype.h"},
+        {"ispunct_l", "ctype.h"}, {"isspace_l", "ctype.h"},
+        {"isupper_l", "ctype.h"}, {"isxdigit_l", "ctype.h"},
+        {"tolower_l", "ctype.h"}, {"toupper_l", "ctype.h"},
+        {"toascii", "ctype.h"},
+        {"dlinfo", "dlfcn.h"},
+        {"endpwent", "pwd.h"}, {"getpwent", "pwd.h"},
+        {"setpwent", "pwd.h"},
+        {"siglongjmp", "setjmp.h"}, {"sigsetjmp", "setjmp.h"},
+        {"madvise", "sys/mman.h"}, {"mincore", "sys/mman.h"},
+        {"mlock", "sys/mman.h"}, {"mlockall", "sys/mman.h"},
+        {"msync", "sys/mman.h"}, {"munlock", "sys/mman.h"},
+        {"munlockall", "sys/mman.h"}, {"posix_madvise", "sys/mman.h"},
+        {"shm_open", "sys/mman.h"}, {"shm_unlink", "sys/mman.h"},
+        {"mtx_timedlock", "threads.h"}, {"tss_create", "threads.h"},
+        {"tss_delete", "threads.h"}, {"tss_get", "threads.h"},
+        {"tss_set", "threads.h"},
+    };
+    for (size_t i = 0; i < sizeof(virtual_header_exclusions) /
+                               sizeof(virtual_header_exclusions[0]); i++) {
+        if (strcmp(name, virtual_header_exclusions[i].name) == 0) {
+            diag_report_error(ctx->diags, line, col, NULL,
+                              "'%s' is not provided by the bundled <%s> "
+                              "(virtual-header exclusion); implicit "
+                              "declaration would silently bind the host "
+                              "libc symbol",
+                              name, virtual_header_exclusions[i].header);
+            return false;
+        }
+    }
     /* Intel vector intrinsics (_mm_*, _mm256_*, _mm512_*) return vectors or
      * masks, so the gnu89 implicit-int fallback is never right: the call would
      * link against a nonexistent function or read garbage from eax. Reject it

@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 980 | [Virtual-header exclusion implicit declaration binding](in-flight/980.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 18 after 979 |
 | 981 | [Diagnostics-only invalid accepts](in-flight/981.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 19 after 971,980 |
 
 ## Parked claims

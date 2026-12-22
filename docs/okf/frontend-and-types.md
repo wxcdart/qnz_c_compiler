@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-22T02:55:08Z
+timestamp: 2026-12-22T03:36:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -167,7 +167,7 @@ placement: [abi-sysv-x86_64.md](./abi-sysv-x86_64.md),
 ## 13. Diagnostics and residuals
 
 - Reject (constraint violations): invalid declarator combinations (§4); qualifier-discard assignment; `struct`→int assignment/return; dot-on-array and arrow-on-pointer-to-array member access; argument-count mismatch against a prototype; `auto` without initializer; `constexpr` typedef/data-form misuse; fixed-enum underlying-type conflicts; different-layout block-scope tag redefinition; `static` + VLA; nonexistent member/bitfield address in the null-base offsetof idiom; complex bitwise/modulo/shift compound assignment and pointer arithmetic; ILP32 wide-integer-complex arithmetic/comparison/conjugation/truth/return and 8-byte-part unary minus; capturing-nested address-taking on RISC-V32; cleanup-skipping jumps; declarator shapes in §4 (multi-dim VLA pointer-array params, named anonymous-struct-definition params, `__GIMPLE`).
-- Warn, do not reject: excess aggregate elements; too-long fixed-size string initializer; implicit function declaration (did-you-mean); bare `return;` in a non-void function; local alignment fallback to 16. Permissive conversions in §2 follow GCC's warn-not-reject stance and are accepted.
+- Warn, do not reject: excess aggregate elements; too-long fixed-size string initializer; implicit function declaration (did-you-mean); bare `return;` in a non-void function; local alignment fallback to 16. Permissive conversions in §2 follow GCC's warn-not-reject stance and are accepted. Exception (Sprint 980): calling a deliberate virtual-header exclusion (`dlinfo`, `madvise`, `shm_open`, `isalpha_l`, `tss_create`, … — the `EXCLUSIONS` registry in `tools/verify/header_coverage.py`, mirrored by a table in `semantic/visitor.c` that the coverage gate checks for drift) is a compile error naming the bundled header, not a gnu89 implicit declaration silently binding the host libc symbol; a user-supplied declaration of the same name still compiles.
 - Known residuals: case constants are runtime expressions (no dedup); bare `continue` in a switch without a loop is a no-op; RISC-V64 text-asm scalar `_Float16` external-helper conversion is broken; `_Float128x` has no object model; decimal is x86-64-only and `printf("%D")` is out of scope; virtual `<math.h>` omits the `long double` family; section attributes on locals are ignored; CTFE lacks `switch`/`goto`/member mutation; cleanup lacks the combinations in §9; >256-parameter side tables cap as in §4. Historical pre-existing gaps recorded at declarator-stack retirement (FP pointer returns reading 0.0, multi-declarator variables with initializers rejecting) should be re-probed before relying on either way.
 
 ## 14. Milestones
