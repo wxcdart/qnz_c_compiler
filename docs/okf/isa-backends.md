@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T04:35:42Z
+timestamp: 2026-12-22T12:12:48Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1026,7 +1026,7 @@ offset in the destination register both twins — r12 is `scratch_reg1`
 where a spilled operand may sit, so helpers must not use r12/r9 as
 hidden scratch for an operand that can live there. Indirect call target
 lives in r12 across argument setup; spilled-argument reloads use lr
-(prologue-saved), not r12. `-S` call emission uses AAPCS-VFP back-fill
+(prologue-saved), not r12. Large-offset (>4095) stores preserve their offset scratch with push/pop (Sprint 999: the scratch held the other half of a spilled 64-bit pair, corrupting its high word in call-dense frames; regression `test/isa_qemu/165_a32_call_dense_pair.c`). `-S` call emission uses AAPCS-VFP back-fill
 placement (`cur_call_meta` kinds/offsets, `abi32_assign`, `flds s<n>`
 from the low 4 bytes); legacy sequential d0..d7 only for untagged FP
 streams. RV32/RV64 text prologue saves ra/s0 via a temporary base when

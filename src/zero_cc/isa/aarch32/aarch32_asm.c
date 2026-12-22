@@ -189,9 +189,13 @@ static void aarch32_emit_store_asm(ZeroCCCompiler *c, int src, int base, int32_t
     if (offset >= max_neg && offset <= 4095) {
         fprintf(out, "\tstr\t%s, [%s, #%d]\n", aarch32_get_hw_reg_name(src), aarch32_get_hw_reg_name(base), offset);
     } else {
-        int scratch = (base != 12 && src != 12) ? 12 : ((base != 9 && src != 9) ? 9 : 14);
-        aarch32_emit_mov_imm_asm(c, scratch, offset, out);
+        /* Sprint 999: preserve the offset scratch (may hold a live
+         * 64-bit pair half); mirrors aarch32_emit_store. */
+        int scratch = (base != 14 && src != 14) ? 14 : ((base != 12 && src != 12) ? 12 : 9);
+        fprintf(out, "\tpush\t{%s}\n", aarch32_get_hw_reg_name(scratch));
+        aarch32_emit_mov_imm_asm(c, scratch, offset + (base == 13 ? 4 : 0), out);
         fprintf(out, "\tstr\t%s, [%s, %s]\n", aarch32_get_hw_reg_name(src), aarch32_get_hw_reg_name(base), aarch32_get_hw_reg_name(scratch));
+        fprintf(out, "\tpop\t{%s}\n", aarch32_get_hw_reg_name(scratch));
     }
 }
 static void aarch32_emit_add_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {

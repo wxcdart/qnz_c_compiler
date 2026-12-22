@@ -631,9 +631,15 @@ void aarch32_emit_store(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t of
             thumb_emit_u32(c, (uint16_t)(0xF840 | (base_reg & 0xF)), (uint16_t)(((src_reg & 0xF) << 12) | 0x0C00 | ((-offset) & 0xFF)));
             return;
         }
-        int scratch = (base_reg != 12 && src_reg != 12) ? 12 : ((base_reg != 9 && src_reg != 9) ? 9 : 14);
-        aarch32_emit_mov_imm(c, scratch, offset);
+        /* Sprint 999: the offset scratch (r12/r9) may hold the other
+         * half of a 64-bit pair being spilled; materializing a
+         * >4095 frame offset into it destroyed the high word.
+         * Preserve the scratch around the store. */
+        int scratch = (base_reg != 14 && src_reg != 14) ? 14 : ((base_reg != 12 && src_reg != 12) ? 12 : 9);
+        aarch32_emit_push_reg(c, scratch);
+        aarch32_emit_mov_imm(c, scratch, offset + (base_reg == 13 ? 4 : 0));
         thumb_emit_u32(c, (uint16_t)(0xF840 | (base_reg & 0xF)), (uint16_t)(((src_reg & 0xF) << 12) | (scratch & 0xF)));
+        aarch32_emit_pop_reg(c, scratch);
         return;
     }
     if (offset >= -4095 && offset <= 4095) {
@@ -642,10 +648,14 @@ void aarch32_emit_store(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t of
         arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_LDR_STR(1, u, 0, 0, 0) |
                        ARM_RN(base_reg) | ARM_RD(src_reg) | (imm & 0xFFF));
     } else {
-        int scratch = (base_reg != 12 && src_reg != 12) ? 12 : ((base_reg != 9 && src_reg != 9) ? 9 : 14);
-        aarch32_emit_mov_imm(c, scratch, offset);
+        /* Sprint 999: see the Thumb path - preserve the offset
+         * scratch, it may hold a live pair half. */
+        int scratch = (base_reg != 14 && src_reg != 14) ? 14 : ((base_reg != 12 && src_reg != 12) ? 12 : 9);
+        aarch32_emit_push_reg(c, scratch);
+        aarch32_emit_mov_imm(c, scratch, offset + (base_reg == 13 ? 4 : 0));
         arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | (1u << 25) | ARM_LDR_STR(1, 1, 0, 0, 0) |
                        ARM_RN(base_reg) | ARM_RD(src_reg) | ARM_RM(scratch));
+        aarch32_emit_pop_reg(c, scratch);
     }
 }
 
