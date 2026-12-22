@@ -488,6 +488,9 @@ static void aarch32_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
         ARM_CC_VS, ARM_CC_VC
     };
     int cc = (cond >= 0 && cond < 14) ? arm_cc[cond] : ARM_CC_EQ;
+    /* VFP unordered flags satisfy signed LT/LE, but neither MI nor LS. */
+    if (c->lowering.cmp_is_fp && cond == CC_LT) cc = ARM_CC_MI;
+    if (c->lowering.cmp_is_fp && cond == CC_LE) cc = ARM_CC_LS;
     if (c->tgt.is_thumb) {
         aarch32_emit_mov_imm(c, dst, 0);
         thumb_emit_u16(c, (uint16_t)(0xBF00 | ((cc & 0xF) << 4) | 0x8)); /* it <cc> */

@@ -284,6 +284,7 @@ static void aarch64_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE
      * 10=eq, 11=ne, 12=vs (unord), 13=vc (ord) */
     const char *cc[] = {"lt", "le", "gt", "ge", "eq", "ne", "mi", "ls", "gt", "ge", "eq", "ne", "vs", "vc", "lo", "ls", "hi", "hs"};
     if (cond < 0 || cond > 13) return;
+    if (aarch64_last_cmp_fp && (cond == CC_LT || cond == CC_LE)) cond += CC_FLT_LT;
     if (cond >= 6 && cond <= 9 && !aarch64_last_cmp_fp) cond += 8;
     fprintf(out, "\tcset\t%s, %s\n", dst_name, cc[cond]);
 }

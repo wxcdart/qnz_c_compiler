@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T03:45:18Z
+timestamp: 2026-12-22T04:06:53Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -384,6 +384,13 @@ kind 0 → rodata (see [global-data-relocs](./global-data-relocs.md)).
   `test reg,reg` + `je`/`jne` — jump when temp zero/non-zero. "Jump if
   TRUE" = `ir_emit_jne`; `lower_stmt_if` JE targets else; switch
   dispatch uses `ir_emit_jne`.
+- ARM scalar FP `OP_COND_SET` (990): AArch32 and AArch64 use MI/LS
+  for C `<`/`<=` after FP compare in raw and text. Unordered sets
+  NZCV to `0011`, which satisfies signed-integer LT/LE but not MI/LS.
+  GT/GE/EQ/NE are unchanged. Integer predicates and AArch32 CMP64
+  keep their existing paths. `test/isa_qemu/163_arm_nan_relational.c`
+  checks values and branches against GCC; raw/text parity alone could
+  not catch the old bug because both paths made the same mistake.
 - `OP_CMP_ZERO` `-S` emission is ISA-specific: x86-64 `testq %r,%r`,
   AArch64 `cmp r,#0`, RISC-V `mv t0,r` (cond-set reads `t0`, same
   convention as `emit_cmp_asm`'s `sub t0,a,b`).

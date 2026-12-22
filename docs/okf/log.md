@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T03:45:56Z
+timestamp: 2026-12-22T04:06:53Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -17,6 +17,9 @@ older entries are archived in
 [docs/okf-archive/log-2026.md](../okf-archive/log-2026.md) — see the cap
 rule in AGENTS.md section 3. New entries are prepended by
 `python3 tools/okf/okf.py update <page.md> --log "Summary"`.
+
+## 2026-12-22 — Updated `isa-backends.md`
+- Sprint 990: use ordered ARM scalar FP less-than and less-or-equal predicates in raw and text.
 
 ## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 989: match RISC-V raw and GNU text scalar FP predicates, including unordered NaN.

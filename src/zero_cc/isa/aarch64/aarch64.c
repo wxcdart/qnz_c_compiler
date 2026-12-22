@@ -448,6 +448,9 @@ static void aarch64_emit_cond_set(ZeroCCCompiler *c, int dst, int cond) {
         abort();
     }
 
+    /* An unordered FCMP sets V, so signed LT/LE would accept NaN.
+     * Ordinary scalar C relations use CC_LT/CC_LE, not CC_FLT_LT/LE. */
+    if (aarch64_last_cmp_fp && (cond == CC_LT || cond == CC_LE)) cond += CC_FLT_LT;
     if (cond >= 6 && cond <= 9 && !aarch64_last_cmp_fp) cond += 8;
     arm64_emit_u32(c, cset_encodings[cond] | (dst & 0x1F));
 }

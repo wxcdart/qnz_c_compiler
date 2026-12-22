@@ -466,6 +466,8 @@ static void aarch32_emit_cond_set_asm(ZeroCCCompiler *c, int dst, int cond, FILE
         "vs", "vc"
     };
     const char *cc = (cond >= 0 && cond < 14) ? arm_cc_str[cond] : "eq";
+    if (c->lowering.cmp_is_fp && cond == CC_LT) cc = "mi";
+    if (c->lowering.cmp_is_fp && cond == CC_LE) cc = "ls";
     fprintf(out, "\tmov\t%s, #0\n", aarch32_get_hw_reg_name(dst));
     if (c->tgt.is_thumb) fprintf(out, "\tit\t%s\n", cc);
     fprintf(out, "\tmov%s\t%s, #1\n", cc, aarch32_get_hw_reg_name(dst));
