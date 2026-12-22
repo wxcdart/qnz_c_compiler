@@ -14,9 +14,10 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 996 | [Joint 1 AArch32 declarative placement table extraction](in-flight/996.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 21 after 995 |
 | 997 | [Joint 1 RISC-V32 declarative placement table extraction](in-flight/997.md) | Muse develop lane | claimed | `37272f3d` | 2026-12-28T23:24:00-05:00 | 22 after 996 |
 | 1007 | [Joint 2 RV64 fixed two-float pair classification](in-flight/1007.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 31 after 1006 |
-| 1008 | [Joint 2 AArch64 variadic HFA shape classification](in-flight/1008.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 32 after 1007 |
-| 1009 | [Joint 2 AArch64 fixed short-vector classification](in-flight/1009.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 33 after 1008 |
-| 1010 | [Joint 2 AArch32 fixed 128-bit vector return classification](in-flight/1010.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 34 after 1009 |
+| 1011 | [Preserve AArch64 callee-saved FP registers across mixed calls](in-flight/1011.md) | Instinct compiler lane | claimed | `0f097b92` | 2026-12-29T07:43:41-05:00 | 32 after 1007 |
+| 1008 | [Joint 2 AArch64 variadic HFA shape classification](in-flight/1008.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 33 after 1011 |
+| 1009 | [Joint 2 AArch64 fixed short-vector classification](in-flight/1009.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 34 after 1008 |
+| 1010 | [Joint 2 AArch32 fixed 128-bit vector return classification](in-flight/1010.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 35 after 1009 |
 
 ## Parked claims
 
