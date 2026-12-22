@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1027: Run the cache self-test independently of the host CI environment and assert that CI bypasses both reads and writes. Keep production caching off in CI.
 - Sprint 1015: Share aggregate group layout and hidden result-pointer placement across calls, named parameter saves, returns, and variadic lowering. Keep the existing per-target ABI and fixed versus variadic rules.
 - Sprint 1014: Share the scalar and pair layout across calls, named parameter save, returns, `va_start`, and `va_arg`. Preserve the existing AArch32 and RISC-V32 register and stack rules.
 - Sprint 1013: Route HFA consumers through the shared value layout. Keep the existing AArch64, AArch32, and RV64 rules and placement; half-HFA returns stay excluded.

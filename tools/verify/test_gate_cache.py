@@ -32,8 +32,10 @@ def main():
     failures = []
     with tempfile.TemporaryDirectory() as tmp:
         root = make_repo(tmp)
-        os.environ["ZC_GATE_CACHE_DIR"] = str(Path(tmp) / "cache")
+        cache = Path(tmp) / "cache"
+        os.environ["ZC_GATE_CACHE_DIR"] = str(cache)
         os.environ.pop("ZC_GATE_CACHE", None)
+        os.environ.pop("CI", None)  # Exercise caching before testing its bypasses.
         runs = Path(tmp) / "runs"
         cmd = [sys.executable, "-c",
                f"open({str(runs)!r},'a').write('x');"
@@ -79,10 +81,20 @@ def main():
         assert gate_cache.run_gate("test", cmd, root) == 0
         if runs.read_text() != "xxxxx":
             failures.append("ZC_GATE_CACHE=off did not bypass")
+
+        # On CI, use neither the existing entry nor a new one, even without off.
+        os.environ.pop("ZC_GATE_CACHE")
+        before_ci = {entry.name: entry.read_bytes() for entry in cache.iterdir()}
+        os.environ["CI"] = "true"
+        assert gate_cache.run_gate("test", cmd, root) == 0
+        assert gate_cache.run_gate("test", cmd, root) == 0
+        after_ci = {entry.name: entry.read_bytes() for entry in cache.iterdir()}
+        if runs.read_text() != "xxxxxxx" or before_ci != after_ci:
+            failures.append("CI did not bypass cache reads and writes")
     if failures:
         print("FAIL: " + "; ".join(failures))
         return 1
-    print("gate_cache fixture: 7/7 passed")
+    print("gate_cache fixture: 8/8 passed")
     return 0
 
 

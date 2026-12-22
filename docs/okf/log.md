@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T18:29:49Z
+timestamp: 2026-12-22T19:16:53Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-22 — Updated `build-and-verification.md`
+- Sprint 1027: Test gate-cache hits and the CI bypass separately.
 
 ## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 1015: share grouped stack layout and indirect result-pointer decisions

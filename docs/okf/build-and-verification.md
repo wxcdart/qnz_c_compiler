@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-22T15:45:45Z
+timestamp: 2026-12-22T19:16:53Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -357,6 +357,11 @@ ZC_GATE_CACHE=shared ZC_GATE_RUNNER=lane-id \
 `CI` and `ZC_GATE_CACHE=off` disable both reuse and publication. A ticket is
 trusted-writer evidence, not a signature or proof that arbitrary remote writers
 ran the gate. Never point shared mode at an untrusted remote.
+
+The cache fixture clears inherited `CI` and `ZC_GATE_CACHE` for its local
+cache cases, then checks that each bypass works on its own. The CI case
+checks that a warm cache neither skips the command nor changes on disk.
+This fixture does not change the hosted workflow policy.
 
 Each key binds the audited Makefile, actual effective recipe, reviewed Python
 sources and transitive imports, source/fixture bytes and path membership, host,
