@@ -81,7 +81,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                                  fn->nested_capture_byref && fn->nested_capture_byref[p];
                 bool goto_pair = fn->is_nested && p >= fn->nested_captured_count &&
                                  p < fn->nested_captured_count + 2 * (size_t)fn->goto_pair_count;
-                if (zc_a64_hfa_named_cursor(c, fn, ps, &fp_idx, &stack_named)) continue;
+                if (c->tgt.isa == ISA_AARCH64 &&
+                    zc_a64_hfa_named_cursor(c, zc_hfa_named_layout(c, fn, ps), &fp_idx, &stack_named)) continue;
                 if (cap_byref || goto_pair) {
                     /* Sprint 813: hidden nested params ride one GP word each,
                      * whatever the captured object's type. */
@@ -400,7 +401,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
          * pointer (frame-independent dereference). */
         TypeInfo *t_t = ast_node_get_typeinfo(c, node);
         int hfa_addr;
-        if (zc_a64_try_va_hfa(c, arena, node, t_t, &hfa_addr)) return hfa_addr;
+        ZcHfaLayout hfa = zc_hfa_layout_ti(c, t_t, ZC_HFA_VA_ARG);
+        if (zc_a64_try_va_hfa(c, arena, node, t_t, hfa, &hfa_addr)) return hfa_addr;
 
         /* GNU variably-modified struct: passed as two consecutive GP
          * units - the object pointer, then the total runtime size.

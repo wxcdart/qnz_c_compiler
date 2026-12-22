@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1013: Route HFA consumers through the shared value layout. Keep the existing AArch64, AArch32, and RV64 rules and placement; half-HFA returns stay excluded.
 - Sprint 1012: Share complex ABI boundary layout across calls, named parameters, returns, `va_start`, and `va_arg`. Preserve target placement and conversions, including half/quad arguments and the nested-function convention.
 - Sprint 1010: Share fixed short-vector classification while keeping AArch32 128-bit return lanes distinct from AArch64 Q registers. Preserve Sprint 1025's variadic return in r0-r3.
 - Sprint 1025: return AArch32 variadic 128-bit vectors in r0-r3 instead of through a hidden pointer. Fixed VFP results and same-size non-HFA aggregates keep their existing conventions. Separate GCC and ZeroCC caller/callee builds cover direct and indirect calls with both emitters.

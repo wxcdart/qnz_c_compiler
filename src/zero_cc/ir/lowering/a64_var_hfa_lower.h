@@ -71,21 +71,15 @@ static inline bool zc_a64_call_var_hfa(ZeroCCCompiler *c, int src, ZcA64VarHfa h
 
 /* 0: not an HFA argument, 1: lowered, -1: diagnosed. */
 static inline int zc_try_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg,
-                                     ZeroCCASTNode *node, const ZeroCCFunction *callee, bool variadic,
+                                     ZeroCCASTNode *node, ZcHfaLayout layout,
                                      int *fp_idx, int *fp_stream, int fp_limit,
                                      int32_t *fp_off, uint8_t *fp_pos, int *int_idx,
                                      int32_t *int_off, uint8_t *int_pos, int *stack_count) {
-    if (!node || (callee && callee->is_nested)) return 0;
-    if (c->tgt.isa == ISA_RISCV64 && !variadic)
-        return zc_rv64_call_f32_pair(c, arena, arg, ast_node_get_typeinfo(c, node),
-                                    fp_idx, fp_stream, fp_limit, fp_off, fp_pos, *int_idx);
-    if (c->tgt.isa != ISA_AARCH64) return 0;
-    const TypeInfo *type = ast_node_get_typeinfo(c, node);
-    /* Record mode excludes top-level _Complex: lower_call_arg_complex
-     * converts the internal object to ABI lanes before marshalling. */
-    ZcA64HfaUse use = variadic ? ZC_A64_HFA_VARIADIC_RECORD : ZC_A64_HFA_FIXED_F32_PAIR;
-    ZcA64VarHfa hfa = zc_a64_hfa_classify(type, use);
-    if (!hfa.lanes) return 0;
+    if (layout.route == ZC_HFA_RV64)
+        return zc_rv64_call_f32_pair(c, arena, arg, layout, fp_idx, fp_stream, fp_limit,
+                                    fp_off, fp_pos, *int_idx);
+    if (layout.route != ZC_HFA_A64) return 0;
+    ZcA64VarHfa hfa = zc_hfa_a64_placement(layout);
     int src = TEMP_NONE;
     if (node->tag == NODE_IDENT) {
         ZeroCCSym *sym = zero_cc_find_local(c, node->s.str);
@@ -121,47 +115,24 @@ typedef struct {
     unsigned quad_count;
 } ZcA64IncomingHfas;
 
-static inline ZcA64VarHfa zc_a64_named_hfa(ZeroCCCompiler *c, const ZeroCCFunction *fn,
-                                         const ZeroCCSym *sym) {
-    if (c->tgt.isa != ISA_AARCH64 || fn->is_nested || !c->sem_ctx ||
-        (sym->type.tag != TYPE_STRUCT && sym->type.tag != TYPE_UNION &&
-         !zero_cc_type_is_complex(&sym->type))) return (ZcA64VarHfa){0};
-    bool is_cx = zero_cc_type_is_complex(&sym->type);
-    if (!is_cx && !fn->is_variadic && (sym->type.tag != TYPE_STRUCT || sym->type.size != 8))
-        return (ZcA64VarHfa){0};
-    const TypeInfo *type = zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, sym->type);
-    ZcA64HfaUse use = fn->is_variadic ? ZC_A64_HFA_VARIADIC_RECORD : ZC_A64_HFA_FIXED_F32_PAIR;
-    /* Named floating _Complex parameters use HFA placement even in a
-     * fixed signature and keep their post-save conversion. */
-    if (is_cx) use = ZC_A64_HFA_COMPLEX_OBJECT;
-    return zc_a64_hfa_classify(type, use);
-}
-
-static inline bool zc_fp_record_needs_frame(ZeroCCCompiler *c, const ZeroCCFunction *fn,
-                                             const ZeroCCSym *sym) {
-    return zc_a64_named_hfa(c, fn, sym).lanes || zc_rv64_named_f32_pair(c, fn, sym).lanes;
-}
-
-static inline bool zc_a64_hfa_named_cursor(ZeroCCCompiler *c, const ZeroCCFunction *fn,
-                                          const ZeroCCSym *sym, int *fp_idx, int *stack_idx) {
-    ZcA64VarHfa hfa = zc_a64_named_hfa(c, fn, sym);
-    if (!hfa.lanes) return false;
+static inline bool zc_a64_hfa_named_cursor(ZeroCCCompiler *c, ZcHfaLayout layout, int *fp_idx, int *stack_idx) {
+    if (layout.route != ZC_HFA_A64) return false;
+    ZcA64VarHfa hfa = zc_hfa_a64_placement(layout);
     if (!zc_a64_var_hfa_take_fp(hfa, fp_idx, BE(c)->conv->fp_arg_reg_count))
         *stack_idx = zc_a64_var_hfa_stack_start(hfa, *stack_idx) + (int)hfa.stack_slots;
     return true;
 }
 
-static inline bool zc_fp_record_save_named(ZeroCCCompiler *c, const ZeroCCFunction *fn,
-                                        const ZeroCCSym *sym, ZcA64IncomingHfas *pending,
-                                        int *fp_idx, int *stack_idx) {
-    ZcRv64F32Pair pair = zc_rv64_named_f32_pair(c, fn, sym);
-    if (pair.lanes && *fp_idx + (int)pair.lanes <= BE(c)->conv->fp_arg_reg_count) {
-        for (unsigned i = 0; i < pair.lanes; ++i)
-            ir_emit_param_save_fp(c, (*fp_idx)++, sym->stack_offset - (int)(i * pair.lane_bytes), 1);
+static inline bool zc_fp_record_save_named(ZeroCCCompiler *c, ZcHfaLayout layout, const ZeroCCSym *sym,
+                                        ZcA64IncomingHfas *pending, int *fp_idx, int *stack_idx) {
+    if (layout.route == ZC_HFA_RV64) {
+        if (*fp_idx + (int)layout.lanes > BE(c)->conv->fp_arg_reg_count) return false;
+        for (unsigned i = 0; i < layout.lanes; ++i)
+            ir_emit_param_save_fp(c, (*fp_idx)++, sym->stack_offset - (int)(i * layout.lane_bytes), 1);
         return true;
     }
-    ZcA64VarHfa hfa = zc_a64_named_hfa(c, fn, sym);
-    if (!hfa.lanes) return false;
+    if (layout.route != ZC_HFA_A64) return false;
+    ZcA64VarHfa hfa = zc_hfa_a64_placement(layout);
     if (hfa.lane_bytes == 16 && zero_cc_type_is_complex(&sym->type) &&
         pending->quad_count < ZERO_CC_MAX_PARAMS)
         pending->quad_off[pending->quad_count++] = sym->stack_offset;
@@ -213,27 +184,15 @@ static inline void zc_a64_hfa_reload_named(ZeroCCCompiler *c, const ZcA64Incomin
     }
 }
 
-static inline bool zc_fixed_f32_pair_zt(ZeroCCCompiler *c, const ZeroCCType *zt) {
-    if ((c->tgt.isa != ISA_AARCH64 && c->tgt.isa != ISA_RISCV64) || !c->sem_ctx ||
-        zt->tag != TYPE_STRUCT || zt->size != 8) return false;
-    const TypeInfo *t = zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, *zt);
-    return c->tgt.isa == ISA_RISCV64 ? zc_rv64_f32_pair_type(t).lanes != 0
-        : zc_a64_hfa_classify(t, ZC_A64_HFA_FIXED_F32_PAIR).lanes != 0;
-}
-
-static inline unsigned zc_fixed_f32_return_lane_bytes(const ZeroCCCompiler *c) {
-    return c->tgt.isa == ISA_RISCV64 ? zc_rv64_f32_pair_layout().lane_bytes : 4;
-}
-
 /* Keep the ordinary one-word record form inside lowering. At the ABI
  * boundary only, the two raw binary32 values occupy S0/S1 or FA0/FA1. */
-static inline int zc_read_f32_pair(ZeroCCCompiler *c) {
+static inline int zc_read_f32_pair(ZeroCCCompiler *c, ZcHfaLayout layout) {
     if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
         c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
     c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
     int a = zc_alloc_temp(c);
     ir_emit_lea(c, a, BE(c)->fp_reg, -c->loc.stack_frame);
-    int b = zc_a32_hfa_lane_addr(c, a, 1, zc_fixed_f32_return_lane_bytes(c));
+    int b = zc_a32_hfa_lane_addr(c, a, 1, layout.lane_bytes);
     int result = zc_alloc_temp(c);
     ir_emit_vstoress_raw(c, (uint32_t)a, VREG_F0);
     ir_emit_vstoress_raw(c, (uint32_t)b, VREG_F1);
@@ -243,12 +202,11 @@ static inline int zc_read_f32_pair(ZeroCCCompiler *c) {
 }
 
 static inline bool zc_return_f32_pair(ZeroCCCompiler *c, ZeroCCASTArena *arena,
-                                          ASTRef ref, const ZeroCCFunction *fn) {
-    if (!fn || fn->is_variadic || fn->is_nested || !zc_fixed_f32_pair_zt(c, &fn->return_type))
-        return false;
+                                          ASTRef ref, ZcHfaLayout layout) {
+    if (!layout.lanes) return false;
     int v = lower_expr(c, arena, ref);
     if (!ast_expr_is_struct_addr(c, arena, ref)) v = zc_spill_word_addr(c, v);
-    int other = zc_a32_hfa_lane_addr(c, v, 1, zc_fixed_f32_return_lane_bytes(c));
+    int other = zc_a32_hfa_lane_addr(c, v, 1, layout.lane_bytes);
     ir_emit_vloadss_raw(c, VREG_F0, (uint32_t)v);
     ir_emit_vloadss_raw(c, VREG_F1, (uint32_t)other);
     c->expr.is_float = 0;
@@ -361,10 +319,9 @@ static inline int zc_va_a64_hfa(ZeroCCCompiler *c, int ap, ZcA64VarHfa hfa,
 }
 
 static inline bool zc_a64_try_va_hfa(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
-                                    const TypeInfo *type, int *out) {
-    if (c->tgt.isa != ISA_AARCH64) return false;
-    ZcA64VarHfa hfa = zc_a64_var_hfa_type(type);
-    if (!hfa.lanes) return false;
+                                    const TypeInfo *type, ZcHfaLayout layout, int *out) {
+    if (layout.route != ZC_HFA_A64) return false;
+    ZcA64VarHfa hfa = zc_hfa_a64_placement(layout);
     int ap = zero_cc_lower_lvalue_addr(c, arena, node->left);
     c->expr.is_float = 0;
     bool convert_complex_quad = type->kind == TYPE_KIND_COMPLEX && hfa.lane_bytes == 16;

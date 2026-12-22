@@ -2801,7 +2801,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     arg = arg_node->next;
                     continue;
                 }
-                int hfa = zc_try_call_fp_record(c, arena, arg, arg_node, callee_fn, is_callee_variadic,
+                ZcHfaUse hfa_use = zc_hfa_call_use(c, callee_fn, is_callee_variadic);
+                const TypeInfo *hfa_type = arg_node && hfa_use != ZC_HFA_NO_USE ? ast_node_get_typeinfo(c, arg_node) : NULL;
+                ZcHfaLayout layout = zc_hfa_layout_ti(c, hfa_type, hfa_use);
+                int hfa = zc_try_call_fp_record(c, arena, arg, arg_node, layout,
                     &fp_arg_idx, &fp_stream, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos,
                     &int_arg_idx, int_spill_offsets, int_spill_stack_pos, &stack_arg_count);
                 if (hfa < 0) return TEMP_NONE;
@@ -3764,8 +3767,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
             {
                 int ret_temp_rt = 0;
-                if (!callee_uses_sret && !is_callee_variadic && !(callee_fn && callee_fn->is_nested) &&
-                    zc_fixed_f32_pair_zt(c, &call_ret_type)) return zc_read_f32_pair(c);
+                if (!callee_uses_sret) {
+                    ZcHfaLayout pair = zc_hfa_fixed_pair_result(c, &call_ret_type, is_callee_variadic,
+                                                                callee_fn && callee_fn->is_nested);
+                    if (pair.lanes) return zc_read_f32_pair(c, pair);
+                }
                 if (lower_call_small_struct_ret(c, node, call_ret_type, call_ir_idx, callee_uses_sret, is_callee_variadic, &ret_temp_rt)) return ret_temp_rt;
             }
 

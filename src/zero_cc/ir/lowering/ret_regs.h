@@ -5,6 +5,7 @@
 #define ZERO_CC_IR_LOWERING_RET_REGS_H
 
 #include "zero_cc/ir/lowering/sysv_eightbyte.h"
+#include "zero_cc/ir/lowering/abi_value_layout.h"
 
 /* An ILP32 scalar integer doubleword returns low/high in VREG_0/VREG_2
  * (AArch32 r0/r1 or RV32 a0/a1). The type and target select the pair. */
@@ -124,11 +125,11 @@ static inline void zc_emit_ret_regs_from(ZeroCCCompiler *c, const ZeroCCType *t,
     size_t size = t->size;
     /* Sprint 830: AArch32 HFA return loads s0-s3 / d0-d3 from the object. */
     {
-        unsigned elem = 0, leaves = 0;
         bool cur_variadic = c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count &&
             c->syms.functions[c->lowering.current_func_idx].is_variadic;
-        if (!cur_variadic && zc_a32_hfa_return(c, t, &elem, &leaves)) {
-            zc_a32_hfa_load_lanes(c, elem, leaves, addr);
+        ZcHfaLayout hfa = cur_variadic ? (ZcHfaLayout){0} : zc_hfa_a32_result(c, t);
+        if (hfa.lanes) {
+            zc_a32_hfa_load_lanes(c, hfa.lane_bytes, hfa.lanes, addr);
             return;
         }
     }
@@ -182,10 +183,10 @@ static inline void zc_emit_ret_regs_from(ZeroCCCompiler *c, const ZeroCCType *t,
 }
 
 static inline bool zc_a32_hfa_materialize(ZeroCCCompiler *c, const ZeroCCType *t, int *out_temp) {
-    unsigned elem = 0, leaves = 0;
-    if (!zc_a32_hfa_return(c, t, &elem, &leaves)) return false;
+    ZcHfaLayout hfa = zc_hfa_a32_result(c, t);
+    if (!hfa.lanes) return false;
     c->expr.is_float = 0;
-    *out_temp = zc_a32_hfa_store_lanes(c, t, elem, leaves);
+    *out_temp = zc_a32_hfa_store_lanes(c, t, hfa.lane_bytes, hfa.lanes);
     return true;
 }
 

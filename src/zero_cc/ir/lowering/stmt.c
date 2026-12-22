@@ -1471,7 +1471,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             }
             res = zc_inline_ret_to_fp(c, arena, node->left, res);
             if (res != TEMP_NONE && !c->lowering.inlining.return_is_variadic && c->lowering.inlining.return_type.size <= 4 &&
-                zc_a32_hfa_return(c, &c->lowering.inlining.return_type, NULL, NULL) && !ast_expr_is_struct_addr(c, arena, node->left)) {
+                zc_hfa_a32_result(c, &c->lowering.inlining.return_type).lanes && !ast_expr_is_struct_addr(c, arena, node->left)) {
                 /* Sprint 830: inlined HFA result is address-form for the
                  * caller; a single-word value spills to a slot. */
                 res = zc_spill_word_addr(c, res);
@@ -1554,8 +1554,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
     if (node && node->left != AST_NULL) {
         ZeroCCFunction *ext_fn = zero_cc_get_current_fn(c);
         if (zc_ext80_return_abi(c, arena, node->left, ext_fn) ||
-            zc_ext80_return_small_struct(c, arena, node->left, ext_fn) ||
-            zc_return_f32_pair(c, arena, node->left, ext_fn)) return;
+            zc_ext80_return_small_struct(c, arena, node->left, ext_fn)) return;
+        if (ext_fn && zc_return_f32_pair(c, arena, node->left,
+                zc_hfa_fixed_pair_result(c, &ext_fn->return_type, ext_fn->is_variadic, ext_fn->is_nested))) return;
         if (ext_fn && (zc_a32_abi_vec128(c, &ext_fn->return_type) ||
                        (!ext_fn->is_variadic && zc_a64_abi_vec8(c, &ext_fn->return_type)))) {
             int addr = lower_expr(c, arena, node->left);
@@ -1978,8 +1979,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                  * frame slot holding that pointer. */
                 int src = zc_sym_addr(c, sym, 0);
                 bool uses_sret_m = cur_fn2 && zero_cc_abi_type_uses_sret(c, &cur_fn2->return_type);
-                if (!uses_sret_m && (sym->type.size <= 16 || zc_a32_hfa_return(c, &sym->type, NULL, NULL)) && !zero_cc_type_is_vector(&sym->type)) {
-                    if (cur_fn2 && !cur_fn2->is_variadic && zc_a32_hfa_return(c, &sym->type, NULL, NULL)) {
+                if (!uses_sret_m && (sym->type.size <= 16 || zc_hfa_a32_result(c, &sym->type).lanes) && !zero_cc_type_is_vector(&sym->type)) {
+                    if (cur_fn2 && !cur_fn2->is_variadic && zc_hfa_a32_result(c, &sym->type).lanes) {
                         zc_emit_ret_regs_from(c, &sym->type, src);
                         ir_emit_jmp(c, c->lowering.epilogue_label);
                         return;
@@ -2015,7 +2016,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 return;
             }
             if (sym->is_promoted) {
-                if (cur_fn2 && !cur_fn2->is_variadic && zc_a32_hfa_return(c, &sym->type, NULL, NULL)) { /* spill word, load lanes */
+                if (cur_fn2 && !cur_fn2->is_variadic && zc_hfa_a32_result(c, &sym->type).lanes) { /* spill word, load lanes */
                     zc_emit_ret_regs_from(c, &sym->type, zc_spill_word_addr(c, sym->promoted_vreg));
                     ir_emit_jmp(c, c->lowering.epilogue_label);
                     return;
@@ -2034,7 +2035,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
             }
-            if (!uses_sret && cur_fn2 && !cur_fn2->is_variadic && zc_a32_hfa_return(c, &sym->type, NULL, NULL)) {
+            if (!uses_sret && cur_fn2 && !cur_fn2->is_variadic && zc_hfa_a32_result(c, &sym->type).lanes) {
                 int addr = zc_alloc_temp(c);
                 ir_emit_lea(c, addr, BE(c)->fp_reg, struct_offset);
                 zc_emit_ret_regs_from(c, &sym->type, addr);
@@ -2199,7 +2200,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             int gaddr = zc_alloc_temp(c);
             if (gsym->is_tls && !c->jit.mode) ir_emit_tls_lea(c, gaddr, gsym->name);
             else ir_emit_mov_global(c, gaddr, gsym->name);
-            if ((gsym->type.size <= 16 || (cur_fn2 && !cur_fn2->is_variadic && zc_a32_hfa_return(c, &gsym->type, NULL, NULL))) &&
+            if ((gsym->type.size <= 16 || (cur_fn2 && !cur_fn2->is_variadic && zc_hfa_a32_result(c, &gsym->type).lanes)) &&
                 !zero_cc_abi_type_uses_sret(c, &gsym->type)) {
                 zc_emit_ret_regs_from(c, &gsym->type, gaddr);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
@@ -2515,7 +2516,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         {
             ZeroCCType fn_ret_s = zero_cc_get_current_fn_ret_type(c);
             if ((fn_ret_s.tag == TYPE_STRUCT || fn_ret_s.tag == TYPE_UNION) && fn_ret_s.size > 0) {
-                if (cur_fn && !cur_fn->is_variadic && zc_a32_hfa_return(c, &fn_ret_s, NULL, NULL)) {
+                if (cur_fn && !cur_fn->is_variadic && zc_hfa_a32_result(c, &fn_ret_s).lanes) {
                     /* Sprint 830: load lanes from object address; single-word value spills first. */
                     int src = result_temp;
                     if (ret_expr->tag == NODE_UNOP && (ret_expr->aux.op == '*' || ret_expr->aux.op == TK_STAR)) src = lower_expr(c, arena, ret_expr->left);

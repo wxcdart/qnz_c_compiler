@@ -418,7 +418,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         can_promote_params = false; break;
                     }
                     /* Complex and HFA parameters need frame storage for their lanes. */
-                    if (zero_cc_type_is_complex(&sym->type) || zc_fp_record_needs_frame(c, fn, sym) || zc_a64_abi_vec8(c, &sym->type)) {
+                    if (zero_cc_type_is_complex(&sym->type) || zc_hfa_named_layout(c, fn, sym).lanes || zc_a64_abi_vec8(c, &sym->type)) {
                         can_promote_params = false; break;
                     }
                     /* _Float16 (FP-register ABI): the promoted-vreg model
@@ -669,7 +669,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             }
             if (!cap_byref && a32_group_mode &&
                 zc_a32_group_save_composite(c, sym, &int_idx, &stack_idx)) continue; /* 825 */
-            if (zc_fp_record_save_named(c, fn, sym, &hfa_stack, &xmm_idx, &stack_idx)) continue;
+            ZcHfaLayout hfa = zc_hfa_named_layout(c, fn, sym);
+            if (zc_fp_record_save_named(c, hfa, sym, &hfa_stack, &xmm_idx, &stack_idx)) continue;
             bool a32_base_fp = c->tgt.isa == ISA_AARCH32 && fn->is_variadic && !fn->is_nested &&
                                !cap_byref && zc_a32_base_fp_scalar(&sym->type);
             bool is_fp = !cap_byref && !a32_base_fp &&
