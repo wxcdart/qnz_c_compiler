@@ -8,8 +8,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 992 | [RISC-V32 bool conversion raw/text twin divergence (CI red)](in-flight/992.md) | Muse develop lane | claimed | `85edd314` | 2026-12-28T23:20:00-05:00 | 1 |
-| 993 | [971 split-TU GCC/ZeroCC interop fixture AArch32 and RV32](in-flight/993.md) | Muse develop lane | claimed | `85edd314` | 2026-12-28T23:20:00-05:00 | 2 after 992 |
+| 993 | [971 split-TU GCC/ZeroCC interop fixture AArch32 and RV32](in-flight/993.md) | Muse develop lane | claimed | `85edd314` | 2026-12-28T23:20:00-05:00 | 2 |
 | 994 | [Joint 1 ILP32 placement inventory (read-only, no behavior change)](in-flight/994.md) | Muse develop lane | claimed | `85edd314` | 2026-12-28T23:20:00-05:00 | 3 after 993 |
 | 969 | [Aggregate initializer continuation and inferred array bounds](in-flight/969.md) | Instinct compiler lane | claimed | `8aed2fff` | 2026-12-28T23:18:37-05:00 |  |
 
