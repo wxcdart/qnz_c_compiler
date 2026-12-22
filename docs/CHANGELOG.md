@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1005: AArch64 fixed two-float HFA returns now use the same descriptor as fixed arguments. Return production and reception keep their existing S0/S1 placement; variadics, half-HFA returns and other ISAs are unchanged.
 - Sprint 1004: the first Joint 2 slice shares AArch64 fixed two-float HFA argument classification between outgoing calls and incoming parameters. Register and stack placement, generated code, return and variadic paths are unchanged.
 - Sprint 994: Joint 1 ILP32 placement inventory (read-only): decision-site x argument-class table in joint hardening plan; abi32 layer adoption gaps named (abi32_ret no callers, RV32 inline). No behavior change.
 - Sprint 993: gate 971 ll-count shift result split-TU GCC<->ZeroCC interop on AArch32/RV32 (`test/abi_interop/ilp32/shift_ll_count/`, O0-O3 raw/text both directions, 56/56) in CI ilp32 job. Test-only.

@@ -81,17 +81,13 @@ static inline ZcA64VarHfa zc_a64_var_hfa_type(const TypeInfo *type) {
     return result;
 }
 
-/* Fixed-signature coverage is deliberately limited to two contiguous
- * binary32 record leaves. Variadic classification remains unchanged. */
-static inline bool zc_a64_fixed_f32_pair(const TypeInfo *t, ZcA64VarHfa hfa) {
-    return t && t->kind == TYPE_KIND_STRUCT && hfa.lanes == 2 && hfa.lane_bytes == 4;
-}
-
-/* Shared fixed argument classifier: an empty descriptor leaves placement
- * to the general argument path. Returns and variadics use their own paths. */
-static inline ZcA64VarHfa zc_a64_fixed_f32_pair_arg(const TypeInfo *type) {
+/* One fixed-signature descriptor for arguments and returns: exactly two
+ * contiguous binary32 leaves in a struct. An empty descriptor keeps the
+ * value on the general path. Variadic classification is separate. */
+static inline ZcA64VarHfa zc_a64_fixed_f32_pair_type(const TypeInfo *type) {
+    if (!type || type->kind != TYPE_KIND_STRUCT) return (ZcA64VarHfa){0};
     ZcA64VarHfa hfa = zc_a64_var_hfa_type(type);
-    return zc_a64_fixed_f32_pair(type, hfa) ? hfa : (ZcA64VarHfa){0};
+    return hfa.lanes == 2 && hfa.lane_bytes == 4 ? hfa : (ZcA64VarHfa){0};
 }
 
 static inline int zc_a64_var_hfa_stack_start(ZcA64VarHfa hfa, int slots) {
