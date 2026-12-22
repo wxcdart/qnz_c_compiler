@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T19:16:53Z
+timestamp: 2026-12-22T20:01:47Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-22 — Joint Hardening Plan progress
+- Sprint 1029: Record the landed Joint 2 classification queue and the current Joint 1 handoff. No compiler, fixture or gate changes.
 
 ## 2026-12-22 — Updated `build-and-verification.md`
 - Sprint 1027: Test gate-cache hits and the CI bypass separately.

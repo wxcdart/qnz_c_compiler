@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1029: Refresh Joint Hardening Plan progress through Joint 2 Sprint 1016 and the landed ILP32 placement slices. Preserve existing claim ownership, scope and priorities.
 - Sprint 1027: Run the cache self-test independently of the host CI environment and assert that CI bypasses both reads and writes. Keep production caching off in CI.
 - Sprint 1016: Share the typed short-vector layout across calls, named parameter saves and returns. Keep AArch64 D versus Q, fixed AArch32 d0/d1 and variadic AArch32 r0-r3 distinct.
 - Sprint 1015: Share aggregate group layout and hidden result-pointer placement across calls, named parameter saves, returns, and variadic lowering. Keep the existing per-target ABI and fixed versus variadic rules.

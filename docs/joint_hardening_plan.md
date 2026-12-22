@@ -1,8 +1,8 @@
 # ZeroCC joint-hardening plan
 
-*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942 and 947.*
+*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994 and 1029.*
 
-*Progress reviewed on 2026-12-21 at `30880b43`. Fetch `origin/main` and
+*Progress reviewed on 2026-12-22 at `718f460d`. Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
 claiming a slice. Only overlapping claims block that slice; unrelated work
 need not wait.*
@@ -59,7 +59,7 @@ AArch32 extraction, not the ABI track. Sprint 938's layout freeze and Sprint
 940's final static PIE placement and bounds check are separate landed slices
 of [Joint 8](#joint-8--own-linker-layout-ordering-closed-with-contract).
 
-**Hosted CI:** The [Sprint 906 run](https://github.com/wxcdart/qnz_c_compiler/actions/runs/50860038053) for `30880b43`
+**Historical hosted CI snapshot (2026-12-21):** The [Sprint 906 run](https://github.com/wxcdart/qnz_c_compiler/actions/runs/50860038053) for `30880b43`
 was in progress at review time. The [Sprint 905 run](https://github.com/wxcdart/qnz_c_compiler/actions/runs/50855110586)
 for `3481689c` was in progress at review time.
 These runs are separate from the local gates recorded with the landings.
@@ -72,7 +72,7 @@ do not attribute these results to later commit SHAs.
 <summary>Sprint 941 historical notes (not current queue or CI state)</summary>
 
 The notes below preserve the intermediate snapshots from the 941 refresh.
-Use the current board and CI status above for sequencing decisions.
+Use the live board and exact current CI runs for sequencing decisions.
 
 - Landed since the first draft: 878 (designated words in quad unions), 879
   (ILP32 wide vector-lane div/rem), 883 (ext80 isnan/isinf), 884 (checked
@@ -338,12 +338,25 @@ pointer, int64 pair (named/variadic/stack-split boundary), float,
 double, `_Float16`/`__bf16`, HFA 2-4, vector 8/16B, struct 4/8/12/16/>16B
 (sret), union 8B, `_Complex float/double/long double`, `__int128`
 (expected-value oracle), indirect call, capturing trampoline, stack
-overflow tail. Extraction order stands: 995 matrix gate first, then
-996 AArch32 consumers onto `abi32_assign`/`abi32_ret`, then 997
-RISC-V32 (needs its own rule rows in `abi32.c`, not AArch32 flags).
-Probe 2026-12-21 late (`be175df9`) AArch32 call-dense pair high-word
-corruption is a 995 matrix row (call-count boundary), bugs-first if it
-reproduces inside the matrix fixture.
+overflow tail. This table describes the 994 inventory baseline, not the
+post-extraction consumer list.
+
+**Landed since the inventory.** 995 (`b35e9250`) added the split-TU ILP32
+matrix with a known-wrong ratchet and expected-value `__int128` oracles.
+996 (`49299bc4`) moved AArch32 composite word placement into shared
+`abi32` helpers used by caller marshalling and callee saves. 997
+(`13c0a10a`) added separate RV32 rule rows and shared register-count
+constants; it did not rewire all common consumers. 999 (`1b5baeda`)
+fixed AArch32 call-dense pair high-word corruption. 1023 (`06ac0caf`)
+fixed the RV32 in-place `mul64` spill alias in both emitters; it is not
+return-placement adoption.
+
+**Remaining claimed work.** Develop owns 1022 (clear the matrix ratchet,
+after 1016) and 1024 (adopt `abi32_ret` in the return consumers, after
+1023). Both predecessors have landed. At the review base, the matrix
+still had the same known cases on both local GCC setups; a 56/56 run
+is not a clean ratchet. Follow the live board for claim scope and
+ordering. Do not expand either claim here.
 
 ## Joint 2 — Complex / HFA / vector classification (all ISAs)
 
@@ -363,6 +376,23 @@ self-inconsistent there); record the exclusion in the table, not in prose.
 **Gate.** Split-TU GCC interop matrix, all ISAs, both directions isolated
 (arg-only and return-only fixtures — combined fixtures hide which direction
 broke), variadic tails, function-pointer calls.
+
+**Progress at `718f460d`.** The claimed Joint 2 classification queue
+has landed. This closes that queue, not every ABI discrepancy or every
+consumer in the target above.
+
+| Landed slices | What they share or preserve |
+|---|---|
+| 1004/1005 (`d1c4a7ac`, `72444d51`), 1007 (`737be0d9`), 1008 (`743f2809`) | AArch64 fixed two-float HFA argument and return classification, RV64 fixed two-float lanes and fallback, and AArch64 variadic HFA shape classification. |
+| 1009 (`011d07a7`), 1010 (`55631ab4`), 1025 (`20b03279`) | Typed short-vector lanes; AArch64 D/Q distinction and AArch32 fixed `d0`/`d1` versus true variadic `r0`–`r3` 128-bit returns. |
+| 1012 (`ec8cc8c2`), 1013 (`98739719`), 1014 (`bb72bb84`), 1015 (`eeaad8ce`), 1016 (`718f460d`) | Common boundary layout for complex, HFA, scalar/pair, aggregate groups/hidden results, and short vectors respectively. Target-specific placement and calling conventions remain distinct. |
+
+1016 passed 1,064 local focused checks, including isolated argument and
+return comparisons, and 792 strict local QEMU comparisons. Both local
+ILP32 matrices passed 56/56 with the existing ratchet unchanged. Half-HFA
+returns stay excluded; pre-existing mixed-compiler failures are separate
+repros, not fixed or newly claimed here. The separate hosted RV32 setup
+work is not evidence for or against these local results.
 
 ## Joint 3 — Initializer and address-expression evaluation
 
@@ -532,8 +562,8 @@ gets its own bugs-first sprint plus a fixture.
 | Order | Work | Why there |
 |---|---|---|
 | 0 | 905 and 906 are landed; 907 is closed without a fix and 917 remains parked | Clear only claims that overlap the proposed slice. |
-| 0′ | Read-only inventory for Joints 1–5 as capacity allows | Start with caller, return and variadic ABI inventory (Joints 1 and 2); the header checker can proceed independently. The first structural slice is unassigned; this does not change the queue. |
-| 1 | Joint 1 ILP32 table, Joint 2 classification | Highest confirmed-bug density; Joint 2's classifier is an input to Joint 1's rows |
+| 0′ | Read-only inventory for Joints 1–5 as capacity allows | The initial ILP32 inventory landed in 994. Inventory on other tracks can proceed independently, including the header checker. |
+| 1 | Joint 1 ILP32 table, Joint 2 classification | The claimed Joint 2 queue landed through 1016. Its classifiers inform Joint 1; the remaining claimed Joint 1 work stays with Develop under the live board's order. |
 | 2 | Joint 5 driver/link-mode table | Kills the silent-ignore class; AOT helper and ctor/dtor bugs are user-visible today |
 | 3 | Joint 3 initializer evaluator, Joint 4 header coverage | Steady sibling-bug rate; Joint 4's checker is cheap and catches a whole class |
 | 4 | Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Already moving; pace set by smoke results, not by queue pressure |
@@ -551,8 +581,8 @@ not a claim that the next action has already been verified.
 
 | Track | Recorded owner and evidence | Next action |
 |---|---|---|
-| 1. ILP32 ABI placement | Instinct compiler lane, 923 at `ce870930`; 907 closed at `27775646` | Inventory caller, return and variadic decisions by ISA, with target size/alignment. Revisit 907 only with a reproducible case. |
-| 2. ABI classification | Next slice unassigned; plan reviewed at `3ff45363` | Inventory per-ISA classification separately for arguments and returns; use that inventory as input to Joint 1. |
+| 1. ILP32 ABI placement | 994 inventory, 995 matrix, 996/997 partial placement adoption; Develop owns the 1022 and 1024 claims | Clear the matrix ratchet and adopt `abi32_ret` under the existing claims and order. Revisit 907 only with a reproducible case. |
+| 2. ABI classification | Instinct compiler lane, claimed queue landed through 1016 at `718f460d` | Reuse the landed classifiers for Joint 1. Keep argument and return checks separate; the excluded and residual cases are not assigned by this plan. |
 | 3. Initializer evaluation | Instinct compiler lane, 905 at `e65557ab` and 929 at `9c1ddfd0`; Develop, 932 at `7a968581` | Inventory initializer forms and how each emits relocations, using the landed 905 regression for the full-width brace case. |
 | Bitfield precision/conversion | Instinct compiler lane, 906 at `ab8bc9d0`; Develop, 933 at `3c32a4a2` | Keep the direct mixed-width comparison and its controls in the precision/conversion regression set; do not infer coverage from 933 alone. |
 | 4. Virtual headers | Next slice unassigned; plan reviewed at `3ff45363` | Inventory virtual-vs-musl declarations and explicit exclusions. Independent of the ABI backlog. |
