@@ -16,6 +16,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1008 | [Joint 2 AArch64 variadic HFA shape classification](in-flight/1008.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 33 after 1011 |
 | 1009 | [Joint 2 AArch64 fixed short-vector classification](in-flight/1009.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 34 after 1008 |
 | 1010 | [Joint 2 AArch32 fixed 128-bit vector return classification](in-flight/1010.md) | Instinct compiler lane | claimed | `72444d51` | 2026-12-29T07:09:41-05:00 | 35 after 1009 |
+| 1012 | [Joint 2 share complex ABI classification across call boundaries](in-flight/1012.md) | Instinct compiler lane | claimed | `738b629c` | 2026-12-29T08:02:34-05:00 | 36 after 1010 |
 
 ## Parked claims
 
