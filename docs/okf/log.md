@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-22 — Updated `isa-backends.md`
+- Sprint 1014: share scalar widths and ILP32 pair rules across ABI lowering boundaries
+
+## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 1013: route HFA consumers through the shared value layout
 
 ## 2026-12-22 — Updated `isa-backends.md`

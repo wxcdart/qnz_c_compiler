@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1014: Share the scalar and pair layout across calls, named parameter save, returns, `va_start`, and `va_arg`. Preserve the existing AArch32 and RISC-V32 register and stack rules.
 - Sprint 1013: Route HFA consumers through the shared value layout. Keep the existing AArch64, AArch32, and RV64 rules and placement; half-HFA returns stay excluded.
 - Sprint 1012: Share complex ABI boundary layout across calls, named parameters, returns, `va_start`, and `va_arg`. Preserve target placement and conversions, including half/quad arguments and the nested-function convention.
 - Sprint 1010: Share fixed short-vector classification while keeping AArch32 128-bit return lanes distinct from AArch64 Q registers. Preserve Sprint 1025's variadic return in r0-r3.

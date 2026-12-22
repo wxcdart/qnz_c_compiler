@@ -7,10 +7,9 @@
 #include "zero_cc/ir/lowering/sysv_eightbyte.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 
-/* An ILP32 scalar integer doubleword returns low/high in VREG_0/VREG_2
- * (AArch32 r0/r1 or RV32 a0/a1). The type and target select the pair. */
-static inline bool zc_ilp32_i64_ret_pair(const ZeroCCCompiler *c, const ZeroCCType *type) {
-    return zc_target_is_32bit(c) && (type->tag == TYPE_INT64 || type->tag == TYPE_UINT64);
+/* Scalar ILP32 integer results use a low/high core-register pair. */
+static inline int zc_scalar_i64_result_reg(unsigned word) {
+    return word ? VREG_2 : VREG_0;
 }
 
 /* Sprint 830: AArch32 HFA return lanes. Load s0-s3/d0-d3 from the

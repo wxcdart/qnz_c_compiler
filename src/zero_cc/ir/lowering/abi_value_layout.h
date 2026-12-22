@@ -1,11 +1,11 @@
-/* Complex ABI value layout. This describes the lanes and representation at
- * the call boundary, not the register or stack position of a value. */
+/* Shared ABI value layouts for lowering at calls, returns and va_list boundaries. */
 #ifndef ZERO_CC_IR_LOWERING_ABI_VALUE_LAYOUT_H
 #define ZERO_CC_IR_LOWERING_ABI_VALUE_LAYOUT_H
 
 #include "zero_cc/semantic/type.h"
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/ir/lowering/a64_var_hfa.h"
+#include "zero_cc/ir/lowering/abi32.h"
 #include "zero_cc/types/type_info.h"
 #include "zero_cc/types/type_funcs.h"
 #include "zero_cc/types/symbols.h"
@@ -244,6 +244,71 @@ static inline ZcHfaLayout zc_hfa_a32_result(const ZeroCCCompiler *c, const ZeroC
     if (!zc_a32_hfa_return(c, t, &lane_bytes, &lanes) ||
         !zc_hfa_return_width(ZC_HFA_A32_RETURN, lane_bytes)) return (ZcHfaLayout){0};
     return (ZcHfaLayout){ .route = ZC_HFA_A32_RETURN, .lane_bytes = lane_bytes, .lanes = lanes };
+}
+
+/* Scalar payloads up to one 64-bit unit. The word count describes the
+ * payload in XLEN-sized words, not whether it uses GPR or FP placement. */
+typedef struct {
+    unsigned value_bytes, words;
+    bool floating;
+} ZcScalarLayout;
+
+static inline ZcScalarLayout zc_scalar_layout(const ZeroCCCompiler *c, unsigned bytes, bool fp) {
+    return (ZcScalarLayout){ bytes, bytes == 8 && zc_target_is_32bit(c) ? 2u : 1u, fp };
+}
+
+static inline ZcScalarLayout zc_scalar_layout_zt(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    if (!t) return (ZcScalarLayout){0};
+    if (t->tag == TYPE_INT64 || t->tag == TYPE_UINT64) return zc_scalar_layout(c, 8, false);
+    if (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE)
+        return zc_scalar_layout(c, t->tag == TYPE_FLOAT ? 4 : 8, true);
+    return (ZcScalarLayout){0};
+}
+
+static inline bool zc_scalar_i64_pair(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    ZcScalarLayout scalar = zc_scalar_layout_zt(c, t);
+    return scalar.words == 2 && !scalar.floating;
+}
+
+/* Preserve the AST's unpromoted width and the existing wide-float
+ * fallback. A struct or union is handled by the separate aggregate path. */
+static inline ZcScalarLayout zc_scalar_va_layout(const ZeroCCCompiler *c, const TypeInfo *t, bool fp) {
+    bool wide = t && ((fp && t->kind == TYPE_KIND_DOUBLE) ||
+                      (type_size(t) == 8 && t->kind != TYPE_KIND_STRUCT && t->kind != TYPE_KIND_UNION));
+    return zc_scalar_layout(c, wide ? 8 : 4, fp);
+}
+
+typedef struct {
+    int gpr, gpr_words, stack;
+} ZcScalarPair;
+
+/* A named RV32 scalar pair may straddle a7; a fully spilled scalar pair
+ * keeps its 8-byte stack alignment (unlike a two-word aggregate). */
+static inline ZcScalarPair zc_scalar_arg32_pair(const ZeroCCCompiler *c, bool rv32_named,
+                                               int cap, int *gp, int *stack) {
+    if (c->tgt.isa == ISA_RISCV32 && cap == ABI32_RV32_CORE_REGS) {
+        if (rv32_named && *gp >= cap) *stack = abi32_a32_even_word(*stack);
+        Abi32Rv32Pair p = abi32_rv32_take_pair(gp, stack, !rv32_named);
+        return (ZcScalarPair){p.gpr, p.gpr_words, p.stack};
+    }
+    if (c->tgt.isa == ISA_AARCH32 && cap == 4) {
+        Abi32A32Pair p = abi32_a32_take_i64_pair(gp, stack);
+        return (ZcScalarPair){p.gpr, p.gpr >= 0 ? 2 : 0, p.stack};
+    }
+    /* Keep the cursor rules when a consumer supplies a nonstandard cap. */
+    int g = rv32_named ? *gp : abi32_a32_even_word(*gp);
+    if (g + 1 < cap) {
+        *gp = g + 2;
+        return (ZcScalarPair){g, 2, -1};
+    }
+    if (rv32_named && g < cap) {
+        *gp = cap;
+        return (ZcScalarPair){g, 1, (*stack)++};
+    }
+    if (!rv32_named) *gp = cap;
+    int first = abi32_a32_even_word(*stack);
+    *stack = first + 2;
+    return (ZcScalarPair){-1, 0, first};
 }
 
 #endif

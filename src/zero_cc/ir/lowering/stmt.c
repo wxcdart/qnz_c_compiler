@@ -1711,7 +1711,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             ir_emit_jmp(c, c->lowering.epilogue_label);
             return;
         }
-        if (cur_fn2 && zc_ilp32_i64_ret_pair(c, &cur_fn2->return_type)) {
+        if (cur_fn2 && zc_scalar_i64_pair(c, &cur_fn2->return_type)) {
             int res = lower_expr(c, arena, node->left);
             if (!c->expr.is_64) {
                 int d = zc_alloc_temp(c);
@@ -1723,8 +1723,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             int hi = zc_alloc_temp(c);
             ir_emit_trunc64_32(c, lo, res);
             ir_emit_hi64(c, hi, res);
-            ir_emit_mov_reg(c, VREG_0, lo);   /* lo -> a0 (VREG_0) */
-            ir_emit_mov_reg(c, VREG_2, hi);   /* hi -> a1 (VREG_2 on riscv) */
+            ir_emit_mov_reg(c, zc_scalar_i64_result_reg(0), lo);
+            ir_emit_mov_reg(c, zc_scalar_i64_result_reg(1), hi);
             c->expr.is_float = 0;
             c->expr.is_64 = 0;
             ir_emit_jmp(c, c->lowering.epilogue_label);

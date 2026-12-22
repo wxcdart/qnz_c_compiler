@@ -220,7 +220,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                 } else if (pfp && a32_plain &&
                            (ps->type.tag == TYPE_FLOAT || ps->type.tag == TYPE_DOUBLE)) {
-                    unsigned lanes = ps->type.tag == TYPE_FLOAT ? 1 : 2;
+                    unsigned lanes = zc_scalar_layout_zt(c, &ps->type).words;
                     if (abi32_a32_take_vfp(&a32_used, lanes, lanes) < 0) {
                         if (ps->type.tag == TYPE_FLOAT) {
                             stack_named++;
@@ -248,39 +248,14 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                          * with no even rule), or an aligned stack pair once
                          * the GP stream is full - the Sprint 575 word stream,
                          * now reachable in variadic functions too. */
-                        if (gp_idx < gp_regs) {
-                            gp_idx++;
-                            if (gp_idx < gp_regs) gp_idx++;
-                            else stack_named++;
-                        } else {
-                            if (stack_named & 1) stack_named++;
-                            stack_named += 2;
-                        }
+                        (void)zc_scalar_arg32_pair(c, true, gp_regs, &gp_idx, &stack_named);
                     } else {
                         stack_named++;
                     }
                 } else {
-                    if (zc_target_traits(c)->is_32bit && ps->type.size == 8) {
-                        if (c->tgt.isa == ISA_RISCV32) {
-                            /* Sprint 764: named riscv32 long long packs
-                             * (no even rule) and may split a7/stack. */
-                            for (int w = 0; w < 2; w++) {
-                                if (gp_idx < gp_regs) gp_idx++;
-                                else {
-                                    if (w == 0 && (stack_named & 1)) stack_named++;
-                                    stack_named++;
-                                }
-                            }
-                        } else {
-                            if (gp_idx & 1) gp_idx++;
-                            if (gp_idx + 2 <= gp_regs) {
-                                gp_idx += 2;
-                            } else {
-                                gp_idx = gp_regs;
-                                if (stack_named & 1) stack_named++;
-                                stack_named += 2;
-                            }
-                        }
+                    if (zc_scalar_layout(c, ps->type.size == 8 ? 8 : 4, false).words == 2) {
+                        (void)zc_scalar_arg32_pair(c, c->tgt.isa == ISA_RISCV32, gp_regs,
+                                                  &gp_idx, &stack_named);
                     } else {
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                     }
@@ -910,10 +885,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             /* 8-byte scalars only: an 8-byte struct/union is two
              * unaligned word slots, handled by the aggregate path
              * below (Sprint 451). */
-            bool is_8byte = (is_fp && t_t->kind == TYPE_KIND_DOUBLE) ||
-                            (t_t && type_size(t_t) == 8 &&
-                             t_t->kind != TYPE_KIND_STRUCT &&
-                             t_t->kind != TYPE_KIND_UNION);
+            ZcScalarLayout scalar = zc_scalar_va_layout(c, t_t, is_fp);
             /* AAPCS32 base PCS: an anonymous _Float16/__bf16 argument
              * occupies one 4-byte word (register save slot or overflow
              * word) with the bits in its low half; the upper half is
@@ -983,7 +955,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     }
                 } else if (is_vec8) {
                     zc_va32_unit8_addr(c, addr_gp, addr_gp_end, addr_ovf, gp_save_bytes, result_temp);
-                } else if (is_8byte) {
+                } else if (scalar.words == 2) {
                     /* Double or 64-bit int: 8-byte aligned, 8 bytes size.
                      * In AAPCS32/ILP32, an 8-byte argument in registers must begin in an even-numbered
                      * register pair. The register save area runs from (gp_end_val - gp_save_bytes) to
@@ -1013,7 +985,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
 
                     /* Check if gp_aligned + 8 <= gp_end_val */
                     int step8 = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, step8, 8);
+                    ir_emit_mov_imm(c, step8, scalar.value_bytes);
                     int gp_next = zc_alloc_temp(c);
                     ir_emit_add(c, gp_next, gp_aligned, step8);
 
@@ -1023,7 +995,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     ir_emit_je(c, cond, ovf_label);
 
                     /* In register save area */
-                    if (is_fp) {
+                    if (scalar.floating) {
                         ir_emit_vloadsd(c, (uint32_t)result_temp, (uint32_t)gp_aligned);
                     } else {
                         ir_emit_load64(c, result_temp, gp_aligned, 0);
@@ -1039,21 +1011,21 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
 
                     /* Align ovf up to 8 */
                     int ot7 = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, ot7, 7);
+                    ir_emit_mov_imm(c, ot7, (int)scalar.value_bytes - 1);
                     int ot_add = zc_alloc_temp(c);
                     ir_emit_add(c, ot_add, ovf_val, ot7);
                     int ot_mask = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, ot_mask, -8);
+                    ir_emit_mov_imm(c, ot_mask, -(int)scalar.value_bytes);
                     int ovf_aligned = zc_alloc_temp(c);
                     ir_emit_and(c, ovf_aligned, ot_add, ot_mask);
 
-                    if (is_fp) {
+                    if (scalar.floating) {
                         ir_emit_vloadsd(c, (uint32_t)result_temp, (uint32_t)ovf_aligned);
                     } else {
                         ir_emit_load64(c, result_temp, ovf_aligned, 0);
                     }
                     int ostep8 = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, ostep8, 8);
+                    ir_emit_mov_imm(c, ostep8, scalar.value_bytes);
                     int new_ovf = zc_alloc_temp(c);
                     ir_emit_add(c, new_ovf, ovf_aligned, ostep8);
                     ir_emit_store_32(c, new_ovf, addr_ovf);
@@ -1109,7 +1081,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 }
             }
             c->expr.is_float = is_fp ? 1 : 0;
-            c->expr.is_64 = (is_8byte && !is_fp && !is_vec8) ? 1 : 0;
+            c->expr.is_64 = (scalar.words == 2 && !scalar.floating && !is_vec8) ? 1 : 0;
             c->expr.is_128 = (t_t && t_t->kind == TYPE_KIND_INT128) ? 1 : 0;
             return result_temp;
         }

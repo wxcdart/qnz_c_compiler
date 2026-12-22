@@ -413,8 +413,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     }
                     /* Sprint 172 (rv32 i64 ABI): 64-bit parameters consume TWO
                      * GP argument units on rv32/aarch32 - use the frame path (is_64_scalar). */
-                    if (zc_target_is_32bit(c) &&
-                        (sym->type.tag == TYPE_INT64 || sym->type.tag == TYPE_UINT64)) {
+                    if (zc_scalar_i64_pair(c, &sym->type)) {
                         can_promote_params = false; break;
                     }
                     /* Complex and HFA parameters need frame storage for their lanes. */
@@ -685,8 +684,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             /* A 128-bit integer uses the same two GP units as a 16-byte struct chunk. */
             bool is_128_scalar = !cap_byref && (sym->type.tag == TYPE_INT128 || sym->type.tag == TYPE_UINT128);
             if (is_128_scalar) is_multi_chunk_struct = true;
-            bool is_64_scalar = (!cap_byref && zc_target_is_32bit(c) &&
-                                 (sym->type.tag == TYPE_INT64 || sym->type.tag == TYPE_UINT64));
+            bool is_64_scalar = !cap_byref && zc_scalar_i64_pair(c, &sym->type);
             if (!cap_byref && (!fn->is_nested || c->opts.ext80_long_double) && c->tgt.isa == ISA_X86_64 && !is_ms_fn && (sym->type.is_long_double || (zero_cc_type_is_complex(&sym->type) && sym->type.base && sym->type.base->is_long_double))) {
                 /* Sprint 524/526: LD/_Complex LD param (fixed or named variadic): SysV x87 stack slot. */
                 bool cx = zero_cc_type_is_complex(&sym->type); if (stack_idx & 1) stack_idx++;
@@ -698,19 +696,15 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 stack_idx += cx ? 4 : 2;
             } else if (is_64_scalar && c->tgt.isa == ISA_AARCH32 && !fn->is_variadic) {
                 zc_a32_save_core_pair_param(c, sym->stack_offset, &int_idx, &stack_idx);
-            } else if (is_64_scalar || (a32_base_fp && sym->type.tag == TYPE_DOUBLE)) {
-                bool rv32_named = is_64_scalar && c->tgt.isa == ISA_RISCV32;
-                int nreg = BE(c)->conv->int_arg_reg_count;
-                if (!rv32_named && (int_idx & 1)) int_idx++;
-                if (rv32_named && int_idx >= nreg && (stack_idx & 1)) stack_idx++;
+            } else if (is_64_scalar || (a32_base_fp && zc_scalar_layout_zt(c, &sym->type).words == 2)) {
+                ZcScalarPair pair = zc_scalar_arg32_pair(c, is_64_scalar && c->tgt.isa == ISA_RISCV32,
+                                                         BE(c)->conv->int_arg_reg_count, &int_idx, &stack_idx);
                 for (int w = 0; w < 2; w++) {
                     int32_t dst = sym->stack_offset - 4 * w;
-                    if (int_idx < nreg && (rv32_named || w || int_idx + 1 < nreg)) {
-                        ir_emit_param_save_int(c, int_idx++, dst);
+                    if (w < pair.gpr_words) {
+                        ir_emit_param_save_int(c, pair.gpr + w, dst);
                     } else {
-                        if (!rv32_named) { int_idx = nreg;
-                            if (w == 0 && (stack_idx & 1)) stack_idx++; }
-                        int32_t off = zc_target_caller_arg_offset(c) + 4 * stack_idx++;
+                        int32_t off = zc_target_caller_arg_offset(c) + 4 * (pair.stack + w - pair.gpr_words);
                         ir_emit_load(c, VREG_0, BE(c)->fp_reg, off);
                         ir_emit_store(c, VREG_0, BE(c)->fp_reg, -dst);
                     }
@@ -1455,7 +1449,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
          * raw bits to r0 or r0:r1 for base PCS at the common exit. */
         c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
         int32_t slot = c->loc.stack_frame;
-        bool single = lowering_fn->return_type.tag == TYPE_FLOAT;
+        bool single = zc_scalar_layout_zt(c, &lowering_fn->return_type).words == 1;
         if (single) {
             int addr = zc_alloc_temp(c);
             ir_emit_lea(c, addr, BE(c)->fp_reg, -slot);

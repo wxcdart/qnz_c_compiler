@@ -2166,9 +2166,8 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         t128 = false;
     }
 
-    bool p64 = (zc_target_is_32bit(c) && eff_param_count > 0 && (param_idx - 1) < eff_param_count &&
-                (eff_params[param_idx - 1].tag == TYPE_INT64 ||
-                 eff_params[param_idx - 1].tag == TYPE_UINT64));
+    bool p64 = eff_param_count > 0 && (param_idx - 1) < eff_param_count &&
+               zc_scalar_i64_pair(c, &eff_params[param_idx - 1]);
     bool t64 = (zc_target_is_32bit(c) && c->expr.is_64);
     c->expr.is_64 = 0;
     if (ilp32_vec8) {
@@ -2268,21 +2267,14 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         int hi_temp = zc_alloc_temp(c);
         ir_emit_trunc64_32(c, lo_temp, (*temp));
         ir_emit_hi64(c, hi_temp, (*temp));
-        /* Named RV32 pairs can split at a7; AArch32 fixed integers use the shared no-split rule. */
         bool rv32_named = c->tgt.isa == ISA_RISCV32 && !(is_callee_variadic && param_idx > named_params);
-        bool a32_fixed = c->tgt.isa == ISA_AARCH32 && p64 && !ilp32_vec8 && !is_callee_variadic;
         int gp = *gp_stream, stack = *stack_arg_count;
-        Abi32A32Pair pair = a32_fixed ? abi32_a32_take_i64_pair(&gp, &stack) : (Abi32A32Pair){0};
-        bool pad = a32_fixed ? pair.gpr > *gp_stream :
-                   !rv32_named && *gp_stream + 1 < gp_regs_avail && (*gp_stream & 1);
+        bool a32_fixed = c->tgt.isa == ISA_AARCH32 && p64 && !ilp32_vec8 && !is_callee_variadic;
+        ZcScalarPair pair = zc_scalar_arg32_pair(c, rv32_named, a32_fixed ? 4 : gp_regs_avail, &gp, &stack);
+        bool pad = pair.gpr > *gp_stream;
         if (pad) (*gp_stream)++;
-        bool pair_reg = a32_fixed ? pair.gpr >= 0 : *gp_stream + 1 < gp_regs_avail;
-        if (!rv32_named && !pair_reg) {
-            *gp_stream = gp_regs_avail;
-            *stack_arg_count = a32_fixed ? pair.stack : (*stack_arg_count + 1) & ~1;
-        } else if (rv32_named && *gp_stream >= gp_regs_avail) {
-            *stack_arg_count = (*stack_arg_count + 1) & ~1;
-        }
+        if (!pair.gpr_words && !rv32_named) *gp_stream = gp;
+        if (pair.stack >= 0) *stack_arg_count = pair.stack;
         /* Emit the alignment hole as an explicit dummy register argument. */
         for (int w = pad ? -1 : 0; w < 2; w++) {
             int word = w > 0 ? hi_temp : lo_temp;
@@ -2290,7 +2282,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                 word = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, word, 0);
             }
-            bool in_reg = w < 0 || (rv32_named ? *gp_stream < gp_regs_avail : pair_reg);
+            bool in_reg = w < pair.gpr_words;
             int_spill_stack_pos[*int_arg_idx] = in_reg ? 255 : (uint8_t)((*stack_arg_count)++);
             if (in_reg && w >= 0) (*gp_stream)++;
             if (*int_arg_idx < IR_CALL_MAX_ARGS) {
@@ -3080,7 +3072,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                 int_arg_idx++;
                             }
                         }
-                        if (gp_stream + 1 < gp_regs_avail) {
+                        int gp = gp_stream, stack = stack_arg_count;
+                        ZcScalarPair pair = zc_scalar_arg32_pair(c, false, gp_regs_avail, &gp, &stack);
+                        if (pair.gpr_words) {
                             /* Fits in register pair (e.g. r2:r3) */
                             int_spill_stack_pos[int_arg_idx] = 255;
                             int_spill_offsets[int_arg_idx] = slot;
@@ -3093,8 +3087,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             int_arg_idx++;
                         } else {
                             /* Exhausted GPRs: pass on stack */
-                            gp_stream = gp_regs_avail;
-                            if (stack_arg_count & 1) stack_arg_count++; /* 8-byte stack alignment */
+                            gp_stream = gp;
+                            stack_arg_count = pair.stack;
                             int_spill_stack_pos[int_arg_idx] = (uint8_t)(stack_arg_count++);
                             int_spill_offsets[int_arg_idx] = slot;
                             int_arg_idx++;
@@ -3232,7 +3226,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     if (a32_plain_arg && fp_arg_idx != a32_fp_table_expect)
                         a32_plain_arg = false;  /* another FP entry intervened */
                     if (a32_plain_arg) {
-                        unsigned lanes = abi_float_arg ? 1 : 2;
+                        unsigned lanes = zc_scalar_layout(c, abi_float_arg ? 4 : 8, true).words;
                         int lane = abi32_a32_take_vfp(&a32_fp_used, lanes, lanes);
                         if (lane < 0) {
                             if (abi_float_arg)
@@ -3729,7 +3723,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
                     int32_t slot = c->loc.stack_frame;
                     ir_emit_store(c, VREG_0, BE(c)->fp_reg, -slot);
-                    if (call_ret_type.tag == TYPE_FLOAT) {
+                    if (zc_scalar_layout_zt(c, &call_ret_type).words == 1) {
                         int addr = zc_alloc_temp(c);
                         ir_emit_lea(c, addr, BE(c)->fp_reg, -slot);
                         ir_emit_vloadss(c, fp_res, addr);
@@ -3811,11 +3805,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 return res;
             }
 
-            if (zc_ilp32_i64_ret_pair(c, &call_ret_type)) {
+            if (zc_scalar_i64_pair(c, &call_ret_type)) {
                 int lo = zc_alloc_temp(c);
-                ir_emit_mov_reg(c, lo, VREG_0);
+                ir_emit_mov_reg(c, lo, zc_scalar_i64_result_reg(0));
                 int hi = zc_alloc_temp(c);
-                ir_emit_mov_reg(c, hi, VREG_2);
+                ir_emit_mov_reg(c, hi, zc_scalar_i64_result_reg(1));
                 int res = zc_alloc_temp(c);
                 ir_emit_mk64(c, res, lo, hi);
                 c->expr.is_float = 0;
