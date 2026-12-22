@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 981 | [Diagnostics-only invalid accepts](in-flight/981.md) | Develop | claimed | `c1ff877c` | 2026-12-28T18:20:00-05:00 | 19 after 971,980 |
 | 990 | [AArch32 and AArch64 unordered scalar FP relations](in-flight/990.md) | Instinct compiler lane | claimed | `dc190e73` | 2026-12-28T22:59:13-05:00 |  |
 
 ## Parked claims

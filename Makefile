@@ -236,6 +236,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/jit/jit_atexit.o \
 	src/zero_cc/jit/compile_unit.o \
 	src/zero_cc/jit/compile.o \
+	src/zero_cc/jit/tls_decl.o \
 	src/zero_cc/linker/elf_reader.o \
 	src/zero_cc/linker/partial_link.o \
 	src/zero_cc/linker/ar_reader.o \

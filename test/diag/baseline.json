@@ -242,6 +242,37 @@
       ],
       "gcc_error_count": 0,
       "gcc_categories": []
+    },
+    "42_atomic_bitfield": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 1,
+      "zerocc_categories": [
+        "atomic-bitfield"
+      ],
+      "gcc_error_count": 1,
+      "gcc_categories": [
+        "atomic-bitfield"
+      ]
+    },
+    "43_sizeof_bitfield": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 1,
+      "zerocc_categories": [
+        "sizeof-bitfield"
+      ],
+      "gcc_error_count": 1,
+      "gcc_categories": []
+    },
+    "44_cxpart_ternary_assign": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 1,
+      "zerocc_categories": [
+        "lvalue-required"
+      ],
+      "gcc_error_count": 1,
+      "gcc_categories": [
+        "lvalue-required"
+      ]
     }
   }
 }

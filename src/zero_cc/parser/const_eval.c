@@ -470,6 +470,8 @@ int64_t eval_sizeof(ZeroCCCompiler *c, size_t *pos)
             sz_paren_done = has_paren;
         }
     }
+    if (ty.is_bitfield)
+        diag_report_error_at_token(c, "'sizeof' applied to a bit-field");
     if (has_paren && !sz_paren_done && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
     if (!is_type_operand || sz_paren_done) {
         ty = zc_type_symbol_postfix(c, pos, ty);
@@ -496,6 +498,8 @@ int64_t eval_alignof(ZeroCCCompiler *c, size_t *pos)
         }
         ty = has_paren ? zero_cc_type_of_equality(c, pos) : zero_cc_type_of_unary(c, pos);
     }
+    if (ty.is_bitfield)
+        diag_report_error_at_token(c, "'_Alignof' applied to a bit-field");
     if (has_paren && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
     return ty.align ? ty.align : 1;
 }

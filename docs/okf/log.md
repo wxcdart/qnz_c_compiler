@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T03:45:18Z
+timestamp: 2026-12-22T03:45:56Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -20,6 +20,9 @@ rule in AGENTS.md section 3. New entries are prepended by
 
 ## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 989: match RISC-V raw and GNU text scalar FP predicates, including unordered NaN.
+
+## 2026-12-22 — Updated `frontend-and-types.md`
+- Sprint 981: atomic bit-field/sizeof bit-field/cxpart non-lvalue rejects; walker shift/bitwise levels; TLS brace init
 
 ## 2026-12-22 — Updated `frontend-and-types.md`
 - Sprint 980: virtual-header exclusion calls are compile errors, not implicit host-libc binding

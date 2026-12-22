@@ -877,6 +877,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             uint8_t bit_width = 0;
             if (c->lex.tokens[c->lex.token_pos].type == TK_COLON) {
                 is_bitfield = true;
+                if (inner_type.is_atomic) diag_report_error_at_token(c, "bit-field '%s' has atomic type", mname); /* Sprint 981 */
                 c->lex.token_pos++;
                 int64_t bw = zero_cc_eval_const_expr(c);
                 bit_width = (bw > 0) ? (uint8_t)bw : 0;
@@ -1172,6 +1173,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     if (c->lex.token_pos < c->lex.token_count &&
                         c->lex.tokens[c->lex.token_pos].type == TK_COLON) {
                         c_is_bf = true;
+                        if (inner_type.is_atomic) diag_report_error_at_token(c, "bit-field '%s' has atomic type", cname);
                         c->lex.token_pos++;
                         int64_t bw = zero_cc_eval_const_expr(c);
                         c_bw = (bw > 0) ? (uint8_t)bw : 0;
@@ -1753,6 +1755,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             uint8_t bit_width = 0;
             if (c->lex.tokens[c->lex.token_pos].type == TK_COLON) {
                 is_bitfield = true;
+                if (member_is_atomic) diag_report_error_at_token(c, "bit-field '%s' has atomic type", mname); /* Sprint 981 */
                 c->lex.token_pos++;
                 int64_t bw = zero_cc_eval_const_expr(c);
                 bit_width = (bw > 0) ? (uint8_t)bw : 0;

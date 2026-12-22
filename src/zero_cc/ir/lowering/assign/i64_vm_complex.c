@@ -9,6 +9,16 @@
 
 /* Sprint 378/379: rv32 64-bit, VM struct and complex assignments, split out of lower_expr_assign. Returns true when it lowered the assignment. */
 
+/* Sprint 981: __real__/__imag__ part assignment needs an lvalue complex
+ * operand; a ternary/call/cast operand was silently accepted and the
+ * store went to a temporary copy (lost). */
+static bool zc_cxpart_operand_is_lvalue(ZeroCCASTNode *n) {
+    if (!n) return false;
+    return n->tag == NODE_IDENT || n->tag == NODE_MEMBER ||
+           n->tag == NODE_INDEX || n->tag == NODE_COMPOUND_LIT ||
+           (n->tag == NODE_UNOP && n->aux.op == TK_STAR);
+}
+
 /* Sprint 985: __real__/__imag__ assignment on AArch64 _Complex long
  * double. The internal object keeps double payloads at stride 16,
  * but a scalar long double assign would copy the binary128 object
@@ -793,6 +803,12 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 }
                 if (lhs_is_cxpart && node->right != AST_NULL) {
                     ZeroCCASTNode *cxan = zero_cc_ast_get(arena, left_node->right);
+                    if (!zc_cxpart_operand_is_lvalue(cxan)) {
+                        diag_report_error_at_token(c,
+                            "lvalue required as left operand of assignment");
+                        *res = TEMP_NONE;
+                        return true;
+                    }
                     TypeInfo *cxati = cxan ? ast_node_get_typeinfo(c, cxan) : NULL;
                     const TypeInfo *pel_ti = (cxati && cxati->kind == TYPE_KIND_COMPLEX) ? cxati->details.array.base : NULL;
                     const ZeroCCType *pel_zt = NULL;
@@ -1270,6 +1286,12 @@ bool zc_incdec_complex_part(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         }
         ZeroCCASTNode *cxan = cxpart ? zero_cc_ast_get(arena, operand->right)
                                      : operand;
+        if (cxpart && !zc_cxpart_operand_is_lvalue(cxan)) {
+            diag_report_error_at_token(c,
+                "lvalue required as increment/decrement operand");
+            *res = TEMP_NONE;
+            return true;
+        }
         TypeInfo *cxati = cxan ? ast_node_get_typeinfo(c, cxan) : NULL;
         const TypeInfo *pel_ti = (cxati && cxati->kind == TYPE_KIND_COMPLEX)
                                      ? cxati->details.array.base : NULL;

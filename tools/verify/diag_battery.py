@@ -71,6 +71,9 @@ CATEGORIES = [
     ("implicit-decl", re.compile(r"implicit declaration of (function|variable)")),
     ("called-not-func", re.compile(r"called object is not a function|is not a (function|callable)")),
     ("virtual-header-exclusion", re.compile(r"virtual-header exclusion")),
+    ("atomic-bitfield", re.compile(r"bit-field .* has atomic type")),
+    ("sizeof-bitfield", re.compile(r"'sizeof' applied to a bit-field")),
+    ("lvalue-required", re.compile(r"lvalue required")),
 ]
 
 

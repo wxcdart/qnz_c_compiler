@@ -108,6 +108,7 @@ typedef struct ZeroCCType {
     ZeroCCStructMember *members;     /* For STRUCT/UNION (heap; NULL when none) */
     size_t members_cap;              /* capacity of the heap members array */
     bool is_atomic;                       /* For _Atomic */
+    bool is_bitfield;                     /* Sprint 981: walker marker for a bit-field member access (sizeof/_Alignof reject it) */
     bool is_const;
     bool is_volatile;
     bool is_restrict;

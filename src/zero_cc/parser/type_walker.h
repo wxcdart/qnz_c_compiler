@@ -22,6 +22,7 @@ int64_t eval_alignof(ZeroCCCompiler *c, size_t *pos);
 bool zero_cc_tok_is_type_start(ZeroCCCompiler *c, size_t pos);
 static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos);
 static inline ZeroCCType zero_cc_type_of_relational(ZeroCCCompiler *c, size_t *pos);
+static inline ZeroCCType zero_cc_type_of_shift(ZeroCCCompiler *c, size_t *pos);
 static inline ZeroCCType zc_type_arithmetic_result(ZeroCCType a, ZeroCCType b);
 static inline ZeroCCType zero_cc_type_of_additive(ZeroCCCompiler *c, size_t *pos);
 static inline ZeroCCType zero_cc_type_of_multiplicative(ZeroCCCompiler *c, size_t *pos);
@@ -59,6 +60,28 @@ static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos
             break;
         }
     }
+    /* Sprint 981: bitwise/logical levels were missing from the walker,
+     * so `sizeof (a & b)` / `sizeof (a && b)` left the operator
+     * unconsumed and the caller reported a parse error on valid code.
+     * Bitwise yields the usual-arithmetic result; logical yields int. */
+    while (*pos < c->lex.token_count) {
+        ZeroCCTokType op = c->lex.tokens[*pos].type;
+        if (op != TK_AMP && op != TK_PIPE && op != TK_CARET &&
+            op != TK_LOGAND && op != TK_LOGOR) break;
+        (*pos)++;
+        ZeroCCType right = zero_cc_type_of_relational(c, pos);
+        while (*pos < c->lex.token_count &&
+               (c->lex.tokens[*pos].type == TK_EQ ||
+                c->lex.tokens[*pos].type == TK_NE)) {
+            (*pos)++;
+            zero_cc_type_of_relational(c, pos);
+            right = zero_cc_type_int();
+        }
+        if (op == TK_LOGAND || op == TK_LOGOR) left = zero_cc_type_int();
+        else if (left.size > 8 || right.size > 8)
+            left = left.size >= right.size ? left : right;
+        else left = zc_type_arithmetic_result(left, right);
+    }
     /* C99 6.5.15: conditional expression in a type context
      * (`sizeof ((c ? a : b).c)`).  Both operands must be compatible;
      * the result type is that of the (struct/union) operands. */
@@ -80,6 +103,7 @@ static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos
         else if (zero_cc_type_is_arithmetic(&t) || zero_cc_type_is_arithmetic(&f) || t.is_complex || f.is_complex)
             left = zc_type_arithmetic_result(t, f);
         else left = zero_cc_type_int();
+        left.is_bitfield = false; /* conditional result is a value */
     }
     /* Assignment in a type context (`sizeof ((p = b)[0])`): the result
      * type is the (unqualified) type of the left operand (C99 6.5.16);
@@ -92,6 +116,7 @@ static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos
             op == TK_SHL_ASSIGN || op == TK_SHR_ASSIGN) {
             (*pos)++;
             zero_cc_type_of_equality(c, pos);
+            left.is_bitfield = false; /* assignment result is a value */
         }
     }
     return left;
@@ -117,16 +142,31 @@ static inline ZeroCCType zero_cc_type_of_comma(ZeroCCCompiler *c, size_t *pos)
 
 static inline ZeroCCType zero_cc_type_of_relational(ZeroCCCompiler *c, size_t *pos)
 {
-    ZeroCCType left = zero_cc_type_of_additive(c, pos);
+    ZeroCCType left = zero_cc_type_of_shift(c, pos);
     while (true) {
         ZeroCCTokType op = c->lex.tokens[*pos].type;
         if (op == TK_LT || op == TK_GT || op == TK_LE || op == TK_GE) {
             (*pos)++;
-            zero_cc_type_of_additive(c, pos);
+            zero_cc_type_of_shift(c, pos);
             left = zero_cc_type_int();
         } else {
             break;
         }
+    }
+    return left;
+}
+
+/* Sprint 981: shift level (C99 6.5.7) was missing, so `sizeof (a << 1)`
+ * was a parse error. The result is the promoted left operand type. */
+static inline ZeroCCType zero_cc_type_of_shift(ZeroCCCompiler *c, size_t *pos)
+{
+    ZeroCCType left = zero_cc_type_of_additive(c, pos);
+    while (*pos < c->lex.token_count) {
+        ZeroCCTokType op = c->lex.tokens[*pos].type;
+        if (op != TK_SHL && op != TK_SHR) break;
+        (*pos)++;
+        zero_cc_type_of_additive(c, pos);
+        if (left.size < 4) left = zero_cc_type_int();
     }
     return left;
 }
@@ -224,6 +264,7 @@ static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos)
         /* C11 6.5.3.3: unary + - ~ apply the integer promotions, so
          * sizeof(~(unsigned char)1) == sizeof(int); ++/-- keep the
          * operand type. Vector/complex operands keep theirs. */
+        operand.is_bitfield = false; /* promotion: sizeof(+s.a) is valid */
         if (t != TK_INC && t != TK_DEC && !operand.is_complex &&
             !zero_cc_type_is_vector(&operand) &&
             (operand.tag == TYPE_BOOL || operand.tag == TYPE_INT8 ||
@@ -675,6 +716,7 @@ static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType 
         ZeroCCType member_ty;
         memset(&member_ty, 0, sizeof(member_ty));
         member_ty.tag = m->tag;
+        member_ty.is_bitfield = m->is_bitfield;
         member_ty.size = m->size;
         member_ty.align = m->align;
         member_ty.base = m->base;

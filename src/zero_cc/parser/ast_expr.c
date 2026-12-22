@@ -1400,6 +1400,10 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                     ty = zero_cc_type_of_equality(c, &pos);
                 }
             }
+            /* Sprint 981: C11 6.5.3.4p1 - sizeof shall not be applied
+             * to a bit-field (was silently accepted). */
+            if (ty.is_bitfield)
+                diag_report_error_at_token(c, "'sizeof' applied to a bit-field");
             /* Compound literal operand: `sizeof (struct s){ 1, 2 }` - the
              * closing paren (if any) precedes the brace group; the value is
              * the type size. */
@@ -1494,6 +1498,8 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 }
                 ty = has_paren ? zero_cc_type_of_equality(c, &pos) : zero_cc_type_of_unary(c, &pos);
             }
+            if (ty.is_bitfield)
+                diag_report_error_at_token(c, "'_Alignof' applied to a bit-field");
             if (has_paren && pos < c->lex.token_count && c->lex.tokens[pos].type == TK_RPAREN) pos++;
             c->lex.token_pos = pos;
             size_t align = ty.align ? ty.align : 1;
