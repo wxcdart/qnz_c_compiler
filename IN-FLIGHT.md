@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1015 | [Joint 2 share grouped and indirect ABI layout in common consumers](in-flight/1015.md) | Instinct compiler lane | claimed | `a3235614` | 2026-12-29T08:02:46-05:00 | 40 after 1014 |
 | 1016 | [Joint 2 route fixed-vector consumers through the shared ABI layout](in-flight/1016.md) | Instinct compiler lane | claimed | `80f52430` | 2026-12-29T08:02:50-05:00 | 41 after 1015 |
 | 1022 | [Joint 1 residual clear ILP32 matrix known-wrong ratchet](in-flight/1022.md) | Develop | claimed | `7266a7c3` | 2026-12-29T09:51:48-05:00 | 45 after 1016 |
 | 1024 | [Joint 1 residual adopt abi32_ret in return consumers](in-flight/1024.md) | Develop | claimed | `7266a7c3` | 2026-12-29T09:51:48-05:00 | 47 after 1023 |

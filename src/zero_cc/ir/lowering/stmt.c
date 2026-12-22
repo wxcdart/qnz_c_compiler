@@ -138,7 +138,7 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
      * must run in this activation's ordinary epilogue. */
     if (!cur_fn || cur_fn->is_variadic || cur_fn->has_tramp_pool_children) return false;
     if (cur_fn->is_nested && cur_fn->goto_pair_count > 0) return false;
-    if (zero_cc_abi_type_uses_sret(c, &cur_fn->return_type)) return false;
+    if (zc_group_current_result(c, &cur_fn->return_type).indirect) return false;
     /* A local whose address was taken may be reachable through a pointer
      * that outlives this frame: a self tail call re-enters the body and
      * reinitializes the same slots, and a sibling tail call tears the
@@ -1978,7 +1978,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                  * from the enclosing object (mirror pointer), not the
                  * frame slot holding that pointer. */
                 int src = zc_sym_addr(c, sym, 0);
-                bool uses_sret_m = cur_fn2 && zero_cc_abi_type_uses_sret(c, &cur_fn2->return_type);
+                bool uses_sret_m = cur_fn2 && zc_group_current_result(c, &cur_fn2->return_type).indirect;
                 if (!uses_sret_m && (sym->type.size <= 16 || zc_hfa_a32_result(c, &sym->type).lanes) && !zero_cc_type_is_vector(&sym->type)) {
                     if (cur_fn2 && !cur_fn2->is_variadic && zc_hfa_a32_result(c, &sym->type).lanes) {
                         zc_emit_ret_regs_from(c, &sym->type, src);
@@ -2026,7 +2026,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 return;
             }
             int32_t struct_offset = -sym->stack_offset;
-            bool uses_sret = cur_fn2 && zero_cc_abi_type_uses_sret(c, &cur_fn2->return_type);
+            bool uses_sret = cur_fn2 && zc_group_current_result(c, &cur_fn2->return_type).indirect;
             /* Sprint 527: struct { long double x; } returns in ST0. */
             if (cur_fn2 && !cur_fn2->is_ms_abi && c->tgt.isa == ISA_X86_64 &&
                 !c->is_win64_abi && zc_abi_struct_x87_return(&cur_fn2->return_type)) {
@@ -2442,7 +2442,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 return;
             }
         }
-        if (cur_fn && zero_cc_abi_type_uses_sret(c, &cur_fn->return_type)) {
+        if (cur_fn && zc_group_current_result(c, &cur_fn->return_type).indirect) {
             /* Sprint 765: narrow/FP returned as 32-bit __int128 widens to an address-form slot first. */
             if (zc_target_is_32bit(c) && (cur_fn->return_type.tag == TYPE_INT128 || cur_fn->return_type.tag == TYPE_UINT128) && !c->expr.is_128) {
                 int src_u = 0; zero_cc_expr_int_info(c, arena, node->left, &src_u);
@@ -2458,7 +2458,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             ir_emit_store(c, result_temp, BE(c)->fp_reg, -src_ptr_off);
 
             size_t st_size = (size_t)cur_fn->ret_struct_sz;
-            const size_t csz = zc_target_is_32bit(c) ? 4 : 8; int num_chunks = (int)((st_size + csz - 1) / csz);
+            ZcGroupLayout group = zc_group_layout(st_size, 1, zc_target_is_32bit(c) ? 4 : 8);
+            const size_t csz = group.unit_bytes;
+            int num_chunks = (int)group.units;
             for (int i = 0; i < num_chunks; i++) {
                 size_t rem = st_size - (size_t)i * csz;
                 int chunk_temp = zc_alloc_temp(c);

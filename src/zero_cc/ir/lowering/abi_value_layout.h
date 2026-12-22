@@ -6,6 +6,7 @@
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/ir/lowering/a64_var_hfa.h"
 #include "zero_cc/ir/lowering/abi32.h"
+#include "zero_cc/isa/tramp_stub.h"
 #include "zero_cc/types/type_info.h"
 #include "zero_cc/types/type_funcs.h"
 #include "zero_cc/types/symbols.h"
@@ -309,6 +310,48 @@ static inline ZcScalarPair zc_scalar_arg32_pair(const ZeroCCCompiler *c, bool rv
     int first = abi32_a32_even_word(*stack);
     *stack = first + 2;
     return (ZcScalarPair){-1, 0, first};
+}
+
+/* Whole aggregate groups keep their payload width, slot rounding and
+ * alignment separate from the cursor that assigns their location. */
+typedef struct {
+    size_t unit_bytes, units, slot_align_bytes;
+} ZcGroupLayout;
+
+static inline ZcGroupLayout zc_group_layout(size_t bytes, size_t align, size_t unit) {
+    return (ZcGroupLayout){unit, (bytes + unit - 1) / unit, align > unit ? align : unit};
+}
+
+static inline bool zc_group_uses_a32_vfp(const ZeroCCCompiler *c, const ZeroCCType *params,
+                                         size_t count, bool variadic) {
+    return c->tgt.isa == ISA_AARCH32 && !variadic && zc_a32_group_signature(params, count);
+}
+
+/* A hidden result location can consume argument slot zero or use a
+ * dedicated register. Keep that distinction independent of payload size. */
+typedef struct {
+    bool indirect, caller_buffer_result;
+    unsigned reserved_gp;
+    int save_index;
+} ZcGroupResult;
+
+static inline ZcGroupResult zc_group_result(const ZeroCCCompiler *c, bool indirect) {
+    if (!indirect) return (ZcGroupResult){0};
+    bool consumes_arg0 = zc_target_sret_consumes_arg0(c);
+    return (ZcGroupResult){true, !consumes_arg0, consumes_arg0 ? 1u : 0u,
+                           consumes_arg0 ? 0 : zc_target_sret_gpr(c)};
+}
+
+static inline ZcGroupResult zc_group_decl_result(const ZeroCCCompiler *c, const ZeroCCType *t,
+                                                 bool ms_abi, bool variadic) {
+    ZcGroupResult result = zc_group_result(c, zero_cc_abi_type_uses_sret_var(c, t, ms_abi, variadic));
+    if (result.indirect && !result.caller_buffer_result && zc_a32_fixed_union8_sret(c, t, variadic))
+        result.caller_buffer_result = true;
+    return result;
+}
+
+static inline ZcGroupResult zc_group_current_result(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    return zc_group_result(c, zero_cc_abi_type_uses_sret(c, t));
 }
 
 #endif

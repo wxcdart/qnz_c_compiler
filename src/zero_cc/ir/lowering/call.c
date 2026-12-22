@@ -1911,7 +1911,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
              * zerocc-internal only; gcc callers/callees pass the
              * value in memory (test/abi_interop s05/s06/s07). */
             big_mem_arg = true;
-            big_mem_chunks = (int)((arg_struct_sz + 7) / 8);
+            big_mem_chunks = (int)zc_group_layout(arg_struct_sz, 8, 8).units;
             if (big_mem_chunks > ABI_MAX_INLINE_MEM_CHUNKS) {
                 /* 16K+ chunks (c-torture execute/pr23135's 128KB
                  * struct) would blow the OP_CALL_ARG stream: a
@@ -2719,8 +2719,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             const TypeInfo *vsig /* Sprint 830: variadic HFA return is sret */ = zc_call_pointee_typeinfo(c, zero_cc_ast_get(arena, node->left));
             if (c->tgt.isa == ISA_AARCH32 && call_ret_type.tag == TYPE_UNION && call_ret_type.size == 8) zero_cc_reattach_struct_members(c, &call_ret_type);
             bool ret_variadic = (callee_fn && callee_fn->is_variadic) || (vsig && vsig->details.function.is_variadic);
-            bool callee_uses_sret = zero_cc_abi_type_uses_sret_var(c, &call_ret_type, callee_is_ms_abi, ret_variadic);
-            if (callee_uses_sret && zc_target_traits(c)->sret_consumes_arg0) gp_stream = 1;  /* hidden sret ptr takes GP slot 0 */
+            ZcGroupResult group_result = zc_group_decl_result(c, &call_ret_type, callee_is_ms_abi, ret_variadic);
+            bool callee_uses_sret = group_result.indirect;
+            gp_stream = (int)group_result.reserved_gp;
             /* A capturing nested callee's hidden params (by-reference
              * captures and nonlocal-goto pairs) take GP slots ahead of the
              * user args, so the user args' register/stack split starts
@@ -2781,8 +2782,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 is_callee_variadic = true;
                 named_params = (int)vsig->details.function.param_cnt;
             }
-            bool a32_group_mode = c->tgt.isa == ISA_AARCH32 && !is_callee_variadic && !abi_sig_variadic && /* 750: nested too, full sig incl. captures */
-                zc_a32_group_signature(eff_params, (size_t)eff_param_count) && !(callee_fn && callee_fn->is_nested && !zc_a32_group_signature(callee_fn->param_types, callee_fn->param_count));
+            bool a32_group_mode = zc_group_uses_a32_vfp(c, eff_params, (size_t)eff_param_count, is_callee_variadic || abi_sig_variadic) &&
+                (!(callee_fn && callee_fn->is_nested) || zc_group_uses_a32_vfp(c, callee_fn->param_types, callee_fn->param_count, false));
             while (arg != AST_NULL) {
                 ZeroCCASTNode *arg_node = zero_cc_ast_get(arena, arg);
                 if (int_arg_idx + fp_arg_idx >= IR_CALL_MAX_ARGS &&
@@ -3328,7 +3329,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * - AArch64 AAPCS64: pass address in x8 (Indirect Result Location Register, is_fp = 3), user args start at x0 */
             if (callee_uses_sret) {
                 c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                int32_t sret_alloc_sz = (int32_t)((call_ret_type.size + 7) & ~((size_t)7));
+                int32_t sret_alloc_sz = (int32_t)(8 * zc_group_layout(call_ret_type.size, 8, 8).units);
                 c->loc.stack_frame += sret_alloc_sz;
                 buf_stack_off = c->loc.stack_frame;
 
@@ -3337,7 +3338,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
                 if (all_arg_count < IR_CALL_MAX_ARGS) {
                     all_arg_temps[all_arg_count] = sret_buf_temp;
-                    all_arg_is_fp[all_arg_count] = zc_target_traits(c)->sret_consumes_arg0 ? 0 : 3;
+                    all_arg_is_fp[all_arg_count] = group_result.reserved_gp ? 0 : 3;
                     all_arg_count++;
                 }
             }
@@ -3355,7 +3356,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             if (!is_indirect_call && callee_fn && callee_fn->is_nested &&
                 callee_fn->nested_captured_count > 0 &&
                 callee_fn->enclosing_local_snapshot) {
-                int cap_gp = (callee_uses_sret && zc_target_traits(c)->sret_consumes_arg0), cap_stk = 0;
+                int cap_gp = (int)group_result.reserved_gp, cap_stk = 0;
                 for (size_t ci = 0; ci < callee_fn->nested_captured_count &&
                      all_arg_count < IR_CALL_MAX_ARGS; ci++) {
                     /* Prefer the LIVE enclosing local (it carries
@@ -3779,7 +3780,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     zc_convert_ld_members(c, buf_addr, &call_ret_type, false);
                 }
                 int call_res_temp = zc_alloc_temp(c);
-                if (!zc_target_traits(c)->sret_consumes_arg0 || zc_a32_fixed_union8_sret(c, &call_ret_type, ret_variadic)) {
+                if (group_result.caller_buffer_result) {
                     /* AAPCS out-of-line result: do not assume the callee echoes the address. */
                     ir_emit_lea(c, call_res_temp, BE(c)->fp_reg, -buf_stack_off);
                 } else {

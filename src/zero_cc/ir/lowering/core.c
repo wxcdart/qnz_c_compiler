@@ -528,9 +528,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
     }
 
-    bool a32_group_mode = c->tgt.isa == ISA_AARCH32 && lowering_fn &&
-                          !lowering_fn->is_variadic &&
-                          zc_a32_group_signature(lowering_fn->param_types, lowering_fn->param_count);
+    bool a32_group_mode = lowering_fn && zc_group_uses_a32_vfp(c, lowering_fn->param_types,
+        lowering_fn->param_count, lowering_fn->is_variadic);
     if (a32_group_mode) can_promote_params = false;
     bool struct_loop_unsigned = false;
     bool struct_loop = struct_loop_match(c, arena, root, lowering_fn, is_ms_fn, &struct_loop_unsigned);
@@ -574,7 +573,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
          * - System V AMD64 ABI (x86-64): RDI (param_idx=0), real params start at RSI (int_idx=1)
          * - RISC-V LP64D ABI: a0 (param_idx=0), real params start at a1 (int_idx=1)
          * - AArch64 AAPCS64 ABI: x8 (Indirect Result Location Register, param_idx=8), real params start at x0 (int_idx=0) */
-        bool uses_sret = zero_cc_abi_type_uses_sret_var(c, &fn->return_type, is_ms_fn, fn->is_variadic);
+        ZcGroupResult group_result = zc_group_decl_result(c, &fn->return_type, is_ms_fn, fn->is_variadic);
+        bool uses_sret = group_result.indirect;
         /* >16B struct/union params: pending hidden-pointer copies to run
          * after ALL param saves (see the branch below for why). */
         int32_t big_param_pt_off[64];
@@ -595,13 +595,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         int32_t rv_cxld_dst_off[64]; /* Sprint 974: deferred RV64 cx-LD */
         int rv_cxld_count = 0;
         if (uses_sret) {
-            if (!zc_target_traits(c)->sret_consumes_arg0) {
-                ir_emit_param_save_int(c, zc_target_traits(c)->sret_gpr, fn->sret_stack_offset);
-                int_idx = 0;  /* Real params still start at x0 */
-            } else {
-                ir_emit_param_save_int(c, 0, fn->sret_stack_offset);  /* param_idx=0 means RDI / a0 / RCX */
-                int_idx = 1;  /* Real params start at RSI / a1 / RDX */
-            }
+            ir_emit_param_save_int(c, group_result.save_index, fn->sret_stack_offset);
+            int_idx = (int)group_result.reserved_gp;
         }
 
         if (is_ms_fn) {
@@ -741,11 +736,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                      * pre-158 hidden-pointer convention only applies to the
                      * psABI ISAs (AArch64/RISC-V). */
                     /* Sprint 527: MEMORY arg keeps type alignment. */
-                    if (sym->type.align > 8) {
-                        int slots = (int)(sym->type.align / 8);
-                        stack_idx = (stack_idx + slots - 1) & ~(slots - 1);
-                    }
-                    int nch = (int)((sym->type.size + 7) / 8);
+                    ZcGroupLayout group = zc_group_layout(sym->type.size, sym->type.align, 8);
+                    int slots = (int)(group.slot_align_bytes / group.unit_bytes);
+                    stack_idx = (stack_idx + slots - 1) & ~(slots - 1);
+                    int nch = (int)group.units;
                     for (int ch = 0; ch < nch; ch++) {
                         int32_t chunk_off = sym->stack_offset - ch * 8;
                         int32_t caller_off = 16 + 8 * stack_idx + 8 * ch;

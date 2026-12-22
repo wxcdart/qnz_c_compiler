@@ -42,7 +42,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
              * incl. the hidden sret pointer and multi-chunk struct params). */
             int gp_regs = BE(c)->conv->int_arg_reg_count;
             int fp_regs = BE(c)->conv->fp_arg_reg_count;
-            int gp_idx = (zero_cc_abi_type_uses_sret(c, &fn->return_type) && zc_target_traits(c)->sret_consumes_arg0) ? 1 : 0;
+            int gp_idx = (int)zc_group_current_result(c, &fn->return_type).reserved_gp;
             int fp_idx = 0;
             int stack_named = 0;  /* stack-passed named params (ovf base) */
             /* Sprint 585: mirror the caller's plain AAPCS-VFP placement so named arguments in s8..s15 do
@@ -172,7 +172,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                          * overflow base must skip all of them (c-torture execute/va-arg-4: f(big, s, ...)
                          * - counting the old hidden-pointer slot made va_start skip the first variadic
                          * register). */
-                        stack_named += (int)((ps->type.size + 7) / 8);
+                        stack_named += (int)zc_group_layout(ps->type.size, ps->type.align, 8).units;
                     } else {
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                     }
@@ -1168,20 +1168,21 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     int ho = zc_alloc_temp(c);
                     ir_emit_deref(c, ho, addr_ovf_field);
                     /* Sprint 527: overflow object keeps type alignment. */
-                    if (t_t && type_align(t_t) > 8) {
+                    ZcGroupLayout group = zc_group_layout(struct_sz, t_t ? type_align(t_t) : 0, 8);
+                    if (group.slot_align_bytes > group.unit_bytes) {
                         int am1 = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, am1, (int32_t)type_align(t_t) - 1);
+                        ir_emit_mov_imm(c, am1, (int32_t)group.slot_align_bytes - 1);
                         int ha = zc_alloc_temp(c);
                         ir_emit_add(c, ha, ho, am1);
                         int mk = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, mk, -(int32_t)type_align(t_t));
+                        ir_emit_mov_imm(c, mk, -(int32_t)group.slot_align_bytes);
                         int ho_a = zc_alloc_temp(c);
                         ir_emit_and(c, ho_a, ha, mk);
                         ho = ho_a;
                     }
                     ir_emit_mov_reg(c, (uint32_t)result_temp, (uint32_t)ho);
                     int inc = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, inc, (int32_t)(((struct_sz + 7) / 8) * 8));
+                    ir_emit_mov_imm(c, inc, (int32_t)(group.units * group.unit_bytes));
                     int ho2 = zc_alloc_temp(c);
                     ir_emit_add(c, ho2, ho, inc);
                     ir_emit_store_64(c, (uint32_t)ho2, (uint32_t)addr_ovf_field);

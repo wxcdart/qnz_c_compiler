@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-22 — Updated `isa-backends.md`
+- Sprint 1015: share grouped stack layout and indirect result-pointer decisions
+
+## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 1014: share scalar widths and ILP32 pair rules across ABI lowering boundaries
 
 ## 2026-12-22 — Updated `isa-backends.md`
