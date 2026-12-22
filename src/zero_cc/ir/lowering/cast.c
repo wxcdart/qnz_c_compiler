@@ -567,8 +567,12 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
             }
             if (cast_ti && type_size(cast_ti) == 4) {
-                /* Explicit cast to float: round double to single-precision float */
+                /* Explicit cast to float: round double to single precision.
+                 * Promoted AArch32 parameters can leave the frame counter
+                 * at zero, but the backend still owns the GPR save area. */
                 int addr = zc_alloc_temp(c);
+                if (c->tgt.isa == ISA_AARCH32 && c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+                    c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
                 c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                 c->loc.stack_frame += 8;
                 int32_t off = c->loc.stack_frame;

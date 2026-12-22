@@ -112,6 +112,10 @@ rewiring deferred until after Joint 2.
 
 ## AArch32 ABI rules
 
+Scalar float casts and signaling-NaN fixups allocate scratch beyond the
+callee-save area (1021). A GCC caller with live r4–r6 checks both emitters,
+including O0 functions whose arguments stay in registers.
+
 - 64-bit integer placement goes through `abi32_a32_take_i64_pair`:
   even core pair or aligned stack pair, never split — fixed parameter
   saves and trampoline word planner (923), fixed scalar captures with a

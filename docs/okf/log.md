@@ -12,6 +12,8 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+- Sprint 1021: AArch32 scalar float conversion temporaries and signaling-NaN scratch start after the callee-save area, including with promoted arguments. The GCC split-TU sentinel checks r4–r6 in both emitters.
+
 ## 2026-12-22 — Updated `build-and-verification.md`
 - Sprint 1018 requires tested revisions, audited inert deltas and matching compiler bytes before carrying local compiler gates over a rebase.
 

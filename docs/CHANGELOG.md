@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1021: AArch32 float casts and signaling-NaN fixups keep temporary frame slots clear of saved registers.
 - Sprint 1018: Carry compiler gate results over a rebase only when prior tested revisions and compiler SHA-256 prove that both Git deltas are inert. Keep policy checks, reduced disjoint regates, and full shared-input regates.
 
 - Sprint 997: Joint 1 RISC-V32 placement extraction (narrowed): rule rows in `abi32.h` (`abi32_rv32_take_pair`, core/FP reg counts consumed by riscv32.c descriptor). No behavior change; ILP32 matrix identical. Shared-consumer rewiring deferred until after Joint 2.

@@ -418,15 +418,22 @@ static int zc_fp_bitflag_eq(ZeroCCCompiler *c, int bits, uint64_t mask, int shif
     return zc_ovf_cmp_set_imm(c, m2, cmp, cc);
 }
 
+/* Allocate only beyond the fixed AArch32 save area, including in
+ * functions whose promoted parameters never created local frame slots. */
+static int32_t zc_fp_single_fixup_slot(ZeroCCCompiler *c) {
+    if (c->tgt.isa == ISA_AARCH32 && c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    return c->loc.stack_frame;
+}
+
 void ir_emit_vstoress(ZeroCCCompiler *c, uint32_t temp_addr, uint32_t temp_src) {
     ir_emit(c, (Instr){.op = OP_VSTORESS, .temp_dest= TEMP_NONE, .temp_src1 = temp_addr, .temp_src2 = temp_src, .imm = 0, .label_idx = 0});
 
     /* sNaN fixup: materialize the double's 64-bit pattern as an int, then
      * if it was a signaling NaN (exp all-ones, mantissa != 0, quiet bit
      * clear), read the stored float bits and clear the float quiet bit. */
-    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-    c->loc.stack_frame += 8;
-    int32_t slot = c->loc.stack_frame;
+    int32_t slot = zc_fp_single_fixup_slot(c);
     ir_emit_fstore(c, temp_src, TEMP_NONE, -slot);
     int t_bits = zc_alloc_temp(c);
     ir_emit_load(c, t_bits, BE(c)->fp_reg, -slot);
@@ -500,9 +507,7 @@ void ir_emit_vloadss(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr) 
 
     /* The loaded double is a quieted qNaN; restore the signaling bit by
      * clearing bit 51 of its 64-bit pattern via a stack slot. */
-    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-    c->loc.stack_frame += 8;
-    int32_t slot = c->loc.stack_frame;
+    int32_t slot = zc_fp_single_fixup_slot(c);
     ir_emit_fstore(c, temp_dest, TEMP_NONE, -slot);
     int t_bits = zc_alloc_temp(c);
     ir_emit_load(c, t_bits, BE(c)->fp_reg, -slot);
