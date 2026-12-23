@@ -153,6 +153,9 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/zc_sysroot_rt.XXXXXX")"
       "${OBJCOPY:-objcopy}" --redefine-sym malloc_usable_size=__zc_asan_real_usable_size \
         musl_usable_size.input asan_musl_usable_size.o;;
     riscv32) ar x "$RT_DIR/$RT" soft_float.o soft_quad.o 2>/dev/null || true;;
+    riscv64)
+      ar x "$RT_DIR/$RT" soft_float.o soft_quad.o
+      [ -s soft_quad.o ] || { echo "build_sysroot: soft_quad.o missing from $RT" >&2; exit 1; };;
     *) ar x "$RT_DIR/$RT" soft_float.o 2>/dev/null || true;;
   esac
   if [ "$ARCH" = aarch64 ] && [ -z "$FROM" ]; then

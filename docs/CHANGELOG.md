@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1141: Build and stage the RV64 binary128 helpers in full and slim zero_rt using the LP64D calling convention. Verify musl floating output without libgcc while preserving the optional development fallback.
+
 - Sprint 1140: Add the ARM base-PCS `__aeabi_f2lz` helper in zero_rt for musl `llrintf`. Keep existing linker fallback and math providers unchanged.
 
 - Sprint 1139: Expose `MAP_HUGETLB` and `MAP_FIXED_NOREPLACE` from virtual `sys/mman.h`, with the same values as `linux/mman.h` in either include order.

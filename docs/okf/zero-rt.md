@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-23T22:43:40Z
+timestamp: 2026-12-23T23:20:32Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -109,6 +109,24 @@ archive members with full and slim zero_rt, no external linker or
 libgcc, under QEMU. It isolates the conversion helper: linking the full
 ARMv7VE development sysroot without libgcc still hits `__aeabi_uldivmod`
 in musl stdio. This does not change the existing development fallback.
+
+### RV64 binary128 helpers
+
+Sprint 1141 builds `soft_quad.o` into the full RV64 `zero_rt_riscv64.a`
+and requires the same member in the slim musl `libzerort.a`. The RV64
+LP64D calling convention passes binary128 in integer register pairs
+because it is wider than ABI_FLEN; the binary128 arithmetic is unchanged.
+Musl still owns the math functions and stdio. The optional libgcc staging in
+the development sysroot and release support scopes are unchanged.
+
+`python3 tools/verify/riscv64_musl_quad.py --compiler build/bin/zerocc
+--sysroot <rv64-musl-sysroot> --qemu <qemu-riscv64-static> --reference-cc
+<rv64-musl-gcc>` checks real musl math and exact floating `printf` output
+at `-O0` through `-O3`, with and without `-lm`. It also checks actual
+binary128 calls from an independent LP64D caller object. The reference
+compiler only emits that object; ZeroCC links both sets of executables
+without a toolchain on `PATH`. `--with-libgcc` checks a separate
+fallback-present development sysroot, not the no-libgcc configuration.
 
 ### Math and verification boundaries
 

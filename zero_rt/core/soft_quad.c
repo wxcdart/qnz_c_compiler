@@ -21,6 +21,13 @@
 
 typedef unsigned __int128 tf_t;
 
+#if defined(__riscv) && __riscv_xlen == 64
+/* The musl LP64D ABI passes binary128 in integer register pairs because
+ * it is wider than ABI_FLEN. Use the integer payload type at this ABI
+ * boundary; the soft-quad core still interprets IEEE binary128 bits. */
+#define __float128 tf_t
+#endif
+
 typedef union { double d; uint64_t u; } zc_sq_df_u;
 typedef union { float f; uint32_t u; } zc_sq_sf_u;
 
@@ -549,7 +556,7 @@ void __multf3(tf_t *out, const tf_t *a, const tf_t *b) { *out = sq_multf3(*a, *b
 void __divtf3(tf_t *out, const tf_t *a, const tf_t *b) { *out = sq_divtf3(*a, *b); }
 void __sqrttf2(tf_t *out, const tf_t *a) { *out = sq_sqrttf2(*a); }
 #else
-/* LP64 exports use the libgcc calling convention: __float128 values
+/* The x86-64 exports use the libgcc calling convention: __float128 values
  * travel in FP register pairs (x86-64 SysV: xmm0:xmm1), NOT as
  * integer-class __int128 pairs. The distinction is load-bearing:
  * these objects are linked into host-compiled binaries (the JIT
@@ -557,7 +564,8 @@ void __sqrttf2(tf_t *out, const tf_t *a) { *out = sq_sqrttf2(*a); }
  * the compiler), where a tf_t-signatured __addtf3 would shadow
  * libgcc's and receive its arguments in the wrong registers. The
  * sq_ cores keep the tf_t representation; the wrappers convert via
- * tf_from_q / tf_to_q (defined above the comparison exports). */
+ * tf_from_q / tf_to_q (defined above the comparison exports). On RV64
+ * the ABI type is tf_t itself so binary128 uses integer register pairs. */
 __float128 __extenddftf2(double a) { return tf_to_q(sq_extenddftf2(a)); }
 double __trunctfdf2(__float128 a) { return sq_trunctfdf2(tf_from_q(a)); }
 __float128 __extendsftf2(float a) { return tf_to_q(sq_extendsftf2(a)); }

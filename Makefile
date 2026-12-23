@@ -1281,6 +1281,7 @@ ZERO_RT_RISCV64_OBJS = $(BUILD_DIR)/obj/zero_rt_riscv64/os.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv64/exit.o $(BUILD_DIR)/obj/zero_rt_riscv64/stdio.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv64/d2s.o $(BUILD_DIR)/obj/zero_rt_riscv64/d2fixed.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv64/int128.o $(BUILD_DIR)/obj/zero_rt_riscv64/soft_float.o $(BUILD_DIR)/obj/zero_rt_riscv64/errno.o \
+                       $(BUILD_DIR)/obj/zero_rt_riscv64/soft_quad.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv64/complex.o $(BUILD_DIR)/obj/zero_rt_riscv64/atomic.o $(BUILD_DIR)/obj/zero_rt_riscv64/thread.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv64/san.o $(BUILD_DIR)/obj/zero_rt_riscv64/asan.o \
                        $(BUILD_DIR)/obj/zero_rt_riscv64/dynlink.o \
@@ -1307,6 +1308,9 @@ $(BUILD_DIR)/obj/zero_rt_riscv64/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bi
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv64 -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_riscv64/soft_float.o: zero_rt/core/soft_float.c $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target riscv64 -c $< $(ZERO_RT_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_riscv64/soft_quad.o: zero_rt/core/soft_quad.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv64 -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_riscv64/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
