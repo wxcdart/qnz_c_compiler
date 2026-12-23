@@ -330,6 +330,38 @@ def test_const_aggregate_propagation(tmp):
     print("  [PASS] Cross-TU const aggregate propagation (struct member & array index folded)")
 
 
+def test_aggregate_array_addresses(tmp):
+    driver = os.path.join(tmp, "array_addr_driver.c")
+    data = os.path.join(tmp, "array_addr_data.c")
+    out = os.path.join(tmp, "array_addr_exe")
+    with open(driver, "w") as f:
+        f.write("int check_array_addresses(void);\n"
+                "int main(void) { return check_array_addresses(); }\n")
+    with open(data, "w") as f:
+        f.write("""struct Record { int pad; int row[2]; int grid[2][2]; };
+static struct Record g = {99, {13, 17}, {{19, 23}, {29, 31}}};
+static int matrix[2][2] = {{37, 41}, {43, 47}};
+static int *row_last = &g.row[1];
+static int *grid_last = &g.grid[1][1];
+static int *matrix_last = &matrix[1][1];
+int check_array_addresses(void) {
+    int flags = 0;
+    if (row_last != &g.row[1]) flags |= 1;
+    if (grid_last != &g.grid[1][1]) flags |= 2;
+    if (matrix_last != &matrix[1][1]) flags |= 4;
+    if (g.row != row_last - 1 || g.grid[1] != grid_last - 1 || matrix[1] != matrix_last - 1) flags |= 8;
+    if (*row_last != 17 || *grid_last != 31 || *matrix_last != 47) flags |= 16;
+    return flags;
+}
+""")
+    for opt in range(4):
+        rc, _, err = run_cmd([BIN, f"-O{opt}", "-flto", driver, data, "-o", out])
+        assert rc == 0, f"Aggregate array addresses O{opt} build failed: {err}"
+        rc, _, _ = run_cmd([out])
+        assert rc == 0, f"Aggregate array addresses O{opt} failed: rc={rc}"
+    print("  [PASS] Cross-TU LTO preserves aggregate array addresses at O0-O3")
+
+
 def main():
     if not os.path.isfile(BIN):
         print(f"Error: {BIN} not found. Run make first.", file=sys.stderr)
@@ -352,9 +384,10 @@ def main():
         test_cross_tu_ipcp_cloning(tmp)
         test_dead_global_data_stripping(tmp)
         test_const_aggregate_propagation(tmp)
+        test_aggregate_array_addresses(tmp)
 
     print("============================================================")
-    print("Results: All 12 LTO Battery Tests PASSED!")
+    print("Results: All 13 LTO Battery Tests PASSED!")
     print("============================================================")
     return 0
 

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1081: Preserve array member and subarray addresses during LTO instead of replacing them with values read from array bytes.
+
 - Sprint 1080: Preserve the selected object and its offset when a named address operand is parenthesized in a scalar static initializer.
 
 - Sprint 1079: Share named static address member and index recognition across file-scope, brace, and static-local initializer paths.

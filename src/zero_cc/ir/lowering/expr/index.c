@@ -11,7 +11,11 @@ int zc_lower_expr_index(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
     (void)ref;
     (void)arena;
     (void)node;
-        if (c->lto_mode && c->lto_ctx) {
+        TypeInfo *elem_ti = ast_node_get_typeinfo(c, node);
+        /* An array result decays to its address. Its first bytes are
+         * element data, not a scalar value for the aggregate fold. */
+        if (c->lto_mode && c->lto_ctx &&
+            !(elem_ti && elem_ti->kind == TYPE_KIND_ARRAY)) {
             ZeroCCGlobalVar *agv = NULL;
             ZeroCCCompiler *aotu = NULL;
             int64_t aoff = 0;
@@ -35,7 +39,6 @@ int zc_lower_expr_index(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
 
         /* Determine element size */
         size_t elem_size = 4;
-        TypeInfo *elem_ti = ast_node_get_typeinfo(c, node);
         if (elem_ti) {
             elem_size = type_size(elem_ti);
         } else {

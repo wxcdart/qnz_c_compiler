@@ -34,7 +34,11 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
     (void)ref;
     (void)arena;
     (void)node;
-        if (c->lto_mode && c->lto_ctx) {
+        TypeInfo *member_ti = ast_node_get_typeinfo(c, node);
+        /* An array result decays to its address. Its first bytes are
+         * element data, not a scalar value for the aggregate fold. */
+        if (c->lto_mode && c->lto_ctx &&
+            !(member_ti && member_ti->kind == TYPE_KIND_ARRAY)) {
             ZeroCCGlobalVar *agv = NULL;
             ZeroCCCompiler *aotu = NULL;
             int64_t aoff = 0;
@@ -70,7 +74,6 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
          * base is a pointer (->) or a struct object (.). */
         bool base_is_ptr = (innermost && (innermost->flags & NODE_MEMBER_IS_ARROW)) != 0;
         if (base_is_ptr && zc_is_array_base(c, arena, innermost, base_node)) base_is_ptr = false;
-        TypeInfo *member_ti = ast_node_get_typeinfo(c, node);
         /* C99 6.7.2.3: a complex member is an address-form value, just
          * like a complex local - consumers (__real__/__imag__, complex
          * arithmetic and assignment) load the two halves from the

@@ -79,6 +79,11 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1081 fixes the separate split-TU LTO pointer equality mismatch.
+The lowering passes no longer read scalar bytes for array-valued member
+and subarray nodes. Scalar aggregate folding and the initializer relocation
+encoding are unchanged.
+
 Sprint 1080 fixes `&(g.a[2])` and related grouped named lvalues in scalar
 file-scope and static-local initializers. The existing brace cases are
 controls. Five-architecture raw/text execution and the split-TU LTO
