@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-22T19:16:53Z
+timestamp: 2026-12-23T02:02:52Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -335,7 +335,7 @@ ratchets for the load-bearing gates follow the tables.
 | Gate | What it proves |
 |---|---|
 | `make test-project-diff` / `test-project-runs` | cJSON/zlib/sqlite3.c compile at -O0/-O2 vs host-gcc acceptance; each project's own test program built by both compilers, stdout/stderr/bytes diffed (26 AOT cases, 52 with `--jit`; missing/duplicate/timeout/nonzero are named failures, skips need documented reason — none defined; Sprints 124, 250, 722–723) |
-| Pinned smoke gates | QuickJS-NG 0.16.2 (696), BearSSL 0.6 (709), bzip2 1.0.8 (711), XZ 5.6.4 + Zstandard 1.5.7 (712), Lua 5.4.9 (778), suckless sbase/ubase 0.1 (780), nginx 1.28.3 (781), plus cares/expat/jansson/libffi/libmpdec/libpng/libusb/libuuid/libuv/libxml2/lz4/mbedtls/ncurses/readline targets: build with `--bundled-sysroot` at the stated -O levels, run deterministic checks, exact-stdout compared. Known exception recorded in-tree: zstd -O2 skipped for a pre-existing -O2 codegen SIGSEGV |
+| Pinned smoke gates | QuickJS-NG 0.16.2 (696), BearSSL 0.6 (709), bzip2 1.0.8 (711), XZ 5.6.4 + Zstandard 1.5.7 (712), Lua 5.4.9 (778), suckless sbase/ubase 0.1 (780), nginx 1.28.3 (781), OpenSSL 3.5.10 LTS (1043; `linux-x86_64 no-shared no-asm no-tests no-docs no-engine no-module` — engines need kernel UAPI headers musl lacks, ELF `-shared` provider modules are not implemented so providers build statically; version/SHA-256/SHA3-256/HMAC-SHA256/AES-256-CBC known-vector smoke), plus cares/expat/jansson/libffi/libmpdec/libpng/libusb/libuuid/libuv/libxml2/lz4/mbedtls/ncurses/readline targets: build with `--bundled-sysroot` at the stated -O levels, run deterministic checks, exact-stdout compared. Known exception recorded in-tree: zstd -O2 skipped for a pre-existing -O2 codegen SIGSEGV |
 | `make audit-self-host`, `test-self-host`, `test-self-host-ownlink` | Stage-1 TUs compiled by zerocc `-c` without linking (backend `.c` fragments compile through parent units; objects keep repo-relative paths); 3-stage fixed-point bootstrap; same linked by the own linker (Sprint 184) |
 | Offline SQLite JIT evidence | `sqlite_jit_evidence.py` validates existing artifacts only (exactly one `sqlite --version [jit]` record, full SHA, trusted oracle file); malformed/simulated/mismatched records exit 1; launches nothing, is not wired into and does not replace the project gate (Sprint 726) |
 

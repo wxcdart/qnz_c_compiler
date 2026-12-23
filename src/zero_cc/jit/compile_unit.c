@@ -645,15 +645,24 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                      gtype_base.tag == TYPE_PTR && gtype_base.base; k++) {
         gtype_base = *gtype_base.base;
     }
-    /* A leading `const`/`volatile` consumed above qualifies the
-     * BASE type, not the pointer: `const char *ss` = pointer to
-     * const char (C99 6.7.3).  Walk to the innermost node so the
-     * change propagates through the allocated base chain. */
+    /* Leading qualifier binds to the base type as written (`const S *`,
+     * S = char*, is pointer to char* const), on copies: the chain nodes
+     * are shared with the typedef registry (Sprint 1043, OpenSSL ca.c). */
     if (gq_const || gq_volatile) {
-        ZeroCCType *gb = &gtype;
-        while (gb->tag == TYPE_PTR && gb->base) gb = gb->base;
-        if (gq_const) { gb->is_const = true; gtype_base.is_const = true; }
-        if (gq_volatile) { gb->is_volatile = true; gtype_base.is_volatile = true; }
+        ZeroCCType chain[16], *gb = &gtype;
+        int depth = 0;
+        while (depth < consumed_ptrs && depth < 16 && gb->tag == TYPE_PTR && gb->base) {
+            chain[depth++] = *gb; gb = gb->base;
+        }
+        ZeroCCType cur = *gb;
+        if (gq_const) cur.is_const = true;
+        if (gq_volatile) cur.is_volatile = true;
+        gtype_base = cur;
+        for (int i = depth - 1; i >= 0; i--) {
+            ZeroCCType node = chain[i];
+            node.base = zero_cc_type_alloc_base(&cur); cur = node;
+        }
+        gtype = cur;
     }
     for (int pd = 0; pd < ptr_depth; pd++) {
         gtype = zero_cc_type_ptr(&gtype);
@@ -1299,6 +1308,17 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                                 c->lex.token_pos = tp;
                                 it = (tp < c->lex.token_count) ? c->lex.tokens[tp].type : TK_EOF;
                             }
+                        }
+                    }
+                    /* `= ("world")`: strip grouping parens so the STRING
+                     * branches emit a rodata reloc (Sprint 1043). */
+                    if (it == TK_LPAREN && !is_clit) {
+                        size_t pp = c->lex.token_pos; int pdepth = 0;
+                        while (pp < c->lex.token_count && c->lex.tokens[pp].type == TK_LPAREN) { pdepth++; pp++; }
+                        if (pdepth > 0 && pp < c->lex.token_count && c->lex.tokens[pp].type == TK_STRING) {
+                            size_t qq = pp + 1; int qdepth = pdepth;
+                            while (qdepth > 0 && qq < c->lex.token_count && c->lex.tokens[qq].type == TK_RPAREN) { qdepth--; qq++; }
+                            if (qdepth == 0) { c->lex.token_pos = pp; it = TK_STRING; outer_paren_init = true; }
                         }
                     }
                     if (it == TK_LPAREN && !is_clit &&
@@ -2075,8 +2095,8 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                     }
                     /* `((T) x)` initializer: the operand's trailing
                      * outer paren is now the current token. */
-                    if (outer_paren_init && c->lex.token_pos < c->lex.token_count &&
-                        c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
+                    while (outer_paren_init && c->lex.token_pos < c->lex.token_count &&
+                           c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
                         c->lex.token_pos++;
                     }
                 } else {

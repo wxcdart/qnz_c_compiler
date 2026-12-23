@@ -552,7 +552,8 @@ ZCConstVal parse_bitor(ZeroCCCompiler *c, size_t *pos)
             left.hi = left.hi | right.hi;
             left.signed_ = left.signed_ && right.signed_;
         } else {
-            left = zc_cv_int(left.i | right.i);
+            { bool sg = left.signed_ && right.signed_;
+              left = zc_cv_int(left.i | right.i); left.signed_ = sg; }
         }
     }
     return left;
@@ -571,7 +572,8 @@ ZCConstVal parse_bitxor(ZeroCCCompiler *c, size_t *pos)
             left.hi = left.hi ^ right.hi;
             left.signed_ = left.signed_ && right.signed_;
         } else {
-            left = zc_cv_int(left.i ^ right.i);
+            { bool sg = left.signed_ && right.signed_;
+              left = zc_cv_int(left.i ^ right.i); left.signed_ = sg; }
         }
     }
     return left;
@@ -590,7 +592,8 @@ ZCConstVal parse_bitand(ZeroCCCompiler *c, size_t *pos)
             left.hi = left.hi & right.hi;
             left.signed_ = left.signed_ && right.signed_;
         } else {
-            left = zc_cv_int(left.i & right.i);
+            { bool sg = left.signed_ && right.signed_;
+              left = zc_cv_int(left.i & right.i); left.signed_ = sg; }
         }
     }
     return left;
@@ -633,7 +636,6 @@ ZCConstVal parse_relational(ZeroCCCompiler *c, size_t *pos)
 
 ZCConstVal parse_shift(ZeroCCCompiler *c, size_t *pos)
 {
-    size_t left_begin = *pos;
     ZCConstVal left = parse_additive(c, pos);
     while (true) {
         ZeroCCTokType op = c->lex.tokens[*pos].type;
@@ -664,18 +666,17 @@ ZCConstVal parse_shift(ZeroCCCompiler *c, size_t *pos)
                 unsigned long ur = (unsigned long)right.i;
                 if (ur >= 64) ur = 0; /* avoid UB; C99 leaves it undefined anyway */
                 if (op == TK_SHL) {
+                    bool l_signed = left.signed_;
                     left = zc_cv_int((int64_t)(ul << ur));
+                    left.signed_ = l_signed;
                 } else {
-                    /* C99 6.5.7: >> on a SIGNED operand is an arithmetic (sign-
-                     * extending) shift; on unsigned it is logical. The evaluator
-                     * has no operand types, so use the literal's suffix when the
-                     * left operand is a bare integer literal (bit0 of
-                     * int_suffix = U) and default to arithmetic - the signed
-                     * case, matching GCC for `0x...LL >> n` initializers. */
-                    bool l_unsigned = (c->lex.tokens[left_begin].type == TK_INT) &&
-                        (c->lex.tokens[left_begin].int_suffix & 0x1);
+                    /* C99 6.5.7: >> on a SIGNED operand is an arithmetic
+                     * (sign-extending) shift; on unsigned it is logical.
+                     * signed_ carries the operand signedness (Sprint 1043). */
+                    bool l_unsigned = !left.signed_;
                     if (l_unsigned) {
                         left = zc_cv_int((int64_t)(ul >> ur));
+                        left.signed_ = false;
                     } else {
                         left = zc_cv_int((int64_t)left.i >> ur);
                     }
@@ -893,14 +894,18 @@ ZCConstVal parse_unary(ZeroCCCompiler *c, size_t *pos)
             v.hi = ~v.hi;
             return v;
         }
-        return zc_cv_int(~v.i);
+        { ZCConstVal r = zc_cv_int(~v.i); r.signed_ = v.signed_; return r; }
     }
     if (t == TK_BANG) {
         (*pos)++;
         return zc_cv_int(!zc_cv_is_true(parse_unary(c, pos)));
     }
-    if (t == TK_SIZEOF) return zc_cv_int(eval_sizeof(c, pos));
-    if (t == TK_ALIGNOF) return zc_cv_int(eval_alignof(c, pos));
+    if (t == TK_SIZEOF || t == TK_ALIGNOF) {
+        ZCConstVal v = zc_cv_int(t == TK_SIZEOF ? eval_sizeof(c, pos)
+                                                : eval_alignof(c, pos));
+        v.signed_ = false;  /* size_t */
+        return v;
+    }
     if (t == TK_STAR) {
         int star_depth = 0;
         while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_STAR) {
@@ -1303,7 +1308,13 @@ ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
         uint8_t suf = c->lex.tokens[*pos].int_suffix;
         (*pos)++;
         if ((suf & 8) != 0) return zc_cv_complex(0.0, (double)val);
-        return zc_cv_int(val);
+        {
+            ZCConstVal v = zc_cv_int(val);
+            /* U suffix, or a wrapped hex/octal literal past INT64_MAX
+             * (its C type is unsigned long): unsigned operand. */
+            v.signed_ = !((suf & 0x1) != 0 || val < 0);
+            return v;
+        }
     }
     if (t == TK_FLOAT) {
         double val = c->lex.tokens[*pos].float_val;

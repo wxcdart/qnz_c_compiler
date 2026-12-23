@@ -6,9 +6,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-| Sprint | Title | Owner | Status | Base | Expires | Order |
-| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1043 | [OpenSSL x86-64 smoke gate](in-flight/1043.md) | Develop | claimed | `1ec74c07` | 2026-12-29T19:18:54-05:00 | 2 |
+_None._
 
 ## Parked claims
 

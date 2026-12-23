@@ -259,12 +259,20 @@ static inline void zero_cc_parse_param_list(
          * skipping preserves the old behavior. */
         zero_cc_skip_mode_attr(c);
         /* C99 6.9.1p5: storage-class specifiers in a param are not recognized
-         * and are ignored (`register T x`, `static T x`, ...). */
+         * and are ignored (`register T x`, `static T x`, ...). Declaration
+         * specifiers may appear in any order, so qualifiers after a storage
+         * class (`register const unsigned char *in`, OpenSSL DES) are
+         * consumed here too, interleaved with further storage classes. */
         while (c->lex.token_pos < c->lex.token_count &&
                (c->lex.tokens[c->lex.token_pos].type == TK_REGISTER ||
                 c->lex.tokens[c->lex.token_pos].type == TK_STATIC ||
                 c->lex.tokens[c->lex.token_pos].type == TK_AUTO ||
-                c->lex.tokens[c->lex.token_pos].type == TK_EXTERN)) {
+                c->lex.tokens[c->lex.token_pos].type == TK_EXTERN ||
+                c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
+                c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
+                c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT)) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) param_is_const = true;
+            if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) param_is_volatile = true;
             c->lex.token_pos++;
         }
         /* Sprint 522: _Atomic/_Complex in either order, incl. _Atomic(type). */

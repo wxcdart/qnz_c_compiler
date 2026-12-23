@@ -1009,6 +1009,10 @@ test-suckless-smoke: sysroot
 test-nginx-smoke: sysroot
 	@python3 tools/verify/nginx_smoke.py
 
+# Pinned OpenSSL 3.5.10 x86-64 O0/O2/O3 configure+build + crypto smoke gate.
+test-openssl-smoke: sysroot
+	@python3 tools/verify/openssl_smoke.py
+
 
 test-libpng-smoke: sysroot
 	@python3 tools/verify/libpng_smoke.py

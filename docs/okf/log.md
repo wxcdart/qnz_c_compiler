@@ -4,13 +4,19 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-22T22:41:45Z
+timestamp: 2026-12-23T02:02:52Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-23 — Updated `frontend-and-types.md`
+- Sprint 1043: register-const params, const pointer-typedef binding, static linkage inheritance, fnptr-typedef indirect calls, unsigned const evaluation, parenthesized string initializers, linux/mman.h + sys/mman.h surface
+
+## 2026-12-23 — Updated `build-and-verification.md`
+- Sprint 1043: OpenSSL 3.5.10 smoke gate (no-shared/no-asm/no-engine/no-module) at -O0/-O2/-O3
 
 ## 2026-12-22: Updated `isa-backends.md`
 - Sprint 1047: Use the base-PCS pair rule when AArch32 `va_start` skips a named aligned two-word record.

@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-22T22:41:45Z
+timestamp: 2026-12-23T02:02:52Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -74,6 +74,9 @@ placement: [abi-sysv-x86_64.md](./abi-sysv-x86_64.md),
 - File-scope struct/union definition with declarators (`struct C { … } s1, *p, a[2];`): identifiers after the body are variable declarators (pointer/array suffixes, `=` initializer via the shared brace engine or constant scalar, comma lists), placed by the general global rules; the typedef form is unchanged. Local inline definitions (`struct S { … } v;`, anonymous `union { … } u;`) parse before base-type resolution with generated tags (`__anon_struct_N`/`__anon_union_N`).
 - `typedef int (*Row)[16];` (pointer-to-array) routes to the declarator stack when the grouped pointer is followed by an array suffix; dimensions/qualifiers attach at their layers, not as a function pointer. The same shape as a member (`uint64_t (*rows)[2]`) reserves one target-sized pointer and does not lay out the pointee inline.
 - GNU `__asm("sym")` on a function renames the emitted symbol for calls, address-of, and the definition (`ZeroCCFunction.asm_name`, first label wins, applied to every record of the name, trampoline stubs excluded; single-declarator only in comma lists). `zero_cc_fn_emit_symbol` (asm name, then nested mangling, then plain name) is the only name-resolution path; `zero_cc_find_function_by_symbol` maps renamed symbols back so same-TU calls stay internal; `__builtin_X` normalization precedes lookup. `asm("name")`/`__asm__("a" "b")` after object declarators (locals, globals, K&R params, statics) is recorded (`ZeroCCSym.asm_name`) with normal storage. `__USER_LABEL_PREFIX__` is predefined empty on Linux ISAs.
+
+- Sprint 1043 (OpenSSL smoke): storage classes and qualifiers interleave in parameters (`register const T *p`); a leading qualifier binds to a pointer typedef as a whole (`const S *` with `typedef char *S` is pointer to `char *const`, and the shared typedef chain is copied, never mutated); a bare function definition inherits internal linkage from a visible prior `static` declaration (C99 6.2.2p4); calling through a global of function-typedef pointer type is indirect (`zero_cc_type_is_func_ptr`, not the raw `is_func_ptr` flag); constant evaluation tracks 64-bit operand signedness (`signed_` on `ZCConstVal`: unsigned literals/casts/`sizeof` clear it, div/mod/cmp/shift honor usual arithmetic conversions — `SIZE_MAX/sizeof(void*)` no longer folds as `(-1)/8`); a parenthesized string literal in a static initializer (`{ ("key"), ... }`, `= ("x")`) emits a rodata relocation instead of baking the interned host address. Virtual `<linux/mman.h>` supplies the generic `MAP_*`/`MLOCK_ONFAULT` constants musl lacks, and virtual `<sys/mman.h>` declares the locking/advice surface (`mlock`/`madvise`/`msync`/`mincore`/`shm_open`, …), removing those Sprint 980 exclusions.
+- Regressions: `test/jit/register_const_param.c`, `const_typedef_ptr.c`, `static_decl_linkage.c`, `static_fnptr_typedef_call.c`, `const_unsigned_div.c`, `paren_string_init.c`, `linux_mman_header.c`.
 
 ## 5. Structs, unions, enums, bitfields
 

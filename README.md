@@ -157,6 +157,7 @@ make test-target-asan   # Target-side AddressSanitizer gate
 make test-lua-smoke     # Lua 5.4.9 build+smoke at -O0/-O2/-O3 (Sprint 778)
 make test-suckless-smoke # suckless sbase/ubase build+smoke at -O0/-O2/-O3 (Sprint 780)
 make test-nginx-smoke   # nginx build+smoke at -O0/-O2/-O3 (Sprint 781)
+make test-openssl-smoke # OpenSSL 3.5.10 build+smoke at -O0/-O2/-O3 (Sprint 1043)
 make test-pe             # Windows PE/COFF native output battery
 make test-macho          # macOS Mach-O 64-bit native output battery
 make test-isa-qemu      # Raw-emitter QEMU gate (all ISAs; needs cross toolchains + QEMU)

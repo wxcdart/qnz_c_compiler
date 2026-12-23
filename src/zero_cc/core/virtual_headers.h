@@ -665,6 +665,57 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "void *mremap(void *old_address, long old_size, long new_size, int flags);\n"
             "int munmap(void *addr, size_t length);\n"
             "int mprotect(void *addr, size_t len, int prot);\n"
+            /* Sprint 1043 (OpenSSL mem_sec.c): locking/advice surface
+             * the bundled musl libc.a provides; previously excluded. */
+            "#define MS_ASYNC 1\n#define MS_INVALIDATE 2\n#define MS_SYNC 4\n"
+            "#define MCL_CURRENT 1\n#define MCL_FUTURE 2\n#define MCL_ONFAULT 4\n"
+            "#define POSIX_MADV_NORMAL 0\n#define POSIX_MADV_RANDOM 1\n"
+            "#define POSIX_MADV_SEQUENTIAL 2\n#define POSIX_MADV_WILLNEED 3\n"
+            "#define POSIX_MADV_DONTNEED 4\n"
+            "#define MADV_NORMAL 0\n#define MADV_RANDOM 1\n#define MADV_SEQUENTIAL 2\n"
+            "#define MADV_WILLNEED 3\n#define MADV_DONTNEED 4\n#define MADV_FREE 8\n"
+            "#define MADV_REMOVE 9\n#define MADV_DONTFORK 10\n#define MADV_DOFORK 11\n"
+            "#define MADV_MERGEABLE 12\n#define MADV_UNMERGEABLE 13\n"
+            "#define MADV_HUGEPAGE 14\n#define MADV_NOHUGEPAGE 15\n"
+            "#define MADV_DONTDUMP 16\n#define MADV_DODUMP 17\n"
+            "#define MADV_WIPEONFORK 18\n#define MADV_KEEPONFORK 19\n"
+            "#define MADV_COLD 20\n#define MADV_PAGEOUT 21\n"
+            "int msync(void *addr, size_t length, int flags);\n"
+            "int mlock(const void *addr, size_t length);\n"
+            "int munlock(const void *addr, size_t length);\n"
+            "int mlockall(int flags);\n"
+            "int munlockall(void);\n"
+            "int madvise(void *addr, size_t length, int advice);\n"
+            "int posix_madvise(void *addr, size_t length, int advice);\n"
+            "int mincore(void *addr, size_t length, unsigned char *vec);\n"
+            "int shm_open(const char *name, int oflag, unsigned mode);\n"
+            "int shm_unlink(const char *name);\n"
+            "#endif\n"
+        );
+    }
+    if (strcmp(name, "linux/mman.h") == 0) {
+        /* Kernel UAPI constants musl does not ship (Sprint 1043,
+         * OpenSSL crypto/mem_sec.c includes it when SYS_mlock2 is
+         * defined and uses MLOCK_ONFAULT). Values are the generic
+         * Linux UAPI ones; each is #ifndef-guarded so including
+         * <sys/mman.h> first (musl defines the MAP_* subset) does
+         * not redefine. */
+        return strdup(
+            "#ifndef _LINUX_MMAN_H\n#define _LINUX_MMAN_H 1\n"
+            "#ifndef MAP_SHARED_VALIDATE\n#define MAP_SHARED_VALIDATE 0x03\n#endif\n"
+            "#ifndef MAP_32BIT\n#define MAP_32BIT 0x40\n#endif\n"
+            "#ifndef MAP_GROWSDOWN\n#define MAP_GROWSDOWN 0x0100\n#endif\n"
+            "#ifndef MAP_DENYWRITE\n#define MAP_DENYWRITE 0x0800\n#endif\n"
+            "#ifndef MAP_EXECUTABLE\n#define MAP_EXECUTABLE 0x1000\n#endif\n"
+            "#ifndef MAP_LOCKED\n#define MAP_LOCKED 0x2000\n#endif\n"
+            "#ifndef MAP_NORESERVE\n#define MAP_NORESERVE 0x4000\n#endif\n"
+            "#ifndef MAP_POPULATE\n#define MAP_POPULATE 0x08000\n#endif\n"
+            "#ifndef MAP_NONBLOCK\n#define MAP_NONBLOCK 0x10000\n#endif\n"
+            "#ifndef MAP_STACK\n#define MAP_STACK 0x20000\n#endif\n"
+            "#ifndef MAP_HUGETLB\n#define MAP_HUGETLB 0x40000\n#endif\n"
+            "#ifndef MAP_SYNC\n#define MAP_SYNC 0x80000\n#endif\n"
+            "#ifndef MAP_FIXED_NOREPLACE\n#define MAP_FIXED_NOREPLACE 0x100000\n#endif\n"
+            "#ifndef MLOCK_ONFAULT\n#define MLOCK_ONFAULT 1\n#endif\n"
             "#endif\n"
         );
     }

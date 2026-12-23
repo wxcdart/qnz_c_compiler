@@ -27,7 +27,13 @@ VECTOR_TYPES = {
         "tmmintrin.h", "smmintrin.h", "avxintrin.h", "avx2intrin.h",
     )},
 }
-VIRTUAL_ONLY = set(VECTOR_TYPES) | {"stdatomic.h", "stdbit.h", "stdckdint.h"}
+VIRTUAL_ONLY = set(VECTOR_TYPES) | {
+    "stdatomic.h", "stdbit.h", "stdckdint.h",
+    # Kernel UAPI header (Sprint 1043): musl ships no linux/mman.h;
+    # the virtual header supplies the generic MAP_*/MLOCK_ONFAULT
+    # constants OpenSSL's mem_sec.c needs.
+    "linux/mman.h",
+}
 # These are the headers whose bundled precedence is part of the contract.
 # The rest must still resolve to the virtual header in bundled mode.
 MUSL_FIRST = {
@@ -51,10 +57,6 @@ EXCLUSIONS = {
               for name in ("endpwent", "getpwent", "setpwent")},
     "setjmp.h": {name: "virtual builtins do not save or restore signal masks"
                  for name in ("siglongjmp", "sigsetjmp")},
-    "sys/mman.h": {name: "virtual mmap shim covers mapping and protection only"
-                   for name in ("madvise", "mincore", "mlock", "mlockall", "msync",
-                                "munlock", "munlockall", "posix_madvise", "shm_open",
-                                "shm_unlink")},
     "threads.h": {
         "mtx_timedlock": "not declared by the shipped virtual C11 threads subset",
         **{name: "thread-specific storage not declared by the virtual threads subset"
@@ -76,6 +78,7 @@ SMOKE = {
     "stdbool.h": "bool value = true; (void)value;",
     "stddef.h": "(void)sizeof(ptrdiff_t); (void)sizeof(size_t);",
     "stdint.h": "(void)sizeof(int32_t); (void)sizeof(uint64_t);",
+    "linux/mman.h": "(void)MLOCK_ONFAULT; (void)MAP_FIXED_NOREPLACE;",
 }
 
 

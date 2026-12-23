@@ -956,6 +956,13 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
     skip_c23_attributes(c);
 
     ZeroCCFunction *ctor_prev = zero_cc_find_function(c, fn_name);
+    /* C99 6.2.2p4: a declaration without a storage class inherits the
+     * linkage of a visible prior declaration.  OpenSSL curve448
+     * declares `static INLINE_UNUSED void gf_add_RAW(...);` in field.h
+     * and defines it bare in arch_64/f_impl.h; without inheritance the
+     * definition got external linkage and collided across TUs at the
+     * legacy provider link (Sprint 1043). */
+    if (!fn_static && ctor_prev && ctor_prev->is_static) fn_static = true;
     bool constructor = (c->pend.constructor || (ctor_prev && ctor_prev->is_constructor)) &&
                        first_param_count == 0 && fn_ret_type.tag == TYPE_VOID && !is_variadic_fn;
     if (constructor && ctor_prev) ctor_prev->is_constructor = true;

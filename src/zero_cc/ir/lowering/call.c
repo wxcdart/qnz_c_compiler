@@ -2452,9 +2452,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * through it is indirect, not a call to its address. */
             bool callee_is_extern_object = callee_fn && callee_fn->is_object;
             if (callee_is_extern_object) { if (!callee_gv) callee_gv = find_global_var(c, name); callee_fn = NULL; }
+            /* Sprint 1043: fn-typedef ptr globals need the predicate, not the raw flag. */
             bool is_indirect_call = !callee_is_ident || (callee_fn == NULL &&
-                (callee_sym != NULL || (callee_gv != NULL && callee_gv->type.is_func_ptr) ||
-                 callee_is_inlined_fnptr || callee_is_extern_object));
+                (callee_sym != NULL || (callee_gv != NULL && zero_cc_type_is_func_ptr(&callee_gv->type)) || callee_is_inlined_fnptr || callee_is_extern_object));
 
             /* Register genuinely-called externs (mapped __builtin_*
              * routines like memcpy/memset/abort/exit, implicit-declaration

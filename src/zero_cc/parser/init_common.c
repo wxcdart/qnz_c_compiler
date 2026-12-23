@@ -1868,6 +1868,35 @@ static bool zc_probe_cast_str_elem(ZeroCCCompiler *c, size_t start, size_t *out_
     return true;
 }
 
+/* Probe `( "string" )` (possibly nested parens) - a parenthesized
+ * string literal element.  OpenSSL's OSSL_PARAM_DEFN macro wraps the
+ * key in parens: `{ ("blocksize"), ... }`.  Without this branch the
+ * element fell into the scalar-constant path, which baked the
+ * compiler process's interned-string host address into .data with no
+ * relocation (Sprint 1043).  On success *out_str is the string token
+ * index and *out_end one past the closing parens. */
+static bool zc_probe_paren_str_elem(ZeroCCCompiler *c, size_t start,
+                                    size_t *out_str, size_t *out_end) {
+    size_t p = start;
+    int depth = 0;
+    while (p < c->lex.token_count && c->lex.tokens[p].type == TK_LPAREN) {
+        depth++;
+        p++;
+    }
+    if (depth == 0 || p >= c->lex.token_count ||
+        c->lex.tokens[p].type != TK_STRING) return false;
+    *out_str = p;
+    p++;
+    while (depth > 0) {
+        if (p >= c->lex.token_count || c->lex.tokens[p].type != TK_RPAREN)
+            return false;
+        depth--;
+        p++;
+    }
+    *out_end = p;
+    return true;
+}
+
 /* Probe `( <type> ) ident` - a cast of a FUNCTION designator to a pointer
  * at the start of a static-initializer element (sqlite3.c's aSyscall[]:
  * `{ "getcwd", (sqlite3_syscall_ptr)getcwd, 0 }`).  On success *out_close
@@ -1940,6 +1969,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
     while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
         size_t iter_start = c->lex.token_pos;
         size_t cast_str_close = 0;
+        size_t paren_str_idx = 0, paren_str_end = 0;
         size_t array_end = 0, array_ident = 0, array_addoff = 0;
         char fn_probe_name[128];
         bool has_desig = false;
@@ -2473,6 +2503,47 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%s", fnm);
             }
             zc_init_cursor_leaf(cursor, has_desig, &tgt);
+        } else if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
+                   zc_probe_paren_str_elem(c, c->lex.token_pos,
+                                           &paren_str_idx, &paren_str_end) &&
+                   (tgt.val_type.tag == TYPE_PTR || tgt.arr_ctx_size > 0)) {
+            /* Parenthesized string literal element (OSSL_PARAM_DEFN):
+             * same emission as the plain string element. */
+            const ZeroCCToken *str_t = &c->lex.tokens[paren_str_idx];
+            if (tgt.arr_ctx_size > 0) {
+                const char *sv = str_t->allocated_str ? str_t->allocated_str
+                                                      : str_t->str_val;
+                size_t sl = zero_cc_token_str_len(str_t);
+                size_t term_sz = zc_token_string_width(str_t);
+                size_t off_in_ctx = (tgt.abs_off >= tgt.arr_ctx_off)
+                    ? (tgt.abs_off - tgt.arr_ctx_off) : 0;
+                size_t cap = (off_in_ctx < tgt.arr_ctx_size)
+                    ? (tgt.arr_ctx_size - off_in_ctx) : 0;
+                size_t copy = (sl + term_sz <= cap) ? (sl + term_sz) : cap;
+                for (size_t bi = 0; bi < copy; bi++) {
+                    if (tgt.abs_off + bi < buf_cap)
+                        buf[tgt.abs_off + bi] = (bi < sl) ? (uint8_t)sv[bi] : 0;
+                }
+                if (cursor) {
+                    size_t str_adv = tgt.is_scalar
+                        ? (tgt.in_member ? (tgt.arr_ctx_size / term_sz)
+                                         : (copy / term_sz))
+                        : tgt.advance;
+                    zc_init_advance_cursor(cursor, has_desig, &tgt, str_adv);
+                }
+            } else {
+                size_t ro_off = zc_emit_token_string(&c->out.rodata_section, str_t);
+                if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                    ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
+                    dr->data_patch_offset = data_patch_off + tgt.abs_off;
+                    dr->target_kind = 0; /* .rodata target */
+                    dr->rodata_offset = ro_off;
+                    dr->target_data_offset = 0;
+                    dr->target_global_idx = -1;
+                }
+                zc_init_cursor_leaf(cursor, has_desig, &tgt);
+            }
+            c->lex.token_pos = paren_str_end;
         } else if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
                    zc_probe_cast_str_elem(c, c->lex.token_pos, &cast_str_close)) {
             /* Cast of a string literal to a pointer in a static aggregate

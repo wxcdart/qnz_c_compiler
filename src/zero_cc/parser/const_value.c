@@ -10,7 +10,13 @@ ZCConstVal zc_cv_int(int64_t i) {
     v.im = 0.0;
     v.hi = 0;
     v.w128 = false;
-    v.signed_ = false;
+    /* Sprint 1043 (OpenSSL stack.c max_nodes): signed_ tracks the
+     * 64-bit operand signedness too, not only w128.  Default signed;
+     * unsigned literals/casts clear it, and div/mod/cmp honor the
+     * usual arithmetic conversions (either unsigned -> unsigned).
+     * Without this, SIZE_MAX/sizeof(void*) folded as (-1)/8 == 0 and
+     * max_nodes became 0, so every OPENSSL_sk_push failed. */
+    v.signed_ = true;
     v.ptr = NULL;
     v.ptr_elem_size = 0;
     v.ptr_elem_tag = 0;
@@ -198,8 +204,7 @@ ZCConstVal zc_cv128_neg(ZCConstVal v) {
         v.i = (int64_t)nlo;
         v.hi = ~v.hi + (nlo == 0);
     } else if (v.kind == ZC_CV_INT) {
-        v.i = -v.i;
-        v.signed_ = true;
+        v.i = -v.i;  /* signedness preserved: -(unsigned) stays unsigned */
     }
     return v;
 }
@@ -267,7 +272,11 @@ ZCConstVal zc_cv_cast(ZCConstVal v, ZeroCCType ty) {
         default:
             break;
     }
-    return zc_cv_int((int64_t)u);
+    ZCConstVal r = zc_cv_int((int64_t)u);
+    r.signed_ = !(ty.tag == TYPE_UINT8 || ty.tag == TYPE_UINT16 ||
+                  ty.tag == TYPE_UINT32 || ty.tag == TYPE_UINT64 ||
+                  ty.tag == TYPE_BOOL);
+    return r;
 }
 
 ZCConstVal zc_cv_add(ZCConstVal a, ZCConstVal b) {
@@ -302,7 +311,9 @@ ZCConstVal zc_cv_add(ZCConstVal a, ZCConstVal b) {
         r.signed_ = a.signed_ && b.signed_;
         return r;
     }
-    return zc_cv_int(a.i + b.i);
+    ZCConstVal r = zc_cv_int(a.i + b.i);
+    r.signed_ = a.signed_ && b.signed_;
+    return r;
 }
 
 ZCConstVal zc_cv_sub(ZCConstVal a, ZCConstVal b) {
@@ -337,7 +348,9 @@ ZCConstVal zc_cv_sub(ZCConstVal a, ZCConstVal b) {
         r.signed_ = a.signed_ && b.signed_;
         return r;
     }
-    return zc_cv_int(a.i - b.i);
+    ZCConstVal r = zc_cv_int(a.i - b.i);
+    r.signed_ = a.signed_ && b.signed_;
+    return r;
 }
 
 ZCConstVal zc_cv_mul(ZCConstVal a, ZCConstVal b) {
@@ -371,7 +384,9 @@ ZCConstVal zc_cv_mul(ZCConstVal a, ZCConstVal b) {
         r.signed_ = a.signed_ && b.signed_;
         return r;
     }
-    return zc_cv_int(a.i * b.i);
+    ZCConstVal r = zc_cv_int(a.i * b.i);
+    r.signed_ = a.signed_ && b.signed_;
+    return r;
 }
 
 /* Unsigned 128/128 division via bitwise long division (compile-time only,
@@ -435,6 +450,12 @@ ZCConstVal zc_cv_div(ZCConstVal a, ZCConstVal b) {
         r.signed_ = a.signed_ && b.signed_;
         return r;
     }
+    if (!a.signed_ || !b.signed_) {
+        ZCConstVal r = zc_cv_int(b.i != 0
+            ? (int64_t)((uint64_t)a.i / (uint64_t)b.i) : 0);
+        r.signed_ = false;
+        return r;
+    }
     return zc_cv_int(b.i != 0 ? a.i / b.i : 0);
 }
 
@@ -461,6 +482,12 @@ ZCConstVal zc_cv_mod(ZCConstVal a, ZCConstVal b) {
         r.w128 = true;
         if (aneg) r = zc_cv128_neg(r);  /* sign follows the dividend */
         r.signed_ = a.signed_ && b.signed_;
+        return r;
+    }
+    if (!a.signed_ || !b.signed_) {
+        ZCConstVal r = zc_cv_int(b.i != 0
+            ? (int64_t)((uint64_t)a.i % (uint64_t)b.i) : 0);
+        r.signed_ = false;
         return r;
     }
     return zc_cv_int(b.i != 0 ? a.i % b.i : 0);
@@ -533,11 +560,19 @@ ZCConstVal zc_cv_cmp(ZeroCCTokType op, ZCConstVal a, ZCConstVal b) {
         }
         return zc_cv_int(res);
     }
-    int64_t left = a.i, right = b.i;
     int res = 0;
-    if (op == TK_LT) res = (left < right);
-    else if (op == TK_GT) res = (left > right);
-    else if (op == TK_LE) res = (left <= right);
-    else if (op == TK_GE) res = (left >= right);
+    if (!a.signed_ || !b.signed_) {
+        uint64_t left = (uint64_t)a.i, right = (uint64_t)b.i;
+        if (op == TK_LT) res = (left < right);
+        else if (op == TK_GT) res = (left > right);
+        else if (op == TK_LE) res = (left <= right);
+        else if (op == TK_GE) res = (left >= right);
+    } else {
+        int64_t left = a.i, right = b.i;
+        if (op == TK_LT) res = (left < right);
+        else if (op == TK_GT) res = (left > right);
+        else if (op == TK_LE) res = (left <= right);
+        else if (op == TK_GE) res = (left >= right);
+    }
     return zc_cv_int(res);
 }
