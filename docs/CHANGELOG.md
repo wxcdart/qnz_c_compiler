@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1116: Stage trailing quotients with known positive builtin divisors in named static pointer offsets.
+
 - Sprint 1115: Preserve builtin integer cast conversions in checked trailing offsets on named static pointers.
 
 - Sprint 1114: Stage builtin scalar type sizes in checked trailing offsets on named static pointers.

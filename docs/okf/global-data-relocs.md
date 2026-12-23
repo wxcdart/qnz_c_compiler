@@ -224,6 +224,15 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Checked Positive Divisors in Named Offsets (Sprint 1116)
+
+The trailing named address route can stage quotients with a visibly
+positive plain `int` literal or a single-token builtin type size as the
+immediate divisor. The existing multiplicative evaluator computes the
+value before pointer scaling. Zero and general divisors remain outside
+this staged route; subscripts, unnamed addresses, remainder, and
+`sizeof(expression)` keep their earlier routing.
+
 ## Checked Builtin Integer Casts in Named Offsets (Sprint 1115)
 
 Trailing named static pointer offsets recognize casts to simple builtin

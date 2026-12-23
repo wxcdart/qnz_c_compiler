@@ -216,6 +216,22 @@ FORMS += tuple(
 )
 
 
+KNOWN_DIVISOR_OFFSETS = (
+    ("decay", "(a) + (6 / 2)", 3),
+    ("builtin-size", "(a) + (sizeof(int) / sizeof(int))", 1),
+    ("left-associative", "(a) + ((16 / 2) / 2) - 1", 3),
+    ("address-bare", "&a[1] + 6 / 2", 4),
+    ("address-signed", "(&a[3]) + (-7 / 2)", 0),
+)
+FORMS += tuple(
+    Form(f"checked-known-divisor-{name}-{kind}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n" +
+         (f"@ int *ptr = {expr};" if kind == "scalar" else f"@ struct Ref ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == &a[{index}]", 1)
+    for name, expr, index in KNOWN_DIVISOR_OFFSETS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

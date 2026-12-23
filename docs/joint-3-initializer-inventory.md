@@ -64,6 +64,11 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1116 stages quotients whose immediate divisor is a positive plain
+integer literal representable in `int` or a complete single-token builtin
+type size. It reuses the multiplicative evaluator and admits no new zero,
+general divisor, remainder, or `sizeof(expression)` cases.
+
 Sprint 1115 admits simple builtin integer casts within trailing checked
 named static pointer offsets. Both brace and scalar tests compare converted
 values, including unsigned-char narrowing, chained casts and `_Bool`,

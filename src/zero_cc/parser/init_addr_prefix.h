@@ -437,6 +437,16 @@ static inline size_t zc_init_builtin_integer_cast_end(ZeroCCCompiler *c, size_t 
     return close < c->lex.token_count && c->lex.tokens[close].type == TK_RPAREN ? close + 1 : pos;
 }
 
+/* The constant evaluator folds an integer divide by zero to zero. Do
+ * not stage an offset unless the divisor is visibly a positive primary.
+ * A checked builtin sizeof is positive on every supported target. */
+static inline bool zc_init_known_divisor_at(ZeroCCCompiler *c, size_t pos) {
+    if (pos >= c->lex.token_count) return false;
+    const ZeroCCToken *tok = &c->lex.tokens[pos];
+    return (tok->type == TK_NUM && !tok->int_suffix && tok->num_val > 0 &&
+            tok->num_val <= INT32_MAX) || zc_init_builtin_size_at(c, pos);
+}
+
 /* Find the end of the integer operand before giving it to the constant
  * evaluator. Do not ask the general evaluator to guess unresolved names
  * or evaluate arbitrary casts, calls or runtime reads. At depth zero, plus/minus
@@ -480,7 +490,9 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
             }
         } else {
             if (k == TK_RPAREN && groups) { groups--; continue; }
-            if (k == TK_STAR || ((groups || subscript) && (k == TK_PLUS || k == TK_MINUS))) {
+            bool division = k == TK_SLASH && named_atoms && !subscript &&
+                zc_init_known_divisor_at(c, p + 1);
+            if (k == TK_STAR || division || ((groups || subscript) && (k == TK_PLUS || k == TK_MINUS))) {
                 need_atom = true;
                 continue;
             }
@@ -626,7 +638,7 @@ static inline bool zc_named_addr_ends(ZeroCCCompiler *c, size_t pos, ZeroCCTokTy
 
 /* Leave plain literal offsets on their compatibility paths. Stage
  * checked enum operands, builtin type sizes and integer casts, products,
- * and grouped arithmetic. */
+ * known-divisor quotients and grouped arithmetic. */
 static inline bool zc_eval_named_integer_offset(ZeroCCCompiler *c, ZcInitObjectPath *path,
                                                 const ZcAddrPrefix *prefix, size_t scale,
                                                 ZeroCCTokType stop, bool composite_only) {
@@ -644,7 +656,7 @@ static inline bool zc_eval_named_integer_offset(ZeroCCCompiler *c, ZcInitObjectP
             (!composite_only || prev_atom);
         prev = tok;
         bool integer_cast = tok == TK_LPAREN && zc_init_builtin_integer_cast_end(c, i) != i;
-        if (tok != TK_STAR && tok != TK_SIZEOF && !integer_cast && !group_arithmetic &&
+        if (tok != TK_STAR && tok != TK_SLASH && tok != TK_SIZEOF && !integer_cast && !group_arithmetic &&
             (composite_only || tok != TK_IDENT)) continue;
         path->end = end;
         path->addend = addend;
