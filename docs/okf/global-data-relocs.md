@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-21T12:29:05Z
+timestamp: 2026-12-23T13:07:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -71,6 +71,15 @@ stage a `ZeroCCDataReloc` and commit it with `zc_record_static_init_reloc`.
 A rejected or unresolved expression does not publish a partial edge. The
 recording boundary preserves kind-specific fields; output placement, union
 removal of overwritten edges and multi-TU remapping are unchanged.
+
+### Baked static-local capture (Sprint 1076)
+
+After completing a static-local initializer, `zero_cc_static_local_patch_init`
+checks the new surviving kind-4 relocations for references to local backing
+slots. Match the slot offset (absolute target minus byte addend) and synthetic
+symbol before marking it address-taken. An overwritten union arm therefore
+cannot disable a mirror. The AST prescan still handles runtime address-taking
+and array decay. Deferred lowering retains the captured flags in saved locals.
 
 ### File-scope string decay (Sprint 1064)
 

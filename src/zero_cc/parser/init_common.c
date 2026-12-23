@@ -1961,14 +1961,8 @@ static bool zc_probe_cast_fn_elem(ZeroCCCompiler *c, size_t start, size_t *out_c
  * from another static local's brace initializer (`static uint32_t
  * *map[] = { uri, args, ... }`) is not a global var; resolve it to
  * its data-section slot for a kind-4 reloc. */
-static void zc_static_local_data_reloc(ZeroCCDataReloc *dr, ZeroCCSym *sym,
+static void zc_static_local_data_reloc(ZeroCCDataReloc *dr, const ZeroCCSym *sym,
                                       size_t addend) {
-    /* The address escapes into another object's initializer, which the
-     * lowering prescan cannot see (initializers are baked, not AST).
-     * Mark it address-taken so direct accesses skip the per-call mirror;
-     * otherwise a write through the stored pointer is invisible to a
-     * later direct read (Sprint 854). */
-    sym->static_addr_taken = true;
     dr->target_kind = 4;
     dr->rodata_offset = addend; /* kind 4: addend for text, not a .rodata offset */
     dr->target_data_offset = sym->static_data_offset + addend;
@@ -2889,7 +2883,7 @@ static bool zc_probe_record_compound_value(ZeroCCCompiler *c, ZeroCCType *type,
     return true;
 }
 
-bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
+static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
         ZeroCCType type;
         size_t brace, end;
@@ -3630,5 +3624,29 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     size_t width = (sym->type.size >= 8) ? 8 : ((size_t)sym->type.size > 0 ? (size_t)sym->type.size : 8);
     uint8_t *dst = (uint8_t *)c->out.data_section.data + sym->static_data_offset;
     for (size_t i = 0; i < width; i++) dst[i] = (uint8_t)(bits >> (8 * i));
+    return true;
+}
+
+/* Mark captures only after the initializer has selected its final arms.
+ * The slot is freshly allocated, so overriding its bytes can discard new
+ * edges, never old ones. Scan just this initializer's surviving suffix,
+ * not the accumulated translation-unit table on every function replay. */
+bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
+    size_t first_edge = c->out.data_reloc_count;
+    if (!zc_static_local_write_init(c, sym)) return false;
+    for (size_t r = first_edge; r < c->out.data_reloc_count; r++) {
+        const ZeroCCDataReloc *dr = &c->out.data_relocs[r];
+        if (dr->target_kind != 4) continue;
+        /* Kind 4 stores both the absolute target and the byte addend. */
+        size_t slot = dr->target_data_offset - dr->rodata_offset;
+        for (size_t i = 0; i < c->loc.count; i++) {
+            ZeroCCSym *target = &c->loc.syms[i];
+            if (target->is_static_local && target->static_data_offset == slot &&
+                strcmp(target->static_global_name, dr->target_extern_name) == 0) {
+                target->static_addr_taken = true;
+                break;
+            }
+        }
+    }
     return true;
 }

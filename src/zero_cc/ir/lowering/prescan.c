@@ -183,6 +183,7 @@ static void zc_prescan_visit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef re
 /* Mark every static local in the current function whose address can be
  * materialized: any static array (decays to a pointer) and any static that
  * appears as the operand of `&` (directly or as the base of a member chain).
+ * Baked initializer captures are already marked from committed edges.
  * Must run before lowering so the flag is visible to every access site. */
 void zero_cc_prescan_static_addr_taken(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef body) {
     for (size_t i = 0; i < c->loc.count; i++) {

@@ -60,7 +60,7 @@ are migrated and tested.
 | Raw object | `src/main.c` data relocation emission | Lower symbolic targets to target-appropriate object relocations and addends. |
 | Text AOT | `driver/driver_asm.h` data emission | Preserve symbol-plus-addend semantics through the assembler; avoid dependence on raw layout. |
 | Merge and liveness | `core/multi_tu.h`, `core/lto.h`, `zero_cc_ipo_mark_gv_data` | Remap TU offsets/indices and follow actual reloc edges transitively from live data. |
-| Static-local coherence | `zc_static_local_data_reloc`, `ir/lowering/prescan.c` and `ir/lowering/core.c` | A captured static uses its data slot rather than a stale mirror. Baked pointer initializers are not in the AST prescan. Preserve runtime address-taking checks. |
+| Static-local coherence | `zero_cc_static_local_patch_init`, `ir/lowering/prescan.c` and `ir/lowering/core.c` | Surviving kind-4 edges mark baked captures after an initializer finishes. The AST prescan still covers runtime address-taking and array decay. Captured statics use their data slot rather than a stale mirror. |
 
 ## Baseline and migration checkpoints
 

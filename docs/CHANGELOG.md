@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1076: Derive static-local mirror capture from surviving initializer edges, without treating an overridden union arm as a live address.
+
 - Sprint 1065: Commit complete static initializer relocation records through one routine without changing layout or expression recognition.
 
 - Sprint 1064: Preserve file-scope string pointer offsets in rodata relocations, including grouped casts that change the unit of subsequent pointer arithmetic.
