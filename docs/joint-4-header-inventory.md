@@ -86,6 +86,16 @@ guards against accidental policy changes. The bundled declaration gate
 and its fixed coverage expectations are unchanged. Binary resource
 lookup is unchanged.
 
+### Errno follow-up (Sprint 1074)
+
+The baseline virtual `errno.h` had 26 of the 134 generic musl names,
+with `ENOLCK` set to 125 instead of 37. This fix fills the 108 missing
+names, corrects `ENOLCK`, and removes the unreachable second branch.
+The five supported target references agree on these constants and
+aliases. The virtual lvalue accessor and configured-first order stay
+unchanged. The header gate checks the values against musl rather than
+inferring them from the virtual list.
+
 ### Remaining declaration review
 
 For declaration coverage, keep per-header names present, explicitly

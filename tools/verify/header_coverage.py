@@ -109,6 +109,30 @@ def reference_names(header, gcc, include_dir, scratch):
     return names
 
 
+def errno_value_probes(reference):
+    """Check the vendored values and aliases, not just declaration presence."""
+    constants = {}
+    for line in (reference / "bits/errno.h").read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        match = re.fullmatch(r"#define\s+(E[A-Z0-9]+)\s+(\d+|E[A-Z0-9]+)\s*", line)
+        if match is None or match[1] in constants:
+            raise ValueError(f"unexpected musl errno constant: {line}")
+        constants[match[1]] = match[2]
+    if not {"EDOM", "EILSEQ", "ENOLCK", "EAGAIN", "EWOULDBLOCK"} <= constants.keys():
+        raise ValueError("incomplete musl errno reference")
+    # Resolve aliases separately so a wrong alias cannot satisfy itself.
+    for name in constants:
+        value = constants[name]
+        seen = {name}
+        while not value.isdecimal():
+            if value in seen or value not in constants:
+                raise ValueError(f"invalid musl errno alias {name}: {value}")
+            seen.add(value)
+            value = constants[value]
+        yield f'_Static_assert({name} == {value}, "errno {name}");'
+
+
 def compile_header(header, statements, zc, scratch, arch="x86-64", dialect="gnu11",
                    sysroot=None, expected_header=None):
     source = scratch / "probe.c"
@@ -171,6 +195,8 @@ def check_headers(zc, gcc, reference, sysroot, scratch):
     for header in sorted(headers):
         arch, type_name = VECTOR_TYPES.get(header, ("x86-64", None))
         smoke = [SMOKE[header]] if header in SMOKE else []
+        if header == "errno.h":
+            smoke.extend(errno_value_probes(reference))
         if type_name:
             smoke.append(f"typedef {type_name} zc_header_type; (void)sizeof(zc_header_type *);")
         for dialect in ("gnu11", "gnu23"):

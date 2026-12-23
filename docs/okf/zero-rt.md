@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-21T03:28:20Z
+timestamp: 2026-12-23T22:43:40Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -100,6 +100,7 @@ For a non-bare-metal sysroot, the link pipeline substitutes the slim `libzerort.
 ### Math and verification boundaries
 
 - In sysroot mode, the packaged musl `math.h` and `errno.h` take precedence over the freestanding virtual headers (Sprint 652). Freestanding declarations alone do not provide musl's math implementation.
+- Without a sysroot, virtual `errno.h` exposes the Linux generic musl errno constants and keeps `errno` as an lvalue through `__errno_location()`. Coverage independently checks every constant and alias from the installed musl reference; path selection is unchanged (Sprint 1074).
 - `make test-release-math` checks the installed x86-64 artifact and separate AArch64 sysroot with an empty consumer `PATH`. Its [math smoke](../../test/sysroot/math_smoke.c) exercises x86-64 including `long double`, and AArch64 excluding that external ABI boundary, at `-O0` through `-O3`. A header-to-symbol matrix checks exported names, not every function's behavior or ABI.
 - `make test-sysroot` checks relocated sysroots; `make test-no-toolchain` checks targets with the required sysroots and QEMU available. Neither a target name in the tool nor a skipped target is execution evidence. Use `make test-linker` for own-linker startup and archive extraction and `make test-neon-qemu-gnu` for separate system-toolchain interop. See the [verification guide](./build-and-verification.md) and [release roadmap](./hermetic-toolchain-roadmap.md).
 

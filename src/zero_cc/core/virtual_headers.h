@@ -423,12 +423,35 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
              * same function for --zerocc-link builds. */
             "extern int *__errno_location(void);\n"
             "#define errno (*__errno_location ())\n"
-            "#define EPERM 1\n#define ENOENT 2\n#define EINTR 4\n#define EIO 5\n#define EBADF 9\n"
-            "#define EAGAIN 11\n#define ENOMEM 12\n#define EACCES 13\n#define EEXIST 17\n"
-            "#define EINVAL 22\n#define ENFILE 23\n#define EMFILE 24\n#define ENOSPC 28\n"
-            "#define EPIPE 32\n#define EROFS 30\n#define ENOSYS 38\n#define ENOTDIR 20\n#define EISDIR 21\n"
-            "#define ERANGE 34\n#define ENAMETOOLONG 36\n#define ETIMEDOUT 110\n#define ECONNREFUSED 111\n"
-            "#define EBUSY 16\n#define ENOTEMPTY 39\n#define ELOOP 40\n#define ENOLCK 125\n"
+            /* Linux generic errno values used by the supported targets.
+             * Keep aliases as names; header coverage checks the musl reference. */
+            "#define EPERM 1\n#define ENOENT 2\n#define ESRCH 3\n#define EINTR 4\n#define EIO 5\n"
+            "#define ENXIO 6\n#define E2BIG 7\n#define ENOEXEC 8\n#define EBADF 9\n#define ECHILD 10\n"
+            "#define EAGAIN 11\n#define ENOMEM 12\n#define EACCES 13\n#define EFAULT 14\n#define ENOTBLK 15\n"
+            "#define EBUSY 16\n#define EEXIST 17\n#define EXDEV 18\n#define ENODEV 19\n#define ENOTDIR 20\n"
+            "#define EISDIR 21\n#define EINVAL 22\n#define ENFILE 23\n#define EMFILE 24\n#define ENOTTY 25\n"
+            "#define ETXTBSY 26\n#define EFBIG 27\n#define ENOSPC 28\n#define ESPIPE 29\n#define EROFS 30\n"
+            "#define EMLINK 31\n#define EPIPE 32\n#define EDOM 33\n#define ERANGE 34\n#define EDEADLK 35\n"
+            "#define ENAMETOOLONG 36\n#define ENOLCK 37\n#define ENOSYS 38\n#define ENOTEMPTY 39\n#define ELOOP 40\n"
+            "#define EWOULDBLOCK EAGAIN\n#define ENOMSG 42\n#define EIDRM 43\n#define ECHRNG 44\n#define EL2NSYNC 45\n"
+            "#define EL3HLT 46\n#define EL3RST 47\n#define ELNRNG 48\n#define EUNATCH 49\n#define ENOCSI 50\n"
+            "#define EL2HLT 51\n#define EBADE 52\n#define EBADR 53\n#define EXFULL 54\n#define ENOANO 55\n"
+            "#define EBADRQC 56\n#define EBADSLT 57\n#define EDEADLOCK EDEADLK\n#define EBFONT 59\n#define ENOSTR 60\n"
+            "#define ENODATA 61\n#define ETIME 62\n#define ENOSR 63\n#define ENONET 64\n#define ENOPKG 65\n"
+            "#define EREMOTE 66\n#define ENOLINK 67\n#define EADV 68\n#define ESRMNT 69\n#define ECOMM 70\n"
+            "#define EPROTO 71\n#define EMULTIHOP 72\n#define EDOTDOT 73\n#define EBADMSG 74\n#define EOVERFLOW 75\n"
+            "#define ENOTUNIQ 76\n#define EBADFD 77\n#define EREMCHG 78\n#define ELIBACC 79\n#define ELIBBAD 80\n"
+            "#define ELIBSCN 81\n#define ELIBMAX 82\n#define ELIBEXEC 83\n#define EILSEQ 84\n#define ERESTART 85\n"
+            "#define ESTRPIPE 86\n#define EUSERS 87\n#define ENOTSOCK 88\n#define EDESTADDRREQ 89\n#define EMSGSIZE 90\n"
+            "#define EPROTOTYPE 91\n#define ENOPROTOOPT 92\n#define EPROTONOSUPPORT 93\n#define ESOCKTNOSUPPORT 94\n#define EOPNOTSUPP 95\n"
+            "#define ENOTSUP EOPNOTSUPP\n#define EPFNOSUPPORT 96\n#define EAFNOSUPPORT 97\n#define EADDRINUSE 98\n#define EADDRNOTAVAIL 99\n"
+            "#define ENETDOWN 100\n#define ENETUNREACH 101\n#define ENETRESET 102\n#define ECONNABORTED 103\n#define ECONNRESET 104\n"
+            "#define ENOBUFS 105\n#define EISCONN 106\n#define ENOTCONN 107\n#define ESHUTDOWN 108\n#define ETOOMANYREFS 109\n"
+            "#define ETIMEDOUT 110\n#define ECONNREFUSED 111\n#define EHOSTDOWN 112\n#define EHOSTUNREACH 113\n#define EALREADY 114\n"
+            "#define EINPROGRESS 115\n#define ESTALE 116\n#define EUCLEAN 117\n#define ENOTNAM 118\n#define ENAVAIL 119\n"
+            "#define EISNAM 120\n#define EREMOTEIO 121\n#define EDQUOT 122\n#define ENOMEDIUM 123\n#define EMEDIUMTYPE 124\n"
+            "#define ECANCELED 125\n#define ENOKEY 126\n#define EKEYEXPIRED 127\n#define EKEYREVOKED 128\n#define EKEYREJECTED 129\n"
+            "#define EOWNERDEAD 130\n#define ENOTRECOVERABLE 131\n#define ERFKILL 132\n#define EHWPOISON 133\n"
             "#endif\n"
         );
     }
@@ -976,15 +999,6 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#define SIGINT 2\n#define SIGILL 4\n#define SIGBUS 7\n#define SIGABRT 6\n#define SIGFPE 8\n#define SIGSEGV 11\n#define SIGTERM 15\n"
             "typedef void (*sighandler_t)(int);\n"
             "sighandler_t signal(int signum, sighandler_t handler);\n"
-            "#endif\n"
-        );
-    }
-    if (strcmp(name, "errno.h") == 0) {
-        return strdup(
-            "#ifndef _ERRNO_H\n#define _ERRNO_H 1\n"
-            "extern int *__errno_location(void);\n"
-            "#define errno (*__errno_location ())\n"
-            "#define EINTR 4\n#define EAGAIN 11\n#define ENOMEM 12\n"
             "#endif\n"
         );
     }

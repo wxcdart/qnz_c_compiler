@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1074: Complete the Linux-generic virtual `errno.h` constants, correct `ENOLCK`, remove a second unreachable definition, and verify values and aliases against vendored musl.
+
 - Sprint 1137: Share the configured-first header precedence policy between the resolver and an independent driver check; record the Joint 4 inventory. Selection behavior is unchanged.
 
 - Sprint 1136: Diagnose integer-minus-array operands in grouped file-scope scalar pointer initializers.
