@@ -224,6 +224,15 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Runtime Size in Static Offsets (Sprint 1127)
+
+A diagnostic-only scan checks complete named static array offsets for
+runtime `sizeof`. It uses the ordinary size query to distinguish a
+runtime-sized array or selected row from a fixed-size value. As for a
+known zero divisor, a recognized invalid offset produces a diagnostic
+without recording a relocation. Automatic expressions keep their
+runtime size path.
+
 ## Bounded Negative Divisors (Sprint 1126)
 
 The checked offset scan can establish a negative literal or grouped

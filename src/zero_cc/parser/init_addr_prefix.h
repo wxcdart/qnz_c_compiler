@@ -425,11 +425,22 @@ static inline bool zc_init_builtin_size_at(ZeroCCCompiler *c, size_t pos) {
     return zc_init_builtin_integer_type(type) || type == TK_FLOAT_KW || type == TK_DOUBLE_KW;
 }
 
+typedef enum {
+    ZC_INIT_BAD_OFFSET_NONE,
+    ZC_INIT_BAD_OFFSET_ZERO_DIVISOR,
+    ZC_INIT_BAD_OFFSET_RUNTIME_SIZE,
+} ZcInitBadOffsetKind;
+
+typedef struct {
+    ZcInitBadOffsetKind kind;
+    size_t token;
+} ZcInitBadOffset;
+
 /* Admit only a resolved fixed-size name or a literal subscript of a
  * fixed array, with at most one postfix inc/dec for a modifiable integer.
  * Sizing uses the ordinary unevaluated sizeof route, not a value read.
- * Do not admit VLA placeholder sizes. */
-static inline size_t zc_init_named_size_end(ZeroCCCompiler *c, size_t pos) {
+ * Only the diagnostics scan may consume a proven runtime size. */
+static inline size_t zc_init_named_size_end(ZeroCCCompiler *c, size_t pos, ZcInitBadOffset *bad) {
     const ZeroCCToken *tokens = c->lex.tokens;
     size_t n = c->lex.token_count;
     if (pos + 3 >= n || tokens[pos].type != TK_SIZEOF ||
@@ -438,8 +449,9 @@ static inline size_t zc_init_named_size_end(ZeroCCCompiler *c, size_t pos) {
     const ZeroCCSym *local = zero_cc_find_local(c, name);
     const ZeroCCGlobalVar *global = local ? NULL : find_global_var(c, name);
     const ZeroCCType *type = local ? &local->type : global ? &global->type : NULL;
-    if (!type || !type->size || (local && local->is_vla) || zc_type_chain_has_vla(*type))
-        return pos;
+    if (!type || !type->size) return pos;
+    bool maybe_vla = (local && local->is_vla) || zc_type_chain_has_vla(*type);
+    if (maybe_vla && !bad) return pos;
     size_t close = pos + 3;
     if (tokens[close].type == TK_LBRACKET) {
         if (type->tag != TYPE_ARRAY || !type->base || close + 3 >= n ||
@@ -450,6 +462,14 @@ static inline size_t zc_init_named_size_end(ZeroCCCompiler *c, size_t pos) {
     }
     if (!type->size) return pos;
     size_t operand = pos + 2;
+    if (maybe_vla) {
+        if (tokens[close].type != TK_RPAREN) return pos;
+        int vla_local;
+        size_t size = zero_cc_sizeof_ident_size(c, &operand, true, &vla_local, NULL);
+        if (size != SIZE_MAX || operand != close) return pos;
+        *bad = (ZcInitBadOffset){ZC_INIT_BAD_OFFSET_RUNTIME_SIZE, pos};
+        return close + 1;
+    }
     if (tokens[close].type == TK_INC || tokens[close].type == TK_DEC) {
         close++;
         if (close >= n || tokens[close].type != TK_RPAREN ||
@@ -463,8 +483,8 @@ static inline size_t zc_init_named_size_end(ZeroCCCompiler *c, size_t pos) {
     return operand == close && size == type->size ? close + 1 : pos;
 }
 
-static inline size_t zc_init_checked_size_end(ZeroCCCompiler *c, size_t pos) {
-    return zc_init_builtin_size_at(c, pos) ? pos + 4 : zc_init_named_size_end(c, pos);
+static inline size_t zc_init_checked_size_end(ZeroCCCompiler *c, size_t pos, ZcInitBadOffset *bad) {
+    return zc_init_builtin_size_at(c, pos) ? pos + 4 : zc_init_named_size_end(c, pos, bad);
 }
 
 static inline size_t zc_init_builtin_integer_type_end(ZeroCCCompiler *c, size_t pos) {
@@ -511,14 +531,13 @@ static inline size_t zc_init_leading_pointer_cast_end(ZeroCCCompiler *c, size_t 
     return *stride ? star + 2 : pos;
 }
 
-/* The constant evaluator folds an integer divide by zero to zero. Do
- * not stage an offset unless the divisor is visibly a positive primary.
- * The checked sizeof forms guarantee a positive size. */
-static inline bool zc_init_known_divisor_at(ZeroCCCompiler *c, size_t pos) {
+/* A plain literal or fixed sizeof can prove a positive divisor. Only
+ * the diagnostics scan may also consume a recognized runtime size. */
+static inline bool zc_init_known_divisor_at(ZeroCCCompiler *c, size_t pos, ZcInitBadOffset *bad) {
     if (pos >= c->lex.token_count) return false;
     const ZeroCCToken *tok = &c->lex.tokens[pos];
     return (tok->type == TK_NUM && !tok->int_suffix && tok->num_val > 0 &&
-            tok->num_val <= INT32_MAX) || zc_init_checked_size_end(c, pos) != pos;
+            tok->num_val <= INT32_MAX) || zc_init_checked_size_end(c, pos, bad) != pos;
 }
 
 /* Prove the value of one literal with a leading minus, a grouped
@@ -574,7 +593,7 @@ static inline bool zc_init_zero_divisor_at(ZeroCCCompiler *c, size_t pos) {
  * after an operand belong to the pointer arithmetic, not the integer. */
 static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool subscript,
                                                bool named_atoms, size_t *end, bool *reads_local,
-                                               size_t *zero_division) {
+                                               ZcInitBadOffset *bad) {
     size_t groups = 0;
     bool need_atom = true;
     for (; p < c->lex.token_count; p++) {
@@ -589,7 +608,7 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
             }
             if (k == TK_PLUS || k == TK_MINUS) continue;
             if (named_atoms && k == TK_SIZEOF) {
-                size_t size_end = zc_init_checked_size_end(c, p);
+                size_t size_end = zc_init_checked_size_end(c, p, bad);
                 if (size_end == p) return false;
                 p = size_end - 1;
                 need_atom = false;
@@ -616,15 +635,15 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
             if (k == TK_RPAREN && groups) { groups--; continue; }
             bool division = false;
             if (k == TK_SLASH && named_atoms && !subscript) {
-                division = zc_init_known_divisor_at(c, p + 1);
+                division = zc_init_known_divisor_at(c, p + 1, bad);
                 if (!division) {
                     int64_t value = 0;
                     bool known = zc_init_small_divisor(c, p + 1, &value);
                     /* Leave -1 out: the numerator may be the signed minimum. */
                     division = known && (value > 0 || value < -1);
-                    if (zero_division && !division &&
+                    if (bad && !division &&
                         ((known && value == 0) || zc_init_zero_divisor_at(c, p + 1))) {
-                        *zero_division = p;
+                        *bad = (ZcInitBadOffset){ZC_INIT_BAD_OFFSET_ZERO_DIVISOR, p};
                         division = true;
                     }
                 }
@@ -834,21 +853,21 @@ typedef enum {
     ZC_INIT_DECAY_FILE,
 } ZcInitDecayScope;
 
-/* Identify a complete named-array offset with a zero divisor without
- * evaluating it. Leave unrelated or unsupported syntax to its caller. */
+/* Identify a complete named-array offset containing a recognized invalid
+ * operand without evaluating it. Leave unsupported syntax to its caller. */
 static inline bool zc_init_invalid_array_offset(ZeroCCCompiler *c, size_t pos, int groups,
-                                                 ZeroCCTokType stop, size_t *bad_at, size_t *end) {
-    size_t zero_division = SIZE_MAX;
+                                                 ZeroCCTokType stop, ZcInitBadOffset *bad, size_t *end) {
+    ZcInitBadOffset issue = {0};
     for (;;) {
         zc_close_addr_parens(c, &pos, NULL, &groups);
         if (pos >= c->lex.token_count) return false;
         ZeroCCTokType tok = c->lex.tokens[pos].type;
         if (tok != TK_PLUS && tok != TK_MINUS) break;
-        if (!zc_init_checked_integer_end(c, pos + 1, false, true, &pos, NULL, &zero_division))
+        if (!zc_init_checked_integer_end(c, pos + 1, false, true, &pos, NULL, &issue))
             return false;
     }
-    if (groups || zero_division == SIZE_MAX || !zc_named_addr_ends(c, pos, stop)) return false;
-    *bad_at = zero_division;
+    if (groups || issue.kind == ZC_INIT_BAD_OFFSET_NONE || !zc_named_addr_ends(c, pos, stop)) return false;
+    *bad = issue;
     *end = pos;
     return true;
 }
@@ -857,7 +876,7 @@ static inline bool zc_init_invalid_array_offset(ZeroCCCompiler *c, size_t pos, i
  * before the legacy brace or scalar fallback receives the input. */
 static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
                                              ZcInitDecayScope scope, ZeroCCTokType stop, ZcInitNamedAddr *out,
-                                             size_t *bad_at, size_t *bad_end) {
+                                             ZcInitBadOffset *bad, size_t *bad_end) {
     bool file = scope == ZC_INIT_DECAY_FILE;
     bool block = scope == ZC_INIT_DECAY_BLOCK;
     bool wrapped = c->lex.tokens[start].type == TK_LPAREN;
@@ -889,7 +908,7 @@ static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
         *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
         return true;
     }
-    (void)zc_init_invalid_array_offset(c, pos + 1, prefix.gdepth, stop, bad_at, bad_end);
+    (void)zc_init_invalid_array_offset(c, pos + 1, prefix.gdepth, stop, bad, bad_end);
     return false;
 }
 

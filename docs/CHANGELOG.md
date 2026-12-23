@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1127: Diagnose runtime `sizeof` in checked static array offsets.
+
 - Sprint 1126: Check bounded negative divisors in named static address offsets.
 
 - Sprint 1125: Size a fixed integer postfix operand without evaluating it in checked static offsets.

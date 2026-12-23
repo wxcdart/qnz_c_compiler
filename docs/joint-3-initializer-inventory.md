@@ -64,6 +64,13 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1127 uses the existing runtime-size type query to diagnose a
+proven runtime `sizeof` in a complete checked static array offset.
+This includes a divisor or a literal-indexed row that still has runtime
+size. Automatic offsets still evaluate at runtime. A fixed row of a
+runtime-sized outer array is not rejected; its existing valid-code
+static offset parity is separate from this diagnostic change.
+
 Sprint 1126 admits a visibly negative literal or grouped difference
 below minus one in checked static offsets. The syntax check establishes
 the divisor is nonzero; the ordinary evaluator still owns signed and
