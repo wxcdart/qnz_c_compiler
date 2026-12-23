@@ -1,8 +1,8 @@
 # ZeroCC joint-hardening plan
 
-*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1059 (Joint 9 added) and 1060 (Step 0 compressed).*
+*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1046, 1059 (Joint 9 added), 1060 (Step 0 compressed), 1062, and reviewed 2026-12-23.*
 
-*Progress reviewed on 2026-12-22 at `718f460d`. Fetch `origin/main` and
+*Progress reviewed on 2026-12-23 at `021fbe72`. Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
 claiming a slice. Only overlapping claims block that slice; unrelated work
 need not wait.*
@@ -130,15 +130,12 @@ those fixes do not imply that every trampoline signature uses one planner.
 | RV32 caller, callee, variadic paths and fixed trampoline | Named scalar pairs (1039) and `float`/`double` after the FP window (1040, 1042, 1044) use named word/pair helpers at the applicable caller, callee, `va_start` and fixed-trampoline sites. Named pairs may split at a7; a wholly stacked scalar pair aligns. Unnamed scalar pairs share an even-register/no-split recipe between caller and `va_arg` (1041). | Unnamed arguments have no named callee or fixed-trampoline slot; variadic captures preserve a separate forwarding chain. FP bit copies, dummy-word emission, frame offsets, unsupported shapes and nonstandard-cap fallbacks stay local. Two-word aggregate placement is not the named scalar rule. |
 | ILP32 return and hidden result | `abi32_ret` supplies selected placement: caller materialization of 8-byte vectors, RV32 two-leaf FP record placement, and the packed-lane decision for caller `_Complex float` (1024). Hidden-result selection shares `zero_cc_abi_type_uses_sret_var` through the call/callee/trampoline adapters. | Other result shapes still use their existing short-vector, HFA, complex or scalar helpers and target-specific moves. The scalar-i64 `abi32_ret` adapter has no production callers. Do not count these as a full return-table conversion or merge shape classification into placement. |
 
-**Separate finding.** A named AArch32 8-byte, 8-aligned non-HFA union in a
-variadic signature is saved correctly, but `va_start` counts two consecutive
-words without the caller/prologue alignment. An independent split-TU probe
-at O0 and O2 kept the named payload correct and read the following `int`
-incorrectly with a ZeroCC provider, irrespective of caller or raw/text mode.
-The GCC provider read it correctly. This reproduced with r1 next, r3 next,
-and an odd stack word. The case is not in the 56-cell gate, and the named
-prefix is outside 1045's anonymous change. Track the fix separately; this
-closeout does not assign or reorder it.
+**Separate finding — fixed.** Sprint 1047 (`f16fd878`) fixed the named AArch32
+8-byte, 8-aligned record `va_start` alignment gap by counting the base-PCS
+register or stack hole when scanning a named two-word aligned record. After
+the 1045 closeout, Sprints 1048 (`e112d320`, RV32 fixed single-float records in
+FP registers) and 1049 (`e726193b`, RV32 named variadic float pairs in FP slots
+with `va_start` cursor accounting) also landed.
 
 **Verification boundaries.** A fresh strict local `ilp32_matrix.py` run on
 `3d7304be` / tree `10df411d` passed 56/56 at O0 through O3 (AArch32 and
@@ -171,22 +168,23 @@ self-inconsistent there); record the exclusion in the table, not in prose.
 (arg-only and return-only fixtures — combined fixtures hide which direction
 broke), variadic tails, function-pointer calls.
 
-**Progress at `718f460d`.** The claimed Joint 2 classification queue
-has landed. This closes that queue, not every ABI discrepancy or every
-consumer in the target above.
+**Progress through Sprint 1051 (`9916ab66`).** The claimed Joint 2
+classification queue has landed. This closes that queue, not every ABI
+discrepancy or every consumer in the target above.
 
 | Landed slices | What they share or preserve |
 |---|---|
 | 1004/1005 (`d1c4a7ac`, `72444d51`), 1007 (`737be0d9`), 1008 (`743f2809`) | AArch64 fixed two-float HFA argument and return classification, RV64 fixed two-float lanes and fallback, and AArch64 variadic HFA shape classification. |
 | 1009 (`011d07a7`), 1010 (`55631ab4`), 1025 (`20b03279`) | Typed short-vector lanes; AArch64 D/Q distinction and AArch32 fixed `d0`/`d1` versus true variadic `r0`–`r3` 128-bit returns. |
 | 1012 (`ec8cc8c2`), 1013 (`98739719`), 1014 (`bb72bb84`), 1015 (`eeaad8ce`), 1016 (`718f460d`) | Common boundary layout for complex, HFA, scalar/pair, aggregate groups/hidden results, and short vectors respectively. Target-specific placement and calling conventions remain distinct. |
+| 1050 (`788e1dc6`), 1051 (`9916ab66`) | AArch64 fixed two-double HFA D-lane argument/return classification (1050) and shared flat FP record shape predicate across the three Joint 2 paths plus RV32 lane-descriptor reuse (1051), keeping ISA-specific eligibility and fallback distinct. |
 
 1016 passed 1,064 local focused checks, including isolated argument and
 return comparisons, and 792 strict local QEMU comparisons. Both local
 ILP32 matrices passed 56/56 with the existing ratchet unchanged. Half-HFA
 returns stay excluded; pre-existing mixed-compiler failures are separate
-repros, not fixed or newly claimed here. The separate hosted RV32 setup
-work is not evidence for or against these local results.
+repros, not fixed or newly claimed here. Sprint 1028 (`c52a36de`) restored
+the hosted RV32 musl QEMU reference.
 
 ## Joint 3 — Initializer and address-expression evaluation
 
@@ -213,7 +211,23 @@ live by construction, not by a second scan remembering to keep it.
 sibling shapes generated from the inventory table (form × scope × output
 mode), not hand-picked.
 
-**Inventory and baseline (1062).** See the [form-by-scope map](joint-3-initializer-inventory.md). Both historical file-scope compound-literal examples now pass. The generated fixture found a static-local compound-copy mismatch and a file-scope string-offset compile failure; neither is closed.
+**Inventory and progress through Sprint 1086 (`48e0198b`).** Sprint 1062
+established the 44-pair differential matrix (`tools/verify/initializer_diff.py`)
+and [form-by-scope map](joint-3-initializer-inventory.md). Both baseline
+mismatches are fixed — `compound-copy/static-local` (1063, `22ef3f4a`) and
+`readonly-offset/file` (1064, `209aeb55`) — and the strict matrix passes with
+no known-failure ratchet. Shared producer/consumer migration landed through
+1086: single relocation boundary (1065, `2a45e55d`), mirror capture derived
+from committed edges (1076, `633a0a2b`), shared symbolic string
+address/materializer (1077, `79a306c1`), compound-record pointer leaves (1078,
+`f759b1e6`), shared named-object selectors (1079, `2fc360e8`), grouped static
+lvalue addresses (1080, `bb212197`), split-TU LTO array-address lowering (1081,
+`ca5a590e`), non-const automatic static-record diagnostics (1082, `7ac53803`),
+and typed grouped record-array arrow offsets including enum constants and
+integer products (1083 `673b0cc6`, 1086 `48e0198b`). Active on the live board:
+Sprint 1087 (`in-flight/1087.md`, keep zero-offset record-array arrow addresses
+typed). Remaining: unify address recognition through a shared result, verify
+across JIT/raw/text adapters, and run the closeout bug probe.
 
 ## Joint 4 — Virtual headers and sysroot precedence
 
@@ -221,7 +235,10 @@ mode), not hand-picked.
 virtual `math.h` missing `isfinite`, `fma*`, `lrint*`, `llrint*`
 (implicit-declaration warnings, then link failure) — fixed per-name in 891;
 glibc `wchar.h` did not parse on the default path — fixed in 892
-(`__gnuc_va_list` typedef); `u"..."` literals truncated — fixed in 893.
+(`__gnuc_va_list` typedef); `u"..."` literals truncated — fixed in 893;
+virtual `pwd.h` missing POSIX account enumeration (`setpwent`/`getpwent`/`endpwent`,
+exposed by OpenSSH probe 1052, fixed in 1054 `6dcc7d51`); virtual `errno.h`
+missing constants (parked claim 1074).
 Each was found by probe, not by a coverage gate. Header shadowing means a
 missing declaration is a silent miscompile risk, not a build error.
 
@@ -405,16 +422,20 @@ declarator shape is a corpus row plus, at most, a table entry — not
 a new registration path — and declaration order no longer changes
 whether two spellings of one type compare compatible.
 
+**Progress at `021fbe72`.** Sprints 1066–1073 (plus adjacent parked claims
+1074 for Joint 4 and 1075 for Joint 5) were claimed by Develop (`bbb042ac`)
+and parked (`964b5c12`) behind Joint 3 (`after 1065`); none have landed yet.
+
 ## Sequencing
 
 | Order | Work | Why there |
 |---|---|---|
 | 0 | 905 and 906 are landed; 907 is closed without a fix and 917 remains parked | Clear only claims that overlap the proposed slice. |
 | 0′ | Read-only inventory for Joints 1–5 as capacity allows | The initial ILP32 inventory landed in 994. Inventory on other tracks can proceed independently, including the header checker. |
-| 1 | Joint 1 ILP32 placement, Joint 2 classification | The mapped Joint 1 migration landed through 1045. The closeout above records remaining duplicates and coverage limits. The earlier Joint 2 classifier queue landed through 1016. |
-| 2 | Joint 5 driver/link-mode table | Kills the silent-ignore class; AOT helper and ctor/dtor bugs are user-visible today |
-| 3 | Joint 3 initializer evaluator, Joint 4 header coverage | Steady sibling-bug rate; Joint 4's checker is cheap and catches a whole class |
-| 4 | Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Already moving; pace set by smoke results, not by queue pressure |
+| 1 | Joint 1 ILP32 placement, Joint 2 classification | Joint 1 closed through 1045 plus follow-ups 1047–1049; Joint 2 landed through 1051. |
+| 2 | Joint 3 initializer evaluator | Active: 1062–1086 landed, 1087 claimed on the live board. |
+| 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table | Joint 9 parked queue (1066–1073) ready after Joint 3; Joint 5 kills the silent-ignore class (1075 parked). |
+| 4 | Joint 4 header coverage, Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Joint 4 checker is cheap and catches a whole class (1054 landed, 1074 parked); Joints 6–7 move at smoke/ratchet pace. |
 
 Bugs-first still overrides this order: a confirmed silent wrong result found
 during any inventory gets its own sprint ahead of the extraction it was
@@ -429,15 +450,16 @@ not a claim that the next action has already been verified.
 
 | Track | Recorded owner and evidence | Next action |
 |---|---|---|
-| 1. ILP32 ABI placement | 995 matrix, 1022 ratchet removal, 1024 selected return adoption, and mapped placement through 1045 at `3d7304be` | Keep the strict local matrix and focused hosted checks distinct. The confirmed named AArch32 `va_start` case needs a separate decision; this closeout makes no claim on it. Revisit 907 only with a reproducible case. |
-| 2. ABI classification | Instinct compiler lane, claimed queue landed through 1016 at `718f460d` | Reuse the landed classifiers for Joint 1. Keep argument and return checks separate; the excluded and residual cases are not assigned by this plan. |
-| 3. Initializer evaluation | Instinct compiler lane, 905 at `e65557ab` and 929 at `9c1ddfd0`; Develop, 932 at `7a968581` | Inventory initializer forms and how each emits relocations, using the landed 905 regression for the full-width brace case. |
+| 1. ILP32 ABI placement | 995 matrix, 1022 ratchet removal, 1024 selected return adoption, 1045 (`3d7304be`), and follow-ups 1047 (`f16fd878`), 1048 (`e112d320`), 1049 (`e726193b`) | Keep the strict local matrix and focused hosted checks distinct. Revisit 907 only with a reproducible case. |
+| 2. ABI classification | Instinct compiler lane, claimed queue landed through 1051 (`9916ab66`) | Reuse the landed classifiers for Joint 1. Keep argument and return checks separate; the excluded and residual cases are not assigned by this plan. |
+| 3. Initializer evaluation | 1062–1086 (`48e0198b`, [inventory](joint-3-initializer-inventory.md)); active claim 1087 (`in-flight/1087.md`) | Finish shared address-recognition migration, verify across JIT/raw/text adapters, and run the closeout bug probe. |
 | Bitfield precision/conversion | Instinct compiler lane, 906 at `ab8bc9d0`; Develop, 933 at `3c32a4a2` | Keep the direct mixed-width comparison and its controls in the precision/conversion regression set; do not infer coverage from 933 alone. |
-| 4. Virtual headers | Next slice unassigned; plan reviewed at `3ff45363` | Inventory virtual-vs-musl declarations and explicit exclusions. Independent of the ABI backlog. |
-| 5. Driver and link modes | Next slice unassigned; plan reviewed at `3ff45363` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8. |
-| 6. IR contracts | Next slice unassigned; plan reviewed at `3ff45363` | Continue the existing checks one measured change at a time. |
-| 7. Nested-function contexts | Next slice unassigned; plan reviewed at `3ff45363` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
+| 4. Virtual headers | 1054 (`6dcc7d51`); 1074 parked; plan reviewed at `021fbe72` | Inventory virtual-vs-musl declarations and explicit exclusions. Independent of the ABI backlog. |
+| 5. Driver and link modes | 1075 parked; plan reviewed at `021fbe72` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8. |
+| 6. IR contracts | Next slice unassigned; plan reviewed at `021fbe72` | Continue the existing checks one measured change at a time. |
+| 7. Nested-function contexts | Next slice unassigned; plan reviewed at `021fbe72` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
+| 9. Declaration and type identity | Develop, parked queue 1066–1073 (`964b5c12`) | Unpark after Joint 3 and land the bugs-first corpus + fixes ahead of extraction. |
 | Win64 native unwind harness | Instinct compiler lane, 917 on the live board | Parked. Does not hold up unrelated work. |
 
 ## Non-goals
