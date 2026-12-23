@@ -224,6 +224,13 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Checked Named Sizes as Divisors (Sprint 1122)
+
+The named static offset scan uses the same `sizeof` check for ordinary
+integer operands and divisors. A resolved, positive fixed size lets the
+ordinary evaluator compute the quotient. This does not admit VLA sizes,
+other operand expressions, or named sizes on unrelated address paths.
+
 ## Checked Grouped Divisors (Sprint 1121)
 
 A grouped plain integer literal or one grouped literal sum/difference can

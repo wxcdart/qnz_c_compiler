@@ -453,6 +453,10 @@ static inline size_t zc_init_named_size_end(ZeroCCCompiler *c, size_t pos) {
     return operand == close && size == type->size ? close + 1 : pos;
 }
 
+static inline size_t zc_init_checked_size_end(ZeroCCCompiler *c, size_t pos) {
+    return zc_init_builtin_size_at(c, pos) ? pos + 4 : zc_init_named_size_end(c, pos);
+}
+
 static inline size_t zc_init_builtin_integer_cast_end(ZeroCCCompiler *c, size_t pos) {
     if (pos + 2 >= c->lex.token_count || c->lex.tokens[pos].type != TK_LPAREN) return pos;
     ZeroCCTokType type = c->lex.tokens[pos + 1].type;
@@ -467,12 +471,12 @@ static inline size_t zc_init_builtin_integer_cast_end(ZeroCCCompiler *c, size_t 
 
 /* The constant evaluator folds an integer divide by zero to zero. Do
  * not stage an offset unless the divisor is visibly a positive primary.
- * A checked builtin sizeof is positive on every supported target. */
+ * The checked sizeof forms guarantee a positive size. */
 static inline bool zc_init_known_divisor_at(ZeroCCCompiler *c, size_t pos) {
     if (pos >= c->lex.token_count) return false;
     const ZeroCCToken *tok = &c->lex.tokens[pos];
     return (tok->type == TK_NUM && !tok->int_suffix && tok->num_val > 0 &&
-            tok->num_val <= INT32_MAX) || zc_init_builtin_size_at(c, pos);
+            tok->num_val <= INT32_MAX) || zc_init_checked_size_end(c, pos) != pos;
 }
 
 /* Recognize one parenthesized literal or one sum/difference of two
@@ -540,7 +544,7 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
             }
             if (k == TK_PLUS || k == TK_MINUS) continue;
             if (named_atoms && k == TK_SIZEOF) {
-                size_t size_end = zc_init_builtin_size_at(c, p) ? p + 4 : zc_init_named_size_end(c, p);
+                size_t size_end = zc_init_checked_size_end(c, p);
                 if (size_end == p) return false;
                 p = size_end - 1;
                 need_atom = false;

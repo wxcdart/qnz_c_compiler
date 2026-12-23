@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1122: Reuse checked fixed named `sizeof` as a divisor in static address offsets.
+
 - Sprint 1121: Check grouped literal divisors in named static address offsets.
 
 - Sprint 1120: Stage checked leading offsets before explicit named static array element addresses.

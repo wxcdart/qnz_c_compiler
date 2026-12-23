@@ -64,6 +64,11 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1122 uses the same checked `sizeof` recognition for integer
+operands and divisors in the named static address path. Fixed names and
+literal-indexed fixed arrays qualify; variable sizes and other operand
+expressions remain outside this path.
+
 Sprint 1121 recognizes grouped plain literal divisors and one grouped
 sum or difference of plain literals when the result fits nonnegative
 `int`. Positive divisors use the ordinary constant evaluator; a zero

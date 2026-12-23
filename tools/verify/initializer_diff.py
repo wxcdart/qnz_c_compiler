@@ -300,6 +300,22 @@ FORMS += tuple(
 )
 
 
+NAMED_SIZE_DIVISORS = (
+    ("object", "(a) + 3 / sizeof(unit)", 3),
+    ("array", "(a) + 6 / sizeof(chars)", 3),
+    ("element", "(a) + 4 / sizeof(chars[0])", 4),
+    ("address", "(&a[1]) + 8 / sizeof(a[0])", 3),
+    ("both", "(a) + (sizeof(a[0]) / sizeof(a[0]))", 1),
+)
+FORMS += tuple(
+    Form(f"checked-named-size-divisor-{name}-{kind}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n@ unsigned char unit;\n@ unsigned char chars[2];\n" +
+         (f"@ int *ptr = {expr};" if kind == "scalar" else f"@ struct Ref ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == &a[{index}]", 1)
+    for name, expr, index in NAMED_SIZE_DIVISORS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())
