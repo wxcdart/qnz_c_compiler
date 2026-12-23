@@ -191,6 +191,12 @@ most an optional informational probe. A host gcc without `_Float16` or
   alongside QEMU. The gate checks for those tools before comparing raw AOT
   with text emission over AArch64, AArch32, RV64, and RV32. It does not
   reuse tooling installed in the separate SIMD or regular CI jobs.
+  Nightly provisioning (Sprint 1104): that job also builds the static
+  musl reference wrappers (`setup_musl_cross.sh`, as in `ilp32-fuzz`)
+  before its five-ISA QEMU differential, and `ungated-suites` installs
+  `gcc-aarch64-linux-gnu`/`gcc-riscv64-linux-gnu` for the `test-san`
+  cross sweep; both were missing and failed nightly run 51362177489
+  on infrastructure, not code.
 
 - **Per-push/PR CI** (`.github/workflows/ci.yml`): style check,
   `make test-opcode-table`, cold driver regression + no-op rebuild check,

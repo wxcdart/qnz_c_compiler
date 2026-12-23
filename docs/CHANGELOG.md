@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1104: Provision nightly jobs that failed on missing toolchains: cross compilers for `ungated-suites` sanitizer sweep and static musl reference setup for `coverage-mutation-emitter` five-ISA differential.
+
 - Sprint 1103: Accept enum offsets in typed named pointer initializers for brace and static-local scalar destinations.
 
 - Sprint 1102: Stop LTO folding stale array and record member values after a write through a static initializer alias.

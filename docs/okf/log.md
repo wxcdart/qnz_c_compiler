@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-23: Updated `build-and-verification.md`
+- Sprint 1104: Nightly provisioning for sanitizer cross sweep and five-ISA musl references.
+
 ## 2026-12-23: Updated `global-data-relocs.md`
 - Sprint 1103: Share checked enum offsets for named static pointer initializer addresses.
 

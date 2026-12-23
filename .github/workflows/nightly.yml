@@ -443,7 +443,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils \
-            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf gcc-riscv64-linux-gnu
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf gcc-riscv64-linux-gnu \
+            gcc-riscv64-unknown-elf libc6-dev-armhf-cross libc6-dev-arm64-cross \
+            libc6-dev-riscv64-cross
 
       - name: Cache Bootlin gcc 15 toolchain
         id: toolchain-cache
@@ -474,6 +476,25 @@ jobs:
         run: |
           make -j"$(nproc)" musl
           make -j"$(nproc)" all ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+      - name: Build static musl reference toolchains
+        # Sprint 1104: the five-ISA differential preflights
+        # musl-gcc-<arch> wrappers for all five ISAs; without this step
+        # (copied from the ilp32-fuzz job) it failed before any test.
+        run: |
+          for isa in aarch32 riscv32 aarch64 riscv64; do
+            case "$isa" in
+              aarch32) cc=arm-linux-gnueabihf-gcc; flags="-march=armv7ve -mfpu=vfpv3-d16 -mfloat-abi=hard"; host=arm-linux-musleabihf ;;
+              aarch64) cc=aarch64-linux-gnu-gcc; flags=""; host=aarch64-linux-musl ;;
+              riscv64) cc=riscv64-linux-gnu-gcc; flags=""; host=riscv64-linux-musl ;;
+              riscv32) cc=riscv64-linux-gnu-gcc; flags="-march=rv32gc -mabi=ilp32"; host=riscv32-linux-musl ;;
+            esac
+            bash tools/toolchain/setup_musl_cross.sh --arch "$isa" --ccbin "$cc" --extra "$flags" \
+              --host "$host" --bindir "$RUNNER_TEMP/musl-bin" --prefix-root "$RUNNER_TEMP/musl-prefix"
+          done
+          # The host build already produced a native musl reference wrapper.
+          ln -s "$PWD/build/bin/musl-gcc" "$RUNNER_TEMP/musl-bin/musl-gcc-x86_64"
+          echo "$RUNNER_TEMP/musl-bin" >> "$GITHUB_PATH"
+          echo "ZC_RV32_MUSL=$RUNNER_TEMP/musl-prefix/riscv32" >> "$GITHUB_ENV"
       - name: Virtual and bundled header coverage
         run: make test-header-coverage
       - name: IR verifier mutation fuzz
@@ -492,7 +513,10 @@ jobs:
       - name: Install host packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils
+          # Sprint 1104: test-san's cross sweep (and isa128/dlfcn-isa)
+          # need the aarch64/riscv64 cross compilers.
+          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils \
+            gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu
 
       - name: Cache Bootlin gcc 15 toolchain
         id: toolchain-cache

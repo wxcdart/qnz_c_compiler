@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1104 | [Nightly workflow provisioning for sanitizer and five-ISA jobs](in-flight/1104.md) | Develop | claimed | `748fa194` | 2026-12-30T11:25:00-05:00 |  |
 | 1105 | [Stage complete named array decay before scalar fallbacks](in-flight/1105.md) | Instinct compiler lane | claimed | `11fe6d855f9cfb718fcfac8a3085380400b3d40b` | 2026-12-30T11:31:34-05:00 | after 1103,1104 |
 
 ## Parked claims
