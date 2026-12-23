@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1054: Add POSIX password database enumeration to the virtual `<pwd.h>`: `setpwent`, `getpwent` and `endpwent`. The declarations use existing libc implementations.
+
 - Sprint 1053: Fix AArch64 comparisons against the 64-bit sign-bit constant. Optimized raw and text output keep unencodable constants in registers.
 
 - Sprint 1051: Share ordinary FP record shape checks across the Joint 2 AArch64 and RV32 paths and remove the duplicate RV32 FP-pair walk. No placement change.

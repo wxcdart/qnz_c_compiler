@@ -67,6 +67,21 @@ int main(void) {
     struct passwd *(*fn_getpwnam)(const char *) = getpwnam;
     if (!fn_getpwnam) return 20;
 
+    /* Use typed addresses and real calls through the bundled POSIX surface. */
+    void (*begin_passwd)(void) = setpwent;
+    struct passwd *(*next_passwd)(void) = getpwent;
+    void (*end_passwd)(void) = endpwent;
+    begin_passwd();
+    struct passwd *first = next_passwd();
+    if (!first) { end_passwd(); return 21; }
+    uid_t first_uid = first->pw_uid;
+    end_passwd();
+    begin_passwd();
+    first = next_passwd();
+    int same_first = first && first->pw_uid == first_uid;
+    end_passwd();
+    if (!same_first) return 22;
+
     struct stat info;
     if (stat(".", &info)) return 5;
     if (setenv("ZEROCC_SYSROOT_TEST", "1", 1) != 0) return 6;

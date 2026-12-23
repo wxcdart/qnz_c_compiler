@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-23T03:48:41Z
+timestamp: 2026-12-23T03:57:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-23 — Updated `host-runtime-and-portability.md`
+- Sprint 1054: Declare POSIX password database enumeration in virtual `<pwd.h>` and exercise it in the bundled sysroot.
 
 ## 2026-12-23 — Updated `isa-backends.md`
 - Sprint 1053: Keep unencodable AArch64 compare constants in registers in both emitters.
@@ -471,8 +474,3 @@ evaluating the floating operand twice. See [ISA Backends](./isa-backends.md).
 
 Runtime bit counts operate on both GPR64 words; `bswap64` reverses and
 exchanges them. See [RV32 64-bit Integer](./rv32-i64-roadmap.md).
-
-## 2026-12-20: Sprint 872 ILP32 runtime sign bits
-
-`signbit` and `copysign` no longer shift native 32-bit temporaries as if
-they held an entire double. See [ISA Backends](./isa-backends.md).

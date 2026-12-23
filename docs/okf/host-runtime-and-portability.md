@@ -555,4 +555,7 @@ reason in the checker; a missing unlisted name or stale exception fails.
 This is a compile-only x86-64 Linux sysroot gate, with target-specific virtual
 header smoke. It does not check all typedefs or macros, ABI compatibility,
 runtime symbols or the system-libc path. `make test-sysroot` still checks
-bundled linking and execution separately.
+bundled linking and execution separately. The virtual `<pwd.h>` declares
+`setpwent`, `getpwent` and `endpwent` (Sprint 1054). The header coverage gate
+requires all three, and the relocated sysroot test checks enumeration and
+rewind using the existing musl symbols. No libc implementation changed.

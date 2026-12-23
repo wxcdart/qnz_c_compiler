@@ -53,8 +53,6 @@ EXCLUSIONS = {
         "toascii": "legacy extension not in the virtual ctype surface",
     },
     "dlfcn.h": {"dlinfo": "requires a dynamic loader, not the static runtime"},
-    "pwd.h": {name: "virtual pwd exposes keyed lookups, not enumeration"
-              for name in ("endpwent", "getpwent", "setpwent")},
     "setjmp.h": {name: "virtual builtins do not save or restore signal masks"
                  for name in ("siglongjmp", "sigsetjmp")},
     "threads.h": {
