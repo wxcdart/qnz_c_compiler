@@ -1,6 +1,6 @@
 # ZeroCC joint-hardening plan
 
-*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029 and 1033.*
+*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033 and 1059 (Joint 9 added).*
 
 *Progress reviewed on 2026-12-22 at `718f460d`. Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
@@ -375,6 +375,58 @@ the fix is reserve-before-layout, not unfreezing.
 
 **Done when** — met at 938/940. Reopen only on a new instance, which
 gets its own bugs-first sprint plus a fixture.
+
+## Joint 9 — Declaration and type identity
+
+**Evidence.** Fresh probe 2026-12-23 at `acd7bca5` (gcc-15 oracle,
+AOT O0/O2/O3 + JIT; fuzz 276 pass / 0 fail, targeted 95 cases):
+9 confirmed bugs, none of them ABI placement — they cluster where a
+declaration's type decision is re-derived per declarator, per scope,
+or per use site instead of being made once and consumed everywhere.
+Grouped declarators: `struct S{int a,b;} s1={1,2}, *sp=&s1;` AOT
+segfaults (JIT correct; tag predefined or local form clean);
+`int arr[3]={1,2,3}, (*pa)[3];` with `pa=&arr;` later segfaults on
+every path, and the in-group initializer form reports
+`unknown identifier 'pa'`; `typedef int (*f1)(int), (*f2)(int);`
+rejects the second declarator (1055-adjacent — grouped *function*
+declarators were fixed, the sibling shapes were not). Type identity:
+`int (*pa)[3]; int arr[3]; pa=&arr;` is rejected as incompatible
+when the pointer is declared first (typedef form clean; shared root
+with the grouped array-pointer cases not yet isolated); an inner
+`struct T` redefinition poisons the outer tag's later use
+(`u.a`/`sizeof u` wrong, silent; 1056-adjacent). VLA `sizeof`:
+`typedef int row[n]; row r; sizeof r` is 0 (AOT segfault in function
+form) and `int a[n][m]; sizeof a[0]` returns the whole array's size
+— the size decision made at declaration is re-derived wrong at the
+`sizeof` site. Smaller same-shape cases: local `_Atomic struct S`
+rejected (global/typedef clean), `sizeof(u'a')` is 4 not 2.
+
+**Target.** One declaration, one type identity: each declarator in a
+group registers against the declaration's shared specifier/tag state
+(not a re-parse), type compatibility compares the canonical identity
+both sides recorded (declaration order must not matter), tag scope
+resolution restores the outer binding on block exit, and VLA size is
+captured once at declaration and read by `sizeof`/allocation, never
+recomputed from a partially-recorded type. Inventory first: every
+site that registers a declarator, compares types for assignment, or
+answers `sizeof` for a variably-modified type, tabulated against
+grouped/single, file/local, typedef/direct, and declaration order.
+
+**Gate.** A declaration-shape differential corpus against gcc
+(grouped declarators × specifier kinds × order, tag shadowing,
+VLA typedef/2-D `sizeof`), AOT O0/O2/O3 + JIT, wired in before the
+extraction so the funnel preserves the right reading. Each confirmed
+bug above is a corpus row first, fixed bugs-first in its own sprint
+ahead of any extraction; silent-wrong and segfault rows (grouped
+struct/array-pointer, VLA `sizeof`, tag shadowing) outrank the
+rejection rows.
+
+**Done when** — a rule counts as migrated only when both consumers
+use the shared decision, the old copies are gone, and the interop
+checks still pass; a green run alone is not done. Concretely: a new
+declarator shape is a corpus row plus, at most, a table entry — not
+a new registration path — and declaration order no longer changes
+whether two spellings of one type compare compatible.
 
 ## Sequencing
 
