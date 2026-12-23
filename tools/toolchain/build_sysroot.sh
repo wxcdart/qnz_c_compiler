@@ -158,6 +158,14 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/zc_sysroot_rt.XXXXXX")"
       [ -s soft_quad.o ] || { echo "build_sysroot: soft_quad.o missing from $RT" >&2; exit 1; };;
     *) ar x "$RT_DIR/$RT" soft_float.o 2>/dev/null || true;;
   esac
+  if [ "$ARCH" = aarch32 ] && [ -n "$CC_CMD" ]; then
+    # RTABI returns the quotient and remainder in two register pairs.
+    # Assemble our wrapper at sysroot production: ZeroCC's AArch32 raw
+    # emitter does not yet emit file-scope assembly. No consumer toolchain
+    # is needed. With --from-prefix, an explicit --cc opts into this step.
+    $CC_CMD -marm -ffile-prefix-map="$REPO"=/zerocc \
+        -c "$REPO/zero_rt/core/aeabi_uldivmod.S" -o aeabi_uldivmod.o
+  fi
   if [ "$ARCH" = aarch64 ] && [ -z "$FROM" ]; then
     # Use the producer compiler for the AAPCS64 binary128 ABI. The current
     # ZeroCC-built wrappers link but fail musl's floating printf. Compile

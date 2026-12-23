@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-23T23:20:32Z
+timestamp: 2026-12-23T23:33:22Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -107,8 +107,30 @@ convention and shares the same conversion core. Musl still owns `llrintf`.
 `tools/verify/aarch32_aeabi_f2lz.py` checks real musl `llrintf` and `rintf`
 archive members with full and slim zero_rt, no external linker or
 libgcc, under QEMU. It isolates the conversion helper: linking the full
-ARMv7VE development sysroot without libgcc still hits `__aeabi_uldivmod`
-in musl stdio. This does not change the existing development fallback.
+ARMv7VE development sysroot without libgcc at Sprint 1140 still hit
+`__aeabi_uldivmod` in musl stdio. Sprint 1142 addresses that separate entry.
+
+### AArch32 unsigned quotient and remainder
+
+Sprint 1142 supplies `__aeabi_uldivmod` from project-owned assembly in
+producer-built slim AArch32 `libzerort.a`. The Arm run-time ABI passes two
+64-bit operands in `r0` through `r3` and returns quotient in `r0:r1` and
+remainder in `r2:r3`. The helper calls the overridable `__aeabi_ldiv0`
+hook on division by zero. The weak default returns its argument, and the
+helper returns the numerator as the remainder.
+
+The sysroot producer assembles the object with its existing ARM cross
+compiler because the ZeroCC AArch32 raw emitter does not yet emit
+file-scope assembly. That compiler is not used for consumer linking.
+Reusing an already built musl prefix with `--from-prefix` and an explicit
+ARM `--cc` also stages the helper without copying libgcc. Compiler-free
+prefix reuse, the full freestanding archive, optional development libgcc
+staging and release support scopes are unchanged.
+
+`tools/verify/aarch32_musl_uldivmod.py` checks independent ARM register
+capture, exact full musl `printf` output and both project-owned div0
+paths under QEMU at `-O0` through `-O3`. `--with-libgcc` separately checks
+defined division and stdio with the existing fallback present.
 
 ### RV64 binary128 helpers
 
