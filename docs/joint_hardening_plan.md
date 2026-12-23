@@ -141,12 +141,41 @@ fixed AArch32 call-dense pair high-word corruption. 1023 (`06ac0caf`)
 fixed the RV32 in-place `mul64` spill alias in both emitters; it is not
 return-placement adoption.
 
-**Remaining claimed work.** Develop owns 1022 (clear the matrix ratchet,
-after 1016) and 1024 (adopt `abi32_ret` in the return consumers, after
-1023). Both predecessors have landed. At the review base, the matrix
-still had the same known cases on both local GCC setups; a 56/56 run
-is not a clean ratchet. Follow the live board for claim scope and
-ordering. Do not expand either claim here.
+**Closeout at `3d7304be` (Sprint 1045).** The mapped migration landed.
+1022 (`5a97b557`) removed the known-wrong matrix ratchet, and 1024
+(`70374fd6`) wired selected return consumers to `abi32_ret`. Both were
+Develop work and are closed. 1030 repaired ILP32 variadic baseline
+regressions. 1034/1035 repaired fixed and variadic capturing callbacks;
+those fixes do not imply that every trampoline signature uses one planner.
+
+| Decision site | Shared placement in production | Local work and remaining placement |
+|---|---|---|
+| AArch32 fixed caller, callee and trampoline | Plain VFP slot selection shares the lane allocator; raw and text use the same call-slot adapter (1037). Fixed composite group paths and the trampoline share the word-placement helper (996, 1038). Fixed integer pairs already share `abi32_a32_take_i64_pair`. | Group and emitter adapters keep spills, lane moves and frame offsets local. The fixed integer helper and the base-PCS pair row still spell out equivalent normal-cap no-split arithmetic separately. The whole-signature `abi32_assign` production entry is the plain AArch32 FP call-slot fallback, not a universal planner. |
+| AArch32 variadic caller, callee, `va_start` and `va_arg` | Ordinary base-PCS integer/double pairs share the row across placement and cursor consumers (1031). Recognized unnamed 8-byte, 8-aligned non-HFA records/unions and vectors share that row between the caller and address-form `va_arg` (1045). | The caller owns dummy moves; `va_arg` owns actual runtime cursor reads/writes and scalar loads versus address-form results. Scalar and address-form cursor IR still have parallel implementations. Named composite counting, unrecognized shapes, nonstandard caps, complex and other widths/alignments retain separate routes. See the named-record finding below. |
+| RV32 caller, callee, variadic paths and fixed trampoline | Named scalar pairs (1039) and `float`/`double` after the FP window (1040, 1042, 1044) use named word/pair helpers at the applicable caller, callee, `va_start` and fixed-trampoline sites. Named pairs may split at a7; a wholly stacked scalar pair aligns. Unnamed scalar pairs share an even-register/no-split recipe between caller and `va_arg` (1041). | Unnamed arguments have no named callee or fixed-trampoline slot; variadic captures preserve a separate forwarding chain. FP bit copies, dummy-word emission, frame offsets, unsupported shapes and nonstandard-cap fallbacks stay local. Two-word aggregate placement is not the named scalar rule. |
+| ILP32 return and hidden result | `abi32_ret` supplies selected placement: caller materialization of 8-byte vectors, RV32 two-leaf FP record placement, and the packed-lane decision for caller `_Complex float` (1024). Hidden-result selection shares `zero_cc_abi_type_uses_sret_var` through the call/callee/trampoline adapters. | Other result shapes still use their existing short-vector, HFA, complex or scalar helpers and target-specific moves. The scalar-i64 `abi32_ret` adapter has no production callers. Do not count these as a full return-table conversion or merge shape classification into placement. |
+
+**Separate finding.** A named AArch32 8-byte, 8-aligned non-HFA union in a
+variadic signature is saved correctly, but `va_start` counts two consecutive
+words without the caller/prologue alignment. An independent split-TU probe
+at O0 and O2 kept the named payload correct and read the following `int`
+incorrectly with a ZeroCC provider, irrespective of caller or raw/text mode.
+The GCC provider read it correctly. This reproduced with r1 next, r3 next,
+and an odd stack word. The case is not in the 56-cell gate, and the named
+prefix is outside 1045's anonymous change. Track the fix separately; this
+closeout does not assign or reorder it.
+
+**Verification boundaries.** A fresh strict local `ilp32_matrix.py` run on
+`3d7304be` / tree `10df411d` passed 56/56 at O0 through O3 (AArch32 and
+RV32, GCC control and raw/text ZeroCC builds in both mixed directions:
+32 mixed cells). No skips or expected-failure ratchet. On the same compiler
+and test inputs, the 1045 strict local QEMU corpus passed 792/792 at O2,
+plus 10/10 in the O3 subset, and focused AArch32 fixtures 31/71 passed
+16/16. Hosted CI configures focused AArch32 fixed-pair and Thumb interop,
+ILP32 shift interop, ILP32 smoke fuzzing, and strict five-ISA raw-AOT QEMU
+(full O2 plus the two-file O3 subset). It does **not** run the full GCC
+split-TU ILP32 matrix. These are workflow definitions, not a hosted run
+result for this closeout.
 
 ## Joint 2 — Complex / HFA / vector classification (all ISAs)
 
@@ -353,7 +382,7 @@ gets its own bugs-first sprint plus a fixture.
 |---|---|---|
 | 0 | 905 and 906 are landed; 907 is closed without a fix and 917 remains parked | Clear only claims that overlap the proposed slice. |
 | 0′ | Read-only inventory for Joints 1–5 as capacity allows | The initial ILP32 inventory landed in 994. Inventory on other tracks can proceed independently, including the header checker. |
-| 1 | Joint 1 ILP32 table, Joint 2 classification | The claimed Joint 2 queue landed through 1016. Its classifiers inform Joint 1; the remaining claimed Joint 1 work stays with Develop under the live board's order. |
+| 1 | Joint 1 ILP32 placement, Joint 2 classification | The mapped Joint 1 migration landed through 1045. The closeout above records remaining duplicates and coverage limits. The earlier Joint 2 classifier queue landed through 1016. |
 | 2 | Joint 5 driver/link-mode table | Kills the silent-ignore class; AOT helper and ctor/dtor bugs are user-visible today |
 | 3 | Joint 3 initializer evaluator, Joint 4 header coverage | Steady sibling-bug rate; Joint 4's checker is cheap and catches a whole class |
 | 4 | Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Already moving; pace set by smoke results, not by queue pressure |
@@ -371,7 +400,7 @@ not a claim that the next action has already been verified.
 
 | Track | Recorded owner and evidence | Next action |
 |---|---|---|
-| 1. ILP32 ABI placement | 994 inventory, 995 matrix, 996/997 partial placement adoption; Develop owns the 1022 and 1024 claims | Clear the matrix ratchet and adopt `abi32_ret` under the existing claims and order. Revisit 907 only with a reproducible case. |
+| 1. ILP32 ABI placement | 995 matrix, 1022 ratchet removal, 1024 selected return adoption, and mapped placement through 1045 at `3d7304be` | Keep the strict local matrix and focused hosted checks distinct. The confirmed named AArch32 `va_start` case needs a separate decision; this closeout makes no claim on it. Revisit 907 only with a reproducible case. |
 | 2. ABI classification | Instinct compiler lane, claimed queue landed through 1016 at `718f460d` | Reuse the landed classifiers for Joint 1. Keep argument and return checks separate; the excluded and residual cases are not assigned by this plan. |
 | 3. Initializer evaluation | Instinct compiler lane, 905 at `e65557ab` and 929 at `9c1ddfd0`; Develop, 932 at `7a968581` | Inventory initializer forms and how each emits relocations, using the landed 905 regression for the full-width brace case. |
 | Bitfield precision/conversion | Instinct compiler lane, 906 at `ab8bc9d0`; Develop, 933 at `3c32a4a2` | Keep the direct mixed-width comparison and its controls in the precision/conversion regression set; do not infer coverage from 933 alone. |
