@@ -2004,7 +2004,7 @@ static bool zc_eval_file_string_addr(ZeroCCCompiler *c, size_t start,
  * before the compatibility paths without admitting new literal forms. */
 static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
                                           ZcInitAddrRoute route, ZeroCCTokType stop,
-                                          ZcInitNamedAddr *out) {
+                                          ZcInitNamedAddr *out, ZcInitBadOffset *bad) {
     if (start >= c->lex.token_count) return false;
     size_t atom = start;
     ZcAddrPrefix prefix;
@@ -2040,9 +2040,16 @@ static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
         const ZeroCCSym *visible = zero_cc_find_local(c, name);
         if (visible && visible != local) return false;
         if (!zc_eval_named_integer_offset(c, &path, wrapped ? &prefix : NULL, scale, stop,
-                                          file || (brace && wrapped))) return false;
+                                          file || (brace && wrapped), bad)) return false;
     }
     *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
+    return true;
+}
+
+static bool zc_stage_invalid_offset(ZcInitAddress *out, ZcInitBadOffset bad, size_t end) {
+    out->kind = ZC_INIT_ADDR_INVALID_OFFSET;
+    out->end = end;
+    out->as.bad_offset = bad;
     return true;
 }
 
@@ -2071,8 +2078,10 @@ static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route
         out->use_base_marker = false;
         return true;
     }
+    ZcInitBadOffset bad = {0};
     if (route != ZC_INIT_ADDR_FILE_FUNCTION &&
-        zc_eval_complete_named_lvalue(c, start, route, stop, &out->as.named)) {
+        zc_eval_complete_named_lvalue(c, start, route, stop, &out->as.named, &bad)) {
+        if (bad.kind != ZC_INIT_BAD_OFFSET_NONE) return zc_stage_invalid_offset(out, bad, out->as.named.end);
         out->kind = ZC_INIT_ADDR_NAMED;
         out->end = out->as.named.end;
         out->use_base_marker = route == ZC_INIT_ADDR_BRACE;
@@ -2080,22 +2089,17 @@ static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route
     }
     ZcInitDecayScope decay = route == ZC_INIT_ADDR_BRACE ? ZC_INIT_DECAY_BRACE :
         (route == ZC_INIT_ADDR_LOCAL_SCALAR ? ZC_INIT_DECAY_BLOCK : ZC_INIT_DECAY_FILE);
-    ZcInitBadOffset bad = {0};
     size_t bad_end = 0;
     if (route != ZC_INIT_ADDR_FILE_FUNCTION &&
         (zc_eval_named_array_decay(c, start, decay, stop, &out->as.named, &bad, &bad_end) ||
-         zc_eval_leading_named_offset(c, start, stop, &out->as.named))) {
+         zc_eval_leading_named_offset(c, start, stop, &out->as.named, &bad))) {
+        if (bad.kind != ZC_INIT_BAD_OFFSET_NONE) return zc_stage_invalid_offset(out, bad, out->as.named.end);
         out->kind = ZC_INIT_ADDR_NAMED;
         out->end = out->as.named.end;
         out->use_base_marker = false;
         return true;
     }
-    if (bad.kind != ZC_INIT_BAD_OFFSET_NONE) {
-        out->kind = ZC_INIT_ADDR_INVALID_OFFSET;
-        out->end = bad_end;
-        out->as.bad_offset = bad;
-        return true;
-    }
+    if (bad.kind != ZC_INIT_BAD_OFFSET_NONE) return zc_stage_invalid_offset(out, bad, bad_end);
     if (route == ZC_INIT_ADDR_LOCAL_SCALAR) {
         ZcAddrPrefix prefix;
         size_t atom = zc_skip_addr_prefix(c, start, &prefix);
@@ -2128,6 +2132,8 @@ static void zc_commit_static_init_address(ZeroCCCompiler *c, const ZcInitAddress
             c->lex.token_pos = addr->as.bad_offset.token;
             if (addr->as.bad_offset.kind == ZC_INIT_BAD_OFFSET_RUNTIME_SIZE)
                 diag_report_error_at_token(c, "initializer element is not constant: runtime sizeof");
+            else if (addr->as.bad_offset.kind == ZC_INIT_BAD_OFFSET_OVERFLOW)
+                diag_report_error_at_token(c, "initializer element is not constant: integer arithmetic overflow");
             else
                 diag_report_error_at_token(c, "initializer element is not constant: division by zero");
             c->lex.token_pos = addr->end;

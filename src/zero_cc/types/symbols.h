@@ -411,6 +411,7 @@ typedef struct ZeroCCCompiler {
      *   [EMIT] reset per function emission pass
      */
     ZeroCCLexState lex;                    /* [TU] token stream & source pos */
+    struct ZcCheckedConst *checked_const; /* Scoped bounded initializer evaluation */
     ZeroCCExprState expr;                  /* [FUNC] expr-lowering channel */
 
     bool is_win64_abi;                     /* [TU] */

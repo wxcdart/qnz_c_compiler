@@ -689,15 +689,100 @@ ZCConstVal parse_shift(ZeroCCCompiler *c, size_t *pos)
     return left;
 }
 
+struct ZcCheckedConst {
+    ZcConstCheckStatus status;
+    size_t token;
+};
+
+static ZCConstVal zc_const_check_failure(ZeroCCCompiler *c, ZcConstCheckStatus status,
+                                         size_t token) {
+    if (c->checked_const->status == ZC_CONST_CHECK_OK) {
+        c->checked_const->status = status;
+        c->checked_const->token = token;
+    }
+    return zc_cv_int(0);
+}
+
+/* The ordinary evaluator remains unchanged for its other callers. Here
+ * use the usual arithmetic result type before doing host-side arithmetic. */
+static ZCConstVal zc_const_checked_binop(ZeroCCCompiler *c, ZeroCCTokType op, size_t token,
+                                         ZeroCCType type, ZCConstVal a, ZCConstVal b) {
+    if (c->checked_const->status != ZC_CONST_CHECK_OK) return zc_cv_int(0);
+    if (a.kind != ZC_CV_INT || b.kind != ZC_CV_INT || a.w128 || b.w128 ||
+        (type.tag != TYPE_INT32 && type.tag != TYPE_UINT32 &&
+         type.tag != TYPE_INT64 && type.tag != TYPE_UINT64))
+        return zc_const_check_failure(c, ZC_CONST_CHECK_UNSUPPORTED, token);
+    a = zc_cv_cast(a, type);
+    b = zc_cv_cast(b, type);
+    bool quotient = op == TK_SLASH || op == TK_PERCENT;
+    if (quotient && !b.i) return zc_const_check_failure(c, ZC_CONST_CHECK_ZERO_DIVISOR, token);
+    if (!a.signed_) {
+        uint64_t l = (uint64_t)a.i, r = (uint64_t)b.i;
+        uint64_t v = op == TK_PLUS ? l + r : op == TK_MINUS ? l - r :
+            op == TK_STAR ? l * r : op == TK_SLASH ? l / r : l % r;
+        return zc_cv_cast(zc_cv_int((int64_t)v), type);
+    }
+    int64_t min = type.tag == TYPE_INT32 ? INT32_MIN : INT64_MIN;
+    int64_t max = type.tag == TYPE_INT32 ? INT32_MAX : INT64_MAX;
+    if (quotient && a.i == min && b.i == -1)
+        return zc_const_check_failure(c, ZC_CONST_CHECK_OVERFLOW, token);
+    if (op == TK_PLUS) {
+        if ((b.i > 0 && a.i > max - b.i) || (b.i < 0 && a.i < min - b.i))
+            return zc_const_check_failure(c, ZC_CONST_CHECK_OVERFLOW, token);
+        return zc_cv_add(a, b);
+    }
+    if (op == TK_MINUS) {
+        if ((b.i > 0 && a.i < min + b.i) || (b.i < 0 && a.i > max + b.i))
+            return zc_const_check_failure(c, ZC_CONST_CHECK_OVERFLOW, token);
+        return zc_cv_sub(a, b);
+    }
+    if (op == TK_STAR) {
+        uint64_t l = a.i < 0 ? -(uint64_t)a.i : (uint64_t)a.i;
+        uint64_t r = b.i < 0 ? -(uint64_t)b.i : (uint64_t)b.i;
+        uint64_t bound = (a.i < 0) != (b.i < 0) ? -(uint64_t)min : (uint64_t)max;
+        if (r && l > bound / r) return zc_const_check_failure(c, ZC_CONST_CHECK_OVERFLOW, token);
+        return zc_cv_mul(a, b);
+    }
+    return op == TK_SLASH ? zc_cv_div(a, b) : zc_cv_mod(a, b);
+}
+
+ZcConstCheckStatus zc_eval_bounded_integer_offset(ZeroCCCompiler *c, size_t start, size_t end,
+                                                ZCConstVal *out, size_t *bad_token) {
+    struct ZcCheckedConst check = {0};
+    struct ZcCheckedConst *saved = c->checked_const;
+    c->checked_const = &check;
+    size_t p = start;
+    ZCConstVal result = parse_multiplicative(c, &p);
+    c->checked_const = saved;
+    if (p != end) return ZC_CONST_CHECK_UNSUPPORTED;
+    if (check.status != ZC_CONST_CHECK_OK) {
+        *bad_token = check.token;
+        return check.status;
+    }
+    if (result.kind != ZC_CV_INT || result.w128) return ZC_CONST_CHECK_UNSUPPORTED;
+    *out = result;
+    return ZC_CONST_CHECK_OK;
+}
+
 ZCConstVal parse_additive(ZeroCCCompiler *c, size_t *pos)
 {
+    size_t type_pos = *pos;
+    ZeroCCType left_type;
     ZCConstVal left = parse_multiplicative(c, pos);
     while (true) {
         ZeroCCTokType op = c->lex.tokens[*pos].type;
         if (op == TK_PLUS || op == TK_MINUS) {
-            (*pos)++;
+            size_t at = (*pos)++;
             ZCConstVal right = parse_multiplicative(c, pos);
-            if (op == TK_PLUS)
+            if (c->checked_const) {
+                if (type_pos != at) left_type = zero_cc_type_of_multiplicative(c, &type_pos);
+                if (type_pos != at) return zc_const_check_failure(c, ZC_CONST_CHECK_UNSUPPORTED, at);
+                type_pos++;
+                ZeroCCType right_type = zero_cc_type_of_multiplicative(c, &type_pos);
+                if (type_pos != *pos) return zc_const_check_failure(c, ZC_CONST_CHECK_UNSUPPORTED, at);
+                left_type = zc_type_arithmetic_result(left_type, right_type);
+                left = zc_const_checked_binop(c, op, at, left_type, left, right);
+            } else if (op == TK_PLUS)
                 left = zc_cv_add(left, right);
             else
                 left = zc_cv_sub(left, right);
@@ -710,13 +795,23 @@ ZCConstVal parse_additive(ZeroCCCompiler *c, size_t *pos)
 
 ZCConstVal parse_multiplicative(ZeroCCCompiler *c, size_t *pos)
 {
+    size_t type_pos = *pos;
+    ZeroCCType left_type;
     ZCConstVal left = parse_unary(c, pos);
     while (true) {
         ZeroCCTokType op = c->lex.tokens[*pos].type;
         if (op == TK_STAR || op == TK_SLASH || op == TK_PERCENT) {
-            (*pos)++;
+            size_t at = (*pos)++;
             ZCConstVal right = parse_unary(c, pos);
-            if (op == TK_STAR)
+            if (c->checked_const) {
+                if (type_pos != at) left_type = zero_cc_type_of_unary(c, &type_pos);
+                if (type_pos != at) return zc_const_check_failure(c, ZC_CONST_CHECK_UNSUPPORTED, at);
+                type_pos++;
+                ZeroCCType right_type = zero_cc_type_of_unary(c, &type_pos);
+                if (type_pos != *pos) return zc_const_check_failure(c, ZC_CONST_CHECK_UNSUPPORTED, at);
+                left_type = zc_type_arithmetic_result(left_type, right_type);
+                left = zc_const_checked_binop(c, op, at, left_type, left, right);
+            } else if (op == TK_STAR)
                 left = zc_cv_mul(left, right);
             else if (op == TK_SLASH)
                 left = zc_cv_div(left, right);
@@ -880,8 +975,14 @@ ZCConstVal parse_unary(ZeroCCCompiler *c, size_t *pos)
         return parse_unary(c, pos);
     }
     if (t == TK_MINUS) {
-        (*pos)++;
+        size_t at = (*pos)++;
         ZCConstVal v = parse_unary(c, pos);
+        if (c->checked_const) {
+            size_t type_pos = at;
+            ZeroCCType type = zero_cc_type_of_unary(c, &type_pos);
+            if (type_pos != *pos) return zc_const_check_failure(c, ZC_CONST_CHECK_UNSUPPORTED, at);
+            return zc_const_checked_binop(c, TK_MINUS, at, type, zc_cv_int(0), v);
+        }
         if (v.kind == ZC_CV_COMPLEX) return zc_cv_complex(-v.r, -v.im);
         if (v.kind == ZC_CV_FLOAT) return zc_cv_float(-v.r);
         return zc_cv128_neg(v);

@@ -64,6 +64,15 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1129 accepts the checked literal, grouped, and grouped-difference
+forms of a divisor of `-1`. The existing constant parser evaluates the
+already recognized integer operand in a scoped checked mode. The result
+reports either a typed value (including zero) or a diagnostic candidate.
+An overflowing signed quotient is never materialized as a relocation;
+the diagnostic is staged only for a complete static address expression.
+Unrecognized grammar and the general constant parser's callers keep
+their prior routes. Product, cast and enum divisor forms are separate.
+
 Sprint 1128 admits the size of a fixed row selected with a literal
 subscript from a variable-length local array. The ordinary size query
 must resolve the same complete operand and report the selected type's

@@ -89,6 +89,19 @@ ZCConstVal parse_relational(ZeroCCCompiler *c, size_t *pos);
 ZCConstVal parse_shift(ZeroCCCompiler *c, size_t *pos);
 ZCConstVal parse_additive(ZeroCCCompiler *c, size_t *pos);
 ZCConstVal parse_multiplicative(ZeroCCCompiler *c, size_t *pos);
+
+typedef enum {
+    ZC_CONST_CHECK_OK,
+    ZC_CONST_CHECK_UNSUPPORTED,
+    ZC_CONST_CHECK_OVERFLOW,
+    ZC_CONST_CHECK_ZERO_DIVISOR,
+} ZcConstCheckStatus;
+
+/* Caller has already checked the grammar and exact end of this bounded
+ * integer operand. Does not change the token cursor or report diagnostics. */
+ZcConstCheckStatus zc_eval_bounded_integer_offset(ZeroCCCompiler *c, size_t start, size_t end,
+                                                ZCConstVal *out, size_t *bad_token);
+
 ZCConstVal parse_unary(ZeroCCCompiler *c, size_t *pos);
 int64_t zero_cc_eval_builtin_offsetof(ZeroCCCompiler *c, size_t *pos);
 bool zc_const_global_scalar(ZeroCCCompiler *c, const char *name, bool *out_is_float, int64_t *out_i, double *out_d);

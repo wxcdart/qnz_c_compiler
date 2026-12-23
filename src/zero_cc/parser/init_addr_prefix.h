@@ -239,16 +239,28 @@ static inline size_t zc_addr_left_scale(const ZcAddrPrefix *pfx, int pdepth,
     return leaf_scale;
 }
 
+typedef enum {
+    ZC_INIT_BAD_OFFSET_NONE,
+    ZC_INIT_BAD_OFFSET_ZERO_DIVISOR,
+    ZC_INIT_BAD_OFFSET_RUNTIME_SIZE,
+    ZC_INIT_BAD_OFFSET_OVERFLOW,
+} ZcInitBadOffsetKind;
+
+typedef struct {
+    ZcInitBadOffsetKind kind;
+    size_t token;
+} ZcInitBadOffset;
+
 /* Existing address forms may close an operand group before +/- N and
  * an enclosing expression group after it, and offsets may repeat
  * (`((&arr[2]) - 1) + 2`).  Leave untracked delimiters to the brace
  * walker, and diagnose an opener that never closed. */
 static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t *offset,
-                                        size_t stride, bool named_atoms);
+                                        size_t stride, bool named_atoms, ZcInitBadOffset *bad);
 
 static inline bool zc_walk_init_addr(ZeroCCCompiler *c, size_t *end, int pdepth,
                                     int gdepth, int pdepth0, const ZcAddrPrefix *pfx,
-                                    size_t leaf_scale, size_t *addoff, bool checked) {
+                                    size_t leaf_scale, size_t *addoff, ZcInitBadOffset *bad) {
     size_t ap = *end;
     /* Closes already consumed interleaved with member/index steps. */
     int closes = (pdepth0 - pdepth) + ((pfx ? pfx->gdepth : 0) - gdepth);
@@ -259,7 +271,7 @@ static inline bool zc_walk_init_addr(ZeroCCCompiler *c, size_t *end, int pdepth,
         pdepth = pd; gdepth = gd;
         size_t before = ap;
         size_t scale = zc_addr_left_scale(pfx, pdepth0, closes, leaf_scale);
-        if (checked) (void)zc_init_grouped_delta(c, &ap, addoff, scale, true);
+        if (bad) (void)zc_init_grouped_delta(c, &ap, addoff, scale, true, bad);
         else zc_addr_const_offset(c, &ap, scale, addoff);
         if (ap == before) break;
     }
@@ -270,7 +282,7 @@ static inline bool zc_walk_init_addr(ZeroCCCompiler *c, size_t *end, int pdepth,
 static inline bool zc_walk_brace_addr(ZeroCCCompiler *c, size_t *end, int pdepth,
                                      int gdepth, int pdepth0, const ZcAddrPrefix *pfx,
                                      size_t leaf_scale, size_t *addoff) {
-    return zc_walk_init_addr(c, end, pdepth, gdepth, pdepth0, pfx, leaf_scale, addoff, false);
+    return zc_walk_init_addr(c, end, pdepth, gdepth, pdepth0, pfx, leaf_scale, addoff, NULL);
 }
 
 static inline void zc_finish_brace_addr(ZeroCCCompiler *c, size_t ap, int pdepth,
@@ -424,17 +436,6 @@ static inline bool zc_init_builtin_size_at(ZeroCCCompiler *c, size_t pos) {
     ZeroCCTokType type = c->lex.tokens[pos + 2].type;
     return zc_init_builtin_integer_type(type) || type == TK_FLOAT_KW || type == TK_DOUBLE_KW;
 }
-
-typedef enum {
-    ZC_INIT_BAD_OFFSET_NONE,
-    ZC_INIT_BAD_OFFSET_ZERO_DIVISOR,
-    ZC_INIT_BAD_OFFSET_RUNTIME_SIZE,
-} ZcInitBadOffsetKind;
-
-typedef struct {
-    ZcInitBadOffsetKind kind;
-    size_t token;
-} ZcInitBadOffset;
 
 /* Admit only a resolved fixed-size name or a literal subscript of a
  * named array, with at most one postfix inc/dec for a fixed integer.
@@ -597,7 +598,7 @@ static inline bool zc_init_zero_divisor_at(ZeroCCCompiler *c, size_t pos) {
  * after an operand belong to the pointer arithmetic, not the integer. */
 static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool subscript,
                                                bool named_atoms, size_t *end, bool *reads_local,
-                                               ZcInitBadOffset *bad) {
+                                               ZcInitBadOffset *bad, bool *check_value) {
     size_t groups = 0;
     bool need_atom = true;
     for (; p < c->lex.token_count; p++) {
@@ -643,8 +644,11 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
                 if (!division) {
                     int64_t value = 0;
                     bool known = zc_init_small_divisor(c, p + 1, &value);
-                    /* Leave -1 out: the numerator may be the signed minimum. */
-                    division = known && (value > 0 || value < -1);
+                    /* Admit -1 only with typed, checked evaluation. */
+                    if (known && value == -1 && check_value) {
+                        *check_value = true;
+                        division = true;
+                    } else division = known && (value > 0 || value < -1);
                     if (bad && !division &&
                         ((known && value == 0) || zc_init_zero_divisor_at(c, p + 1))) {
                         *bad = (ZcInitBadOffset){ZC_INIT_BAD_OFFSET_ZERO_DIVISOR, p};
@@ -668,16 +672,38 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
     return false;
 }
 
+static inline bool zc_init_delta_value(ZeroCCCompiler *c, size_t start, size_t end, bool check_value,
+                                      ZCConstVal *out, ZcInitBadOffset *bad) {
+    if (!check_value) {
+        *out = parse_multiplicative(c, &start);
+        return start == end && out->kind == ZC_CV_INT && !out->w128;
+    }
+    size_t token;
+    ZcConstCheckStatus status = zc_eval_bounded_integer_offset(c, start, end, out, &token);
+    if (status == ZC_CONST_CHECK_UNSUPPORTED) return false;
+    if (status != ZC_CONST_CHECK_OK) {
+        if (bad->kind == ZC_INIT_BAD_OFFSET_NONE) {
+            ZcInitBadOffsetKind kind = status == ZC_CONST_CHECK_ZERO_DIVISOR ?
+                ZC_INIT_BAD_OFFSET_ZERO_DIVISOR : ZC_INIT_BAD_OFFSET_OVERFLOW;
+            *bad = (ZcInitBadOffset){kind, token};
+        }
+        *out = zc_cv_int(0);
+    }
+    return true;
+}
+
 static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t *offset,
-                                        size_t stride, bool named_atoms) {
+                                        size_t stride, bool named_atoms, ZcInitBadOffset *bad) {
     size_t p = *pos;
     if (p >= c->lex.token_count) return false;
     ZeroCCTokType op = c->lex.tokens[p++].type;
     if (op != TK_PLUS && op != TK_MINUS) return false;
     size_t end;
-    if (!zc_init_checked_integer_end(c, p, false, named_atoms, &end, NULL, NULL)) return false;
-    ZCConstVal v = parse_multiplicative(c, &p);
-    if (p != end || v.kind != ZC_CV_INT || v.w128) return false;
+    bool check_value = false;
+    if (!zc_init_checked_integer_end(c, p, false, named_atoms, &end, NULL, NULL,
+                                    bad ? &check_value : NULL)) return false;
+    ZCConstVal v;
+    if (!zc_init_delta_value(c, p, end, check_value, &v, bad)) return false;
     size_t delta = (size_t)v.i * stride;
     *offset += op == TK_MINUS ? -delta : delta;
     *pos = end;
@@ -718,7 +744,7 @@ static inline bool zc_init_symbol_addr(ZeroCCCompiler *c, size_t pos, bool local
             !type->base || !type->base->size) return false;
         size_t end;
         pos++;
-        if (!zc_init_checked_integer_end(c, pos, true, false, &end, NULL, NULL)) return false;
+        if (!zc_init_checked_integer_end(c, pos, true, false, &end, NULL, NULL, NULL)) return false;
         ZCConstVal index = parse_additive(c, &pos);
         if (pos != end || index.kind != ZC_CV_INT || index.w128 || index.i < 0) return false;
         type = type->base;
@@ -730,7 +756,7 @@ static inline bool zc_init_symbol_addr(ZeroCCCompiler *c, size_t pos, bool local
         if (type->tag != TYPE_ARRAY || !type->base || !type->base->size) return false;
         for (;;) {
             zc_close_addr_parens(c, &pos, NULL, &outer);
-            if (!zc_init_grouped_delta(c, &pos, &addend, type->base->size, false)) break;
+            if (!zc_init_grouped_delta(c, &pos, &addend, type->base->size, false, NULL)) break;
         }
     } else {
         zc_close_addr_parens(c, &pos, NULL, &outer);
@@ -759,8 +785,8 @@ static inline bool zc_init_array_arrow_head(ZeroCCCompiler *c, ZcInitObjectPath 
     if (path->type.tag != TYPE_ARRAY || !record || !record->size ||
         (record->tag != TYPE_STRUCT && record->tag != TYPE_UNION)) return false;
     ZcInitObjectPath next = *path;
-    if (depth > 0 && zc_init_grouped_delta(c, &next.end, &next.addend, record->size, false)) {
-        while (zc_init_grouped_delta(c, &next.end, &next.addend, record->size, false)) {}
+    if (depth > 0 && zc_init_grouped_delta(c, &next.end, &next.addend, record->size, false, NULL)) {
+        while (zc_init_grouped_delta(c, &next.end, &next.addend, record->size, false, NULL)) {}
         if (next.end >= c->lex.token_count || c->lex.tokens[next.end].type != TK_RPAREN)
             return false;
     }
@@ -801,10 +827,12 @@ static inline bool zc_named_addr_ends(ZeroCCCompiler *c, size_t pos, ZeroCCTokTy
  * known-divisor quotients and grouped arithmetic. */
 static inline bool zc_eval_named_integer_offset(ZeroCCCompiler *c, ZcInitObjectPath *path,
                                                 const ZcAddrPrefix *prefix, size_t scale,
-                                                ZeroCCTokType stop, bool composite_only) {
+                                                ZeroCCTokType stop, bool composite_only,
+                                                ZcInitBadOffset *bad) {
     size_t end = path->end, addend = path->addend;
+    ZcInitBadOffset issue = {0};
     if (!zc_walk_init_addr(c, &end, 0, prefix ? prefix->gdepth : 0, 0, prefix,
-                           scale, &addend, true) || !zc_named_addr_ends(c, end, stop)) return false;
+                           scale, &addend, &issue) || !zc_named_addr_ends(c, end, stop)) return false;
     size_t groups = 0;
     ZeroCCTokType prev = TK_EOF;
     for (size_t i = path->end; i < end; i++) {
@@ -820,6 +848,7 @@ static inline bool zc_eval_named_integer_offset(ZeroCCCompiler *c, ZcInitObjectP
             (composite_only || tok != TK_IDENT)) continue;
         path->end = end;
         path->addend = addend;
+        *bad = issue;
         return true;
     }
     return false;
@@ -846,7 +875,7 @@ static inline bool zc_wrapped_decay_reads_local(ZeroCCCompiler *c, size_t start)
         if (pos >= c->lex.token_count) return false;
         ZeroCCTokType tok = c->lex.tokens[pos].type;
         if (tok != TK_PLUS && tok != TK_MINUS) break;
-        if (!zc_init_checked_integer_end(c, pos + 1, false, false, &pos, &reads_local, NULL)) return false;
+        if (!zc_init_checked_integer_end(c, pos + 1, false, false, &pos, &reads_local, NULL, NULL)) return false;
     }
     return reads_local && !prefix.gdepth && zc_named_addr_ends(c, pos, TK_SEMI);
 }
@@ -867,7 +896,10 @@ static inline bool zc_init_invalid_array_offset(ZeroCCCompiler *c, size_t pos, i
         if (pos >= c->lex.token_count) return false;
         ZeroCCTokType tok = c->lex.tokens[pos].type;
         if (tok != TK_PLUS && tok != TK_MINUS) break;
-        if (!zc_init_checked_integer_end(c, pos + 1, false, true, &pos, NULL, &issue))
+        /* Recognize a neighboring -1 in the syntax-only diagnostic pass;
+         * do not evaluate the expression once a zero or runtime size is known. */
+        bool check_value = false;
+        if (!zc_init_checked_integer_end(c, pos + 1, false, true, &pos, NULL, &issue, &check_value))
             return false;
     }
     if (groups || issue.kind == ZC_INIT_BAD_OFFSET_NONE || !zc_named_addr_ends(c, pos, stop)) return false;
@@ -908,7 +940,7 @@ static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
     }
     ZcInitObjectPath path = {.type = *type->base, .end = pos + 1};
     if (shadowed) return false;
-    if ((!file || wrapped) && zc_eval_named_integer_offset(c, &path, &prefix, scale, stop, file)) {
+    if ((!file || wrapped) && zc_eval_named_integer_offset(c, &path, &prefix, scale, stop, file, bad)) {
         *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
         return true;
     }
@@ -921,13 +953,16 @@ static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
  * Addition commutes; subtraction does not. Literal element selection
  * uses the common typed selector before subsequent pointer scaling. */
 static inline bool zc_eval_leading_named_sum(ZeroCCCompiler *c, size_t start,
-                                            ZeroCCTokType stop, ZcInitNamedAddr *out) {
+                                            ZeroCCTokType stop, ZcInitNamedAddr *out,
+                                            ZcInitBadOffset *bad) {
     const ZeroCCToken *tokens = c->lex.tokens;
     size_t n = c->lex.token_count;
     int groups = 0;
     size_t op = start;
+    bool check_value;
     for (;;) {
-        if (zc_init_checked_integer_end(c, start, false, true, &op, NULL, NULL) &&
+        check_value = false;
+        if (zc_init_checked_integer_end(c, start, false, true, &op, NULL, NULL, &check_value) &&
             tokens[op].type == TK_PLUS) break;
         if (start >= n || tokens[start].type != TK_LPAREN || groups == 24 ||
             zc_init_builtin_integer_cast_end(c, start) != start) return false;
@@ -985,11 +1020,13 @@ static inline bool zc_eval_leading_named_sum(ZeroCCCompiler *c, size_t start,
     } else {
         groups += operand_groups;
     }
-    ZCConstVal amount = parse_multiplicative(c, &start);
-    if (start != op || amount.kind != ZC_CV_INT || amount.w128) return false;
+    ZcInitBadOffset issue = {0};
+    ZCConstVal amount;
+    if (!zc_init_delta_value(c, start, op, check_value, &amount, &issue)) return false;
     addend += (size_t)amount.i * scale;
-    if (!zc_walk_init_addr(c, &pos, 0, groups, 0, NULL, scale, &addend, true) ||
+    if (!zc_walk_init_addr(c, &pos, 0, groups, 0, NULL, scale, &addend, &issue) ||
         !zc_named_addr_ends(c, pos, stop)) return false;
+    *bad = issue;
     *out = (ZcInitNamedAddr){global, local, pos, addend, scale};
     return true;
 }
@@ -998,8 +1035,9 @@ static inline bool zc_eval_leading_named_sum(ZeroCCCompiler *c, size_t start,
  * the cast operand's exact close. That address has already been scaled
  * by its own pointer type; use the outer cast only for later offsets. */
 static inline bool zc_eval_leading_named_offset(ZeroCCCompiler *c, size_t start,
-                                                ZeroCCTokType stop, ZcInitNamedAddr *out) {
-    if (zc_eval_leading_named_sum(c, start, stop, out)) return true;
+                                                ZeroCCTokType stop, ZcInitNamedAddr *out,
+                                                ZcInitBadOffset *bad) {
+    if (zc_eval_leading_named_sum(c, start, stop, out, bad)) return true;
 
     const ZeroCCToken *tokens = c->lex.tokens;
     size_t n = c->lex.token_count;
@@ -1019,11 +1057,13 @@ static inline bool zc_eval_leading_named_offset(ZeroCCCompiler *c, size_t start,
     }
     if (!scale || start >= n || tokens[start].type != TK_LPAREN) return false;
     ZcInitNamedAddr inner;
-    if (!zc_eval_leading_named_sum(c, start + 1, TK_RPAREN, &inner) ||
+    ZcInitBadOffset issue = {0};
+    if (!zc_eval_leading_named_sum(c, start + 1, TK_RPAREN, &inner, &issue) ||
         tokens[inner.end].type != TK_RPAREN) return false;
     size_t end = inner.end + 1;
-    if (!zc_walk_init_addr(c, &end, 0, groups, 0, NULL, scale, &inner.addend, true) ||
+    if (!zc_walk_init_addr(c, &end, 0, groups, 0, NULL, scale, &inner.addend, &issue) ||
         !zc_named_addr_ends(c, end, stop)) return false;
+    *bad = issue;
     inner.end = end;
     inner.scale = scale;
     *out = inner;
@@ -1048,7 +1088,7 @@ static inline bool zc_init_named_grouped_addr(ZeroCCCompiler *c, ZeroCCGlobalVar
  * addition commutes, and the group must close before the arrow. */
 static inline bool zc_init_commuted_array_name(ZeroCCCompiler *c, size_t start, size_t *name) {
     size_t end;
-    if (!zc_init_checked_integer_end(c, start, false, false, &end, NULL, NULL) || end + 2 >= c->lex.token_count ||
+    if (!zc_init_checked_integer_end(c, start, false, false, &end, NULL, NULL, NULL) || end + 2 >= c->lex.token_count ||
         c->lex.tokens[end].type != TK_PLUS || c->lex.tokens[end + 1].type != TK_IDENT ||
         c->lex.tokens[end + 2].type != TK_RPAREN) return false;
     *name = end + 1;

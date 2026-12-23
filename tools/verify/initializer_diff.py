@@ -408,6 +408,24 @@ FORMS += tuple(
 )
 
 
+CHECKED_MINUS_ONE = (
+    ("literal", "(&a[4]) + 2 / -1", 2),
+    ("grouped", "(&a[4]) + 2 / ((-1))", 2),
+    ("difference", "(&a[4]) + 2 / (1 - 2)", 2),
+    ("zero", "(a) + 0 / (-1)", 0),
+    ("unsigned", "(a) + 8u / (1 - 2)", 0),
+    ("promoted", "(a) + ((-2147483647LL - 1) / -1 - 2147483648LL)", 0),
+    ("near-wide-min", "(a) + (-9223372036854775807LL / -1 - 9223372036854775807LL)", 0),
+    ("leading", "0 / -1 + (a)", 0),
+)
+FORMS += tuple(
+    Form(f"checked-minus-one-{name}-{kind}", "@ int a[8];\n" +
+         (f"@ int *ptr = {expr};" if kind == "scalar" else f"@ struct Ref ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == &a[{index}]", 1)
+    for name, expr, index in CHECKED_MINUS_ONE for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

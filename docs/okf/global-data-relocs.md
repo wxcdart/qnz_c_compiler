@@ -224,6 +224,16 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Checked Minus-One Quotients (Sprint 1129)
+
+A bounded integer offset with a recognized `-1` divisor evaluates
+through the ordinary constant parser's checked mode. Integer promotions
+and usual arithmetic conversions determine the operation width. Zero is
+a valid result; division by zero and signed arithmetic overflow report
+separate status from a value. A complete static address with a reported
+error makes no relocation. Other constant expressions use the unchanged
+ordinary route, and unsupported address syntax keeps its fallback.
+
 ## Fixed Rows of Variable-Length Arrays (Sprint 1128)
 
 A literal subscript of a variable-length local array can select a row

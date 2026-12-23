@@ -339,6 +339,15 @@
       "gcc_categories": [
         "nonconstant-initializer"
       ]
+    },
+    "51_static_array_invalid_quotient": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 4,
+      "zerocc_categories": [
+        "nonconstant-initializer"
+      ],
+      "gcc_error_count": 0,
+      "gcc_categories": []
     }
   }
 }
