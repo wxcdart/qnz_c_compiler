@@ -1998,6 +1998,29 @@ static bool zc_eval_file_string_addr(ZeroCCCompiler *c, size_t start,
     return true;
 }
 
+static bool zc_named_addr_ends(ZeroCCCompiler *c, size_t pos, ZeroCCTokType stop) {
+    return pos < c->lex.token_count &&
+           (c->lex.tokens[pos].type == stop || c->lex.tokens[pos].type == TK_COMMA);
+}
+
+/* Keep other arithmetic on its old compatibility path. The checked
+ * walker admits no identifiers except visible enumerators; only take
+ * its result here when it actually consumed an enum offset. */
+static bool zc_eval_named_enum_offset(ZeroCCCompiler *c, ZcInitObjectPath *path,
+                                      const ZcAddrPrefix *prefix, size_t scale,
+                                      ZeroCCTokType stop) {
+    size_t end = path->end, addend = path->addend;
+    if (!zc_walk_init_addr(c, &end, 0, prefix ? prefix->gdepth : 0, 0, prefix,
+                           scale, &addend, true) || !zc_named_addr_ends(c, end, stop)) return false;
+    for (size_t i = path->end; i < end; i++) {
+        if (c->lex.tokens[i].type != TK_IDENT) continue;
+        path->end = end;
+        path->addend = addend;
+        return true;
+    }
+    return false;
+}
+
 /* Parse a named operand once. Only the static-local scalar route sends
  * outer grouping and pointer casts here before its integer fallback;
  * the other routes retain their existing arithmetic admission rules. */
@@ -2027,10 +2050,17 @@ static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
     ZcInitObjectPath path = {.type = local ? local->type : global->type, .end = pos};
     if (!zc_init_grouped_lvalue(c, &path, depth)) return false;
     size_t scale = path.type.size ? path.type.size : 1;
-    if (wrapped && !zc_walk_brace_addr(c, &path.end, 0, prefix.gdepth, 0, &prefix,
-                                       scale, &path.addend)) return false;
-    if (path.end >= c->lex.token_count ||
-        (c->lex.tokens[path.end].type != stop && c->lex.tokens[path.end].type != TK_COMMA)) return false;
+    ZcInitObjectPath literal = path;
+    bool literal_closed = !wrapped || zc_walk_brace_addr(c, &literal.end, 0, prefix.gdepth, 0,
+                                                        &prefix, scale, &literal.addend);
+    if (literal_closed && zc_named_addr_ends(c, literal.end, stop)) {
+        path = literal;
+    } else {
+        if (route != ZC_INIT_ADDR_LOCAL_SCALAR && route != ZC_INIT_ADDR_BRACE) return false;
+        const ZeroCCSym *visible = zero_cc_find_local(c, name);
+        if (visible && visible != local) return false;
+        if (!zc_eval_named_enum_offset(c, &path, wrapped ? &prefix : NULL, scale, stop)) return false;
+    }
     *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
     return true;
 }

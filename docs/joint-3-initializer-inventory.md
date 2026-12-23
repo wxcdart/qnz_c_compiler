@@ -118,6 +118,11 @@ file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms
 are outside this slice.
 
+Sprint 1103 lets static-local pointer scalars and pointer brace leaves
+share the checked integer operand parser for enum offsets on named
+addresses, including a grouped product with an enumerator. The literal
+compatibility paths and the existing file-scalar evaluator are unchanged.
+
 Sprint 1102 fixes the split-source LTO read after a store through a
 committed initializer address. An internal aggregate may be writable even
 though its address never appears in the lowered function body. The LTO

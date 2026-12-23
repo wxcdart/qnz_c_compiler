@@ -74,6 +74,8 @@ FORMS += (
     *pointer_siblings("grouped-member", ROWS, "&(rows[1].a[2])", 17),
     *pointer_siblings("grouped-index-offset", "@ int a[4] = {3, 5, 7, 11};",
                       "(&a[1]) + 1", 7),
+    *pointer_siblings("enum-named-offset", "@ int a[4] = {3, 5, 7, 11};",
+                      "&a[1] + step", 7, preamble="enum { step = 1 };"),
     *pointer_siblings("cast-index-offset", "@ int a[4] = {3, 5, 7, 11};",
                       "(int *)&a[1] + 1", 7),
     *pointer_siblings("commuted-arrow", ROWS, "&((1 + rows)->a[2])", 17),

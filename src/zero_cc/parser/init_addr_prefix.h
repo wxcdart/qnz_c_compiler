@@ -243,9 +243,12 @@ static inline size_t zc_addr_left_scale(const ZcAddrPrefix *pfx, int pdepth,
  * an enclosing expression group after it, and offsets may repeat
  * (`((&arr[2]) - 1) + 2`).  Leave untracked delimiters to the brace
  * walker, and diagnose an opener that never closed. */
-static inline bool zc_walk_brace_addr(ZeroCCCompiler *c, size_t *end, int pdepth,
-                                     int gdepth, int pdepth0, const ZcAddrPrefix *pfx,
-                                     size_t leaf_scale, size_t *addoff) {
+static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t *offset,
+                                        size_t stride);
+
+static inline bool zc_walk_init_addr(ZeroCCCompiler *c, size_t *end, int pdepth,
+                                    int gdepth, int pdepth0, const ZcAddrPrefix *pfx,
+                                    size_t leaf_scale, size_t *addoff, bool checked) {
     size_t ap = *end;
     /* Closes already consumed interleaved with member/index steps. */
     int closes = (pdepth0 - pdepth) + ((pfx ? pfx->gdepth : 0) - gdepth);
@@ -255,12 +258,19 @@ static inline bool zc_walk_brace_addr(ZeroCCCompiler *c, size_t *end, int pdepth
         closes += (pdepth - pd) + (gdepth - gd);
         pdepth = pd; gdepth = gd;
         size_t before = ap;
-        zc_addr_const_offset(c, &ap,
-                             zc_addr_left_scale(pfx, pdepth0, closes, leaf_scale), addoff);
+        size_t scale = zc_addr_left_scale(pfx, pdepth0, closes, leaf_scale);
+        if (checked) (void)zc_init_grouped_delta(c, &ap, addoff, scale);
+        else zc_addr_const_offset(c, &ap, scale, addoff);
         if (ap == before) break;
     }
     *end = ap;
     return !pdepth && !gdepth;
+}
+
+static inline bool zc_walk_brace_addr(ZeroCCCompiler *c, size_t *end, int pdepth,
+                                     int gdepth, int pdepth0, const ZcAddrPrefix *pfx,
+                                     size_t leaf_scale, size_t *addoff) {
+    return zc_walk_init_addr(c, end, pdepth, gdepth, pdepth0, pfx, leaf_scale, addoff, false);
 }
 
 static inline void zc_finish_brace_addr(ZeroCCCompiler *c, size_t ap, int pdepth,

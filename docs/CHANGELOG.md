@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1103: Accept enum offsets in typed named pointer initializers for brace and static-local scalar destinations.
+
 - Sprint 1102: Stop LTO folding stale array and record member values after a write through a static initializer alias.
 
 - Sprint 1101: Fix grouped and pointer-cast static-local named addresses with literal offsets.
