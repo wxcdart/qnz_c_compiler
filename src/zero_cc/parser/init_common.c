@@ -2820,7 +2820,67 @@ bool zero_cc_static_local_register(ZeroCCCompiler *c, ZeroCCSym *sym) {
     return true;
 }
 
+/* Probe a whole record compound value, optionally in grouping parentheses.
+ * Keep suffixes, casts and address-taking on their existing expression paths. */
+static bool zc_probe_record_compound_value(ZeroCCCompiler *c, ZeroCCType *type,
+                                            size_t *brace, size_t *end) {
+    size_t p = c->lex.token_pos;
+    size_t limit = c->lex.token_count;
+    size_t wrapped = 0;
+    while (p + 1 < limit && c->lex.tokens[p].type == TK_LPAREN &&
+           c->lex.tokens[p + 1].type == TK_LPAREN) {
+        p++;
+        wrapped++;
+    }
+    if (p + 1 >= limit || c->lex.tokens[p].type != TK_LPAREN ||
+        !zero_cc_tok_is_type_start(c, p + 1)) return false;
+    size_t q = p + 1;
+    *type = zero_cc_parse_type_name_at_pos(c, &q);
+    if (q + 1 >= limit || c->lex.tokens[q].type != TK_RPAREN ||
+        c->lex.tokens[q + 1].type != TK_LBRACE) return false;
+    *brace = ++q;
+    size_t depth = 1;
+    for (++q; q < limit && depth; q++) {
+        if (c->lex.tokens[q].type == TK_LBRACE) depth++;
+        if (c->lex.tokens[q].type == TK_RBRACE) depth--;
+    }
+    if (depth) return false;
+    for (size_t i = 0; i < wrapped; i++, q++) {
+        if (q >= limit || c->lex.tokens[q].type != TK_RPAREN) return false;
+    }
+    if (q >= limit || (c->lex.tokens[q].type != TK_SEMI &&
+                       c->lex.tokens[q].type != TK_COMMA)) return false;
+    *end = q;
+    return true;
+}
+
 bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
+    if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
+        ZeroCCType type;
+        size_t brace, end;
+        if (zc_probe_record_compound_value(c, &type, &brace, &end)) {
+            if (type.tag != sym->type.tag || type.size != sym->type.size ||
+                type.members != sym->type.members ||
+                strcmp(type.struct_name, sym->type.struct_name) != 0) return false;
+            size_t off = sym->static_data_offset;
+            size_t size = sym->type.size;
+            size_t cap = c->out.data_section.length;
+            if (off > cap || size > cap - off) return false;
+            /* The brace emitter may grow .data while allocating an anonymous
+             * object. Stage bytes off-buffer but record relocations at their
+             * real destination; there is no separate object to relocate. */
+            uint8_t *bytes = calloc(size ? size : 1, 1);
+            if (!bytes) return false;
+            size_t cursor = 0;
+            c->lex.token_pos = brace;
+            zero_cc_emit_brace_init_global(c, type, bytes, 0, size, off, &cursor, 0);
+            memcpy(c->out.data_section.data + off, bytes, size);
+            free(bytes);
+            c->lex.token_pos = end;
+            return true;
+        }
+    }
+
     uint64_t exact_lo, exact_hi;
     if (zc_ext80_narrow_const(c, &sym->type, &exact_lo, &exact_hi)) {
         size_t off = sym->static_data_offset, cap = c->out.data_section.length;

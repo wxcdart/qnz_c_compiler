@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1063: Initialize static-local record compound values through the static brace materializer so fields and relocations survive the copy.
+
 - Sprint 1061: Recognize GNU `__signed` and `__signed__` as `signed` so typedefs do not emit storage.
 
 - Sprint 1060: Compress Step 0 of the joint-hardening plan to one paragraph, preserving 917 parked, the 907 reopen condition, and the unratified Sprint 780 abbreviated-gate deviation. Docs only, no behavior change.

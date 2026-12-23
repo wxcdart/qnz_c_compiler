@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-23: Updated `frontend-and-types.md`
+
+- Sprint 1063: Share materialization of compatible static-local record compound values with the static brace initializer.
+
 ## 2026-12-23: Updated `build-and-verification.md`
 
 - Sprint 1062: Map initializer relocation producers and consumers and record the generated Joint 3 matrix baseline.

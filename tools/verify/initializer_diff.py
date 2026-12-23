@@ -108,15 +108,13 @@ def invoke(cc, src, mode, opt, timeout):
 
 
 # Measured on main at 06d3fffb. Strict by default.
-KNOWN = {("compound-copy", "static-local"), ("readonly-offset", "file")}
+KNOWN = {("readonly-offset", "file")}
 
 
 def is_known_failure(form, scope, mode, stage, result):
     if mode == "gcc" or result.returncode != 1:
         return False
     key = form.name, scope
-    if key == ("compound-copy", "static-local"):
-        return stage == "run" and result.stdout == b"30\n" and not result.stderr
     if key == ("readonly-offset", "file"):
         return (stage == ("run" if mode == "jit" else "build") and not result.stdout
                 and b"unexpected token at file scope" in result.stderr)

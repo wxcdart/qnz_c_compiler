@@ -64,19 +64,19 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
-The strict matrix has 44 form/scope pairs: GCC 176/176, each ZeroCC mode
-168/176. The two isolated mismatches each span 12 ZeroCC mode/level runs:
+Sprint 1062 established 44 form/scope pairs: GCC 176/176 and each ZeroCC
+mode 168/176. Two mismatches each spanned 12 ZeroCC mode/level runs:
 
-- `compound-copy/static-local`: returns 30 instead of 34. Keep the file
-  scope and automatic siblings as controls. Converge by feeding the
+- `compound-copy/static-local`: returned 30 instead of 34. Sprint 1063 routes the
   static-local compound value through the typed static brace materializer.
+  File-scope and automatic siblings remain controls.
 - `readonly-offset/file`: diagnostics report an unexpected token at file
   scope after the string operand. Keep static-local and automatic siblings
   as controls. Converge string/member/array bases through a common address
   result, preserving byte versus element scaling.
 
 `--allow-known` accepts only the measured stage, return code and output or
-error signature for those cases. It fails on any other mismatch and on an
+error signature for the remaining case. It fails on any other mismatch and on an
 unexpected pass. Remove each entry in the slice that repairs it. The
 strict default must be clean before closing Joint 3. No CI wiring is added
 by this inventory.
