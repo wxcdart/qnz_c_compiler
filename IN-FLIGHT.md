@@ -6,9 +6,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-| Sprint | Title | Owner | Status | Base | Expires | Order |
-| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1136 | [Diagnose reversed pointer subtraction in scalar initializers](in-flight/1136.md) | Instinct compiler lane | claimed | `45cf12e524b273d0dc698a2c228efe1eb0595847` | 2026-12-30T17:01:35-05:00 | after 1135 |
+_None._
 
 ## Parked claims
 

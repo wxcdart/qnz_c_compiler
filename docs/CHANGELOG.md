@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1136: Diagnose integer-minus-array operands in grouped file-scope scalar pointer initializers.
+
 - Sprint 1135: Preserve typed trailing offsets on explicit elements of separately defined arrays.
 
 - Sprint 1134: Preserve the external symbol for leading additions to separately defined arrays.

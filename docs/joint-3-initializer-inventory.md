@@ -64,6 +64,13 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1136 closes the standalone probe's missing subtraction diagnostic.
+The file-scope scalar address route diagnoses integer minus a record
+array before the compatibility route can skip it. The syntax-only check
+stages a diagnostic at the operator, with no operand evaluation or
+relocation. Valid commuted addition and pointer-minus-integer stay on
+their existing routes. The ratchet is compile-only.
+
 Sprint 1135 sends trailing arithmetic on an explicit external array
 element through the existing checked suffix walker. Static scalar
 pointers now retain the addend, including a cast's stride. The shared

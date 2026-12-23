@@ -76,6 +76,8 @@ CATEGORIES = [
     ("atomic-bitfield", re.compile(r"bit-field .* has atomic type")),
     ("sizeof-bitfield", re.compile(r"'sizeof' applied to a bit-field")),
     ("lvalue-required", re.compile(r"lvalue required")),
+    ("pointer-subtraction", re.compile(
+        r"cannot subtract a pointer from an integer|invalid operands to binary -.*(?:have |and ).*\*")),
 ]
 
 

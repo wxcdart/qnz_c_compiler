@@ -224,6 +224,14 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Reversed Pointer Subtraction Diagnostic (Sprint 1136)
+
+The file scalar address stage rejects a grouped integer-minus-record-array
+operand used for member selection. Recognizing the invalid expression
+records the `-` token and the initializer terminator without evaluating
+its operands. The commit stage emits the diagnostic and records no
+relocation. Other scopes and valid pointer arithmetic keep their routes.
+
 ## Trailing Offsets of External Elements (Sprint 1135)
 
 An explicit external array element carries the typed index addend into

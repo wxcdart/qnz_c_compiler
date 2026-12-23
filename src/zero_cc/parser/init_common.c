@@ -2036,6 +2036,9 @@ static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route
     ZcInitNamedScope scope = route == ZC_INIT_ADDR_BRACE ? ZC_INIT_NAMED_BRACE :
         (route == ZC_INIT_ADDR_LOCAL_SCALAR ? ZC_INIT_NAMED_BLOCK : ZC_INIT_NAMED_FILE);
     size_t bad_end = 0;
+    if (route == ZC_INIT_ADDR_FILE_SCALAR && (tok == TK_AMP || tok == TK_LPAREN) &&
+        zc_init_reversed_member_offset(c, start, &bad, &bad_end))
+        return zc_stage_invalid_offset(out, bad, bad_end);
     bool named_lvalue = false;
     if (route != ZC_INIT_ADDR_FILE_FUNCTION &&
         zc_eval_named_static_address(c, start, scope, stop, &out->as.named, &named_lvalue, &bad, &bad_end)) {

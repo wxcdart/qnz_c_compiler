@@ -245,6 +245,7 @@ typedef enum {
     ZC_INIT_BAD_OFFSET_RUNTIME_SIZE,
     ZC_INIT_BAD_OFFSET_RUNTIME_NAME,
     ZC_INIT_BAD_OFFSET_OVERFLOW,
+    ZC_INIT_BAD_OFFSET_INTEGER_MINUS_POINTER,
 } ZcInitBadOffsetKind;
 
 typedef struct {
@@ -260,6 +261,8 @@ static inline const char *zc_init_bad_offset_message(ZcInitBadOffsetKind kind) {
             return "initializer element is not constant: local value in division offset";
         case ZC_INIT_BAD_OFFSET_OVERFLOW:
             return "initializer element is not constant: integer arithmetic overflow";
+        case ZC_INIT_BAD_OFFSET_INTEGER_MINUS_POINTER:
+            return "invalid operands to binary -: cannot subtract a pointer from an integer";
         default:
             return "initializer element is not constant: division by zero";
     }
@@ -983,6 +986,49 @@ static inline bool zc_init_named_head(ZeroCCCompiler *c, size_t start,
     head->type = head->local ? &head->local->type : head->global ? &head->global->type : NULL;
     head->end = pos + 1;
     return head->type != NULL;
+}
+
+/* The file scalar compatibility route can silently skip an unrecognized
+ * parenthesized member address. Diagnose the known integer-minus-array
+ * shape before that route, without evaluating either operand. */
+static inline bool zc_init_reversed_member_offset(ZeroCCCompiler *c, size_t start,
+                                                   ZcInitBadOffset *bad, size_t *end) {
+    const ZeroCCToken *tokens = c->lex.tokens;
+    size_t n = c->lex.token_count;
+    size_t pos = start;
+    int groups = zc_init_open_lvalue_groups(c, &pos);
+    if (pos >= n || tokens[pos++].type != TK_AMP) return false;
+    size_t op;
+    do {
+        if (pos >= n || tokens[pos++].type != TK_LPAREN) return false;
+        groups++;
+    } while (!zc_init_checked_integer_end(c, pos, false, false, &op, NULL, NULL, NULL));
+    if (op + 2 >= n || tokens[op].type != TK_MINUS || tokens[op + 1].type != TK_IDENT ||
+        tokens[op + 2].type != TK_RPAREN) return false;
+    const ZeroCCGlobalVar *global = find_global_var(c, tokens[op + 1].str_val);
+    if (!global || global->type.tag != TYPE_ARRAY || !global->type.base ||
+        (global->type.base->tag != TYPE_STRUCT && global->type.base->tag != TYPE_UNION)) return false;
+    pos = op + 2;
+    zc_close_addr_parens(c, &pos, NULL, &groups);
+    if (pos + 1 >= n || tokens[pos].type != TK_ARROW || tokens[pos + 1].type != TK_IDENT) return false;
+    /* Synchronize with the normal scalar initializer delimiter, ignoring
+     * grouping and subscript contents. Do not materialize an address. */
+    int brackets = 0;
+    for (pos += 2; pos < n; pos++) {
+        ZeroCCTokType tok = tokens[pos].type;
+        if (!groups && !brackets && zc_named_addr_ends(c, pos, TK_SEMI)) {
+            *bad = (ZcInitBadOffset){ZC_INIT_BAD_OFFSET_INTEGER_MINUS_POINTER, op};
+            *end = pos;
+            return true;
+        }
+        if (tok == TK_LPAREN) groups++;
+        else if (tok == TK_RPAREN && groups) groups--;
+        else if (tok == TK_LBRACKET) brackets++;
+        else if (tok == TK_RBRACKET && brackets) brackets--;
+        else if (tok == TK_SEMI || tok == TK_LBRACE || tok == TK_RBRACE || tok == TK_EOF ||
+                 tok == TK_RPAREN || tok == TK_RBRACKET) break;
+    }
+    return false;
 }
 
 /* Scan complete address offsets without evaluating them. Leave

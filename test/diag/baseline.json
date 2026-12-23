@@ -370,6 +370,17 @@
       "gcc_categories": [
         "nonconstant-initializer"
       ]
+    },
+    "54_static_integer_minus_array": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 2,
+      "zerocc_categories": [
+        "pointer-subtraction"
+      ],
+      "gcc_error_count": 2,
+      "gcc_categories": [
+        "pointer-subtraction"
+      ]
     }
   }
 }

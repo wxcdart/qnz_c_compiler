@@ -13,6 +13,7 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-23: Updated `global-data-relocs.md`
+- Sprint 1136: Diagnose a reversed pointer subtraction before the file scalar initializer compatibility route.
 - Sprint 1135: Stage checked trailing offsets of explicit external array elements in the existing symbol relocation.
 - Sprint 1134: Stage leading offsets of external arrays as symbol-plus-addend relocations.
 - Sprint 1133: Keep the visible block static selected across early and compatibility brace pointer routes.
