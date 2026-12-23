@@ -64,6 +64,11 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1117 admits parenthesized `sizeof` operands that name a fixed-size
+local or global object, optionally selecting one array element with a plain
+literal subscript. It reuses ordinary unevaluated sizing and excludes VLA
+sizes, other expression shapes, and new divisor forms.
+
 Sprint 1116 stages quotients whose immediate divisor is a positive plain
 integer literal representable in `int` or a complete single-token builtin
 type size. It reuses the multiplicative evaluator and admits no new zero,

@@ -425,6 +425,34 @@ static inline bool zc_init_builtin_size_at(ZeroCCCompiler *c, size_t pos) {
     return zc_init_builtin_integer_type(type) || type == TK_FLOAT_KW || type == TK_DOUBLE_KW;
 }
 
+/* Admit only a resolved fixed-size name or a literal subscript of a
+ * fixed array. Sizing uses the ordinary unevaluated sizeof route, not an
+ * evaluation of the named value. Do not admit VLA placeholder sizes. */
+static inline size_t zc_init_named_size_end(ZeroCCCompiler *c, size_t pos) {
+    const ZeroCCToken *tokens = c->lex.tokens;
+    size_t n = c->lex.token_count;
+    if (pos + 3 >= n || tokens[pos].type != TK_SIZEOF ||
+        tokens[pos + 1].type != TK_LPAREN || tokens[pos + 2].type != TK_IDENT) return pos;
+    const char *name = tokens[pos + 2].str_val;
+    const ZeroCCSym *local = zero_cc_find_local(c, name);
+    const ZeroCCGlobalVar *global = local ? NULL : find_global_var(c, name);
+    const ZeroCCType *type = local ? &local->type : global ? &global->type : NULL;
+    if (!type || !type->size || (local && local->is_vla) || zc_type_chain_has_vla(*type))
+        return pos;
+    size_t close = pos + 3;
+    if (tokens[close].type == TK_LBRACKET) {
+        if (type->tag != TYPE_ARRAY || !type->base || close + 3 >= n ||
+            tokens[close + 1].type != TK_NUM || tokens[close + 1].int_suffix ||
+            tokens[close + 2].type != TK_RBRACKET) return pos;
+        type = type->base;
+        close += 3;
+    }
+    if (!type->size || tokens[close].type != TK_RPAREN) return pos;
+    size_t operand = pos + 2;
+    size_t size = zero_cc_sizeof_ident_size(c, &operand, true, NULL, NULL);
+    return operand == close && size == type->size ? close + 1 : pos;
+}
+
 static inline size_t zc_init_builtin_integer_cast_end(ZeroCCCompiler *c, size_t pos) {
     if (pos + 2 >= c->lex.token_count || c->lex.tokens[pos].type != TK_LPAREN) return pos;
     ZeroCCTokType type = c->lex.tokens[pos + 1].type;
@@ -466,8 +494,10 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
                 continue;
             }
             if (k == TK_PLUS || k == TK_MINUS) continue;
-            if (named_atoms && zc_init_builtin_size_at(c, p)) {
-                p += 3;
+            if (named_atoms && k == TK_SIZEOF) {
+                size_t size_end = zc_init_builtin_size_at(c, p) ? p + 4 : zc_init_named_size_end(c, p);
+                if (size_end == p) return false;
+                p = size_end - 1;
                 need_atom = false;
                 continue;
             }
@@ -637,7 +667,7 @@ static inline bool zc_named_addr_ends(ZeroCCCompiler *c, size_t pos, ZeroCCTokTy
 }
 
 /* Leave plain literal offsets on their compatibility paths. Stage
- * checked enum operands, builtin type sizes and integer casts, products,
+ * checked enum operands, fixed named and builtin type sizes, integer casts, products,
  * known-divisor quotients and grouped arithmetic. */
 static inline bool zc_eval_named_integer_offset(ZeroCCCompiler *c, ZcInitObjectPath *path,
                                                 const ZcAddrPrefix *prefix, size_t scale,

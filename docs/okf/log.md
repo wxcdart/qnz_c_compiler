@@ -13,6 +13,7 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-23: Updated `global-data-relocs.md`
+- Sprint 1117: Stage fixed named sizeof operands in checked trailing pointer offsets.
 - Sprint 1116: Admit known positive divisors in checked trailing named static pointer offsets.
 - Sprint 1115: Preserve builtin integer cast conversions in checked named static pointer offsets.
 

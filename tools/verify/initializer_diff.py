@@ -232,6 +232,23 @@ FORMS += tuple(
 )
 
 
+NAMED_SIZE_OFFSETS = (
+    ("scalar", "(a) + sizeof(unit)", 1),
+    ("whole-array", "(a) + sizeof(chars)", 2),
+    ("element", "(&a[1]) + sizeof(a[0])", 5),
+    ("product", "(a) + (sizeof(chars[1]) * 2)", 2),
+    ("quotient", "(&a[1]) + sizeof(a[0]) / 2", 3),
+)
+FORMS += tuple(
+    Form(f"checked-named-size-{name}-{kind}",
+         "@ unsigned char unit;\n@ unsigned char chars[2];\n" +
+         "@ int a[8] = {3, 5, 7, 11, 17, 19, 23, 29};\n" +
+         (f"@ int *ptr = {expr};" if kind == "scalar" else f"@ struct Ref ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == &a[{index}]", 1)
+    for name, expr, index in NAMED_SIZE_OFFSETS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

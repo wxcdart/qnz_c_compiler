@@ -224,6 +224,14 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Fixed Named Sizes in Offsets (Sprint 1117)
+
+The trailing named address route accepts `sizeof(name)` and
+`sizeof(array[literal])` for fixed-size local or global objects. The
+regular unevaluated size lookup determines the value before scaling.
+Variable-length sizes, general expressions, and new divisor forms
+remain outside this route.
+
 ## Checked Positive Divisors in Named Offsets (Sprint 1116)
 
 The trailing named address route can stage quotients with a visibly
