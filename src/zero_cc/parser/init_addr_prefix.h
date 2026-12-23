@@ -244,7 +244,7 @@ static inline size_t zc_addr_left_scale(const ZcAddrPrefix *pfx, int pdepth,
  * (`((&arr[2]) - 1) + 2`).  Leave untracked delimiters to the brace
  * walker, and diagnose an opener that never closed. */
 static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t *offset,
-                                        size_t stride, bool builtin_size);
+                                        size_t stride, bool named_atoms);
 
 static inline bool zc_walk_init_addr(ZeroCCCompiler *c, size_t *end, int pdepth,
                                     int gdepth, int pdepth0, const ZcAddrPrefix *pfx,
@@ -405,36 +405,58 @@ static inline int zc_init_open_lvalue_groups(ZeroCCCompiler *c, size_t *pos) {
     return depth;
 }
 
-/* Only these complete builtin types can supply a static size without
- * looking up an expression, evaluating a dimension, or defining a tag. */
-static inline bool zc_init_builtin_size_at(ZeroCCCompiler *c, size_t pos) {
-    if (pos + 3 >= c->lex.token_count || c->lex.tokens[pos].type != TK_SIZEOF ||
-        c->lex.tokens[pos + 1].type != TK_LPAREN || c->lex.tokens[pos + 3].type != TK_RPAREN)
-        return false;
-    switch (c->lex.tokens[pos + 2].type) {
+static inline bool zc_init_builtin_integer_type(ZeroCCTokType type) {
+    switch (type) {
         case TK_BOOL_KW: case TK_CHAR: case TK_SHORT: case TK_INT: case TK_LONG:
-        case TK_SIGNED: case TK_UNSIGNED: case TK_FLOAT_KW: case TK_DOUBLE_KW:
+        case TK_SIGNED: case TK_UNSIGNED:
             return true;
         default:
             return false;
     }
 }
 
+/* Size probes accept only complete one-token builtin types. Casts can
+ * also name a signed or unsigned integer type with its explicit base. */
+static inline bool zc_init_builtin_size_at(ZeroCCCompiler *c, size_t pos) {
+    if (pos + 3 >= c->lex.token_count || c->lex.tokens[pos].type != TK_SIZEOF ||
+        c->lex.tokens[pos + 1].type != TK_LPAREN || c->lex.tokens[pos + 3].type != TK_RPAREN)
+        return false;
+    ZeroCCTokType type = c->lex.tokens[pos + 2].type;
+    return zc_init_builtin_integer_type(type) || type == TK_FLOAT_KW || type == TK_DOUBLE_KW;
+}
+
+static inline size_t zc_init_builtin_integer_cast_end(ZeroCCCompiler *c, size_t pos) {
+    if (pos + 2 >= c->lex.token_count || c->lex.tokens[pos].type != TK_LPAREN) return pos;
+    ZeroCCTokType type = c->lex.tokens[pos + 1].type;
+    if (!zc_init_builtin_integer_type(type)) return pos;
+    size_t close = pos + 2;
+    if (type == TK_SIGNED || type == TK_UNSIGNED) {
+        ZeroCCTokType base = c->lex.tokens[close].type;
+        if (base == TK_CHAR || base == TK_SHORT || base == TK_INT || base == TK_LONG) close++;
+    }
+    return close < c->lex.token_count && c->lex.tokens[close].type == TK_RPAREN ? close + 1 : pos;
+}
+
 /* Find the end of the integer operand before giving it to the constant
  * evaluator. Do not ask the general evaluator to guess unresolved names
- * or evaluate casts, calls or runtime reads. At depth zero, plus/minus
+ * or evaluate arbitrary casts, calls or runtime reads. At depth zero, plus/minus
  * after an operand belong to the pointer arithmetic, not the integer. */
 static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool subscript,
-                                               bool builtin_size, size_t *end, bool *reads_local) {
+                                               bool named_atoms, size_t *end, bool *reads_local) {
     size_t groups = 0;
     bool need_atom = true;
     for (; p < c->lex.token_count; p++) {
         const ZeroCCToken *tok = &c->lex.tokens[p];
         ZeroCCTokType k = tok->type;
         if (need_atom) {
-            if (k == TK_LPAREN) { groups++; continue; }
+            if (k == TK_LPAREN) {
+                size_t cast_end = named_atoms ? zc_init_builtin_integer_cast_end(c, p) : p;
+                if (cast_end != p) p = cast_end - 1;
+                else groups++;
+                continue;
+            }
             if (k == TK_PLUS || k == TK_MINUS) continue;
-            if (builtin_size && zc_init_builtin_size_at(c, p)) {
+            if (named_atoms && zc_init_builtin_size_at(c, p)) {
                 p += 3;
                 need_atom = false;
                 continue;
@@ -475,13 +497,13 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
 }
 
 static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t *offset,
-                                        size_t stride, bool builtin_size) {
+                                        size_t stride, bool named_atoms) {
     size_t p = *pos;
     if (p >= c->lex.token_count) return false;
     ZeroCCTokType op = c->lex.tokens[p++].type;
     if (op != TK_PLUS && op != TK_MINUS) return false;
     size_t end;
-    if (!zc_init_checked_integer_end(c, p, false, builtin_size, &end, NULL)) return false;
+    if (!zc_init_checked_integer_end(c, p, false, named_atoms, &end, NULL)) return false;
     ZCConstVal v = parse_multiplicative(c, &p);
     if (p != end || v.kind != ZC_CV_INT || v.w128) return false;
     size_t delta = (size_t)v.i * stride;
@@ -603,7 +625,8 @@ static inline bool zc_named_addr_ends(ZeroCCCompiler *c, size_t pos, ZeroCCTokTy
 }
 
 /* Leave plain literal offsets on their compatibility paths. Stage
- * checked enum operands, builtin type sizes, products, and grouped arithmetic. */
+ * checked enum operands, builtin type sizes and integer casts, products,
+ * and grouped arithmetic. */
 static inline bool zc_eval_named_integer_offset(ZeroCCCompiler *c, ZcInitObjectPath *path,
                                                 const ZcAddrPrefix *prefix, size_t scale,
                                                 ZeroCCTokType stop, bool composite_only) {
@@ -620,7 +643,8 @@ static inline bool zc_eval_named_integer_offset(ZeroCCCompiler *c, ZcInitObjectP
         bool group_arithmetic = groups && (tok == TK_PLUS || tok == TK_MINUS) &&
             (!composite_only || prev_atom);
         prev = tok;
-        if (tok != TK_STAR && tok != TK_SIZEOF && !group_arithmetic &&
+        bool integer_cast = tok == TK_LPAREN && zc_init_builtin_integer_cast_end(c, i) != i;
+        if (tok != TK_STAR && tok != TK_SIZEOF && !integer_cast && !group_arithmetic &&
             (composite_only || tok != TK_IDENT)) continue;
         path->end = end;
         path->addend = addend;

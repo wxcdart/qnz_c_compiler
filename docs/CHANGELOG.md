@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1115: Preserve builtin integer cast conversions in checked trailing offsets on named static pointers.
+
 - Sprint 1114: Stage builtin scalar type sizes in checked trailing offsets on named static pointers.
 
 - Sprint 1113: Fix checked products and grouped sums after wrapped named lvalue addresses in static pointer braces.

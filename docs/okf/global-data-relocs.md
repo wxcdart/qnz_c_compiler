@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-23T17:44:46Z
+timestamp: 2026-12-23T17:52:59Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -223,6 +223,16 @@ turns that result into a committed relocation. File and block scalar
 adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
+
+## Checked Builtin Integer Casts in Named Offsets (Sprint 1115)
+
+Trailing named static pointer offsets recognize casts to simple builtin
+integer types and use the existing constant evaluator for their arithmetic
+and conversions. The offset is scaled only after conversion, so
+`(a) + (unsigned char)257` selects one element past `a` on an 8-bit-byte
+target. Casts to type aliases, pointer or floating types inside integer
+offsets, and leading operands remain on their existing paths. Subscript
+and runtime-local diagnostic admission are unchanged.
 
 ## Checked Builtin Type Sizes in Named Offsets (Sprint 1114)
 

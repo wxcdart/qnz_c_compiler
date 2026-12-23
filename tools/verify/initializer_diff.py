@@ -200,6 +200,22 @@ FORMS += tuple(
 )
 
 
+BUILTIN_CAST_OFFSETS = (
+    ("decay-int", "(a) + (int)2", 2),
+    ("decay-narrow", "(a) + (unsigned char)257", 1),
+    ("decay-chain", "(a) + ((long)(short)2 + 1)", 3),
+    ("address-bool", "(&a[1]) + (_Bool)(2 * 3)", 2),
+    ("address-checked-product", "(&a[1]) + ((int)2 * 1)", 3),
+)
+FORMS += tuple(
+    Form(f"checked-builtin-cast-{name}-{kind}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n" +
+         (f"@ int *ptr = {expr};" if kind == "scalar" else f"@ struct Ref ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == &a[{index}]", 1)
+    for name, expr, index in BUILTIN_CAST_OFFSETS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

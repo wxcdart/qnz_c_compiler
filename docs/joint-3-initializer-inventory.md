@@ -64,6 +64,12 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1115 admits simple builtin integer casts within trailing checked
+named static pointer offsets. Both brace and scalar tests compare converted
+values, including unsigned-char narrowing, chained casts and `_Bool`,
+against GCC before those values scale the selected pointer. Leading offset
+syntax remains a separate case.
+
 Sprint 1114 admits `sizeof` of a single complete builtin scalar type as
 an atom in trailing checked offsets on named static array and lvalue
 addresses. Type sizes come from the existing constant evaluator. Tests
