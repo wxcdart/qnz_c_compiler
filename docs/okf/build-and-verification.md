@@ -330,6 +330,10 @@ ratchets for the load-bearing gates follow the tables.
 | `make test-pe` / `test-macho` | Windows PE32+ `.exe`/`.dll`/`.obj` and Mach-O 64-bit executable/dylib/object output batteries, -O0..-O3, `objdump`/`file` cross-checked (Sprints 246/249, 251). Output-format checks, **not** native Windows/macOS execution |
 | `make test-sysroot`, `test-release-neon`, `test-release-math`, `test-no-toolchain` | Relocated bundled-musl sysroot with empty PATH (POSIX headers, pthread, math coverage matrix 183/183, 66/66, 11/11 — Sprint 652); installed-artifact NEON/math gates; GNU cross-link interop stays a separate check |
 
+**OpenSSH local build probe (1052).** Unmodified [OpenSSH Portable 10.6p2](https://www.openssh.com/releasenotes.html#10.6p2), source SHA-256 `9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b`, completed configure and the full `make` with the Sprint 1061 ZeroCC compiler (`2ba2d43b`) and a GCC/musl reference. Both x86-64 lanes used `-O2`, static linkage, the same Linux UAPI include paths and the same prebuilt static OpenSSL 3.5.10 and zlib 1.4 archives. The prior compiler blockers were fixed separately (1054–1058 and 1061).
+
+`ssh -V` matched exactly. A controlled `ssh -G -F` fixture matched on host, hostname, user, port and connection attempts. Direct local `sftp -D` uploads and downloads preserved a 67-byte fixture in all four GCC/ZeroCC client and server pairings. This was a local build and file-transfer check, not a network SSH session, authentication test or security assessment. It is recorded evidence, not a new CI gate.
+
 **Projects, smoke, self-host**
 
 | Gate | What it proves |

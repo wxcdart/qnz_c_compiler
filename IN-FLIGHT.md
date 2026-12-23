@@ -6,9 +6,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-| Sprint | Title | Owner | Status | Base | Expires | Order |
-| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1052 | [Probe ZeroCC with an OpenSSH smoke build](in-flight/1052.md) | Instinct compiler lane | claimed | `6dcc7d51bf0dc0c8a54785ad264604d8fa213450` | 2026-12-29T22:39:38-05:00 | after 1061 |
+_None._
 
 ## Parked claims
 

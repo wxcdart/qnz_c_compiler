@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-23: Updated `build-and-verification.md`
+
+- Sprint 1052: Record the pinned OpenSSH build and local functional checks against the matching GCC/musl lane.
+
 ## 2026-12-23: Updated `frontend-and-types.md`
 
 - Sprint 1061: Recognize GNU aliases of `signed` at the lexer boundary.
