@@ -224,6 +224,15 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Unevaluated Postfix Sizes (Sprint 1125)
+
+A fixed modifiable integer name or literal-indexed fixed array element
+can have a single postfix increment or decrement inside checked
+`sizeof`. The existing type walker confirms the complete operand and
+its size without evaluating the increment or decrement. The same check
+applies when the size is an offset divisor. Variable sizes and general
+postfix expressions remain outside this route.
+
 ## Whole-Sum Pointer Casts in Leading Offsets (Sprint 1124)
 
 When an integer pointer cast wraps a grouped leading sum, the inner

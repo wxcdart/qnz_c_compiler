@@ -354,6 +354,25 @@ FORMS += tuple(
 )
 
 
+FIXED_POSTFIX_SIZES = (
+    ("object-inc", "(a) + sizeof(unit++)", 1),
+    ("object-dec", "(a) + sizeof(unit--)", 1),
+    ("element-inc", "(a) + sizeof(chars[0]++)", 1),
+    ("element-dec", "(&a[1]) + sizeof(a[0]--)", 5),
+    ("object-divisor", "(a) + 6 / sizeof(unit++)", 6),
+    ("element-divisor", "(&a[1]) + 8 / sizeof(a[0]--)", 3),
+)
+FORMS += tuple(
+    Form(f"fixed-postfix-size-{name}-{kind}",
+         "@ int a[8] = {3, 5, 7, 11, 13, 17, 19, 23};\n" +
+         "@ unsigned char unit = 0;\n@ unsigned char chars[2] = {0, 0};\n" +
+         (f"@ int *ptr = {expr};" if kind == "scalar" else f"@ struct Ref ref = {{ {expr} }};"),
+         "((" + ("ptr" if kind == "scalar" else "ref.ptr") +
+         f" == &a[{index}]) && unit == 0 && chars[0] == 0 && a[0] == 3)", 1)
+    for name, expr, index in FIXED_POSTFIX_SIZES for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

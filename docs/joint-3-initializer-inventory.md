@@ -64,6 +64,11 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1125 admits a single postfix increment or decrement of a fixed
+modifiable integer object, or a literal-indexed element, in checked
+`sizeof` operands. The unevaluated type walker checks the postfix form;
+no runtime read or write occurs, including when the size is a divisor.
+
 Sprint 1124 stages a grouped leading sum before applying a cast of the
 whole expression. Arithmetic inside the cast operand uses its own
 pointer type; offsets after the group closes use the cast type.

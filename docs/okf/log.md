@@ -13,6 +13,7 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-23: Updated `global-data-relocs.md`
+- Sprint 1125: Admit checked unevaluated postfix sizes without changing their named integer operands.
 - Sprint 1124: Stage the inner leading sum before using its whole-expression cast stride.
 - Sprint 1123: Apply the right-hand integer pointer cast stride after array element selection.
 - Sprint 1122: Reuse checked fixed named sizes as static offset divisors.

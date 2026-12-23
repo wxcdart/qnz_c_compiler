@@ -426,8 +426,9 @@ static inline bool zc_init_builtin_size_at(ZeroCCCompiler *c, size_t pos) {
 }
 
 /* Admit only a resolved fixed-size name or a literal subscript of a
- * fixed array. Sizing uses the ordinary unevaluated sizeof route, not an
- * evaluation of the named value. Do not admit VLA placeholder sizes. */
+ * fixed array, with at most one postfix inc/dec for a modifiable integer.
+ * Sizing uses the ordinary unevaluated sizeof route, not a value read.
+ * Do not admit VLA placeholder sizes. */
 static inline size_t zc_init_named_size_end(ZeroCCCompiler *c, size_t pos) {
     const ZeroCCToken *tokens = c->lex.tokens;
     size_t n = c->lex.token_count;
@@ -447,8 +448,17 @@ static inline size_t zc_init_named_size_end(ZeroCCCompiler *c, size_t pos) {
         type = type->base;
         close += 3;
     }
-    if (!type->size || tokens[close].type != TK_RPAREN) return pos;
+    if (!type->size) return pos;
     size_t operand = pos + 2;
+    if (tokens[close].type == TK_INC || tokens[close].type == TK_DEC) {
+        close++;
+        if (close >= n || tokens[close].type != TK_RPAREN ||
+            !zero_cc_type_is_integer(type) || type->is_const || type->is_constexpr || type->is_atomic)
+            return pos;
+        ZeroCCType result = zero_cc_type_of_equality(c, &operand);
+        return operand == close && result.size == type->size ? close + 1 : pos;
+    }
+    if (tokens[close].type != TK_RPAREN) return pos;
     size_t size = zero_cc_sizeof_ident_size(c, &operand, true, NULL, NULL);
     return operand == close && size == type->size ? close + 1 : pos;
 }
