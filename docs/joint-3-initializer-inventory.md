@@ -64,6 +64,12 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1113 admits grouped checked offsets following wrapped named lvalue
+addresses in file and block static braces. The staged target keeps the
+selected static object and the type-dependent stride; ordinary literal
+forms, other initializers and external addresses retain their existing paths.
+The new 15 form/scope pairs recovered 120 ZeroCC mismatches.
+
 Sprint 1062 established 44 form/scope pairs: GCC 176/176 and each ZeroCC
 mode 168/176. Two mismatches each spanned 12 ZeroCC mode/level runs:
 

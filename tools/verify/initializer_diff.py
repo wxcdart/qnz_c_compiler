@@ -169,6 +169,21 @@ FORMS += tuple(
 )
 
 
+BRACE_WRAPPED_LVALUE_OFFSETS = (
+    ("product", "(&a[1]) + (2 * 1)", 3),
+    ("sum", "(&a[1]) + ((1 + 2) - 1)", 3),
+    ("nested", "((&a[1])) + (2 * 1)", 3),
+    ("repeat", "(&a[1]) + (2 * 1) - 1", 2),
+    ("cast", "((int *)&a[1]) + (2 * 1)", 3),
+)
+FORMS += tuple(
+    Form(f"brace-checked-wrapped-lvalue-{name}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n" + f"@ struct Ref value = {{ {expr} }};",
+         f"value.ptr == &a[{index}]", 1)
+    for name, expr, index in BRACE_WRAPPED_LVALUE_OFFSETS
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

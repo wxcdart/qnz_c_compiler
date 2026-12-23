@@ -1998,8 +1998,8 @@ static bool zc_eval_file_string_addr(ZeroCCCompiler *c, size_t start,
     return true;
 }
 
-/* Parse a named operand once. File and block scalars can probe outer
- * grouping and pointer casts before their compatibility paths. */
+/* Parse a named operand once. Probe outer grouping and pointer casts
+ * before the compatibility paths without admitting new literal forms. */
 static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
                                           ZcInitAddrRoute route, ZeroCCTokType stop,
                                           ZcInitNamedAddr *out) {
@@ -2007,8 +2007,8 @@ static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
     size_t atom = start;
     ZcAddrPrefix prefix;
     bool file = route == ZC_INIT_ADDR_FILE_SCALAR;
-    bool wrapped = (file || route == ZC_INIT_ADDR_LOCAL_SCALAR) &&
-        c->lex.tokens[start].type == TK_LPAREN;
+    bool brace = route == ZC_INIT_ADDR_BRACE;
+    bool wrapped = c->lex.tokens[start].type == TK_LPAREN;
     if (wrapped) {
         atom = zc_skip_addr_prefix(c, start, &prefix);
         if (prefix.has_non_pointer_cast || prefix.n == (int)(sizeof(prefix.scale) / sizeof(prefix.scale[0])))
@@ -2032,13 +2032,13 @@ static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
     bool literal_closed = !wrapped || zc_walk_brace_addr(c, &literal.end, 0, prefix.gdepth, 0,
                                                         &prefix, scale, &literal.addend);
     if (literal_closed && zc_named_addr_ends(c, literal.end, stop)) {
-        if (file && wrapped) return false;
+        if (wrapped && (file || brace)) return false;
         path = literal;
     } else {
         const ZeroCCSym *visible = zero_cc_find_local(c, name);
         if (visible && visible != local) return false;
         if (!zc_eval_named_integer_offset(c, &path, wrapped ? &prefix : NULL, scale, stop,
-                                          file)) return false;
+                                          file || (brace && wrapped))) return false;
     }
     *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
     return true;

@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-23T17:14:58Z
+timestamp: 2026-12-23T17:36:41Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -223,6 +223,14 @@ turns that result into a committed relocation. File and block scalar
 adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
+
+## Checked Wrapped Static-Brace Lvalue Offsets (Sprint 1113)
+
+A static pointer brace can stage `(&a[1]) + (2 * 1)` and grouped sums
+through the checked named-address evaluator before its compatibility path.
+The result preserves the selected object's relocation and any pointer-cast
+stride. This does not change wrapped literal-only expressions, integer
+casts in the offset, `sizeof`, or leading integer operands.
 
 ## Checked File-Scalar Wrapped Array Decay (Sprint 1110)
 
