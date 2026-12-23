@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1043 | [OpenSSL x86-64 smoke gate](in-flight/1043.md) | Develop | claimed | `1ec74c07` | 2026-12-29T19:18:54-05:00 |  |
+| 1046 | [Record Joint 1 ABI placement closeout](in-flight/1046.md) | Instinct compiler lane | claimed | `3d7304bedc3587acf69c35e98dae70fb0ac79391` | 2026-12-29T19:54:46-05:00 |  |
 
 ## Parked claims
 
