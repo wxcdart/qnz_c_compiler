@@ -358,7 +358,8 @@ static inline void zc_cpe_record_addr(ZeroCCCompiler *c, const ZCPAddr *addr,
     if (addr->kind == 0) {
         ZcInitStringAddr string = addr->string;
         string.addend = addr->off;
-        dr = zc_init_string_reloc(c, &string, patch);
+        zc_record_init_string_addr(c, &string, patch, ZC_INIT_STRING_SPLIT);
+        return;
     } else if (addr->kind == 1) {
         dr.target_kind = 1;
         dr.target_data_offset = (size_t)addr->off;

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1098: Use one relocation writer for static string literal addresses, including brace and scalar fallbacks.
+
 - Sprint 1097: Share early static initializer address dispatch and relocation materialization across file-scope, static-local and brace paths.
 
 - Sprint 1096: Extend the generated initializer matrix with split-source addresses and add an LTO data-edge liveness check.

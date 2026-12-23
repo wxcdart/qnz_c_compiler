@@ -1436,16 +1436,10 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             bool clit_is_ptr = clit_type.base && (clit_type.base->tag == TYPE_PTR);
                             while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
                                 if (c->lex.tokens[c->lex.token_pos].type == TK_STRING && clit_is_ptr) {
-                                    size_t ro_off = zc_emit_token_string(&c->out.rodata_section, &c->lex.tokens[c->lex.token_pos]);
-                                    c->lex.token_pos++;
-                                    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                        ZeroCCDataReloc dr = {0};
-                                        dr.data_patch_offset = anon_offset + a_off;
-                                        dr.target_kind = 0;
-                                        dr.rodata_offset = ro_off;
-                                        dr.target_global_idx = -1;
-                                        zc_record_static_init_reloc(c, &dr);
-                                    }
+                                    ZcInitStringAddr string = zc_init_string_addr(c, c->lex.token_pos, false);
+                                    c->lex.token_pos = string.end;
+                                    zc_record_init_string_addr(c, &string, anon_offset + a_off,
+                                                               ZC_INIT_STRING_KEEP_LITERAL);
                                 } else if (clit_is_flt) {
                                     double dv = zero_cc_eval_const_expr_float(c);
                                     uint64_t bits = 0;
@@ -1476,24 +1470,16 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                         }
                     } else if (it == TK_STRING && !has_array_suffix) {
                         /* Pointer to string: store rodata address via data reloc */
-                        const ZeroCCToken *tok = &c->lex.tokens[c->lex.token_pos++];
-                        size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
-                        size_t offset = 0;
-                        if (tok->is_utf16 && c->lex.token_pos < c->lex.token_count &&
+                        ZcInitStringAddr string = zc_init_string_addr(c, c->lex.token_pos, false);
+                        c->lex.token_pos = string.end;
+                        if (string.literal->is_utf16 && c->lex.token_pos < c->lex.token_count &&
                             (c->lex.tokens[c->lex.token_pos].type == TK_PLUS ||
                              c->lex.tokens[c->lex.token_pos].type == TK_MINUS)) {
-                            offset = (size_t)zero_cc_eval_const_expr(c) * zc_token_string_width(tok);
+                            string.addend = (int64_t)((size_t)zero_cc_eval_const_expr(c) * string.unit);
                         }
                         zero_cc_emit_u64(&c->out.data_section, 0);
-                        if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                            ZeroCCDataReloc dr = {0};
-                            dr.data_patch_offset = var_offset;
-                            dr.target_kind = 0; /* .rodata target */
-                            dr.rodata_offset = ro_off;
-                            dr.target_data_offset = (size_t)offset;
-                            dr.target_global_idx = -1;
-                            zc_record_static_init_reloc(c, &dr);
-                        }
+                        zc_record_init_string_addr(c, &string, var_offset,
+                                                   ZC_INIT_STRING_KEEP_LITERAL);
                         size = 8;
                     } else if (it == TK_LBRACE) {
                         /* Aggregate initializer { ... } (arrays & structs,
@@ -1747,28 +1733,19 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             /* `&"lit"[N]` (c-torture compile/20001116-1):
                              * address of the Nth byte of a string
                              * literal - rodata reloc + N. */
-                            const ZeroCCToken *tok = &c->lex.tokens[c->lex.token_pos];
-                            size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
-                            c->lex.token_pos++;
-                            int64_t str_off = 0;
+                            ZcInitStringAddr string = zc_init_string_addr(c, c->lex.token_pos, false);
+                            c->lex.token_pos = string.end;
                             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
                                 c->lex.token_pos++;
                                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_NUM) {
-                                    str_off = (int64_t)c->lex.tokens[c->lex.token_pos].num_val * (int64_t)zc_token_string_width(tok);
+                                    string.addend = (int64_t)c->lex.tokens[c->lex.token_pos].num_val * (int64_t)string.unit;
                                     c->lex.token_pos++;
                                 }
                                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
                             }
                             zero_cc_emit_u64(&c->out.data_section, 0);
-                            if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                ZeroCCDataReloc dr = {0};
-                                dr.data_patch_offset = var_offset;
-                                dr.target_kind = 0; /* .rodata target */
-                                dr.rodata_offset = ro_off;
-                                dr.target_data_offset = (size_t)str_off;
-                                dr.target_global_idx = -1;
-                                zc_record_static_init_reloc(c, &dr);
-                            }
+                            zc_record_init_string_addr(c, &string, var_offset,
+                                                       ZC_INIT_STRING_KEEP_LITERAL);
                             size = 8;
                         } else if (c->lex.token_pos < c->lex.token_count &&
                                    c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {

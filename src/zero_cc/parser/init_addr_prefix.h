@@ -37,12 +37,29 @@ static inline ZcInitStringAddr zc_init_string_addr(ZeroCCCompiler *c, size_t pos
     return addr;
 }
 
-static inline ZeroCCDataReloc zc_init_string_reloc(ZeroCCCompiler *c,
-                                                    const ZcInitStringAddr *addr,
-                                                    size_t patch) {
-    return (ZeroCCDataReloc){.data_patch_offset = patch, .target_kind = 0,
-        .rodata_offset = zc_emit_token_string(&c->out.rodata_section, addr->literal),
-        .target_data_offset = (size_t)addr->addend, .target_global_idx = -1};
+typedef enum {
+    ZC_INIT_STRING_SPLIT,
+    ZC_INIT_STRING_FOLD,
+    ZC_INIT_STRING_KEEP_LITERAL,
+} ZcInitStringLayout;
+
+/* Record one token-backed string address, including the legacy layout
+ * choices of its destination. KEEP_LITERAL preserves the literal bytes
+ * even when an older adapter would have run out of relocation slots. */
+static inline void zc_record_init_string_addr(ZeroCCCompiler *c, const ZcInitStringAddr *addr,
+                                              size_t patch, ZcInitStringLayout layout) {
+    bool has_slot = c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS;
+    if (!has_slot && layout != ZC_INIT_STRING_KEEP_LITERAL) return;
+    size_t rodata = zc_emit_token_string(&c->out.rodata_section, addr->literal);
+    if (!has_slot) return;
+    size_t addend = (size_t)addr->addend;
+    if (layout == ZC_INIT_STRING_FOLD) {
+        rodata += addend;
+        addend = 0;
+    }
+    ZeroCCDataReloc dr = {.data_patch_offset = patch, .target_kind = 0,
+        .rodata_offset = rodata, .target_data_offset = addend, .target_global_idx = -1};
+    zc_record_static_init_reloc(c, &dr);
 }
 
 /* Sprint 831: casts/grouping parens may wrap the address in any order

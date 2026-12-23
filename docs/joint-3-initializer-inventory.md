@@ -118,6 +118,13 @@ file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms
 are outside this slice.
 
+Sprint 1098 moves token-backed static string addresses to one literal
+materializer and relocation writer. Scalar, brace, static-local pointer
+array and compound pointer array paths retain their current syntax and
+byte offsets. A static-local scalar still stores its offset in the rodata
+base; other consumers get the offset as a separate addend. UTF-16 bytes
+and direct copies into character arrays are not changed.
+
 Sprint 1097 dispatches the already shared address families through one
 staged result and one relocation materializer. Each destination keeps its
 existing grammar and slot width. The new entry point covers external
