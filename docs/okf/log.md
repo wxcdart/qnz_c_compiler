@@ -13,6 +13,7 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-23: Updated `global-data-relocs.md`
+- Sprint 1128: Recognize fixed row sizes beneath a variable outer array bound.
 - Sprint 1127: Diagnose runtime sizes in checked static array offsets before fallback.
 - Sprint 1126: Reuse the checked divisor scan for bounded negative values.
 - Sprint 1125: Admit checked unevaluated postfix sizes without changing their named integer operands.

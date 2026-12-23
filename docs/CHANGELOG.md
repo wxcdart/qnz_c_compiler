@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1128: Use the fixed row size when a checked `sizeof` selects from a variable-length array.
+
 - Sprint 1127: Diagnose runtime `sizeof` in checked static array offsets.
 
 - Sprint 1126: Check bounded negative divisors in named static address offsets.

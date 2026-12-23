@@ -64,12 +64,16 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1128 admits the size of a fixed row selected with a literal
+subscript from a variable-length local array. The ordinary size query
+must resolve the same complete operand and report the selected type's
+fixed size. A row still sized at runtime follows the Sprint 1127
+rejection path. Only block-scope forms have a runtime outer bound.
+
 Sprint 1127 uses the existing runtime-size type query to diagnose a
 proven runtime `sizeof` in a complete checked static array offset.
 This includes a divisor or a literal-indexed row that still has runtime
-size. Automatic offsets still evaluate at runtime. A fixed row of a
-runtime-sized outer array is not rejected; its existing valid-code
-static offset parity is separate from this diagnostic change.
+size. Automatic offsets still evaluate at runtime.
 
 Sprint 1126 admits a visibly negative literal or grouped difference
 below minus one in checked static offsets. The syntax check establishes

@@ -391,6 +391,23 @@ FORMS += tuple(
 )
 
 
+FIXED_VLA_ROWS = (
+    ("row", "unsigned char rows[n][2];", "sizeof(rows[0])", 2),
+    ("divisor", "unsigned char rows[n][2];", "6 / sizeof(rows[0])", 3),
+    ("nonzero", "unsigned char rows[n][2];", "sizeof(rows[1])", 2),
+    ("wide", "unsigned short rows[n][2];", "sizeof(rows[0])", 4),
+    ("nested", "unsigned char rows[n][2][2];", "sizeof(rows[0])", 4),
+)
+FORMS += tuple(
+    Form(f"fixed-vla-row-{name}-{kind}", "int n = 3;\n" + row + "\n@ int a[16];\n" +
+         (f"@ int *ptr = (a) + {expr};" if kind == "scalar" else
+          f"@ struct Ref ref = {{ (a) + {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == &a[{index}]", 1,
+         ("static-local", "auto"))
+    for name, row, expr, index in FIXED_VLA_ROWS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

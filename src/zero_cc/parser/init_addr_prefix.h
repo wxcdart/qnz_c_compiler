@@ -437,9 +437,9 @@ typedef struct {
 } ZcInitBadOffset;
 
 /* Admit only a resolved fixed-size name or a literal subscript of a
- * fixed array, with at most one postfix inc/dec for a modifiable integer.
- * Sizing uses the ordinary unevaluated sizeof route, not a value read.
- * Only the diagnostics scan may consume a proven runtime size. */
+ * named array, with at most one postfix inc/dec for a fixed integer.
+ * Size the selected type, so a variable outer bound does not disqualify
+ * a fixed row. Only the diagnostics scan may consume a runtime size. */
 static inline size_t zc_init_named_size_end(ZeroCCCompiler *c, size_t pos, ZcInitBadOffset *bad) {
     const ZeroCCToken *tokens = c->lex.tokens;
     size_t n = c->lex.token_count;
@@ -451,9 +451,9 @@ static inline size_t zc_init_named_size_end(ZeroCCCompiler *c, size_t pos, ZcIni
     const ZeroCCType *type = local ? &local->type : global ? &global->type : NULL;
     if (!type || !type->size) return pos;
     bool maybe_vla = (local && local->is_vla) || zc_type_chain_has_vla(*type);
-    if (maybe_vla && !bad) return pos;
     size_t close = pos + 3;
-    if (tokens[close].type == TK_LBRACKET) {
+    bool indexed = tokens[close].type == TK_LBRACKET;
+    if (indexed) {
         if (type->tag != TYPE_ARRAY || !type->base || close + 3 >= n ||
             tokens[close + 1].type != TK_NUM || tokens[close + 1].int_suffix ||
             tokens[close + 2].type != TK_RBRACKET) return pos;
@@ -466,9 +466,13 @@ static inline size_t zc_init_named_size_end(ZeroCCCompiler *c, size_t pos, ZcIni
         if (tokens[close].type != TK_RPAREN) return pos;
         int vla_local;
         size_t size = zero_cc_sizeof_ident_size(c, &operand, true, &vla_local, NULL);
-        if (size != SIZE_MAX || operand != close) return pos;
-        *bad = (ZcInitBadOffset){ZC_INIT_BAD_OFFSET_RUNTIME_SIZE, pos};
-        return close + 1;
+        if (operand != close) return pos;
+        if (size == SIZE_MAX) {
+            if (!bad) return pos;
+            *bad = (ZcInitBadOffset){ZC_INIT_BAD_OFFSET_RUNTIME_SIZE, pos};
+            return close + 1;
+        }
+        return indexed && size == type->size && !zc_type_chain_has_vla(*type) ? close + 1 : pos;
     }
     if (tokens[close].type == TK_INC || tokens[close].type == TK_DEC) {
         close++;

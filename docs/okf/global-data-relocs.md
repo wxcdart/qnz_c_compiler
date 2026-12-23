@@ -224,6 +224,13 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Fixed Rows of Variable-Length Arrays (Sprint 1128)
+
+A literal subscript of a variable-length local array can select a row
+whose type has a constant size. The checked `sizeof` path uses that
+selected size for a static offset or divisor. A selected row still sized
+at runtime is not accepted as a constant and keeps its diagnostic.
+
 ## Runtime Size in Static Offsets (Sprint 1127)
 
 A diagnostic-only scan checks complete named static array offsets for
