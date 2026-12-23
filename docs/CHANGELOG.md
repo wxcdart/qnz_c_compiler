@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1135: Preserve typed trailing offsets on explicit elements of separately defined arrays.
+
 - Sprint 1134: Preserve the external symbol for leading additions to separately defined arrays.
 
 - Sprint 1133: Bind static brace pointer initializers to a visible block static before the hidden file object.

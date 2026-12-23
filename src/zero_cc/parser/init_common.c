@@ -2073,7 +2073,8 @@ static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route
             return true;
         }
     }
-    if (zc_init_symbol_addr(c, start, local, stop, &out->as.symbol)) {
+    if (zc_init_symbol_addr(c, start, local, stop, &out->as.symbol, &bad)) {
+        if (bad.kind != ZC_INIT_BAD_OFFSET_NONE) return zc_stage_invalid_offset(out, bad, out->as.symbol.end);
         out->kind = ZC_INIT_ADDR_SYMBOL;
         out->end = out->as.symbol.end;
         return true;

@@ -759,9 +759,15 @@ typedef struct {
 /* Recognize a complete symbol address. Indexing selects an object;
  * decay is permitted only if the selected object still has array type. */
 static inline bool zc_init_symbol_addr(ZeroCCCompiler *c, size_t pos, bool local_scope,
-                                        ZeroCCTokType delimiter, ZcInitSymbolAddr *out) {
-    int outer = zc_init_open_lvalue_groups(c, &pos);
+                                        ZeroCCTokType delimiter, ZcInitSymbolAddr *out,
+                                        ZcInitBadOffset *bad) {
+    ZcAddrPrefix prefix;
+    size_t start = pos;
+    pos = zc_skip_addr_prefix(c, pos, &prefix);
+    int outer = prefix.gdepth;
+    bool has_cast = pos - start > (size_t)outer;
     bool explicit_addr = pos < c->lex.token_count && c->lex.tokens[pos].type == TK_AMP;
+    if (prefix.has_non_pointer_cast || (has_cast && !explicit_addr)) return false;
     int inner = 0;
     if (explicit_addr) {
         pos++;
@@ -777,6 +783,7 @@ static inline bool zc_init_symbol_addr(ZeroCCCompiler *c, size_t pos, bool local
     bool grouped = outer || inner;
     bool indexed = false;
     size_t addend = 0;
+    ZcInitBadOffset issue = {0};
     const ZeroCCType *type = &symbol->return_type;
     for (;;) {
         zc_close_addr_parens(c, &pos, NULL, explicit_addr ? &inner : &outer);
@@ -801,10 +808,20 @@ static inline bool zc_init_symbol_addr(ZeroCCCompiler *c, size_t pos, bool local
         }
     } else {
         zc_close_addr_parens(c, &pos, NULL, &outer);
+        ZeroCCTokType tail = pos < c->lex.token_count ? c->lex.tokens[pos].type : TK_EOF;
+        if (explicit_addr && indexed && !inner && type->size && (tail == TK_PLUS || tail == TK_MINUS)) {
+            /* Price the suffix using the selected element or the enclosing
+             * pointer cast, while the external symbol remains unresolved. */
+            if (!zc_walk_init_addr(c, &pos, 0, outer, 0, &prefix, type->size, &addend, &issue)) return false;
+            outer = 0;
+        } else if (has_cast) {
+            return false;
+        }
     }
     if ((!grouped && !indexed && !decay) || outer || inner || pos >= c->lex.token_count ||
         (c->lex.tokens[pos].type != TK_COMMA && c->lex.tokens[pos].type != delimiter)) return false;
     *out = (ZcInitSymbolAddr){symbol, pos, addend};
+    *bad = issue;
     return true;
 }
 

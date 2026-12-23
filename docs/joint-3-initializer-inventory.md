@@ -64,6 +64,12 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1135 sends trailing arithmetic on an explicit external array
+element through the existing checked suffix walker. Static scalar
+pointers now retain the addend, including a cast's stride. The shared
+path also recovers a checked `sizeof` offset in both static destinations.
+The literal brace, automatic, decay and same-TU forms remain controls.
+
 Sprint 1134 fixes the standalone probe's external-array leading addition
 finding. The shared leading offset recognizer can stage the external
 object with its original symbol and typed addend, including for an

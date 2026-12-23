@@ -464,6 +464,27 @@ FORMS += tuple(
 )
 
 
+
+TRAILING_EXTERNAL_ELEMENT = (
+    ("grouped-plus", "int", "(&remote[1]) + 2", "remote + 3", "[8]", "[8]"),
+    ("grouped-minus", "int", "((&remote[5])) - 2", "remote + 3", "[]", "[8]"),
+    ("unwrapped-plus", "int", "&remote[1] + 2", "remote + 3", "[8]", "[8]"),
+    ("nested-index", "int", "(&(remote[1])) + 2", "remote + 3", "[8]", "[8]"),
+    ("row-element", "int", "(&remote[0][1]) + 2", "&remote[0][3]", "[2][8]", "[2][8]"),
+    ("cast-byte-stride", "char", "((char *)&remote[1]) + 1", "(char *)&remote[1] + 1", "[8]", "[8]"),
+    ("cast-after-int-step", "char", "(char *)((&remote[1]) + 1) + 1", "(char *)&remote[2] + 1", "[8]", "[8]"),
+    ("checked-sizeof", "int", "(&remote[1]) + sizeof(int) / sizeof(int)", "remote + 2", "[8]", "[8]"),
+)
+FORMS += tuple(
+    Form(f"trailing-external-element-{name}-{kind}",
+         f"@ {ty} *ptr = {expr};" if kind == "scalar" else f"@ struct ExtRef ref = {{ {expr} }};",
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == {expected}", 1,
+         preamble=f"extern int remote{decl};\nstruct ExtRef {{ {ty} *ptr; }};",
+         definition=f"int remote{defn};")
+    for name, ty, expr, expected, decl, defn in TRAILING_EXTERNAL_ELEMENT for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

@@ -224,6 +224,16 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Trailing Offsets of External Elements (Sprint 1135)
+
+An explicit external array element carries the typed index addend into
+the checked trailing arithmetic walker. A pointer cast changes the
+stride only where it applies to the left operand. The finished expression
+keeps its symbol and byte addend in the external-object relocation;
+decay and non-array object handling are unchanged. The split-source
+matrix checks file and block static pointers, brace leaves and automatic
+controls across all optimization levels.
+
 ## Leading Offsets of External Arrays (Sprint 1134)
 
 The checked leading addition route can resolve an external array when
