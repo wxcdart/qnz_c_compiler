@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-23: Updated `global-data-relocs.md`
+
+- Sprint 1064: Share the address/addend walk for file-scope string decay and grouped static brace array decay.
+
 ## 2026-12-23: Updated `frontend-and-types.md`
 
 - Sprint 1063: Share materialization of compatible static-local record compound values with the static brace initializer.

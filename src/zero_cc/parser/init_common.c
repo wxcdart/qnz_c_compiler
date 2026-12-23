@@ -67,6 +67,34 @@ bool zc_probe_clit_init(ZeroCCCompiler *c, size_t pos,
     return false;
 }
 
+/* File-scope strings use the same address/addend walk as brace array
+ * decay. A cast can change the scale of later additions, but never the
+ * encoding or base of the literal that is placed in rodata. */
+bool zc_file_string_addr(ZeroCCCompiler *c, size_t patch_offset) {
+    size_t start = c->lex.token_pos;
+    ZcAddrPrefix prefix;
+    size_t pos = zc_skip_addr_prefix(c, start, &prefix);
+    if (prefix.has_non_pointer_cast || pos >= c->lex.token_count ||
+        c->lex.tokens[pos].type != TK_STRING) return false;
+    const ZeroCCToken *literal = &c->lex.tokens[pos];
+    size_t end = pos + 1;
+    size_t addend = 0;
+    if (!zc_walk_brace_addr(c, &end, 0, prefix.gdepth, 0, &prefix,
+                            zc_token_string_width(literal), &addend) ||
+        end >= c->lex.token_count ||
+        (c->lex.tokens[end].type != TK_SEMI && c->lex.tokens[end].type != TK_COMMA)) return false;
+    size_t rodata = zc_emit_token_string(&c->out.rodata_section, literal);
+    zero_cc_emit_u64(&c->out.data_section, 0);
+    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
+        *dr = (ZeroCCDataReloc){ .data_patch_offset = patch_offset,
+            .target_kind = 0, .rodata_offset = rodata,
+            .target_data_offset = addend, .target_global_idx = -1 };
+    }
+    c->lex.token_pos = end;
+    return true;
+}
+
 /* Materialize a member's value-target type (for recursion into
  * sub-aggregates).  A struct/union member keeps its full type in m->base;
  * an array member's element type in m->base with array_len derived from

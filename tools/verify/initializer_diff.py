@@ -107,34 +107,20 @@ def invoke(cc, src, mode, opt, timeout):
     return "run", result
 
 
-# Measured on main at 06d3fffb. Strict by default.
-KNOWN = {("readonly-offset", "file")}
-
-
-def is_known_failure(form, scope, mode, stage, result):
-    if mode == "gcc" or result.returncode != 1:
-        return False
-    key = form.name, scope
-    if key == ("readonly-offset", "file"):
-        return (stage == ("run" if mode == "jit" else "build") and not result.stdout
-                and b"unexpected token at file scope" in result.stderr)
-    return False
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gcc", default="gcc", help="GCC executable for the reference lane")
     parser.add_argument("--zerocc", default=str(ROOT / "build/bin/zerocc"))
     parser.add_argument("--only", help="substring of a form or form/scope name")
     parser.add_argument("--allow-known", action="store_true",
-                        help="accept only measured signatures; fail on unexpected passes")
+                        help="old migration option; there are no expected failures now")
     parser.add_argument("--timeout", default=15, type=int, help="per-process seconds")
     args = parser.parse_args()
     cases = [(form, scope) for form in FORMS for scope in form.scopes
              if not args.only or args.only in f"{form.name}/{scope}"]
     if not cases:
         parser.error("no initializer cases selected")
-    counts = {mode: [0, 0, 0] for mode in ("gcc", *MODES)}
+    counts = {mode: [0, 0] for mode in ("gcc", *MODES)}
     fails = 0
     with tempfile.TemporaryDirectory(prefix="zc_init_diff_") as tmp:
         for form, scope in cases:
@@ -154,20 +140,14 @@ def main():
                     label = f"{form.name}/{scope} O{opt} {mode}"
                     if stage == "run" and result.returncode == 0 and result.stdout == expected:
                         counts[mode][0] += 1
-                        if args.allow_known and mode != "gcc" and (form.name, scope) in KNOWN:
-                            print(f"XPASS {label}: remove the stale known-failure entry", flush=True)
-                            fails += 1
-                    elif args.allow_known and is_known_failure(form, scope, mode, stage, result):
-                        print(f"KNOWN {label}", flush=True)
-                        counts[mode][2] += 1
                     else:
                         print(f"FAIL {label}: {stage} rc={result.returncode}, "
                               f"stdout={result.stdout[:160]!r}, stderr={result.stderr[:250]!r}",
                               flush=True)
                         fails += 1
     print(f"{len(cases)} initializer forms/scopes at O0–O3")
-    for mode, (passed, total, known) in counts.items():
-        print(f"{mode}: {passed}/{total} passed, {known} known failures")
+    for mode, (passed, total) in counts.items():
+        print(f"{mode}: {passed}/{total} passed")
     return int(fails != 0)
 
 

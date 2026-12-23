@@ -70,16 +70,14 @@ mode 168/176. Two mismatches each spanned 12 ZeroCC mode/level runs:
 - `compound-copy/static-local`: returned 30 instead of 34. Sprint 1063 routes the
   static-local compound value through the typed static brace materializer.
   File-scope and automatic siblings remain controls.
-- `readonly-offset/file`: diagnostics report an unexpected token at file
-  scope after the string operand. Keep static-local and automatic siblings
-  as controls. Converge string/member/array bases through a common address
-  result, preserving byte versus element scaling.
+- `readonly-offset/file`: rejected the offset after the string operand.
+  Sprint 1064 uses the shared address/addend walk for file-scope string
+  pointers, with distinct byte and element scaling. Static-local and
+  automatic siblings remain controls.
 
-`--allow-known` accepts only the measured stage, return code and output or
-error signature for the remaining case. It fails on any other mismatch and on an
-unexpected pass. Remove each entry in the slice that repairs it. The
-strict default must be clean before closing Joint 3. No CI wiring is added
-by this inventory.
+Both old failures are now fixed. The strict matrix has no expected failures;
+`--allow-known` remains compatible with the old command but no longer
+suppresses any failure. No CI wiring is added by this inventory.
 
 Then migrate the remaining static pointer producers through a shared
 address result and a single relocation recording boundary; keep JIT, raw,

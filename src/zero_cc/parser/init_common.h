@@ -8,6 +8,8 @@
 #include "zero_cc/semantic/diagnostics.h"
 #include "zero_cc/types/emit_helpers.h"
 
+bool zc_file_string_addr(ZeroCCCompiler *c, size_t patch_offset);
+
 /* Sprint 932: one union crossed by an initializer element's designator
  * or positional path.  `id` identifies the union (its member table, or
  * the first flattened member of an anonymous union group), `off`/`size`

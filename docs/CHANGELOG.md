@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1064: Preserve file-scope string pointer offsets in rodata relocations, including grouped casts that change the unit of subsequent pointer arithmetic.
+
 - Sprint 1063: Initialize static-local record compound values through the static brace materializer so fields and relocations survive the copy.
 
 - Sprint 1061: Recognize GNU `__signed` and `__signed__` as `signed` so typedefs do not emit storage.
