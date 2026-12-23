@@ -209,7 +209,8 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
         ZeroCCGlobalVar *bgv = find_global_var(c, base_nm);
         if (bgv) {
             ZcInitObjectPath path = {.type = bgv->type, .end = c->lex.token_pos};
-            if (zc_init_grouped_lvalue(c, &path, depth)) {
+            if (zc_init_grouped_lvalue(c, &path, depth) ||
+                zc_init_grouped_array_arrow(c, &path, depth)) {
                 c->lex.token_pos = path.end;
                 a->kind = 1;
                 a->gidx = (int)(bgv - c->syms.global_vars);

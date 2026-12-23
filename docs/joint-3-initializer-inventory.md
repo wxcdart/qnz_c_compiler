@@ -79,6 +79,12 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1083 fixes a grouped record-array arrow address such as
+`&((records + N)->member[i])` in both scalar and brace static routes.
+The shared walk prices literal arithmetic at record stride and selects
+subsequent members and array elements using their own types. Bare decay
+and commuted operands remain separate.
+
 Sprint 1082 closes the bare non-const automatic arithmetic value diagnostic gap
 found during Sprint 1063. Both plain static-local record braces and a
 compatible compound record copy now diagnose this case. Full expression

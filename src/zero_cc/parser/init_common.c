@@ -2290,9 +2290,13 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 /* Parentheses may close between selectors, as in
                  * &(head).first (TAILQ_HEAD_INITIALIZER). */
                 int pdepth0 = pdepth;
-                for (;;) {
-                    zc_close_addr_parens(c, &path.end, &pdepth, &gdepth);
-                    if (zc_init_object_selector(c, &path, ZC_INIT_SELECT_BRACE) <= 0) break;
+                if ((rgv || rsl) && zc_init_grouped_array_arrow(c, &path, pdepth)) {
+                    pdepth = 0;
+                } else {
+                    for (;;) {
+                        zc_close_addr_parens(c, &path.end, &pdepth, &gdepth);
+                        if (zc_init_object_selector(c, &path, ZC_INIT_SELECT_BRACE) <= 0) break;
+                    }
                 }
                 size_t addoff = path.addend;
                 zc_finish_brace_addr(c, path.end, pdepth, gdepth, pdepth0, &pfx,
@@ -3431,7 +3435,8 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                         ZeroCCType target = ls ? ls->type : gv->type;
                         if (groups) {
                             ZcInitObjectPath path = {.type = target, .end = c->lex.token_pos};
-                            ok = zc_init_grouped_lvalue(c, &path, groups);
+                            ok = zc_init_grouped_lvalue(c, &path, groups) ||
+                                 zc_init_grouped_array_arrow(c, &path, groups);
                             if (ok) {
                                 while (true) {
                                     size_t before = path.end;

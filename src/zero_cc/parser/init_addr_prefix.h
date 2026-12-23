@@ -246,6 +246,7 @@ typedef enum {
     ZC_INIT_SELECT_FILE,
     ZC_INIT_SELECT_LOCAL,
     ZC_INIT_SELECT_GROUPED_LVALUE,
+    ZC_INIT_SELECT_GROUPED_ARROW,
 } ZcInitSelectMode;
 
 typedef struct {
@@ -284,7 +285,8 @@ static inline int zc_init_object_selector(ZeroCCCompiler *c, ZcInitObjectPath *p
         else if (mode == ZC_INIT_SELECT_FILE) { type->tag = TYPE_INT32; type->size = step; }
         return 1;
     }
-    if (tok != TK_DOT && !(tok == TK_ARROW && mode == ZC_INIT_SELECT_FILE)) return 0;
+    if (tok != TK_DOT && !(tok == TK_ARROW &&
+        (mode == ZC_INIT_SELECT_FILE || mode == ZC_INIT_SELECT_GROUPED_ARROW))) return 0;
     pos++;
     if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT) {
         if (mode != ZC_INIT_SELECT_BRACE) return -1;
@@ -292,14 +294,15 @@ static inline int zc_init_object_selector(ZeroCCCompiler *c, ZcInitObjectPath *p
         return 1;
     }
     const ZeroCCType *record = type;
-    if (mode == ZC_INIT_SELECT_FILE) {
+    if (mode == ZC_INIT_SELECT_FILE || mode == ZC_INIT_SELECT_GROUPED_ARROW) {
         if (record->tag == TYPE_ARRAY && record->base) record = record->base;
         if (tok == TK_ARROW && record->tag == TYPE_PTR && record->base) record = record->base;
     }
     const ZeroCCStructMember *member = NULL;
     if (record->tag == TYPE_STRUCT || record->tag == TYPE_UNION || mode == ZC_INIT_SELECT_LOCAL)
         member = zero_cc_type_find_member_info(record, c->lex.tokens[pos].str_val);
-    if (!member || ((mode == ZC_INIT_SELECT_LOCAL || mode == ZC_INIT_SELECT_GROUPED_LVALUE) &&
+    if (!member || ((mode == ZC_INIT_SELECT_LOCAL || mode == ZC_INIT_SELECT_GROUPED_LVALUE ||
+                     mode == ZC_INIT_SELECT_GROUPED_ARROW) &&
                     member->is_bitfield)) {
         if (mode != ZC_INIT_SELECT_BRACE) return -1;
         path->end = pos + 1;
@@ -343,6 +346,48 @@ static inline int zc_init_open_lvalue_groups(ZeroCCCompiler *c, size_t *pos) {
         (*pos)++;
     }
     return depth;
+}
+
+/* Test the literal offsets first, so an unsupported grouped expression can
+ * fall back without consuming tokens or evaluating any unrelated operand. */
+static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t *offset,
+                                        size_t stride) {
+    size_t p = *pos;
+    if (p >= c->lex.token_count) return false;
+    ZeroCCTokType op = c->lex.tokens[p++].type;
+    if (op != TK_PLUS && op != TK_MINUS) return false;
+    int groups = zc_init_open_lvalue_groups(c, &p);
+    if (p >= c->lex.token_count || c->lex.tokens[p].type != TK_NUM) return false;
+    size_t delta = (size_t)c->lex.tokens[p++].num_val * stride;
+    while (groups-- > 0) {
+        if (p >= c->lex.token_count || c->lex.tokens[p++].type != TK_RPAREN) return false;
+    }
+    *offset += op == TK_MINUS ? -delta : delta;
+    *pos = p;
+    return true;
+}
+
+/* &( (arr +/- N) -> member [i] ): array arithmetic uses the record
+ * stride until the arrow, then selectors use their own selected type. */
+static inline bool zc_init_grouped_array_arrow(ZeroCCCompiler *c, ZcInitObjectPath *path,
+                                               int depth) {
+    const ZeroCCType *record = path->type.base;
+    if (depth <= 0 || path->type.tag != TYPE_ARRAY || !record || !record->size ||
+        (record->tag != TYPE_STRUCT && record->tag != TYPE_UNION)) return false;
+    ZcInitObjectPath next = *path;
+    if (!zc_init_grouped_delta(c, &next.end, &next.addend, record->size)) return false;
+    while (zc_init_grouped_delta(c, &next.end, &next.addend, record->size)) {}
+    if (next.end >= c->lex.token_count || c->lex.tokens[next.end].type != TK_RPAREN) return false;
+    do {
+        depth--;
+        next.end++;
+    } while (depth > 0 && next.end < c->lex.token_count &&
+             c->lex.tokens[next.end].type == TK_RPAREN);
+    if (next.end >= c->lex.token_count || c->lex.tokens[next.end].type != TK_ARROW ||
+        zc_init_object_selector(c, &next, ZC_INIT_SELECT_GROUPED_ARROW) != 1 ||
+        !zc_init_grouped_lvalue(c, &next, depth)) return false;
+    *path = next;
+    return true;
 }
 
 /* Sprint 854: a scalar static local retains its destination-scale rule
