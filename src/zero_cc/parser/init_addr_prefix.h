@@ -450,14 +450,15 @@ typedef struct {
     size_t end, addend, scale;
 } ZcInitMemberDecay;
 
-/* A grouped record-array arrow can yield an array lvalue, which decays
+/* A record-array arrow can yield an array lvalue, which decays
  * to its first element. Do not turn a scalar or a pointer member load
  * into an address. Resolve one object and give all adapters its offset. */
-static inline bool zc_init_grouped_member_decay(ZeroCCCompiler *c, size_t start,
-                                                bool allow_local, ZcInitMemberDecay *out) {
+static inline bool zc_init_member_decay(ZeroCCCompiler *c, size_t start,
+                                        bool allow_local, ZcInitMemberDecay *out) {
     size_t p = start;
     int groups = zc_init_open_lvalue_groups(c, &p);
-    if (!groups || p >= c->lex.token_count || c->lex.tokens[p].type != TK_IDENT) return false;
+    if (p + 1 >= c->lex.token_count || c->lex.tokens[p].type != TK_IDENT ||
+        (!groups && c->lex.tokens[p + 1].type != TK_ARROW)) return false;
     const char *name = c->lex.tokens[p].str_val;
     ZeroCCSym *local = allow_local ? zero_cc_find_local(c, name) : NULL;
     if (local && !local->is_static_local) return false;

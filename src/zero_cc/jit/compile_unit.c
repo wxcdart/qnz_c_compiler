@@ -1271,6 +1271,12 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                         size = 8;
                         goto zc_ptr_init_done;
                     }
+                    if (it == TK_IDENT && !has_array_suffix &&
+                        (gtype.tag == TYPE_PTR || ptr_depth > 0) &&
+                        zc_file_direct_member_decay(c, var_offset)) {
+                        size = 8;
+                        goto zc_ptr_init_done;
+                    }
                     /* Sprint 65: cast-prefixed pointer initializer
                      * `static struct Ustr *s1 = ((struct Ustr *) "");` /
                      * `struct c *cptr = (void *)&val;` - drop the

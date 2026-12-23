@@ -74,7 +74,7 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
             return 0;
         }
         ZcInitMemberDecay decay;
-        if (zc_init_grouped_member_decay(c, c->lex.token_pos, false, &decay)) {
+        if (zc_init_member_decay(c, c->lex.token_pos, false, &decay)) {
             a->kind = 1;
             a->gidx = (int)(decay.global - c->syms.global_vars);
             a->off = (int64_t)(decay.global->data_offset + decay.addend);

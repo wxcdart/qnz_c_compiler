@@ -79,6 +79,10 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1089 extends the shared array-member decay path to direct named
+record-array arrows. Static-local name lookup keeps the nearest static
+array when it shadows a file-scope array of the same name.
+
 Sprint 1088 shares the grouped record-array member decay result across
 file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms

@@ -1982,6 +1982,16 @@ static void zc_record_member_decay(ZeroCCCompiler *c, const ZcInitMemberDecay *d
     zc_record_static_init_reloc(c, &dr);
 }
 
+bool zc_file_direct_member_decay(ZeroCCCompiler *c, size_t patch_offset) {
+    ZcInitMemberDecay decay;
+    if (!zc_init_member_decay(c, c->lex.token_pos, false, &decay) ||
+        !zc_init_finish_member_decay(c, &decay, TK_SEMI)) return false;
+    zero_cc_emit_u64(&c->out.data_section, 0);
+    zc_record_member_decay(c, &decay, patch_offset);
+    c->lex.token_pos = decay.end;
+    return true;
+}
+
 static void zc_init_cursor_leaf(size_t *cursor, bool has_desig, const ZcInitTarget *tgt) {
     zc_init_advance_cursor(cursor, has_desig, tgt, has_desig ? 1 : tgt->advance);
 }
@@ -2351,7 +2361,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             }
             }
         } else if (tgt.val_type.tag == TYPE_PTR &&
-                   zc_init_grouped_member_decay(c, c->lex.token_pos, true, &member_decay) &&
+                   zc_init_member_decay(c, c->lex.token_pos, true, &member_decay) &&
                    zc_init_finish_member_decay(c, &member_decay, TK_RBRACE)) {
             c->lex.token_pos = member_decay.end;
             zc_record_member_decay(c, &member_decay, data_patch_off + tgt.abs_off);
@@ -3387,7 +3397,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         size_t save = c->lex.token_pos;
         bool ok = false;
         ZcInitMemberDecay decay;
-        if (zc_init_grouped_member_decay(c, save, true, &decay) &&
+        if (zc_init_member_decay(c, save, true, &decay) &&
             zc_init_finish_member_decay(c, &decay, TK_SEMI)) {
             if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return false;
             size_t cap_end = sym->static_data_offset + 8;

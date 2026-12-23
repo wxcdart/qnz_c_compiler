@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1089: Use the shared decay path for direct record-array arrow member initializers.
+
 - Sprint 1088: Share typed grouped record-member decay across static scalar and brace initializer paths.
 
 - Sprint 1087: Preserve member offsets for static record-array arrow addresses even without leading arithmetic.
