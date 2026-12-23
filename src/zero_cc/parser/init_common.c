@@ -3433,20 +3433,18 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                     ZeroCCGlobalVar *gv = ls ? NULL : find_global_var(c, nm);
                     if (ls || gv) {
                         ZeroCCType target = ls ? ls->type : gv->type;
-                        if (groups) {
-                            ZcInitObjectPath path = {.type = target, .end = c->lex.token_pos};
-                            ok = zc_init_grouped_lvalue(c, &path, groups) ||
-                                 zc_init_grouped_array_arrow(c, &path, groups);
-                            if (ok) {
-                                while (true) {
-                                    size_t before = path.end;
-                                    zc_addr_const_offset(c, &path.end, scale, &path.addend);
-                                    if (before == path.end) break;
-                                }
-                                c->lex.token_pos = path.end;
-                                addend = (int64_t)path.addend;
+                        ZcInitObjectPath path = {.type = target, .end = c->lex.token_pos};
+                        if (zc_init_grouped_array_arrow(c, &path, groups) ||
+                            (groups && zc_init_grouped_lvalue(c, &path, groups))) {
+                            while (true) {
+                                size_t before = path.end;
+                                zc_addr_const_offset(c, &path.end, scale, &path.addend);
+                                if (before == path.end) break;
                             }
-                        } else {
+                            c->lex.token_pos = path.end;
+                            addend = (int64_t)path.addend;
+                            ok = true;
+                        } else if (!groups) {
                             ok = zc_static_ptr_steps(c, target, scale, true, &addend);
                         }
                         if (ok && dr && ls) zc_static_local_data_reloc(dr, ls, (size_t)addend);

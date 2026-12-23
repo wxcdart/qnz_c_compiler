@@ -79,6 +79,10 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1087 uses the typed record-array arrow path without leading
+arithmetic too. Grouped variants now agree across all static scopes,
+and the direct variant matches the existing file-scalar behavior.
+
 Sprint 1086 extends the grouped record-array arrow path to enum constants
 and integer products without changing the selector or relocation adapters.
 A runtime name that shadows an enum is not a constant on this path.

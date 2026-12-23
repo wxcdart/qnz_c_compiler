@@ -399,22 +399,25 @@ static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t 
     return true;
 }
 
-/* &( (arr +/- N) -> member [i] ): array arithmetic uses the record
- * stride until the arrow, then selectors use their own selected type. */
+/* &arr->member[i] and &((arr +/- N)->member[i]): array arithmetic
+ * uses the record stride until the arrow, then selectors use their own
+ * selected type. Leading arithmetic must be grouped before the arrow. */
 static inline bool zc_init_grouped_array_arrow(ZeroCCCompiler *c, ZcInitObjectPath *path,
                                                int depth) {
     const ZeroCCType *record = path->type.base;
-    if (depth <= 0 || path->type.tag != TYPE_ARRAY || !record || !record->size ||
+    if (path->type.tag != TYPE_ARRAY || !record || !record->size ||
         (record->tag != TYPE_STRUCT && record->tag != TYPE_UNION)) return false;
     ZcInitObjectPath next = *path;
-    if (!zc_init_grouped_delta(c, &next.end, &next.addend, record->size)) return false;
-    while (zc_init_grouped_delta(c, &next.end, &next.addend, record->size)) {}
-    if (next.end >= c->lex.token_count || c->lex.tokens[next.end].type != TK_RPAREN) return false;
-    do {
+    if (depth > 0 && zc_init_grouped_delta(c, &next.end, &next.addend, record->size)) {
+        while (zc_init_grouped_delta(c, &next.end, &next.addend, record->size)) {}
+        if (next.end >= c->lex.token_count || c->lex.tokens[next.end].type != TK_RPAREN)
+            return false;
+    }
+    while (depth > 0 && next.end < c->lex.token_count &&
+           c->lex.tokens[next.end].type == TK_RPAREN) {
         depth--;
         next.end++;
-    } while (depth > 0 && next.end < c->lex.token_count &&
-             c->lex.tokens[next.end].type == TK_RPAREN);
+    }
     if (next.end >= c->lex.token_count || c->lex.tokens[next.end].type != TK_ARROW ||
         zc_init_object_selector(c, &next, ZC_INIT_SELECT_GROUPED_ARROW) != 1 ||
         !zc_init_grouped_lvalue(c, &next, depth)) return false;
