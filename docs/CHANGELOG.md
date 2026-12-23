@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1102: Stop LTO folding stale array and record member values after a write through a static initializer alias.
+
 - Sprint 1101: Fix grouped and pointer-cast static-local named addresses with literal offsets.
 
 - Sprint 1100: Share static backing allocation for compound brace values and the relocation writer for their addresses.

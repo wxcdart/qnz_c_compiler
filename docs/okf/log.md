@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-23T15:58:39Z
+timestamp: 2026-12-23T16:05:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-23: Updated `optimization-passes.md`
+- Sprint 1102: Require a read-only type for LTO aggregate byte folding after static initializer alias writes.
 
 ## 2026-12-23: Updated `global-data-relocs.md`
 - Sprint 1101: Route grouped and cast static-local named pointer arithmetic through the typed offset walk.

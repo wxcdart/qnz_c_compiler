@@ -118,6 +118,13 @@ file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms
 are outside this slice.
 
+Sprint 1102 fixes the split-source LTO read after a store through a
+committed initializer address. An internal aggregate may be writable even
+though its address never appears in the lowered function body. The LTO
+aggregate byte reader now folds only explicitly const data. The LTO battery
+checks array and record member reads after alias writes at O0 through O3,
+alongside the existing const aggregate folding and dead-edge controls.
+
 Sprint 1101 sends grouped and pointer-cast static-local named addresses
 through the same typed offset walk as brace destinations, before the
 local scalar integer fallback. Generated scalar and brace siblings cover

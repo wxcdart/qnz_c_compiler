@@ -321,6 +321,29 @@ def test_initializer_edge_liveness(tmp):
     print("  [PASS] Cross-TU committed initializer edges keep their transitive target live at O0-O3")
 
 
+def test_writable_aggregate_alias_read(tmp):
+    driver = Path(tmp) / "aggregate_alias_driver.c"
+    fixture = Path(tmp) / "writable_aggregate_alias_read.c"
+    driver.write_text("int check_alias(void);\nint main(void) { return check_alias(); }\n")
+    fixture.write_text("""static int data[4] = {3, 5, 7, 11};
+        static struct Record { int field; } record = {13};
+        int check_alias(void) {
+            static int *element = &data[2];
+            static int *field = &record.field;
+            *element = 41;
+            *field = 43;
+            return (data[2] != 41) | ((record.field != 43) << 1);
+        }
+""")
+    for opt in range(4):
+        out = str(Path(tmp) / f"aggregate_alias_O{opt}")
+        rc, _, err = run_cmd([BIN, f"-O{opt}", "-flto", str(driver), str(fixture), "-o", out])
+        assert rc == 0, f"Writable aggregate alias O{opt} build failed: {err}"
+        rc, _, _ = run_cmd([out])
+        assert rc == 0, f"Writable aggregate alias O{opt}: stale array/member read (status {rc})"
+    print("  [PASS] Cross-TU LTO reads writable aggregates after stores through initializer aliases at O0-O3")
+
+
 def test_const_aggregate_propagation(tmp):
     tu1 = os.path.join(tmp, "ag1.c")
     tu2 = os.path.join(tmp, "ag2.c")
@@ -410,11 +433,12 @@ def main():
         test_cross_tu_ipcp_cloning(tmp)
         test_dead_global_data_stripping(tmp)
         test_initializer_edge_liveness(tmp)
+        test_writable_aggregate_alias_read(tmp)
         test_const_aggregate_propagation(tmp)
         test_aggregate_array_addresses(tmp)
 
     print("============================================================")
-    print("Results: All 14 LTO Battery Tests PASSED!")
+    print("Results: All 15 LTO Battery Tests PASSED!")
     print("============================================================")
     return 0
 

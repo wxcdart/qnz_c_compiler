@@ -383,7 +383,10 @@ static inline bool zero_cc_lto_read_const_global_bytes(
 {
     if (!gv || !owner_tu || offset < 0) return false;
     if (gv->is_tls || gv->is_weak || gv->alias_target[0] || gv->section[0]) return false;
-    bool is_const_data = gv->type.is_const || gv->is_static;
+    /* Internal linkage does not make data immutable: a committed initializer
+     * relocation can point at this aggregate and allow indirect writes. Do
+     * not fold aggregate bytes without an actual read-only type. */
+    bool is_const_data = gv->type.is_const;
     if (!is_const_data && gv->type.tag == TYPE_ARRAY && gv->type.base && gv->type.base->is_const) {
         is_const_data = true;
     }

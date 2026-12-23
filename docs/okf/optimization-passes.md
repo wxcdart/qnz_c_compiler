@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-21T18:39:14Z
+timestamp: 2026-12-23T16:05:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -237,6 +237,7 @@ Whole-shape matchers; anything unproven, instrumented, debug, volatile/atomic, i
 - Priority 15, O1+. Identities scoped to scalar integer/pointer GPR temps, constant/definition resolution strictly within basic blocks: self (`x-x→0`, `x^x→0`, `x&x→x`, `x|x→x`), neutral (`x+0`, `x-0`, `0-x→-x`, `x*1`, `x/1`, `x|0`, `x^0`, `x&-1`, `x<<0`, `x>>0`), annihilators (`x*0→0`, `x&0→0`), inverses (`-(-x)`, `~(~x)`), self-copies to NOP. Runs before flag_dce (declared edge: rewrites orphan CMPs flag_dce deletes).
 
 ### Whole-Program LTO Constant Aggregate Propagation & Dead Global Stripping (Sprint 272)
+- **Sprint 1102:** A mutable internal aggregate does not qualify for byte folding. An initializer relocation can name it even when no address expression appears in the lowered body. Explicitly const aggregate elements still fold; scalar proof and dead-global reachability are unchanged.
 - Under `-flto` (`src/zero_cc/core/lto.h`, `lowering/expr.c`): `zero_cc_lto_eval_aggregate_access` / `zero_cc_lto_read_const_global_bytes` resolve member/index accesses into `const` globals across TUs (`gv->type.base->is_const` recognized) and fold reads to `ir_emit_mov_imm` in lowering. `ZeroCCLTODemandCtx` tracks cross-TU address references and loads/stores; unreferenced internal/static globals and BSS are eliminated from ELF/PE emission.
 
 ### Extension tracking (`opt_extend.c`, Sprint 563, S-F)
