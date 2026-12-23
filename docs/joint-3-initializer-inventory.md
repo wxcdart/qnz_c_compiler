@@ -79,6 +79,12 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1091 moves grouped named storage recognition to one typed result:
+selected storage, byte addend, selected-object stride and end token. File
+scalar, brace and static-local scalar paths take the same result after
+name lookup. External symbols, labels and surrounding casts stay in their
+existing routes. A grouped chain test checks read and write aliasing.
+
 Sprint 1090 normalizes grouped constant-integer-plus-array spelling to
 the same named target and typed member walk. Address-of and decay
 variants now agree across all four static initializer scopes.

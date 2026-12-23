@@ -52,13 +52,13 @@ static inline bool zc_cpe_cast_type(ZeroCCCompiler *c, int64_t *psz) {
     else *psz = 1;
     return 1;
 }
-static inline void zc_cpe_set_member(ZeroCCCompiler *c, ZCPAddr *a,
-                                     const ZcInitMemberPointer *member) {
+static inline void zc_cpe_set_named_addr(ZeroCCCompiler *c, ZCPAddr *a,
+                                     const ZcInitNamedAddr *addr) {
     a->kind = 1;
-    a->gidx = (int)(member->global - c->syms.global_vars);
-    a->off = (int64_t)(member->global->data_offset + member->addend);
-    a->esz = (int64_t)member->scale;
-    c->lex.token_pos = member->end;
+    a->gidx = (int)(addr->global - c->syms.global_vars);
+    a->off = (int64_t)(addr->global->data_offset + addr->addend);
+    a->esz = (int64_t)addr->scale;
+    c->lex.token_pos = addr->end;
 }
 
 /* Returns 1 pointer / 2 integer difference / 0 no match (restored). */
@@ -82,9 +82,9 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
             c->lex.token_pos = cast_save;
             return 0;
         }
-        ZcInitMemberPointer member;
+        ZcInitNamedAddr member;
         if (zc_init_member_pointer(c, c->lex.token_pos, false, false, &member)) {
-            zc_cpe_set_member(c, a, &member);
+            zc_cpe_set_named_addr(c, a, &member);
             return 1;
         }
         /* Grouping: full expression inside; the evaluator consumes the
@@ -110,11 +110,11 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
             return 0;
         }
     }
-    ZcInitMemberPointer member;
+    ZcInitNamedAddr member;
     if (c->lex.token_pos < c->lex.token_count &&
         c->lex.tokens[c->lex.token_pos].type == TK_AMP &&
         zc_init_member_pointer(c, c->lex.token_pos, false, true, &member)) {
-        zc_cpe_set_member(c, a, &member);
+        zc_cpe_set_named_addr(c, a, &member);
         return 1;
     }
     int64_t cast_esz = 0;
@@ -228,17 +228,10 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
         c->lex.token_pos++;
         int64_t off = 0;
         ZeroCCGlobalVar *bgv = find_global_var(c, base_nm);
-        if (bgv) {
-            ZcInitObjectPath path = {.type = bgv->type, .end = c->lex.token_pos};
-            if (zc_init_grouped_lvalue(c, &path, depth) ||
-                zc_init_grouped_array_arrow(c, &path, depth)) {
-                c->lex.token_pos = path.end;
-                a->kind = 1;
-                a->gidx = (int)(bgv - c->syms.global_vars);
-                a->off = (int64_t)(bgv->data_offset + path.addend);
-                a->esz = path.type.size ? (int64_t)path.type.size : 1;
-                return 1;
-            }
+        ZcInitNamedAddr named;
+        if (zc_init_named_grouped_addr(c, bgv, NULL, c->lex.token_pos, depth, &named)) {
+            zc_cpe_set_named_addr(c, a, &named);
+            return 1;
         }
         int64_t esz = bgv && bgv->type.tag == TYPE_ARRAY && bgv->type.base ?
             (int64_t)(bgv->type.base->size > 0 ? bgv->type.base->size : 1) : 1;

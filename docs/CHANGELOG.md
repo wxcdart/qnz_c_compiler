@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1091: Share grouped named-storage address recognition and results across static initializer routes.
+
 - Sprint 1090: Preserve grouped record-array arrow addresses when a constant integer precedes the array.
 
 - Sprint 1089: Use the shared decay path for direct record-array arrow member initializers.

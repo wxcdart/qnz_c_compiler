@@ -1968,26 +1968,31 @@ static void zc_static_local_data_reloc(ZeroCCDataReloc *dr, const ZeroCCSym *sym
              sym->static_global_name);
 }
 
-static void zc_record_member_pointer(ZeroCCCompiler *c, const ZcInitMemberPointer *decay,
-                                   size_t patch) {
+static void zc_set_named_addr_reloc(ZeroCCCompiler *c, ZeroCCDataReloc *dr,
+                                    const ZcInitNamedAddr *addr, bool use_base_marker) {
+    if (addr->local) {
+        zc_static_local_data_reloc(dr, addr->local, addr->addend);
+    } else {
+        dr->target_kind = 1;
+        dr->target_global_idx = (int)(addr->global - c->syms.global_vars);
+        dr->target_data_offset = (use_base_marker && !addr->addend) ?
+            (size_t)-1 : addr->global->data_offset + addr->addend;
+    }
+}
+
+static void zc_record_named_addr(ZeroCCCompiler *c, const ZcInitNamedAddr *addr, size_t patch) {
     if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return;
     ZeroCCDataReloc dr = {.data_patch_offset = patch};
-    if (decay->local) {
-        zc_static_local_data_reloc(&dr, decay->local, decay->addend);
-    } else {
-        dr.target_kind = 1;
-        dr.target_global_idx = (int)(decay->global - c->syms.global_vars);
-        dr.target_data_offset = decay->global->data_offset + decay->addend;
-    }
+    zc_set_named_addr_reloc(c, &dr, addr, false);
     zc_record_static_init_reloc(c, &dr);
 }
 
 bool zc_file_direct_member_decay(ZeroCCCompiler *c, size_t patch_offset) {
-    ZcInitMemberPointer decay;
+    ZcInitNamedAddr decay;
     if (!zc_init_member_pointer(c, c->lex.token_pos, false, false, &decay) ||
         !zc_init_finish_member_pointer(c, &decay, TK_SEMI)) return false;
     zero_cc_emit_u64(&c->out.data_section, 0);
-    zc_record_member_pointer(c, &decay, patch_offset);
+    zc_record_named_addr(c, &decay, patch_offset);
     c->lex.token_pos = decay.end;
     return true;
 }
@@ -2053,7 +2058,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
         size_t cast_str_close = 0;
         size_t paren_str_idx = 0, paren_str_end = 0;
         size_t array_end = 0, array_ident = 0, array_addoff = 0;
-        ZcInitMemberPointer member_pointer;
+        ZcInitNamedAddr member_pointer;
         char fn_probe_name[128];
         bool has_desig = false;
         bool is_range = false;
@@ -2249,7 +2254,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                     zc_init_member_pointer(c, c->lex.token_pos, true, true, &member_pointer)) &&
                    zc_init_finish_member_pointer(c, &member_pointer, TK_RBRACE)) {
             c->lex.token_pos = member_pointer.end;
-            zc_record_member_pointer(c, &member_pointer, data_patch_off + tgt.abs_off);
+            zc_record_named_addr(c, &member_pointer, data_patch_off + tgt.abs_off);
             zc_init_cursor_leaf(cursor, has_desig, &tgt);
         } else if ((c->lex.tokens[c->lex.token_pos].type == TK_AMP ||
                     (c->lex.tokens[c->lex.token_pos].type == TK_LOGAND && c->lex.token_pos + 1 < c->lex.token_count && c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) ||
@@ -2322,32 +2327,27 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 /* Parentheses may close between selectors, as in
                  * &(head).first (TAILQ_HEAD_INITIALIZER). */
                 int pdepth0 = pdepth;
-                if ((rgv || rsl) && zc_init_grouped_array_arrow(c, &path, pdepth)) {
+                size_t scale;
+                ZcInitNamedAddr addr;
+                if (zc_init_named_grouped_addr(c, rgv, rsl, path.end, pdepth, &addr)) {
                     pdepth = 0;
+                    path.end = addr.end;
+                    path.addend = addr.addend;
+                    scale = addr.scale;
                 } else {
                     for (;;) {
                         zc_close_addr_parens(c, &path.end, &pdepth, &gdepth);
                         if (zc_init_object_selector(c, &path, ZC_INIT_SELECT_BRACE) <= 0) break;
                     }
+                    scale = path.type.size ? path.type.size : 1;
                 }
                 size_t addoff = path.addend;
-                zc_finish_brace_addr(c, path.end, pdepth, gdepth, pdepth0, &pfx,
-                                     path.type.size ? path.type.size : 1, &addoff);
-                if (rsl) {
+                zc_finish_brace_addr(c, path.end, pdepth, gdepth, pdepth0, &pfx, scale, &addoff);
+                if (rsl || rgv) {
                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                        ZeroCCDataReloc dr = {0};
-                        dr.data_patch_offset = data_patch_off + tgt.abs_off;
-                        zc_static_local_data_reloc(&dr, rsl, addoff);
-                        zc_record_static_init_reloc(c, &dr);
-                    }
-                } else if (rgv) {
-                    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                        ZeroCCDataReloc dr = {0};
-                        dr.data_patch_offset = data_patch_off + tgt.abs_off;
-                        dr.target_kind = 1; /* .data global target */
-                        dr.target_data_offset = (addoff != 0)
-                            ? rgv->data_offset + addoff : (size_t)-1; /* global base */
-                        dr.target_global_idx = (int)(rgv - c->syms.global_vars);
+                        ZeroCCDataReloc dr = {.data_patch_offset = data_patch_off + tgt.abs_off};
+                        addr = (ZcInitNamedAddr){rgv, rsl, path.end, addoff, scale};
+                        zc_set_named_addr_reloc(c, &dr, &addr, true);
                         zc_record_static_init_reloc(c, &dr);
                     }
                 } else {
@@ -3397,7 +3397,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     if (sym->type.tag == TYPE_PTR) {
         size_t save = c->lex.token_pos;
         bool ok = false;
-        ZcInitMemberPointer decay;
+        ZcInitNamedAddr decay;
         if ((zc_init_member_pointer(c, save, true, false, &decay) ||
              zc_init_member_pointer(c, save, true, true, &decay)) &&
             zc_init_finish_member_pointer(c, &decay, TK_SEMI)) {
@@ -3407,7 +3407,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 zero_cc_buf_ensure(&c->out.data_section, cap_end - c->out.data_section.length);
                 c->out.data_section.length = cap_end;
             }
-            zc_record_member_pointer(c, &decay, sym->static_data_offset);
+            zc_record_named_addr(c, &decay, sym->static_data_offset);
             memset((uint8_t *)c->out.data_section.data + sym->static_data_offset, 0, 8);
             c->lex.token_pos = decay.end;
             return true;
@@ -3480,25 +3480,23 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                     ZeroCCGlobalVar *gv = ls ? NULL : find_global_var(c, nm);
                     if (ls || gv) {
                         ZeroCCType target = ls ? ls->type : gv->type;
-                        ZcInitObjectPath path = {.type = target, .end = c->lex.token_pos};
-                        if (zc_init_grouped_array_arrow(c, &path, groups) ||
-                            (groups && zc_init_grouped_lvalue(c, &path, groups))) {
+                        ZcInitNamedAddr addr;
+                        if (zc_init_named_grouped_addr(c, gv, ls, c->lex.token_pos, groups, &addr)) {
+                            /* Preserve the scalar declaration's existing outer scale. */
                             while (true) {
-                                size_t before = path.end;
-                                zc_addr_const_offset(c, &path.end, scale, &path.addend);
-                                if (before == path.end) break;
+                                size_t before = addr.end;
+                                zc_addr_const_offset(c, &addr.end, scale, &addr.addend);
+                                if (before == addr.end) break;
                             }
-                            c->lex.token_pos = path.end;
-                            addend = (int64_t)path.addend;
+                            c->lex.token_pos = addr.end;
+                            addend = (int64_t)addr.addend;
                             ok = true;
                         } else if (!groups) {
                             ok = zc_static_ptr_steps(c, target, scale, true, &addend);
                         }
-                        if (ok && dr && ls) zc_static_local_data_reloc(dr, ls, (size_t)addend);
-                        if (ok && dr && gv) {
-                            dr->target_kind = 1;
-                            dr->target_global_idx = (int)(gv - c->syms.global_vars);
-                            dr->target_data_offset = gv->data_offset + (size_t)addend;
+                        if (ok && dr) {
+                            addr = (ZcInitNamedAddr){gv, ls, c->lex.token_pos, (size_t)addend, scale};
+                            zc_set_named_addr_reloc(c, dr, &addr, false);
                         }
                     } else if (!groups) {
                         ZeroCCFunction *fn = zero_cc_find_function(c, nm);

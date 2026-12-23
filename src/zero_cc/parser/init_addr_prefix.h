@@ -448,7 +448,21 @@ typedef struct {
     ZeroCCGlobalVar *global;
     ZeroCCSym *local;
     size_t end, addend, scale;
-} ZcInitMemberPointer;
+} ZcInitNamedAddr;
+
+/* Resolve a grouped address or direct record-array arrow against the
+ * caller's selected storage. Other direct operands keep their own rules. */
+static inline bool zc_init_named_grouped_addr(ZeroCCCompiler *c, ZeroCCGlobalVar *global,
+                                              ZeroCCSym *local, size_t end, int groups,
+                                              ZcInitNamedAddr *out) {
+    if (!global && !local) return false;
+    ZcInitObjectPath path = {.type = local ? local->type : global->type, .end = end};
+    if (!(groups && zc_init_grouped_lvalue(c, &path, groups)) &&
+        !zc_init_grouped_array_arrow(c, &path, groups)) return false;
+    *out = (ZcInitNamedAddr){global, local, path.end, path.addend,
+                           path.type.size ? path.type.size : 1};
+    return true;
+}
 
 /* Recognize a checked integer operand before the array name. Only
  * addition commutes, and the group must close before the arrow. */
@@ -465,7 +479,7 @@ static inline bool zc_init_commuted_array_name(ZeroCCCompiler *c, size_t start, 
  * handle only the commuted spelling here. With decay, require an array
  * member so a scalar or pointer load never becomes a symbolic address. */
 static inline bool zc_init_member_pointer(ZeroCCCompiler *c, size_t start, bool allow_local,
-                                          bool address_of, ZcInitMemberPointer *out) {
+                                          bool address_of, ZcInitNamedAddr *out) {
     size_t p = start;
     if (address_of) {
         if (p >= c->lex.token_count || c->lex.tokens[p].type != TK_AMP) return false;
@@ -505,11 +519,11 @@ static inline bool zc_init_member_pointer(ZeroCCCompiler *c, size_t start, bool 
         groups--;
         path.end++;
     }
-    *out = (ZcInitMemberPointer){global, local, path.end, path.addend, scale};
+    *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
     return true;
 }
 
-static inline bool zc_init_finish_member_pointer(ZeroCCCompiler *c, ZcInitMemberPointer *d,
+static inline bool zc_init_finish_member_pointer(ZeroCCCompiler *c, ZcInitNamedAddr *d,
                                                ZeroCCTokType delimiter) {
     for (;;) {
         size_t before = d->end;
