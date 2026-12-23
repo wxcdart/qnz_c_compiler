@@ -13,6 +13,7 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-22: Updated `isa-backends.md`
+- Sprint 1045: Use the AArch32 base-PCS two-word placement for aligned unnamed records and vectors.
 - Sprint 1044: Extend the shared RV32 named double overflow decision to the named prefix of variadic signatures.
 - Sprint 1042: Share named float overflow word placement on RV32.
 - Sprint 1041: Share the RV32 unnamed scalar pair recipe between caller and `va_arg` lowering.

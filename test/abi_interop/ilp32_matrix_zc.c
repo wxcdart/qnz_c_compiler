@@ -349,6 +349,36 @@ int mx_var_double_overflow(int a, int b, int c, int d, int e, int f, int g,
 }
 #endif
 
+#if defined(__arm__)
+union MxAlignedRecord { long long alignment; int words[2]; };
+typedef int MxAlignedVector __attribute__((vector_size(8)));
+/* n=0 skips r1, n=2 spills rather than splitting at r3,
+ * and n=4 leaves the outgoing stack cursor on an odd word. */
+int mx_va_aligned_record(int n, ...)
+{
+    __builtin_va_list ap;
+    va_start(ap, n);
+    int ok = 1;
+    for (int i = 0; i < n; ++i) ok &= va_arg(ap, int) == i + 1;
+    union MxAlignedRecord v = va_arg(ap, union MxAlignedRecord);
+    int tail = va_arg(ap, int);
+    va_end(ap);
+    return ok && v.words[0] == 17 && v.words[1] == -291 && tail == 63;
+}
+
+int mx_va_aligned_vec(int n, ...)
+{
+    __builtin_va_list ap;
+    va_start(ap, n);
+    int ok = 1;
+    for (int i = 0; i < n; ++i) ok &= va_arg(ap, int) == i + 1;
+    MxAlignedVector v = va_arg(ap, MxAlignedVector);
+    int tail = va_arg(ap, int);
+    va_end(ap);
+    return ok && v[0] == 23 && v[1] == -557 && tail == 91;
+}
+#endif
+
 /* The static-chain thunk must not touch either unnamed argument stream. */
 typedef int (*MxVarScalar)(int, ...);
 typedef struct S24 (*MxVarSret)(int, int, int, int, int, int, int, double, ...);

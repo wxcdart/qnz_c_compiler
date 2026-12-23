@@ -16,6 +16,7 @@
  * expect: indirect_fixed_sret=17,1,1,1,1,1 indirect_var_sret=73,1,1,1,1,1
  * expect: fixed_capture_scalar=1 fixed_capture_direct=1 fixed_capture_sret=73,1,1,1,1,1
  * expect: fixed_capture_composite=1 fixed_capture_named_pair=1 fixed_double_overflow=1
+ * expect: va_aligned_record=1,1,1 va_aligned_vector=1,1,1
  * expect: var_double_overflow=1
  * expect: float_overflow_fixed=1 float_overflow_var=1 float_overflow_cap=1
  * expect: unnamed_pair_reg=1 unnamed_pair_stack=1
@@ -166,6 +167,13 @@ int mx_var_double_overflow(int, int, int, int, int, int, int,
                            double, int, int, double, int, ...);
 #endif
 
+#if defined(__arm__)
+union MxAlignedRecord { long long alignment; int words[2]; };
+typedef int MxAlignedVector __attribute__((vector_size(8)));
+int mx_va_aligned_record(int, ...);
+int mx_va_aligned_vec(int, ...);
+#endif
+
 typedef int (*MxVarScalar)(int, ...);
 int mx_var_capture_scalar(int, int);
 struct S24 mx_var_capture_sret(int, int);
@@ -279,6 +287,21 @@ int main(void) {
         122, -0x1.13579bdf02468p+4, 133);
 #endif
     printf("var_double_overflow=%d\n", var_double_overflow);
+    int record[3] = {1, 1, 1}, vec[3] = {1, 1, 1};
+#if defined(__arm__)
+    union MxAlignedRecord aligned;
+    aligned.words[0] = 17;
+    aligned.words[1] = -291;
+    MxAlignedVector aligned_vec = {23, -557};
+    record[0] = mx_va_aligned_record(0, aligned, 63);
+    record[1] = mx_va_aligned_record(2, 1, 2, aligned, 63);
+    record[2] = mx_va_aligned_record(4, 1, 2, 3, 4, aligned, 63);
+    vec[0] = mx_va_aligned_vec(0, aligned_vec, 91);
+    vec[1] = mx_va_aligned_vec(2, 1, 2, aligned_vec, 91);
+    vec[2] = mx_va_aligned_vec(4, 1, 2, 3, 4, aligned_vec, 91);
+#endif
+    printf("va_aligned_record=%d,%d,%d va_aligned_vector=%d,%d,%d\n",
+           record[0], record[1], record[2], vec[0], vec[1], vec[2]);
     int vc = mx_var_capture_scalar(73, 0);
     int vd = mx_var_capture_scalar(73, 1);
     struct S24 vs = mx_var_capture_sret(73, 0);

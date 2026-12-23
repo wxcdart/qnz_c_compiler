@@ -1812,7 +1812,6 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
             arg_struct_sz = type_size(arg_ti);
         }
     }
-    /* Read vector and aggregate chunks from the address form. */
     bool is_mem_struct = (arg_struct_sz > 0 &&
                           (ast_expr_is_struct_addr(c, arena, arg) ||
                            ast_expr_is_vector_addr(c, arena, arg)));
@@ -1828,6 +1827,8 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         return;
     }
     bool ilp32_vec8 = var_vec8 && zc_target_is_32bit(c);
+    const Abi32A32PairRule *a32_unit8 = is_callee_variadic && param_idx > named_params
+        ? zc_a32_unnamed_unit8_rule(c, vec_ty) : NULL;
     /* SysV ABI: a by-value struct/union argument LARGER
      * than 16 bytes is passed by hidden pointer (one GP
      * slot), not as a chunk stream - a 128KB struct must
@@ -2184,8 +2185,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     if (c->tgt.isa == ISA_AARCH32 && arg_is_struct_u && !big_struct_ptr_conv && arg_struct_sz > 4 && arg_struct_sz <= 8)
         zc_a32_align8_composite_pad(c, eff_param_count > 0 && param_idx >= 1 && param_idx <= eff_param_count
             ? eff_params[param_idx - 1].align : arg_struct_sym ? arg_struct_sym->type.align : 0,
-            gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count);
-    /* Integer or struct argument: spill to stack slot(s) */
+            gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count, a32_unit8);
     if (arg_is_vec_xmm) {
         c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
         c->loc.stack_frame += (int32_t)arg_struct_sz;
@@ -2242,9 +2242,9 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         bool rv32_named = c->tgt.isa == ISA_RISCV32 && !(is_callee_variadic && param_idx > named_params);
         int gp = *gp_stream, stack = *stack_arg_count;
         bool a32_fixed = c->tgt.isa == ISA_AARCH32 && p64 && !ilp32_vec8 && !is_callee_variadic;
-        const Abi32A32PairRule *rule = c->tgt.isa == ISA_AARCH32 && is_callee_variadic &&
-            !ilp32_vec8 && (!callee_fn || !callee_fn->is_nested)
-            ? abi32_a32_base_pair_rule(ABI32_INT64) : NULL;
+        const Abi32A32PairRule *rule = ilp32_vec8 && gp_regs_avail == 4 ? a32_unit8 :
+            c->tgt.isa == ISA_AARCH32 && is_callee_variadic && !ilp32_vec8 &&
+            (!callee_fn || !callee_fn->is_nested) ? abi32_a32_base_pair_rule(ABI32_INT64) : NULL;
         ZcScalarPair pair;
         if (rule) {
             Abi32A32Pair p = abi32_a32_take_base_pair(rule, &gp, &stack, NULL);

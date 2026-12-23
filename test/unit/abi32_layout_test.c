@@ -208,6 +208,16 @@ int main(void) {
             }
         }
     }
+    {   /* Aligned base-PCS units use the scalar pair row, not a split row. */
+        const Abi32A32PairRule *row = abi32_a32_base_unit8_rule();
+        int gp = 3, stack = 1, pad = -1;
+        Abi32A32Pair loc = abi32_a32_take_base_pair(row, &gp, &stack, &pad);
+        if (row != abi32_a32_base_pair_rule(ABI32_INT64) || loc.gpr != -1 ||
+            loc.stack != 2 || gp != 4 || stack != 4 || pad != 1) {
+            puts("FAIL a32 aligned base-PCS unit placement");
+            fails++;
+        }
+    }
     {   /* Both table rows use one placement recipe and identical cursors. */
         const Abi32Class classes[] = {ABI32_INT64, ABI32_FP64};
         const int cases[][7] = {

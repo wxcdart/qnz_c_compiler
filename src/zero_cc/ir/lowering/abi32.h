@@ -77,6 +77,7 @@ typedef struct {
 } Abi32A32PairRule;
 
 const Abi32A32PairRule *abi32_a32_base_pair_rule(Abi32Class cls);
+const Abi32A32PairRule *abi32_a32_base_unit8_rule(void);
 
 /* Take one fixed AArch32 integer pair. Both cursors count words; the
  * unused location is -1. A pair never splits across registers and stack. */

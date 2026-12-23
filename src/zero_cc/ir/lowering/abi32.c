@@ -8,6 +8,12 @@
 static uint32_t a32_up(uint32_t v, uint32_t a) { return (v + a - 1) & ~(a - 1); }
 
 static const Abi32A32PairRule a32_base_even_pair = {2, 2, 2};
+
+/* Aligned base-PCS records and vectors use the same indivisible unit. */
+const Abi32A32PairRule *abi32_a32_base_unit8_rule(void) {
+    return &a32_base_even_pair;
+}
+
 static const Abi32A32PairRule *const a32_base_pairs[] = {
     [ABI32_INT64] = &a32_base_even_pair,
     [ABI32_FP64]  = &a32_base_even_pair,

@@ -314,6 +314,19 @@ static inline void zc_a32_group_call_f128_stack(ZeroCCCompiler *c, int temp,
     }
 }
 
+/* Keep ambiguous records and fixed VFP candidates on their old path.
+ * This check picks only existing base-PCS two-word consumers. */
+static inline const Abi32A32PairRule *zc_a32_unnamed_unit8_rule(ZeroCCCompiler *c,
+                                                               const TypeInfo *type) {
+    if (c->tgt.isa != ISA_AARCH32 || !type || type_size(type) != 8 || type_align(type) != 8)
+        return NULL;
+    if (type_is_vector(type)) return abi32_a32_base_unit8_rule();
+    if (!type_is_struct_or_union(type) || !type->details.record.tag) return NULL;
+    const ZeroCCType *record = zero_cc_find_struct(c, type->details.record.tag);
+    return record && record->members && !record->is_vla_struct &&
+           zc_a32_vfp_shape(record).kind == A32_VFP_NONE ? abi32_a32_base_unit8_rule() : NULL;
+}
+
 /* Sprint 1022: AAPCS32 align-8 composite (e.g. union{long long;
  * struct{int,int}}) starts on an even core register, or an even
  * stack word once core registers are exhausted -- after an sret
@@ -322,15 +335,24 @@ static inline void zc_a32_group_call_f128_stack(ZeroCCCompiler *c, int temp,
 static inline void zc_a32_align8_composite_pad(ZeroCCCompiler *c, size_t arg_align,
         int gp_regs_avail, int *gp_stream, int *int_arg_idx,
         int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos,
-        int *stack_arg_count) {
+        int *stack_arg_count, const Abi32A32PairRule *rule) {
     if (arg_align < 8) return;
-    if ((*gp_stream & 1) && *gp_stream < gp_regs_avail) {
+    int core_pad, stack_pad;
+    if (rule && gp_regs_avail == 4) {
+        int gp = *gp_stream, stack = *stack_arg_count;
+        Abi32A32Pair loc = abi32_a32_take_base_pair(rule, &gp, &stack, &core_pad);
+        stack_pad = loc.stack > *stack_arg_count;
+    } else {
+        core_pad = (*gp_stream & 1) && *gp_stream < gp_regs_avail;
+        stack_pad = *gp_stream + core_pad >= gp_regs_avail && (*stack_arg_count & 1);
+    }
+    if (core_pad) {
         int dummy = zc_alloc_temp(c);
         ir_emit_mov_imm(c, dummy, 0);
         lower_call_cx_word_slot(c, dummy, gp_regs_avail, gp_stream, int_arg_idx,
                                 int_spill_offsets, int_spill_stack_pos, stack_arg_count);
     }
-    if (*gp_stream >= gp_regs_avail && (*stack_arg_count & 1)) {
+    if (stack_pad) {
         int dummy = zc_alloc_temp(c);
         ir_emit_mov_imm(c, dummy, 0);
         lower_call_cx_word_slot(c, dummy, gp_regs_avail, gp_stream, int_arg_idx,
