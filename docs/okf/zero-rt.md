@@ -97,6 +97,19 @@ The [link pipeline](../../src/zero_cc/driver/link_pipeline.c) resolves the targe
 
 For a non-bare-metal sysroot, the link pipeline substitutes the slim `libzerort.a` for the full archive when available so the runtime does not conflict with musl's allocator or stdio. The packaged x86-64 native sysroot and version-matched AArch64 companion are separate artifacts. The AArch64 companion has project-owned binary128 and complex helper objects built using the producer's AAPCS64 ABI instead of a shipped `libgcc.a` (Sprint 593). On AArch64 (AAPCS64), `long double` is IEEE double (8 bytes, same as `double`), matching musl's `long double` model; external `long double` libm calls work correctly at the ABI boundary. `__float128` (binary128) remains a separate 16-byte type and is outside the claimed libm coverage.
 
+### AArch32 float-to-integer entry point
+
+Sprint 1140 adds `__aeabi_f2lz` in the existing `soft_float.o` member of
+both full and slim AArch32 zero_rt. It takes float bits in core register
+`r0` and returns a signed 64-bit value in `r0` and `r1`, even when
+called by hard-float musl. `__fixsfdi` keeps its existing calling
+convention and shares the same conversion core. Musl still owns `llrintf`.
+`tools/verify/aarch32_aeabi_f2lz.py` checks real musl `llrintf` and `rintf`
+archive members with full and slim zero_rt, no external linker or
+libgcc, under QEMU. It isolates the conversion helper: linking the full
+ARMv7VE development sysroot without libgcc still hits `__aeabi_uldivmod`
+in musl stdio. This does not change the existing development fallback.
+
 ### Math and verification boundaries
 
 - In sysroot mode, the packaged musl `math.h` and `errno.h` take precedence over the freestanding virtual headers (Sprint 652). Freestanding declarations alone do not provide musl's math implementation.

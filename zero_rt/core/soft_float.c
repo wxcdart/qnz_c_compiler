@@ -911,8 +911,7 @@ unsigned int __fixunssfsi(float a) {
     return m >> (23 - exp);
 }
 
-int64_t __fixsfdi(float a) {
-    uint32_t u = f2u(a);
+static int64_t fixsfdi_bits(uint32_t u) {
     if (sf_is_nan(u) || (u & 0x7FFFFFFFU) == 0) return 0;
     int exp = ((u >> 23) & 0xFF) - SF_EXP_BIAS;
     if (exp < 0) return 0;
@@ -926,6 +925,14 @@ int64_t __fixsfdi(float a) {
 
     return sign ? -(int64_t)val : (int64_t)val;
 }
+
+int64_t __fixsfdi(float a) { return fixsfdi_bits(f2u(a)); }
+
+#if defined(__arm__)
+/* The ARM EABI uses base PCS for this helper even for hard-float musl:
+ * input bits in r0 and the signed 64-bit result in r0/r1. */
+int64_t __aeabi_f2lz(uint32_t bits) { return fixsfdi_bits(bits); }
+#endif
 
 uint64_t __fixunssfdi(float a) {
     uint32_t u = f2u(a);
