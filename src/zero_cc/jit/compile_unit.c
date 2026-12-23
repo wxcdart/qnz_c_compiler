@@ -1275,7 +1275,8 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                         goto zc_ptr_init_done;
                     }
                     if (!is_clit && !has_array_suffix && (gtype.tag == TYPE_PTR || ptr_depth > 0) &&
-                        (it == TK_AMP || it == TK_LPAREN) && zc_file_symbol_addr(c, var_offset, 8)) {
+                        (it == TK_AMP || it == TK_LPAREN || it == TK_IDENT) &&
+                        zc_file_symbol_addr(c, var_offset, 8)) {
                         size = 8;
                         goto zc_ptr_init_done;
                     }

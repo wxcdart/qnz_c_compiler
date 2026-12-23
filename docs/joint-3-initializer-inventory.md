@@ -79,6 +79,11 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1095 shares the external array decay result for scalar and brace
+initializers. A selected row can decay only while it still has array
+type, and additions after decay use the selected element size. Scalar
+or pointer member loads are not recognized as decay.
+
 Sprint 1094 carries checked external array index addends in the shared
 symbol result. Each subscript advances by the declared selected element
 size, including rows of multidimensional arrays. Scalar and brace

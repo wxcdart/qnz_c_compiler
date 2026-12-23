@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1095: Preserve external array decay and typed pointer offsets in static initializers.
+
 - Sprint 1094: Preserve the typed byte addend of indexed extern array addresses in static initializers.
 
 - Sprint 1093: Share grouped static initializer addresses of external objects and named functions.

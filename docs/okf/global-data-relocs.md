@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-23T15:11:34Z
+timestamp: 2026-12-23T15:16:57Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -72,14 +72,15 @@ A rejected or unresolved expression does not publish a partial edge. The
 recording boundary preserves kind-specific fields; output placement, union
 removal of overwritten edges and multi-TU remapping are unchanged.
 
-### Grouped symbol atoms (Sprints 1093 and 1094)
+### Named symbol addresses (Sprints 1093 to 1095)
 
 The scalar and brace routes share one result for a complete external
 object or named function address. Parentheses can surround `&` or its
 operand. Object and function kinds stay distinct. Sprint 1094 extends
 explicit address-of to checked external array indices, preserving each
-selected element stride and the final byte addend. Array decay and
-trailing pointer arithmetic still have their own paths.
+selected element stride and the final byte addend. Sprint 1095 routes
+external array decay through the same result. The final selected array's
+element type determines the stride for subsequent pointer arithmetic.
 
 ### Static label addresses (Sprint 1092)
 

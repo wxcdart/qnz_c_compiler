@@ -428,7 +428,8 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
                 continue;
             }
             if (!groups && (subscript ? k == TK_RBRACKET :
-                            (k == TK_RPAREN || k == TK_PLUS || k == TK_MINUS))) {
+                            (k == TK_RPAREN || k == TK_PLUS || k == TK_MINUS ||
+                             k == TK_COMMA || k == TK_SEMI || k == TK_RBRACE))) {
                 *end = p;
                 return true;
             }
@@ -436,63 +437,6 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
         return false;
     }
     return false;
-}
-
-typedef struct {
-    const ZeroCCFunction *symbol;
-    size_t end, addend;
-} ZcInitSymbolAddr;
-
-/* Recognize a complete symbol atom. A checked subscript of an external
- * array is part of the address of its selected object, not a load. */
-static inline bool zc_init_symbol_addr(ZeroCCCompiler *c, size_t pos, bool local_scope,
-                                        ZeroCCTokType delimiter, ZcInitSymbolAddr *out) {
-    int outer = zc_init_open_lvalue_groups(c, &pos);
-    bool explicit_addr = pos < c->lex.token_count && c->lex.tokens[pos].type == TK_AMP;
-    int inner = 0;
-    if (explicit_addr) {
-        pos++;
-        inner = zc_init_open_lvalue_groups(c, &pos);
-    }
-    if ((!outer && !explicit_addr) || pos >= c->lex.token_count ||
-        c->lex.tokens[pos].type != TK_IDENT) return false;
-    const char *name = c->lex.tokens[pos++].str_val;
-    if ((local_scope && zero_cc_find_local(c, name)) || find_global_var(c, name)) return false;
-    const ZeroCCFunction *symbol = zero_cc_find_function(c, name);
-    if (!symbol || (symbol->is_object && !explicit_addr) || symbol->is_nested || symbol->asm_name[0])
-        return false;
-    bool grouped = outer || inner;
-    bool indexed = false;
-    size_t addend = 0;
-    const ZeroCCType *type = &symbol->return_type;
-    for (;;) {
-        zc_close_addr_parens(c, &pos, NULL, &inner);
-        if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_LBRACKET) break;
-        if (!symbol->is_object || !explicit_addr || type->tag != TYPE_ARRAY ||
-            !type->base || !type->base->size) return false;
-        size_t end;
-        pos++;
-        if (!zc_init_checked_integer_end(c, pos, true, &end)) return false;
-        ZCConstVal index = parse_additive(c, &pos);
-        if (pos != end || index.kind != ZC_CV_INT || index.w128 || index.i < 0) return false;
-        type = type->base;
-        addend += (size_t)index.i * type->size;
-        pos++;
-        indexed = true;
-    }
-    zc_close_addr_parens(c, &pos, NULL, &outer);
-    if ((!grouped && !indexed) || outer || inner || pos >= c->lex.token_count ||
-        (c->lex.tokens[pos].type != TK_COMMA && c->lex.tokens[pos].type != delimiter)) return false;
-    *out = (ZcInitSymbolAddr){symbol, pos, addend};
-    return true;
-}
-
-static inline ZeroCCDataReloc zc_init_symbol_reloc(const ZcInitSymbolAddr *addr, size_t patch) {
-    ZeroCCDataReloc dr = {.data_patch_offset = patch, .target_global_idx = -1,
-                          .target_kind = addr->symbol->is_object ? 2 : 3,
-                          .target_data_offset = addr->addend};
-    snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%s", addr->symbol->name);
-    return dr;
 }
 
 static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t *offset,
@@ -509,6 +453,71 @@ static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t 
     *offset += op == TK_MINUS ? -delta : delta;
     *pos = end;
     return true;
+}
+
+typedef struct {
+    const ZeroCCFunction *symbol;
+    size_t end, addend;
+} ZcInitSymbolAddr;
+
+/* Recognize a complete symbol address. Indexing selects an object;
+ * decay is permitted only if the selected object still has array type. */
+static inline bool zc_init_symbol_addr(ZeroCCCompiler *c, size_t pos, bool local_scope,
+                                        ZeroCCTokType delimiter, ZcInitSymbolAddr *out) {
+    int outer = zc_init_open_lvalue_groups(c, &pos);
+    bool explicit_addr = pos < c->lex.token_count && c->lex.tokens[pos].type == TK_AMP;
+    int inner = 0;
+    if (explicit_addr) {
+        pos++;
+        inner = zc_init_open_lvalue_groups(c, &pos);
+    }
+    if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT) return false;
+    const char *name = c->lex.tokens[pos++].str_val;
+    if ((local_scope && zero_cc_find_local(c, name)) || find_global_var(c, name)) return false;
+    const ZeroCCFunction *symbol = zero_cc_find_function(c, name);
+    if (!symbol || symbol->is_nested || symbol->asm_name[0]) return false;
+    bool decay = symbol->is_object && !explicit_addr;
+    if (decay && symbol->return_type.tag != TYPE_ARRAY) return false;
+    bool grouped = outer || inner;
+    bool indexed = false;
+    size_t addend = 0;
+    const ZeroCCType *type = &symbol->return_type;
+    for (;;) {
+        zc_close_addr_parens(c, &pos, NULL, explicit_addr ? &inner : &outer);
+        if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_LBRACKET) break;
+        if (!symbol->is_object || type->tag != TYPE_ARRAY ||
+            !type->base || !type->base->size) return false;
+        size_t end;
+        pos++;
+        if (!zc_init_checked_integer_end(c, pos, true, &end)) return false;
+        ZCConstVal index = parse_additive(c, &pos);
+        if (pos != end || index.kind != ZC_CV_INT || index.w128 || index.i < 0) return false;
+        type = type->base;
+        addend += (size_t)index.i * type->size;
+        pos++;
+        indexed = true;
+    }
+    if (decay) {
+        if (type->tag != TYPE_ARRAY || !type->base || !type->base->size) return false;
+        for (;;) {
+            zc_close_addr_parens(c, &pos, NULL, &outer);
+            if (!zc_init_grouped_delta(c, &pos, &addend, type->base->size)) break;
+        }
+    } else {
+        zc_close_addr_parens(c, &pos, NULL, &outer);
+    }
+    if ((!grouped && !indexed && !decay) || outer || inner || pos >= c->lex.token_count ||
+        (c->lex.tokens[pos].type != TK_COMMA && c->lex.tokens[pos].type != delimiter)) return false;
+    *out = (ZcInitSymbolAddr){symbol, pos, addend};
+    return true;
+}
+
+static inline ZeroCCDataReloc zc_init_symbol_reloc(const ZcInitSymbolAddr *addr, size_t patch) {
+    ZeroCCDataReloc dr = {.data_patch_offset = patch, .target_global_idx = -1,
+                          .target_kind = addr->symbol->is_object ? 2 : 3,
+                          .target_data_offset = addr->addend};
+    snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%s", addr->symbol->name);
+    return dr;
 }
 
 /* &arr->member[i] and &((arr +/- N)->member[i]): array arithmetic
