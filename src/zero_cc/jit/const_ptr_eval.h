@@ -185,14 +185,7 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
     if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
         /* & ( balanced ) - the inside is an address expression:
          * IDENT (+N|-N)* (->member)?  (const-addr-expr-1). */
-        c->lex.token_pos++;
-        int depth = 1;
-        /* Nested opening parens: `((B + 1)->m)` / `(B + (N))`. */
-        while (c->lex.token_pos < c->lex.token_count &&
-               c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
-            depth++;
-            c->lex.token_pos++;
-        }
+        int depth = zc_init_open_lvalue_groups(c, &c->lex.token_pos);
         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STRING) {
             a->string = zc_init_string_addr(c, c->lex.token_pos, true);
             a->kind = 0;
@@ -214,6 +207,17 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
         c->lex.token_pos++;
         int64_t off = 0;
         ZeroCCGlobalVar *bgv = find_global_var(c, base_nm);
+        if (bgv) {
+            ZcInitObjectPath path = {.type = bgv->type, .end = c->lex.token_pos};
+            if (zc_init_grouped_lvalue(c, &path, depth)) {
+                c->lex.token_pos = path.end;
+                a->kind = 1;
+                a->gidx = (int)(bgv - c->syms.global_vars);
+                a->off = (int64_t)(bgv->data_offset + path.addend);
+                a->esz = path.type.size ? (int64_t)path.type.size : 1;
+                return 1;
+            }
+        }
         int64_t esz = bgv && bgv->type.tag == TYPE_ARRAY && bgv->type.base ?
             (int64_t)(bgv->type.base->size > 0 ? bgv->type.base->size : 1) : 1;
         for (;;) {

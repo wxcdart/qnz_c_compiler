@@ -3377,6 +3377,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 ok = true;
             } else if (c->lex.tokens[c->lex.token_pos].type == TK_AMP) {
                 c->lex.token_pos++;
+                int groups = zc_init_open_lvalue_groups(c, &c->lex.token_pos);
                 if (c->lex.token_pos < c->lex.token_count &&
                     c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
                     char nm[128];
@@ -3387,21 +3388,30 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                     int64_t addend = 0;
                     ZeroCCSym *ls = zc_find_static_local(c, nm);
                     ZeroCCGlobalVar *gv = ls ? NULL : find_global_var(c, nm);
-                    if (ls) {
-                        if (zc_static_ptr_steps(c, ls->type, scale, true, &addend)) {
-                            if (dr) zc_static_local_data_reloc(dr, ls, (size_t)addend);
-                            ok = true;
-                        }
-                    } else if (gv) {
-                        if (zc_static_ptr_steps(c, gv->type, scale, true, &addend)) {
-                            if (dr) {
-                                dr->target_kind = 1;
-                                dr->target_global_idx = (int)(gv - c->syms.global_vars);
-                                dr->target_data_offset = gv->data_offset + (size_t)addend;
+                    if (ls || gv) {
+                        ZeroCCType target = ls ? ls->type : gv->type;
+                        if (groups) {
+                            ZcInitObjectPath path = {.type = target, .end = c->lex.token_pos};
+                            ok = zc_init_grouped_lvalue(c, &path, groups);
+                            if (ok) {
+                                while (true) {
+                                    size_t before = path.end;
+                                    zc_addr_const_offset(c, &path.end, scale, &path.addend);
+                                    if (before == path.end) break;
+                                }
+                                c->lex.token_pos = path.end;
+                                addend = (int64_t)path.addend;
                             }
-                            ok = true;
+                        } else {
+                            ok = zc_static_ptr_steps(c, target, scale, true, &addend);
                         }
-                    } else {
+                        if (ok && dr && ls) zc_static_local_data_reloc(dr, ls, (size_t)addend);
+                        if (ok && dr && gv) {
+                            dr->target_kind = 1;
+                            dr->target_global_idx = (int)(gv - c->syms.global_vars);
+                            dr->target_data_offset = gv->data_offset + (size_t)addend;
+                        }
+                    } else if (!groups) {
                         ZeroCCFunction *fn = zero_cc_find_function(c, nm);
                         if (fn) {
                             if (dr) {

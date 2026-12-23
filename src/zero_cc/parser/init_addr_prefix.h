@@ -245,6 +245,7 @@ typedef enum {
     ZC_INIT_SELECT_BRACE,
     ZC_INIT_SELECT_FILE,
     ZC_INIT_SELECT_LOCAL,
+    ZC_INIT_SELECT_GROUPED_LVALUE,
 } ZcInitSelectMode;
 
 typedef struct {
@@ -264,10 +265,11 @@ static inline int zc_init_object_selector(ZeroCCCompiler *c, ZcInitObjectPath *p
     ZeroCCTokType tok = c->lex.tokens[pos].type;
     ZeroCCType *type = &path->type;
     if (tok == TK_LBRACKET) {
-        bool local = mode == ZC_INIT_SELECT_LOCAL;
-        if (local && ((type->tag != TYPE_ARRAY && type->tag != TYPE_PTR) || !type->base)) return -1;
+        bool strict = mode == ZC_INIT_SELECT_LOCAL || mode == ZC_INIT_SELECT_GROUPED_LVALUE;
+        if (mode == ZC_INIT_SELECT_GROUPED_LVALUE && type->tag != TYPE_ARRAY) return -1;
+        if (strict && ((type->tag != TYPE_ARRAY && type->tag != TYPE_PTR) || !type->base)) return -1;
         size_t step = type->size > 0 ? type->size : 1;
-        if (local || (type->tag == TYPE_ARRAY && type->base && type->base->size > 0))
+        if (strict || (type->tag == TYPE_ARRAY && type->base && type->base->size > 0))
             step = type->base->size ? type->base->size : 1;
         size_t save = c->lex.token_pos;
         c->lex.token_pos = pos + 1;
@@ -275,7 +277,7 @@ static inline int zc_init_object_selector(ZeroCCCompiler *c, ZcInitObjectPath *p
         pos = c->lex.token_pos;
         c->lex.token_pos = save;
         if (pos < c->lex.token_count && c->lex.tokens[pos].type == TK_RBRACKET) pos++;
-        else if (local) return -1;
+        else if (strict) return -1;
         path->addend += (size_t)index * step;
         path->end = pos;
         if (type->base) *type = *type->base;
@@ -297,7 +299,8 @@ static inline int zc_init_object_selector(ZeroCCCompiler *c, ZcInitObjectPath *p
     const ZeroCCStructMember *member = NULL;
     if (record->tag == TYPE_STRUCT || record->tag == TYPE_UNION || mode == ZC_INIT_SELECT_LOCAL)
         member = zero_cc_type_find_member_info(record, c->lex.tokens[pos].str_val);
-    if (!member || (mode == ZC_INIT_SELECT_LOCAL && member->is_bitfield)) {
+    if (!member || ((mode == ZC_INIT_SELECT_LOCAL || mode == ZC_INIT_SELECT_GROUPED_LVALUE) &&
+                    member->is_bitfield)) {
         if (mode != ZC_INIT_SELECT_BRACE) return -1;
         path->end = pos + 1;
         return 1;
@@ -309,6 +312,37 @@ static inline int zc_init_object_selector(ZeroCCCompiler *c, ZcInitObjectPath *p
     else
         *type = zc_init_member_value_type(member);
     return 1;
+}
+
+/* A named operand of &: consume balanced parentheses interleaved with
+ * member and index selectors. Keep pointer arithmetic and arrow syntax out
+ * of this lvalue walk. On failure the caller still has its original path. */
+static inline bool zc_init_grouped_lvalue(ZeroCCCompiler *c, ZcInitObjectPath *path,
+                                          int depth) {
+    ZcInitObjectPath next = *path;
+    for (;;) {
+        while (depth > 0 && next.end < c->lex.token_count &&
+               c->lex.tokens[next.end].type == TK_RPAREN) {
+            depth--;
+            next.end++;
+        }
+        int step = zc_init_object_selector(c, &next, ZC_INIT_SELECT_GROUPED_LVALUE);
+        if (step < 0) return false;
+        if (step == 0) break;
+    }
+    if (depth || (next.end < c->lex.token_count &&
+                  c->lex.tokens[next.end].type == TK_ARROW)) return false;
+    *path = next;
+    return true;
+}
+
+static inline int zc_init_open_lvalue_groups(ZeroCCCompiler *c, size_t *pos) {
+    int depth = 0;
+    while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LPAREN) {
+        depth++;
+        (*pos)++;
+    }
+    return depth;
 }
 
 /* Sprint 854: a scalar static local retains its destination-scale rule

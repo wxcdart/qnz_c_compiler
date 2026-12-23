@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-23T13:29:27Z
+timestamp: 2026-12-23T13:42:16Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-23 — Updated `global-data-relocs.md`
+- Sprint 1080: Share scalar grouped named-lvalue evaluation while preserving relocation and pointer arithmetic routes.
 
 ## 2026-12-23 — Updated `global-data-relocs.md`
 - Sprint 1079: Share named initializer member/index steps while keeping caller-specific grouping, arithmetic and relocation choices.

@@ -79,6 +79,13 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1080 fixes `&(g.a[2])` and related grouped named lvalues in scalar
+file-scope and static-local initializers. The existing brace cases are
+controls. Five-architecture raw/text execution and the split-TU LTO
+value and static-local capture cases pass. A separate split-TU LTO
+pointer equality mismatch also reproduces without grouping on the
+Sprint 1079 compiler; it is not part of this fix.
+
 Sprint 1079 shares named-object member/index selectors through a typed
 path result. Direct file-scope, brace address-of and static-local scalar
 routes use it; their symbol lookup and surrounding grouping/arithmetic
