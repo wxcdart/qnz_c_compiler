@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1060: Compress Step 0 of the joint-hardening plan to one paragraph, preserving 917 parked, the 907 reopen condition, and the unratified Sprint 780 abbreviated-gate deviation. Docs only, no behavior change.
+
 - Sprint 1059: Add Joint 9 (declaration / type identity) to the joint-hardening plan from the 2026-12-23 probe: 9 confirmed bugs across grouped declarators, type identity/tag shadowing, and VLA `sizeof`, with inventory, differential-corpus gate, and migrated-rule done criteria. Docs only, no behavior change.
 
 - Sprint 1057: Diagnose missing fields of known records in unevaluated operands instead of folding them as integers.

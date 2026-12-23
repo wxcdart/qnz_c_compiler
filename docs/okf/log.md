@@ -23,6 +23,7 @@ status: active
 - Sprint 1048: Use the RV32 ILP32D FP lane for fixed single-float record arguments and returns; preserve exhausted integer fallback.
 
 ## 2026-12-23 — Updated `frontend-and-types.md`
+- Sprint 1060: Compress hardening-plan Step 0 to one paragraph, preserving 917 parked, the 907 reopen condition, and the unratified Sprint 780 deviation; docs only.
 - Sprint 1059: Record Joint 9 (declaration / type identity) in the joint-hardening plan from the 2026-12-23 probe's 9 confirmed bugs; docs only.
 - Sprint 1057: Report missing fields on known record layouts in unevaluated expressions and ratchet the diagnostics battery.
 - Sprint 1056: Key materialized record conversions by their member arrays instead of allowing a tag-spelling fallback.

@@ -1,6 +1,6 @@
 # ZeroCC joint-hardening plan
 
-*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033 and 1059 (Joint 9 added).*
+*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1059 (Joint 9 added) and 1060 (Step 0 compressed).*
 
 *Progress reviewed on 2026-12-22 at `718f460d`. Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
@@ -33,32 +33,7 @@ whack-a-mole pattern. The remedy is not a rewrite. For each joint:
 
 ## Step 0: Clear only overlapping claims — done
 
-Step 0 is complete (compressed in Sprint 1033; the historical CI
-snapshots and Sprint 941 chronicle it carried live in `git log`,
-`docs/CHANGELOG.md`, and the OKF log). The overlapping claims it
-tracked no longer block any structural slice:
-
-- **905 and 906 landed** (`e65557ab`, `ab8bc9d0`): full-width brace
-  initializer and signed `__int128:33` comparison. Neither blocks
-  initializer inventory or a non-overlapping extraction.
-- **907 closed as cannot reproduce** (`27775646`): a 576-declaration
-  sweep did not reproduce the reported `int64_t:33` by-value
-  corruption. Reopen separately only if the original `BF` declaration
-  and `make_bf`/`use_bf` bodies, or an equivalent reproducible case,
-  become available.
-- **917 remains parked.** The native MinGW Win64 unwind harness is test
-  tooling, separate from the landed Sprint 900 fix and not a dependency
-  for the other tracks.
-
-One process decision from that period is still open: Sprint 780's
-final rebase used abbreviated gates after four full regates livelocked
-against other smoke lanes, although the incoming movement overlapped
-(CI passed). Until ratified or rejected, abbreviated-on-overlap is not
-precedent.
-
-Read-only inventory can run in parallel. Before editing, let overlapping
-claims land or agree on non-overlapping file and test boundaries. This plan
-records sequencing preferences; it does not change the existing queue.
+Step 0 is complete and its overlapping claims no longer block any structural slice (history in `git log`, `docs/CHANGELOG.md`, and the OKF log): 905 and 906 landed; 907 closed as cannot reproduce, reopening only if the original `BF` declaration and `make_bf`/`use_bf` bodies, or an equivalent reproducible case, become available; 917 remains parked (native MinGW Win64 unwind test tooling, not a dependency for the other tracks); and Sprint 780's abbreviated-gate final rebase after four livelocked full regates, although the incoming movement overlapped (CI passed), is still unratified, so abbreviated-on-overlap is not precedent until ratified or rejected — read-only inventory can run in parallel, and before editing, let overlapping claims land or agree on non-overlapping file and test boundaries.
 
 ## Joint 1 — ILP32 ABI placement (AArch32 + RISC-V32)
 
