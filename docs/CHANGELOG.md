@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1133: Bind static brace pointer initializers to a visible block static before the hidden file object.
+
 - Sprint 1132: Share named static address recognition without changing initializer output.
 
 - Sprint 1131: Reject reads of mutable locals in bounded static address division offsets.

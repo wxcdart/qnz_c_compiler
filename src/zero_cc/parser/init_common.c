@@ -2413,8 +2413,8 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             } else if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_IDENT) {
                 char refn[128];
                 snprintf(refn, sizeof(refn), "%s", c->lex.tokens[ap].str_val);
-                ZeroCCGlobalVar *rgv = find_global_var(c, refn);
-                ZeroCCSym *rsl = rgv ? NULL : zc_find_static_local(c, refn);
+                ZeroCCSym *rsl;
+                ZeroCCGlobalVar *rgv = zc_init_brace_storage(c, refn, tgt.val_type.tag == TYPE_PTR, &rsl);
                 ZeroCCFunction *rfn = (rgv || rsl) ? NULL : zero_cc_find_function(c, refn);
                 ZcInitObjectPath path = {.end = ap + 1,
                     .type = rgv ? rgv->type : (rsl ? rsl->type :
@@ -2478,8 +2478,8 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             /* Global array or variable decay to pointer in aggregate initializer (C99 6.3.2.1p3) */
             char refn[128];
             snprintf(refn, sizeof(refn), "%s", c->lex.tokens[c->lex.token_pos].str_val);
-            ZeroCCGlobalVar *rgv = find_global_var(c, refn);
-            ZeroCCSym *rsl = rgv ? NULL : zc_find_static_local(c, refn);
+            ZeroCCSym *rsl;
+            ZeroCCGlobalVar *rgv = zc_init_brace_storage(c, refn, tgt.val_type.tag == TYPE_PTR, &rsl);
             c->lex.token_pos++;
             size_t addoff = 0;
             if ((rgv || rsl) && c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {

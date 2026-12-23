@@ -315,6 +315,19 @@ static inline ZeroCCSym *zc_find_static_local(ZeroCCCompiler *c, const char *nam
     return NULL;
 }
 
+/* A pointer leaf denotes the visible block static, even if a file
+ * object has the same name. Non-pointer compatibility leaves keep
+ * their existing global-first lookup. */
+static inline ZeroCCGlobalVar *zc_init_brace_storage(ZeroCCCompiler *c, const char *name,
+                                                    bool pointer, ZeroCCSym **local) {
+    ZeroCCSym *visible = pointer ? zero_cc_find_local(c, name) : NULL;
+    *local = visible && visible->is_static_local ? visible : NULL;
+    if (*local) return NULL;
+    ZeroCCGlobalVar *global = find_global_var(c, name);
+    if (!global) *local = zc_find_static_local(c, name);
+    return global;
+}
+
 typedef enum {
     ZC_INIT_SELECT_BRACE,
     ZC_INIT_SELECT_FILE,
@@ -926,9 +939,9 @@ typedef struct {
 } ZcInitNamedHead;
 
 /* Resolve exactly one static-object head. Block scalars prefer static
- * locals, brace leaves preserve global-first lookup, and file scalars
- * use globals only. Each offset route still decides how to handle a
- * visible automatic shadow and its own grouping and delimiter rules. */
+ * locals, pointer brace leaves prefer the visible block static, and file
+ * scalars use globals only. Offset routes retain their own automatic
+ * shadow, grouping and delimiter rules. */
 static inline bool zc_init_named_head(ZeroCCCompiler *c, size_t start,
                                       ZcInitNamedScope scope, ZcInitNamedHead *head) {
     head->wrapped = c->lex.tokens[start].type == TK_LPAREN;
@@ -944,10 +957,12 @@ static inline bool zc_init_named_head(ZeroCCCompiler *c, size_t start,
     if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT) return false;
     head->name = c->lex.tokens[pos].str_val;
     if (strlen(head->name) >= 128) return false; /* keep legacy lookup for long names */
-    if (scope == ZC_INIT_NAMED_BLOCK) head->local = zc_find_static_local(c, head->name);
-    head->global = head->local ? NULL : find_global_var(c, head->name);
-    if (!head->global && scope == ZC_INIT_NAMED_BRACE)
-        head->local = zc_find_static_local(c, head->name);
+    if (scope == ZC_INIT_NAMED_BRACE) {
+        head->global = zc_init_brace_storage(c, head->name, true, &head->local);
+    } else {
+        if (scope == ZC_INIT_NAMED_BLOCK) head->local = zc_find_static_local(c, head->name);
+        head->global = head->local ? NULL : find_global_var(c, head->name);
+    }
     head->type = head->local ? &head->local->type : head->global ? &head->global->type : NULL;
     head->end = pos + 1;
     return head->type != NULL;

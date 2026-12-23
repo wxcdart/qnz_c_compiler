@@ -224,6 +224,14 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Visible Block Storage in Brace Pointers (Sprint 1133)
+
+A static brace pointer initializer resolves a visible block static before
+any same-named file object. Early named lvalue and array decay recognition
+share this lookup with the brace address-of and decay compatibility paths.
+This includes grouped record-array member addresses. Non-pointer brace
+leaves and the conditions for admitting offsets keep their earlier rules.
+
 ## Shared Named Address Recognition (Sprint 1132)
 
 The static initializer dispatcher recognizes a named address prefix and

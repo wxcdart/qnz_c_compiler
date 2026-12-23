@@ -64,6 +64,12 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1133 fixes the standalone probe's brace pointer shadowing finding.
+The shared brace lookup chooses a visible block static before a hidden
+file-scope object for pointer leaves. Both early recognition and legacy
+address-of/decay paths make that choice, while file-only, unshadowed block,
+automatic and non-pointer paths keep their existing behavior.
+
 Sprint 1132 shares named address prefix recognition and storage lookup
 across the explicit lvalue and array decay routes. Only duplicate
 recognition is removed. Scope precedence, offset admission, diagnostic
