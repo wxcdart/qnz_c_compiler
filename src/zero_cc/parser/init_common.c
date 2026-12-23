@@ -3486,6 +3486,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             memset((uint8_t *)c->out.data_section.data + sym->static_data_offset, 0, 8);
             return true;
         }
+        if (zc_wrapped_decay_reads_local(c, save)) return false;
         if (c->lex.token_pos < c->lex.token_count &&
             (c->lex.tokens[c->lex.token_pos].type == TK_NUM ||
              c->lex.tokens[c->lex.token_pos].type == TK_MINUS ||

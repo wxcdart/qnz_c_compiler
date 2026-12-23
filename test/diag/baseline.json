@@ -295,6 +295,17 @@
       "gcc_categories": [
         "nonconstant-initializer"
       ]
+    },
+    "47_static_decay_runtime_offset": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 2,
+      "zerocc_categories": [
+        "nonconstant-initializer"
+      ],
+      "gcc_error_count": 2,
+      "gcc_categories": [
+        "nonconstant-initializer"
+      ]
     }
   }
 }

@@ -118,6 +118,11 @@ file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms
 are outside this slice.
 
+Sprint 1108 diagnoses a runtime local read in the supported arithmetic
+following wrapped named array decay in a block scalar. The older integer
+fallback could accept these forms, including a local shadowing an enum.
+Valid enum offsets and unevaluated or conditional syntax keep their paths.
+
 Sprint 1107 applies the checked integer walker to offsets after named
 array decay in pointer brace and block scalar initializers. New siblings
 cover bare and wrapped products and enums, plus a grouped sum. Existing

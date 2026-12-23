@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-23T16:51:53Z
+timestamp: 2026-12-23T16:59:09Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-23: Updated `global-data-relocs.md`
+- Sprint 1108: Preserve a constant-initializer diagnostic for runtime local offsets after wrapped array decay.
 
 ## 2026-12-23: Updated `global-data-relocs.md`
 - Sprint 1107: Stage checked trailing offsets after named array decay.

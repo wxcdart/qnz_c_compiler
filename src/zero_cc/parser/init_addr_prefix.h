@@ -409,7 +409,8 @@ static inline int zc_init_open_lvalue_groups(ZeroCCCompiler *c, size_t *pos) {
  * evaluator. Do not ask the general evaluator to guess unresolved names
  * or evaluate casts, calls or runtime reads. At depth zero, plus/minus
  * after an operand belong to the pointer arithmetic, not the integer. */
-static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool subscript, size_t *end) {
+static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool subscript, size_t *end,
+                                               bool *reads_local) {
     size_t groups = 0;
     bool need_atom = true;
     for (; p < c->lex.token_count; p++) {
@@ -418,9 +419,20 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
         if (need_atom) {
             if (k == TK_LPAREN) { groups++; continue; }
             if (k == TK_PLUS || k == TK_MINUS) continue;
-            if ((k == TK_NUM && (tok->int_suffix & 8) == 0) || k == TK_CHAR_LIT ||
-                (k == TK_IDENT && !zero_cc_find_local(c, tok->str_val) &&
-                 zero_cc_find_enum_const(c, tok->str_val))) {
+            if (k == TK_IDENT) {
+                const ZeroCCSym *local = zero_cc_find_local(c, tok->str_val);
+                if (reads_local && local && !local->type.is_const && !local->type.is_constexpr &&
+                    zero_cc_type_is_integer(&local->type)) {
+                    *reads_local = true;
+                    need_atom = false;
+                    continue;
+                }
+                if (!local && zero_cc_find_enum_const(c, tok->str_val)) {
+                    need_atom = false;
+                    continue;
+                }
+            }
+            if ((k == TK_NUM && (tok->int_suffix & 8) == 0) || k == TK_CHAR_LIT) {
                 need_atom = false;
                 continue;
             }
@@ -449,7 +461,7 @@ static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t 
     ZeroCCTokType op = c->lex.tokens[p++].type;
     if (op != TK_PLUS && op != TK_MINUS) return false;
     size_t end;
-    if (!zc_init_checked_integer_end(c, p, false, &end)) return false;
+    if (!zc_init_checked_integer_end(c, p, false, &end, NULL)) return false;
     ZCConstVal v = parse_multiplicative(c, &p);
     if (p != end || v.kind != ZC_CV_INT || v.w128) return false;
     size_t delta = (size_t)v.i * stride;
@@ -492,7 +504,7 @@ static inline bool zc_init_symbol_addr(ZeroCCCompiler *c, size_t pos, bool local
             !type->base || !type->base->size) return false;
         size_t end;
         pos++;
-        if (!zc_init_checked_integer_end(c, pos, true, &end)) return false;
+        if (!zc_init_checked_integer_end(c, pos, true, &end, NULL)) return false;
         ZCConstVal index = parse_additive(c, &pos);
         if (pos != end || index.kind != ZC_CV_INT || index.w128 || index.i < 0) return false;
         type = type->base;
@@ -592,6 +604,32 @@ static inline bool zc_eval_named_integer_offset(ZeroCCCompiler *c, ZcInitObjectP
     return false;
 }
 
+/* The scalar integer fallback loses the address result and can silently
+ * substitute an enum for a local read. Diagnose only a complete wrapped
+ * named array plus supported arithmetic; do not scan sizeof or conditionals. */
+static inline bool zc_wrapped_decay_reads_local(ZeroCCCompiler *c, size_t start) {
+    if (start >= c->lex.token_count || c->lex.tokens[start].type != TK_LPAREN) return false;
+    ZcAddrPrefix prefix;
+    size_t pos = zc_skip_addr_prefix(c, start, &prefix);
+    if (prefix.has_non_pointer_cast || pos >= c->lex.token_count ||
+        c->lex.tokens[pos].type != TK_IDENT) return false;
+    const char *name = c->lex.tokens[pos++].str_val;
+    const ZeroCCSym *local = zero_cc_find_local(c, name);
+    const ZeroCCGlobalVar *global = local ? NULL : find_global_var(c, name);
+    const ZeroCCType *type = local && local->is_static_local ? &local->type :
+        (global ? &global->type : NULL);
+    if (!type || type->tag != TYPE_ARRAY) return false;
+    bool reads_local = false;
+    for (;;) {
+        zc_close_addr_parens(c, &pos, NULL, &prefix.gdepth);
+        if (pos >= c->lex.token_count) return false;
+        ZeroCCTokType tok = c->lex.tokens[pos].type;
+        if (tok != TK_PLUS && tok != TK_MINUS) break;
+        if (!zc_init_checked_integer_end(c, pos + 1, false, &pos, &reads_local)) return false;
+    }
+    return reads_local && !prefix.gdepth && zc_named_addr_ends(c, pos, TK_SEMI);
+}
+
 /* Only a named array can decay here. Complete the prefix and offsets
  * before the legacy brace or scalar fallback receives the input. */
 static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
@@ -643,7 +681,7 @@ static inline bool zc_init_named_grouped_addr(ZeroCCCompiler *c, ZeroCCGlobalVar
  * addition commutes, and the group must close before the arrow. */
 static inline bool zc_init_commuted_array_name(ZeroCCCompiler *c, size_t start, size_t *name) {
     size_t end;
-    if (!zc_init_checked_integer_end(c, start, false, &end) || end + 2 >= c->lex.token_count ||
+    if (!zc_init_checked_integer_end(c, start, false, &end, NULL) || end + 2 >= c->lex.token_count ||
         c->lex.tokens[end].type != TK_PLUS || c->lex.tokens[end + 1].type != TK_IDENT ||
         c->lex.tokens[end + 2].type != TK_RPAREN) return false;
     *name = end + 1;
