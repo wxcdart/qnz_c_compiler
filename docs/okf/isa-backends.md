@@ -308,8 +308,9 @@ inside `zero_cc_get_backend()` / `zero_cc_get_native_backend()`.
   for `-c` (ELF64; ELF32 for riscv32/aarch32) and `-o` (object, then
   system cross-linker `-static`). `ZC_TEXT_AOT=1` routes through text
   asm + system cross-assembler instead.
-- x86-64 integrated AT&T assembler accepts register `cmova` at 16/32/64
-  bits, equal width (793).
+- x86-64 integrated AT&T assembler accepts equal-width register forms of
+  `cmova`, `cmove`, `cmovne`, `cmovg`, `cmovl`, `cmovle`, and `bsf` at
+  16/32/64 bits, with explicit `w`/`l`/`q` or inferred width (793, 1058).
 
 ### Computed goto & label addresses (84)
 

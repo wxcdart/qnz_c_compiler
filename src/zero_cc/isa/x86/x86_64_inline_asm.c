@@ -368,16 +368,29 @@ static int x86_interpolate_template(ZeroCCCompiler *c, size_t idx, char *buf, si
 #undef EMIT_STR
 }
 
-/* cmova: AT&T source first; ModRM's reg field is the destination. */
-static int x86_assemble_cmova(ZeroCCCompiler *c, AsmOperand src, AsmOperand dst, int width) {
+/* Register forms in the 0F map: AT&T source first, ModRM reg is destination. */
+static int x86_assemble_reg_pair(ZeroCCCompiler *c, AsmOperand src, AsmOperand dst,
+                                int width, uint8_t opcode) {
     if (src.kind != ASM_OP_REG || dst.kind != ASM_OP_REG ||
         src.width != width || dst.width != width ||
         (width != 16 && width != 32 && width != 64)) return -1;
     if (width == 16) me_emit_u8(c, 0x66);
     x86_rex(c, width == 64, (dst.reg >> 3) & 1, 0, (src.reg >> 3) & 1);
     me_emit_u8(c, 0x0F);
-    me_emit_u8(c, 0x47);
+    me_emit_u8(c, opcode);
     x86_modrm(c, 3, dst.reg, src.reg);
+    return 0;
+}
+
+/* Test the exact name before a width suffix: bare cmovl is a condition. */
+static uint8_t x86_reg_pair_opcode(const char *name) {
+    if (strcmp(name, "cmove") == 0) return 0x44;
+    if (strcmp(name, "cmovne") == 0) return 0x45;
+    if (strcmp(name, "cmova") == 0) return 0x47;
+    if (strcmp(name, "cmovl") == 0) return 0x4C;
+    if (strcmp(name, "cmovle") == 0) return 0x4E;
+    if (strcmp(name, "cmovg") == 0) return 0x4F;
+    if (strcmp(name, "bsf") == 0) return 0xBC;
     return 0;
 }
 
@@ -444,8 +457,9 @@ static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
     if (strcmp(mnem, "ret") == 0)     { me_emit_u8(c, 0xC3); return 0; }
 
     int width = 0;
+    uint8_t reg_pair_opcode = x86_reg_pair_opcode(mnem);
     size_t slen = strlen(mnem);
-    if (slen > 2) {
+    if (slen > 2 && !reg_pair_opcode) {
         char last = mnem[slen - 1];
         if (last == 'b') width = 8;
         else if (last == 'w') width = 16;
@@ -455,7 +469,8 @@ static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
             char base[32];
             strncpy(base, mnem, slen - 1);
             base[slen - 1] = '\0';
-            if (strcmp(base, "mov") == 0 || strcmp(base, "add") == 0 ||
+            reg_pair_opcode = x86_reg_pair_opcode(base);
+            if (reg_pair_opcode || strcmp(base, "mov") == 0 || strcmp(base, "add") == 0 ||
                 strcmp(base, "sub") == 0 || strcmp(base, "and") == 0 ||
                 strcmp(base, "or") == 0  || strcmp(base, "xor") == 0 ||
                 strcmp(base, "cmp") == 0 || strcmp(base, "test") == 0 ||
@@ -466,7 +481,7 @@ static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
                 strcmp(base, "sar") == 0 || strcmp(base, "rol") == 0 ||
                 strcmp(base, "ror") == 0 || strcmp(base, "imul") == 0 ||
                 strcmp(base, "xchg") == 0 || strcmp(base, "cmpxchg") == 0 ||
-                strcmp(base, "xadd") == 0 || strcmp(base, "cmova") == 0) {
+                strcmp(base, "xadd") == 0) {
                 snprintf(mnem, sizeof(mnem), "%s", base);
             } else {
                 width = 0;
@@ -508,9 +523,9 @@ static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
         else width = 32;
     }
 
-    if (strcmp(mnem, "cmova") == 0) {
-        if (is_lock || (stmt && *stmt && *stmt != '#')) return -1;
-        return x86_assemble_cmova(c, op1, op2, width);
+    if (reg_pair_opcode) {
+        if (is_lock || !stmt || (*stmt && *stmt != '#')) return -1;
+        return x86_assemble_reg_pair(c, op1, op2, width, reg_pair_opcode);
     }
 
     if (is_lock) me_emit_u8(c, 0xF0);

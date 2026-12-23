@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-23: Updated `isa-backends.md`
+
+- Sprint 1058: bit-scan-forward and additional conditional moves use the existing register-only x86 encoding path.
+
 ## 2026-12-23 — Updated `host-runtime-and-portability.md`
 - Sprint 1054: Declare POSIX password database enumeration in virtual `<pwd.h>` and exercise it in the bundled sysroot.
 
