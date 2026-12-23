@@ -373,6 +373,24 @@ FORMS += tuple(
 )
 
 
+NEGATIVE_DIVISORS = (
+    ("minus", "(&a[4]) + 6 / -2", 1),
+    ("grouped-minus", "(&a[4]) + 6 / (-2)", 1),
+    ("difference", "(&a[4]) + 6 / (1 - 3)", 1),
+    ("nested", "(&a[4]) + 6 / ((1 - 3))", 1),
+    ("repeat", "(&a[1]) + (8 / (1 - 3)) / (1 - 3)", 3),
+    ("unsigned-size", "(&a[1]) + sizeof(unit) / (-2)", 1),
+    ("unsigned-literal", "(&a[1]) + 8u / (1 - 3)", 1),
+)
+FORMS += tuple(
+    Form(f"bounded-negative-divisor-{name}-{kind}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n@ unsigned char unit = 0;\n" +
+         (f"@ int *ptr = {expr};" if kind == "scalar" else f"@ struct Ref ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == &a[{index}]", 1)
+    for name, expr, index in NEGATIVE_DIVISORS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

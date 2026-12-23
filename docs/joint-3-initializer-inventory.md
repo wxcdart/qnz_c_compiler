@@ -64,6 +64,12 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1126 admits a visibly negative literal or grouped difference
+below minus one in checked static offsets. The syntax check establishes
+the divisor is nonzero; the ordinary evaluator still owns signed and
+unsigned conversions. Zero handling is unchanged, and the new route
+excludes minus one when the numerator may be the signed minimum.
+
 Sprint 1125 admits a single postfix increment or decrement of a fixed
 modifiable integer object, or a literal-indexed element, in checked
 `sizeof` operands. The unevaluated type walker checks the postfix form;

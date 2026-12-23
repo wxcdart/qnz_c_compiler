@@ -224,6 +224,14 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Bounded Negative Divisors (Sprint 1126)
+
+The checked offset scan can establish a negative literal or grouped
+literal difference below minus one. Signed and unsigned quotient
+semantics stay in the ordinary evaluator. Existing zero diagnostics
+stay in place, and minus one does not enter the new stage because the
+numerator has not been proved safe for that case.
+
 ## Unevaluated Postfix Sizes (Sprint 1125)
 
 A fixed modifiable integer name or literal-indexed fixed array element

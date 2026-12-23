@@ -521,29 +521,32 @@ static inline bool zc_init_known_divisor_at(ZeroCCCompiler *c, size_t pos) {
             tok->num_val <= INT32_MAX) || zc_init_checked_size_end(c, pos) != pos;
 }
 
-/* Recognize one parenthesized literal or one sum/difference of two
- * plain literals. Bound the sum to int range before evaluation and keep
- * negative results outside this route. -1 means unsupported. */
-static inline int64_t zc_init_grouped_divisor(ZeroCCCompiler *c, size_t pos) {
+/* Prove the value of one literal with a leading minus, a grouped
+ * plain literal, or one grouped sum/difference of plain literals. */
+static inline bool zc_init_small_divisor(ZeroCCCompiler *c, size_t pos, int64_t *out) {
     const ZeroCCToken *tokens = c->lex.tokens;
     size_t n = c->lex.token_count, groups = 0;
     while (pos < n && tokens[pos].type == TK_LPAREN) { pos++; groups++; }
-    if (!groups || pos >= n || tokens[pos].type != TK_NUM || tokens[pos].int_suffix ||
-        tokens[pos].num_val < 0 || tokens[pos].num_val > INT32_MAX) return -1;
+    bool minus = pos < n && tokens[pos].type == TK_MINUS;
+    if (minus) pos++;
+    if ((!groups && !minus) || pos >= n || tokens[pos].type != TK_NUM || tokens[pos].int_suffix ||
+        tokens[pos].num_val < 0 || tokens[pos].num_val > INT32_MAX) return false;
     int64_t value = tokens[pos++].num_val;
-    if (pos >= n) return -1;
-    ZeroCCTokType op = tokens[pos].type;
-    if (op == TK_PLUS || op == TK_MINUS) {
-        if (++pos >= n || tokens[pos].type != TK_NUM || tokens[pos].int_suffix ||
-            tokens[pos].num_val < 0 || tokens[pos].num_val > INT32_MAX) return -1;
+    if (minus) value = -value;
+    if (groups && !minus && pos < n && (tokens[pos].type == TK_PLUS || tokens[pos].type == TK_MINUS)) {
+        ZeroCCTokType op = tokens[pos++].type;
+        if (pos >= n || tokens[pos].type != TK_NUM || tokens[pos].int_suffix ||
+            tokens[pos].num_val < 0 || tokens[pos].num_val > INT32_MAX) return false;
         int64_t right = tokens[pos++].num_val;
         value += op == TK_PLUS ? right : -right;
     }
     while (groups > 0) {
-        if (pos >= n || tokens[pos++].type != TK_RPAREN) return -1;
+        if (pos >= n || tokens[pos++].type != TK_RPAREN) return false;
         groups--;
     }
-    return value >= 0 && value <= INT32_MAX ? value : -1;
+    if (value > INT32_MAX) return false;
+    *out = value;
+    return true;
 }
 
 /* A literal stays zero through unary signs and grouping. Do not fold
@@ -615,10 +618,12 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
             if (k == TK_SLASH && named_atoms && !subscript) {
                 division = zc_init_known_divisor_at(c, p + 1);
                 if (!division) {
-                    int64_t grouped = zc_init_grouped_divisor(c, p + 1);
-                    division = grouped > 0;
+                    int64_t value = 0;
+                    bool known = zc_init_small_divisor(c, p + 1, &value);
+                    /* Leave -1 out: the numerator may be the signed minimum. */
+                    division = known && (value > 0 || value < -1);
                     if (zero_division && !division &&
-                        (grouped == 0 || zc_init_zero_divisor_at(c, p + 1))) {
+                        ((known && value == 0) || zc_init_zero_divisor_at(c, p + 1))) {
                         *zero_division = p;
                         division = true;
                     }

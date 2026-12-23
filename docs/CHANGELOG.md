@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1126: Check bounded negative divisors in named static address offsets.
+
 - Sprint 1125: Size a fixed integer postfix operand without evaluating it in checked static offsets.
 
 - Sprint 1124: Preserve stride inside and outside a pointer cast of an entire leading static offset.
