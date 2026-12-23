@@ -64,6 +64,11 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1118 admits checked integer addition before named static arrays
+in scalar and brace initializers. Grouping and subsequent offsets keep the
+array's element scale. This does not admit integer-minus-pointer or leading
+addition before explicit address-of operands.
+
 Sprint 1117 admits parenthesized `sizeof` operands that name a fixed-size
 local or global object, optionally selecting one array element with a plain
 literal subscript. It reuses ordinary unevaluated sizing and excludes VLA

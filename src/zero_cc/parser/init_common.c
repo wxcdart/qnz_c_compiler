@@ -2079,7 +2079,8 @@ static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route
     ZcInitDecayScope decay = route == ZC_INIT_ADDR_BRACE ? ZC_INIT_DECAY_BRACE :
         (route == ZC_INIT_ADDR_LOCAL_SCALAR ? ZC_INIT_DECAY_BLOCK : ZC_INIT_DECAY_FILE);
     if (route != ZC_INIT_ADDR_FILE_FUNCTION &&
-        zc_eval_named_array_decay(c, start, decay, stop, &out->as.named)) {
+        (zc_eval_named_array_decay(c, start, decay, stop, &out->as.named) ||
+         zc_eval_leading_array_offset(c, start, stop, &out->as.named))) {
         out->kind = ZC_INIT_ADDR_NAMED;
         out->end = out->as.named.end;
         out->use_base_marker = false;

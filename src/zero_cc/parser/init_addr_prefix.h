@@ -764,6 +764,46 @@ static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
     return true;
 }
 
+/* Recognize integer + named static array with the same checked integer
+ * grammar as a trailing offset. Addition commutes; subtraction does not.
+ * With no pointer cast, both operands and subsequent offsets use the
+ * named array's element scale. */
+static inline bool zc_eval_leading_array_offset(ZeroCCCompiler *c, size_t start,
+                                                ZeroCCTokType stop, ZcInitNamedAddr *out) {
+    const ZeroCCToken *tokens = c->lex.tokens;
+    size_t n = c->lex.token_count;
+    int groups = 0;
+    size_t op = start;
+    for (;;) {
+        if (zc_init_checked_integer_end(c, start, false, true, &op, NULL) &&
+            tokens[op].type == TK_PLUS) break;
+        if (start >= n || tokens[start].type != TK_LPAREN || groups == 24 ||
+            zc_init_builtin_integer_cast_end(c, start) != start) return false;
+        start++;
+        groups++;
+    }
+    size_t pos = op + 1;
+    groups += zc_init_open_lvalue_groups(c, &pos);
+    if (pos >= n || tokens[pos].type != TK_IDENT) return false;
+    const char *name = tokens[pos++].str_val;
+    ZeroCCSym *local = zero_cc_find_local(c, name);
+    if ((local && !local->is_static_local) || strlen(name) >= 128) return false;
+    ZeroCCGlobalVar *global = local ? NULL : find_global_var(c, name);
+    const ZeroCCType *type = local ? &local->type : global ? &global->type : NULL;
+    if (!type || type->tag != TYPE_ARRAY || !type->base || !type->base->size) return false;
+    size_t scale = type->base->size;
+    ZCConstVal amount = parse_multiplicative(c, &start);
+    if (start != op || amount.kind != ZC_CV_INT || amount.w128) return false;
+    size_t addend = (size_t)amount.i * scale;
+    for (;;) {
+        zc_close_addr_parens(c, &pos, NULL, &groups);
+        if (!zc_init_grouped_delta(c, &pos, &addend, scale, true)) break;
+    }
+    if (groups || !zc_named_addr_ends(c, pos, stop)) return false;
+    *out = (ZcInitNamedAddr){global, local, pos, addend, scale};
+    return true;
+}
+
 /* Resolve a grouped address or direct record-array arrow against the
  * caller's selected storage. Other direct operands keep their own rules. */
 static inline bool zc_init_named_grouped_addr(ZeroCCCompiler *c, ZeroCCGlobalVar *global,

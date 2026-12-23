@@ -224,6 +224,13 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Leading Integer Addition to Named Arrays (Sprint 1118)
+
+The shared static address stage can recognize `n + array` in scalar and
+brace destinations. The checked integer grammar supplies `n`; a named
+file or block static array supplies its element scale. Only addition
+commutes. Explicit address-of operands and pointer casts remain separate.
+
 ## Fixed Named Sizes in Offsets (Sprint 1117)
 
 The trailing named address route accepts `sizeof(name)` and

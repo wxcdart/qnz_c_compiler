@@ -249,6 +249,24 @@ FORMS += tuple(
 )
 
 
+LEADING_ARRAY_OFFSETS = (
+    ("bare", "2 + a", 2),
+    ("wrapped", "2 + (a)", 2),
+    ("product", "(2 * 1) + (a)", 2),
+    ("sum", "((1 + 2) - 1) + (a)", 2),
+    ("size", "sizeof(char) + (a)", 1),
+    ("cast", "(unsigned char)257 + (a)", 1),
+    ("repeat", "((2 * 1) + (a)) + 1", 3),
+)
+FORMS += tuple(
+    Form(f"checked-leading-array-{name}-{kind}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n" +
+         (f"@ int *ptr = {expr};" if kind == "scalar" else f"@ struct Ref ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == &a[{index}]", 1)
+    for name, expr, index in LEADING_ARRAY_OFFSETS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

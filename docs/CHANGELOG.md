@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1118: Stage checked integer addition before a named static array.
+
 - Sprint 1117: Accept sizeof on fixed named objects and array elements in checked pointer offsets.
 
 - Sprint 1116: Stage trailing quotients with known positive builtin divisors in named static pointer offsets.
