@@ -143,3 +143,23 @@ fixed native reference above and focused ABI-reviewed families. Retain
 independent bundled checks and add representative macro, type and
 object probes as their applicable target contracts are identified.
 The inventory alone does not satisfy the Joint 4 coverage target.
+
+### Sprint 1145 default virtual function gate
+
+`make test-header-coverage` now also compiles each reference function name
+through the default virtual route in native GNU11 and GNU23. Both modes
+measure 301 present, 23 existing exact exclusions and 479 unresolved
+names across 33 musl header pairs. The checked-in unresolved ledger is
+an inventory, not an exclusion list. The usual gate fails on new gaps,
+stale entries, overlaps with exclusions, or unexpected diagnostics. A
+call that emits an implicit-function warning is not a passing probe,
+even if the compiler exits zero. The `fputc` call is a control for that
+case. No compiler compatibility policy or header declaration changed.
+
+After `make test-header-coverage`, run
+`python3 tools/verify/header_coverage.py --strict-default` with the same
+`BUILD_DIR` and `HOST_GCC` settings, if overridden. Strict mode fails for
+every unresolved name (958 name/mode checks at this sprint), while
+preserving the 23 reasoned exclusions. This is a native function-name
+gate, not full macro, object, type or cross-target coverage, and it does
+not close Joint 4.

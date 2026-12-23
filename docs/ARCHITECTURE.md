@@ -77,6 +77,8 @@ On an inert rebase, `make check-land` can carry the tested compiler gates only w
 
 The installed-package `package-neon` gate tests both shipped musl artifacts in an offline consumer. Its Python runner also stages the required fixtures; do not maintain a second fixture list in the container wrapper. See [offline installed-package CI](./okf/own-linker.md#offline-installed-package-ci-consumer).
 
+`make test-header-coverage` checks native bundled declarations and default virtual declarations in GNU11/GNU23. The default unresolved ledger is a ratchet, not an exclusion list. See [the Joint 4 inventory](./joint-4-header-inventory.md) for the strict check.
+
 ## 9. Debugging
 
 - `-dump-ir` and `--profile-opts` expose IR and pass timing. Confirm a disputed lowering or emission with assembly and executable tests, not the dump alone.

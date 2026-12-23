@@ -1,18 +1,26 @@
 #!/usr/bin/env python3
-"""Compile the virtual include inventory and ratchet bundled musl function coverage.
+"""Compile the virtual include inventory and compare default/bundled function coverage.
 
 Run on x86-64 Linux after building ZeroCC and its native bundled sysroot.
-The GCC reference reads the separately built host copy of vendored musl;
-ZeroCC probes the packaged copy with PATH empty. Nothing links or runs.
+The GCC reference reads the separately built host copy of vendored musl.
+ZeroCC probes both header routes with PATH empty. Nothing links or runs.
 """
 
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools import find_repo_root
+
+ROOT = find_repo_root()
+DEFAULT_UNRESOLVED = Path(__file__).with_name("header_default_unresolved.json")
 REGISTRY = ROOT / "src/zero_cc/core/virtual_headers.h"
 HEADER_TEST = re.compile(r'\bstrcmp\(\s*name\s*,\s*"([a-zA-Z0-9_/]+\.h)"\s*\)')
 FUNCTION_NAME = re.compile(r"\b([a-zA-Z_]\w*)\s+\((?!\s*\*)")
@@ -157,7 +165,7 @@ def compile_header(header, statements, zc, scratch, arch="x86-64", dialect="gnu1
     result = run([str(zc), "--target", arch, f"-std={dialect}", *options,
                   "-O0", "-c", "-MD", "-MF", str(deps), source.name, "-o",
                   str(output)], scratch, env={"PATH": str(scratch / "empty-path")})
-    if result.returncode or result.stderr or not (deps.is_file() and output.is_file()):
+    if result.returncode or not (deps.is_file() and output.is_file()):
         return result.stderr.strip() or f"compile exit {result.returncode} or missing output"
     dep_text = deps.read_text(encoding="utf-8").partition(":")[2].replace("\\\n", " ")
     paths = {(scratch / value).resolve() for value in dep_text.split()}
@@ -173,7 +181,7 @@ def compile_header(header, statements, zc, scratch, arch="x86-64", dialect="gnu1
         if not sysroot or sysroot / "include" / header in paths or any(
                 not p.is_relative_to(sysroot) for p in paths):
             return f"expected virtual <{header}>, dependencies were {dep_text.strip()}"
-    return None
+    return result.stderr.strip() or None
 
 
 def declaration_probe(header, name):
@@ -196,12 +204,80 @@ def exclusion_table_failures():
     return []
 
 
-def check_headers(zc, gcc, reference, sysroot, scratch):
+def load_default_unresolved():
+    ledger = json.loads(DEFAULT_UNRESOLVED.read_text(encoding="utf-8"))
+    if not isinstance(ledger, dict):
+        raise ValueError("expected a header-to-names default unresolved ledger")
+    for header, names in ledger.items():
+        if (not isinstance(names, list) or not names or
+                not all(isinstance(name, str) and re.fullmatch(r"[A-Za-z_]\w*", name)
+                        for name in names) or names != sorted(set(names))):
+            raise ValueError(f"invalid default unresolved list for <{header}>")
+    return ledger
+
+
+def default_name_status(error, name):
+    if not error:
+        return "present"
+    # Address probes avoid implicit declarations for ordinary names. Call
+    # probes also fail on that diagnostic even if an object was produced.
+    primary = [line for line in error.splitlines() if line.startswith("<stdin>:")]
+    diagnostic = re.compile(r": (?:error: use of undeclared identifier|"
+                            r"warning: implicit declaration of function) '"
+                            + re.escape(name) + r"'(?:[; (]|$)")
+    return "absent" if len(primary) == 1 and diagnostic.search(primary[0]) else "unexpected"
+
+
+def check_default(header, names, exclusions, unresolved, zc, scratch, strict):
+    failures = []
+    counts = dict(present=0, excluded=0, unresolved=0)
+    for name in sorted(unresolved - names):
+        failures.append(f"default <{header}> {name}: unresolved entry no longer in musl reference")
+    for dialect in ("gnu11", "gnu23"):
+        for name in sorted(names):
+            label = f"default {dialect} <{header}> {name}"
+            error = compile_header(header, [declaration_probe(header, name)],
+                                   zc, scratch, dialect=dialect)
+            state = default_name_status(error, name)
+            if header == "stdio.h" and name == "fputc":
+                # A real call is the separate warning/exit-zero control.
+                call_error = compile_header(header, ["(void)fputc(65, stdout);"],
+                                            zc, scratch, dialect=dialect)
+                if default_name_status(call_error, name) != state:
+                    failures.append(f"{label}: call and declaration disagree: {call_error or 'call compiled'}")
+                elif state == "absent":
+                    error = call_error
+            if state == "unexpected":
+                failures.append(f"{label}: {error}")
+            elif name in exclusions:
+                if state != "absent":
+                    failures.append(f"{label}: exclusion is now present")
+                else:
+                    counts["excluded"] += 1
+            elif state == "absent":
+                counts["unresolved"] += 1
+                if strict or name not in unresolved:
+                    reason = "unresolved" if strict else "new gap"
+                    failures.append(f"{label}: {reason}: {error.splitlines()[0]}")
+            else:
+                counts["present"] += 1
+                if name in unresolved:
+                    failures.append(f"{label}: now present; remove it from the unresolved ledger")
+    return failures, counts
+
+
+def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     headers = set(HEADER_TEST.findall(REGISTRY.read_text(encoding="utf-8")))
     if not headers or (VIRTUAL_ONLY | MUSL_FIRST | EXCLUSIONS.keys()) - headers:
         raise ValueError("virtual header registry no longer matches coverage policy")
     failures = exclusion_table_failures()
-    counts = dict(virtual=0, paired=0, names=0, excluded=0)
+    default_ledger = load_default_unresolved()
+    misfiled = set(default_ledger) - (headers - VIRTUAL_ONLY)
+    if misfiled:
+        raise ValueError(f"unresolved ledger names non-paired headers: {sorted(misfiled)}")
+    counts = dict(virtual=0, paired=0, names=0, excluded=0,
+                  default_present=0, default_excluded=0, default_unresolved=0)
+    default_inputs = []
     for header in sorted(headers):
         arch, type_name = VECTOR_TYPES.get(header, ("x86-64", None))
         smoke = [SMOKE[header]] if header in SMOKE else []
@@ -229,6 +305,11 @@ def check_headers(zc, gcc, reference, sysroot, scratch):
         stale = set(exclude) - names
         if stale:
             failures.append(f"<{header}> stale exceptions: {', '.join(sorted(stale))}")
+        unresolved = set(default_ledger.get(header, ()))
+        conflicts = unresolved & exclude.keys()
+        if conflicts:
+            failures.append(f"<{header}> both excluded and unresolved: {sorted(conflicts)}")
+        default_inputs.append((header, names, exclude.keys(), unresolved))
         expected = bundled_header if header in MUSL_FIRST else None
         checks = sorted(names - exclude.keys())
         statements = smoke + [declaration_probe(header, name) for name in checks]
@@ -247,10 +328,24 @@ def check_headers(zc, gcc, reference, sysroot, scratch):
             else:
                 counts["excluded"] += 1
                 print(f"exclude <{header}> {name}: {reason}")
+    def run_default(inputs):
+        # One source, dependency file and object per worker's header.
+        with tempfile.TemporaryDirectory(dir=scratch) as path:
+            return check_default(*inputs, zc, Path(path), strict)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for default_failures, default_counts in pool.map(run_default, default_inputs):
+            failures.extend(default_failures)
+            for key, count in default_counts.items():
+                counts[f"default_{key}"] += count
     return failures, counts
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--strict-default", action="store_true",
+                        help="fail on all unresolved default virtual function names")
+    args = parser.parse_args()
     build = (ROOT / os.environ.get("BUILD_DIR", "build")).resolve()
     zc = build / "bin/zerocc"
     reference = build / "musl/include"
@@ -260,13 +355,16 @@ def main():
         raise SystemExit("build the compiler and native bundled sysroot: make test-header-coverage")
     try:
         with tempfile.TemporaryDirectory(prefix="zc_header_coverage_") as path:
-            failures, counts = check_headers(zc, gcc, reference, sysroot, Path(path).resolve())
+            failures, counts = check_headers(zc, gcc, reference, sysroot, Path(path).resolve(),
+                                             strict=args.strict_default)
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         raise SystemExit(f"header coverage failed: {error}") from error
     for failure in failures:
         print(f"FAIL {failure}")
     print(f"{counts['virtual']} standalone compiles, {counts['paired']} paired headers, "
           f"{counts['names']} musl function names covered, {counts['excluded']} exact exclusions")
+    print(f"default virtual name/mode checks: {counts['default_present']} present, "
+          f"{counts['default_excluded']} exact exclusions, {counts['default_unresolved']} unresolved")
     return bool(failures)
 
 

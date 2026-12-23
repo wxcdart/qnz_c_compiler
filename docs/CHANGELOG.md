@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1145: Make the native header coverage gate check GNU11/GNU23 default virtual function names as well as the bundled route. Keep the 479 unresolved names separate from exact exclusions, reject drift, and provide a strict mode that fails on all gaps.
+
 - Sprint 1144: Correct virtual `stdio.h` so `clearerr` returns `void`. Its declaration now matches musl and using it as a value is rejected in both header routes.
 
 - Sprint 1143: Restore `MAP_FIXED` in virtual `sys/mman.h` with the value used by the five musl targets. Header selection and mapping functions are unchanged.

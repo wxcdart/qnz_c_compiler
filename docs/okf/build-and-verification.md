@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-23T02:02:52Z
+timestamp: 2026-12-23T23:57:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -229,6 +229,13 @@ most an optional informational probe. A host gcc without `_Float16` or
   this tier: self-host, Windows/macOS execution. Scheduled workflows run
   only from the default branch (job timeouts: torture 240 min, fuzz
   120 min).
+- **Header coverage (Sprint 1145)**: `make test-header-coverage` checks
+  x86-64 installed and default virtual routes against the separately
+  built host musl header copy. Default GNU11/GNU23 probes ratchet exact
+  unresolved names, separate from the reasoned exclusions. Run
+  `python3 tools/verify/header_coverage.py --strict-default` with the same
+  build/reference settings to fail on all remaining default gaps. An
+  implicit-function warning is not proof of coverage even on exit zero.
 - **Ratchets**: torture, preproc, fuzz, diag and perf gates compare
   against a checked-in `baseline.json`. A regression (new failure, lost
   diagnostic category, dropped error count, previously-rejected file
