@@ -13,6 +13,7 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-23: Updated `global-data-relocs.md`
+- Sprint 1134: Stage leading offsets of external arrays as symbol-plus-addend relocations.
 - Sprint 1133: Keep the visible block static selected across early and compatibility brace pointer routes.
 - Sprint 1132: Share the static named-address prefix and storage lookup for lvalues and array decay.
 - Sprint 1131: Diagnose checked division offsets that read mutable local values without evaluating them.

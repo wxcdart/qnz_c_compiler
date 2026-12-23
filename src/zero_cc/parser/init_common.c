@@ -2038,12 +2038,25 @@ static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route
     size_t bad_end = 0;
     bool named_lvalue = false;
     if (route != ZC_INIT_ADDR_FILE_FUNCTION &&
-        (zc_eval_named_static_address(c, start, scope, stop, &out->as.named, &named_lvalue, &bad, &bad_end) ||
-         zc_eval_leading_named_offset(c, start, stop, &out->as.named, &bad))) {
+        zc_eval_named_static_address(c, start, scope, stop, &out->as.named, &named_lvalue, &bad, &bad_end)) {
         if (bad.kind != ZC_INIT_BAD_OFFSET_NONE) return zc_stage_invalid_offset(out, bad, out->as.named.end);
         out->kind = ZC_INIT_ADDR_NAMED;
         out->end = out->as.named.end;
         out->use_base_marker = named_lvalue && route == ZC_INIT_ADDR_BRACE;
+        return true;
+    }
+    ZcInitLeadingAddr leading;
+    if (route != ZC_INIT_ADDR_FILE_FUNCTION && zc_eval_leading_named_offset(c, start, stop, &leading, &bad)) {
+        if (bad.kind != ZC_INIT_BAD_OFFSET_NONE) return zc_stage_invalid_offset(out, bad, leading.addr.end);
+        out->end = leading.addr.end;
+        if (leading.external) {
+            out->kind = ZC_INIT_ADDR_SYMBOL;
+            out->as.symbol = (ZcInitSymbolAddr){leading.external, leading.addr.end, leading.addr.addend};
+        } else {
+            out->kind = ZC_INIT_ADDR_NAMED;
+            out->as.named = leading.addr;
+            out->use_base_marker = false;
+        }
         return true;
     }
     if (bad.kind != ZC_INIT_BAD_OFFSET_NONE) return zc_stage_invalid_offset(out, bad, bad_end);

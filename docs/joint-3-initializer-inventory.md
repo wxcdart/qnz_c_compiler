@@ -64,6 +64,13 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1134 fixes the standalone probe's external-array leading addition
+finding. The shared leading offset recognizer can stage the external
+object with its original symbol and typed addend, including for an
+incomplete declared array with a complete element type. A split-TU
+matrix checks scalar and brace paths in file, block static and automatic
+contexts. Trailing-only offsets use their existing route.
+
 Sprint 1133 fixes the standalone probe's brace pointer shadowing finding.
 The shared brace lookup chooses a visible block static before a hidden
 file-scope object for pointer leaves. Both early recognition and legacy

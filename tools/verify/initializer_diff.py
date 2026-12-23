@@ -446,6 +446,24 @@ FORMS += tuple(
 )
 
 
+LEADING_EXTERNAL_ARRAY = (
+    ("element", "int", "2 + (&remote[1])", "remote + 3", "8"),
+    ("decay", "int", "(2 + remote)", "remote + 2", "8"),
+    ("incomplete", "int", "2 + (&remote[1])", "remote + 3", ""),
+    ("grouped", "int", "((2 * 2) + (&remote[1])) - 1", "remote + 4", "8"),
+    ("outer-cast", "char", "(char *)(2 + (&remote[1])) + 1", "(char *)&remote[3] + 1", "8"),
+    ("inner-cast", "int", "1 + (int *)(&remote[1])", "remote + 2", "8"),
+)
+FORMS += tuple(
+    Form(f"leading-external-array-{name}-{kind}",
+         f"@ {ty} *ptr = {expr};" if kind == "scalar" else f"@ struct ExtRef ref = {{ {expr} }};",
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == {expected}", 1,
+         preamble=f"extern int remote[{bound}];\nstruct ExtRef {{ {ty} *ptr; }};",
+         definition="int remote[8];")
+    for name, ty, expr, expected, bound in LEADING_EXTERNAL_ARRAY for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

@@ -1061,12 +1061,17 @@ static inline bool zc_eval_named_static_address(ZeroCCCompiler *c, size_t start,
     return true;
 }
 
-/* Recognize leading addition to a named static array or its explicit
+typedef struct {
+    ZcInitNamedAddr addr;
+    const ZeroCCFunction *external;
+} ZcInitLeadingAddr;
+
+/* Recognize leading addition to a named static or external array or its explicit
  * element address with the same checked grammar as a trailing offset.
  * Addition commutes; subtraction does not. Literal element selection
  * uses the common typed selector before subsequent pointer scaling. */
 static inline bool zc_eval_leading_named_sum(ZeroCCCompiler *c, size_t start,
-                                            ZeroCCTokType stop, ZcInitNamedAddr *out,
+                                            ZeroCCTokType stop, ZcInitLeadingAddr *out,
                                             ZcInitBadOffset *bad) {
     const ZeroCCToken *tokens = c->lex.tokens;
     size_t n = c->lex.token_count;
@@ -1111,7 +1116,10 @@ static inline bool zc_eval_leading_named_sum(ZeroCCCompiler *c, size_t start,
     ZeroCCSym *local = zero_cc_find_local(c, name);
     if ((local && !local->is_static_local) || strlen(name) >= 128) return false;
     ZeroCCGlobalVar *global = local ? NULL : find_global_var(c, name);
-    const ZeroCCType *type = local ? &local->type : global ? &global->type : NULL;
+    const ZeroCCFunction *external = local || global ? NULL : zero_cc_find_function(c, name);
+    if (external && (!external->is_object || external->is_nested || external->asm_name[0])) return false;
+    const ZeroCCType *type = local ? &local->type : (global ? &global->type :
+        (external ? &external->return_type : NULL));
     if (!type || type->tag != TYPE_ARRAY || !type->base || !type->base->size) return false;
     size_t scale = type->base->size, addend = 0;
     if (explicit_addr) {
@@ -1147,7 +1155,7 @@ static inline bool zc_eval_leading_named_sum(ZeroCCCompiler *c, size_t start,
             !zc_named_addr_ends(c, pos, stop)) return false;
     }
     *bad = issue;
-    *out = (ZcInitNamedAddr){global, local, pos, addend, scale};
+    *out = (ZcInitLeadingAddr){{global, local, pos, addend, scale}, external};
     return true;
 }
 
@@ -1155,7 +1163,7 @@ static inline bool zc_eval_leading_named_sum(ZeroCCCompiler *c, size_t start,
  * the cast operand's exact close. That address has already been scaled
  * by its own pointer type; use the outer cast only for later offsets. */
 static inline bool zc_eval_leading_named_offset(ZeroCCCompiler *c, size_t start,
-                                                ZeroCCTokType stop, ZcInitNamedAddr *out,
+                                                ZeroCCTokType stop, ZcInitLeadingAddr *out,
                                                 ZcInitBadOffset *bad) {
     if (zc_eval_leading_named_sum(c, start, stop, out, bad)) return true;
 
@@ -1176,18 +1184,18 @@ static inline bool zc_eval_leading_named_offset(ZeroCCCompiler *c, size_t start,
         start = next;
     }
     if (!scale || start >= n || tokens[start].type != TK_LPAREN) return false;
-    ZcInitNamedAddr inner;
+    ZcInitLeadingAddr inner;
     ZcInitBadOffset issue = {0};
     if (!zc_eval_leading_named_sum(c, start + 1, TK_RPAREN, &inner, &issue) ||
-        tokens[inner.end].type != TK_RPAREN) return false;
-    size_t end = inner.end + 1;
+        tokens[inner.addr.end].type != TK_RPAREN) return false;
+    size_t end = inner.addr.end + 1;
     if (issue.kind == ZC_INIT_BAD_OFFSET_RUNTIME_NAME) {
         if (!zc_init_scan_offset_end(c, end, groups, stop, &issue, &end)) return false;
-    } else if (!zc_walk_init_addr(c, &end, 0, groups, 0, NULL, scale, &inner.addend, &issue) ||
+    } else if (!zc_walk_init_addr(c, &end, 0, groups, 0, NULL, scale, &inner.addr.addend, &issue) ||
                !zc_named_addr_ends(c, end, stop)) return false;
     *bad = issue;
-    inner.end = end;
-    inner.scale = scale;
+    inner.addr.end = end;
+    inner.addr.scale = scale;
     *out = inner;
     return true;
 }

@@ -224,6 +224,15 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Leading Offsets of External Arrays (Sprint 1134)
+
+The checked leading addition route can resolve an external array when
+no local or same-TU object binds the name. It scales the offset by the
+declared selected type, including for a literal-indexed element and a
+checked pointer cast. The result uses the existing external object
+relocation with the symbol and byte addend. Trailing-only recognition
+and unsupported syntax keep their previous paths.
+
 ## Visible Block Storage in Brace Pointers (Sprint 1133)
 
 A static brace pointer initializer resolves a visible block static before
