@@ -334,6 +334,8 @@ ratchets for the load-bearing gates follow the tables.
 
 `ssh -V` matched exactly. A controlled `ssh -G -F` fixture matched on host, hostname, user, port and connection attempts. Direct local `sftp -D` uploads and downloads preserved a 67-byte fixture in all four GCC/ZeroCC client and server pairings. This was a local build and file-transfer check, not a network SSH session, authentication test or security assessment. It is recorded evidence, not a new CI gate.
 
+**Joint 3 initializer matrix (1062).** `python3 tools/verify/initializer_diff.py` generates declaration siblings by form and scope, then checks GCC, JIT, raw AOT and text AOT at `-O0` through `-O3`. Strict is the default; `--allow-known` is for matching the exact measured migration baseline and rejects stale entries. See the [initializer inventory](../joint-3-initializer-inventory.md) for producer and consumer coverage.
+
 **Projects, smoke, self-host**
 
 | Gate | What it proves |

@@ -213,6 +213,8 @@ live by construction, not by a second scan remembering to keep it.
 sibling shapes generated from the inventory table (form × scope × output
 mode), not hand-picked.
 
+**Inventory and baseline (1062).** See the [form-by-scope map](joint-3-initializer-inventory.md). Both historical file-scope compound-literal examples now pass. The generated fixture found a static-local compound-copy mismatch and a file-scope string-offset compile failure; neither is closed.
+
 ## Joint 4 — Virtual headers and sysroot precedence
 
 **Evidence.** Virtual `ctype.h` missing `isblank`/`isascii` (869);

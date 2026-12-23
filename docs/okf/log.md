@@ -14,6 +14,10 @@ status: active
 
 ## 2026-12-23: Updated `build-and-verification.md`
 
+- Sprint 1062: Map initializer relocation producers and consumers and record the generated Joint 3 matrix baseline.
+
+## 2026-12-23: Updated `build-and-verification.md`
+
 - Sprint 1052: Record the pinned OpenSSH build and local functional checks against the matching GCC/musl lane.
 
 ## 2026-12-23: Updated `frontend-and-types.md`
