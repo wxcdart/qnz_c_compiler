@@ -293,6 +293,8 @@ bool zero_cc_parse_fn_declarator(
     return decl_ok;
 }
 
+static size_t zc_grouped_fn_decl_end(const ZeroCCCompiler *c, size_t at);
+
 void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {  /* Sprint 114: extern, called from compile_unit.c */
     /* Skip static / inline / const / _Noreturn */
     bool fn_noreturn = false;
@@ -451,7 +453,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
          * tag/typedef name (C keeps tags in a separate namespace; typedef
          * names and function names share the ordinary one).  A function
          * pointer declarator opens with `(*`, so that shape keeps the
-         * type-name reading (`T (*f)(...)` returns T). */
+         * type-name reading (`T (*f)(...)` returns T), as does a grouped
+         * direct declarator (`T (f(...))` or `T (f)(...)`). */
         bool is_paren_fn_decl = (c->lex.token_pos + 4 < c->lex.token_count &&
             c->lex.tokens[c->lex.token_pos + 1].type == TK_LPAREN &&
             c->lex.tokens[c->lex.token_pos + 2].type == TK_IDENT &&
@@ -460,7 +463,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         bool ident_is_fn_name = (c->lex.token_pos + 2 < c->lex.token_count &&
             c->lex.tokens[c->lex.token_pos + 1].type == TK_LPAREN &&
             c->lex.tokens[c->lex.token_pos + 2].type != TK_STAR &&
-            !is_paren_fn_decl);
+            !is_paren_fn_decl &&
+            !zc_grouped_fn_decl_end(c, c->lex.token_pos + 1));
         if (tdef && !ident_is_fn_name) {
             fn_ret_type = *tdef;
             c->lex.token_pos++;
@@ -1961,6 +1965,28 @@ bool zero_cc_compile_top_level_decl(ZeroCCCompiler *c) {
     return false;
 }
 
+/* Recognize a grouped direct function declarator, not (*name)(params).
+ * Match only the redundant wrapper: the function parser checks parameters. */
+static size_t zc_grouped_fn_decl_end(const ZeroCCCompiler *c, size_t at) {
+    if (at + 2 >= c->lex.token_count || c->lex.tokens[at].type != TK_LPAREN ||
+        c->lex.tokens[at + 1].type != TK_IDENT || c->lex.tokens[at + 2].type != TK_LPAREN)
+        return 0;
+    unsigned depth = 1;
+    for (size_t i = at + 3; i < c->lex.token_count; i++) {
+        ZeroCCTokType token = c->lex.tokens[i].type;
+        if (token == TK_EOF || token == TK_LBRACE || token == TK_RBRACE || token == TK_SEMI)
+            return 0;
+        if (token == TK_LPAREN) depth++;
+        if (token != TK_RPAREN) continue;
+        if (--depth != 0) continue;
+        if (i + 2 >= c->lex.token_count || c->lex.tokens[i + 1].type != TK_RPAREN)
+            return 0;
+        ZeroCCTokType after = c->lex.tokens[i + 2].type;
+        return (after == TK_LBRACE || after == TK_SEMI || after == TK_COMMA) ? i + 1 : 0;
+    }
+    return 0;
+}
+
 bool zc_unparen_declarator(ZeroCCCompiler *c) {
     if (c->lex.token_pos + 2 >= c->lex.token_count) return false;
     if (c->lex.tokens[c->lex.token_pos].type != TK_LPAREN) return false;
@@ -1981,10 +2007,10 @@ bool zc_unparen_declarator(ZeroCCCompiler *c) {
             return false;
     }
     size_t a = c->lex.token_pos;
-    size_t close = 0;
+    size_t close = zc_grouped_fn_decl_end(c, a);
     if (c->lex.tokens[a + 2].type == TK_RPAREN) {
         close = a + 2;
-    } else {
+    } else if (!close) {
         int depth = 1;
         int dim_depth = 0;
         bool shape_ok = true;
@@ -2015,7 +2041,7 @@ bool zc_unparen_declarator(ZeroCCCompiler *c) {
             shape_ok = false;
             break;
         }
-        if (!shape_ok) return false;
+        if (!shape_ok || !close) return false;
     }
     memmove(&c->lex.tokens[close], &c->lex.tokens[close + 1],
             (c->lex.token_count - close - 1) * sizeof(c->lex.tokens[0]));

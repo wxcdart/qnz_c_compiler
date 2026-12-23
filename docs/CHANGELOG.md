@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1055: Accept file-scope grouped function declarators such as `T (f(int x))`, including macro-generated definitions and typedef return types.
+
 - Sprint 1054: Add POSIX password database enumeration to the virtual `<pwd.h>`: `setpwent`, `getpwent` and `endpwent`. The declarations use existing libc implementations.
 
 - Sprint 1053: Fix AArch64 comparisons against the 64-bit sign-bit constant. Optimized raw and text output keep unencodable constants in registers.
