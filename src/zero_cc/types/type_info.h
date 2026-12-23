@@ -204,9 +204,12 @@ static inline TypeInfo *zero_cc_type_to_typeinfo(Arena *perm, ZeroCCType t) {
                         me->modifiers == t_mods &&
                         me->size == t.size &&
                         me->member_count == t.member_count &&
-                        ((t.members != NULL && me->members == t.members) ||
-                         (t.struct_name[0] != '\0' &&
-                          strncmp(me->struct_name, t.struct_name, sizeof(me->struct_name) - 1) == 0))) {
+                        /* Materialized definitions may share a tag spelling in
+                         * different C scopes. Their member arrays, not their
+                         * spelling, identify the shared record graph. */
+                        (t.members ? me->members == t.members :
+                         (!me->members && t.struct_name[0] != '\0' &&
+                          strcmp(me->struct_name, t.struct_name) == 0))) {
                         zc_t2ti_depth--;
                         return me->ti;
                     }
