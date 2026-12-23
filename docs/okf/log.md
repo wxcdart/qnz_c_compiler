@@ -23,6 +23,7 @@ status: active
 - Sprint 1048: Use the RV32 ILP32D FP lane for fixed single-float record arguments and returns; preserve exhausted integer fallback.
 
 ## 2026-12-23 — Updated `frontend-and-types.md`
+- Sprint 1057: Report missing fields on known record layouts in unevaluated expressions and ratchet the diagnostics battery.
 - Sprint 1056: Key materialized record conversions by their member arrays instead of allowing a tag-spelling fallback.
 - Sprint 1055: Normalize grouped direct file-scope function declarators before the existing parser, preserving typedef returns and pointer binding.
 - Sprint 1043: register-const params, const pointer-typedef binding, static linkage inheritance, fnptr-typedef indirect calls, unsigned const evaluation, parenthesized string initializers, linux/mman.h + sys/mman.h surface

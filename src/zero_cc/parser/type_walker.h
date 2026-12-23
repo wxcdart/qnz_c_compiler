@@ -28,7 +28,7 @@ static inline ZeroCCType zero_cc_type_of_additive(ZeroCCCompiler *c, size_t *pos
 static inline ZeroCCType zero_cc_type_of_multiplicative(ZeroCCCompiler *c, size_t *pos);
 static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos);
 static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos);
-static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType base, const char *member_name);
+static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType base, size_t member_pos);
 static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_t *pos);
 static inline ZeroCCType zc_parse_struct_or_union_spec(ZeroCCCompiler *c, size_t *pos, ZeroCCTokType kw);
 static inline ZeroCCType zc_parse_enum_spec(ZeroCCCompiler *c, size_t *pos);
@@ -353,9 +353,7 @@ static inline ZeroCCType zc_type_symbol_postfix(ZeroCCCompiler *c, size_t *pos, 
         if (mt == TK_DOT || mt == TK_ARROW) {
             (*pos)++;
             if (c->lex.tokens[*pos].type == TK_IDENT) {
-                const char *mem_name = c->lex.tokens[*pos].str_val;
-                (*pos)++;
-                ty = zero_cc_type_find_member(c, ty, mem_name);
+                ty = zero_cc_type_find_member(c, ty, (*pos)++);
             }
             continue;
         }
@@ -493,9 +491,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
                     if (pt == TK_DOT || pt == TK_ARROW) {
                         (*pos)++;
                         if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_IDENT) {
-                            const char *mem_name = c->lex.tokens[*pos].str_val;
-                            (*pos)++;
-                            cast_ty = zero_cc_type_find_member(c, cast_ty, mem_name);
+                            cast_ty = zero_cc_type_find_member(c, cast_ty, (*pos)++);
                         }
                         continue;
                     }
@@ -530,9 +526,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
             if (pt == TK_DOT || pt == TK_ARROW) {
                 (*pos)++;
                 if (c->lex.tokens[*pos].type == TK_IDENT) {
-                    const char *mem_name = c->lex.tokens[*pos].str_val;
-                    (*pos)++;
-                    ty = zero_cc_type_find_member(c, ty, mem_name);
+                    ty = zero_cc_type_find_member(c, ty, (*pos)++);
                 }
                 continue;
             }
@@ -600,9 +594,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
                         if (mt == TK_DOT || mt == TK_ARROW) {
                             (*pos)++;
                             if (c->lex.tokens[*pos].type == TK_IDENT) {
-                                const char *mem_name = c->lex.tokens[*pos].str_val;
-                                (*pos)++;
-                                ty = zero_cc_type_find_member(c, ty, mem_name);
+                                ty = zero_cc_type_find_member(c, ty, (*pos)++);
                             }
                             continue;
                         }
@@ -643,9 +635,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
                     if (mt == TK_DOT || mt == TK_ARROW) {
                         (*pos)++;
                         if (c->lex.tokens[*pos].type == TK_IDENT) {
-                            const char *mem_name = c->lex.tokens[*pos].str_val;
-                            (*pos)++;
-                            ty = zero_cc_type_find_member(c, ty, mem_name);
+                            ty = zero_cc_type_find_member(c, ty, (*pos)++);
                         }
                         continue;
                     }
@@ -676,9 +666,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
             while (c->lex.tokens[*pos].type == TK_DOT) {
                 (*pos)++;
                 if (c->lex.tokens[*pos].type == TK_IDENT) {
-                    const char *mem_name = c->lex.tokens[*pos].str_val;
-                    (*pos)++;
-                    ty = zero_cc_type_find_member(c, ty, mem_name);
+                    ty = zero_cc_type_find_member(c, ty, (*pos)++);
                 }
             }
             return ty;
@@ -699,9 +687,10 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
     return unknown_ty;
 }
 
-static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType base, const char *member_name)
+static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType base, size_t member_pos)
 {
-    (void)c;
+    const ZeroCCToken *tok = &c->lex.tokens[member_pos];
+    const char *member_name = tok->allocated_str ? tok->allocated_str : tok->str_val;
     if (base.tag == TYPE_PTR && base.base) {
         base = *base.base;
     }
@@ -727,7 +716,16 @@ static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType 
         }
         return member_ty;
     }
-    /* Member not found - return int */
+    /* Unevaluated operands still require valid member lookup (C 6.5.2.3).
+     * Diagnose a known layout, not a memberless/incomplete snapshot. */
+    if (base.members) {
+        size_t saved_pos = c->lex.token_pos;
+        c->lex.token_pos = member_pos;
+        diag_report_error_at_token(c, "'%s' has no member named '%s'",
+                                   base.struct_name[0] ? base.struct_name :
+                                   (base.tag == TYPE_UNION ? "union" : "struct"), member_name);
+        c->lex.token_pos = saved_pos;
+    }
     return zero_cc_type_int();
 }
 

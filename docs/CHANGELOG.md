@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1057: Diagnose missing fields of known records in unevaluated operands instead of folding them as integers.
+
 - Sprint 1056: Keep equal-sized struct and union definitions from aliasing in the type conversion cache when separate C scopes reuse a tag.
 
 - Sprint 1055: Accept file-scope grouped function declarators such as `T (f(int x))`, including macro-generated definitions and typedef return types.

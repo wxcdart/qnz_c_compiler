@@ -61,7 +61,7 @@ static inline ZeroCCType zero_cc_type_of_multiplicative(ZeroCCCompiler *c, size_
 static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos);
 static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos);
 
-static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType base, const char *member_name);
+static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType base, size_t member_pos);
 /* C23 6.2.5: fixed underlying type for enums (`enum e : unsigned int`).
  * Parsed immediately after the enum tag (or after `enum` for anonymous
  * enums), i.e. the `: <type>` between the tag and the body.

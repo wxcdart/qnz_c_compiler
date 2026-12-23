@@ -273,6 +273,17 @@
       "gcc_categories": [
         "lvalue-required"
       ]
+    },
+    "45_sizeof_missing_member": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 3,
+      "zerocc_categories": [
+        "no-member"
+      ],
+      "gcc_error_count": 3,
+      "gcc_categories": [
+        "no-member"
+      ]
     }
   }
 }
