@@ -80,7 +80,11 @@ SMOKE = {
     "stdbool.h": "bool value = true; (void)value;",
     "stddef.h": "(void)sizeof(ptrdiff_t); (void)sizeof(size_t);",
     "stdint.h": "(void)sizeof(int32_t); (void)sizeof(uint64_t);",
-    "linux/mman.h": "(void)MLOCK_ONFAULT; (void)MAP_FIXED_NOREPLACE;",
+    "linux/mman.h": '(void)MLOCK_ONFAULT; '
+                    '_Static_assert(MAP_HUGETLB == 0x40000, "MAP_HUGETLB"); '
+                    '_Static_assert(MAP_FIXED_NOREPLACE == 0x100000, "MAP_FIXED_NOREPLACE");',
+    "sys/mman.h": ('_Static_assert(MAP_HUGETLB == 0x40000, "MAP_HUGETLB"); '
+                   '_Static_assert(MAP_FIXED_NOREPLACE == 0x100000, "MAP_FIXED_NOREPLACE");'),
 }
 
 

@@ -106,6 +106,15 @@ native function inventory moves from 297 present and 483 unresolved
 to 301 present and 479 unresolved; the 23 existing exact exclusions
 are unchanged.
 
+### Shared mapping flags (Sprint 1139)
+
+Virtual `sys/mman.h` now defines `MAP_HUGETLB` and
+`MAP_FIXED_NOREPLACE`. Both values match the five musl target references
+and the existing virtual `linux/mman.h`. Both include orders preserve
+those values. `MLOCK_ONFAULT` stays in `linux/mman.h` only. Header
+selection and memory-mapping functions are unchanged. The remaining
+35 to 37 reference macro gaps in the measured flag families stay open.
+
 ### Remaining declaration review
 
 For declaration coverage, keep per-header names present, explicitly

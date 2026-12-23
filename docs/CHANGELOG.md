@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1139: Expose `MAP_HUGETLB` and `MAP_FIXED_NOREPLACE` from virtual `sys/mman.h`, with the same values as `linux/mman.h` in either include order.
+
 - Sprint 1138: Declare `acosf`, `fmaf`, `lrintf`, and `llrintf` in virtual `math.h` and check their exact function types in both header routes.
 
 - Sprint 1074: Complete the Linux-generic virtual `errno.h` constants, correct `ENOLCK`, remove a second unreachable definition, and verify values and aliases against vendored musl.
