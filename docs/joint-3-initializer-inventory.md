@@ -79,6 +79,11 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1092 shares label recognition and relocation construction between
+static-local scalar pointers and brace leaves. The result keeps its
+owning function and the label names. Grouping and pointer casts now work
+in scalars, and brace label differences keep their destination widths.
+
 Sprint 1091 moves grouped named storage recognition to one typed result:
 selected storage, byte addend, selected-object stride and end token. File
 scalar, brace and static-local scalar paths take the same result after

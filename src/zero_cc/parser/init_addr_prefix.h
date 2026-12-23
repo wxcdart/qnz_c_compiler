@@ -126,6 +126,51 @@ static inline void zc_close_addr_parens(ZeroCCCompiler *c, size_t *pos, int *pde
     }
 }
 
+typedef struct {
+    const char *first, *second;
+    size_t end;
+    int function_index;
+    int groups;
+} ZcInitLabelAddr;
+
+/* A label belongs to the active function, even though its initializer
+ * is stored in data. Brace destinations can also take a label difference. */
+static inline bool zc_init_label_addr(ZeroCCCompiler *c, size_t pos, int groups,
+                                       bool allow_difference, ZcInitLabelAddr *addr) {
+    const ZeroCCToken *tokens = c->lex.tokens;
+    size_t n = c->lex.token_count;
+    if (pos + 1 >= n || tokens[pos].type != TK_LOGAND || tokens[pos + 1].type != TK_IDENT)
+        return false;
+    const char *first = tokens[pos + 1].str_val;
+    const char *second = NULL;
+    pos += 2;
+    zc_close_addr_parens(c, &pos, NULL, &groups);
+    if (allow_difference && pos + 2 < n && tokens[pos].type == TK_MINUS &&
+        tokens[pos + 1].type == TK_LOGAND && tokens[pos + 2].type == TK_IDENT) {
+        second = tokens[pos + 2].str_val;
+        pos += 3;
+        zc_close_addr_parens(c, &pos, NULL, &groups);
+    }
+    int fn = c->syms.function_count ? (int)(c->syms.function_count - 1) : 0;
+    *addr = (ZcInitLabelAddr){first, second, pos, fn, groups};
+    return true;
+}
+
+static inline ZeroCCDataReloc zc_init_label_reloc(const ZcInitLabelAddr *addr, size_t patch,
+                                                  size_t result_size) {
+    ZeroCCDataReloc dr = {.data_patch_offset = patch, .target_global_idx = addr->function_index};
+    if (addr->second) {
+        dr.target_kind = 6;
+        dr.rodata_offset = result_size ? result_size : 4;
+        snprintf(dr.target_extern_name, sizeof(dr.target_extern_name),
+                 "%.60s - %.60s", addr->first, addr->second);
+    } else {
+        dr.target_kind = 5;
+        snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%s", addr->first);
+    }
+    return dr;
+}
+
 /* Trailing +/- constant on an address leaf, scaled (Sprint 831). */
 static inline void zc_addr_const_offset(ZeroCCCompiler *c, size_t *ap, size_t scale, size_t *addoff) {
     if (*ap + 1 < c->lex.token_count && c->lex.tokens[*ap + 1].type == TK_NUM &&

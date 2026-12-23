@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1092: Accept grouped and pointer-cast label addresses in static-local scalars through the shared label initializer path.
+
 - Sprint 1091: Share grouped named-storage address recognition and results across static initializer routes.
 
 - Sprint 1090: Preserve grouped record-array arrow addresses when a constant integer precedes the array.

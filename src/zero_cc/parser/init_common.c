@@ -2268,33 +2268,12 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             ZcAddrPrefix pfx;
             c->lex.token_pos = zc_skip_addr_prefix(c, c->lex.token_pos, &pfx);
             int gdepth = pfx.gdepth;
-            if (c->lex.tokens[c->lex.token_pos].type == TK_LOGAND &&
-                c->lex.token_pos + 1 < c->lex.token_count &&
-                c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) {
-                const char *lbl_name = c->lex.tokens[c->lex.token_pos + 1].str_val;
-                c->lex.token_pos += 2; /* consume '&&' and ident */
-                const char *lbl_name2 = NULL;
-                zc_close_addr_parens(c, &c->lex.token_pos, NULL, &gdepth);
-                if (c->lex.token_pos + 2 < c->lex.token_count &&
-                    c->lex.tokens[c->lex.token_pos].type == TK_MINUS &&
-                    c->lex.tokens[c->lex.token_pos + 1].type == TK_LOGAND &&
-                    c->lex.tokens[c->lex.token_pos + 2].type == TK_IDENT) {
-                    lbl_name2 = c->lex.tokens[c->lex.token_pos + 2].str_val;
-                    c->lex.token_pos += 3; /* consume '-', '&&', and ident */
-                }
-                zc_close_addr_parens(c, &c->lex.token_pos, NULL, &gdepth);
+            ZcInitLabelAddr label;
+            if (zc_init_label_addr(c, c->lex.token_pos, gdepth, true, &label)) {
+                c->lex.token_pos = label.end;
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                    ZeroCCDataReloc dr = {0};
-                    dr.data_patch_offset = data_patch_off + tgt.abs_off;
-                    if (lbl_name2) {
-                        dr.target_kind = 6; /* code label difference (&&l1 - &&l2) */
-                        dr.rodata_offset = tgt.scalar_sz ? tgt.scalar_sz : 4;
-                        snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%.60s - %.60s", lbl_name, lbl_name2);
-                    } else {
-                        dr.target_kind = 5; /* code label target */
-                        snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%s", lbl_name);
-                    }
-                    dr.target_global_idx = (c->syms.function_count > 0) ? (int)(c->syms.function_count - 1) : 0;
+                    ZeroCCDataReloc dr = zc_init_label_reloc(&label, data_patch_off + tgt.abs_off,
+                                                               tgt.scalar_sz);
                     zc_record_static_init_reloc(c, &dr);
                 }
                 zc_init_cursor_leaf(cursor, has_desig, &tgt);
@@ -3397,6 +3376,13 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     if (sym->type.tag == TYPE_PTR) {
         size_t save = c->lex.token_pos;
         bool ok = false;
+        ZcInitLabelAddr label;
+        ZcAddrPrefix prefix;
+        size_t atom = zc_skip_addr_prefix(c, save, &prefix);
+        bool has_label = !prefix.has_non_pointer_cast &&
+            zc_init_label_addr(c, atom, prefix.gdepth, false, &label) &&
+            !label.groups && label.end < c->lex.token_count &&
+            (c->lex.tokens[label.end].type == TK_SEMI || c->lex.tokens[label.end].type == TK_COMMA);
         ZcInitNamedAddr decay;
         if ((zc_init_member_pointer(c, save, true, false, &decay) ||
              zc_init_member_pointer(c, save, true, true, &decay)) &&
@@ -3412,7 +3398,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             c->lex.token_pos = decay.end;
             return true;
         }
-        if (c->lex.token_pos < c->lex.token_count &&
+        if (!has_label && c->lex.token_pos < c->lex.token_count &&
             (c->lex.tokens[c->lex.token_pos].type == TK_NUM ||
              c->lex.tokens[c->lex.token_pos].type == TK_MINUS ||
              c->lex.tokens[c->lex.token_pos].type == TK_PLUS ||
@@ -3436,11 +3422,10 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             }
             c->lex.token_pos = start;
         }
-        if (c->lex.token_pos < c->lex.token_count &&
+        if (has_label || (c->lex.token_pos < c->lex.token_count &&
             (c->lex.tokens[c->lex.token_pos].type == TK_AMP ||
-             c->lex.tokens[c->lex.token_pos].type == TK_LOGAND ||
              c->lex.tokens[c->lex.token_pos].type == TK_IDENT ||
-             c->lex.tokens[c->lex.token_pos].type == TK_STRING)) {
+             c->lex.tokens[c->lex.token_pos].type == TK_STRING))) {
             ZeroCCDataReloc pending = { .data_patch_offset = sym->static_data_offset,
                 .target_global_idx = -1 };
             ZcInitStringAddr string = {0};
@@ -3452,18 +3437,9 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 c->out.data_section.length = cap_end;
             }
             if (dr) dr->data_patch_offset = sym->static_data_offset;
-            if (c->lex.tokens[c->lex.token_pos].type == TK_LOGAND &&
-                c->lex.token_pos + 1 < c->lex.token_count &&
-                c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) {
-                snprintf(dr->target_extern_name, sizeof(dr->target_extern_name),
-                         "%s", c->lex.tokens[c->lex.token_pos + 1].str_val);
-                c->lex.token_pos += 2;
-                if (dr) {
-                    dr->target_kind = 5;
-                    dr->target_data_offset = 0;
-                    dr->target_global_idx = (c->syms.function_count > 0) ?
-                        (int)(c->syms.function_count - 1) : 0;
-                }
+            if (has_label) {
+                if (dr) *dr = zc_init_label_reloc(&label, sym->static_data_offset, 0);
+                c->lex.token_pos = label.end;
                 ok = true;
             } else if (c->lex.tokens[c->lex.token_pos].type == TK_AMP) {
                 c->lex.token_pos++;
