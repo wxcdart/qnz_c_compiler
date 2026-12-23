@@ -2083,7 +2083,7 @@ static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route
     size_t bad_at = SIZE_MAX, bad_end = 0;
     if (route != ZC_INIT_ADDR_FILE_FUNCTION &&
         (zc_eval_named_array_decay(c, start, decay, stop, &out->as.named, &bad_at, &bad_end) ||
-         zc_eval_leading_array_offset(c, start, stop, &out->as.named))) {
+         zc_eval_leading_named_offset(c, start, stop, &out->as.named))) {
         out->kind = ZC_INIT_ADDR_NAMED;
         out->end = out->as.named.end;
         out->use_base_marker = false;

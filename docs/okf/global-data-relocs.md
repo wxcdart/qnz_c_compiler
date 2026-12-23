@@ -224,6 +224,14 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Leading Offsets to Explicit Elements (Sprint 1120)
+
+The leading addition stage accepts `n + &array[literal]` for a named
+static array. It uses the existing typed element selector to produce the
+initial byte offset, then applies the checked leading and trailing offsets
+with the selected type's scale. It does not admit pointer casts or other
+address-of shapes to this route.
+
 ## Invalid Checked Array Offsets (Sprint 1119)
 
 A checked trailing offset that divides by integer literal zero gets an

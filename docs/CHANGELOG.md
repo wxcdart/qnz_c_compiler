@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1120: Stage checked leading offsets before explicit named static array element addresses.
+
 - Sprint 1119: Reject known zero literal divisors before fallback in checked static array offsets.
 
 - Sprint 1118: Stage checked integer addition before a named static array.

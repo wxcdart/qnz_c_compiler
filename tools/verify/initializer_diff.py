@@ -267,6 +267,23 @@ FORMS += tuple(
 )
 
 
+LEADING_ELEMENT_OFFSETS = (
+    ("direct", "2 + &a[1]", 3),
+    ("wrapped", "(2 * 1) + (&a[1])", 3),
+    ("lvalue-group", "(2 * 1) + (&(a[1]))", 3),
+    ("repeat", "((2 * 1) + (&a[1])) + 1", 4),
+    ("negative", "(-2) + (&a[3])", 1),
+    ("cast-int", "(unsigned char)257 + (&a[1])", 2),
+)
+FORMS += tuple(
+    Form(f"checked-leading-element-{name}-{kind}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n" +
+         (f"@ int *ptr = {expr};" if kind == "scalar" else f"@ struct Ref ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == &a[{index}]", 1)
+    for name, expr, index in LEADING_ELEMENT_OFFSETS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

@@ -812,11 +812,11 @@ static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
     return false;
 }
 
-/* Recognize integer + named static array with the same checked integer
- * grammar as a trailing offset. Addition commutes; subtraction does not.
- * With no pointer cast, both operands and subsequent offsets use the
- * named array's element scale. */
-static inline bool zc_eval_leading_array_offset(ZeroCCCompiler *c, size_t start,
+/* Recognize leading addition to a named static array or its explicit
+ * element address with the same checked grammar as a trailing offset.
+ * Addition commutes; subtraction does not. Literal element selection
+ * uses the common typed selector before subsequent pointer scaling. */
+static inline bool zc_eval_leading_named_offset(ZeroCCCompiler *c, size_t start,
                                                 ZeroCCTokType stop, ZcInitNamedAddr *out) {
     const ZeroCCToken *tokens = c->lex.tokens;
     size_t n = c->lex.token_count;
@@ -832,6 +832,12 @@ static inline bool zc_eval_leading_array_offset(ZeroCCCompiler *c, size_t start,
     }
     size_t pos = op + 1;
     groups += zc_init_open_lvalue_groups(c, &pos);
+    bool explicit_addr = pos < n && tokens[pos].type == TK_AMP;
+    int lvalue_groups = 0;
+    if (explicit_addr) {
+        pos++;
+        lvalue_groups = zc_init_open_lvalue_groups(c, &pos);
+    }
     if (pos >= n || tokens[pos].type != TK_IDENT) return false;
     const char *name = tokens[pos++].str_val;
     ZeroCCSym *local = zero_cc_find_local(c, name);
@@ -839,10 +845,24 @@ static inline bool zc_eval_leading_array_offset(ZeroCCCompiler *c, size_t start,
     ZeroCCGlobalVar *global = local ? NULL : find_global_var(c, name);
     const ZeroCCType *type = local ? &local->type : global ? &global->type : NULL;
     if (!type || type->tag != TYPE_ARRAY || !type->base || !type->base->size) return false;
-    size_t scale = type->base->size;
+    size_t scale = type->base->size, addend = 0;
+    if (explicit_addr) {
+        zc_close_addr_parens(c, &pos, NULL, &lvalue_groups);
+        if (pos + 2 >= n || tokens[pos].type != TK_LBRACKET ||
+            tokens[pos + 1].type != TK_NUM || tokens[pos + 1].int_suffix ||
+            tokens[pos + 1].num_val < 0 || tokens[pos + 2].type != TK_RBRACKET) return false;
+        ZcInitObjectPath path = {.type = *type, .end = pos};
+        if (zc_init_object_selector(c, &path, ZC_INIT_SELECT_GROUPED_LVALUE) != 1)
+            return false;
+        pos = path.end;
+        addend = path.addend;
+        scale = path.type.size;
+        zc_close_addr_parens(c, &pos, NULL, &lvalue_groups);
+        if (lvalue_groups || !scale) return false;
+    }
     ZCConstVal amount = parse_multiplicative(c, &start);
     if (start != op || amount.kind != ZC_CV_INT || amount.w128) return false;
-    size_t addend = (size_t)amount.i * scale;
+    addend += (size_t)amount.i * scale;
     for (;;) {
         zc_close_addr_parens(c, &pos, NULL, &groups);
         if (!zc_init_grouped_delta(c, &pos, &addend, scale, true)) break;

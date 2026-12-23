@@ -64,6 +64,11 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1120 extends the leading offset stage to `n + &array[literal]`.
+The existing typed array selector establishes the base byte offset and
+element size. A grouped address or a grouped integer can precede further
+checked offsets. Pointer casts and more general address-of forms are separate.
+
 Sprint 1119 stops the named-array fallback when a complete checked
 trailing static offset divides by a literal zero. Grouping and unary signs
 on the zero are covered. The static address stage diagnoses the invalid
