@@ -118,6 +118,11 @@ file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms
 are outside this slice.
 
+Sprint 1109 uses the checked shared address result for file scalar
+address-of named lvalues with integer products or arithmetic groups.
+Wrapped and pointer-cast spellings retain the left operand's type scale.
+Literal-only offsets and file-scope decay stay on their existing paths.
+
 Sprint 1108 diagnoses a runtime local read in the supported arithmetic
 following wrapped named array decay in a block scalar. The older integer
 fallback could accept these forms, including a local shadowing an enum.

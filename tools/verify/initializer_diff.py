@@ -140,6 +140,20 @@ FORMS += tuple(
 )
 
 
+FILE_NAMED_OFFSETS = (
+    ("product", "&a[1] + (2 * 1)"),
+    ("sum", "&a[1] + ((1 + 2) - 1)"),
+    ("wrapped", "(&a[1]) + (2 * 1)"),
+    ("cast", "(int *)&a[1] + (2 * 1)"),
+)
+FORMS += tuple(
+    Form(f"file-checked-named-{name}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n" + f"@ int *ptr = {expr};",
+         "ptr == &a[3]", 1, ("file", "auto"))
+    for name, expr in FILE_NAMED_OFFSETS
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1109: Fix checked grouped integer offsets on file-scope named lvalue addresses.
+
 - Sprint 1108: Reject runtime local offsets after wrapped named array decay in block static pointer initializers.
 
 - Sprint 1107: Accept checked integer groups and enum offsets after named array decay in static braces and block scalars.

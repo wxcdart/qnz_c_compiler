@@ -1998,16 +1998,33 @@ static bool zc_eval_file_string_addr(ZeroCCCompiler *c, size_t start,
     return true;
 }
 
-/* Parse a named operand once. Only the static-local scalar route sends
- * outer grouping and pointer casts here before its integer fallback;
- * the other routes retain their existing arithmetic admission rules. */
+/* File scalars retain the old path for plain offsets and enum-only
+ * terms. Admit products or infix arithmetic in integer operand groups. */
+static bool zc_init_file_offset_has_arithmetic(ZeroCCCompiler *c, size_t begin, size_t end) {
+    size_t groups = 0;
+    ZeroCCTokType prev = TK_EOF;
+    for (size_t i = begin; i < end; i++) {
+        ZeroCCTokType tok = c->lex.tokens[i].type;
+        if (tok == TK_LPAREN) groups++;
+        if (tok == TK_RPAREN && groups) groups--;
+        bool prev_atom = prev == TK_NUM || prev == TK_CHAR_LIT || prev == TK_IDENT || prev == TK_RPAREN;
+        if (tok == TK_STAR || (groups && prev_atom && (tok == TK_PLUS || tok == TK_MINUS))) return true;
+        prev = tok;
+    }
+    return false;
+}
+
+/* Parse a named operand once. File and block scalars can probe outer
+ * grouping and pointer casts before their compatibility paths. */
 static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
                                           ZcInitAddrRoute route, ZeroCCTokType stop,
                                           ZcInitNamedAddr *out) {
     if (start >= c->lex.token_count) return false;
     size_t atom = start;
     ZcAddrPrefix prefix;
-    bool wrapped = route == ZC_INIT_ADDR_LOCAL_SCALAR && c->lex.tokens[start].type == TK_LPAREN;
+    bool file = route == ZC_INIT_ADDR_FILE_SCALAR;
+    bool wrapped = (file || route == ZC_INIT_ADDR_LOCAL_SCALAR) &&
+        c->lex.tokens[start].type == TK_LPAREN;
     if (wrapped) {
         atom = zc_skip_addr_prefix(c, start, &prefix);
         if (prefix.has_non_pointer_cast || prefix.n == (int)(sizeof(prefix.scale) / sizeof(prefix.scale[0])))
@@ -2031,12 +2048,14 @@ static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
     bool literal_closed = !wrapped || zc_walk_brace_addr(c, &literal.end, 0, prefix.gdepth, 0,
                                                         &prefix, scale, &literal.addend);
     if (literal_closed && zc_named_addr_ends(c, literal.end, stop)) {
+        if (file && wrapped) return false;
         path = literal;
     } else {
-        if (route != ZC_INIT_ADDR_LOCAL_SCALAR && route != ZC_INIT_ADDR_BRACE) return false;
         const ZeroCCSym *visible = zero_cc_find_local(c, name);
         if (visible && visible != local) return false;
-        if (!zc_eval_named_integer_offset(c, &path, wrapped ? &prefix : NULL, scale, stop)) return false;
+        size_t tail = path.end;
+        if (!zc_eval_named_integer_offset(c, &path, wrapped ? &prefix : NULL, scale, stop) ||
+            (file && !zc_init_file_offset_has_arithmetic(c, tail, path.end))) return false;
     }
     *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
     return true;
