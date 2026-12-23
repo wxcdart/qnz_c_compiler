@@ -3269,7 +3269,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         !abi_float_arg && !arg_is_f32_va && !arg_is_long_double && !arg_is_wide_fp &&
                         int_arg_idx + fp_arg_idx <= IR_CALL_MAX_ARGS - 2) {
                         zc_ilp32_call_spill_double(c, temp, gp_regs_avail, &gp_stream, &stack_arg_count,
-                            &int_arg_idx, int_spill_offsets, int_spill_stack_pos, is_callee_variadic ? NULL : formal);
+                            &int_arg_idx, int_spill_offsets, int_spill_stack_pos, is_var_arg ? NULL : formal);
                         fp_stream++;
                     } else if (arg_is_wide_fp) {
                         /* __float128 / _Float128 / _Float64x: 16 bytes =

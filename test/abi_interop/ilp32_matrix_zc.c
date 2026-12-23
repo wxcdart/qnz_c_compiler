@@ -325,6 +325,30 @@ int mx_float_overflow_cap(int guard)
 }
 #endif
 
+#if defined(__riscv) && __riscv_xlen == 32
+/* The first named overflow double splits at a7. Two intervening
+ * ints make the fully stacked double skip word 3. The final named
+ * tag occupies word 6, before the anonymous int/double/int tail. */
+int mx_var_double_overflow(int a, int b, int c, int d, int e, int f, int g,
+                           double f0, double f1, double f2, double f3,
+                           double f4, double f5, double f6, double f7,
+                           double split, int t0, int t1, double full, int tag, ...)
+{
+    __builtin_va_list ap;
+    va_start(ap, tag);
+    int first = va_arg(ap, int);
+    double mid = va_arg(ap, double);
+    int last = va_arg(ap, int);
+    va_end(ap);
+    return a == 11 && b == 22 && c == 33 && d == 44 && e == 55 && f == 66 &&
+           g == 77 && f0 == 1.125 && f1 == 2.25 && f2 == 3.5 && f3 == 4.125 &&
+           f4 == 5.25 && f5 == 6.5 && f6 == 7.125 && f7 == 8.25 &&
+           split == -0x1.23456789abcdep+3 && t0 == 88 && t1 == 99 &&
+           full == 0x1.987654321abcdp+3 && tag == 111 && first == 122 &&
+           mid == -0x1.13579bdf02468p+4 && last == 133;
+}
+#endif
+
 /* The static-chain thunk must not touch either unnamed argument stream. */
 typedef int (*MxVarScalar)(int, ...);
 typedef struct S24 (*MxVarSret)(int, int, int, int, int, int, int, double, ...);

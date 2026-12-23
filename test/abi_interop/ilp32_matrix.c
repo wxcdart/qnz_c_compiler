@@ -16,6 +16,7 @@
  * expect: indirect_fixed_sret=17,1,1,1,1,1 indirect_var_sret=73,1,1,1,1,1
  * expect: fixed_capture_scalar=1 fixed_capture_direct=1 fixed_capture_sret=73,1,1,1,1,1
  * expect: fixed_capture_composite=1 fixed_capture_named_pair=1 fixed_double_overflow=1
+ * expect: var_double_overflow=1
  * expect: float_overflow_fixed=1 float_overflow_var=1 float_overflow_cap=1
  * expect: unnamed_pair_reg=1 unnamed_pair_stack=1
  * expect: var_capture_scalar=1 var_capture_direct=1 var_capture_sret=73,1,1,1,1,1 var_capture_sret_direct=73,1,1,1,1,1
@@ -158,6 +159,13 @@ __attribute__((noinline)) int mx_call_float_overflow_cap(MxFloatOverflow fn)
 }
 #endif
 
+#if defined(__riscv) && __riscv_xlen == 32
+int mx_var_double_overflow(int, int, int, int, int, int, int,
+                           double, double, double, double,
+                           double, double, double, double,
+                           double, int, int, double, int, ...);
+#endif
+
 typedef int (*MxVarScalar)(int, ...);
 int mx_var_capture_scalar(int, int);
 struct S24 mx_var_capture_sret(int, int);
@@ -263,6 +271,14 @@ int main(void) {
 #endif
     printf("float_overflow_fixed=%d float_overflow_var=%d float_overflow_cap=%d\n",
            float_fixed, float_var, float_cap);
+    int var_double_overflow = 1;
+#if defined(__riscv) && __riscv_xlen == 32
+    var_double_overflow = mx_var_double_overflow(11, 22, 33, 44, 55, 66, 77,
+        1.125, 2.25, 3.5, 4.125, 5.25, 6.5, 7.125, 8.25,
+        -0x1.23456789abcdep+3, 88, 99, 0x1.987654321abcdp+3, 111,
+        122, -0x1.13579bdf02468p+4, 133);
+#endif
+    printf("var_double_overflow=%d\n", var_double_overflow);
     int vc = mx_var_capture_scalar(73, 0);
     int vd = mx_var_capture_scalar(73, 1);
     struct S24 vs = mx_var_capture_sret(73, 0);

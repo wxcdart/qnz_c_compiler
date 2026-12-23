@@ -114,10 +114,10 @@ static inline void zc_ilp32_call_spill_float(ZeroCCCompiler *c, int temp, int gp
 static inline void zc_ilp32_call_spill_double(ZeroCCCompiler *c, int temp, int gp_cap,
                                               int *gp_stream, int *stack_count, int *int_idx,
                                               int32_t *offsets, uint8_t *positions,
-                                              const ZeroCCType *fixed_param) {
+                                              const ZeroCCType *named_param) {
     bool rv32 = c->tgt.isa == ISA_RISCV32;
-    bool shared = rv32 && gp_cap == ABI32_RV32_CORE_REGS && fixed_param &&
-                  fixed_param->tag == TYPE_DOUBLE && !fixed_param->is_decimal && !fixed_param->is_complex;
+    bool shared = rv32 && gp_cap == ABI32_RV32_CORE_REGS && named_param &&
+                  named_param->tag == TYPE_DOUBLE && !named_param->is_decimal && !named_param->is_complex;
     Abi32Rv32Pair pair = {0};
     if (shared) {
         pair = abi32_rv32_take_named_scalar_pair(gp_stream, stack_count);

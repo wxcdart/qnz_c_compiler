@@ -1140,7 +1140,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 /* Mirror the caller's named-double overflow word stream. */
                 int cap = BE(c)->conv->int_arg_reg_count;
                 bool rv32 = c->tgt.isa == ISA_RISCV32;
-                bool shared = rv32 && !fn->is_variadic && cap == ABI32_RV32_CORE_REGS &&
+                bool shared = rv32 && cap == ABI32_RV32_CORE_REGS &&
                               !sym->type.is_decimal && !sym->type.is_complex && !sym->type.is_float128;
                 Abi32Rv32Pair pair = {0};
                 if (shared) pair = abi32_rv32_take_named_scalar_pair(&int_idx, &stack_idx);

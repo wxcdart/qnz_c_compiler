@@ -262,7 +262,9 @@ or branch, rather than keeping a scratch ordering value across the IR.
   accounting, and fixed trampoline entry/target placement use that rule;
   unnamed arguments and aggregates keep their own rules. When `fa0`–`fa7`
   fill, fixed RV32 double callers and callees use this same pair decision
-  (1040), keeping spill and save order unchanged. For unnamed `long long`
+  (1040). The named prefix of variadic signatures uses that decision too
+  (1044), as `va_start` already did. Spill and save order are unchanged.
+  For unnamed `long long`
   and `double`, caller placement and `va_arg` use one even/no-split recipe
   with aligned stack overflow that closes the core stream (1041). Dummy
   register moves and runtime cursor emission stay in their consumers.
