@@ -295,6 +295,32 @@ def test_dead_global_data_stripping(tmp):
     print("  [PASS] Cross-TU dead global data & BSS stripping (verified via nm)")
 
 
+def test_initializer_edge_liveness(tmp):
+    definitions = Path(tmp) / "edge_definitions.c"
+    references = Path(tmp) / "edge_references.c"
+    definitions.write_text("""int edge_live[4] = { 2, 3, 5, 7 };
+                            int edge_dead[4] = { 11, 13, 17, 19 };\n""")
+    references.write_text("""extern int edge_live[4], edge_dead[4];
+        static int *edge_dead_leaf = edge_dead + 2;
+        static int **edge_dead_chain = &edge_dead_leaf;
+        static int *edge_leaf = edge_live + 2;
+        static int **edge_chain = &(edge_leaf);
+        static int ***edge_root = &(edge_chain);
+        int main(void) { int *p = **edge_root; if (*p != 5) return 1;
+                         *p += 1; return ***edge_root != 6; }\n""")
+    for opt in ("-O0", "-O1", "-O2", "-O3"):
+        out = str(Path(tmp) / f"edge_live_{opt}")
+        rc, _, err = run_cmd([BIN, opt, "-flto", str(definitions), str(references), "-o", out])
+        assert rc == 0, f"Initializer edge liveness build {opt}: {err}"
+        assert run_cmd([out])[0] == 0, f"Initializer edge liveness run {opt}"
+        rc, symbols, err = run_cmd(["nm", out])
+        assert rc == 0, f"Initializer edge liveness nm {opt}: {err}"
+        names = {line.split()[-1] for line in symbols.splitlines() if line.split()}
+        assert "edge_live" in names, f"Reloc-only target lost at {opt}"
+        assert not any(name.startswith("edge_dead") for name in names), f"Dead sibling kept at {opt}"
+    print("  [PASS] Cross-TU committed initializer edges keep their transitive target live at O0-O3")
+
+
 def test_const_aggregate_propagation(tmp):
     tu1 = os.path.join(tmp, "ag1.c")
     tu2 = os.path.join(tmp, "ag2.c")
@@ -383,11 +409,12 @@ def main():
         test_struct_abi(tmp)
         test_cross_tu_ipcp_cloning(tmp)
         test_dead_global_data_stripping(tmp)
+        test_initializer_edge_liveness(tmp)
         test_const_aggregate_propagation(tmp)
         test_aggregate_array_addresses(tmp)
 
     print("============================================================")
-    print("Results: All 13 LTO Battery Tests PASSED!")
+    print("Results: All 14 LTO Battery Tests PASSED!")
     print("============================================================")
     return 0
 

@@ -23,6 +23,7 @@ class Form:
     scopes: tuple = SCOPES
     before_result: str = ""
     preamble: str = ""
+    definition: str = ""
 
 
 FORMS = (
@@ -58,6 +59,40 @@ FORMS = (
 )
 
 
+def pointer_siblings(name, declarations, expression, expected, scopes=SCOPES, **kwargs):
+    """Use the same operand in scalar and record-brace destinations."""
+    return (
+        Form(f"{name}-scalar", f"{declarations}\n@ int *ptr = {expression};",
+             "*ptr", expected, scopes, **kwargs),
+        Form(f"{name}-brace", f"{declarations}\n@ struct Ref value = {{ {expression} }};",
+             "*value.ptr", expected, scopes, **kwargs),
+    )
+
+
+ROWS = "@ struct Row rows[2] = {{101, {3, 5, 7}}, {102, {11, 13, 17}}};"
+FORMS += (
+    *pointer_siblings("grouped-member", ROWS, "&(rows[1].a[2])", 17),
+    *pointer_siblings("commuted-arrow", ROWS, "&((1 + rows)->a[2])", 17),
+    *pointer_siblings("commuted-decay", ROWS, "(1 + rows)->a + 2", 17),
+    *pointer_siblings("external-object", "", "&(external_value)", 43,
+                      preamble="extern int external_value;", definition="int external_value = 43;"),
+    *pointer_siblings("external-index", "", "&(external_rows[1][2])", 17,
+                      preamble="extern int external_rows[2][3];",
+                      definition="int external_rows[2][3] = {{3, 5, 7}, {11, 13, 17}};"),
+    *pointer_siblings("external-decay", "", "(external_rows[1]) + 2", 17,
+                      preamble="extern int external_rows[2][3];",
+                      definition="int external_rows[2][3] = {{3, 5, 7}, {11, 13, 17}};"),
+    Form("external-function-scalar", "@ int (*ptr)(void) = &(external_fn);", "ptr()", 23,
+         preamble="extern int external_fn(void);", definition="int external_fn(void) { return 23; }"),
+    Form("external-function-brace", "@ struct FnRef value = { (&external_fn) };", "value.ptr()", 23,
+         preamble="extern int external_fn(void);", definition="int external_fn(void) { return 23; }"),
+    Form("label-scalar", "@ void *ptr = ((void *)&&target);", "31", 31, ("static-local", "auto"),
+         before_result="goto *ptr; return 1; target: ;"),
+    Form("label-brace", "@ struct LabelRef value = { (&&target) };", "31", 31, ("static-local", "auto"),
+         before_result="goto *value.ptr; return 1; target: ;"),
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())
@@ -66,6 +101,9 @@ def render(form, scope):
         "struct Pair { int a, b; };",
         "struct Wide { __int128 x; };",
         "struct Ref { int *ptr; };",
+        "struct Row { int pad; int a[3]; };",
+        "struct FnRef { int (*ptr)(void); };",
+        "struct LabelRef { void *ptr; };",
         "struct Packed { unsigned long long bits : 64; };",
         "union Both { struct Pair a, b; };",
         form.preamble,
@@ -87,11 +125,24 @@ def run(argv, timeout, env):
         raise RuntimeError(str(error)) from error
 
 
-def invoke(cc, src, mode, opt, timeout):
+def invoke(cc, gcc, src, definition, mode, opt, timeout):
     env = dict(os.environ)
     for key in ("ZC_TEXT_AOT", "ZC_RAW_AOT"):
         env.pop(key, None)
     args = [cc, "-std=gnu11", f"-O{opt}", str(src)]
+    if definition and mode in ("raw", "text"):
+        artifact = src.with_suffix(f".O{opt}.{'o' if mode == 'raw' else 's'}")
+        out = src.with_suffix(f".O{opt}.{mode}")
+        result = run([*args, "-c" if mode == "raw" else "-S", "-o", str(artifact)], timeout, env)
+        if result.returncode:
+            return "build", result
+        result = run([gcc, f"-O{opt}", "-no-pie", str(artifact), str(definition), "-o", str(out)],
+                     timeout, env)
+        if result.returncode:
+            return "link", result
+        return "run", run([str(out)], timeout, env)
+    if definition:
+        args.append(str(definition))
     if mode == "jit":
         result = run([*args, "--run"], timeout, env)
     else:
@@ -126,13 +177,17 @@ def main():
         for form, scope in cases:
             src = Path(tmp) / f"{form.name}-{scope}.c"
             src.write_text(render(form, scope), encoding="utf-8")
+            definition = None
+            if form.definition:
+                definition = src.with_suffix(".defs.c")
+                definition.write_text(form.definition + "\n", encoding="utf-8")
             expected = f"{form.expected}\n".encode("ascii")
             for opt in range(4):
                 for mode in counts:
                     cc = args.gcc if mode == "gcc" else args.zerocc
                     counts[mode][1] += 1
                     try:
-                        stage, result = invoke(cc, src, mode, opt, args.timeout)
+                        stage, result = invoke(cc, args.gcc, src, definition, mode, opt, args.timeout)
                     except RuntimeError as error:
                         print(f"FAIL {form.name}/{scope} O{opt} {mode}: {error}", flush=True)
                         fails += 1

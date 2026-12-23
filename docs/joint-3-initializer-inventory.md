@@ -118,6 +118,17 @@ file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms
 are outside this slice.
 
+Sprint 1096 expands the strict matrix to 90 form/scope pairs at O0–O3.
+Scalar and record-brace siblings cover grouped member and commuted
+arrow addresses/decay, indexed and decayed external arrays, grouped
+external object/function atoms, and grouped local labels. External
+operands use separate C files; raw and text AOT emit an object and an
+assembly file respectively, linked with a GCC-built definition. The
+GNU-label cases execute a computed goto, not a numeric address comparison.
+The LTO battery also checks that a relocated pointer chain preserves its
+mutable external target and that an unused sibling chain and target are
+stripped. Those checks change no compiler behavior.
+
 Sprint 1087 uses the typed record-array arrow path without leading
 arithmetic too. Grouped variants now agree across all static scopes,
 and the direct variant matches the existing file-scalar behavior.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1096: Extend the generated initializer matrix with split-source addresses and add an LTO data-edge liveness check.
+
 - Sprint 1095: Preserve external array decay and typed pointer offsets in static initializers.
 
 - Sprint 1094: Preserve the typed byte addend of indexed extern array addresses in static initializers.

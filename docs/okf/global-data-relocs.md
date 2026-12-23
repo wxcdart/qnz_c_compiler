@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-23T15:16:57Z
+timestamp: 2026-12-23T15:23:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -214,6 +214,14 @@ Block-scope `static` variables (including **unsized arrays** inferred from their
 - **The per-call mirror** (`src/zero_cc/ir/lowering/core.c`, `static_local_mirror_in`/`_out`): at function entry the object is copied `.data` → frame, at every return the frame is copied back. Both directions copy **full 8-byte chunks** from data offset `O+off` to frame `fp + off - stack_offset` (i.e. element `i` lands at the same `fp - stack_offset + i*8` the body reads/writes). A prior bug stored chunk `off` at `fp - (stack_offset + off)` (wrong direction), scrambling multi-element arrays. The 8-byte-chunk copy is safe because the data slot and the frame slot are both allocated rounded-up-to-8.
 - **Persistence**: the mirror-out runs on every return path (the epilogue helper `epilogue_for_return` is used by all return exits), so a `static` counter/array survives early `return` mid-function.
 - **Variadic `va_arg`** (`src/zero_cc/core/preprocessor.h`): the built-in `stdarg.h` fallback previously redefined `va_start`/`va_arg`/`va_end` as **no-ops**, silently breaking variadic functions (`test/abi/variadic_fn`). It now maps them to `__builtin_va_start`/`__builtin_va_arg`/`__builtin_va_end`/`__builtin_va_copy` (all four are registered as object-like macros in the built-in macro table alongside `va_*`).
+
+## Initializer Verification (Sprint 1096)
+
+The generated [initializer matrix](../joint-3-initializer-inventory.md)
+covers grouped named, external and label addresses at O0–O3. Split-source
+cases check external relocation binding through raw objects, text assembly
+and JIT. The LTO battery follows a live static pointer chain to a mutable
+external array and verifies that the dead sibling is stripped.
 
 ## Related Concepts
 
