@@ -127,6 +127,14 @@ families. The same reference audit found `MLOCK_ONFAULT` in musl
 `sys/mman.h` only with `_GNU_SOURCE`. Its virtual exposure is unchanged;
 this is not a decision about GNU feature parity.
 
+### Stdio return type (Sprint 1144)
+
+Virtual `stdio.h` declared `clearerr` but returned `int` instead of
+`void`. It therefore accepted returning a nonexistent value from an
+`int` function. Both header routes now agree with musl's signature and
+reject that use. This corrects one present name's type and does not
+change missing-name or exclusion counts.
+
 ### Remaining declaration review
 
 For declaration coverage, keep per-header names present, explicitly

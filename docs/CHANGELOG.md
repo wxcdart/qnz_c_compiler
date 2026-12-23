@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1144: Correct virtual `stdio.h` so `clearerr` returns `void`. Its declaration now matches musl and using it as a value is rejected in both header routes.
+
 - Sprint 1143: Restore `MAP_FIXED` in virtual `sys/mman.h` with the value used by the five musl targets. Header selection and mapping functions are unchanged.
 
 - Sprint 1142: Supply the ARM `__aeabi_uldivmod` entry point in producer-built musl zero_rt. Verify full ARMv7VE musl stdio without libgcc and keep the existing optional fallback.

@@ -801,7 +801,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "FILE* fopen(const char *pathname, const char *mode);\n"
             "FILE* freopen(const char *pathname, const char *mode, FILE *stream);\n"
             "int fclose(FILE *stream);\n"
-            "int feof(FILE *stream);\nint ferror(FILE *stream);\nint clearerr(FILE *stream);\n"
+            "int feof(FILE *stream);\nint ferror(FILE *stream);\nvoid clearerr(FILE *stream);\n"
             "int ungetc(int c, FILE *stream);\n"
             "size_t fread(void *ptr, size_t size, size_t nmemb, FILE *stream);\n"
             "size_t fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream);\n"

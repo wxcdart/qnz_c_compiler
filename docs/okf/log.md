@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-23T23:39:09Z
+timestamp: 2026-12-23T23:46:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-23 — Updated `frontend-and-types.md`
+- Sprint 1144: Correct virtual clearerr to return void.
 
 ## 2026-12-23 — Updated `frontend-and-types.md`
 - Sprint 1143: Restore virtual MAP_FIXED.
@@ -456,32 +459,3 @@ rule in AGENTS.md section 3. New entries are prepended by
 - Sprint 974: AArch64 floating _Complex HFA lanes + binary128 parts; RV64 GP-stream variadic complex, whole-aggregate fa fallback, by-reference/sret _Complex long double; complex float packing x86-64 only.
 ## 2026-12-22 — Updated `build-and-verification.md`
 - Sprint 983: gate-scope decision table and check-land auto-selection (gate_select.py).
-
-## 2026-12-22 — Updated `build-and-verification.md`
-- Sprint 983: gate-result cache (code-tree key, MD/claim hits) and parallel test/driver sharding.
-
-## 2026-12-22 — Updated `build-and-verification.md`
-- Gate-result cache + parallel test/driver (Sprint 983)
-## 2026-12-21 — Updated `isa-backends.md`
-- Sprint 971: truncate scalar shift counts without leaking pair metadata into widening or variadic consumers.
-
-## 2026-12-21 — Updated `frontend-and-types.md`
-- Sprint 971: retain the promoted left operand type when an ILP32 shift has a 64-bit count.
-
-## 2026-12-21 — Updated `frontend-and-types.md`
-- Sprint 973: _Complex compound literal is address-form (was real-half bits: 0+0i / part-access segfault); decl init copies from a distinct literal (aux.step identity); const folder folds (T){init} for global/static/const complex; static FP literal IEEE patch/load.
-
-## 2026-12-21 — Updated `frontend-and-types.md`
-- Sprint 972: _Bool conversion funnel on deref/bit-field/static-init paths (value != 0 before store/mask; aux.step bit 22 stamps declared _Bool bit-fields; const folder folds __builtin_nan/inf).
-
-## 2026-12-21 — Updated `build-and-verification.md`
-- Sprint 970: in-flight claim migration — per-sprint in-flight/NNN.md claims, generated IN-FLIGHT.md index, check_claims.py gate (7-day expiry, overlap-without-order fails, okf_impact enforced on landing range), check-fast/check-land bundles, claims CI workflow. 917 active and 969 parked converted; closed history dropped to git log/CHANGELOG/OKF log.
-
-## 2026-12-21 — Updated `isa-backends.md`
-- Sprint 968: shared the AArch32/RV32 integer-doubleword return classifier without changing placement or lowering.
-
-## 2026-12-21 — Updated `isa-backends.md`
-- Sprint 967: fixed AArch32 8-byte union returns with an integer member use the hidden result pointer and caller-owned buffer; GCC split-TU controls cover register returns and stack args.
-
-## 2026-12-21 — Updated `isa-backends.md`
-- Sprint 966: named AArch32 variadic _Complex double uses base-PCS core/stack pairs in call lowering, parameter saves and va_start; GCC split-TU raw/text verification.

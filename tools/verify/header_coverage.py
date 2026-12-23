@@ -75,6 +75,7 @@ SMOKE = {
                '_Static_assert(_Generic(&fmaf, float (*)(float, float, float): 1, default: 0), "fmaf"); '
                '_Static_assert(_Generic(&lrintf, long (*)(float): 1, default: 0), "lrintf"); '
                '_Static_assert(_Generic(&llrintf, long long (*)(float): 1, default: 0), "llrintf");'),
+    "stdio.h": '_Static_assert(_Generic(&clearerr, void (*)(FILE *): 1, default: 0), "clearerr");',
     "stdarg.h": "(void)sizeof(va_list);",
     "stdatomic.h": "atomic_int value = 1; (void)atomic_load(&value);",
     "stdbool.h": "bool value = true; (void)value;",
