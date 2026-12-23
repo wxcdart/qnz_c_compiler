@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1119: Reject known zero literal divisors before fallback in checked static array offsets.
+
 - Sprint 1118: Stage checked integer addition before a named static array.
 
 - Sprint 1117: Accept sizeof on fixed named objects and array elements in checked pointer offsets.

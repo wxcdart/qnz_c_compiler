@@ -224,6 +224,14 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Invalid Checked Array Offsets (Sprint 1119)
+
+A checked trailing offset that divides by integer literal zero gets an
+invalid result from the named array route, not a miss. The shared
+address commit reports a nonconstant initializer and does not write a
+relocation. Unary signs and parentheses around zero are recognized.
+This leaves arithmetic in other constant-expression contexts unchanged.
+
 ## Leading Integer Addition to Named Arrays (Sprint 1118)
 
 The shared static address stage can recognize `n + array` in scalar and

@@ -475,12 +475,32 @@ static inline bool zc_init_known_divisor_at(ZeroCCCompiler *c, size_t pos) {
             tok->num_val <= INT32_MAX) || zc_init_builtin_size_at(c, pos);
 }
 
+/* A literal stays zero through unary signs and grouping. Do not fold
+ * other divisor expressions in this syntax-only check. */
+static inline bool zc_init_zero_divisor_at(ZeroCCCompiler *c, size_t pos) {
+    const ZeroCCToken *tokens = c->lex.tokens;
+    size_t n = c->lex.token_count, groups = 0;
+    for (; pos < n; pos++) {
+        ZeroCCTokType type = tokens[pos].type;
+        if (type == TK_LPAREN) groups++;
+        else if (type != TK_PLUS && type != TK_MINUS) break;
+    }
+    if (pos >= n || tokens[pos].type != TK_NUM || tokens[pos].num_val ||
+        (tokens[pos].int_suffix & 8)) return false;
+    while (groups > 0) {
+        if (++pos >= n || tokens[pos].type != TK_RPAREN) return false;
+        groups--;
+    }
+    return true;
+}
+
 /* Find the end of the integer operand before giving it to the constant
  * evaluator. Do not ask the general evaluator to guess unresolved names
  * or evaluate arbitrary casts, calls or runtime reads. At depth zero, plus/minus
  * after an operand belong to the pointer arithmetic, not the integer. */
 static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool subscript,
-                                               bool named_atoms, size_t *end, bool *reads_local) {
+                                               bool named_atoms, size_t *end, bool *reads_local,
+                                               size_t *zero_division) {
     size_t groups = 0;
     bool need_atom = true;
     for (; p < c->lex.token_count; p++) {
@@ -520,8 +540,14 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
             }
         } else {
             if (k == TK_RPAREN && groups) { groups--; continue; }
-            bool division = k == TK_SLASH && named_atoms && !subscript &&
-                zc_init_known_divisor_at(c, p + 1);
+            bool division = false;
+            if (k == TK_SLASH && named_atoms && !subscript) {
+                division = zc_init_known_divisor_at(c, p + 1);
+                if (!division && zero_division && zc_init_zero_divisor_at(c, p + 1)) {
+                    *zero_division = p;
+                    division = true;
+                }
+            }
             if (k == TK_STAR || division || ((groups || subscript) && (k == TK_PLUS || k == TK_MINUS))) {
                 need_atom = true;
                 continue;
@@ -545,7 +571,7 @@ static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t 
     ZeroCCTokType op = c->lex.tokens[p++].type;
     if (op != TK_PLUS && op != TK_MINUS) return false;
     size_t end;
-    if (!zc_init_checked_integer_end(c, p, false, named_atoms, &end, NULL)) return false;
+    if (!zc_init_checked_integer_end(c, p, false, named_atoms, &end, NULL, NULL)) return false;
     ZCConstVal v = parse_multiplicative(c, &p);
     if (p != end || v.kind != ZC_CV_INT || v.w128) return false;
     size_t delta = (size_t)v.i * stride;
@@ -588,7 +614,7 @@ static inline bool zc_init_symbol_addr(ZeroCCCompiler *c, size_t pos, bool local
             !type->base || !type->base->size) return false;
         size_t end;
         pos++;
-        if (!zc_init_checked_integer_end(c, pos, true, false, &end, NULL)) return false;
+        if (!zc_init_checked_integer_end(c, pos, true, false, &end, NULL, NULL)) return false;
         ZCConstVal index = parse_additive(c, &pos);
         if (pos != end || index.kind != ZC_CV_INT || index.w128 || index.i < 0) return false;
         type = type->base;
@@ -716,7 +742,7 @@ static inline bool zc_wrapped_decay_reads_local(ZeroCCCompiler *c, size_t start)
         if (pos >= c->lex.token_count) return false;
         ZeroCCTokType tok = c->lex.tokens[pos].type;
         if (tok != TK_PLUS && tok != TK_MINUS) break;
-        if (!zc_init_checked_integer_end(c, pos + 1, false, false, &pos, &reads_local)) return false;
+        if (!zc_init_checked_integer_end(c, pos + 1, false, false, &pos, &reads_local, NULL)) return false;
     }
     return reads_local && !prefix.gdepth && zc_named_addr_ends(c, pos, TK_SEMI);
 }
@@ -727,15 +753,33 @@ typedef enum {
     ZC_INIT_DECAY_FILE,
 } ZcInitDecayScope;
 
+/* Identify a complete named-array offset with a zero divisor without
+ * evaluating it. Leave unrelated or unsupported syntax to its caller. */
+static inline bool zc_init_invalid_array_offset(ZeroCCCompiler *c, size_t pos, int groups,
+                                                 ZeroCCTokType stop, size_t *bad_at, size_t *end) {
+    size_t zero_division = SIZE_MAX;
+    for (;;) {
+        zc_close_addr_parens(c, &pos, NULL, &groups);
+        if (pos >= c->lex.token_count) return false;
+        ZeroCCTokType tok = c->lex.tokens[pos].type;
+        if (tok != TK_PLUS && tok != TK_MINUS) break;
+        if (!zc_init_checked_integer_end(c, pos + 1, false, true, &pos, NULL, &zero_division))
+            return false;
+    }
+    if (groups || zero_division == SIZE_MAX || !zc_named_addr_ends(c, pos, stop)) return false;
+    *bad_at = zero_division;
+    *end = pos;
+    return true;
+}
+
 /* Only a named array can decay here. Complete the prefix and offsets
  * before the legacy brace or scalar fallback receives the input. */
 static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
-                                             ZcInitDecayScope scope, ZeroCCTokType stop,
-                                             ZcInitNamedAddr *out) {
+                                             ZcInitDecayScope scope, ZeroCCTokType stop, ZcInitNamedAddr *out,
+                                             size_t *bad_at, size_t *bad_end) {
     bool file = scope == ZC_INIT_DECAY_FILE;
     bool block = scope == ZC_INIT_DECAY_BLOCK;
     bool wrapped = c->lex.tokens[start].type == TK_LPAREN;
-    if (file && !wrapped) return false;
     bool literal_route = !file && (!block || wrapped);
     ZcAddrPrefix prefix;
     size_t pos = zc_skip_addr_prefix(c, start, &prefix);
@@ -759,9 +803,13 @@ static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
         return true;
     }
     ZcInitObjectPath path = {.type = *type->base, .end = pos + 1};
-    if (shadowed || !zc_eval_named_integer_offset(c, &path, &prefix, scale, stop, file)) return false;
-    *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
-    return true;
+    if (shadowed) return false;
+    if ((!file || wrapped) && zc_eval_named_integer_offset(c, &path, &prefix, scale, stop, file)) {
+        *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
+        return true;
+    }
+    (void)zc_init_invalid_array_offset(c, pos + 1, prefix.gdepth, stop, bad_at, bad_end);
+    return false;
 }
 
 /* Recognize integer + named static array with the same checked integer
@@ -775,7 +823,7 @@ static inline bool zc_eval_leading_array_offset(ZeroCCCompiler *c, size_t start,
     int groups = 0;
     size_t op = start;
     for (;;) {
-        if (zc_init_checked_integer_end(c, start, false, true, &op, NULL) &&
+        if (zc_init_checked_integer_end(c, start, false, true, &op, NULL, NULL) &&
             tokens[op].type == TK_PLUS) break;
         if (start >= n || tokens[start].type != TK_LPAREN || groups == 24 ||
             zc_init_builtin_integer_cast_end(c, start) != start) return false;
@@ -822,7 +870,7 @@ static inline bool zc_init_named_grouped_addr(ZeroCCCompiler *c, ZeroCCGlobalVar
  * addition commutes, and the group must close before the arrow. */
 static inline bool zc_init_commuted_array_name(ZeroCCCompiler *c, size_t start, size_t *name) {
     size_t end;
-    if (!zc_init_checked_integer_end(c, start, false, false, &end, NULL) || end + 2 >= c->lex.token_count ||
+    if (!zc_init_checked_integer_end(c, start, false, false, &end, NULL, NULL) || end + 2 >= c->lex.token_count ||
         c->lex.tokens[end].type != TK_PLUS || c->lex.tokens[end + 1].type != TK_IDENT ||
         c->lex.tokens[end + 2].type != TK_RPAREN) return false;
     *name = end + 1;

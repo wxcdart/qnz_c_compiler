@@ -1967,6 +1967,7 @@ typedef enum {
     ZC_INIT_ADDR_SYMBOL,
     ZC_INIT_ADDR_STRING,
     ZC_INIT_ADDR_LABEL,
+    ZC_INIT_ADDR_ZERO_DIVISOR,
 } ZcInitAddrKind;
 
 typedef struct {
@@ -1978,6 +1979,7 @@ typedef struct {
         ZcInitSymbolAddr symbol;
         ZcInitStringAddr string;
         ZcInitLabelAddr label;
+        size_t bad_token;
     } as;
 } ZcInitAddress;
 
@@ -2078,12 +2080,19 @@ static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route
     }
     ZcInitDecayScope decay = route == ZC_INIT_ADDR_BRACE ? ZC_INIT_DECAY_BRACE :
         (route == ZC_INIT_ADDR_LOCAL_SCALAR ? ZC_INIT_DECAY_BLOCK : ZC_INIT_DECAY_FILE);
+    size_t bad_at = SIZE_MAX, bad_end = 0;
     if (route != ZC_INIT_ADDR_FILE_FUNCTION &&
-        (zc_eval_named_array_decay(c, start, decay, stop, &out->as.named) ||
+        (zc_eval_named_array_decay(c, start, decay, stop, &out->as.named, &bad_at, &bad_end) ||
          zc_eval_leading_array_offset(c, start, stop, &out->as.named))) {
         out->kind = ZC_INIT_ADDR_NAMED;
         out->end = out->as.named.end;
         out->use_base_marker = false;
+        return true;
+    }
+    if (bad_at != SIZE_MAX) {
+        out->kind = ZC_INIT_ADDR_ZERO_DIVISOR;
+        out->end = bad_end;
+        out->as.bad_token = bad_at;
         return true;
     }
     if (route == ZC_INIT_ADDR_LOCAL_SCALAR) {
@@ -2110,9 +2119,15 @@ static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route
 static void zc_commit_static_init_address(ZeroCCCompiler *c, const ZcInitAddress *addr,
                                            size_t patch) {
     c->lex.token_pos = addr->end;
-    if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return;
+    if (addr->kind != ZC_INIT_ADDR_ZERO_DIVISOR &&
+        c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return;
     ZeroCCDataReloc dr = {.data_patch_offset = patch};
     switch (addr->kind) {
+        case ZC_INIT_ADDR_ZERO_DIVISOR:
+            c->lex.token_pos = addr->as.bad_token;
+            diag_report_error_at_token(c, "initializer element is not constant: division by zero");
+            c->lex.token_pos = addr->end;
+            return;
         case ZC_INIT_ADDR_NAMED:
             zc_set_named_addr_reloc(c, &dr, &addr->as.named, addr->use_base_marker);
             break;
@@ -3480,7 +3495,8 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         bool ok = false;
         ZcInitAddress shared_addr;
         if (zc_eval_static_init_address(c, ZC_INIT_ADDR_LOCAL_SCALAR, &shared_addr)) {
-            if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return false;
+            if (shared_addr.kind != ZC_INIT_ADDR_ZERO_DIVISOR &&
+                c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return false;
             size_t cap_end = sym->static_data_offset + 8;
             if (cap_end > c->out.data_section.length) {
                 zero_cc_buf_ensure(&c->out.data_section, cap_end - c->out.data_section.length);

@@ -64,6 +64,11 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1119 stops the named-array fallback when a complete checked
+trailing static offset divides by a literal zero. Grouping and unary signs
+on the zero are covered. The static address stage diagnoses the invalid
+operand and records no relocation. Other divisor expressions are separate.
+
 Sprint 1118 admits checked integer addition before named static arrays
 in scalar and brace initializers. Grouping and subsequent offsets keep the
 array's element scale. This does not admit integer-minus-pointer or leading
