@@ -96,6 +96,16 @@ aliases. The virtual lvalue accessor and configured-first order stay
 unchanged. The header gate checks the values against musl rather than
 inferring them from the virtual list.
 
+### Float math follow-up (Sprint 1138)
+
+Default virtual `math.h` now declares `acosf`, `fmaf`, `lrintf` and
+`llrintf`. Four previously implicit names have explicit signatures
+matching the configured headers. The generated smoke checks their types
+through both routes. No runtime or long-double policy change. The
+native function inventory moves from 297 present and 483 unresolved
+to 301 present and 479 unresolved; the 23 existing exact exclusions
+are unchanged.
+
 ### Remaining declaration review
 
 For declaration coverage, keep per-header names present, explicitly

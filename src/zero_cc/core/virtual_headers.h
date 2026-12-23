@@ -46,7 +46,7 @@ static inline const char *zc_builtin_math_h(void) {
         "double fma(double, double, double);\n"
         "long lrint(double);\nlong long llrint(double);\n"
         "int isinf(double);\nint isnan(double);\n"
-        "float sinf(float);\nfloat cosf(float);\nfloat tanf(float);\n"
+        "float sinf(float);\nfloat cosf(float);\nfloat tanf(float);\nfloat acosf(float);\n"
         "float atan2f(float, float);\n"
         "float powf(float, float);\n"
         "float expf(float);\nfloat exp2f(float);\nfloat expm1f(float);\n"
@@ -59,6 +59,7 @@ static inline const char *zc_builtin_math_h(void) {
         "float copysignf(float, float);\n"
         "float frexpf(float, int *);\nfloat ldexpf(float, int);\n"
         "float modff(float, float *);\n"
+        "float fmaf(float, float, float);\nlong lrintf(float);\nlong long llrintf(float);\n"
         "int isinff(float);\nint isnanf(float);\n"
         "#endif\n";
 }

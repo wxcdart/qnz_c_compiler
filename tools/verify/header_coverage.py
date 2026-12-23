@@ -70,7 +70,11 @@ PUBLIC_UNDERSCORE = {"_Exit", "_exit", "_setjmp", "_longjmp"}
 SMOKE = {
     "assert.h": "assert(1);",
     "ctype.h": "(void)isblank(32); (void)isascii(32);",
-    "math.h": "(void)isfinite(1.0); (void)fma(1.0, 2.0, 3.0);",
+    "math.h": ('(void)isfinite(1.0); (void)fma(1.0, 2.0, 3.0); '
+               '_Static_assert(_Generic(&acosf, float (*)(float): 1, default: 0), "acosf"); '
+               '_Static_assert(_Generic(&fmaf, float (*)(float, float, float): 1, default: 0), "fmaf"); '
+               '_Static_assert(_Generic(&lrintf, long (*)(float): 1, default: 0), "lrintf"); '
+               '_Static_assert(_Generic(&llrintf, long long (*)(float): 1, default: 0), "llrintf");'),
     "stdarg.h": "(void)sizeof(va_list);",
     "stdatomic.h": "atomic_int value = 1; (void)atomic_load(&value);",
     "stdbool.h": "bool value = true; (void)value;",

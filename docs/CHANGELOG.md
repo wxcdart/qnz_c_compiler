@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1138: Declare `acosf`, `fmaf`, `lrintf`, and `llrintf` in virtual `math.h` and check their exact function types in both header routes.
+
 - Sprint 1074: Complete the Linux-generic virtual `errno.h` constants, correct `ENOLCK`, remove a second unreachable definition, and verify values and aliases against vendored musl.
 
 - Sprint 1137: Share the configured-first header precedence policy between the resolver and an independent driver check; record the Joint 4 inventory. Selection behavior is unchanged.

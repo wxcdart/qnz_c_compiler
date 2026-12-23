@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-23T22:43:40Z
+timestamp: 2026-12-23T22:50:01Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-23 — Updated `frontend-and-types.md`
+- Sprint 1138: Add four float math declarations and assert their signatures without changing libm or header precedence.
 
 ## 2026-12-23 — Updated `zero-rt.md`
 - Sprint 1074: Restore the generic Linux errno constants and value coverage; keep the accessor and sysroot routing unchanged.
