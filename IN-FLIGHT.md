@@ -6,7 +6,9 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1077 | [Recognize initializer string addresses without emitting storage](in-flight/1077.md) | Instinct compiler lane | claimed | `f759b1e6bdeac4e493beb25c13572b720fd27035` | 2026-12-30T08:22:17-05:00 | after 1078 |
 
 ## Parked claims
 
@@ -23,4 +25,3 @@ _None._
 | 1073 | [Unsized array compound literal sizeof](in-flight/1073.md) | Develop | parked | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072 |
 | 1074 | [Virtual errno.h constants](in-flight/1074.md) | Develop | parked | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072,1073 |
 | 1075 | [_BitInt unsupported diagnostic](in-flight/1075.md) | Develop | parked | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072,1073,1074 |
-| 1077 | [Recognize initializer string addresses without emitting storage](in-flight/1077.md) | Instinct compiler lane | parked | `633a0a2b6493f5d5f36040511180fb39f1a770b2` | 2026-12-30T08:13:48-05:00 | after 1076 |
