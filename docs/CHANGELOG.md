@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1079: Share named static address member and index recognition across file-scope, brace, and static-local initializer paths.
+
 - Sprint 1077: Share the symbolic string initializer atom and emit literal storage only when its address relocation is recorded.
 
 - Sprint 1078: Preserve pointer leaves of anonymous file-scope compound records by using the shared static brace writer.

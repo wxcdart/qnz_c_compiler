@@ -79,6 +79,12 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1079 shares named-object member/index selectors through a typed
+path result. Direct file-scope, brace address-of and static-local scalar
+routes use it; their symbol lookup and surrounding grouping/arithmetic
+rules remain separate. The focused control checks grouped member access,
+nested array offsets, and updates through captured local slots.
+
 Sprint 1077 shares the symbolic string atom and relocation materializer for
 file-scope scalar addresses, brace address-of and static-local scalar decay.
 A constant integer result does not allocate the tentative string bases.

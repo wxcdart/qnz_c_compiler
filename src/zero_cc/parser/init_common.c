@@ -2244,46 +2244,19 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 ZeroCCGlobalVar *rgv = find_global_var(c, refn);
                 ZeroCCSym *rsl = rgv ? NULL : zc_find_static_local(c, refn);
                 ZeroCCFunction *rfn = (rgv || rsl) ? NULL : zero_cc_find_function(c, refn);
-                ap++; /* past the ident */
-                size_t addoff = 0;
-                ZeroCCType cur_t = rgv ? rgv->type : (rsl ? rsl->type : (rfn ? rfn->return_type : zero_cc_type_plain_char(c)));
-                /* Parentheses may close before a member/index step:
-                 * &(head).first (TAILQ_HEAD_INITIALIZER) as well as
-                 * &(head.first). Consume ')' interleaved with steps. */
+                ZcInitObjectPath path = {.end = ap + 1,
+                    .type = rgv ? rgv->type : (rsl ? rsl->type :
+                            (rfn ? rfn->return_type : zero_cc_type_plain_char(c)))};
+                /* Parentheses may close between selectors, as in
+                 * &(head).first (TAILQ_HEAD_INITIALIZER). */
                 int pdepth0 = pdepth;
-                while (ap < c->lex.token_count && (c->lex.tokens[ap].type == TK_DOT || c->lex.tokens[ap].type == TK_LBRACKET ||
-                       ((pdepth > 0 || gdepth > 0) && c->lex.tokens[ap].type == TK_RPAREN))) {
-                    if (c->lex.tokens[ap].type == TK_RPAREN) {
-                        if (pdepth > 0) pdepth--; else gdepth--;
-                        ap++;
-                    } else if (c->lex.tokens[ap].type == TK_DOT) {
-                        ap++; /* past '.' */
-                        if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_IDENT) {
-                            const char *mn = c->lex.tokens[ap].str_val;
-                            ap++;
-                            if (cur_t.tag == TYPE_STRUCT || cur_t.tag == TYPE_UNION) {
-                                for (size_t mi = 0; mi < cur_t.member_count; mi++) {
-                                    if (strcmp(cur_t.members[mi].name, mn) == 0) {
-                                        addoff += cur_t.members[mi].offset;
-                                        cur_t = zc_init_member_value_type(&cur_t.members[mi]);
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    } else if (c->lex.tokens[ap].type == TK_LBRACKET) {
-                        int64_t resz = (cur_t.tag == TYPE_ARRAY && cur_t.base && cur_t.base->size > 0) ?
-                            (int64_t)cur_t.base->size : (int64_t)(cur_t.size > 0 ? cur_t.size : 1);
-                        ap++; /* past '[' */
-                        c->lex.token_pos = ap;
-                        int64_t n = zero_cc_eval_const_expr(c);
-                        ap = c->lex.token_pos;
-                        if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_RBRACKET) ap++;
-                        addoff += (size_t)(n * (resz > 0 ? resz : 1));
-                        if (cur_t.base) cur_t = *cur_t.base;
-                    }
+                for (;;) {
+                    zc_close_addr_parens(c, &path.end, &pdepth, &gdepth);
+                    if (zc_init_object_selector(c, &path, ZC_INIT_SELECT_BRACE) <= 0) break;
                 }
-                zc_finish_brace_addr(c, ap, pdepth, gdepth, pdepth0, &pfx, cur_t.size ? cur_t.size : 1, &addoff);
+                size_t addoff = path.addend;
+                zc_finish_brace_addr(c, path.end, pdepth, gdepth, pdepth0, &pfx,
+                                     path.type.size ? path.type.size : 1, &addoff);
                 if (rsl) {
                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                         ZeroCCDataReloc dr = {0};

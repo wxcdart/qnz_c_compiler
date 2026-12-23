@@ -161,66 +161,13 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
          * size.  `&arr` scales by the whole array, decayed `arr` and
          * `&arr[i]` by the element. */
         if (gv) {
-            ZeroCCType mt = gv->type;
-            for (;;) {
-                if (c->lex.token_pos >= c->lex.token_count) break;
-                ZeroCCTokType tt = c->lex.tokens[c->lex.token_pos].type;
-                if (tt == TK_LBRACKET) {
-                    int64_t step = (mt.tag == TYPE_ARRAY && mt.base && mt.base->size > 0)
-                        ? (int64_t)mt.base->size
-                        : (mt.size > 0 ? (int64_t)mt.size : 1);
-                    c->lex.token_pos++;
-                    int64_t n = zero_cc_eval_const_expr(c);
-                    if (c->lex.token_pos < c->lex.token_count &&
-                        c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
-                    a->off += n * step;
-                    if (mt.base) mt = *mt.base;
-                    else { mt.tag = TYPE_INT32; mt.size = (size_t)step; }
-                } else if (tt == TK_DOT || tt == TK_ARROW) {
-                    bool arrow = (tt == TK_ARROW);
-                    c->lex.token_pos++;
-                    if (c->lex.token_pos >= c->lex.token_count ||
-                        c->lex.tokens[c->lex.token_pos].type != TK_IDENT) {
-                        c->lex.token_pos = save; return 0;
-                    }
-                    const char *mnm = c->lex.tokens[c->lex.token_pos].str_val;
-                    c->lex.token_pos++;
-                    if (arrow && mt.tag == TYPE_ARRAY && mt.base) mt = *mt.base;
-                    if (arrow && mt.tag == TYPE_PTR && mt.base) mt = *mt.base;
-                    if (!arrow && mt.tag == TYPE_ARRAY && mt.base) mt = *mt.base;
-                    if (mt.tag != TYPE_STRUCT && mt.tag != TYPE_UNION) {
-                        c->lex.token_pos = save; return 0;
-                    }
-                    bool found = false;
-                    for (size_t mi = 0; mi < mt.member_count; mi++) {
-                        if (strcmp(mt.members[mi].name, mnm) == 0) {
-                            const ZeroCCStructMember *m = &mt.members[mi];
-                            a->off += (int64_t)m->offset;
-                            ZeroCCType next_mt;
-                            memset(&next_mt, 0, sizeof(next_mt));
-                            if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base) {
-                                next_mt = *m->base;
-                            } else if (m->tag == TYPE_ARRAY && m->base) {
-                                next_mt.tag = TYPE_ARRAY;
-                                next_mt.base = m->base;
-                                next_mt.size = m->size;
-                                next_mt.align = m->align;
-                            } else {
-                                next_mt.tag = m->tag;
-                                next_mt.size = m->size;
-                                next_mt.align = m->align;
-                                next_mt.base = m->base;
-                            }
-                            mt = next_mt;
-                            found = true;
-                            break;
-                        }
-                    }
-                    if (!found) { c->lex.token_pos = save; return 0; }
-                } else {
-                    break;
-                }
-            }
+            ZcInitObjectPath path = {.type = gv->type, .end = c->lex.token_pos};
+            int step;
+            while ((step = zc_init_object_selector(c, &path, ZC_INIT_SELECT_FILE)) > 0) {}
+            if (step < 0) { c->lex.token_pos = save; return 0; }
+            c->lex.token_pos = path.end;
+            a->off = (int64_t)((size_t)a->off + path.addend);
+            ZeroCCType mt = path.type;
             /* Pointee size for a trailing +/-: element size after a
              * subscript/decay, object size for a bare `&object`. */
             if (mt.tag == TYPE_ARRAY && mt.base && mt.base->size > 0 &&

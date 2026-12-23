@@ -6,6 +6,7 @@
 
 #include "zero_cc/parser/parser.h"
 #include "zero_cc/parser/const_eval.h"
+#include "zero_cc/parser/init_common.h"
 #include "zero_cc/semantic/diagnostics.h"
 #include "zero_cc/types/emit_helpers.h"
 
@@ -240,50 +241,94 @@ static inline bool zc_probe_brace_array_decay(ZeroCCCompiler *c, size_t *ident, 
     return true;
 }
 
-/* Sprint 854: trailing steps on a scalar static-local pointer
- * initializer: `&p[1]`, `&s.q`, decay `p + 1`, `&p[1] - 1`.  Walks
- * index/member steps from the named object's type, then an optional
- * +/- constant scaled by the destination pointee size.  Returns false
- * (leaving the caller to restore) on a shape it cannot price. */
-static inline bool zc_static_ptr_steps(ZeroCCCompiler *c, ZeroCCType cur,
-                                size_t scale, bool allow_steps, int64_t *addend) {
-    *addend = 0;
-    for (;;) {
-        if (c->lex.token_pos >= c->lex.token_count) return true;
-        ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
-        if (t == TK_LBRACKET && allow_steps) {
-            if ((cur.tag != TYPE_ARRAY && cur.tag != TYPE_PTR) || !cur.base) return false;
-            c->lex.token_pos++;
-            int64_t idx = zero_cc_eval_const_expr(c);
-            if (c->lex.token_pos >= c->lex.token_count ||
-                c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) return false;
-            c->lex.token_pos++;
-            *addend += idx * (int64_t)(cur.base->size ? cur.base->size : 1);
-            cur = *cur.base;
-        } else if (t == TK_DOT && allow_steps) {
-            if (c->lex.token_pos + 1 >= c->lex.token_count ||
-                c->lex.tokens[c->lex.token_pos + 1].type != TK_IDENT) return false;
-            const ZeroCCStructMember *m = zero_cc_type_find_member_info(
-                &cur, c->lex.tokens[c->lex.token_pos + 1].str_val);
-            if (!m || m->is_bitfield) return false;
-            *addend += (int64_t)m->offset;
-            c->lex.token_pos += 2;
-            ZeroCCType next;
-            memset(&next, 0, sizeof(next));
-            next.tag = m->tag;
-            next.size = (int)m->size;
-            next.base = m->base;
-            cur = next;
-        } else if ((t == TK_PLUS || t == TK_MINUS) &&
-                   c->lex.token_pos + 1 < c->lex.token_count &&
-                   c->lex.tokens[c->lex.token_pos + 1].type == TK_NUM) {
-            int64_t n = c->lex.tokens[c->lex.token_pos + 1].num_val;
-            *addend += (t == TK_MINUS ? -n : n) * (int64_t)(scale ? scale : 1);
-            c->lex.token_pos += 2;
-        } else {
-            return true;
-        }
+typedef enum {
+    ZC_INIT_SELECT_BRACE,
+    ZC_INIT_SELECT_FILE,
+    ZC_INIT_SELECT_LOCAL,
+} ZcInitSelectMode;
+
+typedef struct {
+    ZeroCCType type;
+    size_t end;
+    size_t addend;
+} ZcInitObjectPath;
+
+/* Read one named-object selector. Ordinary member/index syntax shares
+ * this walk; the surrounding initializers still own their parentheses,
+ * arithmetic, and compatibility rules for irregular selectors. Return
+ * 1 for a selector, 0 for a different token, and -1 for a rejected step. */
+static inline int zc_init_object_selector(ZeroCCCompiler *c, ZcInitObjectPath *path,
+                                          ZcInitSelectMode mode) {
+    if (path->end >= c->lex.token_count) return 0;
+    size_t pos = path->end;
+    ZeroCCTokType tok = c->lex.tokens[pos].type;
+    ZeroCCType *type = &path->type;
+    if (tok == TK_LBRACKET) {
+        bool local = mode == ZC_INIT_SELECT_LOCAL;
+        if (local && ((type->tag != TYPE_ARRAY && type->tag != TYPE_PTR) || !type->base)) return -1;
+        size_t step = type->size > 0 ? type->size : 1;
+        if (local || (type->tag == TYPE_ARRAY && type->base && type->base->size > 0))
+            step = type->base->size ? type->base->size : 1;
+        size_t save = c->lex.token_pos;
+        c->lex.token_pos = pos + 1;
+        int64_t index = zero_cc_eval_const_expr(c);
+        pos = c->lex.token_pos;
+        c->lex.token_pos = save;
+        if (pos < c->lex.token_count && c->lex.tokens[pos].type == TK_RBRACKET) pos++;
+        else if (local) return -1;
+        path->addend += (size_t)index * step;
+        path->end = pos;
+        if (type->base) *type = *type->base;
+        else if (mode == ZC_INIT_SELECT_FILE) { type->tag = TYPE_INT32; type->size = step; }
+        return 1;
     }
+    if (tok != TK_DOT && !(tok == TK_ARROW && mode == ZC_INIT_SELECT_FILE)) return 0;
+    pos++;
+    if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT) {
+        if (mode != ZC_INIT_SELECT_BRACE) return -1;
+        path->end = pos;
+        return 1;
+    }
+    const ZeroCCType *record = type;
+    if (mode == ZC_INIT_SELECT_FILE) {
+        if (record->tag == TYPE_ARRAY && record->base) record = record->base;
+        if (tok == TK_ARROW && record->tag == TYPE_PTR && record->base) record = record->base;
+    }
+    const ZeroCCStructMember *member = NULL;
+    if (record->tag == TYPE_STRUCT || record->tag == TYPE_UNION || mode == ZC_INIT_SELECT_LOCAL)
+        member = zero_cc_type_find_member_info(record, c->lex.tokens[pos].str_val);
+    if (!member || (mode == ZC_INIT_SELECT_LOCAL && member->is_bitfield)) {
+        if (mode != ZC_INIT_SELECT_BRACE) return -1;
+        path->end = pos + 1;
+        return 1;
+    }
+    path->addend += member->offset;
+    path->end = pos + 1;
+    if (mode == ZC_INIT_SELECT_LOCAL)
+        *type = (ZeroCCType){.tag = member->tag, .size = member->size, .base = member->base};
+    else
+        *type = zc_init_member_value_type(member);
+    return 1;
+}
+
+/* Sprint 854: a scalar static local retains its destination-scale rule
+ * for arithmetic after priced selectors. */
+static inline bool zc_static_ptr_steps(ZeroCCCompiler *c, ZeroCCType cur,
+                                       size_t scale, bool allow_steps, int64_t *addend) {
+    ZcInitObjectPath path = {.type = cur, .end = c->lex.token_pos};
+    for (;;) {
+        if (allow_steps) {
+            int step = zc_init_object_selector(c, &path, ZC_INIT_SELECT_LOCAL);
+            if (step < 0) return false;
+            if (step > 0) continue;
+        }
+        size_t before = path.end;
+        zc_addr_const_offset(c, &path.end, scale, &path.addend);
+        if (path.end == before) break;
+    }
+    c->lex.token_pos = path.end;
+    *addend = (int64_t)path.addend;
+    return true;
 }
 
 #endif /* ZERO_CC_PARSER_INIT_ADDR_PREFIX_H */
