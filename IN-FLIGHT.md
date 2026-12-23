@@ -8,10 +8,11 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1052 | [Probe ZeroCC with an OpenSSH smoke build](in-flight/1052.md) | Instinct compiler lane | claimed | `6dcc7d51bf0dc0c8a54785ad264604d8fa213450` | 2026-12-29T22:39:38-05:00 | after 1055 |
+| 1056 | [Keep independent local C record layouts distinct](in-flight/1056.md) | Instinct compiler lane | claimed | `33fe6ca3199e2af8bd0a1b9aa2bd4ed9653ac990` | 2026-12-29T23:13:03-05:00 | after 1055 |
 
 ## Parked claims
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 917 | [MinGW-only native Win64 unwind test](in-flight/917.md) | Instinct compiler lane | parked | `f7bbdd79` | 2026-12-28T17:45:00-05:00 | 1 |
+| 1052 | [Probe ZeroCC with an OpenSSH smoke build](in-flight/1052.md) | Instinct compiler lane | parked | `6dcc7d51bf0dc0c8a54785ad264604d8fa213450` | 2026-12-29T22:39:38-05:00 | after 1055 |
