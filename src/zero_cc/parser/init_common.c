@@ -1972,6 +1972,7 @@ typedef enum {
 typedef struct {
     ZcInitAddrKind kind;
     size_t end;
+    bool use_base_marker;
     union {
         ZcInitNamedAddr named;
         ZcInitSymbolAddr symbol;
@@ -1997,6 +1998,30 @@ static bool zc_eval_file_string_addr(ZeroCCCompiler *c, size_t start,
     return true;
 }
 
+/* A complete &name lvalue uses one selector walk. Grouping in the
+ * operand is transparent, but outer casts, pointer arithmetic and the
+ * older partial-operand paths are not part of this probe. */
+static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
+                                          ZcInitAddrRoute route, ZeroCCTokType stop,
+                                          ZcInitNamedAddr *out) {
+    if (start >= c->lex.token_count || c->lex.tokens[start].type != TK_AMP) return false;
+    size_t pos = start + 1;
+    int depth = zc_init_open_lvalue_groups(c, &pos);
+    if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT) return false;
+    const char *name = c->lex.tokens[pos++].str_val;
+    if (strlen(name) >= 128) return false; /* keep legacy lookup for long names */
+    ZeroCCSym *local = NULL;
+    if (route == ZC_INIT_ADDR_LOCAL_SCALAR) local = zc_find_static_local(c, name);
+    ZeroCCGlobalVar *global = local ? NULL : find_global_var(c, name);
+    if (!global && route == ZC_INIT_ADDR_BRACE) local = zc_find_static_local(c, name);
+    if (!global && !local) return false;
+    ZcInitObjectPath path = {.type = local ? local->type : global->type, .end = pos};
+    if (!zc_init_grouped_lvalue(c, &path, depth) || path.end >= c->lex.token_count ||
+        (c->lex.tokens[path.end].type != stop && c->lex.tokens[path.end].type != TK_COMMA)) return false;
+    *out = (ZcInitNamedAddr){global, local, path.end, path.addend, path.type.size ? path.type.size : 1};
+    return true;
+}
+
 /* Early path for complete symbolic addresses. All destinations get a
  * staged result with no output writes and no advance of the input cursor.
  * Keep each destination's existing admission rules during migration. */
@@ -2019,6 +2044,14 @@ static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route
         zc_init_finish_member_pointer(c, &out->as.named, stop)) {
         out->kind = ZC_INIT_ADDR_NAMED;
         out->end = out->as.named.end;
+        out->use_base_marker = false;
+        return true;
+    }
+    if (route != ZC_INIT_ADDR_FILE_FUNCTION &&
+        zc_eval_complete_named_lvalue(c, start, route, stop, &out->as.named)) {
+        out->kind = ZC_INIT_ADDR_NAMED;
+        out->end = out->as.named.end;
+        out->use_base_marker = route == ZC_INIT_ADDR_BRACE;
         return true;
     }
     if (route == ZC_INIT_ADDR_LOCAL_SCALAR) {
@@ -2048,7 +2081,9 @@ static void zc_commit_static_init_address(ZeroCCCompiler *c, const ZcInitAddress
     if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return;
     ZeroCCDataReloc dr = {.data_patch_offset = patch};
     switch (addr->kind) {
-        case ZC_INIT_ADDR_NAMED: zc_set_named_addr_reloc(c, &dr, &addr->as.named, false); break;
+        case ZC_INIT_ADDR_NAMED:
+            zc_set_named_addr_reloc(c, &dr, &addr->as.named, addr->use_base_marker);
+            break;
         case ZC_INIT_ADDR_SYMBOL: dr = zc_init_symbol_reloc(&addr->as.symbol, patch); break;
         case ZC_INIT_ADDR_STRING:
             zc_record_init_string_addr(c, &addr->as.string, patch, ZC_INIT_STRING_SPLIT);

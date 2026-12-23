@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-23T15:37:59Z
+timestamp: 2026-12-23T15:44:19Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -223,6 +223,14 @@ turns that result into a committed relocation. File and block scalar
 adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
+
+## Complete Named Lvalues (Sprint 1099)
+
+A complete `&name`, member selector or array subscript stages a named
+address using the same typed selector walk in scalar and brace routes.
+An initializer terminator must immediately follow the operand. The
+brace route retains its base marker for a zero addend; the old paths
+still handle outer casts and trailing arithmetic.
 
 ## String Literal Address Writer (Sprint 1098)
 

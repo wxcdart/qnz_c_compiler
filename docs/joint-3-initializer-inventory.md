@@ -118,6 +118,13 @@ file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms
 are outside this slice.
 
+Sprint 1099 routes complete address-of named lvalues with member and
+array selectors through the shared dispatcher in file scalars, static
+locals and brace leaves. Operand grouping is transparent. Outer casts,
+trailing arithmetic and other compatibility paths still use the existing
+fallbacks. Name lookup order and the brace zero-addend base marker are
+preserved.
+
 Sprint 1098 moves token-backed static string addresses to one literal
 materializer and relocation writer. Scalar, brace, static-local pointer
 array and compound pointer array paths retain their current syntax and
