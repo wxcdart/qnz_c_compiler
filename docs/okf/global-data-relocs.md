@@ -224,6 +224,16 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Shared Named Address Recognition (Sprint 1132)
+
+The static initializer dispatcher recognizes a named address prefix and
+resolves its storage once, before selecting an explicit lvalue or array
+decay. Block scalars keep their static-local-first lookup, brace leaves
+keep global-first lookup, and file scalars use globals. Each route keeps
+its existing offset and shadowing rules and relocation marker. The grouped
+record-array arrow and non-pointer brace compatibility routes still have
+valid callers and remain separate.
+
 ## Division Offsets That Read a Local (Sprint 1131)
 
 After resolving a named static address, the diagnostic scan can recognize

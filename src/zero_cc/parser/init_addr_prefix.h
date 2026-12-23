@@ -909,10 +909,49 @@ static inline bool zc_wrapped_decay_reads_local(ZeroCCCompiler *c, size_t start)
 }
 
 typedef enum {
-    ZC_INIT_DECAY_BRACE,
-    ZC_INIT_DECAY_BLOCK,
-    ZC_INIT_DECAY_FILE,
-} ZcInitDecayScope;
+    ZC_INIT_NAMED_BRACE,
+    ZC_INIT_NAMED_BLOCK,
+    ZC_INIT_NAMED_FILE,
+} ZcInitNamedScope;
+
+typedef struct {
+    ZcAddrPrefix prefix;
+    ZeroCCGlobalVar *global;
+    ZeroCCSym *local;
+    const ZeroCCType *type;
+    const char *name;
+    size_t end;
+    int lvalue_groups;
+    bool wrapped, address_of;
+} ZcInitNamedHead;
+
+/* Resolve exactly one static-object head. Block scalars prefer static
+ * locals, brace leaves preserve global-first lookup, and file scalars
+ * use globals only. Each offset route still decides how to handle a
+ * visible automatic shadow and its own grouping and delimiter rules. */
+static inline bool zc_init_named_head(ZeroCCCompiler *c, size_t start,
+                                      ZcInitNamedScope scope, ZcInitNamedHead *head) {
+    head->wrapped = c->lex.tokens[start].type == TK_LPAREN;
+    size_t pos = zc_skip_addr_prefix(c, start, &head->prefix);
+    if (head->prefix.has_non_pointer_cast || pos >= c->lex.token_count) return false;
+    head->address_of = c->lex.tokens[pos].type == TK_AMP;
+    if (head->address_of) {
+        if (head->prefix.n == (int)(sizeof(head->prefix.scale) / sizeof(head->prefix.scale[0])))
+            return false;
+        pos++;
+        head->lvalue_groups = zc_init_open_lvalue_groups(c, &pos);
+    }
+    if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT) return false;
+    head->name = c->lex.tokens[pos].str_val;
+    if (strlen(head->name) >= 128) return false; /* keep legacy lookup for long names */
+    if (scope == ZC_INIT_NAMED_BLOCK) head->local = zc_find_static_local(c, head->name);
+    head->global = head->local ? NULL : find_global_var(c, head->name);
+    if (!head->global && scope == ZC_INIT_NAMED_BRACE)
+        head->local = zc_find_static_local(c, head->name);
+    head->type = head->local ? &head->local->type : head->global ? &head->global->type : NULL;
+    head->end = pos + 1;
+    return head->type != NULL;
+}
 
 /* Scan complete address offsets without evaluating them. Leave
  * unsupported syntax to the caller. */
@@ -935,44 +974,76 @@ static inline bool zc_init_scan_offset_end(ZeroCCCompiler *c, size_t pos, int gr
     return true;
 }
 
-/* Only a named array can decay here. Complete the prefix and offsets
- * before the legacy brace or scalar fallback receives the input. */
-static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
-                                             ZcInitDecayScope scope, ZeroCCTokType stop, ZcInitNamedAddr *out,
-                                             ZcInitBadOffset *bad, size_t *bad_end) {
-    bool file = scope == ZC_INIT_DECAY_FILE;
-    bool block = scope == ZC_INIT_DECAY_BLOCK;
-    bool wrapped = c->lex.tokens[start].type == TK_LPAREN;
-    bool literal_route = !file && (!block || wrapped);
-    ZcAddrPrefix prefix;
-    size_t pos = zc_skip_addr_prefix(c, start, &prefix);
-    if (prefix.has_non_pointer_cast || pos >= c->lex.token_count ||
-        c->lex.tokens[pos].type != TK_IDENT) return false;
-    const char *name = c->lex.tokens[pos].str_val;
-    if (strlen(name) >= 128) return false;
-    ZeroCCSym *local = block ? zc_find_static_local(c, name) : NULL;
-    ZeroCCGlobalVar *global = local ? NULL : find_global_var(c, name);
-    if (!global && scope == ZC_INIT_DECAY_BRACE) local = zc_find_static_local(c, name);
-    const ZeroCCType *type = global ? &global->type : (local ? &local->type : NULL);
-    if (!type || type->tag != TYPE_ARRAY || !type->base) return false;
-    const ZeroCCSym *visible = zero_cc_find_local(c, name);
-    bool shadowed = visible && visible != local;
+/* Complete a selected object through the existing lvalue and offset walks. */
+static inline bool zc_eval_named_lvalue(ZeroCCCompiler *c, const ZcInitNamedHead *head,
+                                        ZcInitNamedScope scope, ZeroCCTokType stop,
+                                        ZcInitNamedAddr *out, ZcInitBadOffset *bad) {
+    bool brace = scope == ZC_INIT_NAMED_BRACE, file = scope == ZC_INIT_NAMED_FILE;
+    const ZcAddrPrefix *prefix = head->wrapped ? &head->prefix : NULL;
+    int groups = prefix ? prefix->gdepth : 0;
+    ZcInitObjectPath path = {.type = *head->type, .end = head->end};
+    if (!zc_init_grouped_lvalue(c, &path, head->lvalue_groups)) return false;
+    size_t scale = path.type.size ? path.type.size : 1;
+    ZcInitObjectPath literal = path;
+    bool closed = !prefix || zc_walk_brace_addr(c, &literal.end, 0, groups, 0,
+                                                 prefix, scale, &literal.addend);
+    if (closed && zc_named_addr_ends(c, literal.end, stop)) {
+        if (prefix && (file || brace)) return false;
+        path = literal;
+    } else {
+        const ZeroCCSym *visible = zero_cc_find_local(c, head->name);
+        if (visible && visible != head->local) return false;
+        if (!zc_eval_named_integer_offset(c, &path, prefix, scale, stop, file || (brace && prefix), bad)) {
+            ZcInitBadOffset issue = {0};
+            if (!zc_init_scan_offset_end(c, path.end, groups, stop, &issue, &path.end) ||
+                issue.kind != ZC_INIT_BAD_OFFSET_RUNTIME_NAME) return false;
+            *bad = issue;
+        }
+    }
+    *out = (ZcInitNamedAddr){head->global, head->local, path.end, path.addend, scale};
+    return true;
+}
+
+/* Only named arrays decay here. The literal brace/block route keeps
+ * its existing shadow policy and the checked route keeps its own. */
+static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, const ZcInitNamedHead *head,
+                                              ZcInitNamedScope scope, ZeroCCTokType stop,
+                                              ZcInitNamedAddr *out, ZcInitBadOffset *bad, size_t *bad_end) {
+    bool file = scope == ZC_INIT_NAMED_FILE, block = scope == ZC_INIT_NAMED_BLOCK;
+    bool literal_route = !file && (!block || head->wrapped);
+    const ZeroCCType *type = head->type;
+    if (type->tag != TYPE_ARRAY || !type->base) return false;
+    const ZeroCCSym *visible = zero_cc_find_local(c, head->name);
+    bool shadowed = visible && visible != head->local;
     size_t scale = type->base->size ? type->base->size : 1;
-    size_t end = pos + 1, addend = 0;
-    if (literal_route && (!shadowed || (!block && start != pos)) &&
-        zc_walk_brace_addr(c, &end, 0, prefix.gdepth, 0, &prefix, scale, &addend) &&
+    size_t end = head->end, addend = 0;
+    int groups = head->prefix.gdepth;
+    if (literal_route && (!shadowed || (!block && head->wrapped)) &&
+        zc_walk_brace_addr(c, &end, 0, groups, 0, &head->prefix, scale, &addend) &&
         zc_named_addr_ends(c, end, stop)) {
-        *out = (ZcInitNamedAddr){global, local, end, addend, scale};
+        *out = (ZcInitNamedAddr){head->global, head->local, end, addend, scale};
         return true;
     }
-    ZcInitObjectPath path = {.type = *type->base, .end = pos + 1};
+    ZcInitObjectPath path = {.type = *type->base, .end = head->end};
     if (shadowed) return false;
-    if ((!file || wrapped) && zc_eval_named_integer_offset(c, &path, &prefix, scale, stop, file, bad)) {
-        *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
+    if ((!file || head->wrapped) && zc_eval_named_integer_offset(c, &path, &head->prefix, scale, stop, file, bad)) {
+        *out = (ZcInitNamedAddr){head->global, head->local, path.end, path.addend, scale};
         return true;
     }
-    (void)zc_init_scan_offset_end(c, pos + 1, prefix.gdepth, stop, bad, bad_end);
+    (void)zc_init_scan_offset_end(c, head->end, groups, stop, bad, bad_end);
     return false;
+}
+
+static inline bool zc_eval_named_static_address(ZeroCCCompiler *c, size_t start,
+                                                 ZcInitNamedScope scope, ZeroCCTokType stop,
+                                                 ZcInitNamedAddr *out, bool *address_of,
+                                                 ZcInitBadOffset *bad, size_t *bad_end) {
+    ZcInitNamedHead head = {0};
+    if (!zc_init_named_head(c, start, scope, &head)) return false;
+    if (!head.address_of) return zc_eval_named_array_decay(c, &head, scope, stop, out, bad, bad_end);
+    if (!zc_eval_named_lvalue(c, &head, scope, stop, out, bad)) return false;
+    *address_of = true;
+    return true;
 }
 
 /* Recognize leading addition to a named static array or its explicit

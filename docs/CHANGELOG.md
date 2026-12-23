@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1132: Share named static address recognition without changing initializer output.
+
 - Sprint 1131: Reject reads of mutable locals in bounded static address division offsets.
 
 - Sprint 1130: Use checked evaluation for grouped integer and enum divisors in static address offsets.

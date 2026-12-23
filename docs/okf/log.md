@@ -13,6 +13,7 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-23: Updated `global-data-relocs.md`
+- Sprint 1132: Share the static named-address prefix and storage lookup for lvalues and array decay.
 - Sprint 1131: Diagnose checked division offsets that read mutable local values without evaluating them.
 - Sprint 1130: Route grouped integer and enum divisors through checked offset evaluation.
 - Sprint 1129: Check bounded minus-one quotients in the existing constant evaluator.

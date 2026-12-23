@@ -64,6 +64,14 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1132 shares named address prefix recognition and storage lookup
+across the explicit lvalue and array decay routes. Only duplicate
+recognition is removed. Scope precedence, offset admission, diagnostic
+staging and relocation markers stay unchanged. The valid sibling fixture
+covers a shadowing block static, spellings that still need the grouped
+record-array arrow fallback, and an integer brace address. JIT and both
+object paths continue to use the same committed relocation representation.
+
 Sprint 1131 diagnoses bounded division offsets that read a mutable local
 integer in a static pointer initializer. The diagnostic follows lexical
 binding even when a local hides an enum. It requires a complete named

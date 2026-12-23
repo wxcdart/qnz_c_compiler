@@ -2000,58 +2000,6 @@ static bool zc_eval_file_string_addr(ZeroCCCompiler *c, size_t start,
     return true;
 }
 
-/* Parse a named operand once. Probe outer grouping and pointer casts
- * before the compatibility paths without admitting new literal forms. */
-static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
-                                          ZcInitAddrRoute route, ZeroCCTokType stop,
-                                          ZcInitNamedAddr *out, ZcInitBadOffset *bad) {
-    if (start >= c->lex.token_count) return false;
-    size_t atom = start;
-    ZcAddrPrefix prefix;
-    bool file = route == ZC_INIT_ADDR_FILE_SCALAR;
-    bool brace = route == ZC_INIT_ADDR_BRACE;
-    bool wrapped = c->lex.tokens[start].type == TK_LPAREN;
-    if (wrapped) {
-        atom = zc_skip_addr_prefix(c, start, &prefix);
-        if (prefix.has_non_pointer_cast || prefix.n == (int)(sizeof(prefix.scale) / sizeof(prefix.scale[0])))
-            return false;
-    }
-    if (atom >= c->lex.token_count || c->lex.tokens[atom].type != TK_AMP) return false;
-    size_t pos = atom + 1;
-    int depth = zc_init_open_lvalue_groups(c, &pos);
-    if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT) return false;
-    const char *name = c->lex.tokens[pos++].str_val;
-    if (strlen(name) >= 128) return false; /* keep legacy lookup for long names */
-    ZeroCCSym *local = NULL;
-    if (route == ZC_INIT_ADDR_LOCAL_SCALAR) local = zc_find_static_local(c, name);
-    ZeroCCGlobalVar *global = local ? NULL : find_global_var(c, name);
-    if (!global && route == ZC_INIT_ADDR_BRACE) local = zc_find_static_local(c, name);
-    if (!global && !local) return false;
-    ZcInitObjectPath path = {.type = local ? local->type : global->type, .end = pos};
-    if (!zc_init_grouped_lvalue(c, &path, depth)) return false;
-    size_t scale = path.type.size ? path.type.size : 1;
-    ZcInitObjectPath literal = path;
-    bool literal_closed = !wrapped || zc_walk_brace_addr(c, &literal.end, 0, prefix.gdepth, 0,
-                                                        &prefix, scale, &literal.addend);
-    if (literal_closed && zc_named_addr_ends(c, literal.end, stop)) {
-        if (wrapped && (file || brace)) return false;
-        path = literal;
-    } else {
-        const ZeroCCSym *visible = zero_cc_find_local(c, name);
-        if (visible && visible != local) return false;
-        if (!zc_eval_named_integer_offset(c, &path, wrapped ? &prefix : NULL, scale, stop,
-                                          file || (brace && wrapped), bad)) {
-            ZcInitBadOffset issue = {0};
-            if (!zc_init_scan_offset_end(c, path.end, wrapped ? prefix.gdepth : 0,
-                                         stop, &issue, &path.end) ||
-                issue.kind != ZC_INIT_BAD_OFFSET_RUNTIME_NAME) return false;
-            *bad = issue;
-        }
-    }
-    *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
-    return true;
-}
-
 static bool zc_stage_invalid_offset(ZcInitAddress *out, ZcInitBadOffset bad, size_t end) {
     out->kind = ZC_INIT_ADDR_INVALID_OFFSET;
     out->end = end;
@@ -2085,24 +2033,17 @@ static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route
         return true;
     }
     ZcInitBadOffset bad = {0};
-    if (route != ZC_INIT_ADDR_FILE_FUNCTION &&
-        zc_eval_complete_named_lvalue(c, start, route, stop, &out->as.named, &bad)) {
-        if (bad.kind != ZC_INIT_BAD_OFFSET_NONE) return zc_stage_invalid_offset(out, bad, out->as.named.end);
-        out->kind = ZC_INIT_ADDR_NAMED;
-        out->end = out->as.named.end;
-        out->use_base_marker = route == ZC_INIT_ADDR_BRACE;
-        return true;
-    }
-    ZcInitDecayScope decay = route == ZC_INIT_ADDR_BRACE ? ZC_INIT_DECAY_BRACE :
-        (route == ZC_INIT_ADDR_LOCAL_SCALAR ? ZC_INIT_DECAY_BLOCK : ZC_INIT_DECAY_FILE);
+    ZcInitNamedScope scope = route == ZC_INIT_ADDR_BRACE ? ZC_INIT_NAMED_BRACE :
+        (route == ZC_INIT_ADDR_LOCAL_SCALAR ? ZC_INIT_NAMED_BLOCK : ZC_INIT_NAMED_FILE);
     size_t bad_end = 0;
+    bool named_lvalue = false;
     if (route != ZC_INIT_ADDR_FILE_FUNCTION &&
-        (zc_eval_named_array_decay(c, start, decay, stop, &out->as.named, &bad, &bad_end) ||
+        (zc_eval_named_static_address(c, start, scope, stop, &out->as.named, &named_lvalue, &bad, &bad_end) ||
          zc_eval_leading_named_offset(c, start, stop, &out->as.named, &bad))) {
         if (bad.kind != ZC_INIT_BAD_OFFSET_NONE) return zc_stage_invalid_offset(out, bad, out->as.named.end);
         out->kind = ZC_INIT_ADDR_NAMED;
         out->end = out->as.named.end;
-        out->use_base_marker = false;
+        out->use_base_marker = named_lvalue && route == ZC_INIT_ADDR_BRACE;
         return true;
     }
     if (bad.kind != ZC_INIT_BAD_OFFSET_NONE) return zc_stage_invalid_offset(out, bad, bad_end);
