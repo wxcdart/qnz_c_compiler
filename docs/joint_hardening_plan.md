@@ -1,8 +1,8 @@
 # ZeroCC joint-hardening plan
 
-*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1046, 1059 (Joint 9 added), 1060 (Step 0 compressed), 1062, and reviewed 2026-12-23.*
+*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1046, 1059 (Joint 9 added), 1060 (Step 0 compressed), 1062, 1111 (review refresh), and reviewed 2026-12-23.*
 
-*Progress reviewed on 2026-12-23 at `021fbe72`. Fetch `origin/main` and
+*Progress reviewed on 2026-12-23 at `577512c9` (Sprint 1111). Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
 claiming a slice. Only overlapping claims block that slice; unrelated work
 need not wait.*
@@ -211,7 +211,7 @@ live by construction, not by a second scan remembering to keep it.
 sibling shapes generated from the inventory table (form × scope × output
 mode), not hand-picked.
 
-**Inventory and progress through Sprint 1086 (`48e0198b`).** Sprint 1062
+**Inventory and progress through Sprint 1109 (`270c6442`).** Sprint 1062
 established the 44-pair differential matrix (`tools/verify/initializer_diff.py`)
 and [form-by-scope map](joint-3-initializer-inventory.md). Both baseline
 mismatches are fixed — `compound-copy/static-local` (1063, `22ef3f4a`) and
@@ -224,10 +224,14 @@ address/materializer (1077, `79a306c1`), compound-record pointer leaves (1078,
 lvalue addresses (1080, `bb212197`), split-TU LTO array-address lowering (1081,
 `ca5a590e`), non-const automatic static-record diagnostics (1082, `7ac53803`),
 and typed grouped record-array arrow offsets including enum constants and
-integer products (1083 `673b0cc6`, 1086 `48e0198b`). Active on the live board:
-Sprint 1087 (`in-flight/1087.md`, keep zero-offset record-array arrow addresses
-typed). Remaining: unify address recognition through a shared result, verify
-across JIT/raw/text adapters, and run the closeout bug probe.
+integer products (1083 `673b0cc6`, 1086 `48e0198b`), and the checked-offset
+run through grouped integer offsets on file-scope named lvalue addresses
+(1109, `270c6442`). Active on the live board: Sprint 1110
+(`in-flight/1110.md`, checked offsets after wrapped file-scope array decay).
+Remaining: unify address recognition through a shared result, verify
+across JIT/raw/text adapters, and run the closeout bug probe. Joint 3 is
+not done until both consumers use the shared decision, the old copies are
+gone, and the interop checks still pass.
 
 ## Joint 4 — Virtual headers and sysroot precedence
 
@@ -422,9 +426,12 @@ declarator shape is a corpus row plus, at most, a table entry — not
 a new registration path — and declaration order no longer changes
 whether two spellings of one type compare compatible.
 
-**Progress at `021fbe72`.** Sprints 1066–1073 (plus adjacent parked claims
+**Progress at `577512c9`.** Sprints 1066–1073 (plus adjacent parked claims
 1074 for Joint 4 and 1075 for Joint 5) were claimed by Develop (`bbb042ac`)
 and parked (`964b5c12`) behind Joint 3 (`after 1065`); none have landed yet.
+The parked claims expire 2026-12-30 — renew, unpark, or release before then,
+or `make check-claims` fails on `main`. Resume rebases over the Joint 3 run
+in adjacent parser files; the 1066 candidate needs a full regate.
 
 ## Sequencing
 
@@ -433,7 +440,7 @@ and parked (`964b5c12`) behind Joint 3 (`after 1065`); none have landed yet.
 | 0 | 905 and 906 are landed; 907 is closed without a fix and 917 remains parked | Clear only claims that overlap the proposed slice. |
 | 0′ | Read-only inventory for Joints 1–5 as capacity allows | The initial ILP32 inventory landed in 994. Inventory on other tracks can proceed independently, including the header checker. |
 | 1 | Joint 1 ILP32 placement, Joint 2 classification | Joint 1 closed through 1045 plus follow-ups 1047–1049; Joint 2 landed through 1051. |
-| 2 | Joint 3 initializer evaluator | Active: 1062–1086 landed, 1087 claimed on the live board. |
+| 2 | Joint 3 initializer evaluator | Active: 1062–1109 landed, 1110 claimed on the live board. |
 | 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table | Joint 9 parked queue (1066–1073) ready after Joint 3; Joint 5 kills the silent-ignore class (1075 parked). |
 | 4 | Joint 4 header coverage, Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Joint 4 checker is cheap and catches a whole class (1054 landed, 1074 parked); Joints 6–7 move at smoke/ratchet pace. |
 
@@ -452,15 +459,31 @@ not a claim that the next action has already been verified.
 |---|---|---|
 | 1. ILP32 ABI placement | 995 matrix, 1022 ratchet removal, 1024 selected return adoption, 1045 (`3d7304be`), and follow-ups 1047 (`f16fd878`), 1048 (`e112d320`), 1049 (`e726193b`) | Keep the strict local matrix and focused hosted checks distinct. Revisit 907 only with a reproducible case. |
 | 2. ABI classification | Instinct compiler lane, claimed queue landed through 1051 (`9916ab66`) | Reuse the landed classifiers for Joint 1. Keep argument and return checks separate; the excluded and residual cases are not assigned by this plan. |
-| 3. Initializer evaluation | 1062–1086 (`48e0198b`, [inventory](joint-3-initializer-inventory.md)); active claim 1087 (`in-flight/1087.md`) | Finish shared address-recognition migration, verify across JIT/raw/text adapters, and run the closeout bug probe. |
+| 3. Initializer evaluation | 1062–1109 (`270c6442`, [inventory](joint-3-initializer-inventory.md)); active claim 1110 (`in-flight/1110.md`) | Finish shared address-recognition migration, verify across JIT/raw/text adapters, and run the closeout bug probe. |
 | Bitfield precision/conversion | Instinct compiler lane, 906 at `ab8bc9d0`; Develop, 933 at `3c32a4a2` | Keep the direct mixed-width comparison and its controls in the precision/conversion regression set; do not infer coverage from 933 alone. |
-| 4. Virtual headers | 1054 (`6dcc7d51`); 1074 parked; plan reviewed at `021fbe72` | Inventory virtual-vs-musl declarations and explicit exclusions. Independent of the ABI backlog. |
-| 5. Driver and link modes | 1075 parked; plan reviewed at `021fbe72` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8. |
-| 6. IR contracts | Next slice unassigned; plan reviewed at `021fbe72` | Continue the existing checks one measured change at a time. |
-| 7. Nested-function contexts | Next slice unassigned; plan reviewed at `021fbe72` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
+| 4. Virtual headers | 1054 (`6dcc7d51`); 1074 parked; plan reviewed at `577512c9` | Inventory virtual-vs-musl declarations and explicit exclusions. Independent of the ABI backlog. |
+| 5. Driver and link modes | 1075 parked; plan reviewed at `577512c9` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8. |
+| 6. IR contracts | Next slice unassigned; plan reviewed at `577512c9` | Continue the existing checks one measured change at a time. |
+| 7. Nested-function contexts | Next slice unassigned; plan reviewed at `577512c9` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
 | 9. Declaration and type identity | Develop, parked queue 1066–1073 (`964b5c12`) | Unpark after Joint 3 and land the bugs-first corpus + fixes ahead of extraction. |
 | Win64 native unwind harness | Instinct compiler lane, 917 on the live board | Parked. Does not hold up unrelated work. |
+
+## Open risks at `577512c9`
+
+- Joint 9 parked queue (1066–1075) expires 2026-12-30; 14 confirmed bugs,
+  including two segfaults, remain unfixed until it unparks behind Joint 3.
+- `docs/okf/log.md` is over its ~30 KB cap (36,857 bytes at review);
+  rotation to `docs/okf-archive/` is still owed.
+- Sprint 780's abbreviated-gate deviation is still unratified (Step 0);
+  abbreviated-on-overlap is not precedent until ratified or rejected.
+- Nightly provisioning was fixed in Sprint 1104 (cross compilers for the
+  sanitizer sweep, static musl reference setup for the five-ISA
+  differential); the next scheduled nightly run is the proof and had not
+  been observed at review time.
+- Landing velocity vs gate depth: Heavy/nightly lag the tip, so
+  regressions can surface hours after landing; per-landing CI is the
+  exact-tree check.
 
 ## Non-goals
 
