@@ -118,6 +118,11 @@ file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms
 are outside this slice.
 
+Sprint 1106 applies the checked integer walker to products and grouped
+sums on address-of named lvalues in the static brace and block scalar
+routes. Plain literal offsets stay on their existing paths. File scalars,
+array decay and other integer syntax are not part of this slice.
+
 Sprint 1105 stages complete named array decay with literal offsets in
 pointer brace leaves and wrapped static-local pointer scalars. Both use the
 shared type scale and relocation result before their compatibility paths.

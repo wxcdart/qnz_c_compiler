@@ -570,6 +570,28 @@ static inline bool zc_named_addr_ends(ZeroCCCompiler *c, size_t pos, ZeroCCTokTy
            (c->lex.tokens[pos].type == stop || c->lex.tokens[pos].type == TK_COMMA);
 }
 
+/* Leave plain literal offsets on their compatibility paths. Stage
+ * checked enum operands, products, and arithmetic inside integer groups. */
+static inline bool zc_eval_named_integer_offset(ZeroCCCompiler *c, ZcInitObjectPath *path,
+                                                const ZcAddrPrefix *prefix, size_t scale,
+                                                ZeroCCTokType stop) {
+    size_t end = path->end, addend = path->addend;
+    if (!zc_walk_init_addr(c, &end, 0, prefix ? prefix->gdepth : 0, 0, prefix,
+                           scale, &addend, true) || !zc_named_addr_ends(c, end, stop)) return false;
+    size_t groups = 0;
+    for (size_t i = path->end; i < end; i++) {
+        ZeroCCTokType tok = c->lex.tokens[i].type;
+        if (tok == TK_LPAREN) groups++;
+        if (tok == TK_RPAREN && groups) groups--;
+        if (tok != TK_IDENT && tok != TK_STAR &&
+            !(groups && (tok == TK_PLUS || tok == TK_MINUS))) continue;
+        path->end = end;
+        path->addend = addend;
+        return true;
+    }
+    return false;
+}
+
 /* Only a named array can decay here. Complete the prefix and literal
  * offsets before the legacy brace or scalar fallback receives the input. */
 static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,

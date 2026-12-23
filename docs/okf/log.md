@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-23T16:36:46Z
+timestamp: 2026-12-23T16:45:09Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-23: Updated `global-data-relocs.md`
+- Sprint 1106: Evaluate supported trailing integer groups on named lvalue addresses before static pointer fallbacks.
 
 ## 2026-12-23: Updated `global-data-relocs.md`
 - Sprint 1105: Stage complete named array decay and literal offsets before static pointer compatibility paths.

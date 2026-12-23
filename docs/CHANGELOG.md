@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1106: Accept checked products and grouped sums in trailing offsets on named lvalue addresses in static brace and block scalar initializers.
+
 - Sprint 1105: Fix named array decay with literal offsets in static pointer brace and wrapped block scalar initializers.
 
 - Sprint 1104: Provision nightly jobs that failed on missing toolchains: cross compilers for `ungated-suites` sanitizer sweep and static musl reference setup for `coverage-mutation-emitter` five-ISA differential.

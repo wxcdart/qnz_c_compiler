@@ -1998,24 +1998,6 @@ static bool zc_eval_file_string_addr(ZeroCCCompiler *c, size_t start,
     return true;
 }
 
-/* Keep other arithmetic on its old compatibility path. The checked
- * walker admits no identifiers except visible enumerators; only take
- * its result here when it actually consumed an enum offset. */
-static bool zc_eval_named_enum_offset(ZeroCCCompiler *c, ZcInitObjectPath *path,
-                                      const ZcAddrPrefix *prefix, size_t scale,
-                                      ZeroCCTokType stop) {
-    size_t end = path->end, addend = path->addend;
-    if (!zc_walk_init_addr(c, &end, 0, prefix ? prefix->gdepth : 0, 0, prefix,
-                           scale, &addend, true) || !zc_named_addr_ends(c, end, stop)) return false;
-    for (size_t i = path->end; i < end; i++) {
-        if (c->lex.tokens[i].type != TK_IDENT) continue;
-        path->end = end;
-        path->addend = addend;
-        return true;
-    }
-    return false;
-}
-
 /* Parse a named operand once. Only the static-local scalar route sends
  * outer grouping and pointer casts here before its integer fallback;
  * the other routes retain their existing arithmetic admission rules. */
@@ -2054,7 +2036,7 @@ static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
         if (route != ZC_INIT_ADDR_LOCAL_SCALAR && route != ZC_INIT_ADDR_BRACE) return false;
         const ZeroCCSym *visible = zero_cc_find_local(c, name);
         if (visible && visible != local) return false;
-        if (!zc_eval_named_enum_offset(c, &path, wrapped ? &prefix : NULL, scale, stop)) return false;
+        if (!zc_eval_named_integer_offset(c, &path, wrapped ? &prefix : NULL, scale, stop)) return false;
     }
     *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
     return true;
