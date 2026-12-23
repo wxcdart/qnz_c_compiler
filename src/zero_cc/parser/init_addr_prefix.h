@@ -882,8 +882,8 @@ static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
  * element address with the same checked grammar as a trailing offset.
  * Addition commutes; subtraction does not. Literal element selection
  * uses the common typed selector before subsequent pointer scaling. */
-static inline bool zc_eval_leading_named_offset(ZeroCCCompiler *c, size_t start,
-                                                ZeroCCTokType stop, ZcInitNamedAddr *out) {
+static inline bool zc_eval_leading_named_sum(ZeroCCCompiler *c, size_t start,
+                                            ZeroCCTokType stop, ZcInitNamedAddr *out) {
     const ZeroCCToken *tokens = c->lex.tokens;
     size_t n = c->lex.token_count;
     int groups = 0;
@@ -950,12 +950,45 @@ static inline bool zc_eval_leading_named_offset(ZeroCCCompiler *c, size_t start,
     ZCConstVal amount = parse_multiplicative(c, &start);
     if (start != op || amount.kind != ZC_CV_INT || amount.w128) return false;
     addend += (size_t)amount.i * scale;
-    for (;;) {
-        zc_close_addr_parens(c, &pos, NULL, &groups);
-        if (!zc_init_grouped_delta(c, &pos, &addend, scale, true)) break;
-    }
-    if (groups || !zc_named_addr_ends(c, pos, stop)) return false;
+    if (!zc_walk_init_addr(c, &pos, 0, groups, 0, NULL, scale, &addend, true) ||
+        !zc_named_addr_ends(c, pos, stop)) return false;
     *out = (ZcInitNamedAddr){global, local, pos, addend, scale};
+    return true;
+}
+
+/* For a cast of the whole grouped sum, stage the inner address up to
+ * the cast operand's exact close. That address has already been scaled
+ * by its own pointer type; use the outer cast only for later offsets. */
+static inline bool zc_eval_leading_named_offset(ZeroCCCompiler *c, size_t start,
+                                                ZeroCCTokType stop, ZcInitNamedAddr *out) {
+    if (zc_eval_leading_named_sum(c, start, stop, out)) return true;
+
+    const ZeroCCToken *tokens = c->lex.tokens;
+    size_t n = c->lex.token_count;
+    int groups = 0;
+    while (start < n && tokens[start].type == TK_LPAREN && !zero_cc_tok_is_type_start(c, start + 1)) {
+        if (groups == 24) return false;
+        groups++;
+        start++;
+    }
+    size_t scale = 0;
+    for (;;) {
+        size_t stride = 0;
+        size_t next = zc_init_leading_pointer_cast_end(c, start, &stride);
+        if (next == start) break;
+        if (!scale) scale = stride;
+        start = next;
+    }
+    if (!scale || start >= n || tokens[start].type != TK_LPAREN) return false;
+    ZcInitNamedAddr inner;
+    if (!zc_eval_leading_named_sum(c, start + 1, TK_RPAREN, &inner) ||
+        tokens[inner.end].type != TK_RPAREN) return false;
+    size_t end = inner.end + 1;
+    if (!zc_walk_init_addr(c, &end, 0, groups, 0, NULL, scale, &inner.addend, true) ||
+        !zc_named_addr_ends(c, end, stop)) return false;
+    inner.end = end;
+    inner.scale = scale;
+    *out = inner;
     return true;
 }
 

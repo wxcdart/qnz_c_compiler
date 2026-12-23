@@ -64,6 +64,11 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1124 stages a grouped leading sum before applying a cast of the
+whole expression. Arithmetic inside the cast operand uses its own
+pointer type; offsets after the group closes use the cast type.
+Both paths use the same checked suffix walker.
+
 Sprint 1123 accepts a bounded builtin integer pointer cast around the
 right-hand address in checked leading addition. The typed array selector
 still computes an element address in the array's original units; the

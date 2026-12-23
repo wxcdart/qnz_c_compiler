@@ -224,6 +224,13 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Whole-Sum Pointer Casts in Leading Offsets (Sprint 1124)
+
+When an integer pointer cast wraps a grouped leading sum, the inner
+address uses the original leading offset route through its closing
+parenthesis. The cast type sets the stride only for offsets outside
+that parenthesis. The checked address suffix walker is shared.
+
 ## Right-Hand Pointer Casts in Leading Offsets (Sprint 1123)
 
 For a named static array or literal element address, a complete cast to

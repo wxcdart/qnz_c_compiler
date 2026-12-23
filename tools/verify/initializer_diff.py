@@ -335,6 +335,25 @@ FORMS += tuple(
 )
 
 
+WHOLE_LEADING_CASTS = (
+    ("single", "(unsigned char *)(1 + &a[1])", "(unsigned char *)&a[2]"),
+    ("grouped", "((unsigned char *)((1 + &a[1])))", "(unsigned char *)&a[2]"),
+    ("tail", "((unsigned char *)(1 + &a[1])) + 1", "(unsigned char *)&a[2] + 1"),
+    ("tail-unwrapped", "(unsigned char *)(1 + &a[1]) + 1", "(unsigned char *)&a[2] + 1"),
+    ("chain", "(unsigned char *)(const int *)(1 + &a[1]) + 1", "(unsigned char *)&a[2] + 1"),
+    ("inner-offset", "(unsigned char *)(1 + &a[1] + 1) + 1", "(unsigned char *)&a[3] + 1"),
+    ("decay", "(unsigned char *)(1 + a) + 1", "(unsigned char *)&a[1] + 1"),
+)
+FORMS += tuple(
+    Form(f"whole-leading-cast-{name}-{kind}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n" +
+         (f"@ unsigned char *ptr = {expr};" if kind == "scalar" else
+          f"@ struct {{ unsigned char *ptr; }} ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == ({expected})", 1)
+    for name, expr, expected in WHOLE_LEADING_CASTS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

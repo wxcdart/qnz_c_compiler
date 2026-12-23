@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1124: Preserve stride inside and outside a pointer cast of an entire leading static offset.
+
 - Sprint 1123: Preserve pointer-cast stride in leading offsets on named static arrays and element addresses.
 
 - Sprint 1122: Reuse checked fixed named `sizeof` as a divisor in static address offsets.
