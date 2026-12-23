@@ -592,12 +592,12 @@ static inline bool zc_eval_named_integer_offset(ZeroCCCompiler *c, ZcInitObjectP
     return false;
 }
 
-/* Only a named array can decay here. Complete the prefix and literal
- * offsets before the legacy brace or scalar fallback receives the input. */
+/* Only a named array can decay here. Complete the prefix and offsets
+ * before the legacy brace or scalar fallback receives the input. */
 static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
                                              bool block, ZeroCCTokType stop,
                                              ZcInitNamedAddr *out) {
-    if (block && c->lex.tokens[start].type != TK_LPAREN) return false;
+    bool literal_route = !block || c->lex.tokens[start].type == TK_LPAREN;
     ZcAddrPrefix prefix;
     size_t pos = zc_skip_addr_prefix(c, start, &prefix);
     if (prefix.has_non_pointer_cast || pos >= c->lex.token_count ||
@@ -609,15 +609,19 @@ static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
     if (!global && !block) local = zc_find_static_local(c, name);
     const ZeroCCType *type = global ? &global->type : (local ? &local->type : NULL);
     if (!type || type->tag != TYPE_ARRAY || !type->base) return false;
-    if (block || start == pos) {
-        const ZeroCCSym *visible = zero_cc_find_local(c, name);
-        if (visible && visible != local) return false;
-    }
+    const ZeroCCSym *visible = zero_cc_find_local(c, name);
+    bool shadowed = visible && visible != local;
     size_t scale = type->base->size ? type->base->size : 1;
     size_t end = pos + 1, addend = 0;
-    if (!zc_walk_brace_addr(c, &end, 0, prefix.gdepth, 0, &prefix, scale, &addend) ||
-        !zc_named_addr_ends(c, end, stop)) return false;
-    *out = (ZcInitNamedAddr){global, local, end, addend, scale};
+    if (literal_route && (!shadowed || (!block && start != pos)) &&
+        zc_walk_brace_addr(c, &end, 0, prefix.gdepth, 0, &prefix, scale, &addend) &&
+        zc_named_addr_ends(c, end, stop)) {
+        *out = (ZcInitNamedAddr){global, local, end, addend, scale};
+        return true;
+    }
+    ZcInitObjectPath path = {.type = *type->base, .end = pos + 1};
+    if (shadowed || !zc_eval_named_integer_offset(c, &path, &prefix, scale, stop)) return false;
+    *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
     return true;
 }
 

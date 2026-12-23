@@ -120,6 +120,26 @@ FORMS += (
 )
 
 
+# File scalar decay still has its own evaluator. Keep automatic controls
+# beside the targeted static scalar and brace routes.
+DECAY_OFFSETS = (
+    ("bare-product", "a + (2 * 1)"),
+    ("wrapped-product", "(a) + (2 * 1)"),
+    ("bare-enum", "a + step"),
+    ("wrapped-enum", "(a) + step"),
+    ("grouped-sum", "a + ((1 + 2) - 1)"),
+)
+FORMS += tuple(
+    Form(f"checked-decay-{name}-{kind}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n" +
+         (f"@ int *ptr = {expr};" if kind == "scalar" else f"@ struct Ref ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + " == &a[2]", 1,
+         ("static-local", "auto") if kind == "scalar" else SCOPES,
+         preamble="enum { step = 2 };")
+    for name, expr in DECAY_OFFSETS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

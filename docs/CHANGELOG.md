@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1107: Accept checked integer groups and enum offsets after named array decay in static braces and block scalars.
+
 - Sprint 1106: Accept checked products and grouped sums in trailing offsets on named lvalue addresses in static brace and block scalar initializers.
 
 - Sprint 1105: Fix named array decay with literal offsets in static pointer brace and wrapped block scalar initializers.
