@@ -9,6 +9,16 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1065 | [Commit static initializer edges at one boundary](in-flight/1065.md) | Instinct compiler lane | claimed | `209aeb5572e15caab14002ec0abe05aec3caa5c3` | 2026-12-30T07:29:24-05:00 | after 1064 |
+| 1066 | [File-scope grouped and parenthesized declarators](in-flight/1066.md) | Develop | claimed | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065 |
+| 1067 | [VLA typedef and row sizeof capture](in-flight/1067.md) | Develop | claimed | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066 |
+| 1068 | [Record tag shadowing scope identity](in-flight/1068.md) | Develop | claimed | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067 |
+| 1069 | [C23 auto deduction local and file scope](in-flight/1069.md) | Develop | claimed | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068 |
+| 1070 | [Typedef grouped declarators](in-flight/1070.md) | Develop | claimed | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069 |
+| 1071 | [Local _Atomic aggregate declarations](in-flight/1071.md) | Develop | claimed | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070 |
+| 1072 | [Char literal prefix types](in-flight/1072.md) | Develop | claimed | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071 |
+| 1073 | [Unsized array compound literal sizeof](in-flight/1073.md) | Develop | claimed | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072 |
+| 1074 | [Virtual errno.h constants](in-flight/1074.md) | Develop | claimed | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072,1073 |
+| 1075 | [_BitInt unsupported diagnostic](in-flight/1075.md) | Develop | claimed | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072,1073,1074 |
 
 ## Parked claims
 
