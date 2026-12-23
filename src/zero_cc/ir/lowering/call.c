@@ -2780,7 +2780,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     arg = arg_node->next;
                     continue;
                 }
-                ZcHfaUse hfa_use = zc_hfa_call_use(c, callee_fn, is_callee_variadic);
+                ZcHfaUse hfa_use = zc_hfa_call_use(c, callee_fn, is_callee_variadic, param_idx < named_params);
                 const TypeInfo *hfa_type = arg_node && hfa_use != ZC_HFA_NO_USE ? ast_node_get_typeinfo(c, arg_node) : NULL;
                 ZcHfaLayout layout = zc_hfa_layout_ti(c, hfa_type, hfa_use);
                 int hfa = zc_try_call_fp_record(c, arena, arg, arg_node, layout,

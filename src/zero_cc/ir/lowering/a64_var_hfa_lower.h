@@ -104,7 +104,7 @@ static inline int zc_rv32_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *aren
             !zc_rv32_fp_pair_ti(type, &elem, &lanes, 16) || lanes != 2 ||
             type_size(type) != elem * 2) return 0;
     }
-    if (*fp_stream + (int)lanes > fp_limit) return 0;
+    if (!zc_rv32_fp_record_fits(layout, *fp_stream, fp_limit)) return 0;
     if (*fp_idx + int_idx + (int)lanes >= IR_CALL_MAX_ARGS) {
         diag_report_error_at_token(c, "RV32 FP record exceeds call argument capacity");
         return -1;
@@ -206,7 +206,7 @@ static inline bool zc_fp_record_save_named(ZeroCCCompiler *c, ZcHfaLayout layout
     if (layout.route == ZC_HFA_RV32) {
         /* RV32 named FP records keep integer placement when not
          * enough fa registers remain. */
-        if (*fp_idx + (int)layout.lanes > BE(c)->conv->fp_arg_reg_count) return false;
+        if (!zc_rv32_fp_record_fits(layout, *fp_idx, BE(c)->conv->fp_arg_reg_count)) return false;
         for (unsigned i = 0; i < layout.lanes; ++i)
             ir_emit_param_save_fp(c, (*fp_idx)++,
                                   sym->stack_offset - (int)(i * layout.lane_bytes),

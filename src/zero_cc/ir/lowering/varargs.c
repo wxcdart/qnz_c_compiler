@@ -85,6 +85,14 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                                  p < fn->nested_captured_count + 2 * (size_t)fn->goto_pair_count;
                 if (c->tgt.isa == ISA_AARCH64 &&
                     zc_a64_hfa_named_cursor(c, zc_hfa_named_layout(c, fn, ps), &fp_idx, &stack_named)) continue;
+                if (c->tgt.isa == ISA_RISCV32 && !cap_byref && !goto_pair) {
+                    ZcHfaLayout hfa = zc_hfa_named_layout(c, fn, ps);
+                    /* A successful named FP placement uses no GP slots. */
+                    if (zc_rv32_fp_record_fits(hfa, fp_idx, fp_regs)) {
+                        fp_idx += (int)hfa.lanes;
+                        continue;
+                    }
+                }
                 if (cap_byref || goto_pair) {
                     /* Sprint 813: hidden nested params ride one GP word each,
                      * whatever the captured object's type. */

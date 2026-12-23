@@ -495,3 +495,30 @@ int mx_rv32_f1_exhaust(float f0, float f1, float f2, float f3,
            ((before == 37 && after == 83) << 2);
 }
 #endif
+
+#if defined(__riscv) && __riscv_xlen == 32
+/* Name the payload bits independently from the surrounding fixed arguments
+ * and first two unnamed reads, so a shared placement bug cannot self-cancel. */
+int mx_rv32_named_f2(int before, struct H2 h, float marker, int tag, ...)
+{
+    va_list ap;
+    va_start(ap, tag);
+    int first = va_arg(ap, int), next = va_arg(ap, int);
+    va_end(ap);
+    return (h.a == 2.25f) | ((h.b == -3.5f) << 1) | ((marker == 4.125f) << 2) |
+           ((before == 17 && tag == 37) << 3) | ((first == 83 && next == 101) << 4);
+}
+
+int mx_rv32_named_f2_one_free(float f0, float f1, float f2, float f3,
+                              float f4, float f5, float f6, int before,
+                              struct H2 h, float marker, int tag, ...)
+{
+    va_list ap;
+    va_start(ap, tag);
+    int first = va_arg(ap, int), next = va_arg(ap, int);
+    va_end(ap);
+    return (h.a == 2.25f) | ((h.b == -3.5f) << 1) | ((marker == 4.125f) << 2) |
+           ((before == 17 && tag == 37) << 3) | ((first == 83 && next == 101) << 4) |
+           ((f0 == 1.f && f1 == 2.f && f2 == 3.f && f3 == 4.f && f4 == 5.f && f5 == 6.f && f6 == 7.f) << 5);
+}
+#endif

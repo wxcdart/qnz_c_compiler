@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1049: Pass an ordinary named two-float struct in two RV32 ILP32D FP argument registers when both are free. Keep integer fallback and unnamed argument placement unchanged.
+
 - Sprint 1048: Fix fixed-signature RV32 ILP32D single-float struct arguments and returns. Preserve integer fallback after FP register exhaustion.
 
 - Sprint 1047: Fix AArch32 `va_start` after a named 8-byte, 8-aligned non-HFA record.
