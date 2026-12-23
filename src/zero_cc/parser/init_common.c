@@ -1998,11 +1998,6 @@ static bool zc_eval_file_string_addr(ZeroCCCompiler *c, size_t start,
     return true;
 }
 
-static bool zc_named_addr_ends(ZeroCCCompiler *c, size_t pos, ZeroCCTokType stop) {
-    return pos < c->lex.token_count &&
-           (c->lex.tokens[pos].type == stop || c->lex.tokens[pos].type == TK_COMMA);
-}
-
 /* Keep other arithmetic on its old compatibility path. The checked
  * walker admits no identifiers except visible enumerators; only take
  * its result here when it actually consumed an enum offset. */
@@ -2095,6 +2090,14 @@ static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route
         out->kind = ZC_INIT_ADDR_NAMED;
         out->end = out->as.named.end;
         out->use_base_marker = route == ZC_INIT_ADDR_BRACE;
+        return true;
+    }
+    if ((route == ZC_INIT_ADDR_BRACE || route == ZC_INIT_ADDR_LOCAL_SCALAR) &&
+        zc_eval_named_array_decay(c, start, route == ZC_INIT_ADDR_LOCAL_SCALAR,
+                                  stop, &out->as.named)) {
+        out->kind = ZC_INIT_ADDR_NAMED;
+        out->end = out->as.named.end;
+        out->use_base_marker = false;
         return true;
     }
     if (route == ZC_INIT_ADDR_LOCAL_SCALAR) {
@@ -2237,7 +2240,6 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
         size_t iter_start = c->lex.token_pos;
         size_t cast_str_close = 0;
         size_t paren_str_idx = 0, paren_str_end = 0;
-        size_t array_end = 0, array_ident = 0, array_addoff = 0;
         ZcInitAddress shared_addr;
         char fn_probe_name[128];
         bool has_desig = false;
@@ -2508,10 +2510,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             }
             }
         } else if (c->lex.token_pos < c->lex.token_count &&
-                   ((c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
-                     tgt.val_type.tag == TYPE_PTR &&
-                     zc_probe_brace_array_decay(c, &array_ident, &array_end, &array_addoff)) ||
-                    (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                   ((c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
                      (find_global_var(c, c->lex.tokens[c->lex.token_pos].str_val) ||
                       zc_find_static_local(c, c->lex.tokens[c->lex.token_pos].str_val)) &&
                      (tgt.val_type.tag == TYPE_PTR || tgt.scalar_sz == 8 ||
@@ -2525,11 +2524,11 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                      zc_probe_cast_global_array(c, &c->lex.token_pos)))) {
             /* Global array or variable decay to pointer in aggregate initializer (C99 6.3.2.1p3) */
             char refn[128];
-            snprintf(refn, sizeof(refn), "%s", c->lex.tokens[array_end ? array_ident : c->lex.token_pos].str_val);
+            snprintf(refn, sizeof(refn), "%s", c->lex.tokens[c->lex.token_pos].str_val);
             ZeroCCGlobalVar *rgv = find_global_var(c, refn);
             ZeroCCSym *rsl = rgv ? NULL : zc_find_static_local(c, refn);
-            c->lex.token_pos = array_end ? array_end : c->lex.token_pos + 1;
-            size_t addoff = array_addoff;
+            c->lex.token_pos++;
+            size_t addoff = 0;
             if ((rgv || rsl) && c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
                 ZeroCCType rtt = rgv ? rgv->type : rsl->type;
                 int64_t resz = (rtt.tag == TYPE_ARRAY && rtt.base && rtt.base->size > 0) ?

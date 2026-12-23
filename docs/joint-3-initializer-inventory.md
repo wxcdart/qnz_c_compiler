@@ -118,6 +118,12 @@ file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms
 are outside this slice.
 
+Sprint 1105 stages complete named array decay with literal offsets in
+pointer brace leaves and wrapped static-local pointer scalars. Both use the
+shared type scale and relocation result before their compatibility paths.
+The matrix covers single and repeated bare offsets and a wrapped repeat;
+the native fixture writes through a pointer to a block static array.
+
 Sprint 1103 lets static-local pointer scalars and pointer brace leaves
 share the checked integer operand parser for enum offsets on named
 addresses, including a grouped product with an enumerator. The literal

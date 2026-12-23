@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1105: Fix named array decay with literal offsets in static pointer brace and wrapped block scalar initializers.
+
 - Sprint 1104: Provision nightly jobs that failed on missing toolchains: cross compilers for `ungated-suites` sanitizer sweep and static musl reference setup for `coverage-mutation-emitter` five-ISA differential.
 
 - Sprint 1103: Accept enum offsets in typed named pointer initializers for brace and static-local scalar destinations.

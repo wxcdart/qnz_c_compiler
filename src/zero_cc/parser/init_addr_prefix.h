@@ -289,30 +289,6 @@ static inline ZeroCCSym *zc_find_static_local(ZeroCCCompiler *c, const char *nam
     return NULL;
 }
 
-/* Probe the entire prefixed array address, not just the identifier. An
- * expression such as (a == a) belongs to constant folding, not a relocation. */
-static inline bool zc_probe_brace_array_decay(ZeroCCCompiler *c, size_t *ident, size_t *end,
-                                      size_t *addoff) {
-    ZcAddrPrefix pfx;
-    size_t pos = zc_skip_addr_prefix(c, c->lex.token_pos, &pfx);
-    if (pfx.has_non_pointer_cast || pos >= c->lex.token_count ||
-        c->lex.tokens[pos].type != TK_IDENT) return false;
-    const char *name = c->lex.tokens[pos].str_val;
-    ZeroCCGlobalVar *gv = find_global_var(c, name);
-    ZeroCCSym *sl = gv ? NULL : zc_find_static_local(c, name);
-    const ZeroCCType *type = gv ? &gv->type : (sl ? &sl->type : NULL);
-    if (!type || type->tag != TYPE_ARRAY || !type->base) return false;
-    size_t ap = pos + 1, offset = 0;
-    if (!zc_walk_brace_addr(c, &ap, 0, pfx.gdepth, 0, &pfx, type->base->size, &offset) ||
-        ap >= c->lex.token_count ||
-        (c->lex.tokens[ap].type != TK_COMMA && c->lex.tokens[ap].type != TK_RBRACE))
-        return false;
-    *ident = pos;
-    *end = ap;
-    *addoff = offset;
-    return true;
-}
-
 typedef enum {
     ZC_INIT_SELECT_BRACE,
     ZC_INIT_SELECT_FILE,
@@ -588,6 +564,40 @@ typedef struct {
     ZeroCCSym *local;
     size_t end, addend, scale;
 } ZcInitNamedAddr;
+
+static inline bool zc_named_addr_ends(ZeroCCCompiler *c, size_t pos, ZeroCCTokType stop) {
+    return pos < c->lex.token_count &&
+           (c->lex.tokens[pos].type == stop || c->lex.tokens[pos].type == TK_COMMA);
+}
+
+/* Only a named array can decay here. Complete the prefix and literal
+ * offsets before the legacy brace or scalar fallback receives the input. */
+static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
+                                             bool block, ZeroCCTokType stop,
+                                             ZcInitNamedAddr *out) {
+    if (block && c->lex.tokens[start].type != TK_LPAREN) return false;
+    ZcAddrPrefix prefix;
+    size_t pos = zc_skip_addr_prefix(c, start, &prefix);
+    if (prefix.has_non_pointer_cast || pos >= c->lex.token_count ||
+        c->lex.tokens[pos].type != TK_IDENT) return false;
+    const char *name = c->lex.tokens[pos].str_val;
+    if (strlen(name) >= 128) return false;
+    ZeroCCSym *local = block ? zc_find_static_local(c, name) : NULL;
+    ZeroCCGlobalVar *global = local ? NULL : find_global_var(c, name);
+    if (!global && !block) local = zc_find_static_local(c, name);
+    const ZeroCCType *type = global ? &global->type : (local ? &local->type : NULL);
+    if (!type || type->tag != TYPE_ARRAY || !type->base) return false;
+    if (block || start == pos) {
+        const ZeroCCSym *visible = zero_cc_find_local(c, name);
+        if (visible && visible != local) return false;
+    }
+    size_t scale = type->base->size ? type->base->size : 1;
+    size_t end = pos + 1, addend = 0;
+    if (!zc_walk_brace_addr(c, &end, 0, prefix.gdepth, 0, &prefix, scale, &addend) ||
+        !zc_named_addr_ends(c, end, stop)) return false;
+    *out = (ZcInitNamedAddr){global, local, end, addend, scale};
+    return true;
+}
 
 /* Resolve a grouped address or direct record-array arrow against the
  * caller's selected storage. Other direct operands keep their own rules. */
