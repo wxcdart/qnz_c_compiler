@@ -2040,7 +2040,13 @@ static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
         const ZeroCCSym *visible = zero_cc_find_local(c, name);
         if (visible && visible != local) return false;
         if (!zc_eval_named_integer_offset(c, &path, wrapped ? &prefix : NULL, scale, stop,
-                                          file || (brace && wrapped), bad)) return false;
+                                          file || (brace && wrapped), bad)) {
+            ZcInitBadOffset issue = {0};
+            if (!zc_init_scan_offset_end(c, path.end, wrapped ? prefix.gdepth : 0,
+                                         stop, &issue, &path.end) ||
+                issue.kind != ZC_INIT_BAD_OFFSET_RUNTIME_NAME) return false;
+            *bad = issue;
+        }
     }
     *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
     return true;
@@ -2130,12 +2136,7 @@ static void zc_commit_static_init_address(ZeroCCCompiler *c, const ZcInitAddress
     switch (addr->kind) {
         case ZC_INIT_ADDR_INVALID_OFFSET:
             c->lex.token_pos = addr->as.bad_offset.token;
-            if (addr->as.bad_offset.kind == ZC_INIT_BAD_OFFSET_RUNTIME_SIZE)
-                diag_report_error_at_token(c, "initializer element is not constant: runtime sizeof");
-            else if (addr->as.bad_offset.kind == ZC_INIT_BAD_OFFSET_OVERFLOW)
-                diag_report_error_at_token(c, "initializer element is not constant: integer arithmetic overflow");
-            else
-                diag_report_error_at_token(c, "initializer element is not constant: division by zero");
+            diag_report_error_at_token(c, zc_init_bad_offset_message(addr->as.bad_offset.kind));
             c->lex.token_pos = addr->end;
             return;
         case ZC_INIT_ADDR_NAMED:

@@ -243,6 +243,7 @@ typedef enum {
     ZC_INIT_BAD_OFFSET_NONE,
     ZC_INIT_BAD_OFFSET_ZERO_DIVISOR,
     ZC_INIT_BAD_OFFSET_RUNTIME_SIZE,
+    ZC_INIT_BAD_OFFSET_RUNTIME_NAME,
     ZC_INIT_BAD_OFFSET_OVERFLOW,
 } ZcInitBadOffsetKind;
 
@@ -250,6 +251,19 @@ typedef struct {
     ZcInitBadOffsetKind kind;
     size_t token;
 } ZcInitBadOffset;
+
+static inline const char *zc_init_bad_offset_message(ZcInitBadOffsetKind kind) {
+    switch (kind) {
+        case ZC_INIT_BAD_OFFSET_RUNTIME_SIZE:
+            return "initializer element is not constant: runtime sizeof";
+        case ZC_INIT_BAD_OFFSET_RUNTIME_NAME:
+            return "initializer element is not constant: local value in division offset";
+        case ZC_INIT_BAD_OFFSET_OVERFLOW:
+            return "initializer element is not constant: integer arithmetic overflow";
+        default:
+            return "initializer element is not constant: division by zero";
+    }
+}
 
 /* Existing address forms may close an operand group before +/- N and
  * an enclosing expression group after it, and offsets may repeat
@@ -599,8 +613,8 @@ static inline bool zc_init_zero_divisor_at(ZeroCCCompiler *c, size_t pos) {
 static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool subscript,
                                                bool named_atoms, size_t *end, bool *reads_local,
                                                ZcInitBadOffset *bad, bool *check_value) {
-    size_t groups = 0;
-    bool need_atom = true;
+    size_t groups = 0, runtime = SIZE_MAX;
+    bool need_atom = true, saw_division = false;
     for (; p < c->lex.token_count; p++) {
         const ZeroCCToken *tok = &c->lex.tokens[p];
         ZeroCCTokType k = tok->type;
@@ -621,9 +635,11 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
             }
             if (k == TK_IDENT) {
                 const ZeroCCSym *local = zero_cc_find_local(c, tok->str_val);
-                if (reads_local && local && !local->type.is_const && !local->type.is_constexpr &&
+                if ((reads_local || (bad && named_atoms && !subscript)) && local &&
+                    !local->type.is_const && !local->type.is_constexpr &&
                     zero_cc_type_is_integer(&local->type)) {
-                    *reads_local = true;
+                    if (reads_local) *reads_local = true;
+                    else if (runtime == SIZE_MAX) runtime = p;
                     need_atom = false;
                     continue;
                 }
@@ -661,6 +677,7 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
                     }
                 }
             }
+            saw_division |= division;
             if (k == TK_STAR || division || ((groups || subscript) && (k == TK_PLUS || k == TK_MINUS))) {
                 need_atom = true;
                 continue;
@@ -668,6 +685,12 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
             if (!groups && (subscript ? k == TK_RBRACKET :
                             (k == TK_RPAREN || k == TK_PLUS || k == TK_MINUS ||
                              k == TK_COMMA || k == TK_SEMI || k == TK_RBRACE))) {
+                /* Local value reads are consumed only in the diagnostic
+                 * scan of a complete division operand. Never evaluate them. */
+                if (runtime != SIZE_MAX) {
+                    if (!saw_division) return false;
+                    *bad = (ZcInitBadOffset){ZC_INIT_BAD_OFFSET_RUNTIME_NAME, runtime};
+                }
                 *end = p;
                 return true;
             }
@@ -891,23 +914,22 @@ typedef enum {
     ZC_INIT_DECAY_FILE,
 } ZcInitDecayScope;
 
-/* Identify a complete named-array offset containing a recognized invalid
- * operand without evaluating it. Leave unsupported syntax to its caller. */
-static inline bool zc_init_invalid_array_offset(ZeroCCCompiler *c, size_t pos, int groups,
-                                                 ZeroCCTokType stop, ZcInitBadOffset *bad, size_t *end) {
-    ZcInitBadOffset issue = {0};
+/* Scan complete address offsets without evaluating them. Leave
+ * unsupported syntax to the caller. */
+static inline bool zc_init_scan_offset_end(ZeroCCCompiler *c, size_t pos, int groups,
+                                           ZeroCCTokType stop, ZcInitBadOffset *bad, size_t *end) {
+    ZcInitBadOffset issue = *bad;
     for (;;) {
         zc_close_addr_parens(c, &pos, NULL, &groups);
         if (pos >= c->lex.token_count) return false;
         ZeroCCTokType tok = c->lex.tokens[pos].type;
         if (tok != TK_PLUS && tok != TK_MINUS) break;
-        /* Recognize neighboring checked operands in this syntax-only pass;
-         * do not evaluate the expression once a zero or runtime size is known. */
+        /* Recognize neighboring checked operands without evaluating them. */
         bool check_value = false;
         if (!zc_init_checked_integer_end(c, pos + 1, false, true, &pos, NULL, &issue, &check_value))
             return false;
     }
-    if (groups || issue.kind == ZC_INIT_BAD_OFFSET_NONE || !zc_named_addr_ends(c, pos, stop)) return false;
+    if (groups || !zc_named_addr_ends(c, pos, stop)) return false;
     *bad = issue;
     *end = pos;
     return true;
@@ -949,7 +971,7 @@ static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
         *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
         return true;
     }
-    (void)zc_init_invalid_array_offset(c, pos + 1, prefix.gdepth, stop, bad, bad_end);
+    (void)zc_init_scan_offset_end(c, pos + 1, prefix.gdepth, stop, bad, bad_end);
     return false;
 }
 
@@ -965,10 +987,14 @@ static inline bool zc_eval_leading_named_sum(ZeroCCCompiler *c, size_t start,
     int groups = 0;
     size_t op = start;
     bool check_value;
+    ZcInitBadOffset issue;
     for (;;) {
         check_value = false;
+        issue = (ZcInitBadOffset){0};
         if (zc_init_checked_integer_end(c, start, false, true, &op, NULL, NULL, &check_value) &&
             tokens[op].type == TK_PLUS) break;
+        if (zc_init_checked_integer_end(c, start, false, true, &op, NULL, &issue, &check_value) &&
+            issue.kind == ZC_INIT_BAD_OFFSET_RUNTIME_NAME && tokens[op].type == TK_PLUS) break;
         if (start >= n || tokens[start].type != TK_LPAREN || groups == 24 ||
             zc_init_builtin_integer_cast_end(c, start) != start) return false;
         start++;
@@ -1025,12 +1051,15 @@ static inline bool zc_eval_leading_named_sum(ZeroCCCompiler *c, size_t start,
     } else {
         groups += operand_groups;
     }
-    ZcInitBadOffset issue = {0};
-    ZCConstVal amount;
-    if (!zc_init_delta_value(c, start, op, check_value, &amount, &issue)) return false;
-    addend += (size_t)amount.i * scale;
-    if (!zc_walk_init_addr(c, &pos, 0, groups, 0, NULL, scale, &addend, &issue) ||
-        !zc_named_addr_ends(c, pos, stop)) return false;
+    if (issue.kind == ZC_INIT_BAD_OFFSET_RUNTIME_NAME) {
+        if (!zc_init_scan_offset_end(c, pos, groups, stop, &issue, &pos)) return false;
+    } else {
+        ZCConstVal amount;
+        if (!zc_init_delta_value(c, start, op, check_value, &amount, &issue)) return false;
+        addend += (size_t)amount.i * scale;
+        if (!zc_walk_init_addr(c, &pos, 0, groups, 0, NULL, scale, &addend, &issue) ||
+            !zc_named_addr_ends(c, pos, stop)) return false;
+    }
     *bad = issue;
     *out = (ZcInitNamedAddr){global, local, pos, addend, scale};
     return true;
@@ -1066,8 +1095,10 @@ static inline bool zc_eval_leading_named_offset(ZeroCCCompiler *c, size_t start,
     if (!zc_eval_leading_named_sum(c, start + 1, TK_RPAREN, &inner, &issue) ||
         tokens[inner.end].type != TK_RPAREN) return false;
     size_t end = inner.end + 1;
-    if (!zc_walk_init_addr(c, &end, 0, groups, 0, NULL, scale, &inner.addend, &issue) ||
-        !zc_named_addr_ends(c, end, stop)) return false;
+    if (issue.kind == ZC_INIT_BAD_OFFSET_RUNTIME_NAME) {
+        if (!zc_init_scan_offset_end(c, end, groups, stop, &issue, &end)) return false;
+    } else if (!zc_walk_init_addr(c, &end, 0, groups, 0, NULL, scale, &inner.addend, &issue) ||
+               !zc_named_addr_ends(c, end, stop)) return false;
     *bad = issue;
     inner.end = end;
     inner.scale = scale;

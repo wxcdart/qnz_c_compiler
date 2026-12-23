@@ -359,6 +359,17 @@
       "gcc_categories": [
         "nonconstant-initializer"
       ]
+    },
+    "53_static_array_runtime_divisor": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 5,
+      "zerocc_categories": [
+        "nonconstant-initializer"
+      ],
+      "gcc_error_count": 5,
+      "gcc_categories": [
+        "nonconstant-initializer"
+      ]
     }
   }
 }

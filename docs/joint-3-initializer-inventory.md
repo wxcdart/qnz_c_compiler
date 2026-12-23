@@ -64,6 +64,12 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1131 diagnoses bounded division offsets that read a mutable local
+integer in a static pointer initializer. The diagnostic follows lexical
+binding even when a local hides an enum. It requires a complete named
+address expression and does not change evaluation of valid constant
+initializers, fixed `sizeof` operands, or automatic initializers.
+
 Sprint 1130 gives parenthesized integer operands and resolved enum
 divisors to the same checked evaluator. The existing atom and operator
 checks still bound the complete offset. An integer cast or grouped

@@ -224,6 +224,16 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Division Offsets That Read a Local (Sprint 1131)
+
+After resolving a named static address, the diagnostic scan can recognize
+bounded division involving a mutable local integer, even if the local
+shadows an enum. A complete initializer gets the nonconstant-initializer
+diagnostic without evaluating the local or materializing a relocation.
+Trailing decay, explicit element addresses and leading integer additions
+use the same scan. Fixed `sizeof` reads the type only; automatic
+initializers and unrecognized forms keep their previous paths.
+
 ## Checked Grouped and Enum Divisors (Sprint 1130)
 
 Grouped integer arithmetic, builtin integer casts and resolved enums can
