@@ -8,6 +8,7 @@
  * test/isa_qemu (167/168), not a faked GCC differential.
  * expect: pair=8589934598 pairret=12884901893 mix=7 retf=5 retd=6
  * expect: hfa2=2,2 hfa3=3,2,1 hfa4=4,3,2,1 hfad2=2,1
+ * expect: rv32_f1_arg=7,7 rv32_f1_ret=1,1 rv32_f1_exhaust=7
  * expect: vec8=2,2 vec16=4,3,2,1 s4=2 s8=2,1 s12=3,2,1
  * expect: s16=4,3,2,1 s24=6,5,4,3,2,1 u8=8589934594
  * expect: cfloat=3,4 cdouble=3,4 variadic=8589934618
@@ -187,6 +188,29 @@ __attribute__((noinline)) int mx_call_var_scalar(MxVarScalar f)
     return f(11, 23, 0x1122334455667788LL, 9.625, 91);
 }
 
+#if defined(__riscv) && __riscv_xlen == 32
+struct MxRv32F1 { float x; };
+typedef int (*MxRv32F1Arg)(int, struct MxRv32F1, float, int);
+typedef struct MxRv32F1 (*MxRv32F1Ret)(int);
+int mx_rv32_f1_arg(int, struct MxRv32F1, float, int);
+struct MxRv32F1 mx_rv32_f1_ret(int);
+int mx_rv32_f1_exhaust(float, float, float, float, float, float, float, float,
+                      int, struct MxRv32F1, int);
+
+__attribute__((noinline)) static int mx_rv32_f1_indirect_arg(MxRv32F1Arg f)
+{
+    MxRv32F1Arg volatile target = f;
+    return target(37, (struct MxRv32F1){-6.25f}, 9.5f, 83);
+}
+
+__attribute__((noinline)) static int mx_rv32_f1_indirect_ret(MxRv32F1Ret f)
+{
+    MxRv32F1Ret volatile target = f;
+    struct MxRv32F1 got = target(39);
+    return got.x == 5.875f;
+}
+#endif
+
 int main(void) {
     long long pair = mx_pair_boundary(1, 2, 3, 0x200000000LL);
     long long pairret = mx_pair_ret(5, 0x100000000LL);
@@ -201,6 +225,21 @@ int main(void) {
            (int)h2.a, (int)h2.b, (int)h3.a, (int)h3.b, (int)h3.c,
            (int)h4.a, (int)h4.b, (int)h4.c, (int)h4.d,
            (int)hd.a, (int)hd.b);
+    /* Separate the two ABI edges: record argument with scalar result,
+     * then record result with scalar input. AArch32 is a control. */
+    int f1_arg = 7, f1_iarg = 7, f1_ret = 1, f1_iret = 1, f1_exhaust = 7;
+#if defined(__riscv) && __riscv_xlen == 32
+    struct MxRv32F1 value = {-6.25f};
+    f1_arg = mx_rv32_f1_arg(37, value, 9.5f, 83);
+    f1_iarg = mx_rv32_f1_indirect_arg(mx_rv32_f1_arg);
+    struct MxRv32F1 returned = mx_rv32_f1_ret(27);
+    f1_ret = returned.x == -13.75f;
+    f1_iret = mx_rv32_f1_indirect_ret(mx_rv32_f1_ret);
+    f1_exhaust = mx_rv32_f1_exhaust(1.f, 2.f, 3.f, 4.f, 5.f, 6.f, 7.f, 8.f,
+                                    37, value, 83);
+#endif
+    printf("rv32_f1_arg=%d,%d rv32_f1_ret=%d,%d rv32_f1_exhaust=%d\n",
+           f1_arg, f1_iarg, f1_ret, f1_iret, f1_exhaust);
     v2f v8 = mx_vec8((v2f){1, 2});
     v4f v16 = mx_vec16((v4f){1, 2, 3, 4});
     struct S4 s4 = mx_s4((struct S4){1});

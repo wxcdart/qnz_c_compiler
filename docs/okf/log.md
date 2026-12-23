@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-23T02:02:52Z
+timestamp: 2026-12-23T02:45:41Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-23 — Updated `isa-backends.md`
+- Sprint 1048: Use the RV32 ILP32D FP lane for fixed single-float record arguments and returns; preserve exhausted integer fallback.
 
 ## 2026-12-23 — Updated `frontend-and-types.md`
 - Sprint 1043: register-const params, const pointer-typedef binding, static linkage inheritance, fnptr-typedef indirect calls, unsigned const evaluation, parenthesized string initializers, linux/mman.h + sys/mman.h surface
@@ -469,50 +472,3 @@ exchanges them. See [RV32 64-bit Integer](./rv32-i64-roadmap.md).
 
 `signbit` and `copysign` no longer shift native 32-bit temporaries as if
 they held an entire double. See [ISA Backends](./isa-backends.md).
-
-## 2026-12-20: Sprint 871 normal floating-point classification
-
-`__builtin_isnormal` uses the exponent and retains the source format
-boundary for widened `float`. See [ISA Backends](./isa-backends.md).
-
-## 2026-12-20: Sprint 870 x86-64 integer-to-float emitter parity
-
-Raw x86-64 integer-to-single conversion now uses the full register, like
-the text emitter. See [Scalar Float on x86-64](./scalar-float-x86.md).
-
-## 2026-12-20: Sprint 866 AArch64 short vector ABI
-
-16-byte vector args/results follow fixed-signature AAPCS64 SIMD placement
-and stack alignment. See [ISA Backends](./isa-backends.md).
-
-## 2026-12-20: Sprint 864 AArch64 variadic HFA placement
-
-Caller placement, the named-parameter prologue, `va_start`, and `va_arg`
-share the same AAPCS64 HFA shape. See [ISA Backends](./isa-backends.md).
-
-## 2026-12-20: Sprint 867 128-bit vector initializer lanes
-
-Local GNU vector brace initialization now stores all 16 bytes of an
-integer lane. See [Frontend and Types](./frontend-and-types.md).
-
-## 2026-12-20: Sprint 869 virtual ctype declarations
-
-The virtual ctype header declares `isblank` and `isascii` in both copies.
-See [Build and Verification](./build-and-verification.md).
-
-## 2026-12-20: Sprint 862 AArch32 narrowing stores preserve d15
-
-Raw and text emission save and restore d15 around the s30 conversion. See
-[ISA Backends](./isa-backends.md).
-
-## 2026-12-20: Sprint 863 static aggregate null-base member offsets
-
-The brace walker sends null-base member offsets in integer slots to the
-constant evaluator instead of treating them as symbol addresses. See
-[Frontend and Types](./frontend-and-types.md).
-
-## 2026-12-20: Sprint 860 grouped static initializer delimiters
-
-Callback-table null entries and scalar pointer differences now consume
-their grouped delimiters before returning to the declaration parser.
-See [Frontend and Types](./frontend-and-types.md).

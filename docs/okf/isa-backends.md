@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-22T22:41:45Z
+timestamp: 2026-12-23T02:45:41Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -372,6 +372,7 @@ window ride the caller stack (354). Known gap: 64-bit vector elements
 | AArch32 named variadic `_Complex double` (966) | Use two aligned base-PCS core/stack pairs (may split between r2:r3 and stack); prologue and `va_start` count the same words. Fixed signatures and other ISAs unchanged. |
 | Constant complex LD (734) | `1.0iL` is `_Complex long double` (16-byte stride except AAPCS32 where LD = double) in literal twins + materialization; complex arithmetic applies usual conversions. |
 | Indirect calls (736/737/740) | `zero_cc_effective_call_params` reattaches struct member layout dropped by pointee TypeInfo conversion (AArch32 HFA fires for indirect callers); variadic detection covers AArch32/RV64/RV32 indirect; extern function-pointer objects call indirectly through the stored pointer (`is_object`). |
+| RV32 fixed single-float record (1048) | An ordinary `struct { float x; }` uses the next `fa` argument register if available, otherwise the existing integer convention, and returns its raw binary32 payload in `fa0`. Both call directions and the exhausted fallback have independent split-TU GCC checks. Variadic placement is unchanged. |
 | RV32 named `long long` (764) | Packs into next two `a` registers, no even-pair rule (`int,ll` → a0,a1:a2), splits a7/stack; all-stack stays 8-aligned. Only anonymous variadic args take even-pair/no-split. Caller/callee/`va_start` mirror; AAPCS32 keeps even/no-split. |
 | RV32 variadic `_Complex double` (813) | Anonymous (16B > 2·XLEN) passes by reference: one GP word = pointer to caller copy; `va_arg` dereferences. Named rides fa pairs; `_Complex float` tail = two GP words; `_Complex long double` same by-reference (quad conversion gap separate). Capture-shifted nested variadic calls skip hidden capture/goto params; by-reference captures count one GP word in `va_start`; inliner refuses nested variadic callees with hidden params. |
 | AArch32 HFA/competitors (825) | Nested/half HFA are VFP objects (one S lane per leaf, packed bytes on stack overflow, `zc_a32_hfa_leaves`). Non-HFA composites >8B are core/stack word-stream competitors (split allowed, 8-byte alignment starts even), not hidden-pointer; plain FP neighbours keep S-lane placement. Shared predicates in `tramp_stub.h`. Half-HFA return excluded (GCC self-inconsistent). |

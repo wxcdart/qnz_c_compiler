@@ -2043,6 +2043,13 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 zc_emit_ret_regs_from(c, &sym->type, addr);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
+            } else if (!uses_sret && cur_fn2 && !cur_fn2->is_variadic && !cur_fn2->is_nested &&
+                       zc_rv32_f32_record_result(c, &cur_fn2->return_type)) {
+                int addr = zc_alloc_temp(c);
+                ir_emit_lea(c, addr, BE(c)->fp_reg, struct_offset);
+                ir_emit_vloadss_raw(c, (uint32_t)VREG_F0, (uint32_t)addr);
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return;
             } else if (!uses_sret && zc_rv32_fp_pair(c, &sym->type, NULL)) {
                 /* Sprint 1022: RV32 two-FP-leaf struct returns fa0/fa1. */
                 unsigned elem = 0;
@@ -2562,6 +2569,14 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         {
             ZeroCCType fn_ret_s = zero_cc_get_current_fn_ret_type(c);
             if ((fn_ret_s.tag == TYPE_STRUCT || fn_ret_s.tag == TYPE_UNION) && fn_ret_s.size > 0) {
+                if (cur_fn && !cur_fn->is_variadic && !cur_fn->is_nested &&
+                    zc_rv32_f32_record_result(c, &fn_ret_s)) {
+                    int src = ast_expr_is_struct_addr(c, arena, node->left) ?
+                              result_temp : zc_spill_word_addr(c, result_temp);
+                    ir_emit_vloadss_raw(c, (uint32_t)VREG_F0, (uint32_t)src);
+                    ir_emit_jmp(c, c->lowering.epilogue_label);
+                    return;
+                }
                 if (zc_rv32_fp_pair(c, &fn_ret_s, NULL) && ret_expr->tag != NODE_CALL) {
                     /* Sprint 1022: load fa0/fa1 from the object address;
                      * a nested call already placed them there. */

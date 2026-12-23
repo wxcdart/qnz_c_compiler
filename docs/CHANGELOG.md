@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1048: Fix fixed-signature RV32 ILP32D single-float struct arguments and returns. Preserve integer fallback after FP register exhaustion.
+
 - Sprint 1047: Fix AArch32 `va_start` after a named 8-byte, 8-aligned non-HFA record.
 
 - Sprint 1043: Add the pinned OpenSSL 3.5.10 LTS x86-64 `-O0`/`-O2`/`-O3` bundled-sysroot Configure+build smoke gate (`make test-openssl-smoke`; no-shared/no-asm/no-engine/no-module) with version/digest/HMAC/AES known-vector checks. Bugs the build exposed, fixed with regressions: `register const` parameters; leading qualifier binding through a pointer typedef and mutating the shared typedef chain; bare definitions not inheriting `static` linkage; indirect calls through function-typedef pointer globals emitted as direct extern calls; unsigned constant division/comparison folding signed (`SIZE_MAX/sizeof(void*)` became 0); parenthesized string literals in static initializers baking host addresses without relocations. Virtual `<linux/mman.h>` added and virtual `<sys/mman.h>` locking/advice surface declared.

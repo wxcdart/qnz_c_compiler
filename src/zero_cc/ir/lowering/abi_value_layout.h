@@ -207,6 +207,16 @@ static inline bool zc_rv32_fp_leaves(const TypeInfo *t, unsigned *elem,
     return *lanes > initial;
 }
 
+static inline bool zc_rv32_f32_record_ti(const TypeInfo *t) {
+    if (!t || t->kind != TYPE_KIND_STRUCT || t->details.record.is_vla_struct ||
+        t->details.record.field_count != 1 || !t->details.record.fields ||
+        type_size(t) != 4 || type_align(t) != 4) return false;
+    const struct StructField *f = t->details.record.fields;
+    return f->offset == 0 && !f->is_bitfield && !f->is_flexible && !f->sso_be &&
+           f->type && f->type->kind == TYPE_KIND_FLOAT && !f->type->is_decimal &&
+           type_size(f->type) == 4;
+}
+
 static inline ZcHfaLayout zc_hfa_layout_ti(const ZeroCCCompiler *c, const TypeInfo *type,
                                           ZcHfaUse use) {
     if (use == ZC_HFA_NO_USE) return (ZcHfaLayout){0};
@@ -230,8 +240,10 @@ static inline ZcHfaLayout zc_hfa_layout_ti(const ZeroCCCompiler *c, const TypeIn
     } else if (c->tgt.isa == ISA_RISCV32 && use == ZC_HFA_FIXED_ARG &&
                type && type->kind == TYPE_KIND_STRUCT) {
         unsigned elem = 0, lanes = 0;
-        if (zc_rv32_fp_leaves(type, &elem, &lanes, 16) && lanes == 2 &&
-            type_size(type) == elem * 2)
+        if (zc_rv32_f32_record_ti(type))
+            l = (ZcHfaLayout){ .route = ZC_HFA_RV32, .lane_bytes = 4, .lanes = 1 };
+        else if (zc_rv32_fp_leaves(type, &elem, &lanes, 16) && lanes == 2 &&
+                 type_size(type) == elem * 2)
             l = (ZcHfaLayout){ .route = ZC_HFA_RV32, .lane_bytes = elem, .lanes = lanes };
     }
     if (use == ZC_HFA_FIXED_RETURN && !zc_hfa_return_width(l.route, l.lane_bytes))
@@ -253,7 +265,8 @@ static inline ZcHfaLayout zc_hfa_named_layout(const ZeroCCCompiler *c, const Zer
     const ZeroCCType *t = &sym->type;
     if (use == ZC_HFA_NO_USE || !c->sem_ctx) return (ZcHfaLayout){0};
     if (c->tgt.isa == ISA_AARCH64 && zero_cc_type_is_complex(t)) use = ZC_HFA_NAMED_COMPLEX;
-    else if (use == ZC_HFA_FIXED_ARG && (t->tag != TYPE_STRUCT || (t->size != 8 && !(c->tgt.isa == ISA_RISCV32 && t->size == 16))))
+    else if (use == ZC_HFA_FIXED_ARG && (t->tag != TYPE_STRUCT ||
+             (t->size != 8 && !(c->tgt.isa == ISA_RISCV32 && (t->size == 4 || t->size == 16)))))
         return (ZcHfaLayout){0};
     else if (use == ZC_HFA_VAR_RECORD && t->tag != TYPE_STRUCT && t->tag != TYPE_UNION)
         return (ZcHfaLayout){0};

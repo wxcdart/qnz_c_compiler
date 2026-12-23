@@ -3776,18 +3776,18 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 if (lower_call_vector_ret(c, call_ret_type, call_ir_idx, callee_uses_sret,
                                           callee_is_ms_abi, vec, ret_variadic, &ret_temp_rt)) return ret_temp_rt;
             }
-
             {
                 int ret_temp_rt = 0;
                 if (!callee_uses_sret) {
                     ZcHfaLayout pair = zc_hfa_fixed_pair_result(c, &call_ret_type, is_callee_variadic,
                                                                 callee_fn && callee_fn->is_nested);
                     if (pair.lanes) return zc_read_f32_pair(c, pair);
+                    if (!ret_variadic && !is_callee_variadic && !(callee_fn && callee_fn->is_nested) &&
+                        zc_rv32_f32_record_result(c, &call_ret_type))
+                        return zc_rv32_read_f32_record(c);
                 }
                 if (lower_call_small_struct_ret(c, node, call_ret_type, call_ir_idx, callee_uses_sret, is_callee_variadic, &ret_temp_rt)) return ret_temp_rt;
             }
-
-            /* If function returns >16 byte struct, return pointer to allocated buffer */
             if (callee_uses_sret) {
                 /* Sprint 527: the sret buffer holds SysV 80-bit LD slots;
                  * convert inbound to the double model before any use. */

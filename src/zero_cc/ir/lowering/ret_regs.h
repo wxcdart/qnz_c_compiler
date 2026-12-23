@@ -234,6 +234,23 @@ static inline void zc_ilp32_vec8_ret_store(ZeroCCCompiler *c, bool ret_variadic,
     ir_emit_store(c, t1, BE(c)->fp_reg, -res_off + 4);
 }
 
+static inline bool zc_rv32_f32_record_result(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    return c->tgt.isa == ISA_RISCV32 && zc_rv32_f32_record_type(t);
+}
+
+/* Keep the compiler's internal one-word struct representation.
+ * Transfer the external fa0 payload without a floating conversion. */
+static inline int zc_rv32_read_f32_record(ZeroCCCompiler *c) {
+    if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    int addr = zc_alloc_temp(c), word = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+    ir_emit_vstoress_raw(c, (uint32_t)addr, (uint32_t)VREG_F0);
+    ir_emit_load_32(c, word, addr);
+    return word;
+}
+
 /* Sprint 1022: RISC-V32 two-FP-leaf struct lanes are separate fa
  * registers (fa0/fa1), unlike AArch32 S lanes packed in d registers. */
 static inline bool zc_rv32_fp_pair(const ZeroCCCompiler *c, const ZeroCCType *t,

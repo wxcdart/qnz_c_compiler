@@ -460,3 +460,30 @@ struct S24 mx_var_capture_sret(int guard, int direct)
         return sret(11, 22, 33, 44, 55, 66, 77, 8.125, 0x1122334455667788LL, 9.625, 91);
     return mx_call_var_sret(sret);
 }
+
+#if defined(__riscv) && __riscv_xlen == 32
+struct MxRv32F1 { float x; };
+
+int mx_rv32_f1_arg(int before, struct MxRv32F1 h, float marker, int after)
+{
+    return (h.x == -6.25f) | ((marker == 9.5f) << 1) |
+           ((before == 37 && after == 83) << 2);
+}
+
+struct MxRv32F1 mx_rv32_f1_ret(int selector)
+{
+    if (selector == 39) return (struct MxRv32F1){5.875f};
+    struct MxRv32F1 result = {selector == 27 ? -13.75f : 4.5f};
+    return result;
+}
+
+int mx_rv32_f1_exhaust(float f0, float f1, float f2, float f3,
+                      float f4, float f5, float f6, float f7,
+                      int before, struct MxRv32F1 h, int after)
+{
+    return (h.x == -6.25f) |
+           ((f0 == 1.f && f1 == 2.f && f2 == 3.f && f3 == 4.f &&
+             f4 == 5.f && f5 == 6.f && f6 == 7.f && f7 == 8.f) << 1) |
+           ((before == 37 && after == 83) << 2);
+}
+#endif

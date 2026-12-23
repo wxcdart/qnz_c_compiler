@@ -91,18 +91,22 @@ static inline bool zc_rv32_fp_pair_ti(const TypeInfo *t, unsigned *elem_out,
     }
     return *lanes > initial;
 }
-static inline int zc_rv32_call_fp_pair(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg,
-                                       ZeroCCASTNode *node, int *fp_idx, int *fp_stream,
+static inline int zc_rv32_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg,
+                                         ZeroCCASTNode *node, ZcHfaLayout layout,
+                                         int *fp_idx, int *fp_stream,
                                        int fp_limit, int32_t *fp_off, uint8_t *fp_pos,
                                        int int_idx) {
     const TypeInfo *type = ast_node_get_typeinfo(c, node);
-    unsigned elem = 0, lanes = 0;
-    if (!type || type->kind != TYPE_KIND_STRUCT ||
-        !zc_rv32_fp_pair_ti(type, &elem, &lanes, 16) || lanes != 2 ||
-        type_size(type) != elem * 2) return 0;
-    if (*fp_stream + 2 > fp_limit) return 0;
-    if (*fp_idx + int_idx + 2 >= IR_CALL_MAX_ARGS) {
-        diag_report_error_at_token(c, "RV32 float pair exceeds call argument capacity");
+    unsigned elem = 4, lanes = 1;
+    if (layout.lanes != 1) {
+        elem = lanes = 0;
+        if (!type || type->kind != TYPE_KIND_STRUCT ||
+            !zc_rv32_fp_pair_ti(type, &elem, &lanes, 16) || lanes != 2 ||
+            type_size(type) != elem * 2) return 0;
+    }
+    if (*fp_stream + (int)lanes > fp_limit) return 0;
+    if (*fp_idx + int_idx + (int)lanes >= IR_CALL_MAX_ARGS) {
+        diag_report_error_at_token(c, "RV32 FP record exceeds call argument capacity");
         return -1;
     }
     int addr = TEMP_NONE;
@@ -113,13 +117,13 @@ static inline int zc_rv32_call_fp_pair(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     if (addr == TEMP_NONE) {
         addr = lower_expr(c, arena, arg);
         /* Compound literal lowering fills its backing object but
-         * returns only the first word; read both lanes from there. */
+         * returns only the first word; load the lanes from backing. */
         ZeroCCSym *backing = node->tag == NODE_COMPOUND_LIT
             ? lowering_local_sym(c, node, node->s.str) : NULL;
         if (backing) addr = zc_sym_addr(c, backing, 0);
         else if (!ast_expr_is_struct_addr(c, arena, arg)) addr = zc_spill_word_addr(c, addr);
     }
-    for (unsigned i = 0; i < 2; ++i) {
+    for (unsigned i = 0; i < lanes; ++i) {
         int lane = i ? zc_a32_hfa_lane_addr(c, addr, i, elem) : addr;
         c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
         int32_t slot = c->loc.stack_frame;
@@ -136,7 +140,7 @@ static inline int zc_rv32_call_fp_pair(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         }
         fp_pos[(*fp_idx)++] = 255;
     }
-    *fp_stream += 2;
+    *fp_stream += (int)lanes;
     return 1;
 }
 
@@ -147,8 +151,8 @@ static inline int zc_try_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena
                                      int32_t *fp_off, uint8_t *fp_pos, int *int_idx,
                                      int32_t *int_off, uint8_t *int_pos, int *stack_count) {
     if (layout.route == ZC_HFA_RV32)
-        return zc_rv32_call_fp_pair(c, arena, arg, node, fp_idx, fp_stream,
-                                    fp_limit, fp_off, fp_pos, *int_idx);
+        return zc_rv32_call_fp_record(c, arena, arg, node, layout, fp_idx, fp_stream,
+                                      fp_limit, fp_off, fp_pos, *int_idx);
     if (layout.route == ZC_HFA_RV64)
         return zc_rv64_call_f32_pair(c, arena, arg, layout, fp_idx, fp_stream, fp_limit,
                                     fp_off, fp_pos, *int_idx);
@@ -200,8 +204,8 @@ static inline bool zc_a64_hfa_named_cursor(ZeroCCCompiler *c, ZcHfaLayout layout
 static inline bool zc_fp_record_save_named(ZeroCCCompiler *c, ZcHfaLayout layout, const ZeroCCSym *sym,
                                         ZcA64IncomingHfas *pending, int *fp_idx, int *stack_idx) {
     if (layout.route == ZC_HFA_RV32) {
-        /* Sprint 1022: RV32 two-FP-leaf named parameter from fa pair;
-         * fewer than two fa registers left keeps the integer fallback. */
+        /* RV32 named FP records keep integer placement when not
+         * enough fa registers remain. */
         if (*fp_idx + (int)layout.lanes > BE(c)->conv->fp_arg_reg_count) return false;
         for (unsigned i = 0; i < layout.lanes; ++i)
             ir_emit_param_save_fp(c, (*fp_idx)++,

@@ -43,11 +43,19 @@ static inline bool zc_a32_hfa_return_type(const ZeroCCType *t, unsigned *elem_ou
     return true;
 }
 
+/* RV32 ILP32D fixed signatures pass an ordinary single-float
+ * struct as its binary32 field. Only this shape is enabled here. */
+static inline bool zc_rv32_f32_record_type(const ZeroCCType *t) {
+    unsigned elem = 0;
+    return t && t->tag == TYPE_STRUCT && t->members && t->member_count == 1 &&
+           t->members[0].tag == TYPE_FLOAT && t->size == 4 && t->align == 4 &&
+           zc_a32_hfa_ret_leaves(t, &elem) == 1 && elem == 4;
+}
+
 /* Sprint 1022: RISC-V32 ilp32d two-FP-leaf struct (psABI): exactly
  * two homogeneous float/double leaves travel in two fa registers
  * for argument and return, beating the >2*XLEN by-reference rule
- * for struct{double,double}. Mixed-leaf and single-leaf structs
- * keep the integer convention for now (named residual). */
+ * for struct{double,double}. Other shapes use their own ABI paths. */
 static inline bool zc_rv32_fp_pair_type(const ZeroCCType *t, unsigned *elem_out) {
     unsigned elem = 0, leaves = 0;
     if (!zc_a32_hfa_return_type(t, &elem, &leaves) || leaves != 2) return false;
