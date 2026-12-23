@@ -4,7 +4,7 @@ title: ZeroCC Compilation Pipeline & Two-Pass Architecture
 description: End-to-end compilation pipeline from C source through AST arena, semantic analysis, two-pass IR, optimization passes, and JIT/AOT code generation.
 resource: architecture/pipeline
 tags: [architecture, pipeline, ast, ir, jit, aot]
-timestamp: 2026-12-21T18:40:41Z
+timestamp: 2026-12-23T14:07:40Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -18,7 +18,7 @@ C99/C11/C23 through one pipeline: **JIT** (`--run`) and **AOT** (`-S`, `-c`, `-o
 
 | # | Stage | Where | Notes |
 | --- | --- | --- | --- |
-| 1 | Lexer/preprocessor | `src/zero_cc/lexer/`, `core/` | `#include/#embed/#define/#if` (`cpp_expr.h`), virtual headers, `#pragma pack`/diagnostic (`pragma_state.c`). Expansion+dispatch `preprocessor.c`; include/embed/dependency (`-MMD/-MF/-MT`)/pragma/`#if` eval/`#define` capture `preprocessor_directives.c` |
+| 1 | Lexer/preprocessor | `src/zero_cc/lexer/`, `core/` | `#include/#embed/#define/#if` (`cpp_expr.h`), virtual headers, `#pragma pack`/diagnostic (`pragma_state.c`). Expansion+dispatch `preprocessor.c` (`preprocessor_va_opt.h` for C23 `__VA_OPT__`); include/embed/dependency (`-MMD/-MF/-MT`)/pragma/`#if` eval/`#define` capture `preprocessor_directives.c` |
 | 2 | Parser/AST arena | `src/zero_cc/parser/` | `ZeroCCASTArena` indexed by `ASTRef` (`uint32_t`) |
 | 3 | Semantic analysis | `src/zero_cc/semantic/` | annotates `TypeInfo *` |
 | 4 | AST→IR lowering | `src/zero_cc/ir/lowering/**/*.c` | linear `Instr` buffer (`IRArena`) |

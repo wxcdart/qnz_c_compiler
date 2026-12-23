@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-23T13:56:10Z
+timestamp: 2026-12-23T14:07:40Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-23 — Updated `architecture-pipeline.md`
+- Sprint 1084: support C23 __VA_OPT__ in variadic macro expansion
 
 ## 2026-12-23 — Updated `global-data-relocs.md`
 - Sprint 1082: Diagnose bare automatic arithmetic operands in static-local record brace and compound-value initializers.

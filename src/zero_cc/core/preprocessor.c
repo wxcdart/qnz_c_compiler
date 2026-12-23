@@ -17,10 +17,10 @@
 #include "zero_cc/core/cpp_expr.h"
 #include "zero_cc/core/preprocessor_rescan.h"
 #include "zero_cc/core/preprocessor_constructor.h"
+#include "zero_cc/core/preprocessor_va_opt.h"
 #include "zero_cc/core/virtual_headers.h"
 #include "zero_cc/lexer/scan.h"
 #include "zero_cc/isa/isa_backend.h"
-
 void zero_cc_cpp_init(ZeroCCPreprocessor *cpp) {
     memset(cpp, 0, sizeof(*cpp));
     cpp->macro_capacity = 512;
@@ -1819,7 +1819,9 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                         continue;
                     }
 
-                    const char *b = m->replacement;
+                    char *va_opt_repl = (m->is_variadic && m->param_count > 0 && arg_count >= m->param_count)
+                        ? cpp_expand_va_opt(m->replacement, cpp_va_arg_is_nonempty(args[m->param_count - 1])) : NULL;
+                    const char *b = va_opt_repl ? va_opt_repl : m->replacement;
                     ZeroCCBuffer temp_buf;
                     zero_cc_buf_init(&temp_buf, 256);
                     /* Blue from here - AFTER argument pre-expansion, so
@@ -2097,6 +2099,7 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                     }
                     /* Any still-pending paste (## at end of body) has no
                      * operand; the text is discarded (constraint violation). */
+                    free(va_opt_repl);
                     cpp_rescan_replacement(cpp, temp_buf.data, &p, out, pending_call);
                     zero_cc_buf_free(&temp_buf);
                         for (int k = 0; k < arg_count; k++) free(args[k]);
