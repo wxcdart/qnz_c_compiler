@@ -1997,9 +1997,9 @@ bool zc_file_direct_member_decay(ZeroCCCompiler *c, size_t patch_offset) {
     return true;
 }
 
-bool zc_file_grouped_symbol_addr(ZeroCCCompiler *c, size_t patch_offset, size_t width) {
+bool zc_file_symbol_addr(ZeroCCCompiler *c, size_t patch_offset, size_t width) {
     ZcInitSymbolAddr addr;
-    if (!zc_init_grouped_symbol_addr(c, c->lex.token_pos, false, TK_SEMI, &addr)) return false;
+    if (!zc_init_symbol_addr(c, c->lex.token_pos, false, TK_SEMI, &addr)) return false;
     for (size_t i = 0; i < width; i++) zero_cc_emit_u8(&c->out.data_section, 0);
     ZeroCCDataReloc dr = zc_init_symbol_reloc(&addr, patch_offset);
     zc_record_static_init_reloc(c, &dr);
@@ -2268,7 +2268,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             zc_record_named_addr(c, &member_pointer, data_patch_off + tgt.abs_off);
             zc_init_cursor_leaf(cursor, has_desig, &tgt);
         } else if (tgt.val_type.tag == TYPE_PTR &&
-                   zc_init_grouped_symbol_addr(c, c->lex.token_pos, true, TK_RBRACE, &symbol_pointer)) {
+                   zc_init_symbol_addr(c, c->lex.token_pos, true, TK_RBRACE, &symbol_pointer)) {
             ZeroCCDataReloc dr = zc_init_symbol_reloc(&symbol_pointer, data_patch_off + tgt.abs_off);
             zc_record_static_init_reloc(c, &dr);
             c->lex.token_pos = symbol_pointer.end;
@@ -3401,7 +3401,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             !label.groups && label.end < c->lex.token_count &&
             (c->lex.tokens[label.end].type == TK_SEMI || c->lex.tokens[label.end].type == TK_COMMA);
         ZcInitSymbolAddr symbol;
-        bool has_symbol = zc_init_grouped_symbol_addr(c, save, true, TK_SEMI, &symbol);
+        bool has_symbol = zc_init_symbol_addr(c, save, true, TK_SEMI, &symbol);
         ZcInitNamedAddr decay;
         if ((zc_init_member_pointer(c, save, true, false, &decay) ||
              zc_init_member_pointer(c, save, true, true, &decay)) &&

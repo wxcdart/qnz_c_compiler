@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1094: Preserve the typed byte addend of indexed extern array addresses in static initializers.
+
 - Sprint 1093: Share grouped static initializer addresses of external objects and named functions.
 
 - Sprint 1092: Accept grouped and pointer-cast label addresses in static-local scalars through the shared label initializer path.
