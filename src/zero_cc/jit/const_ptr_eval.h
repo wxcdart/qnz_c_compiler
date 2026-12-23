@@ -9,6 +9,8 @@
 #include "zero_cc/types/emit_helpers.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/parser/const_eval.h"
+#include "zero_cc/parser/init_addr_prefix.h"
+#include "zero_cc/parser/init_common.h"
 
 /* Sprint 65: constant pointer/address initializer expressions
  * (c-torture compile/20001116-1, execute/const-addr-expr-1,
@@ -19,10 +21,9 @@
  * 2 for an integer (pointer difference) result, 0 on non-match. */
 typedef struct {
     int kind;        /* 0 rodata, 1 global, 2 extern, -1 none */
-    size_t ro_off;
+    ZcInitStringAddr string;
     int gidx;
     char ext_name[64];
-    char base_str[64]; /* string-literal base content (kind 0 identity) */
     int64_t off;     /* byte offset from the base */
     int64_t esz;     /* pointee size for subsequent +/- scaling */
 } ZCPAddr;
@@ -123,21 +124,11 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
     if (cast_esz > 0) a->esz = cast_esz;
     if (c->lex.token_pos >= c->lex.token_count) { c->lex.token_pos = save; return 0; }
     if (c->lex.tokens[c->lex.token_pos].type == TK_STRING) {
-        const ZeroCCToken *tok = &c->lex.tokens[c->lex.token_pos];
-        size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
-        snprintf(a->base_str, sizeof(a->base_str), "%.*s",
-            (int)(sizeof(a->base_str) - 1),
-            c->lex.tokens[c->lex.token_pos].allocated_str ? c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val);
-        c->lex.token_pos++;
+        a->string = zc_init_string_addr(c, c->lex.token_pos, true);
         a->kind = 0;
-        a->ro_off = ro_off;
-        a->esz = (int64_t)zc_token_string_width(tok);
-        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
-            c->lex.token_pos++;
-            int64_t n = zero_cc_eval_const_expr(c);
-            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
-            a->off += n * a->esz;
-        }
+        a->esz = (int64_t)a->string.unit;
+        a->off = a->string.addend;
+        c->lex.token_pos = a->string.end;
         return 1;
     }
     if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
@@ -256,21 +247,11 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
             c->lex.token_pos++;
         }
         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STRING) {
-            const ZeroCCToken *tok = &c->lex.tokens[c->lex.token_pos];
-            size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
-            snprintf(a->base_str, sizeof(a->base_str), "%.*s",
-                (int)(sizeof(a->base_str) - 1),
-                c->lex.tokens[c->lex.token_pos].allocated_str ? c->lex.tokens[c->lex.token_pos].allocated_str : c->lex.tokens[c->lex.token_pos].str_val);
-            c->lex.token_pos++;
+            a->string = zc_init_string_addr(c, c->lex.token_pos, true);
             a->kind = 0;
-            a->ro_off = ro_off;
-            a->esz = (int64_t)zc_token_string_width(tok);
-            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
-                c->lex.token_pos++;
-                int64_t n = zero_cc_eval_const_expr(c);
-                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
-                a->off += n * a->esz;
-            }
+            a->esz = (int64_t)a->string.unit;
+            a->off = a->string.addend;
+            c->lex.token_pos = a->string.end;
             while (depth > 0 && c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
                 depth--;
                 c->lex.token_pos++;
@@ -351,6 +332,13 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
     c->lex.token_pos = save;
     return 0;
 }
+/* Preserve the existing string identity rule in the integer difference
+ * path, without materializing either atom to look it up. */
+static inline bool zc_cpe_same_string(const ZeroCCToken *a, const ZeroCCToken *b) {
+    return strncmp(a->allocated_str ? a->allocated_str : a->str_val,
+                   b->allocated_str ? b->allocated_str : b->str_val, 63) == 0;
+}
+
 /* Full expression: primary (('+'|'-') (primary | const-int))*;
  * two primaries of the same base -> integer difference (returns 2). */
 static inline int zc_eval_const_ptr_expr(ZeroCCCompiler *c, ZCPAddr *out, int64_t *diff_out) {
@@ -377,7 +365,7 @@ static inline int zc_eval_const_ptr_expr(ZeroCCCompiler *c, ZCPAddr *out, int64_
                 bool same_base =
                     (a.kind == b.kind) &&
                     (a.kind != 1 || a.gidx == b.gidx) &&
-                    (a.kind != 0 || strcmp(a.base_str, b.base_str) == 0) &&
+                    (a.kind != 0 || zc_cpe_same_string(a.string.literal, b.string.literal)) &&
                     (a.kind != 2 || strcmp(a.ext_name, b.ext_name) == 0);
                 if (!same_base) { c->lex.token_pos = save; return 0; }
                 /* Byte difference (c-torture forms cast to char*; the
@@ -394,6 +382,26 @@ static inline int zc_eval_const_ptr_expr(ZeroCCCompiler *c, ZCPAddr *out, int64_
     }
     *out = a;
     return 1;
+}
+
+/* Translate one accepted result into the existing relocation encoding. */
+static inline void zc_cpe_record_addr(ZeroCCCompiler *c, const ZCPAddr *addr,
+                                      size_t patch) {
+    if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return;
+    ZeroCCDataReloc dr = {.data_patch_offset = patch, .target_global_idx = -1};
+    if (addr->kind == 0) {
+        ZcInitStringAddr string = addr->string;
+        string.addend = addr->off;
+        dr = zc_init_string_reloc(c, &string, patch);
+    } else if (addr->kind == 1) {
+        dr.target_kind = 1;
+        dr.target_data_offset = (size_t)addr->off;
+        dr.target_global_idx = addr->gidx;
+    } else {
+        dr.target_kind = 2;
+        snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%s", addr->ext_name);
+    }
+    zc_record_static_init_reloc(c, &dr);
 }
 
 /* The leading '(' may open a cast or a group. Parse from it, keeping

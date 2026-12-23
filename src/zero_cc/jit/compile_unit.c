@@ -1354,25 +1354,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             }
                         } else if (pe_r == 1) {
                             zero_cc_emit_u64(&c->out.data_section, 0);
-                            if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                ZeroCCDataReloc dr = {0};
-                                dr.data_patch_offset = var_offset;
-                                if (cpa.kind == 0) {
-                                    dr.target_kind = 0;
-                                    dr.rodata_offset = cpa.ro_off;
-                                    dr.target_data_offset = (size_t)cpa.off;
-                                    dr.target_global_idx = -1;
-                                } else if (cpa.kind == 1) {
-                                    dr.target_kind = 1;
-                                    dr.target_data_offset = (size_t)cpa.off;
-                                    dr.target_global_idx = cpa.gidx;
-                                } else {
-                                    dr.target_kind = 2;
-                                    dr.target_global_idx = -1;
-                                    snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%s", cpa.ext_name);
-                                }
-                                zc_record_static_init_reloc(c, &dr);
-                            }
+                            zc_cpe_record_addr(c, &cpa, var_offset);
                             size = 8;
                         }
                         /* Tokens consumed: jump straight to the
@@ -1616,25 +1598,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                                 }
                             } else if (cpe_r == 1) {
                                 zero_cc_emit_u64(&c->out.data_section, 0);
-                                if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                    ZeroCCDataReloc dr = {0};
-                                    dr.data_patch_offset = var_offset;
-                                    if (cpa.kind == 0) {
-                                        dr.target_kind = 0;
-                                        dr.rodata_offset = cpa.ro_off;
-                                        dr.target_data_offset = (size_t)cpa.off;
-                                        dr.target_global_idx = -1;
-                                    } else if (cpa.kind == 1) {
-                                        dr.target_kind = 1;
-                                        dr.target_data_offset = (size_t)cpa.off;
-                                        dr.target_global_idx = cpa.gidx;
-                                    } else {
-                                        dr.target_kind = 2;
-                                        dr.target_global_idx = -1;
-                                        snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%s", cpa.ext_name);
-                                    }
-                                    zc_record_static_init_reloc(c, &dr);
-                                }
+                                zc_cpe_record_addr(c, &cpa, var_offset);
                                 size = 8;
                             }
                         }
@@ -1982,25 +1946,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             } else if (pr2 == 1 &&
                                        (gtype.tag == TYPE_PTR || ptr_depth > 0)) {
                                 zero_cc_emit_u64(&c->out.data_section, 0);
-                                if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                    ZeroCCDataReloc dr = {0};
-                                    dr.data_patch_offset = var_offset;
-                                    if (cpa2.kind == 0) {
-                                        dr.target_kind = 0;
-                                        dr.rodata_offset = cpa2.ro_off;
-                                        dr.target_data_offset = (size_t)cpa2.off;
-                                        dr.target_global_idx = -1;
-                                    } else if (cpa2.kind == 1) {
-                                        dr.target_kind = 1;
-                                        dr.target_data_offset = (size_t)cpa2.off;
-                                        dr.target_global_idx = cpa2.gidx;
-                                    } else {
-                                        dr.target_kind = 2;
-                                        dr.target_global_idx = -1;
-                                        snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%s", cpa2.ext_name);
-                                    }
-                                    zc_record_static_init_reloc(c, &dr);
-                                }
+                                zc_cpe_record_addr(c, &cpa2, var_offset);
                                 size = 8;
                                 ptr_reloc_emitted = true;
                             } else {

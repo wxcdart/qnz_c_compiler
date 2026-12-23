@@ -83,22 +83,19 @@ bool zc_file_string_addr(ZeroCCCompiler *c, size_t patch_offset) {
     size_t pos = zc_skip_addr_prefix(c, start, &prefix);
     if (prefix.has_non_pointer_cast || pos >= c->lex.token_count ||
         c->lex.tokens[pos].type != TK_STRING) return false;
-    const ZeroCCToken *literal = &c->lex.tokens[pos];
-    size_t end = pos + 1;
+    ZcInitStringAddr addr = zc_init_string_addr(c, pos, false);
     size_t addend = 0;
-    if (!zc_walk_brace_addr(c, &end, 0, prefix.gdepth, 0, &prefix,
-                            zc_token_string_width(literal), &addend) ||
-        end >= c->lex.token_count ||
-        (c->lex.tokens[end].type != TK_SEMI && c->lex.tokens[end].type != TK_COMMA)) return false;
-    size_t rodata = zc_emit_token_string(&c->out.rodata_section, literal);
+    if (!zc_walk_brace_addr(c, &addr.end, 0, prefix.gdepth, 0, &prefix,
+                            addr.unit, &addend) ||
+        addr.end >= c->lex.token_count ||
+        (c->lex.tokens[addr.end].type != TK_SEMI && c->lex.tokens[addr.end].type != TK_COMMA)) return false;
+    addr.addend = (int64_t)addend;
     zero_cc_emit_u64(&c->out.data_section, 0);
     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-        ZeroCCDataReloc dr = { .data_patch_offset = patch_offset,
-            .target_kind = 0, .rodata_offset = rodata,
-            .target_data_offset = addend, .target_global_idx = -1 };
+        ZeroCCDataReloc dr = zc_init_string_reloc(c, &addr, patch_offset);
         zc_record_static_init_reloc(c, &dr);
     }
-    c->lex.token_pos = end;
+    c->lex.token_pos = addr.end;
     return true;
 }
 
@@ -2232,26 +2229,12 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 ap++;
             }
             if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_STRING) {
-                const ZeroCCToken *tok = &c->lex.tokens[ap];
-                size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
-                ap++;
-                size_t addoff = 0;
-                if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_LBRACKET) {
-                    ap++;
-                    c->lex.token_pos = ap;
-                    int64_t n = zero_cc_eval_const_expr(c);
-                    ap = c->lex.token_pos;
-                    if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_RBRACKET) ap++;
-                    if (n > 0) addoff = (size_t)n * zc_token_string_width(tok);
-                }
-                zc_finish_brace_addr(c, ap, pdepth, gdepth, pdepth, &pfx, 1, &addoff);
+                ZcInitStringAddr addr = zc_init_string_addr(c, ap, true);
+                size_t addoff = addr.addend > 0 ? (size_t)addr.addend : 0;
+                zc_finish_brace_addr(c, addr.end, pdepth, gdepth, pdepth, &pfx, 1, &addoff);
+                addr.addend = (int64_t)addoff;
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                    ZeroCCDataReloc dr = {0};
-                    dr.data_patch_offset = data_patch_off + tgt.abs_off;
-                    dr.target_kind = 0; /* .rodata target */
-                    dr.rodata_offset = ro_off;
-                    dr.target_data_offset = addoff;
-                    dr.target_global_idx = -1;
+                    ZeroCCDataReloc dr = zc_init_string_reloc(c, &addr, data_patch_off + tgt.abs_off);
                     zc_record_static_init_reloc(c, &dr);
                 }
                 zc_init_cursor_leaf(cursor, has_desig, &tgt);
@@ -3397,6 +3380,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
              c->lex.tokens[c->lex.token_pos].type == TK_STRING)) {
             ZeroCCDataReloc pending = { .data_patch_offset = sym->static_data_offset,
                 .target_global_idx = -1 };
+            ZcInitStringAddr string = {0};
             ZeroCCDataReloc *dr = c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS
                 ? &pending : NULL;
             size_t cap_end = sym->static_data_offset + 8;
@@ -3456,21 +3440,11 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                     }
                 }
             } else if (c->lex.tokens[c->lex.token_pos].type == TK_STRING) {
-                const ZeroCCToken *tok = &c->lex.tokens[c->lex.token_pos++];
-                size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
-                if (c->lex.token_pos + 1 < c->lex.token_count &&
-                    (c->lex.tokens[c->lex.token_pos].type == TK_PLUS ||
-                     c->lex.tokens[c->lex.token_pos].type == TK_MINUS) &&
-                    c->lex.tokens[c->lex.token_pos + 1].type == TK_NUM) {
-                    size_t delta = (size_t)c->lex.tokens[c->lex.token_pos + 1].num_val * zc_token_string_width(tok);
-                    if (c->lex.tokens[c->lex.token_pos].type == TK_MINUS) ro_off -= delta;
-                    else ro_off += delta;
-                    c->lex.token_pos += 2;
-                }
-                if (dr) {
-                    dr->target_kind = 0;
-                    dr->rodata_offset = ro_off;
-                }
+                string = zc_init_string_addr(c, c->lex.token_pos, false);
+                size_t addend = 0;
+                zc_addr_const_offset(c, &string.end, string.unit, &addend);
+                string.addend = (int64_t)addend;
+                c->lex.token_pos = string.end;
                 ok = true;
             } else {
                 char nm[128];
@@ -3514,6 +3488,12 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 ok = false; /* unconsumed tail: not a constant form we priced */
             }
             if (ok && dr) {
+                if (string.literal) {
+                    *dr = zc_init_string_reloc(c, &string, sym->static_data_offset);
+                    /* Preserve the static-scalar encoding on this route. */
+                    dr->rodata_offset += dr->target_data_offset;
+                    dr->target_data_offset = 0;
+                }
                 zc_record_static_init_reloc(c, dr);
                 uint8_t *dst = (uint8_t *)c->out.data_section.data + sym->static_data_offset;
                 memset(dst, 0, 8);

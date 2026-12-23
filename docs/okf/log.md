@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-23T13:17:22Z
+timestamp: 2026-12-23T13:23:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-23 — Updated `global-data-relocs.md`
+- Sprint 1077: Keep string initializer atoms symbolic through recognition and materialize only the literal referenced by an accepted relocation.
 
 ## 2026-12-23 — Updated `global-data-relocs.md`
 - Sprint 1078: Reserve the file-scope anonymous record and use the static brace writer so nested address leaves emit real edges.

@@ -1,13 +1,48 @@
 /* Brace-initializer address prefixes: cast/grouping ops around an
  * address leaf and trailing +/- scaling (Sprints 831/839/840).
- * Split from init_common.c for the file-size ratchet; included only
- * there. */
+ * Shared by the static brace and scalar initializer paths. */
 #ifndef ZERO_CC_PARSER_INIT_ADDR_PREFIX_H
 #define ZERO_CC_PARSER_INIT_ADDR_PREFIX_H
 
 #include "zero_cc/parser/parser.h"
 #include "zero_cc/parser/const_eval.h"
 #include "zero_cc/semantic/diagnostics.h"
+#include "zero_cc/types/emit_helpers.h"
+
+/* A symbolic string atom keeps its token and byte addend. Only the
+ * relocation producer materializes its bytes. */
+typedef struct {
+    const ZeroCCToken *literal;
+    size_t end;
+    size_t unit;
+    int64_t addend;
+} ZcInitStringAddr;
+
+/* Call at a checked string token. Some callers handle only literal decay;
+ * address-of callers also price a subscript. Keep the input cursor intact. */
+static inline ZcInitStringAddr zc_init_string_addr(ZeroCCCompiler *c, size_t pos,
+                                                   bool subscript) {
+    const ZeroCCToken *literal = &c->lex.tokens[pos];
+    ZcInitStringAddr addr = { literal, pos + 1, zc_token_string_width(literal), 0 };
+    if (subscript && addr.end < c->lex.token_count && c->lex.tokens[addr.end].type == TK_LBRACKET) {
+        size_t save = c->lex.token_pos;
+        c->lex.token_pos = addr.end + 1;
+        int64_t index = zero_cc_eval_const_expr(c);
+        addr.end = c->lex.token_pos;
+        c->lex.token_pos = save;
+        if (addr.end < c->lex.token_count && c->lex.tokens[addr.end].type == TK_RBRACKET) addr.end++;
+        addr.addend = index * (int64_t)addr.unit;
+    }
+    return addr;
+}
+
+static inline ZeroCCDataReloc zc_init_string_reloc(ZeroCCCompiler *c,
+                                                    const ZcInitStringAddr *addr,
+                                                    size_t patch) {
+    return (ZeroCCDataReloc){.data_patch_offset = patch, .target_kind = 0,
+        .rodata_offset = zc_emit_token_string(&c->out.rodata_section, addr->literal),
+        .target_data_offset = (size_t)addr->addend, .target_global_idx = -1};
+}
 
 /* Sprint 831: casts/grouping parens may wrap the address in any order
  * (`(char **)(&data)`, `(&data)`; PCRE2 pcre2posix_test tables).

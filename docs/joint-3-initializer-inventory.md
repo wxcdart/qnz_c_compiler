@@ -79,6 +79,11 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1077 shares the symbolic string atom and relocation materializer for
+file-scope scalar addresses, brace address-of and static-local scalar decay.
+A constant integer result does not allocate the tentative string bases.
+Named-object and label/function expression recognition remain separate.
+
 Sprint 1078 covers an added file-scope pointer-to-compound-record case:
 plain and offset string leaves now emit relocations through the shared static
 brace writer. A nested compound record with a pointer leaf checks the

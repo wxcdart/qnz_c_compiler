@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1077: Share the symbolic string initializer atom and emit literal storage only when its address relocation is recorded.
+
 - Sprint 1078: Preserve pointer leaves of anonymous file-scope compound records by using the shared static brace writer.
 
 - Sprint 1076: Derive static-local mirror capture from surviving initializer edges, without treating an overridden union arm as a live address.
