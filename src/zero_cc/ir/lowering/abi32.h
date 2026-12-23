@@ -147,21 +147,40 @@ typedef struct {
     int stack;      /* first stack word, or -1 when fully in regs    */
 } Abi32Rv32Pair;
 
+/* The unnamed pair is indivisible. If it does not fit after register
+ * alignment, it goes to the aligned stack and closes the core stream.
+ * va_arg emits that decision against runtime cursors using this same rule. */
+typedef struct {
+    int words, core_align_words, stack_align_words;
+} Abi32Rv32UnnamedPairRule;
+
+static inline Abi32Rv32UnnamedPairRule abi32_rv32_unnamed_pair_rule(void) {
+    return (Abi32Rv32UnnamedPairRule){2, 2, 2};
+}
+
+/* Report the skipped register even when it is a7 and the pair spills.
+ * Whether to materialize that hole is a caller emission choice. */
+static inline Abi32Rv32Pair abi32_rv32_take_unnamed_pair(int *gpr, int *stack,
+                                                          int *core_pad) {
+    Abi32Rv32UnnamedPairRule rule = abi32_rv32_unnamed_pair_rule();
+    int core_mask = rule.core_align_words - 1;
+    int first = (*gpr + core_mask) & ~core_mask;
+    if (core_pad) *core_pad = *gpr < ABI32_RV32_CORE_REGS ? first - *gpr : 0;
+    if (first + rule.words <= ABI32_RV32_CORE_REGS) {
+        *gpr = first + rule.words;
+        return (Abi32Rv32Pair){ .gpr = first, .gpr_words = rule.words,
+                                .stack = -1 };
+    }
+    *gpr = ABI32_RV32_CORE_REGS;
+    int stack_mask = rule.stack_align_words - 1;
+    first = (*stack + stack_mask) & ~stack_mask;
+    *stack = first + rule.words;
+    return (Abi32Rv32Pair){ .gpr = -1, .gpr_words = 0, .stack = first };
+}
+
 static inline Abi32Rv32Pair abi32_rv32_take_pair(int *gpr, int *stack,
                                                  int variadic) {
-    if (variadic) {
-        int first = (*gpr + 1) & ~1;
-        if (first + 1 < ABI32_RV32_CORE_REGS) {
-            *gpr = first + 2;
-            return (Abi32Rv32Pair){ .gpr = first, .gpr_words = 2,
-                                    .stack = -1 };
-        }
-        *gpr = ABI32_RV32_CORE_REGS;
-        first = (*stack + 1) & ~1;
-        *stack = first + 2;
-        return (Abi32Rv32Pair){ .gpr = -1, .gpr_words = 0,
-                                .stack = first };
-    }
+    if (variadic) return abi32_rv32_take_unnamed_pair(gpr, stack, 0);
     if (*gpr + 1 < ABI32_RV32_CORE_REGS) {
         Abi32Rv32Pair r = { .gpr = *gpr, .gpr_words = 2, .stack = -1 };
         *gpr += 2;

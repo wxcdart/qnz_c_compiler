@@ -965,6 +965,12 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     int step_bytes = rule ? rule->words * 4 : (int)scalar.value_bytes;
                     int core_pad_mask = rule ? (rule->core_align_words - 1) * 4 : 4;
                     int stack_align_bytes = rule ? rule->stack_align_words * 4 : (int)scalar.value_bytes;
+                    if (c->tgt.isa == ISA_RISCV32 && ordinary_pair) {
+                        Abi32Rv32UnnamedPairRule rv32 = abi32_rv32_unnamed_pair_rule();
+                        step_bytes = rv32.words * 4;
+                        core_pad_mask = (rv32.core_align_words - 1) * 4;
+                        stack_align_bytes = rv32.stack_align_words * 4;
+                    }
                     /* Double or 64-bit int: 8-byte aligned, 8 bytes size.
                      * In AAPCS32/ILP32, an 8-byte argument in registers must begin in an even-numbered
                      * register pair. The register save area runs from (gp_end_val - gp_save_bytes) to

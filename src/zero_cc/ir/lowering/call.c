@@ -3046,7 +3046,6 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     c->expr.is_float = 0;
 
                     if (zc_target_is_32bit(c)) {
-                        /* 32-bit targets: double is passed in an even-aligned pair of 32-bit GPRs or 8-byte aligned stack. */
                         bool ordinary_fp = formal ? zc_a32_base_fp_scalar(formal) :
                             arg_ti && (arg_ti->kind == TYPE_KIND_FLOAT || arg_ti->kind == TYPE_KIND_DOUBLE) &&
                             !arg_ti->is_long_double && !arg_ti->is_float128 && !arg_ti->is_decimal;
@@ -3058,6 +3057,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         if (rule) {
                             Abi32A32Pair p = abi32_a32_take_base_pair(rule, &gp, &stack, &core_pad);
                             pair = (ZcScalarPair){p.gpr, p.gpr >= 0 ? rule->words : 0, p.stack};
+                        } else if (c->tgt.isa == ISA_RISCV32 && ordinary_fp &&
+                                   gp_regs_avail == ABI32_RV32_CORE_REGS) {
+                            Abi32Rv32Pair p = abi32_rv32_take_unnamed_pair(&gp, &stack, &core_pad);
+                            pair = (ZcScalarPair){p.gpr, p.gpr_words, p.stack};
                         } else {
                             core_pad = gp < gp_regs_avail ? gp & 1 : 0;
                             gp += core_pad;
@@ -3075,7 +3078,6 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             int_arg_idx++;
                         }
                         if (pair.gpr_words) {
-                            /* Fits in register pair (e.g. r2:r3) */
                             int_spill_stack_pos[int_arg_idx] = 255;
                             int_spill_offsets[int_arg_idx] = slot;
                             gp_stream++;
@@ -3086,7 +3088,6 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             gp_stream++;
                             int_arg_idx++;
                         } else {
-                            /* Exhausted GPRs: pass on stack */
                             gp_stream = gp;
                             stack_arg_count = pair.stack;
                             int_spill_stack_pos[int_arg_idx] = (uint8_t)(stack_arg_count++);
@@ -3098,7 +3099,6 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             int_arg_idx++;
                         }
                     } else {
-                        /* 64-bit target (RISC-V 64): single 64-bit GPR or stack slot */
                         int_spill_stack_pos[int_arg_idx] = (gp_stream < gp_regs_avail) ? 255 : (uint8_t)(stack_arg_count++);
                         gp_stream++;
                         int_spill_offsets[int_arg_idx] = slot;

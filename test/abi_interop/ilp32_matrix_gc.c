@@ -235,6 +235,39 @@ int mx_fixed_double_overflow(int a, int b, int c, int d, int e, int f, int g,
 }
 #endif
 
+#if defined(__riscv) && __riscv_xlen == 32
+/* The first pair skips odd a1; the int uses a4 and the double
+ * skips odd a5. The final int then uses the stack. */
+int mx_unnamed_pair_reg(int tag, ...)
+{
+    va_list ap;
+    va_start(ap, tag);
+    long long first = va_arg(ap, long long);
+    int middle = va_arg(ap, int);
+    double last = va_arg(ap, double);
+    int tail = va_arg(ap, int);
+    va_end(ap);
+    return tag == 11 && first == 0x1122334455667788LL && middle == 22 &&
+           last == 0x1.23456789abcdep+3 && tail == 33;
+}
+
+/* With only a7 free the first pair cannot split. The middle word
+ * goes to the stack and leaves an odd stack cursor for the next pair. */
+int mx_unnamed_pair_stack(int a, int b, int c, int d, int e, int f, int g, ...)
+{
+    va_list ap;
+    va_start(ap, g);
+    double first = va_arg(ap, double);
+    int middle = va_arg(ap, int);
+    long long last = va_arg(ap, long long);
+    int tail = va_arg(ap, int);
+    va_end(ap);
+    return a == 11 && b == 22 && c == 33 && d == 44 && e == 55 &&
+           f == 66 && g == 77 && first == -0x1.987654321abcdp+3 &&
+           middle == 88 && last == -0x102030405060708LL && tail == 99;
+}
+#endif
+
 /* The static-chain thunk must not touch either unnamed argument stream. */
 typedef int (*MxVarScalar)(int, ...);
 typedef struct S24 (*MxVarSret)(int, int, int, int, int, int, int, double, ...);

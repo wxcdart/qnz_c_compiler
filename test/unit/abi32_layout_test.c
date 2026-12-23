@@ -177,6 +177,26 @@ int main(void) {
             }
         }
     }
+    {   /* Unnamed RV32 pairs never split, and spill closes the core bank. */
+        const int cases[][8] = {
+            /* GPR/stack in; location; cursors out; skipped core word. */
+            {1, 1,  2, 2, -1, 4, 1, 1},
+            {5, 1,  6, 2, -1, 8, 1, 1},
+            {7, 1, -1, 0,  2, 8, 4, 1},
+            {8, 3, -1, 0,  4, 8, 6, 0},
+            {9, 4, -1, 0,  4, 8, 6, 0},
+        };
+        for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+            const int *v = cases[i];
+            int gp = v[0], stack = v[1], pad = -1;
+            Abi32Rv32Pair loc = abi32_rv32_take_unnamed_pair(&gp, &stack, &pad);
+            if (loc.gpr != v[2] || loc.gpr_words != v[3] || loc.stack != v[4] ||
+                gp != v[5] || stack != v[6] || pad != v[7]) {
+                printf("FAIL rv32 unnamed scalar pair case %u\n", i);
+                fails++;
+            }
+        }
+    }
     {   /* Both table rows use one placement recipe and identical cursors. */
         const Abi32Class classes[] = {ABI32_INT64, ABI32_FP64};
         const int cases[][7] = {

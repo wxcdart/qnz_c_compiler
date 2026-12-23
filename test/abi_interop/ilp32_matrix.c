@@ -16,6 +16,7 @@
  * expect: indirect_fixed_sret=17,1,1,1,1,1 indirect_var_sret=73,1,1,1,1,1
  * expect: fixed_capture_scalar=1 fixed_capture_direct=1 fixed_capture_sret=73,1,1,1,1,1
  * expect: fixed_capture_composite=1 fixed_capture_named_pair=1 fixed_double_overflow=1
+ * expect: unnamed_pair_reg=1 unnamed_pair_stack=1
  * expect: var_capture_scalar=1 var_capture_direct=1 var_capture_sret=73,1,1,1,1,1 var_capture_sret_direct=73,1,1,1,1,1
  */
 int printf(const char *, ...);
@@ -135,6 +136,11 @@ int mx_fixed_double_overflow(int, int, int, int, int, int, int,
                              double, int, int, double, int);
 #endif
 
+#if defined(__riscv) && __riscv_xlen == 32
+int mx_unnamed_pair_reg(int, ...);
+int mx_unnamed_pair_stack(int, int, int, int, int, int, int, ...);
+#endif
+
 typedef int (*MxVarScalar)(int, ...);
 int mx_var_capture_scalar(int, int);
 struct S24 mx_var_capture_sret(int, int);
@@ -220,6 +226,16 @@ int main(void) {
                                                -9.625, 88, 99, 10.375, 111);
 #endif
     printf("fixed_double_overflow=%d\n", double_overflow);
+    /* The register-exhaustion cases below use RV32's eight GP slots. */
+    int unnamed_pair_reg = 1, unnamed_pair_stack = 1;
+#if defined(__riscv) && __riscv_xlen == 32
+    unnamed_pair_reg = mx_unnamed_pair_reg(11, 0x1122334455667788LL, 22,
+                                            0x1.23456789abcdep+3, 33);
+    unnamed_pair_stack = mx_unnamed_pair_stack(11, 22, 33, 44, 55, 66, 77,
+                                                -0x1.987654321abcdp+3, 88,
+                                                -0x102030405060708LL, 99);
+#endif
+    printf("unnamed_pair_reg=%d unnamed_pair_stack=%d\n", unnamed_pair_reg, unnamed_pair_stack);
     int vc = mx_var_capture_scalar(73, 0);
     int vd = mx_var_capture_scalar(73, 1);
     struct S24 vs = mx_var_capture_sret(73, 0);

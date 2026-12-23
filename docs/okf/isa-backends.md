@@ -259,8 +259,11 @@ or branch, rather than keeping a scratch ordering value across the IR.
   accounting, and fixed trampoline entry/target placement use that rule;
   unnamed arguments and aggregates keep their own rules. When `fa0`–`fa7`
   fill, fixed RV32 double callers and callees use this same pair decision
-  (1040), keeping spill and save order unchanged. Nested-function
-  adapters share the first
+  (1040), keeping spill and save order unchanged. For unnamed `long long`
+  and `double`, caller placement and `va_arg` use one even/no-split recipe
+  with aligned stack overflow that closes the core stream (1041). Dummy
+  register moves and runtime cursor emission stay in their consumers.
+  Nested-function adapters share the first
   incoming FP save offset calculation; on RV32 it follows all eight
   integer save slots, 8-byte aligned (718). Text call emitter loads
   kind-0 fpslot helper arguments (scalar `_Float16`/`__bf16` and complex
