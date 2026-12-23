@@ -73,6 +73,15 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
             c->lex.token_pos = cast_save;
             return 0;
         }
+        ZcInitMemberDecay decay;
+        if (zc_init_grouped_member_decay(c, c->lex.token_pos, false, &decay)) {
+            a->kind = 1;
+            a->gidx = (int)(decay.global - c->syms.global_vars);
+            a->off = (int64_t)(decay.global->data_offset + decay.addend);
+            a->esz = (int64_t)decay.scale;
+            c->lex.token_pos = decay.end;
+            return 1;
+        }
         /* Grouping: full expression inside; the evaluator consumes the
          * contents; this frame consumes the matching close for either a
          * pointer or an integer difference. Only try pointer-like forms,

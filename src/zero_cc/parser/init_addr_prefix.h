@@ -320,9 +320,10 @@ static inline int zc_init_object_selector(ZeroCCCompiler *c, ZcInitObjectPath *p
 /* A named operand of &: consume balanced parentheses interleaved with
  * member and index selectors. Keep pointer arithmetic and arrow syntax out
  * of this lvalue walk. On failure the caller still has its original path. */
-static inline bool zc_init_grouped_lvalue(ZeroCCCompiler *c, ZcInitObjectPath *path,
-                                          int depth) {
+static inline bool zc_init_grouped_lvalue_tail(ZeroCCCompiler *c, ZcInitObjectPath *path,
+                                               int *groups) {
     ZcInitObjectPath next = *path;
+    int depth = *groups;
     for (;;) {
         while (depth > 0 && next.end < c->lex.token_count &&
                c->lex.tokens[next.end].type == TK_RPAREN) {
@@ -333,8 +334,16 @@ static inline bool zc_init_grouped_lvalue(ZeroCCCompiler *c, ZcInitObjectPath *p
         if (step < 0) return false;
         if (step == 0) break;
     }
-    if (depth || (next.end < c->lex.token_count &&
-                  c->lex.tokens[next.end].type == TK_ARROW)) return false;
+    if (next.end < c->lex.token_count && c->lex.tokens[next.end].type == TK_ARROW) return false;
+    *groups = depth;
+    *path = next;
+    return true;
+}
+
+static inline bool zc_init_grouped_lvalue(ZeroCCCompiler *c, ZcInitObjectPath *path,
+                                          int depth) {
+    ZcInitObjectPath next = *path;
+    if (!zc_init_grouped_lvalue_tail(c, &next, &depth) || depth) return false;
     *path = next;
     return true;
 }
@@ -402,8 +411,9 @@ static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t 
 /* &arr->member[i] and &((arr +/- N)->member[i]): array arithmetic
  * uses the record stride until the arrow, then selectors use their own
  * selected type. Leading arithmetic must be grouped before the arrow. */
-static inline bool zc_init_grouped_array_arrow(ZeroCCCompiler *c, ZcInitObjectPath *path,
-                                               int depth) {
+static inline bool zc_init_array_arrow_head(ZeroCCCompiler *c, ZcInitObjectPath *path,
+                                            int *groups) {
+    int depth = *groups;
     const ZeroCCType *record = path->type.base;
     if (path->type.tag != TYPE_ARRAY || !record || !record->size ||
         (record->tag != TYPE_STRUCT && record->tag != TYPE_UNION)) return false;
@@ -419,10 +429,70 @@ static inline bool zc_init_grouped_array_arrow(ZeroCCCompiler *c, ZcInitObjectPa
         next.end++;
     }
     if (next.end >= c->lex.token_count || c->lex.tokens[next.end].type != TK_ARROW ||
-        zc_init_object_selector(c, &next, ZC_INIT_SELECT_GROUPED_ARROW) != 1 ||
+        zc_init_object_selector(c, &next, ZC_INIT_SELECT_GROUPED_ARROW) != 1) return false;
+    *groups = depth;
+    *path = next;
+    return true;
+}
+
+static inline bool zc_init_grouped_array_arrow(ZeroCCCompiler *c, ZcInitObjectPath *path,
+                                               int depth) {
+    ZcInitObjectPath next = *path;
+    if (!zc_init_array_arrow_head(c, &next, &depth) ||
         !zc_init_grouped_lvalue(c, &next, depth)) return false;
     *path = next;
     return true;
+}
+
+typedef struct {
+    ZeroCCGlobalVar *global;
+    ZeroCCSym *local;
+    size_t end, addend, scale;
+} ZcInitMemberDecay;
+
+/* A grouped record-array arrow can yield an array lvalue, which decays
+ * to its first element. Do not turn a scalar or a pointer member load
+ * into an address. Resolve one object and give all adapters its offset. */
+static inline bool zc_init_grouped_member_decay(ZeroCCCompiler *c, size_t start,
+                                                bool allow_local, ZcInitMemberDecay *out) {
+    size_t p = start;
+    int groups = zc_init_open_lvalue_groups(c, &p);
+    if (!groups || p >= c->lex.token_count || c->lex.tokens[p].type != TK_IDENT) return false;
+    const char *name = c->lex.tokens[p].str_val;
+    ZeroCCSym *local = allow_local ? zero_cc_find_local(c, name) : NULL;
+    if (local && !local->is_static_local) return false;
+    ZeroCCGlobalVar *global = local ? NULL : find_global_var(c, name);
+    if (!local && !global) return false;
+    ZcInitObjectPath path = {.type = local ? local->type : global->type, .end = p + 1};
+    if (!zc_init_array_arrow_head(c, &path, &groups) ||
+        !zc_init_grouped_lvalue_tail(c, &path, &groups) || path.type.tag != TYPE_ARRAY ||
+        !path.type.base || !path.type.base->size) return false;
+    size_t scale = path.type.base->size;
+    /* Inner offsets have the element scale. Leave outside offsets to
+     * the caller: an outer cast can have changed their scale. */
+    while (groups > 0) {
+        size_t before = path.end;
+        zc_addr_const_offset(c, &path.end, scale, &path.addend);
+        if (path.end != before) continue;
+        if (path.end >= c->lex.token_count || c->lex.tokens[path.end].type != TK_RPAREN)
+            return false;
+        groups--;
+        path.end++;
+    }
+    *out = (ZcInitMemberDecay){global, local, path.end, path.addend, scale};
+    return true;
+}
+
+static inline bool zc_init_finish_member_decay(ZeroCCCompiler *c, ZcInitMemberDecay *d,
+                                               ZeroCCTokType delimiter) {
+    for (;;) {
+        size_t before = d->end;
+        zc_addr_const_offset(c, &d->end, d->scale, &d->addend);
+        if (d->end == before) break;
+    }
+    if (d->end >= c->lex.token_count) return false;
+    ZeroCCTokType t = c->lex.tokens[d->end].type;
+    return t == TK_COMMA || t == delimiter;
 }
 
 /* Sprint 854: a scalar static local retains its destination-scale rule

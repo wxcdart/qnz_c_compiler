@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-23T14:23:44Z
+timestamp: 2026-12-23T14:33:39Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -73,6 +73,12 @@ recording boundary preserves kind-specific fields; output placement, union
 removal of overwritten edges and multi-TU remapping are unchanged.
 
 ### Grouped arithmetic before an arrow (Sprint 1083)
+
+Sprint 1088 also consumes the typed arrow result when a grouped named
+record-array expression selects an array member without `&`. The base
+is still the enclosing object. Array-to-pointer decay sets the element
+stride for subsequent offsets, without reading a scalar or pointer
+member from storage.
 
 Sprint 1087 allows the same typed path without leading arithmetic, as in
 `&records->member[i]` and `&((records)->member[i])`, while keeping other

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1088: Share typed grouped record-member decay across static scalar and brace initializer paths.
+
 - Sprint 1087: Preserve member offsets for static record-array arrow addresses even without leading arithmetic.
 
 - Sprint 1086: Fold enum constants and integer products before grouped record-array arrows without losing member offsets.

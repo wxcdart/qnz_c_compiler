@@ -1968,6 +1968,20 @@ static void zc_static_local_data_reloc(ZeroCCDataReloc *dr, const ZeroCCSym *sym
              sym->static_global_name);
 }
 
+static void zc_record_member_decay(ZeroCCCompiler *c, const ZcInitMemberDecay *decay,
+                                   size_t patch) {
+    if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return;
+    ZeroCCDataReloc dr = {.data_patch_offset = patch};
+    if (decay->local) {
+        zc_static_local_data_reloc(&dr, decay->local, decay->addend);
+    } else {
+        dr.target_kind = 1;
+        dr.target_global_idx = (int)(decay->global - c->syms.global_vars);
+        dr.target_data_offset = decay->global->data_offset + decay->addend;
+    }
+    zc_record_static_init_reloc(c, &dr);
+}
+
 static void zc_init_cursor_leaf(size_t *cursor, bool has_desig, const ZcInitTarget *tgt) {
     zc_init_advance_cursor(cursor, has_desig, tgt, has_desig ? 1 : tgt->advance);
 }
@@ -2029,6 +2043,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
         size_t cast_str_close = 0;
         size_t paren_str_idx = 0, paren_str_end = 0;
         size_t array_end = 0, array_ident = 0, array_addoff = 0;
+        ZcInitMemberDecay member_decay;
         char fn_probe_name[128];
         bool has_desig = false;
         bool is_range = false;
@@ -2335,6 +2350,12 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 c->lex.token_pos = ap;
             }
             }
+        } else if (tgt.val_type.tag == TYPE_PTR &&
+                   zc_init_grouped_member_decay(c, c->lex.token_pos, true, &member_decay) &&
+                   zc_init_finish_member_decay(c, &member_decay, TK_RBRACE)) {
+            c->lex.token_pos = member_decay.end;
+            zc_record_member_decay(c, &member_decay, data_patch_off + tgt.abs_off);
+            zc_init_cursor_leaf(cursor, has_desig, &tgt);
         } else if (c->lex.token_pos < c->lex.token_count &&
                    ((c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
                      tgt.val_type.tag == TYPE_PTR &&
@@ -3365,6 +3386,20 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     if (sym->type.tag == TYPE_PTR) {
         size_t save = c->lex.token_pos;
         bool ok = false;
+        ZcInitMemberDecay decay;
+        if (zc_init_grouped_member_decay(c, save, true, &decay) &&
+            zc_init_finish_member_decay(c, &decay, TK_SEMI)) {
+            if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return false;
+            size_t cap_end = sym->static_data_offset + 8;
+            if (cap_end > c->out.data_section.length) {
+                zero_cc_buf_ensure(&c->out.data_section, cap_end - c->out.data_section.length);
+                c->out.data_section.length = cap_end;
+            }
+            zc_record_member_decay(c, &decay, sym->static_data_offset);
+            memset((uint8_t *)c->out.data_section.data + sym->static_data_offset, 0, 8);
+            c->lex.token_pos = decay.end;
+            return true;
+        }
         if (c->lex.token_pos < c->lex.token_count &&
             (c->lex.tokens[c->lex.token_pos].type == TK_NUM ||
              c->lex.tokens[c->lex.token_pos].type == TK_MINUS ||

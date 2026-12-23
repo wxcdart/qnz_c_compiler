@@ -79,6 +79,11 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1088 shares the grouped record-array member decay result across
+file and static-local scalar and brace paths. The member element sets
+arithmetic stride after decay. The direct ungrouped and commuted forms
+are outside this slice.
+
 Sprint 1087 uses the typed record-array arrow path without leading
 arithmetic too. Grouped variants now agree across all static scopes,
 and the direct variant matches the existing file-scalar behavior.
