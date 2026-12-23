@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-23T03:13:07Z
+timestamp: 2026-12-23T03:22:01Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,7 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-23 — Updated `isa-backends.md`
+- Sprint 1050: Use AArch64 D lanes for fixed two-double struct arguments and returns; keep whole-object stack fallback.
 - Sprint 1049: Use two RV32 ILP32D FP argument slots for a named variadic two-float struct when both are free, without shifting the unnamed argument cursor.
 - Sprint 1048: Use the RV32 ILP32D FP lane for fixed single-float record arguments and returns; preserve exhausted integer fallback.
 

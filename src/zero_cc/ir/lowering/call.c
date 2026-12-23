@@ -3781,7 +3781,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 if (!callee_uses_sret) {
                     ZcHfaLayout pair = zc_hfa_fixed_pair_result(c, &call_ret_type, is_callee_variadic,
                                                                 callee_fn && callee_fn->is_nested);
-                    if (pair.lanes) return zc_read_f32_pair(c, pair);
+                    if (pair.lanes) return zc_read_fp_pair(c, pair);
                     if (!ret_variadic && !is_callee_variadic && !(callee_fn && callee_fn->is_nested) &&
                         zc_rv32_f32_record_result(c, &call_ret_type))
                         return zc_rv32_read_f32_record(c);

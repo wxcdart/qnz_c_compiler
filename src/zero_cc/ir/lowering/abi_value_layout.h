@@ -179,7 +179,7 @@ static inline ZcA64VarHfa zc_hfa_a64_placement(ZcHfaLayout hfa) {
 static inline bool zc_hfa_return_width(ZcHfaRoute route, unsigned lane_bytes) {
     switch (route) {
     case ZC_HFA_A32_RETURN: return lane_bytes == 4 || lane_bytes == 8;
-    case ZC_HFA_A64:
+    case ZC_HFA_A64: return lane_bytes == 4 || lane_bytes == 8;
     case ZC_HFA_RV64: return lane_bytes == 4;
     default: return false;
     }
@@ -247,7 +247,7 @@ static inline ZcHfaLayout zc_hfa_layout_ti(const ZeroCCCompiler *c, const TypeIn
         else {
             ZcA64HfaUse a64_use = use == ZC_HFA_NAMED_COMPLEX ? ZC_A64_HFA_COMPLEX_OBJECT :
                                  use == ZC_HFA_VAR_RECORD ? ZC_A64_HFA_VARIADIC_RECORD :
-                                 ZC_A64_HFA_FIXED_F32_PAIR;
+                                 ZC_A64_HFA_FIXED_PAIR;
             hfa = zc_a64_hfa_classify(type, a64_use);
         }
         if (hfa.lanes)
@@ -290,7 +290,8 @@ static inline ZcHfaLayout zc_hfa_named_layout(const ZeroCCCompiler *c, const Zer
     if (use == ZC_HFA_NO_USE || !c->sem_ctx) return (ZcHfaLayout){0};
     if (c->tgt.isa == ISA_AARCH64 && zero_cc_type_is_complex(t)) use = ZC_HFA_NAMED_COMPLEX;
     else if (use == ZC_HFA_FIXED_ARG && (t->tag != TYPE_STRUCT ||
-             (t->size != 8 && !(c->tgt.isa == ISA_RISCV32 && (t->size == 4 || t->size == 16)))))
+             (t->size != 8 && !(c->tgt.isa == ISA_AARCH64 && t->size == 16) &&
+              !(c->tgt.isa == ISA_RISCV32 && (t->size == 4 || t->size == 16)))))
         return (ZcHfaLayout){0};
     else if (use == ZC_HFA_RV32_NAMED_VAR_F32_PAIR && (t->tag != TYPE_STRUCT || t->size != 8))
         return (ZcHfaLayout){0};
@@ -302,7 +303,8 @@ static inline ZcHfaLayout zc_hfa_named_layout(const ZeroCCCompiler *c, const Zer
 static inline ZcHfaLayout zc_hfa_fixed_pair_result(const ZeroCCCompiler *c, const ZeroCCType *t,
                                                    bool variadic, bool nested) {
     if (variadic || nested || (c->tgt.isa != ISA_AARCH64 && c->tgt.isa != ISA_RISCV64) ||
-        !c->sem_ctx || t->tag != TYPE_STRUCT || t->size != 8) return (ZcHfaLayout){0};
+        !c->sem_ctx || t->tag != TYPE_STRUCT ||
+        (t->size != 8 && !(c->tgt.isa == ISA_AARCH64 && t->size == 16))) return (ZcHfaLayout){0};
     return zc_hfa_layout_ti(c, zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, *t), ZC_HFA_FIXED_RETURN);
 }
 

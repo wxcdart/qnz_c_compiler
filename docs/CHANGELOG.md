@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1050: Pass and return ordinary fixed AArch64 two-double structs in separate D registers. Keep the full-object stack fallback when an argument pair cannot fit.
+
 - Sprint 1049: Pass an ordinary named two-float struct in two RV32 ILP32D FP argument registers when both are free. Keep integer fallback and unnamed argument placement unchanged.
 
 - Sprint 1048: Fix fixed-signature RV32 ILP32D single-float struct arguments and returns. Preserve integer fallback after FP register exhaustion.

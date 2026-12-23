@@ -272,15 +272,24 @@ static inline void zc_a64_hfa_reload_named(ZeroCCCompiler *c, const ZcA64Incomin
     }
 }
 
-/* Keep the ordinary one-word record form inside lowering. At the ABI
- * boundary only, the two raw binary32 values occupy S0/S1 or FA0/FA1. */
-static inline int zc_read_f32_pair(ZeroCCCompiler *c, ZcHfaLayout layout) {
+/* Keep the ordinary one- or two-word record form inside lowering.
+ * Only the ABI boundary places the two lanes in FP registers. */
+static inline int zc_read_fp_pair(ZeroCCCompiler *c, ZcHfaLayout layout) {
     if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
         c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
-    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    int bytes = 2 * (int)layout.lane_bytes;
+    int32_t off = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + bytes;
     int a = zc_alloc_temp(c);
-    ir_emit_lea(c, a, BE(c)->fp_reg, -c->loc.stack_frame);
+    ir_emit_lea(c, a, BE(c)->fp_reg, -off);
     int b = zc_a32_hfa_lane_addr(c, a, 1, layout.lane_bytes);
+    if (layout.lane_bytes == 8) {
+        ir_emit_vstoresd(c, (uint32_t)a, VREG_F0);
+        ir_emit_vstoresd(c, (uint32_t)b, VREG_F1);
+        ir_emit_load(c, VREG_0, BE(c)->fp_reg, -off);
+        ir_emit_load(c, VREG_2, BE(c)->fp_reg, -off + 8);
+        c->expr.is_float = 0;
+        return VREG_0;
+    }
     int result = zc_alloc_temp(c);
     ir_emit_vstoress_raw(c, (uint32_t)a, VREG_F0);
     ir_emit_vstoress_raw(c, (uint32_t)b, VREG_F1);
@@ -289,14 +298,28 @@ static inline int zc_read_f32_pair(ZeroCCCompiler *c, ZcHfaLayout layout) {
     return result;
 }
 
-static inline bool zc_return_f32_pair(ZeroCCCompiler *c, ZeroCCASTArena *arena,
-                                          ASTRef ref, ZcHfaLayout layout) {
+static inline bool zc_return_fp_pair(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                     ASTRef ref, ZcHfaLayout layout) {
     if (!layout.lanes) return false;
     int v = lower_expr(c, arena, ref);
-    if (!ast_expr_is_struct_addr(c, arena, ref)) v = zc_spill_word_addr(c, v);
+    if (!ast_expr_is_struct_addr(c, arena, ref)) {
+        if (layout.lane_bytes == 4) v = zc_spill_word_addr(c, v);
+        else {
+            int32_t off = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 16;
+            ir_emit_store(c, v, BE(c)->fp_reg, -off);
+            ir_emit_store(c, VREG_2, BE(c)->fp_reg, -off + 8);
+            v = zc_alloc_temp(c);
+            ir_emit_lea(c, v, BE(c)->fp_reg, -off);
+        }
+    }
     int other = zc_a32_hfa_lane_addr(c, v, 1, layout.lane_bytes);
-    ir_emit_vloadss_raw(c, VREG_F0, (uint32_t)v);
-    ir_emit_vloadss_raw(c, VREG_F1, (uint32_t)other);
+    if (layout.lane_bytes == 8) {
+        ir_emit_vloadsd(c, VREG_F0, (uint32_t)v);
+        ir_emit_vloadsd(c, VREG_F1, (uint32_t)other);
+    } else {
+        ir_emit_vloadss_raw(c, VREG_F0, (uint32_t)v);
+        ir_emit_vloadss_raw(c, VREG_F1, (uint32_t)other);
+    }
     c->expr.is_float = 0;
     ir_emit_jmp(c, c->lowering.epilogue_label);
     return true;

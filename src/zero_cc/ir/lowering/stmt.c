@@ -1555,7 +1555,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         ZeroCCFunction *ext_fn = zero_cc_get_current_fn(c);
         if (zc_ext80_return_abi(c, arena, node->left, ext_fn) ||
             zc_ext80_return_small_struct(c, arena, node->left, ext_fn)) return;
-        if (ext_fn && zc_return_f32_pair(c, arena, node->left,
+        if (ext_fn && zc_return_fp_pair(c, arena, node->left,
                 zc_hfa_fixed_pair_result(c, &ext_fn->return_type, ext_fn->is_variadic, ext_fn->is_nested))) return;
         ZcShortVectorLayout vec = ext_fn ? zc_short_vector_result(c, &ext_fn->return_type, ext_fn->is_variadic) :
                                            (ZcShortVectorLayout){0};

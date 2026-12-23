@@ -13,7 +13,7 @@ typedef struct {
 } ZcA64VarHfa;
 
 typedef enum {
-    ZC_A64_HFA_FIXED_F32_PAIR,
+    ZC_A64_HFA_FIXED_PAIR,
     ZC_A64_HFA_VARIADIC_RECORD,
     ZC_A64_HFA_COMPLEX_OBJECT,
 } ZcA64HfaUse;
@@ -73,14 +73,14 @@ static inline bool zc_a64_var_hfa_leaves(const TypeInfo *type, unsigned *width,
     return true;
 }
 
-/* The fixed ABI slice intentionally supports only the binary32 struct
- * pair, including for returns. In particular it excludes half returns.
+/* Keep the existing binary32 paths and only add the ordinary binary64
+ * struct pair to fixed signatures. Half returns remain excluded.
  * Complex object lanes are described here, but their conversion belongs
  * to complex lowering, not the ordinary outgoing record path. */
 static inline ZcA64VarHfa zc_a64_hfa_classify(const TypeInfo *type, ZcA64HfaUse use) {
     if (!type) return (ZcA64VarHfa){0};
     switch (use) {
-    case ZC_A64_HFA_FIXED_F32_PAIR:
+    case ZC_A64_HFA_FIXED_PAIR:
         if (type->kind != TYPE_KIND_STRUCT) return (ZcA64VarHfa){0};
         break;
     case ZC_A64_HFA_VARIADIC_RECORD:
@@ -92,9 +92,19 @@ static inline ZcA64VarHfa zc_a64_hfa_classify(const TypeInfo *type, ZcA64HfaUse 
         break;
     }
     ZcA64VarHfa hfa = {0};
-    if (!zc_a64_var_hfa_leaves(type, &hfa.lane_bytes, &hfa.lanes, 24) ||
-        (use == ZC_A64_HFA_FIXED_F32_PAIR && (hfa.lanes != 2 || hfa.lane_bytes != 4)))
-        return (ZcA64VarHfa){0};
+    if (!zc_a64_var_hfa_leaves(type, &hfa.lane_bytes, &hfa.lanes, 24)) return (ZcA64VarHfa){0};
+    if (use == ZC_A64_HFA_FIXED_PAIR) {
+        if (hfa.lanes != 2 || (hfa.lane_bytes != 4 && hfa.lane_bytes != 8)) return (ZcA64VarHfa){0};
+        if (hfa.lane_bytes == 8) {
+            if (type->details.record.field_count != 2 || type_align(type) != 8) return (ZcA64VarHfa){0};
+            for (unsigned i = 0; i < 2; i++) {
+                const struct StructField *f = &type->details.record.fields[i];
+                if (f->is_bitfield || f->is_flexible || f->sso_be || f->offset != 8 * i ||
+                    f->type->kind != TYPE_KIND_DOUBLE || type_size(f->type) != 8)
+                    return (ZcA64VarHfa){0};
+            }
+        }
+    }
     hfa.stack_slots = (unsigned)((type_size(type) + 7) / 8);
     hfa.stack_alignment_slots = type_align(type) > 8 ? 2 : 1;
     return hfa;
