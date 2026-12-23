@@ -3,6 +3,7 @@
 #ifndef ZERO_CC_IR_LOWERING_A64_VAR_HFA_H
 #define ZERO_CC_IR_LOWERING_A64_VAR_HFA_H
 
+#include "zero_cc/ir/lowering/fp_record_shape.h"
 #include "zero_cc/semantic/type.h"
 
 typedef struct {
@@ -95,15 +96,8 @@ static inline ZcA64VarHfa zc_a64_hfa_classify(const TypeInfo *type, ZcA64HfaUse 
     if (!zc_a64_var_hfa_leaves(type, &hfa.lane_bytes, &hfa.lanes, 24)) return (ZcA64VarHfa){0};
     if (use == ZC_A64_HFA_FIXED_PAIR) {
         if (hfa.lanes != 2 || (hfa.lane_bytes != 4 && hfa.lane_bytes != 8)) return (ZcA64VarHfa){0};
-        if (hfa.lane_bytes == 8) {
-            if (type->details.record.field_count != 2 || type_align(type) != 8) return (ZcA64VarHfa){0};
-            for (unsigned i = 0; i < 2; i++) {
-                const struct StructField *f = &type->details.record.fields[i];
-                if (f->is_bitfield || f->is_flexible || f->sso_be || f->offset != 8 * i ||
-                    f->type->kind != TYPE_KIND_DOUBLE || type_size(f->type) != 8)
-                    return (ZcA64VarHfa){0};
-            }
-        }
+        if (hfa.lane_bytes == 8 && !zc_flat_fp_struct(type, TYPE_KIND_DOUBLE, 8, 2))
+            return (ZcA64VarHfa){0};
     }
     hfa.stack_slots = (unsigned)((type_size(type) + 7) / 8);
     hfa.stack_alignment_slots = type_align(type) > 8 ? 2 : 1;

@@ -69,41 +69,14 @@ static inline bool zc_a64_call_var_hfa(ZeroCCCompiler *c, int src, ZcA64VarHfa h
     return true;
 }
 
-/* Sprint 1022: RISC-V32 ilp32d two-FP-leaf struct argument in two
- * fa registers when both are free; otherwise the integer/by-ref
- * fallback in the ordinary path is already psABI-correct. */
-static inline bool zc_rv32_fp_pair_ti(const TypeInfo *t, unsigned *elem_out,
-                                      unsigned *lanes, unsigned depth) {
-    if (!t || !depth) return false;
-    if ((t->kind == TYPE_KIND_FLOAT || t->kind == TYPE_KIND_DOUBLE) && !t->is_decimal &&
-        (type_size(t) == 4 || type_size(t) == 8)) {
-        if (!*elem_out) *elem_out = (unsigned)type_size(t);
-        if ((unsigned)type_size(t) != *elem_out) return false;
-        return ++*lanes <= 2;
-    }
-    if (t->kind != TYPE_KIND_STRUCT || t->details.record.is_vla_struct ||
-        !t->details.record.fields) return false;
-    unsigned initial = *lanes;
-    for (size_t i = 0; i < t->details.record.field_count; ++i) {
-        const struct StructField *f = &t->details.record.fields[i];
-        if (f->is_bitfield || f->is_flexible ||
-            !zc_rv32_fp_pair_ti(f->type, elem_out, lanes, depth - 1)) return false;
-    }
-    return *lanes > initial;
-}
+/* Classification is complete: marshal its RV32 lanes, or return to
+ * the ordinary integer path when the available FP window is too small. */
 static inline int zc_rv32_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg,
                                          ZeroCCASTNode *node, ZcHfaLayout layout,
                                          int *fp_idx, int *fp_stream,
                                        int fp_limit, int32_t *fp_off, uint8_t *fp_pos,
                                        int int_idx) {
-    const TypeInfo *type = ast_node_get_typeinfo(c, node);
-    unsigned elem = 4, lanes = 1;
-    if (layout.lanes != 1) {
-        elem = lanes = 0;
-        if (!type || type->kind != TYPE_KIND_STRUCT ||
-            !zc_rv32_fp_pair_ti(type, &elem, &lanes, 16) || lanes != 2 ||
-            type_size(type) != elem * 2) return 0;
-    }
+    unsigned elem = layout.lane_bytes, lanes = layout.lanes;
     if (!zc_rv32_fp_record_fits(layout, *fp_stream, fp_limit)) return 0;
     if (*fp_idx + int_idx + (int)lanes >= IR_CALL_MAX_ARGS) {
         diag_report_error_at_token(c, "RV32 FP record exceeds call argument capacity");

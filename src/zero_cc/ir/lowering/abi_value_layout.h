@@ -6,6 +6,7 @@
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/ir/lowering/a64_var_hfa.h"
 #include "zero_cc/ir/lowering/abi32.h"
+#include "zero_cc/ir/lowering/fp_record_shape.h"
 #include "zero_cc/isa/tramp_stub.h"
 #include "zero_cc/types/type_info.h"
 #include "zero_cc/types/type_funcs.h"
@@ -208,31 +209,6 @@ static inline bool zc_rv32_fp_leaves(const TypeInfo *t, unsigned *elem,
     return *lanes > initial;
 }
 
-static inline bool zc_rv32_f32_record_ti(const TypeInfo *t) {
-    if (!t || t->kind != TYPE_KIND_STRUCT || t->details.record.is_vla_struct ||
-        t->details.record.field_count != 1 || !t->details.record.fields ||
-        type_size(t) != 4 || type_align(t) != 4) return false;
-    const struct StructField *f = t->details.record.fields;
-    return f->offset == 0 && !f->is_bitfield && !f->is_flexible && !f->sso_be &&
-           f->type && f->type->kind == TYPE_KIND_FLOAT && !f->type->is_decimal &&
-           type_size(f->type) == 4;
-}
-
-/* Only the ordinary two-float struct is added to the RV32 named
- * variadic path. Leave nested, padded and other FP record shapes alone. */
-static inline bool zc_rv32_named_var_f32_pair(const TypeInfo *t) {
-    if (!t || t->kind != TYPE_KIND_STRUCT || t->details.record.is_vla_struct ||
-        t->details.record.field_count != 2 || !t->details.record.fields ||
-        type_size(t) != 8 || type_align(t) != 4) return false;
-    for (unsigned i = 0; i < 2; i++) {
-        const struct StructField *f = &t->details.record.fields[i];
-        if (f->offset != 4 * i || f->is_bitfield || f->is_flexible || f->sso_be ||
-            !f->type || f->type->kind != TYPE_KIND_FLOAT || f->type->is_decimal ||
-            type_size(f->type) != 4) return false;
-    }
-    return true;
-}
-
 static inline bool zc_rv32_fp_record_fits(ZcHfaLayout layout, int used, int limit) {
     return layout.route == ZC_HFA_RV32 && used + (int)layout.lanes <= limit;
 }
@@ -258,12 +234,12 @@ static inline ZcHfaLayout zc_hfa_layout_ti(const ZeroCCCompiler *c, const TypeIn
         if (pair.lanes) l = (ZcHfaLayout){ .route = ZC_HFA_RV64, .lane_bytes = pair.lane_bytes,
                                            .lanes = pair.lanes };
     } else if (c->tgt.isa == ISA_RISCV32 && use == ZC_HFA_RV32_NAMED_VAR_F32_PAIR) {
-        if (zc_rv32_named_var_f32_pair(type))
+        if (zc_flat_fp_struct(type, TYPE_KIND_FLOAT, 4, 2))
             l = (ZcHfaLayout){ .route = ZC_HFA_RV32, .lane_bytes = 4, .lanes = 2 };
     } else if (c->tgt.isa == ISA_RISCV32 && use == ZC_HFA_FIXED_ARG &&
                type && type->kind == TYPE_KIND_STRUCT) {
         unsigned elem = 0, lanes = 0;
-        if (zc_rv32_f32_record_ti(type))
+        if (zc_flat_fp_struct(type, TYPE_KIND_FLOAT, 4, 1))
             l = (ZcHfaLayout){ .route = ZC_HFA_RV32, .lane_bytes = 4, .lanes = 1 };
         else if (zc_rv32_fp_leaves(type, &elem, &lanes, 16) && lanes == 2 &&
                  type_size(type) == elem * 2)
