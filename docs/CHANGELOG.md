@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1053: Fix AArch64 comparisons against the 64-bit sign-bit constant. Optimized raw and text output keep unencodable constants in registers.
+
 - Sprint 1051: Share ordinary FP record shape checks across the Joint 2 AArch64 and RV32 paths and remove the duplicate RV32 FP-pair walk. No placement change.
 
 - Sprint 1050: Pass and return ordinary fixed AArch64 two-double structs in separate D registers. Keep the full-object stack fallback when an argument pair cannot fit.

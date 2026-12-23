@@ -15,6 +15,16 @@ static inline void arm64_emit_u32(ZeroCCCompiler *c, uint32_t insn) {
     me_emit_u8(c, (insn >> 24) & 0xFF);
 }
 
+/* ADD/SUB/CMP/CMN use a 12-bit magnitude, optionally shifted by 12.
+ * Compute the magnitude unsigned: INT64_MIN must not overflow or fit. */
+static inline bool aarch64_addsub_field(int64_t imm, uint32_t *value, unsigned *shift) {
+    uint64_t mag = imm < 0 ? 0 - (uint64_t)imm : (uint64_t)imm;
+    *shift = mag > 4095 ? 12 : 0;
+    if (*shift && ((mag & 0xFFF) != 0 || (mag >> 12) > 4095)) return false;
+    *value = (uint32_t)(mag >> *shift);
+    return true;
+}
+
 #define ZC_AARCH64_IDIOM_VEC 31
 void aarch64_emit_loop_idiom(ZeroCCCompiler *c, int dst, int src, uint64_t bytes, uint8_t fill);
 void aarch64_emit_private_vec_asm(ZeroCCCompiler *c, const Instr *instr, int dst, int src1, int src2, FILE *out);

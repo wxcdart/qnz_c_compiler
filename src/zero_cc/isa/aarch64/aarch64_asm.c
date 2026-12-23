@@ -273,7 +273,14 @@ static void aarch64_emit_alu_imm_asm(ZeroCCCompiler *c, uint16_t op, int dst,
 static void aarch64_emit_cmp_imm_asm(ZeroCCCompiler *c, int src1, int64_t imm, FILE *out) {
     const char *s = BE(c)->core.get_hw_reg_name(src1);
     aarch64_last_cmp_fp = 0;
-    fprintf(out, "\tcmp\t%s, #%lld\n", s, (long long)imm);
+    uint32_t v;
+    unsigned shift;
+    if (!aarch64_addsub_field(imm, &v, &shift)) {
+        diag_report_error_at_token(c, "internal: unencodable AArch64 compare immediate");
+        return;
+    }
+    fprintf(out, "\t%s\t%s, #%u%s\n", imm < 0 ? "cmn" : "cmp", s, v,
+            shift ? ", lsl #12" : "");
 }
 
 /* COND_SET: cset dst, cond */

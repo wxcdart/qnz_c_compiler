@@ -5,6 +5,7 @@
 #include "zero_cc/isa/tramp_stub.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/ir/asm_emitter.h"
+#include "zero_cc/semantic/diagnostics.h"
 #include "zero_cc/isa/aarch64/aarch64_internal.h"
 #include "zero_cc/isa/aarch64/aarch64_vararg_save.h"
 #include "zero_cc/isa/aarch64/aarch64_frame_mc.h"
@@ -171,33 +172,25 @@ static bool aarch64_logical_imm(uint64_t v, uint32_t *enc) {
     return false;
 }
 
-/* rd = rn + delta as ADD/SUB imm12, optionally shifted left 12.
- * flag_base selects ADDS/SUBS (CMP) over ADD/SUB. */
-static bool aarch64_addsub_imm(int64_t delta, int flag_base, uint32_t *enc) {
-    int64_t v = delta >= 0 ? delta : -delta;
-    /* Sprint 539: cmp #0 must be SUBS, not ADDS (cmn #0): x + 0
-     * clears C while x - 0 sets it, inverting unsigned conditions
-     * (broke sve_test cb > 0 at -O1+ in CI after Sprint 538). */
-    uint32_t base = delta > 0 ? (flag_base ? 0xB1000000u : 0x91000000u)
-                    : delta < 0 ? (flag_base ? 0xF1000000u : 0xD1000000u)
-                    : (flag_base ? 0xF1000000u : 0x91000000u);
-    if (v <= 4095) {
-        *enc = base | ((uint32_t)v << 10);
-        return true;
-    }
-    if ((v & 0xFFF) == 0 && (v >> 12) <= 4095) {
-        *enc = base | (1u << 22) | ((uint32_t)(v >> 12) << 10);
-        return true;
-    }
-    return false;
+/* Select ADD or SUB from the operation and the sign of the operand.
+ * Do not negate a signed immediate, even for SUB or CMP. */
+static bool aarch64_addsub_imm(int64_t imm, bool subtract, bool flags, uint32_t *enc) {
+    uint32_t v;
+    unsigned shift;
+    if (!aarch64_addsub_field(imm, &v, &shift)) return false;
+    /* CMP #0 must be SUBS: unlike ADDS #0, it sets C. */
+    bool use_sub = imm == 0 ? flags : subtract != (imm < 0);
+    *enc = 0x91000000u | (use_sub ? 1u << 30 : 0) | (flags ? 1u << 29 : 0) |
+           (shift ? 1u << 22 : 0) | (v << 10);
+    return true;
 }
 
 static bool aarch64_alu_imm_encodable(ZeroCCCompiler *c, uint16_t op, int64_t imm) {
     uint32_t enc;
     (void)c;
     switch (op) {
-    case OP_ADD: return aarch64_addsub_imm(imm, 0, &enc);
-    case OP_SUB: case OP_CMP: return aarch64_addsub_imm(-imm, 0, &enc);
+    case OP_ADD: case OP_SUB: case OP_CMP:
+        return aarch64_addsub_imm(imm, op != OP_ADD, op == OP_CMP, &enc);
     case OP_AND: case OP_OR: case OP_XOR:
         return aarch64_logical_imm((uint64_t)imm, &enc);
     case OP_SHL: case OP_SHR: case OP_SAR:
@@ -212,8 +205,12 @@ static void aarch64_emit_alu_imm(ZeroCCCompiler *c, uint16_t op, int dst,
     uint32_t enc = 0;
     uint32_t rd = (uint32_t)(dst & 0x1F), rn = (uint32_t)(src1 & 0x1F);
     switch (op) {
-    case OP_ADD: aarch64_addsub_imm(imm, 0, &enc); break;
-    case OP_SUB: aarch64_addsub_imm(-imm, 0, &enc); break;
+    case OP_ADD: case OP_SUB:
+        if (!aarch64_addsub_imm(imm, op == OP_SUB, false, &enc)) {
+            diag_report_error_at_token(c, "internal: unencodable AArch64 ADD/SUB immediate");
+            return;
+        }
+        break;
     case OP_AND: aarch64_logical_imm((uint64_t)imm, &enc); enc |= 0x92000000u; break;
     case OP_OR:  aarch64_logical_imm((uint64_t)imm, &enc); enc |= 0xB2000000u; break;
     case OP_XOR: aarch64_logical_imm((uint64_t)imm, &enc); enc |= 0xD2000000u; break;
@@ -235,8 +232,10 @@ static void aarch64_emit_alu_imm(ZeroCCCompiler *c, uint16_t op, int dst,
 static void aarch64_emit_cmp_imm(ZeroCCCompiler *c, int src1, int64_t imm) {
     uint32_t enc = 0;
     aarch64_last_cmp_fp = 0;
-    /* cmp rn, #imm == subs xzr, rn, #imm (adds xzr for negative) */
-    aarch64_addsub_imm(-imm, 1, &enc);
+    if (!aarch64_addsub_imm(imm, true, true, &enc)) {
+        diag_report_error_at_token(c, "internal: unencodable AArch64 compare immediate");
+        return;
+    }
     arm64_emit_u32(c, enc | ((uint32_t)(src1 & 0x1F) << 5) | 31u);
 }
 
