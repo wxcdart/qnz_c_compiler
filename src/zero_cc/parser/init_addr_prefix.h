@@ -348,22 +348,54 @@ static inline int zc_init_open_lvalue_groups(ZeroCCCompiler *c, size_t *pos) {
     return depth;
 }
 
-/* Test the literal offsets first, so an unsupported grouped expression can
- * fall back without consuming tokens or evaluating any unrelated operand. */
+/* Find the end of the integer operand before giving it to the constant
+ * evaluator. Do not ask the general evaluator to guess unresolved names
+ * or evaluate casts, calls or runtime reads. At depth zero, plus/minus
+ * after an operand belong to the pointer arithmetic, not the integer. */
+static inline bool zc_init_grouped_integer_end(ZeroCCCompiler *c, size_t p, size_t *end) {
+    size_t groups = 0;
+    bool need_atom = true;
+    for (; p < c->lex.token_count; p++) {
+        const ZeroCCToken *tok = &c->lex.tokens[p];
+        ZeroCCTokType k = tok->type;
+        if (need_atom) {
+            if (k == TK_LPAREN) { groups++; continue; }
+            if (k == TK_PLUS || k == TK_MINUS) continue;
+            if ((k == TK_NUM && (tok->int_suffix & 8) == 0) || k == TK_CHAR_LIT ||
+                (k == TK_IDENT && !zero_cc_find_local(c, tok->str_val) &&
+                 zero_cc_find_enum_const(c, tok->str_val))) {
+                need_atom = false;
+                continue;
+            }
+        } else {
+            if (k == TK_RPAREN && groups) { groups--; continue; }
+            if (k == TK_STAR || (groups && (k == TK_PLUS || k == TK_MINUS))) {
+                need_atom = true;
+                continue;
+            }
+            if (!groups && (k == TK_RPAREN || k == TK_PLUS || k == TK_MINUS)) {
+                *end = p;
+                return true;
+            }
+        }
+        return false;
+    }
+    return false;
+}
+
 static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t *offset,
                                         size_t stride) {
     size_t p = *pos;
     if (p >= c->lex.token_count) return false;
     ZeroCCTokType op = c->lex.tokens[p++].type;
     if (op != TK_PLUS && op != TK_MINUS) return false;
-    int groups = zc_init_open_lvalue_groups(c, &p);
-    if (p >= c->lex.token_count || c->lex.tokens[p].type != TK_NUM) return false;
-    size_t delta = (size_t)c->lex.tokens[p++].num_val * stride;
-    while (groups-- > 0) {
-        if (p >= c->lex.token_count || c->lex.tokens[p++].type != TK_RPAREN) return false;
-    }
+    size_t end;
+    if (!zc_init_grouped_integer_end(c, p, &end)) return false;
+    ZCConstVal v = parse_multiplicative(c, &p);
+    if (p != end || v.kind != ZC_CV_INT || v.w128) return false;
+    size_t delta = (size_t)v.i * stride;
     *offset += op == TK_MINUS ? -delta : delta;
-    *pos = p;
+    *pos = end;
     return true;
 }
 

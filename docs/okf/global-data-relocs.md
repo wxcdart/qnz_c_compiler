@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-23T14:09:12Z
+timestamp: 2026-12-23T14:18:18Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -73,6 +73,11 @@ recording boundary preserves kind-specific fields; output placement, union
 removal of overwritten edges and multi-TU remapping are unchanged.
 
 ### Grouped arithmetic before an arrow (Sprint 1083)
+
+Sprint 1086 admits enum constants and integer products in the leading
+offset. A checked operand boundary feeds the existing integer evaluator
+without consuming later pointer additions or admitting runtime names.
+
 
 Scalar and brace paths share a typed walk for an address of the form
 `&((records + N)->member[i])`. The literal leading offset uses the

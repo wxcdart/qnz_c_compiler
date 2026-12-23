@@ -79,6 +79,10 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1086 extends the grouped record-array arrow path to enum constants
+and integer products without changing the selector or relocation adapters.
+A runtime name that shadows an enum is not a constant on this path.
+
 Sprint 1083 fixes a grouped record-array arrow address such as
 `&((records + N)->member[i])` in both scalar and brace static routes.
 The shared walk prices literal arithmetic at record stride and selects

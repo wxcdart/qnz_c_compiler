@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1086: Fold enum constants and integer products before grouped record-array arrows without losing member offsets.
+
 - Sprint 1084: support C23 `__VA_OPT__(...)` in variadic macro expansion (`src/zero_cc/core/preprocessor_va_opt.h`, `src/zero_cc/core/preprocessor.c`, `test/jit/pp_va_opt.c`), including empty/non-empty variadic detection, nested parentheses, placemarker `##` pasting, and `#__VA_OPT__(...)` stringification.
 
 - Sprint 1083: Use the record stride before a grouped array arrow and the selected member stride after it in static initializer addresses.
