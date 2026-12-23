@@ -377,6 +377,41 @@ int mx_va_aligned_vec(int n, ...)
     va_end(ap);
     return ok && v[0] == 23 && v[1] == -557 && tail == 91;
 }
+
+/* 1047: the named value is intact even when va_start miscounts it. */
+static int mx_named_aligned_bits(union MxAlignedRecord p, int tail)
+{
+    return (p.words[0] == 17 && p.words[1] == -291) | ((tail == 83) << 1);
+}
+
+int mx_va_start_named_r1(int a, union MxAlignedRecord p, ...)
+{
+    __builtin_va_list ap;
+    va_start(ap, p);
+    int tail = va_arg(ap, int);
+    va_end(ap);
+    return mx_named_aligned_bits(p, tail);
+}
+
+int mx_va_start_named_r3(int a, int b, int c, union MxAlignedRecord p, ...)
+{
+    __builtin_va_list ap;
+    va_start(ap, p);
+    int tail = va_arg(ap, int);
+    va_end(ap);
+    return mx_named_aligned_bits(p, tail);
+}
+
+int mx_va_start_named_stack(int a, int b, int c, int d, int e,
+                            union MxAlignedRecord p, ...)
+{
+    __builtin_va_list ap;
+    va_start(ap, p);
+    int tail = va_arg(ap, int);
+    va_end(ap);
+    return mx_named_aligned_bits(p, tail);
+}
+
 #endif
 
 /* The static-chain thunk must not touch either unnamed argument stream. */

@@ -17,6 +17,7 @@
  * expect: fixed_capture_scalar=1 fixed_capture_direct=1 fixed_capture_sret=73,1,1,1,1,1
  * expect: fixed_capture_composite=1 fixed_capture_named_pair=1 fixed_double_overflow=1
  * expect: va_aligned_record=1,1,1 va_aligned_vector=1,1,1
+ * expect: va_start_named_aligned=3,3,3
  * expect: var_double_overflow=1
  * expect: float_overflow_fixed=1 float_overflow_var=1 float_overflow_cap=1
  * expect: unnamed_pair_reg=1 unnamed_pair_stack=1
@@ -171,6 +172,9 @@ int mx_var_double_overflow(int, int, int, int, int, int, int,
 union MxAlignedRecord { long long alignment; int words[2]; };
 typedef int MxAlignedVector __attribute__((vector_size(8)));
 int mx_va_aligned_record(int, ...);
+int mx_va_start_named_r1(int, union MxAlignedRecord, ...);
+int mx_va_start_named_r3(int, int, int, union MxAlignedRecord, ...);
+int mx_va_start_named_stack(int, int, int, int, int, union MxAlignedRecord, ...);
 int mx_va_aligned_vec(int, ...);
 #endif
 
@@ -302,6 +306,15 @@ int main(void) {
 #endif
     printf("va_aligned_record=%d,%d,%d va_aligned_vector=%d,%d,%d\n",
            record[0], record[1], record[2], vec[0], vec[1], vec[2]);
+    /* 1047: isolate the named record payload (bit 0) and the first
+     * unnamed int (bit 1) at three distinct AArch32 cursor boundaries. */
+    int named[3] = {3, 3, 3};
+#if defined(__arm__)
+    named[0] = mx_va_start_named_r1(7, aligned, 83);
+    named[1] = mx_va_start_named_r3(7, 11, 13, aligned, 83);
+    named[2] = mx_va_start_named_stack(7, 11, 13, 17, 19, aligned, 83);
+#endif
+    printf("va_start_named_aligned=%d,%d,%d\n", named[0], named[1], named[2]);
     int vc = mx_var_capture_scalar(73, 0);
     int vd = mx_var_capture_scalar(73, 1);
     struct S24 vs = mx_var_capture_sret(73, 0);

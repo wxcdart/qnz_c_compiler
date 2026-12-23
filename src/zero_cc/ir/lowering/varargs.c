@@ -73,9 +73,9 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                 bool phidden = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
                                ps->type.size > zero_cc_abi_agg_ref_threshold(c, false);
                 bool pmulti = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) && ps->type.size > 8 && !phidden;
-                /* Sprint 451: a 5-8B struct/union param on a 32-bit target is two word slots with no even-
-                 * pair alignment (mirrors the caller and the prologue param-save loop; the 8-byte scalar
-                 * alignment below does not apply). */
+                /* Ordinary 5-8B records use two word slots. The aligned
+                 * AArch32 base-PCS case below needs the same hole as the
+                 * caller and prologue before initializing the tail cursor. */
                 bool pword2 = zc_target_traits(c)->is_32bit &&
                               (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
                               ps->type.size > 4 && ps->type.size <= 8;
@@ -188,6 +188,10 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                         if (unit_fp) { if (fp_idx < fp_regs) fp_idx++; else stack_named++; }
                         else { if (gp_idx < gp_regs) gp_idx++; else stack_named++; }
                     }
+                } else if (pword2 && c->tgt.isa == ISA_AARCH32 && fn->is_variadic &&
+                           !fn->is_nested && ps->type.size == 8 && ps->type.align == 8 &&
+                           !ps->type.is_vla_struct && zc_a32_vfp_shape(&ps->type).kind == A32_VFP_NONE) {
+                    (void)abi32_a32_take_base_pair(abi32_a32_base_unit8_rule(), &gp_idx, &stack_named, NULL);
                 } else if (pword2) {
                     for (int w = 0; w < 2; w++) {
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;

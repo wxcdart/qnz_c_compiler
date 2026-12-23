@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1047: Fix AArch32 `va_start` after a named 8-byte, 8-aligned non-HFA record.
+
 - Sprint 1045: Share AArch32 aligned unnamed record and vector placement between caller and `va_arg` without changing emitted loads or moves.
 
 - Sprint 1044: Share RV32 named double overflow placement in variadic signatures with the existing `va_start` pair rule.

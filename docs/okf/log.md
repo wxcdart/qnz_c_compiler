@@ -13,6 +13,7 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-22: Updated `isa-backends.md`
+- Sprint 1047: Use the base-PCS pair rule when AArch32 `va_start` skips a named aligned two-word record.
 - Sprint 1045: Use the AArch32 base-PCS two-word placement for aligned unnamed records and vectors.
 - Sprint 1044: Extend the shared RV32 named double overflow decision to the named prefix of variadic signatures.
 - Sprint 1042: Share named float overflow word placement on RV32.
