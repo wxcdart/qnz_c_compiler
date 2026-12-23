@@ -446,20 +446,19 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c, ZeroCCASTArena
                                         int ref_idx = ref_gv ? (int)(ref_gv - c->syms.global_vars) : -1;
                                         zero_cc_emit_u64(&c->out.data_section, 0);
                                         if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                            ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                                            dr->data_patch_offset = var_offset;
-                                            dr->rodata_offset = 0;
+                                            ZeroCCDataReloc dr = {0};
+                                            dr.data_patch_offset = var_offset;
                                             if (ref_idx >= 0) {
-                                                dr->target_kind = 1;
-                                                dr->target_data_offset = ref_gv->data_offset;
-                                                dr->target_global_idx = ref_idx;
+                                                dr.target_kind = 1;
+                                                dr.target_data_offset = ref_gv->data_offset;
+                                                dr.target_global_idx = ref_idx;
                                             } else {
-                                                dr->target_kind = 2;
-                                                dr->target_data_offset = 0;
-                                                dr->target_global_idx = -1;
-                                                snprintf(dr->target_extern_name,
-                                                         sizeof(dr->target_extern_name), "%s", ref_name);
+                                                dr.target_kind = 2;
+                                                dr.target_global_idx = -1;
+                                                snprintf(dr.target_extern_name,
+                                                         sizeof(dr.target_extern_name), "%s", ref_name);
                                             }
+                                            zc_record_static_init_reloc(c, &dr);
                                         }
                                     } else {
                                         while (c->lex.token_pos < c->lex.token_count &&
@@ -471,12 +470,12 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c, ZeroCCASTArena
                                     c->lex.token_pos++;
                                     zero_cc_emit_u64(&c->out.data_section, 0);
                                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                                        dr->data_patch_offset = var_offset;
-                                        dr->target_kind = 0; /* .rodata target */
-                                        dr->rodata_offset = ro_off;
-                                        dr->target_data_offset = 0;
-                                        dr->target_global_idx = -1;
+                                        ZeroCCDataReloc dr = {0};
+                                        dr.data_patch_offset = var_offset;
+                                        dr.target_kind = 0; /* .rodata target */
+                                        dr.rodata_offset = ro_off;
+                                        dr.target_global_idx = -1;
+                                        zc_record_static_init_reloc(c, &dr);
                                     }
                                 } else {
                                     uint64_t bits = (uint64_t)zero_cc_eval_const_expr(c);

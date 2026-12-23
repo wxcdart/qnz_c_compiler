@@ -14,6 +14,10 @@ status: active
 
 ## 2026-12-23: Updated `global-data-relocs.md`
 
+- Sprint 1065: Record complete initializer relocation edges at one boundary without changing their target encoding.
+
+## 2026-12-23: Updated `global-data-relocs.md`
+
 - Sprint 1064: Share the address/addend walk for file-scope string decay and grouped static brace array decay.
 
 ## 2026-12-23: Updated `frontend-and-types.md`

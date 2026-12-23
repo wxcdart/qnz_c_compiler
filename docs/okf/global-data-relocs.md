@@ -64,6 +64,14 @@ JIT memory layout is `[text][rodata]` on the code page (made RX after copy) and 
 - The ELF writer supports **multiple relocation sections**: `elf_writer_add_relocation(ctx, section_idx, ...)` records the target section per entry; at write time entries are grouped into one `.rela.<sec>` section per distinct target (`.rela..text`, `.rela..data`, ...), each with `sh_info` = its target section index. The section-index convention is ELF 1-based over `ctx->sections[]` (index 0 is the null section).
 - The `-S` path emits `.data` and symbolic relocation directives. For AArch32 function pointers (kind 3), Sprint 620 emits `.long symbol` and advances four bytes, matching `R_ARM_ABS32` in raw ELF. Remaining bytes are emitted at their existing offsets. Sprint 629 uses `.long` for absolute RV32 references, matching `R_RISCV_32`. That consumes only the relocated word, keeping adjacent data intact. Integer label differences retain their recorded widths.
 
+### Static initializer recording (Sprint 1065)
+
+File-scope, brace, static-local, and compound-literal initializer producers
+stage a `ZeroCCDataReloc` and commit it with `zc_record_static_init_reloc`.
+A rejected or unresolved expression does not publish a partial edge. The
+recording boundary preserves kind-specific fields; output placement, union
+removal of overwritten edges and multi-TU remapping are unchanged.
+
 ### File-scope string decay (Sprint 1064)
 
 A file-scope string pointer with a literal `+` or `-` offset uses the

@@ -8,6 +8,7 @@
 #include "zero_cc/semantic/diagnostics.h"
 #include "zero_cc/types/emit_helpers.h"
 
+void zc_record_static_init_reloc(ZeroCCCompiler *c, const ZeroCCDataReloc *edge);
 bool zc_file_string_addr(ZeroCCCompiler *c, size_t patch_offset);
 
 /* Sprint 932: one union crossed by an initializer element's designator

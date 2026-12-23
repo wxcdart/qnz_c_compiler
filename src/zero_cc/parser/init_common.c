@@ -28,6 +28,13 @@
  * ranges, designator chains `.a.b = v`) at the same offsets.
  */
 
+/* Initializer recognizers stage a complete edge before committing it.
+ * Layout, IPO and mirror users observe only committed records. */
+void zc_record_static_init_reloc(ZeroCCCompiler *c, const ZeroCCDataReloc *edge) {
+    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS)
+        c->out.data_relocs[c->out.data_reloc_count++] = *edge;
+}
+
 /* Probe if c->lex.token_pos starts a compound-literal pointer initializer:
  *   [ (cast) ]* & [ ( ) ]* (Type) { ... } [ .member | [idx] ]*
  * Returns true if matched. */
@@ -86,10 +93,10 @@ bool zc_file_string_addr(ZeroCCCompiler *c, size_t patch_offset) {
     size_t rodata = zc_emit_token_string(&c->out.rodata_section, literal);
     zero_cc_emit_u64(&c->out.data_section, 0);
     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-        *dr = (ZeroCCDataReloc){ .data_patch_offset = patch_offset,
+        ZeroCCDataReloc dr = { .data_patch_offset = patch_offset,
             .target_kind = 0, .rodata_offset = rodata,
             .target_data_offset = addend, .target_global_idx = -1 };
+        zc_record_static_init_reloc(c, &dr);
     }
     c->lex.token_pos = end;
     return true;
@@ -2136,12 +2143,12 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 size_t ro_off = zc_emit_token_string(&c->out.rodata_section, &c->lex.tokens[c->lex.token_pos]);
                 c->lex.token_pos++;
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                    ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                    dr->data_patch_offset = data_patch_off + tgt.abs_off;
-                    dr->target_kind = 0; /* .rodata target */
-                    dr->rodata_offset = ro_off;
-                    dr->target_data_offset = 0;
-                    dr->target_global_idx = -1;
+                    ZeroCCDataReloc dr = {0};
+                    dr.data_patch_offset = data_patch_off + tgt.abs_off;
+                    dr.target_kind = 0; /* .rodata target */
+                    dr.rodata_offset = ro_off;
+                    dr.target_global_idx = -1;
+                    zc_record_static_init_reloc(c, &dr);
                 }
                 zc_init_cursor_leaf(cursor, has_desig, &tgt);
             } else {
@@ -2172,12 +2179,13 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
         off *= (int64_t)zc_token_string_width(tok);
         c->lex.token_pos += 3; /* N + "str" | "str" + N */
         if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-            ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-            dr->data_patch_offset = data_patch_off + tgt.abs_off;
-            dr->target_kind = 0; /* .rodata target */
-            dr->rodata_offset = ro_off;
-            dr->target_data_offset = (size_t)off;
-            dr->target_global_idx = -1;
+            ZeroCCDataReloc dr = {0};
+            dr.data_patch_offset = data_patch_off + tgt.abs_off;
+            dr.target_kind = 0; /* .rodata target */
+            dr.rodata_offset = ro_off;
+            dr.target_data_offset = (size_t)off;
+            dr.target_global_idx = -1;
+            zc_record_static_init_reloc(c, &dr);
         }
         zc_init_cursor_leaf(cursor, has_desig, &tgt);
         } else if ((c->lex.tokens[c->lex.token_pos].type == TK_AMP ||
@@ -2208,19 +2216,18 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 }
                 zc_close_addr_parens(c, &c->lex.token_pos, NULL, &gdepth);
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                    ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                    dr->data_patch_offset = data_patch_off + tgt.abs_off;
+                    ZeroCCDataReloc dr = {0};
+                    dr.data_patch_offset = data_patch_off + tgt.abs_off;
                     if (lbl_name2) {
-                        dr->target_kind = 6; /* code label difference (&&l1 - &&l2) */
-                        dr->rodata_offset = tgt.scalar_sz ? tgt.scalar_sz : 4;
-                        snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%.60s - %.60s", lbl_name, lbl_name2);
+                        dr.target_kind = 6; /* code label difference (&&l1 - &&l2) */
+                        dr.rodata_offset = tgt.scalar_sz ? tgt.scalar_sz : 4;
+                        snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%.60s - %.60s", lbl_name, lbl_name2);
                     } else {
-                        dr->target_kind = 5; /* code label target */
-                        dr->rodata_offset = 0;
-                        snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%s", lbl_name);
+                        dr.target_kind = 5; /* code label target */
+                        snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%s", lbl_name);
                     }
-                    dr->target_data_offset = 0; /* resolved after function IR lowering */
-                    dr->target_global_idx = (c->syms.function_count > 0) ? (int)(c->syms.function_count - 1) : 0;
+                    dr.target_global_idx = (c->syms.function_count > 0) ? (int)(c->syms.function_count - 1) : 0;
+                    zc_record_static_init_reloc(c, &dr);
                 }
                 zc_init_cursor_leaf(cursor, has_desig, &tgt);
             } else {
@@ -2245,12 +2252,13 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 }
                 zc_finish_brace_addr(c, ap, pdepth, gdepth, pdepth, &pfx, 1, &addoff);
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                    ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                    dr->data_patch_offset = data_patch_off + tgt.abs_off;
-                    dr->target_kind = 0; /* .rodata target */
-                    dr->rodata_offset = ro_off;
-                    dr->target_data_offset = addoff;
-                    dr->target_global_idx = -1;
+                    ZeroCCDataReloc dr = {0};
+                    dr.data_patch_offset = data_patch_off + tgt.abs_off;
+                    dr.target_kind = 0; /* .rodata target */
+                    dr.rodata_offset = ro_off;
+                    dr.target_data_offset = addoff;
+                    dr.target_global_idx = -1;
+                    zc_record_static_init_reloc(c, &dr);
                 }
                 zc_init_cursor_leaf(cursor, has_desig, &tgt);
             } else if (ap < c->lex.token_count && c->lex.tokens[ap].type == TK_IDENT) {
@@ -2301,30 +2309,31 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 zc_finish_brace_addr(c, ap, pdepth, gdepth, pdepth0, &pfx, cur_t.size ? cur_t.size : 1, &addoff);
                 if (rsl) {
                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                        dr->data_patch_offset = data_patch_off + tgt.abs_off;
-                        zc_static_local_data_reloc(dr, rsl, addoff);
+                        ZeroCCDataReloc dr = {0};
+                        dr.data_patch_offset = data_patch_off + tgt.abs_off;
+                        zc_static_local_data_reloc(&dr, rsl, addoff);
+                        zc_record_static_init_reloc(c, &dr);
                     }
                 } else if (rgv) {
                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                        dr->data_patch_offset = data_patch_off + tgt.abs_off;
-                        dr->target_kind = 1; /* .data global target */
-                        dr->rodata_offset = 0;
-                        dr->target_data_offset = (addoff != 0)
+                        ZeroCCDataReloc dr = {0};
+                        dr.data_patch_offset = data_patch_off + tgt.abs_off;
+                        dr.target_kind = 1; /* .data global target */
+                        dr.target_data_offset = (addoff != 0)
                             ? rgv->data_offset + addoff : (size_t)-1; /* global base */
-                        dr->target_global_idx = (int)(rgv - c->syms.global_vars);
+                        dr.target_global_idx = (int)(rgv - c->syms.global_vars);
+                        zc_record_static_init_reloc(c, &dr);
                     }
                 } else {
                     /* Extern object or function symbol */
                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                        dr->data_patch_offset = data_patch_off + tgt.abs_off;
-                        dr->target_kind = (rfn && !rfn->is_object) ? 3 : 2;
-                        dr->rodata_offset = 0;
-                        dr->target_data_offset = addoff;
-                        dr->target_global_idx = -1;
-                        snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%s", refn);
+                        ZeroCCDataReloc dr = {0};
+                        dr.data_patch_offset = data_patch_off + tgt.abs_off;
+                        dr.target_kind = (rfn && !rfn->is_object) ? 3 : 2;
+                        dr.target_data_offset = addoff;
+                        dr.target_global_idx = -1;
+                        snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%s", refn);
+                        zc_record_static_init_reloc(c, &dr);
                     }
                 }
                 zc_init_cursor_leaf(cursor, has_desig, &tgt);
@@ -2365,16 +2374,16 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 if (n > 0) addoff = (size_t)(n * resz);
             }
             if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                dr->data_patch_offset = data_patch_off + tgt.abs_off;
+                ZeroCCDataReloc dr = {0};
+                dr.data_patch_offset = data_patch_off + tgt.abs_off;
                 if (rsl) {
-                    zc_static_local_data_reloc(dr, rsl, addoff);
+                    zc_static_local_data_reloc(&dr, rsl, addoff);
                 } else {
-                    dr->target_kind = 1; /* global variable target */
-                    dr->rodata_offset = 0;
-                    dr->target_data_offset = rgv->data_offset + addoff;
-                    dr->target_global_idx = (int)(rgv - c->syms.global_vars);
+                    dr.target_kind = 1; /* global variable target */
+                    dr.target_data_offset = rgv->data_offset + addoff;
+                    dr.target_global_idx = (int)(rgv - c->syms.global_vars);
                 }
+                zc_record_static_init_reloc(c, &dr);
             }
             zc_init_cursor_leaf(cursor, has_desig, &tgt);
         } else if (c->lex.token_pos < c->lex.token_count &&
@@ -2390,13 +2399,12 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             ZeroCCFunction *rfn = zero_cc_find_function(c, fnm);
             c->lex.token_pos++;
             if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                dr->data_patch_offset = data_patch_off + tgt.abs_off;
-                dr->target_kind = (rfn && rfn->is_object) ? 2 : 3;
-                dr->rodata_offset = 0;
-                dr->target_data_offset = 0;
-                dr->target_global_idx = -1;
-                snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%s", fnm);
+                ZeroCCDataReloc dr = {0};
+                dr.data_patch_offset = data_patch_off + tgt.abs_off;
+                dr.target_kind = (rfn && rfn->is_object) ? 2 : 3;
+                dr.target_global_idx = -1;
+                snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%s", fnm);
+                zc_record_static_init_reloc(c, &dr);
             }
             zc_init_cursor_leaf(cursor, has_desig, &tgt);
         } else if (zc_probe_clit_init(c, c->lex.token_pos, &clit_t_pos, &clit_b_pos)) {
@@ -2491,12 +2499,12 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                     buf[tgt.abs_off + b] = 0;
                 }
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                    ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                    dr->data_patch_offset = data_patch_off + tgt.abs_off;
-                    dr->target_kind = 1; /* .data global target */
-                    dr->rodata_offset = 0;
-                    dr->target_data_offset = anon_offset + extra_offset;
-                    dr->target_global_idx = anon_idx;
+                    ZeroCCDataReloc dr = {0};
+                    dr.data_patch_offset = data_patch_off + tgt.abs_off;
+                    dr.target_kind = 1; /* .data global target */
+                    dr.target_data_offset = anon_offset + extra_offset;
+                    dr.target_global_idx = anon_idx;
+                    zc_record_static_init_reloc(c, &dr);
                 }
             }
             if (cursor) {
@@ -2522,13 +2530,12 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             ZeroCCFunction *rfn = zero_cc_find_function(c, fnm);
             c->lex.token_pos++;
             if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                dr->data_patch_offset = data_patch_off + tgt.abs_off;
-                dr->target_kind = (rfn && rfn->is_object) ? 2 : 3;
-                dr->rodata_offset = 0;
-                dr->target_data_offset = 0;
-                dr->target_global_idx = -1;
-                snprintf(dr->target_extern_name, sizeof(dr->target_extern_name), "%s", fnm);
+                ZeroCCDataReloc dr = {0};
+                dr.data_patch_offset = data_patch_off + tgt.abs_off;
+                dr.target_kind = (rfn && rfn->is_object) ? 2 : 3;
+                dr.target_global_idx = -1;
+                snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%s", fnm);
+                zc_record_static_init_reloc(c, &dr);
             }
             zc_init_cursor_leaf(cursor, has_desig, &tgt);
         } else if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
@@ -2562,12 +2569,12 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             } else {
                 size_t ro_off = zc_emit_token_string(&c->out.rodata_section, str_t);
                 if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                    ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                    dr->data_patch_offset = data_patch_off + tgt.abs_off;
-                    dr->target_kind = 0; /* .rodata target */
-                    dr->rodata_offset = ro_off;
-                    dr->target_data_offset = 0;
-                    dr->target_global_idx = -1;
+                    ZeroCCDataReloc dr = {0};
+                    dr.data_patch_offset = data_patch_off + tgt.abs_off;
+                    dr.target_kind = 0; /* .rodata target */
+                    dr.rodata_offset = ro_off;
+                    dr.target_global_idx = -1;
+                    zc_record_static_init_reloc(c, &dr);
                 }
                 zc_init_cursor_leaf(cursor, has_desig, &tgt);
             }
@@ -2582,12 +2589,12 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             size_t ro_off = zc_emit_token_string(&c->out.rodata_section, str_t);
             c->lex.token_pos = cast_str_close + 2; /* past ')' + string */
             if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                dr->data_patch_offset = data_patch_off + tgt.abs_off;
-                dr->target_kind = 0; /* .rodata target */
-                dr->rodata_offset = ro_off;
-                dr->target_data_offset = 0;
-                dr->target_global_idx = -1;
+                ZeroCCDataReloc dr = {0};
+                dr.data_patch_offset = data_patch_off + tgt.abs_off;
+                dr.target_kind = 0; /* .rodata target */
+                dr.rodata_offset = ro_off;
+                dr.target_global_idx = -1;
+                zc_record_static_init_reloc(c, &dr);
             }
             zc_init_cursor_leaf(cursor, has_desig, &tgt);
         } else {
@@ -3201,12 +3208,13 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 if (elem_is_ptr) {
                     size_t ro_off = zc_emit_token_string(&c->out.rodata_section, tok);
                     if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                        ZeroCCDataReloc *dr = &c->out.data_relocs[c->out.data_reloc_count++];
-                        dr->data_patch_offset = sym->static_data_offset + off;
-                        dr->target_kind = 0;
-                        dr->rodata_offset = ro_off;
-                        dr->target_data_offset = (size_t)(str_off * (int64_t)width);
-                        dr->target_global_idx = -1;
+                        ZeroCCDataReloc dr = {0};
+                        dr.data_patch_offset = sym->static_data_offset + off;
+                        dr.target_kind = 0;
+                        dr.rodata_offset = ro_off;
+                        dr.target_data_offset = (size_t)(str_off * (int64_t)width);
+                        dr.target_global_idx = -1;
+                        zc_record_static_init_reloc(c, &dr);
                     }
                     off += 8;
                 } else if (eb && zc_matches_string_units(eb->tag, width)) {
@@ -3284,13 +3292,12 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                          c->lex.tokens[c->lex.token_pos].type == TK_COMMA ||
                          c->lex.tokens[c->lex.token_pos].type == TK_RBRACE)) {
                         if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                            ZeroCCDataReloc *adr = &c->out.data_relocs[c->out.data_reloc_count];
-                            memset(adr, 0, sizeof(*adr));
-                            adr->data_patch_offset = sym->static_data_offset + off;
-                            adr->target_kind = 1;
-                            adr->target_global_idx = (int)(agv - c->syms.global_vars);
-                            adr->target_data_offset = moff;
-                            c->out.data_reloc_count++;
+                            ZeroCCDataReloc adr = {0};
+                            adr.data_patch_offset = sym->static_data_offset + off;
+                            adr.target_kind = 1;
+                            adr.target_global_idx = (int)(agv - c->syms.global_vars);
+                            adr.target_data_offset = moff;
+                            zc_record_static_init_reloc(c, &adr);
                         }
                         off += 8;
                         if (c->lex.token_pos < c->lex.token_count &&
@@ -3304,14 +3311,12 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                          c->lex.tokens[c->lex.token_pos].type == TK_COMMA ||
                          c->lex.tokens[c->lex.token_pos].type == TK_RBRACE)) {
                         if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                            ZeroCCDataReloc *adr = &c->out.data_relocs[c->out.data_reloc_count];
-                            memset(adr, 0, sizeof(*adr));
-                            adr->data_patch_offset = sym->static_data_offset + off;
-                            adr->target_kind = afn->is_object ? 2 : 3;
-                            adr->target_global_idx = -1;
-                            adr->target_data_offset = 0;
-                            snprintf(adr->target_extern_name, sizeof(adr->target_extern_name), "%s", anm);
-                            c->out.data_reloc_count++;
+                            ZeroCCDataReloc adr = {0};
+                            adr.data_patch_offset = sym->static_data_offset + off;
+                            adr.target_kind = afn->is_object ? 2 : 3;
+                            adr.target_global_idx = -1;
+                            snprintf(adr.target_extern_name, sizeof(adr.target_extern_name), "%s", anm);
+                            zc_record_static_init_reloc(c, &adr);
                         }
                         off += 8;
                         if (c->lex.token_pos < c->lex.token_count &&
@@ -3396,15 +3401,10 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
              c->lex.tokens[c->lex.token_pos].type == TK_LOGAND ||
              c->lex.tokens[c->lex.token_pos].type == TK_IDENT ||
              c->lex.tokens[c->lex.token_pos].type == TK_STRING)) {
-            ZeroCCDataReloc *dr = NULL;
-            if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                dr = &c->out.data_relocs[c->out.data_reloc_count];
-                memset(dr, 0, sizeof(*dr));
-                dr->data_patch_offset = sym->static_data_offset;
-                dr->rodata_offset = 0;
-                dr->target_data_offset = 0;
-                dr->target_global_idx = -1;
-            }
+            ZeroCCDataReloc pending = { .data_patch_offset = sym->static_data_offset,
+                .target_global_idx = -1 };
+            ZeroCCDataReloc *dr = c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS
+                ? &pending : NULL;
             size_t cap_end = sym->static_data_offset + 8;
             if (c->out.data_section.length < cap_end) {
                 zero_cc_buf_ensure(&c->out.data_section, cap_end - c->out.data_section.length);
@@ -3520,7 +3520,7 @@ bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 ok = false; /* unconsumed tail: not a constant form we priced */
             }
             if (ok && dr) {
-                c->out.data_reloc_count++;
+                zc_record_static_init_reloc(c, dr);
                 uint8_t *dst = (uint8_t *)c->out.data_section.data + sym->static_data_offset;
                 memset(dst, 0, 8);
                 return true;

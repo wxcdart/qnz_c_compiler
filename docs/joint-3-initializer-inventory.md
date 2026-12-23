@@ -3,8 +3,8 @@
 Baseline: ZeroCC at `06d3fffb`, GCC 15.3, x86-64, `-std=gnu11`,
 `-O0` through `-O3`. The two historical file-scope compound-literal
 examples, record copy and address capture, now match GCC in all three
-ZeroCC modes. Similar automatic locals pass. Static-local record copy
-is a different case and still fails (see below).
+ZeroCC modes. Similar automatic locals pass. The static-local record-copy failure was
+fixed in Sprint 1063; file-scope string offsets followed in Sprint 1064.
 
 ## Form by scope
 
@@ -19,11 +19,11 @@ routes; JIT runs the source without a system link step.
 | Scalar constant | Baked bytes | Baked bytes | Runtime store/fold |
 | Designated record brace, `__int128` leaf, 64-bit bit-field | Static walker | Same static brace walker | AST brace list and lowering |
 | Designated union switch | Static walker zeroes old arm and removes its relocs | Same static brace walker | Runtime union tracker and stores |
-| Record copied from compound literal | Pass | Wrong second field | Pass |
+| Record copied from compound literal | Pass | Pass after 1063 | Pass |
 | Address of same-type compound literal | Anonymous static storage, reloc | Not generated: block compound literal has automatic duration | Automatic literal and pointer |
 | Scalar and brace pointer to sibling object | Same-TU object edge | Static-local edge; write through pointer observed on direct read | Runtime address/store |
 | Array/member offset and grouped array decay | Object edge with addend | Static-local edge with addend | Runtime address arithmetic |
-| String literal plus byte offset | Compile error | Read-only-data edge | Runtime address arithmetic |
+| String literal plus byte offset | Read-only-data edge after 1064 | Read-only-data edge | Runtime address arithmetic |
 | Function address | Function-symbol edge | Function-symbol edge | Runtime function pointer |
 | Pointer chain through sibling pointer table | Transitive object edges | Transitive static-local edges | Runtime initialized chain |
 
@@ -79,8 +79,8 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
-Then migrate the remaining static pointer producers through a shared
-address result and a single relocation recording boundary; keep JIT, raw,
+Sprint 1065 commits complete initializer edges through one recording boundary.
+The remaining work is to move address recognition through a shared result; keep JIT, raw,
 and text layout adapters intact until the same symbolic edge is proved
 in each. Derive liveness and static-local slot coherence from the recorded
 edge, not from separate syntax recognition. Keep the AST prescan for
