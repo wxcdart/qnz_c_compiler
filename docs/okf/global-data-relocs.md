@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-23T14:39:31Z
+timestamp: 2026-12-23T14:45:29Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -73,6 +73,11 @@ recording boundary preserves kind-specific fields; output placement, union
 removal of overwritten edges and multi-TU remapping are unchanged.
 
 ### Grouped arithmetic before an arrow (Sprint 1083)
+
+Sprint 1090 normalizes a checked integer plus the named record array
+before resolving the arrow. Both explicit address-of and array-member
+decay use the same symbolic target and typed addend. Pointer subtraction
+never enters that normalization.
 
 Sprint 1089 routes direct `records->member` decay through the same
 result as the grouped form. A file-scope scalar recognizes that shape

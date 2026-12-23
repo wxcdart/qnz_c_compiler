@@ -448,27 +448,52 @@ typedef struct {
     ZeroCCGlobalVar *global;
     ZeroCCSym *local;
     size_t end, addend, scale;
-} ZcInitMemberDecay;
+} ZcInitMemberPointer;
 
-/* A record-array arrow can yield an array lvalue, which decays
- * to its first element. Do not turn a scalar or a pointer member load
- * into an address. Resolve one object and give all adapters its offset. */
-static inline bool zc_init_member_decay(ZeroCCCompiler *c, size_t start,
-                                        bool allow_local, ZcInitMemberDecay *out) {
+/* Recognize a checked integer operand before the array name. Only
+ * addition commutes, and the group must close before the arrow. */
+static inline bool zc_init_commuted_array_name(ZeroCCCompiler *c, size_t start, size_t *name) {
+    size_t end;
+    if (!zc_init_grouped_integer_end(c, start, &end) || end + 2 >= c->lex.token_count ||
+        c->lex.tokens[end].type != TK_PLUS || c->lex.tokens[end + 1].type != TK_IDENT ||
+        c->lex.tokens[end + 2].type != TK_RPAREN) return false;
+    *name = end + 1;
+    return true;
+}
+
+/* Resolve recorded storage once, then select a member lvalue. With &,
+ * handle only the commuted spelling here. With decay, require an array
+ * member so a scalar or pointer load never becomes a symbolic address. */
+static inline bool zc_init_member_pointer(ZeroCCCompiler *c, size_t start, bool allow_local,
+                                          bool address_of, ZcInitMemberPointer *out) {
     size_t p = start;
+    if (address_of) {
+        if (p >= c->lex.token_count || c->lex.tokens[p].type != TK_AMP) return false;
+        p++;
+    }
     int groups = zc_init_open_lvalue_groups(c, &p);
-    if (p + 1 >= c->lex.token_count || c->lex.tokens[p].type != TK_IDENT ||
-        (!groups && c->lex.tokens[p + 1].type != TK_ARROW)) return false;
+    size_t left = p;
+    bool commuted = groups && zc_init_commuted_array_name(c, left, &p);
+    if ((address_of && !commuted) || p + 1 >= c->lex.token_count ||
+        c->lex.tokens[p].type != TK_IDENT || (!groups && c->lex.tokens[p + 1].type != TK_ARROW))
+        return false;
     const char *name = c->lex.tokens[p].str_val;
     ZeroCCSym *local = allow_local ? zero_cc_find_local(c, name) : NULL;
     if (local && !local->is_static_local) return false;
     ZeroCCGlobalVar *global = local ? NULL : find_global_var(c, name);
     if (!local && !global) return false;
     ZcInitObjectPath path = {.type = local ? local->type : global->type, .end = p + 1};
+    if (commuted) {
+        if (path.type.tag != TYPE_ARRAY || !path.type.base || !path.type.base->size) return false;
+        ZCConstVal v = parse_multiplicative(c, &left);
+        if (left + 1 != p || v.kind != ZC_CV_INT || v.w128) return false;
+        path.addend = (size_t)v.i * path.type.base->size;
+    }
     if (!zc_init_array_arrow_head(c, &path, &groups) ||
-        !zc_init_grouped_lvalue_tail(c, &path, &groups) || path.type.tag != TYPE_ARRAY ||
-        !path.type.base || !path.type.base->size) return false;
-    size_t scale = path.type.base->size;
+        !zc_init_grouped_lvalue_tail(c, &path, &groups)) return false;
+    if (address_of ? groups != 0 : (path.type.tag != TYPE_ARRAY || !path.type.base)) return false;
+    size_t scale = address_of ? path.type.size : path.type.base->size;
+    if (!scale) return false;
     /* Inner offsets have the element scale. Leave outside offsets to
      * the caller: an outer cast can have changed their scale. */
     while (groups > 0) {
@@ -480,11 +505,11 @@ static inline bool zc_init_member_decay(ZeroCCCompiler *c, size_t start,
         groups--;
         path.end++;
     }
-    *out = (ZcInitMemberDecay){global, local, path.end, path.addend, scale};
+    *out = (ZcInitMemberPointer){global, local, path.end, path.addend, scale};
     return true;
 }
 
-static inline bool zc_init_finish_member_decay(ZeroCCCompiler *c, ZcInitMemberDecay *d,
+static inline bool zc_init_finish_member_pointer(ZeroCCCompiler *c, ZcInitMemberPointer *d,
                                                ZeroCCTokType delimiter) {
     for (;;) {
         size_t before = d->end;

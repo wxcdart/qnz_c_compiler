@@ -52,6 +52,15 @@ static inline bool zc_cpe_cast_type(ZeroCCCompiler *c, int64_t *psz) {
     else *psz = 1;
     return 1;
 }
+static inline void zc_cpe_set_member(ZeroCCCompiler *c, ZCPAddr *a,
+                                     const ZcInitMemberPointer *member) {
+    a->kind = 1;
+    a->gidx = (int)(member->global - c->syms.global_vars);
+    a->off = (int64_t)(member->global->data_offset + member->addend);
+    a->esz = (int64_t)member->scale;
+    c->lex.token_pos = member->end;
+}
+
 /* Returns 1 pointer / 2 integer difference / 0 no match (restored). */
 static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_out) {
     size_t save = c->lex.token_pos;
@@ -73,13 +82,9 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
             c->lex.token_pos = cast_save;
             return 0;
         }
-        ZcInitMemberDecay decay;
-        if (zc_init_member_decay(c, c->lex.token_pos, false, &decay)) {
-            a->kind = 1;
-            a->gidx = (int)(decay.global - c->syms.global_vars);
-            a->off = (int64_t)(decay.global->data_offset + decay.addend);
-            a->esz = (int64_t)decay.scale;
-            c->lex.token_pos = decay.end;
+        ZcInitMemberPointer member;
+        if (zc_init_member_pointer(c, c->lex.token_pos, false, false, &member)) {
+            zc_cpe_set_member(c, a, &member);
             return 1;
         }
         /* Grouping: full expression inside; the evaluator consumes the
@@ -104,6 +109,13 @@ static inline int zc_cpe_primary(ZeroCCCompiler *c, ZCPAddr *a, int64_t *diff_ou
             c->lex.token_pos = save;
             return 0;
         }
+    }
+    ZcInitMemberPointer member;
+    if (c->lex.token_pos < c->lex.token_count &&
+        c->lex.tokens[c->lex.token_pos].type == TK_AMP &&
+        zc_init_member_pointer(c, c->lex.token_pos, false, true, &member)) {
+        zc_cpe_set_member(c, a, &member);
+        return 1;
     }
     int64_t cast_esz = 0;
     if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_AMP) {

@@ -1968,7 +1968,7 @@ static void zc_static_local_data_reloc(ZeroCCDataReloc *dr, const ZeroCCSym *sym
              sym->static_global_name);
 }
 
-static void zc_record_member_decay(ZeroCCCompiler *c, const ZcInitMemberDecay *decay,
+static void zc_record_member_pointer(ZeroCCCompiler *c, const ZcInitMemberPointer *decay,
                                    size_t patch) {
     if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return;
     ZeroCCDataReloc dr = {.data_patch_offset = patch};
@@ -1983,11 +1983,11 @@ static void zc_record_member_decay(ZeroCCCompiler *c, const ZcInitMemberDecay *d
 }
 
 bool zc_file_direct_member_decay(ZeroCCCompiler *c, size_t patch_offset) {
-    ZcInitMemberDecay decay;
-    if (!zc_init_member_decay(c, c->lex.token_pos, false, &decay) ||
-        !zc_init_finish_member_decay(c, &decay, TK_SEMI)) return false;
+    ZcInitMemberPointer decay;
+    if (!zc_init_member_pointer(c, c->lex.token_pos, false, false, &decay) ||
+        !zc_init_finish_member_pointer(c, &decay, TK_SEMI)) return false;
     zero_cc_emit_u64(&c->out.data_section, 0);
-    zc_record_member_decay(c, &decay, patch_offset);
+    zc_record_member_pointer(c, &decay, patch_offset);
     c->lex.token_pos = decay.end;
     return true;
 }
@@ -2053,7 +2053,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
         size_t cast_str_close = 0;
         size_t paren_str_idx = 0, paren_str_end = 0;
         size_t array_end = 0, array_ident = 0, array_addoff = 0;
-        ZcInitMemberDecay member_decay;
+        ZcInitMemberPointer member_pointer;
         char fn_probe_name[128];
         bool has_desig = false;
         bool is_range = false;
@@ -2244,6 +2244,13 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             zc_record_static_init_reloc(c, &dr);
         }
         zc_init_cursor_leaf(cursor, has_desig, &tgt);
+        } else if (tgt.val_type.tag == TYPE_PTR &&
+                   (zc_init_member_pointer(c, c->lex.token_pos, true, false, &member_pointer) ||
+                    zc_init_member_pointer(c, c->lex.token_pos, true, true, &member_pointer)) &&
+                   zc_init_finish_member_pointer(c, &member_pointer, TK_RBRACE)) {
+            c->lex.token_pos = member_pointer.end;
+            zc_record_member_pointer(c, &member_pointer, data_patch_off + tgt.abs_off);
+            zc_init_cursor_leaf(cursor, has_desig, &tgt);
         } else if ((c->lex.tokens[c->lex.token_pos].type == TK_AMP ||
                     (c->lex.tokens[c->lex.token_pos].type == TK_LOGAND && c->lex.token_pos + 1 < c->lex.token_count && c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) ||
                    (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN && zc_probe_cast_amp(c))) &&
@@ -2360,12 +2367,6 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 c->lex.token_pos = ap;
             }
             }
-        } else if (tgt.val_type.tag == TYPE_PTR &&
-                   zc_init_member_decay(c, c->lex.token_pos, true, &member_decay) &&
-                   zc_init_finish_member_decay(c, &member_decay, TK_RBRACE)) {
-            c->lex.token_pos = member_decay.end;
-            zc_record_member_decay(c, &member_decay, data_patch_off + tgt.abs_off);
-            zc_init_cursor_leaf(cursor, has_desig, &tgt);
         } else if (c->lex.token_pos < c->lex.token_count &&
                    ((c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
                      tgt.val_type.tag == TYPE_PTR &&
@@ -3396,16 +3397,17 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     if (sym->type.tag == TYPE_PTR) {
         size_t save = c->lex.token_pos;
         bool ok = false;
-        ZcInitMemberDecay decay;
-        if (zc_init_member_decay(c, save, true, &decay) &&
-            zc_init_finish_member_decay(c, &decay, TK_SEMI)) {
+        ZcInitMemberPointer decay;
+        if ((zc_init_member_pointer(c, save, true, false, &decay) ||
+             zc_init_member_pointer(c, save, true, true, &decay)) &&
+            zc_init_finish_member_pointer(c, &decay, TK_SEMI)) {
             if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return false;
             size_t cap_end = sym->static_data_offset + 8;
             if (cap_end > c->out.data_section.length) {
                 zero_cc_buf_ensure(&c->out.data_section, cap_end - c->out.data_section.length);
                 c->out.data_section.length = cap_end;
             }
-            zc_record_member_decay(c, &decay, sym->static_data_offset);
+            zc_record_member_pointer(c, &decay, sym->static_data_offset);
             memset((uint8_t *)c->out.data_section.data + sym->static_data_offset, 0, 8);
             c->lex.token_pos = decay.end;
             return true;

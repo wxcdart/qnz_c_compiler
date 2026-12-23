@@ -79,6 +79,10 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1090 normalizes grouped constant-integer-plus-array spelling to
+the same named target and typed member walk. Address-of and decay
+variants now agree across all four static initializer scopes.
+
 Sprint 1089 extends the shared array-member decay path to direct named
 record-array arrows. Static-local name lookup keeps the nearest static
 array when it shadows a file-scope array of the same name.
