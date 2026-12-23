@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Sprint 1086: Fold enum constants and integer products before grouped record-array arrows without losing member offsets.
+- Sprint 1085: size `L`/`UL` integer literals by `type_get_target_long_size()` in `type_int_literal` (`src/zero_cc/semantic/type.c`, `test/jit/long_literal_ilp32_vararg.c`) so ILP32/LLP64 targets assign 32-bit types to in-range `L`/`UL` literals instead of 64-bit `TYPE_KIND_LONG` pairs.
 
 - Sprint 1084: support C23 `__VA_OPT__(...)` in variadic macro expansion (`src/zero_cc/core/preprocessor_va_opt.h`, `src/zero_cc/core/preprocessor.c`, `test/jit/pp_va_opt.c`), including empty/non-empty variadic detection, nested parentheses, placemarker `##` pasting, and `#__VA_OPT__(...)` stringification.
 

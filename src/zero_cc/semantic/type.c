@@ -88,7 +88,19 @@ TypeInfo *type_int_literal(Arena *perm, uint8_t suffix, int64_t value) {
     if (suffix & 16) {                   /* wb / uwb: C23 bit-precise integer */
         return (suffix & 0x01) ? type_ulong(perm) : type_long(perm);
     }
-    if (suffix & 0x06) {                 /* l / ll: 64-bit on LP64 */
+    if (suffix & 0x04) {                 /* ll: always 64-bit */
+        return (suffix & 0x01) ? type_ulong(perm) : type_long(perm);
+    }
+    if (suffix & 0x02) {                 /* l: target long width (4 on ILP32/LLP64, 8 on LP64) */
+        if (type_get_target_long_size() == 4) {
+            if (suffix & 0x01) {
+                return (value < 0 || value > INT64_C(0xFFFFFFFF))
+                           ? type_ulong(perm) : type_uint(perm);
+            }
+            if (value < 0) return type_ulong(perm);
+            if (value > INT32_MAX) return type_long(perm);
+            return type_int(perm);
+        }
         return (suffix & 0x01) ? type_ulong(perm) : type_long(perm);
     }
     if (suffix & 0x01) {                 /* u: unsigned int (long if too large) */

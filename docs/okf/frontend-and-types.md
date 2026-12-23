@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-23T02:02:52Z
+timestamp: 2026-12-23T14:12:58Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -50,7 +50,7 @@ placement: [abi-sysv-x86_64.md](./abi-sysv-x86_64.md),
 
 ## 3. Literals, unevaluated typing, `_Generic`
 
-- Integer literal type drives enclosing expression width. The lexer stores the suffix in `ZeroCCToken.int_suffix` (bit0 `u`, bit1 `l`, bit2 `ll`, bit3 imaginary); `parse_primary_ast` copies it to `NODE_INT.flags`; `type_int_literal(perm, suffix, value)` (`semantic/type.c`) is the canonical semantic type, mirrored by the const-eval walker `zero_cc_type_of_primary` for `sizeof`/`_Alignof`. Decimal/octal/hex/binary forms, digit separators (`1'000'000`), and `u/U/l/L/ll/LL/ull/ULL` suffixes are supported (`tools/analysis/literal_verifier.py` differentials vs GCC).
+- Integer literal type drives enclosing expression width. The lexer stores the suffix in `ZeroCCToken.int_suffix` (bit0 `u`, bit1 `l`, bit2 `ll`, bit3 imaginary); `parse_primary_ast` copies it to `NODE_INT.flags`; `type_int_literal(perm, suffix, value)` (`semantic/type.c`) is the canonical semantic type (separating `l`/`ul` by `type_get_target_long_size()` so ILP32/LLP64 targets get 32-bit types for in-range `L`/`UL` literals while `ll`/`ull` stays 64-bit), mirrored by the const-eval walker `zero_cc_type_of_primary` for `sizeof`/`_Alignof`. Decimal/octal/hex/binary forms, digit separators (`1'000'000`), and `u/U/l/L/ll/LL/ull/ULL` suffixes are supported (`tools/analysis/literal_verifier.py` differentials vs GCC).
 - A hex literal is floating only when the consumed prefix contains `.` or a `p`/`P` exponent; `e`/`E` are hex digits (`0x123456789ABCDEFLL` is an integer). Decimal literals keep the `.`/`e`/`E` float test; binary literals are always integers.
 - Float literals: decimal/hex forms, `f/F` (float, `sizeof == 4`), `l/L` (long double), and C23 width suffixes `f16`/`f16b`/`f32`/`f64`/ `f128`/`f32x`/`f64x`/`f128x` (width bits in `node->flags`, checked before the plain-`f` fallback: 128-family → `__float128`, `f64`/ `f32x` → double, `f` → float). Imaginary literals (`1.0i`, `2i`) carry the imaginary part as value; `i`/`I` combines with `f`/`l` in either order. Long-double literal sizing is target-aware in unevaluated contexts (`sizeof(7.5L)`, `sizeof(1.0iL)`), and the arithmetic-result walker (`zc_type_arithmetic_result`) applies usual conversions (long double/float128/decimal/double/float rank, then integer width/signedness; complex element rank likewise) instead of defaulting to `int`; pointer±integer and pointer difference keep pointer/`ptrdiff_t` types.
 - Character literals: escapes (simple, octal, hex) and multi-character constants accumulated big-endian as `int` (`sizeof('a') == 4`). String literals concatenate adjacently. `u`-prefixed strings keep 2-byte code units end-to-end (tokenization, type queries, lowering, array initialization, rodata): supplementary characters become surrogate pairs, numeric escapes single units, embedded zero units do not truncate, storage is aligned with a full-width terminator; `L`/`U` strings keep 4-byte storage.

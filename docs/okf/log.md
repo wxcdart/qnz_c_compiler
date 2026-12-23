@@ -17,6 +17,8 @@ status: active
 
 ## 2026-12-23 — Updated `global-data-relocs.md`
 - Sprint 1083: Share typed record-array arrow addresses across scalar and brace static initializer routes.
+## 2026-12-23 — Updated `frontend-and-types.md`
+- Sprint 1085: size L/UL integer literals by target long width on ILP32/LLP64
 
 ## 2026-12-23 — Updated `architecture-pipeline.md`
 - Sprint 1084: support C23 __VA_OPT__ in variadic macro expansion
