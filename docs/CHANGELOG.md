@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1137: Share the configured-first header precedence policy between the resolver and an independent driver check; record the Joint 4 inventory. Selection behavior is unchanged.
+
 - Sprint 1136: Diagnose integer-minus-array operands in grouped file-scope scalar pointer initializers.
 
 - Sprint 1135: Preserve typed trailing offsets on explicit elements of separately defined arrays.

@@ -54,24 +54,26 @@ static char *zc_resolve_explicit_include(ZeroCCPreprocessor *cpp, const char *fi
     return NULL;
 }
 
+/* With a selected sysroot, configured dirs (user paths, then sysroot)
+ * precede the smaller virtual shims for these names. This runs before
+ * quoted sibling lookup too. All other names are virtual-first. */
+static bool zc_include_prefers_configured_dirs(const char *filename) {
+    static const char *const names[] = {
+#define ZC_CONFIGURED_FIRST(name) name,
+#include "zero_cc/core/include_precedence.def"
+#undef ZC_CONFIGURED_FIRST
+    };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (strcmp(filename, names[i]) == 0) return true;
+    }
+    return false;
+}
+
 char* zero_cc_cpp_resolve_include(ZeroCCPreprocessor *cpp, const char *filename, bool is_system,
                                   char *out_path, size_t out_cap, bool *out_system) {
     char path[PATH_MAX + 64];
     if (out_system) *out_system = false;
-    /* The bundled musl declarations are the coverage contract here.
-     * The virtual headers below expose smaller freestanding surfaces or
-     * different libc types. Prefer the configured
-     * include dirs (user -I, then sysroot) for these headers only. Other
-     * headers and non-sysroot include resolution retain their precedence. */
-    if (g_zc_no_host_includes &&
-        (strcmp(filename, "math.h") == 0 || strcmp(filename, "errno.h") == 0 ||
-         strcmp(filename, "pthread.h") == 0 || strcmp(filename, "dirent.h") == 0 ||
-         strcmp(filename, "signal.h") == 0 || strcmp(filename, "time.h") == 0 ||
-         strcmp(filename, "unistd.h") == 0 || strcmp(filename, "sys/ioctl.h") == 0 ||
-         strcmp(filename, "poll.h") == 0 || strcmp(filename, "sys/stat.h") == 0 ||
-         strcmp(filename, "fcntl.h") == 0 || strcmp(filename, "sys/time.h") == 0 ||
-         strcmp(filename, "limits.h") == 0 || strcmp(filename, "inttypes.h") == 0 || strcmp(filename, "string.h") == 0 ||
-         strcmp(filename, "stdio.h") == 0 || strcmp(filename, "stdlib.h") == 0)) {
+    if (g_zc_no_host_includes && zc_include_prefers_configured_dirs(filename)) {
         char *real = zc_resolve_explicit_include(cpp, filename, out_path, out_cap, out_system);
         if (real) return real;
     }

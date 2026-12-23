@@ -1209,6 +1209,124 @@ def run_parallel_checks():
             sys.stdout.write(out)
 
 
+def check_header_precedence(scratch):
+    work = scratch / "header-precedence"
+    for name in ("source/nested", "user", "empty-path", "explicit/include", "explicit/lib"):
+        (work / name).mkdir(parents=True)
+    # Compile-only: sysroot selection checks that the archive path exists.
+    # No linker runs or opens this placeholder.
+    (work / "explicit/lib/libc.a").touch()
+    env = {"PATH": str(work / "empty-path")}
+    bundle = Path(BIN).resolve().parent.parent / "sysroot/x86_64/include"
+    # Intentional independent oracle; do not infer it from the C policy.
+    expected_configured_first = (
+        "math.h", "errno.h", "pthread.h", "dirent.h", "signal.h", "time.h",
+        "unistd.h", "sys/ioctl.h", "poll.h", "sys/stat.h", "fcntl.h",
+        "sys/time.h", "limits.h", "inttypes.h", "string.h", "stdio.h", "stdlib.h",
+    )
+    # Use the same data as the resolver to predict the source; the exact
+    # fixed list above separately guards against accidental policy changes.
+    policy = Path(ROOT) / "src/zero_cc/core/include_precedence.def"
+    rows = [line.strip() for line in policy.read_text().splitlines()
+            if line.strip() and not line.strip().startswith("/*")]
+    entries = [re.fullmatch(r'ZC_CONFIGURED_FIRST\("([a-z/]+\.h)"\)', line) for line in rows]
+    configured_first = tuple(match[1] for match in entries if match)
+    expected = set(expected_configured_first)
+    configured = set(configured_first)
+    check("header-precedence-policy", len(entries) == len(configured_first) == len(expected)
+          and configured == expected,
+          f"added={configured - expected}; missing={expected - configured}; rows={rows!r}")
+    # Keep testing the fixed surface even if a bad manifest drops a row.
+    headers = expected_configured_first + ("ctype.h", "pwd.h", "stdarg.h", "stdatomic.h")
+    ordinary = "zc_precedence_fixture.h"
+    for header in (*headers, ordinary):
+        for directory, marker in (("source", 1), ("user", 2), ("explicit/include", 3)):
+            fixture = work / directory / header
+            fixture.parent.mkdir(parents=True, exist_ok=True)
+            fixture.write_text(f"#define ZC_PRECEDENCE_WINNER {marker}\n")
+    (work / "zc_precedence_fixture.h").write_text("#error unexpectedly chose cwd\n")
+    (work / "source/nested/wrapper.h").write_text(f'#include "{ordinary}"\n')
+    (work / "user/zc_probe_only.h").touch()
+    source = work / "source/probe.c"
+    deps = work / "probe.d"
+    modes = {"plain": [], "bundled": ["--bundled-sysroot"],
+             "explicit": ["--sysroot=explicit"]}
+    search = {"none": [], "user": ["-Iuser"], "system": ["-isystem", "user"]}
+    markers = {"source": 1, "user": 2, "explicit": 3, "bundle": 0, "virtual": 0}
+    physical_dirs = {"source": work / "source", "user": work / "user",
+                     "explicit": work / "explicit/include", "bundle": bundle}
+
+    def run_case(header, mode, form, pathkind, winner, depflag):
+        quoted = f'"{header}"' if form != "angle" else f"<{header}>"
+        directive = {"force": "", "nested": '#include "nested/wrapper.h"\n'}.get(
+            form, f"#include {quoted}\n")
+        source.write_text(
+            f"#define ZC_HEADER_UNDER_TEST {quoted}\n"
+            "#if !__has_include(ZC_HEADER_UNDER_TEST)\n#error expected header\n#endif\n"
+            "#if __has_include(<zc_missing_precedence_fixture.h>)\n#error unexpected header\n#endif\n"
+            + ("#if !__has_include(<zc_probe_only.h>)\n#error expected probe-only header\n#endif\n"
+               if pathkind != "none" else "") + directive
+            + "#ifndef ZC_PRECEDENCE_WINNER\n#define ZC_PRECEDENCE_WINNER 0\n#endif\n"
+            f"#if ZC_PRECEDENCE_WINNER != {markers[winner]}\n#error unexpected header winner\n#endif\n"
+            "int zc_precedence_sentinel;\n"
+        )
+        args = [*modes[mode], *search[pathkind], "--target", "x86-64"]
+        if form == "force":
+            args += ["-include", header]
+        deps.unlink(missing_ok=True)
+        result = subprocess.run([BIN, *args, "-E", depflag, "-MF", deps.name, "source/probe.c"],
+                                cwd=work, env=env, capture_output=True, text=True, timeout=30)
+        text = deps.read_text() if deps.is_file() else ""
+        actual = {(work / part).resolve() for part in
+                  text.partition(":")[2].replace("\\\n", " ").split()}
+        expected = {source}
+        if form == "nested":
+            expected.add(work / "source/nested/wrapper.h")
+        if winner != "virtual" and (depflag == "-MD" or
+                                    (winner not in ("explicit", "bundle") and
+                                     not (winner == "user" and pathkind == "system"))):
+            expected.add((physical_dirs[winner] / header).resolve())
+        # Some real musl headers pull additional physical headers. Permit
+        # these only for the bundled winner and only in the full dep file.
+        extra = actual - expected
+        extra_ok = (winner == "bundle" and depflag == "-MD" and
+                    all(path.is_relative_to(bundle) for path in extra))
+        if (result.returncode or result.stderr or "int zc_precedence_sentinel;" not in result.stdout
+                or not expected <= actual or (extra and not extra_ok)
+                or work / "user/zc_probe_only.h" in actual):
+            return (f"{mode}/{form}/{pathkind}/{depflag}: rc={result.returncode}; "
+                    f"{result.stderr.strip()}; deps={text!r}; missing={expected - actual}")
+        return None
+
+    for header in (*headers, ordinary):
+        failures = []
+        cells = 0
+        for mode in modes:
+            for form in ("quote", "angle", "force") + (("nested",) if header == ordinary else ()):
+                for pathkind in search:
+                    if header == ordinary:
+                        if form == "angle" and pathkind == "none":
+                            # The real bundled sysroot has no test fixture.
+                            if mode != "explicit":
+                                continue
+                            winner = "explicit"
+                        else:
+                            winner = "user" if form == "angle" else "source"
+                    elif mode == "plain" or header not in configured:
+                        winner = "virtual"
+                    elif pathkind != "none":
+                        winner = "user"
+                    else:
+                        winner = "bundle" if mode == "bundled" else "explicit"
+                    for flag in ("-MD", "-MMD"):
+                        failure = run_case(header, mode, form, pathkind, winner, flag)
+                        if failure:
+                            failures.append(failure)
+                        cells += 1
+        check(f"header-precedence-{header} ({cells} cells)", not failures,
+              "\n".join(failures[:3]))
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -1510,6 +1628,8 @@ def main():
             check("dep-sysroot-" + flag[1:].lower(), rc == 0 and "dep_sysroot.c" in actual and
                   ("/include/errno.h" in actual) == (flag == "-MD"),
                   f"rc={rc} err={err!r} d={actual!r}")
+
+        check_header_precedence(scratch)
 
         # -- -E preprocess-only ------------------------------------------------
         # 7. -E to stdout: includes expanded, no #include lines remain

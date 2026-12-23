@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-23: Updated `frontend-and-types.md`
+- Sprint 1137: Record baseline header declarations and use one configured-first precedence policy in the resolver and driver checker.
+
 ## 2026-12-23: Updated `global-data-relocs.md`
 - Sprint 1136: Diagnose a reversed pointer subtraction before the file scalar initializer compatibility route.
 - Sprint 1135: Stage checked trailing offsets of explicit external array elements in the existing symbol relocation.

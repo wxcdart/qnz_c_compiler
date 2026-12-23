@@ -1,0 +1,96 @@
+# Joint 4: virtual headers and sysroot precedence
+
+## Inventory baseline
+
+Baseline: `eae74ea3`, before precedence changes. See the [Joint 4
+plan](joint_hardening_plan.md#joint-4--virtual-headers-and-sysroot-precedence).
+These checks report what is available today. They are not runtime or ABI
+promises and do not classify undeclared names as exclusions.
+
+### Where a header comes from
+
+| Situation | Current lookup order |
+| --- | --- |
+| Default virtual name | Virtual before physical, even for a same-name quoted sibling or `-I` file |
+| Selected sysroot, configured-first name | Configured paths in CLI order, then the appended sysroot include directory, then virtual if not found |
+| Selected sysroot, other virtual name | Virtual before physical |
+| Nonvirtual quoted name | Nearest real including-file directory, then other real directories on the include stack, then working directory, then configured paths |
+| Nonvirtual angle name | Configured paths |
+
+Host fallback is available only without a selected sysroot. A selected
+sysroot treats its appended include dir as a system path; `-isystem`
+marks a user-supplied path as system without changing CLI search order.
+`-MD` records real dependencies. `-MMD` excludes physical system
+headers and their include chains. Virtual headers have no file path of
+their own. `#include`, `-include`, and `__has_include` share the text
+resolver; `__has_include` checks availability without recording a
+dependency. Binary `#embed` lookup is a different policy.
+
+The driver resolves explicit `--sysroot`, then eligible `ZC_SYSROOT`,
+then its executable-relative bundle. `--bundled-sysroot` uses only the
+bundle. Compile-only modes do not select the sysroot merely because
+`PATH` lacks host tools. The driver owns selection and include-path
+assembly; `src/zero_cc/core/preprocessor_directives.c` owns lookup.
+
+The configured-first names are `math.h`, `errno.h`, `pthread.h`,
+`dirent.h`, `signal.h`, `time.h`, `unistd.h`, `sys/ioctl.h`, `poll.h`,
+`sys/stat.h`, `fcntl.h`, `sys/time.h`, `limits.h`, `inttypes.h`,
+`string.h`, `stdio.h`, and `stdlib.h`. The baseline checker in
+`tools/verify/header_coverage.py` repeats that list independently.
+
+### Measured coverage and gaps
+
+- Existing `make test-header-coverage`: 96 standalone compile checks
+  (48 virtual headers in GNU11 and GNU23, ISA-specific targets for
+  vector headers), 33 paired headers, 780 function names covered,
+  and 23 exact exclusions. This is an x86-64 bundled function-name
+  gate, not a full type, object, macro, or default-route contract.
+- With the same generated musl function list, GCC 15.3 reference and
+  native GNU11 default-route compile-only probes: 297 present, 23
+  already explicitly excluded, 483 undeclared among 803 names in 33
+  paired headers. All 483 unresolved entries came from the 17
+  configured-first names (232 present of 715). No host dependency was
+  accepted as evidence of virtual coverage.
+- Among the 483, 59 math signatures use `long double` and are exact
+  candidates for the documented virtual math ABI limitation. This is
+  not a checked-in exclusion until reviewed by name and diagnostic.
+  `pthread.h` accounts for 76 more, in the documented virtual subset;
+  type-dependent groups need separate ABI review. The other 348 are
+  unclassified. Standard `fputc`, `tmpfile`, `aligned_alloc`, `strtof`,
+  `strtoimax`, `timespec_get`, `fmaf`, `lrintf` and `llrintf` are useful
+  first checks, not commitments to support them. A libc archive symbol
+  does not prove that a virtual declaration matches its ABI.
+- 230 preprocessing/dependency checks across x86-64, AArch32,
+  AArch64, RISC-V32 and RISC-V64 (23 headers, both routes) matched the
+  expected source. Across these targets, default virtual `errno.h`
+  lacks `EDOM` and `EILSEQ`, while bundled `errno.h` exposes them.
+  `ERANGE` and `EAGAIN` are controls. Virtual `sys/mman.h` wins on both
+  routes and lacks `MAP_FIXED_NOREPLACE`; virtual `linux/mman.h`
+  supplies that name and `MLOCK_ONFAULT` on both routes. The native
+  musl `sys/mman.h` reference has `MAP_FIXED_NOREPLACE`; it does not
+  define `MLOCK_ONFAULT`. These are presence samples, not exhaustive
+  macro or ABI checks. The parked 1074 errno work remains untouched.
+- 1,202 preprocessing cells checked collisions with user,
+  system and sibling paths, forced includes, nested quotes, explicit
+  and real bundled sysroots, and both dependency modes. A positive
+  probe-only `__has_include` did not add a dependency; a missing name
+  stayed absent. No emitted object was linked or run.
+
+### Shared resolver and checker policy
+
+`src/zero_cc/core/include_precedence.def` is the single configured-first
+list consumed by the C resolver and the driver precedence checker. The
+checker reads the policy to choose the expected path, then checks actual
+preprocessed sentinels and dependency files. Its fixed behavioral list
+guards against accidental policy changes. The bundled declaration gate
+and its fixed coverage expectations are unchanged. Binary resource
+lookup is unchanged.
+
+### Remaining declaration review
+
+For declaration coverage, keep per-header names present, explicitly
+excluded with an exact reason, and unresolved distinct. Start with the
+fixed native reference above and focused ABI-reviewed families. Retain
+independent bundled checks and add representative macro, type and
+object probes as their applicable target contracts are identified.
+The inventory alone does not satisfy the Joint 4 coverage target.
