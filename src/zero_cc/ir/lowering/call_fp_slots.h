@@ -96,11 +96,16 @@ static inline void zc_ilp32_call_spill_float(ZeroCCCompiler *c, int temp, int gp
     int addr = zc_alloc_temp(c);
     ir_emit_lea(c, addr, BE(c)->fp_reg, -slot);
     ir_emit_vstoress(c, (uint32_t)addr, (uint32_t)temp);  /* narrow + fsw: raw single bits */
-    bool in_gp = *gp_stream < gp_cap;
     int i = (*int_idx)++;
-    positions[i] = in_gp ? 255 : (uint8_t)((*stack_count)++);
+    if (c->tgt.isa == ISA_RISCV32) {
+        Abi32Rv32Word word = abi32_rv32_take_named_word(gp_stream, stack_count, gp_cap);
+        positions[i] = word.gpr >= 0 ? 255 : (uint8_t)word.stack;
+    } else {
+        bool in_gp = *gp_stream < gp_cap;
+        positions[i] = in_gp ? 255 : (uint8_t)((*stack_count)++);
+        if (in_gp) (*gp_stream)++;
+    }
     offsets[i] = slot;
-    if (in_gp) (*gp_stream)++;
 }
 
 /* Pass both XLEN words through the existing integer argument stream.

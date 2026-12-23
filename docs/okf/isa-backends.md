@@ -247,7 +247,10 @@ or branch, rather than keeping a scratch ordering value across the IR.
 - RV32: objects marked ilp32d for GCC interop (583, only with 584);
   named float register arguments NaN-boxed, named float/double overflow
   marshalled through integer registers and stack, mirrored in callee
-  and `va_start` accounting (584). By-value structs/unions over one word
+  and `va_start` accounting (584). The single-word overflow decision is
+  shared by those three consumers and fixed trampoline placement (1042);
+  they retain their own FP cursor and raw single-precision bit moves.
+  By-value structs/unions over one word
   bypass frameless single-GPR parameter promotion; frame path reads both
   words of a 5–8 byte aggregate, return delivers a0/a1 (604); direct
   by-value compound literals of 5–8 bytes take the second word from the

@@ -473,6 +473,11 @@ static inline ZcA32GroupPlace zc_tramp_rv32_scalar_place(const ZeroCCType *t,
         pl.gpr_words = pair.gpr_words;
         pl.stack = pair.stack;
         pl.words = 2;
+    } else if (zc_tramp_plain_fp(t)) {
+        Abi32Rv32Word word = abi32_rv32_take_named_word(&cur->gp, &cur->stack, ABI32_RV32_CORE_REGS);
+        pl.gpr = word.gpr;
+        pl.gpr_words = word.gpr >= 0;
+        pl.stack = word.stack;
     } else if (cur->gp < ABI32_RV32_CORE_REGS) {
         pl.gpr = cur->gp++;
         pl.gpr_words = 1;

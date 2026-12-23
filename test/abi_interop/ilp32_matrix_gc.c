@@ -268,6 +268,55 @@ int mx_unnamed_pair_stack(int a, int b, int c, int d, int e, int f, int g, ...)
 }
 #endif
 
+#if defined(__riscv) && __riscv_xlen == 32
+/* The first overflow float uses a7; the second uses stack word 0. */
+int mx_float_overflow_fixed(int a, int b, int c, int d, int e, int f, int g,
+    float f0, float f1, float f2, float f3, float f4, float f5, float f6, float f7,
+    float reg, float stack, int tag)
+{
+    return a == 11 && b == 22 && c == 33 && d == 44 && e == 55 && f == 66 && g == 77 &&
+           f0 == 1.125f && f1 == 2.25f && f2 == 3.5f && f3 == 4.125f &&
+           f4 == 5.25f && f5 == 6.5f && f6 == 7.125f && f7 == 8.25f &&
+           reg == -9.625f && stack == 10.375f && tag == 88;
+}
+
+/* tag is the last named argument, in stack word 1. */
+int mx_float_overflow_var(int a, int b, int c, int d, int e, int f, int g,
+    float f0, float f1, float f2, float f3, float f4, float f5, float f6, float f7,
+    float reg, float stack, int tag, ...)
+{
+    va_list ap;
+    va_start(ap, tag);
+    double extra = va_arg(ap, double);
+    int tail = va_arg(ap, int);
+    va_end(ap);
+    return a == 11 && b == 22 && c == 33 && d == 44 && e == 55 && f == 66 && g == 77 &&
+           f0 == 1.125f && f1 == 2.25f && f2 == 3.5f && f3 == 4.125f &&
+           f4 == 5.25f && f5 == 6.5f && f6 == 7.125f && f7 == 8.25f &&
+           reg == -9.625f && stack == 10.375f && tag == 88 && extra == -11.75 && tail == 99;
+}
+
+typedef int (*MxFloatOverflow)(int, int, int, int, int, int, int,
+    float, float, float, float, float, float, float, float, float, float, int);
+int mx_call_float_overflow_cap(MxFloatOverflow);
+
+/* The hidden capture makes both overflow floats use the private stack. */
+int mx_float_overflow_cap(int guard)
+{
+    int cb(int a, int b, int c, int d, int e, int f, int g,
+    float f0, float f1, float f2, float f3, float f4, float f5, float f6, float f7,
+    float reg, float stack, int tag)
+    {
+        guard += 3;
+        return guard == 76 && a == 11 && b == 22 && c == 33 && d == 44 && e == 55 && f == 66 && g == 77 &&
+           f0 == 1.125f && f1 == 2.25f && f2 == 3.5f && f3 == 4.125f &&
+           f4 == 5.25f && f5 == 6.5f && f6 == 7.125f && f7 == 8.25f &&
+           reg == -9.625f && stack == 10.375f && tag == 88;
+    }
+    return mx_call_float_overflow_cap(cb) && guard == 76;
+}
+#endif
+
 /* The static-chain thunk must not touch either unnamed argument stream. */
 typedef int (*MxVarScalar)(int, ...);
 typedef struct S24 (*MxVarSret)(int, int, int, int, int, int, int, double, ...);

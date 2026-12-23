@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1042 | [Share RV32 named float overflow placement](in-flight/1042.md) | Instinct compiler lane | claimed | `30df22556a1ba43761da640e36038770e2e7eaea` | 2026-12-29T19:12:19-05:00 | after 1041 |
 | 1043 | [OpenSSL x86-64 smoke gate](in-flight/1043.md) | Develop | claimed | `1ec74c07` | 2026-12-29T19:18:54-05:00 |  |
 
 ## Parked claims

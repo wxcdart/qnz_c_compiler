@@ -177,6 +177,17 @@ int main(void) {
             }
         }
     }
+    {   /* Named float overflow uses a7, then packed stack words. */
+        int gp = 7, stack = 1;
+        Abi32Rv32Word reg = abi32_rv32_take_named_word(&gp, &stack, ABI32_RV32_CORE_REGS);
+        Abi32Rv32Word first = abi32_rv32_take_named_word(&gp, &stack, ABI32_RV32_CORE_REGS);
+        Abi32Rv32Word next = abi32_rv32_take_named_word(&gp, &stack, ABI32_RV32_CORE_REGS);
+        if (reg.gpr != 7 || reg.stack != -1 || first.gpr != -1 || first.stack != 1 ||
+            next.gpr != -1 || next.stack != 2 || gp != 8 || stack != 3) {
+            puts("FAIL rv32 named float overflow word placement");
+            fails++;
+        }
+    }
     {   /* Unnamed RV32 pairs never split, and spill closes the core bank. */
         const int cases[][8] = {
             /* GPR/stack in; location; cursors out; skipped core word. */

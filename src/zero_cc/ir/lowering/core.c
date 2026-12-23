@@ -1122,14 +1122,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 xmm_idx++;
             } else if (is_fp && c->tgt.isa == ISA_RISCV32 && sym->type.tag == TYPE_FLOAT &&
                        (public_args || rv32_fixed_nested)) {
-                /* Mirror the caller's named-float overflow word stream
-                 * (Sprint 584): the raw 4-byte pattern arrives in the next
-                 * free a-register, then the stack, after the fa window. */
-                int cap = BE(c)->conv->int_arg_reg_count;
-                if (int_idx < cap) {
-                    ir_emit_param_save_int(c, int_idx++, sym->stack_offset);
+                /* Keep the raw single-precision bits in the integer stream. */
+                Abi32Rv32Word place = abi32_rv32_take_named_word(&int_idx, &stack_idx,
+                                                               BE(c)->conv->int_arg_reg_count);
+                if (place.gpr >= 0) {
+                    ir_emit_param_save_int(c, place.gpr, sym->stack_offset);
                 } else {
-                    int32_t src = zc_target_caller_arg_offset(c) + 4 * stack_idx++;
+                    int32_t src = zc_target_caller_arg_offset(c) + 4 * place.stack;
                     int word = zc_alloc_temp(c);
                     ir_emit_load(c, word, BE(c)->fp_reg, src);
                     ir_emit_store(c, word, BE(c)->fp_reg, -sym->stack_offset);

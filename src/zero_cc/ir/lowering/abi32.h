@@ -141,6 +141,18 @@ static inline Abi32A32Words abi32_a32_place_words(int gpr, int stack,
  * Joint 2; the backend descriptor already takes its counts here. */
 enum { ABI32_RV32_CORE_REGS = 8, ABI32_RV32_FP_REGS = 8 };
 
+/* Once FP registers fill, a named RV32 float takes one integer word.
+ * Use the next available a-register, then the next stack word, with
+ * no padding. cap is the caller's existing integer register limit. */
+typedef struct {
+    int gpr, stack;
+} Abi32Rv32Word;
+
+static inline Abi32Rv32Word abi32_rv32_take_named_word(int *gpr, int *stack, int cap) {
+    if (*gpr < cap) return (Abi32Rv32Word){ .gpr = (*gpr)++, .stack = -1 };
+    return (Abi32Rv32Word){ .gpr = -1, .stack = (*stack)++ };
+}
+
 typedef struct {
     int gpr;        /* first core register, or -1 when fully stacked */
     int gpr_words;  /* words in core registers (0, 1 split, or 2)    */

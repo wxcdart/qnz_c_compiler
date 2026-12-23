@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1042: Share named RV32 float overflow placement across caller, callee, `va_start`, and fixed trampoline without changing bit moves.
+
 - Sprint 1041: Share the RV32 unnamed scalar pair placement rule between callers and `va_arg` without changing emitted moves or `va_list`.
 
 - Sprint 1040: Share fixed RV32 double overflow placement between callers and callees without changing the FP window or register moves.
