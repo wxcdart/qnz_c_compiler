@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1110 | [Stage checked offsets after wrapped file-scope array decay](in-flight/1110.md) | Instinct compiler lane | claimed | `270c6442b62189408ef5eacaf260185bb08e9472` | 2026-12-30T12:14:10-05:00 | after 1109 |
+| 1111 | [Update joint-hardening plan review and sequencing to current board](in-flight/1111.md) | Develop | claimed | `577512c9` | 2026-12-30T12:17:30-05:00 | after 1110 |
 
 ## Parked claims
 
