@@ -184,6 +184,22 @@ FORMS += tuple(
 )
 
 
+TYPE_SIZE_OFFSETS = (
+    ("decay", "(a) + sizeof(char)", 1),
+    ("decay-product", "(a) + (sizeof(char) * 2)", 2),
+    ("decay-sum", "(a) + (sizeof(char) + sizeof(char))", 2),
+    ("address-product", "(&a[1]) + (sizeof(char) * sizeof(char))", 2),
+    ("bare-address", "&a[1] + sizeof(char)", 2),
+)
+FORMS += tuple(
+    Form(f"checked-builtin-size-{name}-{kind}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n" +
+         (f"@ int *ptr = {expr};" if kind == "scalar" else f"@ struct Ref ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == &a[{index}]", 1)
+    for name, expr, index in TYPE_SIZE_OFFSETS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

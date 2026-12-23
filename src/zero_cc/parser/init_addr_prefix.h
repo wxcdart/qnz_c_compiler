@@ -244,7 +244,7 @@ static inline size_t zc_addr_left_scale(const ZcAddrPrefix *pfx, int pdepth,
  * (`((&arr[2]) - 1) + 2`).  Leave untracked delimiters to the brace
  * walker, and diagnose an opener that never closed. */
 static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t *offset,
-                                        size_t stride);
+                                        size_t stride, bool builtin_size);
 
 static inline bool zc_walk_init_addr(ZeroCCCompiler *c, size_t *end, int pdepth,
                                     int gdepth, int pdepth0, const ZcAddrPrefix *pfx,
@@ -259,7 +259,7 @@ static inline bool zc_walk_init_addr(ZeroCCCompiler *c, size_t *end, int pdepth,
         pdepth = pd; gdepth = gd;
         size_t before = ap;
         size_t scale = zc_addr_left_scale(pfx, pdepth0, closes, leaf_scale);
-        if (checked) (void)zc_init_grouped_delta(c, &ap, addoff, scale);
+        if (checked) (void)zc_init_grouped_delta(c, &ap, addoff, scale, true);
         else zc_addr_const_offset(c, &ap, scale, addoff);
         if (ap == before) break;
     }
@@ -405,12 +405,27 @@ static inline int zc_init_open_lvalue_groups(ZeroCCCompiler *c, size_t *pos) {
     return depth;
 }
 
+/* Only these complete builtin types can supply a static size without
+ * looking up an expression, evaluating a dimension, or defining a tag. */
+static inline bool zc_init_builtin_size_at(ZeroCCCompiler *c, size_t pos) {
+    if (pos + 3 >= c->lex.token_count || c->lex.tokens[pos].type != TK_SIZEOF ||
+        c->lex.tokens[pos + 1].type != TK_LPAREN || c->lex.tokens[pos + 3].type != TK_RPAREN)
+        return false;
+    switch (c->lex.tokens[pos + 2].type) {
+        case TK_BOOL_KW: case TK_CHAR: case TK_SHORT: case TK_INT: case TK_LONG:
+        case TK_SIGNED: case TK_UNSIGNED: case TK_FLOAT_KW: case TK_DOUBLE_KW:
+            return true;
+        default:
+            return false;
+    }
+}
+
 /* Find the end of the integer operand before giving it to the constant
  * evaluator. Do not ask the general evaluator to guess unresolved names
  * or evaluate casts, calls or runtime reads. At depth zero, plus/minus
  * after an operand belong to the pointer arithmetic, not the integer. */
-static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool subscript, size_t *end,
-                                               bool *reads_local) {
+static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool subscript,
+                                               bool builtin_size, size_t *end, bool *reads_local) {
     size_t groups = 0;
     bool need_atom = true;
     for (; p < c->lex.token_count; p++) {
@@ -419,6 +434,11 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
         if (need_atom) {
             if (k == TK_LPAREN) { groups++; continue; }
             if (k == TK_PLUS || k == TK_MINUS) continue;
+            if (builtin_size && zc_init_builtin_size_at(c, p)) {
+                p += 3;
+                need_atom = false;
+                continue;
+            }
             if (k == TK_IDENT) {
                 const ZeroCCSym *local = zero_cc_find_local(c, tok->str_val);
                 if (reads_local && local && !local->type.is_const && !local->type.is_constexpr &&
@@ -455,13 +475,13 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
 }
 
 static inline bool zc_init_grouped_delta(ZeroCCCompiler *c, size_t *pos, size_t *offset,
-                                        size_t stride) {
+                                        size_t stride, bool builtin_size) {
     size_t p = *pos;
     if (p >= c->lex.token_count) return false;
     ZeroCCTokType op = c->lex.tokens[p++].type;
     if (op != TK_PLUS && op != TK_MINUS) return false;
     size_t end;
-    if (!zc_init_checked_integer_end(c, p, false, &end, NULL)) return false;
+    if (!zc_init_checked_integer_end(c, p, false, builtin_size, &end, NULL)) return false;
     ZCConstVal v = parse_multiplicative(c, &p);
     if (p != end || v.kind != ZC_CV_INT || v.w128) return false;
     size_t delta = (size_t)v.i * stride;
@@ -504,7 +524,7 @@ static inline bool zc_init_symbol_addr(ZeroCCCompiler *c, size_t pos, bool local
             !type->base || !type->base->size) return false;
         size_t end;
         pos++;
-        if (!zc_init_checked_integer_end(c, pos, true, &end, NULL)) return false;
+        if (!zc_init_checked_integer_end(c, pos, true, false, &end, NULL)) return false;
         ZCConstVal index = parse_additive(c, &pos);
         if (pos != end || index.kind != ZC_CV_INT || index.w128 || index.i < 0) return false;
         type = type->base;
@@ -516,7 +536,7 @@ static inline bool zc_init_symbol_addr(ZeroCCCompiler *c, size_t pos, bool local
         if (type->tag != TYPE_ARRAY || !type->base || !type->base->size) return false;
         for (;;) {
             zc_close_addr_parens(c, &pos, NULL, &outer);
-            if (!zc_init_grouped_delta(c, &pos, &addend, type->base->size)) break;
+            if (!zc_init_grouped_delta(c, &pos, &addend, type->base->size, false)) break;
         }
     } else {
         zc_close_addr_parens(c, &pos, NULL, &outer);
@@ -545,8 +565,8 @@ static inline bool zc_init_array_arrow_head(ZeroCCCompiler *c, ZcInitObjectPath 
     if (path->type.tag != TYPE_ARRAY || !record || !record->size ||
         (record->tag != TYPE_STRUCT && record->tag != TYPE_UNION)) return false;
     ZcInitObjectPath next = *path;
-    if (depth > 0 && zc_init_grouped_delta(c, &next.end, &next.addend, record->size)) {
-        while (zc_init_grouped_delta(c, &next.end, &next.addend, record->size)) {}
+    if (depth > 0 && zc_init_grouped_delta(c, &next.end, &next.addend, record->size, false)) {
+        while (zc_init_grouped_delta(c, &next.end, &next.addend, record->size, false)) {}
         if (next.end >= c->lex.token_count || c->lex.tokens[next.end].type != TK_RPAREN)
             return false;
     }
@@ -583,7 +603,7 @@ static inline bool zc_named_addr_ends(ZeroCCCompiler *c, size_t pos, ZeroCCTokTy
 }
 
 /* Leave plain literal offsets on their compatibility paths. Stage
- * checked enum operands, products, and arithmetic inside integer groups. */
+ * checked enum operands, builtin type sizes, products, and grouped arithmetic. */
 static inline bool zc_eval_named_integer_offset(ZeroCCCompiler *c, ZcInitObjectPath *path,
                                                 const ZcAddrPrefix *prefix, size_t scale,
                                                 ZeroCCTokType stop, bool composite_only) {
@@ -600,7 +620,8 @@ static inline bool zc_eval_named_integer_offset(ZeroCCCompiler *c, ZcInitObjectP
         bool group_arithmetic = groups && (tok == TK_PLUS || tok == TK_MINUS) &&
             (!composite_only || prev_atom);
         prev = tok;
-        if (tok != TK_STAR && !group_arithmetic && (composite_only || tok != TK_IDENT)) continue;
+        if (tok != TK_STAR && tok != TK_SIZEOF && !group_arithmetic &&
+            (composite_only || tok != TK_IDENT)) continue;
         path->end = end;
         path->addend = addend;
         return true;
@@ -629,7 +650,7 @@ static inline bool zc_wrapped_decay_reads_local(ZeroCCCompiler *c, size_t start)
         if (pos >= c->lex.token_count) return false;
         ZeroCCTokType tok = c->lex.tokens[pos].type;
         if (tok != TK_PLUS && tok != TK_MINUS) break;
-        if (!zc_init_checked_integer_end(c, pos + 1, false, &pos, &reads_local)) return false;
+        if (!zc_init_checked_integer_end(c, pos + 1, false, false, &pos, &reads_local)) return false;
     }
     return reads_local && !prefix.gdepth && zc_named_addr_ends(c, pos, TK_SEMI);
 }
@@ -695,7 +716,7 @@ static inline bool zc_init_named_grouped_addr(ZeroCCCompiler *c, ZeroCCGlobalVar
  * addition commutes, and the group must close before the arrow. */
 static inline bool zc_init_commuted_array_name(ZeroCCCompiler *c, size_t start, size_t *name) {
     size_t end;
-    if (!zc_init_checked_integer_end(c, start, false, &end, NULL) || end + 2 >= c->lex.token_count ||
+    if (!zc_init_checked_integer_end(c, start, false, false, &end, NULL) || end + 2 >= c->lex.token_count ||
         c->lex.tokens[end].type != TK_PLUS || c->lex.tokens[end + 1].type != TK_IDENT ||
         c->lex.tokens[end + 2].type != TK_RPAREN) return false;
     *name = end + 1;

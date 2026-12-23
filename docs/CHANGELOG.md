@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1114: Stage builtin scalar type sizes in checked trailing offsets on named static pointers.
+
 - Sprint 1113: Fix checked products and grouped sums after wrapped named lvalue addresses in static pointer braces.
 
 - Sprint 1112: Record Walter ratifying Sprint 780's abbreviated-gate landing as an instance while rejecting abbreviated-on-overlap as precedent; update Step 0 and Open risks in `docs/joint_hardening_plan.md`. Docs only.

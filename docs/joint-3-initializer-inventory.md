@@ -64,6 +64,14 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1114 admits `sizeof` of a single complete builtin scalar type as
+an atom in trailing checked offsets on named static array and lvalue
+addresses. Type sizes come from the existing constant evaluator. Tests
+cover scalar and brace destinations and their automatic controls; the
+focused brace fixture compares target-specific `sizeof(long)` with the
+ordinary expression path. Division, sizeof expression operands, integer
+casts, and leading integer offsets are separate.
+
 Sprint 1113 admits grouped checked offsets following wrapped named lvalue
 addresses in file and block static braces. The staged target keeps the
 selected static object and the type-dependent stride; ordinary literal

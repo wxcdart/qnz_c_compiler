@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-23T17:36:41Z
+timestamp: 2026-12-23T17:44:46Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-23: Updated `global-data-relocs.md`
+- Sprint 1114: Accept explicit builtin scalar type sizes in checked named static pointer offsets.
 
 ## 2026-12-23: Updated `global-data-relocs.md`
 - Sprint 1113: Stage checked offsets after wrapped lvalue addresses in static braces.
