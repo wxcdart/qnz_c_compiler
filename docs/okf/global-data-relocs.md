@@ -224,6 +224,14 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Checked Grouped Divisors (Sprint 1121)
+
+A grouped plain integer literal or one grouped literal sum/difference can
+supply a divisor if its result fits nonnegative `int`. The bounded check
+establishes positivity before the ordinary constant evaluator runs, or
+routes a checked named-array offset with a zero divisor to the existing
+invalid result. This does not expand the general constant evaluator.
+
 ## Leading Offsets to Explicit Elements (Sprint 1120)
 
 The leading addition stage accepts `n + &array[literal]` for a named

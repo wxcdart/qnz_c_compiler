@@ -64,6 +64,12 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1121 recognizes grouped plain literal divisors and one grouped
+sum or difference of plain literals when the result fits nonnegative
+`int`. Positive divisors use the ordinary constant evaluator; a zero
+in a checked named-array offset gets the invalid initializer result.
+Negative computed divisors and other expression forms remain separate.
+
 Sprint 1120 extends the leading offset stage to `n + &array[literal]`.
 The existing typed array selector establishes the base byte offset and
 element size. A grouped address or a grouped integer can precede further

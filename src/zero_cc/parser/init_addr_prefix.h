@@ -475,6 +475,31 @@ static inline bool zc_init_known_divisor_at(ZeroCCCompiler *c, size_t pos) {
             tok->num_val <= INT32_MAX) || zc_init_builtin_size_at(c, pos);
 }
 
+/* Recognize one parenthesized literal or one sum/difference of two
+ * plain literals. Bound the sum to int range before evaluation and keep
+ * negative results outside this route. -1 means unsupported. */
+static inline int64_t zc_init_grouped_divisor(ZeroCCCompiler *c, size_t pos) {
+    const ZeroCCToken *tokens = c->lex.tokens;
+    size_t n = c->lex.token_count, groups = 0;
+    while (pos < n && tokens[pos].type == TK_LPAREN) { pos++; groups++; }
+    if (!groups || pos >= n || tokens[pos].type != TK_NUM || tokens[pos].int_suffix ||
+        tokens[pos].num_val < 0 || tokens[pos].num_val > INT32_MAX) return -1;
+    int64_t value = tokens[pos++].num_val;
+    if (pos >= n) return -1;
+    ZeroCCTokType op = tokens[pos].type;
+    if (op == TK_PLUS || op == TK_MINUS) {
+        if (++pos >= n || tokens[pos].type != TK_NUM || tokens[pos].int_suffix ||
+            tokens[pos].num_val < 0 || tokens[pos].num_val > INT32_MAX) return -1;
+        int64_t right = tokens[pos++].num_val;
+        value += op == TK_PLUS ? right : -right;
+    }
+    while (groups > 0) {
+        if (pos >= n || tokens[pos++].type != TK_RPAREN) return -1;
+        groups--;
+    }
+    return value >= 0 && value <= INT32_MAX ? value : -1;
+}
+
 /* A literal stays zero through unary signs and grouping. Do not fold
  * other divisor expressions in this syntax-only check. */
 static inline bool zc_init_zero_divisor_at(ZeroCCCompiler *c, size_t pos) {
@@ -543,9 +568,14 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
             bool division = false;
             if (k == TK_SLASH && named_atoms && !subscript) {
                 division = zc_init_known_divisor_at(c, p + 1);
-                if (!division && zero_division && zc_init_zero_divisor_at(c, p + 1)) {
-                    *zero_division = p;
-                    division = true;
+                if (!division) {
+                    int64_t grouped = zc_init_grouped_divisor(c, p + 1);
+                    division = grouped > 0;
+                    if (zero_division && !division &&
+                        (grouped == 0 || zc_init_zero_divisor_at(c, p + 1))) {
+                        *zero_division = p;
+                        division = true;
+                    }
                 }
             }
             if (k == TK_STAR || division || ((groups || subscript) && (k == TK_PLUS || k == TK_MINUS))) {

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1121: Check grouped literal divisors in named static address offsets.
+
 - Sprint 1120: Stage checked leading offsets before explicit named static array element addresses.
 
 - Sprint 1119: Reject known zero literal divisors before fallback in checked static array offsets.

@@ -284,6 +284,22 @@ FORMS += tuple(
 )
 
 
+GROUPED_DIVISOR_OFFSETS = (
+    ("sum", "(a) + (8 / (3 + 1))", 2),
+    ("difference", "(&a[1]) + 6 / (5 - 3)", 4),
+    ("nested", "(a) + 12 / ((2 + 1))", 4),
+    ("chain", "(a) + ((12 / (1 + 1)) / (5 - 3))", 3),
+    ("literal", "(a) + (6 / (2))", 3),
+)
+FORMS += tuple(
+    Form(f"checked-grouped-divisor-{name}-{kind}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n" +
+         (f"@ int *ptr = {expr};" if kind == "scalar" else f"@ struct Ref ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == &a[{index}]", 1)
+    for name, expr, index in GROUPED_DIVISOR_OFFSETS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())
