@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1058 | [Assemble x86 register CMOV and BSF forms](in-flight/1058.md) | Instinct compiler lane | claimed | `74e4057ea4e5ae69e49449a7a27b53dda3c5e65e` | 2026-12-30T06:35:35-05:00 | after 1057 |
+| 1059 | [Add declaration/type-identity joint to hardening plan](in-flight/1059.md) | Develop | claimed | `e0dc5c3d` | 2026-12-30T06:41:00-05:00 | after 1058 |
 
 ## Parked claims
 
