@@ -348,6 +348,17 @@
       ],
       "gcc_error_count": 0,
       "gcc_categories": []
+    },
+    "52_static_array_checked_zero_divisor": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 4,
+      "zerocc_categories": [
+        "nonconstant-initializer"
+      ],
+      "gcc_error_count": 4,
+      "gcc_categories": [
+        "nonconstant-initializer"
+      ]
     }
   }
 }

@@ -64,6 +64,13 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1130 gives parenthesized integer operands and resolved enum
+divisors to the same checked evaluator. The existing atom and operator
+checks still bound the complete offset. An integer cast or grouped
+product that evaluates to zero is rejected rather than folded to a zero
+quotient. Shadowed and runtime names and unsupported operators still
+use the previous fallback paths.
+
 Sprint 1129 accepts the checked literal, grouped, and grouped-difference
 forms of a divisor of `-1`. The existing constant parser evaluates the
 already recognized integer operand in a scoped checked mode. The result

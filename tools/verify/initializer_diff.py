@@ -426,6 +426,26 @@ FORMS += tuple(
 )
 
 
+CHECKED_GENERAL_DIVISORS = (
+    ("product", "(a) + 8 / (2 * 2)", 2),
+    ("negative-product", "(&a[4]) + 6 / (1 * -2)", 1),
+    ("cast", "(a) + 6 / ((unsigned char)258)", 3),
+    ("enum", "(a) + 6 / STEP", 3),
+    ("negative-enum", "(&a[4]) + 6 / NEGATIVE_STEP", 1),
+    ("enum-product", "(a) + 8 / (STEP * STEP)", 2),
+    ("cast-sum", "(a) + 4 / ((unsigned char)1 + 1)", 2),
+    ("zero", "(a) + 1 / (2 * 2)", 0),
+    ("leading", "1 / STEP + (a)", 0),
+)
+FORMS += tuple(
+    Form(f"checked-general-divisor-{name}-{kind}",
+         "enum { STEP = 2, NEGATIVE_STEP = -2 };\n@ int a[8];\n" +
+         (f"@ int *ptr = {expr};" if kind == "scalar" else f"@ struct Ref ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == &a[{index}]", 1)
+    for name, expr, index in CHECKED_GENERAL_DIVISORS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

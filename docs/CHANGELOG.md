@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1130: Use checked evaluation for grouped integer and enum divisors in static address offsets.
+
 - Sprint 1129: Evaluate bounded static address division by `-1` with typed arithmetic and explicit status.
 
 - Sprint 1128: Use the fixed row size when a checked `sizeof` selects from a variable-length array.

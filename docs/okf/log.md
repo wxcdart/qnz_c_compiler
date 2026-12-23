@@ -13,6 +13,7 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-23: Updated `global-data-relocs.md`
+- Sprint 1130: Route grouped integer and enum divisors through checked offset evaluation.
 - Sprint 1129: Check bounded minus-one quotients in the existing constant evaluator.
 - Sprint 1128: Recognize fixed row sizes beneath a variable outer array bound.
 - Sprint 1127: Diagnose runtime sizes in checked static array offsets before fallback.

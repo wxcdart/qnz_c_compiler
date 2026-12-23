@@ -224,6 +224,15 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Checked Grouped and Enum Divisors (Sprint 1130)
+
+Grouped integer arithmetic, builtin integer casts and resolved enums can
+provide a divisor within a checked static offset. The usual atom and
+operator scan must recognize the complete integer operand before the
+shared checked evaluator runs. A valid quotient of zero still produces
+the original address, while a divisor that evaluates to zero reports an
+error and does not produce a relocation.
+
 ## Checked Minus-One Quotients (Sprint 1129)
 
 A bounded integer offset with a recognized `-1` divisor evaluates

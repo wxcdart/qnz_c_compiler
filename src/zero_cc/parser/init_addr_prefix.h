@@ -644,15 +644,20 @@ static inline bool zc_init_checked_integer_end(ZeroCCCompiler *c, size_t p, bool
                 if (!division) {
                     int64_t value = 0;
                     bool known = zc_init_small_divisor(c, p + 1, &value);
-                    /* Admit -1 only with typed, checked evaluation. */
-                    if (known && value == -1 && check_value) {
-                        *check_value = true;
-                        division = true;
-                    } else division = known && (value > 0 || value < -1);
+                    division = known && (value > 0 || value < -1);
                     if (bad && !division &&
                         ((known && value == 0) || zc_init_zero_divisor_at(c, p + 1))) {
                         *bad = (ZcInitBadOffset){ZC_INIT_BAD_OFFSET_ZERO_DIVISOR, p};
                         division = true;
+                    }
+                    if (!division && check_value && p + 1 < c->lex.token_count) {
+                        ZeroCCTokType next = c->lex.tokens[p + 1].type;
+                        /* The same atom scan checks the entire group, builtin cast,
+                         * or resolved enum before the typed evaluator sees it. */
+                        if (known ? value == -1 : (next == TK_LPAREN || next == TK_IDENT)) {
+                            *check_value = true;
+                            division = true;
+                        }
                     }
                 }
             }
@@ -896,7 +901,7 @@ static inline bool zc_init_invalid_array_offset(ZeroCCCompiler *c, size_t pos, i
         if (pos >= c->lex.token_count) return false;
         ZeroCCTokType tok = c->lex.tokens[pos].type;
         if (tok != TK_PLUS && tok != TK_MINUS) break;
-        /* Recognize a neighboring -1 in the syntax-only diagnostic pass;
+        /* Recognize neighboring checked operands in this syntax-only pass;
          * do not evaluate the expression once a zero or runtime size is known. */
         bool check_value = false;
         if (!zc_init_checked_integer_end(c, pos + 1, false, true, &pos, NULL, &issue, &check_value))
