@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-23: Updated `frontend-and-types.md`
+- Sprint 1112: Sprint 780 abbreviated-gate instance ratified, abbreviated-on-overlap precedent rejected in the joint-hardening plan.
+
+## 2026-12-23: Updated `frontend-and-types.md`
 - Sprint 1111: Joint-hardening plan review refreshed to `577512c9`; Joint 3 active through 1109/1110, Joint 9 queue parked expiring 2026-12-30.
 
 ## 2026-12-23: Updated `global-data-relocs.md`

@@ -1,6 +1,6 @@
 # ZeroCC joint-hardening plan
 
-*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1046, 1059 (Joint 9 added), 1060 (Step 0 compressed), 1062, 1111 (review refresh), and reviewed 2026-12-23.*
+*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1046, 1059 (Joint 9 added), 1060 (Step 0 compressed), 1062, 1111 (review refresh), 1112 (Sprint 780 ratification), and reviewed 2026-12-23.*
 
 *Progress reviewed on 2026-12-23 at `577512c9` (Sprint 1111). Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
@@ -33,7 +33,7 @@ whack-a-mole pattern. The remedy is not a rewrite. For each joint:
 
 ## Step 0: Clear only overlapping claims — done
 
-Step 0 is complete and its overlapping claims no longer block any structural slice (history in `git log`, `docs/CHANGELOG.md`, and the OKF log): 905 and 906 landed; 907 closed as cannot reproduce, reopening only if the original `BF` declaration and `make_bf`/`use_bf` bodies, or an equivalent reproducible case, become available; 917 remains parked (native MinGW Win64 unwind test tooling, not a dependency for the other tracks); and Sprint 780's abbreviated-gate final rebase after four livelocked full regates, although the incoming movement overlapped (CI passed), is still unratified, so abbreviated-on-overlap is not precedent until ratified or rejected — read-only inventory can run in parallel, and before editing, let overlapping claims land or agree on non-overlapping file and test boundaries.
+Step 0 is complete and its overlapping claims no longer block any structural slice (history in `git log`, `docs/CHANGELOG.md`, and the OKF log): 905 and 906 landed; 907 closed as cannot reproduce, reopening only if the original `BF` declaration and `make_bf`/`use_bf` bodies, or an equivalent reproducible case, become available; 917 remains parked (native MinGW Win64 unwind test tooling, not a dependency for the other tracks); and Sprint 780's abbreviated-gate final rebase after four livelocked full regates, although the incoming movement overlapped (CI passed), was ratified as an instance by Walter on 2026-12-23, with abbreviated-on-overlap explicitly rejected as precedent (the landing lease and gate cache remove the livelock that forced it) — read-only inventory can run in parallel, and before editing, let overlapping claims land or agree on non-overlapping file and test boundaries.
 
 ## Joint 1 — ILP32 ABI placement (AArch32 + RISC-V32)
 
@@ -475,8 +475,8 @@ not a claim that the next action has already been verified.
   including two segfaults, remain unfixed until it unparks behind Joint 3.
 - `docs/okf/log.md` is over its ~30 KB cap (36,857 bytes at review);
   rotation to `docs/okf-archive/` is still owed.
-- Sprint 780's abbreviated-gate deviation is still unratified (Step 0);
-  abbreviated-on-overlap is not precedent until ratified or rejected.
+- Sprint 780's abbreviated-gate deviation was ratified as an instance
+  on 2026-12-23 (Step 0); abbreviated-on-overlap is not precedent.
 - Nightly provisioning was fixed in Sprint 1104 (cross compilers for the
   sanitizer sweep, static musl reference setup for the five-ISA
   differential); the next scheduled nightly run is the proof and had not

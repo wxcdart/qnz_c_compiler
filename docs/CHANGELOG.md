@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1112: Record Walter ratifying Sprint 780's abbreviated-gate landing as an instance while rejecting abbreviated-on-overlap as precedent; update Step 0 and Open risks in `docs/joint_hardening_plan.md`. Docs only.
+
 - Sprint 1111: Refresh `docs/joint_hardening_plan.md` review/sequencing to the live board at `577512c9` (Joint 3 through 1109 landed, 1110 claimed; Joint 9 parked queue expiry 2026-12-30, OKF log over cap, Sprint 780 deviation unratified, nightly provisioning fixed in 1104 pending its first scheduled run). Docs only.
 
 - Sprint 1109: Fix checked grouped integer offsets on file-scope named lvalue addresses.
