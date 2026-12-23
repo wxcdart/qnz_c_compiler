@@ -1998,22 +1998,6 @@ static bool zc_eval_file_string_addr(ZeroCCCompiler *c, size_t start,
     return true;
 }
 
-/* File scalars retain the old path for plain offsets and enum-only
- * terms. Admit products or infix arithmetic in integer operand groups. */
-static bool zc_init_file_offset_has_arithmetic(ZeroCCCompiler *c, size_t begin, size_t end) {
-    size_t groups = 0;
-    ZeroCCTokType prev = TK_EOF;
-    for (size_t i = begin; i < end; i++) {
-        ZeroCCTokType tok = c->lex.tokens[i].type;
-        if (tok == TK_LPAREN) groups++;
-        if (tok == TK_RPAREN && groups) groups--;
-        bool prev_atom = prev == TK_NUM || prev == TK_CHAR_LIT || prev == TK_IDENT || prev == TK_RPAREN;
-        if (tok == TK_STAR || (groups && prev_atom && (tok == TK_PLUS || tok == TK_MINUS))) return true;
-        prev = tok;
-    }
-    return false;
-}
-
 /* Parse a named operand once. File and block scalars can probe outer
  * grouping and pointer casts before their compatibility paths. */
 static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
@@ -2053,9 +2037,8 @@ static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
     } else {
         const ZeroCCSym *visible = zero_cc_find_local(c, name);
         if (visible && visible != local) return false;
-        size_t tail = path.end;
-        if (!zc_eval_named_integer_offset(c, &path, wrapped ? &prefix : NULL, scale, stop) ||
-            (file && !zc_init_file_offset_has_arithmetic(c, tail, path.end))) return false;
+        if (!zc_eval_named_integer_offset(c, &path, wrapped ? &prefix : NULL, scale, stop,
+                                          file)) return false;
     }
     *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
     return true;
@@ -2093,9 +2076,10 @@ static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route
         out->use_base_marker = route == ZC_INIT_ADDR_BRACE;
         return true;
     }
-    if ((route == ZC_INIT_ADDR_BRACE || route == ZC_INIT_ADDR_LOCAL_SCALAR) &&
-        zc_eval_named_array_decay(c, start, route == ZC_INIT_ADDR_LOCAL_SCALAR,
-                                  stop, &out->as.named)) {
+    ZcInitDecayScope decay = route == ZC_INIT_ADDR_BRACE ? ZC_INIT_DECAY_BRACE :
+        (route == ZC_INIT_ADDR_LOCAL_SCALAR ? ZC_INIT_DECAY_BLOCK : ZC_INIT_DECAY_FILE);
+    if (route != ZC_INIT_ADDR_FILE_FUNCTION &&
+        zc_eval_named_array_decay(c, start, decay, stop, &out->as.named)) {
         out->kind = ZC_INIT_ADDR_NAMED;
         out->end = out->as.named.end;
         out->use_base_marker = false;

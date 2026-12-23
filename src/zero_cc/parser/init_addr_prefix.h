@@ -586,17 +586,21 @@ static inline bool zc_named_addr_ends(ZeroCCCompiler *c, size_t pos, ZeroCCTokTy
  * checked enum operands, products, and arithmetic inside integer groups. */
 static inline bool zc_eval_named_integer_offset(ZeroCCCompiler *c, ZcInitObjectPath *path,
                                                 const ZcAddrPrefix *prefix, size_t scale,
-                                                ZeroCCTokType stop) {
+                                                ZeroCCTokType stop, bool composite_only) {
     size_t end = path->end, addend = path->addend;
     if (!zc_walk_init_addr(c, &end, 0, prefix ? prefix->gdepth : 0, 0, prefix,
                            scale, &addend, true) || !zc_named_addr_ends(c, end, stop)) return false;
     size_t groups = 0;
+    ZeroCCTokType prev = TK_EOF;
     for (size_t i = path->end; i < end; i++) {
         ZeroCCTokType tok = c->lex.tokens[i].type;
         if (tok == TK_LPAREN) groups++;
         if (tok == TK_RPAREN && groups) groups--;
-        if (tok != TK_IDENT && tok != TK_STAR &&
-            !(groups && (tok == TK_PLUS || tok == TK_MINUS))) continue;
+        bool prev_atom = prev == TK_NUM || prev == TK_CHAR_LIT || prev == TK_IDENT || prev == TK_RPAREN;
+        bool group_arithmetic = groups && (tok == TK_PLUS || tok == TK_MINUS) &&
+            (!composite_only || prev_atom);
+        prev = tok;
+        if (tok != TK_STAR && !group_arithmetic && (composite_only || tok != TK_IDENT)) continue;
         path->end = end;
         path->addend = addend;
         return true;
@@ -630,12 +634,22 @@ static inline bool zc_wrapped_decay_reads_local(ZeroCCCompiler *c, size_t start)
     return reads_local && !prefix.gdepth && zc_named_addr_ends(c, pos, TK_SEMI);
 }
 
+typedef enum {
+    ZC_INIT_DECAY_BRACE,
+    ZC_INIT_DECAY_BLOCK,
+    ZC_INIT_DECAY_FILE,
+} ZcInitDecayScope;
+
 /* Only a named array can decay here. Complete the prefix and offsets
  * before the legacy brace or scalar fallback receives the input. */
 static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
-                                             bool block, ZeroCCTokType stop,
+                                             ZcInitDecayScope scope, ZeroCCTokType stop,
                                              ZcInitNamedAddr *out) {
-    bool literal_route = !block || c->lex.tokens[start].type == TK_LPAREN;
+    bool file = scope == ZC_INIT_DECAY_FILE;
+    bool block = scope == ZC_INIT_DECAY_BLOCK;
+    bool wrapped = c->lex.tokens[start].type == TK_LPAREN;
+    if (file && !wrapped) return false;
+    bool literal_route = !file && (!block || wrapped);
     ZcAddrPrefix prefix;
     size_t pos = zc_skip_addr_prefix(c, start, &prefix);
     if (prefix.has_non_pointer_cast || pos >= c->lex.token_count ||
@@ -644,7 +658,7 @@ static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
     if (strlen(name) >= 128) return false;
     ZeroCCSym *local = block ? zc_find_static_local(c, name) : NULL;
     ZeroCCGlobalVar *global = local ? NULL : find_global_var(c, name);
-    if (!global && !block) local = zc_find_static_local(c, name);
+    if (!global && scope == ZC_INIT_DECAY_BRACE) local = zc_find_static_local(c, name);
     const ZeroCCType *type = global ? &global->type : (local ? &local->type : NULL);
     if (!type || type->tag != TYPE_ARRAY || !type->base) return false;
     const ZeroCCSym *visible = zero_cc_find_local(c, name);
@@ -658,7 +672,7 @@ static inline bool zc_eval_named_array_decay(ZeroCCCompiler *c, size_t start,
         return true;
     }
     ZcInitObjectPath path = {.type = *type->base, .end = pos + 1};
-    if (shadowed || !zc_eval_named_integer_offset(c, &path, &prefix, scale, stop)) return false;
+    if (shadowed || !zc_eval_named_integer_offset(c, &path, &prefix, scale, stop, file)) return false;
     *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
     return true;
 }

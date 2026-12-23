@@ -6,6 +6,8 @@
 
 - Sprint 1111: Refresh `docs/joint_hardening_plan.md` review/sequencing to the live board at `577512c9` (Joint 3 through 1109 landed, 1110 claimed; Joint 9 parked queue expiry 2026-12-30, OKF log over cap, Sprint 780 deviation unratified, nightly provisioning fixed in 1104 pending its first scheduled run). Docs only.
 
+- Sprint 1110: Fix checked products and grouped sums after wrapped named array decay in file-scope pointer scalars.
+
 - Sprint 1109: Fix checked grouped integer offsets on file-scope named lvalue addresses.
 
 - Sprint 1108: Reject runtime local offsets after wrapped named array decay in block static pointer initializers.

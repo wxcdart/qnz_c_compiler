@@ -118,6 +118,11 @@ file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms
 are outside this slice.
 
+Sprint 1110 stages wrapped named array decay in file scalars when the
+trailing expression has a checked product or grouped arithmetic. It uses
+the same checked offset result as named lvalues. Bare decay and plain
+literal or enum-only offset spellings keep their existing paths.
+
 Sprint 1109 uses the checked shared address result for file scalar
 address-of named lvalues with integer products or arithmetic groups.
 Wrapped and pointer-cast spellings retain the left operand's type scale.

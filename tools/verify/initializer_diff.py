@@ -154,6 +154,21 @@ FORMS += tuple(
 )
 
 
+FILE_ARRAY_OFFSETS = (
+    ("product", "(a) + (2 * 1)", 2),
+    ("sum", "(a) + ((1 + 2) - 1)", 2),
+    ("nested", "((a)) + (2 * 1)", 2),
+    ("repeated", "(a) + (2 * 1) - 1", 1),
+    ("cast", "((int *)a) + (2 * 1)", 2),
+)
+FORMS += tuple(
+    Form(f"file-checked-array-{name}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n" + f"@ int *ptr = {expr};",
+         f"ptr == &a[{index}]", 1, ("file", "auto"))
+    for name, expr, index in FILE_ARRAY_OFFSETS
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())
