@@ -1997,6 +1997,16 @@ bool zc_file_direct_member_decay(ZeroCCCompiler *c, size_t patch_offset) {
     return true;
 }
 
+bool zc_file_grouped_symbol_addr(ZeroCCCompiler *c, size_t patch_offset, size_t width) {
+    ZcInitSymbolAddr addr;
+    if (!zc_init_grouped_symbol_addr(c, c->lex.token_pos, false, TK_SEMI, &addr)) return false;
+    for (size_t i = 0; i < width; i++) zero_cc_emit_u8(&c->out.data_section, 0);
+    ZeroCCDataReloc dr = zc_init_symbol_reloc(&addr, patch_offset);
+    zc_record_static_init_reloc(c, &dr);
+    c->lex.token_pos = addr.end;
+    return true;
+}
+
 static void zc_init_cursor_leaf(size_t *cursor, bool has_desig, const ZcInitTarget *tgt) {
     zc_init_advance_cursor(cursor, has_desig, tgt, has_desig ? 1 : tgt->advance);
 }
@@ -2059,6 +2069,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
         size_t paren_str_idx = 0, paren_str_end = 0;
         size_t array_end = 0, array_ident = 0, array_addoff = 0;
         ZcInitNamedAddr member_pointer;
+        ZcInitSymbolAddr symbol_pointer;
         char fn_probe_name[128];
         bool has_desig = false;
         bool is_range = false;
@@ -2255,6 +2266,12 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                    zc_init_finish_member_pointer(c, &member_pointer, TK_RBRACE)) {
             c->lex.token_pos = member_pointer.end;
             zc_record_named_addr(c, &member_pointer, data_patch_off + tgt.abs_off);
+            zc_init_cursor_leaf(cursor, has_desig, &tgt);
+        } else if (tgt.val_type.tag == TYPE_PTR &&
+                   zc_init_grouped_symbol_addr(c, c->lex.token_pos, true, TK_RBRACE, &symbol_pointer)) {
+            ZeroCCDataReloc dr = zc_init_symbol_reloc(&symbol_pointer, data_patch_off + tgt.abs_off);
+            zc_record_static_init_reloc(c, &dr);
+            c->lex.token_pos = symbol_pointer.end;
             zc_init_cursor_leaf(cursor, has_desig, &tgt);
         } else if ((c->lex.tokens[c->lex.token_pos].type == TK_AMP ||
                     (c->lex.tokens[c->lex.token_pos].type == TK_LOGAND && c->lex.token_pos + 1 < c->lex.token_count && c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) ||
@@ -3383,6 +3400,8 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             zc_init_label_addr(c, atom, prefix.gdepth, false, &label) &&
             !label.groups && label.end < c->lex.token_count &&
             (c->lex.tokens[label.end].type == TK_SEMI || c->lex.tokens[label.end].type == TK_COMMA);
+        ZcInitSymbolAddr symbol;
+        bool has_symbol = zc_init_grouped_symbol_addr(c, save, true, TK_SEMI, &symbol);
         ZcInitNamedAddr decay;
         if ((zc_init_member_pointer(c, save, true, false, &decay) ||
              zc_init_member_pointer(c, save, true, true, &decay)) &&
@@ -3398,7 +3417,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             c->lex.token_pos = decay.end;
             return true;
         }
-        if (!has_label && c->lex.token_pos < c->lex.token_count &&
+        if (!has_label && !has_symbol && c->lex.token_pos < c->lex.token_count &&
             (c->lex.tokens[c->lex.token_pos].type == TK_NUM ||
              c->lex.tokens[c->lex.token_pos].type == TK_MINUS ||
              c->lex.tokens[c->lex.token_pos].type == TK_PLUS ||
@@ -3422,7 +3441,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             }
             c->lex.token_pos = start;
         }
-        if (has_label || (c->lex.token_pos < c->lex.token_count &&
+        if (has_label || has_symbol || (c->lex.token_pos < c->lex.token_count &&
             (c->lex.tokens[c->lex.token_pos].type == TK_AMP ||
              c->lex.tokens[c->lex.token_pos].type == TK_IDENT ||
              c->lex.tokens[c->lex.token_pos].type == TK_STRING))) {
@@ -3440,6 +3459,10 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             if (has_label) {
                 if (dr) *dr = zc_init_label_reloc(&label, sym->static_data_offset, 0);
                 c->lex.token_pos = label.end;
+                ok = true;
+            } else if (has_symbol) {
+                if (dr) *dr = zc_init_symbol_reloc(&symbol, sym->static_data_offset);
+                c->lex.token_pos = symbol.end;
                 ok = true;
             } else if (c->lex.tokens[c->lex.token_pos].type == TK_AMP) {
                 c->lex.token_pos++;

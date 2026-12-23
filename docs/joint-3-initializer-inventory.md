@@ -79,6 +79,11 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1093 recognizes grouped external object and named function atoms
+through one result in file scalar, static-local scalar and brace paths.
+The shared atom keeps object and function relocation kinds distinct.
+External array selector and arithmetic forms stay separate.
+
 Sprint 1092 shares label recognition and relocation construction between
 static-local scalar pointers and brace leaves. The result keeps its
 owning function and the label names. Grouping and pointer casts now work

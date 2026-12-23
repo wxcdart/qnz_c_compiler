@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1093: Share grouped static initializer addresses of external objects and named functions.
+
 - Sprint 1092: Accept grouped and pointer-cast label addresses in static-local scalars through the shared label initializer path.
 
 - Sprint 1091: Share grouped named-storage address recognition and results across static initializer routes.

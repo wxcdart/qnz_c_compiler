@@ -402,6 +402,41 @@ static inline int zc_init_open_lvalue_groups(ZeroCCCompiler *c, size_t *pos) {
     return depth;
 }
 
+typedef struct {
+    const ZeroCCFunction *symbol;
+    size_t end;
+} ZcInitSymbolAddr;
+
+/* Parentheses can surround either & or its operand. Require a complete
+ * initializer atom so selectors and arithmetic cannot lose their addends. */
+static inline bool zc_init_grouped_symbol_addr(ZeroCCCompiler *c, size_t pos, bool local_scope,
+                                               ZeroCCTokType delimiter, ZcInitSymbolAddr *out) {
+    int depth = zc_init_open_lvalue_groups(c, &pos);
+    bool explicit_addr = pos < c->lex.token_count && c->lex.tokens[pos].type == TK_AMP;
+    if (explicit_addr) {
+        pos++;
+        depth += zc_init_open_lvalue_groups(c, &pos);
+    }
+    if (!depth || pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT) return false;
+    const char *name = c->lex.tokens[pos++].str_val;
+    zc_close_addr_parens(c, &pos, NULL, &depth);
+    if (depth || pos >= c->lex.token_count ||
+        (c->lex.tokens[pos].type != TK_COMMA && c->lex.tokens[pos].type != delimiter)) return false;
+    if ((local_scope && zero_cc_find_local(c, name)) || find_global_var(c, name)) return false;
+    const ZeroCCFunction *symbol = zero_cc_find_function(c, name);
+    if (!symbol || (symbol->is_object && !explicit_addr) || symbol->is_nested || symbol->asm_name[0])
+        return false;
+    *out = (ZcInitSymbolAddr){symbol, pos};
+    return true;
+}
+
+static inline ZeroCCDataReloc zc_init_symbol_reloc(const ZcInitSymbolAddr *addr, size_t patch) {
+    ZeroCCDataReloc dr = {.data_patch_offset = patch, .target_global_idx = -1,
+                          .target_kind = addr->symbol->is_object ? 2 : 3};
+    snprintf(dr.target_extern_name, sizeof(dr.target_extern_name), "%s", addr->symbol->name);
+    return dr;
+}
+
 /* Find the end of the integer operand before giving it to the constant
  * evaluator. Do not ask the general evaluator to guess unresolved names
  * or evaluate casts, calls or runtime reads. At depth zero, plus/minus

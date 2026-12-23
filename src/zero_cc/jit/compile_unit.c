@@ -764,8 +764,9 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                                    c->lex.tokens[c->lex.token_pos].type == TK_LBRACE);
                 /* Sprint 840: `= (&foo);` / `= (foo);` grouping/cast
                  * prefix around a function address. */
+                bool shared_symbol_init = !brace_init && zc_file_grouped_symbol_addr(c, voff, elem_w);
                 bool paren_fn_init = false;
-                if (!brace_init && c->lex.token_pos < c->lex.token_count &&
+                if (!brace_init && !shared_symbol_init && c->lex.token_pos < c->lex.token_count &&
                     c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
                     size_t save_p = c->lex.token_pos;
                     (void)zc_skip_fn_addr_prefix(c);
@@ -802,7 +803,9 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                     pdecl_arr_len = (cnt > 0) ? cnt : 1;
                     vsize = (size_t)pdecl_arr_len * elem_w;
                 }
-                if (brace_init) {
+                if (shared_symbol_init) {
+                    /* The common grouped address path already emitted the slot. */
+                } else if (brace_init) {
                     /* One target-width slot per element: a function
                      * address (kind-3 relocation) or a constant. */
                     c->lex.token_pos++; /* '{' */
@@ -1268,6 +1271,11 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                         (gtype.tag == TYPE_PTR || ptr_depth > 0) &&
                         (it == TK_STRING || it == TK_LPAREN) &&
                         zc_file_string_addr(c, var_offset)) {
+                        size = 8;
+                        goto zc_ptr_init_done;
+                    }
+                    if (!is_clit && !has_array_suffix && (gtype.tag == TYPE_PTR || ptr_depth > 0) &&
+                        (it == TK_AMP || it == TK_LPAREN) && zc_file_grouped_symbol_addr(c, var_offset, 8)) {
                         size = 8;
                         goto zc_ptr_init_done;
                     }

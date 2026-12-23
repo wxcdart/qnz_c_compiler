@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-23T14:59:50Z
+timestamp: 2026-12-23T15:05:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -71,6 +71,14 @@ stage a `ZeroCCDataReloc` and commit it with `zc_record_static_init_reloc`.
 A rejected or unresolved expression does not publish a partial edge. The
 recording boundary preserves kind-specific fields; output placement, union
 removal of overwritten edges and multi-TU remapping are unchanged.
+
+### Grouped symbol atoms (Sprint 1093)
+
+The scalar and brace routes share one result for a complete grouped
+external object or named function address. Parentheses can surround `&`
+or its operand. Object and function kinds stay distinct. This atom does
+not accept array selectors or trailing arithmetic, which have their own
+scale and addend rules.
 
 ### Static label addresses (Sprint 1092)
 
