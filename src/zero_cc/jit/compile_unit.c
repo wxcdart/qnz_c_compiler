@@ -1396,32 +1396,20 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                             size_t clit_pad = (clit_al - (c->out.data_section.length % clit_al)) % clit_al;
                             for (size_t p = 0; p < clit_pad; p++) zero_cc_emit_u8(&c->out.data_section, 0);
                             size_t anon_offset = c->out.data_section.length;
-                            c->lex.token_pos++; /* skip '{' */
-                            uint8_t *abuf = calloc(clit_sz > 0 ? clit_sz : 1, 1);
-                            size_t next_m = 0;
-                            while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
-                                if (next_m >= clit_type.member_count) break;
-                                size_t m_off = clit_type.members[next_m].offset;
-                                size_t m_sz = clit_type.members[next_m].size ? clit_type.members[next_m].size : 8;
-                                bool m_flt = (clit_type.members[next_m].tag == TYPE_FLOAT || clit_type.members[next_m].tag == TYPE_DOUBLE);
-                                next_m++;
-                                if (m_flt) {
-                                    double dv = zero_cc_eval_const_expr_float(c);
-                                    uint64_t bits = 0;
-                                    if (m_sz <= 4) { float fv = (float)dv; memcpy(&bits, &fv, 4); }
-                                    else { memcpy(&bits, &dv, 8); }
-                                    for (size_t b = 0; b < m_sz && m_off + b < clit_sz; b++) abuf[m_off + b] = (uint8_t)(bits >> (8 * b));
-                                } else {
-                                    int64_t iv = zero_cc_eval_const_expr(c);
-                                    for (size_t b = 0; b < m_sz && m_off + b < clit_sz; b++) abuf[m_off + b] = (uint8_t)((uint64_t)iv >> (8 * b));
-                                }
-                                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) c->lex.token_pos++;
+                            uint8_t *abuf = calloc(clit_sz ? clit_sz : 1, 1);
+                            if (!abuf) {
+                                diag_report_error_at_token(c, "out of memory initializing compound record");
+                                return false;
                             }
-                            if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) c->lex.token_pos++;
-                            if (abuf) {
-                                zero_cc_buf_put_bytes(&c->out.data_section, abuf, clit_sz);
-                                free(abuf);
-                            }
+                            /* Reserve the real patch destination before any nested
+                             * literal can grow .data; the brace writer uses a scratch
+                             * buffer for bytes and records edges against that slot. */
+                            zero_cc_buf_put_bytes(&c->out.data_section, abuf, clit_sz);
+                            size_t cursor = 0;
+                            zero_cc_emit_brace_init_global(c, clit_type, abuf, 0, clit_sz,
+                                                           anon_offset, &cursor, 0);
+                            memcpy(c->out.data_section.data + anon_offset, abuf, clit_sz);
+                            free(abuf);
                             int anon_idx = add_global_var(c, anon_name, clit_type, anon_offset, clit_sz, true, true);
                             if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
                                 ZeroCCDataReloc dr = {0};

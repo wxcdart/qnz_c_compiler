@@ -79,6 +79,11 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1078 covers an added file-scope pointer-to-compound-record case:
+plain and offset string leaves now emit relocations through the shared static
+brace writer. A nested compound record with a pointer leaf checks the
+transitive edge chain. The original simple record cases remain controls.
+
 Sprint 1065 commits complete initializer edges through one recording boundary.
 The remaining work is to move address recognition through a shared result; keep JIT, raw,
 and text layout adapters intact until the same symbolic edge is proved

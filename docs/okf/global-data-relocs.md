@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-23T13:07:21Z
+timestamp: 2026-12-23T13:17:22Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -71,6 +71,16 @@ stage a `ZeroCCDataReloc` and commit it with `zc_record_static_init_reloc`.
 A rejected or unresolved expression does not publish a partial edge. The
 recording boundary preserves kind-specific fields; output placement, union
 removal of overwritten edges and multi-TU remapping are unchanged.
+
+### File-scope compound record pointer leaves (Sprint 1078)
+
+A pointer initializer that takes the address of a file-scope compound record
+reserves the anonymous record's `.data` slot before running the shared brace
+writer. The writer emits nested pointer edges against that slot, not against
+its scratch buffer. The outer pointer targets the anonymous record and its
+committed edges reach any nested record or literal. This replaces the old
+scalar-only member loop, which could leave a null pointer or store a compiler
+host address instead of a relocation.
 
 ### Baked static-local capture (Sprint 1076)
 
