@@ -284,6 +284,17 @@
       "gcc_categories": [
         "no-member"
       ]
+    },
+    "46_static_record_automatic_value": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 2,
+      "zerocc_categories": [
+        "nonconstant-initializer"
+      ],
+      "gcc_error_count": 2,
+      "gcc_categories": [
+        "nonconstant-initializer"
+      ]
     }
   }
 }

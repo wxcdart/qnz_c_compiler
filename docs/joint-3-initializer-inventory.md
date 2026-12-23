@@ -79,6 +79,11 @@ Both old failures are now fixed. The strict matrix has no expected failures;
 `--allow-known` remains compatible with the old command but no longer
 suppresses any failure. No CI wiring is added by this inventory.
 
+Sprint 1082 closes the bare non-const automatic arithmetic value diagnostic gap
+found during Sprint 1063. Both plain static-local record braces and a
+compatible compound record copy now diagnose this case. Full expression
+validation and scalar/array initializer routes were not changed.
+
 Sprint 1081 fixes the separate split-TU LTO pointer equality mismatch.
 The lowering passes no longer read scalar bytes for array-valued member
 and subarray nodes. Scalar aggregate folding and the initializer relocation

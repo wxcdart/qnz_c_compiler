@@ -1972,25 +1972,57 @@ static void zc_init_cursor_leaf(size_t *cursor, bool has_desig, const ZcInitTarg
     zc_init_advance_cursor(cursor, has_desig, tgt, has_desig ? 1 : tgt->advance);
 }
 
+/* Detect a bare (optionally parenthesized) read of an automatic
+ * arithmetic object. Do not scan into operators or sizeof operands:
+ * those need the full constant-expression rules, not token guessing. */
+static bool zc_static_record_auto_value(ZeroCCCompiler *c, size_t *end) {
+    size_t pos = c->lex.token_pos;
+    int groups = zc_init_open_lvalue_groups(c, &pos);
+    if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT) return false;
+    const char *name = c->lex.tokens[pos++].str_val;
+    while (groups-- > 0) {
+        if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_RPAREN) return false;
+        pos++;
+    }
+    if (pos >= c->lex.token_count || (c->lex.tokens[pos].type != TK_COMMA &&
+                                     c->lex.tokens[pos].type != TK_RBRACE)) return false;
+    ZeroCCSym *local = zero_cc_find_local(c, name);
+    /* GNU C can accept const automatic objects with constant initializers.
+     * This narrow check does not prove whether a const object qualifies. */
+    if (!local || local->is_static_local || local->is_extern || local->is_const ||
+        local->type.is_const || local->type.is_constexpr ||
+        !zero_cc_type_is_arithmetic(&local->type) || zero_cc_find_enum_const(c, name)) return false;
+    *end = pos;
+    return true;
+}
+
 static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_type,
                                            uint8_t *buf, size_t buf_off, size_t buf_cap,
-                                           size_t data_patch_off, size_t *cursor,
-                                           size_t fam_bytes, ZcUnionTracker *tracker);
+                                           size_t data_patch_off, size_t *cursor, size_t fam_bytes,
+                                           ZcUnionTracker *tracker, bool check_auto_values);
+
+static void zc_emit_brace_init_static(ZeroCCCompiler *c, ZeroCCType obj_type,
+                                     uint8_t *buf, size_t buf_off, size_t buf_cap,
+                                     size_t data_patch_off, size_t *cursor, size_t fam_bytes,
+                                     bool check_auto_values) {
+    ZcUnionTracker tracker;
+    zc_union_tracker_init(&tracker);
+    zc_emit_brace_init_global_impl(c, obj_type, buf, buf_off, buf_cap,
+                                   data_patch_off, cursor, fam_bytes, &tracker, check_auto_values);
+    zc_union_tracker_free(&tracker);
+}
 
 void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                                     uint8_t *buf, size_t buf_off, size_t buf_cap,
                                     size_t data_patch_off, size_t *cursor, size_t fam_bytes) {
-    ZcUnionTracker tracker;
-    zc_union_tracker_init(&tracker);
-    zc_emit_brace_init_global_impl(c, obj_type, buf, buf_off, buf_cap,
-                                   data_patch_off, cursor, fam_bytes, &tracker);
-    zc_union_tracker_free(&tracker);
+    zc_emit_brace_init_static(c, obj_type, buf, buf_off, buf_cap,
+                              data_patch_off, cursor, fam_bytes, false);
 }
 
 static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_type,
-                                                  uint8_t *buf, size_t buf_off, size_t buf_cap,
-                                                  size_t data_patch_off, size_t *cursor,
-                                                  size_t fam_bytes, ZcUnionTracker *tracker) {
+                                           uint8_t *buf, size_t buf_off, size_t buf_cap,
+                                           size_t data_patch_off, size_t *cursor, size_t fam_bytes,
+                                           ZcUnionTracker *tracker, bool check_auto_values) {
     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) c->lex.token_pos++;
     while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
         size_t iter_start = c->lex.token_pos;
@@ -2045,6 +2077,14 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 c->lex.tokens[c->lex.token_pos].type == TK_LBRACE,
             buf, buf_cap, data_patch_off);
 
+        size_t auto_end;
+        if (check_auto_values && zc_static_record_auto_value(c, &auto_end)) {
+            diag_report_error_at_token(c, "initializer element is not constant: reads an automatic object");
+            c->lex.token_pos = auto_end + (c->lex.tokens[auto_end].type == TK_COMMA);
+            zc_init_cursor_leaf(cursor, has_desig, &tgt);
+            continue;
+        }
+
         if (tgt.val_type.is_complex && tgt.abs_off <= buf_cap && tgt.val_type.size <= buf_cap - tgt.abs_off &&
             zc_encode_complex_init(c, &tgt.val_type, buf + tgt.abs_off, buf_cap - tgt.abs_off)) {
             size_t count = is_range ? (size_t)(desig_hi - desig_lo) + 1 : 1;
@@ -2073,7 +2113,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                                            transparent ? buf_off : tgt.abs_off,
                                            buf_cap, data_patch_off,
                                            transparent ? cursor : &sub_cursor,
-                                           fam_bytes, tracker);
+                                           fam_bytes, tracker, check_auto_values);
             if (cursor && !transparent) {
                 size_t cnt = is_range ? (size_t)(desig_hi - desig_lo + 1) : 1;
                 zc_init_advance_cursor(cursor, has_desig, &tgt, has_desig ? cnt * tgt.advance : tgt.advance);
@@ -2090,7 +2130,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                     zc_emit_brace_init_global_impl(c, sub_type, buf,
                                                    tgt.abs_off + (size_t)(k - desig_lo) * step,
                                                    buf_cap, data_patch_off, &sub_cursor,
-                                                   fam_bytes, tracker);
+                                                   fam_bytes, tracker, check_auto_values);
                 }
             }
         } else if (c->lex.token_pos < c->lex.token_count &&
@@ -2858,7 +2898,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             if (!bytes) return false;
             size_t cursor = 0;
             c->lex.token_pos = brace;
-            zero_cc_emit_brace_init_global(c, type, bytes, 0, size, off, &cursor, 0);
+            zc_emit_brace_init_static(c, type, bytes, 0, size, off, &cursor, 0, true);
             memcpy(c->out.data_section.data + off, bytes, size);
             free(bytes);
             c->lex.token_pos = end;
@@ -2916,9 +2956,9 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         size_t total = (sym->type.size > 0) ? sym->type.size : 8;
         if (sym->static_data_offset + total > c->out.data_section.length) return false;
         size_t cursor = 0;
-        zero_cc_emit_brace_init_global(c, sym->type, (uint8_t *)c->out.data_section.data,
-                                       sym->static_data_offset, c->out.data_section.length,
-                                       0, &cursor, 0);
+        zc_emit_brace_init_static(c, sym->type, (uint8_t *)c->out.data_section.data,
+                                  sym->static_data_offset, c->out.data_section.length,
+                                  0, &cursor, 0, sym->type.tag != TYPE_ARRAY);
         return true;
     }
     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE &&
@@ -3314,9 +3354,8 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         uint8_t *dst = (uint8_t *)c->out.data_section.data + sym->static_data_offset;
         memset(dst, 0, total);
         size_t init_cursor = 0;
-        zero_cc_emit_brace_init_global(c, sym->type, dst, 0, total,
-                                       sym->static_data_offset, &init_cursor,
-                                       fam_extra);
+        zc_emit_brace_init_static(c, sym->type, dst, 0, total,
+                                  sym->static_data_offset, &init_cursor, fam_extra, true);
         return true;
     }
     if (sym->type.tag == TYPE_PTR) {

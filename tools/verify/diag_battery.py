@@ -65,6 +65,8 @@ CATEGORIES = [
     ("bad-member-base", re.compile(
         r"not a (structure or union|pointer)|invalid type argument of|cannot take address|is a pointer; did you mean")),
     ("undefined-label", re.compile(r"used but not defined")),
+    ("nonconstant-initializer", re.compile(
+        r"initializer element is not constant|initializer must be a constant expression")),
     ("expected-expression", re.compile(r"expected expression before")),
     ("incompatible-types", re.compile(
         r"incompatible types|incompatible return type|makes (integer|pointer) from")),

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1082: Diagnose bare non-const automatic arithmetic values in static-local record initializers rather than silently writing zero.
+
 - Sprint 1081: Preserve array member and subarray addresses during LTO instead of replacing them with values read from array bytes.
 
 - Sprint 1080: Preserve the selected object and its offset when a named address operand is parenthesized in a scalar static initializer.

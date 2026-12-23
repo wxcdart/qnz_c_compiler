@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-23T13:42:16Z
+timestamp: 2026-12-23T13:56:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -71,6 +71,15 @@ stage a `ZeroCCDataReloc` and commit it with `zc_record_static_init_reloc`.
 A rejected or unresolved expression does not publish a partial edge. The
 recording boundary preserves kind-specific fields; output placement, union
 removal of overwritten edges and multi-TU remapping are unchanged.
+
+### Static record values (Sprint 1082)
+
+The static-local record brace writer diagnoses a bare, possibly grouped
+read of a non-const automatic arithmetic object. Both regular brace lists and
+compatible compound record copies use this check. This is not a general
+constant-expression validator. Automatic aggregate initializers, enum
+values, unevaluated operands and symbolic address routes are unchanged.
+Const automatic operands stay on the existing path for GNU compatibility.
 
 ### Grouped named lvalues (Sprint 1080)
 
