@@ -64,6 +64,12 @@ are migrated and tested.
 
 ## Baseline and migration checkpoints
 
+Sprint 1123 accepts a bounded builtin integer pointer cast around the
+right-hand address in checked leading addition. The typed array selector
+still computes an element address in the array's original units; the
+outermost right-hand pointer cast then supplies the scale for addition
+and any trailing offsets. Casts around the whole sum remain separate.
+
 Sprint 1122 uses the same checked `sizeof` recognition for integer
 operands and divisors in the named static address path. Fixed names and
 literal-indexed fixed arrays qualify; variable sizes and other operand

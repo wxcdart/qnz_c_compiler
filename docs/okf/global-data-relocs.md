@@ -224,6 +224,15 @@ adapters keep their slot width and allocation rules; brace adapters
 advance the aggregate cursor. Unsupported forms still reach the existing
 fallbacks, including brace label differences and compound backing storage.
 
+## Right-Hand Pointer Casts in Leading Offsets (Sprint 1123)
+
+For a named static array or literal element address, a complete cast to
+an integer pointer can supply the stride in checked leading addition.
+Element selection uses the array element type first. The outermost
+right-hand cast supplies the scale only after its operand is complete.
+A cast around the whole sum or a grouped right-hand operand with its own
+arithmetic does not enter this route.
+
 ## Checked Named Sizes as Divisors (Sprint 1122)
 
 The named static offset scan uses the same `sizeof` check for ordinary

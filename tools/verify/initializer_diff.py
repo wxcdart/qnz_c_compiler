@@ -316,6 +316,25 @@ FORMS += tuple(
 )
 
 
+LEADING_POINTER_CASTS = (
+    ("same", "int", "2 + ((int *)&a[1])", "&a[3]"),
+    ("plain", "int", "2 + (int *)&a[1]", "&a[3]"),
+    ("nested", "int", "((2 + (int *)(&a[1]))) + 1", "&a[4]"),
+    ("decay", "int", "2 + (int *)a", "&a[2]"),
+    ("qualifier", "int", "2 + (int *)(const int *)&a[1]", "&a[3]"),
+    ("byte", "unsigned char", "1 + (unsigned char *)&a[1]", "(unsigned char *)&a[1] + 1"),
+    ("byte-tail", "unsigned char", "(1 + ((unsigned char *)&a[1])) + 1", "(unsigned char *)&a[1] + 2"),
+    ("byte-chain", "unsigned char", "1 + (unsigned char *)(int *)&a[1]", "(unsigned char *)&a[1] + 1"),
+)
+FORMS += tuple(
+    Form(f"leading-pointer-cast-{name}-{kind}",
+         "@ int a[5] = {3, 5, 7, 11, 17};\n" +
+         (f"@ {ptr} *ptr = {expr};" if kind == "scalar" else f"@ struct {{ {ptr} *ptr; }} ref = {{ {expr} }};"),
+         ("ptr" if kind == "scalar" else "ref.ptr") + f" == ({expected})", 1)
+    for name, ptr, expr, expected in LEADING_POINTER_CASTS for kind in ("scalar", "brace")
+)
+
+
 def render(form, scope):
     declarations = "\n".join(line.replace("@ ", "" if scope == "auto" else "static ", 1)
                              for line in form.declarations.splitlines())

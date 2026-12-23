@@ -13,6 +13,7 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-23: Updated `global-data-relocs.md`
+- Sprint 1123: Apply the right-hand integer pointer cast stride after array element selection.
 - Sprint 1122: Reuse checked fixed named sizes as static offset divisors.
 - Sprint 1121: Stage positive grouped literal divisors and reject grouped computed zero offsets.
 - Sprint 1120: Extend leading offset staging to explicit literal-indexed static array elements.

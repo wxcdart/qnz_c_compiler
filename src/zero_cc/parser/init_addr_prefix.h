@@ -457,16 +457,48 @@ static inline size_t zc_init_checked_size_end(ZeroCCCompiler *c, size_t pos) {
     return zc_init_builtin_size_at(c, pos) ? pos + 4 : zc_init_named_size_end(c, pos);
 }
 
+static inline size_t zc_init_builtin_integer_type_end(ZeroCCCompiler *c, size_t pos) {
+    const ZeroCCToken *tokens = c->lex.tokens;
+    size_t n = c->lex.token_count;
+    if (pos >= n || !zc_init_builtin_integer_type(tokens[pos].type)) return pos;
+    size_t end = pos + 1;
+    if (end < n && (tokens[pos].type == TK_SIGNED || tokens[pos].type == TK_UNSIGNED)) {
+        ZeroCCTokType base = tokens[end].type;
+        if (base == TK_CHAR || base == TK_SHORT || base == TK_INT || base == TK_LONG) end++;
+    }
+    return end;
+}
+
 static inline size_t zc_init_builtin_integer_cast_end(ZeroCCCompiler *c, size_t pos) {
     if (pos + 2 >= c->lex.token_count || c->lex.tokens[pos].type != TK_LPAREN) return pos;
-    ZeroCCTokType type = c->lex.tokens[pos + 1].type;
-    if (!zc_init_builtin_integer_type(type)) return pos;
-    size_t close = pos + 2;
-    if (type == TK_SIGNED || type == TK_UNSIGNED) {
-        ZeroCCTokType base = c->lex.tokens[close].type;
-        if (base == TK_CHAR || base == TK_SHORT || base == TK_INT || base == TK_LONG) close++;
+    size_t close = zc_init_builtin_integer_type_end(c, pos + 1);
+    return close > pos + 1 && close < c->lex.token_count && c->lex.tokens[close].type == TK_RPAREN
+        ? close + 1 : pos;
+}
+
+/* Let the type parser resolve the stride, but only after proving this is
+ * a complete cast to a pointer to a builtin integer type. Do not ask it
+ * to speculate on arbitrary parenthesized type expressions. */
+static inline size_t zc_init_leading_pointer_cast_end(ZeroCCCompiler *c, size_t pos, size_t *stride) {
+    const ZeroCCToken *tokens = c->lex.tokens;
+    size_t n = c->lex.token_count;
+    if (pos + 3 >= n || tokens[pos].type != TK_LPAREN) return pos;
+    size_t base = pos + 1;
+    if (tokens[base].type == TK_CONST || tokens[base].type == TK_VOLATILE) base++;
+    size_t star = zc_init_builtin_integer_type_end(c, base);
+    if (star == base || star + 1 >= n || tokens[star].type != TK_STAR ||
+        tokens[star + 1].type != TK_RPAREN) return pos;
+    size_t type_pos = pos + 1;
+    ZeroCCType cast = zero_cc_parse_type_name_at_pos(c, &type_pos);
+    if (type_pos == star && zero_cc_type_is_integer(&cast)) {
+        *stride = cast.size;
+    } else if (type_pos == star + 1 && cast.tag == TYPE_PTR && cast.base &&
+               zero_cc_type_is_integer(cast.base)) {
+        *stride = cast.base->size;
+    } else {
+        return pos;
     }
-    return close < c->lex.token_count && c->lex.tokens[close].type == TK_RPAREN ? close + 1 : pos;
+    return *stride ? star + 2 : pos;
 }
 
 /* The constant evaluator folds an integer divide by zero to zero. Do
@@ -865,7 +897,19 @@ static inline bool zc_eval_leading_named_offset(ZeroCCCompiler *c, size_t start,
         groups++;
     }
     size_t pos = op + 1;
-    groups += zc_init_open_lvalue_groups(c, &pos);
+    int operand_groups = 0;
+    size_t cast_stride = 0;
+    while (pos < n && tokens[pos].type == TK_LPAREN) {
+        size_t stride = 0;
+        size_t cast_end = zc_init_leading_pointer_cast_end(c, pos, &stride);
+        if (cast_end != pos) {
+            if (!cast_stride) cast_stride = stride;
+            pos = cast_end;
+        } else {
+            pos++;
+            operand_groups++;
+        }
+    }
     bool explicit_addr = pos < n && tokens[pos].type == TK_AMP;
     int lvalue_groups = 0;
     if (explicit_addr) {
@@ -893,6 +937,15 @@ static inline bool zc_eval_leading_named_offset(ZeroCCCompiler *c, size_t start,
         scale = path.type.size;
         zc_close_addr_parens(c, &pos, NULL, &lvalue_groups);
         if (lvalue_groups || !scale) return false;
+    }
+    if (cast_stride) {
+        /* The cast must apply to the address before the leading addition.
+         * A grouped RHS containing its own arithmetic stays separate. */
+        zc_close_addr_parens(c, &pos, NULL, &operand_groups);
+        if (operand_groups) return false;
+        scale = cast_stride;
+    } else {
+        groups += operand_groups;
     }
     ZCConstVal amount = parse_multiplicative(c, &start);
     if (start != op || amount.kind != ZC_CV_INT || amount.w128) return false;
