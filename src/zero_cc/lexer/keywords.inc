@@ -33,6 +33,8 @@ static const KeywordEntry keyword_table[] = {
     {"return",         TK_RETURN},
     {"short",          TK_SHORT},
     {"signed",         TK_SIGNED},
+    {"__signed",       TK_SIGNED},
+    {"__signed__",     TK_SIGNED},
     {"sizeof",         TK_SIZEOF},
     {"static",         TK_STATIC},
     {"struct",         TK_STRUCT},

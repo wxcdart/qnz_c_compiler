@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-23: Updated `frontend-and-types.md`
+
+- Sprint 1061: Recognize GNU aliases of `signed` at the lexer boundary.
+
 ## 2026-12-23: Updated `isa-backends.md`
 
 - Sprint 1058: bit-scan-forward and additional conditional moves use the existing register-only x86 encoding path.

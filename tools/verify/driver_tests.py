@@ -1306,6 +1306,27 @@ def main():
         check("link-no-o-aout", ok,
               f"rc={rc} out={out!r} err={err!r} ls={os.listdir(tmp)!r}")
 
+        # Both GNU signed spellings must stay typedefs across separate objects.
+        for dialect in ("gnu11", "c17"):
+            objects = []
+            errors = []
+            for part in ("a", "b"):
+                target = os.path.join(tmp, f"gnu_signed_alias_{dialect}_{part}.o")
+                rc, _, err = run_zerocc([f"-std={dialect}", "-O2", "-c",
+                                         src(f"gnu_signed_alias_{part}.c"), "-o", target])
+                if rc == 0:
+                    objects.append(target)
+                else:
+                    errors.append(err)
+            alias_exe = os.path.join(tmp, f"gnu_signed_alias_{dialect}")
+            if len(objects) == 2:
+                rc, _, err = run_zerocc([*objects, "-o", alias_exe])
+                if rc != 0:
+                    errors.append(err)
+            rr = run_exe(alias_exe) if not errors else None
+            check("gnu-signed-alias-" + dialect, rr is not None and rr.returncode == 0,
+                  f"errors={errors!r}, execution={rr!r}")
+
         # -- error cases ---------------------------------------------------------
         # Sprint 432: _Complex long long is rejected on 32-bit targets, accepted on 64-bit.
         for tgt, bad in (("riscv32", True), ("aarch32", True), ("riscv64", False), ("aarch64", False)):
