@@ -2153,6 +2153,38 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
                               data_patch_off, cursor, fam_bytes, false);
 }
 
+/* Reserve the patch destination before evaluating nested brace leaves.
+ * A nested compound literal may grow the data buffer, so materialize
+ * bytes in scratch storage and reacquire the data pointer afterward. */
+bool zc_materialize_brace_compound(ZeroCCCompiler *c, ZeroCCType type, const char *name,
+                                   size_t brace_token, ZcInitCompoundStorage *out) {
+    c->lex.token_pos = brace_token;
+    size_t size = type.size ? type.size : 8;
+    size_t align = type.align ? type.align : 8;
+    size_t pad = (align - c->out.data_section.length % align) % align;
+    for (size_t i = 0; i < pad; i++) zero_cc_emit_u8(&c->out.data_section, 0);
+    size_t off = c->out.data_section.length;
+    uint8_t *scratch = calloc(size, 1);
+    if (!scratch) {
+        diag_report_error_at_token(c, "out of memory initializing compound record");
+        return false;
+    }
+    zero_cc_buf_put_bytes(&c->out.data_section, scratch, size);
+    size_t cursor = 0;
+    zero_cc_emit_brace_init_global(c, type, scratch, 0, size, off, &cursor, 0);
+    memcpy(c->out.data_section.data + off, scratch, size);
+    free(scratch);
+    *out = (ZcInitCompoundStorage){off, add_global_var(c, name, type, off, size, true, true)};
+    return true;
+}
+
+void zc_record_compound_address(ZeroCCCompiler *c, ZcInitCompoundStorage storage,
+                                size_t addend, size_t patch) {
+    ZeroCCDataReloc dr = {.data_patch_offset = patch, .target_kind = 1,
+        .target_data_offset = storage.offset + addend, .target_global_idx = storage.global_index};
+    zc_record_static_init_reloc(c, &dr);
+}
+
 static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_type,
                                            uint8_t *buf, size_t buf_off, size_t buf_cap,
                                            size_t data_patch_off, size_t *cursor, size_t fam_bytes,
@@ -2510,20 +2542,8 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             char anon_name[48];
             snprintf(anon_name, sizeof(anon_name), "__clit_anon_g_%d", s_anon_clit_g_id++);
 
-            size_t clit_sz = clit_type.size ? clit_type.size : 8;
-            size_t clit_al = clit_type.align ? clit_type.align : 8;
-            size_t clit_pad = (clit_al - (c->out.data_section.length % clit_al)) % clit_al;
-            for (size_t p = 0; p < clit_pad; p++) zero_cc_emit_u8(&c->out.data_section, 0);
-            size_t anon_offset = c->out.data_section.length;
-            for (size_t p = 0; p < clit_sz; p++) zero_cc_emit_u8(&c->out.data_section, 0);
-
-            c->lex.token_pos = clit_b_pos; /* at '{' */
-            uint8_t *abuf = calloc(clit_sz > 0 ? clit_sz : 1, 1);
-            size_t clit_cursor = 0;
-            zero_cc_emit_brace_init_global(c, clit_type, abuf, 0, clit_sz, anon_offset, &clit_cursor, 0);
-            memcpy((uint8_t *)c->out.data_section.data + anon_offset, abuf, clit_sz);
-            free(abuf);
-            int anon_idx = add_global_var(c, anon_name, clit_type, anon_offset, clit_sz, true, true);
+            ZcInitCompoundStorage storage;
+            if (!zc_materialize_brace_compound(c, clit_type, anon_name, clit_b_pos, &storage)) return;
 
             size_t extra_offset = 0;
             ZeroCCType cur_t = clit_type;
@@ -2578,25 +2598,18 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                     copy_sz = tgt.val_type.size;
                 if (tgt.abs_off < buf_cap && copy_sz > buf_cap - tgt.abs_off)
                     copy_sz = buf_cap - tgt.abs_off;
-                if (anon_offset + extra_offset + copy_sz <=
+                if (storage.offset + extra_offset + copy_sz <=
                     c->out.data_section.length) {
                     memcpy(buf + tgt.abs_off,
                            (uint8_t *)c->out.data_section.data +
-                               anon_offset + extra_offset,
+                               storage.offset + extra_offset,
                            copy_sz);
                 }
             } else {
                 for (size_t b = 0; b < 8 && tgt.abs_off + b < buf_cap; b++) {
                     buf[tgt.abs_off + b] = 0;
                 }
-                if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                    ZeroCCDataReloc dr = {0};
-                    dr.data_patch_offset = data_patch_off + tgt.abs_off;
-                    dr.target_kind = 1; /* .data global target */
-                    dr.target_data_offset = anon_offset + extra_offset;
-                    dr.target_global_idx = anon_idx;
-                    zc_record_static_init_reloc(c, &dr);
-                }
+                zc_record_compound_address(c, storage, extra_offset, data_patch_off + tgt.abs_off);
             }
             if (cursor) {
                 zc_init_advance_cursor(cursor, has_desig, &tgt, tgt.advance);

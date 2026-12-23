@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1100: Share static backing allocation for compound brace values and the relocation writer for their addresses.
+
 - Sprint 1099: Route complete address-of named lvalues through the shared static initializer evaluator.
 
 - Sprint 1098: Use one relocation writer for static string literal addresses, including brace and scalar fallbacks.

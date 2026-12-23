@@ -1374,34 +1374,10 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                         snprintf(anon_name, sizeof(anon_name), "__clit_anon_%d", s_anon_clit_id++);
 
                         if (clit_type.tag == TYPE_STRUCT || clit_type.tag == TYPE_UNION) {
-                            size_t clit_sz = clit_type.size ? clit_type.size : 8;
-                            size_t clit_al = clit_type.align ? clit_type.align : 8;
-                            size_t clit_pad = (clit_al - (c->out.data_section.length % clit_al)) % clit_al;
-                            for (size_t p = 0; p < clit_pad; p++) zero_cc_emit_u8(&c->out.data_section, 0);
-                            size_t anon_offset = c->out.data_section.length;
-                            uint8_t *abuf = calloc(clit_sz ? clit_sz : 1, 1);
-                            if (!abuf) {
-                                diag_report_error_at_token(c, "out of memory initializing compound record");
+                            ZcInitCompoundStorage storage;
+                            if (!zc_materialize_brace_compound(c, clit_type, anon_name, clit_brace_pos, &storage))
                                 return false;
-                            }
-                            /* Reserve the real patch destination before any nested
-                             * literal can grow .data; the brace writer uses a scratch
-                             * buffer for bytes and records edges against that slot. */
-                            zero_cc_buf_put_bytes(&c->out.data_section, abuf, clit_sz);
-                            size_t cursor = 0;
-                            zero_cc_emit_brace_init_global(c, clit_type, abuf, 0, clit_sz,
-                                                           anon_offset, &cursor, 0);
-                            memcpy(c->out.data_section.data + anon_offset, abuf, clit_sz);
-                            free(abuf);
-                            int anon_idx = add_global_var(c, anon_name, clit_type, anon_offset, clit_sz, true, true);
-                            if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                ZeroCCDataReloc dr = {0};
-                                dr.data_patch_offset = var_offset;
-                                dr.target_kind = 1;
-                                dr.target_data_offset = anon_offset;
-                                dr.target_global_idx = anon_idx;
-                                zc_record_static_init_reloc(c, &dr);
-                            }
+                            zc_record_compound_address(c, storage, 0, var_offset);
                         } else {
                             /* Array compound literal */
                             if (clit_type.tag != TYPE_ARRAY) {
@@ -1458,15 +1434,9 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                                 zero_cc_buf_put_bytes(&c->out.data_section, abuf, clit_sz);
                                 free(abuf);
                             }
-                            int anon_idx = add_global_var(c, anon_name, clit_type, anon_offset, clit_sz, true, true);
-                            if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                ZeroCCDataReloc dr = {0};
-                                dr.data_patch_offset = var_offset;
-                                dr.target_kind = 1;
-                                dr.target_data_offset = anon_offset;
-                                dr.target_global_idx = anon_idx;
-                                zc_record_static_init_reloc(c, &dr);
-                            }
+                            ZcInitCompoundStorage storage = {anon_offset,
+                                add_global_var(c, anon_name, clit_type, anon_offset, clit_sz, true, true)};
+                            zc_record_compound_address(c, storage, 0, var_offset);
                         }
                     } else if (it == TK_STRING && !has_array_suffix) {
                         /* Pointer to string: store rodata address via data reloc */

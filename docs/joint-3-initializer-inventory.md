@@ -118,6 +118,13 @@ file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms
 are outside this slice.
 
+Sprint 1100 gives static compound-record backing objects the same
+reserve, initialize and register path in scalar and brace destinations.
+The shared address writer uses that backing object's index and byte
+addend; the file-scalar compound array route uses the same writer but
+keeps its storage sizing. Anonymous symbol names, value copies and
+compound literal lifetimes are unchanged.
+
 Sprint 1099 routes complete address-of named lvalues with member and
 array selectors through the shared dispatcher in file scalars, static
 locals and brace leaves. Operand grouping is transparent. Outer casts,
