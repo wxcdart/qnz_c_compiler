@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1143: Restore `MAP_FIXED` in virtual `sys/mman.h` with the value used by the five musl targets. Header selection and mapping functions are unchanged.
+
 - Sprint 1142: Supply the ARM `__aeabi_uldivmod` entry point in producer-built musl zero_rt. Verify full ARMv7VE musl stdio without libgcc and keep the existing optional fallback.
 
 - Sprint 1141: Build and stage the RV64 binary128 helpers in full and slim zero_rt using the LP64D calling convention. Verify musl floating output without libgcc while preserving the optional development fallback.

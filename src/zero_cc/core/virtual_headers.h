@@ -682,7 +682,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#ifndef _SYS_MMAN_H\n#define _SYS_MMAN_H 1\n"
             "typedef unsigned long size_t;\n"
             "#define PROT_NONE 0\n#define PROT_READ 1\n#define PROT_WRITE 2\n#define PROT_EXEC 4\n"
-            "#define MAP_SHARED 1\n#define MAP_PRIVATE 2\n#define MAP_ANONYMOUS 32\n#define MAP_ANON 32\n#define MAP_POPULATE 0x08000\n"
+            "#define MAP_SHARED 1\n#define MAP_PRIVATE 2\n#define MAP_FIXED 0x10\n#define MAP_ANONYMOUS 32\n#define MAP_ANON 32\n#define MAP_POPULATE 0x08000\n"
             /* Shared with linux/mman.h; either include order is valid. */
             "#ifndef MAP_HUGETLB\n#define MAP_HUGETLB 0x40000\n#endif\n"
             "#ifndef MAP_FIXED_NOREPLACE\n#define MAP_FIXED_NOREPLACE 0x100000\n#endif\n"

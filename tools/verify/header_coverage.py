@@ -83,7 +83,8 @@ SMOKE = {
     "linux/mman.h": '(void)MLOCK_ONFAULT; '
                     '_Static_assert(MAP_HUGETLB == 0x40000, "MAP_HUGETLB"); '
                     '_Static_assert(MAP_FIXED_NOREPLACE == 0x100000, "MAP_FIXED_NOREPLACE");',
-    "sys/mman.h": ('_Static_assert(MAP_HUGETLB == 0x40000, "MAP_HUGETLB"); '
+    "sys/mman.h": ('_Static_assert(MAP_FIXED == 0x10, "MAP_FIXED"); '
+                   '_Static_assert(MAP_HUGETLB == 0x40000, "MAP_HUGETLB"); '
                    '_Static_assert(MAP_FIXED_NOREPLACE == 0x100000, "MAP_FIXED_NOREPLACE");'),
 }
 

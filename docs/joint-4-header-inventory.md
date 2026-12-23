@@ -68,7 +68,8 @@ The configured-first names are `math.h`, `errno.h`, `pthread.h`,
   routes and lacks `MAP_FIXED_NOREPLACE`; virtual `linux/mman.h`
   supplies that name and `MLOCK_ONFAULT` on both routes. The native
   musl `sys/mman.h` reference has `MAP_FIXED_NOREPLACE`; it does not
-  define `MLOCK_ONFAULT`. These are presence samples, not exhaustive
+  define `MLOCK_ONFAULT` in the measured mode without `_GNU_SOURCE`.
+  It does expose that name with `_GNU_SOURCE`. These are presence samples, not exhaustive
   macro or ABI checks. The parked 1074 errno work remains untouched.
 - 1,202 preprocessing cells checked collisions with user,
   system and sibling paths, forced includes, nested quotes, explicit
@@ -111,9 +112,20 @@ are unchanged.
 Virtual `sys/mman.h` now defines `MAP_HUGETLB` and
 `MAP_FIXED_NOREPLACE`. Both values match the five musl target references
 and the existing virtual `linux/mman.h`. Both include orders preserve
-those values. `MLOCK_ONFAULT` stays in `linux/mman.h` only. Header
+those values. In the virtual headers, `MLOCK_ONFAULT` stays in
+`linux/mman.h` only. Header
 selection and memory-mapping functions are unchanged. The remaining
 35 to 37 reference macro gaps in the measured flag families stay open.
+
+### Fixed mapping constant (Sprint 1143)
+
+Virtual `sys/mman.h` now defines `MAP_FIXED` as `0x10`. All five musl
+references define it in C11, GNU11 and GNU23, with and without
+`_GNU_SOURCE`. ZeroCC exposes it in both header routes and with either
+include order. This leaves 34 to 36 reference macro gaps in the measured
+families. The same reference audit found `MLOCK_ONFAULT` in musl
+`sys/mman.h` only with `_GNU_SOURCE`. Its virtual exposure is unchanged;
+this is not a decision about GNU feature parity.
 
 ### Remaining declaration review
 
