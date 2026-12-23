@@ -118,6 +118,13 @@ file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms
 are outside this slice.
 
+Sprint 1101 sends grouped and pointer-cast static-local named addresses
+through the same typed offset walk as brace destinations, before the
+local scalar integer fallback. Generated scalar and brace siblings cover
+`(&a[1]) + 1` and `(int *)&a[1] + 1` at all optimization levels; the
+native fixture also covers a cast inside versus outside the arithmetic
+and writes through pointers to file and block storage.
+
 Sprint 1100 gives static compound-record backing objects the same
 reserve, initialize and register path in scalar and brace destinations.
 The shared address writer uses that backing object's index and byte

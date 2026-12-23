@@ -1998,14 +1998,23 @@ static bool zc_eval_file_string_addr(ZeroCCCompiler *c, size_t start,
     return true;
 }
 
-/* A complete &name lvalue uses one selector walk. Grouping in the
- * operand is transparent, but outer casts, pointer arithmetic and the
- * older partial-operand paths are not part of this probe. */
+/* Parse a named operand once. Only the static-local scalar route sends
+ * outer grouping and pointer casts here before its integer fallback;
+ * the other routes retain their existing arithmetic admission rules. */
 static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
                                           ZcInitAddrRoute route, ZeroCCTokType stop,
                                           ZcInitNamedAddr *out) {
-    if (start >= c->lex.token_count || c->lex.tokens[start].type != TK_AMP) return false;
-    size_t pos = start + 1;
+    if (start >= c->lex.token_count) return false;
+    size_t atom = start;
+    ZcAddrPrefix prefix;
+    bool wrapped = route == ZC_INIT_ADDR_LOCAL_SCALAR && c->lex.tokens[start].type == TK_LPAREN;
+    if (wrapped) {
+        atom = zc_skip_addr_prefix(c, start, &prefix);
+        if (prefix.has_non_pointer_cast || prefix.n == (int)(sizeof(prefix.scale) / sizeof(prefix.scale[0])))
+            return false;
+    }
+    if (atom >= c->lex.token_count || c->lex.tokens[atom].type != TK_AMP) return false;
+    size_t pos = atom + 1;
     int depth = zc_init_open_lvalue_groups(c, &pos);
     if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT) return false;
     const char *name = c->lex.tokens[pos++].str_val;
@@ -2016,9 +2025,13 @@ static bool zc_eval_complete_named_lvalue(ZeroCCCompiler *c, size_t start,
     if (!global && route == ZC_INIT_ADDR_BRACE) local = zc_find_static_local(c, name);
     if (!global && !local) return false;
     ZcInitObjectPath path = {.type = local ? local->type : global->type, .end = pos};
-    if (!zc_init_grouped_lvalue(c, &path, depth) || path.end >= c->lex.token_count ||
+    if (!zc_init_grouped_lvalue(c, &path, depth)) return false;
+    size_t scale = path.type.size ? path.type.size : 1;
+    if (wrapped && !zc_walk_brace_addr(c, &path.end, 0, prefix.gdepth, 0, &prefix,
+                                       scale, &path.addend)) return false;
+    if (path.end >= c->lex.token_count ||
         (c->lex.tokens[path.end].type != stop && c->lex.tokens[path.end].type != TK_COMMA)) return false;
-    *out = (ZcInitNamedAddr){global, local, path.end, path.addend, path.type.size ? path.type.size : 1};
+    *out = (ZcInitNamedAddr){global, local, path.end, path.addend, scale};
     return true;
 }
 

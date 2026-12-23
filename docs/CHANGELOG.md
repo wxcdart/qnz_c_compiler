@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1101: Fix grouped and pointer-cast static-local named addresses with literal offsets.
+
 - Sprint 1100: Share static backing allocation for compound brace values and the relocation writer for their addresses.
 
 - Sprint 1099: Route complete address-of named lvalues through the shared static initializer evaluator.
