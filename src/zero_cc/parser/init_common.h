@@ -9,9 +9,7 @@
 #include "zero_cc/types/emit_helpers.h"
 
 void zc_record_static_init_reloc(ZeroCCCompiler *c, const ZeroCCDataReloc *edge);
-bool zc_file_string_addr(ZeroCCCompiler *c, size_t patch_offset);
-bool zc_file_direct_member_decay(ZeroCCCompiler *c, size_t patch_offset);
-bool zc_file_symbol_addr(ZeroCCCompiler *c, size_t patch_offset, size_t width);
+bool zc_file_address_init(ZeroCCCompiler *c, size_t patch_offset, size_t width, bool function_decl);
 
 /* Sprint 932: one union crossed by an initializer element's designator
  * or positional path.  `id` identifies the union (its member table, or

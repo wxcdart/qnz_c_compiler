@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-23T15:23:21Z
+timestamp: 2026-12-23T15:31:12Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-23: Updated `global-data-relocs.md`
+- Sprint 1097: Stage shared symbolic initializer results before recording relocations.
 
 ## 2026-12-23: Updated `global-data-relocs.md`
 - Sprint 1096: Verify split-source address offsets and transitive initializer liveness.

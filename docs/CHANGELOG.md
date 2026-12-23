@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1097: Share early static initializer address dispatch and relocation materialization across file-scope, static-local and brace paths.
+
 - Sprint 1096: Extend the generated initializer matrix with split-source addresses and add an LTO data-edge liveness check.
 
 - Sprint 1095: Preserve external array decay and typed pointer offsets in static initializers.

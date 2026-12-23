@@ -74,31 +74,6 @@ bool zc_probe_clit_init(ZeroCCCompiler *c, size_t pos,
     return false;
 }
 
-/* File-scope strings use the same address/addend walk as brace array
- * decay. A cast can change the scale of later additions, but never the
- * encoding or base of the literal that is placed in rodata. */
-bool zc_file_string_addr(ZeroCCCompiler *c, size_t patch_offset) {
-    size_t start = c->lex.token_pos;
-    ZcAddrPrefix prefix;
-    size_t pos = zc_skip_addr_prefix(c, start, &prefix);
-    if (prefix.has_non_pointer_cast || pos >= c->lex.token_count ||
-        c->lex.tokens[pos].type != TK_STRING) return false;
-    ZcInitStringAddr addr = zc_init_string_addr(c, pos, false);
-    size_t addend = 0;
-    if (!zc_walk_brace_addr(c, &addr.end, 0, prefix.gdepth, 0, &prefix,
-                            addr.unit, &addend) ||
-        addr.end >= c->lex.token_count ||
-        (c->lex.tokens[addr.end].type != TK_SEMI && c->lex.tokens[addr.end].type != TK_COMMA)) return false;
-    addr.addend = (int64_t)addend;
-    zero_cc_emit_u64(&c->out.data_section, 0);
-    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-        ZeroCCDataReloc dr = zc_init_string_reloc(c, &addr, patch_offset);
-        zc_record_static_init_reloc(c, &dr);
-    }
-    c->lex.token_pos = addr.end;
-    return true;
-}
-
 /* Materialize a member's value-target type (for recursion into
  * sub-aggregates).  A struct/union member keeps its full type in m->base;
  * an array member's element type in m->base with array_len derived from
@@ -1980,30 +1955,113 @@ static void zc_set_named_addr_reloc(ZeroCCCompiler *c, ZeroCCDataReloc *dr,
     }
 }
 
-static void zc_record_named_addr(ZeroCCCompiler *c, const ZcInitNamedAddr *addr, size_t patch) {
-    if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return;
-    ZeroCCDataReloc dr = {.data_patch_offset = patch};
-    zc_set_named_addr_reloc(c, &dr, addr, false);
-    zc_record_static_init_reloc(c, &dr);
-}
+typedef enum {
+    ZC_INIT_ADDR_FILE_SCALAR,
+    ZC_INIT_ADDR_FILE_FUNCTION,
+    ZC_INIT_ADDR_LOCAL_SCALAR,
+    ZC_INIT_ADDR_BRACE,
+} ZcInitAddrRoute;
 
-bool zc_file_direct_member_decay(ZeroCCCompiler *c, size_t patch_offset) {
-    ZcInitNamedAddr decay;
-    if (!zc_init_member_pointer(c, c->lex.token_pos, false, false, &decay) ||
-        !zc_init_finish_member_pointer(c, &decay, TK_SEMI)) return false;
-    zero_cc_emit_u64(&c->out.data_section, 0);
-    zc_record_named_addr(c, &decay, patch_offset);
-    c->lex.token_pos = decay.end;
+typedef enum {
+    ZC_INIT_ADDR_NAMED,
+    ZC_INIT_ADDR_SYMBOL,
+    ZC_INIT_ADDR_STRING,
+    ZC_INIT_ADDR_LABEL,
+} ZcInitAddrKind;
+
+typedef struct {
+    ZcInitAddrKind kind;
+    size_t end;
+    union {
+        ZcInitNamedAddr named;
+        ZcInitSymbolAddr symbol;
+        ZcInitStringAddr string;
+        ZcInitLabelAddr label;
+    } as;
+} ZcInitAddress;
+
+static bool zc_eval_file_string_addr(ZeroCCCompiler *c, size_t start,
+                                     ZcInitStringAddr *out) {
+    ZcAddrPrefix prefix;
+    size_t pos = zc_skip_addr_prefix(c, start, &prefix);
+    if (prefix.has_non_pointer_cast || pos >= c->lex.token_count ||
+        c->lex.tokens[pos].type != TK_STRING) return false;
+    ZcInitStringAddr addr = zc_init_string_addr(c, pos, false);
+    size_t addend = 0;
+    if (!zc_walk_brace_addr(c, &addr.end, 0, prefix.gdepth, 0, &prefix,
+                            addr.unit, &addend) ||
+        addr.end >= c->lex.token_count ||
+        (c->lex.tokens[addr.end].type != TK_SEMI && c->lex.tokens[addr.end].type != TK_COMMA)) return false;
+    addr.addend = (int64_t)addend;
+    *out = addr;
     return true;
 }
 
-bool zc_file_symbol_addr(ZeroCCCompiler *c, size_t patch_offset, size_t width) {
-    ZcInitSymbolAddr addr;
-    if (!zc_init_symbol_addr(c, c->lex.token_pos, false, TK_SEMI, &addr)) return false;
-    for (size_t i = 0; i < width; i++) zero_cc_emit_u8(&c->out.data_section, 0);
-    ZeroCCDataReloc dr = zc_init_symbol_reloc(&addr, patch_offset);
+/* Early path for complete symbolic addresses. All destinations get a
+ * staged result with no output writes and no advance of the input cursor.
+ * Keep each destination's existing admission rules during migration. */
+static bool zc_eval_static_init_address(ZeroCCCompiler *c, ZcInitAddrRoute route,
+                                        ZcInitAddress *out) {
+    size_t start = c->lex.token_pos;
+    if (start >= c->lex.token_count) return false;
+    ZeroCCTokType tok = c->lex.tokens[start].type;
+    bool local = route == ZC_INIT_ADDR_LOCAL_SCALAR || route == ZC_INIT_ADDR_BRACE;
+    ZeroCCTokType stop = route == ZC_INIT_ADDR_BRACE ? TK_RBRACE : TK_SEMI;
+    if (route == ZC_INIT_ADDR_FILE_SCALAR && (tok == TK_LPAREN || tok == TK_STRING) &&
+        zc_eval_file_string_addr(c, start, &out->as.string)) {
+        out->kind = ZC_INIT_ADDR_STRING;
+        out->end = out->as.string.end;
+        return true;
+    }
+    if ((local || (route == ZC_INIT_ADDR_FILE_SCALAR && tok == TK_IDENT)) &&
+        (zc_init_member_pointer(c, start, local, false, &out->as.named) ||
+         (local && zc_init_member_pointer(c, start, true, true, &out->as.named))) &&
+        zc_init_finish_member_pointer(c, &out->as.named, stop)) {
+        out->kind = ZC_INIT_ADDR_NAMED;
+        out->end = out->as.named.end;
+        return true;
+    }
+    if (route == ZC_INIT_ADDR_LOCAL_SCALAR) {
+        ZcAddrPrefix prefix;
+        size_t atom = zc_skip_addr_prefix(c, start, &prefix);
+        ZcInitLabelAddr *label = &out->as.label;
+        if (!prefix.has_non_pointer_cast &&
+            zc_init_label_addr(c, atom, prefix.gdepth, false, label) &&
+            !label->groups && label->end < c->lex.token_count &&
+            (c->lex.tokens[label->end].type == stop || c->lex.tokens[label->end].type == TK_COMMA)) {
+            out->kind = ZC_INIT_ADDR_LABEL;
+            out->end = label->end;
+            return true;
+        }
+    }
+    if (zc_init_symbol_addr(c, start, local, stop, &out->as.symbol)) {
+        out->kind = ZC_INIT_ADDR_SYMBOL;
+        out->end = out->as.symbol.end;
+        return true;
+    }
+    return false;
+}
+
+static void zc_commit_static_init_address(ZeroCCCompiler *c, const ZcInitAddress *addr,
+                                           size_t patch) {
+    c->lex.token_pos = addr->end;
+    if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return;
+    ZeroCCDataReloc dr = {.data_patch_offset = patch};
+    switch (addr->kind) {
+        case ZC_INIT_ADDR_NAMED: zc_set_named_addr_reloc(c, &dr, &addr->as.named, false); break;
+        case ZC_INIT_ADDR_SYMBOL: dr = zc_init_symbol_reloc(&addr->as.symbol, patch); break;
+        case ZC_INIT_ADDR_STRING: dr = zc_init_string_reloc(c, &addr->as.string, patch); break;
+        case ZC_INIT_ADDR_LABEL: dr = zc_init_label_reloc(&addr->as.label, patch, 0); break;
+    }
     zc_record_static_init_reloc(c, &dr);
-    c->lex.token_pos = addr.end;
+}
+
+bool zc_file_address_init(ZeroCCCompiler *c, size_t patch_offset, size_t width, bool function_decl) {
+    ZcInitAddress addr;
+    ZcInitAddrRoute route = function_decl ? ZC_INIT_ADDR_FILE_FUNCTION : ZC_INIT_ADDR_FILE_SCALAR;
+    if (!zc_eval_static_init_address(c, route, &addr)) return false;
+    for (size_t i = 0; i < width; i++) zero_cc_emit_u8(&c->out.data_section, 0);
+    zc_commit_static_init_address(c, &addr, patch_offset);
     return true;
 }
 
@@ -2068,8 +2126,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
         size_t cast_str_close = 0;
         size_t paren_str_idx = 0, paren_str_end = 0;
         size_t array_end = 0, array_ident = 0, array_addoff = 0;
-        ZcInitNamedAddr member_pointer;
-        ZcInitSymbolAddr symbol_pointer;
+        ZcInitAddress shared_addr;
         char fn_probe_name[128];
         bool has_desig = false;
         bool is_range = false;
@@ -2261,17 +2318,8 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
         }
         zc_init_cursor_leaf(cursor, has_desig, &tgt);
         } else if (tgt.val_type.tag == TYPE_PTR &&
-                   (zc_init_member_pointer(c, c->lex.token_pos, true, false, &member_pointer) ||
-                    zc_init_member_pointer(c, c->lex.token_pos, true, true, &member_pointer)) &&
-                   zc_init_finish_member_pointer(c, &member_pointer, TK_RBRACE)) {
-            c->lex.token_pos = member_pointer.end;
-            zc_record_named_addr(c, &member_pointer, data_patch_off + tgt.abs_off);
-            zc_init_cursor_leaf(cursor, has_desig, &tgt);
-        } else if (tgt.val_type.tag == TYPE_PTR &&
-                   zc_init_symbol_addr(c, c->lex.token_pos, true, TK_RBRACE, &symbol_pointer)) {
-            ZeroCCDataReloc dr = zc_init_symbol_reloc(&symbol_pointer, data_patch_off + tgt.abs_off);
-            zc_record_static_init_reloc(c, &dr);
-            c->lex.token_pos = symbol_pointer.end;
+                   zc_eval_static_init_address(c, ZC_INIT_ADDR_BRACE, &shared_addr)) {
+            zc_commit_static_init_address(c, &shared_addr, data_patch_off + tgt.abs_off);
             zc_init_cursor_leaf(cursor, has_desig, &tgt);
         } else if ((c->lex.tokens[c->lex.token_pos].type == TK_AMP ||
                     (c->lex.tokens[c->lex.token_pos].type == TK_LOGAND && c->lex.token_pos + 1 < c->lex.token_count && c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT) ||
@@ -3393,31 +3441,19 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     if (sym->type.tag == TYPE_PTR) {
         size_t save = c->lex.token_pos;
         bool ok = false;
-        ZcInitLabelAddr label;
-        ZcAddrPrefix prefix;
-        size_t atom = zc_skip_addr_prefix(c, save, &prefix);
-        bool has_label = !prefix.has_non_pointer_cast &&
-            zc_init_label_addr(c, atom, prefix.gdepth, false, &label) &&
-            !label.groups && label.end < c->lex.token_count &&
-            (c->lex.tokens[label.end].type == TK_SEMI || c->lex.tokens[label.end].type == TK_COMMA);
-        ZcInitSymbolAddr symbol;
-        bool has_symbol = zc_init_symbol_addr(c, save, true, TK_SEMI, &symbol);
-        ZcInitNamedAddr decay;
-        if ((zc_init_member_pointer(c, save, true, false, &decay) ||
-             zc_init_member_pointer(c, save, true, true, &decay)) &&
-            zc_init_finish_member_pointer(c, &decay, TK_SEMI)) {
+        ZcInitAddress shared_addr;
+        if (zc_eval_static_init_address(c, ZC_INIT_ADDR_LOCAL_SCALAR, &shared_addr)) {
             if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return false;
             size_t cap_end = sym->static_data_offset + 8;
             if (cap_end > c->out.data_section.length) {
                 zero_cc_buf_ensure(&c->out.data_section, cap_end - c->out.data_section.length);
                 c->out.data_section.length = cap_end;
             }
-            zc_record_named_addr(c, &decay, sym->static_data_offset);
+            zc_commit_static_init_address(c, &shared_addr, sym->static_data_offset);
             memset((uint8_t *)c->out.data_section.data + sym->static_data_offset, 0, 8);
-            c->lex.token_pos = decay.end;
             return true;
         }
-        if (!has_label && !has_symbol && c->lex.token_pos < c->lex.token_count &&
+        if (c->lex.token_pos < c->lex.token_count &&
             (c->lex.tokens[c->lex.token_pos].type == TK_NUM ||
              c->lex.tokens[c->lex.token_pos].type == TK_MINUS ||
              c->lex.tokens[c->lex.token_pos].type == TK_PLUS ||
@@ -3441,10 +3477,10 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             }
             c->lex.token_pos = start;
         }
-        if (has_label || has_symbol || (c->lex.token_pos < c->lex.token_count &&
+        if (c->lex.token_pos < c->lex.token_count &&
             (c->lex.tokens[c->lex.token_pos].type == TK_AMP ||
              c->lex.tokens[c->lex.token_pos].type == TK_IDENT ||
-             c->lex.tokens[c->lex.token_pos].type == TK_STRING))) {
+             c->lex.tokens[c->lex.token_pos].type == TK_STRING)) {
             ZeroCCDataReloc pending = { .data_patch_offset = sym->static_data_offset,
                 .target_global_idx = -1 };
             ZcInitStringAddr string = {0};
@@ -3456,15 +3492,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                 c->out.data_section.length = cap_end;
             }
             if (dr) dr->data_patch_offset = sym->static_data_offset;
-            if (has_label) {
-                if (dr) *dr = zc_init_label_reloc(&label, sym->static_data_offset, 0);
-                c->lex.token_pos = label.end;
-                ok = true;
-            } else if (has_symbol) {
-                if (dr) *dr = zc_init_symbol_reloc(&symbol, sym->static_data_offset);
-                c->lex.token_pos = symbol.end;
-                ok = true;
-            } else if (c->lex.tokens[c->lex.token_pos].type == TK_AMP) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_AMP) {
                 c->lex.token_pos++;
                 int groups = zc_init_open_lvalue_groups(c, &c->lex.token_pos);
                 if (c->lex.token_pos < c->lex.token_count &&

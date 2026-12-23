@@ -118,6 +118,14 @@ file and static-local scalar and brace paths. The member element sets
 arithmetic stride after decay. The direct ungrouped and commuted forms
 are outside this slice.
 
+Sprint 1097 dispatches the already shared address families through one
+staged result and one relocation materializer. Each destination keeps its
+existing grammar and slot width. The new entry point covers external
+symbols and supported named-member addresses in file and block scalars
+and brace leaves, as well as file string addresses and block-scalar
+labels. Legacy named, brace label, string compatibility and compound
+literal fallbacks still need separate migration.
+
 Sprint 1096 expands the strict matrix to 90 form/scope pairs at O0–O3.
 Scalar and record-brace siblings cover grouped member and commuted
 arrow addresses/decay, indexed and decayed external arrays, grouped
