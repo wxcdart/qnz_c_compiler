@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1209: Declare all nine rand48 functions in virtual `stdlib.h` under the same X/Open and extension profiles as musl. Configured-header precedence and the libc provider are unchanged.
+
 - Sprint 1207: Keep generic fixed 128-bit builtin operations scalar on RV64GC. Unaligned load/store and vector returns work without V; RVV and Zvfhmin opt-ins and the return ABI are unchanged.
 
 - Sprint 1206: Fold known 32-bit unsigned additions, subtractions, multiplications, quotients, and remainders at their target width. This fixes ordinary constant expressions such as `1U - 2` and ILP32 `sizeof(char) - 2` before widening. Checked address offsets are unchanged.

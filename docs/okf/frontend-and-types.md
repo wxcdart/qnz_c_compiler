@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-24T21:01:04Z
+timestamp: 2026-12-24T22:01:37Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -215,11 +215,12 @@ integer rank are outside this rule.
 - Virtual `stdlib.h` declares `mkdtemp`, `mkstemp` and `mkostemp` in the POSIX and extension group, and `mkstemps` and `mkostemps` in the GNU/BSD group (1180).
 - Virtual `stdlib.h` declares `posix_openpt`, `grantpt`, `unlockpt` and `ptsname` in musl's X/Open and GNU/BSD feature group (1181).
 - Virtual `stdlib.h` declares `getloadavg` in the same GNU/BSD feature group as musl (1182).
-- Virtual `stdlib.h` declares POSIX `rand_r` with its caller-owned `unsigned int` state. The separate rand48 group remains unresolved (1188).
+- Virtual `stdlib.h` declares POSIX `rand_r` with its caller-owned `unsigned int` state (1188).
 - The virtual `stdlib.h` text lives in `src/zero_cc/core/virtual_headers_stdlib.h`; the dispatcher still returns an owned copy and the configured-header order is unchanged (1189).
-- Virtual `stdlib.h` declares `random` and `srandom` in the musl X/Open and extension profiles; state-switching APIs and rand48 remain unresolved (1190).
+- Virtual `stdlib.h` declares `random` and `srandom` in the musl X/Open and extension profiles (1190).
 - Virtual `unistd.h` declares `getpagesize` and `getdtablesize` under musl GNU/BSD profiles without changing providers (1170).
 - Virtual `stdlib.h` declares `setstate` in musl X/Open and extension profiles without changing its provider (1198).
+- Virtual `stdlib.h` declares `drand48`, `erand48`, `lrand48`, `nrand48`, `mrand48`, `jrand48`, `srand48`, `seed48` and `lcong48` in the musl X/Open and extension profiles (1209). The declarations preserve the target `long` and use the existing musl provider.
 - Virtual Linux `stdio.h` declares POSIX `fseeko` and `ftello` using its shared musl-compatible `off_t` (1197).
 - Virtual `unistd.h`, `sys/types.h` and POSIX-profile `stdio.h` share musl's Linux `off_t` width and guard (1196).
 - Virtual `stdio.h` matches musl for `cuserid` and `L_cuserid` in the GNU/BSD profiles (1195).

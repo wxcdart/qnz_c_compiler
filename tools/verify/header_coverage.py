@@ -737,6 +737,11 @@ def check_stdlib_xopen_modes(zc, sysroot, scratch, musl_first):
     header = "stdlib.h"
     types = dict(a64l="long (*)(const char *)", l64a="char *(*)(long)",
                  random="long (*)(void)", srandom="void (*)(unsigned int)", setstate="char *(*)(char *)",
+                 drand48="double (*)(void)", erand48="double (*)(unsigned short *)",
+                 lrand48="long (*)(void)", nrand48="long (*)(unsigned short *)",
+                 mrand48="long (*)(void)", jrand48="long (*)(unsigned short *)",
+                 srand48="void (*)(long)", seed48="unsigned short *(*)(unsigned short *)",
+                 lcong48="void (*)(unsigned short *)",
                  posix_openpt="int (*)(int)", grantpt="int (*)(int)",
                  unlockpt="int (*)(int)", ptsname="char *(*)(int)")
     cases = (
