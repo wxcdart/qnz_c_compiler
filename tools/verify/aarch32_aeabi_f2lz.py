@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Link and run AArch32 musl llrintf and the EABI helper without libgcc.
+"""Link and run AArch32 musl rounding and its EABI helpers without libgcc.
 
 Pass a hard-float musl sysroot and a QEMU user-mode runner. Link the real
 math objects and their memcpy support to test the helper independently of
@@ -17,6 +17,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ('--compiler', '--sysroot', '--qemu'):
         parser.add_argument(flag, required=True, type=Path)
+    parser.add_argument('--helper', choices=('f2lz', 'd2lz'), default='f2lz')
     args = parser.parse_args()
     cc, sysroot, qemu = [p.resolve() for p in (args.compiler, args.sysroot, args.qemu)]
     lib = sysroot / 'lib'
@@ -24,14 +25,19 @@ def main():
         parser.error('need a sysroot without libgcc and with empty musl libm.a')
     if not all((lib / name).is_file() for name in ('crt1.o', 'libc.a', 'libzerort.a')):
         parser.error('incomplete AArch32 sysroot')
-    fixture = ROOT / 'test/sysroot/aarch32_llrintf.c'
+    fixtures = {
+        'f2lz': ('aarch32_llrintf.c', ('llrintf', 'rintf', 'memcpy')),
+        'd2lz': ('aarch32_llround.c', ('llround', 'llroundf', 'round', 'roundf', 'memcpy')),
+    }
+    fixture_name, member_names = fixtures[args.helper]
+    fixture = ROOT / 'test/sysroot' / fixture_name
     archive = lib / 'libc.a'
     members = subprocess.check_output(['ar', 't', archive], text=True).splitlines()
     passed = 0
-    with tempfile.TemporaryDirectory(prefix='zc_arm_f2lz_') as scratch:
+    with tempfile.TemporaryDirectory(prefix=f'zc_arm_{args.helper}_') as scratch:
         work = Path(scratch)
         selected = []
-        for name in ('llrintf', 'rintf', 'memcpy'):
+        for name in member_names:
             matches = [m for m in members if m in (f'{name}.o', f'{name}.lo')]
             if len(matches) != 1:
                 raise SystemExit(f'expected one real musl member for {name}, got {matches}')

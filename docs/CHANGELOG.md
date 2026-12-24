@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1161: Supply ARM32 `__aeabi_d2lz` from zero_rt for the existing musl `llround` path.
+
 - Sprint 1160: Declare `lround`, `lroundf`, `remquo`, and `remquof` in virtual `math.h`, using musl.
 
 - Sprint 1159: Compile names from four standalone virtual core headers across five targets in GNU11 and GNU23.

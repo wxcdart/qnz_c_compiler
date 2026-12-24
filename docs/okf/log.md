@@ -14,6 +14,9 @@ status: active
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
+## 2026-12-24 — Updated `zero-rt.md`
+- Sprint 1161: Supply the ARM32 double-to-int64 helper without libgcc.
+
 ## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1160: Declare virtual lround and remquo pairs.
 

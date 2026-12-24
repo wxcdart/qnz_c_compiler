@@ -110,6 +110,13 @@ libgcc, under QEMU. It isolates the conversion helper: linking the full
 ARMv7VE development sysroot without libgcc at Sprint 1140 still hit
 `__aeabi_uldivmod` in musl stdio. Sprint 1142 addresses that separate entry.
 
+Sprint 1161 adds `__aeabi_d2lz` to the same full and slim archive member.
+The base PCS receives the binary64 words in `r0` and `r1` and returns the
+signed 64-bit result in the same pair. It shares the bit conversion with
+`__fixdfdi`, which keeps its existing calling convention. The test runner's
+`--helper d2lz` mode calls real musl `llround` and `llroundf` and checks
+conversion boundaries without libgcc. This does not add virtual declarations.
+
 ### AArch32 unsigned quotient and remainder
 
 Sprint 1142 supplies `__aeabi_uldivmod` from project-owned assembly in

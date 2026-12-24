@@ -1025,13 +1025,12 @@ unsigned int __fixunsdfsi(double a) {
     return (unsigned int)(m >> (52 - exp));
 }
 
-int64_t __fixdfdi(double a) {
-    uint64_t u = d2u(a);
+static int64_t fixdfdi_bits(uint64_t u) {
     if (df_is_nan(u) || (u & 0x7FFFFFFFFFFFFFFFULL) == 0) return 0;
     int exp = ((u >> 52) & 0x7FF) - DF_EXP_BIAS;
     if (exp < 0) return 0;
     uint64_t sign = u >> 63;
-    if (exp >= 63) return sign ? ((int64_t)1 << 63) : ~((int64_t)1 << 63);
+    if (exp >= 63) return sign ? INT64_MIN : INT64_MAX;
 
     uint64_t m = (u & DF_FRAC_MASK) | (1ULL << 52);
     uint64_t val;
@@ -1040,6 +1039,14 @@ int64_t __fixdfdi(double a) {
 
     return sign ? -(int64_t)val : (int64_t)val;
 }
+
+int64_t __fixdfdi(double a) { return fixdfdi_bits(d2u(a)); }
+
+#if defined(__arm__)
+/* AAPCS32 base PCS passes both binary64 words in r0/r1 even when the
+ * caller uses the hard-float convention for ordinary double parameters. */
+int64_t __aeabi_d2lz(uint64_t bits) { return fixdfdi_bits(bits); }
+#endif
 
 uint64_t __fixunsdfdi(double a) {
     uint64_t u = d2u(a);
