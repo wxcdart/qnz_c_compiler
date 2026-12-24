@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1173: Move the byte-identical virtual `stdio.h` text into a sibling header without changing dispatch or sysroot precedence.
+
 - Sprint 1172: Declare eleven unlocked character, flush, and status functions in virtual `stdio.h` under their musl feature profiles.
 
 - Sprint 1171: Declare `fdopen`, `flockfile`, `ftrylockfile`, and `funlockfile` in virtual `stdio.h` with musl-compatible feature visibility.
