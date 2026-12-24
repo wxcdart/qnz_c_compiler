@@ -799,6 +799,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "int fputs(const char *s, FILE *stream);\nint fgetc(FILE *stream);\nint getc(FILE *stream);\n"
             "int fputc(int c, FILE *stream);\nint putc(int c, FILE *stream);\nint getchar(void);\n"
             "FILE* fopen(const char *pathname, const char *mode);\n"
+            "FILE* tmpfile(void);\n"
             "FILE* freopen(const char *pathname, const char *mode, FILE *stream);\n"
             "int fclose(FILE *stream);\n"
             "int feof(FILE *stream);\nint ferror(FILE *stream);\nvoid clearerr(FILE *stream);\n"

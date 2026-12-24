@@ -122,6 +122,7 @@ SMOKE = {
                 '_Static_assert(_Generic(&getc, int (*)(FILE *): 1, default: 0), "getc"); '
                 '_Static_assert(_Generic(&fputc, int (*)(int, FILE *): 1, default: 0), "fputc"); '
                 '_Static_assert(_Generic(&putc, int (*)(int, FILE *): 1, default: 0), "putc"); '
+                '_Static_assert(_Generic(&tmpfile, FILE *(*)(void): 1, default: 0), "tmpfile"); '
                 '_Static_assert(_Generic(&setbuf, void (*)(FILE *, char *): 1, default: 0), "setbuf"); '
                 '_Static_assert(_Generic(&setlinebuf, void (*)(FILE *): 1, default: 0), "setlinebuf"); '
                 '_Static_assert(_IOFBF == 0 && _IOLBF == 1 && _IONBF == 2, "stdio buffering modes");'),

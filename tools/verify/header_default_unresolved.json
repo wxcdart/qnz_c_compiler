@@ -232,7 +232,6 @@
     "renameat",
     "setbuffer",
     "tempnam",
-    "tmpfile",
     "tmpnam",
     "vasprintf",
     "vdprintf",

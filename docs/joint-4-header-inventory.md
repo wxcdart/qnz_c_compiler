@@ -362,3 +362,11 @@ ISAs and 23 configured ARM32 musl time64 call imports
 (`__clock_gettime64`, `__stat_time64`, `__pthread_cond_timedwait_time64`,
 and peers) with no plain-name imports. No header, provider, layout, or
 route change.
+
+### ISO temporary stream declaration (Sprint 1167)
+
+The default virtual `stdio.h` declares ISO `tmpfile` as `FILE *tmpfile(void)`
+without a feature guard. The existing opaque stream type, bundled musl
+provider and header selection stay unchanged. Standalone coverage checks the
+function-pointer type. `tmpfile` leaves the unresolved ledger; `tmpnam` and
+the other unresolved stdio names are unchanged.
