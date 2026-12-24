@@ -554,6 +554,41 @@ def check_default(header, names, exclusions, unresolved, zc, scratch, strict):
     return failures, counts
 
 
+def check_tmpfile_header_order(zc, sysroot, scratch):
+    header_types = ('_Static_assert(_Generic(&tmpfile, FILE *(*)(void): 1, default: 0), '
+                    '"tmpfile must return FILE *");')
+    failures = []
+    passed = 0
+    for root in (None, sysroot):
+        route = "bundled" if root else "virtual"
+        for dialect in ("c11", "gnu11", "c23", "gnu23"):
+            for first, second in (("stdio.h", "stdlib.h"), ("stdlib.h", "stdio.h"),
+                                  ("stdlib.h", None)):
+                expected = root / "include" / first if root else None
+                if second:
+                    error = compile_header(first, [header_types], zc, scratch, dialect=dialect,
+                                           sysroot=root, expected_header=expected,
+                                           after_include=f"#include <{second}>")
+                    if not error and root:
+                        deps = (scratch / "probe.d").read_text(encoding="utf-8").split()
+                        paths = {(scratch / dep).resolve() for dep in deps}
+                        if root / "include" / second not in paths:
+                            error = f"expected bundled <{second}> dependency"
+                else:
+                    error = compile_header(first, ["(void)&tmpfile;"], zc, scratch, dialect=dialect,
+                                           sysroot=root, expected_header=expected)
+                    if default_name_status(error, "tmpfile") == "absent":
+                        error = None
+                    else:
+                        error = f"expected tmpfile undeclared: {error or 'present'}"
+                if error:
+                    failures.append(f"tmpfile {route} {dialect} {first}/{second}: {error}")
+                else:
+                    passed += 1
+    print(f"tmpfile include order and standalone absence: {passed}/24 passed")
+    return failures
+
+
 def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     headers = set(HEADER_TEST.findall(REGISTRY.read_text(encoding="utf-8")))
     if not headers or (VIRTUAL_ONLY | EXCLUSIONS.keys()) - headers:
@@ -563,6 +598,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_core_header_use(zc, scratch, headers))
     failures.extend(check_musl_contracts(zc, gcc, reference, sysroot, scratch, musl_first))
     failures.extend(check_math_feature_modes(zc, sysroot, scratch, musl_first))
+    failures.extend(check_tmpfile_header_order(zc, sysroot, scratch))
     # The LP64 type checker can treat long and long long as compatible. On
     # ILP32 the wrong strtoll prototype also truncates the real musl result.
     strtoll = ('_Static_assert(_Generic(&strtoll, long long (*)(const char *, char **, int): '

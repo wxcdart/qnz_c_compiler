@@ -370,3 +370,10 @@ without a feature guard. The existing opaque stream type, bundled musl
 provider and header selection stay unchanged. Standalone coverage checks the
 function-pointer type. `tmpfile` leaves the unresolved ledger; `tmpnam` and
 the other unresolved stdio names are unchanged.
+
+### Temporary stream header order (Sprint 1168)
+
+Virtual `stdlib.h` no longer declares `tmpfile` as returning `void *`.
+Include `stdio.h` for the standard `FILE *` declaration. Coverage checks
+both include orders and requires `tmpfile` to be absent from standalone
+`stdlib.h`, on both routes in strict ISO and GNU modes. No provider change.

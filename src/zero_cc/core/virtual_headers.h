@@ -321,7 +321,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "void* qsort(void *base, size_t nmemb, size_t size, int (*compar)(const void *, const void *));\n"
             "void* bsearch(const void *key, const void *base, size_t nmemb, size_t size, int (*compar)(const void *, const void *));\n"
             "int atoi(const char *nptr);\nint abs(int j);\nint labs(long j);\nint llabs(long long j);\n"
-            "char* tmpnam(char *s);\nvoid* tmpfile(void);\nint rand(void);\nvoid srand(unsigned int seed);\n"
+            "char* tmpnam(char *s);\nint rand(void);\nvoid srand(unsigned int seed);\n"
             "#define EXIT_SUCCESS 0\n#define EXIT_FAILURE 1\n"
             "#define RAND_MAX 2147483647\n"
             "typedef struct { int quot; int rem; } div_t;\n"

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1168: Remove the misplaced `tmpfile` declaration from virtual `stdlib.h`. Include `<stdio.h>` for `tmpfile` regardless of header order.
+
 - Sprint 1167: Declare ISO `tmpfile` in virtual `stdio.h`, using the existing opaque `FILE` type and musl implementation.
 
 - Sprint 1166: Preserve asm labels on function-type redeclarations: `__typeof__(f)` on a direct function designator has function type, and typeof/typedef/extern redeclarations bind the label through the symbol registry, so musl ARM32 time64 redirects import the `__*_time64` symbols.
