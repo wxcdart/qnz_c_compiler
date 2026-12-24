@@ -498,3 +498,12 @@ opt-ins keeps them hidden. Linked probes check bytes read from and sent
 to fixed child commands and decode their exit status with the system
 wait macros. Both names leave the unresolved ledger. No provider or
 routing change.
+
+### Descriptor formatting (Sprint 1184)
+
+Virtual `stdio.h` declares `dprintf` in the POSIX and extension group
+with musl's signature. Direct calls using a string, signed `int`,
+`long long` and `double` are checked for exact bytes and count on
+both header routes. The separate `vdprintf` forwarding call remains
+unresolved; the configured route did not pass its non-x86 runtime
+checks. There is no provider or routing change.

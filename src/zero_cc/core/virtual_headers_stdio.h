@@ -34,6 +34,7 @@ static inline const char *zc_builtin_stdio_h(void) {
         "#if defined(_POSIX_SOURCE) || defined(_POSIX_C_SOURCE) || defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) || defined(_BSD_SOURCE) || defined(_DEFAULT_SOURCE) || defined(_ALL_SOURCE) || !defined(__STRICT_ANSI__)\n"
         "FILE* fdopen(int fd, const char *mode);\n"
         "FILE *popen(const char *command, const char *mode);\nint pclose(FILE *stream);\n"
+        "int dprintf(int fd, const char *format, ...);\n"
         "void flockfile(FILE *stream);\nint ftrylockfile(FILE *stream);\nvoid funlockfile(FILE *stream);\n"
         "int getc_unlocked(FILE *stream);\nint getchar_unlocked(void);\n"
         "int putc_unlocked(int c, FILE *stream);\nint putchar_unlocked(int c);\n"

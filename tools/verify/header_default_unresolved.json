@@ -198,7 +198,6 @@
     "asprintf",
     "ctermid",
     "cuserid",
-    "dprintf",
     "fgetln",
     "fgetpos",
     "fmemopen",
