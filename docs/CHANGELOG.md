@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1179: Declare `getsubopt` in virtual `stdlib.h` under the musl POSIX and extension profiles.
+
 - Sprint 1178: Declare `a64l` and `l64a` under the musl X/Open and GNU/BSD feature group in virtual `stdlib.h`.
 
 - Sprint 1177: Declare `_Exit`, `quick_exit`, and `at_quick_exit` in virtual `stdlib.h`, matching musl.

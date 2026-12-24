@@ -224,7 +224,6 @@
     "drand48",
     "erand48",
     "getloadavg",
-    "getsubopt",
     "grantpt",
     "initstate",
     "jrand48",

@@ -742,6 +742,42 @@ def check_stdlib_integer_text_modes(zc, sysroot, scratch, musl_first):
     return failures
 
 
+def check_stdlib_suboption_modes(zc, sysroot, scratch, musl_first):
+    header = "stdlib.h"
+    signature = 'int (*)(char **, char *const *, char **)'
+    cases = (
+        ("gnu11", (), True), ("gnu23", (), True), ("c11", (), False), ("c23", (), False),
+        ("c11", ("-D_POSIX_SOURCE=1",), True), ("gnu11", ("-D_POSIX_SOURCE=1",), True),
+        ("c23", ("-D_POSIX_C_SOURCE=200809L",), True),
+        ("c11", ("-D_XOPEN_SOURCE=500",), True), ("gnu23", ("-D_XOPEN_SOURCE=700",), True),
+        ("c11", ("-D_GNU_SOURCE=1",), True), ("c11", ("-D_BSD_SOURCE=1",), True),
+        ("c11", ("-D_DEFAULT_SOURCE=1",), True), ("c11", ("-D_ALL_SOURCE=1",), True),
+        ("c23", ("-D_POSIX_C_SOURCE=200809L", "-D_BSD_SOURCE=1"), True),
+    )
+    failures = []
+    passed = 0
+    for dialect, features, visible in cases:
+        for root in (None, sysroot):
+            expected = root / "include" / header if root and header in musl_first else None
+            options = dict(dialect=dialect, features=features, sysroot=root, expected_header=expected)
+            label = f"stdlib suboption {'bundled' if root else 'virtual'} {dialect} {' '.join(features)}"
+            statements = ["(void)&strtol;"]
+            if visible:
+                statements.append(f'_Static_assert(_Generic(&getsubopt, {signature}: 1, default: 0), "getsubopt");')
+            error = compile_header(header, statements, zc, scratch, **options)
+            if error:
+                failures.append(f"{label}: {error}")
+                continue
+            if not visible:
+                error = compile_header(header, ["(void)&getsubopt;"], zc, scratch, **options)
+                if default_name_status(error, "getsubopt") != "absent":
+                    failures.append(f"{label}: expected hidden getsubopt, got {error or 'present'}")
+                    continue
+            passed += 1
+    print(f"stdlib suboption profile/route checks: {passed}/{len(cases) * 2} passed")
+    return failures
+
+
 def check_tmpfile_header_order(zc, sysroot, scratch):
     header_types = ('_Static_assert(_Generic(&tmpfile, FILE *(*)(void): 1, default: 0), '
                     '"tmpfile must return FILE *");')
@@ -789,6 +825,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_tmpfile_header_order(zc, sysroot, scratch))
     failures.extend(check_stdio_stream_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_integer_text_modes(zc, sysroot, scratch, musl_first))
+    failures.extend(check_stdlib_suboption_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_env_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_string_feature_modes(zc, sysroot, scratch, musl_first))
     # The LP64 type checker can treat long and long long as compatible. On

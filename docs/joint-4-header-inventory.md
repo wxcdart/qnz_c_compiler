@@ -455,3 +455,11 @@ under X/Open, GNU/BSD, and the matching default/all-source profiles.
 Both names leave the unresolved ledger. Runtime probes cover zero,
 positive values, and signed 32-bit boundaries on ILP32 and LP64.
 No provider or precedence changes.
+
+### Suboption parsing (Sprint 1179)
+
+Virtual `stdlib.h` declares `getsubopt` with musl's pointer types and
+feature rules, including POSIX-only profiles and excluding strict ISO
+without a feature opt-in. It leaves the unresolved ledger. Linked
+probes check recognized, unrecognized, missing-value and empty-value
+suboptions. No change to the implementation or header precedence.
