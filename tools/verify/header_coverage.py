@@ -360,6 +360,19 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     musl_first = configured_first(PRECEDENCE, headers - VIRTUAL_ONLY)
     failures = exclusion_table_failures()
     failures.extend(check_musl_contracts(zc, gcc, reference, sysroot, scratch, musl_first))
+    # The LP64 type checker can treat long and long long as compatible. On
+    # ILP32 the wrong strtoll prototype also truncates the real musl result.
+    strtoll = ('_Static_assert(_Generic(&strtoll, long long (*)(const char *, char **, int): '
+               '1, default: 0), "strtoll must return long long");')
+    ilp32_passed = 0
+    for arch in ("aarch32", "riscv32"):
+        for dialect in ("gnu11", "gnu23"):
+            error = compile_header("stdlib.h", [strtoll], zc, scratch, arch, dialect)
+            if error:
+                failures.append(f"virtual {arch} {dialect} <stdlib.h> strtoll: {error}")
+            else:
+                ilp32_passed += 1
+    print(f"virtual ILP32 strtoll types: {ilp32_passed}/4 passed")
     default_ledger = load_default_unresolved()
     misfiled = set(default_ledger) - (headers - VIRTUAL_ONLY)
     if misfiled:

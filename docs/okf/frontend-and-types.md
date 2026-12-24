@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-24T00:19:55Z
+timestamp: 2026-12-24T00:35:24Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -173,6 +173,7 @@ placement: [abi-sysv-x86_64.md](./abi-sysv-x86_64.md),
 - Virtual headers precede filesystem search: `<stdatomic.h>` (`atomic_*` = `_Atomic T`, `memory_order` + six enumerators), `<stdnoreturn.h>`, `<threads.h>` (pthreads), `<stdbit.h>` (202311L, endianness, `stdc_*` via `_Generic` onto clz/ctz/popcount builtins), `<stddef.h>`, `<stdckdint.h>`, `<math.h>` (double+float; `fpclassify`/`isnormal`/`signbit`/`isfinite` via type-generic/bit classifiers, musl's five codes, one evaluation; `fma`/`lrint`/`llrint` and their float variants declared; `acosf` declared too (declarations only, no new libm implementation); `long double` family omitted — 16-byte libm entries would ABI-mismatch the double model; physical sysroot headers keep precedence). Built-in `<stdio.h>` prototypes include `freopen` (missing prototypes truncate pointer returns). `va_end(ap)` evaluates its argument; `__need___va_list` is recognized (foreign wide-I/O convention unresolved). `__builtin_va_list` is five pointer slots (GP/GP-end/FP/FP-end/overflow): 40B LP64/RV64, 20B 32-bit, one shared constructor. A block-scope declaration can spell `__builtin_va_list` directly; the local parser recognizes it without a typedef and uses the same constructor.
 
 - Virtual `stdio.h` declares `clearerr` with a `void` return, matching the musl declaration, and its coverage smoke checks the exact type (1144). The `fputc`, `putc`, and `getc` declarations also match musl and have exact type probes (1146); no provider or unlocked surface changed. The buffering mode macros match musl (`_IOFBF=0`, `_IOLBF=1`, `_IONBF=2`); `setvbuf` semantics are checked against an actual pipe (1147). Virtual `setbuf` and `setlinebuf` are declared `void`, like musl (1148); visibility is unchanged.
+- Virtual `stdlib.h` declares `strtoll` with a `long long` return like musl. AArch32 and RV32 coverage checks keep it distinct from the 32-bit `long` return of `strtol` (1150).
 - Virtual `sys/mman.h` and `linux/mman.h` share the guarded values of `MAP_HUGETLB` and `MAP_FIXED_NOREPLACE` in either include order (1139). Virtual `sys/mman.h` also defines `MAP_FIXED` as `0x10`, matching the five musl target references (1143). The virtual `MLOCK_ONFAULT` stays in `linux/mman.h`, while musl exposes it from `sys/mman.h` with `_GNU_SOURCE`. Mapping functions and header selection are unchanged.
 
 ## 12. C23 `auto`/`constexpr` (extensions beyond C23)

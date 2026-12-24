@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1150: Declare virtual `strtoll` as returning `long long`, fixing 32-bit truncation when linked to musl on AArch32 and RV32.
+
 - Sprint 1149: Read the resolver's shared include precedence table in the coverage checker and compare selected native stdio types, buffering constants, and feature guards against independently compiled musl headers. Driver expectations and header behavior are unchanged.
 
 - Sprint 1148: Correct the return types of virtual `setbuf` and `setlinebuf` to `void`, matching musl and rejecting code that uses their return values.

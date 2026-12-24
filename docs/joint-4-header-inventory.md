@@ -206,3 +206,12 @@ not. These tests do not change which header wins or which names it exposes.
 The default name ledger still has 476 unresolved names and 23 exact
 exclusions per mode. These selected native contract cases are not full
 object, macro, declaration, or cross-target coverage.
+
+### `strtoll` return width (Sprint 1150)
+
+Virtual `stdlib.h` declared `strtoll` as returning `long`. The default
+route truncated `4294967297` to `1` on AArch32 and RV32, while the
+configured musl route returned the full value. The virtual declaration
+now matches musl's `long long` return. The coverage gate checks both
+ILP32 targets in GNU11 and GNU23. Header selection and the function-name
+ledger are unchanged.
