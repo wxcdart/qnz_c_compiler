@@ -480,3 +480,12 @@ Virtual `stdlib.h` declares `posix_openpt`, `grantpt`, `unlockpt` and
 including matching default and all-source profiles. Strict ISO and
 POSIX-only profiles do not expose them. Linked probes open and close
 an isolated pseudoterminal on each header route. No provider change.
+
+### System load sampling (Sprint 1182)
+
+Virtual `stdlib.h` declares `getloadavg` with musl's `double *` and
+`int` types under GNU/BSD extensions and the matching default and
+all-source profiles. It remains hidden in strict ISO, POSIX-only and
+X/Open-only modes. Linked probes check return counts and untouched
+array slots without asserting the machine's actual load. The existing
+musl provider and header precedence are unchanged.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1182: Declare `getloadavg` in virtual `stdlib.h` under the musl GNU/BSD feature group.
+
 - Sprint 1181: Declare `posix_openpt`, `grantpt`, `unlockpt` and `ptsname` under the musl X/Open and GNU/BSD profiles in virtual `stdlib.h`.
 
 - Sprint 1180: Declare five temporary directory and file creation functions in virtual `stdlib.h` under their musl feature groups.

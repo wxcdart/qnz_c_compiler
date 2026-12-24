@@ -223,7 +223,6 @@
   "stdlib.h": [
     "drand48",
     "erand48",
-    "getloadavg",
     "initstate",
     "jrand48",
     "lcong48",
