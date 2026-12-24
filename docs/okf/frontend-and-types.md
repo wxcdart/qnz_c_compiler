@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-24T22:33:29Z
+timestamp: 2026-12-24T22:39:51Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -219,6 +219,7 @@ integer rank are outside this rule.
 - The virtual `stdlib.h` text lives in `src/zero_cc/core/virtual_headers_stdlib.h`; the dispatcher still returns an owned copy and the configured-header order is unchanged (1189).
 - Virtual `stdlib.h` declares `random` and `srandom` in the musl X/Open and extension profiles (1190).
 - Virtual `unistd.h` declares `getpagesize` and `getdtablesize` under musl GNU/BSD profiles without changing providers (1170).
+- Virtual Linux `stdio.h` declares `fmemopen`, `open_memstream`, `getdelim` and `getline` under POSIX/extension profiles, and `fgetln`, `fread_unlocked`, `fwrite_unlocked` and `setbuffer` under GNU/BSD extensions (1212). It shares the musl `ssize_t` guard and spelling with virtual `unistd.h` and `sys/types.h`: `int` on ARM32/RV32 and `long` on the LP64 targets.
 - Virtual `stdlib.h` declares `setstate` in musl X/Open and extension profiles without changing its provider (1198).
 - Virtual `stdlib.h` declares `drand48`, `erand48`, `lrand48`, `nrand48`, `mrand48`, `jrand48`, `srand48`, `seed48` and `lcong48` in the musl X/Open and extension profiles (1209). The declarations preserve the target `long` and use the existing musl provider.
 - Virtual Linux `stdio.h` declares POSIX `fseeko` and `ftello` using its shared musl-compatible `off_t` (1197).

@@ -9,6 +9,24 @@
     "#define __DEFINED_off_t\n" \
     "#endif\n"
 
+/* Match the Linux musl signed size type and its bits/alltypes.h guard. */
+#define ZC_VIRTUAL_LINUX_SSIZE_T \
+    "#ifndef __DEFINED_ssize_t\n" \
+    "#if __SIZEOF_POINTER__ == 4\n" \
+    "typedef int ssize_t;\n" \
+    "#else\n" \
+    "typedef long ssize_t;\n" \
+    "#endif\n" \
+    "#define __DEFINED_ssize_t\n" \
+    "#endif\n"
+
+#define ZC_VIRTUAL_POSIX_SSIZE_T \
+    "#ifdef __linux__\n" \
+    ZC_VIRTUAL_LINUX_SSIZE_T \
+    "#else\n" \
+    "typedef long ssize_t;\n" \
+    "#endif\n"
+
 /* unistd.h and sys/types.h also had off_t outside the Linux path. */
 #define ZC_VIRTUAL_POSIX_OFF_T \
     "#ifdef __linux__\n" \

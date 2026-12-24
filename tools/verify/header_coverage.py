@@ -567,6 +567,10 @@ def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
                  renameat="int (*)(int, const char *, int, const char *)",
                  ctermid="char *(*)(char *)",
                  fseeko="int (*)(FILE *, off_t, int)", ftello="off_t (*)(FILE *)",
+                 fmemopen="FILE *(*)(void *, size_t, const char *)",
+                 open_memstream="FILE *(*)(char **, size_t *)",
+                 getdelim="ssize_t (*)(char **, size_t *, int, FILE *)",
+                 getline="ssize_t (*)(char **, size_t *, FILE *)",
                  ftrylockfile="int (*)(FILE *)", funlockfile="void (*)(FILE *)",
                  getc_unlocked="int (*)(FILE *)", getchar_unlocked="int (*)(void)",
                  putc_unlocked="int (*)(int, FILE *)", putchar_unlocked="int (*)(int)")
@@ -576,7 +580,11 @@ def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
                fileno_unlocked="int (*)(FILE *)",
                asprintf="int (*)(char **, const char *, ...)",
                cuserid="char *(*)(char *)",
-               getw="int (*)(FILE *)", putw="int (*)(int, FILE *)")
+               getw="int (*)(FILE *)", putw="int (*)(int, FILE *)",
+               fgetln="char *(*)(FILE *, size_t *)",
+               fread_unlocked="size_t (*)(void *, size_t, size_t, FILE *)",
+               fwrite_unlocked="size_t (*)(const void *, size_t, size_t, FILE *)",
+               setbuffer="void (*)(FILE *, char *, size_t)")
     profiles = ({}, posix, posix | bsd)
     cases = (
         ("gnu11", (), 2), ("gnu23", (), 2), ("c11", (), 0), ("c23", (), 0),
@@ -963,7 +971,7 @@ def check_stdio_position_types(zc, sysroot, scratch, musl_first):
     return failures
 
 
-def check_off_t_contract(zc, sysroot, scratch, musl_first):
+def check_linux_posix_type_contracts(zc, sysroot, scratch, musl_first):
     orders = (("stdio.h",), ("unistd.h",), ("sys/types.h",),
               ("stdio.h", "sys/types.h"), ("sys/types.h", "stdio.h"),
               ("unistd.h", "stdio.h", "sys/types.h"),
@@ -974,6 +982,7 @@ def check_off_t_contract(zc, sysroot, scratch, musl_first):
     cases = 0
     for arch, root in routes:
         spelling = "long long" if arch in ("aarch32", "riscv32") else "long"
+        ssize_spelling = "int" if arch in ("aarch32", "riscv32") else "long"
         for dialect in ("c11", "gnu11", "c23", "gnu23"):
             for first, *rest in orders:
                 cases += 1
@@ -982,6 +991,8 @@ def check_off_t_contract(zc, sysroot, scratch, musl_first):
                 statements = [
                     '_Static_assert(sizeof(off_t) == 8 && (off_t)-1 < 0, "off_t width and sign");',
                     f'_Static_assert(_Generic((off_t)0, {spelling}: 1, default: 0), "off_t rank");',
+                    '_Static_assert(sizeof(ssize_t) == sizeof(size_t) && (ssize_t)-1 < 0, "ssize_t layout");',
+                    f'_Static_assert(_Generic((ssize_t)0, {ssize_spelling}: 1, default: 0), "ssize_t rank");',
                 ]
                 if "unistd.h" in (first, *rest):
                     wide_seek = 'off_t (*)(int, off_t, int)'
@@ -1003,10 +1014,10 @@ def check_off_t_contract(zc, sysroot, scratch, musl_first):
                         error = "secondary header did not follow its configured route"
                 if error:
                     route = "bundled" if root else "virtual"
-                    failures.append(f"off_t {route} {arch} {dialect} {first}/{rest}: {error}")
+                    failures.append(f"off_t/ssize_t {route} {arch} {dialect} {first}/{rest}: {error}")
                 else:
                     passed += 1
-    print(f"off_t standalone types and include orders: {passed}/{cases} passed")
+    print(f"off_t/ssize_t standalone types and include orders: {passed}/{cases} passed")
     return failures
 
 
@@ -1061,7 +1072,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_stdlib_multibyte_header_order(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdio_stream_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdio_position_types(zc, sysroot, scratch, musl_first))
-    failures.extend(check_off_t_contract(zc, sysroot, scratch, musl_first))
+    failures.extend(check_linux_posix_type_contracts(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_xopen_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_suboption_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_posix_bsd_modes(zc, sysroot, scratch, musl_first))

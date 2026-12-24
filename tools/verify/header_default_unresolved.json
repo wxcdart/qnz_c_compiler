@@ -195,14 +195,6 @@
     "sigwaitinfo"
   ],
   "stdio.h": [
-    "fgetln",
-    "fmemopen",
-    "fread_unlocked",
-    "fwrite_unlocked",
-    "getdelim",
-    "getline",
-    "open_memstream",
-    "setbuffer",
     "tmpnam",
     "vasprintf",
     "vdprintf",

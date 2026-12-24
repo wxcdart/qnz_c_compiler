@@ -538,7 +538,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
         return strdup(
             "#ifndef _UNISTD_H\n#define _UNISTD_H 1\n"
             "typedef __SIZE_TYPE__ size_t;\n"
-            "typedef long ssize_t;\n"
+            ZC_VIRTUAL_POSIX_SSIZE_T
             ZC_VIRTUAL_POSIX_OFF_T
             "#define SEEK_SET 0\n#define SEEK_CUR 1\n#define SEEK_END 2\n"
             "#define R_OK 4\n#define W_OK 2\n#define X_OK 1\n#define F_OK 0\n"
@@ -609,7 +609,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
         return strdup(
             "#ifndef _SYS_TYPES_H\n#define _SYS_TYPES_H 1\n"
             "typedef __SIZE_TYPE__ size_t;\n"
-            "typedef long ssize_t;\n"
+            ZC_VIRTUAL_POSIX_SSIZE_T
             "typedef unsigned int uid_t;\n"
             "typedef unsigned int gid_t;\n"
             ZC_VIRTUAL_POSIX_OFF_T

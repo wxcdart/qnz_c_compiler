@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-24T22:33:29Z
+timestamp: 2026-12-24T22:39:51Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-24 — Updated `frontend-and-types.md`
+- Sprint 1212: Add size-aware stdio declarations and share the Linux ssize_t spelling and guard.
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1211: Add six size_t declarations to virtual stdlib in their musl feature profiles.
