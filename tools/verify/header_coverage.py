@@ -132,6 +132,9 @@ SMOKE = {
     "stddef.h": "(void)sizeof(ptrdiff_t); (void)sizeof(size_t);",
     "stdint.h": "(void)sizeof(int32_t); (void)sizeof(uint64_t);",
     "stdlib.h": ('_Static_assert(_Generic(&atol, long (*)(const char *): 1, default: 0), "atol"); '
+                 '_Static_assert(_Generic(&_Exit, void (*)(int): 1, default: 0), "_Exit"); '
+                 '_Static_assert(_Generic(&quick_exit, void (*)(int): 1, default: 0), "quick_exit"); '
+                 '_Static_assert(_Generic(&at_quick_exit, int (*)(void (*)(void)): 1, default: 0), "at_quick_exit"); '
                  '_Static_assert(_Generic(&strtof, float (*)(const char *, char **): 1, '
                  'default: 0), "strtof"); '
                  '_Static_assert(_Generic(&aligned_alloc, void *(*)(size_t, size_t): 1, '

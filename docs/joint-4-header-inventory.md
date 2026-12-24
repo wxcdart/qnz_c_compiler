@@ -439,3 +439,11 @@ stream type, under musl's GNU/BSD group. The two names leave the
 unresolved ledger. A stream round trip checks signed values and
 distinguishes a stored -1 from EOF using `feof` and `ferror`. No provider,
 layout, or precedence changes.
+
+### Immediate and quick process exit (Sprint 1177)
+
+Virtual `stdlib.h` declares `_Exit`, `quick_exit`, and `at_quick_exit`
+with musl's signatures and visibility. The two non-returning declarations
+use `_Noreturn`. The three names leave the unresolved ledger. Dedicated
+processes check exit codes, callback order, and that neither path runs
+ordinary `atexit` callbacks. No provider or precedence changes.

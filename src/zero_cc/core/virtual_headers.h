@@ -312,6 +312,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "typedef unsigned long size_t;\n"
             "void* malloc(size_t size);\nvoid free(void* ptr);\nvoid* calloc(size_t nmemb, size_t size);\n"
             "void* aligned_alloc(size_t alignment, size_t size);\nvoid* realloc(void* ptr, size_t size);\nvoid exit(int status);\nint atexit(void (*func)(void));\nint system(const char *command);\n"
+            "_Noreturn void _Exit(int status);\nint at_quick_exit(void (*func)(void));\n_Noreturn void quick_exit(int status);\n"
             "void zeroc_rt_leak_ignore(void *ptr);\n"
             "long long strtoll(const char *nptr, char **endptr, int base);\nlong strtol(const char *nptr, char **endptr, int base);\n"
             "unsigned long strtoul(const char *nptr, char **endptr, int base);\ndouble strtod(const char *nptr, char **endptr);\n"

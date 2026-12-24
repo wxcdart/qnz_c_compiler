@@ -221,9 +221,7 @@
     "vsscanf"
   ],
   "stdlib.h": [
-    "_Exit",
     "a64l",
-    "at_quick_exit",
     "drand48",
     "erand48",
     "getloadavg",
@@ -250,7 +248,6 @@
     "posix_openpt",
     "ptsname",
     "qsort_r",
-    "quick_exit",
     "rand_r",
     "random",
     "reallocarray",
