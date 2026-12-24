@@ -1005,9 +1005,14 @@ def check_off_t_contract(zc, sysroot, scratch, musl_first):
     return failures
 
 
-def check_wctomb_header_order(zc, sysroot, scratch, musl_first):
-    signature = ('_Static_assert(_Generic(&wctomb, int (*)(char *, wchar_t): 1, default: 0), '
-                 '"wctomb type");')
+def check_stdlib_multibyte_header_order(zc, sysroot, scratch, musl_first):
+    types = dict(mblen="int (*)(const char *, size_t)",
+                 mbtowc="int (*)(wchar_t *, const char *, size_t)",
+                 wctomb="int (*)(char *, wchar_t)",
+                 mbstowcs="size_t (*)(wchar_t *, const char *, size_t)",
+                 wcstombs="size_t (*)(char *, const wchar_t *, size_t)")
+    signatures = [f'_Static_assert(_Generic(&{name}, {sig}: 1, default: 0), "{name}");'
+                  for name, sig in types.items()]
     orders = (("stdlib.h",), ("stdlib.h", "stddef.h"), ("stddef.h", "stdlib.h"))
     modes = ("c11", "gnu11", "c23", "gnu23")
     routes = [(arch, None) for arch in CORE_HEADER_TARGETS] + [("x86-64", sysroot)]
@@ -1022,7 +1027,7 @@ def check_wctomb_header_order(zc, sysroot, scratch, musl_first):
                 expected = root / "include" / first if root and first in musl_first else None
                 after = "".join(f"#include <{header}>\n" for header in rest)
                 options = dict(sysroot=root, expected_header=expected, after_include=after)
-                error = compile_header(first, [wchar_type, signature], zc, scratch, arch, dialect, **options)
+                error = compile_header(first, [wchar_type, *signatures], zc, scratch, arch, dialect, **options)
                 if not error and root and "stdlib.h" in rest and "stdlib.h" in musl_first:
                     dep_text = (scratch / "probe.d").read_text(encoding="utf-8").partition(":")[2]
                     paths = {(scratch / dep).resolve() for dep in dep_text.replace("\\\n", " ").split()}
@@ -1030,10 +1035,10 @@ def check_wctomb_header_order(zc, sysroot, scratch, musl_first):
                         error = "expected bundled <stdlib.h> dependency"
                 if error:
                     route = "bundled" if root else "virtual"
-                    failures.append(f"wctomb {route} {arch} {dialect} {first}/{rest}: {error}")
+                    failures.append(f"stdlib multibyte {route} {arch} {dialect} {first}/{rest}: {error}")
                 else:
                     passed += 1
-    print(f"wctomb standalone and include order: {passed}/{len(modes) * len(orders) * len(routes)} passed")
+    print(f"stdlib multibyte standalone and include order: {passed}/{len(modes) * len(orders) * len(routes)} passed")
     return failures
 
 
@@ -1048,7 +1053,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_math_feature_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_tmpfile_header_order(zc, sysroot, scratch))
     failures.extend(check_unistd_capacity_modes(zc, sysroot, scratch, musl_first))
-    failures.extend(check_wctomb_header_order(zc, sysroot, scratch, musl_first))
+    failures.extend(check_stdlib_multibyte_header_order(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdio_stream_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdio_position_types(zc, sysroot, scratch, musl_first))
     failures.extend(check_off_t_contract(zc, sysroot, scratch, musl_first))

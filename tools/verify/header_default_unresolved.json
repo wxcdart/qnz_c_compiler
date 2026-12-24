@@ -210,17 +210,13 @@
   ],
   "stdlib.h": [
     "initstate",
-    "mblen",
-    "mbstowcs",
-    "mbtowc",
     "memalign",
     "posix_memalign",
     "qsort_r",
     "reallocarray",
     "setkey",
     "strtold",
-    "valloc",
-    "wcstombs"
+    "valloc"
   ],
   "sys/stat.h": [
     "fchmod",

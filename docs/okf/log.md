@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-24T22:01:37Z
+timestamp: 2026-12-24T22:26:34Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-24 — Updated `frontend-and-types.md`
+- Sprint 1210: Add the four ISO multibyte declarations using target size_t and wchar_t.
 
 ## 2026-12-24 — Updated `optimization-passes.md`
 - Sprint 1208: Inclusive scalable RVV bounds carry through analysis; lowering caps the remaining-lane count before adding the final lane, so `vsetvli` never grants VL=0 at equality.
