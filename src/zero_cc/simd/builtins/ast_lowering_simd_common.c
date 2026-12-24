@@ -38,8 +38,13 @@ int zc_simd_lane_addr(ZeroCCCompiler *c, int base_addr, size_t byte_off) {
     return lane_t;
 }
 
-/* True when the active target implements 128-bit hardware vector load/store. */
+static bool zc_rv64_needs_scalar128(const ZeroCCCompiler *c) {
+    return c->tgt.isa == ISA_RISCV64 && !c->tgt.has_rvv && !c->tgt.has_zvfhmin;
+}
+
+/* Backend emitter availability does not imply the target turned on V. */
 bool zc_simd_has_hw128(const ZeroCCCompiler *c) {
+    if (zc_rv64_needs_scalar128(c)) return false;
     return zc_target_has_simd(c) && (BE(c)->simd128 && BE(c)->simd128->emit_vload) && (BE(c)->simd128 && BE(c)->simd128->emit_vstore);
 }
 
@@ -61,12 +66,27 @@ void zc_simd_emit_vbin(ZeroCCCompiler *c, Opcode op, int vr, int va, int vb) {
                        .flags_out = 0xFF, .flags_in = 0xFF});
 }
 
-/* Copy 16 bytes between vector addresses (hardware SIMD when available, else 4x32-bit). */
+/* Copy 16 bytes between vector addresses, including unaligned builtin operands. */
 void zc_simd_copy128(ZeroCCCompiler *c, int dst_addr, int src_addr) {
     if (zc_simd_has_hw128(c)) {
         int vt = zc_alloc_temp(c);
         zc_simd_emit_vload(c, vt, src_addr);
         zc_simd_emit_vstore(c, dst_addr, vt);
+        return;
+    }
+    if (zc_rv64_needs_scalar128(c)) {
+        /* RV64GC does not guarantee misaligned word accesses. Load the
+         * vector value before any store, as on the hardware path. */
+        int byte[16];
+        for (size_t i = 0; i < 16; i++) {
+            int sa = zc_simd_lane_addr(c, src_addr, i);
+            byte[i] = zc_alloc_temp(c);
+            ir_emit_load_byte(c, byte[i], sa);
+        }
+        for (size_t i = 0; i < 16; i++) {
+            int da = zc_simd_lane_addr(c, dst_addr, i);
+            ir_emit_store_byte(c, byte[i], da);
+        }
         return;
     }
     for (size_t i = 0; i < 4; i++) {

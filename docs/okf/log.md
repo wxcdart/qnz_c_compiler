@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-24T21:01:04Z
+timestamp: 2026-12-24T21:12:07Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-24 — Updated `isa-backends.md`
+- Sprint 1207: Generic fixed-128 SIMD builtins honor RV64 vector opt-in; base RV64GC uses alignment-safe value copies without changing the vector ABI.
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1206: Honor proven 32-bit unsigned additive/multiplicative result types in ordinary constant folding, including ILP32 `sizeof` arithmetic.

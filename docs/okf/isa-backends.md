@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-24T20:01:34Z
+timestamp: 2026-12-24T21:12:07Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -955,6 +955,11 @@ masked/group strided+indexed, widening MAC, segment ld/st, f16/bf16,
 mask logical/popcount. Header covers vsetvl, unit/strided/indexed
 ld/st, arith/bitwise/compare/reduction/broadcast/extract families;
 scalar/lane simulation fallback off-RVV (incl. gather/scatter).
+Generic fixed 128-bit builtins require an RV64 vector opt-in to use the
+backend's hardware emitters. On RV64GC, the generic unaligned copy
+loads every byte before storing any; copies preserve value semantics even
+when source bytes alias the destination. The `a0`/`a1` fixed-vector
+return and explicit RVV/Zvfhmin paths are unchanged (1207).
 Invariants: store opcodes treat `temp_dest` as vector USE, not def;
 default `vsetivli` insertion before vector ops, bypassed under
 `c->rvv_dynamic_vl`; scalar converts NaN-box (`fcvt.s.d` before

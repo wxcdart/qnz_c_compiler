@@ -50,6 +50,34 @@ for spec in ":false" "-march=rv64gc:false" "-mrvv:true" "-march=rv64gcv:true"; d
     fi
   else echo "FAIL loop vectorization (build) ${fl:-default}"; head -5 "$out.log"; fail=1; fi
 done
+# Sprint 1207: fixed generic intrinsics and vector returns need no V on RV64GC.
+fixed=test/rvv_qemu/rvv_fixed128_copy.c
+for spec in ":false" "-march=rv64gc:false" "-mrvv:true" "-march=rv64gcv:true" "-mzvfhmin:true"; do
+  fl=${spec%:*}; use_v=${spec#*:}
+  if $ZC -O2 $fl --target riscv64 -S "$fixed" -o "$out.s" >"$out.log" 2>&1; then
+    n=$((n+1))
+    got=false
+    if grep -Eq '^[[:space:]]+vset(i?vli|vl)[[:space:]]' "$out.s"; then got=true; fi
+    if [ "$got" != "$use_v" ]; then
+      echo "FAIL fixed vector copy asm ${fl:-default} needs V=$got expected V=$use_v"
+      fail=1
+    fi
+  else echo "FAIL fixed vector copy (build -S) ${fl:-default}"; head -5 "$out.log"; fail=1; fi
+done
+for f in "$fixed" test/isa_qemu/17_vector_return.c; do
+  for O in 0 1 2 3; do
+    for fl in "" -march=rv64gc; do
+      if $ZC -O$O $fl --target riscv64 "$f" -o "$out" >"$out.log" 2>&1; then
+        n=$((n+1))
+        res=$(timeout 20 "$Q" -cpu rv64,v=false "$out" 2>&1); rc=$?
+        if [ "$rc" -ne 0 ]; then
+          echo "FAIL fixed vector rc=$rc $f -O$O ${fl:-default} without V"
+          echo "$res" | head -5; fail=1
+        fi
+      else echo "FAIL fixed vector (build) $f -O$O ${fl:-default}"; head -5 "$out.log"; fail=1; fi
+    done
+  done
+done
 # Sprint 693 text twin + negative/positive convert checks.
 mix=test/rvv_qemu/rvv_autovec_mixed.c
 for spec in "-mrvv:0" "-march=rv64gcv:0" "-march=rv64gc:0" "-mzvfhmin:1" "-mrvv -mzvfhmin:1" "-march=rv64gcv_zvfhmin:1" "-march=rv64gc_zvfhmin:1" "-march=rv64gcv+zvfhmin:1"; do
