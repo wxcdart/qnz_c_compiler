@@ -132,6 +132,74 @@ SMOKE = {
 }
 
 
+# Public names the musl function extractor cannot see.
+CORE_HEADER_USE = {
+    "stdbool.h": (
+        "bool a = true, b = false; (void)a; (void)b; "
+        '_Static_assert(__bool_true_false_are_defined == 1, "stdbool marker");', ""),
+    "stddef.h": (
+        "size_t pos = offsetof(struct { char x; char y; }, y); "
+        "ptrdiff_t delta = 1; wchar_t wide = 0; void *nil = NULL; "
+        "(void)pos; (void)delta; (void)wide; (void)nil; (void)sizeof(max_align_t);", ""),
+    "stdnoreturn.h": ("", "noreturn void zc_header_stop(void);"),
+    "stdarg.h": ("", ""),
+}
+CORE_HEADER_TARGETS = ("x86-64", "aarch32", "aarch64", "riscv32", "riscv64")
+# Some spellings, such as va_arg, also work as compiler builtins when
+# the header macro is absent. Require the macro as well as compiling its use.
+CORE_HEADER_MACROS = {
+    "stdarg.h": ("va_start", "va_arg", "va_end", "va_copy", "__va_copy", "__builtin_va_copy"),
+    "stdbool.h": ("__bool_true_false_are_defined",),
+    "stddef.h": ("NULL", "offsetof"),
+    "stdnoreturn.h": ("noreturn",),
+}
+
+
+def core_header_use(header, dialect):
+    use, declarations = CORE_HEADER_USE[header]
+    if header == "stdarg.h":
+        start = "va_start(a);" if dialect == "gnu23" else "va_start(a, last);"
+        declarations = (
+            "int zc_header_args(int last, ...) { "
+            "va_list a, copy; (void)sizeof(__gnuc_va_list); " + start
+            + " va_copy(copy, a); int x = va_arg(copy, int); va_end(copy); "
+            "__va_copy(copy, a); va_end(copy); "
+            "__builtin_va_copy(copy, a); va_end(copy); va_end(a); return x; }")
+    elif header == "stddef.h" and dialect == "gnu23":
+        use += " nullptr_t nil23 = nullptr; (void)nil23; if (0) unreachable();"
+    elif header == "stdbool.h" and dialect == "gnu23":
+        declarations = ("#if defined(true) || defined(false)\n"
+                        '#error "true and false must remain GNU23 keywords"\n#endif')
+    required = CORE_HEADER_MACROS[header]
+    if dialect == "gnu23" and header == "stddef.h":
+        required += ("unreachable",)
+    elif dialect == "gnu11" and header == "stdbool.h":
+        required += ("bool", "true", "false")
+    guards = "".join(f'#ifndef {name}\n#error "missing {name} macro"\n#endif\n'
+                     for name in required)
+    return [use] if use else [], guards + declarations
+
+
+def check_core_header_use(zc, scratch, headers):
+    if CORE_HEADER_USE.keys() - headers:
+        raise ValueError("core header smoke names must be in the virtual registry")
+    failures = []
+    passed = total = 0
+    for arch in CORE_HEADER_TARGETS:
+        for dialect in ("gnu11", "gnu23"):
+            for header in CORE_HEADER_USE:
+                total += 1
+                use, declarations = core_header_use(header, dialect)
+                error = compile_header(header, use, zc, scratch, arch, dialect,
+                                       after_include=declarations)
+                if error:
+                    failures.append(f"virtual {arch} {dialect} <{header}> name uses: {error}")
+                else:
+                    passed += 1
+    print(f"virtual core header name uses: {passed}/{total} passed")
+    return failures
+
+
 def configured_first(path, paired_headers):
     """Read the resolver policy, not a second list of intended winners."""
     rows = set()
@@ -429,6 +497,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
         raise ValueError("virtual header registry no longer matches coverage policy")
     musl_first = configured_first(PRECEDENCE, headers - VIRTUAL_ONLY)
     failures = exclusion_table_failures()
+    failures.extend(check_core_header_use(zc, scratch, headers))
     failures.extend(check_musl_contracts(zc, gcc, reference, sysroot, scratch, musl_first))
     # The LP64 type checker can treat long and long long as compatible. On
     # ILP32 the wrong strtoll prototype also truncates the real musl result.

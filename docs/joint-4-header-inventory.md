@@ -290,3 +290,14 @@ Virtual `math.h` declares the float and double forms of `erf`, `erfc`,
 336 present, 23 exact exclusions, and 444 unresolved names per native
 mode. `ilogb` and `ilogbf` return int. Runtime checks include exactly
 adjacent values on both sides of 1.0. No provider or route change.
+
+### Core header name-use smoke (Sprint 1159)
+
+The coverage gate compiles names from standalone virtual `stdarg.h`,
+`stdbool.h`, `stddef.h`, and `stdnoreturn.h` in GNU11 and GNU23 on
+x86-64, AArch32, AArch64, RISC-V32, and RISC-V64. The 40 cells exercise
+variadic macros and their typedefs, the boolean names and GNU23 keyword
+behavior, size and offset types and macros, and `noreturn`. These are
+compile-only virtual-route checks, not ABI or runtime comparisons.
+The musl function coverage and exclusion ledger are unchanged; other
+nonfunction names and target-specific intrinsic families still need work.
