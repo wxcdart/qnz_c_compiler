@@ -83,7 +83,13 @@ SMOKE = {
                '_Static_assert(_Generic(&asinh, double (*)(double): 1, default: 0), "asinh"); '
                '_Static_assert(_Generic(&asinhf, float (*)(float): 1, default: 0), "asinhf"); '
                '_Static_assert(_Generic(&atanh, double (*)(double): 1, default: 0), "atanh"); '
-               '_Static_assert(_Generic(&atanhf, float (*)(float): 1, default: 0), "atanhf"); '),
+               '_Static_assert(_Generic(&atanhf, float (*)(float): 1, default: 0), "atanhf"); '
+               '_Static_assert(_Generic(&cosh, double (*)(double): 1, default: 0), "cosh"); '
+               '_Static_assert(_Generic(&coshf, float (*)(float): 1, default: 0), "coshf"); '
+               '_Static_assert(_Generic(&sinh, double (*)(double): 1, default: 0), "sinh"); '
+               '_Static_assert(_Generic(&sinhf, float (*)(float): 1, default: 0), "sinhf"); '
+               '_Static_assert(_Generic(&tanh, double (*)(double): 1, default: 0), "tanh"); '
+               '_Static_assert(_Generic(&tanhf, float (*)(float): 1, default: 0), "tanhf"); '),
     "stdio.h": ('_Static_assert(_Generic(&clearerr, void (*)(FILE *): 1, default: 0), "clearerr"); '
                 '_Static_assert(_Generic(&getc, int (*)(FILE *): 1, default: 0), "getc"); '
                 '_Static_assert(_Generic(&fputc, int (*)(int, FILE *): 1, default: 0), "fputc"); '

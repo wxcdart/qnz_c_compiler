@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1154: Declare the float and double hyperbolic functions in virtual `math.h`, backed by the existing musl implementations.
+
 - Sprint 1153: Declare the float and double inverse hyperbolic functions in virtual `math.h`, backed by the existing musl implementations.
 
 - Sprint 1151: Declare `atol` and `aligned_alloc` in virtual `stdlib.h`, using the existing musl implementations.

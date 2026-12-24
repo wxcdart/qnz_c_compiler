@@ -232,3 +232,11 @@ and `atanhf` with the musl signatures. The default ledger now has 312
 present names, 23 exact exclusions and 468 unresolved names per native
 mode. Header precedence, the long-double policy and musl implementations
 are unchanged.
+
+### Direct hyperbolic declarations (Sprint 1154)
+
+Virtual `math.h` declares `cosh`, `coshf`, `sinh`, `sinhf`, `tanh` and
+`tanhf` with the musl signatures. The default ledger now has 318
+present names, 23 exact exclusions and 462 unresolved names per native
+mode. Header precedence, the long-double policy and musl implementations
+are unchanged.

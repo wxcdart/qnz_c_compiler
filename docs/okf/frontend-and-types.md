@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-24T00:54:21Z
+timestamp: 2026-12-24T01:02:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -176,6 +176,7 @@ placement: [abi-sysv-x86_64.md](./abi-sysv-x86_64.md),
 - Virtual `stdlib.h` declares `strtoll` with a `long long` return like musl. AArch32 and RV32 coverage checks keep it distinct from the 32-bit `long` return of `strtol` (1150).
 - Virtual `stdlib.h` also exposes the existing musl `atol` and `aligned_alloc` functions (1151); it does not change its `size_t` typedef or the allocator.
 - Virtual `math.h` declares the musl float and double inverse hyperbolic functions `acosh`, `asinh`, `atanh` and their `f` forms (1153); no long-double or runtime change.
+- Virtual `math.h` also declares `cosh`, `sinh`, `tanh` and their `f` forms (1154), using the existing musl provider.
 - Virtual `sys/mman.h` and `linux/mman.h` share the guarded values of `MAP_HUGETLB` and `MAP_FIXED_NOREPLACE` in either include order (1139). Virtual `sys/mman.h` also defines `MAP_FIXED` as `0x10`, matching the five musl target references (1143). The virtual `MLOCK_ONFAULT` stays in `linux/mman.h`, while musl exposes it from `sys/mman.h` with `_GNU_SOURCE`. Mapping functions and header selection are unchanged.
 
 ## 12. C23 `auto`/`constexpr` (extensions beyond C23)
