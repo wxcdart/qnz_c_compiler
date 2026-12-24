@@ -3,6 +3,7 @@
  * GP word slots, va_list unit reads, RV64 psABI complex paths) */
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/rv64_va_arg_lower.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/x87_ext80_complex.h"
 
@@ -225,7 +226,7 @@ bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, int32_t esz,
             ir_emit_param_save_int(c, *int_idx, sym_off);
             (*int_idx)++;
         } else {
-            int32_t caller_off = 16 + 8 * (*stack_idx);
+            int32_t caller_off = zc_target_caller_arg_offset(c) + 8 * (*stack_idx);
             ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
             ir_emit_store(c, VREG_0, BE(c)->fp_reg, -sym_off);
             (*stack_idx)++;
@@ -241,7 +242,7 @@ bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, int32_t esz,
                 ir_emit_param_save_int(c, *int_idx, dst);
                 (*int_idx)++;
             } else {
-                int32_t caller_off = 16 + 8 * (*stack_idx);
+                int32_t caller_off = zc_target_caller_arg_offset(c) + 8 * (*stack_idx);
                 ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
                 ir_emit_store(c, VREG_0, BE(c)->fp_reg, -dst);
                 (*stack_idx)++;
@@ -327,14 +328,16 @@ int zc_cx_rv_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     ZcComplexArgRoute route = zc_complex_rv64_arg_route(el_sz, true, 0);
     if (route == ZC_CX_ARG_RV64_GP && zc_complex_rv64_gp_words(el_sz) == 1) {
         int wv = zc_alloc_temp(c);
-        zc_va_read_unit(c, ap_addr, false, wv);
+        int slot = zc_rv64_va_take(c, ap_addr, 8, false);
+        ir_emit_deref(c, wv, slot);
         ir_emit_store_64(c, wv, obj);
     } else if (route == ZC_CX_ARG_RV64_GP) {
         int rv = zc_alloc_temp(c);
-        zc_va_read_unit(c, ap_addr, false, rv);
+        int slot = zc_rv64_va_take(c, ap_addr, 16, false);
+        ir_emit_deref(c, rv, slot);
         ir_emit_store_64(c, rv, obj);
         int iv = zc_alloc_temp(c);
-        zc_va_read_unit(c, ap_addr, false, iv);
+        ir_emit_deref(c, iv, zc_rv64_va_add(c, slot, 8));
         int o8 = zc_alloc_temp(c);
         ir_emit_mov_imm(c, o8, 8);
         int obj2 = zc_alloc_temp(c);
@@ -342,7 +345,8 @@ int zc_cx_rv_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         ir_emit_store_64(c, iv, obj2);
     } else {
         int pt = zc_alloc_temp(c);
-        zc_va_read_unit(c, ap_addr, false, pt);
+        int slot = zc_rv64_va_take(c, ap_addr, 8, false);
+        ir_emit_deref(c, pt, slot);
         int rv = zc_cx_quad_to_double(c, pt);
         ir_emit_vstoresd(c, (uint32_t)obj, (uint32_t)rv);
         int o16 = zc_alloc_temp(c);

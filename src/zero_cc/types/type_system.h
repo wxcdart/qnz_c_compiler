@@ -443,7 +443,7 @@ typedef struct ZeroCCFunction {
     int32_t tramp_pool_ctx_off, tramp_pool_cookie_off;
     bool has_variadic_chain;                /* ILP32 static chain, outside public arguments */
     int32_t variadic_chain_off;             /* saved incoming static chain */
-    int32_t variadic_gp_save_off;           /* exact register-save base for va_start */
+    int32_t variadic_gp_save_off;           /* register-save base (RV64: local initial cursor slot) */
     bool has_tramp_pool_children;
 
 

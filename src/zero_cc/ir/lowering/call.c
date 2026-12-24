@@ -1060,7 +1060,10 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                           zc_complex_call_part(formal_elem, actual_elem);
         int arg_half = zc_cx_elem_half_ti(actual_elem);
         bool cx_nested = (*callee_fn) && (*callee_fn)->is_nested;
-        ZcComplexArgRoute route = zc_complex_arg_route(c, layout, cx_nested, is_var_arg,
+        /* The RV64 native variadic cursor sees only GP words, including
+         * for nested calls. Named complex parameters retain their route. */
+        bool legacy_nested = cx_nested && !(c->tgt.isa == ISA_RISCV64 && is_var_arg);
+        ZcComplexArgRoute route = zc_complex_arg_route(c, layout, legacy_nested, is_var_arg,
                                                       fp_regs_avail - *fp_stream);
         if (arg_is_cx && route == ZC_CX_ARG_RV32_REF) {
             /* Sprint 813: psABI aggregate > 2*XLEN is by reference: anonymous
@@ -1787,6 +1790,18 @@ static void lower_call_arg_struct_tail(ZeroCCCompiler *c, bool arg_is_struct_u, 
     }
 }
 
+/* The skipped GP must have a slot in the emitter's register stream,
+ * but a skipped stack word only needs to advance the stack index. */
+static void zc_call_align_vararg_pair(ZeroCCCompiler *c, int gp_regs, int *gp, int *idx,
+                                      int32_t *offsets, uint8_t *positions, int *stack) {
+    if (*gp < gp_regs && (*gp & 1)) {
+        int pad = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, pad, 0);
+        lower_call_cx_word_slot(c, pad, gp_regs, gp, idx, offsets, positions, stack);
+    }
+    if (*gp >= gp_regs && (*stack & 1)) (*stack)++;
+}
+
 /* Sprint 402: the non-FP argument branch: structs and unions by value (register chunks, hidden pointer, memory copy), vectors, integers and 128-bit scalars are placed in the GPR and stack streams. The loop advances afterwards. */
 static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg, ZeroCCASTNode *arg_node, ZeroCCFunction *callee_fn, bool callee_is_ms_abi, int eff_param_count, ZeroCCType *eff_params, int *fp_arg_idx, int fp_regs_avail, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos, int *fp_stream, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, bool is_callee_variadic, int *mem_arg_range_count, int *mem_arg_range_off, bool *mem_arg_range_pending, int *mem_arg_range_pos, int named_params, int param_idx, int *stack_arg_count, int *temp) {
     size_t arg_struct_sz = 0;
@@ -1852,6 +1867,12 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     if (c->tgt.isa == ISA_AARCH64 && is_callee_variadic && param_idx > named_params &&
         arg_is_struct_u && arg_struct_sz > 8 && arg_struct_sz <= 16 && *gp_stream == gp_regs_avail - 1)
         *gp_stream = gp_regs_avail;
+    /* RV64 allows an unaligned two-word aggregate to straddle a7 and
+     * the stack, but an explicitly 16-aligned pair cannot straddle. */
+    if (c->tgt.isa == ISA_RISCV64 && is_callee_variadic && param_idx > named_params &&
+        arg_is_struct_u && arg_struct_sz == 16 && vec_ty && type_align(vec_ty) > 8)
+        zc_call_align_vararg_pair(c, gp_regs_avail, gp_stream, int_arg_idx,
+                                  int_spill_offsets, int_spill_stack_pos, stack_arg_count);
     bool big_struct_ptr_conv = false;
     bool big_mem_arg = false;    /* Sprint 158 (x86-64): >16B struct arg
                                   * rides the CALLER STACK as a value
@@ -1960,36 +1981,9 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
             }
         }
     }
-    /* glibc x86-64 va_list shadow: ZeroCC's private
-     * 5-pointer va_list is unreadable by libc's variadic
-     * functions (vprintf/vfprintf/...), which expect the
-     * 4-field glibc layout (u32 gp_offset, u32 fp_offset,
-     * overflow_arg_area, reg_save_area) with a 176-byte
-     * register save region: GP slots 0..5 at +0..+47, FP
-     * slots 0..7 as 16-byte XMM words at +48..+175,
-     * growing UP from the RDI slot (slot k at +8k).
-     * ZeroCC's prologue spill grows DOWN from slot 0
-     * (slot k at base-8k) and stores FP as 8-byte
-     * doubles at 8B spacing, so the shadow materializes
-     * a glibc-ordered COPY of the region: GP slot l at
-     * region+8l, FP slot l at region+48+16l (low 8 bytes
-     * of the double, high 8 bytes zeroed; FP slots 6..7
-     * zero-filled). Buffer = 32B header + 176B region
-     * (6 GP x 8 + 8 FP x 16, the glibc size).
-     *  - gp_offset = save_abs - gp_ptr, always in [0,48]
-     *    (48 == the glibc "exhausted" value);
-     *  - fp_offset = 48 + 16 * (FP slots consumed)
-     *    (= 48 + 2 * (gp_end - fp_ptr)), always in
-     *    [48,176]; the zero-filled slots 6..7 make the
-     *    exhausted value read 0.0 cleanly;
-     *  - overflow_arg_area = the zerocc overflow pointer
-     *    (the caller's stack args).  NOTE: glibc steps
-     *    the overflow pointer by 16 while ZeroCC's
-     *    caller packs stack args at 8B spacing - overflow
-     *    (more than 6 GP or 6 FP variadics) to an extern
-     *    is unsupported; the tested printf-family cases
-     *    fit in the register region.
-     * Zerocc-compiled callees keep the native layout. */
+    /* The x86-64 libc bridge repacks ZeroCC's descending spill slots
+     * into libc's ascending register save area. Internal consumers keep
+     * the five-pointer cursor; the bridge has limited overflow support. */
     TypeInfo *vati = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
     bool arg_is_vl = (vati && vati->kind == TYPE_KIND_STRUCT &&
                       vati->details.record.tag &&
@@ -2219,16 +2213,13 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         /* Sprint 158 x86-64: a range entry (is_fp=4) covers
          * ALL of this arg's chunks - no per-chunk spill. */
     } else if (t128 && !zc_target_is_32bit(c)) {
-        if (c->tgt.isa == ISA_AARCH64 && is_callee_variadic && param_idx > named_params) {
-            /* AAPCS64 C.10/C.11/C.14: align an unnamed integer pair in
-             * either bank, and place the whole pair on stack if needed. */
-            if (*gp_stream < gp_regs_avail && (*gp_stream & 1)) {
-                int pad = zc_alloc_temp(c);
-                ir_emit_mov_imm(c, pad, 0);
-                lower_call_cx_word_slot(c, pad, gp_regs_avail, gp_stream, int_arg_idx,
-                                        int_spill_offsets, int_spill_stack_pos, stack_arg_count);
-            }
-            if (*gp_stream >= gp_regs_avail && (*stack_arg_count & 1)) (*stack_arg_count)++;
+        if ((c->tgt.isa == ISA_AARCH64 || c->tgt.isa == ISA_RISCV64) &&
+            is_callee_variadic && param_idx > named_params) {
+            /* AAPCS64 C.10/C.11/C.14 and the RV64 integer convention:
+             * an unnamed aligned pair starts at an even GP or goes
+             * entirely onto the 16-byte-aligned stack slot. */
+            zc_call_align_vararg_pair(c, gp_regs_avail, gp_stream, int_arg_idx,
+                                      int_spill_offsets, int_spill_stack_pos, stack_arg_count);
         }
         int hi_temp = zc_alloc_temp(c);
         ir_emit_hi128(c, hi_temp, (*temp));

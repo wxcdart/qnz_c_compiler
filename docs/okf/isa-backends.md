@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-23T02:45:41Z
+timestamp: 2026-12-24T20:01:34Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -253,6 +253,15 @@ or branch, rather than keeping a scratch ordering value across the IR.
   arguments beyond `fa0`–`fa7` go to the next free `a` register, then
   one 8-byte stack slot; mirrored in parameter saves and `va_start`;
   anonymous arguments keep the integer path (587).
+- RV64 native `va_list` (1203): `s0` anchors the saved `s0`/`ra`
+  pair below the integer argument save area, whose last slot abuts
+  entry `sp`. The cursor starts at the first unused `a` slot or after
+  the named stack slots, using the parameter-placement counters. Raw
+  and text emission share the frame geometry. Unnamed aligned pairs
+  skip odd GP and stack slots; unaligned records can straddle the
+  boundary. `va_copy` copies one pointer. Nested unnamed complex uses
+  the GP stream; named placement and RV32 are unchanged. The existing
+  scalar long-double double-model residual is separate.
 - RV32: objects marked ilp32d for GCC interop (583, only with 584);
   named float register arguments NaN-boxed, named float/double overflow
   marshalled through integer registers and stack, mirrored in callee

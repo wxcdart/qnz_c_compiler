@@ -22,6 +22,7 @@ static void riscv64_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
 
     if (c->lowering.is_frameless && !is_isr) return;
     (void)callee_save_mask;
+    int header = zc_target_caller_arg_offset(c);
 
     if (is_isr) {
         static const int caller_regs[15] = {5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31};
@@ -41,7 +42,7 @@ static void riscv64_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
          * (sp restored from the s0 value). */
         int f3 = (c->tgt.isa == ISA_RISCV32) ? 2 : 3;  /* sw (32-bit) vs sd (64-bit) */
         size_t frame = (size_t)c->lowering.frame_delta;
-        riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, -16, 0x13));         /* addi sp, sp, -16 */
+        riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, (int16_t)-header, 0x13));
         riscv_emit_u32(c, rv64_S(RV64_SP, RV64_RA, f3, 8, 0x23));          /* sd/w ra, 8(sp) */
         riscv_emit_u32(c, rv64_S(RV64_SP, RV64_S0, f3, 0, 0x23));          /* sd/w s0, 0(sp) */
         riscv_emit_u32(c, rv64_I(RV64_S0, RV64_SP, 0, 0, 0x13));           /* mv s0, sp */
@@ -64,7 +65,7 @@ static void riscv64_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
     }
 
     size_t aligned = (stack_size + 15) & ~(size_t)15;
-    size_t total = aligned + 16;
+    size_t total = aligned + (size_t)header;
 
     if (c->lowering.omit_frame_pointer) {
         /* Option 4: no frame pointer (s0). The decision in lowering/core.c
@@ -119,11 +120,11 @@ static void riscv64_emit_leave(ZeroCCCompiler *c) {
             if (is_isr) goto restore_isr;
             return;
         }
-        /* Deallocate the frame without knowing its size: s0 = entry_sp - 16. */
+        /* s0 still anchors the register pair after stack realignment. */
         riscv_emit_u32(c, rv64_I(RV64_SP, RV64_S0, 0, 0, 0x13));  /* addi sp, s0, 0 */
         riscv_emit_u32(c, rv64_I(RV64_RA, RV64_SP, 3, 8, 0x03));  /* ld ra, 8(sp) */
         riscv_emit_u32(c, rv64_I(RV64_S0, RV64_SP, 3, 0, 0x03));  /* ld s0, 0(sp) */
-        riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, 16, 0x13)); /* addi sp, sp, 16 */
+        riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, zc_target_caller_arg_offset(c), 0x13));
     }
 restore_isr:
     if (is_isr) {
@@ -1078,13 +1079,8 @@ static void riscv64_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int slot,
     }
 }
 
-/* variadic_spill - spill ALL argument registers (a0..a7, then fa0..fa7) into
- * the 16-slot save area. va_start points the streams just past the slots
- * consumed by named parameters, so the spill is unconditional. (Was a
- * no-op: variadic args were never accessible via va_arg. RV32 keeps the
- * no-op: the 8-byte slot model assumes LP64 pointers/args.) */
-static void riscv64_emit_variadic_spill(ZeroCCCompiler *c, int param_count, int32_t base_offset) {
-    (void)param_count;
+/* RV64 saves only unconsumed GPs and materializes the start pointer. */
+static void riscv64_emit_variadic_spill(ZeroCCCompiler *c, int first, int32_t base_offset) {
     if (c->tgt.isa == ISA_RISCV32) {
         int base = zero_cc_frame_base_reg(c);
         int gp_regs = BE(c)->conv->int_arg_reg_count;
@@ -1094,17 +1090,12 @@ static void riscv64_emit_variadic_spill(ZeroCCCompiler *c, int param_count, int3
         }
         return;
     }
-    int base = zero_cc_frame_base_reg(c);
-    int gp_regs = BE(c)->conv->int_arg_reg_count;
-    int fp_regs = BE(c)->conv->fp_arg_reg_count;
-    for (int i = 0; i < gp_regs; i++) {
-        int r = BE(c)->conv->int_arg_regs[i];
-        riscv64_emit_store(c, r, base, -(base_offset + (int32_t)i * 8));
+    for (int disp = first; disp < ZC_RV64_VA_ENTRY; disp += ZC_RV64_VA_WORD) {
+        int i = (disp - ZC_RV64_VA_GP_BASE) / ZC_RV64_VA_WORD;
+        riscv64_emit_store(c, BE(c)->conv->int_arg_regs[i], RV64_S0, disp);
     }
-    for (int i = 0; i < fp_regs; i++) {
-        int r = BE(c)->conv->fp_arg_regs[i];
-        riscv64_emit_store_fp(c, r, base, -(base_offset + (int32_t)(gp_regs + i) * 8));
-    }
+    BE(c)->core.emit_lea(c, RV64_T0, RV64_S0, first);
+    riscv64_emit_store(c, RV64_T0, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -base_offset));
 }
 
 /* variadic_al_setup - setup for variadic arguments */

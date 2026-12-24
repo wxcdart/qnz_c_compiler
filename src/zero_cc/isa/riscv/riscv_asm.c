@@ -71,14 +71,15 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     }
 
     size_t aligned_sz = (stack_size + 15) & ~((size_t)15);
-    size_t total_alloc = aligned_sz + 16; /* 16 bytes for ra and s0 above s0 */
+    int header = c->tgt.isa == ISA_RISCV64 ? zc_target_caller_arg_offset(c) : 16;
+    size_t total_alloc = aligned_sz + (size_t)header;
 
     if (c->lowering.frame_align > 16) {
         /* Realignment anchors saved registers to SP and the epilogue to s0. */
         const char *st_op = zc_target_is_32bit(c) ? "sw" : "sd";
         size_t N = (size_t)c->lowering.frame_align;
         size_t frame = (size_t)c->lowering.frame_delta;
-        fprintf(out, "\taddi\tsp, sp, -16\n");
+        fprintf(out, "\taddi\tsp, sp, -%d\n", header);
         fprintf(out, "\t%s\tra, %d(sp)\n", st_op, zc_target_slot_size(c));
         fprintf(out, "\t%s\ts0, 0(sp)\n", st_op);
         fprintf(out, "\taddi\ts0, sp, 0\n");
@@ -326,7 +327,8 @@ static void riscv_emit_epilogue_asm(ZeroCCCompiler *c) {
     fprintf(out, "\taddi\tsp, s0, 0\n");
     fprintf(out, "\t%s\tra, %d(sp)\n", ld_op, zc_target_slot_size(c));
     fprintf(out, "\t%s\ts0, 0(sp)\n", ld_op);
-    fprintf(out, "\taddi\tsp, sp, 16\n");
+    int header = c->tgt.isa == ISA_RISCV64 ? zc_target_caller_arg_offset(c) : 16;
+    fprintf(out, "\taddi\tsp, sp, %d\n", header);
     riscv_emit_return_asm(c, cur_fn, out);
 }
 
@@ -1244,9 +1246,8 @@ static void riscv_emit_fp_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *o
     (void)c; (void)src1; (void)src2; (void)out;
 }
 
-/* VARIADIC_SPILL: spill incoming a0..a7 and fa0..fa7 into the 16-slot save area */
-static void riscv_emit_variadic_spill_asm(ZeroCCCompiler *c, int param_count, int32_t base_offset, FILE *out) {
-    (void)param_count;
+/* RV64 saves only unconsumed GPs and materializes the start pointer. */
+static void riscv_emit_variadic_spill_asm(ZeroCCCompiler *c, int first, int32_t base_offset, FILE *out) {
     if (c->tgt.isa == ISA_RISCV32) {
         int base = zero_cc_frame_base_reg(c);
         int gp_regs = BE(c)->conv->int_arg_reg_count;
@@ -1256,17 +1257,13 @@ static void riscv_emit_variadic_spill_asm(ZeroCCCompiler *c, int param_count, in
         }
         return;
     }
-    int base = zero_cc_frame_base_reg(c);
-    int gp_regs = BE(c)->conv->int_arg_reg_count;
-    int fp_regs = BE(c)->conv->fp_arg_reg_count;
-    for (int i = 0; i < gp_regs; i++) {
-        int r = BE(c)->conv->int_arg_regs[i];
-        riscv_emit_store_asm(c, r, base, zero_cc_frame_disp(c, -(base_offset + (int32_t)i * 8)), out);
+    int fp = BE(c)->fp_reg;
+    for (int disp = first; disp < ZC_RV64_VA_ENTRY; disp += ZC_RV64_VA_WORD) {
+        int i = (disp - ZC_RV64_VA_GP_BASE) / ZC_RV64_VA_WORD;
+        riscv_emit_store_asm(c, BE(c)->conv->int_arg_regs[i], fp, disp, out);
     }
-    for (int i = 0; i < fp_regs; i++) {
-        int r = BE(c)->conv->fp_arg_regs[i];
-        riscv_emit_store_fp_asm(c, r, base, zero_cc_frame_disp(c, -(base_offset + (int32_t)(gp_regs + i) * 8)), out);
-    }
+    BE(c)->core.emit_lea_asm(c, 5 /* t0 */, fp, first, out);
+    riscv_emit_store_asm(c, 5 /* t0 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -base_offset), out);
 }
 
 /* FP CVTSF: fcvt.d.w / fcvt.d.l fd, rs (int -> double) */

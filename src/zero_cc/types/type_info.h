@@ -641,6 +641,10 @@ static inline int zero_cc_effective_call_params(ZeroCCCompiler *c,
 }
 
 static inline ZeroCCType zc_builtin_va_list_type(ZeroCCCompiler *c) {
+    if (c->tgt.isa == ISA_RISCV64) {
+        ZeroCCType v = zero_cc_type_void();
+        return zero_cc_type_ptr(&v);
+    }
     return zero_cc_type_va_list((size_t)zc_target_ptr_size(c), c->tgt.isa == ISA_AARCH64);
 }
 

@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/rv64_va_arg_lower.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/a32_vfp_groups.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
@@ -28,6 +29,15 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
         int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
         ZeroCCFunction *fn = zero_cc_get_current_fn(c);
 
+        if (c->tgt.isa == ISA_RISCV64) {
+            if (ap_addr != TEMP_NONE && fn && fn->variadic_gp_save_off) {
+                int start = zc_alloc_temp(c);
+                ir_emit_load(c, start, BE(c)->fp_reg, -fn->variadic_gp_save_off);
+                ir_emit_store_64(c, start, ap_addr);
+            }
+            c->expr.is_float = 0;
+            return VREG_0;
+        }
         if (ap_addr != TEMP_NONE && fn) {
 
             /* Save area base: above all named locals (mirrors the
@@ -400,6 +410,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         ZcHfaLayout hfa = zc_hfa_layout_ti(c, t_t, ZC_HFA_VA_ARG);
         if (zc_a64_try_va_hfa(c, arena, node, t_t, hfa, &hfa_addr)) return hfa_addr;
         if (c->tgt.isa == ISA_AARCH64) return zc_lower_a64_va_arg(c, arena, node, t_t);
+        if (c->tgt.isa == ISA_RISCV64) return zc_lower_rv64_va_arg(c, arena, node, t_t);
 
         /* GNU variably-modified struct: passed as two consecutive GP
          * units - the object pointer, then the total runtime size.
@@ -640,13 +651,6 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     return obj;
                 }
             }
-            /* Sprint 985: nested callees keep the internal FP-stream
-             * convention on the caller side, so va_arg must not read
-             * the psABI GP stream there. */
-            if (route == ZC_CX_ARG_RV64_GP || route == ZC_CX_ARG_RV64_QUAD_REF) {
-                int rv_obj = zc_cx_rv_va_arg(c, arena, node, el_sz);
-                if (rv_obj != TEMP_NONE) return rv_obj;
-            }
             bool one_slot = layout.fp_units == 1;
             size_t csz = layout.object_bytes;
             if (!c->is_win64_abi && (el_fp || el_sz == 1 || el_sz == 2 || el_sz == 4 || el_sz == 8) &&
@@ -861,40 +865,6 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 int ho2 = zc_alloc_temp(c); ir_emit_add(c, ho2, result_v, p16);
                 ir_emit_store_64(c, ho2, a_ov);
                 ir_emit_label(c, en_l);
-            }
-            c->expr.is_float = 0;
-            return result_v;
-        }
-        if (t_t && type_is_vector(t_t) && type_size(t_t) == 16 &&
-            c->tgt.isa == ISA_RISCV64) {
-            /* Sprint 717: va_arg(ap, 16-byte vector) on RISC-V64. The caller marshals the value as the same two
-             * consecutive GP chunks as a named 16-byte vector (or a
-             * 16-byte struct), each chunk independently spilling to
-             * the overflow area once the GP register window is
-             * exhausted. Materialize both chunks into a stack object
-             * and return its ADDRESS (vector expressions are
-             * address-form). The generic scalar path below read only
-             * chunk 0 as a value, so the consumer dereferenced the
-             * vector's first eight bytes as a pointer and segfaulted;
-             * it also left chunk 1 in the stream for the next va_arg. */
-            int result_v = zc_alloc_temp(c);
-            int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
-            if (ap_addr != TEMP_NONE) {
-                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                c->loc.stack_frame += 16;
-                ir_emit_lea(c, result_v, BE(c)->fp_reg, -c->loc.stack_frame);
-                for (int ch = 0; ch < 2; ch++) {
-                    int chunk = zc_alloc_temp(c);
-                    zc_va_read_unit(c, ap_addr, false, chunk);
-                    int dst = result_v;
-                    if (ch > 0) {
-                        int o8 = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, o8, 8);
-                        dst = zc_alloc_temp(c);
-                        ir_emit_add(c, dst, result_v, o8);
-                    }
-                    ir_emit_store_64(c, chunk, dst);
-                }
             }
             c->expr.is_float = 0;
             return result_v;

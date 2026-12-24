@@ -570,6 +570,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         int xmm_idx = 0;
         int int_idx = 0;
         int stack_idx = 0;
+        int caller_arg_base = c->tgt.isa == ISA_RISCV64 ? zc_target_caller_arg_offset(c) : 16;
         int a32_vfp[ZC_A32_VFP_MAX];
         uint32_t a32_group_used = 0;
         bool a32_vfp_on = false, a32_double_window = false;
@@ -693,7 +694,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             if (!cap_byref && (!fn->is_nested || c->opts.ext80_long_double) && c->tgt.isa == ISA_X86_64 && !is_ms_fn && (sym->type.is_long_double || (zero_cc_type_is_complex(&sym->type) && sym->type.base && sym->type.base->is_long_double))) {
                 /* Sprint 524/526: LD/_Complex LD param (fixed or named variadic): SysV x87 stack slot. */
                 bool cx = zero_cc_type_is_complex(&sym->type); if (stack_idx & 1) stack_idx++;
-                int32_t caller_off = 16 + 8 * stack_idx;
+                int32_t caller_off = caller_arg_base + 8 * stack_idx;
                 for (int half = 0; half < (cx ? 2 : 1); half++) {
                     ld_convert_src[ld_convert_count] = caller_off + 16 * half;
                     ld_convert_dst[ld_convert_count++] = -(sym->stack_offset - 16 * half);
@@ -737,7 +738,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         ir_emit_param_save_int(c, int_idx, dst);
                         int_idx++;
                     } else {
-                        int32_t caller_off = 16 + 8 * stack_idx;
+                        int32_t caller_off = caller_arg_base + 8 * stack_idx;
                         ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
                         ir_emit_store(c, VREG_0, BE(c)->fp_reg, -dst);
                         stack_idx++;
@@ -761,7 +762,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     int nch = (int)group.units;
                     for (int ch = 0; ch < nch; ch++) {
                         int32_t chunk_off = sym->stack_offset - ch * 8;
-                        int32_t caller_off = 16 + 8 * stack_idx + 8 * ch;
+                        int32_t caller_off = caller_arg_base + 8 * stack_idx + 8 * ch;
                         ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
                         ir_emit_store(c, VREG_0, BE(c)->fp_reg, -chunk_off);
                     }
@@ -787,7 +788,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     int_idx++;
                 } else {
                     /* Sprint 442: 32-bit targets use their own caller offset and 4-byte slots. */
-                    int32_t caller_off = zc_target_is_32bit(c) ? zc_target_caller_arg_offset(c) + zc_target_slot_size(c) * stack_idx : 16 + 8 * stack_idx;
+                    int32_t caller_off = zc_target_is_32bit(c) ? zc_target_caller_arg_offset(c) + zc_target_slot_size(c) * stack_idx : caller_arg_base + 8 * stack_idx;
                     ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
                     ir_emit_store(c, VREG_0, BE(c)->fp_reg, -pt_off);
                     stack_idx++;
@@ -843,7 +844,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 stack_idx = (stack_idx + nch - 1) & ~(nch - 1); /* type-aligned slot */
                 for (int ch = 0; ch < nch; ch++) {
                     int32_t chunk_off = sym->stack_offset - ch * 8;
-                    int32_t caller_off = 16 + 8 * stack_idx + 8 * ch;
+                    int32_t caller_off = caller_arg_base + 8 * stack_idx + 8 * ch;
                     ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
                     ir_emit_store(c, VREG_0, BE(c)->fp_reg, -chunk_off);
                 }
@@ -878,7 +879,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         ir_emit_param_save_int(c, int_idx, chunk_off);
                         int_idx++;
                     } else {
-                        int32_t caller_off = 16 + 8 * stack_idx;
+                        int32_t caller_off = caller_arg_base + 8 * stack_idx;
                         ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
                         ir_emit_store(c, VREG_0, BE(c)->fp_reg, -chunk_off);
                         stack_idx++;
@@ -959,7 +960,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         ir_emit_param_save_int(c, int_idx, chunk_off);
                         int_idx++;
                     } else {
-                        int32_t caller_off = cx32 ? zc_target_caller_arg_offset(c) + zc_target_slot_size(c) * stack_idx : 16 + 8 * stack_idx;
+                        int32_t caller_off = cx32 ? zc_target_caller_arg_offset(c) + zc_target_slot_size(c) * stack_idx : caller_arg_base + 8 * stack_idx;
                         ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
                         ir_emit_store(c, VREG_0, BE(c)->fp_reg, -chunk_off);
                         stack_idx++;
@@ -1195,7 +1196,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
         }
 
-        if (fn->is_variadic) {
+        if (fn->is_variadic && c->tgt.isa == ISA_RISCV64) {
+            /* Save the native starting cursor in a local, using the actual
+             * incoming placement above rather than a second parameter count. */
+            c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + ZC_RV64_VA_WORD;
+            fn->variadic_gp_save_off = c->loc.stack_frame;
+            ir_emit_variadic_spill(c, zc_rv64_va_first(int_idx, stack_idx), fn->variadic_gp_save_off);
+        } else if (fn->is_variadic) {
             /* AAPCS64 banks rise toward their top fields; other targets
              * retain the existing descending spill area and cursor. */
             bool a64 = c->tgt.isa == ISA_AARCH64;

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/isa/target_traits.h"
+#include "zero_cc/isa/riscv/riscv64_vararg.h"
 #include "zero_cc/core/compiler_state.h"
 #include "zero_cc/core/buffers.h"
 #include "zero_cc/types/token.h"
@@ -688,6 +689,8 @@ static inline int zc_target_red_zone_bytes(const ZeroCCCompiler *c) {
 }
 
 static inline int zc_target_caller_arg_offset(const ZeroCCCompiler *c) {
+    if (c->tgt.isa == ISA_RISCV64 && c->lowering.current_func_idx < c->syms.function_count &&
+        c->syms.functions[c->lowering.current_func_idx].is_variadic) return ZC_RV64_VA_ENTRY;
     return (int)zc_target_traits(c)->caller_stack_arg_offset;
 }
 
