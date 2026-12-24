@@ -588,3 +588,14 @@ under musl's GNU/BSD group. Strict ISO, POSIX-only and X/Open-only
 profiles hide both. Linked probes use a synthetic passwd lookup
 to check caller and library storage and a lookup miss. There is no
 provider, lookup policy or header selection change.
+
+### Linux file offset type (Sprint 1196)
+
+Virtual `unistd.h`, `sys/types.h` and POSIX-profile `stdio.h` now share
+musl's `__DEFINED_off_t` guard and signed 64-bit `off_t`: `long long` on
+ARM32/RV32 and `long` on LP64. Mixed virtual and physical include order
+must not overwrite the type. The existing `lseek` result and the offset
+or length arguments to `lseek`, `pread`, `pwrite` and `ftruncate` use
+that type. The other `pread` and `pwrite` positions, legacy names,
+providers, route selection and non-Linux declarations are unchanged.
+`fseeko` and `ftello` remain separate work.

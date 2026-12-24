@@ -912,6 +912,53 @@ def check_stdio_position_types(zc, sysroot, scratch, musl_first):
     return failures
 
 
+def check_off_t_contract(zc, sysroot, scratch, musl_first):
+    orders = (("stdio.h",), ("unistd.h",), ("sys/types.h",),
+              ("stdio.h", "sys/types.h"), ("sys/types.h", "stdio.h"),
+              ("unistd.h", "stdio.h", "sys/types.h"),
+              ("stdio.h", "sys/types.h", "unistd.h"))
+    routes = [(arch, None) for arch in CORE_HEADER_TARGETS] + [("x86-64", sysroot)]
+    failures = []
+    passed = 0
+    cases = 0
+    for arch, root in routes:
+        spelling = "long long" if arch in ("aarch32", "riscv32") else "long"
+        for dialect in ("c11", "gnu11", "c23", "gnu23"):
+            for first, *rest in orders:
+                cases += 1
+                expected = root / "include" / first if root and first in musl_first else None
+                after = "".join(f"#include <{header}>\n" for header in rest)
+                statements = [
+                    '_Static_assert(sizeof(off_t) == 8 && (off_t)-1 < 0, "off_t width and sign");',
+                    f'_Static_assert(_Generic((off_t)0, {spelling}: 1, default: 0), "off_t rank");',
+                ]
+                if "unistd.h" in (first, *rest):
+                    wide_seek = 'off_t (*)(int, off_t, int)'
+                    wide_truncate = 'int (*)(int, off_t)'
+                    count_type = "size_t" if root and "unistd.h" in musl_first else "long"
+                    wide_read = f'long (*)(int, void *, {count_type}, off_t)'
+                    wide_write = f'long (*)(int, const void *, {count_type}, off_t)'
+                    for name, signature in (("lseek", wide_seek), ("ftruncate", wide_truncate),
+                                            ("pread", wide_read), ("pwrite", wide_write)):
+                        statements.append(f'_Static_assert(_Generic(&{name}, {signature}: '
+                                          f'1, default: 0), "{name} off_t contract");')
+                error = compile_header(first, statements, zc, scratch, arch, dialect,
+                                       sysroot=root, expected_header=expected, after_include=after,
+                                       features=("-D_POSIX_C_SOURCE=200809L",))
+                if not error and root and rest:
+                    deps = (scratch / "probe.d").read_text(encoding="utf-8").partition(":")[2]
+                    paths = {(scratch / dep).resolve() for dep in deps.replace("\\\n", " ").split()}
+                    if any((root / "include" / h in paths) != (h in musl_first) for h in rest):
+                        error = "secondary header did not follow its configured route"
+                if error:
+                    route = "bundled" if root else "virtual"
+                    failures.append(f"off_t {route} {arch} {dialect} {first}/{rest}: {error}")
+                else:
+                    passed += 1
+    print(f"off_t standalone types and include orders: {passed}/{cases} passed")
+    return failures
+
+
 def check_wctomb_header_order(zc, sysroot, scratch, musl_first):
     signature = ('_Static_assert(_Generic(&wctomb, int (*)(char *, wchar_t): 1, default: 0), '
                  '"wctomb type");')
@@ -957,6 +1004,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_wctomb_header_order(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdio_stream_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdio_position_types(zc, sysroot, scratch, musl_first))
+    failures.extend(check_off_t_contract(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_xopen_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_suboption_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_posix_bsd_modes(zc, sysroot, scratch, musl_first))

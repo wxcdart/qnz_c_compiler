@@ -1,6 +1,8 @@
 #ifndef ZERO_CC_CORE_VIRTUAL_HEADERS_STDIO_H
 #define ZERO_CC_CORE_VIRTUAL_HEADERS_STDIO_H
 
+#include "zero_cc/core/virtual_headers_posix_types.h"
+
 /* Text served by the virtual <stdio.h> dispatcher. */
 static inline const char *zc_builtin_stdio_h(void) {
     return
@@ -41,6 +43,9 @@ static inline const char *zc_builtin_stdio_h(void) {
         "char *tempnam(const char *directory, const char *prefix);\n"
         "#endif\n"
         "#if defined(_POSIX_SOURCE) || defined(_POSIX_C_SOURCE) || defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) || defined(_BSD_SOURCE) || defined(_DEFAULT_SOURCE) || defined(_ALL_SOURCE) || !defined(__STRICT_ANSI__)\n"
+        "#ifdef __linux__\n"
+        ZC_VIRTUAL_LINUX_OFF_T
+        "#endif\n"
         "FILE* fdopen(int fd, const char *mode);\n"
         "FILE *popen(const char *command, const char *mode);\nint pclose(FILE *stream);\n"
         "int dprintf(int fd, const char *format, ...);\n"

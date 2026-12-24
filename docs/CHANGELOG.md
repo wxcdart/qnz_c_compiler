@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1196: Share Linux `off_t` across virtual `unistd.h`, `sys/types.h` and POSIX `stdio.h`, with wide offsets in the existing unistd interfaces.
+
 - Sprint 1195: Match musl `cuserid` and `L_cuserid` in virtual `stdio.h` under GNU/BSD profiles.
 
 - Sprint 1194: Declare the legacy `mktemp` in virtual `stdlib.h` under the musl GNU/BSD profiles.
