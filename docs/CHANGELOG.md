@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1208: Keep inclusive scalable RVV loops advancing at the last lane. The original `<=` condition now reaches RVV lowering, whose AVL is the overflow-capped remaining count including the final element instead of zero at equality. SVE and fixed-width lowering are unchanged.
+
 - Sprint 1209: Declare all nine rand48 functions in virtual `stdlib.h` under the same X/Open and extension profiles as musl. Configured-header precedence and the libc provider are unchanged.
 
 - Sprint 1207: Keep generic fixed 128-bit builtin operations scalar on RV64GC. Unaligned load/store and vector returns work without V; RVV and Zvfhmin opt-ins and the return ABI are unchanged.

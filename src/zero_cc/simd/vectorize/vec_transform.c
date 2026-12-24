@@ -527,38 +527,46 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
         int esz = vinfo->is_double ? 3 : (vinfo->elem_size == 2) ? 1 : (vinfo->elem_size == 1) ? 0 : 2;
         int step_t = -1;
 
+        int scalable_ctrl_n = 2;
         if (vinfo->is_rvv) {
+            /* Sprint 1208: inclusive bound has bound - counter + 1 lanes
+             * left; the bare difference is zero at equality (VL=0, no
+             * progress). Masking to 62 bits before +1 keeps the count
+             * positive, overflow-free, and never above the true count. */
             int rem_t = zc_alloc_temp(c);
             int vl_t = zc_alloc_temp(c);
-            Instr sub_rem = {
-                .op = OP_SUB,
-                .temp_dest = (uint32_t)rem_t,
-                .temp_src1 = bound_t,
-                .temp_src2 = (uint32_t)cur_var_t,
-                .cond = 0,
-                .flags_out = 0xFF,
-                .flags_in = 0xFF,
-                .imm = 0,
-                .imm64 = 0,
-                .label_idx = 0
-            };
-            Instr setvl = {
-                .op = OP_RVV_VSETVLI,
-                .temp_dest = (uint32_t)vl_t,
-                .temp_src1 = (uint32_t)rem_t,
-                .temp_src2 = TEMP_NONE,
-                .cond = 0,
-                .flags_out = 0xFF,
-                .flags_in = 0xFF,
-                .imm = (int16_t)esz,
-                .imm64 = 0,
-                .label_idx = 0
-            };
-            ir_insert_at(c, (size_t)insert_pos, sub_rem);
-            ir_insert_at(c, (size_t)(insert_pos + 1), setvl);
-            for (int z = 0; z < splat_n; z++) if (splat_def[z] >= insert_pos) splat_def[z] += 2;
-            end_idx += 2;
-            zc_vec_shift_red(vinfo, insert_pos, 2); if (vinfo->inc_instr_idx >= insert_pos) vinfo->inc_instr_idx += 2;
+            Instr seq[6];
+            int seq_n = 0;
+            seq[seq_n++] = (Instr){.op = OP_SUB, .temp_dest = (uint32_t)rem_t,
+                .temp_src1 = bound_t, .temp_src2 = (uint32_t)cur_var_t,
+                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+            int avl_t = rem_t;
+            if (vinfo->bound_inclusive) {
+                int mask_t = zc_alloc_temp(c), capped_t = zc_alloc_temp(c);
+                int one_t = zc_alloc_temp(c), count_t = zc_alloc_temp(c);
+                seq[seq_n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)mask_t,
+                    .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE, .flags_out = 0xFF,
+                    .flags_in = 0xFF, .imm = -1, .imm64 = INT64_C(0x3fffffffffffffff)};
+                seq[seq_n++] = (Instr){.op = OP_AND, .temp_dest = (uint32_t)capped_t,
+                    .temp_src1 = (uint32_t)rem_t, .temp_src2 = (uint32_t)mask_t,
+                    .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+                seq[seq_n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)one_t,
+                    .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE, .flags_out = 0xFF,
+                    .flags_in = 0xFF, .imm = 1, .imm64 = 1};
+                seq[seq_n++] = (Instr){.op = OP_ADD, .temp_dest = (uint32_t)count_t,
+                    .temp_src1 = (uint32_t)capped_t, .temp_src2 = (uint32_t)one_t,
+                    .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+                avl_t = count_t;
+            }
+            seq[seq_n++] = (Instr){.op = OP_RVV_VSETVLI, .temp_dest = (uint32_t)vl_t,
+                .temp_src1 = (uint32_t)avl_t, .temp_src2 = TEMP_NONE, .flags_out = 0xFF,
+                .flags_in = 0xFF, .imm = (int16_t)esz};
+            for (int q = 0; q < seq_n; q++)
+                ir_insert_at(c, (size_t)(insert_pos + q), seq[q]);
+            scalable_ctrl_n = seq_n;
+            for (int z = 0; z < splat_n; z++) if (splat_def[z] >= insert_pos) splat_def[z] += seq_n;
+            end_idx += seq_n;
+            zc_vec_shift_red(vinfo, insert_pos, seq_n); if (vinfo->inc_instr_idx >= insert_pos) vinfo->inc_instr_idx += seq_n;
             step_t = vl_t;
         } else if (vinfo->is_sve) {
             int cnt_t = zc_alloc_temp(c);
@@ -607,7 +615,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                             .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
                             .imm = (int16_t)esz_code,
                             .imm64 = splat_is_fp[z] ? 1 : 0, .label_idx = 0};
-                int pos = insert_pos + 2 + z;
+                int pos = insert_pos + scalable_ctrl_n + z;
                 ir_insert_at(c, (size_t)pos, bc);
                 end_idx++;
                 zc_vec_shift_red(vinfo, pos, 1);

@@ -53,6 +53,7 @@ typedef struct {
     int test_instr_idx;        /* Index of loop exit test JE */
     int cmp_instr_idx;         /* Index of loop exit CMP */
     bool bound_is_src2;        /* True if bound is cmp operand temp_src2 */
+    bool bound_inclusive;      /* Scalable test is counter <= bound (Sprint 1208) */
     bool is_scalable;          /* True if scalable loop (RVV vsetvli or SVE whilelt) */
     bool is_rvv;               /* True if RVV scalable loop */
     bool is_sve;               /* True if SVE scalable loop */

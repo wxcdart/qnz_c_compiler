@@ -263,7 +263,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     vinfo->has_mixed_width = false; vinfo->has_general_divmod = false;
     vinfo->narrow_esz = 0; vinfo->rt_bound = false;
     vinfo->rt_bound_temp = TEMP_NONE; vinfo->rt_width = 0;
-    vinfo->rt_init = 0; vinfo->rt_le = false;
+    vinfo->rt_init = 0; vinfo->rt_le = false; vinfo->bound_inclusive = false;
 
     int start = loop->header_idx;
     int end = loop->exit_idx;
@@ -652,6 +652,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                     vinfo->test_instr_idx = test_idx;
                     vinfo->cmp_instr_idx = cmp_idx;
                     vinfo->bound_is_src2 = (!c1 && c2);
+                    vinfo->bound_inclusive = (cs->cond == CC_LE || cs->cond == CC_GE);
                     vinfo->bound_temp = TEMP_NONE;
                 } else {
                     bool has_avx = state->comp && state->comp->tgt.has_avx && (state->target_isa == ISA_X86_64);
@@ -827,6 +828,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                         vinfo->test_instr_idx = test_idx;
                         vinfo->cmp_instr_idx = cmp_idx;
                         vinfo->bound_is_src2 = true;
+                        vinfo->bound_inclusive = (cs->cond == CC_LE);
                     }
                 } else if (o1_inv && !o2_inv && (cs->cond == CC_GT || cs->cond == CC_GE)) {
                     uint32_t ctr_t = o2;
@@ -853,6 +855,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                         vinfo->test_instr_idx = test_idx;
                         vinfo->cmp_instr_idx = cmp_idx;
                         vinfo->bound_is_src2 = false;
+                        vinfo->bound_inclusive = (cs->cond == CC_GE);
                     }
                 }
             }
