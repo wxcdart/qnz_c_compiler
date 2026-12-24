@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1148: Correct the return types of virtual `setbuf` and `setlinebuf` to `void`, matching musl and rejecting code that uses their return values.
+
 - Sprint 1147: Match musl buffering modes in virtual `stdio.h`: `_IOLBF` is 1 and `_IONBF` is 2. This restores the requested line-buffered or unbuffered behavior with `setvbuf`.
 
 - Sprint 1146: Declare `fputc`, `putc`, and `getc` in virtual `stdio.h`, matching musl. The runtime and header selection are unchanged.

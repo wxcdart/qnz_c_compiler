@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-24T00:14:06Z
+timestamp: 2026-12-24T00:19:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-24 — Updated `frontend-and-types.md`
+- Sprint 1148: Correct the return types of virtual setbuf and setlinebuf to void.
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1147: Match virtual stdio buffering mode constants to musl and verify the actual pipe behavior.

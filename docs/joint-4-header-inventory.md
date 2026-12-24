@@ -180,3 +180,11 @@ change line-buffered output was readable before newline, and unbuffered
 output was held until newline. Virtual and configured headers now both
 use `_IOFBF=0`, `_IOLBF=1`, and `_IONBF=2`. Header selection, declarations,
 and the musl implementation are unchanged.
+
+### Stdio buffering setter signatures (Sprint 1148)
+
+Virtual `setbuf` and `setlinebuf` returned `int` in their declarations,
+letting callers expect a nonexistent value. They now use `void` like
+musl. The configured `setlinebuf` visibility remains a GNU/BSD extension;
+the virtual header has not changed when it exposes the name. Both
+header routes keep the same provider and buffering behavior.
