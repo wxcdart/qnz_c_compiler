@@ -192,8 +192,26 @@ def errno_value_probes(reference):
         yield f'_Static_assert({name} == {value}, "errno {name}");'
 
 
+def missing_call_diagnostic(stderr, name, header, excluded):
+    primary = [line for line in stderr.splitlines() if line.startswith("<stdin>:")]
+    if excluded:
+        diagnostic = (f"error: '{name}' is not provided by the bundled <{header}> "
+                      "(virtual-header exclusion); implicit declaration would silently bind "
+                      "the host libc symbol")
+        if not primary or not primary[0].endswith(": " + diagnostic):
+            return False
+        # An exclusion can also trigger the same identifier's follow-on error.
+        follow_on = primary[0].removesuffix(diagnostic) + f"error: use of undeclared identifier '{name}'"
+        suffix = r"(?:; did you mean '[A-Za-z_]\w*'\?)?"
+        return len(primary) == 1 or (len(primary) == 2 and
+                                    bool(re.fullmatch(re.escape(follow_on) + suffix, primary[1])))
+    diagnostic = r": warning: implicit declaration of function '" + re.escape(name) + r"'(?:[; (]|$)"
+    return len(primary) == 1 and bool(re.search(diagnostic, primary[0]))
+
+
 def compile_header(header, statements, zc, scratch, arch="x86-64", dialect="gnu11",
-                   sysroot=None, expected_header=None, features=(), after_include=""):
+                   sysroot=None, expected_header=None, features=(), after_include="",
+                   missing_call=None):
     source = scratch / "probe.c"
     deps = scratch / "probe.d"
     output = scratch / "probe.o"
@@ -206,6 +224,12 @@ def compile_header(header, statements, zc, scratch, arch="x86-64", dialect="gnu1
     result = run([str(zc), "--target", arch, f"-std={dialect}", *options, *features,
                   "-O0", "-c", "-MD", "-MF", str(deps), source.name, "-o",
                   str(output)], scratch, env={"PATH": str(scratch / "empty-path")})
+    if missing_call and missing_call[1]:
+        name, _ = missing_call
+        if (result.returncode > 0 and not output.exists() and
+                missing_call_diagnostic(result.stderr, name, header, excluded=True)):
+            return None
+        return f"expected hard exclusion for {name}, exit {result.returncode}: {result.stderr.strip()}"
     if result.returncode or not (deps.is_file() and output.is_file()):
         return result.stderr.strip() or f"compile exit {result.returncode} or missing output"
     dep_text = deps.read_text(encoding="utf-8").partition(":")[2].replace("\\\n", " ")
@@ -222,6 +246,11 @@ def compile_header(header, statements, zc, scratch, arch="x86-64", dialect="gnu1
         if not sysroot or sysroot / "include" / header in paths or any(
                 not p.is_relative_to(sysroot) for p in paths):
             return f"expected virtual <{header}>, dependencies were {dep_text.strip()}"
+    if missing_call:
+        name, _ = missing_call
+        if missing_call_diagnostic(result.stderr, name, header, excluded=False):
+            return None
+        return f"expected implicit warning for {name}: {result.stderr.strip() or 'call compiled silently'}"
     return result.stderr.strip() or None
 
 
@@ -338,7 +367,7 @@ def default_name_status(error, name):
 
 def check_default(header, names, exclusions, unresolved, zc, scratch, strict):
     failures = []
-    counts = dict(present=0, excluded=0, unresolved=0)
+    counts = dict(present=0, excluded=0, unresolved=0, excluded_calls=0, unresolved_calls=0)
     for name in sorted(unresolved - names):
         failures.append(f"default <{header}> {name}: unresolved entry no longer in musl reference")
     for dialect in ("gnu11", "gnu23"):
@@ -347,14 +376,22 @@ def check_default(header, names, exclusions, unresolved, zc, scratch, strict):
             error = compile_header(header, [declaration_probe(header, name)],
                                    zc, scratch, dialect=dialect)
             state = default_name_status(error, name)
-            if header == "stdio.h" and name == "fputc":
-                # A real call is the separate warning/exit-zero control.
+            excluded = name in exclusions
+            if state == "absent" and (excluded or name in unresolved):
+                # Calling a missing name is distinct from referencing its address.
+                # Do not let a quiet implicit fallback or an unrelated error pass.
+                call_error = compile_header(header, [f"(void){name}();"], zc, scratch,
+                                            dialect=dialect, missing_call=(name, excluded))
+                if call_error:
+                    failures.append(f"{label}: call: {call_error}")
+                else:
+                    counts["excluded_calls" if excluded else "unresolved_calls"] += 1
+            if header == "stdio.h" and name == "fputc" and state == "present":
+                # Positive control: a declared libc function works as a real call.
                 call_error = compile_header(header, ["(void)fputc(65, stdout);"],
                                             zc, scratch, dialect=dialect)
-                if default_name_status(call_error, name) != state:
-                    failures.append(f"{label}: call and declaration disagree: {call_error or 'call compiled'}")
-                elif state == "absent":
-                    error = call_error
+                if call_error:
+                    failures.append(f"{label}: call: {call_error}")
             if state == "unexpected":
                 failures.append(f"{label}: {error}")
             elif name in exclusions:
@@ -399,7 +436,8 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     if misfiled:
         raise ValueError(f"unresolved ledger names non-paired headers: {sorted(misfiled)}")
     counts = dict(virtual=0, paired=0, names=0, excluded=0,
-                  default_present=0, default_excluded=0, default_unresolved=0)
+                  default_present=0, default_excluded=0, default_unresolved=0,
+                  default_excluded_calls=0, default_unresolved_calls=0)
     default_inputs = []
     for header in sorted(headers):
         arch, type_name = VECTOR_TYPES.get(header, ("x86-64", None))
@@ -488,6 +526,8 @@ def main():
           f"{counts['names']} musl function names covered, {counts['excluded']} exact exclusions")
     print(f"default virtual name/mode checks: {counts['default_present']} present, "
           f"{counts['default_excluded']} exact exclusions, {counts['default_unresolved']} unresolved")
+    print(f"default missing libc calls: {counts['default_excluded_calls']} hard exclusions, "
+          f"{counts['default_unresolved_calls']} recorded implicit warnings")
     return bool(failures)
 
 

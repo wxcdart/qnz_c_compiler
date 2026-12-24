@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-24T01:26:18Z
+timestamp: 2026-12-24T01:36:03Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -179,6 +179,7 @@ placement: [abi-sysv-x86_64.md](./abi-sysv-x86_64.md),
 - Virtual `math.h` also declares `cosh`, `sinh`, `tanh` and their `f` forms (1154), using the existing musl provider.
 - Board, Mach-O, and PE/COFF targets reject bundled or identified Linux/musl sysroots (1155). Unmarked custom roots retain their header behavior.
 - Virtual `math.h` restores `asinf`, `atanf`, and float/double `scalbn` and `scalbln` declarations (1156).
+- The header gate also compiles direct calls for known missing names, separating hard exclusions from unresolved implicit warnings (1157).
 - Virtual `sys/mman.h` and `linux/mman.h` share the guarded values of `MAP_HUGETLB` and `MAP_FIXED_NOREPLACE` in either include order (1139). Virtual `sys/mman.h` also defines `MAP_FIXED` as `0x10`, matching the five musl target references (1143). The virtual `MLOCK_ONFAULT` stays in `linux/mman.h`, while musl exposes it from `sys/mman.h` with `_GNU_SOURCE`. Mapping functions and header selection are unchanged.
 
 ## 12. C23 `auto`/`constexpr` (extensions beyond C23)

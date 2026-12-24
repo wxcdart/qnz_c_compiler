@@ -272,3 +272,13 @@ double forms of `scalbn` (int exponent) and `scalbln` (long exponent).
 Default coverage is 324 present, 23 exact exclusions, and 456 unresolved
 names per native mode. The runtime, long-double scope, and platform
 precedence rules are unchanged.
+
+### Missing libc call diagnostics (Sprint 1157)
+
+For each absent recorded function in the default virtual-header inventory,
+the checker now compiles a real call independently of its address probe.
+The 23 exact exclusions must still reject the call. The unresolved ledger
+records 456 names per native mode whose calls still warn, not supported
+API or exclusions. A quiet fallback, wrong diagnostic, or new gap fails
+the normal gate; strict mode still fails every unresolved name. The
+compiler's behavior and the inventory are unchanged by this gate slice.
