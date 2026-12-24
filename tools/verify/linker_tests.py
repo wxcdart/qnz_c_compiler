@@ -1094,6 +1094,43 @@ def case_strip_bss_preservation():
         check("strip_bss_preservation", ok, detail)
 
 
+def case_arm32_abs32_addend():
+    name = "arm32_abs32_addend"
+    assembler = shutil.which("arm-linux-gnueabihf-as") or shutil.which("arm-linux-as")
+    qemu = shutil.which("qemu-arm-static") or shutil.which("qemu-arm")
+    if not assembler or not qemu:
+        result(name, "skip", "requires an ARM assembler and qemu-arm")
+        return
+
+    with tempfile.TemporaryDirectory(prefix="zc-arm32-abs32-") as work:
+        caller, slots, exe = (os.path.join(work, n) for n in ("main.o", "slots.o", "app"))
+        for mode in ("rel", "mixed_rel_rela"):
+            for gc in (False, True):
+                label = f"{name}_{mode}" + ("_gc" if gc else "")
+                cdef = ["-DUSE_RELA"] if mode == "mixed_rel_rela" else []
+                adef = ["--defsym", "USE_RELA=1"] if cdef else []
+                p = subprocess.run([assembler, *adef, "-o", slots,
+                                    src("arm32_abs32_addend_neg.s")],
+                                   capture_output=True, text=True, timeout=30)
+                if p.returncode:
+                    check(label, False, f"assemble failed: {p.stderr.strip()}")
+                    continue
+                target = ["--target", "aarch32"]
+                rc, _, err = zc([*target, *cdef, "-O0", "-c",
+                                 src("arm32_abs32_addend.c"), "-o", caller])
+                if rc:
+                    check(label, False, f"compile failed: {err.strip()}")
+                    continue
+                gc_flags = ["--gc-sections"] if gc else []
+                rc, _, err = zc([*target, "--zerocc-link", "--no-zerocc-rt",
+                                 *gc_flags, caller, slots, "-o", exe])
+                if rc:
+                    check(label, False, f"link failed: {err.strip()}")
+                    continue
+                p = subprocess.run([qemu, exe], capture_output=True, text=True, timeout=30)
+                check(label, p.returncode == 0, f"exit={p.returncode} {p.stderr.strip()}")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--strict", action="store_true", help="make any skipped test fail the gate")
@@ -1175,6 +1212,9 @@ def main(argv=None):
     case_riscv32_run("rv32_hi", ["hi_main.c", "hi_impl.c"])
     case_riscv32_run("rv32_data", ["a64_data.c"])
     case_riscv32_run("rv32_ar", ["hi_main.c", "hi_impl.c"], archives_of=(1,))
+
+    print("-- ARM32 ABS32 addends (QEMU) --")
+    case_arm32_abs32_addend()
 
     print("-- aarch64 (QEMU differential) --")
     case_aarch64_run("a64_hi", ["hi_main.c", "hi_impl.c"])

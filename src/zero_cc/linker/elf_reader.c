@@ -22,6 +22,7 @@
 #define EM_AARCH64 183
 #define EM_ARM 40        /* Sprint 185: AArch32 (ARMv7-A) */
 #define EM_RISCV 243
+#define R_ARM_ABS32 2
 
 #define EI_NIDENT 16
 
@@ -335,6 +336,19 @@ static int obj_load_core(const uint8_t *buf, size_t size, const char *path,
                 s->relocs[j].sym = info >> 8;
                 s->relocs[j].type = info & 0xff;
                 s->relocs[j].addend = is_rel ? 0 : (int32_t)le32(p + 8);
+                if (is_rel && e_machine == EM_ARM && s->relocs[j].type == R_ARM_ABS32) {
+                    /* AAELF32 REL encodes the signed word addend at the site. */
+                    const ZcSection *target = &o->secs[s->info];
+                    uint64_t offset = s->relocs[j].offset;
+                    if (target->type == SHT_NULL || offset > target->size ||
+                        target->size - offset < 4) {
+                        snprintf(err, errsz, "%s: ARM ABS32 addend outside relocation target", path);
+                        return -1;
+                    }
+                    if (target->type != SHT_NOBITS) {
+                        s->relocs[j].addend = (int32_t)le32(buf + target->offset + offset);
+                    }
+                }
             } else {
                 s->relocs[j].offset = le64(p);
                 uint64_t info = le64(p + 8);

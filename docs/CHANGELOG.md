@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1200: Preserve the in-place ARM32 `R_ARM_ABS32` addend when linking REL objects, without changing RELA or the float ABI policy.
+
 - Sprint 1170: Declare `getpagesize` and `getdtablesize` in virtual `unistd.h` under the musl GNU/BSD feature profiles.
 
 - Sprint 1198: Declare `setstate` in virtual `stdlib.h` in the musl X/Open and extension profiles.

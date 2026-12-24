@@ -30,6 +30,12 @@ provide any runtime symbols they use.
 Inputs must agree on ELF class and machine type. The `--zerocc-link-pie`
 option selects the [x86-64 static PIE variant](#static-pie-on-x86-64).
 
+On ARM32, the ELF reader decodes the in-place signed `R_ARM_ABS32`
+addend from the target section of an `SHT_REL` record. `SHT_RELA` keeps
+its explicit addend. The linker gate covers positive, negative, and zero
+addends with both ordinary and garbage-collected links, including mixed
+REL/RELA objects (Sprint 1200).
+
 ## Relocatable partial linking on x86-64
 
 `zerocc -r first.o second.o -o combined.o` combines direct little-endian
