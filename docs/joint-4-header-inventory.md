@@ -620,3 +620,12 @@ resumes where it left off. A separate configured-musl translation
 unit initializes the buffers, so the test does not need a virtual
 `initstate` declaration. Types, providers and header routing stay
 unchanged outside the one new declaration.
+
+### GNU/BSD unistd capacity queries (Sprint 1170)
+
+Virtual `unistd.h` declares `getpagesize` and `getdtablesize` as
+`int (void)` in the musl GNU/BSD feature profiles. Strict ISO,
+POSIX-only and X/Open-only profiles keep both hidden. Linked tests
+check the page size against `sysconf` and check real pipe descriptors
+against the table capacity. Header routing and musl providers are
+unchanged.

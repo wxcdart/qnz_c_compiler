@@ -851,6 +851,46 @@ def check_stdlib_posix_bsd_modes(zc, sysroot, scratch, musl_first):
     return failures
 
 
+def check_unistd_capacity_modes(zc, sysroot, scratch, musl_first):
+    header = "unistd.h"
+    names = ("getpagesize", "getdtablesize")
+    cases = (
+        ("gnu11", (), True), ("gnu23", (), True), ("c11", (), False), ("c23", (), False),
+        ("gnu11", ("-D_POSIX_SOURCE=1",), False),
+        ("gnu23", ("-D_POSIX_C_SOURCE=200809L",), False),
+        ("gnu11", ("-D_XOPEN_SOURCE=500",), False),
+        ("gnu11", ("-D_XOPEN_SOURCE=700",), False),
+        ("c11", ("-D_GNU_SOURCE=1",), True), ("c11", ("-D_BSD_SOURCE=1",), True),
+        ("c11", ("-D_DEFAULT_SOURCE=1",), True), ("c11", ("-D_ALL_SOURCE=1",), True),
+        ("c11", ("-D_XOPEN_SOURCE=700", "-D_BSD_SOURCE=1"), True),
+    )
+    failures = []
+    passed = 0
+    for dialect, features, visible in cases:
+        for root in (None, sysroot):
+            expected = root / "include" / header if root and header in musl_first else None
+            options = dict(dialect=dialect, features=features, sysroot=root,
+                           expected_header=expected)
+            label = f"unistd capacity {'bundled' if root else 'virtual'} {dialect} {' '.join(features)}"
+            statements = ["(void)&sysconf;"]
+            if visible:
+                statements.extend(f'_Static_assert(_Generic(&{n}, int (*)(void): 1, default: 0), "{n}");'
+                                  for n in names)
+            before = len(failures)
+            error = compile_header(header, statements, zc, scratch, **options)
+            if error:
+                failures.append(f"{label}: {error}")
+                continue
+            if not visible:
+                for name in names:
+                    error = compile_header(header, [f"(void)&{name};"], zc, scratch, **options)
+                    if default_name_status(error, name) != "absent":
+                        failures.append(f"{label}: expected hidden {name}, got {error or 'present'}")
+            passed += len(failures) == before
+    print(f"unistd capacity profile/route checks: {passed}/{len(cases) * 2} passed")
+    return failures
+
+
 def check_tmpfile_header_order(zc, sysroot, scratch):
     header_types = ('_Static_assert(_Generic(&tmpfile, FILE *(*)(void): 1, default: 0), '
                     '"tmpfile must return FILE *");')
@@ -1002,6 +1042,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_musl_contracts(zc, gcc, reference, sysroot, scratch, musl_first))
     failures.extend(check_math_feature_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_tmpfile_header_order(zc, sysroot, scratch))
+    failures.extend(check_unistd_capacity_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_wctomb_header_order(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdio_stream_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdio_position_types(zc, sysroot, scratch, musl_first))

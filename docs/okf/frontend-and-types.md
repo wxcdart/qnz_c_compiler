@@ -200,6 +200,7 @@ not a change to parser permissiveness or `__STDC_VERSION__`.
 - Virtual `stdlib.h` declares POSIX `rand_r` with its caller-owned `unsigned int` state. The separate rand48 group remains unresolved (1188).
 - The virtual `stdlib.h` text lives in `src/zero_cc/core/virtual_headers_stdlib.h`; the dispatcher still returns an owned copy and the configured-header order is unchanged (1189).
 - Virtual `stdlib.h` declares `random` and `srandom` in the musl X/Open and extension profiles; state-switching APIs and rand48 remain unresolved (1190).
+- Virtual `unistd.h` declares `getpagesize` and `getdtablesize` under musl GNU/BSD profiles without changing providers (1170).
 - Virtual `stdlib.h` declares `setstate` in musl X/Open and extension profiles without changing its provider (1198).
 - Virtual Linux `stdio.h` declares POSIX `fseeko` and `ftello` using its shared musl-compatible `off_t` (1197).
 - Virtual `unistd.h`, `sys/types.h` and POSIX-profile `stdio.h` share musl's Linux `off_t` width and guard (1196).

@@ -14,6 +14,9 @@ status: active
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
+## 2026-12-24 — Updated `frontend-and-types.md`
+- Sprint 1170: Declare GNU/BSD unistd capacity queries without changing the provider or route.
+
 ## 2026-12-24 — Updated `build-and-verification.md`
 - Sprint 1199: Complete nightly ungated-suites provisioning (cross libc dev packages + RV32 musl prefix), finishing Sprint 1104.
 
