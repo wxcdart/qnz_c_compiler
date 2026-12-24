@@ -185,6 +185,7 @@ not a change to parser permissiveness or `__STDC_VERSION__`.
 - Board, Mach-O, and PE/COFF targets reject bundled or identified Linux/musl sysroots (1155). Unmarked custom roots retain their header behavior.
 - Virtual `math.h` restores `asinf`, `atanf`, and float/double `scalbn` and `scalbln` declarations (1156).
 - The header gate also compiles direct calls for known missing names, separating hard exclusions from unresolved implicit warnings (1157).
+- Virtual `math.h` exposes six double Bessel names in X/Open, GNU or BSD profiles and sixteen other float/double names in GNU or BSD profiles (1165). The guard follows musl default feature activation without exporting its feature macros.
 - Virtual `math.h` declares musl-backed `nan`, `nanf`, `lgamma`, and `lgammaf` (1163).
 - Virtual `math.h` declares musl-backed `llround` and `llroundf` with `long long` results after the ARM32 zero_rt bridge (1162).
 - Virtual `math.h` declares the musl-backed `lround`, `lroundf`, `remquo`, and `remquof` names (1160).

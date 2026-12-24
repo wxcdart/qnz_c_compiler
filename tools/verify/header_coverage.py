@@ -411,6 +411,58 @@ def check_musl_contracts(zc, gcc, reference, sysroot, scratch, musl_first):
     return failures
 
 
+def check_math_feature_modes(zc, sysroot, scratch, musl_first):
+    """Check all guarded signatures and each absent-name diagnostic."""
+    bessel = dict(j0="double", j1="double", jn="int, double",
+                  y0="double", y1="double", yn="int, double")
+    double = {n: f"double (*)({args})" for n, args in bessel.items()}
+    extended = {f"{n}f": f"float (*)({args.replace('double', 'float')})"
+                for n, args in bessel.items()}
+    for t, suffix in (("double", ""), ("float", "f")):
+        extended.update({f"drem{suffix}": f"{t} (*)({t}, {t})",
+                         f"finite{suffix}": f"int (*)({t})",
+                         f"scalb{suffix}": f"{t} (*)({t}, {t})",
+                         f"significand{suffix}": f"{t} (*)({t})",
+                         f"lgamma{suffix}_r": f"{t} (*)({t}, int *)"})
+    cases = (
+        ("gnu11", (), 2), ("gnu23", (), 2), ("c11", (), 0), ("c23", (), 0),
+        ("gnu11", ("-D_POSIX_SOURCE=1",), 0),
+        ("gnu23", ("-D_POSIX_C_SOURCE=200809L",), 0),
+        ("gnu11", ("-D_XOPEN_SOURCE=700",), 1),
+        ("c11", ("-D_XOPEN_SOURCE=700",), 1),
+        ("c11", ("-D_GNU_SOURCE=1",), 2), ("c11", ("-D_BSD_SOURCE=1",), 2),
+        ("c11", ("-D_DEFAULT_SOURCE=1",), 2), ("c11", ("-D_ALL_SOURCE=1",), 2),
+        ("c11", ("-D_XOPEN_SOURCE=700", "-D_BSD_SOURCE=1"), 2),
+    )
+    failures = []
+    header = "math.h"
+    all_types = double | extended
+    profiles = ({}, double, all_types)
+    for dialect, features, level in cases:
+        visible = profiles[level]
+        for root in (None, sysroot):
+            options = dict(dialect=dialect, features=features, sysroot=root)
+            if root and header in musl_first:
+                options["expected_header"] = root / "include" / header
+            # The ISO nan declaration also proves that the header was entered.
+            statements = ["(void)&nan;"]
+            statements.extend(f'_Static_assert(_Generic(&{name}, {sig}: 1, default: 0), "{name}");'
+                              for name, sig in visible.items())
+            error = compile_header(header, statements, zc, scratch, **options)
+            label = f"math feature {'bundled' if root else 'virtual'} {dialect} {' '.join(features)}"
+            if error:
+                failures.append(f"{label}: {error}")
+                continue
+            for name in sorted(all_types.keys() - visible.keys()):
+                error = compile_header(header, [f"(void)&{name};"], zc, scratch, **options)
+                if default_name_status(error, name) != "absent":
+                    failures.append(f"{label}: expected hidden {name}, got {error or 'present'}")
+    total = len(cases) * 2
+    if not failures:
+        print(f"math feature profile/route checks: {total}/{total} passed")
+    return failures
+
+
 def declaration_probe(header, name):
     # No call syntax here: ZeroCC cannot insert an implicit prototype for
     # a bare identifier. The few macro-only forms are called explicitly.
@@ -509,6 +561,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures = exclusion_table_failures()
     failures.extend(check_core_header_use(zc, scratch, headers))
     failures.extend(check_musl_contracts(zc, gcc, reference, sysroot, scratch, musl_first))
+    failures.extend(check_math_feature_modes(zc, sysroot, scratch, musl_first))
     # The LP64 type checker can treat long and long long as compatible. On
     # ILP32 the wrong strtoll prototype also truncates the real musl result.
     strtoll = ('_Static_assert(_Generic(&strtoll, long long (*)(const char *, char **, int): '

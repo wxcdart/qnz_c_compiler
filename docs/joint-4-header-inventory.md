@@ -339,3 +339,13 @@ Configured musl headers can now distinguish strict mode from GNU
 mode. In bare ISO mode musl hides extension declarations; callers can
 request the supported feature profile explicitly. No virtual math
 names were added; the 22 feature-gated names remain unresolved.
+
+### Feature-gated math declarations (Sprint 1165)
+
+The six double Bessel declarations accept X/Open, GNU or BSD profiles.
+The six float Bessel declarations and ten other float/double extension
+names require a GNU or BSD profile. Bare GNU modes select the default
+profile; ISO and POSIX-only modes leave the declarations hidden. The
+profile checks include musl's default/all-source aliases. No `signgam`,
+long-double, provider, or route change. The GNU-mode ledger now has 368
+present, 23 exact exclusions, and 412 unresolved per mode.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1165: Declare 22 virtual `math.h` extensions using the same feature profiles as musl.
+
 - Sprint 1164: Define `__STRICT_ANSI__` before header processing in explicit ISO modes. GNU modes and parser permissiveness are unchanged.
 
 - Sprint 1163: Declare `nan`, `nanf`, `lgamma`, and `lgammaf` in virtual `math.h`, using musl.
