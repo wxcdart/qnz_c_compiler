@@ -224,3 +224,11 @@ their existing `size_t` typedef. The default ledger now has 306 present
 names, 23 exact exclusions and 474 unresolved names per native mode.
 The bundled header and musl conversion and allocation providers are
 unchanged.
+
+### Inverse hyperbolic declarations (Sprint 1153)
+
+Virtual `math.h` declares `acosh`, `acoshf`, `asinh`, `asinhf`, `atanh`
+and `atanhf` with the musl signatures. The default ledger now has 312
+present names, 23 exact exclusions and 468 unresolved names per native
+mode. Header precedence, the long-double policy and musl implementations
+are unchanged.

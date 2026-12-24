@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1153: Declare the float and double inverse hyperbolic functions in virtual `math.h`, backed by the existing musl implementations.
+
 - Sprint 1151: Declare `atol` and `aligned_alloc` in virtual `stdlib.h`, using the existing musl implementations.
 
 - Sprint 1152: Record the PIC-lite staged design (no-interposition contract, one address-materialization classification function, full PIC only if needed) under Joint 5 in the joint-hardening plan; plan text only, no PIC implementation. Rotate older OKF log entries verbatim to the 2026 archive to restore headroom under the ~30 KB cap.

@@ -6,9 +6,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-| Sprint | Title | Owner | Status | Base | Expires | Order |
-| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1153 | [Restore six virtual inverse hyperbolic declarations](in-flight/1153.md) | Instinct compiler lane | claimed | `c521a2caab5c5cd7695845810269fff2378f1302` | 2026-12-30T19:53:55-05:00 | after 1151 |
+_None._
 
 ## Parked claims
 
