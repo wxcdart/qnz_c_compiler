@@ -311,3 +311,13 @@ quotient and remainder. The `llround` pair is unchanged: the measured
 AArch32 no-GNU path still needs `__aeabi_d2lz` for musl's `llround`.
 The default ledger has 340 present, 23 exact exclusions and 440
 unresolved per native mode. No provider or precedence change.
+
+### Wide integral rounding (Sprint 1162)
+
+Virtual `math.h` declares `llround` and `llroundf` with `long long`
+results. The existing musl implementations use the ARM32 helper from
+Sprint 1161 where needed. The AArch32 test now uses the actual header
+instead of local prototypes. Checks cover ties on both sides of zero
+and results wider than 32 bits. The default ledger has 342 present,
+23 exact exclusions and 438 unresolved per native mode. No runtime,
+long-double, or precedence change.

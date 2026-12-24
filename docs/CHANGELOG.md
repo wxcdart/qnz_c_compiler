@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1162: Declare `llround` and `llroundf` in virtual `math.h` after the AArch32 zero_rt helper.
+
 - Sprint 1161: Supply ARM32 `__aeabi_d2lz` from zero_rt for the existing musl `llround` path.
 
 - Sprint 1160: Declare `lround`, `lroundf`, `remquo`, and `remquof` in virtual `math.h`, using musl.

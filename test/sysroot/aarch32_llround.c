@@ -1,12 +1,6 @@
 #include <math.h>
 #include <stdint.h>
 
-/* The virtual declarations are a separate change. */
-#ifndef ZC_CONFIGURED_MATH
-extern long long llround(double);
-extern long long llroundf(float);
-#endif
-
 /* AAPCS32 base PCS carries the two binary64 words in r0/r1. */
 extern int64_t __aeabi_d2lz(uint64_t bits);
 

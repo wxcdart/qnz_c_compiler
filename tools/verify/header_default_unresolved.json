@@ -68,8 +68,6 @@
     "lgammaf_r",
     "lgammal",
     "llrintl",
-    "llround",
-    "llroundf",
     "llroundl",
     "log10l",
     "log1pl",
