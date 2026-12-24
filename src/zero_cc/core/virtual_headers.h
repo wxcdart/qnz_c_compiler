@@ -73,7 +73,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
         if (dialect == ZC_STD_C23 || dialect == ZC_STD_GNU23) {
             return strdup(
                 "#ifndef _STDDEF_H\n#define _STDDEF_H 1\n"
-                "typedef unsigned long size_t;\n"
+                "typedef __SIZE_TYPE__ size_t;\n"
                 "typedef long ptrdiff_t;\n"
                 "#ifndef __DEFINED_wchar_t\n"
                 "typedef __WCHAR_TYPE__ wchar_t;\n"
@@ -89,7 +89,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
         }
         return strdup(
             "#ifndef _STDDEF_H\n#define _STDDEF_H 1\n"
-            "typedef unsigned long size_t;\n"
+            "typedef __SIZE_TYPE__ size_t;\n"
             "typedef long ptrdiff_t;\n"
             "#ifndef __DEFINED_wchar_t\n"
             "typedef __WCHAR_TYPE__ wchar_t;\n"
@@ -320,7 +320,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
     if (strcmp(name, "string.h") == 0) {
         return strdup(
             "#ifndef _STRING_H\n#define _STRING_H 1\n"
-            "typedef unsigned long size_t;\n"
+            "typedef __SIZE_TYPE__ size_t;\n"
             "void* memcpy(void *dest, const void *src, size_t n);\n"
             "void* memmove(void *dest, const void *src, size_t n);\n"
             "void* memset(void *s, int c, size_t n);\n"
@@ -537,7 +537,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
     if (strcmp(name, "unistd.h") == 0) {
         return strdup(
             "#ifndef _UNISTD_H\n#define _UNISTD_H 1\n"
-            "typedef unsigned long size_t;\n"
+            "typedef __SIZE_TYPE__ size_t;\n"
             "typedef long ssize_t;\n"
             ZC_VIRTUAL_POSIX_OFF_T
             "#define SEEK_SET 0\n#define SEEK_CUR 1\n#define SEEK_END 2\n"
@@ -586,7 +586,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
     if (strcmp(name, "fcntl.h") == 0) {
         return strdup(
             "#ifndef _FCNTL_H\n#define _FCNTL_H 1\n"
-            "typedef unsigned long size_t;\n"
+            "typedef __SIZE_TYPE__ size_t;\n"
             "int open(const char *path, int flags, ...);\n"
             "int creat(const char *path, int mode);\n"
             "#define O_RDONLY 0\n#define O_WRONLY 1\n#define O_RDWR 2\n"
@@ -608,7 +608,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
     if (strcmp(name, "sys/types.h") == 0) {
         return strdup(
             "#ifndef _SYS_TYPES_H\n#define _SYS_TYPES_H 1\n"
-            "typedef unsigned long size_t;\n"
+            "typedef __SIZE_TYPE__ size_t;\n"
             "typedef long ssize_t;\n"
             "typedef unsigned int uid_t;\n"
             "typedef unsigned int gid_t;\n"
@@ -640,7 +640,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
     if (strcmp(name, "sys/stat.h") == 0) {
         return strdup(
             "#ifndef _SYS_STAT_H\n#define _SYS_STAT_H 1\n"
-            "typedef unsigned long size_t;\n"
+            "typedef __SIZE_TYPE__ size_t;\n"
             "typedef unsigned long dev_t;\n"
             "typedef unsigned long ino_t;\n"
             "typedef unsigned int mode_t;\n"
@@ -692,7 +692,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
     if (strcmp(name, "sys/mman.h") == 0) {
         return strdup(
             "#ifndef _SYS_MMAN_H\n#define _SYS_MMAN_H 1\n"
-            "typedef unsigned long size_t;\n"
+            "typedef __SIZE_TYPE__ size_t;\n"
             "#define PROT_NONE 0\n#define PROT_READ 1\n#define PROT_WRITE 2\n#define PROT_EXEC 4\n"
             "#define MAP_SHARED 1\n#define MAP_PRIVATE 2\n#define MAP_FIXED 0x10\n#define MAP_ANONYMOUS 32\n#define MAP_ANON 32\n#define MAP_POPULATE 0x08000\n"
             /* Shared with linux/mman.h; either include order is valid. */

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1204: Make `sizeof` use the target `size_t` for folded and runtime operands. ARM32/RV32 now use 32-bit unsigned results with `unsigned int` in `__SIZE_TYPE__` and the virtual typedefs, matching configured musl. LP64 keeps `unsigned long`.
+
 - Sprint 1203: Use the native RV64 `va_list` pointer ABI, including mixed-compiler forwarding and aligned unnamed integer/aggregate pair placement.
 
 - Sprint 1202: Use the native AArch64 `va_list` ABI for mixed-compiler forwarding and match AAPCS64 placement of unnamed `__int128` and two-word records.

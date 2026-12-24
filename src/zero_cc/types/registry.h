@@ -269,6 +269,11 @@ static inline ZeroCCEnumConst* zero_cc_find_enum_const(ZeroCCCompiler *c, const 
     return NULL;
 }
 
+/* Use the target's unsigned size type even with no header in scope. */
+static inline ZeroCCType zc_target_size_type(const ZeroCCCompiler *c) {
+    return zc_target_is_32bit(c) ? zero_cc_type_uint32() : zero_cc_type_uint64();
+}
+
 static inline ZeroCCCompiler *zero_cc_init_standard_types(ZeroCCCompiler *c) {
     zero_cc_register_typedef(c, "void", zero_cc_type_void());
     zero_cc_register_typedef(c, "bool", zero_cc_type_bool());
@@ -286,16 +291,15 @@ static inline ZeroCCCompiler *zero_cc_init_standard_types(ZeroCCCompiler *c) {
     zero_cc_register_typedef(c, "uint32_t", zero_cc_type_uint32());
     zero_cc_register_typedef(c, "unsigned", zero_cc_type_uint32());
     zero_cc_register_typedef(c, "unsigned int", zero_cc_type_uint32());
+    zero_cc_register_typedef(c, "size_t", zc_target_size_type(c));
     if (zc_target_is_32bit(c)) {
         zero_cc_register_typedef(c, "long", zero_cc_type_int());
         zero_cc_register_typedef(c, "unsigned long", zero_cc_type_uint32());
-        zero_cc_register_typedef(c, "size_t", zero_cc_type_uint32());
         zero_cc_register_typedef(c, "uintptr_t", zero_cc_type_uint32());
         zero_cc_register_typedef(c, "intptr_t", zero_cc_type_int());
     } else {
         zero_cc_register_typedef(c, "long", zero_cc_type_int64());
         zero_cc_register_typedef(c, "unsigned long", zero_cc_type_uint64());
-        zero_cc_register_typedef(c, "size_t", zero_cc_type_uint64());
         zero_cc_register_typedef(c, "uintptr_t", zero_cc_type_uint64());
         zero_cc_register_typedef(c, "intptr_t", zero_cc_type_int64());
     }

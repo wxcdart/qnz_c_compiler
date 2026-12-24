@@ -5,7 +5,7 @@
 static inline const char *zc_builtin_stdlib_h(void) {
     return
         "#ifndef _STDLIB_H\n#define _STDLIB_H 1\n"
-        "typedef unsigned long size_t;\n"
+        "typedef __SIZE_TYPE__ size_t;\n"
         "#ifndef __DEFINED_wchar_t\n"
         "typedef __WCHAR_TYPE__ wchar_t;\n"
         "#define __DEFINED_wchar_t\n"

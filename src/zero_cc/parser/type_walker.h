@@ -279,9 +279,8 @@ static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos)
         return zero_cc_type_int();
     }
     if (t == TK_SIZEOF) {
-        /* sizeof expression is size_t (uint64_t) */
         eval_sizeof(c, pos);
-        return zero_cc_type_uint64();
+        return zc_target_size_type(c);
     }
     if (t == TK_ALIGNOF) {
         eval_alignof(c, pos);

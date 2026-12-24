@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/global_vars.h"
+#include "zero_cc/types/registry.h"
 #include "zero_cc/parser/parser.h"
 #include "zero_cc/parser/const_eval.h"
 #include "zero_cc/parser/init_common.h"
@@ -1216,6 +1217,11 @@ ASTRef parse_postfix_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     return expr;
 }
 
+static TypeInfo *zc_sizeof_typeinfo(ZeroCCCompiler *c) {
+    if (!c->sem_ctx || !c->sem_ctx->perm_arena) return NULL;
+    return zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, zc_target_size_type(c));
+}
+
 static ASTRef zc_sizeof_as_size_t(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr, TypeInfo *type) {
     if (!type) return expr;
     ASTRef cast = zero_cc_ast_alloc_node(arena, NODE_CAST);
@@ -1234,11 +1240,7 @@ static ASTRef zc_sizeof_type_array_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     c->lex.token_pos = array->first_bound;
     ASTRef bytes = zero_cc_ast_alloc_node(arena, NODE_INT);
     zero_cc_ast_get(arena, bytes)->int_val = (int64_t)array->element_size;
-    TypeInfo *size_type = NULL;
-    if (c->sem_ctx && c->sem_ctx->perm_arena) {
-        ZeroCCType ty = zc_target_is_32bit(c) ? zero_cc_type_uint32() : zero_cc_type_uint64();
-        size_type = zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, ty);
-    }
+    TypeInfo *size_type = zc_sizeof_typeinfo(c);
     bytes = zc_sizeof_as_size_t(c, arena, bytes, size_type);
     while (c->lex.token_pos < end && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
         c->lex.token_pos++;
@@ -1320,6 +1322,7 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     /* Switch for unary operators */
     switch (t) {
         case TK_SIZEOF: {
+            TypeInfo *size_type = zc_sizeof_typeinfo(c);
             size_t pos = c->lex.token_pos;
             pos++; /* consume TK_SIZEOF */
             bool has_paren = false;
@@ -1358,9 +1361,9 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                         divn->left = slot_ref;
                         divn->right = d_ref;
                         divn->aux.op = (uint32_t)TK_SLASH;
-                        return div_ref;
+                        return zc_sizeof_as_size_t(c, arena, div_ref, size_type);
                     }
-                    return slot_ref;
+                    return zc_sizeof_as_size_t(c, arena, slot_ref, size_type);
                 }
                 if (id_sz > 0) {
                     if (has_paren && pos < c->lex.token_count && c->lex.tokens[pos].type == TK_RPAREN) pos++;
@@ -1368,7 +1371,7 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                     ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_INT);
                     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
                     n->int_val = (int64_t)id_sz;
-                    return ref;
+                    return zc_sizeof_as_size_t(c, arena, ref, size_type);
                 }
                 ty = has_paren ? zero_cc_type_of_equality(c, &pos) : zero_cc_type_of_unary(c, &pos);
             }
@@ -1435,7 +1438,7 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 sn->left = (ASTRef)ty.vla_dim;
                 sn->right = es_ref;
                 sn->aux.op = (uint32_t)TK_STAR;
-                return sr;
+                return zc_sizeof_as_size_t(c, arena, sr, size_type);
             }
 
             /* GNU variably-modified struct operand (`sizeof struct s`): the
@@ -1447,13 +1450,13 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 ZeroCCType *reg = ty.struct_name[0] ? zero_cc_find_struct(c, ty.struct_name) : NULL;
                 if (reg) { svs = reg; svs_tag = reg->struct_name; }
                 ASTRef sr = zc_vla_struct_size_ast(arena, (ZeroCCASTArena *)c->tu_ast_arena, svs, svs_tag);
-                if (sr != AST_NULL) return sr;
+                if (sr != AST_NULL) return zc_sizeof_as_size_t(c, arena, sr, size_type);
             }
 
             ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_INT);
             ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
             n->int_val = (int64_t)sz;
-            return ref;
+            return zc_sizeof_as_size_t(c, arena, ref, size_type);
         }
         case TK_ALIGNOF: {
             size_t pos = c->lex.token_pos;

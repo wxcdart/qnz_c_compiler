@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-24T18:01:30Z
+timestamp: 2026-12-24T20:20:53Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -22,6 +22,15 @@ The driver provides `__STRICT_ANSI__=1` in ISO `-std` modes before
 command-line `-D`/`-U` overrides. It does not define the macro in GNU
 modes (including the default GNU11). This is a header feature switch,
 not a change to parser permissiveness or `__STDC_VERSION__`.
+
+`sizeof` uses the target's unsigned `size_t`, independently of the
+visible headers or a local typedef. The unevaluated type walker and
+AST conversion of folded and runtime operands use the same target type
+as built-in typedef registration. Hosted ARM32 and RV32 expose
+`unsigned int` in `__SIZE_TYPE__`; LP64 exposes `unsigned long`. Virtual
+headers take their `size_t` spelling from that macro, while configured
+sysroots keep their own declarations. This does not change `ssize_t` or
+integer rank generally.
 
 ## 1. Two type representations, one bridge
 

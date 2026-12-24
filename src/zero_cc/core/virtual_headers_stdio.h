@@ -8,7 +8,7 @@ static inline const char *zc_builtin_stdio_h(void) {
     return
         "#ifndef _STDIO_H\n#define _STDIO_H 1\n"
         "#include <stdarg.h>\n"
-        "typedef unsigned long size_t;\n"
+        "typedef __SIZE_TYPE__ size_t;\n"
         "#define FILENAME_MAX 4096\n"
         "typedef struct FILE FILE;\n"
         "typedef union _G_fpos64_t {\n"
