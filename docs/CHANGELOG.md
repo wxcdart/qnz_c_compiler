@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1189: Move the byte-identical virtual `stdlib.h` text into a sibling header without changing dispatch or sysroot precedence.
+
 - Sprint 1188: Declare `rand_r` in virtual `stdlib.h` under the musl POSIX and extension profiles.
 
 - Sprint 1186: Add `renameat`, `ctermid` and `L_ctermid` to the POSIX/extension group in virtual `stdio.h`.

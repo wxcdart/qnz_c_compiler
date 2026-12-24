@@ -531,3 +531,10 @@ profiles. Linked probes check deterministic repetition for equal
 caller-provided states, independent state updates and the documented
 result range. The rand48 and other random APIs are separate. The
 existing musl provider and header precedence are unchanged.
+
+### Stdlib payload placement (Sprint 1189)
+
+Virtual `stdlib.h` now keeps its unchanged text in a sibling source
+header. The dispatcher still returns an owned copy and keeps the
+configured musl precedence. The raw and preprocessed bytes and route
+dependencies are unchanged; no declarations or providers changed.
