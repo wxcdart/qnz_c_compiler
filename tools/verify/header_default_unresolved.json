@@ -237,8 +237,7 @@
     "srand48",
     "strtold",
     "valloc",
-    "wcstombs",
-    "wctomb"
+    "wcstombs"
   ],
   "sys/stat.h": [
     "fchmod",

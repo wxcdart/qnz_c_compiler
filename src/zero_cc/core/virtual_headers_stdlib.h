@@ -6,6 +6,11 @@ static inline const char *zc_builtin_stdlib_h(void) {
     return
         "#ifndef _STDLIB_H\n#define _STDLIB_H 1\n"
         "typedef unsigned long size_t;\n"
+        "#ifndef __DEFINED_wchar_t\n"
+        "typedef __WCHAR_TYPE__ wchar_t;\n"
+        "#define __DEFINED_wchar_t\n"
+        "#endif\n"
+        "int wctomb(char *s, wchar_t wc);\n"
         "void* malloc(size_t size);\nvoid free(void* ptr);\nvoid* calloc(size_t nmemb, size_t size);\n"
         "void* aligned_alloc(size_t alignment, size_t size);\nvoid* realloc(void* ptr, size_t size);\nvoid exit(int status);\nint atexit(void (*func)(void));\nint system(const char *command);\n"
         "_Noreturn void _Exit(int status);\nint at_quick_exit(void (*func)(void));\n_Noreturn void quick_exit(int status);\n"

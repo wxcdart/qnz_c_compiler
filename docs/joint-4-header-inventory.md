@@ -545,3 +545,12 @@ Virtual `stdlib.h` declares `random` and `srandom` in the X/Open and
 extension group. Linked probes verify the returned range and that
 reapplying a seed repeats the same values. This does not change the
 musl provider. `initstate`, `setstate` and rand48 remain separate.
+
+### Standalone wctomb (Sprint 1191)
+
+Virtual `stdlib.h` declares ISO C `wctomb` and supplies its `wchar_t`
+using the existing target builtin. Virtual `stddef.h` and `stdlib.h`
+use the same typedef guard as musl, so either header can come first,
+including when configured `stdlib.h` wins and `stddef.h` remains virtual.
+Linked probes exercise ASCII, NUL, state reset and invalid input.
+`size_t`, the other conversion names and the musl provider are unchanged.
