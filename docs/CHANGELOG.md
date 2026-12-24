@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1198: Declare `setstate` in virtual `stdlib.h` in the musl X/Open and extension profiles.
+
 - Sprint 1199: Complete nightly `ungated-suites` provisioning (cross libc dev packages for aarch64/riscv64 sanitizer links, RV32 musl prefix via `ZC_RV32_MUSL`), finishing Sprint 1104.
 
 - Sprint 1197: Declare `fseeko` and `ftello` in virtual Linux `stdio.h` under the musl POSIX and extension profiles.

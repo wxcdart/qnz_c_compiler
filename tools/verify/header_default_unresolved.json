@@ -226,7 +226,6 @@
     "reallocarray",
     "seed48",
     "setkey",
-    "setstate",
     "srand48",
     "strtold",
     "valloc",

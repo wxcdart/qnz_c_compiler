@@ -18,6 +18,9 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 - Sprint 1199: Complete nightly ungated-suites provisioning (cross libc dev packages + RV32 musl prefix), finishing Sprint 1104.
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
+- Sprint 1198: Declare setstate in virtual stdlib under musl's X/Open and extension profiles.
+
+## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1197: Declare the POSIX Linux wide stdio seek and position interfaces in the virtual header.
 
 ## 2026-12-24 — Updated `frontend-and-types.md`

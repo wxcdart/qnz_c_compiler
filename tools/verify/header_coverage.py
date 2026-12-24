@@ -736,7 +736,7 @@ def check_string_feature_modes(zc, sysroot, scratch, musl_first):
 def check_stdlib_xopen_modes(zc, sysroot, scratch, musl_first):
     header = "stdlib.h"
     types = dict(a64l="long (*)(const char *)", l64a="char *(*)(long)",
-                 random="long (*)(void)", srandom="void (*)(unsigned int)",
+                 random="long (*)(void)", srandom="void (*)(unsigned int)", setstate="char *(*)(char *)",
                  posix_openpt="int (*)(int)", grantpt="int (*)(int)",
                  unlockpt="int (*)(int)", ptsname="char *(*)(int)")
     cases = (

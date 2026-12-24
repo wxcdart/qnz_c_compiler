@@ -609,3 +609,14 @@ check a seek above 4 GiB without writing at that offset, a relative
 seek, a rewind to zero and a rejected negative absolute seek.
 ISO `fseek` and `ftell`, 64-suffixed names, providers and header routing
 are unchanged.
+
+### Random state switching (Sprint 1198)
+
+Virtual `stdlib.h` declares `setstate` under the same X/Open and
+extension profiles as `random` and `srandom`, not strict ISO or
+POSIX-only profiles. Linked tests switch between two initialized
+state buffers, check the previous pointer, and verify each stream
+resumes where it left off. A separate configured-musl translation
+unit initializes the buffers, so the test does not need a virtual
+`initstate` declaration. Types, providers and header routing stay
+unchanged outside the one new declaration.
