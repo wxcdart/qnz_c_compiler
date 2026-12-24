@@ -538,3 +538,10 @@ Virtual `stdlib.h` now keeps its unchanged text in a sibling source
 header. The dispatcher still returns an owned copy and keeps the
 configured musl precedence. The raw and preprocessed bytes and route
 dependencies are unchanged; no declarations or providers changed.
+
+### X/Open random and srandom (Sprint 1190)
+
+Virtual `stdlib.h` declares `random` and `srandom` in the X/Open and
+extension group. Linked probes verify the returned range and that
+reapplying a seed repeats the same values. This does not change the
+musl provider. `initstate`, `setstate` and rand48 remain separate.
