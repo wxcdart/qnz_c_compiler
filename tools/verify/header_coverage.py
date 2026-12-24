@@ -565,7 +565,8 @@ def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
     bsd = dict(fgetc_unlocked="int (*)(FILE *)", fputc_unlocked="int (*)(int, FILE *)",
                fflush_unlocked="int (*)(FILE *)", clearerr_unlocked="void (*)(FILE *)",
                feof_unlocked="int (*)(FILE *)", ferror_unlocked="int (*)(FILE *)",
-               fileno_unlocked="int (*)(FILE *)")
+               fileno_unlocked="int (*)(FILE *)",
+               getw="int (*)(FILE *)", putw="int (*)(int, FILE *)")
     profiles = ({}, posix, posix | bsd)
     cases = (
         ("gnu11", (), 2), ("gnu23", (), 2), ("c11", (), 0), ("c23", (), 0),

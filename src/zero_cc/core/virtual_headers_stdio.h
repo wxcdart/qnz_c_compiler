@@ -41,6 +41,7 @@ static inline const char *zc_builtin_stdio_h(void) {
         "int fgetc_unlocked(FILE *stream);\nint fputc_unlocked(int c, FILE *stream);\n"
         "int fflush_unlocked(FILE *stream);\nvoid clearerr_unlocked(FILE *stream);\n"
         "int feof_unlocked(FILE *stream);\nint ferror_unlocked(FILE *stream);\nint fileno_unlocked(FILE *stream);\n"
+        "int getw(FILE *stream);\nint putw(int word, FILE *stream);\n"
         "#endif\n"
         "FILE* freopen(const char *pathname, const char *mode, FILE *stream);\n"
         "int fclose(FILE *stream);\n"

@@ -431,3 +431,11 @@ takes its address only. The `_l` names likewise need a real locale
 object and there is no virtual `locale.h` yet. Providers, header
 precedence, and the GNU-only names (`strverscmp`, `strchrnul`,
 `strcasestr`, `memrchr`, `mempcpy`) are unchanged.
+
+### Native-word stdio (Sprint 1176)
+
+Virtual `stdio.h` declares `getw` and `putw` using its existing opaque
+stream type, under musl's GNU/BSD group. The two names leave the
+unresolved ledger. A stream round trip checks signed values and
+distinguishes a stored -1 from EOF using `feof` and `ferror`. No provider,
+layout, or precedence changes.

@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-24T14:04:59Z
+timestamp: 2026-12-24T15:24:13Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -181,6 +181,7 @@ not a change to parser permissiveness or `__STDC_VERSION__`.
 - Virtual `stdio.h` declares ISO `tmpfile` as `FILE *tmpfile(void)` with the existing opaque stream type and musl provider (1167).
 - Virtual `stdio.h` exposes `fdopen`, `flockfile`, `ftrylockfile`, and `funlockfile` under the same feature profiles as musl, with its opaque stream type unchanged (1171).
 - Virtual `stdio.h` exposes four unlocked character APIs under the POSIX feature group and seven additional unlocked character/status APIs under GNU/BSD (1172), matching musl.
+- Virtual `stdio.h` declares `getw` and `putw` in the same GNU/BSD group as musl. Both use the existing opaque `FILE` type (1176).
 - Virtual `string.h` declares the 17 formerly unresolved names with musl feature groups: ISO `strcoll`/`strxfrm`, POSIX `strerror_r`/`stpcpy`/`stpncpy`/`strnlen`/`strndup`/`strsignal`/`strerror_l`/`strcoll_l`/`strxfrm_l`/`memmem` plus `locale_t`, X/Open `memccpy`, GNU/BSD `strsep`/`strlcat`/`strlcpy`/`explicit_bzero` (1175). `strerror_r` is the musl XSI `int` form; glibc-linked default AOT binds the GNU `char *` form.
 - The virtual `stdio.h` text lives in `src/zero_cc/core/virtual_headers_stdio.h`; `virtual_headers.h` still dispatches it and the configured-header order is unchanged (1173).
 - Virtual `stdlib.h` exposes `setenv`/`unsetenv` (POSIX), `putenv` (X/Open), and `clearenv` (GNU/BSD) under the same feature profiles as musl (1174).
