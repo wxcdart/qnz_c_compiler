@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1151: Declare `atol` and `aligned_alloc` in virtual `stdlib.h`, using the existing musl implementations.
+
 - Sprint 1152: Record the PIC-lite staged design (no-interposition contract, one address-materialization classification function, full PIC only if needed) under Joint 5 in the joint-hardening plan; plan text only, no PIC implementation. Rotate older OKF log entries verbatim to the 2026 archive to restore headroom under the ~30 KB cap.
 
 - Sprint 1150: Declare virtual `strtoll` as returning `long long`, fixing 32-bit truncation when linked to musl on AArch32 and RV32.

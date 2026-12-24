@@ -303,9 +303,7 @@
   "stdlib.h": [
     "_Exit",
     "a64l",
-    "aligned_alloc",
     "at_quick_exit",
-    "atol",
     "clearenv",
     "drand48",
     "erand48",

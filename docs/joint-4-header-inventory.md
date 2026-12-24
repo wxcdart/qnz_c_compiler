@@ -215,3 +215,12 @@ configured musl route returned the full value. The virtual declaration
 now matches musl's `long long` return. The coverage gate checks both
 ILP32 targets in GNU11 and GNU23. Header selection and the function-name
 ledger are unchanged.
+
+### ISO C stdlib declarations (Sprint 1151)
+
+Virtual `stdlib.h` exposes `atol` and `aligned_alloc` with the musl
+signatures expressed using the existing header types. Both routes keep
+their existing `size_t` typedef. The default ledger now has 306 present
+names, 23 exact exclusions and 474 unresolved names per native mode.
+The bundled header and musl conversion and allocation providers are
+unchanged.

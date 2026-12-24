@@ -90,6 +90,9 @@ SMOKE = {
     "stdbool.h": "bool value = true; (void)value;",
     "stddef.h": "(void)sizeof(ptrdiff_t); (void)sizeof(size_t);",
     "stdint.h": "(void)sizeof(int32_t); (void)sizeof(uint64_t);",
+    "stdlib.h": ('_Static_assert(_Generic(&atol, long (*)(const char *): 1, default: 0), "atol"); '
+                 '_Static_assert(_Generic(&aligned_alloc, void *(*)(size_t, size_t): 1, '
+                 'default: 0), "aligned_alloc");'),
     "linux/mman.h": '(void)MLOCK_ONFAULT; '
                     '_Static_assert(MAP_HUGETLB == 0x40000, "MAP_HUGETLB"); '
                     '_Static_assert(MAP_FIXED_NOREPLACE == 0x100000, "MAP_FIXED_NOREPLACE");',
