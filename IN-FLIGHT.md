@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1174 | [Declare the process-local environment APIs in virtual stdlib](in-flight/1174.md) | Develop | claimed | `38ae1a173fe8f8c1d2a6617b58847d8fa8181d73` | 2026-12-31T09:11:16-05:00 | after 1173 |
 | 1175 | [Declare the 17 unresolved string.h names in the virtual header](in-flight/1175.md) | Develop | claimed | `fcffbf00` | 2026-12-31T09:21:02-05:00 | after 1174 |
 
 ## Parked claims

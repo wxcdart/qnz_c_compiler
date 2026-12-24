@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1174: Declare `setenv`, `unsetenv`, `putenv`, and `clearenv` in virtual `stdlib.h` under their musl feature profiles, using the existing musl providers.
+
 - Sprint 1173: Move the byte-identical virtual `stdio.h` text into a sibling header without changing dispatch or sysroot precedence.
 
 - Sprint 1172: Declare eleven unlocked character, flush, and status functions in virtual `stdio.h` under their musl feature profiles.

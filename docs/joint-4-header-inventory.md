@@ -401,3 +401,13 @@ Virtual `stdio.h` supplies `getc_unlocked`, `getchar_unlocked`,
 `feof_unlocked`, `ferror_unlocked`, and `fileno_unlocked` use the GNU/BSD
 group. Both match musl. The bulk routines `fread_unlocked` and
 `fwrite_unlocked` remain unresolved pending the ILP32 `size_t` contract.
+
+### Process-local environment APIs (Sprint 1174)
+
+Virtual `stdlib.h` declares `setenv` and `unsetenv` under the POSIX
+feature group, `putenv` under X/Open, and `clearenv` under GNU/BSD,
+matching musl; the default profile exposes all four and bare strict ISO
+modes expose none. Exact standalone prototypes are checked on both header
+routes, and the existing musl providers were verified in fresh processes
+with synthetic environment keys. The four names leave the unresolved
+ledger; header precedence and runtime implementation are unchanged.

@@ -15,6 +15,9 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
+- Sprint 1174: Declare the process-local environment APIs in virtual `stdlib.h` with musl feature visibility.
+
+## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1173: Extract the byte-identical virtual stdio payload; keep dispatch and configured precedence unchanged.
 
 ## 2026-12-24 — Updated `frontend-and-types.md`

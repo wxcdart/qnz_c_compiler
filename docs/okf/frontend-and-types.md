@@ -182,6 +182,7 @@ not a change to parser permissiveness or `__STDC_VERSION__`.
 - Virtual `stdio.h` exposes `fdopen`, `flockfile`, `ftrylockfile`, and `funlockfile` under the same feature profiles as musl, with its opaque stream type unchanged (1171).
 - Virtual `stdio.h` exposes four unlocked character APIs under the POSIX feature group and seven additional unlocked character/status APIs under GNU/BSD (1172), matching musl.
 - The virtual `stdio.h` text lives in `src/zero_cc/core/virtual_headers_stdio.h`; `virtual_headers.h` still dispatches it and the configured-header order is unchanged (1173).
+- Virtual `stdlib.h` exposes `setenv`/`unsetenv` (POSIX), `putenv` (X/Open), and `clearenv` (GNU/BSD) under the same feature profiles as musl (1174).
 - For `tmpfile`, include `stdio.h`. Virtual `stdlib.h` does not declare it, and its include order does not change the `FILE *` return type (1168).
 - Virtual `stdlib.h` declares `strtoll` with a `long long` return like musl. AArch32 and RV32 coverage checks keep it distinct from the 32-bit `long` return of `strtol` (1150).
 - Virtual `stdlib.h` declares ISO `strtof` with a `float` return and `char **` end pointer, using the existing musl provider (1169).
