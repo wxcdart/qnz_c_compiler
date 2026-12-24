@@ -556,6 +556,45 @@ def check_default(header, names, exclusions, unresolved, zc, scratch, strict):
     return failures, counts
 
 
+def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
+    header = "stdio.h"
+    signatures = dict(fdopen="FILE *(*)(int, const char *)", flockfile="void (*)(FILE *)",
+                      ftrylockfile="int (*)(FILE *)", funlockfile="void (*)(FILE *)")
+    cases = (
+        ("gnu11", (), True), ("gnu23", (), True), ("c11", (), False), ("c23", (), False),
+        ("c11", ("-D_POSIX_SOURCE=1",), True),
+        ("c23", ("-D_POSIX_C_SOURCE=200809L",), True),
+        ("c11", ("-D_XOPEN_SOURCE=500",), True), ("c23", ("-D_XOPEN_SOURCE=700",), True),
+        ("c11", ("-D_GNU_SOURCE=1",), True), ("c11", ("-D_BSD_SOURCE=1",), True),
+        ("c11", ("-D_DEFAULT_SOURCE=1",), True), ("c11", ("-D_ALL_SOURCE=1",), True),
+    )
+    failures = []
+    passed = 0
+    for dialect, features, visible in cases:
+        for root in (None, sysroot):
+            expected = root / "include" / header if root and header in musl_first else None
+            options = dict(dialect=dialect, features=features, sysroot=root,
+                           expected_header=expected)
+            label = f"stdio streams {'bundled' if root else 'virtual'} {dialect} {' '.join(features)}"
+            statements = ["(void)&tmpfile;"]
+            if visible:
+                statements.extend(f'_Static_assert(_Generic(&{name}, {sig}: 1, default: 0), "{name}");'
+                                  for name, sig in signatures.items())
+            before = len(failures)
+            error = compile_header(header, statements, zc, scratch, **options)
+            if error:
+                failures.append(f"{label}: {error}")
+                continue
+            if not visible:
+                for name in signatures:
+                    error = compile_header(header, [f"(void)&{name};"], zc, scratch, **options)
+                    if default_name_status(error, name) != "absent":
+                        failures.append(f"{label}: expected hidden {name}, got {error or 'present'}")
+            passed += len(failures) == before
+    print(f"stdio stream profile/route checks: {passed}/{len(cases) * 2} passed")
+    return failures
+
+
 def check_tmpfile_header_order(zc, sysroot, scratch):
     header_types = ('_Static_assert(_Generic(&tmpfile, FILE *(*)(void): 1, default: 0), '
                     '"tmpfile must return FILE *");')
@@ -601,6 +640,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_musl_contracts(zc, gcc, reference, sysroot, scratch, musl_first))
     failures.extend(check_math_feature_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_tmpfile_header_order(zc, sysroot, scratch))
+    failures.extend(check_stdio_stream_modes(zc, sysroot, scratch, musl_first))
     # The LP64 type checker can treat long and long long as compatible. On
     # ILP32 the wrong strtoll prototype also truncates the real musl result.
     strtoll = ('_Static_assert(_Generic(&strtoll, long long (*)(const char *, char **, int): '

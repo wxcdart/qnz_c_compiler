@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1171: Declare `fdopen`, `flockfile`, `ftrylockfile`, and `funlockfile` in virtual `stdio.h` with musl-compatible feature visibility.
+
 - Sprint 1169: Declare ISO `strtof` in virtual `stdlib.h`, matching the existing musl declaration and provider.
 
 - Sprint 1168: Remove the misplaced `tmpfile` declaration from virtual `stdlib.h`. Include `<stdio.h>` for `tmpfile` regardless of header order.

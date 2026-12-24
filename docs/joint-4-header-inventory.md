@@ -384,3 +384,11 @@ Virtual `stdlib.h` declares `strtof` with a `float` return and a `char **`
 end pointer. Standalone coverage checks the type, and `strtof` leaves the
 unresolved ledger. The musl provider, `strtold`, and locale extensions are
 unchanged.
+
+### Descriptor-backed streams and file locks (Sprint 1171)
+
+Virtual `stdio.h` declares `fdopen`, `flockfile`, `ftrylockfile`, and
+`funlockfile` with the existing opaque `FILE` type. POSIX, X/Open, GNU,
+BSD, and default/all-source feature profiles expose the declarations as
+in musl. Bare strict ISO modes do not. The four names leave the unresolved
+ledger; stream layout, libc providers, and header selection are unchanged.
