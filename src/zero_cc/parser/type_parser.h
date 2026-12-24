@@ -774,6 +774,53 @@ static inline ZeroCCType zc_type_from_function(const ZeroCCFunction *fn)
     return ptr;
 }
 
+/* Sprint 1166: `__typeof__(f)` on a direct function designator (plain or
+ * parenthesized) has function type; it does not decay to a pointer the
+ * way an evaluated operand does.  That is what makes the musl time64
+ * redirect `__typeof__(clock_gettime) clock_gettime __asm__(...)` a
+ * function redeclaration instead of a pointer object shadowing the
+ * function.  Pointer objects (locals, globals, TLS, extern objects in
+ * the function table), typedefs, and every non-designator operand
+ * (calls, comma/conditional operands, `&f`) keep the ordinary walker
+ * type.  On a match *pos advances past the designator only, leaving
+ * the typeof closing paren for the caller. */
+static inline bool zc_typeof_direct_function(ZeroCCCompiler *c, size_t *pos,
+                                             ZeroCCType *out)
+{
+    size_t p = *pos;
+    int parens = 0;
+    while (p < c->lex.token_count && c->lex.tokens[p].type == TK_LPAREN) {
+        parens++;
+        p++;
+    }
+    if (p >= c->lex.token_count || c->lex.tokens[p].type != TK_IDENT) return false;
+    const char *name = c->lex.tokens[p].str_val;
+    size_t q = p + 1;
+    for (int i = 0; i < parens; i++) {
+        if (q >= c->lex.token_count || c->lex.tokens[q].type != TK_RPAREN) return false;
+        q++;
+    }
+    /* The designator must be the whole typeof operand. */
+    if (q >= c->lex.token_count || c->lex.tokens[q].type != TK_RPAREN) return false;
+    if (!name || !name[0]) return false;
+    /* Tags live in a separate namespace: `__typeof__(stat)` is the
+     * function even though `struct stat` exists (musl time64).  A
+     * typedef shares the ordinary namespace and does shadow it. */
+    if (zero_cc_find_local(c, name) || find_global_var(c, name) ||
+        zero_cc_find_tls(c, name) || zero_cc_find_typedef(c, name)) {
+        return false;
+    }
+    ZeroCCFunction *fn = zero_cc_find_function(c, name);
+    if (!fn || fn->is_object || fn->is_tramp_stub) return false;
+    ZeroCCType ptr = zc_type_from_function(fn);
+    if (!ptr.base) return false;
+    *out = *ptr.base;
+    out->is_func = true;
+    out->is_func_ptr = false;
+    *pos = q;
+    return true;
+}
+
 static inline ZeroCCType zc_parse_type_name_with_array(ZeroCCCompiler *c, size_t *pos,
                                                        ZCTypeNameArray *array)
 {
@@ -903,7 +950,9 @@ static inline ZeroCCType zc_parse_type_name_with_array(ZeroCCCompiler *c, size_t
         (*pos)++;
         if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LPAREN) {
             (*pos)++;
-            if (zero_cc_tok_is_type_start(c, *pos)) {
+            if (zc_typeof_direct_function(c, pos, &ty)) {
+                /* Function type, not the decayed pointer (Sprint 1166). */
+            } else if (zero_cc_tok_is_type_start(c, *pos)) {
                 ty = zero_cc_parse_type_name_at_pos(c, pos);
             } else {
                 ty = zero_cc_type_of_comma(c, pos);

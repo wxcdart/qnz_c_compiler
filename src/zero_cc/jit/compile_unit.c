@@ -396,8 +396,39 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
                 for (int d = ext_dim_count - 1; d >= 0; d--) {
                     ext_decl_type = zero_cc_type_array(&ext_decl_type, ext_dims[d] > 0 ? ext_dims[d] : 1);
                 }
-                /* Register as external symbol (no code generation, just declaration) */
-                if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                /* Sprint 1166: a function-type extern (`extern Fn f;` /
+                 * `extern __typeof__(f) f __asm__("g");`, the glibc
+                 * __REDIRECT shape) declares a function, not an object.
+                 * Registering it as an object shadowed the spelled
+                 * prototype and dropped the asm label. */
+                bool ext_is_func = cur_ext_type.is_func && ext_dim_count == 0;
+                if (ext_is_func) {
+                    ext_decl_type.is_func = false;
+                    ext_decl_type.is_func_ptr = false;
+                    if (!zero_cc_find_function(c, ext_name) &&
+                        c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
+                        fn->text_offset = 0; /* External, no code */
+                        snprintf(fn->name, sizeof(fn->name), "%s", ext_name);
+                        fn->return_type = ext_decl_type;
+                        fn->returns_struct = (ext_decl_type.tag == TYPE_STRUCT ||
+                                              ext_decl_type.tag == TYPE_UNION ||
+                                              (ext_decl_type.tag == TYPE_USER_0 &&
+                                               zero_cc_type_is_vector(&ext_decl_type)));
+                        fn->is_external = true;
+                        fn->is_prototype = true;
+                        fn->is_object = false;
+                        fn->is_dllimport = (c->pend.dllimport != 0);
+                        fn->is_dllexport = (c->pend.dllexport != 0);
+                    }
+                    TypeInfo *ret_ti = zero_cc_type_to_typeinfo(
+                        shared_ctx_p->perm_arena, ext_decl_type);
+                    TypeInfo *fn_ti = type_function(shared_ctx_p->perm_arena,
+                                                    ret_ti, NULL, 0, false);
+                    scope_put_symbol(shared_ctx_p->current_scope, ext_name,
+                                     SYMBOL_FUNC, fn_ti);
+                } else if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+                    /* Register as external symbol (no code generation, just declaration) */
                     ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
                     fn->text_offset = 0; /* External, no code */
                     snprintf(fn->name, sizeof(fn->name), "%s", ext_name);
@@ -427,16 +458,21 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
                         if (tg) agv->data_offset = tg->data_offset;
                     }
                 }
-                /* GNU asm label after an extern variable declarator:
+                /* GNU asm label after an extern declarator:
                  * `extern const T *name __asm__("prefix" "name");`
                  * - consume it so the stream ends on the comma/semicolon
                  * (c-torture compile/20031112-1: the unconsumed label
                  * used to re-enter the top-level dispatch as a bogus
-                 * `__asm__(...)` function). */
+                 * `__asm__(...)` function).  On a function-type extern
+                 * the label is the call symbol, so bind it through the
+                 * registry instead of dropping it (Sprint 1166). */
                 {
-                    char ext_asm_label[128];
-                    (void)zero_cc_parse_asm_label(c, ext_asm_label,
-                                                  sizeof(ext_asm_label));
+                    char ext_asm_label[128] = {0};
+                    if (zero_cc_parse_asm_label(c, ext_asm_label,
+                                                sizeof(ext_asm_label)) &&
+                        ext_is_func) {
+                        zero_cc_fn_set_asm_name(c, ext_name, ext_asm_label);
+                    }
                 }
                 if (c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
                     c->lex.token_pos++;
@@ -994,13 +1030,16 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
             c->lex.token_pos = global_start;
         } else if (gtype.is_func) {
             /* C99 6.7: A declaration with a function-type typedef declares a function.
-             * e.g. `typedef void f(); f g;` declares function `g`. */
+             * e.g. `typedef void f(); f g;` declares function `g`.  The same
+             * holds for `__typeof__(f) g;` (Sprint 1166), including the
+             * musl time64 redirect redeclaration of `f` itself. */
             do {
                 char fn_name[128];
                 snprintf(fn_name, sizeof(fn_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
                 c->lex.token_pos++;
                 ZeroCCType ret_t = gtype;
                 ret_t.is_func = false;
+                ret_t.is_func_ptr = false;
                 if (!zero_cc_find_function(c, fn_name) && c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
                     ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
                     snprintf(fn->name, sizeof(fn->name), "%s", fn_name);
@@ -1009,6 +1048,18 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                     fn->returns_struct = (ret_t.tag == TYPE_STRUCT || ret_t.tag == TYPE_UNION ||
                                           (ret_t.tag == TYPE_USER_0 && zero_cc_type_is_vector(&ret_t)));
                     fn->is_object = false; fn->is_prototype = true;
+                }
+                /* GNU asm label on the redeclaration: bind it through the
+                 * symbol registry so every record for the name (the
+                 * spelled prototype and this one) emits/calls the label.
+                 * Dropping it here left the label tokens to re-enter
+                 * top-level dispatch and calls used the plain name
+                 * (test/jit/typeof_function_asm_label.c). */
+                {
+                    char fn_asm[64] = {0};
+                    if (zero_cc_parse_asm_label(c, fn_asm, sizeof(fn_asm))) {
+                        zero_cc_fn_set_asm_name(c, fn_name, fn_asm);
+                    }
                 }
                 TypeInfo *ret_ti = zero_cc_type_to_typeinfo(perm, ret_t);
                 TypeInfo *fn_ti = type_function(perm, ret_ti, NULL, 0, false);

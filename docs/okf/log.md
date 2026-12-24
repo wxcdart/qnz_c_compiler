@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-24T01:46:26Z
+timestamp: 2026-12-24T03:58:37Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-24 — Updated `frontend-and-types.md`
+- Sprint 1166: Preserve asm labels on function-type redeclarations (typeof direct designators, musl time64).
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1165: Match virtual float/double math extension visibility to musl.

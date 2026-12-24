@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1166: Preserve asm labels on function-type redeclarations: `__typeof__(f)` on a direct function designator has function type, and typeof/typedef/extern redeclarations bind the label through the symbol registry, so musl ARM32 time64 redirects import the `__*_time64` symbols.
+
 - Sprint 1165: Declare 22 virtual `math.h` extensions using the same feature profiles as musl.
 
 - Sprint 1164: Define `__STRICT_ANSI__` before header processing in explicit ISO modes. GNU modes and parser permissiveness are unchanged.

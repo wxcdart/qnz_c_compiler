@@ -349,3 +349,16 @@ profile; ISO and POSIX-only modes leave the declarations hidden. The
 profile checks include musl's default/all-source aliases. No `signgam`,
 long-double, provider, or route change. The GNU-mode ledger now has 368
 present, 23 exact exclusions, and 412 unresolved per mode.
+
+### Musl time64 asm-label redirects (Sprint 1166)
+
+Configured ARM32 musl headers redirect time functions with
+`__typeof__(x) x __asm__(#y)` after the spelled prototype. The typeof
+operand is a direct function designator, so the redeclaration now has
+function type and its asm label binds through the symbol registry;
+before, it declared a pointer object shadowing the function and calls
+imported the plain names. Verified ordinary test symbols on all five
+ISAs and 23 configured ARM32 musl time64 call imports
+(`__clock_gettime64`, `__stat_time64`, `__pthread_cond_timedwait_time64`,
+and peers) with no plain-name imports. No header, provider, layout, or
+route change.
