@@ -321,6 +321,15 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         defines.undef[defines.count++] = 0;
     } if (opts->has_zvfhmin) { defines.defs[defines.count].name = strdup("__riscv_zvfhmin"); defines.defs[defines.count].value = strdup("1"); defines.undef[defines.count++] = 0; }
 
+    /* Header feature selection tracks the requested dialect even though
+     * the parser stays permissive. Command-line -D/-U still wins. */
+    if (opts->std_dialect == ZC_STD_C99 || opts->std_dialect == ZC_STD_C11 ||
+        opts->std_dialect == ZC_STD_C17 || opts->std_dialect == ZC_STD_C23) {
+        defines.defs[defines.count].name = strdup("__STRICT_ANSI__");
+        defines.defs[defines.count].value = strdup("1");
+        defines.undef[defines.count++] = 0;
+    }
+
     for (int d = 0; d < opts->macro_opt_count; d++) {
         if (defines.count >= 128) break;
         /* Copy the option string: the caller's CompileOptions must stay

@@ -1755,6 +1755,42 @@ def main():
         rc, out, err = run_zerocc(["-dM", "-c", "dm.c"], cwd=dep_dir)
         check("dm-requires-e", rc != 0 and "-dM requires -E" in err, f"rc={rc} err={err!r}")
 
+        # Explicit ISO dialects set the header feature predefine. Overrides
+        # follow normal command-line order; no flag still means GNU11.
+        iso = ("c89", "c99", "c11", "c17", "c23", "c2y")
+        gnu = ("gnu89", "gnu99", "gnu11", "gnu17", "gnu23", "gnu2y")
+        dialect_cases = [(std, [f"-std={std}"], "1") for std in iso]
+        dialect_cases += [(std, [f"-std={std}"], None) for std in gnu]
+        dialect_cases += [("default", [], None), ("long-option", ["--std=c11"], "1"),
+                          ("last-gnu", ["-std=c11", "-std=gnu11"], None),
+                          ("last-iso", ["-std=gnu11", "-std=c11"], "1"),
+                          ("undef", ["-std=c11", "-U__STRICT_ANSI__"], None),
+                          ("define", ["-std=gnu11", "-D__STRICT_ANSI__=7"], "7"),
+                          ("redefine", ["-std=c11", "-D__STRICT_ANSI__=7"], "7")]
+        for name, args, expected_value in dialect_cases:
+            rc, out, err = run_zerocc([*args, "-E", "-dM", "dm.c"], cwd=dep_dir)
+            actual = [line for line in out.splitlines() if line.startswith("#define __STRICT_ANSI__ ")]
+            expected_lines = [] if expected_value is None else [f"#define __STRICT_ANSI__ {expected_value}"]
+            check(f"e-dm-strict-{name}", rc == 0 and actual == expected_lines,
+                  f"rc={rc} err={err!r} macro={actual!r}")
+
+        # The bundled math.h must see the dialect prior to its features.h.
+        (dep_root / "strict_math.c").write_text("#include <math.h>\n")
+        for name, args, expect_double, expect_float in (
+            ("c11", ["-std=c11"], False, False),
+            ("gnu11", ["-std=gnu11"], True, True),
+            ("iso-xopen", ["-std=c11", "-D_XOPEN_SOURCE=700"], True, False),
+            ("iso-bsd", ["-std=c11", "-D_BSD_SOURCE=1"], True, True),
+            ("iso-undef", ["-std=c11", "-U__STRICT_ANSI__"], True, True),
+        ):
+            rc, out, err = run_zerocc([*args, "--bundled-sysroot", "-E", "strict_math.c"], cwd=dep_dir)
+            has_double = bool(re.search(r"\bdouble\s+j0\(double\)", out))
+            has_float = bool(re.search(r"\bfloat\s+j0f\(float\)", out))
+            has_base = bool(re.search(r"\bdouble\s+nan\(const char\s*\*", out))
+            check(f"bundled-math-feature-mode-{name}", rc == 0 and has_base and
+                  (has_double, has_float) == (expect_double, expect_float),
+                  f"rc={rc} err={err!r} base={has_base} j0={has_double} j0f={has_float}")
+
         # 9. -E -MMD: dep file derived from the input name, target <base>.o
         os.unlink(d_path) if os.path.exists(d_path) else None
         rc, out, err = run_zerocc(["-E", "-MMD", "-Iinclude", "main.c"], cwd=dep_dir)

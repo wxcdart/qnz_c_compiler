@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1164: Define `__STRICT_ANSI__` before header processing in explicit ISO modes. GNU modes and parser permissiveness are unchanged.
+
 - Sprint 1163: Declare `nan`, `nanf`, `lgamma`, and `lgammaf` in virtual `math.h`, using musl.
 
 - Sprint 1162: Declare `llround` and `llroundf` in virtual `math.h` after the AArch32 zero_rt helper.

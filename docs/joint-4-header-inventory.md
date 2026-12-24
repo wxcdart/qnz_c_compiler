@@ -330,3 +330,12 @@ for positive and negative inputs. They do not promise a NaN payload.
 No runtime, `signgam` exposure, extension, or precedence change. The
 default ledger has 346 present, 23 exact exclusions, and 434 unresolved
 per native mode.
+
+### ISO header feature mode (Sprint 1164)
+
+Explicit ISO dialects define `__STRICT_ANSI__` before command-line
+macro overrides. GNU modes and permissive parsing are unchanged.
+Configured musl headers can now distinguish strict mode from GNU
+mode. In bare ISO mode musl hides extension declarations; callers can
+request the supported feature profile explicitly. No virtual math
+names were added; the 22 feature-gated names remain unresolved.

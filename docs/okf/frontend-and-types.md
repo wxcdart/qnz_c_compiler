@@ -18,6 +18,11 @@ diagnostics. Object storage/relocations:
 placement: [abi-sysv-x86_64.md](./abi-sysv-x86_64.md),
 [isa-backends.md](./isa-backends.md).
 
+The driver provides `__STRICT_ANSI__=1` in ISO `-std` modes before
+command-line `-D`/`-U` overrides. It does not define the macro in GNU
+modes (including the default GNU11). This is a header feature switch,
+not a change to parser permissiveness or `__STDC_VERSION__`.
+
 ## 1. Two type representations, one bridge
 
 - `ZeroCCType` (`src/zero_cc/types/type_system.h`) is the parser/lowering type: `tag` (`TYPE_INT32`, `TYPE_PTR`, `TYPE_STRUCT`, `TYPE_UNION`, `TYPE_ARRAY`, …), `size`, `align`, `base`, `members`, qualifiers (`is_const`, `is_volatile`, `is_restrict`, `is_atomic`), `is_func_ptr`, and flavor flags (`is_complex`, `is_long_double`, `is_float128`, `is_decimal`/`dec_width`, `is_half`/`is_bf16`, `is_plain_char`, `is_flexible`, `is_vla`, …), used by symbol tables and lowering.

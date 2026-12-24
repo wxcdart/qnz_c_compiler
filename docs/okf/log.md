@@ -15,6 +15,9 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
+- Sprint 1164: Pass explicit ISO mode to system headers with `__STRICT_ANSI__`.
+
+## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1163: Declare virtual NaN and log-gamma pairs.
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
