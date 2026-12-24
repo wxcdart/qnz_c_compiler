@@ -195,7 +195,6 @@
     "sigwaitinfo"
   ],
   "stdio.h": [
-    "asprintf",
     "ctermid",
     "cuserid",
     "fgetln",

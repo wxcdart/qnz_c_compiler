@@ -507,3 +507,11 @@ with musl's signature. Direct calls using a string, signed `int`,
 both header routes. The separate `vdprintf` forwarding call remains
 unresolved; the configured route did not pass its non-x86 runtime
 checks. There is no provider or routing change.
+
+### Allocating formatting (Sprint 1185)
+
+Virtual `stdio.h` declares `asprintf` under GNU/BSD extensions and
+the matching default and all-source profiles. Linked probes check the
+reported length, exact formatted contents, allocation for empty
+output and caller cleanup. `vasprintf` is separate and remains
+unresolved. No provider or routing change.

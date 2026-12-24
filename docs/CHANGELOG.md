@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1185: Declare `asprintf` in virtual `stdio.h` under the musl GNU/BSD feature group.
+
 - Sprint 1184: Declare `dprintf` in virtual `stdio.h` under the musl POSIX and extension profiles.
 
 - Sprint 1183: Declare `popen` and `pclose` in virtual `stdio.h` under the musl POSIX and extension profiles.

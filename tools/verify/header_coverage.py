@@ -571,6 +571,7 @@ def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
                fflush_unlocked="int (*)(FILE *)", clearerr_unlocked="void (*)(FILE *)",
                feof_unlocked="int (*)(FILE *)", ferror_unlocked="int (*)(FILE *)",
                fileno_unlocked="int (*)(FILE *)",
+               asprintf="int (*)(char **, const char *, ...)",
                getw="int (*)(FILE *)", putw="int (*)(int, FILE *)")
     profiles = ({}, posix, posix | bsd)
     cases = (
