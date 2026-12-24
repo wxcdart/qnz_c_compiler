@@ -35,6 +35,8 @@ static inline const char *zc_builtin_stdio_h(void) {
         "FILE* fdopen(int fd, const char *mode);\n"
         "FILE *popen(const char *command, const char *mode);\nint pclose(FILE *stream);\n"
         "int dprintf(int fd, const char *format, ...);\n"
+        "int renameat(int olddirfd, const char *old, int newdirfd, const char *new);\n"
+        "char *ctermid(char *buffer);\n#define L_ctermid 20\n"
         "void flockfile(FILE *stream);\nint ftrylockfile(FILE *stream);\nvoid funlockfile(FILE *stream);\n"
         "int getc_unlocked(FILE *stream);\nint getchar_unlocked(void);\n"
         "int putc_unlocked(int c, FILE *stream);\nint putchar_unlocked(int c);\n"

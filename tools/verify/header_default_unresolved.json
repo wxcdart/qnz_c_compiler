@@ -195,7 +195,6 @@
     "sigwaitinfo"
   ],
   "stdio.h": [
-    "ctermid",
     "cuserid",
     "fgetln",
     "fgetpos",
@@ -208,7 +207,6 @@
     "getdelim",
     "getline",
     "open_memstream",
-    "renameat",
     "setbuffer",
     "tempnam",
     "tmpnam",

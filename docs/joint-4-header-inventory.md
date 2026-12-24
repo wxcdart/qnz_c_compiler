@@ -515,3 +515,11 @@ the matching default and all-source profiles. Linked probes check the
 reported length, exact formatted contents, allocation for empty
 output and caller cleanup. `vasprintf` is separate and remains
 unresolved. No provider or routing change.
+
+### POSIX paths (Sprint 1186)
+
+Virtual `stdio.h` adds `renameat`, `ctermid` and `L_ctermid` (20)
+under the same POSIX and extension profiles as musl. Linked probes
+check a rename between directory descriptors, missing-source failure,
+and `ctermid` with caller storage or a null pointer. The `unistd.h`
+declaration is tracked separately. No provider or routing change.

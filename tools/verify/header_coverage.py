@@ -564,6 +564,8 @@ def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
     posix = dict(fdopen="FILE *(*)(int, const char *)", flockfile="void (*)(FILE *)",
                  popen="FILE *(*)(const char *, const char *)", pclose="int (*)(FILE *)",
                  dprintf="int (*)(int, const char *, ...)",
+                 renameat="int (*)(int, const char *, int, const char *)",
+                 ctermid="char *(*)(char *)",
                  ftrylockfile="int (*)(FILE *)", funlockfile="void (*)(FILE *)",
                  getc_unlocked="int (*)(FILE *)", getchar_unlocked="int (*)(void)",
                  putc_unlocked="int (*)(int, FILE *)", putchar_unlocked="int (*)(int)")
@@ -593,6 +595,10 @@ def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
                            expected_header=expected)
             label = f"stdio streams {'bundled' if root else 'virtual'} {dialect} {' '.join(features)}"
             statements = ["(void)&tmpfile;"]
+            if level:
+                statements.append('_Static_assert(L_ctermid == 20, "L_ctermid value");')
+            else:
+                options["after_include"] = '#ifdef L_ctermid\n#error unexpected L_ctermid\n#endif'
             statements.extend(f'_Static_assert(_Generic(&{name}, {sig}: 1, default: 0), "{name}");'
                               for name, sig in visible.items())
             before = len(failures)
