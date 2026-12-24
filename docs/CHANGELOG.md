@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1169: Declare ISO `strtof` in virtual `stdlib.h`, matching the existing musl declaration and provider.
+
 - Sprint 1168: Remove the misplaced `tmpfile` declaration from virtual `stdlib.h`. Include `<stdio.h>` for `tmpfile` regardless of header order.
 
 - Sprint 1167: Declare ISO `tmpfile` in virtual `stdio.h`, using the existing opaque `FILE` type and musl implementation.

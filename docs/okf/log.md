@@ -15,6 +15,9 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
+- Sprint 1169: Declare ISO `strtof` in virtual `stdlib.h`.
+
+## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1168: Require `stdio.h` for `tmpfile`, independent of include order.
 
 ## 2026-12-24 — Updated `frontend-and-types.md`

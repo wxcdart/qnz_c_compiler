@@ -377,3 +377,10 @@ Virtual `stdlib.h` no longer declares `tmpfile` as returning `void *`.
 Include `stdio.h` for the standard `FILE *` declaration. Coverage checks
 both include orders and requires `tmpfile` to be absent from standalone
 `stdlib.h`, on both routes in strict ISO and GNU modes. No provider change.
+
+### ISO float conversion declaration (Sprint 1169)
+
+Virtual `stdlib.h` declares `strtof` with a `float` return and a `char **`
+end pointer. Standalone coverage checks the type, and `strtof` leaves the
+unresolved ledger. The musl provider, `strtold`, and locale extensions are
+unchanged.

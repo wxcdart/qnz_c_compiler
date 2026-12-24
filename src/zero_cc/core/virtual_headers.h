@@ -314,6 +314,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "void zeroc_rt_leak_ignore(void *ptr);\n"
             "long long strtoll(const char *nptr, char **endptr, int base);\nlong strtol(const char *nptr, char **endptr, int base);\n"
             "unsigned long strtoul(const char *nptr, char **endptr, int base);\ndouble strtod(const char *nptr, char **endptr);\n"
+            "float strtof(const char *nptr, char **endptr);\n"
             "unsigned long long strtoull(const char *nptr, char **endptr, int base);\nlong long atoll(const char *nptr);\n"
             "long atol(const char *nptr);\ndouble atof(const char *nptr);\nvoid abort(void);\n"
             "char* getenv(const char *name);\n"

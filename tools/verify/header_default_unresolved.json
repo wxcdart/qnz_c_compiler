@@ -279,7 +279,6 @@
     "setstate",
     "srand48",
     "srandom",
-    "strtof",
     "strtold",
     "unlockpt",
     "unsetenv",

@@ -132,6 +132,8 @@ SMOKE = {
     "stddef.h": "(void)sizeof(ptrdiff_t); (void)sizeof(size_t);",
     "stdint.h": "(void)sizeof(int32_t); (void)sizeof(uint64_t);",
     "stdlib.h": ('_Static_assert(_Generic(&atol, long (*)(const char *): 1, default: 0), "atol"); '
+                 '_Static_assert(_Generic(&strtof, float (*)(const char *, char **): 1, '
+                 'default: 0), "strtof"); '
                  '_Static_assert(_Generic(&aligned_alloc, void *(*)(size_t, size_t): 1, '
                  'default: 0), "aligned_alloc");'),
     "linux/mman.h": '(void)MLOCK_ONFAULT; '
