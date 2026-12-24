@@ -36,6 +36,19 @@ its explicit addend. The linker gate covers positive, negative, and zero
 addends with both ordinary and garbage-collected links, including mixed
 REL/RELA objects (Sprint 1200).
 
+For hosted ARM32 executables, the linker reads the public file-scope
+`aeabi` build attributes from direct objects and selected archive members.
+`Tag_ABI_VFP_args` declares base AAPCS, VFP AAPCS, or compatibility with
+both. When GCC omits the base tag, a nonzero `Tag_ABI_FP_number_model`
+without `Tag_nodefaults` supplies base-PCS evidence. Untagged inputs and
+neutral assembly do not pick a PCS, and unused archive members do not
+participate. A known base/VFP conflict reports both object names, and
+unsupported toolchain-specific PCS declarations are diagnosed. ELF
+executables carry EABI5 plus the matching float bit when a PCS was found;
+no explicit float bit is set when no accepted input picks one. This does
+not infer the PCS of historical untagged objects, change object emission,
+or change bare-metal linking (Sprint 1201).
+
 ## Relocatable partial linking on x86-64
 
 `zerocc -r first.o second.o -o combined.o` combines direct little-endian

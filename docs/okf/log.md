@@ -15,6 +15,9 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-24: Updated `own-linker.md`
+- Sprint 1201: Choose hosted ARM32 executable float flags from accepted-input build attributes and diagnose conflicting conventions.
+
+## 2026-12-24: Updated `own-linker.md`
 - Sprint 1200: Decode implicit ARM32 ABS32 addends from REL targets, leaving RELA unchanged.
 
 ## 2026-12-24 — Updated `frontend-and-types.md`

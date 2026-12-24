@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1201: Use accepted hosted ARM32 objects' file-scope build attributes for EABI5 executable float flags, and reject known mixed float calling conventions.
+
 - Sprint 1200: Preserve the in-place ARM32 `R_ARM_ABS32` addend when linking REL objects, without changing RELA or the float ABI policy.
 
 - Sprint 1170: Declare `getpagesize` and `getdtablesize` in virtual `unistd.h` under the musl GNU/BSD feature profiles.

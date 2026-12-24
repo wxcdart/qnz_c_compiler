@@ -152,6 +152,7 @@ typedef struct ZcLink {
      * no static-PIE self-relocation of its own). */
     bool pie;
     bool baremetal;
+    uint32_t arm_elf_flags;
     bool is_thumb;
     bool cortex_m_vector_table;
     bool gc_sections;
@@ -2106,13 +2107,11 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
         : align_up(rx_off + rx_filesz, 8);
     uint64_t file_size = sh_off + shdr_table_size +
                          shs_size + symtab_size + str_size;
-
     uint8_t *img = calloc(1, file_size);
     if (!img) {
         snprintf(err, errsz, "out of memory");
         goto oom;
     }
-
     /* ELF header (e_entry = main or _start). */
     uint8_t *p = img;
     if (L->is_32) {
@@ -2129,7 +2128,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
         put32(&p, 52);         /* e_phoff */
         put32(&p, (uint32_t)sh_off); /* e_shoff */
         const TargetLinkerOps *lops = zero_cc_get_linker_ops(L->machine);
-        put32(&p, lops ? lops->default_elf_flags : 0); /* e_flags */
+        put32(&p, L->arm_elf_flags ? L->arm_elf_flags : (lops ? lops->default_elf_flags : 0));
         put16(&p, 52);         /* e_ehsize */
         put16(&p, 32);         /* e_phentsize */
         put16(&p, (uint16_t)(have_rx + have_rw)); /* e_phnum */
@@ -2707,6 +2706,8 @@ int zero_cc_link_exec_ext(const char *out_path,
                  archive_count > 0 ? "did" : "were not given");
         goto done;
     }
+    if (L->machine == EM_ARM && !L->baremetal &&
+        zc_elf_arm_exec_flags(L->objs, L->obj_count, &L->arm_elf_flags, err, errsz) != 0) goto done;
     if (L->gc_sections) {
         if (gc_mark_and_sweep(L, err, errsz) != 0) goto done;
     }

@@ -107,6 +107,10 @@ int zc_elf_obj_load_mem(const uint8_t *data, size_t size, const char *path,
 
 void zc_elf_obj_free(ZcElfObj *o);
 
+/* Merge hosted ARM32 float PCS evidence from the accepted ELF inputs only. */
+int zc_elf_arm_exec_flags(ZcElfObj *const *objects, int count, uint32_t *flags,
+                          char *err, size_t errsz);
+
 /* Section accessors (NULL when absent) */
 ZcSection *zc_elf_find_section(ZcElfObj *o, const char *name);
 const ZcSection *zc_elf_symtab(ZcElfObj *o);

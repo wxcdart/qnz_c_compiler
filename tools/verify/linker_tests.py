@@ -1131,6 +1131,83 @@ def case_arm32_abs32_addend():
                 check(label, p.returncode == 0, f"exit={p.returncode} {p.stderr.strip()}")
 
 
+def case_arm32_float_abi():
+    name = "arm32_float_abi"
+    gcc = shutil.which("arm-linux-gnueabihf-gcc") or shutil.which("arm-linux-gcc")
+    qemu = shutil.which("qemu-arm-static") or shutil.which("qemu-arm")
+    if not gcc or not qemu:
+        result(name, "skip", "requires ARM cross GCC and qemu-arm")
+        return
+
+    with tempfile.TemporaryDirectory(prefix="zc-arm32-float-abi-") as work:
+        fixture = src("arm32_float_abi.c")
+        inputs = {}
+        archives = {}
+        for abi in ("hard", "softfp"):
+            for role in ("caller", "provider"):
+                obj = os.path.join(work, f"{abi}-{role}.o")
+                role_flag = ["-DABI_PROVIDER"] if role == "provider" else []
+                cmd = [gcc, "-march=armv7-a", "-mfpu=vfpv3-d16", f"-mfloat-abi={abi}",
+                       *role_flag, "-O2", "-c", fixture, "-o", obj]
+                p = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+                if p.returncode:
+                    check(name, False, f"{abi} {role} compile failed: {p.stderr.strip()}")
+                    return
+                inputs[abi, role] = obj
+            archive = os.path.join(work, f"lib{abi}.a")
+            ok, err = make_archive(archive, [inputs[abi, "provider"]])
+            if not ok:
+                check(name, False, f"{abi} archive failed: {err.strip()}")
+                return
+            archives[abi] = archive
+
+        target = ["--target", "aarch32"]
+        untagged = os.path.join(work, "untagged.o")
+        rc, _, err = zc([*target, "-DABI_UNTAGGED", "-c", fixture, "-o", untagged])
+        if rc:
+            check(name, False, f"untagged compile failed: {err.strip()}")
+            return
+
+        compatible = os.path.join(work, "compatible.o")
+        p = subprocess.run([gcc, "-x", "assembler-with-cpp", "-DABI_COMPATIBLE_ASM",
+                            "-c", fixture, "-o", compatible],
+                           capture_output=True, text=True, timeout=30)
+        if p.returncode:
+            check(name, False, f"compatible assemble failed: {p.stderr.strip()}")
+            return
+
+        exe = os.path.join(work, "app")
+        for label, objs, expect_flags in arm32_float_abi_cases(inputs, archives, untagged, compatible):
+            Path(exe).unlink(missing_ok=True)
+            rc, _, err = zc([*target, "--zerocc-link", "--no-zerocc-rt", *objs, "-o", exe])
+            if expect_flags is None:
+                correct = (rc != 0 and not Path(exe).exists() and "conflicting ARM float ABI" in err
+                           and os.path.basename(objs[1]) in err and os.path.basename(objs[0]) in err)
+                check(f"{name}_{label}", correct, f"link exit={rc}; {err.strip()}")
+            elif rc:
+                check(f"{name}_{label}", False, f"link failed: {err.strip()}")
+            else:
+                with open(exe, "rb") as linked:
+                    flags = struct.unpack_from("<I", linked.read(40), 36)[0]
+                p = subprocess.run([qemu, exe], capture_output=True, text=True, timeout=30)
+                check(f"{name}_{label}", flags == expect_flags and p.returncode == 0,
+                      f"flags={flags:#x}, expected={expect_flags:#x}; run exit={p.returncode}")
+
+
+def arm32_float_abi_cases(inputs, archives, untagged, compatible):
+    for abi, opposite, flags in (("hard", "softfp", 0x05000400),
+                                 ("softfp", "hard", 0x05000200)):
+        caller = inputs[abi, "caller"]
+        provider = inputs[abi, "provider"]
+        yield f"{abi}_direct", [caller, provider], flags
+        yield f"{abi}_compatible", [compatible, caller, provider], flags
+        yield f"{abi}_selected", [caller, archives[abi]], flags
+        yield f"{abi}_unused", [caller, provider, archives[opposite]], flags
+        yield f"{abi}_mixed_direct", [caller, inputs[opposite, "provider"]], None
+        yield f"{abi}_mixed_selected", [caller, archives[opposite]], None
+    yield "untagged", [untagged], 0x05000000
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--strict", action="store_true", help="make any skipped test fail the gate")
@@ -1215,6 +1292,8 @@ def main(argv=None):
 
     print("-- ARM32 ABS32 addends (QEMU) --")
     case_arm32_abs32_addend()
+    print("-- Hosted ARM32 float ABI attributes (QEMU) --")
+    case_arm32_float_abi()
 
     print("-- aarch64 (QEMU differential) --")
     case_aarch64_run("a64_hi", ["hi_main.c", "hi_impl.c"])

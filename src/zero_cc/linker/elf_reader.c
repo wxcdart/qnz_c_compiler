@@ -12,6 +12,7 @@
 #define SHT_RELA 4
 #define SHT_NOBITS 8
 #define SHT_REL 9
+#define SHT_ARM_ATTRIBUTES 0x70000003u
 
 #define SHF_WRITE 0x1
 #define SHF_ALLOC 0x2
@@ -358,6 +359,154 @@ static int obj_load_core(const uint8_t *buf, size_t size, const char *path,
             }
         }
     }
+    return 0;
+}
+
+/* The Addenda32 encoding separates vendor blocks and attribute scopes.
+ * Only public file-scope tags participate in this float PCS decision. */
+enum {
+    ARM_ATTR_FILE = 1,
+    ARM_ATTR_CPU_RAW_NAME = 4,
+    ARM_ATTR_CPU_NAME = 5,
+    ARM_ATTR_FP_NUMBER_MODEL = 23,
+    ARM_ATTR_VFP_ARGS = 28,
+    ARM_ATTR_COMPATIBILITY = 32,
+    ARM_ATTR_NODEFAULTS = 64
+};
+
+typedef enum { ARM_PCS_UNSPECIFIED = 0, ARM_PCS_BASE, ARM_PCS_VFP } ArmFloatPcs;
+
+typedef struct {
+    bool has_vfp_args;
+    bool has_fp_model;
+    bool nodefaults;
+    uint32_t vfp_args;
+    uint32_t fp_model;
+} ArmFloatAttrs;
+
+static bool arm_attr_integer(const uint8_t **p, const uint8_t *end,
+                             uint32_t *value) {
+    *value = 0;
+    for (unsigned shift = 0; shift <= 28 && *p < end; shift += 7) {
+        uint32_t byte = *(*p)++;
+        if (shift == 28 && byte > 15) return false;
+        *value |= (byte & 0x7fu) << shift;
+        if ((byte & 0x80u) == 0) return true;
+    }
+    return false;
+}
+
+static bool arm_float_file_attrs(const uint8_t *p, const uint8_t *end,
+                                 ArmFloatAttrs *attrs) {
+    while (p < end) {
+        uint32_t tag, value = 0;
+        if (!arm_attr_integer(&p, end, &tag) || tag < ARM_ATTR_CPU_RAW_NAME)
+            return false;
+        bool string_tag = tag == ARM_ATTR_CPU_RAW_NAME || tag == ARM_ATTR_CPU_NAME ||
+                          (tag > ARM_ATTR_COMPATIBILITY && (tag & 1u) != 0);
+        if (!string_tag && !arm_attr_integer(&p, end, &value)) return false;
+        if (string_tag || tag == ARM_ATTR_COMPATIBILITY) {
+            const uint8_t *nul = memchr(p, 0, (size_t)(end - p));
+            if (!nul) return false;
+            p = nul + 1;
+        }
+        if (tag == ARM_ATTR_VFP_ARGS) {
+            if (attrs->has_vfp_args && attrs->vfp_args != value) return false;
+            attrs->has_vfp_args = true;
+            attrs->vfp_args = value;
+        } else if (tag == ARM_ATTR_FP_NUMBER_MODEL) {
+            if (attrs->has_fp_model && attrs->fp_model != value) return false;
+            attrs->has_fp_model = true;
+            attrs->fp_model = value;
+        } else if (tag == ARM_ATTR_NODEFAULTS) {
+            attrs->nodefaults = true;
+        }
+    }
+    return true;
+}
+
+static bool arm_float_aeabi_attrs(const uint8_t *p, const uint8_t *end,
+                                  ArmFloatAttrs *attrs) {
+    while (p < end) {
+        if (end - p < 5) return false;
+        uint32_t len = le32(p + 1);
+        if (len < 5 || len > (size_t)(end - p)) return false;
+        if (*p == ARM_ATTR_FILE && !arm_float_file_attrs(p + 5, p + len, attrs))
+            return false;
+        p += len;
+    }
+    return true;
+}
+
+static bool arm_float_attr_section(const uint8_t *data, size_t size,
+                                    ArmFloatAttrs *attrs) {
+    if (size == 0 || data[0] != 'A') return false;
+    const uint8_t *p = data + 1;
+    const uint8_t *end = data + size;
+    while (p < end) {
+        if (end - p < 5) return false;
+        uint32_t len = le32(p);
+        if (len < 5 || len > (size_t)(end - p)) return false;
+        const uint8_t *vendor = p + 4;
+        const uint8_t *nul = memchr(vendor, 0, len - 4);
+        if (!nul) return false;
+        if (nul - vendor == 5 && memcmp(vendor, "aeabi", 5) == 0 &&
+            !arm_float_aeabi_attrs(nul + 1, p + len, attrs)) return false;
+        p += len;
+    }
+    return true;
+}
+
+static int arm_float_pcs(const ZcElfObj *o, ArmFloatPcs *pcs,
+                        char *err, size_t errsz) {
+    ArmFloatAttrs attrs = {0};
+    *pcs = ARM_PCS_UNSPECIFIED;
+    for (uint16_t i = 0; i < o->shnum; i++) {
+        const ZcSection *s = &o->secs[i];
+        if (s->type != SHT_ARM_ATTRIBUTES) continue;
+        if (!arm_float_attr_section(o->data + s->offset, (size_t)s->size, &attrs)) {
+            snprintf(err, errsz, "%s: invalid ARM build attributes", o->path);
+            return -1;
+        }
+    }
+    if (!attrs.has_vfp_args) {
+        /* GCC omits the default base tag; FP number-model evidence tells
+         * it apart from untagged or FP-neutral assembly such as crti.o. */
+        if (!attrs.nodefaults && attrs.fp_model != 0) *pcs = ARM_PCS_BASE;
+    } else if (attrs.vfp_args == 0) {
+        *pcs = ARM_PCS_BASE;
+    } else if (attrs.vfp_args == 1) {
+        *pcs = ARM_PCS_VFP;
+    } else if (attrs.vfp_args != 3) {
+        /* Value 3 is compatible with both standards and chooses neither. */
+        snprintf(err, errsz, "%s: unsupported ARM Tag_ABI_VFP_args value %u",
+                 o->path, (unsigned)attrs.vfp_args);
+        return -1;
+    }
+    return 0;
+}
+
+int zc_elf_arm_exec_flags(ZcElfObj *const *objects, int count, uint32_t *flags,
+                          char *err, size_t errsz) {
+    const ZcElfObj *first = NULL;
+    ArmFloatPcs selected = ARM_PCS_UNSPECIFIED;
+    for (int i = 0; i < count; i++) {
+        const ZcElfObj *o = objects[i];
+        ArmFloatPcs pcs;
+        if (arm_float_pcs(o, &pcs, err, errsz) != 0) return -1;
+        if (pcs == ARM_PCS_UNSPECIFIED) continue;
+        if (first && selected != pcs) {
+            snprintf(err, errsz, "%s: conflicting ARM float ABI (%s) with %s (%s)",
+                     o->path, pcs == ARM_PCS_VFP ? "VFP" : "base AAPCS",
+                     first->path, selected == ARM_PCS_VFP ? "VFP" : "base AAPCS");
+            return -1;
+        }
+        if (!first) first = o;
+        selected = pcs;
+    }
+    *flags = 0x05000000u; /* EF_ARM_EABI_VER5 */
+    if (selected == ARM_PCS_VFP) *flags |= 0x400u; /* EF_ARM_ABI_FLOAT_HARD */
+    if (selected == ARM_PCS_BASE) *flags |= 0x200u; /* EF_ARM_ABI_FLOAT_SOFT */
     return 0;
 }
 
