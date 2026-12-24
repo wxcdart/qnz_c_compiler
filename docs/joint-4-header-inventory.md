@@ -321,3 +321,12 @@ instead of local prototypes. Checks cover ties on both sides of zero
 and results wider than 32 bits. The default ledger has 342 present,
 23 exact exclusions and 438 unresolved per native mode. No runtime,
 long-double, or precedence change.
+
+### NaN and log-gamma declarations (Sprint 1163)
+
+Virtual `math.h` declares `nan`, `nanf`, `lgamma`, and `lgammaf` with
+musl signatures. Tests check NaN classification and log-gamma values
+for positive and negative inputs. They do not promise a NaN payload.
+No runtime, `signgam` exposure, extension, or precedence change. The
+default ledger has 346 present, 23 exact exclusions, and 434 unresolved
+per native mode.

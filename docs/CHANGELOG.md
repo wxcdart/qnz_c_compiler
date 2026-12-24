@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1163: Declare `nan`, `nanf`, `lgamma`, and `lgammaf` in virtual `math.h`, using musl.
+
 - Sprint 1162: Declare `llround` and `llroundf` in virtual `math.h` after the AArch32 zero_rt helper.
 
 - Sprint 1161: Supply ARM32 `__aeabi_d2lz` from zero_rt for the existing musl `llround` path.

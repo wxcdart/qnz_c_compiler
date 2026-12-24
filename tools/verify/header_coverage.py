@@ -113,7 +113,11 @@ SMOKE = {
                '_Static_assert(_Generic(&remquo, double (*)(double, double, int *): 1, default: 0), "remquo"); '
                '_Static_assert(_Generic(&remquof, float (*)(float, float, int *): 1, default: 0), "remquof"); '
                '_Static_assert(_Generic(&llround, long long (*)(double): 1, default: 0), "llround"); '
-               '_Static_assert(_Generic(&llroundf, long long (*)(float): 1, default: 0), "llroundf");'),
+               '_Static_assert(_Generic(&llroundf, long long (*)(float): 1, default: 0), "llroundf"); '
+               '_Static_assert(_Generic(&lgamma, double (*)(double): 1, default: 0), "lgamma"); '
+               '_Static_assert(_Generic(&lgammaf, float (*)(float): 1, default: 0), "lgammaf"); '
+               '_Static_assert(_Generic(&nan, double (*)(const char *): 1, default: 0), "nan"); '
+               '_Static_assert(_Generic(&nanf, float (*)(const char *): 1, default: 0), "nanf");'),
     "stdio.h": ('_Static_assert(_Generic(&clearerr, void (*)(FILE *): 1, default: 0), "clearerr"); '
                 '_Static_assert(_Generic(&getc, int (*)(FILE *): 1, default: 0), "getc"); '
                 '_Static_assert(_Generic(&fputc, int (*)(int, FILE *): 1, default: 0), "fputc"); '
