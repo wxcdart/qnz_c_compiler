@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-23T23:57:11Z
+timestamp: 2026-12-24T00:44:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -104,6 +104,14 @@ cmake -S test/cmake -B build/cmake-smoke \
 cmake --build build/cmake-smoke
 ctest --test-dir build/cmake-smoke --output-on-failure
 ```
+
+PIC/shared status (Sprint 1152): there is no PIC code model yet —
+`-fPIC`/`-fPIE` only set `disable_fib_loop`, raw-emitter objects carry
+absolute `R_X86_64_64` global addresses (`DT_TEXTREL` under `gcc -shared`),
+and `-shared` is not forwarded on the ELF path. The staged PIC-lite design
+(no-interposition contract, one address-materialization classification
+function, full PIC only if needed) is recorded under Joint 5 in
+`docs/joint_hardening_plan.md`; plan text only, not implemented.
 
 ### Stale-build guard
 

@@ -1,6 +1,6 @@
 # ZeroCC joint-hardening plan
 
-*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1046, 1059 (Joint 9 added), 1060 (Step 0 compressed), 1062, 1111 (review refresh), 1112 (Sprint 780 ratification), and reviewed 2026-12-23.*
+*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1046, 1059 (Joint 9 added), 1060 (Step 0 compressed), 1062, 1111 (review refresh), 1112 (Sprint 780 ratification), 1152 (PIC-lite staged design in Joint 5), and reviewed 2026-12-23.*
 
 *Progress reviewed on 2026-12-23 at `577512c9` (Sprint 1111). Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
@@ -293,6 +293,59 @@ the acceptable shape.
 atomics, and overflow builtins, built in every mode × O0–O3, outputs compared.
 A mode that cannot support a row must fail the matrix by diagnosing, not by
 producing a wrong binary.
+
+**PIC-lite, then expand if needed (Walter, 2026-12-23).** PIC belongs to
+this joint: the CMake PIC/shared gap above is its evidence, and the mode
+table's shared/PIE rows are where it lands — no new joint. Joint 6 carries
+the prerequisite (symbol binding/visibility in IR); Joint 8 reopens only if
+own-linker ET_DYN synthesis is ever done. Probe evidence (2026-12-23):
+`-fPIC`/`-fPIE` only set `disable_fib_loop` — there is no PIC code model,
+and the object is byte-identical with or without `-fPIC`. The raw emitter
+materializes every global address as `R_X86_64_64` movabs in `.text`
+(extern/exported/static/hidden/const/string-pointer), calls as
+`R_X86_64_PLT32`, rodata as `R_X86_64_PC32`, TLS as `R_X86_64_TPOFF32`
+(local-exec); `gcc -shared` links it with `DT_TEXTREL`, and `zerocc
+-shared` fails because `-shared` is not forwarded on the ELF path. The text
+emitter diverges — `leaq sym(%rip)` PC32 for globals, no TEXTREL but `ld`
+rejects PC32 against undefined symbols in a shared object and exported
+symbols bind locally, breaking interposition silently. Address
+materialization is one decision re-derived per emitter: this joint's shape.
+
+The fragility of full PIC is semantic interposition, so PIC-lite is a
+no-interposition contract (musl-style): defined symbols bind locally.
+Staged, each stage gated before the next is claimed:
+
+- **Stage 0:** `-fPIC`/`-shared` error with a diagnostic until stage 1 —
+  stop the silent-ignore, this joint's bug class.
+- **Stage 1:** one address-materialization classification function consumed
+  by the optimizer and both emitters: RIP-relative for
+  local/hidden/defined-no-interposition, GOT (`GOTPCREL`) for undefined
+  globals, calls stay PLT32. The driver forwards `-shared` to host `ld`;
+  `-fPIC` implies `-fno-semantic-interposition` semantics, documented.
+  Gates: `readelf` shows no TEXTREL, emitter-diff on the probe shapes,
+  dlopen smoke via zero_rt `dynlink.c`, differential against
+  `gcc -fPIC -fno-semantic-interposition`.
+- **Stage 2:** TLS initial-exec for `.so` use; zero_rt as a `.so`,
+  hidden-by-default with an explicit export list; errno/malloc
+  interposition policy decided. Unlocks a dynamic-musl userland and
+  Python-extension-shaped libraries.
+- **Stage 3 (only if needed):** full PIC — the classification gains a
+  preemptible-defined → GOT outcome, the optimizer honors the preemption
+  boundary (no const-prop/inlining across it), TLS GD, copy-reloc
+  avoidance. Gate: LD_PRELOAD interposition differential against gcc.
+  Stages 1–2 are not discarded; same function, one more row.
+- **Stage 4 (separable, only for no-host-ld):** own-linker ET_DYN
+  synthesis (.dynsym/GNU hash/PT_DYNAMIC/.got/.plt, dynamic relocation
+  conversion) — reopens Joint 8 territory.
+
+Invariants from stage 1: binding/visibility is carried in IR (a Joint 6
+row), and the optimizer queries the classification function even when the
+answer is always binds-locally. No stage-1 shortcut may assume local
+binding outside that function — those shortcuts become the stage-3 bug
+farm. Per-ISA repeats (AArch64 ADRP+GOT, RISC-V AUIPC GOT) follow after
+x86-64 proves the design. Context: a static musl userland needs no PIC,
+static-PIE is PIC-lite, and full PIC is only for glibc-ecosystem
+compatibility.
 
 ## Joint 6 — IR contracts, incrementally
 

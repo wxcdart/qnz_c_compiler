@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1151 | [Restore virtual atol and aligned_alloc declarations](in-flight/1151.md) | Instinct compiler lane | claimed | `0f5acf4ea826930a01d5fe930583f9681a9925b7` | 2026-12-30T19:42:14-05:00 | after 1150 |
-| 1152 | [Record PIC-lite staged design in Joint 5 and rotate OKF log](in-flight/1152.md) | Develop | claimed | `e927504c75c36648af310f110b9f627ecc767dd0` | 2026-12-30T19:45:00-05:00 | after 1151 |
 
 ## Parked claims
 
