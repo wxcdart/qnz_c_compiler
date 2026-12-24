@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1206: Fold known 32-bit unsigned additions, subtractions, multiplications, quotients, and remainders at their target width. This fixes ordinary constant expressions such as `1U - 2` and ILP32 `sizeof(char) - 2` before widening. Checked address offsets are unchanged.
+
 - Sprint 1205: Keep RV64GC loops scalar unless a vector option is requested. This fixes the O3 `tmpnam` caller crash and other plain loops on CPUs without V. RVV and Zvfhmin opt-ins, explicit vector operations, and libc are unchanged.
 
 - Sprint 1204: Make `sizeof` use the target `size_t` for folded and runtime operands. ARM32/RV32 now use 32-bit unsigned results with `unsigned int` in `__SIZE_TYPE__` and the virtual typedefs, matching configured musl. LP64 keeps `unsigned long`.

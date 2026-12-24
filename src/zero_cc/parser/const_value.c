@@ -20,6 +20,7 @@ ZCConstVal zc_cv_int(int64_t i) {
     v.ptr = NULL;
     v.ptr_elem_size = 0;
     v.ptr_elem_tag = 0;
+    v.int_tag = TYPE_VOID;
     return v;
 }
 
@@ -35,6 +36,7 @@ ZCConstVal zc_cv_float(double r) {
     v.ptr = NULL;
     v.ptr_elem_size = 0;
     v.ptr_elem_tag = 0;
+    v.int_tag = TYPE_VOID;
     return v;
 }
 
@@ -50,6 +52,7 @@ ZCConstVal zc_cv_complex(double r, double im) {
     v.ptr = NULL;
     v.ptr_elem_size = 0;
     v.ptr_elem_tag = 0;
+    v.int_tag = TYPE_VOID;
     return v;
 }
 
@@ -65,6 +68,7 @@ ZCConstVal zc_cv_ptr(uint8_t *ptr, uint32_t elem_size, uint8_t elem_tag) {
     v.ptr = ptr;
     v.ptr_elem_size = elem_size ? elem_size : 1;
     v.ptr_elem_tag = elem_tag;
+    v.int_tag = TYPE_VOID;
     return v;
 }
 

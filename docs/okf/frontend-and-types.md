@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-24T20:20:53Z
+timestamp: 2026-12-24T21:01:04Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -31,6 +31,15 @@ as built-in typedef registration. Hosted ARM32 and RV32 expose
 headers take their `size_t` spelling from that macro, while configured
 sysroots keep their own declarations. This does not change `ssize_t` or
 integer rank generally.
+
+The ordinary constant parser carries known integer types from explicit
+casts, unambiguous literals, `sizeof`/`_Alignof`, and arithmetic chains.
+For `+`, `-`, `*`, `/`, and `%`, a proven 32-bit unsigned common type
+converts both operands and reduces the result at that width. Unknown
+operand types still use legacy folding, and narrower integer operands
+promote to `int`. The checked address-offset parser keeps its separate
+end checks and overflow/zero-divisor policy. Other operators and general
+integer rank are outside this rule.
 
 ## 1. Two type representations, one bridge
 

@@ -45,6 +45,7 @@ typedef struct {
     uint8_t *ptr;
     uint32_t ptr_elem_size;
     uint8_t ptr_elem_tag;
+    uint8_t int_tag; /* known integer type for ordinary arithmetic; TYPE_VOID if unknown */
 } ZCConstVal;
 
 
