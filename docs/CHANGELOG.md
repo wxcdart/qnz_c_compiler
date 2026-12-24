@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1147: Match musl buffering modes in virtual `stdio.h`: `_IOLBF` is 1 and `_IONBF` is 2. This restores the requested line-buffered or unbuffered behavior with `setvbuf`.
+
 - Sprint 1146: Declare `fputc`, `putc`, and `getc` in virtual `stdio.h`, matching musl. The runtime and header selection are unchanged.
 
 - Sprint 1145: Make the native header coverage gate check GNU11/GNU23 default virtual function names as well as the bundled route. Keep the 479 unresolved names separate from exact exclusions, reject drift, and provide a strict mode that fails on all gaps.

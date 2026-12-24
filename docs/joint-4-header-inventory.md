@@ -171,3 +171,12 @@ function types. The native default gate now finds 304 present, 23 exact
 exclusions and 476 unresolved names in each mode. This does not add
 unlocked forms or change which header wins. Real musl byte and EOF
 checks on the five targeted ISAs cover both header routes.
+
+### Stdio buffering modes (Sprint 1147)
+
+Virtual `stdio.h` used the opposite values for `_IOLBF` and `_IONBF`
+from the musl provider. A pipe test exposed the difference: before the
+change line-buffered output was readable before newline, and unbuffered
+output was held until newline. Virtual and configured headers now both
+use `_IOFBF=0`, `_IOLBF=1`, and `_IONBF=2`. Header selection, declarations,
+and the musl implementation are unchanged.

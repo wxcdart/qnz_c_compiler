@@ -86,7 +86,8 @@ SMOKE = {
     "stdio.h": ('_Static_assert(_Generic(&clearerr, void (*)(FILE *): 1, default: 0), "clearerr"); '
                 '_Static_assert(_Generic(&getc, int (*)(FILE *): 1, default: 0), "getc"); '
                 '_Static_assert(_Generic(&fputc, int (*)(int, FILE *): 1, default: 0), "fputc"); '
-                '_Static_assert(_Generic(&putc, int (*)(int, FILE *): 1, default: 0), "putc");'),
+                '_Static_assert(_Generic(&putc, int (*)(int, FILE *): 1, default: 0), "putc"); '
+                '_Static_assert(_IOFBF == 0 && _IOLBF == 1 && _IONBF == 2, "stdio buffering modes");'),
     "stdarg.h": "(void)sizeof(va_list);",
     "stdatomic.h": "atomic_int value = 1; (void)atomic_load(&value);",
     "stdbool.h": "bool value = true; (void)value;",

@@ -812,7 +812,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "int setvbuf(FILE *stream, void *buf, int mode, size_t size);\n"
             "int setbuf(FILE *stream, char *buf);\n"
             "int setlinebuf(FILE *stream);\n"
-            "#define _IOFBF 0\n#define _IONBF 1\n#define _IOLBF 2\n"
+            "#define _IOFBF 0\n#define _IOLBF 1\n#define _IONBF 2\n"
             "#define BUFSIZ 8192\n"
             "int rename(const char *old, const char *new);\n"
             "#endif\n"
