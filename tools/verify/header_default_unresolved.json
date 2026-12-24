@@ -209,14 +209,8 @@
     "vsscanf"
   ],
   "stdlib.h": [
-    "initstate",
-    "memalign",
-    "posix_memalign",
-    "qsort_r",
-    "reallocarray",
     "setkey",
-    "strtold",
-    "valloc"
+    "strtold"
   ],
   "sys/stat.h": [
     "fchmod",

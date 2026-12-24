@@ -737,6 +737,7 @@ def check_stdlib_xopen_modes(zc, sysroot, scratch, musl_first):
     header = "stdlib.h"
     types = dict(a64l="long (*)(const char *)", l64a="char *(*)(long)",
                  random="long (*)(void)", srandom="void (*)(unsigned int)", setstate="char *(*)(char *)",
+                 initstate="char *(*)(unsigned int, char *, size_t)",
                  drand48="double (*)(void)", erand48="double (*)(unsigned short *)",
                  lrand48="long (*)(void)", nrand48="long (*)(unsigned short *)",
                  mrand48="long (*)(void)", jrand48="long (*)(unsigned short *)",
@@ -817,37 +818,41 @@ def check_stdlib_suboption_modes(zc, sysroot, scratch, musl_first):
 
 def check_stdlib_posix_bsd_modes(zc, sysroot, scratch, musl_first):
     header = "stdlib.h"
-    types = dict(mkdtemp="char *(*)(char *)", mkstemp="int (*)(char *)",
+    posix = dict(mkdtemp="char *(*)(char *)", mkstemp="int (*)(char *)",
                  mkostemp="int (*)(char *, int)", rand_r="int (*)(unsigned int *)",
-                 mkstemps="int (*)(char *, int)",
-                 mkostemps="int (*)(char *, int, int)", getloadavg="int (*)(double *, int)",
-                 mktemp="char *(*)(char *)")
+                 posix_memalign="int (*)(void **, size_t, size_t)")
+    bsd = dict(mkstemps="int (*)(char *, int)", mkostemps="int (*)(char *, int, int)",
+               getloadavg="int (*)(double *, int)", mktemp="char *(*)(char *)",
+               memalign="void *(*)(size_t, size_t)", valloc="void *(*)(size_t)",
+               reallocarray="void *(*)(void *, size_t, size_t)",
+               qsort_r="void (*)(void *, size_t, size_t, int (*)(const void *, const void *, void *), void *)")
+    profiles = ({}, posix, posix | bsd)
     cases = (
-        ("gnu11", (), 8), ("gnu23", (), 8), ("c11", (), 0), ("c23", (), 0),
-        ("c11", ("-D_POSIX_SOURCE=1",), 4), ("gnu11", ("-D_POSIX_SOURCE=1",), 4),
-        ("c23", ("-D_POSIX_C_SOURCE=200809L",), 4),
-        ("c11", ("-D_XOPEN_SOURCE=500",), 4), ("gnu23", ("-D_XOPEN_SOURCE=700",), 4),
-        ("c11", ("-D_GNU_SOURCE=1",), 8), ("c11", ("-D_BSD_SOURCE=1",), 8),
-        ("c11", ("-D_DEFAULT_SOURCE=1",), 8), ("c11", ("-D_ALL_SOURCE=1",), 8),
-        ("c23", ("-D_POSIX_C_SOURCE=200809L", "-D_BSD_SOURCE=1"), 8),
+        ("gnu11", (), 2), ("gnu23", (), 2), ("c11", (), 0), ("c23", (), 0),
+        ("c11", ("-D_POSIX_SOURCE=1",), 1), ("gnu11", ("-D_POSIX_SOURCE=1",), 1),
+        ("c23", ("-D_POSIX_C_SOURCE=200809L",), 1),
+        ("c11", ("-D_XOPEN_SOURCE=500",), 1), ("gnu23", ("-D_XOPEN_SOURCE=700",), 1),
+        ("c11", ("-D_GNU_SOURCE=1",), 2), ("c11", ("-D_BSD_SOURCE=1",), 2),
+        ("c11", ("-D_DEFAULT_SOURCE=1",), 2), ("c11", ("-D_ALL_SOURCE=1",), 2),
+        ("c23", ("-D_POSIX_C_SOURCE=200809L", "-D_BSD_SOURCE=1"), 2),
     )
     failures = []
     passed = 0
-    for dialect, features, visible in cases:
+    for dialect, features, level in cases:
+        visible = profiles[level]
         for root in (None, sysroot):
             expected = root / "include" / header if root and header in musl_first else None
             options = dict(dialect=dialect, features=features, sysroot=root, expected_header=expected)
             label = f"stdlib POSIX/BSD {'bundled' if root else 'virtual'} {dialect} {' '.join(features)}"
-            entries = list(types.items())
             statements = ["(void)&strtol;"]
             statements.extend(f'_Static_assert(_Generic(&{name}, {sig}: 1, default: 0), "{name}");'
-                              for name, sig in entries[:visible])
+                              for name, sig in visible.items())
             before = len(failures)
             error = compile_header(header, statements, zc, scratch, **options)
             if error:
                 failures.append(f"{label}: {error}")
                 continue
-            for name, _ in entries[visible:]:
+            for name in sorted(profiles[2].keys() - visible.keys()):
                 error = compile_header(header, [f"(void)&{name};"], zc, scratch, **options)
                 if default_name_status(error, name) != "absent":
                     failures.append(f"{label}: expected hidden {name}, got {error or 'present'}")

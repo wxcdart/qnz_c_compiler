@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-24T22:26:34Z
+timestamp: 2026-12-24T22:33:29Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -229,6 +229,7 @@ integer rank are outside this rule.
 - Virtual `stdio.h` provides ISO `fpos_t`, `fgetpos` and `fsetpos` using the musl position object layout; the separate `off_t` interfaces are unchanged (1192).
 - Virtual `stdlib.h` declares ISO `wctomb` and supplies the target `wchar_t`; virtual `stddef.h` uses the same typedef guard as musl (1191).
 - Virtual `stdlib.h` also declares ISO `mblen`, `mbtowc`, `mbstowcs` and `wcstombs` using the existing target `size_t` and `wchar_t`, with no change to the musl provider (1210).
+- Virtual `stdlib.h` declares `initstate` under X/Open and extensions, `posix_memalign` under POSIX and extensions, and `memalign`, `valloc`, `reallocarray` and `qsort_r` under GNU/BSD extensions (1211). All use the existing target `size_t` and musl provider.
 - Virtual `stdlib.h` declares `_Exit`, `quick_exit`, and `at_quick_exit` as musl does, including `_Noreturn` on the two terminating calls (1177).
 - Virtual `stdlib.h` also exposes the existing musl `atol` and `aligned_alloc` functions (1151); it does not change its `size_t` typedef or the allocator.
 - Virtual `math.h` declares the musl float and double inverse hyperbolic functions `acosh`, `asinh`, `atanh` and their `f` forms (1153); no long-double or runtime change.
