@@ -110,8 +110,9 @@ PIC/shared status (Sprint 1152): there is no PIC code model yet —
 absolute `R_X86_64_64` global addresses (`DT_TEXTREL` under `gcc -shared`),
 and `-shared` is not forwarded on the ELF path. The staged PIC-lite design
 (no-interposition contract, one address-materialization classification
-function, full PIC only if needed) is recorded under Joint 5 in
-`docs/joint_hardening_plan.md`; plan text only, not implemented.
+function, full PIC only if needed) is recorded under Joint 10 in
+`docs/joint_hardening_plan.md` (recorded under Joint 5 in Sprint 1152,
+split out in Sprint 1187); plan text only, not implemented.
 
 ### Stale-build guard
 

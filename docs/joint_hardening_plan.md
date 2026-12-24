@@ -1,6 +1,6 @@
 # ZeroCC joint-hardening plan
 
-*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1046, 1059 (Joint 9 added), 1060 (Step 0 compressed), 1062, 1111 (review refresh), 1112 (Sprint 780 ratification), 1152 (PIC-lite staged design in Joint 5), and reviewed 2026-12-23.*
+*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1046, 1059 (Joint 9 added), 1060 (Step 0 compressed), 1062, 1111 (review refresh), 1112 (Sprint 780 ratification), 1152 (PIC-lite staged design, then in Joint 5), 1187 (PIC-lite split out as Joint 10), and reviewed 2026-12-23.*
 
 *Progress reviewed on 2026-12-23 at `577512c9` (Sprint 1111). Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
@@ -301,58 +301,9 @@ atomics, and overflow builtins, built in every mode × O0–O3, outputs compared
 A mode that cannot support a row must fail the matrix by diagnosing, not by
 producing a wrong binary.
 
-**PIC-lite, then expand if needed (Walter, 2026-12-23).** PIC belongs to
-this joint: the CMake PIC/shared gap above is its evidence, and the mode
-table's shared/PIE rows are where it lands — no new joint. Joint 6 carries
-the prerequisite (symbol binding/visibility in IR); Joint 8 reopens only if
-own-linker ET_DYN synthesis is ever done. Probe evidence (2026-12-23):
-`-fPIC`/`-fPIE` only set `disable_fib_loop` — there is no PIC code model,
-and the object is byte-identical with or without `-fPIC`. The raw emitter
-materializes every global address as `R_X86_64_64` movabs in `.text`
-(extern/exported/static/hidden/const/string-pointer), calls as
-`R_X86_64_PLT32`, rodata as `R_X86_64_PC32`, TLS as `R_X86_64_TPOFF32`
-(local-exec); `gcc -shared` links it with `DT_TEXTREL`, and `zerocc
--shared` fails because `-shared` is not forwarded on the ELF path. The text
-emitter diverges — `leaq sym(%rip)` PC32 for globals, no TEXTREL but `ld`
-rejects PC32 against undefined symbols in a shared object and exported
-symbols bind locally, breaking interposition silently. Address
-materialization is one decision re-derived per emitter: this joint's shape.
-
-The fragility of full PIC is semantic interposition, so PIC-lite is a
-no-interposition contract (musl-style): defined symbols bind locally.
-Staged, each stage gated before the next is claimed:
-
-- **Stage 0:** `-fPIC`/`-shared` error with a diagnostic until stage 1 —
-  stop the silent-ignore, this joint's bug class.
-- **Stage 1:** one address-materialization classification function consumed
-  by the optimizer and both emitters: RIP-relative for
-  local/hidden/defined-no-interposition, GOT (`GOTPCREL`) for undefined
-  globals, calls stay PLT32. The driver forwards `-shared` to host `ld`;
-  `-fPIC` implies `-fno-semantic-interposition` semantics, documented.
-  Gates: `readelf` shows no TEXTREL, emitter-diff on the probe shapes,
-  dlopen smoke via zero_rt `dynlink.c`, differential against
-  `gcc -fPIC -fno-semantic-interposition`.
-- **Stage 2:** TLS initial-exec for `.so` use; zero_rt as a `.so`,
-  hidden-by-default with an explicit export list; errno/malloc
-  interposition policy decided. Unlocks a dynamic-musl userland and
-  Python-extension-shaped libraries.
-- **Stage 3 (only if needed):** full PIC — the classification gains a
-  preemptible-defined → GOT outcome, the optimizer honors the preemption
-  boundary (no const-prop/inlining across it), TLS GD, copy-reloc
-  avoidance. Gate: LD_PRELOAD interposition differential against gcc.
-  Stages 1–2 are not discarded; same function, one more row.
-- **Stage 4 (separable, only for no-host-ld):** own-linker ET_DYN
-  synthesis (.dynsym/GNU hash/PT_DYNAMIC/.got/.plt, dynamic relocation
-  conversion) — reopens Joint 8 territory.
-
-Invariants from stage 1: binding/visibility is carried in IR (a Joint 6
-row), and the optimizer queries the classification function even when the
-answer is always binds-locally. No stage-1 shortcut may assume local
-binding outside that function — those shortcuts become the stage-3 bug
-farm. Per-ISA repeats (AArch64 ADRP+GOT, RISC-V AUIPC GOT) follow after
-x86-64 proves the design. Context: a static musl userland needs no PIC,
-static-PIE is PIC-lite, and full PIC is only for glibc-ecosystem
-compatibility.
+PIC/shared codegen is **Joint 10** (split out in Sprint 1187): this
+joint keeps the shared/PIE mode rows and the silent-ignore diagnostic;
+binding classification and the PIC-lite stages live there.
 
 ## Joint 6 — IR contracts, incrementally
 
@@ -493,6 +444,95 @@ The parked claims expire 2026-12-30 — renew, unpark, or release before then,
 or `make check-claims` fails on `main`. Resume rebases over the Joint 3 run
 in adjacent parser files; the 1066 candidate needs a full regate.
 
+## Joint 10 — PIC / address-materialization classification
+
+**Evidence.** The CMake PIC/shared gap (Joint 5 evidence) and the
+2026-12-23 probe below. PIC-lite was recorded under Joint 5 in Sprint
+1152 because the mode table's shared/PIE rows are where it lands; split
+out as its own joint in Sprint 1187 — binding classification is a
+separate decision domain from the driver mode table, with its own
+staged gates and its own prerequisite (Joint 6). Joint 5 keeps the
+shared/PIE mode rows and the silent-ignore diagnostic; this joint owns
+how addresses are materialized under those modes. Joint 8 reopens only
+if own-linker ET_DYN synthesis (stage 4) is ever done. Probe evidence (2026-12-23):
+`-fPIC`/`-fPIE` only set `disable_fib_loop` — there is no PIC code model,
+and the object is byte-identical with or without `-fPIC`. The raw emitter
+materializes every global address as `R_X86_64_64` movabs in `.text`
+(extern/exported/static/hidden/const/string-pointer), calls as
+`R_X86_64_PLT32`, rodata as `R_X86_64_PC32`, TLS as `R_X86_64_TPOFF32`
+(local-exec); `gcc -shared` links it with `DT_TEXTREL`, and `zerocc
+-shared` fails because `-shared` is not forwarded on the ELF path. The text
+emitter diverges — `leaq sym(%rip)` PC32 for globals, no TEXTREL but `ld`
+rejects PC32 against undefined symbols in a shared object and exported
+symbols bind locally, breaking interposition silently. Address
+materialization is one decision re-derived per emitter: this joint's shape.
+
+The fragility of full PIC is semantic interposition, so PIC-lite is a
+no-interposition contract (musl-style): defined symbols bind locally.
+Staged, each stage gated before the next is claimed:
+
+- **Stage 0:** `-fPIC`/`-shared` error with a diagnostic until stage 1 —
+  stop the silent-ignore (Joint 5's bug class; the diagnostic row
+  lives in the mode table, the code model lives here).
+- **Stage 1:** one address-materialization classification function consumed
+  by the optimizer and both emitters: RIP-relative for
+  local/hidden/defined-no-interposition, GOT (`GOTPCREL`) for undefined
+  globals, calls stay PLT32. The driver forwards `-shared` to host `ld`;
+  `-fPIC` implies `-fno-semantic-interposition` semantics, documented.
+  Gates: `readelf` shows no TEXTREL, emitter-diff on the probe shapes,
+  dlopen smoke via zero_rt `dynlink.c`, differential against
+  `gcc -fPIC -fno-semantic-interposition`.
+- **Stage 2:** TLS initial-exec for `.so` use; zero_rt as a `.so`,
+  hidden-by-default with an explicit export list; errno/malloc
+  interposition policy decided. Unlocks a dynamic-musl userland and
+  Python-extension-shaped libraries.
+- **Stage 3 (only if needed):** full PIC — the classification gains a
+  preemptible-defined → GOT outcome, the optimizer honors the preemption
+  boundary (no const-prop/inlining across it), TLS GD, copy-reloc
+  avoidance. Gate: LD_PRELOAD interposition differential against gcc.
+  Stages 1–2 are not discarded; same function, one more row.
+- **Stage 4 (separable, only for no-host-ld):** own-linker ET_DYN
+  synthesis (.dynsym/GNU hash/PT_DYNAMIC/.got/.plt, dynamic relocation
+  conversion) — reopens Joint 8 territory.
+
+Invariants from stage 1: binding/visibility is carried in IR (a Joint 6
+row), and the optimizer queries the classification function even when the
+answer is always binds-locally. No stage-1 shortcut may assume local
+binding outside that function — those shortcuts become the stage-3 bug
+farm. Per-ISA repeats (AArch64 ADRP+GOT, RISC-V AUIPC GOT) follow after
+x86-64 proves the design. Context: a static musl userland needs no PIC,
+static-PIE is PIC-lite, and full PIC is only for glibc-ecosystem
+compatibility.
+
+**Interfaces with Joints 3, 5, and 8.** Address materialization touches
+four joints but is not one decision; each owns a distinct step and the
+interfaces between them are named here so none re-derives another's:
+
+- **Joint 3 → Joint 10:** Joint 3 owns reloc *representation* — the
+  single address-expression evaluator produces one reloc form for
+  initializer expressions, consumed by JIT/raw/text. Joint 10 consumes
+  that representation; it does not re-recognize initializer addresses.
+- **Joint 10 → emitters/optimizer:** this joint owns binding
+  *classification* (RIP-relative vs GOT vs PLT32) at codegen. The
+  classification output selects the reloc kind Joint 3's representation
+  is emitted with; optimizer and both emitters query the one function.
+- **Joint 5 ↔ Joint 10:** Joint 5 owns the mode table — whether
+  shared/PIE is a supported row, which archives and init/fini handling
+  apply, and the diagnostic when it is not. Joint 10 owns the code
+  model that makes the shared/PIE rows true. Stage 0's diagnostic is a
+  Joint 5 row; stages 1–3 are Joint 10; the driver forwarding
+  `-shared` to host `ld` is Joint 5 consuming Joint 10's output.
+- **Joint 10 → Joint 8:** Joint 8 owns section *layout allocation*
+  (reserve/derive once before VMA/LMA). Layout consumes GOT/PLT sizes
+  Joint 10's classification implies; it does not classify. Only stage
+  4 (own-linker ET_DYN synthesis) reopens Joint 8, because then layout
+  must also synthesize dynamic sections.
+
+**Dependency.** Stage 1 requires symbol binding/visibility carried in
+IR — a Joint 6 row. That prerequisite is explicit in Sequencing below:
+Joint 6's binding/visibility slice gates Joint 10 stage 1, not the
+whole of Joint 6 and not stage 0.
+
 ## Sequencing
 
 | Order | Work | Why there |
@@ -501,8 +541,9 @@ in adjacent parser files; the 1066 candidate needs a full regate.
 | 0′ | Read-only inventory for Joints 1–5 as capacity allows | The initial ILP32 inventory landed in 994. Inventory on other tracks can proceed independently, including the header checker. |
 | 1 | Joint 1 ILP32 placement, Joint 2 classification | Joint 1 closed through 1045 plus follow-ups 1047–1049; Joint 2 landed through 1051. |
 | 2 | Joint 3 initializer evaluator | Active: 1062–1109 landed, 1110 claimed on the live board. |
-| 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table | Joint 9 parked queue (1066–1073) ready after Joint 3; Joint 5 kills the silent-ignore class (1075 parked). |
+| 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table, Joint 10 stage 0 | Joint 9 parked queue (1066–1073) ready after Joint 3; Joint 5 kills the silent-ignore class (1075 parked); Joint 10 stage 0 is the `-fPIC`/`-shared` diagnostic row in the mode table. |
 | 4 | Joint 4 header coverage, Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Joint 4 checker is cheap and catches a whole class (1054 landed, 1074 parked); Joints 6–7 move at smoke/ratchet pace. |
+| 5 | Joint 10 PIC-lite stages 1–3 | **Depends on Joint 6:** stage 1 requires symbol binding/visibility carried in IR (a Joint 6 slice) before the classification function can be consumed by optimizer + both emitters. Stage 4 (own-linker ET_DYN) is separable and reopens Joint 8 only if claimed. |
 
 Bugs-first still overrides this order: a confirmed silent wrong result found
 during any inventory gets its own sprint ahead of the extraction it was
@@ -522,11 +563,12 @@ not a claim that the next action has already been verified.
 | 3. Initializer evaluation | 1062–1109 (`270c6442`, [inventory](joint-3-initializer-inventory.md)); active claim 1110 (`in-flight/1110.md`) | Finish shared address-recognition migration, verify across JIT/raw/text adapters, and run the closeout bug probe. |
 | Bitfield precision/conversion | Instinct compiler lane, 906 at `ab8bc9d0`; Develop, 933 at `3c32a4a2` | Keep the direct mixed-width comparison and its controls in the precision/conversion regression set; do not infer coverage from 933 alone. |
 | 4. Virtual headers | 1054 (`6dcc7d51`); 1074 parked; plan reviewed at `577512c9` | Inventory virtual-vs-musl declarations and explicit exclusions. Independent of the ABI backlog. |
-| 5. Driver and link modes | 1075 parked; plan reviewed at `577512c9` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8. |
+| 5. Driver and link modes | 1075 parked; plan reviewed at `577512c9` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8; PIC classification is Joint 10. |
 | 6. IR contracts | Next slice unassigned; plan reviewed at `577512c9` | Continue the existing checks one measured change at a time. |
 | 7. Nested-function contexts | Next slice unassigned; plan reviewed at `577512c9` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
 | 9. Declaration and type identity | Develop, parked queue 1066–1073 (`964b5c12`) | Unpark after Joint 3 and land the bugs-first corpus + fixes ahead of extraction. |
+| 10. PIC / address-materialization classification | Design recorded Sprint 1152 (in Joint 5), split out Sprint 1187; no implementation claimed | Stage 0 diagnostic with Joint 5; stage 1 gated on Joint 6 binding/visibility in IR; stages 2–3 per Joint 10; stage 4 separable, reopens Joint 8. |
 | Win64 native unwind harness | Instinct compiler lane, 917 on the live board | Parked. Does not hold up unrelated work. |
 
 ## Open risks at `577512c9`

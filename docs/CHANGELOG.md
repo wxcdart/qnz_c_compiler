@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1187: Split PIC-lite out of Joint 5 into its own Joint 10 in the joint-hardening plan (stages 0-4 moved verbatim in substance, Joint 3/5/8 interfaces named, Joint 6 binding/visibility prerequisite explicit in sequencing). Plan text only.
+
 - Sprint 1185: Declare `asprintf` in virtual `stdio.h` under the musl GNU/BSD feature group.
 
 - Sprint 1184: Declare `dprintf` in virtual `stdio.h` under the musl POSIX and extension profiles.

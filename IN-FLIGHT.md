@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1186 | [Declare POSIX paths in virtual stdio](in-flight/1186.md) | Instinct compiler lane | claimed | `3606622076ad77909df53657549186bed591a896` | 2026-12-31T11:54:40-05:00 | after 1185 |
-| 1187 | [Split PIC-lite into Joint 10](in-flight/1187.md) | Develop | claimed | `dc7f9fc28509e0cfd5d3aee4af5128d8f4d7a360` | 2026-12-31T11:58:06-05:00 | after 1186 |
 
 ## Parked claims
 

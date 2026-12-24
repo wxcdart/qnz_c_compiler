@@ -14,6 +14,9 @@ status: active
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
+## 2026-12-24 — Updated `build-and-verification.md`
+- Sprint 1187: PIC-lite design now recorded under Joint 10 (split from Joint 5) in the joint-hardening plan.
+
 ## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1185: Match the musl signature and GNU/BSD feature profiles for direct asprintf calls.
 
