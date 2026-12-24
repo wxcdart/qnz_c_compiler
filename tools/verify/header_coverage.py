@@ -865,6 +865,33 @@ def check_tmpfile_header_order(zc, sysroot, scratch):
     return failures
 
 
+def check_stdio_position_types(zc, sysroot, scratch, musl_first):
+    header = "stdio.h"
+    statements = (
+        '_Static_assert(sizeof(fpos_t) == 16 && _Alignof(fpos_t) == 8, "fpos_t layout");',
+        '_Static_assert(_Generic(&fgetpos, int (*)(FILE *, fpos_t *): 1, default: 0), "fgetpos type");',
+        '_Static_assert(_Generic(&fsetpos, int (*)(FILE *, const fpos_t *): 1, default: 0), "fsetpos type");',
+    )
+    cases = tuple((dialect, ()) for dialect in ("c11", "gnu11", "c23", "gnu23")) + (
+        ("c11", ("-D_POSIX_C_SOURCE=200809L",)), ("c23", ("-D_GNU_SOURCE=1",)),
+    )
+    routes = [(arch, None) for arch in CORE_HEADER_TARGETS] + [("x86-64", sysroot)]
+    failures = []
+    passed = 0
+    for arch, root in routes:
+        expected = root / "include" / header if root and header in musl_first else None
+        for dialect, features in cases:
+            error = compile_header(header, statements, zc, scratch, arch, dialect,
+                                   features=features, sysroot=root, expected_header=expected)
+            if error:
+                route = "bundled" if root else "virtual"
+                failures.append(f"stdio position types {route} {arch} {dialect} {features}: {error}")
+            else:
+                passed += 1
+    print(f"stdio standalone position interfaces: {passed}/{len(cases) * len(routes)} passed")
+    return failures
+
+
 def check_wctomb_header_order(zc, sysroot, scratch, musl_first):
     signature = ('_Static_assert(_Generic(&wctomb, int (*)(char *, wchar_t): 1, default: 0), '
                  '"wctomb type");')
@@ -909,6 +936,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_tmpfile_header_order(zc, sysroot, scratch))
     failures.extend(check_wctomb_header_order(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdio_stream_modes(zc, sysroot, scratch, musl_first))
+    failures.extend(check_stdio_position_types(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_xopen_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_suboption_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_posix_bsd_modes(zc, sysroot, scratch, musl_first))

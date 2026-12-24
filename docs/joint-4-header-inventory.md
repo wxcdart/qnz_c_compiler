@@ -554,3 +554,11 @@ use the same typedef guard as musl, so either header can come first,
 including when configured `stdlib.h` wins and `stddef.h` remains virtual.
 Linked probes exercise ASCII, NUL, state reset and invalid input.
 `size_t`, the other conversion names and the musl provider are unchanged.
+
+### ISO stdio position objects (Sprint 1192)
+
+Standalone virtual `stdio.h` supplies `fpos_t` with musl's opaque
+16-byte, 8-aligned position layout on the five Linux targets, along
+with `fgetpos` and `fsetpos`. Linked probes save and restore a position
+and verify that restoration clears end of file. The provider, route
+selection, `size_t` and the separate `off_t` interfaces are unchanged.

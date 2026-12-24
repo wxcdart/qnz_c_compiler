@@ -197,11 +197,9 @@
   "stdio.h": [
     "cuserid",
     "fgetln",
-    "fgetpos",
     "fmemopen",
     "fread_unlocked",
     "fseeko",
-    "fsetpos",
     "ftello",
     "fwrite_unlocked",
     "getdelim",
