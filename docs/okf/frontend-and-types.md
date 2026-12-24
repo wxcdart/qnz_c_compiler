@@ -180,6 +180,7 @@ placement: [abi-sysv-x86_64.md](./abi-sysv-x86_64.md),
 - Board, Mach-O, and PE/COFF targets reject bundled or identified Linux/musl sysroots (1155). Unmarked custom roots retain their header behavior.
 - Virtual `math.h` restores `asinf`, `atanf`, and float/double `scalbn` and `scalbln` declarations (1156).
 - The header gate also compiles direct calls for known missing names, separating hard exclusions from unresolved implicit warnings (1157).
+- Virtual `math.h` declares the musl-backed `lround`, `lroundf`, `remquo`, and `remquof` names (1160).
 - The header gate compiles standalone name uses from virtual `stdarg.h`, `stdbool.h`, `stddef.h`, and `stdnoreturn.h` on five targets in GNU11 and GNU23 (1159).
 - Virtual `math.h` restores float/double `erf`, `erfc`, `tgamma`, `ilogb`, `logb`, and `nextafter` declarations (1158).
 - Virtual `sys/mman.h` and `linux/mman.h` share the guarded values of `MAP_HUGETLB` and `MAP_FIXED_NOREPLACE` in either include order (1139). Virtual `sys/mman.h` also defines `MAP_FIXED` as `0x10`, matching the five musl target references (1143). The virtual `MLOCK_ONFAULT` stays in `linux/mman.h`, while musl exposes it from `sys/mman.h` with `_GNU_SOURCE`. Mapping functions and header selection are unchanged.

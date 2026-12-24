@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1160: Declare `lround`, `lroundf`, `remquo`, and `remquof` in virtual `math.h`, using musl.
+
 - Sprint 1159: Compile names from four standalone virtual core headers across five targets in GNU11 and GNU23.
 
 - Sprint 1158: Declare float and double `erf`, `erfc`, `tgamma`, `logb`, `ilogb`, and `nextafter` functions in virtual `math.h`, using musl.

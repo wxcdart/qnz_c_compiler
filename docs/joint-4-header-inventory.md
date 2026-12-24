@@ -301,3 +301,13 @@ behavior, size and offset types and macros, and `noreturn`. These are
 compile-only virtual-route checks, not ABI or runtime comparisons.
 The musl function coverage and exclusion ledger are unchanged; other
 nonfunction names and target-specific intrinsic families still need work.
+
+### Integral rounding and quotient bits (Sprint 1160)
+
+Virtual `math.h` supplies `lround`, `lroundf`, `remquo`, and `remquof`
+with musl signatures, including the `int *` quotient output. Real musl
+checks exercise rounding away from zero on ties and the signed
+quotient and remainder. The `llround` pair is unchanged: the measured
+AArch32 no-GNU path still needs `__aeabi_d2lz` for musl's `llround`.
+The default ledger has 340 present, 23 exact exclusions and 440
+unresolved per native mode. No provider or precedence change.
