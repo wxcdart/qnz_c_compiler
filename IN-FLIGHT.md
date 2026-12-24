@@ -6,7 +6,9 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1170 | [Declare GNU and BSD unistd capacity queries](in-flight/1170.md) | Instinct compiler lane | claimed | `2e6d00bc36ee2990fe3f4041f0e8e8cd079da461` | 2026-12-31T13:41:03-05:00 | after 1169,1198 |
 
 ## Parked claims
 
@@ -22,4 +24,3 @@ _None._
 | 1072 | [Char literal prefix types](in-flight/1072.md) | Develop | parked | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071 |
 | 1073 | [Unsized array compound literal sizeof](in-flight/1073.md) | Develop | parked | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072 |
 | 1075 | [_BitInt unsupported diagnostic](in-flight/1075.md) | Develop | parked | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072,1073,1074 |
-| 1170 | [Declare GNU and BSD unistd capacity queries](in-flight/1170.md) | Instinct compiler lane | parked | `977039543be5e1c839a05b013de5537439c4a7f8` | 2026-12-31T06:41:30-05:00 | after 1169 |
