@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1156: Declare `asinf`, `atanf`, `scalbn`, `scalbnf`, `scalbln`, and `scalblnf` in virtual `math.h`, backed by musl.
+
 - Sprint 1155: Reject bundled or identified Linux/musl roots for board targets, Darwin Mach-O, and Windows PE/COFF. Preserve unmarked custom header roots.
 
 - Sprint 1154: Declare the float and double hyperbolic functions in virtual `math.h`, backed by the existing musl implementations.

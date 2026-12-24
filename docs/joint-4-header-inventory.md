@@ -264,3 +264,11 @@ The driver gate checks the Linux sysroot boundary independently. The
 prospective hosted routes need a matching SDK and runtime selection and
 native tests; this change installs neither. It does not change the four
 platforms' default include or link routes or implement new math functions.
+
+### Inverse-angle and exponent scaling declarations (Sprint 1156)
+
+Virtual `math.h` now declares `asinf` and `atanf`, plus the float and
+double forms of `scalbn` (int exponent) and `scalbln` (long exponent).
+Default coverage is 324 present, 23 exact exclusions, and 456 unresolved
+names per native mode. The runtime, long-double scope, and platform
+precedence rules are unchanged.
