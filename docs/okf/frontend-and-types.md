@@ -180,6 +180,7 @@ not a change to parser permissiveness or `__STDC_VERSION__`.
 - Virtual `stdio.h` declares `clearerr` with a `void` return, matching the musl declaration, and its coverage smoke checks the exact type (1144). The `fputc`, `putc`, and `getc` declarations also match musl and have exact type probes (1146); no provider or unlocked surface changed. The buffering mode macros match musl (`_IOFBF=0`, `_IOLBF=1`, `_IONBF=2`); `setvbuf` semantics are checked against an actual pipe (1147). Virtual `setbuf` and `setlinebuf` are declared `void`, like musl (1148); visibility is unchanged.
 - Virtual `stdio.h` declares ISO `tmpfile` as `FILE *tmpfile(void)` with the existing opaque stream type and musl provider (1167).
 - Virtual `stdio.h` exposes `fdopen`, `flockfile`, `ftrylockfile`, and `funlockfile` under the same feature profiles as musl, with its opaque stream type unchanged (1171).
+- Virtual `stdio.h` exposes four unlocked character APIs under the POSIX feature group and seven additional unlocked character/status APIs under GNU/BSD (1172), matching musl.
 - For `tmpfile`, include `stdio.h`. Virtual `stdlib.h` does not declare it, and its include order does not change the `FILE *` return type (1168).
 - Virtual `stdlib.h` declares `strtoll` with a `long long` return like musl. AArch32 and RV32 coverage checks keep it distinct from the 32-bit `long` return of `strtol` (1150).
 - Virtual `stdlib.h` declares ISO `strtof` with a `float` return and `char **` end pointer, using the existing musl provider (1169).

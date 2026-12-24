@@ -392,3 +392,12 @@ Virtual `stdio.h` declares `fdopen`, `flockfile`, `ftrylockfile`, and
 BSD, and default/all-source feature profiles expose the declarations as
 in musl. Bare strict ISO modes do not. The four names leave the unresolved
 ledger; stream layout, libc providers, and header selection are unchanged.
+
+### Unlocked character and stream status I/O (Sprint 1172)
+
+Virtual `stdio.h` supplies `getc_unlocked`, `getchar_unlocked`,
+`putc_unlocked`, and `putchar_unlocked` under the POSIX feature group.
+`fgetc_unlocked`, `fputc_unlocked`, `fflush_unlocked`, `clearerr_unlocked`,
+`feof_unlocked`, `ferror_unlocked`, and `fileno_unlocked` use the GNU/BSD
+group. Both match musl. The bulk routines `fread_unlocked` and
+`fwrite_unlocked` remain unresolved pending the ILP32 `size_t` contract.

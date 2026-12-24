@@ -15,6 +15,9 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
+- Sprint 1172: Declare eleven unlocked stdio functions with musl-compatible visibility.
+
+## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1171: Declare the descriptor-backed stream and file-lock routines in virtual `stdio.h`.
 
 ## 2026-12-24 — Updated `frontend-and-types.md`

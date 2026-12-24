@@ -558,38 +558,45 @@ def check_default(header, names, exclusions, unresolved, zc, scratch, strict):
 
 def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
     header = "stdio.h"
-    signatures = dict(fdopen="FILE *(*)(int, const char *)", flockfile="void (*)(FILE *)",
-                      ftrylockfile="int (*)(FILE *)", funlockfile="void (*)(FILE *)")
+    posix = dict(fdopen="FILE *(*)(int, const char *)", flockfile="void (*)(FILE *)",
+                 ftrylockfile="int (*)(FILE *)", funlockfile="void (*)(FILE *)",
+                 getc_unlocked="int (*)(FILE *)", getchar_unlocked="int (*)(void)",
+                 putc_unlocked="int (*)(int, FILE *)", putchar_unlocked="int (*)(int)")
+    bsd = dict(fgetc_unlocked="int (*)(FILE *)", fputc_unlocked="int (*)(int, FILE *)",
+               fflush_unlocked="int (*)(FILE *)", clearerr_unlocked="void (*)(FILE *)",
+               feof_unlocked="int (*)(FILE *)", ferror_unlocked="int (*)(FILE *)",
+               fileno_unlocked="int (*)(FILE *)")
+    profiles = ({}, posix, posix | bsd)
     cases = (
-        ("gnu11", (), True), ("gnu23", (), True), ("c11", (), False), ("c23", (), False),
-        ("c11", ("-D_POSIX_SOURCE=1",), True),
-        ("c23", ("-D_POSIX_C_SOURCE=200809L",), True),
-        ("c11", ("-D_XOPEN_SOURCE=500",), True), ("c23", ("-D_XOPEN_SOURCE=700",), True),
-        ("c11", ("-D_GNU_SOURCE=1",), True), ("c11", ("-D_BSD_SOURCE=1",), True),
-        ("c11", ("-D_DEFAULT_SOURCE=1",), True), ("c11", ("-D_ALL_SOURCE=1",), True),
+        ("gnu11", (), 2), ("gnu23", (), 2), ("c11", (), 0), ("c23", (), 0),
+        ("c11", ("-D_POSIX_SOURCE=1",), 1), ("gnu11", ("-D_POSIX_SOURCE=1",), 1),
+        ("c23", ("-D_POSIX_C_SOURCE=200809L",), 1),
+        ("c11", ("-D_XOPEN_SOURCE=500",), 1), ("gnu23", ("-D_XOPEN_SOURCE=700",), 1),
+        ("c11", ("-D_GNU_SOURCE=1",), 2), ("c11", ("-D_BSD_SOURCE=1",), 2),
+        ("c11", ("-D_DEFAULT_SOURCE=1",), 2), ("c11", ("-D_ALL_SOURCE=1",), 2),
+        ("c23", ("-D_XOPEN_SOURCE=700", "-D_BSD_SOURCE=1"), 2),
     )
     failures = []
     passed = 0
-    for dialect, features, visible in cases:
+    for dialect, features, level in cases:
+        visible = profiles[level]
         for root in (None, sysroot):
             expected = root / "include" / header if root and header in musl_first else None
             options = dict(dialect=dialect, features=features, sysroot=root,
                            expected_header=expected)
             label = f"stdio streams {'bundled' if root else 'virtual'} {dialect} {' '.join(features)}"
             statements = ["(void)&tmpfile;"]
-            if visible:
-                statements.extend(f'_Static_assert(_Generic(&{name}, {sig}: 1, default: 0), "{name}");'
-                                  for name, sig in signatures.items())
+            statements.extend(f'_Static_assert(_Generic(&{name}, {sig}: 1, default: 0), "{name}");'
+                              for name, sig in visible.items())
             before = len(failures)
             error = compile_header(header, statements, zc, scratch, **options)
             if error:
                 failures.append(f"{label}: {error}")
                 continue
-            if not visible:
-                for name in signatures:
-                    error = compile_header(header, [f"(void)&{name};"], zc, scratch, **options)
-                    if default_name_status(error, name) != "absent":
-                        failures.append(f"{label}: expected hidden {name}, got {error or 'present'}")
+            for name in sorted(profiles[2].keys() - visible.keys()):
+                error = compile_header(header, [f"(void)&{name};"], zc, scratch, **options)
+                if default_name_status(error, name) != "absent":
+                    failures.append(f"{label}: expected hidden {name}, got {error or 'present'}")
             passed += len(failures) == before
     print(f"stdio stream profile/route checks: {passed}/{len(cases) * 2} passed")
     return failures
