@@ -605,7 +605,11 @@ def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
             options = dict(dialect=dialect, features=features, sysroot=root,
                            expected_header=expected)
             label = f"stdio streams {'bundled' if root else 'virtual'} {dialect} {' '.join(features)}"
-            statements = ["(void)&tmpfile;"]
+            statements = [
+                "(void)&tmpfile;",
+                '_Static_assert(_Generic(&tmpnam, char *(*)(char *): 1, default: 0), "tmpnam");',
+                '_Static_assert(L_tmpnam == 20 && TMP_MAX == 10000, "temporary name limits");',
+            ]
             if level:
                 statements.append('_Static_assert(L_ctermid == 20, "L_ctermid value");')
             else:
@@ -909,38 +913,46 @@ def check_unistd_capacity_modes(zc, sysroot, scratch, musl_first):
     return failures
 
 
-def check_tmpfile_header_order(zc, sysroot, scratch):
-    header_types = ('_Static_assert(_Generic(&tmpfile, FILE *(*)(void): 1, default: 0), '
-                    '"tmpfile must return FILE *");')
+def check_stdio_temp_header_order(zc, sysroot, scratch, musl_first):
+    header_types = [
+        '_Static_assert(_Generic(&tmpfile, FILE *(*)(void): 1, default: 0), "tmpfile");',
+        '_Static_assert(_Generic(&tmpnam, char *(*)(char *): 1, default: 0), "tmpnam");',
+        '_Static_assert(L_tmpnam == 20 && TMP_MAX == 10000, "temporary name limits");',
+    ]
+    hidden_macros = '#if defined(L_tmpnam) || defined(TMP_MAX)\n#error stdio limits leaked\n#endif'
+    modes = ("c11", "gnu11", "c23", "gnu23")
+    orders = (("stdio.h", None), ("stdio.h", "stdlib.h"), ("stdlib.h", "stdio.h"),
+              ("stdlib.h", None))
     failures = []
     passed = 0
     for root in (None, sysroot):
         route = "bundled" if root else "virtual"
-        for dialect in ("c11", "gnu11", "c23", "gnu23"):
-            for first, second in (("stdio.h", "stdlib.h"), ("stdlib.h", "stdio.h"),
-                                  ("stdlib.h", None)):
-                expected = root / "include" / first if root else None
-                if second:
-                    error = compile_header(first, [header_types], zc, scratch, dialect=dialect,
-                                           sysroot=root, expected_header=expected,
-                                           after_include=f"#include <{second}>")
-                    if not error and root:
+        for dialect in modes:
+            for first, second in orders:
+                before = len(failures)
+                expected = root / "include" / first if root and first in musl_first else None
+                opts = dict(dialect=dialect, sysroot=root, expected_header=expected)
+                label = f"stdio temporary names {route} {dialect} {first}/{second}"
+                if first == "stdio.h" or second:
+                    error = compile_header(first, header_types, zc, scratch, **opts,
+                                           after_include=f"#include <{second}>" if second else "")
+                    if not error and root and second in musl_first:
                         deps = (scratch / "probe.d").read_text(encoding="utf-8").split()
                         paths = {(scratch / dep).resolve() for dep in deps}
                         if root / "include" / second not in paths:
                             error = f"expected bundled <{second}> dependency"
+                    if error:
+                        failures.append(f"{label}: {error}")
                 else:
-                    error = compile_header(first, ["(void)&tmpfile;"], zc, scratch, dialect=dialect,
-                                           sysroot=root, expected_header=expected)
-                    if default_name_status(error, "tmpfile") == "absent":
-                        error = None
-                    else:
-                        error = f"expected tmpfile undeclared: {error or 'present'}"
-                if error:
-                    failures.append(f"tmpfile {route} {dialect} {first}/{second}: {error}")
-                else:
-                    passed += 1
-    print(f"tmpfile include order and standalone absence: {passed}/24 passed")
+                    error = compile_header(first, [], zc, scratch, **opts, after_include=hidden_macros)
+                    if error:
+                        failures.append(f"{label}: {error}")
+                    for name in ("tmpfile", "tmpnam"):
+                        error = compile_header(first, [f"(void)&{name};"], zc, scratch, **opts)
+                        if default_name_status(error, name) != "absent":
+                            failures.append(f"{label}: expected {name} undeclared: {error or 'present'}")
+                passed += len(failures) == before
+    print(f"stdio temporary names and include order: {passed}/{len(modes) * len(orders) * 2} passed")
     return failures
 
 
@@ -1067,7 +1079,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_core_header_use(zc, scratch, headers))
     failures.extend(check_musl_contracts(zc, gcc, reference, sysroot, scratch, musl_first))
     failures.extend(check_math_feature_modes(zc, sysroot, scratch, musl_first))
-    failures.extend(check_tmpfile_header_order(zc, sysroot, scratch))
+    failures.extend(check_stdio_temp_header_order(zc, sysroot, scratch, musl_first))
     failures.extend(check_unistd_capacity_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_multibyte_header_order(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdio_stream_modes(zc, sysroot, scratch, musl_first))

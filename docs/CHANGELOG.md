@@ -4,6 +4,8 @@
 
 - Sprint 1208: Keep inclusive scalable RVV loops advancing at the last lane. The original `<=` condition now reaches RVV lowering, whose AVL is the overflow-capped remaining count including the final element instead of zero at equality. SVE and fixed-width lowering are unchanged.
 
+- Sprint 1213: Declare ISO `tmpnam` and the musl `L_tmpnam` and `TMP_MAX` values in virtual Linux `stdio.h`. As with configured musl, Linux `stdlib.h` alone no longer exposes `tmpnam`.
+
 - Sprint 1212: Declare eight size-aware APIs in virtual Linux `stdio.h` using their musl profiles, and share the guarded Linux `ssize_t` spelling across virtual `stdio.h`, `sys/types.h` and `unistd.h`.
 
 - Sprint 1211: Add six virtual `stdlib.h` declarations that use `size_t`: `initstate`, `posix_memalign`, `memalign`, `valloc`, `reallocarray` and `qsort_r`. Each follows its musl feature profile.

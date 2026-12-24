@@ -195,7 +195,6 @@
     "sigwaitinfo"
   ],
   "stdio.h": [
-    "tmpnam",
     "vasprintf",
     "vdprintf",
     "vsscanf"
