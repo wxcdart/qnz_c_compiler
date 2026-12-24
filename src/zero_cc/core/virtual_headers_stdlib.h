@@ -37,6 +37,7 @@ static inline const char *zc_builtin_stdlib_h(void) {
         "#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE) || defined(_DEFAULT_SOURCE) || defined(_ALL_SOURCE) || (!defined(_POSIX_SOURCE) && !defined(_POSIX_C_SOURCE) && !defined(_XOPEN_SOURCE) && !defined(__STRICT_ANSI__))\n"
         "int clearenv(void);\n"
         "int mkstemps(char *path, int suffix_length);\nint mkostemps(char *path, int suffix_length, int flags);\n"
+        "char *mktemp(char *pattern);\n"
         "int getloadavg(double *values, int count);\n"
         "#endif\n"
         "char* realpath(const char *path, char *resolved_path);\n"

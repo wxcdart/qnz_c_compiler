@@ -572,3 +572,11 @@ strings with explicit and default inputs and free them without creating
 files. This is declaration compatibility for a legacy API, not a new
 temporary-file mechanism. `tmpnam` stays unresolved; the provider and
 header selection are unchanged.
+
+### Legacy stdlib template name (Sprint 1194)
+
+Virtual `stdlib.h` declares `mktemp` where musl's GNU/BSD group
+exposes it. Strict ISO, POSIX-only and X/Open-only profiles keep it
+hidden. Linked probes check returned template storage and the
+invalid-template result without using the name to create a file.
+The provider, header selection and `tmpnam` disposition are unchanged.

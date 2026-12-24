@@ -222,7 +222,6 @@
     "mbstowcs",
     "mbtowc",
     "memalign",
-    "mktemp",
     "mrand48",
     "nrand48",
     "posix_memalign",

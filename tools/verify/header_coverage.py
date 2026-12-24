@@ -808,15 +808,16 @@ def check_stdlib_posix_bsd_modes(zc, sysroot, scratch, musl_first):
     types = dict(mkdtemp="char *(*)(char *)", mkstemp="int (*)(char *)",
                  mkostemp="int (*)(char *, int)", rand_r="int (*)(unsigned int *)",
                  mkstemps="int (*)(char *, int)",
-                 mkostemps="int (*)(char *, int, int)", getloadavg="int (*)(double *, int)")
+                 mkostemps="int (*)(char *, int, int)", getloadavg="int (*)(double *, int)",
+                 mktemp="char *(*)(char *)")
     cases = (
-        ("gnu11", (), 7), ("gnu23", (), 7), ("c11", (), 0), ("c23", (), 0),
+        ("gnu11", (), 8), ("gnu23", (), 8), ("c11", (), 0), ("c23", (), 0),
         ("c11", ("-D_POSIX_SOURCE=1",), 4), ("gnu11", ("-D_POSIX_SOURCE=1",), 4),
         ("c23", ("-D_POSIX_C_SOURCE=200809L",), 4),
         ("c11", ("-D_XOPEN_SOURCE=500",), 4), ("gnu23", ("-D_XOPEN_SOURCE=700",), 4),
-        ("c11", ("-D_GNU_SOURCE=1",), 7), ("c11", ("-D_BSD_SOURCE=1",), 7),
-        ("c11", ("-D_DEFAULT_SOURCE=1",), 7), ("c11", ("-D_ALL_SOURCE=1",), 7),
-        ("c23", ("-D_POSIX_C_SOURCE=200809L", "-D_BSD_SOURCE=1"), 7),
+        ("c11", ("-D_GNU_SOURCE=1",), 8), ("c11", ("-D_BSD_SOURCE=1",), 8),
+        ("c11", ("-D_DEFAULT_SOURCE=1",), 8), ("c11", ("-D_ALL_SOURCE=1",), 8),
+        ("c23", ("-D_POSIX_C_SOURCE=200809L", "-D_BSD_SOURCE=1"), 8),
     )
     failures = []
     passed = 0
