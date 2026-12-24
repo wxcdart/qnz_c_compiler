@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-24T20:20:53Z
+timestamp: 2026-12-24T20:35:43Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-24 — Updated `optimization-passes.md`
+- Sprint 1205: Keep default RV64GC loops scalar, preserving explicit RVV and Zvfhmin opt-ins.
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1204: Use the target size_t for folded and runtime sizeof, with matching virtual ARM32 and RV32 type spelling.

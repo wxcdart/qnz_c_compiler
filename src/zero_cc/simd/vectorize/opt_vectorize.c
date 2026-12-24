@@ -115,6 +115,11 @@ void opt_auto_vectorize(ZeroCCCompiler *c) {
         return;
     }
     ZeroCCISA isa = c->regalloc.target_isa ? c->regalloc.target_isa : c->tgt.isa;
+    /* The RV64 backend has vector emitters, but plain RV64GC has no V.
+     * Keep the separately supported Zvfhmin opt-in for FP width mixes. */
+    if (isa == ISA_RISCV64 && !c->tgt.has_rvv && !c->tgt.has_zvfhmin) {
+        return;
+    }
 
     VectorizationStateFull state = {0};
     vectorization_init((VectorizationState *)&state, (int)isa);

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1205: Keep RV64GC loops scalar unless a vector option is requested. This fixes the O3 `tmpnam` caller crash and other plain loops on CPUs without V. RVV and Zvfhmin opt-ins, explicit vector operations, and libc are unchanged.
+
 - Sprint 1204: Make `sizeof` use the target `size_t` for folded and runtime operands. ARM32/RV32 now use 32-bit unsigned results with `unsigned int` in `__SIZE_TYPE__` and the virtual typedefs, matching configured musl. LP64 keeps `unsigned long`.
 
 - Sprint 1203: Use the native RV64 `va_list` pointer ABI, including mixed-compiler forwarding and aligned unnamed integer/aggregate pair placement.

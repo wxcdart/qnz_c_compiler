@@ -24,6 +24,32 @@ for f in test/rvv_qemu/*.c; do
     done
   done
 done
+# Sprint 1205: the ordinary byte loops must run on RV64GC without V.
+# Also prove that explicit RVV still vectorizes them, not just that it runs.
+fill=test/isa_qemu/122_rv64_byte_idiom.c
+for spec in ":false" "-march=rv64gc:false" "-mrvv:true" "-march=rv64gcv:true"; do
+  fl=${spec%:*}; use_v=${spec#*:}
+  cpu=rv64,v=$use_v
+  if [ "$use_v" = true ]; then cpu=$cpu,vlen=128; fi
+  if $ZC -O3 $fl --target riscv64 -S "$fill" -o "$out.s" >"$out.log" 2>&1; then
+    n=$((n+1))
+    got=false
+    if grep -Eq '^[[:space:]]+vset(i?vli|vl)[[:space:]]' "$out.s"; then got=true; fi
+    if [ "$got" != "$use_v" ]; then
+      echo "FAIL loop vectorization asm ${fl:-default} needs V=$got expected V=$use_v"
+      fail=1
+    fi
+  else echo "FAIL loop vectorization (build -S) ${fl:-default}"; head -5 "$out.log"; fail=1; fi
+  if $ZC -O3 $fl --target riscv64 "$fill" -o "$out" >"$out.log" 2>&1; then
+    n=$((n+1))
+    res=$(timeout 20 "$Q" -cpu "$cpu" "$out" 2>&1); rc=$?
+    if [ "$rc" -ne 0 ]; then
+      echo "FAIL loop vectorization rc=$rc ${fl:-default} $cpu"
+      echo "$res" | head -5
+      fail=1
+    fi
+  else echo "FAIL loop vectorization (build) ${fl:-default}"; head -5 "$out.log"; fail=1; fi
+done
 # Sprint 693 text twin + negative/positive convert checks.
 mix=test/rvv_qemu/rvv_autovec_mixed.c
 for spec in "-mrvv:0" "-march=rv64gcv:0" "-march=rv64gc:0" "-mzvfhmin:1" "-mrvv -mzvfhmin:1" "-march=rv64gcv_zvfhmin:1" "-march=rv64gc_zvfhmin:1" "-march=rv64gcv+zvfhmin:1"; do
