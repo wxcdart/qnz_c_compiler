@@ -463,3 +463,12 @@ feature rules, including POSIX-only profiles and excluding strict ISO
 without a feature opt-in. It leaves the unresolved ledger. Linked
 probes check recognized, unrecognized, missing-value and empty-value
 suboptions. No change to the implementation or header precedence.
+
+### Temporary path creation (Sprint 1180)
+
+Virtual `stdlib.h` declares `mkdtemp`, `mkstemp` and `mkostemp` in
+the POSIX and extension group. `mkstemps` and `mkostemps` use the
+GNU/BSD extension group. The five exact functions leave the unresolved
+ledger; `mktemp` and large-file aliases are not changed. Linked probes
+check directory and file creation, suffixes and descriptor close-on-exec
+with existing musl providers. Header precedence is unchanged.

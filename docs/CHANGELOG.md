@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1180: Declare five temporary directory and file creation functions in virtual `stdlib.h` under their musl feature groups.
+
 - Sprint 1179: Declare `getsubopt` in virtual `stdlib.h` under the musl POSIX and extension profiles.
 
 - Sprint 1178: Declare `a64l` and `l64a` under the musl X/Open and GNU/BSD feature group in virtual `stdlib.h`.

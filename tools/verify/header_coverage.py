@@ -778,6 +778,45 @@ def check_stdlib_suboption_modes(zc, sysroot, scratch, musl_first):
     return failures
 
 
+def check_stdlib_temp_path_modes(zc, sysroot, scratch, musl_first):
+    header = "stdlib.h"
+    types = dict(mkdtemp="char *(*)(char *)", mkstemp="int (*)(char *)",
+                 mkostemp="int (*)(char *, int)", mkstemps="int (*)(char *, int)",
+                 mkostemps="int (*)(char *, int, int)")
+    cases = (
+        ("gnu11", (), 5), ("gnu23", (), 5), ("c11", (), 0), ("c23", (), 0),
+        ("c11", ("-D_POSIX_SOURCE=1",), 3), ("gnu11", ("-D_POSIX_SOURCE=1",), 3),
+        ("c23", ("-D_POSIX_C_SOURCE=200809L",), 3),
+        ("c11", ("-D_XOPEN_SOURCE=500",), 3), ("gnu23", ("-D_XOPEN_SOURCE=700",), 3),
+        ("c11", ("-D_GNU_SOURCE=1",), 5), ("c11", ("-D_BSD_SOURCE=1",), 5),
+        ("c11", ("-D_DEFAULT_SOURCE=1",), 5), ("c11", ("-D_ALL_SOURCE=1",), 5),
+        ("c23", ("-D_POSIX_C_SOURCE=200809L", "-D_BSD_SOURCE=1"), 5),
+    )
+    failures = []
+    passed = 0
+    for dialect, features, visible in cases:
+        for root in (None, sysroot):
+            expected = root / "include" / header if root and header in musl_first else None
+            options = dict(dialect=dialect, features=features, sysroot=root, expected_header=expected)
+            label = f"stdlib temp paths {'bundled' if root else 'virtual'} {dialect} {' '.join(features)}"
+            entries = list(types.items())
+            statements = ["(void)&strtol;"]
+            statements.extend(f'_Static_assert(_Generic(&{name}, {sig}: 1, default: 0), "{name}");'
+                              for name, sig in entries[:visible])
+            before = len(failures)
+            error = compile_header(header, statements, zc, scratch, **options)
+            if error:
+                failures.append(f"{label}: {error}")
+                continue
+            for name, _ in entries[visible:]:
+                error = compile_header(header, [f"(void)&{name};"], zc, scratch, **options)
+                if default_name_status(error, name) != "absent":
+                    failures.append(f"{label}: expected hidden {name}, got {error or 'present'}")
+            passed += len(failures) == before
+    print(f"stdlib temp path profile/route checks: {passed}/{len(cases) * 2} passed")
+    return failures
+
+
 def check_tmpfile_header_order(zc, sysroot, scratch):
     header_types = ('_Static_assert(_Generic(&tmpfile, FILE *(*)(void): 1, default: 0), '
                     '"tmpfile must return FILE *");')
@@ -826,6 +865,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_stdio_stream_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_integer_text_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_suboption_modes(zc, sysroot, scratch, musl_first))
+    failures.extend(check_stdlib_temp_path_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_env_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_string_feature_modes(zc, sysroot, scratch, musl_first))
     # The LP64 type checker can treat long and long long as compatible. On
