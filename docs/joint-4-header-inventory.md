@@ -447,3 +447,11 @@ with musl's signatures and visibility. The two non-returning declarations
 use `_Noreturn`. The three names leave the unresolved ledger. Dedicated
 processes check exit codes, callback order, and that neither path runs
 ordinary `atexit` callbacks. No provider or precedence changes.
+
+### Legacy integer text conversion (Sprint 1178)
+
+Virtual `stdlib.h` declares `a64l` and `l64a` with musl's `long` types
+under X/Open, GNU/BSD, and the matching default/all-source profiles.
+Both names leave the unresolved ledger. Runtime probes cover zero,
+positive values, and signed 32-bit boundaries on ILP32 and LP64.
+No provider or precedence changes.

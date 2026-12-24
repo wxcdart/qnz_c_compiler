@@ -221,7 +221,6 @@
     "vsscanf"
   ],
   "stdlib.h": [
-    "a64l",
     "drand48",
     "erand48",
     "getloadavg",
@@ -229,7 +228,6 @@
     "grantpt",
     "initstate",
     "jrand48",
-    "l64a",
     "lcong48",
     "lrand48",
     "mblen",

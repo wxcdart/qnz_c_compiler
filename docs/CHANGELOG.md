@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1178: Declare `a64l` and `l64a` under the musl X/Open and GNU/BSD feature group in virtual `stdlib.h`.
+
 - Sprint 1177: Declare `_Exit`, `quick_exit`, and `at_quick_exit` in virtual `stdlib.h`, matching musl.
 
 - Sprint 1176: Declare `getw` and `putw` under the musl GNU/BSD feature group in virtual `stdio.h`.
