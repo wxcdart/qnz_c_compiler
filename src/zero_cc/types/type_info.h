@@ -640,6 +640,10 @@ static inline int zero_cc_effective_call_params(ZeroCCCompiler *c,
     return n;
 }
 
+static inline ZeroCCType zc_builtin_va_list_type(ZeroCCCompiler *c) {
+    return zero_cc_type_va_list((size_t)zc_target_ptr_size(c), c->tgt.isa == ISA_AARCH64);
+}
+
 /* Canonical base type resolver for declarations, parameters, and return types */
 static inline ZeroCCType zero_cc_resolve_base_type(ZeroCCCompiler *c, ZeroCCTokType type_tok, const char *type_name) {
     if (type_tok == TK_CHAR) return zero_cc_type_plain_char(c);
@@ -681,7 +685,7 @@ static inline ZeroCCType zero_cc_resolve_base_type(ZeroCCCompiler *c, ZeroCCTokT
         return et ? *et : zero_cc_type_enum(type_name);
     }
     if (type_name) {
-        if (strcmp(type_name, "__builtin_va_list") == 0) return zero_cc_type_va_list((size_t)zc_target_ptr_size(c));
+        if (strcmp(type_name, "__builtin_va_list") == 0) return zc_builtin_va_list_type(c);
         /* GNU __int128 / __uint128_t (Sprint 109): 16-byte scalar base. */
         if (strcmp(type_name, "__int128") == 0 || strcmp(type_name, "__int128_t") == 0)
             return zero_cc_type_int128();

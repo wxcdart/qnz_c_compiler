@@ -8,6 +8,7 @@
 #include <stdbool.h>
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/isa/target_traits.h"
+#include "zero_cc/isa/aarch64/aarch64_vararg_save.h"
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_emit_inline.h"
@@ -92,6 +93,38 @@ static void generic_emit_variadic_setup(ZeroCCCompiler *c, int ap_addr, int32_t 
     int ap_32 = zc_alloc_temp(c);
     ir_emit_add(c, ap_32, ap_addr, off32);
     ir_emit_store_64(c, t, ap_32);               /* +32 ovf */
+}
+
+static void aarch64_emit_variadic_setup(ZeroCCCompiler *c, int ap, int32_t save_base,
+                                         int gp_idx, int fp_idx, int stack_named) {
+    int gp_regs = BE(c)->conv->int_arg_reg_count;
+    int fp_regs = BE(c)->conv->fp_arg_reg_count;
+    const int64_t values[] = {
+        zc_target_caller_arg_offset(c) + stack_named * 8,
+        -save_base,
+        -save_base - ZC_A64_VA_GR_BYTES,
+        -(gp_regs - (gp_idx < gp_regs ? gp_idx : gp_regs)) * ZC_A64_VA_GR_SLOT,
+        -(fp_regs - (fp_idx < fp_regs ? fp_idx : fp_regs)) * ZC_A64_VA_VR_SLOT
+    };
+    const int offsets[] = {ZC_A64_VA_STACK, ZC_A64_VA_GR_TOP, ZC_A64_VA_VR_TOP,
+                           ZC_A64_VA_GR_OFFS, ZC_A64_VA_VR_OFFS};
+    for (unsigned i = 0; i < sizeof(offsets) / sizeof(offsets[0]); ++i) {
+        int addr = ap;
+        if (offsets[i]) {
+            int off = zc_alloc_temp(c);
+            addr = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, off, offsets[i]);
+            ir_emit_add(c, addr, ap, off);
+        }
+        int value = zc_alloc_temp(c);
+        if (i < 3) {
+            ir_emit_lea(c, value, TEMP_NONE, (int32_t)values[i]);
+            ir_emit_store_64(c, value, addr);
+        } else {
+            ir_emit_mov_imm(c, value, values[i]);
+            ir_emit_store_32(c, value, addr);
+        }
+    }
 }
 
 static void aarch32_emit_variadic_setup(ZeroCCCompiler *c, int ap_addr, int32_t save_base,
@@ -224,7 +257,7 @@ static void zero_cc_init_backends_once(void) {
     x86_64_backend.core.emit_variadic_setup = generic_emit_variadic_setup;
     aarch64_backend.core.classify_arg = aarch64_classify_arg;
     aarch64_backend.core.classify_return = aarch64_classify_return;
-    aarch64_backend.core.emit_variadic_setup = generic_emit_variadic_setup;
+    aarch64_backend.core.emit_variadic_setup = aarch64_emit_variadic_setup;
     aarch32_backend.core.classify_arg = aarch32_classify_arg;
     aarch32_backend.core.classify_return = aarch32_classify_return;
     aarch32_backend.core.emit_variadic_setup = aarch32_emit_variadic_setup;

@@ -2,8 +2,12 @@
 
 #ifdef __ZEROCC__
 typedef __builtin_va_list BuiltinVaList;
+#if defined(__aarch64__)
+_Static_assert(sizeof(BuiltinVaList) == 32, "AAPCS64 va_list is 32 bytes");
+#else
 _Static_assert(sizeof(BuiltinVaList) == 5 * sizeof(void *),
                "builtin va_list stores five target pointers");
+#endif
 _Static_assert(sizeof(va_list) == sizeof(BuiltinVaList),
                "stdarg uses the same target-width object");
 _Static_assert(_Alignof(va_list) == _Alignof(void *),

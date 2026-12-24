@@ -1847,6 +1847,11 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                            (ati->kind == TYPE_KIND_STRUCT ||
                             ati->kind == TYPE_KIND_UNION));
     }
+    /* AAPCS64 C.12/C.13: a two-word record fits entirely in the GP
+     * bank or uses the stack; no later argument may use the last GP. */
+    if (c->tgt.isa == ISA_AARCH64 && is_callee_variadic && param_idx > named_params &&
+        arg_is_struct_u && arg_struct_sz > 8 && arg_struct_sz <= 16 && *gp_stream == gp_regs_avail - 1)
+        *gp_stream = gp_regs_avail;
     bool big_struct_ptr_conv = false;
     bool big_mem_arg = false;    /* Sprint 158 (x86-64): >16B struct arg
                                   * rides the CALLER STACK as a value
@@ -2214,6 +2219,17 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         /* Sprint 158 x86-64: a range entry (is_fp=4) covers
          * ALL of this arg's chunks - no per-chunk spill. */
     } else if (t128 && !zc_target_is_32bit(c)) {
+        if (c->tgt.isa == ISA_AARCH64 && is_callee_variadic && param_idx > named_params) {
+            /* AAPCS64 C.10/C.11/C.14: align an unnamed integer pair in
+             * either bank, and place the whole pair on stack if needed. */
+            if (*gp_stream < gp_regs_avail && (*gp_stream & 1)) {
+                int pad = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, pad, 0);
+                lower_call_cx_word_slot(c, pad, gp_regs_avail, gp_stream, int_arg_idx,
+                                        int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+            }
+            if (*gp_stream >= gp_regs_avail && (*stack_arg_count & 1)) (*stack_arg_count)++;
+        }
         int hi_temp = zc_alloc_temp(c);
         ir_emit_hi128(c, hi_temp, (*temp));
         int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
@@ -2329,25 +2345,8 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
             (*int_arg_idx)++;
         }
     }
-    /* By-value struct/union argument larger than one 8-byte
-     * unit: the remaining 8-byte units travel in the
-     * following GP registers (SysV/psABI: every 8-byte
-     * unit of a MEMORY class type is one INT unit in
-     * argument order). Chunk source by expression shape:
-     *  - struct/union local (NODE_IDENT): lower_expr
-     *    loaded only chunk 0 into `temp`, so the other
-     *    chunks are read from the local's stack slot;
-     *  - struct/union in memory (NODE_INDEX, global, member):
-     *    chunks are read from mem_struct_addr + ch * 8;
-     *  - any other 9-16 byte value (compound literal,
-     *    struct-returning call): chunk 1 sits in the ABI
-     *    secondary value register (rdx / a1 / x1);
-     *  - >16 byte struct/union values: on x86-64 they are
-     *    MEMORY args (big_mem_arg) - every chunk, including
-     *    this first one, rides the caller stack in argument
-     *    order (System V) and reads from mem_arg_chunk_src;
-     *    other ISAs keep the hidden-pointer convention
-     *    (big_struct_ptr_conv above), so no extra chunks. */
+    /* Spill the remaining aggregate words, sourcing them from the local,
+     * the address-form expression, VREG_2, or the SysV memory copy. */
     /* A variadic ILP32 vec8 already emitted both words through the pair path. */
     if ((arg_struct_sz > 8 || (zc_target_is_32bit(c) && arg_is_struct_u && arg_struct_sz > 4) ||
          (c->tgt.isa == ISA_RISCV32 && !ilp32_vec8 && arg_struct_sz == 8 && vec_ty && type_is_vector(vec_ty))) &&

@@ -4,7 +4,7 @@
 
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/rv64_f32_pair.h"
-#include "zero_cc/isa/aarch64/aarch64_vararg_save.h"
+#include "zero_cc/ir/lowering/a64_va_arg_lower.h"
 #include "zero_cc/semantic/diagnostics.h"
 
 /* Pack HFA lanes into the existing scalar V-register loads, or stage a
@@ -298,49 +298,23 @@ static inline bool zc_return_fp_pair(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return true;
 }
 
-/* The save area grows down in 8-byte slots. The caller's stack grows
- * up through packed objects. Select the entire source before consuming it. */
-static inline int zc_va_a64_add(ZeroCCCompiler *c, int base, int offset) {
-    if (offset == 0) return base;
-    int displacement = zc_alloc_temp(c), result = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, displacement, offset);
-    ir_emit_add(c, result, base, displacement);
-    return result;
-}
-
 static inline int zc_va_a64_hfa(ZeroCCCompiler *c, int ap, ZcA64VarHfa hfa,
                                 bool convert_complex_quad) {
     if (ap == TEMP_NONE) return TEMP_NONE;
-    int fp = zc_va_a64_add(c, ap, 16), end = zc_va_a64_add(c, ap, 24);
-    int ovf = zc_va_a64_add(c, ap, 32);
-    int cur = zc_alloc_temp(c), limit = zc_alloc_temp(c);
-    ir_emit_deref(c, cur, fp);
-    ir_emit_deref(c, limit, end);
-    int next = zc_va_a64_add(c, cur, -(int)(8 * hfa.lanes));
-    int fits = zc_alloc_temp(c);
-    uint16_t stack_label = c->ir.next_label++, end_label = c->ir.next_label++;
     int frame_bytes = (int)(hfa.stack_slots * 8);
+    int in_regs = zc_alloc_temp(c);
+    int bank = zc_va_a64_slot(c, ap, true, (int)hfa.lanes, frame_bytes,
+                              hfa.stack_alignment_slots > 1, in_regs);
+    uint16_t stack_label = c->ir.next_label++, end_label = c->ir.next_label++;
     c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + ((frame_bytes + 15) & ~15);
     int result = zc_alloc_temp(c);
     ir_emit_lea(c, result, BE(c)->fp_reg, -c->loc.stack_frame);
-    ir_emit_cmp(c, next, limit);
-    ir_emit_cond_set(c, fits, CC_GE);
-    ir_emit_je(c, fits, stack_label);
-    int bank = cur, stride = 8;
-    if (hfa.lane_bytes == ZC_A64_VA_Q_SLOT_BYTES) {
-        /* Remaining low-bank slots measure from cur down to limit.
-         * The Q bank is immediately below limit, in register order. */
-        int remaining = zc_alloc_temp(c), q_pos = zc_alloc_temp(c);
-        ir_emit_sub(c, remaining, cur, limit);
-        ir_emit_add(c, q_pos, cur, remaining);
-        bank = zc_va_a64_add(c, q_pos, -ZC_A64_VA_Q_SAVE_BYTES - ZC_A64_VA_Q_SLOT_BYTES);
-        stride = ZC_A64_VA_Q_SLOT_BYTES;
-    }
+    ir_emit_je(c, in_regs, stack_label);
     for (unsigned i = 0; i < hfa.lanes; ++i) {
-        int src = zc_va_a64_add(c, bank, -(int)i * stride);
+        int src = zc_va_a64_add(c, bank, (int)i * ZC_A64_VA_VR_SLOT);
         int dst = zc_va_a64_add(c, result, (int)zc_a64_hfa_lane_offset(hfa, i));
         int bits = zc_alloc_temp(c);
-        if (hfa.lane_bytes == ZC_A64_VA_Q_SLOT_BYTES) {
+        if (hfa.lane_bytes == ZC_A64_VA_VR_SLOT) {
             int hi_src = zc_va_a64_add(c, src, 8), hi_dst = zc_va_a64_add(c, dst, 8);
             ir_emit_deref(c, bits, src);
             ir_emit_store_64(c, bits, dst);
@@ -358,22 +332,9 @@ static inline int zc_va_a64_hfa(ZeroCCCompiler *c, int ap, ZcA64VarHfa hfa,
             ir_emit_store_64(c, bits, dst);
         }
     }
-    ir_emit_store_64(c, next, fp);
     ir_emit_jmp(c, end_label);
     ir_emit_label(c, stack_label);
-    ir_emit_store_64(c, limit, fp);
-    int stk = zc_alloc_temp(c);
-    ir_emit_deref(c, stk, ovf);
-    if (hfa.stack_alignment_slots > 1) {
-        int mask = zc_alloc_temp(c), aligned = zc_alloc_temp(c);
-        int padded = zc_va_a64_add(c, stk, 15);
-        ir_emit_mov_imm(c, mask, -16);
-        ir_emit_and(c, aligned, padded, mask);
-        stk = aligned;
-    }
-    zc_emit_mem_copy(c, stk, result, zc_a64_hfa_object_bytes(hfa));
-    int stk_next = zc_va_a64_add(c, stk, frame_bytes);
-    ir_emit_store_64(c, stk_next, ovf);
+    zc_emit_mem_copy(c, bank, result, zc_a64_hfa_object_bytes(hfa));
     ir_emit_label(c, end_label);
     if (convert_complex_quad) {
         /* Only top-level _Complex long double needs the internal double

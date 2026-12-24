@@ -49,6 +49,15 @@ emitters changed (non-static, declared in the per-ISA `*_internal.h`).
   for the existing D and Q queries. Variadic classification and the
   separate argument fallback are unchanged.
   Fixtures: `test/abi_interop/aarch64_vec128/`, `aarch64_vec64/`.
+- AArch64 `va_list` (1202): the native 32-byte AAPCS64 cursor stores
+  stack, GP and FP/SIMD top pointers and two signed 32-bit offsets. Raw
+  and text spills share ascending 8-byte GP and 16-byte vector banks.
+  Scalar, pair and HFA reads share cursor advancement. Unnamed `__int128`
+  uses an even GP register or a 16-byte-aligned stack slot. An unnamed
+  two-word plain record cannot straddle the last GP and the stack.
+  `test/abi_interop/aarch64_va_list/check.sh` covers both directions of
+  GCC forwarding and independent cursor copies at O0-O3. Other targets'
+  list layouts and the AArch64 variadic short-vector extension are unchanged.
 - AArch32 fixed 16-byte vector results keep their distinct AAPCS-VFP
   d0/d1 row in the shared typed classifier (1010). Fixed indirect calls
   still use those lanes; true variadic results keep the base PCS r0-r3

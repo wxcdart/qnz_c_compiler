@@ -37,7 +37,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                 if (c->loc.syms[i].stack_offset > top_local) top_local = c->loc.syms[i].stack_offset;
             }
             int slot_sz = zc_target_traits(c)->is_32bit ? 4 : 8;
-            int32_t save_base = fn->has_variadic_chain ? fn->variadic_gp_save_off : top_local + slot_sz;
+            int32_t save_base = c->tgt.isa == ISA_AARCH64 || fn->has_variadic_chain
+                ? fn->variadic_gp_save_off : top_local + slot_sz;
 
             /* Named params consume the GP/FP streams in order (mirror the prologue's param-save loop,
              * incl. the hidden sret pointer and multi-chunk struct params). */
@@ -398,6 +399,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         int hfa_addr;
         ZcHfaLayout hfa = zc_hfa_layout_ti(c, t_t, ZC_HFA_VA_ARG);
         if (zc_a64_try_va_hfa(c, arena, node, t_t, hfa, &hfa_addr)) return hfa_addr;
+        if (c->tgt.isa == ISA_AARCH64) return zc_lower_a64_va_arg(c, arena, node, t_t);
 
         /* GNU variably-modified struct: passed as two consecutive GP
          * units - the object pointer, then the total runtime size.
@@ -864,9 +866,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             return result_v;
         }
         if (t_t && type_is_vector(t_t) && type_size(t_t) == 16 &&
-            (c->tgt.isa == ISA_AARCH64 || c->tgt.isa == ISA_RISCV64)) {
-            /* Sprint 717: va_arg(ap, 16-byte vector) on AArch64 /
-             * RISC-V64. The caller marshals the value as the same two
+            c->tgt.isa == ISA_RISCV64) {
+            /* Sprint 717: va_arg(ap, 16-byte vector) on RISC-V64. The caller marshals the value as the same two
              * consecutive GP chunks as a named 16-byte vector (or a
              * 16-byte struct), each chunk independently spilling to
              * the overflow area once the GP register window is

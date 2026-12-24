@@ -89,12 +89,12 @@ static inline ZeroCCType zero_cc_type_double(void) {
     t.tag = TYPE_DOUBLE; t.size = 8; t.align = 8;
     return t;
 }
-/* The internal va_list is five target pointers: gp, gp_end, fp,
- * fp_end, and ovf. The varargs lowerers access those slots directly. */
-static inline ZeroCCType zero_cc_type_va_list(size_t pointer_size) {
+/* AArch64 uses the 32-byte AAPCS64 cursor. Other targets retain the
+ * internal target-pointer stream record. */
+static inline ZeroCCType zero_cc_type_va_list(size_t pointer_size, bool aapcs64) {
     ZeroCCType t; memset(&t, 0, sizeof(t));
     t.tag = TYPE_STRUCT;
-    t.size = 5 * pointer_size;
+    t.size = aapcs64 ? 32 : 5 * pointer_size;
     t.align = pointer_size;
     snprintf(t.struct_name, sizeof(t.struct_name), "%s", "__builtin_va_list");
     return t;

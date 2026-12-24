@@ -882,7 +882,7 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
     else if (t == TK_IDENT) {
         const char *tname = c->lex.tokens[c->lex.token_pos].str_val;
         if (tname && strcmp(tname, "__builtin_va_list") == 0) {
-            ttype = zero_cc_type_va_list((size_t)zc_target_ptr_size(c));
+            ttype = zc_builtin_va_list_type(c);
             c->lex.token_pos++;
         } else if (tname &&
                    (strcmp(tname, "__int128") == 0 || strcmp(tname, "__int128_t") == 0 ||

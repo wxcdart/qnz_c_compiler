@@ -592,24 +592,21 @@ static void aarch64_emit_vla_alloc_asm(ZeroCCCompiler *c, int dst, int size, FIL
     fprintf(out, "\tmov\t%s, x16\n", dst_name);
 }
 
-/* VARIADIC_SPILL: mirror the raw GPR, low FP and full-width Q save banks. */
+/* AAPCS64 GP and full-width FP/SIMD banks increase in address order. */
 static void aarch64_emit_variadic_spill_asm(ZeroCCCompiler *c, int count, int32_t offset, FILE *out) {
     (void)count;
     int base = zero_cc_frame_base_reg(c);
-    int gp_regs = BE(c)->conv->int_arg_reg_count;
-    int fp_regs = BE(c)->conv->fp_arg_reg_count;
-    for (int i = 0; i < gp_regs; i++) {
+    for (int i = 0; i < BE(c)->conv->int_arg_reg_count; i++) {
         int r = BE(c)->conv->int_arg_regs[i];
-        aarch64_emit_store_asm(c, r, base, zero_cc_frame_disp(c, -(offset + (int32_t)i * 8)), out);
+        int32_t off = -offset - ZC_A64_VA_GR_BYTES + i * ZC_A64_VA_GR_SLOT;
+        aarch64_emit_store_asm(c, r, base, zero_cc_frame_disp(c, off), out);
     }
-    for (int i = 0; i < fp_regs; i++) {
+    for (int i = 0; i < BE(c)->conv->fp_arg_reg_count; i++) {
         int r = BE(c)->conv->fp_arg_regs[i];
-        aarch64_emit_store_fp_asm(c, r, base, zero_cc_frame_disp(c, -(offset + (int32_t)(gp_regs + i) * 8)), out);
-        int32_t q_off = offset + (gp_regs + fp_regs) * 8 + (i + 1) * ZC_A64_VA_Q_SLOT_BYTES;
-        aarch64_emit_vstore_asm(c, r, base, zero_cc_frame_disp(c, -q_off), out);
+        int32_t off = -offset - ZC_A64_VA_SAVE_BYTES + i * ZC_A64_VA_VR_SLOT;
+        aarch64_emit_vstore_asm(c, r, base, zero_cc_frame_disp(c, off), out);
     }
 }
-
 /* =========================================================================
  * GNU __int128 (Sprint 109): 128-bit ops, AArch64 text forms. Mirrors the raw
  * emitters in aarch64.c. NOTE: in AArch64 assembly the plain `add`/`sub`

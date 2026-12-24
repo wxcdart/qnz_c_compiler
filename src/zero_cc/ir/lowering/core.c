@@ -1196,30 +1196,20 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
 
         if (fn->is_variadic) {
-            /* Save area: (int_arg_reg_count + fp_arg_reg_count) slots
-             * above ALL named locals - the integer arg registers first, then
-             * the FP arg registers (16 slots on x86-64/AArch64/RV64, 8 slots on RV32,
-             * 4 slots on AArch32).
-             * va_start/va_arg walk them as two streams (see the NODE_VA_START
-             * lowering below). Placed above the locals (not right after the
-             * last parameter, as before) so body stores to locals cannot
-             * clobber spilled variadic args. */
+            /* AAPCS64 banks rise toward their top fields; other targets
+             * retain the existing descending spill area and cursor. */
+            bool a64 = c->tgt.isa == ISA_AARCH64;
             int slot_size = zc_target_traits(c)->is_32bit ? 4 : 8;
             int va_slots = BE(c)->conv->int_arg_reg_count + BE(c)->conv->fp_arg_reg_count;
-            int32_t base_spill_offset = c->loc.stack_frame + slot_size;
-            /* x86-64 System V: a 128-byte area of 8 full-width (16B) xmm slots sits
-             * directly below the 8-byte save area so va_arg(ap, __m128) can read
-             * whole vector arguments. AArch64 keeps an equivalent full Q bank
-             * for 128-bit HFA lanes without changing the low-bank stride. */
+            int32_t base_spill_offset = a64 ? (c->loc.stack_frame + 15) & ~15
+                                           : c->loc.stack_frame + slot_size;
             int va_vec_bytes = (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !fn->is_ms_abi &&
                                 BE(c)->conv->fp_arg_reg_count == 8) ? 128 : 0;
-            if (c->tgt.isa == ISA_AARCH64) va_vec_bytes = ZC_A64_VA_Q_SAVE_BYTES;
-            c->loc.stack_frame = (int32_t)(((size_t)(base_spill_offset + va_slots * slot_size + va_vec_bytes) + 15) & ~(size_t)15);
+            int save_bytes = a64 ? ZC_A64_VA_SAVE_BYTES : va_slots * slot_size + va_vec_bytes;
+            c->loc.stack_frame = (int32_t)(((size_t)(base_spill_offset + save_bytes) + 15) & ~(size_t)15);
             int named_count = (int)fn->param_count;
-            if (fn->has_variadic_chain) {
-                named_count -= (int)fn->nested_captured_count;
-                fn->variadic_gp_save_off = base_spill_offset;
-            }
+            if (fn->has_variadic_chain) named_count -= (int)fn->nested_captured_count;
+            if (a64 || fn->has_variadic_chain) fn->variadic_gp_save_off = base_spill_offset;
             ir_emit_variadic_spill(c, named_count, base_spill_offset);
         }
 

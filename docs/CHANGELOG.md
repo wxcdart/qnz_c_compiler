@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1202: Use the native AArch64 `va_list` ABI for mixed-compiler forwarding and match AAPCS64 placement of unnamed `__int128` and two-word records.
+
 - Sprint 1201: Use accepted hosted ARM32 objects' file-scope build attributes for EABI5 executable float flags, and reject known mixed float calling conventions.
 
 - Sprint 1200: Preserve the in-place ARM32 `R_ARM_ABS32` addend when linking REL objects, without changing RELA or the float ABI policy.
