@@ -6,9 +6,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-| Sprint | Title | Owner | Status | Base | Expires | Order |
-| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1208 | [Keep inclusive scalable RVV loops advancing at the last lane](in-flight/1208.md) | Instinct compiler lane | claimed | `bb709bd0ea7a95cabb74349492fa6208c90d723e` | 2026-12-31T16:23:16-05:00 | after 1207 |
+_None._
 
 ## Parked claims
 
@@ -24,3 +22,4 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1072 | [Char literal prefix types](in-flight/1072.md) | Develop | parked | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071 |
 | 1073 | [Unsized array compound literal sizeof](in-flight/1073.md) | Develop | parked | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072 |
 | 1075 | [_BitInt unsupported diagnostic](in-flight/1075.md) | Develop | parked | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072,1073,1074 |
+| 1208 | [Keep inclusive scalable RVV loops advancing at the last lane](in-flight/1208.md) | Instinct compiler lane | parked | `bb709bd0ea7a95cabb74349492fa6208c90d723e` | 2026-12-31T16:23:16-05:00 | after 1207 |
