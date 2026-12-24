@@ -562,3 +562,13 @@ Standalone virtual `stdio.h` supplies `fpos_t` with musl's opaque
 with `fgetpos` and `fsetpos`. Linked probes save and restore a position
 and verify that restoration clears end of file. The provider, route
 selection, `size_t` and the separate `off_t` interfaces are unchanged.
+
+### Temporary name compatibility (Sprint 1193)
+
+Virtual `stdio.h` declares `tempnam` and defines `P_tmpdir` as `/tmp`
+under musl's X/Open and extension profiles. Strict ISO and POSIX-only
+profiles keep both hidden. Linked probes verify caller-owned return
+strings with explicit and default inputs and free them without creating
+files. This is declaration compatibility for a legacy API, not a new
+temporary-file mechanism. `tmpnam` stays unresolved; the provider and
+header selection are unchanged.

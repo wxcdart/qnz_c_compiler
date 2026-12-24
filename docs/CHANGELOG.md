@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1193: Declare `tempnam` and `P_tmpdir` in virtual `stdio.h` under the musl X/Open and extension profiles.
+
 - Sprint 1192: Add ISO `fpos_t`, `fgetpos` and `fsetpos` to virtual `stdio.h` with the musl position type layout.
 
 - Sprint 1191: Declare `wctomb` and `wchar_t` in standalone virtual `stdlib.h` and share musl's typedef guard with virtual `stddef.h`.

@@ -206,7 +206,6 @@
     "getline",
     "open_memstream",
     "setbuffer",
-    "tempnam",
     "tmpnam",
     "vasprintf",
     "vdprintf",

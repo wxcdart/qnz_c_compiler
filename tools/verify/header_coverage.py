@@ -589,6 +589,7 @@ def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
     passed = 0
     for dialect, features, level in cases:
         visible = profiles[level]
+        tempnam_visible = level == 2 or any(flag.startswith("-D_XOPEN_SOURCE=") for flag in features)
         for root in (None, sysroot):
             expected = root / "include" / header if root and header in musl_first else None
             options = dict(dialect=dialect, features=features, sysroot=root,
@@ -601,12 +602,24 @@ def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
                 options["after_include"] = '#ifdef L_ctermid\n#error unexpected L_ctermid\n#endif'
             statements.extend(f'_Static_assert(_Generic(&{name}, {sig}: 1, default: 0), "{name}");'
                               for name, sig in visible.items())
+            if tempnam_visible:
+                statements += [
+                    '_Static_assert(_Generic(&tempnam, char *(*)(const char *, const char *): '
+                    '1, default: 0), "tempnam type");',
+                    '_Static_assert(sizeof(P_tmpdir) == sizeof("/tmp"), "P_tmpdir literal");',
+                ]
+            else:
+                options["after_include"] = (options.get("after_include", "") +
+                                            '\n#ifdef P_tmpdir\n#error unexpected P_tmpdir\n#endif')
             before = len(failures)
             error = compile_header(header, statements, zc, scratch, **options)
             if error:
                 failures.append(f"{label}: {error}")
                 continue
-            for name in sorted(profiles[2].keys() - visible.keys()):
+            hidden = profiles[2].keys() - visible.keys()
+            if not tempnam_visible:
+                hidden.add("tempnam")
+            for name in sorted(hidden):
                 error = compile_header(header, [f"(void)&{name};"], zc, scratch, **options)
                 if default_name_status(error, name) != "absent":
                     failures.append(f"{label}: expected hidden {name}, got {error or 'present'}")
