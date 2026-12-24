@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1158: Declare float and double `erf`, `erfc`, `tgamma`, `logb`, `ilogb`, and `nextafter` functions in virtual `math.h`, using musl.
+
 - Sprint 1157: Check real calls for known missing libc declarations, distinguishing recorded implicit warnings from exact hard exclusions.
 
 - Sprint 1156: Declare `asinf`, `atanf`, `scalbn`, `scalbnf`, `scalbln`, and `scalblnf` in virtual `math.h`, backed by musl.

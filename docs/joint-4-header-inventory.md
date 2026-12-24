@@ -282,3 +282,11 @@ records 456 names per native mode whose calls still warn, not supported
 API or exclusions. A quiet fallback, wrong diagnostic, or new gap fails
 the normal gate; strict mode still fails every unresolved name. The
 compiler's behavior and the inventory are unchanged by this gate slice.
+
+### Special, exponent and adjacent-value declarations (Sprint 1158)
+
+Virtual `math.h` declares the float and double forms of `erf`, `erfc`,
+`tgamma`, `logb`, `ilogb`, and `nextafter`. The default ledger now has
+336 present, 23 exact exclusions, and 444 unresolved names per native
+mode. `ilogb` and `ilogbf` return int. Runtime checks include exactly
+adjacent values on both sides of 1.0. No provider or route change.
