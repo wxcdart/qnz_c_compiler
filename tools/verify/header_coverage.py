@@ -704,9 +704,11 @@ def check_string_feature_modes(zc, sysroot, scratch, musl_first):
     return failures
 
 
-def check_stdlib_integer_text_modes(zc, sysroot, scratch, musl_first):
+def check_stdlib_xopen_modes(zc, sysroot, scratch, musl_first):
     header = "stdlib.h"
-    types = dict(a64l="long (*)(const char *)", l64a="char *(*)(long)")
+    types = dict(a64l="long (*)(const char *)", l64a="char *(*)(long)",
+                 posix_openpt="int (*)(int)", grantpt="int (*)(int)",
+                 unlockpt="int (*)(int)", ptsname="char *(*)(int)")
     cases = (
         ("gnu11", (), True), ("gnu23", (), True), ("c11", (), False), ("c23", (), False),
         ("c11", ("-D_POSIX_SOURCE=1",), False), ("gnu11", ("-D_POSIX_SOURCE=1",), False),
@@ -722,7 +724,7 @@ def check_stdlib_integer_text_modes(zc, sysroot, scratch, musl_first):
         for root in (None, sysroot):
             expected = root / "include" / header if root and header in musl_first else None
             options = dict(dialect=dialect, features=features, sysroot=root, expected_header=expected)
-            label = f"stdlib integer text {'bundled' if root else 'virtual'} {dialect} {' '.join(features)}"
+            label = f"stdlib X/Open {'bundled' if root else 'virtual'} {dialect} {' '.join(features)}"
             statements = ["(void)&strtol;"]
             if visible:
                 statements.extend(f'_Static_assert(_Generic(&{name}, {sig}: 1, default: 0), "{name}");'
@@ -738,7 +740,7 @@ def check_stdlib_integer_text_modes(zc, sysroot, scratch, musl_first):
                     if default_name_status(error, name) != "absent":
                         failures.append(f"{label}: expected hidden {name}, got {error or 'present'}")
             passed += len(failures) == before
-    print(f"stdlib integer text profile/route checks: {passed}/{len(cases) * 2} passed")
+    print(f"stdlib X/Open profile/route checks: {passed}/{len(cases) * 2} passed")
     return failures
 
 
@@ -863,7 +865,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_math_feature_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_tmpfile_header_order(zc, sysroot, scratch))
     failures.extend(check_stdio_stream_modes(zc, sysroot, scratch, musl_first))
-    failures.extend(check_stdlib_integer_text_modes(zc, sysroot, scratch, musl_first))
+    failures.extend(check_stdlib_xopen_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_suboption_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_temp_path_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_env_modes(zc, sysroot, scratch, musl_first))

@@ -472,3 +472,11 @@ GNU/BSD extension group. The five exact functions leave the unresolved
 ledger; `mktemp` and large-file aliases are not changed. Linked probes
 check directory and file creation, suffixes and descriptor close-on-exec
 with existing musl providers. Header precedence is unchanged.
+
+### Pseudoterminal declarations (Sprint 1181)
+
+Virtual `stdlib.h` declares `posix_openpt`, `grantpt`, `unlockpt` and
+`ptsname` with the musl types under X/Open and GNU/BSD extensions,
+including matching default and all-source profiles. Strict ISO and
+POSIX-only profiles do not expose them. Linked probes open and close
+an isolated pseudoterminal on each header route. No provider change.
