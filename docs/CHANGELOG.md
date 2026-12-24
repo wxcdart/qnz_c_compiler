@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1195: Match musl `cuserid` and `L_cuserid` in virtual `stdio.h` under GNU/BSD profiles.
+
 - Sprint 1194: Declare the legacy `mktemp` in virtual `stdlib.h` under the musl GNU/BSD profiles.
 
 - Sprint 1193: Declare `tempnam` and `P_tmpdir` in virtual `stdio.h` under the musl X/Open and extension profiles.

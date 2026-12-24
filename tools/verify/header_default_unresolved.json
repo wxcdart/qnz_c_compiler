@@ -195,7 +195,6 @@
     "sigwaitinfo"
   ],
   "stdio.h": [
-    "cuserid",
     "fgetln",
     "fmemopen",
     "fread_unlocked",

@@ -574,6 +574,7 @@ def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
                feof_unlocked="int (*)(FILE *)", ferror_unlocked="int (*)(FILE *)",
                fileno_unlocked="int (*)(FILE *)",
                asprintf="int (*)(char **, const char *, ...)",
+               cuserid="char *(*)(char *)",
                getw="int (*)(FILE *)", putw="int (*)(int, FILE *)")
     profiles = ({}, posix, posix | bsd)
     cases = (
@@ -602,6 +603,11 @@ def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
                 options["after_include"] = '#ifdef L_ctermid\n#error unexpected L_ctermid\n#endif'
             statements.extend(f'_Static_assert(_Generic(&{name}, {sig}: 1, default: 0), "{name}");'
                               for name, sig in visible.items())
+            if level == 2:
+                statements.append('_Static_assert(L_cuserid == 20, "L_cuserid value");')
+            else:
+                options["after_include"] = (options.get("after_include", "") +
+                                            '\n#ifdef L_cuserid\n#error unexpected L_cuserid\n#endif')
             if tempnam_visible:
                 statements += [
                     '_Static_assert(_Generic(&tempnam, char *(*)(const char *, const char *): '

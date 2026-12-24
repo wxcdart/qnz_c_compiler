@@ -580,3 +580,11 @@ exposes it. Strict ISO, POSIX-only and X/Open-only profiles keep it
 hidden. Linked probes check returned template storage and the
 invalid-template result without using the name to create a file.
 The provider, header selection and `tmpnam` disposition are unchanged.
+
+### Legacy user name interface (Sprint 1195)
+
+Virtual `stdio.h` declares `cuserid` and defines `L_cuserid` as 20
+under musl's GNU/BSD group. Strict ISO, POSIX-only and X/Open-only
+profiles hide both. Linked probes use a synthetic passwd lookup
+to check caller and library storage and a lookup miss. There is no
+provider, lookup policy or header selection change.
