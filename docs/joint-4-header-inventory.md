@@ -523,3 +523,11 @@ under the same POSIX and extension profiles as musl. Linked probes
 check a rename between directory descriptors, missing-source failure,
 and `ctermid` with caller storage or a null pointer. The `unistd.h`
 declaration is tracked separately. No provider or routing change.
+
+### Caller-owned random state (Sprint 1188)
+
+Virtual `stdlib.h` declares `rand_r` in the musl POSIX and extension
+profiles. Linked probes check deterministic repetition for equal
+caller-provided states, independent state updates and the documented
+result range. The rand48 and other random APIs are separate. The
+existing musl provider and header precedence are unchanged.

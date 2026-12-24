@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1188: Declare `rand_r` in virtual `stdlib.h` under the musl POSIX and extension profiles.
+
 - Sprint 1186: Add `renameat`, `ctermid` and `L_ctermid` to the POSIX/extension group in virtual `stdio.h`.
 
 - Sprint 1187: Split PIC-lite out of Joint 5 into its own Joint 10 in the joint-hardening plan (stages 0-4 moved verbatim in substance, Joint 3/5/8 interfaces named, Joint 6 binding/visibility prerequisite explicit in sequencing). Plan text only.

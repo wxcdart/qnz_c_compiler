@@ -230,7 +230,6 @@
     "nrand48",
     "posix_memalign",
     "qsort_r",
-    "rand_r",
     "random",
     "reallocarray",
     "seed48",

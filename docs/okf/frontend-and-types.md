@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-24T16:55:21Z
+timestamp: 2026-12-24T17:04:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -197,6 +197,7 @@ not a change to parser permissiveness or `__STDC_VERSION__`.
 - Virtual `stdlib.h` declares `mkdtemp`, `mkstemp` and `mkostemp` in the POSIX and extension group, and `mkstemps` and `mkostemps` in the GNU/BSD group (1180).
 - Virtual `stdlib.h` declares `posix_openpt`, `grantpt`, `unlockpt` and `ptsname` in musl's X/Open and GNU/BSD feature group (1181).
 - Virtual `stdlib.h` declares `getloadavg` in the same GNU/BSD feature group as musl (1182).
+- Virtual `stdlib.h` declares POSIX `rand_r` with its caller-owned `unsigned int` state. The separate rand48 group remains unresolved (1188).
 - Virtual `stdlib.h` declares `_Exit`, `quick_exit`, and `at_quick_exit` as musl does, including `_Noreturn` on the two terminating calls (1177).
 - Virtual `stdlib.h` also exposes the existing musl `atol` and `aligned_alloc` functions (1151); it does not change its `size_t` typedef or the allocator.
 - Virtual `math.h` declares the musl float and double inverse hyperbolic functions `acosh`, `asinh`, `atanh` and their `f` forms (1153); no long-double or runtime change.

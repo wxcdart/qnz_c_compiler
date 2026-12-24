@@ -324,6 +324,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "int setenv(const char *name, const char *value, int replace);\n"
             "int unsetenv(const char *name);\n"
             "int getsubopt(char **option, char *const *keys, char **value);\n"
+            "int rand_r(unsigned int *state);\n"
             "char *mkdtemp(char *path);\nint mkstemp(char *path);\nint mkostemp(char *path, int flags);\n"
             "#endif\n"
             "#if defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) || defined(_BSD_SOURCE) || defined(_DEFAULT_SOURCE) || defined(_ALL_SOURCE) || (!defined(_POSIX_SOURCE) && !defined(_POSIX_C_SOURCE) && !defined(__STRICT_ANSI__))\n"
