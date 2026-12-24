@@ -645,6 +645,61 @@ def check_stdlib_env_modes(zc, sysroot, scratch, musl_first):
     print(f"stdlib env profile/route checks: {passed}/{len(cases) * 2} passed")
     return failures
 
+def check_string_feature_modes(zc, sysroot, scratch, musl_first):
+    header = "string.h"
+    iso = dict(strcoll="int (*)(const char *, const char *)",
+               strxfrm="size_t (*)(char *, const char *, size_t)")
+    posix = dict(strerror_r="int (*)(int, char *, size_t)",
+                 stpcpy="char *(*)(char *, const char *)",
+                 stpncpy="char *(*)(char *, const char *, size_t)",
+                 strnlen="size_t (*)(const char *, size_t)",
+                 strndup="char *(*)(const char *, size_t)",
+                 strsignal="char *(*)(int)",
+                 strerror_l="char *(*)(int, locale_t)",
+                 strcoll_l="int (*)(const char *, const char *, locale_t)",
+                 strxfrm_l="size_t (*)(char *, const char *, size_t, locale_t)",
+                 memmem="void *(*)(const void *, size_t, const void *, size_t)")
+    xopen = dict(memccpy="void *(*)(void *, const void *, int, size_t)")
+    bsd = dict(strsep="char *(*)(char **, const char *)",
+               strlcat="size_t (*)(char *, const char *, size_t)",
+               strlcpy="size_t (*)(char *, const char *, size_t)",
+               explicit_bzero="void (*)(void *, size_t)")
+    profiles = (iso, iso | posix, iso | posix | xopen, iso | posix | xopen | bsd)
+    cases = (
+        ("gnu11", (), 3), ("gnu23", (), 3), ("c11", (), 0), ("c23", (), 0),
+        ("c11", ("-D_POSIX_SOURCE=1",), 1), ("gnu11", ("-D_POSIX_SOURCE=1",), 1),
+        ("c23", ("-D_POSIX_C_SOURCE=200809L",), 1),
+        ("c11", ("-D_XOPEN_SOURCE=700",), 2), ("gnu11", ("-D_XOPEN_SOURCE=700",), 2),
+        ("c11", ("-D_GNU_SOURCE=1",), 3), ("c11", ("-D_BSD_SOURCE=1",), 3),
+        ("c11", ("-D_DEFAULT_SOURCE=1",), 3), ("c11", ("-D_ALL_SOURCE=1",), 3),
+        ("c23", ("-D_XOPEN_SOURCE=700", "-D_BSD_SOURCE=1"), 3),
+    )
+    failures = []
+    passed = 0
+    for dialect, features, level in cases:
+        visible = profiles[level]
+        for root in (None, sysroot):
+            expected = root / "include" / header if root and header in musl_first else None
+            options = dict(dialect=dialect, features=features, sysroot=root,
+                           expected_header=expected)
+            label = f"string {'bundled' if root else 'virtual'} {dialect} {' '.join(features)}"
+            statements = ["(void)&strcoll;"]
+            statements.extend(f'_Static_assert(_Generic(&{name}, {sig}: 1, default: 0), "{name}");'
+                              for name, sig in visible.items())
+            before = len(failures)
+            error = compile_header(header, statements, zc, scratch, **options)
+            if error:
+                failures.append(f"{label}: {error}")
+                continue
+            for name in sorted(profiles[3].keys() - visible.keys()):
+                error = compile_header(header, [f"(void)&{name};"], zc, scratch, **options)
+                if default_name_status(error, name) != "absent":
+                    failures.append(f"{label}: expected hidden {name}, got {error or 'present'}")
+            passed += len(failures) == before
+    print(f"string profile/route checks: {passed}/{len(cases) * 2} passed")
+    return failures
+
+
 def check_tmpfile_header_order(zc, sysroot, scratch):
     header_types = ('_Static_assert(_Generic(&tmpfile, FILE *(*)(void): 1, default: 0), '
                     '"tmpfile must return FILE *");')
@@ -692,6 +747,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_tmpfile_header_order(zc, sysroot, scratch))
     failures.extend(check_stdio_stream_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_env_modes(zc, sysroot, scratch, musl_first))
+    failures.extend(check_string_feature_modes(zc, sysroot, scratch, musl_first))
     # The LP64 type checker can treat long and long long as compatible. On
     # ILP32 the wrong strtoll prototype also truncates the real musl result.
     strtoll = ('_Static_assert(_Generic(&strtoll, long long (*)(const char *, char **, int): '

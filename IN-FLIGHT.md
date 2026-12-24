@@ -6,9 +6,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-| Sprint | Title | Owner | Status | Base | Expires | Order |
-| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1175 | [Declare the 17 unresolved string.h names in the virtual header](in-flight/1175.md) | Develop | claimed | `fcffbf00` | 2026-12-31T09:21:02-05:00 | after 1174 |
+_None._
 
 ## Parked claims
 

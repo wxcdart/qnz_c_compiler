@@ -411,3 +411,23 @@ modes expose none. Exact standalone prototypes are checked on both header
 routes, and the existing musl providers were verified in fresh processes
 with synthetic environment keys. The four names leave the unresolved
 ledger; header precedence and runtime implementation are unchanged.
+
+### String declarations (Sprint 1175)
+
+Virtual `string.h` now declares all 17 names that were in its
+unresolved ledger, grouped as in musl: ISO `strcoll` and `strxfrm`;
+the POSIX group `strerror_r`, `stpcpy`, `stpncpy`, `strnlen`,
+`strndup`, `strsignal`, `strerror_l`, `strcoll_l`, `strxfrm_l`, and
+`memmem`, with the `locale_t` typedef (`struct __locale_struct *`)
+the `_l` names need; X/Open `memccpy`; and the GNU/BSD group
+`strsep`, `strlcat`, `strlcpy`, and `explicit_bzero`. Default and
+all-source profiles expose all 17, bare strict ISO only the ISO pair,
+and POSIX-only profiles hide `memccpy` and the GNU/BSD group, matching
+musl `features.h`. The header-coverage gate checks exact types and
+hidden-name diagnostics on both the virtual and bundled routes.
+`strerror_r` is the XSI `int` form as in musl; the glibc-linked
+default AOT route binds glibc's GNU `char *` form, so the regression
+takes its address only. The `_l` names likewise need a real locale
+object and there is no virtual `locale.h` yet. Providers, header
+precedence, and the GNU-only names (`strverscmp`, `strchrnul`,
+`strcasestr`, `memrchr`, `mempcpy`) are unchanged.

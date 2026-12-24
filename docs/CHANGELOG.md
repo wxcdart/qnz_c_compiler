@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1175: Declare the 17 formerly unresolved names in virtual `string.h` (ISO `strcoll`/`strxfrm`, the POSIX group with `locale_t`, `memccpy`, and the GNU/BSD group) with musl signatures and feature visibility.
+
 - Sprint 1174: Declare `setenv`, `unsetenv`, `putenv`, and `clearenv` in virtual `stdlib.h` under their musl feature profiles, using the existing musl providers.
 
 - Sprint 1173: Move the byte-identical virtual `stdio.h` text into a sibling header without changing dispatch or sysroot precedence.

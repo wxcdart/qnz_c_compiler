@@ -267,25 +267,6 @@
     "wcstombs",
     "wctomb"
   ],
-  "string.h": [
-    "explicit_bzero",
-    "memccpy",
-    "memmem",
-    "stpcpy",
-    "stpncpy",
-    "strcoll",
-    "strcoll_l",
-    "strerror_l",
-    "strerror_r",
-    "strlcat",
-    "strlcpy",
-    "strndup",
-    "strnlen",
-    "strsep",
-    "strsignal",
-    "strxfrm",
-    "strxfrm_l"
-  ],
   "sys/stat.h": [
     "fchmod",
     "fchmodat",
