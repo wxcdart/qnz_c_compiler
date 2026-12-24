@@ -198,8 +198,6 @@
     "fgetln",
     "fmemopen",
     "fread_unlocked",
-    "fseeko",
-    "ftello",
     "fwrite_unlocked",
     "getdelim",
     "getline",

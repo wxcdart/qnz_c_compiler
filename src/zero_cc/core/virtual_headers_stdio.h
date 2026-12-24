@@ -45,6 +45,8 @@ static inline const char *zc_builtin_stdio_h(void) {
         "#if defined(_POSIX_SOURCE) || defined(_POSIX_C_SOURCE) || defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) || defined(_BSD_SOURCE) || defined(_DEFAULT_SOURCE) || defined(_ALL_SOURCE) || !defined(__STRICT_ANSI__)\n"
         "#ifdef __linux__\n"
         ZC_VIRTUAL_LINUX_OFF_T
+        "int fseeko(FILE *stream, off_t offset, int whence);\n"
+        "off_t ftello(FILE *stream);\n"
         "#endif\n"
         "FILE* fdopen(int fd, const char *mode);\n"
         "FILE *popen(const char *command, const char *mode);\nint pclose(FILE *stream);\n"

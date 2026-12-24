@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1197: Declare `fseeko` and `ftello` in virtual Linux `stdio.h` under the musl POSIX and extension profiles.
+
 - Sprint 1196: Share Linux `off_t` across virtual `unistd.h`, `sys/types.h` and POSIX `stdio.h`, with wide offsets in the existing unistd interfaces.
 
 - Sprint 1195: Match musl `cuserid` and `L_cuserid` in virtual `stdio.h` under GNU/BSD profiles.

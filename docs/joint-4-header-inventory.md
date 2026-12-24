@@ -599,3 +599,13 @@ or length arguments to `lseek`, `pread`, `pwrite` and `ftruncate` use
 that type. The other `pread` and `pwrite` positions, legacy names,
 providers, route selection and non-Linux declarations are unchanged.
 `fseeko` and `ftello` remain separate work.
+
+### POSIX wide stream positions (Sprint 1197)
+
+Standalone virtual Linux `stdio.h` declares `fseeko` and `ftello`
+under the musl POSIX and extension profiles, using the shared `off_t`
+from Sprint 1196. Strict ISO still hides the two names. Linked tests
+check a seek above 4 GiB without writing at that offset, a relative
+seek, a rewind to zero and a rejected negative absolute seek.
+ISO `fseek` and `ftell`, 64-suffixed names, providers and header routing
+are unchanged.

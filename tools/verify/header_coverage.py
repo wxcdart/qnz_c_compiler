@@ -566,6 +566,7 @@ def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
                  dprintf="int (*)(int, const char *, ...)",
                  renameat="int (*)(int, const char *, int, const char *)",
                  ctermid="char *(*)(char *)",
+                 fseeko="int (*)(FILE *, off_t, int)", ftello="off_t (*)(FILE *)",
                  ftrylockfile="int (*)(FILE *)", funlockfile="void (*)(FILE *)",
                  getc_unlocked="int (*)(FILE *)", getchar_unlocked="int (*)(void)",
                  putc_unlocked="int (*)(int, FILE *)", putchar_unlocked="int (*)(int)")

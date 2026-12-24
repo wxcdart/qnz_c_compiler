@@ -15,6 +15,9 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
+- Sprint 1197: Declare the POSIX Linux wide stdio seek and position interfaces in the virtual header.
+
+## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1196: Share the Linux off_t type across virtual headers and use it for the existing unistd offset positions.
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
