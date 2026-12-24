@@ -56,6 +56,7 @@ typedef struct {
     int zerocc_link_pie;  /* --zerocc-link-pie: static-PIE variant (x86-64) */
     int no_zerocc_rt;     /* --no-zerocc-rt: don't auto-link zero_rt.a */
     int use_sysroot;      /* --sysroot[=dir] / --bundled-sysroot (task 7.3) */
+    bool bundled_sysroot; /* Explicit --bundled-sysroot request */
     int force_static;     /* -static / --static: force own linker + bundled sysroot (task 7.4) */
     const char *sysroot_dir; /* explicit --sysroot=<dir> (NULL: bundled/$ZC_SYSROOT) */
     char sysroot_path[1024]; /* Internal: resolved per-ISA sysroot ('' = inactive) */
@@ -71,7 +72,8 @@ typedef struct {
     const char *dep_file;   /* -MF: dependency output file */
     const char *dep_target; /* -MT: target name in dependency file */
     int stack_protector;    /* -fstack-protector[-all|-strong]: 0=off, 1=basic, 2=all, 3=strong */
-    int baremetal;          /* --baremetal / -ffreestanding */
+    int baremetal;          /* Existing freestanding codegen and runtime flags */
+    bool board_target;      /* Explicit board target, not -ffreestanding alone */
     int semihosting;        /* --semihosting */
     const char *linker_script; /* -T <file> */
     int gc_sections;        /* --gc-sections / -Wl,--gc-sections */
@@ -636,6 +638,7 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             if (strstr(opts->target_arch, "-none-") ||
                 strstr(opts->target_arch, "-elf") ||
                 strstr(opts->target_arch, "-baremetal")) {
+                opts->board_target = true;
                 opts->baremetal = 1;
                 opts->no_zerocc_rt = 1;
             }
@@ -648,11 +651,13 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             }
         }
         else if (strcmp(arg, "--baremetal") == 0) {
+            opts->board_target = true;
             opts->baremetal = 1;
             opts->zerocc_link = 1;
         }
         else if (strcmp(arg, "--semihosting") == 0) {
             opts->semihosting = 1;
+            opts->board_target = true;
             opts->baremetal = 1;
             opts->zerocc_link = 1;
             add_macro_opt(opts, 'D', "__SEMIHOSTING__=1");
@@ -680,6 +685,7 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (strcmp(arg, "--bundled-sysroot") == 0) {
             opts->use_sysroot = 1;
+            opts->bundled_sysroot = true;
         }
         else if (strncmp(arg, "--sysroot=", 10) == 0 && arg[10]) {
             opts->use_sysroot = 1;
@@ -1026,7 +1032,7 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
      * regions or ENTRY(<non-hosted>) selects the baremetal runtime
      * and defines; a plain hosted SECTIONS script does not. Explicit
      * --baremetal/-ffreestanding/target already set the flag. */
-    if (opts->linker_script && !opts->baremetal) {
+    if (opts->linker_script && !opts->board_target) {
         FILE *sf = fopen(opts->linker_script, "rb");
         if (sf) {
             static char sbuf[65536];
@@ -1038,6 +1044,7 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                 if (strncmp(p, "MEMORY", 6) == 0 &&
                     !(p[6] >= 'A' && p[6] <= 'Z') && !(p[6] >= 'a' && p[6] <= 'z') &&
                     !(p[6] >= '0' && p[6] <= '9') && p[6] != '_') {
+                    opts->board_target = true;
                     opts->baremetal = 1;
                     break;
                 }
@@ -1049,6 +1056,7 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                         while (*q == ' ' || *q == '\t') q++;
                         if (strncmp(q, "main", 4) != 0 &&
                             strncmp(q, "_start", 6) != 0) {
+                            opts->board_target = true;
                             opts->baremetal = 1;
                             break;
                         }
@@ -1068,5 +1076,13 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
     return 1; /* Continue with compilation */
 }
 
+
+/* Keep the object-format order in sync with compile_and_link. */
+static const char *zc_non_linux_target_name(const CompileOptions *opts) {
+    if (opts->is_pe) return "Windows PE/COFF";
+    if (opts->is_macho) return "Darwin Mach-O";
+    if (opts->board_target) return "bare-metal board";
+    return NULL;
+}
 
 #endif /* ZERO_CC_DRIVER_DRIVER_OPTS_H */

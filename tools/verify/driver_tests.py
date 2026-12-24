@@ -1327,6 +1327,74 @@ def check_header_precedence(scratch):
               "\n".join(failures[:3]))
 
 
+def check_platform_sysroot(scratch):
+    # Synthetic headers make a wrong runtime visible without an SDK or linker.
+    work = scratch / "platform-sysroot"
+    root = work / "sysroot"
+    (root / "include").mkdir(parents=True)
+    (root / "lib").mkdir()
+    (root / "include/stdio.h").touch()
+    (root / "include/math.h").write_text("#define ZC_TEST_LINUX_SYSROOT 1\n")
+    (root / "lib/libc.a").touch()
+    custom = work / "custom"
+    shutil.copytree(root, custom)
+    (root / "ZEROCC_SYSROOT").write_text("linux-musl\n")
+    (custom / "include/math.h").write_text("int from_custom;\n")
+    source = work / "probe.c"
+    source.write_text('#include <math.h>\n#ifdef ZC_TEST_LINUX_SYSROOT\nint from_linux;\n#endif\n')
+    script = work / "board.ld"
+    script.write_text("ENTRY(Reset_Handler)\n")
+    cases = (
+        ("board-flag", ["--target=aarch32", "--baremetal"], "bare-metal board"),
+        ("board-triple", ["--target=arm-none-eabi"], "bare-metal board"),
+        ("board-semihosting", ["--target=aarch32", "--semihosting"], "bare-metal board"),
+        ("board-script", ["-ffreestanding", "-T", str(script)], "bare-metal board"),
+        ("darwin-x86", ["--target=x86_64-apple-darwin"], "Darwin Mach-O"),
+        ("darwin-arm64", ["--target=aarch64-apple-darwin"], "Darwin Mach-O"),
+        ("darwin-flag", ["--macho"], "Darwin Mach-O"),
+        ("windows-triple", ["--target=x86_64-w64-mingw32"], "Windows PE/COFF"),
+        ("windows-flag", ["--pe"], "Windows PE/COFF"),
+    )
+    sysroot_flags = ([f"--sysroot={root}"], ["--sysroot", str(root)], ["--bundled-sysroot"])
+    env = {"PATH": "", "ZC_SYSROOT": str(root)}
+
+    def preprocess(flags, compiler=BIN):
+        return subprocess.run([compiler, *flags, "-E", str(source)], cwd=work, env=env,
+                              capture_output=True, text=True, timeout=20)
+
+    for name, flags, target in cases:
+        plain = preprocess(flags)
+        check(f"platform-{name}-default", plain.returncode == 0 and not plain.stderr
+              and "from_linux" not in plain.stdout, plain.stderr)
+        local = preprocess([f"--sysroot={custom}", *flags])
+        check(f"platform-{name}-custom-header-root", local.returncode == 0 and not local.stderr
+              and "int from_custom;" in local.stdout, local.stderr)
+        for i, option in enumerate(sysroot_flags):
+            proc = preprocess(option + flags)
+            check(f"platform-{name}-reject-linux-{i}", proc.returncode != 0
+                  and proc.stderr.strip() == ("zerocc: error: Linux/musl sysroot options "
+                                             f"do not apply to {target} targets")
+                  and not proc.stdout, f"rc={proc.returncode}; {proc.stderr!r}")
+    # Relocate the compiler to give it an unmarked, old-style bundle.
+    # A symlink to that root is known Linux; the custom fixture is not.
+    local_bin = work / "install/bin/zerocc"
+    local_bin.parent.mkdir(parents=True)
+    shutil.copy2(BIN, local_bin)
+    legacy_bundle = work / "install/sysroot/x86_64"
+    shutil.copytree(custom, legacy_bundle)
+    alias = work / "old-bundle-alias"
+    alias.symlink_to(legacy_bundle, target_is_directory=True)
+    for name, flags, _ in cases:
+        proc = preprocess([f"--sysroot={alias}", *flags], local_bin)
+        check(f"platform-{name}-reject-local-old-bundle", proc.returncode != 0
+              and "Linux/musl sysroot options do not apply" in proc.stderr
+              and not proc.stdout, proc.stderr)
+    for name, flags in (("hosted", []), ("freestanding-c", ["-ffreestanding"])):
+        proc = preprocess(sysroot_flags[0] + flags)
+        check(f"platform-linux-{name}-keeps-sysroot", proc.returncode == 0 and not proc.stderr
+              and "int from_linux;" in proc.stdout, proc.stderr)
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -1630,6 +1698,7 @@ def main():
                   f"rc={rc} err={err!r} d={actual!r}")
 
         check_header_precedence(scratch)
+        check_platform_sysroot(scratch)
 
         # -- -E preprocess-only ------------------------------------------------
         # 7. -E to stdout: includes expanded, no #include lines remain

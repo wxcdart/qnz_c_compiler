@@ -254,6 +254,13 @@ already uses musl as the math library with ZeroCC's own linker — this joint
 is about declaration coverage and precedence, not vendoring a libm, and a
 green GNU-interop run never stands in for the bundled path.
 
+Separate the header and runtime contracts by platform, not ISA alone:
+Linux uses the musl reference for its bundled route; a bare-metal board
+uses its supported `zero_rt`/BSP surface; hosted Darwin and Windows need
+matching SDK/runtime pairs before making a coverage claim. Keep compile,
+link/import and native execution evidence separate. This is not approval
+to add platform runtimes or to resume the parked MinGW unwind claim (917).
+
 **Gate.** Coverage checker in CI over all virtual headers; a compile-only
 smoke that includes each virtual header alone and uses each declared name.
 

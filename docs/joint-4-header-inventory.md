@@ -240,3 +240,27 @@ Virtual `math.h` declares `cosh`, `coshf`, `sinh`, `sinhf`, `tanh` and
 present names, 23 exact exclusions and 462 unresolved names per native
 mode. Header precedence, the long-double policy and musl implementations
 are unchanged.
+
+## Platform contracts (Sprint 1155)
+
+`--bundled-sysroot` is a Linux/musl request, rejected for board, Mach-O
+and PE/COFF targets. An explicit root is also rejected on those targets
+if it is a known Linux/musl root: new packages have a `ZEROCC_SYSROOT`
+marker, and a path to the installed bundle, including a symlink, is
+recognized even for older unmarked installs. An unmarked custom root
+continues to provide headers as before; this does not validate a matching
+SDK or CRT. A relocated older unmarked package cannot be distinguished
+from a custom root. `-ffreestanding` alone does not select a board SDK;
+existing Linux header behavior is unchanged.
+
+| Target/runtime contract | Header scope | Link or import evidence | Execution evidence for the six Sprint 1154 math calls |
+| --- | --- | --- | --- |
+| Linux/musl | Default virtual and configured bundled musl are separate routes; compare against installed musl with the matching target ABI | Static musl supplies the implementations | Sprint 1154 ran both routes at O0 through O3 across five Linux ISAs |
+| Bare-metal board | Default virtual headers can declare names outside the board runtime's supported surface | Board startup and `zero_rt`/BSP provide the freestanding runtime; AArch32 own-linker probe failed at unresolved `cosh` | No run for these calls; a board-compatible provider is needed first |
+| Darwin Mach-O | Current virtual fallback is not a validated Apple SDK contract | Cross-emitted arm64 and x86-64 binaries referenced the six names and loaded `libSystem.B.dylib` by load command | No native macOS run for these calls |
+| Windows PE/COFF | Current virtual fallback is not a validated Windows SDK/CRT contract | Cross-emitted Win64 PE imports the six names from `msvcrt.dll`; this is not validation of a UCRT contract or Windows loader resolution | No native Windows run for these calls |
+
+The driver gate checks the Linux sysroot boundary independently. The
+prospective hosted routes need a matching SDK and runtime selection and
+native tests; this change installs neither. It does not change the four
+platforms' default include or link routes or implement new math functions.

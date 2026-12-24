@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <limits.h>
+#include <sys/stat.h>
 
 #include "zero_cc/types/types.h"
 
@@ -104,6 +105,40 @@ static bool zc_sysroot_resolve(ZeroCCISA isa, const char *explicit_dir,
     char root[PATH_MAX + 16];
     if (!zc_bundled_sysroot_root(root, sizeof root)) return false;
     return zc_sysroot_try_root(root, isa, out, out_len);
+}
+
+/* Identify our packaged Linux/musl root without guessing from libc.a.
+ * The inode check also covers symlinks to an older, unmarked local bundle. */
+static bool zc_sysroot_is_linux_musl(const char *root) {
+    char path[PATH_MAX + 64], bundle[PATH_MAX + 16];
+    struct stat selected, candidate;
+    if (snprintf(path, sizeof path, "%s/ZEROCC_SYSROOT", root) < (int)sizeof path &&
+        stat(path, &candidate) == 0 && S_ISREG(candidate.st_mode)) {
+        FILE *marker = fopen(path, "r");
+        if (marker) {
+            char contract[32];
+            bool musl = fgets(contract, sizeof contract, marker) &&
+                        strcmp(contract, "linux-musl\n") == 0 && fgetc(marker) == EOF &&
+                        !ferror(marker);
+            fclose(marker);
+            if (musl) return true;
+        }
+    }
+    if (stat(root, &selected) != 0 || !zc_bundled_sysroot_root(bundle, sizeof bundle))
+        return false;
+    static const ZeroCCISA isas[] = {ISA_X86_64, ISA_AARCH64, ISA_AARCH32, ISA_RISCV64, ISA_RISCV32};
+    for (size_t i = 0; i < sizeof isas / sizeof isas[0]; i++) {
+        if (zc_sysroot_try_root(bundle, isas[i], path, sizeof path) &&
+            stat(path, &candidate) == 0 && selected.st_dev == candidate.st_dev &&
+            selected.st_ino == candidate.st_ino) return true;
+    }
+    return false;
+}
+
+static bool zc_reject_linux_sysroot(const char *target) {
+    if (!target) return false;
+    fprintf(stderr, "zerocc: error: Linux/musl sysroot options do not apply to %s targets\n", target);
+    return true;
 }
 
 /* System linker binary name for `isa` (matches compile_and_link in main.c). */

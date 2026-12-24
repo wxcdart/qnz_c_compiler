@@ -2141,6 +2141,8 @@ int main(int argc, char **argv) {
      * from <sysroot>/include only (no host /usr/include), and link through
      * the own linker with the sysroot's crt/libc/libm. */
     if (opts.use_sysroot) {
+        const char *non_linux = zc_non_linux_target_name(&opts);
+        if (opts.bundled_sysroot && zc_reject_linux_sysroot(non_linux)) goto cleanup;
         ZeroCCISA sr_isa = parse_target_arch(opts.target_arch);
         if (!zc_sysroot_resolve(sr_isa, opts.sysroot_dir, false,
                                 opts.sysroot_path, sizeof opts.sysroot_path)) {
@@ -2154,6 +2156,8 @@ int main(int argc, char **argv) {
                     zc_bundled_sysroot_root(root, sizeof root) ? root : "<exe>/../sysroot");
             goto cleanup;
         }
+        if (non_linux && zc_sysroot_is_linux_musl(opts.sysroot_path) &&
+            zc_reject_linux_sysroot(non_linux)) goto cleanup;
         char inc[1100];
         snprintf(inc, sizeof inc, "%s/include", opts.sysroot_path);
         add_include_dir_opt(&opts, inc, true);

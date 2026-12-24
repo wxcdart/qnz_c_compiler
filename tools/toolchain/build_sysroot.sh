@@ -188,5 +188,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/zc_sysroot_rt.XXXXXX")"
 rm -rf "$TMP"
 [ -f "$DEST/lib/libm.a" ] || ar rcsD "$DEST/lib/libm.a"
 
+printf '%s\n' linux-musl > "$DEST/ZEROCC_SYSROOT"
+
 ( cd "$DEST" && find . -type f ! -name MANIFEST.sha256 | LC_ALL=C sort | xargs sha256sum > MANIFEST.sha256 )
 echo "==> $ARCH sysroot ready: $DEST ($(wc -l < "$DEST/MANIFEST.sha256") files)"
