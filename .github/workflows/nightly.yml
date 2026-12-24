@@ -514,9 +514,14 @@ jobs:
         run: |
           sudo apt-get update
           # Sprint 1104: test-san's cross sweep (and isa128/dlfcn-isa)
-          # need the aarch64/riscv64 cross compilers.
+          # need the aarch64/riscv64 cross compilers. Sprint 1199: the
+          # compilers alone cannot static-link the cross sweep (missing
+          # crt1.o) -- the cross libc dev packages provide it, and
+          # gcc-riscv64-unknown-elf provides the rv32 libgcc.a that
+          # setup_musl_cross.sh installs into the RV32 musl prefix.
           sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils \
-            gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu
+            gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu gcc-riscv64-unknown-elf \
+            libc6-dev-arm64-cross libc6-dev-riscv64-cross
 
       - name: Cache Bootlin gcc 15 toolchain
         id: toolchain-cache
@@ -547,6 +552,17 @@ jobs:
         run: |
           make -j"$(nproc)" musl
           make -j"$(nproc)" all ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+      - name: Build RV32 musl prefix
+        # Sprint 1199: test-san's riscv32 asm sweep links explicitly
+        # against a static-musl rv32 prefix ($ZC_RV32_MUSL); without it
+        # every riscv32 asm case fails provisioning, not code. Same
+        # setup as coverage-mutation-emitter (Sprint 1104), riscv32 only.
+        run: |
+          bash tools/toolchain/setup_musl_cross.sh --arch riscv32 \
+            --ccbin riscv64-linux-gnu-gcc --extra "-march=rv32gc -mabi=ilp32" \
+            --host riscv32-linux-musl --bindir "$RUNNER_TEMP/musl-bin" \
+            --prefix-root "$RUNNER_TEMP/musl-prefix"
+          echo "ZC_RV32_MUSL=$RUNNER_TEMP/musl-prefix/riscv32" >> "$GITHUB_ENV"
       - name: Sanitizer suite
         run: make test-san
       - name: Baremetal and linker suites

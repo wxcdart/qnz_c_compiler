@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1198 | [Declare virtual stdlib setstate](in-flight/1198.md) | Instinct compiler lane | claimed | `73c0577f135beecc973e7810c0e1b54d889ed817` | 2026-12-31T13:27:01-05:00 | after 1197 |
-| 1199 | [Complete nightly ungated-suites provisioning](in-flight/1199.md) | Develop | claimed | `72d4f8c989959a0dd775926f6ec7979ca662d8bf` | 2026-12-31T13:30:09-05:00 | after 1198 |
 
 ## Parked claims
 

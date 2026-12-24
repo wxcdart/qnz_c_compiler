@@ -205,7 +205,13 @@ most an optional informational probe. A host gcc without `_Float16` or
   before its five-ISA QEMU differential, and `ungated-suites` installs
   `gcc-aarch64-linux-gnu`/`gcc-riscv64-linux-gnu` for the `test-san`
   cross sweep; both were missing and failed nightly run 51362177489
-  on infrastructure, not code.
+  on infrastructure, not code. Sprint 1199 completed the
+  `ungated-suites` side after run 51609017469 (726 ok / 144 FAIL, all
+  provisioning): cross compilers alone cannot static-link without
+  `libc6-dev-arm64-cross`/`libc6-dev-riscv64-cross` (crt1.o), and the
+  riscv32 asm sweep needs the RV32 musl prefix built by
+  `setup_musl_cross.sh` and exported as `ZC_RV32_MUSL`
+  (`gcc-riscv64-unknown-elf` supplies its rv32 libgcc.a).
 
 - **Per-push/PR CI** (`.github/workflows/ci.yml`): style check,
   `make test-opcode-table`, cold driver regression + no-op rebuild check,
