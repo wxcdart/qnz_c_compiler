@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1214: Report the existing AArch64 Linux binary128 `long double` precision, range and exact constants through `<float.h>` and matching compiler predefines. Other targets, libc and header precedence are unchanged.
+
 - Sprint 1208: Keep inclusive scalable RVV loops advancing at the last lane. The original `<=` condition now reaches RVV lowering, whose AVL is the overflow-capped remaining count including the final element instead of zero at equality. SVE and fixed-width lowering are unchanged.
 
 - Sprint 1213: Declare ISO `tmpnam` and the musl `L_tmpnam` and `TMP_MAX` values in virtual Linux `stdio.h`. As with configured musl, Linux `stdlib.h` alone no longer exposes `tmpnam`.

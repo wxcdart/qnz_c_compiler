@@ -50,6 +50,7 @@ typedef enum {
     ZC_CPP_LDOUBLE_NATIVE = 0,
     ZC_CPP_LDOUBLE_LEGACY,
     ZC_CPP_LDOUBLE_EXT80,
+    ZC_CPP_LDOUBLE_BINARY128,
 } ZcCppLongDoubleModel;
 
 typedef struct {
@@ -71,7 +72,7 @@ void zero_cc_cpp_define_func1_var(ZeroCCPreprocessor *cpp, const char *name, con
 void zero_cc_cpp_define_func2(ZeroCCPreprocessor *cpp, const char *name, const char *p1, const char *p2, const char *value);
 void zero_cc_cpp_define_func3(ZeroCCPreprocessor *cpp, const char *name, const char *p1, const char *p2, const char *p3, const char *value);
 void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_version,
-                                       bool ext80);
+                                       ZcCppLongDoubleModel model);
 void zero_cc_cpp_undef(ZeroCCPreprocessor *cpp, const char *name);
 void zero_cc_cpp_restore_macro(ZeroCCPreprocessor *cpp, const ZeroCCMacro *src);
 void zero_cc_cpp_push_macro(ZeroCCPreprocessor *cpp, const char *name);

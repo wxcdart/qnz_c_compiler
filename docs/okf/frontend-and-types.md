@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-24T22:47:02Z
+timestamp: 2026-12-24T23:43:56Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -227,6 +227,7 @@ integer rank are outside this rule.
 - Virtual `stdio.h` matches musl for `cuserid` and `L_cuserid` in the GNU/BSD profiles (1195).
 - Virtual `stdlib.h` matches musl for legacy `mktemp` in the GNU/BSD profiles (1194).
 - Virtual `stdio.h` matches musl for `tempnam` and `P_tmpdir` in the X/Open and extension profiles (1193). For ISO `tmpnam`, Linux virtual `stdio.h` supplies `L_tmpnam` and `TMP_MAX` as musl does, and Linux `stdlib.h` alone does not declare the name (1213).
+- AArch64 Linux CLI `float.h` and the corresponding compiler predefines describe the existing IEEE binary128 `long double` model together (1214). The virtual header keeps those limits instead of overriding them with binary64 values, even when another header comes from musl. This does not enable the RISC-V scalar ABI or declare `strtold`.
 - Virtual `stdio.h` provides ISO `fpos_t`, `fgetpos` and `fsetpos` using the musl position object layout; the separate `off_t` interfaces are unchanged (1192).
 - Virtual `stdlib.h` declares ISO `wctomb` and supplies the target `wchar_t`; virtual `stddef.h` uses the same typedef guard as musl (1191).
 - Virtual `stdlib.h` also declares ISO `mblen`, `mbtowc`, `mbstowcs` and `wcstombs` using the existing target `size_t` and `wchar_t`, with no change to the musl provider (1210).

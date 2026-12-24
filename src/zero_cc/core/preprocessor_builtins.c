@@ -3,7 +3,7 @@
 #include "zero_cc/core/utils.h"
 
 void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_version,
-                                       bool ext80) {
+                                       ZcCppLongDoubleModel model) {
     zero_cc_cpp_define_obj(cpp, "__STDC__", "1");
     /* __STDC_VERSION__ follows the -std= dialect:
      *   c99/gnu99  -> 199901L (C99)
@@ -152,7 +152,7 @@ void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_
     zero_cc_cpp_define_obj(cpp, "__DBL_MAX__", "1.7976931348623157081452742373170435679807e+308");
     zero_cc_cpp_define_obj(cpp, "__DBL_MIN__", "2.22507385850720138309e-308");
     zero_cc_cpp_define_obj(cpp, "__DBL_DENORM_MIN__", "4.94065645841246544177e-324");
-    /* Legacy limits; override together below for SysV x86-64 ext80. */
+    /* Legacy limits; override together below for the extended models. */
     zero_cc_cpp_define_obj(cpp, "__LDBL_MANT_DIG__", "53");
     zero_cc_cpp_define_obj(cpp, "__LDBL_DIG__", "15");
     zero_cc_cpp_define_obj(cpp, "__LDBL_DECIMAL_DIG__", "17");
@@ -197,26 +197,27 @@ void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_
     zero_cc_cpp_define_obj(cpp, "LDBL_MIN", "2.22507385850720138309e-308L");
     zero_cc_cpp_define_obj(cpp, "LDBL_MANT_DIG", "53");
     zero_cc_cpp_define_obj(cpp, "LDBL_DIG", "15");
-    if (ext80) {
-        static const char *const limits[][3] = {
-            {"__LDBL_MANT_DIG__", "LDBL_MANT_DIG", "64"},
-            {"__LDBL_DIG__", "LDBL_DIG", "18"},
-            {"__LDBL_DECIMAL_DIG__", "LDBL_DECIMAL_DIG", "21"},
-            {"__LDBL_MAX_EXP__", "LDBL_MAX_EXP", "16384"},
-            {"__LDBL_MIN_EXP__", "LDBL_MIN_EXP", "(-16381)"},
-            {"__LDBL_MAX_10_EXP__", "LDBL_MAX_10_EXP", "4932"},
-            {"__LDBL_MIN_10_EXP__", "LDBL_MIN_10_EXP", "(-4931)"},
-            {"__LDBL_MAX__", "LDBL_MAX", "0x1.fffffffffffffffep+16383L"},
-            {"__LDBL_MIN__", "LDBL_MIN", "0x1p-16382L"},
-            {"__LDBL_EPSILON__", "LDBL_EPSILON", "0x1p-63L"},
-            {"__LDBL_DENORM_MIN__", "LDBL_TRUE_MIN", "0x1p-16445L"},
+    if (model == ZC_CPP_LDOUBLE_EXT80 || model == ZC_CPP_LDOUBLE_BINARY128) {
+        /* Builtin spelling, public spelling, ext80 value, binary128 value. */
+        static const char *const limits[][4] = {
+            {"__LDBL_MANT_DIG__", "LDBL_MANT_DIG", "64", "113"},
+            {"__LDBL_DIG__", "LDBL_DIG", "18", "33"},
+            {"__LDBL_DECIMAL_DIG__", "LDBL_DECIMAL_DIG", "21", "36"},
+            {"__LDBL_MAX_EXP__", "LDBL_MAX_EXP", "16384", "16384"},
+            {"__LDBL_MIN_EXP__", "LDBL_MIN_EXP", "(-16381)", "(-16381)"},
+            {"__LDBL_MAX_10_EXP__", "LDBL_MAX_10_EXP", "4932", "4932"},
+            {"__LDBL_MIN_10_EXP__", "LDBL_MIN_10_EXP", "(-4931)", "(-4931)"},
+            {"__LDBL_MAX__", "LDBL_MAX", "0x1.fffffffffffffffep+16383L", "0x1.ffffffffffffffffffffffffffffp+16383L"},
+            {"__LDBL_MIN__", "LDBL_MIN", "0x1p-16382L", "0x1p-16382L"},
+            {"__LDBL_EPSILON__", "LDBL_EPSILON", "0x1p-63L", "0x1p-112L"},
+            {"__LDBL_DENORM_MIN__", "LDBL_TRUE_MIN", "0x1p-16445L", "0x1p-16494L"},
+            {"__DECIMAL_DIG__", "DECIMAL_DIG", "21", "36"},
         };
+        size_t column = model == ZC_CPP_LDOUBLE_BINARY128 ? 3 : 2;
         for (size_t i = 0; i < sizeof limits / sizeof limits[0]; i++) {
-            zero_cc_cpp_define_obj(cpp, limits[i][0], limits[i][2]);
-            zero_cc_cpp_define_obj(cpp, limits[i][1], limits[i][2]);
+            zero_cc_cpp_define_obj(cpp, limits[i][0], limits[i][column]);
+            zero_cc_cpp_define_obj(cpp, limits[i][1], limits[i][column]);
         }
-        zero_cc_cpp_define_obj(cpp, "__DECIMAL_DIG__", "21");
-        zero_cc_cpp_define_obj(cpp, "DECIMAL_DIG", "21");
     }
     /* Atomic memory orders */
     zero_cc_cpp_define_obj(cpp, "__ATOMIC_SEQ_CST", "5");
