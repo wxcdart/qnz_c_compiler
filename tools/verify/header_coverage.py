@@ -22,6 +22,8 @@ from tools import find_repo_root
 ROOT = find_repo_root()
 DEFAULT_UNRESOLVED = Path(__file__).with_name("header_default_unresolved.json")
 REGISTRY = ROOT / "src/zero_cc/core/virtual_headers.h"
+PRECEDENCE = REGISTRY.with_name("include_precedence.def")
+CONFIGURED_FIRST_ROW = re.compile(r'ZC_CONFIGURED_FIRST\("([a-zA-Z0-9_/]+\.h)"\)')
 HEADER_TEST = re.compile(r'\bstrcmp\(\s*name\s*,\s*"([a-zA-Z0-9_/]+\.h)"\s*\)')
 FUNCTION_NAME = re.compile(r"\b([a-zA-Z_]\w*)\s+\((?!\s*\*)")
 # The intrinsic families and these three compiler/C23 headers have no
@@ -41,13 +43,6 @@ VIRTUAL_ONLY = set(VECTOR_TYPES) | {
     # the virtual header supplies the generic MAP_*/MLOCK_ONFAULT
     # constants OpenSSL's mem_sec.c needs.
     "linux/mman.h",
-}
-# These are the headers whose bundled precedence is part of the contract.
-# The rest must still resolve to the virtual header in bundled mode.
-MUSL_FIRST = {
-    "math.h", "errno.h", "pthread.h", "dirent.h", "signal.h", "time.h",
-    "unistd.h", "sys/ioctl.h", "poll.h", "sys/stat.h", "fcntl.h",
-    "sys/time.h", "limits.h", "inttypes.h", "string.h", "stdio.h", "stdlib.h",
 }
 # Exact public names missing from intentionally partial virtual headers.
 # A new gap fails. No wildcard exceptions; print each reason with the result.
@@ -104,6 +99,25 @@ SMOKE = {
 }
 
 
+def configured_first(path, paired_headers):
+    """Read the resolver policy, not a second list of intended winners."""
+    rows = set()
+    # Keep line numbers intact for malformed entries after block comments.
+    contents = re.sub(r"/\*.*?\*/", lambda m: "\n" * m[0].count("\n"),
+                      path.read_text(encoding="utf-8"), flags=re.S)
+    for number, line in enumerate(contents.splitlines(), 1):
+        line = line.strip()
+        if not line:
+            continue
+        match = CONFIGURED_FIRST_ROW.fullmatch(line)
+        if not match or match[1] in rows or match[1] not in paired_headers:
+            raise ValueError(f"{path.name}:{number}: invalid or duplicate precedence row: {line}")
+        rows.add(match[1])
+    if not rows:
+        raise ValueError(f"{path.name}: empty precedence table")
+    return rows
+
+
 def run(command, scratch, env=None):
     return subprocess.run(command, cwd=scratch, env=env, capture_output=True,
                           text=True, timeout=30)
@@ -158,17 +172,17 @@ def errno_value_probes(reference):
 
 
 def compile_header(header, statements, zc, scratch, arch="x86-64", dialect="gnu11",
-                   sysroot=None, expected_header=None):
+                   sysroot=None, expected_header=None, features=(), after_include=""):
     source = scratch / "probe.c"
     deps = scratch / "probe.d"
     output = scratch / "probe.o"
     for path in (deps, output):
         path.unlink(missing_ok=True)
     body = "\n".join(f"    {{ {item} }}" for item in statements) or "    (void)0;"
-    source.write_text(f"#include <{header}>\nvoid zc_header_probe(void) {{\n{body}\n}}\n",
-                      encoding="utf-8")
+    source.write_text(f"#include <{header}>\n{after_include}\n"
+                      f"void zc_header_probe(void) {{\n{body}\n}}\n", encoding="utf-8")
     options = ["--bundled-sysroot"] if sysroot else []
-    result = run([str(zc), "--target", arch, f"-std={dialect}", *options,
+    result = run([str(zc), "--target", arch, f"-std={dialect}", *options, *features,
                   "-O0", "-c", "-MD", "-MF", str(deps), source.name, "-o",
                   str(output)], scratch, env={"PATH": str(scratch / "empty-path")})
     if result.returncode or not (deps.is_file() and output.is_file()):
@@ -188,6 +202,73 @@ def compile_header(header, statements, zc, scratch, arch="x86-64", dialect="gnu1
                 not p.is_relative_to(sysroot) for p in paths):
             return f"expected virtual <{header}>, dependencies were {dep_text.strip()}"
     return result.stderr.strip() or None
+
+
+def check_musl_contracts(zc, gcc, reference, sysroot, scratch, musl_first):
+    """Compare selected native contracts, including deliberate route differences."""
+    gnu = ("-D_GNU_SOURCE=1",)
+    posix = ("-D_POSIX_C_SOURCE=200809L",)
+    setter = '_Static_assert(_Generic(&setlinebuf, void (*)(FILE *): 1, default: 0), "setlinebuf type");'
+    buffering = ('_Static_assert(_Generic(&setbuf, void (*)(FILE *, char *): 1, default: 0), "setbuf type");',
+                 setter,
+                 '_Static_assert(_IOFBF == 0 && _IOLBF == 1 && _IONBF == 2, "stdio buffering modes");')
+    lock_value = '_Static_assert(MLOCK_ONFAULT == 1, "MLOCK_ONFAULT value");'
+    lock_absent = '#ifdef MLOCK_ONFAULT\n#error unexpected MLOCK_ONFAULT\n#endif'
+    failures = []
+    passed = total = 0
+    cases = (
+        ("stdio.h", gnu, buffering),
+        ("stdio.h", posix, (setter,)),
+        ("sys/mman.h", gnu, (lock_value,)),
+        ("sys/mman.h", posix, (lock_value,)),
+        ("linux/mman.h", gnu, (lock_value,)),
+    )
+    for header, features, statements in cases:
+        routes = ("default", "bundled") if header == "linux/mman.h" else (
+            "default", "bundled", "musl reference")
+        for route in routes:
+            total += 1
+            physical = route == "musl reference" or (route == "bundled" and header in musl_first)
+            hidden_setter = header == "stdio.h" and features == posix and physical
+            hidden_lock = header == "sys/mman.h" and (not physical or features == posix)
+            assertions = () if hidden_lock else statements
+            after_include = lock_absent if hidden_lock else ""
+            if route == "musl reference":
+                source = scratch / "contract.c"
+                probe = "void probe(void) { (void)&setlinebuf; }" if hidden_setter else "\n".join(assertions)
+                source.write_text(f"#include <{header}>\n{after_include}\n{probe}\n", encoding="utf-8")
+                result = run([gcc, "-std=c11", "-fno-builtin", "-nostdinc", "-isystem",
+                              str(reference), "-fsyntax-only", *features, str(source)],
+                             scratch, env={**os.environ, "LC_ALL": "C"})
+                error = result.stderr.strip() if result.returncode or result.stderr else None
+                if result.returncode and not error:
+                    error = f"compile exit {result.returncode}"
+                if hidden_setter:
+                    errors = [line for line in (error or "").splitlines() if "error:" in line]
+                    if result.returncode and len(errors) == 1 and "'setlinebuf' undeclared" in errors[0]:
+                        error = None
+                    else:
+                        error = f"expected absent setlinebuf, got: {error or 'present'}"
+            else:
+                options = dict(dialect="c11", features=features, after_include=after_include)
+                if route == "bundled":
+                    options.update(sysroot=sysroot,
+                                   expected_header=sysroot / "include" / header if physical else None)
+                # A failed semantic compile will not leave a dependency file. Verify
+                # the same feature/header route first with a successful compile.
+                error = compile_header(header, () if hidden_setter else assertions, zc, scratch, **options)
+                if hidden_setter and not error:
+                    error = compile_header(header, ("(void)&setlinebuf;",), zc, scratch, **options)
+                    if error and "undeclared identifier 'setlinebuf'" in error:
+                        error = None
+                    else:
+                        error = f"expected absent setlinebuf, got: {error or 'present'}"
+            if error:
+                failures.append(f"musl contract {route} <{header}> {features[0]}: {error}")
+            else:
+                passed += 1
+    print(f"native musl contract comparisons: {passed}/{total} passed")
+    return failures
 
 
 def declaration_probe(header, name):
@@ -274,9 +355,11 @@ def check_default(header, names, exclusions, unresolved, zc, scratch, strict):
 
 def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     headers = set(HEADER_TEST.findall(REGISTRY.read_text(encoding="utf-8")))
-    if not headers or (VIRTUAL_ONLY | MUSL_FIRST | EXCLUSIONS.keys()) - headers:
+    if not headers or (VIRTUAL_ONLY | EXCLUSIONS.keys()) - headers:
         raise ValueError("virtual header registry no longer matches coverage policy")
+    musl_first = configured_first(PRECEDENCE, headers - VIRTUAL_ONLY)
     failures = exclusion_table_failures()
+    failures.extend(check_musl_contracts(zc, gcc, reference, sysroot, scratch, musl_first))
     default_ledger = load_default_unresolved()
     misfiled = set(default_ledger) - (headers - VIRTUAL_ONLY)
     if misfiled:
@@ -316,7 +399,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
         if conflicts:
             failures.append(f"<{header}> both excluded and unresolved: {sorted(conflicts)}")
         default_inputs.append((header, names, exclude.keys(), unresolved))
-        expected = bundled_header if header in MUSL_FIRST else None
+        expected = bundled_header if header in musl_first else None
         checks = sorted(names - exclude.keys())
         statements = smoke + [declaration_probe(header, name) for name in checks]
         error = compile_header(header, statements, zc, scratch, sysroot=sysroot,

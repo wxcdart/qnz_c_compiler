@@ -80,12 +80,11 @@ The configured-first names are `math.h`, `errno.h`, `pthread.h`,
 ### Shared resolver and checker policy
 
 `src/zero_cc/core/include_precedence.def` is the single configured-first
-list consumed by the C resolver and the driver precedence checker. The
-checker reads the policy to choose the expected path, then checks actual
-preprocessed sentinels and dependency files. Its fixed behavioral list
-guards against accidental policy changes. The bundled declaration gate
-and its fixed coverage expectations are unchanged. Binary resource
-lookup is unchanged.
+list consumed by the C resolver, driver tests, and the coverage checker. The
+driver tests keep a fixed behavioral list that guards against policy drift
+and check actual preprocessed sentinels and dependency files. The coverage
+checker uses the shared policy for bundled declaration dependencies.
+Binary resource lookup is unchanged.
 
 ### Errno follow-up (Sprint 1074)
 
@@ -188,3 +187,22 @@ letting callers expect a nonexistent value. They now use `void` like
 musl. The configured `setlinebuf` visibility remains a GNU/BSD extension;
 the virtual header has not changed when it exposes the name. Both
 header routes keep the same provider and buffering behavior.
+
+### Shared coverage precedence and targeted musl contracts (Sprint 1149)
+
+The coverage checker reads `include_precedence.def` to verify the actual
+bundled header dependencies. The driver test's independent expected
+header set and dependency checks are unchanged.
+
+`make test-header-coverage` now independently compiles selected native
+contracts on the default, bundled, and GCC/musl reference routes. It checks
+`setbuf` and `setlinebuf` function types, the three stdio buffering constants,
+and visibility under explicit GNU and POSIX feature macros. It preserves
+existing differences: POSIX-only musl hides `setlinebuf`, while virtual
+`stdio.h` exposes it. With GNU extensions enabled, musl `sys/mman.h` and
+virtual `linux/mman.h` expose `MLOCK_ONFAULT=1`; virtual `sys/mman.h` does
+not. These tests do not change which header wins or which names it exposes.
+
+The default name ledger still has 476 unresolved names and 23 exact
+exclusions per mode. These selected native contract cases are not full
+object, macro, declaration, or cross-target coverage.

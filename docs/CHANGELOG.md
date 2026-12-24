@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1149: Read the resolver's shared include precedence table in the coverage checker and compare selected native stdio types, buffering constants, and feature guards against independently compiled musl headers. Driver expectations and header behavior are unchanged.
+
 - Sprint 1148: Correct the return types of virtual `setbuf` and `setlinebuf` to `void`, matching musl and rejecting code that uses their return values.
 
 - Sprint 1147: Match musl buffering modes in virtual `stdio.h`: `_IOLBF` is 1 and `_IONBF` is 2. This restores the requested line-buffered or unbuffered behavior with `setvbuf`.
