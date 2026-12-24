@@ -489,3 +489,12 @@ all-source profiles. It remains hidden in strict ISO, POSIX-only and
 X/Open-only modes. Linked probes check return counts and untouched
 array slots without asserting the machine's actual load. The existing
 musl provider and header precedence are unchanged.
+
+### Process streams (Sprint 1183)
+
+Virtual `stdio.h` declares `popen` and `pclose` with musl's opaque `FILE`
+signatures under POSIX and extension profiles. Strict ISO without feature
+opt-ins keeps them hidden. Linked probes check bytes read from and sent
+to fixed child commands and decode their exit status with the system
+wait macros. Both names leave the unresolved ledger. No provider or
+routing change.

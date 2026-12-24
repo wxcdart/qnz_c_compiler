@@ -210,8 +210,6 @@
     "getdelim",
     "getline",
     "open_memstream",
-    "pclose",
-    "popen",
     "renameat",
     "setbuffer",
     "tempnam",

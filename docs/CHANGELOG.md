@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1183: Declare `popen` and `pclose` in virtual `stdio.h` under the musl POSIX and extension profiles.
+
 - Sprint 1182: Declare `getloadavg` in virtual `stdlib.h` under the musl GNU/BSD feature group.
 
 - Sprint 1181: Declare `posix_openpt`, `grantpt`, `unlockpt` and `ptsname` under the musl X/Open and GNU/BSD profiles in virtual `stdlib.h`.

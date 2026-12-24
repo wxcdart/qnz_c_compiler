@@ -562,6 +562,7 @@ def check_default(header, names, exclusions, unresolved, zc, scratch, strict):
 def check_stdio_stream_modes(zc, sysroot, scratch, musl_first):
     header = "stdio.h"
     posix = dict(fdopen="FILE *(*)(int, const char *)", flockfile="void (*)(FILE *)",
+                 popen="FILE *(*)(const char *, const char *)", pclose="int (*)(FILE *)",
                  ftrylockfile="int (*)(FILE *)", funlockfile="void (*)(FILE *)",
                  getc_unlocked="int (*)(FILE *)", getchar_unlocked="int (*)(void)",
                  putc_unlocked="int (*)(int, FILE *)", putchar_unlocked="int (*)(int)")
