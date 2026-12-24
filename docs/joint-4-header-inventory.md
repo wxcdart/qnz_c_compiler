@@ -163,3 +163,11 @@ every unresolved name (958 name/mode checks at this sprint), while
 preserving the 23 reasoned exclusions. This is a native function-name
 gate, not full macro, object, type or cross-target coverage, and it does
 not close Joint 4.
+
+### Stdio byte operations (Sprint 1146)
+
+Virtual `stdio.h` declares `fputc`, `putc`, and `getc` with their musl
+function types. The native default gate now finds 304 present, 23 exact
+exclusions and 476 unresolved names in each mode. This does not add
+unlocked forms or change which header wins. Real musl byte and EOF
+checks on the five targeted ISAs cover both header routes.
