@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1270 | [Relocate compound-literal and conditional static pointers](in-flight/1270.md) | Instinct compiler lane | claimed | `ee7970ae563850e012de30ec21bea0f718f2c60b` | 2027-01-01T10:57:00-05:00 | after 1269 |
+| 1271 | [README and update scripts for vendored bearssl, c-torture, gcc.dg, quickjs, ryu](in-flight/1271.md) | Develop | claimed | `a40ded03248b2012bfb5dd36271e102777692939` | 2027-01-01T11:10:00-05:00 | after 1270 |
 
 ## Parked claims
 
