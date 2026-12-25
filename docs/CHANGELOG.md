@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1220: Declare eight Linux path functions in virtual `fcntl.h` and `unistd.h`, including `openat` and the five base `AT_*` flags. Match musl prototypes without changing libc or header precedence.
+
 - Sprint 1221: Record readability as folded into the existing hardening joints (no new joint): split-on-touch under the file-size ceiling, file-header contracts, generated header declaration tables under Joint 4. Refresh the plan board: Joint 3 complete, Joint 4 active front, Joint 10 split out, Sprint 1216 landed, OKF log rotation closed. Plan text only.
 
 - Sprint 1219: Match Linux musl `pid_t`, `getpid`, and `geteuid` in virtual headers. Share the type guards so the process and effective-user declarations agree regardless of header order.

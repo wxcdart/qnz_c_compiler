@@ -638,3 +638,14 @@ return for `geteuid` in `unistd.h`, while `pwd.h` already used unsigned.
 Share Linux type guards across the existing headers and match the
 `getpid` and `geteuid` signatures. The raw fixture checks type without
 requiring a provider. No libc implementation or non-Linux profile changed.
+
+### Linux directory-relative paths (Sprint 1220)
+
+Virtual `fcntl.h` adds `openat` and the five base `AT_*` flags; virtual
+`unistd.h` adds `faccessat`, `fchdir`, `link`, `linkat`, `readlinkat`,
+`symlinkat` and `unlinkat`. The signatures match configured musl in both
+ISO and extension profiles. `readlinkat` reuses the Linux `ssize_t` type.
+The raw test checks signatures and flag values without linking libc. A
+configured runtime check uses the same source to exercise a directory
+fixture, including symlink bytes, missing paths, and `AT_REMOVEDIR`.
+Providers, configured header precedence, and non-Linux branches are unchanged.

@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-25T02:41:24Z
+timestamp: 2026-12-25T02:43:01Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1220: Match the virtual Linux directory-relative path declarations and flags to configured musl.
 
 ## 2026-12-25 — Updated `build-and-verification.md`
 - Sprint 1221: readability folded into existing joints (split-on-touch, file-header contracts, generated header tables under Joint 4); board refresh Joint 3 complete, Joint 4 active, Joint 10, 1216 landed, OKF rotation closed.
