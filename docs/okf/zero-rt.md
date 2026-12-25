@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-25T06:17:50Z
+timestamp: 2026-12-25T06:33:22Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -190,6 +190,14 @@ Standalone RV32 `thrd_sleep` converts the public `struct timespec` to
 public padding. On interruption it copies back the remainder. Configured
 musl keeps both operations, and the other targets keep their existing
 runtime paths (Sprint 1240).
+
+Linux AArch32 also translates `statx`, into its separate 152-byte musl
+record. `__stat_time64` and `__fstat_time64` are standalone entries; no
+standalone `__lstat_time64` is added. `__thrd_sleep_time64` uses the same
+kernel time64 bridge as RV32. The old AArch32 raw `stat`, `fstat` and
+`thrd_sleep` entries remain for existing objects. The new raw stat/sleep
+entries require the Linux statx/time64 syscalls; configured musl keeps
+its own kernel fallback behavior (Sprint 1241).
 
 ## Linker Changes for zero_rt (`src/zero_cc/linker/linker.c`)
 

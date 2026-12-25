@@ -35,6 +35,14 @@
 #endif
 #endif
 
+/* Only the Linux user ABI consumes this public time64 boundary. */
+#if RT_TARGET_AARCH32 && defined(__linux__)
+#define RT_LINUX_ARM_TIME64 1
+#else
+#define RT_LINUX_ARM_TIME64 0
+#endif
+#define RT_LINUX_32_TIME64 (RT_LINUX_ARM_TIME64 || (RT_TARGET_RISCV && __riscv_xlen == 32))
+
 #if RT_TARGET_AARCH64
 /* Linux aarch64 syscall numbers. */
 #define RT_SYS_FACCESSAT   48
@@ -82,6 +90,8 @@
 #define RT_SYS_GETTID      224
 #define RT_SYS_FUTEX       240
 #define RT_SYS_EXIT_GROUP  248
+#define RT_SYS_STATX        397
+#define RT_SYS_CLOCK_NANOSLEEP_TIME64 407
 #define RT_SYS_FUTEX_TIME64 422
 #define RT_HAS_BRK         1
 #elif RT_TARGET_RISCV
@@ -187,6 +197,9 @@ int       zeroc_rt_sched_yield(void);
 int       zeroc_rt_gettid(void);
 void      zeroc_rt_exit(int status);        /* does not return */
 int       zeroc_rt_nanosleep(const void *req, void *rem);
+#if RT_LINUX_ARM_TIME64
+int       zeroc_rt_nanosleep_time64(const void *req, void *rem);
+#endif
 
 /* -fsanitize=leak (Sprint 169): freestanding atexit leak report.
  * zeroc_rt_leak_report_set(1) enables the "still allocated at exit" report

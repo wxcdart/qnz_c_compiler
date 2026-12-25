@@ -8,10 +8,22 @@
 
 #include <sys/types.h>
 
-#if RT_TARGET_RISCV && __riscv_xlen == 32
+#if RT_LINUX_32_TIME64
 #include <errno.h>
 #include <stddef.h>
+#if RT_LINUX_ARM_TIME64
+/* Keep public time64 declarations separate from the legacy definitions
+ * in this TU. The struct token is also renamed by the macro. */
+#define stat rt_arm_stat_record
+#define fstat rt_arm_public_fstat
 #include <sys/stat.h>
+#undef fstat
+#undef stat
+typedef struct rt_arm_stat_record RtTime64Stat;
+#else
+#include <sys/stat.h>
+typedef struct stat RtTime64Stat;
+#endif
 #endif
 
 static long linux_read(int fd, void *buf, size_t count) {
@@ -169,8 +181,17 @@ void zeroc_rt_exit(int status) {
     for (;;) { } /* unreachable */
 }
 
+#if RT_LINUX_ARM_TIME64
+/* Keep the pre-existing raw runtime entry available to old objects. */
 int zeroc_rt_nanosleep(const void *req, void *rem) {
-#if RT_TARGET_RISCV && __riscv_xlen == 32
+    return (int)__zerocc_syscall(RT_SYS_NANOSLEEP, (long)req, (long)rem, 0, 0, 0, 0);
+}
+
+int zeroc_rt_nanosleep_time64(const void *req, void *rem) {
+#else
+int zeroc_rt_nanosleep(const void *req, void *rem) {
+#endif
+#if RT_LINUX_32_TIME64
     /* Linux time64 takes two full words. The public nsec is a signed long
      * followed by padding, which must not become part of the input value. */
     struct kernel_time64 { int64_t sec; int64_t nsec; };
@@ -227,7 +248,7 @@ int access(const char *pathname, int mode) {
 #endif
 }
 
-#if RT_TARGET_RISCV && __riscv_xlen == 32
+#if RT_LINUX_32_TIME64
 /* Linux statx UAPI (not the userspace struct stat). Keep room for the full
  * kernel output, even though fields at and after offset 144 are unused. */
 struct rt_statx_timestamp { int64_t sec; uint32_t nsec; int32_t reserved; };
@@ -250,7 +271,7 @@ static struct timespec statx_time(struct rt_statx_timestamp t) {
     return (struct timespec){t.sec, (long)t.nsec};
 }
 
-static int rv32_stat(int dirfd, const char *path, int flags, struct stat *buf) {
+static int linux_time64_stat(int dirfd, const char *path, int flags, RtTime64Stat *buf) {
     struct rt_statx rec;
     /* stat/fstat do not trigger a terminal automount; statx needs the flag. */
     flags |= 0x800; /* AT_NO_AUTOMOUNT */
@@ -258,7 +279,7 @@ static int rv32_stat(int dirfd, const char *path, int flags, struct stat *buf) {
                                   0x7ff /* STATX_BASIC_STATS */, (long)&rec, 0);
     if (ret) return ret;
     if (!buf) return -EFAULT;
-    *buf = (struct stat){
+    *buf = (RtTime64Stat){
         .st_dev = makedev(rec.dev_major, rec.dev_minor),
         .st_ino = rec.ino, .st_mode = rec.mode, .st_nlink = rec.nlink,
         .st_uid = rec.uid, .st_gid = rec.gid,
@@ -267,20 +288,41 @@ static int rv32_stat(int dirfd, const char *path, int flags, struct stat *buf) {
         .st_blocks = (blkcnt_t)rec.blocks,
         .st_atim = statx_time(rec.atime), .st_mtim = statx_time(rec.mtime),
         .st_ctim = statx_time(rec.ctime),
+#if RT_LINUX_ARM_TIME64
+        /* musl's AArch32 record retains truncated secondary time slots. */
+        .__st_atim32 = {(long)rec.atime.sec, (long)rec.atime.nsec},
+        .__st_mtim32 = {(long)rec.mtime.sec, (long)rec.mtime.nsec},
+        .__st_ctim32 = {(long)rec.ctime.sec, (long)rec.ctime.nsec},
+#endif
     };
     return 0;
 }
 
-int fstat(int fd, struct stat *buf) {
+#if RT_LINUX_ARM_TIME64
+#define RT_TIME64_FSTAT __fstat_time64
+#define RT_TIME64_STAT __stat_time64
+#else
+#define RT_TIME64_FSTAT fstat
+#define RT_TIME64_STAT stat
+#endif
+
+int RT_TIME64_FSTAT(int fd, RtTime64Stat *buf) {
     /* AT_FDCWD has meaning to statx, but is not a valid fstat descriptor. */
     if (fd < 0) return -EBADF;
-    return rv32_stat(fd, "", 0x1000 /* AT_EMPTY_PATH */, buf);
+    return linux_time64_stat(fd, "", 0x1000 /* AT_EMPTY_PATH */, buf);
 }
 
-int stat(const char *pathname, struct stat *buf) {
-    return rv32_stat(-100 /* AT_FDCWD */, pathname, 0, buf);
+int RT_TIME64_STAT(const char *pathname, RtTime64Stat *buf) {
+    return linux_time64_stat(-100 /* AT_FDCWD */, pathname, 0, buf);
 }
-#else
+
+#undef RT_TIME64_FSTAT
+#undef RT_TIME64_STAT
+#endif
+
+/* AArch32 also keeps the old raw symbols for callers already compiled
+ * against the legacy standalone runtime. */
+#if !RT_LINUX_32_TIME64 || RT_LINUX_ARM_TIME64
 int fstat(int fd, void *buf) {
 #if RT_TARGET_AARCH64 || RT_TARGET_RISCV
     return (int)__zerocc_syscall(RT_SYS_NEWFSTATAT, (long)fd, (long)"", (long)buf, 0x1000 /* AT_EMPTY_PATH */, 0, 0);

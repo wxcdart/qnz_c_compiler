@@ -9,10 +9,10 @@ static inline const char *zc_builtin_stat_h(void) {
     return
         "#ifndef _SYS_STAT_H\n#define _SYS_STAT_H 1\n"
         "typedef __SIZE_TYPE__ size_t;\n"
-        "#if (" ZC_VIRTUAL_LINUX_LP64_STAT ") || (" ZC_VIRTUAL_LINUX_RV32_STAT ")\n"
-        "#if " ZC_VIRTUAL_LINUX_RV32_STAT "\n"
-        ZC_VIRTUAL_RV32_DEVICE_TYPES
-        ZC_VIRTUAL_RV32_BLOCK_TYPES
+        "#if (" ZC_VIRTUAL_LINUX_LP64_STAT ") || (" ZC_VIRTUAL_LINUX_ILP32_TIME64 ")\n"
+        "#if " ZC_VIRTUAL_LINUX_ILP32_TIME64 "\n"
+        ZC_VIRTUAL_TIME64_DEVICE_TYPES
+        ZC_VIRTUAL_TIME64_BLOCK_TYPES
         "#else\n"
         ZC_VIRTUAL_LP64_DEVICE_TYPES
         ZC_VIRTUAL_LP64_BLOCK_TYPES
@@ -20,13 +20,21 @@ static inline const char *zc_builtin_stat_h(void) {
         ZC_VIRTUAL_LINUX_OFF_T
         ZC_VIRTUAL_LINUX_UID_T
         ZC_VIRTUAL_LINUX_GID_T
-        "#if " ZC_VIRTUAL_LINUX_RV32_STAT "\n"
-        ZC_VIRTUAL_RV32_TIMESPEC
+        "#if " ZC_VIRTUAL_LINUX_ILP32_TIME64 "\n"
+        ZC_VIRTUAL_ILP32_TIMESPEC
         "#else\n"
         ZC_VIRTUAL_LP64_TIMESPEC
         "#endif\n"
-        /* The standalone provider normalizes RV32 to this musl record.
-         * Both providers already use the target LP64 layouts. */
+        /* The standalone provider normalizes Linux ILP32 to musl's records. */
+        "#if " ZC_VIRTUAL_LINUX_ARM_TIME64 "\n"
+        "struct stat { dev_t st_dev; int __st_dev_padding; long __st_ino_truncated;\n"
+        "  mode_t st_mode; nlink_t st_nlink; uid_t st_uid; gid_t st_gid;\n"
+        "  dev_t st_rdev; int __st_rdev_padding; off_t st_size;\n"
+        "  blksize_t st_blksize; blkcnt_t st_blocks;\n"
+        "  struct { long tv_sec; long tv_nsec; } __st_atim32, __st_mtim32, __st_ctim32;\n"
+        "  ino_t st_ino; struct timespec st_atim; struct timespec st_mtim; struct timespec st_ctim;\n"
+        "};\n"
+        "#else\n"
         "struct stat { dev_t st_dev; ino_t st_ino;\n"
         "#ifdef __x86_64__\n"
         "  nlink_t st_nlink; mode_t st_mode; uid_t st_uid; gid_t st_gid;\n"
@@ -40,12 +48,13 @@ static inline const char *zc_builtin_stat_h(void) {
         "  struct timespec st_atim; struct timespec st_mtim; struct timespec st_ctim;\n"
         "#ifdef __x86_64__\n  long __unused[3];\n#else\n  unsigned int __unused[2];\n#endif\n"
         "};\n"
+        "#endif\n"
         "#define st_atime st_atim.tv_sec\n#define st_mtime st_mtim.tv_sec\n#define st_ctime st_ctim.tv_sec\n"
         "#else\n"
         "typedef unsigned long dev_t;\n"
         "typedef unsigned long ino_t;\n"
         "typedef unsigned int mode_t;\n"
-        /* Preserve the existing AArch32 and non-Linux payload. */
+        /* Preserve the existing non-Linux payload. */
         "struct stat { unsigned long long st_dev; unsigned long long st_ino;\n"
         "  unsigned long long st_nlink; unsigned int st_mode; unsigned int st_uid;\n"
         "  unsigned int st_gid; int __pad0; unsigned long long st_rdev;\n"
@@ -54,9 +63,15 @@ static inline const char *zc_builtin_stat_h(void) {
         "  long long __mtime_nsec; long long st_ctime; long long __ctime_nsec;\n"
         "  int __unused[2]; int __tail[4]; };\n"
         "#endif\n"
+        "#if " ZC_VIRTUAL_LINUX_ARM_TIME64 "\n"
+        "int stat(const char *path, struct stat *buf) __asm__(\"__stat_time64\");\n"
+        "int lstat(const char *path, struct stat *buf) __asm__(\"__lstat_time64\");\n"
+        "int fstat(int fd, struct stat *buf) __asm__(\"__fstat_time64\");\n"
+        "#else\n"
         "int stat(const char *path, struct stat *buf);\n"
         "int lstat(const char *path, struct stat *buf);\n"
         "int fstat(int fd, struct stat *buf);\n"
+        "#endif\n"
         "int mkdir(const char *path, int mode);\n"
         "int chmod(const char *path, int mode);\n"
         "#ifdef __linux__\n"

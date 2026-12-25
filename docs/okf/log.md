@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-25T06:17:50Z
+timestamp: 2026-12-25T06:33:22Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,12 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-25 — Updated `zero-rt.md`
+- Sprint 1241: Translate AArch32 stat and sleep time64 entries.
+
+## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1241: Match AArch32 time64 stat and existing redirects.
 
 ## 2026-12-25 — Updated `zero-rt.md`
 - Sprint 1240: Bridge RV32 statx and time64 sleep.
@@ -515,48 +521,3 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-23 — Updated `build-and-verification.md`
 - Sprint 1043: OpenSSL 3.5.10 smoke gate (no-shared/no-asm/no-engine/no-module) at -O0/-O2/-O3
-
-## 2026-12-22: Updated `isa-backends.md`
-- Sprint 1047: Use the base-PCS pair rule when AArch32 `va_start` skips a named aligned two-word record.
-- Sprint 1045: Use the AArch32 base-PCS two-word placement for aligned unnamed records and vectors.
-- Sprint 1044: Extend the shared RV32 named double overflow decision to the named prefix of variadic signatures.
-- Sprint 1042: Share named float overflow word placement on RV32.
-- Sprint 1041: Share the RV32 unnamed scalar pair recipe between caller and `va_arg` lowering.
-- Sprint 1040: Reuse RV32 named pair placement for fixed double arguments after the FP registers fill.
-
-## 2026-12-22: Updated `isa-backends.md`
-- Sprint 1039: Consolidate RV32 named scalar pair placement with the existing packed and split rules.
-
-## 2026-12-22: Updated `isa-backends.md`
-- Sprint 1038: Share word placement for non-HFA composites on both sides of fixed AArch32 group trampolines.
-
-## 2026-12-22: Updated `isa-backends.md`
-- Sprint 1037: Share fixed AArch32 outgoing VFP lane selection and keep register moves in the emitters.
-
-## 2026-12-22: Updated `frontend-and-types.md`
-- Sprint 1036: Recognize direct block-scope `__builtin_va_list` declarations and keep the existing target-width layout.
-
-## 2026-12-22 — Updated `isa-backends.md`
-- Sprint 1035: Tail-transfer variadic capturing callbacks with an out-of-band static chain on ARMv7-A and RV32.
-
-## 2026-12-22 — Updated `frontend-and-types.md`
-- Sprint 1035: Limit variadic callback address-taking to hosted ARMv7-A and RV32 with by-reference captures.
-
-## 2026-12-22: Updated `isa-backends.md`
-- Sprint 1034: Fix fixed capturing callback placement and result-pointer forwarding on AArch32 and RV32.
-
-## 2026-12-22: Updated `frontend-and-types.md`
-- Sprint 1032: Preserve tagged aggregate-return function-pointer prototypes for indirect calls.
-
-## 2026-12-22 — Updated `log.md`
-- Sprint 1033: compress Step 0 of docs/joint_hardening_plan.md (606 to 396 lines); Step 0 done, 907 reopen condition, parked 917 and unratified Sprint 780 deviation preserved.
-
-## 2026-12-22 — Updated `isa-backends.md`
-- Sprint 1031: Table-drive AArch32 variadic scalar-pair placement while keeping the moves in each ISA emitter.
-
-## 2026-12-22: Sprint 1028 RV32 musl reference
-
-Updated [isa-backends.md](./isa-backends.md): bypass linking for preprocessing, and verify and build a matching RV32 soft-float libatomic from pinned GCC 13.3.0 source for fixture 166. Strict QEMU and existing fixture expectations are unchanged.
-
-## 2026-12-22 — Updated `isa-backends.md`
-- Sprint 1030: Match AArch32 aligned variadic aggregate reads and emit each RV32 variadic vector word once.

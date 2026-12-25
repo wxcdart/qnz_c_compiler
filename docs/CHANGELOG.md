@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1241: Match the Linux AArch32 time64 stat record and symbol names, share time64 types with `time.h`, and bridge standalone `stat`, `fstat` and `thrd_sleep`. Preserve the Linux LP64, RV32 and non-Linux paths.
 - Sprint 1240: Match RV32 musl time64 `timespec` and `stat` in virtual headers. Standalone Linux RV32 uses `statx` for `stat` and `fstat` and the time64 sleep syscall for `thrd_sleep`.
 - Sprint 1239: Give virtual Linux `struct stat` its target LP64 layout and musl field types. Check both configured musl and standalone zero_rt without changing providers.
 - Sprint 1238: Add Linux virtual `posix_fadvise` and `lockf` with musl types, constants and per-header feature visibility.

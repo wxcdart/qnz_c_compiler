@@ -854,3 +854,36 @@ standalone only, `-DZEROCC_SLEEP_RAW`; run under QEMU user mode. It checks
 valid and out-of-range nanoseconds, dirty padding and an interrupted
 sleep with a remainder. The error expectations distinguish raw negative
 errno returns from musl's public APIs.
+
+### Linux AArch32 time64 stat and sleep (Sprint 1241)
+
+Unlike RV32, AArch32 musl has legacy symbols and time64 symbol redirects.
+The virtual 152-byte record uses the musl field types and layout,
+including the legacy timestamp slots and the full time64 fields. The
+existing `stat`, `fstat` and `lstat` declarations emit their `__*_time64`
+symbols. Configured musl keeps all three. Standalone implements the first
+two using `statx`, and does not implement `lstat`. A new standalone
+`__thrd_sleep_time64` entry shares the time64 sleep conversion with RV32.
+The raw legacy stat and sleep symbols remain available to old objects.
+
+Virtual `time.h` shares the same 16-byte `timespec` and binds its existing
+functions to the musl time64 symbols. Existing `thrd_sleep`,
+`cnd_timedwait` and the `pthread_cond_timedwait` declaration supplied by
+the virtual threads header also redirect. The virtual `pthread.h` subset
+still does not add a new timed-wait declaration. The virtual `struct tm`
+is still smaller than musl's, so calendar tests of the redirects pad the
+reentrant output buffer; they do not prove ordinary `struct tm` layout
+parity. `difftime` emits `__difftime64` on both routes, but linking either
+route without libgcc still finds musl's existing unresolved `__aeabi_l2d`.
+No shim or provider change is included.
+
+The `virtual_aarch32_stat.c` and `virtual_aarch32_time64_sleep.c` fixtures
+use the same file and test defines as their RV32 counterparts. The sleep
+fixture also checks an interrupted duration above the 32-bit range. Use
+`ZEROCC_CALENDAR_RUNTIME`, `ZEROCC_CND_TIMED_RUNTIME` or
+`ZEROCC_PTHREAD_TIMED_RUNTIME` for the corresponding configured return
+checks, and `ZEROCC_DIFFTIME_SYMBOL` for the separate object-symbol check.
+Use `-D_POSIX_C_SOURCE=200809L` for the configured calendar fixture;
+`ZEROCC_PHYSICAL_PTHREAD` selects physical pthread types, and `-include`
+with the physical musl threads header checks its sleep/condition ABI
+without changing the default virtual-first `threads.h` policy.

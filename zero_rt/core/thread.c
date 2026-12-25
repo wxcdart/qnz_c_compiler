@@ -183,6 +183,12 @@ int thrd_sleep(const void *duration, void *remaining) {
     return zeroc_rt_nanosleep(duration, remaining);
 }
 
+#if RT_LINUX_ARM_TIME64
+int __thrd_sleep_time64(const void *duration, void *remaining) {
+    return zeroc_rt_nanosleep_time64(duration, remaining);
+}
+#endif
+
 /* Mutex implementation */
 typedef struct {
     int val;    /* 0 = unlocked, 1 = locked, 2 = contended */
