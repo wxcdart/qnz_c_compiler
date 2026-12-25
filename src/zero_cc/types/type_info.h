@@ -641,11 +641,13 @@ static inline int zero_cc_effective_call_params(ZeroCCCompiler *c,
 }
 
 static inline ZeroCCType zc_builtin_va_list_type(ZeroCCCompiler *c) {
-    if (c->tgt.isa == ISA_RISCV64) {
+    if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
         ZeroCCType v = zero_cc_type_void();
         return zero_cc_type_ptr(&v);
     }
-    return zero_cc_type_va_list((size_t)zc_target_ptr_size(c), c->tgt.isa == ISA_AARCH64);
+    ZeroCCType t = zero_cc_type_va_list((size_t)zc_target_ptr_size(c), c->tgt.isa == ISA_AARCH64);
+    if (c->tgt.isa == ISA_AARCH32) t.size = ZC_VA32_WORD; /* AAPCS32 one-pointer record */
+    return t;
 }
 
 /* Canonical base type resolver for declarations, parameters, and return types */

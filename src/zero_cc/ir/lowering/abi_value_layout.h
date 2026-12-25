@@ -99,6 +99,14 @@ static inline unsigned zc_complex_rv64_gp_words(size_t part) {
     return part == 8 ? 2 : 1;
 }
 
+/* RV32 psABI requires both FP registers for a named complex double.
+ * A variadic signature cannot split one named half onto the stack and
+ * still put unnamed values in the GP suffix: its native cursor is linear. */
+static inline bool zc_rv32_va_named_cx_ref(const ZeroCCCompiler *c, size_t part,
+                                          bool variadic, int fp_left) {
+    return c->tgt.isa == ISA_RISCV32 && variadic && part == 8 && fp_left < 2;
+}
+
 static inline ZcComplexArgRoute zc_complex_arg_route(const ZeroCCCompiler *c, ZcComplexLayout l,
                                                     bool nested, bool anonymous, int fp_left) {
     if (!l.floating) return ZC_CX_ARG_DEFAULT;

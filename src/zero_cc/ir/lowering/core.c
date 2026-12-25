@@ -601,8 +601,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         uint8_t fpstack_is_flt[2 * ZERO_CC_MAX_PARAMS];
         int fpstack_copy_count = 0;
         ZcA64IncomingHfas hfa_stack = {.count = 0};
-        int32_t rv_cxld_dst_off[64]; /* Sprint 974: deferred RV64 cx-LD */
-        int rv_cxld_count = 0;
+        ZcRvCxParamCopy rv_cx_copy[64];
+        int rv_cx_count = 0;
         if (uses_sret) {
             ir_emit_param_save_int(c, group_result.save_index, fn->sret_stack_offset);
             int_idx = (int)group_result.reserved_gp;
@@ -907,9 +907,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 int32_t esz = sym->type.base ? (int32_t)sym->type.base->size : 8; if (esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
                 ZcComplexLayout layout = zc_complex_layout(c, (size_t)esz, sym->type.size, true);
                 bool is_flt = (layout.part_bytes == 4);
-                if (zc_cx_rv_param_incoming(c, fn->is_nested, esz, sym->stack_offset,
-                                            xmm_idx, &int_idx, &stack_idx,
-                                            rv_cxld_dst_off, &rv_cxld_count)) {
+                if (zc_cx_rv_param_incoming(c, fn->is_nested, fn->is_variadic, esz,
+                                            sym->stack_offset, xmm_idx, &int_idx, &stack_idx,
+                                            rv_cx_copy, &rv_cx_count)) {
                 } else if (layout.fp_units == 1) {
                     if (xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                         ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 0);
@@ -1216,6 +1216,12 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + ZC_RV64_VA_WORD;
             fn->variadic_gp_save_off = c->loc.stack_frame;
             ir_emit_variadic_spill(c, zc_rv64_va_first(int_idx, stack_idx), fn->variadic_gp_save_off);
+        } else if (fn->is_variadic && zc_target_is_32bit(c)) {
+            c->loc.stack_frame = ((c->loc.stack_frame + 3) & ~3) + ZC_VA32_WORD;
+            fn->variadic_gp_save_off = c->loc.stack_frame;
+            int entry = zc_target_caller_arg_offset(c);
+            int first = zc_va32_first(entry, BE(c)->conv->int_arg_reg_count, int_idx, stack_idx);
+            ir_emit_variadic_spill(c, first, fn->variadic_gp_save_off);
         } else if (fn->is_variadic) {
             /* AAPCS64 banks rise toward their top fields; other targets
              * retain the existing descending spill area and cursor. */
@@ -1269,7 +1275,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
 
         zc_reload_fpstack_params(c, fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt);
 
-        zc_cx_rv_convert_params(c, rv_cxld_dst_off, rv_cxld_count);
+        zc_cx_rv_convert_params(c, rv_cx_copy, rv_cx_count);
 
         /* Deferred inbound LD-member conversion (see ld_param_* above). */
         for (int lp = 0; lp < ld_param_count; lp++) {

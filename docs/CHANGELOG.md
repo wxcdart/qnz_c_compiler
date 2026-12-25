@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1216: Use the native one-word `va_list` cursor on AArch32 and RV32 so a list can cross a compiler or libc boundary, including forwarding to musl `vasprintf`. Unnamed stack and saved-register words share one stream; RV32 named complex double uses a GP reference if two FP registers are unavailable in a variadic signature. LP64 layouts are unchanged.
+
 - Sprint 1218: Keep the RISC-V scalar and complex binary128 ABI case in the raw QEMU corpus, and test `strtold` separately against configured musl with both header routes. No compiler changes or test exclusions.
 
 - Sprint 1215: Match the hosted RISC-V scalar binary128 `long double` object, calls and limits to musl on RV64/RV32; expose ISO `strtold` in virtual Linux `stdlib.h` with the existing musl provider. RISC-V wide floating complex components remain usable through scalar `long double` pointers. The existing nonquad ILP32 variadic paths and parked declarations are unchanged.

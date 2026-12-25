@@ -1082,12 +1082,14 @@ static void riscv64_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int slot,
 /* RV64 saves only unconsumed GPs and materializes the start pointer. */
 static void riscv64_emit_variadic_spill(ZeroCCCompiler *c, int first, int32_t base_offset) {
     if (c->tgt.isa == ISA_RISCV32) {
-        int base = zero_cc_frame_base_reg(c);
-        int gp_regs = BE(c)->conv->int_arg_reg_count;
-        for (int i = 0; i < gp_regs; i++) {
-            int r = BE(c)->conv->int_arg_regs[i];
-            riscv64_emit_store(c, r, base, -(base_offset + 32 - (int32_t)i * 4));
+        int entry = zc_target_caller_arg_offset(c);
+        int gp_base = entry - ZC_RV32_VA_SAVE;
+        for (int off = first; off < entry; off += ZC_VA32_WORD) {
+            int arg = (off - gp_base) / ZC_VA32_WORD;
+            riscv64_emit_store(c, BE(c)->conv->int_arg_regs[arg], RV64_S0, off);
         }
+        BE(c)->core.emit_lea(c, RV64_T0, RV64_S0, first);
+        riscv64_emit_store(c, RV64_T0, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -base_offset));
         return;
     }
     for (int disp = first; disp < ZC_RV64_VA_ENTRY; disp += ZC_RV64_VA_WORD) {

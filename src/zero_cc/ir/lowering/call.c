@@ -1018,7 +1018,7 @@ static bool lower_call_arg_vla_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena, 
 static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, ZeroCCFunction **callee_fn,
         int *fp_arg_idx, int fp_regs_avail, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos,
         int *fp_stream, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets,
-        uint8_t *int_spill_stack_pos, int param_idx, bool is_var_arg, int *stack_arg_count, int *temp,
+        uint8_t *int_spill_stack_pos, int param_idx, bool is_var_arg, bool variadic, int *stack_arg_count, int *temp,
         bool x87_ext, const ZeroCCType *a32_named_cx_double) {
     /* Sprint 813: anonymous variadic args have no declared parameter type
      * (promotions keep them complex); nested param_types lead with captures. */
@@ -1063,11 +1063,13 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
         /* The RV64 native variadic cursor sees only GP words, including
          * for nested calls. Named complex parameters retain their route. */
         bool legacy_nested = cx_nested && !(c->tgt.isa == ISA_RISCV64 && is_var_arg);
-        ZcComplexArgRoute route = zc_complex_arg_route(c, layout, legacy_nested, is_var_arg,
-                                                      fp_regs_avail - *fp_stream);
+        int fp_left = fp_regs_avail - *fp_stream;
+        ZcComplexArgRoute route = zc_complex_arg_route(c, layout, legacy_nested, is_var_arg, fp_left);
+        if (layout.floating && !is_var_arg && zc_rv32_va_named_cx_ref(c, cesz, variadic, fp_left))
+            route = ZC_CX_ARG_RV32_REF;
         bool rv_quad_obj = layout.floating && zc_rv_cx_quad_storage(c, cesz) &&
             (route == ZC_CX_ARG_RV32_REF || route == ZC_CX_ARG_RV64_QUAD_REF);
-        if (rv_quad_obj || (arg_is_cx && route == ZC_CX_ARG_RV32_REF)) {
+        if (rv_quad_obj || (arg_is_cx && read_esz == cesz && route == ZC_CX_ARG_RV32_REF)) {
             c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + (int32_t)csz;
             int copy_addr = zc_alloc_temp(c);
             ir_emit_lea(c, copy_addr, BE(c)->fp_reg, -c->loc.stack_frame);
@@ -1149,6 +1151,12 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                                     fp_spill_offsets, fp_spill_stack_pos,
                                     int_arg_idx, int_spill_offsets, int_spill_stack_pos,
                                     stack_arg_count);
+                c->expr.is_float = 0; return true;
+            }
+            if (route == ZC_CX_ARG_RV32_REF) {
+                int box = zc_rv32_box_cx_double(c, r_val, i_val);
+                lower_call_cx_word_slot(c, box, gp_regs_avail, gp_stream, int_arg_idx,
+                                        int_spill_offsets, int_spill_stack_pos, stack_arg_count);
                 c->expr.is_float = 0; return true;
             }
             if (route == ZC_CX_ARG_RV64_QUAD_REF) {
@@ -2989,7 +2997,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     if (lower_call_arg_complex(c, arg_node, &callee_fn, &fp_arg_idx, fp_regs_avail,
                             fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream,
                             &int_arg_idx, int_spill_offsets, int_spill_stack_pos, param_idx, arg_is_var_arg,
-                            &stack_arg_count, &temp, cx_x87, a32_named_cx_double)) {
+                            is_callee_variadic, &stack_arg_count, &temp, cx_x87, a32_named_cx_double)) {
                         arg = arg_node ? arg_node->next : AST_NULL;
                         continue;
                     }

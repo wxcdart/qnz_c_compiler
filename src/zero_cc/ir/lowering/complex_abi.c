@@ -216,13 +216,15 @@ void zc_va_read_unit(ZeroCCCompiler *c, int ap_addr, bool fp, int dst) {
  * wholly fit the remaining fa registers falls back to the GP stream
  * whole (float packed one word, double two words), then the stack.
  * Returns true when the parameter was placed here. */
-bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, int32_t esz,
+bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, bool variadic, int32_t esz,
                              int32_t sym_off, int xmm_idx, int *int_idx,
-                             int *stack_idx, int32_t *dst_off, int *count) {
+                             int *stack_idx, ZcRvCxParamCopy *copy, int *count) {
     ZcComplexLayout layout = zc_complex_layout(c, (size_t)esz, 0, true);
-    if (c->tgt.isa != ISA_RISCV64 && !zc_rv_cx_quad_storage(c, esz)) return false;
-    ZcComplexArgRoute route = zc_complex_arg_route(c, layout, nested, false,
-                                                   BE(c)->conv->fp_arg_reg_count - xmm_idx);
+    int fp_left = BE(c)->conv->fp_arg_reg_count - xmm_idx;
+    bool rv32_ref = zc_rv32_va_named_cx_ref(c, (size_t)esz, variadic, fp_left);
+    if (c->tgt.isa != ISA_RISCV64 && !rv32_ref && !zc_rv_cx_quad_storage(c, esz)) return false;
+    ZcComplexArgRoute route = rv32_ref ? ZC_CX_ARG_RV32_REF
+                                      : zc_complex_arg_route(c, layout, nested, false, fp_left);
     if (route == ZC_CX_ARG_RV64_QUAD_REF || route == ZC_CX_ARG_RV32_REF) {
         if (*int_idx < BE(c)->conv->int_arg_reg_count) {
             ir_emit_param_save_int(c, *int_idx, sym_off);
@@ -233,7 +235,7 @@ bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, int32_t esz,
             ir_emit_store(c, VREG_0, BE(c)->fp_reg, -sym_off);
             (*stack_idx)++;
         }
-        if (*count < 64) dst_off[(*count)++] = sym_off;
+        if (*count < 64) copy[(*count)++] = (ZcRvCxParamCopy){sym_off, (unsigned)esz * 2};
         return true;
     }
     if (route == ZC_CX_ARG_RV64_GP) {
@@ -257,29 +259,29 @@ bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, int32_t esz,
 
 /* RV64 by-reference parameters already have binary128 components on the
  * ABI boundary. A hosted callee copies the caller's object without rounding. */
-void zc_cx_rv_convert_params(ZeroCCCompiler *c, const int32_t *dst_off,
-                             int count) {
+void zc_cx_rv_convert_params(ZeroCCCompiler *c, const ZcRvCxParamCopy *copy, int count) {
     for (int q = 0; q < count; q++) {
+        int32_t dst_off = copy[q].dst_off;
         int pt = zc_alloc_temp(c);
-        ir_emit_load(c, pt, BE(c)->fp_reg, -dst_off[q]);
-        if (zc_rv_cx_quad_storage(c, 16)) {
+        ir_emit_load(c, pt, BE(c)->fp_reg, -dst_off);
+        if (copy[q].bytes == 16 || zc_rv_cx_quad_storage(c, 16)) {
             int dst = zc_alloc_temp(c);
-            ir_emit_lea(c, dst, BE(c)->fp_reg, -dst_off[q]);
-            zc_emit_mem_copy(c, pt, dst, 32);
+            ir_emit_lea(c, dst, BE(c)->fp_reg, -dst_off);
+            zc_emit_mem_copy(c, pt, dst, copy[q].bytes);
             continue;
         }
         int rv = zc_cx_quad_to_double(c, pt);
-        ir_emit_fstore(c, (uint32_t)rv, TEMP_NONE, -dst_off[q]);
+        ir_emit_fstore(c, (uint32_t)rv, TEMP_NONE, -dst_off);
         int o16 = zc_alloc_temp(c);
         ir_emit_mov_imm(c, o16, 16);
         int pt2 = zc_alloc_temp(c);
         ir_emit_add(c, pt2, pt, o16);
         int iv = zc_cx_quad_to_double(c, pt2);
-        ir_emit_fstore(c, (uint32_t)iv, TEMP_NONE, -(dst_off[q] - 16));
+        ir_emit_fstore(c, (uint32_t)iv, TEMP_NONE, -(dst_off - 16));
         int z0 = zc_alloc_temp(c);
         ir_emit_mov_imm(c, z0, 0);
-        ir_emit_store(c, z0, BE(c)->fp_reg, -(dst_off[q] - 8));
-        ir_emit_store(c, z0, BE(c)->fp_reg, -(dst_off[q] - 24));
+        ir_emit_store(c, z0, BE(c)->fp_reg, -(dst_off - 8));
+        ir_emit_store(c, z0, BE(c)->fp_reg, -(dst_off - 24));
     }
 }
 
@@ -391,4 +393,16 @@ int zc_cx_rv_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     }
     c->expr.is_float = 0;
     return obj;
+}
+
+/* Scalar and narrower complex actuals enter as model doubles. Box the
+ * converted object before passing the RV32 GP reference. */
+int zc_rv32_box_cx_double(ZeroCCCompiler *c, int re, int im) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 16;
+    int32_t slot = c->loc.stack_frame;
+    ir_emit_fstore(c, (uint32_t)re, TEMP_NONE, -slot);
+    ir_emit_fstore(c, (uint32_t)im, TEMP_NONE, -(slot - 8));
+    int box = zc_alloc_temp(c);
+    ir_emit_lea(c, box, BE(c)->fp_reg, -slot);
+    return box;
 }

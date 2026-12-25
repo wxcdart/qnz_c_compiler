@@ -695,13 +695,17 @@ AArch32 pair/VFP helpers shared by caller/callee/va/trampoline, but
 no callers, and RISC-V32 placement is still inline per site — see
 `docs/joint_hardening_plan.md` Joint 1 table; 995 matrix, then
 996/997 extraction per ISA.
-Pointers/long are 4 bytes on
-AArch32/RV32 (`type_set_target_metrics`). `va_list` is the 20-byte
-5-pointer stream (gp, gp_end, fp, fp_end, ovf); pointer `va_arg` is
-4-byte; 8-byte variadic args advance to even pairs; aggregate `va_arg`
-follows the caller convention (5–8B two word slots → stack object,
-larger by hidden pointer; `va_start` counts named aggregates the same)
-(451). `vsnprintf_core` unpacks `ll`/`j` as 64-bit on 32-bit targets.
+Pointers/long are 4 bytes on AArch32/RV32 (`type_set_target_metrics`).
+Sprint 1216 makes `va_list` the native one-word cursor: the unused
+incoming GP registers are saved directly below the incoming stack
+arguments, and `va_start` uses the callee's actual named placement.
+`va_arg` advances through the contiguous words at ABI alignment;
+`va_copy` copies the cursor independently. The raw and text prologues
+reserve the same window, and LP64 layouts do not change. RV32 variadic
+signatures pass a named complex double by GP reference when the full
+pair does not fit the available FP registers. The split-TU CI test
+checks both compiler directions, the raw and text emitters, and real
+musl `vasprintf`. `vsnprintf_core` unpacks `ll`/`j` as 64-bit on ILP32.
 ELF32 `EM_ARM` (40), `e_flags = 0x05000000` (EABI5); `movw/movt`
 in-instruction addends (REL-compliant); relocs `R_ARM_CALL/JUMP24`,
 `MOVW_ABS_NC`, `MOVT_ABS`, `ABS32`.

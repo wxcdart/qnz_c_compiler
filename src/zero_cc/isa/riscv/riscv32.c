@@ -305,6 +305,7 @@ static void riscv32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
 
     if (c->lowering.is_frameless && !is_isr) return;
     (void)callee_save_mask;
+    int header = zc_target_caller_arg_offset(c);
 
     if (is_isr) {
         static const int caller_regs[15] = {5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31};
@@ -319,7 +320,7 @@ static void riscv32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
         /* C11 _Alignas(N) realign mode (32-bit variant): save the ra/s0 pair,
          * realign SP to N, then allocate the frame below SP'. */
         size_t frame = (size_t)c->lowering.frame_delta;
-        riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, -16, 0x13));         /* addi sp, sp, -16 */
+        riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, (int16_t)-header, 0x13));
         riscv_emit_u32(c, rv64_S(RV64_SP, RV64_RA, 2, 4, 0x23));           /* sw ra, 4(sp) - rv32 leave expects ra at +4 */
         riscv_emit_u32(c, rv64_S(RV64_SP, RV64_S0, 2, 0, 0x23));           /* sw s0, 0(sp) */
         riscv_emit_u32(c, rv64_I(RV64_S0, RV64_SP, 0, 0, 0x13));           /* mv s0, sp */
@@ -345,7 +346,7 @@ static void riscv32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
     }
 
     size_t aligned = (stack_size + 15) & ~(size_t)15;
-    size_t total = aligned + 16;
+    size_t total = aligned + (size_t)header;
     int big = (total > 2047);
     if (big) {
         riscv64_emit_mov_imm(c, RV64_T0, (int64_t)total);
@@ -379,7 +380,7 @@ static void riscv32_emit_leave(ZeroCCCompiler *c) {
         riscv_emit_u32(c, rv64_I(RV64_SP, RV64_S0, 0, 0, 0x13));  /* addi sp, s0, 0 */
         riscv_emit_u32(c, rv64_I(RV64_RA, RV64_SP, 2, 4, 0x03));  /* lw ra, 4(sp) */
         riscv_emit_u32(c, rv64_I(RV64_S0, RV64_SP, 2, 0, 0x03));  /* lw s0, 0(sp) */
-        riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, 16, 0x13)); /* addi sp, sp, 16 */
+        riscv_emit_u32(c, rv64_I(RV64_SP, RV64_SP, 0, zc_target_caller_arg_offset(c), 0x13));
     }
     if (is_isr) {
         static const int caller_regs[15] = {5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31};

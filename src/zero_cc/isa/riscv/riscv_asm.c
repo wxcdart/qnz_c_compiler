@@ -71,7 +71,7 @@ static void riscv_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     }
 
     size_t aligned_sz = (stack_size + 15) & ~((size_t)15);
-    int header = c->tgt.isa == ISA_RISCV64 ? zc_target_caller_arg_offset(c) : 16;
+    int header = zc_target_caller_arg_offset(c);
     size_t total_alloc = aligned_sz + (size_t)header;
 
     if (c->lowering.frame_align > 16) {
@@ -327,7 +327,7 @@ static void riscv_emit_epilogue_asm(ZeroCCCompiler *c) {
     fprintf(out, "\taddi\tsp, s0, 0\n");
     fprintf(out, "\t%s\tra, %d(sp)\n", ld_op, zc_target_slot_size(c));
     fprintf(out, "\t%s\ts0, 0(sp)\n", ld_op);
-    int header = c->tgt.isa == ISA_RISCV64 ? zc_target_caller_arg_offset(c) : 16;
+    int header = zc_target_caller_arg_offset(c);
     fprintf(out, "\taddi\tsp, sp, %d\n", header);
     riscv_emit_return_asm(c, cur_fn, out);
 }
@@ -1249,12 +1249,15 @@ static void riscv_emit_fp_cmp_asm(ZeroCCCompiler *c, int src1, int src2, FILE *o
 /* RV64 saves only unconsumed GPs and materializes the start pointer. */
 static void riscv_emit_variadic_spill_asm(ZeroCCCompiler *c, int first, int32_t base_offset, FILE *out) {
     if (c->tgt.isa == ISA_RISCV32) {
-        int base = zero_cc_frame_base_reg(c);
-        int gp_regs = BE(c)->conv->int_arg_reg_count;
-        for (int i = 0; i < gp_regs; i++) {
-            int r = BE(c)->conv->int_arg_regs[i];
-            riscv_emit_store_asm(c, r, base, zero_cc_frame_disp(c, -(base_offset + 32 - (int32_t)i * 4)), out);
+        int fp = BE(c)->fp_reg;
+        int entry = zc_target_caller_arg_offset(c);
+        int gp_base = entry - ZC_RV32_VA_SAVE;
+        for (int off = first; off < entry; off += ZC_VA32_WORD) {
+            int arg = (off - gp_base) / ZC_VA32_WORD;
+            riscv_emit_store_asm(c, BE(c)->conv->int_arg_regs[arg], fp, off, out);
         }
+        BE(c)->core.emit_lea_asm(c, 5 /* t0 */, fp, first, out);
+        riscv_emit_store_asm(c, 5 /* t0 */, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -base_offset), out);
         return;
     }
     int fp = BE(c)->fp_reg;

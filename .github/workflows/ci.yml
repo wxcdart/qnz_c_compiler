@@ -458,6 +458,12 @@ jobs:
           ISA=aarch32 sh test/abi_interop/ilp32/shift_ll_count/run.sh
           ISA=riscv32 sh test/abi_interop/ilp32/shift_ll_count/run.sh
 
+      - name: Native ILP32 va_list split-TU interop
+        run: |
+          for isa in aarch32 riscv32; do
+            sh test/abi_interop/ilp32_native_cursor/run.sh "$isa" "$RUNNER_TEMP/musl-prefix/$isa"
+          done
+
       - name: ILP32 differential smoke (80 deterministic cases)
         run: python3 tools/verify/ilp32_fuzz.py --seed 1 --n 8 --jobs 4
 

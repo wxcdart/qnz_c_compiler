@@ -22,6 +22,7 @@ static void aarch32_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
         if (c->lowering.is_frameless) return;
     }
     bool save_chain = cur_fn && cur_fn->has_variadic_chain;
+    if (cur_fn && cur_fn->is_variadic) fprintf(out, "\tsub\tsp, sp, #%d\n", ZC_A32_VA_SAVE);
     if (c->lowering.frame_align > 16) {
         size_t frame = (size_t)c->lowering.frame_delta;
         uint32_t N = (uint32_t)c->lowering.frame_align;
@@ -113,6 +114,7 @@ static void aarch32_emit_epilogue_asm(ZeroCCCompiler *c) {
         }
         fprintf(out, "\tmov\tsp, r11\n");
         fprintf(out, "\tpop\t{r11, lr}\n");
+        if (cur_fn && cur_fn->is_variadic) fprintf(out, "\tadd\tsp, sp, #%d\n", ZC_A32_VA_SAVE);
     }
     if (is_isr) {
         fprintf(out, "\tpop\t{r0, r1, r2, r3, r12}\n");
@@ -920,13 +922,16 @@ static void aarch32_emit_param_save_fp_asm(ZeroCCCompiler *c, int reg_idx, int32
         aarch32_emit_store_fp_asm(c, reg_idx, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -offset), out);
     }
 }
-static void aarch32_emit_variadic_spill_asm(ZeroCCCompiler *c, int param_count, int32_t base_offset, FILE *out) {
-    (void)param_count;
-    int gp_regs = BE(c)->conv->int_arg_reg_count;
-    for (int i = 0; i < gp_regs; i++) {
-        int r = BE(c)->conv->int_arg_regs[i];
-        aarch32_emit_store_asm(c, r, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -(base_offset + 16 - i * 4)), out);
+static void aarch32_emit_variadic_spill_asm(ZeroCCCompiler *c, int first, int32_t base_offset, FILE *out) {
+    int fp = BE(c)->fp_reg;
+    int entry = zc_target_caller_arg_offset(c);
+    int gp_base = entry - ZC_A32_VA_SAVE;
+    for (int off = first; off < entry; off += ZC_VA32_WORD) {
+        int arg = (off - gp_base) / ZC_VA32_WORD;
+        aarch32_emit_store_asm(c, BE(c)->conv->int_arg_regs[arg], fp, off, out);
     }
+    aarch32_emit_lea_asm(c, 12, fp, first, out);
+    aarch32_emit_store_asm(c, 12, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -base_offset), out);
 }
 static void aarch32_emit_syscall_asm(ZeroCCCompiler *c, int arg_count, const int *arg_temps, FILE *out) {
     static const char *syscall_reg_names[7] = {"r7", "r0", "r1", "r2", "r3", "r4", "r5"};

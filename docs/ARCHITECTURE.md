@@ -71,6 +71,8 @@ Use the [change-to-gate table](../AGENTS.md#6-change-class-to-gate) and [verific
 
 The ILP32 CI job keeps the self-contained RISC-V binary128 ABI case in the strict raw QEMU corpus. A separate [configured-musl check](./okf/build-and-verification.md#cross-isa-raw-emitter-gate-make-test-isa-qemu) tests the `strtold` declaration and the real provider on both RISC-V widths.
 
+The ILP32 job also runs [native `va_list` split-TU interop](../test/abi_interop/ilp32_native_cursor/run.sh) with both emitter routes, GCC on both sides of the boundary, and a real musl `vasprintf` call.
+
 The [opt-in shared ticket pilot](./okf/build-and-verification.md#shared-pass-tickets-opt-in) reuses eight audited structural opcode-table sub-gates across trees when their inputs match. It does not skip compiler execution gates or change landing policy.
 
 The [opt-in landing queue](./okf/build-and-verification.md#opt-in-landing-queue) couples the lease CAS and the actual main fast-forward in one Git transaction. It does not change the manual window until participating lanes adopt it.

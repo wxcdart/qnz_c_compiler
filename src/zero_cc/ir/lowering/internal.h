@@ -39,6 +39,7 @@ void zc_cx_store_fp_part(ZeroCCCompiler *c, int addr, int val, size_t esz,
 /* Forward declarations */
 void lower_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 int lower_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
+int zc_rv32_box_cx_double(ZeroCCCompiler *c, int re, int im);
 ZeroCCFunction *zero_cc_resolve_callee(ZeroCCCompiler *c, const char *name);
 
 /* Turn a register-form aggregate into temporary object storage. The
@@ -546,8 +547,13 @@ void zc_cx_double_to_quad(ZeroCCCompiler *c, int addr, int val);
 bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_x87_long_double_abi, bool callee_uses_sret, int *out_temp);
 void lower_call_cx_word_slot(ZeroCCCompiler *c, int val, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int *stack_arg_count);
 void zc_va_read_unit(ZeroCCCompiler *c, int ap_addr, bool fp, int dst);
-bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, int32_t esz, int32_t sym_off, int xmm_idx, int *int_idx, int *stack_idx, int32_t *dst_off, int *count);
-void zc_cx_rv_convert_params(ZeroCCCompiler *c, const int32_t *dst_off, int count);
+typedef struct {
+    int32_t dst_off;
+    unsigned bytes;
+} ZcRvCxParamCopy;
+bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, bool variadic, int32_t esz, int32_t sym_off,
+                             int xmm_idx, int *int_idx, int *stack_idx, ZcRvCxParamCopy *copy, int *count);
+void zc_cx_rv_convert_params(ZeroCCCompiler *c, const ZcRvCxParamCopy *copy, int count);
 bool zc_cx_rv_sret_return(ZeroCCCompiler *c, int caddr, int32_t sret_off);
 void zc_cx_rv_va_start_count(size_t el_size, int fp_regs, int gp_regs, int *fp_idx, int *gp_idx, int *stack_named);
 int zc_cx_rv_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, size_t el_sz);

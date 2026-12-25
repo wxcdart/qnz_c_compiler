@@ -143,14 +143,15 @@ static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
         if (c->lowering.is_frameless) return;
     }
 
-    /* AAPCS requires 8-byte stack alignment at call sites */
-    stack_size = (stack_size + 7) & ~7;
+    stack_size = (stack_size + 7) & ~7; /* AAPCS call-site alignment */
 
     if (c->tgt.is_thumb) {
         if (is_isr) {
             thumb_emit_u32(c, 0xE92D, 0x100F); /* push {r0-r3, r12} */
             if (c->lowering.is_frameless) return;
         }
+        if (cur_fn && cur_fn->is_variadic)
+            thumb_emit_u16(c, 0xB080u | (ZC_A32_VA_SAVE / 4)); /* sub sp, #16 */
         thumb_emit_u32(c, 0xE92D, 0x4800); /* push {r11, lr} */
         thumb_emit_u16(c, 0x46EB);         /* mov r11, sp */
         if (stack_size > 0) {
@@ -165,6 +166,8 @@ static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
     }
 
     bool save_chain = cur_fn && cur_fn->has_variadic_chain;
+    if (cur_fn && cur_fn->is_variadic)
+        arm32_emit_u32(c, 0xE24DD000u | ZC_A32_VA_SAVE); /* sub sp, sp, #16 */
     if (c->lowering.frame_align > 16) {
         size_t frame = (size_t)c->lowering.frame_delta;
         uint32_t N = (uint32_t)c->lowering.frame_align;
@@ -195,16 +198,13 @@ static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
         return;
     }
 
-    /* STMDB sp!, {r11, lr}  (push {r11, lr}) */
-    arm32_emit_u32(c, 0xE92D4800u);
+    arm32_emit_u32(c, 0xE92D4800u); /* push {r11, lr} */
     if (save_chain) arm32_emit_u32(c, 0xE1A0E00Cu); /* mov lr, ip */
-    /* ADD r11, sp, #0  (set frame pointer) */
-    arm32_emit_u32(c, 0xE28DB000u);
+    arm32_emit_u32(c, 0xE28DB000u); /* mov r11, sp */
     if (stack_size > 0) {
         uint32_t enc = arm32_encode_imm((int64_t)stack_size);
         if (enc != 0xFFFFFFFFu) {
-            /* SUB sp, sp, #stack_size */
-            arm32_emit_u32(c, 0xE24DD000u | enc);
+            arm32_emit_u32(c, 0xE24DD000u | enc); /* sub sp, sp, #stack_size */
         } else {
             aarch32_emit_mov_imm(c, 12, (int64_t)stack_size);
             /* SUB sp, sp, r12 */
@@ -224,6 +224,8 @@ static void aarch32_emit_leave(ZeroCCCompiler *c) {
         if (!c->lowering.is_frameless) {
             thumb_emit_u16(c, 0x46DD);         /* mov sp, r11 */
             thumb_emit_u32(c, 0xE8BD, 0x4800); /* pop {r11, lr} */
+            if (cur_fn && cur_fn->is_variadic)
+                thumb_emit_u16(c, 0xB000u | (ZC_A32_VA_SAVE / 4)); /* add sp, #16 */
         }
         if (is_isr) {
             thumb_emit_u32(c, 0xE8BD, 0x100F); /* pop {r0-r3, r12} */
@@ -232,10 +234,10 @@ static void aarch32_emit_leave(ZeroCCCompiler *c) {
     }
 
     if (!c->lowering.is_frameless) {
-        /* ADD sp, r11, #0  (restore sp from fp) */
-        arm32_emit_u32(c, 0xE28BD000u);
-        /* LDMIA sp!, {r11, lr}  (pop {r11, lr}) */
-        arm32_emit_u32(c, 0xE8BD4800u);
+        arm32_emit_u32(c, 0xE28BD000u); /* mov sp, r11 */
+        arm32_emit_u32(c, 0xE8BD4800u); /* pop {r11, lr} */
+        if (cur_fn && cur_fn->is_variadic)
+            arm32_emit_u32(c, 0xE28DD000u | ZC_A32_VA_SAVE); /* add sp, sp, #16 */
     }
     if (is_isr) {
         arm32_emit_u32(c, 0xE8BD100Fu); /* pop {r0-r3, r12} */
@@ -998,14 +1000,16 @@ static void aarch32_emit_param_save_fp(ZeroCCCompiler *c, int reg_idx, int32_t o
     aarch32_emit_store_fp(c, reg, base, disp);
     /* AAPCS VFP variant uses d0-d7 for both float/double */
 }
-static void aarch32_emit_variadic_spill(ZeroCCCompiler *c, int param_count, int32_t base_offset) {
-    (void)param_count;
-    int base = zero_cc_frame_base_reg(c);
-    int gp_regs = BE(c)->conv->int_arg_reg_count;
-    for (int i = 0; i < gp_regs; i++) {
-        int r = BE(c)->conv->int_arg_regs[i];
-        aarch32_emit_store(c, r, base, -(base_offset + 16 - (int32_t)i * 4));
+static void aarch32_emit_variadic_spill(ZeroCCCompiler *c, int first, int32_t base_offset) {
+    int fp = BE(c)->fp_reg;
+    int entry = zc_target_caller_arg_offset(c);
+    int gp_base = entry - ZC_A32_VA_SAVE;
+    for (int off = first; off < entry; off += ZC_VA32_WORD) {
+        int arg = (off - gp_base) / ZC_VA32_WORD;
+        aarch32_emit_store(c, BE(c)->conv->int_arg_regs[arg], fp, off);
     }
+    aarch32_emit_lea(c, 12, fp, first);
+    aarch32_emit_store(c, 12, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -base_offset));
 }
 static void aarch32_emit_variadic_al_setup(ZeroCCCompiler *c, int num_fp_args) {
     (void)c; (void)num_fp_args;

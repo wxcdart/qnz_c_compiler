@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include "zero_cc/isa/ilp32_vararg.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/isa/target_traits.h"
 #include "zero_cc/isa/riscv/riscv64_vararg.h"
@@ -701,9 +702,15 @@ static inline int zc_target_red_zone_bytes(const ZeroCCCompiler *c) {
 }
 
 static inline int zc_target_caller_arg_offset(const ZeroCCCompiler *c) {
-    if (c->tgt.isa == ISA_RISCV64 && c->lowering.current_func_idx < c->syms.function_count &&
-        c->syms.functions[c->lowering.current_func_idx].is_variadic) return ZC_RV64_VA_ENTRY;
-    return (int)zc_target_traits(c)->caller_stack_arg_offset;
+    int base = (int)zc_target_traits(c)->caller_stack_arg_offset;
+    if (c->lowering.current_func_idx >= c->syms.function_count ||
+        !c->syms.functions[c->lowering.current_func_idx].is_variadic) return base;
+    switch (c->tgt.isa) {
+        case ISA_AARCH32: return base + ZC_A32_VA_SAVE;
+        case ISA_RISCV32: return base + ZC_RV32_VA_SAVE;
+        case ISA_RISCV64: return ZC_RV64_VA_ENTRY;
+        default: return base;
+    }
 }
 
 static inline bool zc_target_has_simd(const ZeroCCCompiler *c) {

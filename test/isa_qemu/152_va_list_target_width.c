@@ -1,11 +1,15 @@
 #include <stdarg.h>
 
+#if defined(__arm__) || (defined(__riscv) && __riscv_xlen == 32)
+_Static_assert(sizeof(va_list) == 4 && _Alignof(va_list) == 4, "native ILP32 va_list is one word");
+#endif
+
 #ifdef __ZEROCC__
 typedef __builtin_va_list BuiltinVaList;
 #if defined(__aarch64__)
 _Static_assert(sizeof(BuiltinVaList) == 32, "AAPCS64 va_list is 32 bytes");
-#elif defined(__riscv) && __riscv_xlen == 64
-_Static_assert(sizeof(BuiltinVaList) == sizeof(void *), "RV64 va_list is a pointer");
+#elif defined(__arm__) || defined(__riscv)
+_Static_assert(sizeof(BuiltinVaList) == sizeof(void *), "native va_list is one word");
 #else
 _Static_assert(sizeof(BuiltinVaList) == 5 * sizeof(void *),
                "builtin va_list stores five target pointers");
