@@ -1446,6 +1446,11 @@ def main():
         # resolved against the merged registry in JIT mode).
         expect_program("crossptr2", [src("ptr_main.c"), src("ptr_impl.c")])
         expect_program("complex-spec-order", [src("complex_spec_order.c")])
+        expect_program("constexpr-init", [src("constexpr_init.c"), "-std=gnu23"])
+        rc, out, err = run_zerocc([src("constexpr_nonconst.c"), "-std=gnu23", "-c", "-o",
+                                   os.devnull])
+        check("constexpr-nonconst-rejected",
+              rc != 0 and err.count("is not a constant expression") >= 3, f"rc={rc} err={err!r}")
         expect_program("c23-auto", [src("c23_auto_types.c"), "-std=gnu23"])
 
         # -- -c: one object per input ------------------------------------------

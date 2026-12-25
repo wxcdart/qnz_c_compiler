@@ -179,6 +179,8 @@ C23 `auto x = expr;` uses the `__auto_type` path, so the local has its type befo
 
 After tokenizing, each specifier run that names `_Complex` is rewritten to `const`/`volatile`, then `_Complex`, then the element type, because the declaration parsers handle that order reliably.
 
+Block-scope `constexpr` initializers are scanned for non-constant parts (`parser/decl_constexpr.h`): variables not declared `constexpr`, ordinary function calls and `++`/`--`. A `const` file-scope object is still let through.
+
 ## 9. Statements, labels, nested functions, cleanup
 
 - `goto label;`/`label: stmt` map user names to IR labels lazily (forward references work). `switch` evaluates the controlling expression, pre-scans top-level case/default, emits a compare/branch dispatch chain (jump-if-nonzero), and registers the exit as break target; non-matching values skip the body; fallthrough is code order. `continue` inside a switch targets the innermost enclosing loop (switch frames carry `continue_label = 0` and are skipped). Case ranges (`case low ... high:`) type-check integer bounds with `low <= high` and lower to range comparisons. Residuals: case constants lower as runtime expressions (no compile-time deduplication); bare `continue` in a switch with no enclosing loop is a no-op.

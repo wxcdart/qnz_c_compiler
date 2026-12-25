@@ -68,7 +68,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
     const char *cleanup_default = NULL;
     zero_cc_parse_cleanup_attr(c, &cleanup_default);
     /* Parse alignment, storage specifiers & type qualifiers */
-    bool is_const = false;
+    bool is_const = false, is_constexpr = false;
     bool is_volatile = false;
     bool is_auto = false;           /* C23 `auto`: type deduced from initializer */
     bool is_atomic = false;
@@ -91,7 +91,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
             c->lex.tokens[c->lex.token_pos].type == TK_INLINE ||
             c->lex.tokens[c->lex.token_pos].type == TK_AUTO)) {
         if (c->lex.tokens[c->lex.token_pos].type == TK_CONST || c->lex.tokens[c->lex.token_pos].type == TK_CONSTEXPR) {
-            is_const = true;
+            is_constexpr |= c->lex.tokens[c->lex.token_pos].type == TK_CONSTEXPR, is_const = true;
             c->lex.token_pos++;
         } else if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) {
             is_volatile = true;
@@ -1583,7 +1583,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
 
                 /* Optional initializer: = expr or = { ... } */
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_ASSIGN) {
-                    c->lex.token_pos++;
+                    zc_enter_local_init(c, sym, is_constexpr); /* past `=` */
                     if (sym->is_static_local) {
                         /* Sprint 37: constant-literal initializers are baked
                          * into the data section at parse time. The initializer
@@ -1845,7 +1845,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     }
 
                     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_ASSIGN) {
-                        c->lex.token_pos++;
+                        zc_enter_local_init(c, next_sym, is_constexpr);
                         ASTRef next_init = AST_NULL;
                         if (next_sym->is_static_local) {
                             /* Static local: bake into the data section (same

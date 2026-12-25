@@ -1,6 +1,8 @@
 #ifndef ZERO_CC_PARSER_DECL_GNU_AUTO_H
 #define ZERO_CC_PARSER_DECL_GNU_AUTO_H
 
+#include "zero_cc/parser/decl_constexpr.h"
+
 /* Block-scope GNU __auto_type and C23 `auto` have one initialized identifier. Record an
  * early type for subsequent unevaluated uses, and let semantic analysis
  * check it against the actual initializer type. The declarator is not yet
@@ -85,6 +87,7 @@ static inline bool zc_parse_gnu_auto_decl(ZeroCCCompiler *c, ZeroCCASTArena *are
     }
     const char *name = zero_cc_intern_string(c, c->lex.tokens[pos].str_val);
     c->lex.token_pos += 2;
+    if (is_constexpr) zc_check_constexpr_init(c);
     size_t end = c->lex.token_pos;
     ZeroCCType ty = zero_cc_type_of_equality(c, &end);
     ASTRef init = parse_assignment_ast(c, arena);
@@ -110,6 +113,7 @@ static inline bool zc_parse_gnu_auto_decl(ZeroCCCompiler *c, ZeroCCASTArena *are
         diag_report_error_at_token(c, "out of memory allocating __auto_type variable '%s'", name);
         return true;
     }
+    sym->is_constexpr_obj = is_constexpr;
     ASTRef result = zero_cc_ast_alloc_node(arena, NODE_DECL);
     ZeroCCASTNode *node = zero_cc_ast_get(arena, result);
     node->line = line;

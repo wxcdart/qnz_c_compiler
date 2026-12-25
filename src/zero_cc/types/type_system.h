@@ -331,6 +331,8 @@ typedef struct {
     char asm_name[64];
     /* Target function name if function pointer symbol has known target (Sprint 225 Devirtualization) */
     char fn_target_name[128];
+    /* C23 `constexpr` object: usable in other constexpr initializers. */
+    bool is_constexpr_obj;
 } ZeroCCSym;
 
 /* Maximum parameters supported in a parsed function prototype/definition.
