@@ -119,6 +119,7 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | Tool | Purpose | Example Usage |
 | :--- | :--- | :--- |
 | [`setup_musl_cross.sh`](./toolchain/setup_musl_cross.sh) | Build per-ISA static-musl cross toolchain (`musl-gcc-<arch>`) | `tools/toolchain/setup_musl_cross.sh --arch aarch64 --ccbin aarch64-linux-gnu-gcc` |
+| [`update_musl.sh`](./toolchain/update_musl.sh) | Update vendored musl source (checksum-verified, header-diff report, riscv32 prefix rebuild) | `tools/toolchain/update_musl.sh --version <x.y.z> --sha256 <hex> --dry-run` |
 | [`musl_host_toolchain.sh`](./toolchain/musl_host_toolchain.sh) | Build static-musl host toolchain (used by Makefile) | invoked by `make` |
 | [`embed_symtab.py`](./toolchain/embed_symtab.py) | Pre-baked `.symtab` generator for zero_rt dlfcn | invoked by `make build/bin/zerocc` |
 | [`build_stage1.py`](./toolchain/build_stage1.py) | Self-hosting Stage 1 compiler builder: compiles and links `zerocc-stage1` | `python3 tools/toolchain/build_stage1.py` / `make stage1` |

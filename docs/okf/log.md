@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-25T03:42:24Z
+timestamp: 2026-12-25T03:48:34Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -15,6 +15,7 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-25 — Updated `build-and-verification.md`
+- Sprint 1229: scripted vendored musl update (update_musl.sh)
 - Sprint 1227: vendored musl-cross README (provenance/version/license)
 
 ## 2026-12-25 — Updated `frontend-and-types.md`

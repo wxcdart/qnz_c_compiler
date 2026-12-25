@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-25T03:42:24Z
+timestamp: 2026-12-25T03:48:34Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -190,6 +190,7 @@ guard), both referencing headers not yet created.
 | **Cross-ISA emulation** | `qemu-user-static` 8.0+ (x86-64 gate needs F16C: QEMU 8.2.2 and 10.0.13 verified, 6.2 SIGILLs — Sprint 880), `aarch64-linux-gnu-gcc`, `riscv64-linux-gnu-gcc` | User-mode emulation for cross-ISA gates (`make test-isa128`, `test-isa-qemu`) |
 | **AVX-512 EVEX gate** | `make test-avx512` (`tools/verify/avx512_diff.py`) | Diffs raw EVEX object (`zerocc -c`) vs GNU-as `-S` objdump over `test/jit/avx512_*.c` × 4 `-O` levels, rejects `(bad)` decodes, enforces a mnemonic floor; hardware execution only on `avx512f` hosts, skipped per-test for `avx512fp16` sources the host cannot run |
 | **Static musl references** | `musl-gcc-<arch>` in `~/.local/bin`, via `tools/toolchain/setup_musl_cross.sh` | Static reference binaries for `make test-isa-qemu`; x86_64 wrapper wraps `gcc-15` (Sprint 142), cross wrappers wrap the installed cross gcc (riscv32 uses `rv32imac/ilp32/libgcc.a` from `gcc-riscv64-unknown-elf`) |
+| **Vendored musl update** | `tools/toolchain/update_musl.sh --version <x.y.z> --sha256 <hex>` (Sprint 1229) | Checksum-verified (fail-closed) replacement of `third_party/vendor/musl/musl-<version>`, header-diff report vs the Joint 4 ledger, functional reference rewrite, riscv32 prefix rebuild; `--dry-run` changes nothing |
 | **Workflow** | `tmux` (or plain `nohup` background job) | Supervising long gates (`make test-torture`) without shell timeouts |
 | **Inspection** | `gdb` 15+, `valgrind`, `perf` | JIT disassembly, stack frames, `--profile-opts` timing. For JIT/AOT crashes use `tools/analysis/pytrace.py`, not gdb (AGENTS.md) |
 

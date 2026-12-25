@@ -40,8 +40,19 @@ tools/toolchain/setup_musl_cross.sh --arch riscv32 \
   --host riscv32-linux-musl
 ```
 
-Updating the musl version means updating the vendored source tree first,
-then regenerating and recommitting this prefix in the same change.
+Updating the musl version is scripted (Sprint 1229):
+
+```sh
+tools/toolchain/update_musl.sh --version <x.y.z> --sha256 <hex> --dry-run
+tools/toolchain/update_musl.sh --version <x.y.z> --sha256 <hex>
+```
+
+The script downloads the release tarball from musl.libc.org, verifies the
+caller-supplied SHA-256 fail-closed, validates the extracted `VERSION`,
+reports header changes against the vendored tree, replaces the vendored
+source, rewrites functional version references, and rebuilds this prefix
+in the same change. Review the header diff against the Joint 4 ledger
+before landing an update.
 
 ## Why riscv32 is vendored
 
