@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1248: file-scope pointers into compound literals now hold the right data: `(char[]){"hi"}` no longer reads as zeros, and `&((struct s){...}).b`, `&((int[]){...})[1]` and `+ n` offsets no longer crash or get dropped.
 - Sprint 1247: `_Generic` now sees `const` and `volatile` on struct members held by value and on members of const or volatile objects, and `const _Complex T *` type names keep `const`. Arrays of `_Atomic _Complex` members keep the part alignment, so later offsets match GCC.
 - Sprint 1246: x86-64 `_Complex long double` members, array elements and unions now keep their values through brace initializers instead of reading back zeros or garbage. Brace-initialized scalars and integer complex sources now compile.
 - Sprint 1245: every member after the first in a struct, union or enum specifier list now keeps its own stars and array bounds (`struct in a, x[2];`), and function pointer declarators work there.

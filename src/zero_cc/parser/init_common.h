@@ -18,6 +18,7 @@ typedef struct {
 
 bool zc_materialize_brace_compound(ZeroCCCompiler *c, ZeroCCType type, const char *name,
                                    size_t brace_token, ZcInitCompoundStorage *out);
+size_t zc_compound_suffix_offset(ZeroCCCompiler *c, ZeroCCType *type);
 void zc_record_compound_address(ZeroCCCompiler *c, ZcInitCompoundStorage storage,
                                 size_t addend, size_t patch);
 

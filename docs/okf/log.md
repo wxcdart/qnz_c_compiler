@@ -539,3 +539,6 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1247: member and complex qualifiers in type selection; atomic complex array member alignment
+
+## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1248: file-scope compound literal addresses

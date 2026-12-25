@@ -2180,6 +2180,53 @@ void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type,
 /* Reserve the patch destination before evaluating nested brace leaves.
  * A nested compound literal may grow the data buffer, so materialize
  * bytes in scratch storage and reacquire the data pointer afterward. */
+/* Walk the `.m`, `->m`, `[i]` and closing parens that follow a static
+ * compound literal; returns the byte offset and leaves *type at the leaf. */
+size_t zc_compound_suffix_offset(ZeroCCCompiler *c, ZeroCCType *type) {
+    size_t extra_offset = 0;
+    ZeroCCType cur_t = *type;
+    while (c->lex.token_pos < c->lex.token_count) {
+        ZeroCCTokType tk = c->lex.tokens[c->lex.token_pos].type;
+        if (tk == TK_DOT || tk == TK_ARROW) {
+            c->lex.token_pos++;
+            if (tk == TK_ARROW && cur_t.tag == TYPE_PTR && cur_t.base) cur_t = *cur_t.base;
+            if (c->lex.token_pos >= c->lex.token_count ||
+                c->lex.tokens[c->lex.token_pos].type != TK_IDENT) break;
+            const char *mn = c->lex.tokens[c->lex.token_pos++].str_val;
+            bool mfound = false;
+            if (cur_t.tag == TYPE_STRUCT || cur_t.tag == TYPE_UNION) {
+                for (size_t mi = 0; mi < cur_t.member_count; mi++) {
+                    if (strcmp(cur_t.members[mi].name, mn) == 0) {
+                        extra_offset += cur_t.members[mi].offset;
+                        if (cur_t.members[mi].base) cur_t = *cur_t.members[mi].base;
+                        else {
+                            cur_t.tag = cur_t.members[mi].tag;
+                            cur_t.size = cur_t.members[mi].size;
+                        }
+                        mfound = true;
+                        break;
+                    }
+                }
+            }
+            if (!mfound) break;
+        } else if (tk == TK_LBRACKET) {
+            c->lex.token_pos++;
+            int64_t idx = zero_cc_eval_const_expr(c);
+            if (c->lex.token_pos < c->lex.token_count &&
+                c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
+            size_t elsz = (cur_t.base && cur_t.base->size > 0) ? cur_t.base->size : 4;
+            extra_offset += (size_t)idx * elsz;
+            if (cur_t.base) cur_t = *cur_t.base;
+        } else if (tk == TK_RPAREN) {
+            c->lex.token_pos++;
+        } else {
+            break;
+        }
+    }
+    *type = cur_t;
+    return extra_offset;
+}
+
 bool zc_materialize_brace_compound(ZeroCCCompiler *c, ZeroCCType type, const char *name,
                                    size_t brace_token, ZcInitCompoundStorage *out) {
     c->lex.token_pos = brace_token;
@@ -2565,45 +2612,8 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             ZcInitCompoundStorage storage;
             if (!zc_materialize_brace_compound(c, clit_type, anon_name, clit_b_pos, &storage)) return;
 
-            size_t extra_offset = 0;
             ZeroCCType cur_t = clit_type;
-            while (c->lex.token_pos < c->lex.token_count) {
-                if (c->lex.tokens[c->lex.token_pos].type == TK_DOT || c->lex.tokens[c->lex.token_pos].type == TK_ARROW) {
-                    bool is_arrow = (c->lex.tokens[c->lex.token_pos].type == TK_ARROW);
-                    c->lex.token_pos++;
-                    if (is_arrow && cur_t.tag == TYPE_PTR && cur_t.base) cur_t = *cur_t.base;
-                    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
-                        const char *mn = c->lex.tokens[c->lex.token_pos].str_val;
-                        c->lex.token_pos++;
-                        bool mfound = false;
-                        if (cur_t.tag == TYPE_STRUCT || cur_t.tag == TYPE_UNION) {
-                            for (size_t mi = 0; mi < cur_t.member_count; mi++) {
-                                if (strcmp(cur_t.members[mi].name, mn) == 0) {
-                                    extra_offset += cur_t.members[mi].offset;
-                                    if (cur_t.members[mi].base) cur_t = *cur_t.members[mi].base;
-                                    else cur_t.tag = cur_t.members[mi].tag;
-                                    mfound = true;
-                                    break;
-                                }
-                            }
-                        }
-                        if (!mfound) break;
-                    } else {
-                        break;
-                    }
-                } else if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
-                    c->lex.token_pos++;
-                    int64_t idx = zero_cc_eval_const_expr(c);
-                    if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
-                    size_t elsz = (cur_t.base && cur_t.base->size > 0) ? cur_t.base->size : 4;
-                    extra_offset += (size_t)idx * elsz;
-                    if (cur_t.base) cur_t = *cur_t.base;
-                } else if (c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) {
-                    c->lex.token_pos++;
-                } else {
-                    break;
-                }
-            }
+            size_t extra_offset = zc_compound_suffix_offset(c, &cur_t);
 
             if (tgt.val_type.tag != TYPE_PTR) {
                 /* Sprint 537: a compound literal initializing a
