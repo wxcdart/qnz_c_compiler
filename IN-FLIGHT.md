@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1220 | [Declare eight Linux path operations in their virtual headers](in-flight/1220.md) | Instinct compiler lane | claimed | `297d95b19c1a26d61d1a105ed5bb0be84a4a8369` | 2026-12-31T21:34:05-05:00 | after 1219 |
-| 1221 | [Fold readability into joints and refresh hardening board](in-flight/1221.md) | Develop | claimed | `fa5f6695` | 2026-12-31T21:41:00-05:00 | after 1220 |
 
 ## Parked claims
 

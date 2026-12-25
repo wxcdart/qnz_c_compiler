@@ -1,8 +1,9 @@
 # ZeroCC joint-hardening plan
 
-*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1046, 1059 (Joint 9 added), 1060 (Step 0 compressed), 1062, 1111 (review refresh), 1112 (Sprint 780 ratification), 1152 (PIC-lite staged design, then in Joint 5), 1187 (PIC-lite split out as Joint 10), and reviewed 2026-12-23.*
+*Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1046, 1059 (Joint 9 added), 1060 (Step 0 compressed), 1062, 1111 (review refresh), 1112 (Sprint 780 ratification), 1152 (PIC-lite staged design, then in Joint 5), 1187 (PIC-lite split out as Joint 10), 1221 (readability folded in,
+board refresh), and reviewed 2026-12-24.*
 
-*Progress reviewed on 2026-12-23 at `577512c9` (Sprint 1111). Fetch `origin/main` and
+*Progress reviewed on 2026-12-24 at `fa5f6695` (Sprint 1221). Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
 claiming a slice. Only overlapping claims block that slice; unrelated work
 need not wait.*
@@ -30,6 +31,30 @@ whack-a-mole pattern. The remedy is not a rewrite. For each joint:
    carry previous results only when the delta is Markdown-only and the
    compiler SHA-256 is unchanged. If code, tests or build inputs change,
    rerun affected gates on the exact candidate tree before pushing.
+
+**Readability is folded in, not a joint (Walter, 2026-12-24).** Readability
+is not a decision re-derived at multiple sites; it is the result of the
+joints above, and a readability joint would become a grab-bag competing
+with bug work. It is carried by three standing rules inside the existing
+joints instead:
+
+1. **Split-on-touch under the file-size ceiling.** The coding-style soft
+   limit (1500 lines, SIZ001 baseline ratcheting down) is the ceiling;
+   when a sprint grows an oversized file (`virtual_headers.h` at ~999 KB /
+   6,458 lines of mostly embedded header text, `call.c` at 3,841 lines of
+   logic), split whole related functions or header families into a module
+   named for its job in that sprint or a named follow-up — never raise
+   the baseline to make a file fit.
+2. **File-header contracts.** Each large file states at its head which
+   decision it owns and what it must not re-derive, mirroring its joint
+   section here; consumption sites name the interface they consume.
+3. **Generated tables over hand-written repetition.** Where a joint's
+   decision is a table, generate the repetitive surface from it (opcode
+   registry already does this; Joint 4's generated header declaration
+   tables are the next instance) instead of hand-maintaining copies.
+
+Each joint's done criteria already imply the rest: one funnel, old copies
+gone, interop checks passing.
 
 ## Step 0: Clear only overlapping claims — done
 
@@ -226,12 +251,10 @@ lvalue addresses (1080, `bb212197`), split-TU LTO array-address lowering (1081,
 and typed grouped record-array arrow offsets including enum constants and
 integer products (1083 `673b0cc6`, 1086 `48e0198b`), and the checked-offset
 run through grouped integer offsets on file-scope named lvalue addresses
-(1109, `270c6442`). Active on the live board: Sprint 1110
-(`in-flight/1110.md`, checked offsets after wrapped file-scope array decay).
-Remaining: unify address recognition through a shared result, verify
-across JIT/raw/text adapters, and run the closeout bug probe. Joint 3 is
-not done until both consumers use the shared decision, the old copies are
-gone, and the interop checks still pass.
+(1109, `270c6442`). **Complete at `eae74ea3` (Sprint 1136, 2026-12-23):** all 456 checks in
+the standalone probe pass, including the 48 that originally failed, and
+all eight invalid-subtraction checks reject as expected. Joint 3 joins
+Joints 1, 2, and 8 as closed; reopen only on a new instance of the class.
 
 ## Joint 4 — Virtual headers and sysroot precedence
 
@@ -263,6 +286,19 @@ to add platform runtimes or to resume the parked MinGW unwind claim (917).
 
 **Gate.** Coverage checker in CI over all virtual headers; a compile-only
 smoke that includes each virtual header alone and uses each declared name.
+
+**Progress at `fa5f6695` — the active front.** The coverage checker and
+unresolved-name ledger are live; cohorts land declaration-by-declaration
+against musl signatures and feature groups (string.h 17 names in 1175,
+stdlib env in 1174, rand48 in 1209, identity types in 1219, path
+declarations claimed in 1220). Full parity is the chosen target because
+every missing or mis-typed declaration is a silent failure mode found
+only when a real program hits it; explicit exclusions with reasons remain
+the escape for names intentionally not provided. Readability fold-in for
+this joint: split `virtual_headers.h` further per header family as
+cohorts touch it (stdio/stdlib/posix-types/stdatomic already split out),
+and generate the declaration surface from a declarative table instead of
+hand-maintained string literals where the cohort shape allows.
 
 ## Joint 5 — Driver / link-mode table
 
@@ -439,9 +475,12 @@ whether two spellings of one type compare compatible.
 
 **Progress at `577512c9`.** Sprints 1066–1073 (plus adjacent parked claims
 1074 for Joint 4 and 1075 for Joint 5) were claimed by Develop (`bbb042ac`)
-and parked (`964b5c12`) behind Joint 3 (`after 1065`); none have landed yet.
-The parked claims expire 2026-12-30 — renew, unpark, or release before then,
-or `make check-claims` fails on `main`. Resume rebases over the Joint 3 run
+and parked (`964b5c12`) after repeated security-notice stops during
+landing, plus file overlap with Joint 3's run; none have landed yet.
+Joint 3 is now complete, so nothing architectural blocks this queue —
+unparking is a plain scheduling decision. The parked claims expire
+2026-12-30 — renew, unpark, or release before then, or
+`make check-claims` fails on `main`. Resume rebases over the Joint 3 run
 in adjacent parser files; the 1066 candidate needs a full regate.
 
 ## Joint 10 — PIC / address-materialization classification
@@ -540,9 +579,9 @@ whole of Joint 6 and not stage 0.
 | 0 | 905 and 906 are landed; 907 is closed without a fix and 917 remains parked | Clear only claims that overlap the proposed slice. |
 | 0′ | Read-only inventory for Joints 1–5 as capacity allows | The initial ILP32 inventory landed in 994. Inventory on other tracks can proceed independently, including the header checker. |
 | 1 | Joint 1 ILP32 placement, Joint 2 classification | Joint 1 closed through 1045 plus follow-ups 1047–1049; Joint 2 landed through 1051. |
-| 2 | Joint 3 initializer evaluator | Active: 1062–1109 landed, 1110 claimed on the live board. |
-| 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table, Joint 10 stage 0 | Joint 9 parked queue (1066–1073) ready after Joint 3; Joint 5 kills the silent-ignore class (1075 parked); Joint 10 stage 0 is the `-fPIC`/`-shared` diagnostic row in the mode table. |
-| 4 | Joint 4 header coverage, Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Joint 4 checker is cheap and catches a whole class (1054 landed, 1074 parked); Joints 6–7 move at smoke/ratchet pace. |
+| 2 | Joint 3 initializer evaluator | Complete at `eae74ea3` (456/456 standalone probe). |
+| 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table, Joint 10 stage 0 | Joint 9 parked queue (1066–1073) ready to unpark — Joint 3 complete, nothing blocks it; Joint 5 kills the silent-ignore class (1075 parked); Joint 10 stage 0 is the `-fPIC`/`-shared` diagnostic row in the mode table. |
+| 4 | Joint 4 header coverage, Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Joint 4 is the active front (cohorts through 1219 landed, 1220 claimed); Joints 6–7 move at smoke/ratchet pace. |
 | 5 | Joint 10 PIC-lite stages 1–3 | **Depends on Joint 6:** stage 1 requires symbol binding/visibility carried in IR (a Joint 6 slice) before the classification function can be consumed by optimizer + both emitters. Stage 4 (own-linker ET_DYN) is separable and reopens Joint 8 only if claimed. |
 
 Bugs-first still overrides this order: a confirmed silent wrong result found
@@ -560,29 +599,32 @@ not a claim that the next action has already been verified.
 |---|---|---|
 | 1. ILP32 ABI placement | 995 matrix, 1022 ratchet removal, 1024 selected return adoption, 1045 (`3d7304be`), and follow-ups 1047 (`f16fd878`), 1048 (`e112d320`), 1049 (`e726193b`) | Keep the strict local matrix and focused hosted checks distinct. Revisit 907 only with a reproducible case. |
 | 2. ABI classification | Instinct compiler lane, claimed queue landed through 1051 (`9916ab66`) | Reuse the landed classifiers for Joint 1. Keep argument and return checks separate; the excluded and residual cases are not assigned by this plan. |
-| 3. Initializer evaluation | 1062–1109 (`270c6442`, [inventory](joint-3-initializer-inventory.md)); active claim 1110 (`in-flight/1110.md`) | Finish shared address-recognition migration, verify across JIT/raw/text adapters, and run the closeout bug probe. |
+| 3. Initializer evaluation | Complete at `eae74ea3` (Sprint 1136); 456/456 standalone probe incl. original 48 failures, 8/8 invalid-subtraction rejects | Closed. Reopen only on a new instance of the class. |
 | Bitfield precision/conversion | Instinct compiler lane, 906 at `ab8bc9d0`; Develop, 933 at `3c32a4a2` | Keep the direct mixed-width comparison and its controls in the precision/conversion regression set; do not infer coverage from 933 alone. |
-| 4. Virtual headers | 1054 (`6dcc7d51`); 1074 parked; plan reviewed at `577512c9` | Inventory virtual-vs-musl declarations and explicit exclusions. Independent of the ABI backlog. |
-| 5. Driver and link modes | 1075 parked; plan reviewed at `577512c9` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8; PIC classification is Joint 10. |
-| 6. IR contracts | Next slice unassigned; plan reviewed at `577512c9` | Continue the existing checks one measured change at a time. |
-| 7. Nested-function contexts | Next slice unassigned; plan reviewed at `577512c9` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
+| 4. Virtual headers | Active front: cohorts through 1219 landed, 1220 claimed; coverage ledger live; plan reviewed at `fa5f6695` | Continue cohorts to parity or explicit exclusion; split `virtual_headers.h` per family on touch; generated declaration tables. |
+| 5. Driver and link modes | 1075 parked; plan reviewed at `fa5f6695` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8; PIC classification is Joint 10. |
+| 6. IR contracts | Next slice unassigned; plan reviewed at `fa5f6695` | Continue the existing checks one measured change at a time. |
+| 7. Nested-function contexts | Next slice unassigned; plan reviewed at `fa5f6695` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
-| 9. Declaration and type identity | Develop, parked queue 1066–1073 (`964b5c12`) | Unpark after Joint 3 and land the bugs-first corpus + fixes ahead of extraction. |
+| 9. Declaration and type identity | Develop, parked queue 1066–1073 (`964b5c12`); Joint 3 complete | Unpark decision is Walter's; land the bugs-first corpus + fixes ahead of extraction. Claims expire 2026-12-30. |
 | 10. PIC / address-materialization classification | Design recorded Sprint 1152 (in Joint 5), split out Sprint 1187; no implementation claimed | Stage 0 diagnostic with Joint 5; stage 1 gated on Joint 6 binding/visibility in IR; stages 2–3 per Joint 10; stage 4 separable, reopens Joint 8. |
 | Win64 native unwind harness | Instinct compiler lane, 917 on the live board | Parked. Does not hold up unrelated work. |
 
-## Open risks at `577512c9`
+## Open risks at `fa5f6695`
 
 - Joint 9 parked queue (1066–1075) expires 2026-12-30; 14 confirmed bugs,
-  including two segfaults, remain unfixed until it unparks behind Joint 3.
-- `docs/okf/log.md` is over its ~30 KB cap (36,857 bytes at review);
-  rotation to `docs/okf-archive/` is still owed.
+  including two segfaults, remain unfixed. Joint 3 is complete, so this is
+  now a plain unpark decision, not a blocked queue.
+- Sprint 1216 landed the native ILP32 `va_list` cursor (`ec017e27`),
+  unblocking the declarations that waited on it.
 - Sprint 780's abbreviated-gate deviation was ratified as an instance
   on 2026-12-23 (Step 0); abbreviated-on-overlap is not precedent.
-- Nightly provisioning was fixed in Sprint 1104 (cross compilers for the
-  sanitizer sweep, static musl reference setup for the five-ISA
-  differential); the next scheduled nightly run is the proof and had not
-  been observed at review time.
+- Nightly provisioning: Sprint 1104 half-landed (cross compilers without
+  cross libc; Dec 24 run 6/7 jobs green, sanitizer 726 ok / 144 FAIL all
+  provisioning), completed in Sprint 1199 (cross libc dev packages + RV32
+  musl prefix). Proof is the next scheduled nightly's sanitizer counts,
+  not yet observed at review time. The OKF log rotation risk is closed
+  (Sprint 1152: 28,707 → 18,639 bytes).
 - Landing velocity vs gate depth: Heavy/nightly lag the tip, so
   regressions can surface hours after landing; per-landing CI is the
   exact-tree check.

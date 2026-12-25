@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-24T00:44:17Z
+timestamp: 2026-12-25T02:41:24Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -113,6 +113,14 @@ and `-shared` is not forwarded on the ELF path. The staged PIC-lite design
 function, full PIC only if needed) is recorded under Joint 10 in
 `docs/joint_hardening_plan.md` (recorded under Joint 5 in Sprint 1152,
 split out in Sprint 1187); plan text only, not implemented.
+
+Readability (Sprint 1221, Walter): folded into the existing joints, no
+readability joint. Standing rules: split-on-touch under the file-size
+ceiling (SIZ001 baseline only ratchets down), file-header contracts naming
+the decision a large file owns, and generated tables over hand-written
+repetition (Joint 4 header declaration tables next). Board at the same
+refresh: Joint 3 complete at `eae74ea3`, Joint 4 the active front, Joint 10
+holds PIC-lite, Sprint 1216 landed native ILP32 `va_list`.
 
 ### Stale-build guard
 
