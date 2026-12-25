@@ -1864,7 +1864,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     }
     /* AAPCS64 C.12/C.13: a two-word record fits entirely in the GP
      * bank or uses the stack; no later argument may use the last GP. */
-    if (c->tgt.isa == ISA_AARCH64 && is_callee_variadic && param_idx > named_params &&
+    if (c->tgt.isa == ISA_AARCH64 &&
         arg_is_struct_u && arg_struct_sz > 8 && arg_struct_sz <= 16 && *gp_stream == gp_regs_avail - 1)
         *gp_stream = gp_regs_avail;
     /* RV64 allows an unaligned two-word aggregate to straddle a7 and
@@ -2221,6 +2221,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
             zc_call_align_vararg_pair(c, gp_regs_avail, gp_stream, int_arg_idx,
                                       int_spill_offsets, int_spill_stack_pos, stack_arg_count);
         }
+        if (c->tgt.isa == ISA_AARCH64 && *gp_stream == gp_regs_avail - 1) *gp_stream = gp_regs_avail; /* C.13 */
         int hi_temp = zc_alloc_temp(c);
         ir_emit_hi128(c, hi_temp, (*temp));
         int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);

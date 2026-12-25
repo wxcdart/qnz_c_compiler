@@ -883,6 +883,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 xmm_idx++;
             } else if (is_multi_chunk_struct) {
                 int num_chunks = (int)((sym->type.size + 7) / 8);
+                if (c->tgt.isa == ISA_AARCH64 && num_chunks == 2 && sym->type.tag != TYPE_USER_0 && !sym->type.is_vla_struct &&
+                    int_idx == BE(c)->conv->int_arg_reg_count - 1) int_idx++; /* C.13 */
                 for (int ch = 0; ch < num_chunks; ch++) {
                     int32_t chunk_off = sym->stack_offset - ch * 8;
                     /* Sprint 158 (x86-64): per-unit class merge - a 9-16B

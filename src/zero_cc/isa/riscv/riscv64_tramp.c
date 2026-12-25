@@ -89,12 +89,10 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
         const ZeroCCType *t = &nf->param_types[C + ui];
         int slots = zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
-        bool rv32_i64 = is_32 && slots == 2 &&
-                        (t->tag == TYPE_INT64 || t->tag == TYPE_UINT64);
         for (int w = 0; w < slots; w++) {
-            /* Named RV32 long long uses successive entry words, not two
-             * copies of the first saved register. */
-            int sidx = isfp ? e_fp : e_gpr + (rv32_i64 ? w : 0);
+            /* Each word of a two-word value (record, or RV32 long long)
+             * has its own entry register. */
+            int sidx = (isfp ? e_fp : e_gpr) + w;
             ue_isfp[ue_n] = isfp;
             if (sidx < 8) { ue_reg[ue_n] = sidx; ue_stk[ue_n] = -1; }
             else          { ue_reg[ue_n] = -1;  ue_stk[ue_n] = e_shared++; }

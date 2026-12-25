@@ -43,6 +43,13 @@ static void tramp64_q_neg(ZeroCCCompiler *c, int reg, uint32_t off, bool load) {
                       (((0x200u - off) & 0x1FFu) << 12) | (29u << 5) | (uint32_t)(reg & 0x1F));
 }
 
+/* A two-GP-word value that AAPCS64 never splits between x7 and the stack
+ * (record or __int128; not a vector or a VLA record's pointer/size pair). */
+static bool a64_tramp_pair(const ZeroCCType *t) {
+    return !zero_cc_tramp_unit_is_fp(t) && zero_cc_tramp_unit_slots(t) == 2 &&
+           !zero_cc_type_is_vector(t) && !t->is_vla_struct;
+}
+
 void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     size_t C = nf->nested_captured_count;
     size_t U = nf->param_count - C;
@@ -72,8 +79,10 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
         if (zc_a64_tramp_hfa_entry(c, nf, t, &e_fp, &e_shared, &hfa[ui])) continue;
         int slots = zero_cc_tramp_unit_slots(t);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
+        /* AAPCS64: a two-word record never splits between x7 and the stack. */
+        if (e_gpr == 7 && a64_tramp_pair(t)) e_gpr = 8;
         for (int w = 0; w < slots; w++) {
-            int sidx = isfp ? e_fp : e_gpr;
+            int sidx = (isfp ? e_fp : e_gpr) + w;
             ue_isfp[ue_n] = isfp;
             if (sidx < 8) { ue_reg[ue_n] = sidx; ue_stk[ue_n] = -1; }
             else          { ue_reg[ue_n] = -1;  ue_stk[ue_n] = e_shared++; }
@@ -106,6 +115,7 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
         bool big_struct = (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
                           !zero_cc_type_is_vector(t) && t->size > 16;
         int words = (int)((t->size + 7) / 8);
+        if (gpr_run == 7 && a64_tramp_pair(t)) gpr_run = 8;
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;
@@ -153,6 +163,7 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
         int slots = zero_cc_tramp_unit_slots(t);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
         if (hfa[ui].lanes) zc_a64_tramp_hfa_reserve(&hfa[ui], &image_end);
+        else if (gpr_run == 7 && a64_tramp_pair(t)) gpr_run = 8;
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;

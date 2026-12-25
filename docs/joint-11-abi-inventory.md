@@ -79,3 +79,18 @@ Direct calls of the same functions are right on those four targets. RV32 was
 not probed. Under the plan's bugs-first rule these get their own sprint ahead
 of the extraction, and they become rows of the slice B matrix. The other open
 seed cases are listed in the plan.
+
+## Sprint 1289: first fixes
+
+The rows above are fixed for the stubs: each word of a two-word record now
+comes from its own entry register, and `test/isa_qemu/184_nested_record_params.c`
+covers it, including RV32. RV64 records with float members passed to a stub are
+still wrong, because the stubs do not classify them for the FP bank.
+
+The statement that direct calls are right covered only the probed shapes. On
+AArch64 a 16-byte record or `__int128` starting at x7 was split between x7 and the stack,
+which breaks calls to and from GCC. Caller, callee entry, `va_start` and the
+stub now move it to the stack. Check it with
+`python3 tools/verify/rv64_float_abi.py --aarch64 --gcc <aarch64 gcc> --qemu qemu-aarch64-static`.
+Still open: `__int128` and 16-byte-aligned records do not start on an even
+register on AArch64.

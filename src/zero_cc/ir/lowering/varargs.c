@@ -84,7 +84,9 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                  * the 32-bit targets, >16B elsewhere), not one slot per chunk. */
                 bool phidden = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
                                ps->type.size > zero_cc_abi_agg_ref_threshold(c, false);
-                bool pmulti = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) && ps->type.size > 8 && !phidden;
+                bool pmulti = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION ||
+                               (c->tgt.isa == ISA_AARCH64 && (ps->type.tag == TYPE_INT128 || ps->type.tag == TYPE_UINT128))) &&
+                              ps->type.size > 8 && !phidden;
                 /* Ordinary 5-8B records use two word slots. The aligned
                  * AArch32 base-PCS case below needs the same hole as the
                  * caller and prologue before initializing the tail cursor. */
@@ -207,6 +209,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     if (fp_idx < fp_regs) fp_idx++; else stack_named++;
                 } else if (pmulti) {
                     int chunks = (int)((ps->type.size + 7) / 8);
+                    if (c->tgt.isa == ISA_AARCH64 && chunks == 2 && gp_idx == gp_regs - 1) gp_idx++; /* C.13 */
                     for (int ch = 0; ch < chunks; ch++) {
                         /* Sprint 158 (x86-64): per-unit class merge - a 9-16B unit holding an FP member
                          * rides the SSE stream, the rest ride the GPR stream (mirrors the prologue param-

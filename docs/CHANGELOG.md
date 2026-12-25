@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1289: on 64-bit ARM, a 16-byte struct or `__int128` starting at the last argument
+  register was split between that register and the stack, so calls to or from
+  GCC-built code passed wrong values. It now goes wholly on the stack. Two-word
+  records passed to a nested function through a pointer also arrived wrong on
+  64-bit ARM and both RISC-V targets.
 - Sprint 1286: structs and vectors declared `extern` and defined in another
   file now work by value. Passed directly as an argument they arrived as
   garbage; in a brace list they were read member by member (wrong values, wrong
