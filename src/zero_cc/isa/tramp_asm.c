@@ -27,6 +27,7 @@
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/isa/x86/x86_tramp_pool.h"
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
+#include "zero_cc/isa/aarch64/a64_tramp_hfa.h"
 
 typedef struct {
     ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
@@ -41,6 +42,7 @@ typedef struct {
     int entry_fp_off;
     int entry_st_off;
     int fp_stride;  /* entry FP save slot stride */
+    ZcA64TrampHfa hfa[ZERO_CC_TRAMP_MAX_UNITS]; /* per user param */
 } ZeroCCTrampAsmPlan;
 
 static int tramp_asm_slots(ZeroCCCompiler *c, const ZeroCCType *t) {
@@ -102,8 +104,11 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
     int ue_reg[ZERO_CC_TRAMP_MAX_UNITS];
     int ue_stk[ZERO_CC_TRAMP_MAX_UNITS];
     int ue_n = 0, e_gpr = has_sret ? 1 : 0, e_fp = 0, e_shared = 0;
+    if (U > ZERO_CC_TRAMP_MAX_UNITS) return false;
     for (size_t ui = 0; ui < U && ue_n < ZERO_CC_TRAMP_MAX_UNITS; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
+        if (c->tgt.isa == ISA_AARCH64 &&
+            zc_a64_tramp_hfa_entry(c, nf, t, &e_fp, &e_shared, &p->hfa[ui])) continue;
         int memory_words = zc_x87_tramp_stack_words(t, ext80);
         int slots = memory_words ? memory_words : tramp_asm_slots(c, t);
         bool isfp = !memory_words && zero_cc_tramp_unit_is_fp(t);
@@ -187,6 +192,9 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
             n++;
         }
     }
+    size_t image_end = (size_t)p->entry_st_off + 8 * (size_t)p->entry_stack_n +
+                       8 * (size_t)p->copy_words + 32 * C;
+    bool has_image = false;
     int j = 0;
     for (size_t ui = 0; ui < U; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
@@ -194,12 +202,23 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         int slots = memory_words ? memory_words : tramp_asm_slots(c, t);
         bool isfp = !memory_words && zero_cc_tramp_unit_is_fp(t);
         if (memory_words) decl_stack_run = (decl_stack_run + 1) & ~1;
+        ZcA64TrampHfa *h = &p->hfa[ui];
+        if (h->lanes) {
+            zc_a64_tramp_hfa_reserve(h, &image_end);
+            has_image = true;
+        }
         for (int w = 0; w < slots; w++) {
-            if (n >= ZERO_CC_TRAMP_MAX_UNITS || j >= ue_n) return false;
+            if (n >= ZERO_CC_TRAMP_MAX_UNITS || (!h->lanes && j >= ue_n)) return false;
             p->u[n].is_fp = isfp;
             p->u[n].fin_slot = memory_words ? -1 : isfp ? (fp_run < 8 ? fp_run++ : -1)
                                     : (gpr_run < p->gpr_cap ? gpr_run++ : -1);
             p->u[n].fin_stack = p->u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            if (h->lanes) { /* rebuilt object: address or words */
+                p->u[n].src = t->size > 16 ? 5 : 1;
+                p->u[n].src_off = h->top - (t->size > 16 ? 0 : 8 * w);
+                n++;
+                continue;
+            }
             if (ue_isfp[j]) {
                 if (ue_reg[j] >= 0) {
                     p->u[n].src = 2;
@@ -232,8 +251,10 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         if (decl_stack_run & 1) D += 8;
     } else if (c->tgt.isa == ISA_AARCH64) {
         D = 208 + 8 * (size_t)p->entry_stack_n + 8 * (size_t)p->copy_words;
+        if (has_image) D = image_end;
         if (decl_stack_run & 1) D += 8;
         D = (D + 15) & ~(size_t)15;
+        if (D > 4095) return false; /* imm12 frame */
     } else {
         int stack_bytes = 0;
         for (int i = 0; i < n; i++)
@@ -337,6 +358,24 @@ static void tramp_asm_emit_aarch64(ZeroCCCompiler *c,
     for (int s = 0; s < p->entry_stack_n; s++) {
         fprintf(out, "\tldr\tx10, [x29, #%d]\n", 16 + 8 * s);
         tramp_asm_a64_frame(out, false, "x10", p->entry_st_off + 8 * s);
+    }
+    for (size_t ui = 0; ui + nf->nested_captured_count < nf->param_count; ui++) {
+        const ZcA64TrampHfa *h = &p->hfa[ui];
+        if (!h->lanes) continue;
+        fprintf(out, "\tsub\tx11, x29, #%d\n", h->top);
+        if (h->reg >= 0) {
+            char cls = h->lane_bytes == 2 ? 'h' : h->lane_bytes == 4 ? 's'
+                     : h->lane_bytes == 8 ? 'd' : 'q';
+            for (unsigned l = 0; l < h->lanes; l++)
+                fprintf(out, "\tstr\t%c%d, [x11, #%u]\n", cls,
+                        h->reg + (int)l, l * h->lane_bytes);
+        } else {
+            for (unsigned w = 0; w < h->words; w++) {
+                fprintf(out, "\tldr\tx10, [x29, #%u]\n",
+                        16 + 8 * ((unsigned)h->stk + w));
+                fprintf(out, "\tstr\tx10, [x11, #%u]\n", 8 * w);
+            }
+        }
     }
     fprintf(out, "\tadrp\tx9, %s\n", nf->tramp_ctx_name);
     fprintf(out, "\tadd\tx9, x9, :lo12:%s\n", nf->tramp_ctx_name);

@@ -15,6 +15,7 @@ typedef struct {
 
 typedef enum {
     ZC_A64_HFA_FIXED_PAIR,
+    ZC_A64_HFA_FIXED_ARGUMENT,
     ZC_A64_HFA_VARIADIC_RECORD,
     ZC_A64_HFA_COMPLEX_OBJECT,
 } ZcA64HfaUse;
@@ -84,6 +85,7 @@ static inline ZcA64VarHfa zc_a64_hfa_classify(const TypeInfo *type, ZcA64HfaUse 
     case ZC_A64_HFA_FIXED_PAIR:
         if (type->kind != TYPE_KIND_STRUCT) return (ZcA64VarHfa){0};
         break;
+    case ZC_A64_HFA_FIXED_ARGUMENT:
     case ZC_A64_HFA_VARIADIC_RECORD:
         if (type->kind != TYPE_KIND_STRUCT && type->kind != TYPE_KIND_UNION)
             return (ZcA64VarHfa){0};
@@ -94,6 +96,8 @@ static inline ZcA64VarHfa zc_a64_hfa_classify(const TypeInfo *type, ZcA64HfaUse 
     }
     ZcA64VarHfa hfa = {0};
     if (!zc_a64_var_hfa_leaves(type, &hfa.lane_bytes, &hfa.lanes, 24)) return (ZcA64VarHfa){0};
+    /* Half-precision records keep their former integer placement. */
+    if (use == ZC_A64_HFA_FIXED_ARGUMENT && hfa.lane_bytes == 2) return (ZcA64VarHfa){0};
     if (use == ZC_A64_HFA_FIXED_PAIR) {
         if (hfa.lanes != 2 || (hfa.lane_bytes != 4 && hfa.lane_bytes != 8)) return (ZcA64VarHfa){0};
         if (hfa.lane_bytes == 8 && !zc_flat_fp_struct(type, TYPE_KIND_DOUBLE, 8, 2))

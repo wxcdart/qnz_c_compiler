@@ -256,6 +256,7 @@ static inline ZcHfaLayout zc_hfa_layout_ti(const ZeroCCCompiler *c, const TypeIn
         else {
             ZcA64HfaUse a64_use = use == ZC_HFA_NAMED_COMPLEX ? ZC_A64_HFA_COMPLEX_OBJECT :
                                  use == ZC_HFA_VAR_RECORD ? ZC_A64_HFA_VARIADIC_RECORD :
+                                 use == ZC_HFA_FIXED_ARG ? ZC_A64_HFA_FIXED_ARGUMENT :
                                  ZC_A64_HFA_FIXED_PAIR;
             hfa = zc_a64_hfa_classify(type, a64_use);
         }
@@ -298,8 +299,11 @@ static inline ZcHfaLayout zc_hfa_named_layout(const ZeroCCCompiler *c, const Zer
     const ZeroCCType *t = &sym->type;
     if (use == ZC_HFA_NO_USE || !c->sem_ctx) return (ZcHfaLayout){0};
     if (c->tgt.isa == ISA_AARCH64 && zero_cc_type_is_complex(t)) use = ZC_HFA_NAMED_COMPLEX;
-    else if (use == ZC_HFA_FIXED_ARG && (t->tag != TYPE_STRUCT ||
-             (t->size != 8 && !(c->tgt.isa == ISA_AARCH64 && t->size == 16) &&
+    else if (use == ZC_HFA_FIXED_ARG && c->tgt.isa == ISA_AARCH64 &&
+             t->tag != TYPE_STRUCT && t->tag != TYPE_UNION)
+        return (ZcHfaLayout){0};
+    else if (use == ZC_HFA_FIXED_ARG && c->tgt.isa != ISA_AARCH64 && (t->tag != TYPE_STRUCT ||
+             (t->size != 8 &&
               !(c->tgt.isa == ISA_RISCV32 && (t->size == 4 || t->size == 16)))))
         return (ZcHfaLayout){0};
     else if (use == ZC_HFA_RV32_NAMED_VAR_F32_PAIR && (t->tag != TYPE_STRUCT || t->size != 8))

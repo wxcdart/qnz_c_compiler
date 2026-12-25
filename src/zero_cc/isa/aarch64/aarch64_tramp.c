@@ -6,6 +6,7 @@
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/ir/asm_emitter.h"
 #include "zero_cc/isa/aarch64/aarch64_internal.h"
+#include "zero_cc/isa/aarch64/a64_tramp_hfa.h"
 
 /* ldr dst, [x29, #-off] - 8B or FP (wide = d register), off <= 2048.
  * LDUR/STUR: base | imm9[20:12] | Rn[9:5] | Rt - covers -256..255
@@ -56,8 +57,11 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
     int  ue_reg[ZERO_CC_TRAMP_MAX_UNITS];   /* reg slot 0..7, or -1 */
     int  ue_stk[ZERO_CC_TRAMP_MAX_UNITS];   /* shared stack idx, or -1 */
     int ue_n = 0, e_gpr = 0, e_fp = 0, e_shared = 0;
+    ZcA64TrampHfa hfa[ZERO_CC_TRAMP_MAX_UNITS];
+    if (U > ZERO_CC_TRAMP_MAX_UNITS) return;
     for (size_t ui = 0; ui < U && ue_n < ZERO_CC_TRAMP_MAX_UNITS; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
+        if (zc_a64_tramp_hfa_entry(c, nf, t, &e_fp, &e_shared, &hfa[ui])) continue;
         int slots = zero_cc_tramp_unit_slots(t);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
         for (int w = 0; w < slots; w++) {
@@ -133,17 +137,26 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
     int entry_fp_off = 80;    /* first entry FP save: [x29-80] */
     int entry_st_off = 208;   /* first entry stack save: [x29-208] */
 
+    size_t image_end = 208 + 8 * (size_t)entry_stack_n +
+                       8 * (size_t)copy_words + 32 * C;
     int j = 0;                /* index into the ue_* entry tables */
     for (size_t ui = 0; ui < U; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
         int slots = zero_cc_tramp_unit_slots(t);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
+        if (hfa[ui].lanes) zc_a64_tramp_hfa_reserve(&hfa[ui], &image_end);
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;
             u[n].fin_slot = isfp ? (fp_run < 8 ? fp_run++ : -1)
                                  : (gpr_run < 8 ? gpr_run++ : -1);
             u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+            if (hfa[ui].lanes) { /* rebuilt object: address or words */
+                u[n].src = t->size > 16 ? 5 : 1;
+                u[n].src_off = hfa[ui].top - (t->size > 16 ? 0 : 8 * w);
+                n++;
+                continue;
+            }
             if (ue_isfp[j]) {
                 if (ue_reg[j] >= 0) {
                     u[n].src = 2;                       /* entry FP save */
@@ -166,8 +179,11 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
     int fin_stack_n = decl_stack_run;
 
     size_t D = 208 + 8 * (size_t)entry_stack_n + 8 * (size_t)copy_words;
+    for (size_t ui = 0; ui < U; ui++)
+        if (hfa[ui].lanes) D = image_end;
     if (decl_stack_run & 1) D += 8; /* pre-push alignment pad (CALL model) */
     D = (D + 15) & ~(size_t)15;
+    if (D > 4095) return; /* imm12 frame: leave the stub undefined */
 
     /* ---- prologue ---- */
     arm64_emit_u32(c, 0xA9BF7BFDu);  /* stp x29, x30, [sp, #-16]! */
@@ -184,6 +200,24 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
     for (int s = 0; s < entry_stack_n; s++) {
         arm64_emit_u32(c, 0xF9400000u | ((((16u + 8u * (uint32_t)s) / 8u) << 10) | (29u << 5)) | 10u); /* ldr x10, [x29, #16+8s] */
         tramp64_str_neg(c, 10, entry_st_off + 8 * s, false);
+    }
+
+    /* rebuild HFA arguments while v0..v7 still hold the entry values */
+    for (size_t ui = 0; ui < U; ui++) {
+        const ZcA64TrampHfa *h = &hfa[ui];
+        if (!h->lanes) continue;
+        arm64_emit_u32(c, 0xD1000000u | ((uint32_t)h->top << 10) | (29u << 5) | 11u); /* sub x11, x29, #top */
+        if (h->reg >= 0) {
+            uint32_t op = h->lane_bytes == 2 ? 0x7D000000u : h->lane_bytes == 4 ? 0xBD000000u
+                        : h->lane_bytes == 8 ? 0xFD000000u : 0x3D800000u;
+            for (unsigned l = 0; l < h->lanes; l++) /* str h/s/d/q, [x11, #l] */
+                arm64_emit_u32(c, op | (l << 10) | (11u << 5) | (uint32_t)(h->reg + (int)l));
+        } else {
+            for (unsigned w = 0; w < h->words; w++) {
+                arm64_emit_u32(c, 0xF9400000u | ((2u + (uint32_t)h->stk + w) << 10) | (29u << 5) | 10u); /* ldr x10, [x29, #16+8k] */
+                arm64_emit_u32(c, 0xF9000000u | (w << 10) | (11u << 5) | 10u); /* str x10, [x11, #8w] */
+            }
+        }
     }
 
     /* ctx base in x9: adrp+add with the data reloc (same shape as

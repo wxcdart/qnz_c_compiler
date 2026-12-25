@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1276: on AArch64, struct and union arguments made of 1 to 4 `float`,
+  `double` or `long double` members now follow the platform calling convention
+  (one SIMD register each), so calls to and from GCC-built code get the right
+  values. Only `float`×2 and `double`×2 did before. Returning these types is
+  unchanged and still incompatible except for those two.
+
 - Sprint 1275: `_Generic`, `sizeof` and `typeof` of an expression on a
   bit-field now see the promoted type (`unsigned b:3; b + 0` is `int`).
 
