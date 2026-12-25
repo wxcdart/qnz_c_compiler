@@ -6,14 +6,22 @@
  */
 #include "rt_os.h"
 
+#include <sys/types.h>
+
+static long linux_read(int fd, void *buf, size_t count) {
+    return __zerocc_syscall(RT_SYS_READ, (long)fd, (long)buf, (long)count, 0, 0, 0);
+}
+
+static long linux_write(int fd, const void *buf, size_t count) {
+    return __zerocc_syscall(RT_SYS_WRITE, (long)fd, (long)buf, (long)count, 0, 0, 0);
+}
+
 int zeroc_rt_read(int fd, void *buf, uint64_t count) {
-    return (int)__zerocc_syscall(RT_SYS_READ, (long)fd, (long)buf,
-                                 (long)count, 0, 0, 0);
+    return (int)linux_read(fd, buf, (size_t)count);
 }
 
 int zeroc_rt_write(int fd, const void *buf, uint64_t count) {
-    return (int)__zerocc_syscall(RT_SYS_WRITE, (long)fd, (long)buf,
-                                 (long)count, 0, 0, 0);
+    return (int)linux_write(fd, buf, (size_t)count);
 }
 
 #if RT_HAS_BRK
@@ -159,13 +167,13 @@ int zeroc_rt_nanosleep(const void *req, void *rem) {
     return (int)__zerocc_syscall(RT_SYS_NANOSLEEP, (long)req, (long)rem, 0, 0, 0, 0);
 }
 
-/* POSIX standard syscall wrappers for standalone AOT executables */
-int read(int fd, void *buf, uint64_t count) {
-    return zeroc_rt_read(fd, buf, count);
+/* Public signatures match musl; standalone calls still return raw -errno. */
+ssize_t read(int fd, void *buf, size_t count) {
+    return (ssize_t)linux_read(fd, buf, count);
 }
 
-int write(int fd, const void *buf, uint64_t count) {
-    return zeroc_rt_write(fd, buf, count);
+ssize_t write(int fd, const void *buf, size_t count) {
+    return (ssize_t)linux_write(fd, buf, count);
 }
 
 int close(int fd) {

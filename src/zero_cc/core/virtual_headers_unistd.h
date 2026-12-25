@@ -12,8 +12,14 @@ static inline const char *zc_builtin_unistd_h(void) {
         ZC_VIRTUAL_POSIX_OFF_T
         "#define SEEK_SET 0\n#define SEEK_CUR 1\n#define SEEK_END 2\n"
         "#define R_OK 4\n#define W_OK 2\n#define X_OK 1\n#define F_OK 0\n"
+        "#ifdef __linux__\n"
+#define ZC_STREAM_IO(ret, name, params) #ret " " #name #params ";\n"
+#include "zero_cc/core/virtual_headers_unistd_stream_io.def"
+#undef ZC_STREAM_IO
+        "#else\n"
         "int write(int fd, const void *buf, size_t count);\n"
         "int read(int fd, void *buf, size_t count);\n"
+        "#endif\n"
         "int close(int fd);\n"
         "#ifdef __linux__\n"
         ZC_VIRTUAL_LINUX_PID_T

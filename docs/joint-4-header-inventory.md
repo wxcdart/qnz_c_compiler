@@ -762,3 +762,13 @@ fixture verifies sparse offsets above 4 GiB, short reads, EOF, signed
 errors, and preservation of the descriptor's sequential offset. The
 provider, routing, legacy aliases, read and write, and non-Linux output
 are unchanged. No default declaration names are added or excluded.
+
+### Linux read and write public types (Sprint 1235)
+
+The virtual Linux `read` and `write` declarations and standalone Linux
+zero_rt definitions agree with musl: the count is `size_t` and the result
+is `ssize_t`. Configured builds still use musl and report `-1` with errno;
+standalone zero_rt still returns the raw negative syscall result. Internal
+runtime signatures and bare-metal output are unchanged. The fixture checks
+types at both header routes and at the standalone definitions, then checks
+short input, EOF, output and errors with each linked provider.
