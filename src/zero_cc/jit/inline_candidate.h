@@ -147,6 +147,10 @@ static void zc_record_inline_candidate(ZeroCCCompiler *c, SemContext *ctx, ZeroC
                     fn->param_types[p].tag == TYPE_ARRAY || fn->param_types[p].is_complex ||
                     (fn->param_types[p].tag == TYPE_USER_0 && zero_cc_type_is_vector(&fn->param_types[p])))
                     inline_ok = false;
+                /* A VLA row size is saved in the callee's own frame. */
+                if (fn->param_types[p].tag == TYPE_PTR && fn->param_types[p].base &&
+                    zc_type_chain_has_vla(*fn->param_types[p].base))
+                    inline_ok = false;
             }
         }
         bool normalize_local = false;

@@ -86,40 +86,13 @@ int zc_lower_expr_index(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             if (reg) vla_et = reg;
         }
 
-        ZeroCCSym *vla_2d_sym = NULL;
-        {
-            ZeroCCASTNode *ln = zero_cc_ast_get(arena, node->left);
-            if (ln && ln->tag == NODE_IDENT) {
-                ZeroCCSym *ls = zero_cc_find_local(c, ln->s.str);
-                if (ls && ls->is_vla && ls->type.base && ls->type.base->tag == TYPE_ARRAY && ls->type.base->is_vla) {
-                    vla_2d_sym = ls;
-                }
-            }
-        }
+        ZeroCCSym *vla_2d_sym = zc_vm_row_sym(c, arena, node->left);
 
         int scaled_index;
         if (mirror_form) {
             scaled_index = TEMP_NONE; /* addr = index + scaled BASE below */
         } else if (vla_2d_sym) {
-            int stride_temp = zc_alloc_temp(c);
-            if (vla_2d_sym->is_param && vla_2d_sym->vla_slot_off > 0) {
-                /* VLA PARAMETER: entry stores the raw innermost dim in
-                 * vla_slot_off; row stride = dim * leaf element size
-                 * (c-torture pr22061-1: `char a[2][N]`). */
-                ir_emit_load(c, stride_temp, BE(c)->fp_reg, -vla_2d_sym->vla_slot_off);
-                const ZeroCCType *leaf = vla_2d_sym->type.base;
-                while (leaf && leaf->tag == TYPE_ARRAY) leaf = leaf->base;
-                size_t leaf_sz = (leaf && leaf->size > 0) ? leaf->size : 1;
-                if (leaf_sz != 1) {
-                    int ls_temp = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, ls_temp, (int32_t)leaf_sz);
-                    int s2 = zc_alloc_temp(c);
-                    ir_emit_mul(c, s2, stride_temp, ls_temp);
-                    stride_temp = s2;
-                }
-            } else {
-                ir_emit_load(c, stride_temp, BE(c)->fp_reg, -(vla_2d_sym->stack_offset - 16));
-            }
+            int stride_temp = zc_emit_vm_row_stride(c, vla_2d_sym);
             scaled_index = zc_alloc_temp(c);
             ir_emit_mul(c, scaled_index, index_temp, stride_temp);
         } else if (vla_et) {

@@ -1483,6 +1483,15 @@ def main():
         expect_program("static-clit-cond", [src("static_clit_cond.c")])
         expect_program("enum-bitfield-sign", [src("enum_bitfield_sign.c"), "-std=gnu23"])
         expect_program("wide-member-init", [src("wide_member_init.c")])
+        for level in ("-O0", "-O2"):
+            expect_program(f"vla-param-rows{level}", [src("vla_param_rows.c"), level])
+        accepted = []
+        for case in range(1, 9):
+            rc, out, err = run_zerocc([src("vla_param_rows.c"), f"-DCASE={case}", "-c",
+                                       "-o", os.devnull])
+            if rc == 0 or "variable-length array row" not in err:
+                accepted.append((case, rc, err))
+        check("vla-row-rejected", not accepted, f"accepted={accepted!r}")
         expect_program("c23-auto", [src("c23_auto_types.c"), "-std=gnu23"])
         expect_program("c23-auto-storage", [src("c23_auto_storage.c"), "-std=gnu23"])
         rc, out, err = run_zerocc([src("c23_auto_storage_multi.c"), "-std=gnu23", "-c", "-o",

@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T16:41:00Z
+timestamp: 2026-12-25T17:08:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -354,6 +354,19 @@ Sprint 1266: the initializer folders read a variable as zero, so `zc_check_stati
 ## String units in initializers
 
 The positional resolver matches an array against the string token's unit width (`zc_token_string_width`: 1, 2 or 4) at every level, so members and nested rows take wide strings like top-level arrays (Sprint 1273).
+
+## Variable-length array rows
+
+Only a named VLA local or parameter saves a row size, so only its direct
+subscript (`a[i]`, then constant-size levels below it) can be lowered
+(`zc_vm_row_sym`, 1274). A parameter saves its innermost runtime dimension and
+multiplies by the constant element below it. Constant-expression parameter
+dimensions are folded to constants. Functions with VLA rows are not inlined or
+constant-specialized, since a clone does not evaluate the dimensions.
+`zc_reject_vm_stride` refuses every other use of the row size: pointer
+arithmetic, `++`/`--`/`+=`, pointer-to-VLA and VLA-typedef subscripts, deeper
+runtime levels, and the `(*a)[m]` parameter spelling. Open: full variably
+modified types, and `sizeof` of a VLA local under `-flto` is wrong.
 
 ## Unsized array lengths
 

@@ -219,8 +219,21 @@ bool zero_cc_tok_is_type_start(ZeroCCCompiler *c, size_t pos) {
  * NULL/NULL for *out* in constant-expression contexts. */
 size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos, bool has_paren,
                                                int *out_vla_local, unsigned *out_vla_strip) {
-    if (c->lex.tokens[*pos].type != TK_IDENT) return 0;
-    const char *name = c->lex.tokens[*pos].str_val;
+    bool row_deref = false;
+    size_t at = *pos;
+    if (out_vla_local && c->lex.tokens[at].type == TK_STAR && at + 2 < c->lex.token_count &&
+        c->lex.tokens[at + 1].type == TK_IDENT) {
+        ZeroCCTokType after = c->lex.tokens[at + 2].type;
+        ZeroCCSym *p = zero_cc_find_local(c, c->lex.tokens[at + 1].str_val);
+        if (p && p->is_param && p->type.tag == TYPE_PTR && p->type.base && zc_type_chain_has_vla(*p->type.base) &&
+            (!has_paren || after == TK_RPAREN) && after != TK_LBRACKET && after != TK_DOT &&
+            after != TK_ARROW && after != TK_LPAREN && after != TK_INC && after != TK_DEC) {
+            row_deref = true;
+            at++;
+        }
+    }
+    if (c->lex.tokens[at].type != TK_IDENT) return 0;
+    const char *name = c->lex.tokens[at].str_val;
     ZeroCCType ty;
     bool found = false;
     ZeroCCSym *ls = zero_cc_find_local(c, name);
@@ -263,14 +276,19 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos, bool has_paren,
      * the rest dangles, stalling the parser (and yielding the pointer's
      * size instead of the member's).  Fall through to the expression-type
      * walker (zero_cc_type_of_equality), which consumes the whole chain. */
-    if (*pos + 1 < c->lex.token_count) {
-        ZeroCCTokType after = c->lex.tokens[*pos + 1].type;
+    if (at + 1 < c->lex.token_count) {
+        ZeroCCTokType after = c->lex.tokens[at + 1].type;
         if (after == TK_DOT || after == TK_ARROW || after == TK_LPAREN ||
             after == TK_INC || after == TK_DEC) {
             return 0;
         }
     }
-    size_t cur = *pos + 1; /* consume the identifier */
+    size_t cur = at + 1; /* consume the identifier */
+    unsigned depth_count = 0;
+    if (row_deref) {
+        ty = *ty.base;
+        depth_count = 1;
+    }
     /* Chained subscripts (a[i], a[i][j], p[i]): each `[...]` reduces the
      * type to its element/pointee, so `sizeof a[i][j]` yields the innermost
      * element size (c-torture split-path-6 uses a single subscript).
@@ -288,6 +306,7 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos, bool has_paren,
             q++;
         }
         cur = q; /* past ] */
+        depth_count++;
         if (ty.tag == TYPE_ARRAY && ty.base) {
             if (zc_type_chain_has_vla(*ty.base) &&
                 ty.base->size > 0 && ty.size > 0 && (ty.size % ty.base->size) == 0) {
@@ -324,6 +343,19 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos, bool has_paren,
     if (out_vla_local && ls && zc_type_chain_has_vla(ty)) {
         *out_vla_local = (int)(ls - c->loc.syms);
         if (out_vla_strip) *out_vla_strip = strip;
+        /* A row of a variably modified object is sized by its element, not by
+         * the object's slot. Report which saved value holds it. */
+        if (ty.tag == TYPE_ARRAY && depth_count > 0) {
+            bool one_row = depth_count == 1 && ty.base &&
+                           (ls->is_param ? !zc_type_chain_has_vla(*ty.base) && ty.is_vla : ty.is_vla);
+            if (!one_row) {
+                diag_report_error_at_token(c, "'sizeof' of this variable-length array row is not supported yet");
+                c->diag.had_error = 1;
+            }
+            /* A negative index asks lowering for one row's size. */
+            *out_vla_local = -(int)(ls - c->loc.syms) - 2;
+            if (out_vla_strip) *out_vla_strip = 1;
+        }
         return SIZE_MAX;
     }
     return ty.size;

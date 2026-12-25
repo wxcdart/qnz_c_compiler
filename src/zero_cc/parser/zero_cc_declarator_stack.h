@@ -110,6 +110,8 @@ typedef struct ZeroCCDeclarator {
 } ZeroCCDeclarator;
 
 /* Forward declarations */
+static inline bool zero_cc_ast_eval_const(ZeroCCASTArena *arena, ASTRef ref, int64_t *out);
+
 static inline ZeroCCType zero_cc_resolve_base_type(ZeroCCCompiler *c, ZeroCCTokType t, const char *s);
 
 /* Initialize declarator struct */
@@ -794,8 +796,10 @@ static inline void zero_cc_parse_param_list(
                         c->lex.token_pos = dim_start;
                         ASTRef de = parse_expr_ast_internal(c, arena);
                         c->lex.token_pos = dim_end;
-                        p_dims[n_suffs] = 0;
-                        p_dim_exprs[n_suffs] = de;
+                        int64_t fixed = 0;
+                        bool constant = zero_cc_ast_eval_const(arena, de, &fixed) && fixed > 0;
+                        p_dims[n_suffs] = constant ? (ssize_t)fixed : 0;
+                        p_dim_exprs[n_suffs] = constant ? AST_NULL : de;
                     }
                     n_suffs++;
                 }

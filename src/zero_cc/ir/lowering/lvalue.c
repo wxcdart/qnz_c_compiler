@@ -243,6 +243,7 @@ int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef r
     ZeroCCASTNode *operand = zero_cc_ast_get(arena, ref);
     if (!operand) return TEMP_NONE;
     if (zc_reject_complex_x86_f128_value(c, ast_node_get_typeinfo(c, operand))) return TEMP_NONE;
+    if (zc_reject_vm_stride(c, arena, operand)) return TEMP_NONE;
 
     if (operand->tag == NODE_IDENT) {
         ZeroCCSym *sym = zero_cc_find_local(c, operand->s.str);
@@ -423,36 +424,13 @@ int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef r
             ZeroCCType *reg = zero_cc_find_struct(c, vla_et->struct_name);
             if (reg) vla_et = reg;
         }
-        ZeroCCSym *vla_2d_sym = NULL;
-        {
-            ZeroCCASTNode *ln = zero_cc_ast_get(arena, operand->left);
-            if (ln && ln->tag == NODE_IDENT) {
-                ZeroCCSym *ls = zero_cc_find_local(c, ln->s.str);
-                if (ls && ls->is_vla && ls->type.base && ls->type.base->tag == TYPE_ARRAY && ls->type.base->is_vla) {
-                    vla_2d_sym = ls;
-                }
-            }
-        }
+        ZeroCCSym *vla_2d_sym = zc_vm_row_sym(c, arena, operand->left);
+
         int scaled_index;
         if (mirror_form) {
             scaled_index = TEMP_NONE;
         } else if (vla_2d_sym) {
-            int stride_temp = zc_alloc_temp(c);
-            if (vla_2d_sym->is_param && vla_2d_sym->vla_slot_off > 0) {
-                ir_emit_load(c, stride_temp, BE(c)->fp_reg, -vla_2d_sym->vla_slot_off);
-                const ZeroCCType *leaf = vla_2d_sym->type.base;
-                while (leaf && leaf->tag == TYPE_ARRAY) leaf = leaf->base;
-                size_t leaf_sz = (leaf && leaf->size > 0) ? leaf->size : 1;
-                if (leaf_sz != 1) {
-                    int ls_temp = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, ls_temp, (int32_t)leaf_sz);
-                    int s2 = zc_alloc_temp(c);
-                    ir_emit_mul(c, s2, stride_temp, ls_temp);
-                    stride_temp = s2;
-                }
-            } else {
-                ir_emit_load(c, stride_temp, BE(c)->fp_reg, -(vla_2d_sym->stack_offset - 16));
-            }
+            int stride_temp = zc_emit_vm_row_stride(c, vla_2d_sym);
             scaled_index = zc_alloc_temp(c);
             ir_emit_mul(c, scaled_index, index_temp, stride_temp);
         } else if (vla_et) {
@@ -836,3 +814,79 @@ int zc_inline_ret_to_fp(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef expr, i
     return res;
 }
 
+static bool zc_ti_vm_array(const TypeInfo *t) {
+    for (; t && t->kind == TYPE_KIND_ARRAY; t = t->details.array.base)
+        if (t->details.array.is_vla) return true;
+    return false;
+}
+
+/* A pointer (or decaying array) whose element is itself a VLA row. */
+static bool zc_ti_vm_elem(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
+    if (ref == AST_NULL) return false;
+    const TypeInfo *t = ast_node_get_typeinfo(c, zero_cc_ast_get(arena, ref));
+    if (!t) return false;
+    if (t->kind == TYPE_KIND_POINTER) return zc_ti_vm_array(t->details.pointer.base);
+    return t->kind == TYPE_KIND_ARRAY && zc_ti_vm_array(t->details.array.base);
+}
+
+ZeroCCSym *zc_vm_row_sym(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef base) {
+    ZeroCCASTNode *n = base == AST_NULL ? NULL : zero_cc_ast_get(arena, base);
+    if (!n || n->tag != NODE_IDENT) return NULL;
+    ZeroCCSym *s = zero_cc_find_local(c, n->s.str);
+    if (!s || !s->type.base || s->type.base->tag != TYPE_ARRAY || !s->type.base->is_vla) return NULL;
+    const ZeroCCType *rest = s->type.base;
+    if (s->is_param) {
+        /* A parameter saves only its innermost runtime dimension. */
+        if (s->type.tag != TYPE_PTR || s->vla_slot_off <= 0 || !rest->base) return NULL;
+        rest = rest->base;
+    } else {
+        if (!s->is_vla) return NULL;
+        while (rest && rest->tag == TYPE_ARRAY && rest->is_vla) rest = rest->base;
+    }
+    return rest && !zc_type_chain_has_vla(*rest) ? s : NULL;
+}
+
+int zc_emit_vm_row_stride(ZeroCCCompiler *c, const ZeroCCSym *s) {
+    int stride = zc_alloc_temp(c);
+    if (!s->is_param) {
+        ir_emit_load(c, stride, BE(c)->fp_reg, -(s->stack_offset - 16));
+        return stride;
+    }
+    ir_emit_load(c, stride, BE(c)->fp_reg, -s->vla_slot_off);
+    size_t elem = s->type.base->base->size > 0 ? s->type.base->base->size : 1;
+    if (elem == 1) return stride;
+    int size = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, size, (int32_t)elem);
+    int bytes = zc_alloc_temp(c);
+    ir_emit_mul(c, bytes, stride, size);
+    return bytes;
+}
+
+bool zc_reject_vm_stride(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
+    bool bad = false;
+    switch (node->tag) {
+    case NODE_INDEX: {
+        const TypeInfo *t = ast_node_get_typeinfo(c, node);
+        bad = zc_ti_vm_array(t) && !zc_vm_row_sym(c, arena, node->left);
+        break;
+    }
+    case NODE_BINOP:
+        bad = (node->aux.op == TK_PLUS || node->aux.op == TK_MINUS) &&
+              (zc_ti_vm_elem(c, arena, node->left) || zc_ti_vm_elem(c, arena, node->right));
+        break;
+    case NODE_UNOP:
+        bad = (node->aux.op == TK_INC || node->aux.op == TK_DEC) &&
+              zc_ti_vm_elem(c, arena, node->left);
+        break;
+    case NODE_ASSIGN:
+        bad = node->aux.op != TK_ASSIGN && zc_ti_vm_elem(c, arena, node->left);
+        break;
+    default:
+        break;
+    }
+    if (!bad) return false;
+    diag_report_error_at_token(c, "pointer arithmetic on a variable-length array row is not supported yet; "
+                                  "index the named array directly");
+    c->diag.had_error = 1;
+    return true;
+}

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1274: variable-length array parameters (`int a[n][m]`, `a[][m]`,
+  `a[3][m]`) index rows by their run-time size instead of silently reading the
+  wrong elements. Other uses of a variable-length row are now errors.
+
 - Sprint 1273: `L"..."` and `U"..."` strings initializing a `wchar_t` or `char32_t` array member inside a brace list (`struct s x = {L"ab", ...};`) left the member empty. They are now copied. `__CHAR16_TYPE__` and `__CHAR32_TYPE__` are now predefined; code that used them got plain `int`.
 - Sprint 1272: bit-fields of an enum type with a negative enumerator now read back signed (`enum e x : 4` holding -3 read as 13). Non-bit-field members of such enums also compare as signed, and a fixed underlying type decides the sign.
 - Sprint 1271: Document and script updates for the remaining vendored deps, extending the musl treatment (Sprints 1227/1229): provenance/version/license READMEs for `third_party/vendor/{bearssl,quickjs,c-torture,gcc.dg}` and an extended Ryu README, plus checksum-verified deliberate-update scripts `tools/toolchain/update_{bearssl,quickjs,ryu,c_torture,gcc_dg}.sh` (fail-closed SHA-256, diff report, wholesale replacement preserving the README, smoke/corpus pin rewrites where pins exist). BearSSL 0.6 and QuickJS-NG 0.16.2 are smoke corpora and c-torture (gcc-mirror `442eb35f`) / gcc.dg are test corpora — upgrading them changes the test and requires its own sprint with smoke/baseline re-verification; Ryu is a zero_rt runtime dependency. gcc.dg and Ryu versions are not recorded in-tree and are documented as pinned snapshots. Dry-run tested against the current trees (diff 0, wrong SHA refused), no version bump.

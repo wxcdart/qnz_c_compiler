@@ -38,21 +38,11 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             }
             if (elem_size == 0) elem_size = 4;
 
-            ZeroCCSym *vla_2d_sym = NULL;
-            {
-                ZeroCCASTNode *ln = zero_cc_ast_get(arena, left_node->left);
-                if (ln && ln->tag == NODE_IDENT) {
-                    ZeroCCSym *ls = zero_cc_find_local(c, ln->s.str);
-                    if (ls && ls->is_vla && ls->type.base && ls->type.base->tag == TYPE_ARRAY && ls->type.base->is_vla) {
-                        vla_2d_sym = ls;
-                    }
-                }
-            }
+            ZeroCCSym *vla_2d_sym = zc_vm_row_sym(c, arena, left_node->left);
 
             int scaled_index;
             if (vla_2d_sym) {
-                int stride_temp = zc_alloc_temp(c);
-                ir_emit_load(c, stride_temp, BE(c)->fp_reg, -(vla_2d_sym->stack_offset - 16));
+                int stride_temp = zc_emit_vm_row_stride(c, vla_2d_sym);
                 scaled_index = zc_alloc_temp(c);
                 ir_emit_mul(c, scaled_index, index_temp, stride_temp);
             } else if (elem_size == 1) {

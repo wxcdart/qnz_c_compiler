@@ -508,7 +508,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             if (!c->loc.syms[p].is_param || c->loc.syms[p].vla_slot_off) continue;
             ZeroCCType t = c->loc.syms[p].type;
             while (t.tag == TYPE_PTR && t.base) t = *t.base;
-            if (zc_type_chain_has_vla(t)) {
+            if (zc_type_chain_has_vla(t) &&
+                (t.tag != TYPE_ARRAY || (lowering_fn->param_dim_exprs && lowering_fn->param_dim_exprs[p] != AST_NULL))) {
                 c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                 c->loc.stack_frame += 8;
                 c->loc.syms[p].vla_slot_off = (int32_t)c->loc.stack_frame;

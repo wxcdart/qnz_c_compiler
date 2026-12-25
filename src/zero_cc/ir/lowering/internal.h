@@ -1225,6 +1225,21 @@ static inline void lower_emit_shr_assign(ZeroCCCompiler *c, ZeroCCASTArena *aren
 
 int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 bool zc_reject_complex_x86_f128_value(ZeroCCCompiler *c, const TypeInfo *t);
+/* Variable-length rows (`a[i]` where a row's size is only known at run time).
+ * Only a named VLA local or parameter has its row size saved, so only its
+ * direct subscript can be lowered; every other use of the row size is
+ * refused instead of using the placeholder size. */
+/* A specialized clone does not evaluate parameter VLA dimensions. */
+static inline bool zc_has_vla_row_param(const ZeroCCFunction *fn) {
+    for (size_t p = 0; p < fn->param_count; p++) {
+        const ZeroCCType *t = &fn->param_types[p];
+        if (t->tag == TYPE_PTR && t->base && zc_type_chain_has_vla(*t->base)) return true;
+    }
+    return false;
+}
+ZeroCCSym *zc_vm_row_sym(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef base);
+int zc_emit_vm_row_stride(ZeroCCCompiler *c, const ZeroCCSym *sym);
+bool zc_reject_vm_stride(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);
 /* SROA-aware variant: a member of a non-escaping local struct
  * resolves to the member's SROA slot address. */
 int zero_cc_lower_lvalue_addr_sroa(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);

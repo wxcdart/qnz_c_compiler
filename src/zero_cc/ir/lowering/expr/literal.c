@@ -54,7 +54,10 @@ int zc_lower_expr_vla_slot(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
          * declaration). int_val = c->loc.syms index. */
         int li = (int)node->int_val;
         int temp = zc_alloc_temp(c);
-        if (li >= 0 && (size_t)li < c->loc.count && c->loc.syms[li].vla_slot_off > 0) {
+        if (li <= -2 && (size_t)(-li - 2) < c->loc.count) {
+            /* One row of the named VLA local or parameter. */
+            temp = zc_emit_vm_row_stride(c, &c->loc.syms[-li - 2]);
+        } else if (li >= 0 && (size_t)li < c->loc.count && c->loc.syms[li].vla_slot_off > 0) {
             ir_emit_load(c, temp, BE(c)->fp_reg, -c->loc.syms[li].vla_slot_off);
         } else {
             ir_emit_mov_imm(c, temp, 0);  /* defensive: no slot reserved */
