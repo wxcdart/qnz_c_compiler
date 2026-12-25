@@ -1,7 +1,7 @@
 # ZeroCC joint-hardening plan
 
 *Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1046, 1059 (Joint 9 added), 1060 (Step 0 compressed), 1062, 1111 (review refresh), 1112 (Sprint 780 ratification), 1152 (PIC-lite staged design, then in Joint 5), 1187 (PIC-lite split out as Joint 10), 1221 (readability folded in,
-board refresh), and reviewed 2026-12-24.*
+board refresh), 1287 (Joint 11 added), and reviewed 2026-12-24.*
 
 *Progress reviewed on 2026-12-24 at `fa5f6695` (Sprint 1221). Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
@@ -572,6 +572,75 @@ IR — a Joint 6 row. That prerequisite is explicit in Sequencing below:
 Joint 6's binding/visibility slice gates Joint 10 stage 1, not the
 whole of Joint 6 and not stage 0.
 
+## Joint 11 — One ABI classification per target
+
+*Ordered by Walter on 2026-12-25, as its own multi-sprint joint. It goes
+ahead of the remaining bug queue.*
+
+**Evidence.** Joints 1 and 2 closed their claimed queues, not every consumer:
+the same value is still classified again at each boundary. `call.c` (46 lines
+naming an `ISA_` constant), `core.c` (37), `varargs.c` (32), `stmt.c` (14),
+`isa/tramp_stub.h` (8) and `ret_regs.h` (4) each branch on the target;
+`ir/abi_classify.h` and `ir/lowering/abi32.{h,c}` hold shared rules that some
+paths use and others re-derive (counts at `8ca6812a`, a grep, not yet an
+inventory). Recent sprints show the cost: 1282 changed one rule (a one-word
+float record on x86-64) in 10 source files, and 1281 to 1283 each fixed
+boundaries that disagreed about a type kind or size.
+
+Known open cases to seed the matrix: AArch32 variadic calls mixing float and
+other records; RV32 returning a two-float record straight from a global (may
+be a value-representation bug, not classification); AArch64 ninth and later
+`long double` to a nested function through a pointer; RISC-V nested functions
+with `long double` or small float records.
+
+**Target.** Per target, one function from (type, position in the signature,
+named or variadic, convention) to a placement: class, register lanes, stack
+offset and size, or hidden pointer. Every boundary consumes it: caller, callee
+entry, return, `va_start`/`va_arg`, and nested-function and callback stubs,
+on both the raw and text routes. Per-ISA rules that differ stay separate rows.
+Boundaries keep their own instruction emission; they stop deciding placement.
+
+**Not in scope.** A single representation for record values (register word or
+address). The inventory sprint states whether any boundary cannot consume the
+classifier without it; if so, that goes to Walter before work on it starts.
+
+**Gate.** A generated type-by-boundary matrix against GCC: split translation
+units in both mixed directions plus a ZeroCC-only control, all five targets,
+O0 to O3. Types: integer widths, floating formats, `_Complex`, vectors,
+records and unions by size and leaf mix (HFA, float pairs, `long double`
+members, over-aligned). Boundaries: fixed argument, argument after registers
+run out, return, variadic argument and `va_arg`, indirect call, callback, and
+nested function (ZeroCC-only where GCC cannot be the other side). Arguments
+and returns are separate fixtures. Failing rows are listed in an explicit
+known-wrong ratchet that may only shrink. It reuses `abi_interop.py` and
+`ilp32_matrix.py` rather than adding a third harness, and the joint ends with
+it wired into hosted CI.
+
+**Cohesion and coupling review (initial).** Placement rules are low in
+cohesion: one target's rules are spread over the classifier headers,
+`call.c`, `core.c`, `varargs.c` and the trampoline emitters. Coupling is by
+duplication: the paths share no interface, so a change to one side is only
+caught by a mixed-compiler test. Slice 1 replaces this with a site-by-site
+table before any code moves.
+
+**Sprints.** One claim each; numbers are taken at claim time.
+
+| Slice | Work | Behavior change |
+|---|---|---|
+| A | Inventory: every placement decision site by target and boundary, with the full cohesion and coupling review | None (document) |
+| B | Matrix generator and known-wrong ratchet | None (tests) |
+| C | Placement interface, adopted by return paths first | None |
+| D | x86-64 (SysV and Win64): all boundaries consume it | None; bugs get own sprints |
+| E | AArch64 | Same |
+| F | RISC-V64 | Same |
+| G | AArch32 and RISC-V32, on top of `abi32` | Same |
+| H | Delete the old copies, add file-header contracts, matrix in CI | None |
+
+**Done when** adding an argument class is one row per target, no boundary
+branches on type shape to place a value, and the matrix passes with an empty
+ratchet or a named, documented exclusion per row (half-HFA returns stay
+excluded).
+
 ## Sequencing
 
 | Order | Work | Why there |
@@ -583,6 +652,7 @@ whole of Joint 6 and not stage 0.
 | 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table, Joint 10 stage 0 | Joint 9 parked queue (1066–1073) ready to unpark — Joint 3 complete, nothing blocks it; Joint 5 kills the silent-ignore class (1075 parked); Joint 10 stage 0 is the `-fPIC`/`-shared` diagnostic row in the mode table. |
 | 4 | Joint 4 header coverage, Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Joint 4 is the active front (cohorts through 1219 landed, 1220 claimed); Joints 6–7 move at smoke/ratchet pace. |
 | 5 | Joint 10 PIC-lite stages 1–3 | **Depends on Joint 6:** stage 1 requires symbol binding/visibility carried in IR (a Joint 6 slice) before the classification function can be consumed by optimizer + both emitters. Stage 4 (own-linker ET_DYN) is separable and reopens Joint 8 only if claimed. |
+| Next | Joint 11 one ABI classification per target | Walter's order of 2026-12-25: ahead of the remaining bug queue. |
 
 Bugs-first still overrides this order: a confirmed silent wrong result found
 during any inventory gets its own sprint ahead of the extraction it was
@@ -608,6 +678,7 @@ not a claim that the next action has already been verified.
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
 | 9. Declaration and type identity | Develop, parked queue 1066–1073 (`964b5c12`); Joint 3 complete | Unpark decision is Walter's; land the bugs-first corpus + fixes ahead of extraction. Claims expire 2026-12-30. |
 | 10. PIC / address-materialization classification | Design recorded Sprint 1152 (in Joint 5), split out Sprint 1187; no implementation claimed | Stage 0 diagnostic with Joint 5; stage 1 gated on Joint 6 binding/visibility in IR; stages 2–3 per Joint 10; stage 4 separable, reopens Joint 8. |
+| 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan recorded in Sprint 1287 | Slice A inventory and review. |
 | Win64 native unwind harness | Instinct compiler lane, 917 on the live board | Parked. Does not hold up unrelated work. |
 
 ## Open risks at `fa5f6695`
