@@ -179,6 +179,8 @@ static bool zc_init_elem_is_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
         }
         return false;
     }
+    if (en->tag == NODE_ASSIGN) return zc_init_elem_is_struct(c, arena, en->left, depth + 1);
+    if (en->tag == NODE_COMMA) return zc_init_elem_is_struct(c, arena, en->right, depth + 1);
     if (en->tag == NODE_TERNARY) {
         return zc_init_elem_is_struct(c, arena, en->right, depth + 1) ||
                zc_init_elem_is_struct(c, arena, (ASTRef)en->aux.alt, depth + 1);
@@ -192,6 +194,11 @@ static bool zc_init_elem_is_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
 static bool zc_init_value_is_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
                                     size_t pos) {
     ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
+    while (n && (n->tag == NODE_COMMA || n->tag == NODE_ASSIGN)) {
+        ref = n->tag == NODE_COMMA ? n->right : n->left;
+        n = zero_cc_ast_get(arena, ref);
+        pos = zc_init_value_operand(c, pos);
+    }
     if (!n || (n->tag != NODE_MEMBER && n->tag != NODE_CALL)) return false;
     ZeroCCType walked;
     const ZeroCCType *t = zc_init_expr_type(c, arena, ref, 0);

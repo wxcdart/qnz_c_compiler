@@ -132,6 +132,7 @@ static inline void zc_write_ext80(uint8_t *buf, size_t off, size_t cap, uint64_t
 }
 /* Infer the outer element count of a braced list with index designators.
  * Returns zero for a positional-only list or on failure. */
+size_t zc_init_value_operand(ZeroCCCompiler *c, size_t pos);
 size_t zc_measure_designated_array(ZeroCCCompiler *c, ZeroCCType *elem, size_t brace_pos);
 size_t zc_measure_fam_init_bytes(ZeroCCCompiler *c, const ZeroCCType *st);
 bool zc_probe_cast_amp(ZeroCCCompiler *c);

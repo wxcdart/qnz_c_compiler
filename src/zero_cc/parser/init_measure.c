@@ -40,11 +40,35 @@ static size_t zc_init_value_end(const ZeroCCCompiler *c, size_t pos) {
     return pos;
 }
 
+/* A parenthesized value takes its record type from the last comma operand, or
+ * from the left side of an assignment. Returns where that operand starts. */
+size_t zc_init_value_operand(ZeroCCCompiler *c, size_t pos) {
+    const ZeroCCToken *tok = c->lex.tokens;
+    while (pos < c->lex.token_count && tok[pos].type == TK_LPAREN &&
+           !zc_probe_clit_init(c, pos, NULL, NULL)) {
+        size_t operand = pos + 1;
+        int depth = 0;
+        for (size_t i = pos + 1; i < c->lex.token_count; i++) {
+            ZeroCCTokType t = tok[i].type;
+            if (t == TK_LPAREN || t == TK_LBRACKET || t == TK_LBRACE) depth++;
+            else if (t == TK_RPAREN || t == TK_RBRACKET || t == TK_RBRACE) {
+                if (!depth) break;
+                depth--;
+            } else if (t == TK_COMMA && !depth) operand = i + 1;
+        }
+        pos = operand;
+    }
+    return pos;
+}
+
 /* Recognize whole record values used by the sizing pre-pass, without
  * parsing expressions that may allocate ASTs or lower code. */
 static bool zc_init_whole_record(ZeroCCCompiler *c, size_t value, const ZeroCCType *type) {
     if (type->tag != TYPE_STRUCT && type->tag != TYPE_UNION) return false;
     if (zc_probe_clit_init(c, value, NULL, NULL)) return true;
+    bool grouped = c->lex.tokens[value].type == TK_LPAREN;
+    value = zc_init_value_operand(c, value);
+    if (grouped && zc_probe_clit_init(c, value, NULL, NULL)) return true;
     bool indirect = c->lex.tokens[value].type == TK_STAR;
     size_t pos = value + (indirect ? 1 : 0);
     if (pos + 1 >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT) return false;
@@ -54,7 +78,8 @@ static bool zc_init_whole_record(ZeroCCCompiler *c, size_t value, const ZeroCCTy
     if (next == TK_LPAREN) {
         ZeroCCFunction *fn = zero_cc_find_function(c, name);
         if (fn) actual = &fn->return_type;
-    } else if (next == TK_LBRACKET || next == TK_COMMA || next == TK_RBRACE) {
+    } else if (next == TK_LBRACKET || next == TK_COMMA || next == TK_RBRACE ||
+               (grouped && (next == TK_RPAREN || next == TK_ASSIGN))) {
         ZeroCCSym *sym = zero_cc_find_local(c, name);
         ZeroCCGlobalVar *global = sym ? NULL : find_global_var(c, name);
         actual = sym ? &sym->type : global ? &global->type : NULL;

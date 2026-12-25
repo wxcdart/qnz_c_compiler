@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T18:55:00Z
+timestamp: 2026-12-25T20:29:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -384,5 +384,7 @@ The file-scope walker (Sprint 1269) moves a single value down to the leaf at its
 Sprint 1270: copying a compound literal into a member also copies its data relocations (`zc_init_copy_compound`), and conditional constants in pointer slots go through `zc_init_conditional_ptr`, never the integer folder.
 
 Sprint 1278: in local brace initializers a record value fills its whole subobject, sized from the expression's own type rather than the leaf stamp (`ir/lowering/expr/compound_lit.c`); values that travel in one or two registers store their exact bytes. Open: a whole-record assignment, comma or statement expression in an elided list is still read as member-by-member elision.
+
+Sprint 1284: with elided braces, a grouped assignment or comma value of record type is one whole element, both in lowering and unsized-array sizing. Open: statement expressions there, and unsized arrays with parenthesized scalars can be sized too large.
 
 Sprint 1280: a comma or statement expression whose record value is wider than one register evaluates to the address of a fresh frame copy (`zc_lower_record_copy`), and `ast_expr_is_struct_addr` says so. Do not special-case the final expression's node kind in consumers.

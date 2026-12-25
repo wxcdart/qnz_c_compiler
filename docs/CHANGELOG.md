@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1284: in a brace list with inner braces left out, a parenthesized
+  assignment or comma expression of struct type (`{ (v = w), v }`) now fills a
+  whole element. It was read member by member, giving wrong values and a wrong
+  array size with no error.
+
 - Sprint 1283: on x86-64 and AArch64, nested functions now receive and return
   `long double` and `__float128` values correctly. AArch64 arguments read as
   zero; x86-64 `__float128` crashed.
