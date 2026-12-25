@@ -9,15 +9,24 @@ static inline const char *zc_builtin_stat_h(void) {
     return
         "#ifndef _SYS_STAT_H\n#define _SYS_STAT_H 1\n"
         "typedef __SIZE_TYPE__ size_t;\n"
-        "#if " ZC_VIRTUAL_LINUX_LP64_STAT "\n"
+        "#if (" ZC_VIRTUAL_LINUX_LP64_STAT ") || (" ZC_VIRTUAL_LINUX_RV32_STAT ")\n"
+        "#if " ZC_VIRTUAL_LINUX_RV32_STAT "\n"
+        ZC_VIRTUAL_RV32_DEVICE_TYPES
+        ZC_VIRTUAL_RV32_BLOCK_TYPES
+        "#else\n"
         ZC_VIRTUAL_LP64_DEVICE_TYPES
         ZC_VIRTUAL_LP64_BLOCK_TYPES
+        "#endif\n"
         ZC_VIRTUAL_LINUX_OFF_T
         ZC_VIRTUAL_LINUX_UID_T
         ZC_VIRTUAL_LINUX_GID_T
+        "#if " ZC_VIRTUAL_LINUX_RV32_STAT "\n"
+        ZC_VIRTUAL_RV32_TIMESPEC
+        "#else\n"
         ZC_VIRTUAL_LP64_TIMESPEC
-        /* Both configured musl and the standalone kernel-backed provider
-         * use the matching target LP64 layout. */
+        "#endif\n"
+        /* The standalone provider normalizes RV32 to this musl record.
+         * Both providers already use the target LP64 layouts. */
         "struct stat { dev_t st_dev; ino_t st_ino;\n"
         "#ifdef __x86_64__\n"
         "  nlink_t st_nlink; mode_t st_mode; uid_t st_uid; gid_t st_gid;\n"
@@ -36,7 +45,7 @@ static inline const char *zc_builtin_stat_h(void) {
         "typedef unsigned long dev_t;\n"
         "typedef unsigned long ino_t;\n"
         "typedef unsigned int mode_t;\n"
-        /* Preserve the existing ILP32 and non-Linux payload for this slice. */
+        /* Preserve the existing AArch32 and non-Linux payload. */
         "struct stat { unsigned long long st_dev; unsigned long long st_ino;\n"
         "  unsigned long long st_nlink; unsigned int st_mode; unsigned int st_uid;\n"
         "  unsigned int st_gid; int __pad0; unsigned long long st_rdev;\n"

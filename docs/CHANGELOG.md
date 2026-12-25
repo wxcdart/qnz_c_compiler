@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1240: Match RV32 musl time64 `timespec` and `stat` in virtual headers. Standalone Linux RV32 uses `statx` for `stat` and `fstat` and the time64 sleep syscall for `thrd_sleep`.
 - Sprint 1239: Give virtual Linux `struct stat` its target LP64 layout and musl field types. Check both configured musl and standalone zero_rt without changing providers.
 - Sprint 1238: Add Linux virtual `posix_fadvise` and `lockf` with musl types, constants and per-header feature visibility.
 - Sprint 1237: Put Linux virtual `fcntl` and `posix_fallocate` in `fcntl.h`, use `off_t` for both allocation arguments, and give `creat` its `mode_t` parameter.

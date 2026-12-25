@@ -525,6 +525,8 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#ifndef _TIME_H\n#define _TIME_H 1\n"
             "#if " ZC_VIRTUAL_LINUX_LP64_STAT "\n"
             ZC_VIRTUAL_LP64_TIMESPEC
+            "#elif " ZC_VIRTUAL_LINUX_RV32_STAT "\n"
+            ZC_VIRTUAL_RV32_TIMESPEC
             "#else\n"
             "typedef long time_t;\n"
             "#endif\n"
@@ -534,7 +536,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "struct tm *gmtime(const time_t *t);\n"
             "struct tm *localtime(const time_t *t);\n"
             "char *ctime(const time_t *t);\n"
-            "#if !(" ZC_VIRTUAL_LINUX_LP64_STAT ")\n"
+            "#if !(" ZC_VIRTUAL_LINUX_LP64_STAT ") && !(" ZC_VIRTUAL_LINUX_RV32_STAT ")\n"
             "struct timespec { long tv_sec; long tv_nsec; };\n"
             "#endif\n"
             "#define CLOCK_REALTIME 0\n#define CLOCK_MONOTONIC 1\n"
@@ -561,6 +563,10 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#if " ZC_VIRTUAL_LINUX_LP64_STAT "\n"
             ZC_VIRTUAL_LP64_DEVICE_TYPES
             ZC_VIRTUAL_LP64_BLOCK_TYPES
+            "typedef unsigned long blkdev_t;\n"
+            "#elif " ZC_VIRTUAL_LINUX_RV32_STAT "\n"
+            ZC_VIRTUAL_RV32_DEVICE_TYPES
+            ZC_VIRTUAL_RV32_BLOCK_TYPES
             "typedef unsigned long blkdev_t;\n"
             "#else\n"
             "typedef unsigned int mode_t;\n"

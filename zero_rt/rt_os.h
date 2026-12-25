@@ -106,6 +106,10 @@
 #define RT_SYS_CLONE       220
 #define RT_SYS_MMAP        222
 #define RT_SYS_MPROTECT    226
+#if __riscv_xlen == 32
+#define RT_SYS_STATX        291
+#define RT_SYS_CLOCK_NANOSLEEP_TIME64 407
+#endif
 #define RT_SYS_FUTEX_TIME64 422
 #define RT_HAS_BRK         1
 #else

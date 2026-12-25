@@ -830,3 +830,27 @@ for both providers. Configured `lstat` is checked separately. No provider,
 routing, ILP32, non-Linux, or missing declaration changes are included.
 RV32 time64 translation and AArch32 time64 redirection/translation remain
 separate work.
+
+### Linux RV32 stat and sleep time64 (Sprint 1240)
+
+RV32 is a distinct boundary. Configured musl supplies a 128-byte record
+and 64-bit seconds; the old virtual record used the LP64 layout, and the
+old raw `fstatat` output used narrow time slots. `sys/stat.h`, `time.h`
+and `sys/types.h` now share the RV32 types. Raw `stat` and `fstat` query
+`statx` into a private kernel record and translate on success. Configured
+musl still owns its own calls. Standalone `thrd_sleep` bridges the shared
+time64 record to `clock_nanosleep_time64`; neither provider interprets
+public padding as nanoseconds. No AArch32 repairs are included.
+
+Compile `test/isa_qemu/virtual_rv32_stat.c` with `--target riscv32`,
+`-DZEROCC_STAT_RUNTIME`, and use either a configured musl sysroot or
+`-DZEROCC_STAT_RAW` and `ZERO_RT_RISCV32_A` for standalone linking. The
+fixture expects `sample` (mode 0600, size 4294980001, atime in nanoseconds
+2210000000123456789 and mtime 2230000000987654321) and `sample-link`
+pointing to it; pass `sample` as the argument. `ZEROCC_STAT_TYPES_FIRST`
+and `ZEROCC_STAT_TYPES_SECOND` check the two header orders. Compile
+`virtual_rv32_time64_sleep.c` with `-DZEROCC_SLEEP_RUNTIME` and, for
+standalone only, `-DZEROCC_SLEEP_RAW`; run under QEMU user mode. It checks
+valid and out-of-range nanoseconds, dirty padding and an interrupted
+sleep with a remainder. The error expectations distinguish raw negative
+errno returns from musl's public APIs.

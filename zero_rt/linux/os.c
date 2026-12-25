@@ -8,6 +8,12 @@
 
 #include <sys/types.h>
 
+#if RT_TARGET_RISCV && __riscv_xlen == 32
+#include <errno.h>
+#include <stddef.h>
+#include <sys/stat.h>
+#endif
+
 static long linux_read(int fd, void *buf, size_t count) {
     return __zerocc_syscall(RT_SYS_READ, (long)fd, (long)buf, (long)count, 0, 0, 0);
 }
@@ -164,7 +170,27 @@ void zeroc_rt_exit(int status) {
 }
 
 int zeroc_rt_nanosleep(const void *req, void *rem) {
+#if RT_TARGET_RISCV && __riscv_xlen == 32
+    /* Linux time64 takes two full words. The public nsec is a signed long
+     * followed by padding, which must not become part of the input value. */
+    struct kernel_time64 { int64_t sec; int64_t nsec; };
+    _Static_assert(sizeof(struct kernel_time64) == 16, "Linux time64 syscall layout");
+    if (!req) return -EFAULT;
+    const struct timespec *duration = req;
+    struct kernel_time64 in = {duration->tv_sec, duration->tv_nsec};
+    struct kernel_time64 out;
+    int ret = (int)__zerocc_syscall(RT_SYS_CLOCK_NANOSLEEP_TIME64,
+                                  0 /* CLOCK_REALTIME */, 0, (long)&in,
+                                  rem ? (long)&out : 0, 0, 0);
+    if (ret == -EINTR && rem) {
+        struct timespec *remaining = rem;
+        remaining->tv_sec = out.sec;
+        remaining->tv_nsec = (long)out.nsec;
+    }
+    return ret;
+#else
     return (int)__zerocc_syscall(RT_SYS_NANOSLEEP, (long)req, (long)rem, 0, 0, 0, 0);
+#endif
 }
 
 /* Public signatures match musl; standalone calls still return raw -errno. */
@@ -201,6 +227,60 @@ int access(const char *pathname, int mode) {
 #endif
 }
 
+#if RT_TARGET_RISCV && __riscv_xlen == 32
+/* Linux statx UAPI (not the userspace struct stat). Keep room for the full
+ * kernel output, even though fields at and after offset 144 are unused. */
+struct rt_statx_timestamp { int64_t sec; uint32_t nsec; int32_t reserved; };
+struct rt_statx {
+    uint32_t mask, blksize;
+    uint64_t attributes;
+    uint32_t nlink, uid, gid;
+    uint16_t mode, spare;
+    uint64_t ino, size, blocks, attributes_mask;
+    struct rt_statx_timestamp atime, btime, ctime, mtime;
+    uint32_t rdev_major, rdev_minor, dev_major, dev_minor;
+    uint64_t tail[14];
+};
+_Static_assert(sizeof(struct rt_statx) == 256 &&
+               offsetof(struct rt_statx, atime) == 64 &&
+               offsetof(struct rt_statx, mtime) == 112 &&
+               offsetof(struct rt_statx, dev_major) == 136, "Linux statx layout");
+
+static struct timespec statx_time(struct rt_statx_timestamp t) {
+    return (struct timespec){t.sec, (long)t.nsec};
+}
+
+static int rv32_stat(int dirfd, const char *path, int flags, struct stat *buf) {
+    struct rt_statx rec;
+    /* stat/fstat do not trigger a terminal automount; statx needs the flag. */
+    flags |= 0x800; /* AT_NO_AUTOMOUNT */
+    int ret = (int)__zerocc_syscall(RT_SYS_STATX, (long)dirfd, (long)path, (long)flags,
+                                  0x7ff /* STATX_BASIC_STATS */, (long)&rec, 0);
+    if (ret) return ret;
+    if (!buf) return -EFAULT;
+    *buf = (struct stat){
+        .st_dev = makedev(rec.dev_major, rec.dev_minor),
+        .st_ino = rec.ino, .st_mode = rec.mode, .st_nlink = rec.nlink,
+        .st_uid = rec.uid, .st_gid = rec.gid,
+        .st_rdev = makedev(rec.rdev_major, rec.rdev_minor),
+        .st_size = (off_t)rec.size, .st_blksize = (blksize_t)rec.blksize,
+        .st_blocks = (blkcnt_t)rec.blocks,
+        .st_atim = statx_time(rec.atime), .st_mtim = statx_time(rec.mtime),
+        .st_ctim = statx_time(rec.ctime),
+    };
+    return 0;
+}
+
+int fstat(int fd, struct stat *buf) {
+    /* AT_FDCWD has meaning to statx, but is not a valid fstat descriptor. */
+    if (fd < 0) return -EBADF;
+    return rv32_stat(fd, "", 0x1000 /* AT_EMPTY_PATH */, buf);
+}
+
+int stat(const char *pathname, struct stat *buf) {
+    return rv32_stat(-100 /* AT_FDCWD */, pathname, 0, buf);
+}
+#else
 int fstat(int fd, void *buf) {
 #if RT_TARGET_AARCH64 || RT_TARGET_RISCV
     return (int)__zerocc_syscall(RT_SYS_NEWFSTATAT, (long)fd, (long)"", (long)buf, 0x1000 /* AT_EMPTY_PATH */, 0, 0);
@@ -216,6 +296,7 @@ int stat(const char *pathname, void *buf) {
     return (int)__zerocc_syscall(RT_SYS_STAT, (long)pathname, (long)buf, 0, 0, 0, 0);
 #endif
 }
+#endif
 
 void *mmap(void *addr, uint64_t length, int prot, int flags, int fd, int64_t offset) {
     return zeroc_rt_mmap(addr, length, prot, flags, fd, offset);

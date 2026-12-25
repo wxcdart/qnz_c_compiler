@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T04:27:11Z
+timestamp: 2026-12-25T06:17:50Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -235,6 +235,7 @@ integer rank are outside this rule.
 - Linux virtual `fcntl.h` also owns `fcntl` and `posix_fallocate`; `posix_fallocate` uses `off_t` for both range arguments and `creat` uses `mode_t`. Header routing and libc are unchanged (1237).
 - Linux virtual `fcntl.h` provides `posix_fadvise` in every musl profile. BSD/GNU/default extensions expose `lockf` and its operations from either file-control header, while explicit X/Open alone exposes them only from `unistd.h`. Routing and libc are unchanged (1238).
 - Linux virtual `sys/stat.h` matches the x86-64 and AArch64/RV64 `struct stat` layouts and shares guarded types with virtual `sys/types.h` and `time.h`. Both existing Linux providers pass the sparse-file and post-2038 checks. ILP32 and non-Linux are unchanged (1239).
+- Linux RV32 virtual `sys/stat.h`, `sys/types.h` and `time.h` share guarded musl-compatible types. The 128-byte `struct stat` contains three 16-byte time64 records, each with an eight-byte `time_t` and four-byte `long` nanoseconds before padding. Header choice does not change the stat or sleep provider (1240).
 - Virtual Linux `fcntl.h` exposes `openat` and the five base `AT_*` flags; virtual Linux `unistd.h` exposes `faccessat`, `fchdir`, `link`, `linkat`, `readlinkat`, `symlinkat` and `unlinkat`. All match the unconditional declarations in configured musl. `readlinkat` uses the existing Linux `ssize_t` type, and the non-Linux branch and provider are unchanged (1220).
 - Virtual Linux `stdio.h` declares `fmemopen`, `open_memstream`, `getdelim` and `getline` under POSIX/extension profiles, and `fgetln`, `fread_unlocked`, `fwrite_unlocked` and `setbuffer` under GNU/BSD extensions (1212). It shares the musl `ssize_t` guard and spelling with virtual `unistd.h` and `sys/types.h`: `int` on ARM32/RV32 and `long` on the LP64 targets.
 - Virtual `stdlib.h` declares `setstate` in musl X/Open and extension profiles without changing its provider (1198).

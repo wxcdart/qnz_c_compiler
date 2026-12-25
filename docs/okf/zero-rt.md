@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-25T03:22:05Z
+timestamp: 2026-12-25T06:17:50Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -175,6 +175,21 @@ fallback-present development sysroot, not the no-libgcc configuration.
 - Without a sysroot, virtual `errno.h` exposes the Linux generic musl errno constants and keeps `errno` as an lvalue through `__errno_location()`. Coverage independently checks every constant and alias from the installed musl reference; path selection is unchanged (Sprint 1074).
 - `make test-release-math` checks the installed x86-64 artifact and separate AArch64 sysroot with an empty consumer `PATH`. Its [math smoke](../../test/sysroot/math_smoke.c) exercises x86-64 including `long double`, and AArch64 excluding that external ABI boundary, at `-O0` through `-O3`. A header-to-symbol matrix checks exported names, not every function's behavior or ABI.
 - `make test-sysroot` checks relocated sysroots; `make test-no-toolchain` checks targets with the required sysroots and QEMU available. Neither a target name in the tool nor a skipped target is execution evidence. Use `make test-linker` for own-linker startup and archive extraction and `make test-neon-qemu-gnu` for separate system-toolchain interop. See the [verification guide](./build-and-verification.md) and [release roadmap](./hermetic-toolchain-roadmap.md).
+
+### RV32 standalone time64 boundary
+
+Linux RV32 `stat` and `fstat` request `STATX_BASIC_STATS` and copy the
+result into the public musl-compatible record. The kernel's `statx`
+record is separate from the caller's `struct stat`. The old `fstatat`
+record used 32-bit timestamp slots when emulated, and Linux RV32 musl
+uses `statx`. The raw return remains negative errno; errors leave the
+stat record untouched.
+
+Standalone RV32 `thrd_sleep` converts the public `struct timespec` to
+`clock_nanosleep_time64`'s two signed 64-bit fields, without reading
+public padding. On interruption it copies back the remainder. Configured
+musl keeps both operations, and the other targets keep their existing
+runtime paths (Sprint 1240).
 
 ## Linker Changes for zero_rt (`src/zero_cc/linker/linker.c`)
 
