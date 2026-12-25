@@ -9,6 +9,7 @@
 #include "zero_cc/core/virtual_headers_stdatomic.h"
 #include "zero_cc/core/virtual_headers_stdio.h"
 #include "zero_cc/core/virtual_headers_stdlib.h"
+#include "zero_cc/core/virtual_headers_unistd.h"
 
 /* Freestanding C99 math.h (double + float families; the `long double`
  * family is intentionally omitted - ZeroCC models long double as double,
@@ -534,67 +535,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#endif\n"
         );
     }
-    if (strcmp(name, "unistd.h") == 0) {
-        return strdup(
-            "#ifndef _UNISTD_H\n#define _UNISTD_H 1\n"
-            "typedef __SIZE_TYPE__ size_t;\n"
-            ZC_VIRTUAL_POSIX_SSIZE_T
-            ZC_VIRTUAL_POSIX_OFF_T
-            "#define SEEK_SET 0\n#define SEEK_CUR 1\n#define SEEK_END 2\n"
-            "#define R_OK 4\n#define W_OK 2\n#define X_OK 1\n#define F_OK 0\n"
-            "int write(int fd, const void *buf, size_t count);\n"
-            "int read(int fd, void *buf, size_t count);\n"
-            "int close(int fd);\n"
-            "#ifdef __linux__\n"
-            ZC_VIRTUAL_LINUX_PID_T
-            ZC_VIRTUAL_LINUX_GETEUID
-            "pid_t getpid(void);\n"
-            "#else\nlong getpid(void);\nint geteuid(void);\n#endif\n"
-            "#ifdef __linux__\n"
-            "int faccessat(int fd, const char *path, int mode, int flags);\n"
-            "int fchdir(int fd);\n"
-            "int link(const char *oldpath, const char *newpath);\n"
-            "int linkat(int oldfd, const char *oldpath, int newfd, const char *newpath, int flags);\n"
-            "ssize_t readlinkat(int fd, const char *path, char *buf, size_t size);\n"
-            "int symlinkat(const char *target, int fd, const char *linkpath);\n"
-            "int unlinkat(int fd, const char *path, int flags);\n"
-            "#endif\n"
-            "int access(const char *path, int mode);\n"
-            "int pipe(int pipefd[2]);\n"
-            "int dup(int oldfd);\n"
-            "int dup2(int oldfd, int newfd);\n"
-            "void *sbrk(int incr);\n"
-            "int fsync(int fd);\n"
-            "int fdatasync(int fd);\n"
-            "long sysconf(int name);\n"
-            "#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE) || defined(_DEFAULT_SOURCE) || defined(_ALL_SOURCE) || (!defined(_POSIX_SOURCE) && !defined(_POSIX_C_SOURCE) && !defined(_XOPEN_SOURCE) && !defined(__STRICT_ANSI__))\n"
-            "int getpagesize(void);\nint getdtablesize(void);\n"
-            "#endif\n"
-            "int unlink(const char *path);\n"
-            "int symlink(const char *target, const char *linkpath);\n"
-            "long readlink(const char *path, char *buf, size_t bufsiz);\n"
-            "char *getcwd(char *buf, size_t size);\n"
-            "off_t lseek(int fd, off_t offset, int whence);\n"
-            "long pread(int fd, void *buf, long count, off_t offset);\n"
-            "long pread64(int fd, void *buf, long count, long offset);\n"
-            "long pwrite(int fd, const void *buf, long count, off_t offset);\n"
-            "long pwrite64(int fd, const void *buf, long count, long offset);\n"
-            "int ftruncate(int fd, off_t length);\n"
-            "int fcntl(int fd, int cmd, ...);\n"
-            "int fchmod(int fd, int mode);\n"
-            "int fchown(int fd, int owner, int group);\n"
-            "int rmdir(const char *path);\n"
-            "int posix_fallocate(int fd, long offset, long len);\n"
-            "int isatty(int fd);\n"
-            "int chdir(const char *path);\n"
-            "extern int optind;\nextern char* optarg;\n"
-            "int getopt(int argc, char **argv, const char *optstring);\n"
-            "#define _SC_PAGESIZE 30\n#define _SC_NPROCESSORS_CONF 84\n#define _SC_NPROCESSORS_ONLN 84\n"
-            "#define F_OK 0\n#define R_OK 4\n#define W_OK 2\n#define X_OK 1\n"
-            "#define STDIN_FILENO 0\n#define STDOUT_FILENO 1\n#define STDERR_FILENO 2\n"
-            "#endif\n"
-        );
-    }
+    if (strcmp(name, "unistd.h") == 0) return strdup(zc_builtin_unistd_h());
     if (strcmp(name, "fcntl.h") == 0) {
         return strdup(
             "#ifndef _FCNTL_H\n#define _FCNTL_H 1\n"
@@ -633,8 +574,8 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#ifdef __linux__\n"
             ZC_VIRTUAL_LINUX_PID_T
             ZC_VIRTUAL_LINUX_UID_T
-            "#else\ntypedef long pid_t;\ntypedef unsigned int uid_t;\n#endif\n"
-            "typedef unsigned int gid_t;\n"
+            ZC_VIRTUAL_LINUX_GID_T
+            "#else\ntypedef long pid_t;\ntypedef unsigned int uid_t;\ntypedef unsigned int gid_t;\n#endif\n"
             ZC_VIRTUAL_POSIX_OFF_T
             "typedef unsigned int mode_t;\n"
             "typedef unsigned long dev_t;\ntypedef unsigned long ino_t;\n"

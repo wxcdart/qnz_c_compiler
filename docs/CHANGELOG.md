@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1223: Match eight Linux process and group queries in virtual `unistd.h` and share the musl `gid_t` guard. Extract the virtual `unistd.h` payload and use one declaration table for the new text and the signature checks.
+
 - Sprint 1222: Declare `vsscanf`, `vdprintf`, and `vasprintf` in virtual Linux `stdio.h` under their existing musl feature profiles. Verify forwarding to the unchanged provider and clear the remaining default `stdio.h` declaration rows.
 
 - Sprint 1220: Declare eight Linux path functions in virtual `fcntl.h` and `unistd.h`, including `openat` and the five base `AT_*` flags. Match musl prototypes without changing libc or header precedence.

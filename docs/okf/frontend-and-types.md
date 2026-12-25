@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T02:47:41Z
+timestamp: 2026-12-25T02:57:32Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -221,6 +221,7 @@ integer rank are outside this rule.
 - Virtual `stdlib.h` declares `random` and `srandom` in the musl X/Open and extension profiles (1190).
 - Virtual `unistd.h` declares `getpagesize` and `getdtablesize` under musl GNU/BSD profiles without changing providers (1170).
 - Virtual hosted Linux `sys/types.h` and `unistd.h` share musl's `pid_t` and `uid_t` guards: `int` and `unsigned int` on all targets. Linux `getpid` returns `pid_t`; virtual `unistd.h` and the existing compatibility declaration in `pwd.h` agree on `uid_t geteuid(void)`. Non-Linux branches and libc are unchanged (1219).
+- The virtual `unistd.h` payload lives in its own file; Linux `getuid`, `getgid`, `getegid`, `getppid`, `getpgrp`, `getpgid`, `getsid` and `tcgetpgrp` follow one declaration table that also drives type checks against either header route. Linux `gid_t` is guarded like musl and remains `unsigned int`. Header routing and libc are unchanged (1223).
 - Virtual Linux `fcntl.h` exposes `openat` and the five base `AT_*` flags; virtual Linux `unistd.h` exposes `faccessat`, `fchdir`, `link`, `linkat`, `readlinkat`, `symlinkat` and `unlinkat`. All match the unconditional declarations in configured musl. `readlinkat` uses the existing Linux `ssize_t` type, and the non-Linux branch and provider are unchanged (1220).
 - Virtual Linux `stdio.h` declares `fmemopen`, `open_memstream`, `getdelim` and `getline` under POSIX/extension profiles, and `fgetln`, `fread_unlocked`, `fwrite_unlocked` and `setbuffer` under GNU/BSD extensions (1212). It shares the musl `ssize_t` guard and spelling with virtual `unistd.h` and `sys/types.h`: `int` on ARM32/RV32 and `long` on the LP64 targets.
 - Virtual `stdlib.h` declares `setstate` in musl X/Open and extension profiles without changing its provider (1198).

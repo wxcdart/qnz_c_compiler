@@ -48,6 +48,12 @@
     "#define __DEFINED_uid_t\n" \
     "#endif\n"
 
+#define ZC_VIRTUAL_LINUX_GID_T \
+    "#ifndef __DEFINED_gid_t\n" \
+    "typedef unsigned int gid_t;\n" \
+    "#define __DEFINED_gid_t\n" \
+    "#endif\n"
+
 #define ZC_VIRTUAL_LINUX_GETEUID \
     ZC_VIRTUAL_LINUX_UID_T \
     "uid_t geteuid(void);\n"

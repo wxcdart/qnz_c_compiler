@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-25T02:47:41Z
+timestamp: 2026-12-25T02:57:32Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1223: Split out virtual unistd and use one declaration table for Linux process and group queries and their type checks.
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1222: Add the remaining virtual Linux stdio va_list declarations and verify the configured musl provider.

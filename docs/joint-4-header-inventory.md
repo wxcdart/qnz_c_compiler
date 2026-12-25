@@ -659,3 +659,14 @@ independently, then forwards mixed arguments to configured musl for
 scanning, descriptor output, or allocating output. No change to
 `va_list`, non-Linux header payloads, libc, or header routing. The default
 GNU-mode `stdio.h` unresolved ledger is now empty.
+
+### Linux process and group queries (Sprint 1223)
+
+Move the existing virtual `unistd.h` text to its own payload file without
+changing the dispatcher. One declaration table now generates the virtual
+`getuid`, `getgid`, `getegid`, `getppid`, `getpgrp`, `getpgid`, `getsid` and
+`tcgetpgrp` signatures and supplies their type checks against both header
+routes. Linux `unistd.h` and `sys/types.h` share the musl `gid_t` guard;
+its type is still `unsigned int`. Configured runtimes use the same libc
+and are checked against host kernel process and controlling-terminal data.
+Non-Linux header branches and precedence are unchanged.

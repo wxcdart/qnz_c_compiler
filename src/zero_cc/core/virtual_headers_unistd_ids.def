@@ -1,0 +1,9 @@
+/* Linux musl exposes these process and group queries in every profile. */
+ZC_UNISTD_ID(uid_t, getuid, (void))
+ZC_UNISTD_ID(gid_t, getgid, (void))
+ZC_UNISTD_ID(gid_t, getegid, (void))
+ZC_UNISTD_ID(pid_t, getppid, (void))
+ZC_UNISTD_ID(pid_t, getpgrp, (void))
+ZC_UNISTD_ID(pid_t, getpgid, (pid_t pid))
+ZC_UNISTD_ID(pid_t, getsid, (pid_t pid))
+ZC_UNISTD_ID(pid_t, tcgetpgrp, (int fd))
