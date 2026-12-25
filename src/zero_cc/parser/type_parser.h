@@ -821,6 +821,21 @@ static inline bool zc_typeof_direct_function(ZeroCCCompiler *c, size_t *pos,
     return true;
 }
 
+/* `_Complex double *p` is a pointer to complex: the inner type name already
+ * carries the stars and bounds, so complex applies to the scalar under them. */
+static ZeroCCType zc_type_complex_leaf(ZeroCCType t) {
+    if ((t.tag == TYPE_PTR || t.tag == TYPE_ARRAY) && t.base) {
+        ZeroCCType el = zc_type_complex_leaf(*t.base);
+        t.base = zero_cc_type_alloc_base(&el);
+        if (t.tag == TYPE_ARRAY) t.size = el.size * t.array_len, t.align = el.align;
+        return t;
+    }
+    ZeroCCType cx = zero_cc_type_complex(&t);
+    cx.is_atomic = t.is_atomic;
+    zero_cc_type_atomic_complex_align(&cx);
+    return cx;
+}
+
 static inline ZeroCCType zc_parse_type_name_with_array(ZeroCCCompiler *c, size_t *pos,
                                                        ZCTypeNameArray *array)
 {
@@ -878,7 +893,7 @@ static inline ZeroCCType zc_parse_type_name_with_array(ZeroCCCompiler *c, size_t
                 ? zero_cc_parse_type_name_at_pos(c, pos)
                 : zero_cc_type_double();
             zc_reject_complex_decimal(c, &inner);
-            ZeroCCType cx = zero_cc_type_complex(&inner); cx.is_atomic = inner.is_atomic; zero_cc_type_atomic_complex_align(&cx); return cx;
+            return zc_type_complex_leaf(inner);
         }
         ZeroCCType *tdef = zero_cc_find_typedef(c, name);
         if (!tdef) tdef = zero_cc_find_struct(c, name);
@@ -1234,7 +1249,7 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
                 ? zero_cc_parse_type_name(c)
                 : zero_cc_type_double();
             zc_reject_complex_decimal(c, &inner);
-            ZeroCCType cx = zero_cc_type_complex(&inner); cx.is_atomic = inner.is_atomic; zero_cc_type_atomic_complex_align(&cx); return cx;
+            return zc_type_complex_leaf(inner);
         }
         ZeroCCType *tdef = zero_cc_find_typedef(c, name);
         if (!tdef) tdef = zero_cc_find_struct(c, name);

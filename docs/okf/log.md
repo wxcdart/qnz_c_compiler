@@ -15,6 +15,9 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1244: complex pointer types and member list sizing.
+
+## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1243: member lookup keeps the declared type for compile-time type selection.
 
 ## 2026-12-25 — Updated `frontend-and-types.md`

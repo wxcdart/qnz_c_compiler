@@ -126,6 +126,16 @@ static ZeroCCType zc_member_pointee(const ZeroCCStructMember *m, ZeroCCTokType t
     return t;
 }
 
+/* `_Complex T *m`: a real complex pointee, element included. */
+static ZeroCCType zc_member_complex_pointee(ZeroCCType elem) {
+    bool is_const = elem.is_const, is_volatile = elem.is_volatile;
+    elem.is_const = elem.is_volatile = false;
+    if (elem.is_long_double || elem.is_float128) elem.size = elem.align = 16;
+    ZeroCCType cx = zero_cc_type_complex(&elem);
+    cx.is_const = is_const, cx.is_volatile = is_volatile;
+    return cx;
+}
+
 /* Parse an abstract parameter list `( ... )` (the token at c->lex.token_pos is
  * the opening '(') into a POOL-resident ZeroCCType array in fn_params form
  * (the same representation the declarator stack stores on function types).
@@ -1537,11 +1547,12 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 (!strcmp(type_ident, "_Float16") || !strcmp(type_ident, "__bf16") ||
                  !strcmp(type_ident, "_Float32") || !strcmp(type_ident, "_Float64") ||
                  (ctd && (ctd->is_half || ctd->is_bf16)));
-            bool member_cx_scalar = member_is_complex && !is_ptr &&
+            bool member_cx_spec = member_is_complex &&
                 (mt == TK_DOUBLE_KW || mt == TK_FLOAT_KW || mt == TK_INT ||
                  mt == TK_SIGNED || mt == TK_UNSIGNED || mt == TK_SHORT ||
                  mt == TK_CHAR || mt == TK_BOOL_KW || mt == TK_LONG ||
                  member_cx_ident);
+            bool member_cx_scalar = member_cx_spec && !is_ptr;
             size_t pointee_size = base_size, pointee_align = base_align;
             if (is_ptr) {
                 base_align = base_size = (size_t)zc_target_ptr_size(c);
@@ -1871,20 +1882,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         if (!m->base) {
                             ZeroCCType dummy = zc_member_pointee(m, mt, pointee_size, pointee_align,
                                                                  member_is_const, member_is_volatile, member_is_long_double && !zc_long_double_is_double(c));
-                            if (member_is_complex &&
-                                (mt == TK_DOUBLE_KW || mt == TK_FLOAT_KW ||
-                                 mt == TK_INT || mt == TK_SIGNED ||
-                                 mt == TK_UNSIGNED || mt == TK_SHORT ||
-                                 mt == TK_CHAR || mt == TK_BOOL_KW ||
-                                 mt == TK_LONG)) {
-                                /* pointee = the complex object: element size x2 */
-                                size_t cx_elem = (mt == TK_DOUBLE_KW || mt == TK_LONG) ? 8 :
-                                                 (mt == TK_INT || mt == TK_SIGNED ||
-                                                  mt == TK_UNSIGNED || mt == TK_FLOAT_KW) ? 4 :
-                                                 (mt == TK_SHORT) ? 2 : 1;
-                                dummy.size = cx_elem * 2;
-                                dummy.is_complex = true;
-                            }
+                            if (member_is_complex) dummy = zc_member_complex_pointee(dummy);
                             m->base = zero_cc_type_alloc_base(&dummy);
                         }
                         m->tag = TYPE_PTR;
@@ -2060,20 +2058,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             if (!m->base) {
                                 ZeroCCType dummy = zc_member_pointee(m, mt, pointee_size, pointee_align,
                                                                      member_is_const, member_is_volatile, member_is_long_double && !zc_long_double_is_double(c));
-                                if (member_is_complex &&
-                                    (mt == TK_DOUBLE_KW || mt == TK_FLOAT_KW ||
-                                     mt == TK_INT || mt == TK_SIGNED ||
-                                     mt == TK_UNSIGNED || mt == TK_SHORT ||
-                                     mt == TK_CHAR || mt == TK_BOOL_KW ||
-                                     mt == TK_LONG)) {
-                                    /* pointee = the complex object: element size x2 */
-                                    size_t cx_elem = (mt == TK_DOUBLE_KW || mt == TK_LONG) ? 8 :
-                                                     (mt == TK_INT || mt == TK_SIGNED ||
-                                                      mt == TK_UNSIGNED || mt == TK_FLOAT_KW) ? 4 :
-                                                     (mt == TK_SHORT) ? 2 : 1;
-                                    dummy.size = cx_elem * 2;
-                                    dummy.is_complex = true;
-                                }
+                                if (member_is_complex) dummy = zc_member_complex_pointee(dummy);
                                 m->base = zero_cc_type_alloc_base(&dummy);
                             }
                             m->tag = TYPE_PTR;
@@ -2114,8 +2099,13 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 unsigned c_member_ptr_quals = zc_member_parse_ptr_run(c, &c_ptr_depth);
                 bool c_is_ptr = c_ptr_depth > 0;
                 int ptr_sz = zc_target_ptr_size(c);
-                size_t c_base_align = c_is_ptr ? (size_t)ptr_sz : base_align;
-                size_t c_base_size = c_is_ptr ? (size_t)ptr_sz : base_size;
+                /* Each declarator sizes from the specifiers, never from the
+                 * first declarator: `char *q, c;` leaves c one byte. */
+                bool c_cx = member_cx_spec && !c_is_ptr;
+                size_t c_base_align = c_is_ptr ? (size_t)ptr_sz : pointee_align;
+                size_t c_base_size = c_is_ptr ? (size_t)ptr_sz : pointee_size * (c_cx ? 2 : 1);
+                if (c_cx && member_is_atomic && c_base_size > c_base_align)
+                    c_base_align = c_base_size > 16 ? 16 : c_base_size;
                 size_t c_effective_align = member_align > c_base_align ? member_align : c_base_align;
                 if (c->default_pack > 0 && c_effective_align > (size_t)c->default_pack) c_effective_align = (size_t)c->default_pack;
                 if (c_effective_align > st.align) st.align = c_effective_align;
@@ -2213,7 +2203,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_atomic = c_is_ptr ? ((c_member_ptr_quals & ZC_MEMBER_ATOMIC) != 0) : member_is_atomic;
                         m->is_atomic_pointee = c_is_ptr && member_is_atomic && !((c_member_ptr_quals & ZC_MEMBER_ATOMIC) != 0);
                         m->is_restrict = c_is_ptr && ((c_member_ptr_quals & ZC_MEMBER_RESTRICT) != 0);
-                        m->is_complex = member_cx_scalar;
+                        m->is_complex = c_cx;
                         m->is_long_double = member_is_long_double && !is_ptr;
                         m->is_func_ptr = member_is_func_ptr;
                         if (is_typeof) {
@@ -2283,6 +2273,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             if (!m->base) {
                                 ZeroCCType dummy = zc_member_pointee(m, mt, pointee_size, pointee_align,
                                                                      member_is_const, member_is_volatile, member_is_long_double && !zc_long_double_is_double(c));
+                                if (member_is_complex) dummy = zc_member_complex_pointee(dummy);
                                 m->base = zero_cc_type_alloc_base(&dummy);
                             }
                             m->tag = TYPE_PTR;
@@ -2303,7 +2294,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             if (!c_is_bitfield && (c_is_array || c_is_flexible)) zero_cc_member_make_ptr_array(m, c_dims, c_ndims);
                         } else if (!c_is_bitfield && (c_is_array || c_is_flexible)) {
                             ZeroCCType elem_t = zc_member_array_elem_type(
-                                m, base_size, base_align, member_is_const,
+                                m, c_base_size, c_base_align, member_is_const,
                                 member_is_volatile, member_is_complex);
                             elem_t = zero_cc_member_nest_array_elem(elem_t, c_dims, c_ndims);
                             m->tag = TYPE_ARRAY;
@@ -2383,7 +2374,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_atomic = c_is_ptr ? ((c_member_ptr_quals & ZC_MEMBER_ATOMIC) != 0) : member_is_atomic;
                         m->is_atomic_pointee = c_is_ptr && member_is_atomic && !((c_member_ptr_quals & ZC_MEMBER_ATOMIC) != 0);
                         m->is_restrict = c_is_ptr && ((c_member_ptr_quals & ZC_MEMBER_RESTRICT) != 0);
-                        m->is_complex = member_cx_scalar;
+                        m->is_complex = c_cx;
                         m->is_long_double = member_is_long_double && !is_ptr;
                         m->is_func_ptr = member_is_func_ptr;
                         if (is_typeof) {
@@ -2453,6 +2444,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             if (!m->base) {
                                 ZeroCCType dummy = zc_member_pointee(m, mt, pointee_size, pointee_align,
                                                                      member_is_const, member_is_volatile, member_is_long_double && !zc_long_double_is_double(c));
+                                if (member_is_complex) dummy = zc_member_complex_pointee(dummy);
                                 m->base = zero_cc_type_alloc_base(&dummy);
                             }
                             m->tag = TYPE_PTR;
@@ -2469,7 +2461,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             if (!c_is_bitfield && (c_is_array || c_is_flexible)) zero_cc_member_make_ptr_array(m, c_dims, c_ndims);
                         } else if (c_is_array || c_is_flexible) {
                             ZeroCCType elem_t = zc_member_array_elem_type(
-                                m, base_size, base_align, member_is_const,
+                                m, c_base_size, c_base_align, member_is_const,
                                 member_is_volatile, member_is_complex);
                             elem_t = zero_cc_member_nest_array_elem(elem_t, c_dims, c_ndims);
                             m->tag = TYPE_ARRAY;
