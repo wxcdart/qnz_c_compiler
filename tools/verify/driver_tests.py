@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from tools import find_repo_root
 import hashlib
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -1455,6 +1456,15 @@ def main():
                                    os.devnull])
         check("constexpr-nonconst-rejected",
               rc != 0 and err.count("is not a constant expression") >= 3, f"rc={rc} err={err!r}")
+        if platform.machine() == "x86_64":
+            expect_program("complex-f128-declarations", [src("complex_f128_x86.c")])
+            accepted = []
+            for case in range(1, 12):
+                rc, out, err = run_zerocc([src("complex_f128_x86.c"), f"-DCASE={case}", "-c",
+                                           "-o", os.devnull])
+                if rc == 0 or "_Complex _Float128 is not supported on x86-64" not in err:
+                    accepted.append((case, rc, err))
+            check("complex-f128-rejected", not accepted, f"accepted={accepted!r}")
         expect_program("c23-auto", [src("c23_auto_types.c"), "-std=gnu23"])
 
         # -- -c: one object per input ------------------------------------------

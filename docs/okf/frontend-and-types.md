@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T06:54:04Z
+timestamp: 2026-12-25T13:02:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -332,3 +332,7 @@ After tokenizing, a specifier run that names `_Complex` has its `const`/`volatil
 ## Hosted RISC-V scalar long double
 
 Sprint 1215 uses address-form binary128 values for hosted RV64 and RV32 scalar `long double`. RV64 carries a fixed scalar quad in two XLEN slots, with a possible register/stack split; anonymous arguments use an even pair or both aligned stack words. The shared placement rule drives calls, incoming parameters and named-prefix counting. RV32 copies a scalar quad for by-reference argument passing and uses a caller-owned hidden return slot. This does not change the representation or cross-library ABI of `va_list`. The platform limits and virtual ISO `strtold` declaration match the existing musl provider, and compiler arithmetic calls the existing zero_rt TFmode helpers without introducing GNU libm or libgcc as link dependencies. Hosted RISC-V wide floating complex objects keep two binary128 components, including static storage, component lvalues and native by-reference argument and result copies. Existing runtime complex arithmetic still uses the double model.
+
+## x86-64 complex binary128
+
+Sprint 1263: x86-64 has no lowering for `_Complex _Float128` / `__float128`, so objects, values, member declarations, parameters, returns and dereferences are diagnosed. Typedefs, prototypes, pointer pass-through and `sizeof` stay valid so system headers compile. AArch64 and RISC-V are not rejected. Full support is a separate later series.

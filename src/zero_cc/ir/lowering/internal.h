@@ -1224,6 +1224,7 @@ static inline void lower_emit_shr_assign(ZeroCCCompiler *c, ZeroCCASTArena *aren
 }
 
 int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
+bool zc_reject_complex_x86_f128_value(ZeroCCCompiler *c, const TypeInfo *t);
 /* SROA-aware variant: a member of a non-escaping local struct
  * resolves to the member's SROA slot address. */
 int zero_cc_lower_lvalue_addr_sroa(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);

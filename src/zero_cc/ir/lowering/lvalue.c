@@ -242,6 +242,7 @@ int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef r
     if (ref == AST_NULL) return TEMP_NONE;
     ZeroCCASTNode *operand = zero_cc_ast_get(arena, ref);
     if (!operand) return TEMP_NONE;
+    if (zc_reject_complex_x86_f128_value(c, ast_node_get_typeinfo(c, operand))) return TEMP_NONE;
 
     if (operand->tag == NODE_IDENT) {
         ZeroCCSym *sym = zero_cc_find_local(c, operand->s.str);

@@ -1032,6 +1032,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
     }
 
     if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
+        zc_reject_complex_x86_f128(c, &fn_ret_type);
         if (c->syms.function_count >= ZERO_CC_MAX_FUNCTIONS) return;
         ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
         memset(fn, 0, sizeof(*fn));

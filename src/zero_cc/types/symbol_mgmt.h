@@ -103,6 +103,7 @@ static inline ZeroCCSym* zero_cc_add_local(ZeroCCCompiler *c, const char *name, 
     }
 
     zc_reject_complex_ll32(c, &type);
+    zc_reject_complex_x86_f128(c, &type);
     size_t new_idx = c->loc.count++;
     ZeroCCSym *sym = &c->loc.syms[new_idx];
     /* Clear the whole slot: local_count is reset per function but the slot

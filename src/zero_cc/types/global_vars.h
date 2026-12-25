@@ -125,6 +125,7 @@ static inline int zero_cc_global_vars_reserve(ZeroCCCompiler *c, size_t extra) {
 
 /* Add global variable, return index or -1 on allocation failure */
 static inline int add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType type, size_t offset, size_t size, bool is_static, bool has_init) {
+    zc_reject_complex_x86_f128(c, &type);
     if (!c) return -1;
     /* A definition following a tentative/extern declaration of the same
      * name must UPDATE that entry, not create a duplicate: find_global_var

@@ -493,6 +493,27 @@ bool zc_reject_complex_ll32(ZeroCCCompiler *c, const ZeroCCType *t) {
     return true;
 }
 
+static bool zc_report_complex_x86_f128(ZeroCCCompiler *c) {
+    diag_report_error_at_token(c, "_Complex _Float128 is not supported on x86-64 yet");
+    c->diag.had_error = 1;
+    return true;
+}
+
+/* x86-64 does not lower binary128 complex values: they read back as zero.
+ * Declarations stay legal so headers compile; objects and values do not. */
+bool zc_reject_complex_x86_f128(ZeroCCCompiler *c, const ZeroCCType *t) {
+    if (!c || c->tgt.isa != ISA_X86_64) return false;
+    while (t && !t->is_complex && t->tag == TYPE_ARRAY) t = t->base;
+    if (!t || !t->is_complex || !t->base || !t->base->is_float128) return false;
+    return zc_report_complex_x86_f128(c);
+}
+
+bool zc_reject_complex_x86_f128_value(ZeroCCCompiler *c, const TypeInfo *t) {
+    if (!c || c->tgt.isa != ISA_X86_64 || !t || t->kind != TYPE_KIND_COMPLEX) return false;
+    const TypeInfo *el = t->details.array.base;
+    return el && el->is_float128 && zc_report_complex_x86_f128(c);
+}
+
 /* Sprint 480: 16-byte integer complex values exist on the 32-bit targets only
  * as file-scope objects that are copied or read by part. Arithmetic on them
  * loads each component into one 32-bit temp and silently drops the high words,

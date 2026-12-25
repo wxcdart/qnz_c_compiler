@@ -1247,7 +1247,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                  * carries the flag on the resolved type, not the name. */
                 if (!member_is_float128) {
                     ZeroCCType *tdq = zero_cc_find_typedef(c, type_ident);
-                    if (tdq && tdq->is_float128) member_is_float128 = true;
+                    if (tdq && tdq->is_float128 && !tdq->is_complex) member_is_float128 = true;
                 }
                 /* Preserve long-double and atomic flags on a typedef base. */
                 {
@@ -1496,6 +1496,10 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                  mt == TK_CHAR || mt == TK_BOOL_KW || mt == TK_LONG ||
                  member_cx_ident);
             bool member_cx_scalar = member_cx_spec && !is_ptr;
+            /* A binary128 complex member is not marked complex below; on x86-64
+             * it has no lowering at all, so refuse it here. */
+            if (member_is_complex && member_is_float128 && !is_ptr && c->tgt.isa == ISA_X86_64)
+                diag_report_error_at_token(c, "_Complex _Float128 is not supported on x86-64 yet");
             size_t pointee_size = base_size, pointee_align = base_align;
             if (is_ptr) {
                 base_align = base_size = (size_t)zc_target_ptr_size(c);
@@ -1505,6 +1509,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
              * object (capped 16), plain complex to the element. */
             /* A complex typedef already has the two-part size. */
             bool member_td_cx = ctd && ctd->is_complex && ctd->tag != TYPE_PTR && ctd->tag != TYPE_ARRAY;
+            if (ctd && !is_ptr) zc_reject_complex_x86_f128(c, ctd);
             if (member_is_atomic && (member_is_complex || member_td_cx) && !is_ptr && !zc_member_declares_array(c)) {
                 size_t cxsz = member_cx_scalar || member_td_cx ? base_size : base_size * 2;
                 size_t cxa = cxsz > 16 ? 16 : cxsz;

@@ -1213,6 +1213,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
     c->expr.is_128 = 0;  /* GNU __int128 (Sprint 109): 128-bit cases set it */
     c->expr.is_64 = 0;   /* Sprint 170 (rv32 i64): 64-bit cases set it */
     c->expr.cx_valid = 0;     /* Complex (Sprint 227): complex cases set it */
+    if (zc_reject_complex_x86_f128_value(c, ast_node_get_typeinfo(c, node))) return TEMP_NONE;
     if (c->opts.ext80_long_double) {
         int out;
         if (zc_ext80_complex_lower(c, arena, ref, node, &out) ||
