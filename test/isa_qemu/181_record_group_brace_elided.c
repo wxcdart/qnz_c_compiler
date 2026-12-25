@@ -10,17 +10,12 @@ int main(void) {
     int k = 0;
     S c[] = { (k++, v), (k++, w) };
     if (COUNT(c) != 2 || k != 2 || c[1].c != 11) return 3;
-/* Using a struct assignment's value still crashes on the 32-bit targets. */
-#if !defined(__arm__) && !(defined(__riscv) && __riscv_xlen == 32)
     S a[] = { (v = w), v, { 4, 5, 6 } };
     if (COUNT(a) != 3 || a[0].c != 11 || a[1].a != 9 || a[2].c != 6) return 1;
     S b[3] = { v, (v = w), w };
     if (b[1].c != 11 || b[2].a != 9 || b[2].c != 11) return 2;
     struct { S s; int n; } f = { (v = w), 5 };
     if (f.s.c != 11 || f.n != 5) return 4;
-#else
-    (void)w;
-#endif
     P h[] = { (k++, (P){ 1, 2 }), 3, 4 };
     if (COUNT(h) != 2 || h[0].b != 2 || h[1].a != 3 || h[1].b != 4) return 5;
     /* A grouped scalar still fills one member. */

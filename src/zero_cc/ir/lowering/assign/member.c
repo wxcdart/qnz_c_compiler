@@ -137,7 +137,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 if ((m_size > 8 || m_rhs_struct_addr || zc_struct32_multiword(c, member_ti, m_size)) && !is_compound) {
                     zero_cc_emit_struct_copy_to_addr(c, arena, addr, m_size, node->right, right_temp);
                     c->expr.is_float = 0;
-                    { *res = (m_size > 8) ? addr : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                    { *res = zc_assign_record_result(c, arena, node, addr, m_size, right_temp); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 if (c->expr.is_float) {
                     if (m_size == 4) ir_emit_vstoress(c, addr, (uint32_t)right_temp);
@@ -217,7 +217,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                     if ((m_size > 8 || m_rhs_struct_addr || zc_struct32_multiword(c, member_ti, m_size)) && !is_compound) {
                         zero_cc_emit_struct_copy_to_addr(c, arena, addr_temp, m_size, node->right, right_temp);
                         c->expr.is_float = 0;
-                        { *res = (m_size > 8) ? addr_temp : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                        { *res = zc_assign_record_result(c, arena, node, addr_temp, m_size, right_temp); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
                     if (right_is_float || c->expr.is_float) {
                         if (m_size == 4) {
@@ -308,7 +308,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                     if ((gm_size > 8 || gm_rhs_struct_addr || zc_struct32_multiword(c, gm_ti, gm_size)) && !is_compound) {
                         zero_cc_emit_struct_copy_to_addr(c, arena, gen_addr, gm_size, node->right, right_temp);
                         c->expr.is_float = 0;
-                        { *res = (gm_size > 8) ? gen_addr : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                        { *res = zc_assign_record_result(c, arena, node, gen_addr, gm_size, right_temp); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
                     if (right_is_float || c->expr.is_float) {
                         if (gm_size == 4) ir_emit_vstoress(c, gen_addr, (uint32_t)right_temp);
@@ -471,7 +471,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                     if ((m_size > 8 || m_rhs_struct_addr || zc_struct32_multiword(c, member_ti, m_size)) && !is_compound) {
                         zero_cc_emit_struct_copy_to_addr(c, arena, addr_temp, m_size, node->right, right_temp);
                         c->expr.is_float = 0;
-                        { *res = (m_size > 8) ? addr_temp : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                        { *res = zc_assign_record_result(c, arena, node, addr_temp, m_size, right_temp); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
                     if (right_is_float || c->expr.is_float) {
                         if (m_size == 4) {
@@ -583,7 +583,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 if ((m_size > 8 || m_rhs_struct_addr || zc_struct32_multiword(c, member_ti, m_size)) && !is_compound) {
                     zero_cc_emit_struct_copy_to_addr(c, arena, addr_temp, m_size, node->right, right_temp);
                     c->expr.is_float = 0;
-                    { *res = (m_size > 8) ? addr_temp : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                    { *res = zc_assign_record_result(c, arena, node, addr_temp, m_size, right_temp); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 if (right_is_float || c->expr.is_float) {
                     if (m_size == 4) {
@@ -688,7 +688,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                      zc_struct32_multiword(c, mc_ti2, mc_size2)) && !is_compound) {
                     zero_cc_emit_struct_copy_to_addr(c, arena, mc_addr2, mc_size2, node->right, right_temp);
                     c->expr.is_float = 0;
-                    { *res = (mc_size2 > 8) ? mc_addr2 : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                    { *res = zc_assign_record_result(c, arena, node, mc_addr2, mc_size2, right_temp); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 if (mc_size2 == 1) ir_emit_store_byte(c, (uint32_t)right_temp, (uint32_t)mc_addr2);
                 else if (mc_size2 == 2) ir_emit_store_16(c, (uint32_t)right_temp, (uint32_t)mc_addr2);

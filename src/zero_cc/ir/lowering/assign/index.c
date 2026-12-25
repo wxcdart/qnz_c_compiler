@@ -232,7 +232,7 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 if (is_elem_struct && !is_compound) {
                     zero_cc_emit_struct_copy_to_addr(c, arena, addr_temp, elem_size, node->right, right_temp);
                     c->expr.is_float = 0;
-                    { *res = (elem_size > 8) ? addr_temp : right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                    { *res = zc_assign_record_result(c, arena, node, addr_temp, elem_size, right_temp); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 if (elem_size == 1) {
                     ir_emit_store_byte(c, right_temp, addr_temp);

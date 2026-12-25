@@ -37,4 +37,24 @@ int zc_emit_int_fp_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             const ZeroCCASTNode *node, int op, int lhs, int rhs,
                             const TypeInfo *ti);
 
+/* The value of a record (or vector) assignment whose destination is at `dst`:
+ * the destination address when it does not fit a register, else the value. A
+ * record source in address form (a global, `*p`) leaves an address in
+ * `rhs`, so reload the value from the destination. */
+static inline int zc_assign_record_result(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                          const ZeroCCASTNode *node, int dst,
+                                          size_t size, int rhs) {
+    TypeInfo *ti = ast_node_get_typeinfo(c, (ZeroCCASTNode *)node);
+    if (!ti || (ti->kind != TYPE_KIND_STRUCT && ti->kind != TYPE_KIND_UNION))
+        return size > 8 ? dst : rhs;
+    if (size > zc_struct_value_max(c)) return dst;
+    if (!ast_expr_is_struct_addr(c, arena, node->right)) return rhs;
+    int value = zc_alloc_temp(c);
+    if (size == 1) ir_emit_load_byte(c, value, dst);
+    else if (size == 2) ir_emit_load_16(c, value, dst);
+    else if (size <= 4) ir_emit_load_32(c, value, dst);
+    else ir_emit_deref(c, value, dst);
+    return value;
+}
+
 #endif

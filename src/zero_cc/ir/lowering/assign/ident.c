@@ -374,7 +374,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                                 int sa = zc_alloc_temp(c);
                                 ir_emit_lea(c, sa, BE(c)->fp_reg, -rs32->stack_offset);
                                 zc_copy_object_words32(c, sa, sym->stack_offset, sym->type.size);
-                                { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                                { *res = zc_sym_addr(c, sym, 0); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                             }
                             lower_assign_conv_zt(c, right_temp, &sym->type);
                             zc_sym_store(c, sym, 0, right_temp);  /* Sprint 72 */
@@ -437,9 +437,9 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                      * destination (c-torture compile/pr71109, 9-16B case)).
                      * VLA struct locals hold a pointer in the frame slot, so
                      * keep the old value-return for them. */
-                    if ((sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
-                        sym->type.size > 8 && !sym->is_vla_struct) {
-                        { *res = zc_sym_addr(c, sym, 0); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                    if ((sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) && !sym->is_vla_struct &&
+                        (sym->type.size > zc_struct_value_max(c) || ast_expr_is_struct_addr(c, arena, node->right))) {
+                        { *res = zc_assign_record_result(c, arena, node, zc_sym_addr(c, sym, 0), sym->type.size, right_temp); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
                     { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
@@ -581,6 +581,8 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                      * the (a0,a1) call result pair). */
                     ZeroCCASTNode *gn = (node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL;
                     ZeroCCSym *gls = (gn && gn->tag == NODE_IDENT) ? zero_cc_find_local(c, gn->s.str) : NULL;
+                    if (!gls && gn && gn->tag == NODE_COMPOUND_LIT)
+                        gls = lowering_local_sym(c, gn, gn->s.str);
                     int sw0 = zc_alloc_temp(c), sw1 = zc_alloc_temp(c);
                     if (rhs_is_struct_addr || (gls && !gls->is_promoted)) {
                         int sa = final_val;
@@ -601,7 +603,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     else if (gv_sz == 5) ir_emit_store_byte(c, sw1, ga4);
                     else ir_emit_store_32(c, sw1, ga4);
                     c->expr.is_float = 0;
-                    { *res = final_val; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
+                    { *res = gaddr_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 if (rhs_is_struct_addr || rhs_is_vec_addr) {
                     int val_temp = zc_alloc_temp(c);

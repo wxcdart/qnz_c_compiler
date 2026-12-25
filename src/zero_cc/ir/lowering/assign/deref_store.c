@@ -345,6 +345,9 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             if (!c->expr.is_float) {
                 lower_extend_narrow(c, final_val, target_ti);
             }
+            if (!is_compound && target_ti &&
+                (target_ti->kind == TYPE_KIND_STRUCT || target_ti->kind == TYPE_KIND_UNION))
+                final_val = zc_assign_record_result(c, arena, node, ptr_temp, p_size, right_temp);
             { *res = final_val; return true; }
         }
 

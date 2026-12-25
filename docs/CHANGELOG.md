@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1285: the value of a struct assignment is now right for every kind of
+  destination. 32-bit ARM and RISC-V crashed on `x = (v = w)`; all targets gave
+  wrong values when an 8-byte struct was copied from a global into a member or
+  through a pointer and the result used; RISC-V 32 lost a word when a compound
+  literal was assigned to a global.
 - Sprint 1284: in a brace list with inner braces left out, a parenthesized
   assignment or comma expression of struct type (`{ (v = w), v }`) now fills a
   whole element. It was read member by member, giving wrong values and a wrong
