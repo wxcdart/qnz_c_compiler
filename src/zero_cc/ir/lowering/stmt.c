@@ -2139,7 +2139,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 /* System V AMD64 ABI: 9-16 byte struct returned across rax and rdx
                  * Canonical secondary value register: VREG_2 maps to rdx/x1/a1
                  * via regalloc_get_reg_for_temp. */
-                if (zc_target_traits(c)->struct_units_split_fp &&
+                if (zc_target_traits(c)->struct_units_split_fp && sym->type.size > 8 &&
                     (zc_struct_unit_is_fp(&sym->type, 0) || zc_struct_unit_is_fp(&sym->type, 1))) {
                     /* Sprint 158: SSE/SSEup 9-16B struct return (System V
                      * return rule): SSE class (both units FP) -> XMM0+XMM1;

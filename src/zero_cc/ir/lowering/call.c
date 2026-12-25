@@ -2281,17 +2281,17 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                 (*int_arg_idx)++;
             }
         }
+    } else if (arg_is_struct_u && !big_mem_arg && zc_sse8_arg(c, ast_node_get_typeinfo(c, arg_node), arg_struct_sz, callee_is_ms_abi)) {
+        zc_sse8_arg_spill(c, *temp, is_mem_struct ? mem_struct_addr : (int)TEMP_NONE, fp_arg_idx, fp_stream, fp_regs_avail, stack_arg_count, fp_spill_offsets, fp_spill_stack_pos);
     } else if (zc_abi_unit_is_fp(c, ast_node_get_typeinfo(c, arg_node), 0) &&
                arg_is_struct_u &&
                arg_struct_sz > 8 && arg_struct_sz <= 16 &&
                !big_mem_arg) {
-        /* Sprint 158: 9-16B struct unit 0 that holds a
-         * float/double member travels in the SSE stream
-         * (XMM register / FP stack stream), not the GPR
-         * int stream. Re-read the value as a double from
-         * the source object (all 9-16B struct shapes keep
-         * the value in memory: local slot, sret buffer,
-         * compound literal, ...). */
+        /* Sprint 158: 9-16B struct unit 0 that holds a float/double
+         * member travels in the SSE stream (XMM register / FP stack
+         * stream). Re-read the value as a double from the source
+         * object (all 9-16B struct shapes keep it in memory: local
+         * slot, sret buffer, compound literal, ...). */
         int src_addr = TEMP_NONE;
         if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
             src_addr = zc_alloc_temp(c);
@@ -3592,7 +3592,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 ir_emit_call_range(c, (uint8_t)mem_arg_range_pos,
                                    (int16_t)mem_arg_range_count, mem_arg_range_off);
             }
-            zc_a64_hfa_ret_after_call(c, &call_ret_type, ast_node_get_typeinfo(c, node), callee_uses_sret ? buf_stack_off : 0);
+            zc_record_ret_after_call(c, &call_ret_type, ast_node_get_typeinfo(c, node), callee_uses_sret ? buf_stack_off : 0, callee_is_ms_abi);
             if (callee_is_ms_abi && callee_uses_sret &&
                 (zc_zt_is_ext80(c, &call_ret_type) || zc_zt_is_ext80_complex(c, &call_ret_type))) {
                 int addr = zc_alloc_temp(c);

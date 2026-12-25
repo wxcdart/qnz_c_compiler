@@ -203,6 +203,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     } else {
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                     }
+                } else if (!cap_byref && zc_sysv_sse8(c, &ps->type, fn->is_ms_abi)) {
+                    if (fp_idx < fp_regs) fp_idx++; else stack_named++;
                 } else if (pmulti) {
                     int chunks = (int)((ps->type.size + 7) / 8);
                     for (int ch = 0; ch < chunks; ch++) {
@@ -874,7 +876,13 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         bool sysv_vec8 = is_vec8 && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
                          !(cur_fn_va && cur_fn_va->is_ms_abi);
         bool vec8_stack = sysv_vec8 && zc_sysv_vec8_in_memory(t_t);
-        bool use_fp_stream = (is_fp || is_half_va || is_bf16_va || is_dec32_va ||
+        /* Sprint 1282: a one-word float/double record sits in an FP save
+         * slot; it is read as an integer word like any small record. */
+        bool sysv_sse8 = c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
+                         !(cur_fn_va && cur_fn_va->is_ms_abi) && t_t &&
+                         (t_t->kind == TYPE_KIND_STRUCT || t_t->kind == TYPE_KIND_UNION) &&
+                         type_size(t_t) <= 8 && zc_typeinfo_unit_is_fp(t_t, 0);
+        bool use_fp_stream = (is_fp || is_half_va || is_bf16_va || is_dec32_va || sysv_sse8 ||
                               (sysv_vec8 && !vec8_stack)) && !zc_target_traits(c)->vararg_floats_in_gpr;
 
         int result_temp = zc_alloc_temp(c);

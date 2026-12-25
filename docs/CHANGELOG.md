@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Sprint 1282: on x86-64, structs and unions of at most 8 bytes made only of
+  `float`/`double` (`struct { float x, y; }`, `struct { double d; }`) are now
+  passed and returned in XMM registers, matching GCC. They used integer
+  registers, so calls to or from GCC-compiled code got wrong values with no
+  error. Objects built by an older zerocc must be rebuilt before linking them
+  with new ones if they exchange these types.
+
 - Sprint 1281: a union over 16 bytes (over 8 on AArch32 and RV32) returned by
   value no longer crashes. The call site classified every union as register
   class and passed no return buffer. Such unions now travel in memory, as

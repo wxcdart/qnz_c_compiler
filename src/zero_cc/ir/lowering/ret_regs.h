@@ -152,7 +152,7 @@ static inline void zc_emit_ret_regs_from(ZeroCCCompiler *c, const ZeroCCType *t,
             return;
         }
     }
-    if (zc_target_traits(c)->struct_units_split_fp &&
+    if (zc_target_traits(c)->struct_units_split_fp && size > 8 &&
         (zc_struct_unit_is_fp(t, 0) || zc_struct_unit_is_fp(t, 1))) {
         bool u0fp = zc_struct_unit_is_fp(t, 0);
         bool u1fp = zc_struct_unit_is_fp(t, 1);

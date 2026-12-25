@@ -4,7 +4,7 @@ title: System V AMD64 ABI & Struct Calling Conventions (sret)
 description: Complete x86-64 System V ABI rules implemented in ZeroCC, including register assignment, by-value struct arguments, and hidden pointer (sret) returns for >16 byte structs.
 resource: abi/sysv-x86_64
 tags: [abi, x86_64, sret, structs, calling-convention, funcptr]
-timestamp: 2026-12-21T18:40:41Z
+timestamp: 2026-12-25T19:50:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -64,6 +64,7 @@ Internal model (all five ISAs): scalar `float`/`double` held as double-width 64-
 ### `__int128`, `long double`, misc
 
 - **`__int128` args (110):** two consecutive int units (lo N, hi N+1), 9–16B pattern. Caller normalizes width (`ZEXT64_128`/`SEXT64_128`/`TRUNC128_64`), records two entries (`HI128` splits hi). Past 6-unit window: stack in order, may straddle (lo `%r9`, hi stack). Callee multi-chunk save (chunk0 `stack_offset`, chunk1 `stack_offset-8`); disables frameless promotion. `test/jit/int128_args.c`, `make test-isa128`.
+- **One-word FP records (1282):** a struct or union of at most 8 bytes made only of `float`/`double` is SSE class and uses one XMM register for arguments, variadic arguments and results (`zc_sysv_sse8`). Gate `test/abi_interop/s33_small_fp_record*.c`.
 - **`long double` (868, current):** 16B, 16B-aligned object, 10B x87 payload. Named+variadic args: aligned stack objects. Scalar return ST0, complex ST0:ST1. Aggregate copies preserve payload. Record with only x87 shape (incl. union of same-shape alternatives) returns ST0; mixed union containing `long double` uses hidden return pointer. Capturing callbacks leave x87 args on stack while inserting hidden int args. Linux `ms_abi`: extended args via pointers + hidden result pointer (GCC); native PE/Win64 unchanged. Gate `test/abi_interop/s32_long_double_precision*.c`.
 - Historical (524–588, superseded by 868 where they conflict): internal double-width model, `is_long_double` marker; fixed/variadic LD + `_Complex long double` memory-class stack layout internal+external alike, complex return ST0:ST1, no frameless promotion, nested keep internal convention (526, `s29`); struct with LD member MEMORY class any size, boundary copies convert LD slots double↔80-bit recursively (nested/LD arrays/complex members), `{long double}` returns ST0, member `is_long_double` recorded at declaration, nested capture by reference (527/579, `s30`); unnamed LD varargs + `va_arg` overflow via `OP_FLD_M80REAL` (508), scalar return ST0, common type preserves marker (524, `s28`); literal `l`/`L` suffix preserved for x87 slot (570); signaling NaNs mapped by sign/exponent/payload at every m80 boundary, param conversion deferred until arg regs saved (573/588, `s31`). Direct non-MS x86-64 only; prototyped indirect LD pointers marshal same layout; other ISAs unchanged.
 - **Aggregate pointer fields (807):** x87 detection/single-field return follow inline data only; pointer member base is pointee/return type, not stored data. Stopping at pointers terminates self-referential classification; pointer-only args/returns stay integer class.

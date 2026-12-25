@@ -866,6 +866,21 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         ir_emit_store(c, VREG_0, BE(c)->fp_reg, -dst);
                     }
                 }
+            } else if (!cap_byref && !(fn->is_nested && p < fn->nested_captured_count) &&
+                       zc_sysv_sse8(c, &sym->type, is_ms_fn)) {
+                bool word = sym->type.size <= 4;
+                if (xmm_idx < BE(c)->conv->fp_arg_reg_count) {
+                    ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, word ? 1 : 0);
+                } else {
+                    if (fpstack_copy_count < 64) {
+                        fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 8 * stack_idx;
+                        fpstack_dst_off[fpstack_copy_count] = sym->stack_offset;
+                        fpstack_is_flt[fpstack_copy_count] = word ? 1 : 0;
+                        fpstack_copy_count++;
+                    }
+                    stack_idx++;
+                }
+                xmm_idx++;
             } else if (is_multi_chunk_struct) {
                 int num_chunks = (int)((sym->type.size + 7) / 8);
                 for (int ch = 0; ch < num_chunks; ch++) {
@@ -1333,7 +1348,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     c->lowering.epilogue_label = c->ir.next_label++;
     /* After every parameter save: the lea may use an argument register. */
     c->lowering.epilogue_converts_result =
-        lowering_fn && zc_a64_hfa_ret(c, &lowering_fn->return_type).lanes;
+        lowering_fn && (zc_a64_hfa_ret(c, &lowering_fn->return_type).lanes ||
+                        zc_sysv_sse8(c, &lowering_fn->return_type, lowering_fn->is_ms_abi));
     bool a64_hfa_sret = lowering_fn && zc_a64_hfa_ret(c, &lowering_fn->return_type).lanes &&
                         zc_group_current_result(c, &lowering_fn->return_type).indirect;
     if (a64_hfa_sret)
@@ -1527,6 +1543,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     if (lowering_fn)
         zc_a64_hfa_ret_exit(c, &lowering_fn->return_type, a64_hfa_sret,
                             lowering_fn->sret_stack_offset);
+    if (lowering_fn && zc_sysv_sse8(c, &lowering_fn->return_type, lowering_fn->is_ms_abi))
+        zc_sse8_ret_exit(c, &lowering_fn->return_type);
 
     if (c->tgt.isa == ISA_AARCH32 && lowering_fn && lowering_fn->is_variadic &&
         !is_ms_fn && (!lowering_fn->is_nested || lowering_fn->has_variadic_chain) &&

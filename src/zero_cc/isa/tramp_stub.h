@@ -31,6 +31,7 @@
 #include "zero_cc/ir/hfa_return.h"
 #include "zero_cc/ir/lowering/x87_ld_layout.h"
 #include "zero_cc/ir/abi_classify.h"
+#include "zero_cc/ir/lowering/sysv_eightbyte.h"
 
 /* Hard cap on the total units (sret + captures + user params) a stub
  * can re-marshal; AArch32 VFP-group stubs count 4-byte words (Sprint
@@ -46,6 +47,13 @@ static inline int zero_cc_riscv_tramp_fp_save_offset(int gpr_size) {
 
 static inline bool zero_cc_tramp_unit_is_fp(const ZeroCCType *t) {
     return (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE);
+}
+
+/* A user parameter of a nested function: scalar float/double, or on x86-64
+ * a one-word float/double record, which also arrives in an XMM register. */
+static inline bool zc_tramp_param_is_fp(const ZeroCCCompiler *c, const ZeroCCFunction *nf,
+                                        const ZeroCCType *t) {
+    return zero_cc_tramp_unit_is_fp(t) || zc_sysv_sse8(c, t, nf->is_ms_abi);
 }
 
 /* Number of ABI units this type occupies in the argument stream. */

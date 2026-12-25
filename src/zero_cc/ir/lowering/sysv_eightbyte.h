@@ -176,4 +176,14 @@ static inline bool zc_abi_struct_unit_is_fp(ZeroCCCompiler *c, const ZeroCCType 
     return zc_struct_unit_is_fp(t, u);
 }
 
+/* Sprint 1282: a record of at most one eightbyte made only of float/double is
+ * SSE class under System V x86-64: it is passed and returned in an XMM
+ * register. Lowering keeps it as an integer word and converts at the call
+ * boundary. */
+static inline bool zc_sysv_sse8(const ZeroCCCompiler *c, const ZeroCCType *t, bool ms_abi) {
+    return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !ms_abi && t &&
+           (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && t->size && t->size <= 8 &&
+           !t->is_vla_struct && zc_struct_unit_is_fp(t, 0);
+}
+
 #endif /* ZERO_CC_LOWERING_SYSV_EIGHTBYTE_H */

@@ -588,7 +588,7 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
         const ZeroCCType *t = &nf->param_types[C + ui];
         int memory_words = zc_x87_tramp_stack_words(t, ext80);
         int slots = memory_words ? memory_words : zc_x86_tramp_units(t);
-        bool isfp = !memory_words && zero_cc_tramp_unit_is_fp(t);
+        bool isfp = !memory_words && zc_tramp_param_is_fp(c, nf, t);
         if (memory_words) {
             entry_stack_n = (entry_stack_n + 1) & ~1;
             decl_stack_run = (decl_stack_run + 1) & ~1;
