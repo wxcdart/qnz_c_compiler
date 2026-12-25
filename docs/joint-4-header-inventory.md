@@ -772,3 +772,17 @@ standalone zero_rt still returns the raw negative syscall result. Internal
 runtime signatures and bare-metal output are unchanged. The fixture checks
 types at both header routes and at the standalone definitions, then checks
 short input, EOF, output and errors with each linked provider.
+
+### Linux file lock commands and ownership (Sprint 1236)
+
+Linux virtual `fcntl.h` owns `struct flock` and the POSIX lock commands.
+The record uses musl-compatible `off_t` and `pid_t`. AArch32 and RV32 use
+commands 12/13/14 for the 64-bit record; LP64 keeps 5/6/7. Linux virtual
+`sys/file.h` keeps `flock()` and `LOCK_*` without repeating the POSIX record.
+The configured route already picks physical `fcntl.h`; either include order
+with virtual `sys/file.h` now has only one record. In a split-TU test, a
+configured parent holds a write lock above 4 GiB and a separately compiled
+child query distinguishes overlapping from non-overlapping ranges. The old
+virtual query missed the overlap on both ILP32 targets. The new query and
+physical control agree on all five Linux targets. Header routing, providers,
+and non-Linux output are unchanged. Other `fcntl.h` declarations are separate.

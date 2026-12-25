@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-25T04:57:18Z
+timestamp: 2026-12-25T05:18:32Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1236: Match Linux file lock command numbers and give the record one owner.
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1235: Match Linux public read/write header and standalone types.
@@ -548,10 +551,3 @@ Updated [isa-backends.md](./isa-backends.md): bypass linking for preprocessing, 
 
 ## 2026-12-22 — Updated `build-and-verification.md`
 - Sprint 1027: Test gate-cache hits and the CI bypass separately.
-
-## 2026-12-22 — Updated `isa-backends.md`
-- Sprint 1016: route fixed-vector lowering through the shared typed layout
-
-## 2026-12-22 — Updated `isa-backends.md`
-- Sprint 1024: abi32_ret descriptor adopted by ILP32 return consumers (ret_regs.h, complex_abi.c); behavior-preserving.
-- Sprint 1015: share grouped stack layout and indirect result-pointer decisions

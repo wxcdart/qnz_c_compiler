@@ -6,6 +6,7 @@
 #include "zero_cc/types/type_system.h"
 #include "zero_cc/core/virtual_headers_avx512_fill.h"
 #include "zero_cc/core/virtual_headers_dirent.h"
+#include "zero_cc/core/virtual_headers_file_control.h"
 #include "zero_cc/core/virtual_headers_posix_types.h"
 #include "zero_cc/core/virtual_headers_stat.h"
 #include "zero_cc/core/virtual_headers_stdatomic.h"
@@ -538,36 +539,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
         );
     }
     if (strcmp(name, "unistd.h") == 0) return strdup(zc_builtin_unistd_h());
-    if (strcmp(name, "fcntl.h") == 0) {
-        return strdup(
-            "#ifndef _FCNTL_H\n#define _FCNTL_H 1\n"
-            "typedef __SIZE_TYPE__ size_t;\n"
-            "int open(const char *path, int flags, ...);\n"
-            "#ifdef __linux__\n"
-            "int openat(int fd, const char *path, int flags, ...);\n"
-            "#define AT_FDCWD (-100)\n"
-            "#define AT_SYMLINK_NOFOLLOW 0x100\n"
-            "#define AT_REMOVEDIR 0x200\n"
-            "#define AT_SYMLINK_FOLLOW 0x400\n"
-            "#define AT_EACCESS 0x200\n"
-            "#endif\n"
-            "int creat(const char *path, int mode);\n"
-            "#define O_RDONLY 0\n#define O_WRONLY 1\n#define O_RDWR 2\n"
-            "#define O_CREAT 64\n#define O_EXCL 128\n#define O_TRUNC 512\n#define O_APPEND 1024\n"
-            "#define O_NONBLOCK 2048\n"
-            /* glibc's fcntl.h also exposes the POSIX fcntl file-locking
-             * constants + struct flock (via sys/file.h) - sqlite3.c relies
-             * on this (it never includes sys/file.h on plain Linux).
-             * Linux x86-64 values: F_RDLCK=0/F_WRLCK=1/F_UNLCK=2 and
-             * F_GETLK=5/F_SETLK=6/F_SETLKW=7 (F_SETLK operates on the
-             * 64-bit struct flock; wrong values make fcntl return EINVAL,
-             * which sqlite maps to SQLITE_IOERR_LOCK / "disk I/O error"). */
-            "#define F_RDLCK 0\n#define F_WRLCK 1\n#define F_UNLCK 2\n"
-            "#define F_GETLK 5\n#define F_SETLK 6\n#define F_SETLKW 7\n"
-            "#include <sys/file.h>\n"
-            "#endif\n"
-        );
-    }
+    if (strcmp(name, "fcntl.h") == 0) return strdup(zc_builtin_fcntl_h());
     if (strcmp(name, "sys/types.h") == 0) {
         return strdup(
             "#ifndef _SYS_TYPES_H\n#define _SYS_TYPES_H 1\n"
@@ -603,22 +575,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
         );
     }
     if (strcmp(name, "sys/stat.h") == 0) return strdup(zc_builtin_stat_h());
-    if (strcmp(name, "sys/file.h") == 0) {
-        return strdup(
-            "#ifndef _SYS_FILE_H\n#define _SYS_FILE_H 1\n"
-            /* POSIX fcntl file-locking constants + struct flock (glibc
-             * x86-64 layout: short short [pad4] i64 i64 [pid i32 pad4] = 32
-             * bytes). The constants are #ifndef-guarded: fcntl.h defines
-             * them too (glibc exposes both). Linux x86-64 values:
-             * F_RDLCK=0/F_WRLCK=1/F_UNLCK=2, F_GETLK=5/F_SETLK=6/F_SETLKW=7. */
-            "#ifndef F_RDLCK\n#define F_RDLCK 0\n#define F_WRLCK 1\n#define F_UNLCK 2\n"
-            "#define F_GETLK 5\n#define F_SETLK 6\n#define F_SETLKW 7\n#define LOCK_SH 1\n#define LOCK_EX 2\n#define LOCK_NB 4\n#define LOCK_UN 8\n#endif\n"
-            "struct flock { short l_type; short l_whence; long long l_start;\n"
-            "  long long l_len; int l_pid; };\n"
-            "int flock(int fd, int operation);\n"
-            "#endif\n"
-        );
-    }
+    if (strcmp(name, "sys/file.h") == 0) return strdup(zc_builtin_sys_file_h());
     if (strcmp(name, "sys/mman.h") == 0) {
         return strdup(
             "#ifndef _SYS_MMAN_H\n#define _SYS_MMAN_H 1\n"
