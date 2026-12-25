@@ -734,3 +734,21 @@ virtual header does not define or modify feature macros to achieve this.
 A configured fixture verifies seeking back to zero and finding the same
 entry after the seek. Non-Linux visibility, record fields, routing and
 providers are unchanged. No directory declarations were added.
+
+### Linux directory declarations (Sprint 1233)
+
+The virtual Linux header declares `alphasort`, `dirfd`, `fdopendir`,
+`readdir_r`, `scandir` and `posix_getdents` in every profile. `getdents`
+requires BSD or GNU visibility (including the default GNU dialect with
+no explicit profile); `versionsort` requires explicit GNU visibility.
+The `_DEFAULT_SOURCE` and `_ALL_SOURCE` aliases follow musl. X/Open alone
+does not enable either extension. No feature macros are set by the virtual
+header.
+
+`struct posix_dent` matches musl's field types, size, alignment and
+flexible name offset on all five Linux targets. A single list supplies
+the new signatures to the payload and the type fixture. The configured
+fixture separately exercises libc's stream, sorting, and record APIs on
+both header routes. The existing `struct dirent`, providers, non-Linux
+output, and routing are unchanged. Other public type aliases, directory
+macros and legacy large-file names are outside this slice.

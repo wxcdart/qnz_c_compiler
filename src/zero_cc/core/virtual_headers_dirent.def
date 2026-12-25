@@ -1,0 +1,10 @@
+/* Linux musl declarations by feature profile. Also used by the type fixture. */
+ZC_DIRENT_BASE(int, alphasort, (const struct dirent **, const struct dirent **))
+ZC_DIRENT_BASE(int, dirfd, (DIR *))
+ZC_DIRENT_BASE(DIR *, fdopendir, (int))
+ZC_DIRENT_BASE(int, readdir_r, (DIR *, struct dirent *, struct dirent **))
+ZC_DIRENT_BASE(int, scandir, (const char *, struct dirent ***, int (*)(const struct dirent *),
+                            int (*)(const struct dirent **, const struct dirent **)))
+ZC_DIRENT_BASE(ssize_t, posix_getdents, (int, void *, size_t, int))
+ZC_DIRENT_BSD_GNU(int, getdents, (int, struct dirent *, size_t))
+ZC_DIRENT_GNU(int, versionsort, (const struct dirent **, const struct dirent **))

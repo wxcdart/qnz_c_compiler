@@ -1,13 +1,4 @@
 {
-  "dirent.h": [
-    "alphasort",
-    "dirfd",
-    "fdopendir",
-    "getdents",
-    "posix_getdents",
-    "readdir_r",
-    "scandir"
-  ],
   "fcntl.h": [
     "fcntl",
     "lockf",
