@@ -241,7 +241,6 @@
     "tzset"
   ],
   "unistd.h": [
-    "_exit",
     "acct",
     "alarm",
     "brk",
@@ -252,15 +251,8 @@
     "daemon",
     "encrypt",
     "endusershell",
-    "execl",
-    "execle",
-    "execlp",
-    "execv",
-    "execve",
-    "execvp",
     "execvpe",
     "fchownat",
-    "fexecve",
     "fork",
     "getdomainname",
     "getentropy",

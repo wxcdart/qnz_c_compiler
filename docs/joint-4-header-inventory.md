@@ -681,3 +681,14 @@ parity fixture. The runtime fixture exercises nonblocking descriptors,
 terminal names, configuration buffers and file lengths above 32 bits
 through both header routes, using the same configured musl provider.
 The header precedence, underlying types, and non-Linux payload are unchanged.
+
+### Linux process-image operations (Sprint 1226)
+
+The virtual Linux `unistd.h` matches musl for `execl`, `execle`, `execlp`,
+`execv`, `execve`, `execvp`, `fexecve` and `_Noreturn _exit` in all profiles.
+One row list generates the declarations and checks their function types
+through both header routes. The configured fixture exercises actual
+process replacement with a known child program, argument and environment
+forwarding, `PATH` lookup, and termination without exit callbacks.
+This does not add `fork`, `vfork` or `execvpe` or change libc, precedence or
+other targets' header text.

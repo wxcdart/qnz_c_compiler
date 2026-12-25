@@ -1,0 +1,9 @@
+/* Linux musl exposes these declarations in all feature profiles. */
+ZC_UNISTD_EXEC(int, execl, (const char *path, const char *arg, ...))
+ZC_UNISTD_EXEC(int, execle, (const char *path, const char *arg, ...))
+ZC_UNISTD_EXEC(int, execlp, (const char *file, const char *arg, ...))
+ZC_UNISTD_EXEC(int, execv, (const char *path, char *const argv[]))
+ZC_UNISTD_EXEC(int, execve, (const char *path, char *const argv[], char *const envp[]))
+ZC_UNISTD_EXEC(int, execvp, (const char *file, char *const argv[]))
+ZC_UNISTD_EXEC(int, fexecve, (int fd, char *const argv[], char *const envp[]))
+ZC_UNISTD_NORETURN(void, _exit, (int status))

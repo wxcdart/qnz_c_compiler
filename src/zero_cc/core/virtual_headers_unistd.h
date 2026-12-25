@@ -38,6 +38,11 @@ static inline const char *zc_builtin_unistd_h(void) {
 #define ZC_UNISTD_CONFIG(name, value) "#define " #name " " #value "\n"
 #include "zero_cc/core/virtual_headers_unistd_config.def"
 #undef ZC_UNISTD_CONFIG
+#define ZC_UNISTD_EXEC(ret, name, params) #ret " " #name #params ";\n"
+#define ZC_UNISTD_NORETURN(ret, name, params) "_Noreturn " ZC_UNISTD_EXEC(ret, name, params)
+#include "zero_cc/core/virtual_headers_unistd_exec.def"
+#undef ZC_UNISTD_NORETURN
+#undef ZC_UNISTD_EXEC
         "#endif\n"
         "int access(const char *path, int mode);\n"
         "int pipe(int pipefd[2]);\n"
