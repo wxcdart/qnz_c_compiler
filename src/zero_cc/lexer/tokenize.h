@@ -3,8 +3,58 @@
 #define ZERO_CC_LEXER_TOKENIZE_H
 
 #include "zero_cc/types/symbols.h"
+#include "zero_cc/types/type_funcs.h"
 #include "zero_cc/lexer/next.h"
 #include "zero_cc/core/preprocessor.h"
+
+/* Arithmetic type specifier words that can take part in a `_Complex` type. */
+static inline bool zc_tok_is_arith_spec(const ZeroCCToken *tok) {
+    static const char *const names[] = {"__int128", "__float128", "_Float128",
+                                        "_Float64", "_Float32", "_Float16",
+                                        "__signed__"};
+    switch (tok->type) {
+    case TK_INT: case TK_CHAR: case TK_SHORT: case TK_LONG: case TK_SIGNED:
+    case TK_UNSIGNED: case TK_FLOAT_KW: case TK_DOUBLE_KW:
+        return true;
+    case TK_IDENT: break;
+    default: return false;
+    }
+    const char *s = tok->allocated_str ? tok->allocated_str : tok->str_val;
+    if (zero_cc_tok_is_complex_spec(s)) return true;
+    for (size_t i = 0; s && i < sizeof(names) / sizeof(names[0]); i++)
+        if (strcmp(s, names[i]) == 0) return true;
+    return false;
+}
+
+static inline bool zc_tok_is_complex_word(const ZeroCCToken *tok) {
+    return tok->type == TK_IDENT &&
+        zero_cc_tok_is_complex_spec(tok->allocated_str ? tok->allocated_str : tok->str_val);
+}
+
+/* C99 6.7p1 lets qualifiers sit anywhere among the specifiers, but
+ * `double const _Complex` and `_Complex const double` misparse. In a specifier
+ * run that names `_Complex`, move `const`/`volatile` to the front. `_Complex`
+ * itself stays prefix or suffix: the two spellings take different paths in the
+ * declaration parsers, and rewriting one into the other loses support. */
+static inline void zc_hoist_complex_qualifiers(ZeroCCToken *tokens, size_t count) {
+    size_t i = 0;
+    while (i < count) {
+        size_t j = i;
+        bool complex = false;
+        for (; j < count; j++) {
+            if (tokens[j].type == TK_CONST || tokens[j].type == TK_VOLATILE) continue;
+            if (!zc_tok_is_arith_spec(&tokens[j])) break;
+            complex |= zc_tok_is_complex_word(&tokens[j]);
+        }
+        for (size_t k = i, front = i; complex && k < j; k++) {
+            if (tokens[k].type != TK_CONST && tokens[k].type != TK_VOLATILE) continue;
+            ZeroCCToken moved = tokens[k];
+            memmove(&tokens[front + 1], &tokens[front], (k - front) * sizeof(moved));
+            tokens[front++] = moved;
+        }
+        i = j > i ? j : i + 1;
+    }
+}
 
 /* Main tokenization function */
 static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
@@ -115,6 +165,7 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
         c->lex.token_count++;
         if (tok->type == TK_EOF) break;
     }
+    zc_hoist_complex_qualifiers(c->lex.tokens, c->lex.token_count);
 
     /* C23 6.4.4.1: true/false are keywords only in c23/gnu23 mode.
      * In other dialects, revert TK_TRUE/TK_FALSE to TK_IDENT so they

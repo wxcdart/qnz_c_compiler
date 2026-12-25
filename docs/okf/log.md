@@ -15,6 +15,9 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1260: qualifiers inside complex specifiers.
+
+## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1259: real value returned from complex functions.
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
