@@ -963,34 +963,26 @@ float __floatunsisf(unsigned int a) {
     return u2f(sf_round_pack(0, exp, m));
 }
 
+/* A nonzero 64-bit magnitude, rounded to nearest even. Only bits above the
+ * packer's guard/round window are folded away early, into sticky. */
+static float u64_to_sf(uint32_t sign, uint64_t u) {
+    int exp = SF_EXP_BIAS + 26;
+    while (u >= (1ULL << 27)) {
+        u = (u >> 1) | (u & 1);
+        exp++;
+    }
+    return u2f(sf_round_pack(sign, exp, u));
+}
+
 float __floatdisf(int64_t a) {
     if (a == 0) return u2f(0);
     uint32_t sign = a < 0 ? 1 : 0;
-    uint64_t u = sign ? (uint64_t)-a : (uint64_t)a;
-
-    int exp = SF_EXP_BIAS + 23;
-    /* Scale u so bit 26 is aligned */
-    while (u >= (1ULL << 24)) {
-        uint64_t low = u & 1;
-        u >>= 1;
-        u |= low;
-        exp++;
-    }
-    uint64_t m = u << 3;
-    return u2f(sf_round_pack(sign, exp, m));
+    return u64_to_sf(sign, sign ? 0 - (uint64_t)a : (uint64_t)a);
 }
 
 float __floatundisf(uint64_t a) {
     if (a == 0) return u2f(0);
-    int exp = SF_EXP_BIAS + 23;
-    while (a >= (1ULL << 24)) {
-        uint64_t low = a & 1;
-        a >>= 1;
-        a |= low;
-        exp++;
-    }
-    uint64_t m = a << 3;
-    return u2f(sf_round_pack(0, exp, m));
+    return u64_to_sf(0, a);
 }
 
 /* =========================================================================
@@ -1077,31 +1069,30 @@ double __floatunsidf(unsigned int a) {
     return u2d(df_round_pack(0, exp, m, 0));
 }
 
-double __floatdidf(int64_t a) {
-    if (a == 0) return u2d(0);
-    uint64_t sign = a < 0 ? 1 : 0;
-    uint64_t u = sign ? (uint64_t)-a : (uint64_t)a;
-
-    int exp = DF_EXP_BIAS + 52;
+static double u64_to_df(uint64_t sign, uint64_t u) {
+    int exp = DF_EXP_BIAS + 55;
     uint64_t sticky = 0;
-    while (u >= (1ULL << 53)) {
-        sticky |= (u & 1);
+    while (u >= (1ULL << 56)) {
+        sticky |= u & 1;
         u >>= 1;
         exp++;
     }
-    uint64_t m = u << 3;
-    return u2d(df_round_pack(sign, exp, m, sticky));
+    return u2d(df_round_pack(sign, exp, u, sticky));
+}
+
+double __floatdidf(int64_t a) {
+    if (a == 0) return u2d(0);
+    uint64_t sign = a < 0 ? 1 : 0;
+    return u64_to_df(sign, sign ? 0 - (uint64_t)a : (uint64_t)a);
 }
 
 double __floatundidf(uint64_t a) {
     if (a == 0) return u2d(0);
-    int exp = DF_EXP_BIAS + 52;
-    uint64_t sticky = 0;
-    while (a >= (1ULL << 53)) {
-        sticky |= (a & 1);
-        a >>= 1;
-        exp++;
-    }
-    uint64_t m = a << 3;
-    return u2d(df_round_pack(0, exp, m, sticky));
+    return u64_to_df(0, a);
 }
+
+#if defined(__arm__)
+/* musl's difftime needs this. Base PCS: the binary64 result returns in
+ * r0/r1, not d0, even for hard-float callers. */
+uint64_t __aeabi_l2d(int64_t a) { return d2u(__floatdidf(a)); }
+#endif

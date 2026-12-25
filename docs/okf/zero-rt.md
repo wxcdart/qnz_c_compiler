@@ -117,6 +117,11 @@ signed 64-bit result in the same pair. It shares the bit conversion with
 `--helper d2lz` mode calls real musl `llround` and `llroundf` and checks
 conversion boundaries without libgcc. This does not add virtual declarations.
 
+Sprint 1249 adds `__aeabi_l2d` (signed 64-bit integer to binary64, base PCS)
+for musl `difftime`. The `__floatdisf`, `__floatundisf`, `__floatdidf` and
+`__floatundidf` conversions share `u64_to_sf`/`u64_to_df`, which round to
+nearest even. The runner's `--helper l2d` mode covers both.
+
 ### AArch32 unsigned quotient and remainder
 
 Sprint 1142 supplies `__aeabi_uldivmod` from project-owned assembly in

@@ -17,7 +17,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ('--compiler', '--sysroot', '--qemu'):
         parser.add_argument(flag, required=True, type=Path)
-    parser.add_argument('--helper', choices=('f2lz', 'd2lz'), default='f2lz')
+    parser.add_argument('--helper', choices=('f2lz', 'd2lz', 'l2d'), default='f2lz')
     args = parser.parse_args()
     cc, sysroot, qemu = [p.resolve() for p in (args.compiler, args.sysroot, args.qemu)]
     lib = sysroot / 'lib'
@@ -28,6 +28,7 @@ def main():
     fixtures = {
         'f2lz': ('aarch32_llrintf.c', ('llrintf', 'rintf', 'memcpy')),
         'd2lz': ('aarch32_llround.c', ('llround', 'llroundf', 'round', 'roundf', 'memcpy')),
+        'l2d': ('aarch32_difftime.c', ('difftime', 'memcpy')),
     }
     fixture_name, member_names = fixtures[args.helper]
     fixture = ROOT / 'test/sysroot' / fixture_name
