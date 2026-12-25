@@ -703,3 +703,14 @@ descriptor without reading a virtual `struct stat`. The stat payload moved
 into its own header without changing its record layout, routing, or
 non-Linux declarations. Other filesystem, record-layout and time64 rows
 are separate work.
+
+### Linux file creation and ownership declarations (Sprint 1230)
+
+Unconditional musl profiles agree on `fchmodat`, `umask`, `mkdirat`,
+`mkfifo` and `mkfifoat` in `sys/stat.h`, and `chown`, `lchown` and `fchownat`
+in `unistd.h`. A shared signature list preserves these header groups and
+lets both routes use the same compile checks. Configured musl runs exercise
+mode changes, umask, directory and FIFO creation, and ownership calls on a
+regular file and a dangling symlink. The harness checks actual filesystem
+effects without using the virtual `struct stat` layout. Routing, providers,
+non-Linux output and the stat/time64 ABI are unchanged.

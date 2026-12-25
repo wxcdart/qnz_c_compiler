@@ -68,6 +68,11 @@ static inline const char *zc_builtin_unistd_h(void) {
         "int fcntl(int fd, int cmd, ...);\n"
         "#ifdef __linux__\n"
         "int fchown(int fd, uid_t owner, gid_t group);\n"
+#define ZC_UNISTD_OWNER(ret, name, params) #ret " " #name #params ";\n"
+#define ZC_STAT_FILE(ret, name, params)
+#include "zero_cc/core/virtual_headers_file_permissions.def"
+#undef ZC_STAT_FILE
+#undef ZC_UNISTD_OWNER
         "#else\n"
         "int fchmod(int fd, int mode);\n"
         "int fchown(int fd, int owner, int group);\n"

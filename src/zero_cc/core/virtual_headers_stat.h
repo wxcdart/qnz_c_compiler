@@ -29,6 +29,11 @@ static inline const char *zc_builtin_stat_h(void) {
         "int chmod(const char *path, int mode);\n"
         "#ifdef __linux__\n"
         "int fchmod(int fd, mode_t mode);\n"
+#define ZC_STAT_FILE(ret, name, params) #ret " " #name #params ";\n"
+#define ZC_UNISTD_OWNER(ret, name, params)
+#include "zero_cc/core/virtual_headers_file_permissions.def"
+#undef ZC_UNISTD_OWNER
+#undef ZC_STAT_FILE
         "#endif\n"
         "#define S_ISREG(m) (((m) & 61440) == 32768)\n"
         "#define S_ISDIR(m) (((m) & 61440) == 16384)\n"

@@ -1,0 +1,10 @@
+/* Linux musl file permissions and creation API, grouped by owning header.
+ * Intentionally multiply included by the header generators and parity fixture. */
+ZC_STAT_FILE(int, fchmodat, (int, const char *, mode_t, int))
+ZC_STAT_FILE(mode_t, umask, (mode_t))
+ZC_STAT_FILE(int, mkdirat, (int, const char *, mode_t))
+ZC_STAT_FILE(int, mkfifo, (const char *, mode_t))
+ZC_STAT_FILE(int, mkfifoat, (int, const char *, mode_t))
+ZC_UNISTD_OWNER(int, chown, (const char *, uid_t, gid_t))
+ZC_UNISTD_OWNER(int, lchown, (const char *, uid_t, gid_t))
+ZC_UNISTD_OWNER(int, fchownat, (int, const char *, uid_t, gid_t, int))

@@ -194,16 +194,11 @@
     "sigwaitinfo"
   ],
   "sys/stat.h": [
-    "fchmodat",
     "fstatat",
     "futimens",
     "lchmod",
-    "mkdirat",
-    "mkfifo",
-    "mkfifoat",
     "mknod",
     "mknodat",
-    "umask",
     "utimensat"
   ],
   "sys/time.h": [
@@ -243,7 +238,6 @@
     "acct",
     "alarm",
     "brk",
-    "chown",
     "chroot",
     "crypt",
     "ctermid",
@@ -251,7 +245,6 @@
     "encrypt",
     "endusershell",
     "execvpe",
-    "fchownat",
     "fork",
     "getdomainname",
     "getentropy",
@@ -263,7 +256,6 @@
     "getpass",
     "getusershell",
     "issetugid",
-    "lchown",
     "lockf",
     "nice",
     "pause",
