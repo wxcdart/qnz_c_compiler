@@ -714,3 +714,13 @@ mode changes, umask, directory and FIFO creation, and ownership calls on a
 regular file and a dangling symlink. The harness checks actual filesystem
 effects without using the virtual `struct stat` layout. Routing, providers,
 non-Linux output and the stat/time64 ABI are unchanged.
+
+### Linux directory record field types (Sprint 1231)
+
+Linux virtual `struct dirent` now uses an unsigned inode field and the
+target's signed 64-bit offset type. The header moved into its own payload;
+size, alignment and field offsets stayed the same in both routes. The
+configured `readdir` fixture checks the actual entry inode against the
+host filesystem. Non-Linux output, header precedence and providers are
+unchanged. Additional directory APIs and independent `ino_t` contracts
+remain separate.

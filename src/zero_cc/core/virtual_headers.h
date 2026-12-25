@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include "zero_cc/types/type_system.h"
 #include "zero_cc/core/virtual_headers_avx512_fill.h"
+#include "zero_cc/core/virtual_headers_dirent.h"
 #include "zero_cc/core/virtual_headers_posix_types.h"
 #include "zero_cc/core/virtual_headers_stat.h"
 #include "zero_cc/core/virtual_headers_stdatomic.h"
@@ -727,23 +728,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#endif\n"
         );
     }
-    if (strcmp(name, "dirent.h") == 0) {
-        return strdup(
-            "#ifndef _DIRENT_H\n#define _DIRENT_H 1\n"
-            /* glibc x86-64 struct dirent layout (280 bytes): d_ino u64 @0,
-             * d_off s64 @8, d_reclen u16 @16, d_type u8 @18, d_name[256]. */
-            "struct dirent { long long d_ino; long long d_off;"
-            " unsigned short d_reclen; unsigned char d_type;"
-            " char d_name[256]; };\n"
-            "typedef struct __dirstream DIR;\n"
-            "DIR* opendir(const char *name);\n"
-            "struct dirent* readdir(DIR *dir);\n"
-            "int closedir(DIR *dir);\n"
-            "void rewinddir(DIR *dir);\n"
-            "void seekdir(DIR *dir, long loc);\nlong telldir(DIR *dir);\n"
-            "#endif\n"
-        );
-    }
+    if (strcmp(name, "dirent.h") == 0) return strdup(zc_builtin_dirent_h());
     if (strcmp(name, "pwd.h") == 0) {
         return strdup(
             "#ifndef _PWD_H\n#define _PWD_H 1\n"

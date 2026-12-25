@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1231: Match Linux virtual `dirent` field types to musl. Split the payload out without changing record size, offsets, non-Linux declarations or routing.
 - Sprint 1230: Match eight Linux file creation and ownership declarations in virtual `sys/stat.h` and `unistd.h`, using shared signature rows without changing providers or record layouts.
 - Sprint 1228: Put Linux `fchmod(int, mode_t)` in virtual `sys/stat.h` and give `fchown` its musl UID/GID types in `unistd.h`. Split the stat payload without changing record layouts or non-Linux declarations.
 - Sprint 1229: Add `tools/toolchain/update_musl.sh` for scripted vendored-musl updates: HTTPS download of a named release, caller-supplied SHA-256 verified fail-closed, extracted `VERSION` validation, header-diff report against the vendored tree (Joint 4 tripwire), wholesale source replacement (no local patches), functional version-reference rewrite, and riscv32 prefix rebuild via `setup_musl_cross.sh`. `--dry-run` changes nothing; dry-run tested against the current 1.2.6 tree, no version bump.
