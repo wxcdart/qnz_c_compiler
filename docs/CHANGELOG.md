@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1245: every member after the first in a struct, union or enum specifier list now keeps its own stars and array bounds (`struct in a, x[2];`), and function pointer declarators work there.
 - Sprint 1244: `_Complex T *`, its typedefs and complex pointer members are now pointers to complex, not complex pointers. A member after a pointer in one declaration list (`char *q, c;`) no longer takes pointer size.
 - Sprint 1243: `_Generic`, `__typeof__` and `__builtin_types_compatible_p` now see a member's declared type: plain `char`, `long double`, `__float128`, complex values, qualifiers and function pointers no longer collapse to the bare storage type. Layout and ABI are unchanged.
 - Sprint 1242: Give virtual Linux `struct tm` the two musl extension members, so musl calendar calls no longer write past the caller's object. Their public names follow musl's feature macros. Bare-metal output is unchanged.

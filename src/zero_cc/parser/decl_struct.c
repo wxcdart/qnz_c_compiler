@@ -733,7 +733,12 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 continue;
             }
 
-            /* Named struct/union member */
+            /* Named struct/union member. Every declarator in the list takes
+             * this same path: its own stars, bounds, width and attributes. */
+            size_t spec_align = member_align, spec_vec_size = member_vec_size;
+        next_declarator:
+            member_align = spec_align;
+            member_vec_size = spec_vec_size;
             {
                 size_t probe = 0;
                 while (zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) {
@@ -1134,126 +1139,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     }
                 }
             }
-            if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) {
+            if (c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
                 c->lex.token_pos++;
-            } else if (c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
-                /* Sprint 72: comma declarators of struct/union/enum
-                 * members (`struct s5 x, y;`, `struct qhdr *link, *rlink;`;
-                 * c-torture 20011229-1, 920428-2).  Each declarator keeps
-                 * the member's base type; its own star run decides
-                 * pointer-ness (C99 6.7.5). */
-                while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
-                    c->lex.token_pos++;
-                    int cptr = 0;
-                    while (c->lex.token_pos < c->lex.token_count &&
-                           (c->lex.tokens[c->lex.token_pos].type == TK_STAR ||
-                            c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
-                            c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE)) {
-                        if (c->lex.tokens[c->lex.token_pos].type == TK_STAR) cptr++;
-                        c->lex.token_pos++;
-                    }
-                    if (c->lex.token_pos >= c->lex.token_count ||
-                        (c->lex.tokens[c->lex.token_pos].type != TK_IDENT &&
-                         c->lex.tokens[c->lex.token_pos].type != TK_COLON)) {
-                        while (c->lex.token_pos < c->lex.token_count &&
-                               c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
-                        if (c->lex.token_pos < c->lex.token_count) c->lex.token_pos++;
-                        break;
-                    }
-                    char cname[128] = "";
-                    if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
-                        snprintf(cname, sizeof(cname), "%s", c->lex.tokens[c->lex.token_pos].str_val);
-                        c->lex.token_pos++;
-                    }
-                    /* Array suffixes on the comma declarator: take the
-                     * first declarator's dimensions (the common case is
-                     * no arrays at all). */
-                    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
-                        c->lex.token_pos++;
-                        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) {
-                            while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) c->lex.token_pos++;
-                        }
-                        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
-                    }
-                    /* Sprint 450: comma-declarator bit-field
-                     * (`enum E e:2, f:3;`) - previously the width was
-                     * never parsed and the declaration errored. */
-                    bool c_is_bf = false;
-                    uint8_t c_bw = 0;
-                    if (c->lex.token_pos < c->lex.token_count &&
-                        c->lex.tokens[c->lex.token_pos].type == TK_COLON) {
-                        c_is_bf = true;
-                        if (inner_type.is_atomic) diag_report_error_at_token(c, "bit-field '%s' has atomic type", cname);
-                        c->lex.token_pos++;
-                        int64_t bw = zero_cc_eval_const_expr(c);
-                        c_bw = (bw > 0) ? (uint8_t)bw : 0;
-                    }
-                    bool c_ptr = (cptr > 0) || dcl_is_fnptr;
-                    size_t c_align = c_ptr ? 8 : effective_align;
-                    size_t c_size = c_ptr ? 8 : base_size;
-                    if (!c_ptr && is_array) c_size *= elem_count;
-                    if (c_is_bf && !c_ptr && !is_union) {
-                        size_t m_offset;
-                        uint8_t m_bit_off;
-                        zc_bitfield_place(&bf_bit_pos, base_size, c_bw,
-                                          packed_layout, member_align,
-                                          &m_offset, &m_bit_off);
-                        in_bitfield = c_bw > 0;
-                        current_offset = (bf_bit_pos + 7) / 8;
-                        if (cname[0] == '\0' &&
-                            (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_AARCH64) &&
-                            (member_align > base_align ? member_align : base_align) > bf_unnamed_align)
-                            bf_unnamed_align = member_align > base_align ? member_align : base_align;
-                        if (c_bw > 0 && cname[0] != '\0' && struct_member_room(c, &st)) {
-                            ZeroCCStructMember *m = &st.members[st.member_count++];
-                            snprintf(m->name, sizeof(m->name), "%s", cname);
-                            m->offset = m_offset;
-                            m->size = base_size;
-                            m->align = effective_align;
-                            m->is_flexible = false;
-                            m->is_bitfield = true;
-                            m->bit_offset = m_bit_off;
-                            m->bit_width = c_bw;
-                            bool t_signed = !is_enum && (inner_type.tag != TYPE_BOOL && inner_type.tag != TYPE_UINT8 &&
-                                                         inner_type.tag != TYPE_UINT16 && inner_type.tag != TYPE_UINT32 &&
-                                                         inner_type.tag != TYPE_UINT64);
-                            m->is_signed = t_signed;
-                            m->tag = (inner_type.tag == TYPE_BOOL) ? TYPE_BOOL : (t_signed ? TYPE_INT32 : TYPE_UINT32);
-                        }
-                    } else if (is_union) {
-                        if (struct_member_room(c, &st)) {
-                            ZeroCCStructMember *m = &st.members[st.member_count++];
-                            snprintf(m->name, sizeof(m->name), "%s", cname);
-                            m->offset = 0;
-                            m->size = c_size;
-                            m->align = c_align;
-                            m->is_flexible = false;
-                            m->is_bitfield = false;
-                            m->is_signed = true;
-                            m->tag = c_ptr ? TYPE_PTR : (is_enum ? TYPE_ENUM : (inner_is_union ? TYPE_UNION : TYPE_STRUCT));
-                            m->base = zero_cc_type_alloc_base(&inner_type);
-                            if (m->size > max_size) max_size = m->size;
-                        }
-                    } else {
-                        current_offset = (current_offset + c_align - 1) & ~(c_align - 1);
-                        if (struct_member_room(c, &st)) {
-                            ZeroCCStructMember *m = &st.members[st.member_count++];
-                            snprintf(m->name, sizeof(m->name), "%s", cname);
-                            m->offset = current_offset;
-                            m->size = c_size;
-                            m->align = c_align;
-                            m->is_flexible = false;
-                            m->is_bitfield = false;
-                            m->tag = c_ptr ? TYPE_PTR : (is_enum ? TYPE_ENUM : (inner_is_union ? TYPE_UNION : TYPE_STRUCT));
-                            m->base = zero_cc_type_alloc_base(&inner_type);
-                            if (!c_ptr && is_array) m->tag = TYPE_ARRAY;
-                            current_offset += c_size;
-                            bf_bit_pos = current_offset * 8;
-                        }
-                    }
-                }
-                if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
+                goto next_declarator;
             }
+            if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
             continue;
             }
         }
