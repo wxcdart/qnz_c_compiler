@@ -7,6 +7,7 @@
 #ifndef ZERO_CC_ISA_A64_TRAMP_HFA_H
 #define ZERO_CC_ISA_A64_TRAMP_HFA_H
 
+#include "zero_cc/ir/lowering/a64_pair.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 
 typedef struct {
@@ -46,6 +47,34 @@ static inline bool zc_a64_tramp_hfa_entry(ZeroCCCompiler *c, const ZeroCCFunctio
 static inline void zc_a64_tramp_hfa_reserve(ZcA64TrampHfa *h, size_t *end) {
     *end += ((size_t)h->words * 8 + 15) & ~(size_t)15;
     h->top = (int)*end;
+}
+
+/* A two-GP-word value that AAPCS64 never splits between x7 and the stack
+ * (record or __int128; not a vector or a VLA record's pointer/size pair). */
+static inline bool a64_tramp_pair(const ZeroCCType *t) {
+    return !zero_cc_tramp_unit_is_fp(t) && zero_cc_tramp_unit_slots(t) == 2 &&
+           !zero_cc_type_is_vector(t) && !t->is_vla_struct;
+}
+
+/* C.10 on the output side: skip to an even register, or pad the outgoing
+ * stack to 16 bytes with a unit whose value is unused. */
+static inline void a64_tramp_even(ZeroCCTrampUnit *u, int *n, int *gpr_run, int *stack_run,
+                           const ZeroCCType *t) {
+    if (!zc_a64_even_pair(t)) return;
+    if (*gpr_run < 8) *gpr_run += *gpr_run & 1;
+    if (*gpr_run >= 8 && (*stack_run & 1) && *n < ZERO_CC_TRAMP_MAX_UNITS) {
+        u[*n] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = (*stack_run)++, .src = 6};
+        (*n)++;
+    }
+}
+
+/* The same two rules on the entry side of the stub. */
+static inline void a64_tramp_entry_pair(int *e_gpr, int *e_shared, const ZeroCCType *t) {
+    if (zc_a64_even_pair(t)) {
+        if (*e_gpr < 8) *e_gpr += *e_gpr & 1;
+        if (*e_gpr >= 8) *e_shared += *e_shared & 1;
+    }
+    if (*e_gpr == 7 && a64_tramp_pair(t)) *e_gpr = 8;
 }
 
 #endif

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1291: nested functions passing two-word values through a pointer were
+  still wrong when compiled through assembly text (`-S`). The text form of the
+  stub now places arguments the same way as the direct object output.
 - Sprint 1290: on 64-bit ARM, `__int128` and records with a 16-byte-aligned
   member now start at an even register or a 16-byte stack slot, so they match
   GCC. An aligned attribute on the record type alone no longer pads `va_arg`.

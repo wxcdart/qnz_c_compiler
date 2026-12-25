@@ -112,11 +112,12 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         int memory_words = zc_x87_tramp_stack_words(t, ext80);
         int slots = memory_words ? memory_words : tramp_asm_slots(c, t);
         bool isfp = !memory_words && zc_tramp_param_is_fp(c, nf, t);
-        bool rv32_i64 = c->tgt.isa == ISA_RISCV32 && slots == 2 &&
-                        (t->tag == TYPE_INT64 || t->tag == TYPE_UINT64);
+        if (c->tgt.isa == ISA_AARCH64) a64_tramp_entry_pair(&e_gpr, &e_shared, t);
         if (memory_words) e_shared = (e_shared + 1) & ~1;
         for (int w = 0; w < slots && ue_n < ZERO_CC_TRAMP_MAX_UNITS; w++) {
-            int sidx = memory_words ? p->gpr_cap : isfp ? e_fp : e_gpr + (rv32_i64 ? w : 0);
+            /* AArch32 advances its cursor per word below. */
+            int sidx = memory_words ? p->gpr_cap
+                     : (isfp ? e_fp : e_gpr) + (c->tgt.isa == ISA_AARCH32 ? 0 : w);
             int cap = isfp ? 8 : p->gpr_cap;
             ue_isfp[ue_n] = isfp;
             if (sidx < cap) { ue_reg[ue_n] = sidx; ue_stk[ue_n] = -1; }
@@ -161,6 +162,10 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
             (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
             !zero_cc_type_is_vector(t) && t->size > (size_t)(is_32 ? 8 : 16);
         int words = (int)((t->size + (size_t)(p->word - 1)) / (size_t)p->word);
+        if (c->tgt.isa == ISA_AARCH64) {
+            a64_tramp_even(p->u, &n, &gpr_run, &decl_stack_run, t);
+            if (gpr_run == 7 && a64_tramp_pair(t)) gpr_run = 8;
+        }
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return false;
             p->u[n].is_fp = isfp;
@@ -206,6 +211,9 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         if (h->lanes) {
             zc_a64_tramp_hfa_reserve(h, &image_end);
             has_image = true;
+        } else if (c->tgt.isa == ISA_AARCH64) {
+            a64_tramp_even(p->u, &n, &gpr_run, &decl_stack_run, t);
+            if (gpr_run == 7 && a64_tramp_pair(t)) gpr_run = 8;
         }
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS || (!h->lanes && j >= ue_n)) return false;
@@ -415,7 +423,7 @@ static void tramp_asm_emit_aarch64(ZeroCCCompiler *c,
                 fprintf(out, "\tldr\t%s, [x9, #%d]\n", tmp, a->src_off);
             } else if (a->src == 5) {
                 fprintf(out, "\tsub\tx10, x29, #%d\n", a->src_off);
-            } else {
+            } else if (a->src != 6) { /* 6: alignment pad */
                 tramp_asm_a64_frame(out, true, tmp, a->src_off);
             }
             fprintf(out, "\tstr\t%s, [sp, #-8]!\n", tmp);
