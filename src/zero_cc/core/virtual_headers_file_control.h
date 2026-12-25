@@ -17,7 +17,7 @@ static inline const char *zc_builtin_fcntl_h(void) {
         "#define AT_SYMLINK_FOLLOW 0x400\n"
         "#define AT_EACCESS 0x200\n"
         "#endif\n"
-        "int creat(const char *path, int mode);\n"
+        "#ifndef __linux__\nint creat(const char *path, int mode);\n#endif\n"
         "#define O_RDONLY 0\n#define O_WRONLY 1\n#define O_RDWR 2\n"
         "#define O_CREAT 64\n#define O_EXCL 128\n#define O_TRUNC 512\n#define O_APPEND 1024\n"
         "#define O_NONBLOCK 2048\n"
@@ -31,6 +31,13 @@ static inline const char *zc_builtin_fcntl_h(void) {
         "#endif\n"
         ZC_VIRTUAL_LINUX_OFF_T
         ZC_VIRTUAL_LINUX_PID_T
+        "#ifndef __DEFINED_mode_t\n"
+        "typedef unsigned int mode_t;\n"
+        "#define __DEFINED_mode_t\n"
+        "#endif\n"
+#define ZC_FCNTL_DECL(ret, name, params) #ret " " #name #params ";\n"
+#include "zero_cc/core/virtual_headers_fcntl_declarations.def"
+#undef ZC_FCNTL_DECL
         "struct flock { short l_type; short l_whence; off_t l_start;"
         " off_t l_len; pid_t l_pid; };\n"
         "#else\n"

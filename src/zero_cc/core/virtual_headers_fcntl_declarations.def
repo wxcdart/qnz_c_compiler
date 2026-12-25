@@ -1,0 +1,4 @@
+/* Linux file-control declarations shared with the header parity fixture. */
+ZC_FCNTL_DECL(int, creat, (const char *path, mode_t mode))
+ZC_FCNTL_DECL(int, fcntl, (int fd, int cmd, ...))
+ZC_FCNTL_DECL(int, posix_fallocate, (int fd, off_t offset, off_t length))

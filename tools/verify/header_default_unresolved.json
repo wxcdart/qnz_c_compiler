@@ -1,9 +1,7 @@
 {
   "fcntl.h": [
-    "fcntl",
     "lockf",
-    "posix_fadvise",
-    "posix_fallocate"
+    "posix_fadvise"
   ],
   "inttypes.h": [
     "imaxabs",

@@ -786,3 +786,16 @@ child query distinguishes overlapping from non-overlapping ranges. The old
 virtual query missed the overlap on both ILP32 targets. The new query and
 physical control agree on all five Linux targets. Header routing, providers,
 and non-Linux output are unchanged. Other `fcntl.h` declarations are separate.
+
+### Linux file-control declarations (Sprint 1237)
+
+Linux virtual `fcntl.h` now declares `fcntl` and `posix_fallocate` without
+requiring `unistd.h`; `unistd.h` alone no longer provides either. The
+`posix_fallocate` offset and length both use the existing 64-bit `off_t`,
+including on ILP32. `creat` takes `mode_t`, matching configured musl. The
+three signature rows also drive the type fixture. Separate checks cover
+header ownership and include order, link against the existing provider,
+and allocation of a 4 KiB range above 4 GiB with both header routes. The
+lock record and commands, other aliases, routing, and non-Linux output are
+unchanged. The two exact `fcntl.h` rows leave the default unresolved
+ledger, from 254 to 252 names per GNU mode. Exclusions are unchanged.

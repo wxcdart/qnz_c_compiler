@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1237: Put Linux virtual `fcntl` and `posix_fallocate` in `fcntl.h`, use `off_t` for both allocation arguments, and give `creat` its `mode_t` parameter.
 - Sprint 1236: Fix Linux virtual `fcntl.h` lock commands on AArch32 and RV32 and give the POSIX lock record one owner. Provider selection and non-Linux output are unchanged.
 - Sprint 1235: Match Linux public `read` and `write` types in virtual `unistd.h` and standalone zero_rt. Preserve provider selection, raw standalone errors and internal runtime types.
 - Sprint 1234: Match musl for Linux virtual `pread` and `pwrite`: signed `ssize_t` results, `size_t` counts, and a const write buffer. The provider and legacy aliases are unchanged.
