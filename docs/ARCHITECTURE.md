@@ -69,6 +69,8 @@ The common scalar float path represents `float` computations in double-width tem
 
 Use the [change-to-gate table](../AGENTS.md#6-change-class-to-gate) and [verification guide](./okf/build-and-verification.md). `make test-simd` exists: it runs the float and integer vectorizer corpora plus the AVX-512, NEON, SVE and RVV gates when their prerequisites are available. `make test-zir-parity` covers canonical round trips and execution parity; `make test-zir-python` checks the generated builder; `make test-opcode-table` checks stable opcode names, the hosted registry and the generated README IR counts. Use the appropriate raw/text differential and actual target execution for emitter changes. Do not count a skipped target as a pass. The per-push/PR AVX-512 codegen gate is required; the separate Intel SDE execution check runs nightly or by manual dispatch.
 
+The ILP32 CI job keeps the self-contained RISC-V binary128 ABI case in the strict raw QEMU corpus. A separate [configured-musl check](./okf/build-and-verification.md#cross-isa-raw-emitter-gate-make-test-isa-qemu) tests the `strtold` declaration and the real provider on both RISC-V widths.
+
 The [opt-in shared ticket pilot](./okf/build-and-verification.md#shared-pass-tickets-opt-in) reuses eight audited structural opcode-table sub-gates across trees when their inputs match. It does not skip compiler execution gates or change landing policy.
 
 The [opt-in landing queue](./okf/build-and-verification.md#opt-in-landing-queue) couples the lease CAS and the actual main fast-forward in one Git transaction. It does not change the manual window until participating lanes adopt it.

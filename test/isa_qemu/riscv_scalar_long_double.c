@@ -1,5 +1,4 @@
 #include <float.h>
-#include <stdlib.h>
 
 #if defined(__riscv)
 #include <stdarg.h>
@@ -11,11 +10,7 @@
 
 _Static_assert(sizeof(long double) == 16 && LDBL_MANT_DIG == 113 &&
                LDBL_MAX_EXP == 16384, "RISC-V Linux scalar long double is binary128");
-_Static_assert(_Generic(&strtold, long double (*)(const char *, char **): 1, default: 0),
-               "strtold has the ISO signature");
-
 static volatile long double initial = (1.L + 0x1p-101L);
-static volatile long double near_one;
 static volatile long double tiny = 0x1p-16494L;
 static volatile double d = -1.25;
 static volatile float f = 1.5f;
@@ -80,9 +75,8 @@ static int part_pointer(void) {
 }
 
 int main(void) {
-    char *end = NULL;
-    near_one = strtold("0x1.00000000000000000000000008p0;", &end);
-    if (near_one != Q || !end || *end != ';' || near_one <= 1.L || initial != Q) return 1;
+    long double near_one = initial;
+    if (near_one != Q || near_one <= 1.L) return 1;
     if (split(1, 2, 3, 4, 5, 6, 7, near_one, 77) != SUM) return 2;
     if (stacked(1, 2, 3, 4, 5, 6, 7, 8, 9, near_one, 99) != Q) return 3;
     int (*volatile indirect)(int, ...) = reg_args;

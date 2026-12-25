@@ -14,6 +14,9 @@ status: active
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
+## 2026-12-25 — Updated `build-and-verification.md`
+- Sprint 1218: Keep binary128 ABI coverage in the default raw QEMU corpus and run the RISC-V `strtold` contract in a dedicated configured-musl gate.
+
 ## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1215 gives RV32/RV64 hosted scalar `long double` the binary128 value model, including the respective indirect/GPR ABI and the precise variadic scalar placement. Wide floating complex storage keeps binary128 component aliases on both widths without changing the runtime complex arithmetic model. Virtual `stdlib.h` declares `strtold` for Linux with musl as the provider.
 

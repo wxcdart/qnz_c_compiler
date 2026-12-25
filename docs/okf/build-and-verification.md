@@ -630,6 +630,14 @@ eligible comparison must pass (Sprint 542). Subsets:
 `isa_qemu_diff.py --strict --opt-level 2|3`, `--isa <arch>`;
 `python3 -m unittest discover -s test/verify` for runner regressions.
 
+The RISC-V scalar/complex binary128 fixture is self-contained and stays
+in the raw corpus. The CI `RISC-V strtold with configured musl` step
+packages its two RISC-V musl prefixes with ZeroCC's compiler-support
+archive and checks the ISO declaration, binary128 return value and end
+pointer through virtual and configured headers at O0–O3. Its own-linker
+links do not use the system linker or libgcc. To run one width locally:
+`sh test/abi_interop/riscv_strtold_provider/run.sh riscv32 PATH_TO_SYSROOT`.
+
 Toolchain facts: setup builds musl with the system cross gcc
 (aarch64/arm/riscv64) and host **`gcc-15`** for x86_64 (Sprint 142,
 uniform with c-torture/C23; rebuild with `--ccbin gcc-15`); riscv32 uses

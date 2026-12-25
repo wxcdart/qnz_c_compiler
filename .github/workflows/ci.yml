@@ -461,6 +461,14 @@ jobs:
       - name: ILP32 differential smoke (80 deterministic cases)
         run: python3 tools/verify/ilp32_fuzz.py --seed 1 --n 8 --jobs 4
 
+      - name: RISC-V strtold with configured musl
+        run: |
+          for isa in riscv32 riscv64; do
+            sh tools/toolchain/build_sysroot.sh --arch "$isa" \
+              --from-prefix "$RUNNER_TEMP/musl-prefix/$isa" --out-root "$RUNNER_TEMP/strtold-sysroots"
+            sh test/abi_interop/riscv_strtold_provider/run.sh "$isa" "$RUNNER_TEMP/strtold-sysroots/$isa"
+          done
+
       - name: Five-ISA QEMU differential, full corpus (raw AOT)
         # Sprint 532: CI previously ran only the two loop-idiom files of
         # the 63-file corpus.  The full corpus at -O2 is ~315 strict

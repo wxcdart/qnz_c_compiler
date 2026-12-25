@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1218: Keep the RISC-V scalar and complex binary128 ABI case in the raw QEMU corpus, and test `strtold` separately against configured musl with both header routes. No compiler changes or test exclusions.
+
 - Sprint 1215: Match the hosted RISC-V scalar binary128 `long double` object, calls and limits to musl on RV64/RV32; expose ISO `strtold` in virtual Linux `stdlib.h` with the existing musl provider. RISC-V wide floating complex components remain usable through scalar `long double` pointers. The existing nonquad ILP32 variadic paths and parked declarations are unchanged.
 
 - Sprint 1214: Report the existing AArch64 Linux binary128 `long double` precision, range and exact constants through `<float.h>` and matching compiler predefines. Other targets, libc and header precedence are unchanged.
