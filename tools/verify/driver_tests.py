@@ -1446,6 +1446,7 @@ def main():
         # resolved against the merged registry in JIT mode).
         expect_program("crossptr2", [src("ptr_main.c"), src("ptr_impl.c")])
         expect_program("constexpr-init", [src("constexpr_init.c"), "-std=gnu23"])
+        expect_program("complex-member-specs", [src("complex_member_specs.c")])
         rc, out, err = run_zerocc([src("constexpr_nonconst.c"), "-std=gnu23", "-c", "-o",
                                    os.devnull])
         check("constexpr-nonconst-rejected",

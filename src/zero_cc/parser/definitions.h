@@ -842,7 +842,9 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
     else if (t == TK_IDENT && zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].str_val)) {
         /* C99 6.7.2.3 prefix complex: `typedef _Complex double C;` */
         c->lex.token_pos++;
-        ZeroCCType inner = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
+        /* `typedef _Complex C;` is `_Complex double` (GNU). */
+        ZeroCCType inner = zero_cc_tok_is_type_start(c, c->lex.token_pos)
+            ? zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos) : zero_cc_type_double();
         zc_reject_complex_decimal(c, &inner);
         ttype = zc_type_complex_leaf(inner, false, false);
     }

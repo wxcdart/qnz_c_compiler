@@ -54,6 +54,50 @@ static bool zc_member_declares_array(const ZeroCCCompiler *c) {
            c->lex.tokens[p + 1].type == TK_LBRACKET;
 }
 
+/* Consume a run of qualifiers, `_Atomic` and `_Complex` around a member's base
+ * type, in any order (C99 6.7.2p2). A run without `_Complex` is left alone. */
+static bool zc_member_complex_run(ZeroCCCompiler *c, bool *is_const,
+                                  bool *is_volatile, bool *is_atomic) {
+    size_t p = c->lex.token_pos;
+    bool cx = false, co = false, vo = false, at = false;
+    for (; p + 1 < c->lex.token_count; p++) {
+        ZeroCCTokType t = c->lex.tokens[p].type;
+        if (t == TK_CONST) co = true;
+        else if (t == TK_VOLATILE) vo = true;
+        else if (t == TK_ATOMIC && c->lex.tokens[p + 1].type != TK_LPAREN) at = true;
+        else if (t == TK_IDENT && zero_cc_tok_is_complex_spec(c->lex.tokens[p].str_val)) cx = true;
+        else if (t != TK_RESTRICT) break;
+    }
+    if (!cx) return false;
+    *is_const |= co;
+    *is_volatile |= vo;
+    *is_atomic |= at;
+    c->lex.token_pos = p;
+    return true;
+}
+
+/* `_Atomic(double _Complex)`: step over `_Atomic (` so the specifiers inside
+ * parse as a member's own. Only for a parenthesized complex specifier list. */
+static bool zc_member_open_atomic_complex(ZeroCCCompiler *c) {
+    size_t p = c->lex.token_pos;
+    if (p + 2 >= c->lex.token_count || c->lex.tokens[p].type != TK_ATOMIC ||
+        c->lex.tokens[p + 1].type != TK_LPAREN)
+        return false;
+    bool cx = false;
+    for (p += 2; p < c->lex.token_count; p++) {
+        ZeroCCTokType t = c->lex.tokens[p].type;
+        if (t == TK_IDENT && zero_cc_tok_is_complex_spec(c->lex.tokens[p].str_val)) cx = true;
+        else if (t != TK_CONST && t != TK_VOLATILE && t != TK_FLOAT_KW &&
+                 t != TK_DOUBLE_KW && t != TK_LONG && t != TK_SHORT && t != TK_INT &&
+                 t != TK_CHAR && t != TK_SIGNED && t != TK_UNSIGNED &&
+                 !(t == TK_IDENT && zero_cc_tok_is_type_start(c, p)))
+            break;
+    }
+    if (!cx || p >= c->lex.token_count || c->lex.tokens[p].type != TK_RPAREN) return false;
+    c->lex.token_pos += 2;
+    return true;
+}
+
 static ZeroCCASTArena *zc_ensure_tu_ast_arena(ZeroCCCompiler *c) {
     if (!c->tu_ast_arena) {
         ZeroCCASTArena *a = (ZeroCCASTArena *)malloc(sizeof(ZeroCCASTArena));
@@ -1167,23 +1211,21 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) member_is_volatile = true;
             c->lex.token_pos++;
         }
-        /* C99 6.7.2.3 prefix complex member: `_Complex double a;` /
-         * `__complex__ float f;` - the specifier only counts when a type
-         * follows (an identifier member merely named `_Complex` is valid). */
-        bool member_is_complex = false;
-        if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
-            c->lex.token_pos + 1 < c->lex.token_count &&
-            zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos].str_val) &&
-            zero_cc_tok_is_type_start(c, c->lex.token_pos + 1)) {
-            c->lex.token_pos++;
-            member_is_complex = true;
-        }
+        bool member_atomic_paren = zc_member_open_atomic_complex(c);
+        if (member_atomic_paren) member_is_atomic = true;
+        /* C99 6.7.2.3 complex member: `_Complex double a;`. With no base type
+         * after it, `_Complex` means `_Complex double` (GNU). */
+        bool member_is_complex = zc_member_complex_run(c, &member_is_const,
+                                                       &member_is_volatile, &member_is_atomic);
+        bool member_bare_complex = member_is_complex &&
+            !zero_cc_tok_is_type_start(c, c->lex.token_pos);
         mt = c->lex.tokens[c->lex.token_pos].type;
 
         if (mt == TK_IDENT || mt == TK_INT || mt == TK_CHAR || mt == TK_VOID ||
             mt == TK_FLOAT_KW || mt == TK_DOUBLE_KW || mt == TK_BOOL_KW ||
             mt == TK_SIGNED || mt == TK_UNSIGNED || mt == TK_SHORT || mt == TK_LONG || mt == TK_ATOMIC ||
-            mt == TK_TYPEOF || mt == TK_TYPEOF_UNQUAL) {
+            mt == TK_TYPEOF || mt == TK_TYPEOF_UNQUAL || member_bare_complex) {
+            if (member_bare_complex) mt = TK_DOUBLE_KW; /* no base token to consume */
             bool is_unsigned = (mt == TK_UNSIGNED || mt == TK_BOOL_KW);
             bool member_is_long_double = false;
             bool member_is_long_long = false;
@@ -1239,16 +1281,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 }
                 if (member_int128_kind == 2) is_unsigned = true;
             }
-            /* `_Atomic _Complex double z;` member (Sprint 522). */
-            if (mt == TK_ATOMIC && c->lex.token_pos + 2 < c->lex.token_count &&
-                c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT &&
-                zero_cc_tok_is_complex_spec(c->lex.tokens[c->lex.token_pos + 1].str_val)) {
-                member_is_atomic = true;
-                member_is_complex = true;
-                c->lex.token_pos += 2; /* _Atomic _Complex */
-                mt = c->lex.tokens[c->lex.token_pos].type;
-            }
-            bool mt_consumed = false;
+            bool mt_consumed = member_bare_complex;
             if (mt == TK_ATOMIC) {
                 member_is_atomic = true;
                 mt_consumed = true; /* branch consumes _Atomic + base */
@@ -1290,7 +1323,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 }
             }
             bool member_signed_kw = (mt == TK_SIGNED);
-            /* _Atomic branch consumed the base; again would eat the name. */
+            /* _Atomic or a bare `_Complex` left no base; again would eat the name. */
             if (!mt_consumed) c->lex.token_pos++;
             /* C99 6.7.2.3 suffix complex member: `double _Complex a;` /
              * `float __complex__ f;` - the specifier directly follows the
@@ -1382,6 +1415,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 }
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_INT) c->lex.token_pos++;
             }
+            /* `double _Atomic _Complex`, `long double _Complex` */
+            if (zc_member_complex_run(c, &member_is_const, &member_is_volatile, &member_is_atomic))
+                member_is_complex = true;
             while (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
                    c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
                    c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT ||
@@ -1391,6 +1427,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 if (c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) member_is_atomic = true;
                 c->lex.token_pos++;
             }
+            if (member_atomic_paren && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN)
+                c->lex.token_pos++;
             /* GNU aligned(N) after the base type: `int __attribute__((aligned(8))) a;`
              * (preprocessor marker __zc_aligned__(N); c-torture execute/pr23467). */
             {
@@ -1465,8 +1503,10 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             if (member_cx_scalar) { base_size *= 2; }
             /* Sprint 524: _Atomic _Complex member aligns to the whole
              * object (capped 16), plain complex to the element. */
-            if (member_is_atomic && member_is_complex && !is_ptr && !zc_member_declares_array(c)) {
-                size_t cxsz = member_cx_scalar ? base_size : base_size * 2;
+            /* A complex typedef already has the two-part size. */
+            bool member_td_cx = ctd && ctd->is_complex && ctd->tag != TYPE_PTR && ctd->tag != TYPE_ARRAY;
+            if (member_is_atomic && (member_is_complex || member_td_cx) && !is_ptr && !zc_member_declares_array(c)) {
+                size_t cxsz = member_cx_scalar || member_td_cx ? base_size : base_size * 2;
                 size_t cxa = cxsz > 16 ? 16 : cxsz;
                 if (cxa > base_align) base_align = cxa;
             }
@@ -2009,7 +2049,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 bool c_cx = member_cx_spec && !c_is_ptr;
                 size_t c_base_align = c_is_ptr ? (size_t)ptr_sz : pointee_align;
                 size_t c_base_size = c_is_ptr ? (size_t)ptr_sz : pointee_size * (c_cx ? 2 : 1);
-                if (c_cx && member_is_atomic && c_base_size > c_base_align && !zc_member_declares_array(c))
+                if ((c_cx || (member_td_cx && !c_is_ptr)) && member_is_atomic && c_base_size > c_base_align && !zc_member_declares_array(c))
                     c_base_align = c_base_size > 16 ? 16 : c_base_size;
                 size_t c_effective_align = member_align > c_base_align ? member_align : c_base_align;
                 if (c->default_pack > 0 && c_effective_align > (size_t)c->default_pack) c_effective_align = (size_t)c->default_pack;

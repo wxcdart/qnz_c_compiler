@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1257: struct and union members declared with bare `_Complex` (or a `_Complex` typedef), `double _Atomic _Complex`, `long double _Complex` or `_Atomic(double _Complex)` now have GCC's size, alignment and type. Atomic members of a complex typedef are now aligned to the whole object.
 - Sprint 1258: reverted Sprint 1255. Its specifier rewrite broke a local function pointer returning `long double _Complex`. The 1255 entry below no longer applies and both fixes will return later.
 - Sprint 1256: a block-scope `constexpr` initializer that reads a non-`constexpr` local or non-`const` global, calls an ordinary function, or uses `++`/`--` is now an error. It was accepted silently.
 - Sprint 1255: `_Complex` specifiers and `const`/`volatile` now work in any order (`double const _Complex`, `_Complex const double`), and `long double _Complex` struct and union members are no longer half size.
