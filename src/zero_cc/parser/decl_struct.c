@@ -46,6 +46,14 @@ void zero_cc_sync_globals_with_struct(ZeroCCCompiler *c, const char *name, const
 
 
 
+/* GCC raises only a lone `_Atomic _Complex` member to the object's alignment;
+ * an array of them keeps the element's. */
+static bool zc_member_declares_array(const ZeroCCCompiler *c) {
+    size_t p = c->lex.token_pos;
+    return p + 1 < c->lex.token_count && c->lex.tokens[p].type == TK_IDENT &&
+           c->lex.tokens[p + 1].type == TK_LBRACKET;
+}
+
 static ZeroCCASTArena *zc_ensure_tu_ast_arena(ZeroCCCompiler *c) {
     if (!c->tu_ast_arena) {
         ZeroCCASTArena *a = (ZeroCCASTArena *)malloc(sizeof(ZeroCCASTArena));
@@ -1451,7 +1459,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             if (member_cx_scalar) { base_size *= 2; }
             /* Sprint 524: _Atomic _Complex member aligns to the whole
              * object (capped 16), plain complex to the element. */
-            if (member_is_atomic && member_is_complex && !is_ptr) {
+            if (member_is_atomic && member_is_complex && !is_ptr && !zc_member_declares_array(c)) {
                 size_t cxsz = member_cx_scalar ? base_size : base_size * 2;
                 size_t cxa = cxsz > 16 ? 16 : cxsz;
                 if (cxa > base_align) base_align = cxa;
@@ -1995,7 +2003,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 bool c_cx = member_cx_spec && !c_is_ptr;
                 size_t c_base_align = c_is_ptr ? (size_t)ptr_sz : pointee_align;
                 size_t c_base_size = c_is_ptr ? (size_t)ptr_sz : pointee_size * (c_cx ? 2 : 1);
-                if (c_cx && member_is_atomic && c_base_size > c_base_align)
+                if (c_cx && member_is_atomic && c_base_size > c_base_align && !zc_member_declares_array(c))
                     c_base_align = c_base_size > 16 ? 16 : c_base_size;
                 size_t c_effective_align = member_align > c_base_align ? member_align : c_base_align;
                 if (c->default_pack > 0 && c_effective_align > (size_t)c->default_pack) c_effective_align = (size_t)c->default_pack;

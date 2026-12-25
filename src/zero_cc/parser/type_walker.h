@@ -729,6 +729,19 @@ static inline void zc_member_type_identity(const ZeroCCCompiler *c, ZeroCCType *
     }
 }
 
+/* A member of a const or volatile object is so qualified (C 6.5.2.3); an
+ * array passes that on to its elements. */
+static inline void zc_qualify_member(ZeroCCType *t, bool is_const, bool is_volatile) {
+    if (t->tag == TYPE_ARRAY && t->base && (is_const || is_volatile)) {
+        ZeroCCType el = *t->base;
+        zc_qualify_member(&el, is_const, is_volatile);
+        t->base = zero_cc_type_alloc_base(&el);
+        return;
+    }
+    t->is_const |= is_const;
+    t->is_volatile |= is_volatile;
+}
+
 static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType base, size_t member_pos)
 {
     const ZeroCCToken *tok = &c->lex.tokens[member_pos];
@@ -742,7 +755,10 @@ static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType 
     const ZeroCCStructMember *m = zero_cc_type_find_member_info(&base, member_name);
     if (m) {
         if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base) {
-            return *m->base;
+            ZeroCCType r = *m->base;
+            r.is_atomic |= m->is_atomic;
+            zc_qualify_member(&r, m->is_const || base.is_const, m->is_volatile || base.is_volatile);
+            return r;
         }
         ZeroCCType member_ty;
         memset(&member_ty, 0, sizeof(member_ty));
@@ -752,6 +768,7 @@ static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType 
         member_ty.align = m->align;
         member_ty.base = m->base;
         zc_member_type_identity(c, &member_ty, m);
+        zc_qualify_member(&member_ty, base.is_const, base.is_volatile);
         if (m->base && (m->base->tag == TYPE_STRUCT || m->base->tag == TYPE_UNION)) {
             snprintf(member_ty.struct_name, sizeof(member_ty.struct_name), "%s", m->base->struct_name);
         } else {

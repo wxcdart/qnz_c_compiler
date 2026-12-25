@@ -844,7 +844,7 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
         c->lex.token_pos++;
         ZeroCCType inner = zero_cc_parse_type_name_at_pos(c, &c->lex.token_pos);
         zc_reject_complex_decimal(c, &inner);
-        ttype = zc_type_complex_leaf(inner);
+        ttype = zc_type_complex_leaf(inner, false, false);
     }
     else if (t == TK_INT) { c->lex.token_pos++; ttype = zero_cc_type_int(); }  /* signedness applied below */
     else if (t == TK_CHAR) { c->lex.token_pos++; ttype = zero_cc_type_plain_char(c); }
