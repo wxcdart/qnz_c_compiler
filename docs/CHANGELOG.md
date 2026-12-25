@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1281: a union over 16 bytes (over 8 on AArch32 and RV32) returned by
+  value no longer crashes. The call site classified every union as register
+  class and passed no return buffer. Such unions now travel in memory, as
+  structs do, and match GCC on x86-64 and AArch64.
+
 - Sprint 1280: a struct or union over 8 bytes produced by a comma or statement
   expression (`f((c++, s))`, `({ s; }).b`, a GNU macro returning a struct) no
   longer crashes, prints garbage or fails to compile.

@@ -94,6 +94,12 @@ static inline ABIStructClassification abi_classify_struct(const ZeroCCType *type
         return result;
     }
 
+    /* Sprint 1281: a union over two eightbytes is MEMORY like a struct. */
+    if (type->tag == TYPE_UNION && type->size > 16) {
+        result.classes[0] = ABI_CLASS_MEMORY;
+        return result;
+    }
+
     if (type->tag != TYPE_STRUCT) {
         result.count = 1;
         if (type->tag == TYPE_FLOAT || type->tag == TYPE_DOUBLE) {
@@ -162,6 +168,12 @@ static inline ABIStructClassification abi_classify_arg(ZeroCCISA isa, const Zero
     if (!type) {
         result.count = 1;
         result.classes[0] = ABI_CLASS_INTEGER;
+        return result;
+    }
+
+    if (type->tag == TYPE_UNION &&
+        type->size > (size_t)zero_cc_get_target_traits(isa)->ret_struct_max_regs_size) {
+        result.classes[0] = ABI_CLASS_MEMORY;
         return result;
     }
 
