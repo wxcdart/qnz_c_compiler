@@ -183,7 +183,7 @@ size_t zc_init_member_leaf_start(const ZeroCCType *st, size_t mi) {
  * value target.  For a struct/union member or an array element that is an
  * aggregate, the target is that sub-object (a nested brace list belongs
  * there); scalar leaves are direct value targets. */
-bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base_off,
+static bool zc_init_resolve_leaf_slot(const ZeroCCType *t, size_t *cursor, size_t base_off,
                                               size_t fam_bytes, ZcInitTarget *out,
                                               const ZeroCCToken *tok, size_t tok_pos,
                                               size_t tok_count) {
@@ -539,6 +539,28 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
         return true;
     }
     return false;
+}
+
+/* C99 6.7.9p17: a brace group met part way through an element whose braces
+ * were elided initializes the next subobject there, not the whole element. */
+bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base_off,
+                                size_t fam_bytes, ZcInitTarget *out,
+                                const ZeroCCToken *tok, size_t tok_pos, size_t tok_count) {
+    if (!zc_init_resolve_leaf_slot(t, cursor, base_off, fam_bytes, out, tok, tok_pos, tok_count))
+        return false;
+    while (tok && tok_pos < tok_count && tok[tok_pos].type == TK_LBRACE && !out->is_scalar &&
+           out->local_leaf > 0) {
+        ZeroCCType outer = out->val_type;
+        size_t leaf = out->local_leaf;
+        ZcInitTarget inner = {0};
+        if (!zc_init_resolve_leaf_slot(&outer, &leaf, out->abs_off, 0, &inner, tok, tok_pos, tok_count))
+            return false;
+        inner.in_member = true;
+        inner.union_count = out->union_count;
+        memcpy(inner.unions, out->unions, sizeof(inner.unions));
+        *out = inner;
+    }
+    return true;
 }
 
 /* Resolve the selected leaf, not another union member at its byte offset. */

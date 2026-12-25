@@ -64,19 +64,82 @@ static bool zc_init_whole_record(ZeroCCCompiler *c, size_t value, const ZeroCCTy
     return actual && actual->tag == type->tag && actual->members == type->members;
 }
 
+static bool zc_init_has_union(const ZeroCCType *t, int depth) {
+    if (!t || depth > 8) return true;
+    if (t->tag == TYPE_UNION) return true;
+    if (t->tag == TYPE_ARRAY) return zc_init_has_union(t->base, depth + 1);
+    if (t->tag != TYPE_STRUCT) return false;
+    for (size_t i = 0; i < t->member_count; i++) {
+        const ZeroCCStructMember *m = &t->members[i];
+        if (m->anon_union_mask || m->tag == TYPE_UNION) return true;
+        if ((m->tag == TYPE_STRUCT || m->tag == TYPE_ARRAY) && zc_init_has_union(m->base, depth + 1))
+            return true;
+    }
+    return false;
+}
+
+/* Is the leaf a positional value would fill a pointer? */
+static bool zc_init_leaf_is_pointer(ZcInitTarget target) {
+    for (int depth = 0; !target.is_scalar && depth < 16; depth++) {
+        ZeroCCType type = target.val_type;
+        size_t leaf = target.local_leaf;
+        target = (ZcInitTarget){0};
+        if (!zc_init_resolve_positional(&type, &leaf, 0, 0, &target, NULL, 0, 0)) return false;
+    }
+    return target.is_scalar && target.val_type.tag == TYPE_PTR;
+}
+
+/* For an elided aggregate target: does the value in [pos, end) fill one leaf,
+ * or the whole target (*whole)? False when the tokens alone do not say. */
+static bool zc_init_classify_value(ZeroCCCompiler *c, size_t pos, size_t end,
+                                   const ZeroCCType *target, bool *whole) {
+    const ZeroCCToken *tok = c->lex.tokens;
+    bool names = false, chain = tok[pos].type == TK_IDENT;
+    int brackets = 0;
+    for (size_t i = pos; i < end; i++) {
+        ZeroCCTokType t = tok[i].type;
+        if (t == TK_LBRACE) return false;
+        if (t == TK_IDENT) names = true;
+        if (t == TK_LBRACKET) brackets++;
+        else if (t == TK_RBRACKET) brackets--;
+        else if (!brackets && t != TK_IDENT && t != TK_DOT && t != TK_ARROW) chain = false;
+    }
+    if (!names) return true;
+    if (tok[pos].type == TK_IDENT && pos + 2 < end && tok[pos + 1].type == TK_LPAREN &&
+        tok[end - 1].type == TK_RPAREN) {
+        ZeroCCFunction *fn = zero_cc_find_function(c, tok[pos].str_val);
+        return fn && fn->return_type.tag != TYPE_STRUCT && fn->return_type.tag != TYPE_UNION;
+    }
+    if (!chain) return false;
+    size_t saved = c->lex.token_pos, at = pos;
+    ZeroCCType type = zero_cc_type_of_equality(c, &at);
+    c->lex.token_pos = saved;
+    if (at != end || type.tag == TYPE_VOID) return false;
+    if (type.tag != TYPE_STRUCT && type.tag != TYPE_UNION) return true;
+    *whole = type.members == target->members;
+    return *whole;
+}
+
 size_t zc_measure_designated_array(ZeroCCCompiler *c, ZeroCCType *elem, size_t brace_pos) {
     if (!elem || !elem->size || brace_pos >= c->lex.token_count ||
         c->lex.tokens[brace_pos].type != TK_LBRACE) return 0;
     size_t pos = brace_pos + 1;
-    /* Leave positional-only sizing alone, including whole-string arrays. */
-    while (pos < c->lex.token_count && c->lex.tokens[pos].type != TK_LBRACKET) {
-        pos = zc_init_value_end(c, pos);
-        if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_COMMA) return 0;
-        pos++;
-    }
     ZeroCCType array = {.tag = TYPE_ARRAY, .base = elem, .align = elem->align};
     size_t per = zc_object_count_scalar_leaves(elem);
     if (!per) return 0;
+    /* Positional sizing of scalar elements, including whole-string arrays,
+     * is left alone. Aggregate elements may have elided braces, so they are
+     * walked the same way the initializer is lowered. */
+    bool positional = false;
+    while (pos < c->lex.token_count && c->lex.tokens[pos].type != TK_LBRACKET) {
+        pos = zc_init_value_end(c, pos);
+        if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_COMMA) {
+            if (per <= 1 || zc_init_has_union(elem, 0)) return 0;
+            positional = true;
+            break;
+        }
+        pos++;
+    }
     size_t saved = c->lex.token_pos, cursor = 0, extent = 0;
     c->lex.token_pos = brace_pos + 1;
     while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
@@ -94,6 +157,16 @@ size_t zc_measure_designated_array(ZeroCCCompiler *c, ZeroCCType *elem, size_t b
         bool whole = kind == TK_LBRACE || (kind == TK_STRING && target.arr_ctx_size) ||
                      target.val_type.is_complex ||
                      (!target.is_scalar && zc_init_whole_record(c, value, &target.val_type));
+        /* Sizing too small would drop initializers, so anything unclear
+         * falls back to the caller's generous count. */
+        if (positional && !whole && !target.is_scalar) {
+            if (kind == TK_STRING) {
+                if (!zc_init_leaf_is_pointer(target)) goto fail;
+            } else if (!zc_init_classify_value(c, value, zc_init_value_end(c, value),
+                                               &target.val_type, &whole)) {
+                goto fail;
+            }
+        }
         size_t span = whole ? target.advance : 1;
         size_t start = designated ? target.leaf_idx : cursor;
         if (range) {
@@ -125,25 +198,6 @@ fail:
  * '{' of a braced list, or the string literal for a whole-string char
  * initializer). Returns the object's byte size, or 0 when not measurable.
  * *out_count (optional) receives the element count (0 for whole-string). */
-/* How many flat initializers fill one element when its braces are elided.
- * 0 when that needs more than counting (nested aggregates, bit-fields). */
-static size_t zc_flat_leaves(const ZeroCCType *t) {
-    if (t->is_complex) return 1;
-    if (t->tag == TYPE_ARRAY) {
-        if (!t->base || t->array_len <= 0) return 0;
-        size_t inner = zc_flat_leaves(t->base);
-        if (t->base->tag == TYPE_ARRAY && t->base->base && t->base->base->size == 1) return 0;
-        return inner * (size_t)t->array_len;
-    }
-    if (t->tag != TYPE_STRUCT) return t->tag == TYPE_UNION ? 0 : 1;
-    for (size_t i = 0; i < t->member_count; i++) {
-        const ZeroCCStructMember *m = &t->members[i];
-        if (m->tag == TYPE_ARRAY || m->tag == TYPE_STRUCT || m->tag == TYPE_UNION || m->is_bitfield)
-            return 0;
-    }
-    return t->member_count;
-}
-
 size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
                                             size_t brace_pos, size_t *out_count) {
     size_t count = 0, total = 0;
@@ -164,7 +218,6 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
         if (out_count) *out_count = designated_count;
         return designated_count * elem_sz;
     }
-    size_t leaves = zc_flat_leaves(elem), filled = 0; /* brace elision */
     size_t q = brace_pos + 1; /* first token after '{' */
     while (q < c->lex.token_count) {
         ZeroCCTokType tt = c->lex.tokens[q].type;
@@ -177,8 +230,6 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
                 else if (c->lex.tokens[q].type == TK_RBRACE) d2--;
                 q++;
             }
-            /* Inside an elided element a group initializes its next scalar. */
-            if (filled > 0) { filled = (filled + 1) % leaves; continue; }
             count++;
             /* Each nested group initializes ONE FULL element (e.g. one 16-byte
              * struct row) - charge the full element size, not an 8-byte cap
@@ -189,7 +240,7 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
         }
         /* A top-level element. */
         count++;
-        if (tt == TK_STRING && leaves <= 1) {
+        if (tt == TK_STRING) {
             size_t width = zc_token_string_width(&c->lex.tokens[q]);
             if (elem_is_ptr) {
                 total += 8;
@@ -206,7 +257,7 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
             bool elem_is_aggr = (elem->tag == TYPE_STRUCT || elem->tag == TYPE_UNION ||
                                  elem->tag == TYPE_ARRAY);
             bool is_whole_struct = false;
-            if ((elem->tag == TYPE_STRUCT || elem->tag == TYPE_UNION) && (elem_sz > 8 || leaves > 1)) {
+            if ((elem->tag == TYPE_STRUCT || elem->tag == TYPE_UNION) && elem_sz > 8) {
                 if (tt == TK_IDENT && c->lex.tokens[q].str_val[0]) {
                     const char *nm = c->lex.tokens[q].str_val;
                     ZeroCCTokType nt = (q + 1 < c->lex.token_count) ? c->lex.tokens[q + 1].type : TK_EOF;
@@ -261,15 +312,7 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
                     }
                 }
             }
-            if (leaves > 1) {
-                bool whole = is_whole_struct ||
-                             (tt == TK_STRING && elem->tag == TYPE_ARRAY && elem->base &&
-                              elem->base->size == 1);
-                if (whole || filled == 0) total += elem_sz;
-                filled = whole ? 0 : (filled + 1) % leaves;
-            } else {
-                total += is_whole_struct ? elem_sz : ((elem_is_aggr && elem_sz >= 8) ? 8 : elem_sz);
-            }
+            total += is_whole_struct ? elem_sz : ((elem_is_aggr && elem_sz >= 8) ? 8 : elem_sz);
             /* Skip the constant-expression tokens up to a top-level ',' or '}'. */
             int paren = 0, brace = 0;
             for (;;) {

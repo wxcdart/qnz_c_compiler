@@ -186,6 +186,25 @@ static bool zc_init_elem_is_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
     return false;
 }
 
+/* A member access or call is a whole record only if its type is one:
+ * `v.a` and `f()` returning int fill a single leaf. Members are typed from
+ * the tokens at pos; a call of unknown type (indirect) stays whole. */
+static bool zc_init_value_is_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
+                                    size_t pos) {
+    ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
+    if (!n || (n->tag != NODE_MEMBER && n->tag != NODE_CALL)) return false;
+    ZeroCCType walked;
+    const ZeroCCType *t = zc_init_expr_type(c, arena, ref, 0);
+    if (!t && n->tag == NODE_MEMBER) {
+        size_t saved = c->lex.token_pos;
+        walked = zero_cc_type_of_equality(c, &pos);
+        c->lex.token_pos = saved;
+        t = &walked;
+    }
+    return t && !t->is_complex && t->tag != TYPE_VOID && t->tag != TYPE_STRUCT &&
+           t->tag != TYPE_UNION && t->size > 0;
+}
+
 /* Sprint 932: insert stamped zero stores for union regions whose
  * initialized member switched (C11 6.7.9p19), in initializer order
  * before the switching element's own stores. */
@@ -434,6 +453,7 @@ static ASTRef parse_brace_init_list_ast_impl(ZeroCCCompiler *c, ZeroCCASTArena *
                 }
             }
             if (!stamped_any) {
+                size_t value_pos = c->lex.token_pos;
                 ASTRef elem = parse_assignment_ast(c, arena);
                 if (elem != AST_NULL) {
                     /* Elided braces (C99 6.7.9p14): a scalar value into an
@@ -449,7 +469,8 @@ static ASTRef parse_brace_init_list_ast_impl(ZeroCCCompiler *c, ZeroCCASTArena *
                     bool is_float_leaf = false;
                     bool is_struct_val = false;
                     if (!tgt.is_scalar && (tgt.val_type.tag == TYPE_STRUCT || tgt.val_type.tag == TYPE_UNION)) {
-                        is_struct_val = zc_init_elem_is_struct(c, arena, elem, 0);
+                        is_struct_val = zc_init_elem_is_struct(c, arena, elem, 0) &&
+                                        !zc_init_value_is_scalar(c, arena, elem, value_pos);
                     }
                     /* Sprint 537: a whole-vector value into a vector
                      * member/element target consumes every lane (the

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1268: struct and array initializers with omitted inner braces now place values correctly when a braced value or a member expression appears mid-element (`{1,{2},3}`, `{v.a, v.b}` gave zeros). Unsized arrays of this kind, at file scope or block scope, now get the right length; some were too small and dropped values.
 - Sprint 1267: `sizeof` and `typeof` of an unsized-array compound literal (`sizeof((int[]){1,2})`) gave 0. Block-scope unsized arrays with omitted inner braces (`int a[][2] = {1,2,3}`, `struct s b[] = {1,2,3,4}`) were also too big.
 - Sprint 1266: a static or file-scope initializer that reads a variable (`static int y = x;`, `int y = g + 1;`) is now an error. It was accepted and became 0. Reading a block-scope `const` or `constexpr` object there is also an error for now; it became 0 too. Initializers containing `?:`, `&&` or `||` are not checked.
 - Sprint 1265: on AArch64 and RISC-V, a struct or union member spelled `_Complex _Float128` / `_Complex __float128` is now 32 bytes, as with a typedef. It was 16, so later members and `sizeof` were wrong. AArch64 runtime values of this type are still not correct; that is separate, older work.
