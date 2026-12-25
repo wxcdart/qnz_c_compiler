@@ -8,6 +8,7 @@
 #include "zero_cc/ir/lowering/assign/internal.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
+#include "zero_cc/ir/lowering/incdec_i64.h"
 
 int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         if (node->aux.op == TK_INC || node->aux.op == TK_DEC) {
@@ -129,6 +130,8 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         return (node->flags & 1) ? old_v : nv;
                     }
                 }
+                int pair_v = lower_ilp32_i64_incdec(c, arena, node, operand, hti);
+                if (pair_v != TEMP_NONE) return pair_v;
                 if (hti && hti->is_bf16 && hti->kind == TYPE_KIND_SHORT) {
                     /* __bf16 ++/--: load bits, widen, +-1, narrow, store. */
                     int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
