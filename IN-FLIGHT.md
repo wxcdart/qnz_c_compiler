@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1216 | [Use the native ILP32 va_list cursor on AArch32 and RISC-V32](in-flight/1216.md) | Develop | claimed | `372533f3` | 2026-12-31T19:15:51-05:00 | after 1215 |
+| 1217 | [Match the hosted musl setkey declaration profiles](in-flight/1217.md) | Instinct compiler lane | claimed | `7b74d63206baab33130321c3a25283ab0fd6abdf` | 2026-12-31T20:16:40-05:00 | after 1216 |
 
 ## Parked claims
 
