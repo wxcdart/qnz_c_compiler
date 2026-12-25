@@ -14,6 +14,9 @@ status: active
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
+## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1251: declarations keep typeof and typedef qualifiers.
+
 ## 2026-12-25 — Updated `zero-rt.md`
 - Sprint 1249: AArch32 `__aeabi_l2d` and int64 conversion rounding.
 

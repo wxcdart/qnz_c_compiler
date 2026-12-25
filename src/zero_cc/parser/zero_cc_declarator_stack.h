@@ -509,8 +509,8 @@ static inline void zero_cc_parse_param_list(
             param_base = (param_int128_kind == 2 || param_is_unsigned)
                              ? zero_cc_type_uint128() : zero_cc_type_int128();
         }
-        param_base.is_const = param_is_const;
-        param_base.is_volatile = param_is_volatile;
+        param_base.is_const |= param_is_const;
+        param_base.is_volatile |= param_is_volatile;
         if (param_is_atomic) param_base.is_atomic = true;
         param_base.is_long_double = param_is_long_double && !zc_long_double_is_double(c);
         /* C99 long double: 16-byte object, 16-byte aligned (x86-64 SysV).

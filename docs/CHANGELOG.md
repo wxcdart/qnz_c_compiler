@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1251: `__typeof__` of a `const` or `volatile` object, and `const`/`volatile` typedefs, now keep the qualifier on locals, parameters and members. Assigning to such a local is now an error, as with GCC. `__typeof__(!x)` now parses.
 - Sprint 1249: AArch32 zero_rt now exports `__aeabi_l2d`, so configured musl `difftime` links. 64-bit integer to `float`/`double` conversions in zero_rt's soft-float helpers now round to nearest even (many large values were off by one unit).
 - Sprint 1250: on AArch32 and RV32, `++` and `--` on `long long` no longer drop the carry or borrow (`0xffffffff` incremented gave 0).
 - Sprint 1248: file-scope pointers into compound literals now hold the right data: `(char[]){"hi"}` no longer reads as zeros, and `&((struct s){...}).b`, `&((int[]){...})[1]` and `+ n` offsets no longer crash or get dropped.

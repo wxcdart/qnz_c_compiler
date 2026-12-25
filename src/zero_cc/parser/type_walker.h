@@ -103,6 +103,7 @@ static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos
         else if (zero_cc_type_is_arithmetic(&t) || zero_cc_type_is_arithmetic(&f) || t.is_complex || f.is_complex)
             left = zc_type_arithmetic_result(t, f);
         else left = zero_cc_type_int();
+        left = zero_cc_type_strip_qualifiers(left);
         left.is_bitfield = false; /* conditional result is a value */
     }
     /* Assignment in a type context (`sizeof ((p = b)[0])`): the result
@@ -116,6 +117,7 @@ static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos
             op == TK_SHL_ASSIGN || op == TK_SHR_ASSIGN) {
             (*pos)++;
             zero_cc_type_of_equality(c, pos);
+            left = zero_cc_type_strip_qualifiers(left);
             left.is_bitfield = false; /* assignment result is a value */
         }
     }
@@ -166,6 +168,7 @@ static inline ZeroCCType zero_cc_type_of_shift(ZeroCCCompiler *c, size_t *pos)
         if (op != TK_SHL && op != TK_SHR) break;
         (*pos)++;
         zero_cc_type_of_additive(c, pos);
+        left = zero_cc_type_strip_qualifiers(left);
         if (left.size < 4) left = zero_cc_type_int();
     }
     return left;
@@ -225,6 +228,7 @@ static inline ZeroCCType zero_cc_type_of_additive(ZeroCCCompiler *c, size_t *pos
                      zero_cc_type_is_integer(left.tag == TYPE_PTR ? &right : &left)) {
                 if (left.tag != TYPE_PTR) left = right; /* int + ptr */
             } else left = zc_type_arithmetic_result(left, right);
+            left = zero_cc_type_strip_qualifiers(left); /* a value */
         } else break;
     }
     return left;
@@ -264,6 +268,7 @@ static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos)
         /* C11 6.5.3.3: unary + - ~ apply the integer promotions, so
          * sizeof(~(unsigned char)1) == sizeof(int); ++/-- keep the
          * operand type. Vector/complex operands keep theirs. */
+        operand = zero_cc_type_strip_qualifiers(operand);
         operand.is_bitfield = false; /* promotion: sizeof(+s.a) is valid */
         if (t != TK_INC && t != TK_DEC && !operand.is_complex &&
             !zero_cc_type_is_vector(&operand) &&
@@ -276,6 +281,7 @@ static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos)
     }
     if (t == TK_BANG) {
         (*pos)++;
+        zero_cc_type_of_unary(c, pos); /* consume the operand */
         return zero_cc_type_int();
     }
     if (t == TK_SIZEOF) {
@@ -508,6 +514,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
             } else {
                 ZeroCCType expr_ty = zero_cc_type_of_unary(c, pos);
                 (void)expr_ty; /* ignore - cast result is cast_ty */
+                return zero_cc_type_strip_qualifiers(cast_ty); /* a value */
             }
             return cast_ty;
         }
@@ -567,7 +574,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
             }
             ZeroCCFunction *fn = zero_cc_find_function(c, name);
             if (!fn) return zero_cc_type_int();
-            ZeroCCType ty = fn->return_type;
+            ZeroCCType ty = zero_cc_type_strip_qualifiers(fn->return_type);
             while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LBRACKET &&
                    (ty.tag == TYPE_ARRAY || ty.tag == TYPE_PTR)) {
                 ty = zc_type_of_subscript(c, pos, ty);
@@ -624,7 +631,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
         ZeroCCFunction *fn = zero_cc_find_function(c, name);
         if (fn) {
             if (fn->is_object) {
-                ZeroCCType ty = fn->return_type;
+                ZeroCCType ty = zero_cc_type_strip_qualifiers(fn->return_type);
                 while (true) {
                     ZeroCCTokType mt = c->lex.tokens[*pos].type;
                     if (mt == TK_INC || mt == TK_DEC) {

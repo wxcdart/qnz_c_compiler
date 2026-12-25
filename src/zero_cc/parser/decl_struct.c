@@ -1324,6 +1324,12 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     typeof_type.is_restrict = false;
                     typeof_type.is_atomic = false;
                 }
+                /* `typeof(const_obj) m;` qualifies the member like a written
+                 * qualifier. Pointer qualifiers live at another level. */
+                if (typeof_type.tag != TYPE_PTR && typeof_type.tag != TYPE_ARRAY) {
+                    member_is_const |= typeof_type.is_const;
+                    member_is_volatile |= typeof_type.is_volatile;
+                }
             }
             if (mt == TK_UNSIGNED || mt == TK_SIGNED) {
                 is_unsigned = (mt == TK_UNSIGNED);

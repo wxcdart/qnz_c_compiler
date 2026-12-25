@@ -704,8 +704,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     else if (base_ret.tag == TYPE_INT64) base_ret.tag = TYPE_UINT64;
                     else if (base_ret.tag == TYPE_INT128) base_ret.tag = TYPE_UINT128;
                 }
-                base_ret.is_const = is_const;
-                base_ret.is_volatile = is_volatile;
+                base_ret.is_const |= is_const;
+                base_ret.is_volatile |= is_volatile;
                 base_ret.is_atomic = is_atomic;
                 if (vec_attr_size > 0) {
                     base_ret = zero_cc_type_vector(&base_ret, vec_attr_size);
@@ -1411,8 +1411,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     else if (base_decl.tag == TYPE_INT64) base_decl.tag = TYPE_UINT64;
                     else if (base_decl.tag == TYPE_INT128) base_decl.tag = TYPE_UINT128;
                 }
-                base_decl.is_const = is_const;
-                base_decl.is_volatile = is_volatile;
+                base_decl.is_const |= is_const;
+                base_decl.is_volatile |= is_volatile;
                 /* An atomic typedef already qualifies the base. Declarator
                  * stars wrap that qualified type; they do not replace it. */
                 base_decl.is_atomic |= is_atomic;
@@ -1736,8 +1736,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                         else if (next_base.tag == TYPE_INT64) next_base.tag = TYPE_UINT64;
                         else if (next_base.tag == TYPE_INT128) next_base.tag = TYPE_UINT128;
                     }
-                    next_base.is_const = is_const;
-                    next_base.is_volatile = is_volatile;
+                    next_base.is_const |= is_const;
+                    next_base.is_volatile |= is_volatile;
                     next_base.is_atomic |= is_atomic;
                     if (vec_attr_size > 0) {
                         next_base = zero_cc_type_vector(&next_base, vec_attr_size);
