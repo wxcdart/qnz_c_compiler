@@ -105,8 +105,8 @@ static ZeroCCType zc_member_array_elem_type(ZeroCCStructMember *m, size_t base_s
     /* Sprint 527: long double array member element keeps the LD flavor
      * (16B stride, x87 variadic class); without it a[1] read at +8. */
     if (m->is_long_double) elem_t.is_long_double = true;
-    /* Sprint 531: float128/decimal flavor likewise (527: LD only). */
-    if (m->is_float128) elem_t.is_float128 = true;
+    /* Sprint 531: float128/decimal flavor likewise (527: LD only); 1243: plain char. */
+    elem_t.is_float128 |= m->is_float128, elem_t.is_plain_char |= m->is_plain_char && elem_t.tag != TYPE_PTR;
     if (m->dec_width) zero_cc_type_set_decimal_width(&elem_t, m->dec_width);
     if (is_complex && !elem_t.is_complex) { elem_t = zero_cc_type_complex(&elem_t); m->is_complex = false; }
     return elem_t;
@@ -114,14 +114,14 @@ static ZeroCCType zc_member_array_elem_type(ZeroCCStructMember *m, size_t base_s
 
 /* Synthesize a scalar pointee when there is no parsed typedef/base. */
 static ZeroCCType zc_member_pointee(const ZeroCCStructMember *m, ZeroCCTokType token,
-                                    size_t size, size_t align, bool is_const, bool is_volatile) {
+                                    size_t size, size_t align, bool is_const, bool is_volatile, bool is_long_double) {
     ZeroCCType t = {0};
-    /* Preserve void * compatibility (c-torture pr42730/pta-1). */
-    t.tag = token == TK_VOID ? TYPE_VOID : m->tag;
+    t.tag = token == TK_VOID ? TYPE_VOID : m->tag; /* void * compat: c-torture pr42730/pta-1 */
     t.size = m->dec_width ? m->dec_width / 8 : size;
     t.align = m->dec_width ? m->dec_width / 8 : align;
-    t.is_const = is_const;
-    t.is_volatile = is_volatile;
+    t.is_const = is_const, t.is_volatile = is_volatile;
+    t.is_plain_char = t.tag != TYPE_VOID && m->is_plain_char;
+    t.is_float128 = m->is_float128, t.is_long_double = is_long_double;
     zero_cc_type_set_decimal_width(&t, m->dec_width);
     return t;
 }
@@ -1870,7 +1870,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     if (is_ptr) {
                         if (!m->base) {
                             ZeroCCType dummy = zc_member_pointee(m, mt, pointee_size, pointee_align,
-                                                                 member_is_const, member_is_volatile);
+                                                                 member_is_const, member_is_volatile, member_is_long_double && !zc_long_double_is_double(c));
                             if (member_is_complex &&
                                 (mt == TK_DOUBLE_KW || mt == TK_FLOAT_KW ||
                                  mt == TK_INT || mt == TK_SIGNED ||
@@ -2059,7 +2059,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         if (is_ptr) {
                             if (!m->base) {
                                 ZeroCCType dummy = zc_member_pointee(m, mt, pointee_size, pointee_align,
-                                                                     member_is_const, member_is_volatile);
+                                                                     member_is_const, member_is_volatile, member_is_long_double && !zc_long_double_is_double(c));
                                 if (member_is_complex &&
                                     (mt == TK_DOUBLE_KW || mt == TK_FLOAT_KW ||
                                      mt == TK_INT || mt == TK_SIGNED ||
@@ -2282,7 +2282,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                              * comma lists, c-torture pr113623). */
                             if (!m->base) {
                                 ZeroCCType dummy = zc_member_pointee(m, mt, pointee_size, pointee_align,
-                                                                     member_is_const, member_is_volatile);
+                                                                     member_is_const, member_is_volatile, member_is_long_double && !zc_long_double_is_double(c));
                                 m->base = zero_cc_type_alloc_base(&dummy);
                             }
                             m->tag = TYPE_PTR;
@@ -2452,7 +2452,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                              * comma lists, c-torture pr113623). */
                             if (!m->base) {
                                 ZeroCCType dummy = zc_member_pointee(m, mt, pointee_size, pointee_align,
-                                                                     member_is_const, member_is_volatile);
+                                                                     member_is_const, member_is_volatile, member_is_long_double && !zc_long_double_is_double(c));
                                 m->base = zero_cc_type_alloc_base(&dummy);
                             }
                             m->tag = TYPE_PTR;

@@ -686,6 +686,49 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
     return unknown_ty;
 }
 
+/* Type selection compares more than tag and size: carry the declared
+ * flavor and qualifiers, which live on the member record. */
+static inline void zc_member_type_identity(const ZeroCCCompiler *c, ZeroCCType *t,
+                                           const ZeroCCStructMember *m) {
+    /* Where long double is double, type names carry no long double flavor. */
+    bool ld = m->is_long_double && !zc_long_double_is_double(c);
+    t->is_const = m->is_const;
+    t->is_volatile = m->is_volatile;
+    t->is_atomic = m->is_atomic;
+    t->is_restrict = m->is_restrict;
+    if (m->tag == TYPE_PTR) {
+        t->is_func_ptr = m->is_func_ptr || (m->base && m->base->is_func);
+        return;
+    }
+    if (m->tag == TYPE_ARRAY) {
+        t->array_len = (m->base && m->base->size > 0) ? m->size / m->base->size : 0;
+        if (m->base && m->base->is_long_double && zc_long_double_is_double(c)) {
+            ZeroCCType el = *m->base;
+            el.is_long_double = false;
+            t->base = zero_cc_type_alloc_base(&el);
+        }
+        return;
+    }
+    t->is_plain_char = m->is_plain_char;
+    t->is_long_double = ld;
+    t->is_float128 = m->is_float128;
+    t->is_half = m->is_half;
+    t->is_bf16 = m->is_bf16;
+    t->is_float32 = m->is_float32;
+    zero_cc_type_set_decimal_width(t, m->dec_width);
+    if (m->is_complex) {
+        ZeroCCType el = *t;
+        el.size = m->size / 2;
+        el.is_const = el.is_volatile = el.is_atomic = el.is_restrict = false;
+        ZeroCCType cx = zero_cc_type_complex(&el);
+        cx.is_long_double = ld;
+        cx.is_const = t->is_const;
+        cx.is_volatile = t->is_volatile;
+        cx.is_atomic = t->is_atomic;
+        *t = cx;
+    }
+}
+
 static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType base, size_t member_pos)
 {
     const ZeroCCToken *tok = &c->lex.tokens[member_pos];
@@ -708,6 +751,7 @@ static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType 
         member_ty.size = m->size;
         member_ty.align = m->align;
         member_ty.base = m->base;
+        zc_member_type_identity(c, &member_ty, m);
         if (m->base && (m->base->tag == TYPE_STRUCT || m->base->tag == TYPE_UNION)) {
             snprintf(member_ty.struct_name, sizeof(member_ty.struct_name), "%s", m->base->struct_name);
         } else {
