@@ -31,6 +31,7 @@ perf.data.old
 # are local build artifacts of tools/setup_musl_cross.sh.
 third_party/vendor/musl-cross/*
 !third_party/vendor/musl-cross/riscv32/
+!third_party/vendor/musl-cross/README.md
 .vscode/
 # stray output file named "-" from tools that write to stdout by name
 /-

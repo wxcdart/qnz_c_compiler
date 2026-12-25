@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1227: Add `third_party/vendor/musl-cross/README.md` documenting the vendored prefixes: only the riscv32 static musl 1.2.6 prefix is committed (built by `setup_musl_cross.sh` from the vendored musl source, MIT-licensed, not a fork), the other arch prefixes and the riscv32 specs/libgcc/crt outputs are gitignored setup artifacts, and riscv32 is vendored because no off-the-shelf RV32 musl toolchain exists. Documentation only.
 - Sprint 1226: Match seven Linux exec-family declarations and the non-returning `_exit` in virtual `unistd.h` without changing libc or routing.
 - Sprint 1225: Supply signed AArch32 `__aeabi_ldivmod` in producer-built slim zero_rt. Configured musl `fork` can now own-link without a compiler archive.
 - Sprint 1224: Match nine Linux descriptor, path and configuration functions and their selectors in virtual `unistd.h`, sharing rows with the physical and virtual header parity fixture.

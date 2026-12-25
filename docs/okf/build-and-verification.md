@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-25T02:41:24Z
+timestamp: 2026-12-25T03:42:24Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -665,7 +665,10 @@ but generated `musl-gcc.specs`/`lib/libgcc.a` are untracked machine-local
 outputs (Sprint 324), so a fresh clone needs one `--arch riscv32` setup
 run — the driver validates `lib/crt1.o` and `lib/libgcc.a` and errors
 actionably. The driver discovers the RV32 prefix via `$ZC_RV32_MUSL`, else
-in-tree relative to the zerocc binary. **Strict x86-64 emulator
+in-tree relative to the zerocc binary. Provenance, version, license, and
+the committed-vs-generated split are documented in
+[`third_party/vendor/musl-cross/README.md`](../../third_party/vendor/musl-cross/README.md)
+(Sprint 1227). **Strict x86-64 emulator
 prerequisite (Sprint 880):** F16C emulation required — QEMU 8.2.2 and
 10.0.13 verified, QEMU 6.2 SIGILLs on valid `vcvtph2ps` even with
 `QEMU_CPU=max`; upgrade the emulator rather than skipping cases. README
