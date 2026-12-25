@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T04:09:50Z
+timestamp: 2026-12-25T04:27:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -227,6 +227,7 @@ integer rank are outside this rule.
 - Linux virtual `sys/stat.h` owns `fchmod(int, mode_t)`; virtual `unistd.h` owns `fchown(int, uid_t, gid_t)`. The split stat payload preserves existing record layouts and non-Linux declarations (1228).
 - Linux virtual file creation, mode and ownership declarations share one signature list with tests for configured musl and virtual headers; the list is grouped by header and does not change record layouts (1230).
 - Linux virtual `struct dirent` uses target-matching unsigned inode and signed offset types. The existing size and offsets are unchanged, verified against musl headers and configured `readdir` (1231).
+- Linux virtual `dirent.h` exposes `seekdir` and `telldir` only in musl-compatible X/Open, BSD, GNU or default GNU profiles. Strict C and POSIX-only profiles do not see them (1232).
 - Virtual Linux `fcntl.h` exposes `openat` and the five base `AT_*` flags; virtual Linux `unistd.h` exposes `faccessat`, `fchdir`, `link`, `linkat`, `readlinkat`, `symlinkat` and `unlinkat`. All match the unconditional declarations in configured musl. `readlinkat` uses the existing Linux `ssize_t` type, and the non-Linux branch and provider are unchanged (1220).
 - Virtual Linux `stdio.h` declares `fmemopen`, `open_memstream`, `getdelim` and `getline` under POSIX/extension profiles, and `fgetln`, `fread_unlocked`, `fwrite_unlocked` and `setbuffer` under GNU/BSD extensions (1212). It shares the musl `ssize_t` guard and spelling with virtual `unistd.h` and `sys/types.h`: `int` on ARM32/RV32 and `long` on the LP64 targets.
 - Virtual `stdlib.h` declares `setstate` in musl X/Open and extension profiles without changing its provider (1198).

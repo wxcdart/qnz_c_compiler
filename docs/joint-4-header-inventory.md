@@ -724,3 +724,13 @@ configured `readdir` fixture checks the actual entry inode against the
 host filesystem. Non-Linux output, header precedence and providers are
 unchanged. Additional directory APIs and independent `ino_t` contracts
 remain separate.
+
+### Linux seekdir and telldir visibility (Sprint 1232)
+
+Virtual Linux `dirent.h` now matches configured musl for `seekdir` and
+`telldir`: X/Open, BSD, GNU, the matching feature aliases, and the default
+GNU profile expose both. Strict C and POSIX-only profiles do not. The
+virtual header does not define or modify feature macros to achieve this.
+A configured fixture verifies seeking back to zero and finding the same
+entry after the seek. Non-Linux visibility, record fields, routing and
+providers are unchanged. No directory declarations were added.

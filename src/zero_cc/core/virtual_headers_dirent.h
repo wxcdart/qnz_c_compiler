@@ -20,7 +20,12 @@ static inline const char *zc_builtin_dirent_h(void) {
         "struct dirent* readdir(DIR *dir);\n"
         "int closedir(DIR *dir);\n"
         "void rewinddir(DIR *dir);\n"
+        /* Match musl features.h without exporting inferred feature macros. */
+        "#if !defined(__linux__) || defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) || "
+        "defined(_BSD_SOURCE) || defined(_ALL_SOURCE) || defined(_DEFAULT_SOURCE) || "
+        "(!defined(_POSIX_SOURCE) && !defined(_POSIX_C_SOURCE) && !defined(__STRICT_ANSI__))\n"
         "void seekdir(DIR *dir, long loc);\nlong telldir(DIR *dir);\n"
+        "#endif\n"
         "#endif\n";
 }
 

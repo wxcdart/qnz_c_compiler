@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-25T04:09:50Z
+timestamp: 2026-12-25T04:27:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1232: Match musl seekdir and telldir feature visibility on Linux.
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1231: Match Linux dirent field types without changing layout.
@@ -543,13 +546,3 @@ Updated [isa-backends.md](./isa-backends.md): bypass linking for preprocessing, 
 ## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 1024: abi32_ret descriptor adopted by ILP32 return consumers (ret_regs.h, complex_abi.c); behavior-preserving.
 - Sprint 1015: share grouped stack layout and indirect result-pointer decisions
-
-## 2026-12-22 — Updated `isa-backends.md`
-- Sprint 1014: share scalar widths and ILP32 pair rules across ABI lowering boundaries
-
-## 2026-12-22 — Updated `isa-backends.md`
-- Sprint 1013: route HFA consumers through the shared value layout
-
-## 2026-12-22 — Updated `isa-backends.md`
-- Sprint 1012: share complex value layout across ABI lowering boundaries
-- Sprint 1022: clear ILP32 matrix known-wrong ratchet (vec8 d0/core-pair, a32 align-8 composite even placement, rv32 two-FP-leaf fa pair); matrix 56/56 no ratchet.

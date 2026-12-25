@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1232: Match musl feature visibility for Linux virtual `seekdir` and `telldir`. Strict and POSIX-only modes no longer expose these declarations without an enabling feature macro.
 - Sprint 1231: Match Linux virtual `dirent` field types to musl. Split the payload out without changing record size, offsets, non-Linux declarations or routing.
 - Sprint 1230: Match eight Linux file creation and ownership declarations in virtual `sys/stat.h` and `unistd.h`, using shared signature rows without changing providers or record layouts.
 - Sprint 1228: Put Linux `fchmod(int, mode_t)` in virtual `sys/stat.h` and give `fchown` its musl UID/GID types in `unistd.h`. Split the stat payload without changing record layouts or non-Linux declarations.
