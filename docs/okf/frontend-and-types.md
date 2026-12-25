@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T20:47:00Z
+timestamp: 2026-12-25T21:33:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -386,6 +386,8 @@ Sprint 1270: copying a compound literal into a member also copies its data reloc
 Sprint 1278: in local brace initializers a record value fills its whole subobject, sized from the expression's own type rather than the leaf stamp (`ir/lowering/expr/compound_lit.c`); values that travel in one or two registers store their exact bytes. Open: a whole-record assignment, comma or statement expression in an elided list is still read as member-by-member elision.
 
 Sprint 1284: with elided braces, a grouped assignment or comma value of record type is one whole element, both in lowering and unsized-array sizing. Open: statement expressions there, and unsized arrays with parenthesized scalars can be sized too large.
+
+Sprint 1286: an `extern` object has only a function-table entry (`is_object`), no local or global symbol. Look names up with `zc_init_object_type` (parser), and let lowering treat such identifiers as address-form record expressions.
 
 Sprint 1285: a record assignment evaluates to the destination address when it does not fit a register, else to the value (`zc_assign_record_result`, `ir/lowering/assign/internal.h`); every store path must follow this, matching `ast_expr_is_struct_addr`.
 

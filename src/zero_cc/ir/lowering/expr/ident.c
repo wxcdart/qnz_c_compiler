@@ -337,8 +337,9 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                     }
                     if (fn->return_type.tag == TYPE_ARRAY ||
                         fn->return_type.tag == TYPE_STRUCT ||
-                        fn->return_type.tag == TYPE_UNION) {
-                        /* Extern array or struct (`extern S s;`, `extern unsigned long aa[];`):
+                        fn->return_type.tag == TYPE_UNION ||
+                        zero_cc_type_is_vector(&fn->return_type)) {
+                        /* Extern vector, array or struct (`extern S s;`, `extern unsigned long aa[];`):
                          * the identifier decays to the object's address - no
                          * value load (multi-chunk copies and member accesses
                          * index from this address). */

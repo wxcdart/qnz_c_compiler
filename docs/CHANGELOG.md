@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1286: structs and vectors declared `extern` and defined in another
+  file now work by value. Passed directly as an argument they arrived as
+  garbage; in a brace list they were read member by member (wrong values, wrong
+  array size); using the value of an assignment to one gave wrong results or
+  crashed on 32-bit targets.
 - Sprint 1285: the value of a struct assignment is now right for every kind of
   destination. 32-bit ARM and RISC-V crashed on `x = (v = w)`; all targets gave
   wrong values when an 8-byte struct was copied from a global into a member or

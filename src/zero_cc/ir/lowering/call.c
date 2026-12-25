@@ -1447,7 +1447,7 @@ static bool lower_call_arg_ms_abi(ZeroCCCompiler *c, bool abi_float_arg, bool ar
         size_t arg_struct_sz = 0;
         bool is_struct = false;
         int src_addr = TEMP_NONE;
-        if (arg_node && arg_node->tag == NODE_IDENT) {
+        if (arg_node && arg_node->tag == NODE_IDENT && (zero_cc_find_local(c, arg_node->s.str) || find_global_var(c, arg_node->s.str))) {
             ZeroCCSym *asym = zero_cc_find_local(c, arg_node->s.str);
             if (asym && (asym->type.tag == TYPE_STRUCT || asym->type.tag == TYPE_UNION)) {
                 arg_struct_sz = asym->type.size;
@@ -1806,7 +1806,7 @@ static void zc_call_align_vararg_pair(ZeroCCCompiler *c, int gp_regs, int *gp, i
 static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg, ZeroCCASTNode *arg_node, ZeroCCFunction *callee_fn, bool callee_is_ms_abi, int eff_param_count, ZeroCCType *eff_params, int *fp_arg_idx, int fp_regs_avail, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos, int *fp_stream, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, bool is_callee_variadic, int *mem_arg_range_count, int *mem_arg_range_off, bool *mem_arg_range_pending, int *mem_arg_range_pos, int named_params, int param_idx, int *stack_arg_count, int *temp) {
     size_t arg_struct_sz = 0;
     ZeroCCSym *arg_struct_sym = NULL;
-    if (arg_node && arg_node->tag == NODE_IDENT) {
+    if (arg_node && arg_node->tag == NODE_IDENT && (zero_cc_find_local(c, arg_node->s.str) || find_global_var(c, arg_node->s.str))) {
         arg_struct_sym = zero_cc_find_local(c, arg_node->s.str);
         if (arg_struct_sym && (arg_struct_sym->type.tag == TYPE_STRUCT ||
                                arg_struct_sym->type.tag == TYPE_UNION ||
@@ -1919,7 +1919,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
             big_src_addr = zc_alloc_temp(c);
             big_src_addr = zc_sym_addr(c, arg_struct_sym, 0);
-        } else if (arg_node && arg_node->tag == NODE_IDENT && !arg_struct_sym) {
+        } else if (arg_node && arg_node->tag == NODE_IDENT && !arg_struct_sym && find_global_var(c, arg_node->s.str)) {
             ZeroCCGlobalVar *bgv = find_global_var(c, arg_node->s.str);
             if (bgv && (bgv->type.tag == TYPE_STRUCT || bgv->type.tag == TYPE_UNION)) {
                 big_src_addr = zc_alloc_temp(c);

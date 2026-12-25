@@ -73,10 +73,7 @@ static const ZeroCCType *zc_init_expr_type(ZeroCCCompiler *c, ZeroCCASTArena *ar
     if (!n) return NULL;
     switch (n->tag) {
     case NODE_IDENT: {
-        ZeroCCSym *sym = zero_cc_find_local(c, n->s.str);
-        if (sym && !sym->is_extern) return &sym->type;
-        ZeroCCGlobalVar *gv = find_global_var(c, n->s.str);
-        return gv ? &gv->type : NULL;
+        return zc_init_object_type(c, n->s.str);
     }
     case NODE_MEMBER: {
         const ZeroCCType *bt = zc_init_expr_type(c, arena, n->left, depth + 1);
@@ -156,11 +153,8 @@ static bool zc_init_elem_is_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
     TypeInfo *eti = ast_node_get_typeinfo(c, en);
     if (eti && (eti->kind == TYPE_KIND_STRUCT || eti->kind == TYPE_KIND_UNION)) return true;
     if (en->tag == NODE_IDENT && en->s.str) {
-        ZeroCCSym *esym = zero_cc_find_local(c, en->s.str);
-        if (esym) return esym->type.tag == TYPE_STRUCT || esym->type.tag == TYPE_UNION;
-        ZeroCCGlobalVar *egv = find_global_var(c, en->s.str);
-        if (egv) return egv->type.tag == TYPE_STRUCT || egv->type.tag == TYPE_UNION;
-        return false;
+        const ZeroCCType *t = zc_init_object_type(c, en->s.str);
+        return t && (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION);
     }
     if (en->tag == NODE_COMPOUND_LIT || en->tag == NODE_CALL || en->tag == NODE_MEMBER) {
         return true;
@@ -168,13 +162,9 @@ static bool zc_init_elem_is_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
     if (en->tag == NODE_INDEX || (en->tag == NODE_UNOP && en->aux.op == TK_STAR)) {
         ZeroCCASTNode *base = zero_cc_ast_get(arena, en->left);
         if (base && base->tag == NODE_IDENT && base->s.str) {
-            ZeroCCSym *esym = zero_cc_find_local(c, base->s.str);
-            if (esym && esym->type.base) {
-                return esym->type.base->tag == TYPE_STRUCT || esym->type.base->tag == TYPE_UNION;
-            }
-            ZeroCCGlobalVar *egv = find_global_var(c, base->s.str);
-            if (egv && egv->type.base) {
-                return egv->type.base->tag == TYPE_STRUCT || egv->type.base->tag == TYPE_UNION;
+            const ZeroCCType *t = zc_init_object_type(c, base->s.str);
+            if (t && t->base) {
+                return t->base->tag == TYPE_STRUCT || t->base->tag == TYPE_UNION;
             }
         }
         return false;

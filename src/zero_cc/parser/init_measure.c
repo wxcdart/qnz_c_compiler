@@ -61,6 +61,17 @@ size_t zc_init_value_operand(ZeroCCCompiler *c, size_t pos) {
     return pos;
 }
 
+/* The declared type of a named object: local, global, or an `extern` object
+ * that only has a function-table entry. */
+const ZeroCCType *zc_init_object_type(ZeroCCCompiler *c, const char *name) {
+    ZeroCCSym *sym = zero_cc_find_local(c, name);
+    if (sym) return &sym->type;
+    ZeroCCGlobalVar *global = find_global_var(c, name);
+    if (global) return &global->type;
+    ZeroCCFunction *ext = zero_cc_find_function(c, name);
+    return ext && ext->is_object ? &ext->return_type : NULL;
+}
+
 /* Recognize whole record values used by the sizing pre-pass, without
  * parsing expressions that may allocate ASTs or lower code. */
 static bool zc_init_whole_record(ZeroCCCompiler *c, size_t value, const ZeroCCType *type) {
@@ -80,9 +91,7 @@ static bool zc_init_whole_record(ZeroCCCompiler *c, size_t value, const ZeroCCTy
         if (fn) actual = &fn->return_type;
     } else if (next == TK_LBRACKET || next == TK_COMMA || next == TK_RBRACE ||
                (grouped && (next == TK_RPAREN || next == TK_ASSIGN))) {
-        ZeroCCSym *sym = zero_cc_find_local(c, name);
-        ZeroCCGlobalVar *global = sym ? NULL : find_global_var(c, name);
-        actual = sym ? &sym->type : global ? &global->type : NULL;
+        actual = zc_init_object_type(c, name);
         if (next == TK_LBRACKET) indirect = true;
     }
     if (indirect && actual) actual = actual->base;
@@ -300,25 +309,14 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
                             is_whole_struct = true;
                         }
                     } else if (nt == TK_LBRACKET) {
-                        ZeroCCSym *sym = zero_cc_find_local(c, nm);
-                        const ZeroCCType *bt = sym ? sym->type.base : NULL;
-                        if (!bt) {
-                            ZeroCCGlobalVar *gv = find_global_var(c, nm);
-                            if (gv) bt = gv->type.base;
-                        }
+                        const ZeroCCType *ot = zc_init_object_type(c, nm);
+                        const ZeroCCType *bt = ot ? ot->base : NULL;
                         if (bt && (bt->tag == TYPE_STRUCT || bt->tag == TYPE_UNION)) {
                             is_whole_struct = true;
                         }
                     } else if (nt != TK_DOT && nt != TK_ARROW) {
-                        ZeroCCSym *sym = zero_cc_find_local(c, nm);
-                        if (sym && (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION)) {
-                            is_whole_struct = true;
-                        } else if (!sym) {
-                            ZeroCCGlobalVar *gv = find_global_var(c, nm);
-                            if (gv && (gv->type.tag == TYPE_STRUCT || gv->type.tag == TYPE_UNION)) {
-                                is_whole_struct = true;
-                            }
-                        }
+                        const ZeroCCType *ot = zc_init_object_type(c, nm);
+                        if (ot && (ot->tag == TYPE_STRUCT || ot->tag == TYPE_UNION)) is_whole_struct = true;
                     }
                 } else if (tt == TK_LPAREN) {
                     int pd = 1;
@@ -334,12 +332,8 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
                 } else if (tt == TK_STAR && q + 1 < c->lex.token_count &&
                            c->lex.tokens[q + 1].type == TK_IDENT && c->lex.tokens[q + 1].str_val[0]) {
                     const char *nm = c->lex.tokens[q + 1].str_val;
-                    ZeroCCSym *sym = zero_cc_find_local(c, nm);
-                    const ZeroCCType *bt = sym ? sym->type.base : NULL;
-                    if (!bt) {
-                        ZeroCCGlobalVar *gv = find_global_var(c, nm);
-                        if (gv) bt = gv->type.base;
-                    }
+                    const ZeroCCType *ot = zc_init_object_type(c, nm);
+                    const ZeroCCType *bt = ot ? ot->base : NULL;
                     if (bt && (bt->tag == TYPE_STRUCT || bt->tag == TYPE_UNION)) {
                         is_whole_struct = true;
                     }

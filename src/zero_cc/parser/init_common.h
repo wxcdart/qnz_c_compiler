@@ -106,6 +106,8 @@ void zc_init_collect_member_crossings(const ZeroCCType *type, size_t member,
 void zc_init_collect_positional_crossings(const ZeroCCType *type, size_t cursor,
                                           size_t base_off, ZcInitTarget *tgt);
 
+const ZeroCCType *zc_init_object_type(ZeroCCCompiler *c, const char *name);
+
 bool zc_probe_clit_init(ZeroCCCompiler *c, size_t pos, size_t *out_clit_type_pos, size_t *out_brace_pos);
 ZeroCCType zc_init_member_value_type(const ZeroCCStructMember *m);
 bool zc_init_member_leaf_count(const ZeroCCStructMember *m, size_t *out);

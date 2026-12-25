@@ -1493,6 +1493,8 @@ def main():
                 accepted.append((case, rc, err))
         check("vla-row-rejected", not accepted, f"accepted={accepted!r}")
         expect_program("bitfield-promotion-type", [src("bitfield_promotion_type.c")])
+        expect_program("extern-record-objects",
+                       [src("extern_record_main.c"), src("extern_record_defs.c")])
         expect_program("c23-auto", [src("c23_auto_types.c"), "-std=gnu23"])
         expect_program("c23-auto-storage", [src("c23_auto_storage.c"), "-std=gnu23"])
         rc, out, err = run_zerocc([src("c23_auto_storage_multi.c"), "-std=gnu23", "-c", "-o",
