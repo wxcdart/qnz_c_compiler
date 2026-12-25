@@ -1,0 +1,3 @@
+/* Linux musl positioned I/O declarations in every feature profile. */
+ZC_POSITIONED_IO(ssize_t, pread, (int fd, void *buf, size_t count, off_t offset))
+ZC_POSITIONED_IO(ssize_t, pwrite, (int fd, const void *buf, size_t count, off_t offset))

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1234: Match musl for Linux virtual `pread` and `pwrite`: signed `ssize_t` results, `size_t` counts, and a const write buffer. The provider and legacy aliases are unchanged.
 - Sprint 1233: Add eight Linux virtual directory declarations with musl feature visibility and the matching `posix_dent` record. No provider or precedence change.
 - Sprint 1232: Match musl feature visibility for Linux virtual `seekdir` and `telldir`. Strict and POSIX-only modes no longer expose these declarations without an enabling feature macro.
 - Sprint 1231: Match Linux virtual `dirent` field types to musl. Split the payload out without changing record size, offsets, non-Linux declarations or routing.

@@ -752,3 +752,13 @@ fixture separately exercises libc's stream, sorting, and record APIs on
 both header routes. The existing `struct dirent`, providers, non-Linux
 output, and routing are unchanged. Other public type aliases, directory
 macros and legacy large-file names are outside this slice.
+
+### Linux positioned I/O signatures (Sprint 1234)
+
+The virtual Linux `pread` and `pwrite` now return `ssize_t` and take
+`size_t` counts with `off_t` offsets. `pwrite` takes a const buffer.
+These declarations match musl in both header routes. The configured
+fixture verifies sparse offsets above 4 GiB, short reads, EOF, signed
+errors, and preservation of the descriptor's sequential offset. The
+provider, routing, legacy aliases, read and write, and non-Linux output
+are unchanged. No default declaration names are added or excluded.
