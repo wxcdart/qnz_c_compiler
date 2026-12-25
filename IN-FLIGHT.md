@@ -6,7 +6,9 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1244 | [Make _Complex T pointer and derived types apply complex to the scalar](in-flight/1244.md) | Instinct compiler lane | claimed | `dd90fc046d02c5afb5eee4e39bd94b24791362e8` | 2027-01-01T02:33:00-05:00 | after 1243 |
 
 ## Parked claims
 
