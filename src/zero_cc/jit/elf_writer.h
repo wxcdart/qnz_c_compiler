@@ -80,6 +80,7 @@ typedef enum {
     ELF_SHT_SYMTAB        = 2,  // Symbol table
     ELF_SHT_STRTAB        = 3,  // String table
     ELF_SHT_RELA          = 4,  // Relocation entries (addend)
+    ELF_SHT_NOTE          = 7,  // Note records (.note.gnu.property)
     ELF_SHT_NOBITS        = 8,  // No space in file (.bss)
     ELF_SHT_REL           = 9,  // Relocation entries (no addend)
     ELF_SHT_DYNSYM        = 11, // Dynamic symbol table

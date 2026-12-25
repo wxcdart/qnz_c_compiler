@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1279: `zerocc -r` now merges `.note.gnu.property` notes from
+  ordinary GCC objects instead of rejecting them (the Dec 25 nightly
+  `partial-empty-path` failure). Merging follows GNU `ld -r`: IBT/SHSTK
+  feature bits intersect, USED properties union, both drop when any
+  input lacks them, and NEEDED properties union. Malformed notes and
+  unsupported property types are still rejected.
 - Sprint 1278: in a local brace initializer, a struct or union taken from a
   value (`{mk(1), *p, c ? a : b}`) now fills the whole element. Elements over
   8 bytes kept only the first 8 (the rest was zero or garbage, with no error),

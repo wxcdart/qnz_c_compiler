@@ -1007,7 +1007,57 @@ def case_partial_link():
                        cwd=folder, check=True, capture_output=True, text=True)
         tls = compile_c("tls", "_Thread_local int tls = 13;")
         common = compile_c("common", "int tentative;", "-fcommon")
-        note = compile_c("property", "int property(void) { return 0; }", "-fcf-protection=full")
+        # GNU property notes merge like GNU ld -r (Sprint 1279): ordinary
+        # GCC objects carry one by default, so rejecting it broke the
+        # nightly partial-empty-path case. Hand-written notes keep the
+        # property values exact on any host GCC.
+        def property_obj(name, props):
+            desc = b"".join(struct.pack("<III", t, 4, v) + b"\0" * 4 for t, v in props)
+            note = struct.pack("<III", 4, len(desc), 5) + b"GNU\0" + desc
+            lines = []
+            if props:
+                lines = ['.section .note.gnu.property,"a",@note', ".align 8"]
+                lines += [".long 0x%08x" % struct.unpack("<I", note[i:i + 4])[0]
+                          for i in range(0, len(note), 4)]
+            lines += [".text", ".globl " + name, name + ": ret",
+                      '.section .note.GNU-stack,"",@progbits']
+            (folder / (name + ".s")).write_text("\n".join(lines) + "\n")
+            subprocess.run(["gcc", "-fcf-protection=none", "-c", name + ".s", "-o", name + ".o"],
+                           cwd=folder, check=True, capture_output=True, text=True)
+            return name + ".o"
+
+        def note_text(obj):
+            return subprocess.run(["readelf", "-nW", obj], cwd=folder,
+                                  capture_output=True, text=True).stdout
+
+        feature_and = 0xC0000002
+        isa_used = 0xC0010002
+        isa_needed = 0xC0008002
+        full = property_obj("prop_full", [(feature_and, 3)])
+        branch = property_obj("prop_branch", [(feature_and, 1)])
+        plain = property_obj("prop_plain", [])
+        p = partial("-r", full, branch, "-o", "prop-merged.o")
+        merged = note_text("prop-merged.o") if p.returncode == 0 else ""
+        check("partial-property-merged", p.returncode == 0 and "IBT" in merged
+              and "SHSTK" not in merged, p.stderr or merged)
+        p = partial("-r", full, plain, "-o", "prop-dropped.o")
+        sections = subprocess.run(["readelf", "-SW", "prop-dropped.o"], cwd=folder,
+                                  capture_output=True, text=True).stdout \
+            if p.returncode == 0 else ""
+        check("partial-property-dropped", p.returncode == 0
+              and ".note.gnu.property" not in sections, p.stderr or sections)
+        used_v3 = property_obj("prop_used_v3", [(isa_used, 4)])
+        used_v2 = property_obj("prop_used_v2", [(isa_used, 2)])
+        p = partial("-r", used_v3, used_v2, "-o", "prop-used.o")
+        merged = note_text("prop-used.o") if p.returncode == 0 else ""
+        check("partial-property-isa-used", p.returncode == 0
+              and "x86-64-v2" in merged and "x86-64-v3" in merged, p.stderr or merged)
+        needed = property_obj("prop_needed", [(isa_needed, 2)])
+        p = partial("-r", needed, plain, "-o", "prop-needed.o")
+        merged = note_text("prop-needed.o") if p.returncode == 0 else ""
+        check("partial-property-isa-needed", p.returncode == 0
+              and "x86-64-v2" in merged, p.stderr or merged)
+        unknown = property_obj("prop_unknown", [(0xC0000099, 1)])
         cross = folder / "foreign.o"
         rc, _, err = zc(["--target", "aarch64", "-c", str(folder / "later.c"), "-o", str(cross)])
         check("partial-cross-fixture", rc == 0, err)
@@ -1024,7 +1074,7 @@ def case_partial_link():
             ("common", (common,), "COMMON symbol"),
             ("tls", (tls,), "unsupported section flags"),
             ("group", ("group.o",), "unsupported section type"),
-            ("property", (note,), "unsupported section type"),
+            ("property", (unknown,), "unsupported GNU property type"),
             ("malformed", ("broken.o",), "cannot load relocatable input"),
         ):
             p = partial("-r", *args, "-o", "failed.o")

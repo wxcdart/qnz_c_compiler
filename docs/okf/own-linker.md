@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-22T13:02:31Z
+timestamp: 2026-12-25T18:43:30Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -63,11 +63,14 @@ input namespaces, resolves strong over weak definitions, retains unresolved
 symbols, and rebases RELA offsets and section-symbol addends. Ordinary
 `PROGBITS`/`NOBITS`, GNU stack markers, `.comment`, and simple `.eh_frame`
 records are supported. Inputs need one ordinary symbol table. Archives,
-linker scripts (977: symbol expressions evaluate multi-pass after layout — symbol refs, ABSOLUTE/ADDR/SIZEOF/LOADADDR/MAX/MIN/ORIGIN/LENGTH/ALIGN, unary/shift/bitwise; unevaluable = link error, never silent 0; `. += n` and `. = ALIGN(...)` after input sections diagnosed unsupported), other ISAs, groups/COMDAT, TLS, COMMON, LTO, GNU property
-notes, and section metadata or relocation forms that cannot be preserved
-safely are rejected. For a GNU C input
-whose toolchain enables x86 CET by default, `-fcf-protection=none` prevents
-a GNU property note at compile time; the partial linker never strips one.
+linker scripts (977: symbol expressions evaluate multi-pass after layout — symbol refs, ABSOLUTE/ADDR/SIZEOF/LOADADDR/MAX/MIN/ORIGIN/LENGTH/ALIGN, unary/shift/bitwise; unevaluable = link error, never silent 0; `. += n` and `. = ALIGN(...)` after input sections diagnosed unsupported), other ISAs, groups/COMDAT, TLS, COMMON, LTO,
+and section metadata or relocation forms that cannot be preserved
+safely are rejected. GNU property notes merge as GNU `ld -r` does
+(Sprint 1279, after the Dec 25 nightly `partial-empty-path` failure on
+an ordinary GCC object): x86 FEATURE_1 (IBT/SHSTK) intersects, USED
+properties union, both drop when any input lacks them, and NEEDED
+properties union and survive inputs without a note. Malformed notes
+and unsupported property types are rejected, never stripped.
 
 ## Repeated static archives
 

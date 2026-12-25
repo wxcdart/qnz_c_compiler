@@ -12,6 +12,7 @@
 #define PARTIAL_GLOBAL_BUCKETS (2 * ZC_ELF_MAX_SYMBOLS)
 #define PARTIAL_SECTION_LIMIT (UINT64_C(1) << 30)
 #define PARTIAL_ALIGNMENT_LIMIT (UINT64_C(1) << 20)
+#define PARTIAL_PROPERTY_LIMIT 128
 
 enum {
     PARTIAL_EI_VERSION = 6,
@@ -28,9 +29,17 @@ typedef struct {
 } PartialSection;
 
 typedef struct {
+    uint32_t type;
+    uint32_t value;
+} PartialProperty;
+
+typedef struct {
     ZcElfObj obj;
     PartialSection secs[ZC_ELF_MAX_SECTIONS];
     uint16_t *syms;
+    PartialProperty properties[PARTIAL_PROPERTY_LIMIT];
+    unsigned property_count;
+    uint16_t property_section;
 } PartialInput;
 
 typedef struct {
@@ -44,6 +53,9 @@ typedef struct {
     uint16_t section_symbols[ZC_ELF_MAX_SECTIONS];
     unsigned relocs_per_section[ZC_ELF_MAX_SECTIONS];
     uint64_t section_bytes;
+    PartialProperty properties[PARTIAL_PROPERTY_LIMIT];
+    unsigned property_count;
+    unsigned property_inputs;
 } PartialLink;
 
 static bool partial_error(const char *path, const char *reason, const char *detail) {
@@ -74,6 +86,154 @@ static bool partial_frame_records(const uint8_t *bytes, size_t size) {
         bytes += record;
         size -= record;
     }
+    return true;
+}
+
+/* GNU property notes (.note.gnu.property) merge the way GNU ld -r does,
+ * verified against it: AND properties (x86 FEATURE_1: IBT/SHSTK) and
+ * USED properties (x86 FEATURE_2/ISA_1) survive only when every input
+ * carries them -- a missing note drops the claim, so the output never
+ * asserts a feature some input was not built for. AND values intersect,
+ * USED values union. NEEDED properties union and survive inputs that
+ * lack them. Zero values are dropped. Any other property type is
+ * rejected rather than silently stripped or copied. */
+enum {
+    PARTIAL_PROPERTY_AND,
+    PARTIAL_PROPERTY_USED,
+    PARTIAL_PROPERTY_NEEDED,
+    PARTIAL_PROPERTY_UNSUPPORTED,
+};
+
+static int partial_property_class(uint32_t type) {
+    if (type == 0xc0000002u || (type >= 0xb0000000u && type <= 0xb0007fffu))
+        return PARTIAL_PROPERTY_AND;
+    if (type == 0xc0010001u || type == 0xc0010002u) return PARTIAL_PROPERTY_USED;
+    if (type == 0xc0008001u || type == 0xc0008002u ||
+        (type >= 0xb0008000u && type <= 0xb000ffffu))
+        return PARTIAL_PROPERTY_NEEDED;
+    return PARTIAL_PROPERTY_UNSUPPORTED;
+}
+
+static uint32_t partial_property_combine(int class, uint32_t left, uint32_t right) {
+    return class == PARTIAL_PROPERTY_AND ? left & right : left | right;
+}
+
+static PartialProperty *partial_property_find(PartialProperty *props, unsigned count, uint32_t type) {
+    for (unsigned i = 0; i < count; i++)
+        if (props[i].type == type) return &props[i];
+    return NULL;
+}
+
+static uint32_t partial_read_u32(const uint8_t *bytes) {
+    uint32_t value;
+    memcpy(&value, bytes, sizeof(value));
+    return value;
+}
+
+static bool partial_parse_property(PartialInput *in, uint16_t si) {
+    const ZcSection *src = &in->obj.secs[si];
+    const char *path = in->obj.path;
+    if (in->property_section)
+        return partial_error(path, "duplicate GNU property section", src->name);
+    if (src->type != ELF_SHT_NOTE || src->flags != ELF_SHF_ALLOC || src->entsize ||
+        src->addr || src->link || src->info ||
+        (src->addralign != 4 && src->addralign != 8) ||
+        src->offset > in->obj.size || src->size > in->obj.size - src->offset)
+        return partial_error(path, "unsupported GNU property section", src->name);
+    in->property_section = si;
+    const uint8_t *bytes = in->obj.data + src->offset;
+    uint64_t at = 0;
+    while (at < src->size) {
+        if (src->size - at < 16 || partial_read_u32(bytes + at) != 4 ||
+            partial_read_u32(bytes + at + 8) != 5 || memcmp(bytes + at + 12, "GNU\0", 4))
+            return partial_error(path, "malformed GNU property note", src->name);
+        uint32_t descsz = partial_read_u32(bytes + at + 4);
+        if (!descsz || descsz % 16 || descsz > src->size - at - 16)
+            return partial_error(path, "malformed GNU property note", src->name);
+        for (uint32_t off = 0; off < descsz; off += 16) {
+            const uint8_t *prop = bytes + at + 16 + off;
+            uint32_t type = partial_read_u32(prop);
+            int class = partial_property_class(type);
+            if (class == PARTIAL_PROPERTY_UNSUPPORTED)
+                return partial_error(path, "unsupported GNU property type", src->name);
+            if (partial_read_u32(prop + 4) != 4 || partial_read_u32(prop + 12))
+                return partial_error(path, "malformed GNU property value", src->name);
+            uint32_t value = partial_read_u32(prop + 8);
+            PartialProperty *old = partial_property_find(in->properties, in->property_count, type);
+            if (old) {
+                old->value = partial_property_combine(class, old->value, value);
+            } else if (in->property_count >= PARTIAL_PROPERTY_LIMIT) {
+                return partial_error(path, "too many GNU properties", src->name);
+            } else {
+                in->properties[in->property_count++] = (PartialProperty){type, value};
+            }
+        }
+        at += 16 + descsz;
+    }
+    return true;
+}
+
+static bool partial_merge_properties(PartialLink *link, PartialInput *in) {
+    for (unsigned i = 0; i < link->property_count; i++) {
+        PartialProperty *merged = &link->properties[i];
+        int class = partial_property_class(merged->type);
+        PartialProperty *own = partial_property_find(in->properties, in->property_count, merged->type);
+        if (own)
+            merged->value = partial_property_combine(class, merged->value, own->value);
+        else if (class != PARTIAL_PROPERTY_NEEDED)
+            merged->value = 0;
+    }
+    for (unsigned i = 0; i < in->property_count; i++) {
+        uint32_t type = in->properties[i].type;
+        if (partial_property_find(link->properties, link->property_count, type)) continue;
+        /* An AND/USED property an earlier input lacked is already lost. */
+        if (link->property_inputs &&
+            partial_property_class(type) != PARTIAL_PROPERTY_NEEDED)
+            continue;
+        if (link->property_count >= PARTIAL_PROPERTY_LIMIT)
+            return partial_error(in->obj.path, "too many GNU properties", ".note.gnu.property");
+        link->properties[link->property_count++] = in->properties[i];
+    }
+    link->property_inputs++;
+    return true;
+}
+
+/* Emit the merged note once every input is known; inputs whose property
+ * section was merged away keep no output section for it. */
+static bool partial_finish_properties(PartialLink *link, PartialInput *inputs, size_t count) {
+    PartialProperty surviving[PARTIAL_PROPERTY_LIMIT];
+    unsigned n = 0;
+    for (unsigned i = 0; i < link->property_count; i++)
+        if (link->properties[i].value) surviving[n++] = link->properties[i];
+    if (!n) return true;
+    for (unsigned i = 1; i < n; i++) {
+        PartialProperty prop = surviving[i];
+        unsigned j = i;
+        while (j && surviving[j - 1].type > prop.type) {
+            surviving[j] = surviving[j - 1];
+            j--;
+        }
+        surviving[j] = prop;
+    }
+    uint8_t note[16 + 16 * PARTIAL_PROPERTY_LIMIT];
+    uint32_t header[3] = {4, 16 * n, 5};
+    memcpy(note, header, sizeof(header));
+    memcpy(note + 12, "GNU\0", 4);
+    for (unsigned i = 0; i < n; i++) {
+        uint32_t record[4] = {surviving[i].type, 4, surviving[i].value, 0};
+        memcpy(note + 16 + 16 * i, record, sizeof(record));
+    }
+    ElfWriterCtx *w = &link->writer;
+    if (w->section_count >= ZC_ELF_MAX_SECTIONS - 5)
+        return partial_error(".note.gnu.property", "too many output sections", NULL);
+    if (!elf_writer_add_section(w, ".note.gnu.property", note, 16 + 16 * n,
+                                ELF_SHT_NOTE, ELF_SHF_ALLOC, 8))
+        return partial_error(".note.gnu.property", "cannot create output section", w->error_msg);
+    uint16_t index = (uint16_t)w->section_count;
+    link->section_bytes += 16 + 16 * n;
+    for (size_t i = 0; i < count; i++)
+        if (inputs[i].property_section)
+            inputs[i].secs[inputs[i].property_section] = (PartialSection){index, 0};
     return true;
 }
 
@@ -171,13 +331,15 @@ static bool partial_map_sections(PartialLink *link, PartialInput *in) {
                 return partial_error(o->path, "unsupported GNU stack marker", s->name);
             stack_seen = true;
             if (s->flags & ELF_SHF_EXECINSTR) link->writer.executable_stack = true;
+        } else if (!strcmp(s->name, ".note.gnu.property")) {
+            if (!partial_parse_property(in, i)) return false;
         } else if (!partial_append_section(link, in, i)) {
             return false;
         }
     }
     /* GNU's x86-64 input convention treats a missing marker as executable. */
     if (!stack_seen) link->writer.executable_stack = true;
-    return true;
+    return partial_merge_properties(link, in);
 }
 
 static PartialGlobal *partial_global(PartialLink *link, const char *name) {
@@ -213,6 +375,10 @@ static bool partial_merge_symbol(PartialLink *link, PartialInput *in, size_t j, 
         /* A toolchain can emit an otherwise unused local symbol for the
          * input's GNU stack marker. It has no meaningful address. */
         if (idx < in->obj.shnum && !strcmp(in->obj.secs[idx].name, ".note.GNU-stack") &&
+            s->bind == ELF_STB_LOCAL && s->type == ELF_STT_SECTION && !s->size && !value)
+            return true;
+        /* Same for a GNU property section merged away entirely. */
+        if (idx == in->property_section && !in->secs[idx].index &&
             s->bind == ELF_STB_LOCAL && s->type == ELF_STT_SECTION && !s->size && !value)
             return true;
         if (idx >= in->obj.shnum || !in->secs[idx].index || value > in->obj.secs[idx].size)
@@ -372,6 +538,7 @@ static int partial_link_objects(const char *const *paths, size_t count, const ch
         else
             ok = partial_map_sections(link, &inputs[i]);
     }
+    if (ok) ok = partial_finish_properties(link, inputs, count);
     for (size_t i = 0; ok && i < count; i++) ok = partial_map_symbols(link, &inputs[i]);
     for (size_t i = 0; ok && i < count; i++) ok = partial_map_relocs(link, &inputs[i]);
     if (ok) ok = partial_write(link, output);
