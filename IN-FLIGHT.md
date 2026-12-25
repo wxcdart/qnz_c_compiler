@@ -8,6 +8,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1216 | [Use the native ILP32 va_list cursor on AArch32 and RISC-V32](in-flight/1216.md) | Instinct compiler lane | claimed | `6909265e15721e3eade3a7b2d0bff992b4b57df4` | 2026-12-31T20:24:38-05:00 | after 1215 |
 | 1217 | [Match the hosted musl setkey declaration profiles](in-flight/1217.md) | Instinct compiler lane | claimed | `7b74d63206baab33130321c3a25283ab0fd6abdf` | 2026-12-31T20:16:40-05:00 | after 1216 |
 
 ## Parked claims
@@ -24,4 +25,3 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1072 | [Char literal prefix types](in-flight/1072.md) | Develop | parked | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071 |
 | 1073 | [Unsized array compound literal sizeof](in-flight/1073.md) | Develop | parked | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072 |
 | 1075 | [_BitInt unsupported diagnostic](in-flight/1075.md) | Develop | parked | `bb7bdfac` | 2026-12-30T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072,1073,1074 |
-| 1216 | [Use the native ILP32 va_list cursor on AArch32 and RISC-V32](in-flight/1216.md) | Develop | parked | `372533f3` | 2026-12-31T19:15:51-05:00 | after 1215 |
