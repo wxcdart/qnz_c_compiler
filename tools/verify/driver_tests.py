@@ -1466,6 +1466,11 @@ def main():
                     accepted.append((case, rc, err))
             check("complex-f128-rejected", not accepted, f"accepted={accepted!r}")
         expect_program("c23-auto", [src("c23_auto_types.c"), "-std=gnu23"])
+        expect_program("c23-auto-storage", [src("c23_auto_storage.c"), "-std=gnu23"])
+        rc, out, err = run_zerocc([src("c23_auto_storage_multi.c"), "-std=gnu23", "-c", "-o",
+                                   os.devnull])
+        check("c23-auto-storage-multi-rejected",
+              rc != 0 and "one initialized identifier" in err, f"rc={rc} err={err!r}")
 
         # -- -c: one object per input ------------------------------------------
         # (Derived output names are placed next to the input file, so run on

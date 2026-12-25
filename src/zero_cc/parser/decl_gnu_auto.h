@@ -47,6 +47,43 @@ static inline bool zc_auto_apply_stars(ZeroCCType *ty, int stars,
     return true;
 }
 
+/* C23 `auto` with `static`, or at file scope: deduce the type now and turn the
+ * `auto` token into a hidden typedef of it, so the ordinary declaration paths
+ * handle storage, constant initializers and `constexpr`. */
+void zc_rewrite_storage_auto(ZeroCCCompiler *c, bool file_scope) {
+    size_t pos = c->lex.token_pos, auto_pos = SIZE_MAX;
+    bool c_ignored = false, v_ignored = false, cx_ignored = false, has_static = false;
+    for (; pos < c->lex.token_count; pos++) {
+        ZeroCCTokType t = c->lex.tokens[pos].type;
+        if (t == TK_STATIC) has_static = true;
+        else if (t == TK_AUTO && auto_pos == SIZE_MAX) auto_pos = pos;
+        else if (!zc_auto_lead(t, &c_ignored, &v_ignored, &cx_ignored)) break;
+    }
+    if (auto_pos == SIZE_MAX || (!file_scope && !has_static) || pos + 2 >= c->lex.token_count ||
+        c->lex.tokens[pos].type != TK_IDENT || c->lex.tokens[pos + 1].type != TK_ASSIGN ||
+        c->lex.tokens[pos + 2].type == TK_LBRACE)
+        return;
+    size_t saved = c->lex.token_pos, end = pos + 2;
+    c->lex.token_pos = end;
+    ZeroCCType ty = zero_cc_type_of_equality(c, &end);
+    c->lex.token_pos = saved;
+    if (end < c->lex.token_count && c->lex.tokens[end].type == TK_COMMA) {
+        diag_report_error_at_token(c, "auto requires one initialized identifier");
+        return;
+    }
+    if (end >= c->lex.token_count || c->lex.tokens[end].type != TK_SEMI ||
+        ty.tag == TYPE_VOID || ty.size == 0)
+        return;
+    if (ty.tag == TYPE_ARRAY && ty.base) ty = zero_cc_type_ptr(ty.base);
+    else ty = zero_cc_type_adjust_function_param(ty);
+    ty.is_const = ty.is_volatile = ty.is_restrict = ty.is_atomic = false;
+    char alias[128];
+    snprintf(alias, sizeof(alias), "__zc_auto_%zu", auto_pos);
+    zero_cc_register_typedef(c, alias, ty);
+    c->lex.tokens[auto_pos].type = TK_IDENT;
+    memcpy(c->lex.tokens[auto_pos].str_val, alias, sizeof(alias));
+}
+
 static inline bool zc_parse_gnu_auto_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                          SemContext *ctx, uint32_t line, uint32_t col,
                                          ASTRef *out_ref) {

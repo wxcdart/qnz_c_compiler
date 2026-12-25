@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T13:02:00Z
+timestamp: 2026-12-25T13:21:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -336,3 +336,7 @@ Sprint 1215 uses address-form binary128 values for hosted RV64 and RV32 scalar `
 ## x86-64 complex binary128
 
 Sprint 1263: x86-64 has no lowering for `_Complex _Float128` / `__float128`, so objects, values, member declarations, parameters, returns and dereferences are diagnosed. Typedefs, prototypes, pointer pass-through and `sizeof` stay valid so system headers compile. AArch64 and RISC-V are not rejected. Full support is a separate later series.
+
+## C23 auto with storage
+
+Sprint 1264: `static auto` and file-scope `auto` deduce the initializer type in the parser and register it as a hidden typedef that replaces the `auto` token, so the ordinary declaration paths handle storage, constant initializers and `constexpr`. One initialized identifier only. `_Thread_local` and `auto *` with storage are not supported.

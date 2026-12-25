@@ -59,6 +59,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                             ASTRef *out_ref)
 {
     if (!c || !arena || c->lex.token_pos >= c->lex.token_count) return false;
+    zc_rewrite_storage_auto(c, false);
     if (zc_parse_gnu_auto_decl(c, arena, ctx, line, col, out_ref)) return true;
     size_t decl_save_pos = c->lex.token_pos;
     ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;

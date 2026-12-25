@@ -12,6 +12,7 @@
 #include "zero_cc/parser/parser.h"
 #include "zero_cc/semantic/decl.h"
 
+void zc_rewrite_storage_auto(ZeroCCCompiler *c, bool file_scope);
 bool zero_cc_parse_local_decl(ZeroCCCompiler *c,
                               ZeroCCASTArena *arena,
                               SemContext *ctx,

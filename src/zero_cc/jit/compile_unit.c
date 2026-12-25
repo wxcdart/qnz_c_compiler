@@ -2432,6 +2432,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
          *     marked constexpr for compile-time evaluation (CTFE);
          *   - typedef: rejected ("'constexpr' requires an initialized data
          *     declaration", gcc parity). */
+        zc_rewrite_storage_auto(c, true);
         if (c->lex.tokens[c->lex.token_pos].type == TK_CONSTEXPR) {
             bool is_fn = (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
                           c->lex.token_pos + 1 < c->lex.token_count &&
