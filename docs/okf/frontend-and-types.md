@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T13:39:00Z
+timestamp: 2026-12-25T14:26:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -342,3 +342,7 @@ Sprint 1263: x86-64 has no lowering for `_Complex _Float128` / `__float128`, so 
 Sprint 1264: `static auto` and file-scope `auto` deduce the initializer type in the parser and register it as a hidden typedef that replaces the `auto` token, so the ordinary declaration paths handle storage, constant initializers and `constexpr`. One initialized identifier only. `_Thread_local` and `auto *` with storage are not supported.
 
 Sprint 1265: on AArch64 and RISC-V, a member spelled `_Complex _Float128` takes the complex-typedef member path (32 bytes, align 16). AArch64 runtime values of complex binary128 remain incorrect for locals and members alike.
+
+## Static initializer constness
+
+Sprint 1266: the initializer folders read a variable as zero, so `zc_check_static_init` diagnoses reads of automatic and block-scope objects and of scalar non-const globals in static-storage initializers. Address-of stays valid. It skips initializers with `?:`, `&&` or `||`. Folding block-scope `const`/`constexpr` values there is not implemented.

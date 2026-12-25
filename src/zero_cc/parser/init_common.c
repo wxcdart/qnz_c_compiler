@@ -3750,6 +3750,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
  * not the accumulated translation-unit table on every function replay. */
 bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     size_t first_edge = c->out.data_reloc_count;
+    zc_check_static_init(c, true);
     if (!zc_static_local_write_init(c, sym)) return false;
     for (size_t r = first_edge; r < c->out.data_reloc_count; r++) {
         const ZeroCCDataReloc *dr = &c->out.data_relocs[r];

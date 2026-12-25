@@ -797,6 +797,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_ASSIGN) {
                 c->lex.token_pos++; /* = */
                 vinit = true;
+                zc_check_static_init(c, false);
                 bool brace_init = (c->lex.token_pos < c->lex.token_count &&
                                    c->lex.tokens[c->lex.token_pos].type == TK_LBRACE);
                 /* Sprint 840: `= (&foo);` / `= (foo);` grouping/cast
@@ -1276,6 +1277,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_ASSIGN) {
                     c->lex.token_pos++; /* skip = */
                     has_initializer = true;
+                    zc_check_static_init(c, false);
                     ZeroCCTokType it = c->lex.tokens[c->lex.token_pos].type;
                     uint64_t wide_lo, wide_hi;
                     if (dim_count == 0 && zc_ext80_narrow_const(c, &gtype, &wide_lo, &wide_hi)) {

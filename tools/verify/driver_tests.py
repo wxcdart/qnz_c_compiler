@@ -1469,6 +1469,14 @@ def main():
             rc, out, err = run_zerocc([src("complex_f128_member.c"), "--target", isa, "-c",
                                        "-o", os.devnull])
             check(f"complex-f128-member-layout-{isa}", rc == 0, f"rc={rc} err={err!r}")
+        expect_program("static-init-const", [src("static_init_const.c"), "-std=gnu23"])
+        accepted = []
+        for case in range(1, 10):
+            rc, out, err = run_zerocc([src("static_init_nonconst.c"), f"-DCASE={case}", "-c",
+                                       "-o", os.devnull])
+            if rc == 0 or ("is not constant" not in err and "static initializer" not in err):
+                accepted.append((case, rc, err))
+        check("static-init-nonconst-rejected", not accepted, f"accepted={accepted!r}")
         expect_program("c23-auto", [src("c23_auto_types.c"), "-std=gnu23"])
         expect_program("c23-auto-storage", [src("c23_auto_storage.c"), "-std=gnu23"])
         rc, out, err = run_zerocc([src("c23_auto_storage_multi.c"), "-std=gnu23", "-c", "-o",

@@ -132,6 +132,10 @@ bool zc_probe_cast_amp(ZeroCCCompiler *c);
 void zero_cc_emit_brace_init_global(ZeroCCCompiler *c, ZeroCCType obj_type, uint8_t *buf, size_t buf_off, size_t buf_cap, size_t data_patch_off, size_t *cursor, size_t fam_bytes);
 bool zero_cc_static_local_register(ZeroCCCompiler *c, ZeroCCSym *sym);
 bool zero_cc_static_local_patch_init(ZeroCCCompiler *c, ZeroCCSym *sym);
+
+/* Diagnose a certainly non-constant initializer of static storage, starting at
+ * the current token; consumes nothing. */
+void zc_check_static_init(ZeroCCCompiler *c, bool in_block);
 /* __float128 static-initializer patterns (quad model): exact
  * binary128 bits for a double value (zc_quad_from_double), a single
  * literal token (zc_quad_bits_from_token), or the constant

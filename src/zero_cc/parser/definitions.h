@@ -388,6 +388,7 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c, ZeroCCASTArena
                         if (c->lex.tokens[c->lex.token_pos].type == TK_ASSIGN) {
                             c->lex.token_pos++;
                             vhas_init = true;
+                            zc_check_static_init(c, false);
                             if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
                                 /* C99 6.7.2.1p3: a trailing flexible-array
                                  * member is initialized past the struct's fixed
