@@ -15,6 +15,9 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1253: C23 auto locals typed at declaration.
+
+## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1252: `__auto_type` sources and call-result members.
 
 ## 2026-12-25 — Updated `frontend-and-types.md`

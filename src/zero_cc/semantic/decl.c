@@ -168,7 +168,7 @@ TypeInfo *decl_handle_var(SemContext *ctx, ZeroCCASTNode *node) {
         if (!value || !var_t || !zero_cc_types_compatible(
                 zero_cc_type_strip_qualifiers(typeinfo_to_zero_cc_type(var_t)),
                 zero_cc_type_strip_qualifiers(typeinfo_to_zero_cc_type(value)))) {
-            decl_error(ctx, node, "cannot deduce the initializer type for '__auto_type' variable '%s'", name);
+            decl_error(ctx, node, "cannot deduce the initializer type for auto variable '%s'", name);
             return NULL;
         }
     }

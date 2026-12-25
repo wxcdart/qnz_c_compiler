@@ -175,6 +175,8 @@ Declarations OR their written qualifiers into the base type, so a `typeof` or ty
 
 `__auto_type` compares its early type with the initializer after dropping top-level qualifiers from both, and the unevaluated walker applies member and subscript suffixes to call results.
 
+C23 `auto x = expr;` uses the `__auto_type` path, so the local has its type before later declarations and unevaluated operands read it. `static`/`constexpr auto`, `auto *p` and braced `auto` initializers still use the older deferred path.
+
 ## 9. Statements, labels, nested functions, cleanup
 
 - `goto label;`/`label: stmt` map user names to IR labels lazily (forward references work). `switch` evaluates the controlling expression, pre-scans top-level case/default, emits a compare/branch dispatch chain (jump-if-nonzero), and registers the exit as break target; non-matching values skip the body; fallthrough is code order. `continue` inside a switch targets the innermost enclosing loop (switch frames carry `continue_label = 0` and are skipped). Case ranges (`case low ... high:`) type-check integer bounds with `low <= high` and lower to range comparisons. Residuals: case constants lower as runtime expressions (no compile-time deduplication); bare `continue` in a switch with no enclosing loop is a no-op.

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1253: C23 `auto x = expr;` locals have their type as soon as they are declared. Before, `sizeof` gave 0, `_Generic` picked `default`, and struct or 64-bit values could be silently corrupted. Initializers whose type can't be inferred are now an error instead of compiling wrongly.
 - Sprint 1252: `__auto_type` now accepts `const` and `volatile` initializers (including members read through a pointer to `const`), and `f()->m` or `f().a[1]` now work inside `__typeof__`, `sizeof` and `__auto_type`.
 - Sprint 1251: `__typeof__` of a `const` or `volatile` object, and `const`/`volatile` typedefs, now keep the qualifier on locals, parameters and members. Assigning to such a local is now an error, as with GCC. `__typeof__(!x)` now parses.
 - Sprint 1249: AArch32 zero_rt now exports `__aeabi_l2d`, so configured musl `difftime` links. 64-bit integer to `float`/`double` conversions in zero_rt's soft-float helpers now round to nearest even (many large values were off by one unit).
