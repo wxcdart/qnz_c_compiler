@@ -6,7 +6,9 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1228 | [Fix Linux fchmod header ownership and fchown types](in-flight/1228.md) | Instinct compiler lane | claimed | `4408eca6dcf8d594a23190167d8adaa5ebe43836` | 2026-12-31T22:46:30-05:00 | after 1226 |
 
 ## Parked claims
 
