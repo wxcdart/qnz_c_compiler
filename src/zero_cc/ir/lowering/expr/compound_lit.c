@@ -143,6 +143,15 @@ static bool zc_type_bf_is_bool(const ZeroCCType *t, size_t off, uint8_t boff) {
 
 /* Convert an initializer element to _Bool (value != 0) before a
  * bit-field mask would truncate it (2/0.5/NAN -> 1). */
+static size_t zc_init_record_size(const TypeInfo *ti) {
+    return ti && (ti->kind == TYPE_KIND_STRUCT || ti->kind == TYPE_KIND_UNION) ? type_size(ti) : 0;
+}
+
+/* A record small enough to travel in one register: its bytes are the value. */
+static bool zc_init_record_in_reg(const ZeroCCCompiler *c, size_t size) {
+    return size && size <= (zc_target_is_32bit(c) ? 4u : 8u) && !c->expr.is_float;
+}
+
 static int zc_bool_init_value(ZeroCCCompiler *c, int val_temp,
                               const TypeInfo *elem_ti) {
     if (elem_ti && elem_ti->kind == TYPE_KIND_COMPLEX) {
@@ -292,10 +301,14 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             int val_temp = lower_expr(c, arena, cur_ref);
             TypeInfo *elem_reg_ti = ast_node_get_typeinfo(c, elem_node);
             size_t elem_reg_sz = elem_reg_ti ? type_size(elem_reg_ti) : 0;
-            bool is_reg_struct16 = !zc_target_is_32bit(c) &&
+            /* A two-register record result: any 9-16B value on 64-bit, a
+             * 5-8B call result on RISC-V ILP32. */
+            size_t pair_word = zc_target_is_32bit(c) ? 4 : 8;
+            bool is_reg_struct16 =
+                (!zc_target_is_32bit(c) || (c->tgt.isa == ISA_RISCV32 && elem_node->tag == NODE_CALL)) &&
                 elem_reg_ti &&
                 (elem_reg_ti->kind == TYPE_KIND_STRUCT || elem_reg_ti->kind == TYPE_KIND_UNION) &&
-                elem_reg_sz > 8 && elem_reg_sz <= 16 &&
+                elem_reg_sz > pair_word && elem_reg_sz <= 2 * pair_word &&
                 !ast_expr_is_struct_addr(c, arena, cur_ref);
             int struct16_hi = TEMP_NONE;
             if (is_reg_struct16) {
@@ -565,9 +578,12 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     zero_cc_type_is_struct_or_union(&local->type) &&
                     local->type.size > zc_struct_value_max(c);
                 bool vec_elem = ast_expr_is_vector_addr(c, arena, cur_ref);
-                if (local_aggregate || (abs_sz >= 8 && ast_expr_is_struct_addr(c, arena, cur_ref)) ||
+                /* A record value fills its whole subobject, however small
+                 * the leaf stamp is (array element, odd first member). */
+                size_t agg_sz = zc_init_record_size(elem_reg_ti);
+                if (local_aggregate || ((abs_sz >= 8 || agg_sz) && ast_expr_is_struct_addr(c, arena, cur_ref)) ||
                     vec_elem) {
-                    size_t real_sz = local_aggregate ? local->type.size : abs_sz;
+                    size_t real_sz = local_aggregate ? local->type.size : agg_sz ? agg_sz : abs_sz;
                     if (vec_elem) {
                         TypeInfo *vti = ast_node_get_typeinfo(c, elem_node);
                         if (vti && type_size(vti) > 0) real_sz = type_size(vti);
@@ -593,11 +609,18 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     cur_ref = elem_node->next;
                     continue;
                 }
+                if (zc_init_record_in_reg(c, agg_sz)) {
+                    int dst_t = zc_alloc_temp(c);
+                    ir_emit_lea(c, dst_t, TEMP_NONE, abs_store_off);
+                    zc_store_low_bytes(c, val_temp, dst_t, agg_sz);
+                    cur_ref = elem_node->next;
+                    continue;
+                }
                 if (is_reg_struct16) {
                     ir_emit_store(c, val_temp, BE(c)->fp_reg, abs_store_off);
                     int dst_hi = zc_alloc_temp(c);
-                    ir_emit_lea(c, dst_hi, TEMP_NONE, abs_store_off + 8);
-                    zc_store_low_bytes(c, struct16_hi, dst_hi, elem_reg_sz - 8);
+                    ir_emit_lea(c, dst_hi, TEMP_NONE, abs_store_off + (int32_t)pair_word);
+                    zc_store_low_bytes(c, struct16_hi, dst_hi, elem_reg_sz - pair_word);
                     c->expr.is_float = 0;
                     cur_ref = elem_node->next;
                     continue;
@@ -937,11 +960,23 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             int32_t store_offset = -(sym->stack_offset - (int32_t)elem_offset);
             /* Struct element from an address (`s->d`): copy it whole,
              * not the 8-byte pointer (c-torture 20071202-1). */
-            if (elem_size >= 8 && ast_expr_is_struct_addr(c, arena, cur_ref)) {
+            size_t agg_sz = zc_init_record_size(elem_reg_ti);
+            if ((elem_size >= 8 || agg_sz) && ast_expr_is_struct_addr(c, arena, cur_ref)) {
+                size_t copy_sz = agg_sz ? agg_sz : elem_size;
+                if (sym->type.size > elem_offset && copy_sz > sym->type.size - elem_offset)
+                    copy_sz = sym->type.size - elem_offset;
                 int dst_t = zc_alloc_temp(c);
                 ir_emit_lea(c, dst_t, TEMP_NONE, store_offset);
-                zero_cc_emit_struct_copy_to_addr(c, arena, dst_t, elem_size, cur_ref, val_temp);
+                zero_cc_emit_struct_copy_to_addr(c, arena, dst_t, copy_sz, cur_ref, val_temp);
                 c->expr.is_float = 0;
+                idx++;
+                cur_ref = elem_node->next;
+                continue;
+            }
+            if (zc_init_record_in_reg(c, agg_sz)) {
+                int dst_t = zc_alloc_temp(c);
+                ir_emit_lea(c, dst_t, TEMP_NONE, store_offset);
+                zc_store_low_bytes(c, val_temp, dst_t, agg_sz);
                 idx++;
                 cur_ref = elem_node->next;
                 continue;
@@ -949,8 +984,8 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             if (is_reg_struct16) {
                 ir_emit_store(c, val_temp, BE(c)->fp_reg, store_offset);
                 int dst_hi = zc_alloc_temp(c);
-                ir_emit_lea(c, dst_hi, TEMP_NONE, store_offset + 8);
-                zc_store_low_bytes(c, struct16_hi, dst_hi, elem_reg_sz - 8);
+                ir_emit_lea(c, dst_hi, TEMP_NONE, store_offset + (int32_t)pair_word);
+                zc_store_low_bytes(c, struct16_hi, dst_hi, elem_reg_sz - pair_word);
                 c->expr.is_float = 0;
                 idx++;
                 cur_ref = elem_node->next;

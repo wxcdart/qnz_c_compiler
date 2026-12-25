@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1278: in a local brace initializer, a struct or union taken from a
+  value (`{mk(1), *p, c ? a : b}`) now fills the whole element. Elements over
+  8 bytes kept only the first 8 (the rest was zero or garbage, with no error),
+  and small ones read through a pointer or returned by a call could be
+  converted like their first member.
+
 - Sprint 1277: on AArch64, functions returning a struct or union of 1 to 4
   `float`, `double` or `long double` members now return it in `v0`-`v3` as GCC
   does. Only `float`x2 and `double`x2 did before (and not in variadic functions).
