@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T17:08:00Z
+timestamp: 2026-12-25T17:28:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -367,6 +367,13 @@ constant-specialized, since a clone does not evaluate the dimensions.
 arithmetic, `++`/`--`/`+=`, pointer-to-VLA and VLA-typedef subscripts, deeper
 runtime levels, and the `(*a)[m]` parameter spelling. Open: full variably
 modified types, and `sizeof` of a VLA local under `-flto` is wrong.
+
+## Bit-field promotion in type queries
+
+The unevaluated walker (`_Generic`, `sizeof`, `typeof`) carries a member's
+width in `ZeroCCType.promote_width` and applies C11 6.3.1.1p2 to operator
+operands (`zc_type_promote_bitfield`, 1275). Widths above 32 keep the declared
+type, where GCC uses a type of exactly that width.
 
 ## Unsized array lengths
 

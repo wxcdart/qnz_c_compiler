@@ -38,6 +38,14 @@ static inline bool zero_cc_generic_select_span(ZeroCCCompiler *c, size_t *pos,
                                                size_t *out_sel_pos, size_t *out_end_pos);
 static inline ZeroCCType zc_type_from_function(const ZeroCCFunction *fn);
 
+/* C11 6.3.1.1p2: a bit-field operand becomes int when int holds all its
+ * values, else unsigned int; wider bit-fields keep their declared type. */
+static inline ZeroCCType zc_type_promote_bitfield(ZeroCCType t) {
+    if (!t.is_bitfield || !t.promote_width || t.promote_width > 32) return t;
+    if (t.promote_width == 32 && zero_cc_type_is_unsigned(&t)) return zero_cc_type_uint32();
+    return zero_cc_type_int();
+}
+
 static inline bool zc_type_span_literal_zero(ZeroCCCompiler *c, size_t first, size_t end)
 {
     while (end > first + 2 && c->lex.tokens[first].type == TK_LPAREN &&
@@ -94,6 +102,8 @@ static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos
         if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_COLON) (*pos)++;
         size_t f_start = *pos;
         ZeroCCType f = zero_cc_type_of_equality(c, pos);
+        t = zc_type_promote_bitfield(t);
+        f = zc_type_promote_bitfield(f);
         if (f.tag == TYPE_PTR && zc_type_span_literal_zero(c, t_start, t_end)) {
             left = f;
         } else if (t.tag == TYPE_PTR && zc_type_span_literal_zero(c, f_start, *pos)) {
@@ -170,7 +180,8 @@ static inline ZeroCCType zero_cc_type_of_shift(ZeroCCCompiler *c, size_t *pos)
         if (op != TK_SHL && op != TK_SHR) break;
         (*pos)++;
         zero_cc_type_of_additive(c, pos);
-        left = zero_cc_type_strip_qualifiers(left);
+        left = zc_type_promote_bitfield(zero_cc_type_strip_qualifiers(left));
+        left.is_bitfield = false;
         if (left.size < 4) left = zero_cc_type_int();
     }
     return left;
@@ -194,6 +205,8 @@ static inline ZeroCCType zc_type_complex_arithmetic(ZeroCCType a, ZeroCCType b) 
 
 /* Usual arithmetic conversions (unevaluated walker): sizeof(7.5L + 1) is 16. */
 static inline ZeroCCType zc_type_arithmetic_result(ZeroCCType a, ZeroCCType b) {
+    a = zc_type_promote_bitfield(a);
+    b = zc_type_promote_bitfield(b);
     if (a.is_complex || b.is_complex) return zc_type_complex_arithmetic(a, b);
     if (!zero_cc_type_is_arithmetic(&a) || !zero_cc_type_is_arithmetic(&b)) return zero_cc_type_int();
     if (a.is_long_double || b.is_long_double) return zero_cc_type_long_double();
@@ -271,6 +284,7 @@ static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos)
          * sizeof(~(unsigned char)1) == sizeof(int); ++/-- keep the
          * operand type. Vector/complex operands keep theirs. */
         operand = zero_cc_type_strip_qualifiers(operand);
+        if (t != TK_INC && t != TK_DEC) operand = zc_type_promote_bitfield(operand);
         operand.is_bitfield = false; /* promotion: sizeof(+s.a) is valid */
         if (t != TK_INC && t != TK_DEC && !operand.is_complex &&
             !zero_cc_type_is_vector(&operand) &&
@@ -777,6 +791,7 @@ static inline ZeroCCType zero_cc_type_find_member(ZeroCCCompiler *c, ZeroCCType 
         memset(&member_ty, 0, sizeof(member_ty));
         member_ty.tag = m->tag;
         member_ty.is_bitfield = m->is_bitfield;
+        member_ty.promote_width = m->is_bitfield ? m->bit_width : 0;
         member_ty.size = m->size;
         member_ty.align = m->align;
         member_ty.base = m->base;

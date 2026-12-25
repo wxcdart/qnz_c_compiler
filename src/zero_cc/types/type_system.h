@@ -109,6 +109,7 @@ typedef struct ZeroCCType {
     size_t members_cap;              /* capacity of the heap members array */
     bool is_atomic;                       /* For _Atomic */
     bool is_bitfield;                     /* Sprint 981: walker marker for a bit-field member access (sizeof/_Alignof reject it) */
+    uint8_t promote_width;                /* that member's width, for the integer promotions */
     bool is_const;
     bool is_volatile;
     bool is_restrict;

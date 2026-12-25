@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1275: `_Generic`, `sizeof` and `typeof` of an expression on a
+  bit-field now see the promoted type (`unsigned b:3; b + 0` is `int`).
+
 - Sprint 1274: variable-length array parameters (`int a[n][m]`, `a[][m]`,
   `a[3][m]`) index rows by their run-time size instead of silently reading the
   wrong elements. Other uses of a variable-length row are now errors.
