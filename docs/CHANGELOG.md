@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1280: a struct or union over 8 bytes produced by a comma or statement
+  expression (`f((c++, s))`, `({ s; }).b`, a GNU macro returning a struct) no
+  longer crashes, prints garbage or fails to compile.
+
 - Sprint 1279: `zerocc -r` now merges `.note.gnu.property` notes from
   ordinary GCC objects instead of rejecting them (the Dec 25 nightly
   `partial-empty-path` failure). Merging follows GNU `ld -r`: IBT/SHSTK

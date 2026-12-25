@@ -890,3 +890,15 @@ bool zc_reject_vm_stride(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode
     c->diag.had_error = 1;
     return true;
 }
+
+int zc_lower_record_copy(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, size_t size) {
+    int value = lower_expr(c, arena, ref);
+    if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + (int32_t)((size + 15) & ~(size_t)15);
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+    zero_cc_emit_struct_copy_to_addr(c, arena, addr, size, ref, value);
+    c->expr.is_float = 0;
+    return addr;
+}

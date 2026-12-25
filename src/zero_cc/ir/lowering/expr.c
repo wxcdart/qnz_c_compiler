@@ -1251,9 +1251,12 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
         case NODE_BINOP:
             return lower_expr_binop(c, arena, node);
 
-        case NODE_COMMA:
+        case NODE_COMMA: {
             lower_expr(c, arena, node->left);
-            return lower_expr(c, arena, node->right);
+            size_t boxed = zc_boxed_record_size(c, node);
+            return boxed ? zc_lower_record_copy(c, arena, node->right, boxed)
+                         : lower_expr(c, arena, node->right);
+        }
 
         case NODE_LABEL_ADDR:
             return zc_lower_expr_label_addr(c, arena, ref, node);

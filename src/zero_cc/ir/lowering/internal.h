@@ -613,37 +613,21 @@ static inline bool zc_struct32_multiword(ZeroCCCompiler *c, const TypeInfo *ti, 
            (ti->kind == TYPE_KIND_STRUCT || ti->kind == TYPE_KIND_UNION);
 }
 
-/* A wide struct identifier at the end of a statement expression must
- * travel by address while its inner local is still in scope. The C11
- * atomic load/exchange wrappers return their whole-object temporary this way. */
-static inline const ZeroCCASTNode *zc_wide_struct_stmt_expr_value(
-    ZeroCCCompiler *c, ZeroCCASTArena *arena, const ZeroCCASTNode *node) {
-    TypeInfo *ti = ast_node_get_typeinfo(c, node);
-    if (!type_is_struct(ti)) return NULL;
+/* A comma or statement expression whose record value does not fit one
+ * register yields the address of a copy of that value. */
+static inline size_t zc_boxed_record_size(ZeroCCCompiler *c, const ZeroCCASTNode *node) {
+    TypeInfo *ti = node ? ast_node_get_typeinfo(c, (ZeroCCASTNode *)node) : NULL;
+    if (!type_is_struct_or_union(ti)) return 0;
     size_t size = type_size(ti);
-    if (size != 32 && size != 64) return NULL;
-    const ZeroCCASTNode *block = zero_cc_ast_get(arena, node->left);
-    ASTRef ref = block ? block->left : AST_NULL;
-    while (ref != AST_NULL) {
-        const ZeroCCASTNode *stmt = zero_cc_ast_get(arena, ref);
-        if (!stmt) break;
-        if (stmt->next == AST_NULL && stmt->tag == NODE_EXPR_STMT) {
-            const ZeroCCASTNode *value = zero_cc_ast_get(arena, stmt->left);
-            return value && value->tag == NODE_IDENT ? value : NULL;
-        }
-        ref = stmt->next;
-    }
-    return NULL;
+    return size > zc_struct_value_max(c) ? size : 0;
 }
 
 static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     if (ref == AST_NULL) return false;
     ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
     if (!node) return false;
-    if (node->tag == NODE_STMT_EXPR) {
-        const ZeroCCASTNode *value = zc_wide_struct_stmt_expr_value(c, arena, node);
-        if (value) return true;
-    }
+    if ((node->tag == NODE_STMT_EXPR || node->tag == NODE_COMMA) &&
+        zc_boxed_record_size(c, node)) return true;
     if (node->tag == NODE_CALL) {
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
         if (type_is_struct_or_union(ti)) {
@@ -1247,6 +1231,8 @@ int zero_cc_sroa_member_offset(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
 void zero_cc_emit_struct_copy_to_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                       int dst_addr, size_t struct_sz,
                                       ASTRef rhs_ref, int rhs_temp);
+/* Evaluate a record expression into a fresh frame object; returns its address. */
+int zc_lower_record_copy(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, size_t size);
 void zero_cc_emit_vla_struct_copy(ZeroCCCompiler *c, int dst_addr, int src_addr, int size_temp);
 /* Sprint 579: plain atomic load/store of wide _Complex objects. */
 bool zc_atomic_cx_wide(ZeroCCCompiler *c, size_t elsz);

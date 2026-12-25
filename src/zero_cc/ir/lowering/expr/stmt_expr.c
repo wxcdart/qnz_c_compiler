@@ -26,16 +26,15 @@ int zc_lower_expr_stmt_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref
         int32_t saved_se_bound = c->loc.lookup_bound;
         if (block->aux.step != 0) c->loc.lookup_bound = (int32_t)(block->aux.step - 1);
 
-        const ZeroCCASTNode *wide_value = zc_wide_struct_stmt_expr_value(c, arena, node);
+        size_t boxed = zc_boxed_record_size(c, node);
         int res_temp = TEMP_NONE;
         ASTRef stmt = block->left;
         while (stmt != AST_NULL) {
             ZeroCCASTNode *snode = zero_cc_ast_get(arena, stmt);
             if (!snode) break;
             if (snode->next == AST_NULL && snode->tag == NODE_EXPR_STMT && snode->left != AST_NULL) {
-                if (wide_value) {
-                    res_temp = zero_cc_lower_lvalue_addr(c, arena, snode->left);
-                    c->expr.is_float = 0;
+                if (boxed) {
+                    res_temp = zc_lower_record_copy(c, arena, snode->left, boxed);
                 } else {
                     res_temp = lower_expr(c, arena, snode->left);
                 }

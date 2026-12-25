@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-25T18:43:30Z
+timestamp: 2026-12-25T18:55:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -14,8 +14,12 @@ status: active
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
+## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1280: record values of comma and statement expressions.
+
 ## 2026-12-25 — Updated `own-linker.md`
 - Sprint 1279: partial linker merges GNU property notes with GNU ld -r semantics instead of rejecting ordinary GCC objects (Dec 25 nightly partial-empty-path).
+
 ## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1278: record values as brace-initializer elements.
 
