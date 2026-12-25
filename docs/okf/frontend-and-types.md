@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T03:32:59Z
+timestamp: 2026-12-25T03:50:28Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -224,6 +224,7 @@ integer rank are outside this rule.
 - The virtual `unistd.h` payload lives in its own file; Linux `getuid`, `getgid`, `getegid`, `getppid`, `getpgrp`, `getpgid`, `getsid` and `tcgetpgrp` follow one declaration table that also drives type checks against either header route. Linux `gid_t` is guarded like musl and remains `unsigned int`. Header routing and libc are unchanged (1223).
 - Linux `unistd.h` also declares `dup3`, `pipe2`, `posix_close`, `fpathconf`, `pathconf`, `confstr`, `ttyname`, `ttyname_r`, and `truncate` in all matching musl profiles. The descriptor and configuration row lists drive both virtual text and compile-time parity checks for the signatures and `_PC_`, `_CS_`, and `POSIX_CLOSE_RESTART` values. Existing type ownership, routing and providers are unchanged (1224).
 - Linux virtual `unistd.h` also exposes `execl`, `execle`, `execlp`, `execv`, `execve`, `execvp`, `fexecve` and `_Noreturn _exit` in every matching musl profile. The signature table serves both virtual text and checks against either header route. Fork, vfork, execvpe, and all provider and routing changes are outside this declaration slice (1226).
+- Linux virtual `sys/stat.h` owns `fchmod(int, mode_t)`; virtual `unistd.h` owns `fchown(int, uid_t, gid_t)`. The split stat payload preserves existing record layouts and non-Linux declarations (1228).
 - Virtual Linux `fcntl.h` exposes `openat` and the five base `AT_*` flags; virtual Linux `unistd.h` exposes `faccessat`, `fchdir`, `link`, `linkat`, `readlinkat`, `symlinkat` and `unlinkat`. All match the unconditional declarations in configured musl. `readlinkat` uses the existing Linux `ssize_t` type, and the non-Linux branch and provider are unchanged (1220).
 - Virtual Linux `stdio.h` declares `fmemopen`, `open_memstream`, `getdelim` and `getline` under POSIX/extension profiles, and `fgetln`, `fread_unlocked`, `fwrite_unlocked` and `setbuffer` under GNU/BSD extensions (1212). It shares the musl `ssize_t` guard and spelling with virtual `unistd.h` and `sys/types.h`: `int` on ARM32/RV32 and `long` on the LP64 targets.
 - Virtual `stdlib.h` declares `setstate` in musl X/Open and extension profiles without changing its provider (1198).

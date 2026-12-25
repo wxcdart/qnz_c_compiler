@@ -194,7 +194,6 @@
     "sigwaitinfo"
   ],
   "sys/stat.h": [
-    "fchmod",
     "fchmodat",
     "fstatat",
     "futimens",

@@ -692,3 +692,14 @@ process replacement with a known child program, argument and environment
 forwarding, `PATH` lookup, and termination without exit callbacks.
 This does not add `fork`, `vfork` or `execvpe` or change libc, precedence or
 other targets' header text.
+
+### Linux descriptor mode and ownership (Sprint 1228)
+
+Linux `fchmod(int, mode_t)` comes from virtual `sys/stat.h` alone, and
+`fchown(int, uid_t, gid_t)` comes from virtual `unistd.h`. Both match the
+configured musl headers in either include order. The configured runtime
+fixture checks mode changes, no-op ownership, and `EBADF` on an invalid
+descriptor without reading a virtual `struct stat`. The stat payload moved
+into its own header without changing its record layout, routing, or
+non-Linux declarations. Other filesystem, record-layout and time64 rows
+are separate work.

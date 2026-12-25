@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1228: Put Linux `fchmod(int, mode_t)` in virtual `sys/stat.h` and give `fchown` its musl UID/GID types in `unistd.h`. Split the stat payload without changing record layouts or non-Linux declarations.
 - Sprint 1229: Add `tools/toolchain/update_musl.sh` for scripted vendored-musl updates: HTTPS download of a named release, caller-supplied SHA-256 verified fail-closed, extracted `VERSION` validation, header-diff report against the vendored tree (Joint 4 tripwire), wholesale source replacement (no local patches), functional version-reference rewrite, and riscv32 prefix rebuild via `setup_musl_cross.sh`. `--dry-run` changes nothing; dry-run tested against the current 1.2.6 tree, no version bump.
 - Sprint 1227: Add `third_party/vendor/musl-cross/README.md` documenting the vendored prefixes: only the riscv32 static musl 1.2.6 prefix is committed (built by `setup_musl_cross.sh` from the vendored musl source, MIT-licensed, not a fork), the other arch prefixes and the riscv32 specs/libgcc/crt outputs are gitignored setup artifacts, and riscv32 is vendored because no off-the-shelf RV32 musl toolchain exists. Documentation only.
 - Sprint 1226: Match seven Linux exec-family declarations and the non-returning `_exit` in virtual `unistd.h` without changing libc or routing.
