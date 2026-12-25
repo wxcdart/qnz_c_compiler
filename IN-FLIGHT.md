@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1278 | [Fill whole record elements in brace initializers](in-flight/1278.md) | Instinct compiler lane | claimed | `e853436a6ee2c25f3d4f3e23b97c987c578831c6` | 2027-01-01T13:33:00-05:00 | after 1277 |
+| 1279 | [Merge GNU property notes in partial linking](in-flight/1279.md) | Develop | claimed | `2601b547` | 2027-01-01T13:36:00-05:00 | after 1278 |
 
 ## Parked claims
 
