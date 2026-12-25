@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1255: `_Complex` specifiers and `const`/`volatile` now work in any order (`double const _Complex`, `_Complex const double`), and `long double _Complex` struct and union members are no longer half size.
 - Sprint 1254: C23 `auto *p = &x;` and `constexpr auto` locals now have their type at declaration (`sizeof` gave 0). An `auto *` initializer that is not a pointer of that depth is an error.
 - Sprint 1253: C23 `auto x = expr;` locals have their type as soon as they are declared. Before, `sizeof` gave 0, `_Generic` picked `default`, and struct or 64-bit values could be silently corrupted. Initializers whose type can't be inferred are now an error instead of compiling wrongly.
 - Sprint 1252: `__auto_type` now accepts `const` and `volatile` initializers (including members read through a pointer to `const`), and `f()->m` or `f().a[1]` now work inside `__typeof__`, `sizeof` and `__auto_type`.

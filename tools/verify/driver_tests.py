@@ -1445,6 +1445,7 @@ def main():
         # Cross-TU pointer initializer `int *p = &g;` (kind-2 data reloc,
         # resolved against the merged registry in JIT mode).
         expect_program("crossptr2", [src("ptr_main.c"), src("ptr_impl.c")])
+        expect_program("complex-spec-order", [src("complex_spec_order.c")])
         expect_program("c23-auto", [src("c23_auto_types.c"), "-std=gnu23"])
 
         # -- -c: one object per input ------------------------------------------
