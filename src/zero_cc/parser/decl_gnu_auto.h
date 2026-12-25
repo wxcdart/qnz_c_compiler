@@ -12,21 +12,65 @@ static inline bool zc_auto_cv(ZeroCCTokType t, bool *is_const, bool *is_volatile
     return true;
 }
 
+#define ZC_AUTO_MAX_STARS 4
+
+/* Leading qualifiers: cv, plus C23 `constexpr`, which implies const. */
+static inline bool zc_auto_lead(ZeroCCTokType t, bool *is_const, bool *is_volatile,
+                                bool *is_constexpr) {
+    if (t != TK_CONSTEXPR) return zc_auto_cv(t, is_const, is_volatile);
+    *is_const = *is_constexpr = true;
+    return true;
+}
+
+/* `auto *p = e;`: the deduced pointer keeps its levels; written qualifiers add
+ * to the level they are written on. quals[0] qualifies the innermost pointee. */
+static inline bool zc_auto_apply_stars(ZeroCCType *ty, int stars,
+                                       const bool *is_const, const bool *is_volatile) {
+    if (stars == 0) {
+        ty->is_const = is_const[0];
+        ty->is_volatile = is_volatile[0];
+        return true;
+    }
+    if (ty->tag != TYPE_PTR || !ty->base) return false;
+    ZeroCCType elem = *ty->base;
+    if (!zc_auto_apply_stars(&elem, stars - 1, is_const, is_volatile)) return false;
+    if (stars == 1) {
+        /* The pointee keeps the initializer's own qualifiers. */
+        elem.is_const = ty->base->is_const || is_const[0];
+        elem.is_volatile = ty->base->is_volatile || is_volatile[0];
+    }
+    *ty = zero_cc_type_ptr(&elem);
+    ty->is_const = is_const[stars];
+    ty->is_volatile = is_volatile[stars];
+    return true;
+}
+
 static inline bool zc_parse_gnu_auto_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                          SemContext *ctx, uint32_t line, uint32_t col,
                                          ASTRef *out_ref) {
-    bool is_const = false, is_volatile = false;
+    bool is_const[ZC_AUTO_MAX_STARS + 1] = {false};
+    bool is_volatile[ZC_AUTO_MAX_STARS + 1] = {false};
+    bool is_constexpr = false;
+    int stars = 0;
     size_t pos = c->lex.token_pos;
     while (pos < c->lex.token_count &&
-           zc_auto_cv(c->lex.tokens[pos].type, &is_const, &is_volatile)) pos++;
+           zc_auto_lead(c->lex.tokens[pos].type, is_const, is_volatile, &is_constexpr)) pos++;
     if (pos >= c->lex.token_count) return false;
     bool c23_auto = c->lex.tokens[pos].type == TK_AUTO;
     if (!c23_auto && c->lex.tokens[pos].type != TK_GNU_AUTO_TYPE) return false;
+    if (!c23_auto && is_constexpr) return false;
     pos++;
     while (pos < c->lex.token_count &&
-           zc_auto_cv(c->lex.tokens[pos].type, &is_const, &is_volatile)) pos++;
+           zc_auto_lead(c->lex.tokens[pos].type, is_const, is_volatile, &is_constexpr)) pos++;
+    while (c23_auto && stars < ZC_AUTO_MAX_STARS && pos < c->lex.token_count &&
+           c->lex.tokens[pos].type == TK_STAR) {
+        stars++;
+        pos++;
+        while (pos < c->lex.token_count &&
+               zc_auto_cv(c->lex.tokens[pos].type, &is_const[stars], &is_volatile[stars])) pos++;
+    }
     /* C23 `auto x = expr;` needs the same early type. Other `auto` forms
-     * (storage class, `auto *p`, braces) stay on the ordinary path. */
+     * (storage class, braces) stay on the ordinary path. */
     if (c23_auto && (pos + 2 >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT ||
                      c->lex.tokens[pos + 1].type != TK_ASSIGN ||
                      c->lex.tokens[pos + 2].type == TK_LBRACE))
@@ -56,8 +100,10 @@ static inline bool zc_parse_gnu_auto_decl(ZeroCCCompiler *c, ZeroCCASTArena *are
     }
     if (ty.tag == TYPE_ARRAY && ty.base) ty = zero_cc_type_ptr(ty.base);
     else ty = zero_cc_type_adjust_function_param(ty);
-    ty.is_const = is_const;
-    ty.is_volatile = is_volatile;
+    if (!zc_auto_apply_stars(&ty, stars, is_const, is_volatile)) {
+        diag_report_error_at_token(c, "'auto *' requires a pointer initializer of that depth");
+        return true;
+    }
     ty.is_restrict = ty.is_atomic = false;
     ZeroCCSym *sym = zero_cc_add_local(c, name, ty);
     if (!sym) {

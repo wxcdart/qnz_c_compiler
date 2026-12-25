@@ -27,5 +27,23 @@ int main(void) {
     if (sizeof dec != sizeof(int *) || dec[8] != 9) return 5;
     __typeof__(d) t = 1.25;
     if (t != 1.25) return 6;
+    /* `auto *p` keeps the pointer level; `constexpr auto` is typed too. */
+    int x = 1;
+    const int cx = 2;
+    int *ip = &x;
+    auto *a = &x;
+    const auto *b = &x;
+    auto *c = &cx;
+    auto **g = &ip;
+    auto *arr = v.a;
+    constexpr auto m = 4;
+    auto constexpr o = 10000000000LL;
+    if (sizeof *a != sizeof(int) || sizeof **g != sizeof(int)) return 7;
+    if (K(a) != 9 || _Generic(&a, int **: 1, default: 0) != 1) return 8;
+    if (_Generic(&b, const int **: 1, default: 0) != 1 ||
+        _Generic(&c, const int **: 1, default: 0) != 1) return 9;
+    if (sizeof m != sizeof(int) || sizeof o != 8 || m != 4 || o != 10000000000LL) return 10;
+    *a = 9;
+    if (x != 9 || *b != 9 || *c != 2 || **g != 9 || arr[8] != 9) return 11;
     return 0;
 }

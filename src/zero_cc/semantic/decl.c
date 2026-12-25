@@ -5,6 +5,20 @@
 
 #include "zero_cc/types/type_info.h"
 
+/* The declared type of an auto variable takes no top-level qualifiers from the
+ * initializer. `const auto *p` may add pointee qualifiers, never drop them. */
+static bool decl_auto_types_match(ZeroCCType var, ZeroCCType value) {
+    var = zero_cc_type_strip_qualifiers(var);
+    value = zero_cc_type_strip_qualifiers(value);
+    if (var.tag != TYPE_PTR || value.tag != TYPE_PTR || !var.base || !value.base)
+        return zero_cc_types_compatible(var, value);
+    if ((value.base->is_const && !var.base->is_const) ||
+        (value.base->is_volatile && !var.base->is_volatile))
+        return false;
+    ZeroCCType a = *var.base, b = *value.base;
+    return decl_auto_types_match(a, b);
+}
+
 /* Forward declaration for expression handler when analyzing initializers */
 TypeInfo *expr_handle_expression(SemContext *ctx, ZeroCCASTNode *node);
 TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node);
@@ -164,10 +178,8 @@ TypeInfo *decl_handle_var(SemContext *ctx, ZeroCCASTNode *node) {
             value = type_pointer_to(ctx->perm_arena, value->details.array.base);
         else if (value && type_is_function(value))
             value = type_pointer_to(ctx->perm_arena, value);
-        /* The declared type takes no qualifiers from the initializer. */
-        if (!value || !var_t || !zero_cc_types_compatible(
-                zero_cc_type_strip_qualifiers(typeinfo_to_zero_cc_type(var_t)),
-                zero_cc_type_strip_qualifiers(typeinfo_to_zero_cc_type(value)))) {
+        if (!value || !var_t || !decl_auto_types_match(typeinfo_to_zero_cc_type(var_t),
+                                                       typeinfo_to_zero_cc_type(value))) {
             decl_error(ctx, node, "cannot deduce the initializer type for auto variable '%s'", name);
             return NULL;
         }
