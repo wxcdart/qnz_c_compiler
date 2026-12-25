@@ -15,6 +15,9 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1219: Share hosted Linux PID and UID type guards and correct the virtual `getpid` and `geteuid` signatures.
+
+## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1217: Match musl visibility and the signature of hosted `setkey`, with independent raw declaration and configured provider checks.
 
 ## 2026-12-25 — Updated `frontend-and-types.md` and `isa-backends.md`

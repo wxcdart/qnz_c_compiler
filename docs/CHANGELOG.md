@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1219: Match Linux musl `pid_t`, `getpid`, and `geteuid` in virtual headers. Share the type guards so the process and effective-user declarations agree regardless of header order.
+
 - Sprint 1217: Declare `setkey` in virtual Linux `<stdlib.h>` under the same feature profiles as musl. Verify the existing provider separately without changing it.
 
 - Sprint 1216: Use the native one-word `va_list` cursor on AArch32 and RV32 so a list can cross a compiler or libc boundary, including forwarding to musl `vasprintf`. Unnamed stack and saved-register words share one stream; RV32 named complex double uses a GP reference if two FP registers are unavailable in a variadic signature. LP64 layouts are unchanged.

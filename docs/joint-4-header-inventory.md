@@ -629,3 +629,12 @@ POSIX-only and X/Open-only profiles keep both hidden. Linked tests
 check the page size against `sysconf` and check real pipe descriptors
 against the table capacity. Header routing and musl providers are
 unchanged.
+
+### Linux process and effective-user identity (Sprint 1219)
+
+Configured musl exposes `int pid_t` and `unsigned int uid_t` on the five
+Linux targets. The virtual path had `long pid_t` on LP64 and a signed
+return for `geteuid` in `unistd.h`, while `pwd.h` already used unsigned.
+Share Linux type guards across the existing headers and match the
+`getpid` and `geteuid` signatures. The raw fixture checks type without
+requiring a provider. No libc implementation or non-Linux profile changed.

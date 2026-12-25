@@ -545,7 +545,11 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "int write(int fd, const void *buf, size_t count);\n"
             "int read(int fd, void *buf, size_t count);\n"
             "int close(int fd);\n"
-            "long getpid(void);\n"
+            "#ifdef __linux__\n"
+            ZC_VIRTUAL_LINUX_PID_T
+            ZC_VIRTUAL_LINUX_GETEUID
+            "pid_t getpid(void);\n"
+            "#else\nlong getpid(void);\nint geteuid(void);\n#endif\n"
             "int access(const char *path, int mode);\n"
             "int pipe(int pipefd[2]);\n"
             "int dup(int oldfd);\n"
@@ -572,7 +576,6 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "int fchown(int fd, int owner, int group);\n"
             "int rmdir(const char *path);\n"
             "int posix_fallocate(int fd, long offset, long len);\n"
-            "int geteuid(void);\n"
             "int isatty(int fd);\n"
             "int chdir(const char *path);\n"
             "extern int optind;\nextern char* optarg;\n"
@@ -610,13 +613,15 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#ifndef _SYS_TYPES_H\n#define _SYS_TYPES_H 1\n"
             "typedef __SIZE_TYPE__ size_t;\n"
             ZC_VIRTUAL_POSIX_SSIZE_T
-            "typedef unsigned int uid_t;\n"
+            "#ifdef __linux__\n"
+            ZC_VIRTUAL_LINUX_PID_T
+            ZC_VIRTUAL_LINUX_UID_T
+            "#else\ntypedef long pid_t;\ntypedef unsigned int uid_t;\n#endif\n"
             "typedef unsigned int gid_t;\n"
             ZC_VIRTUAL_POSIX_OFF_T
             "typedef unsigned int mode_t;\n"
             "typedef unsigned long dev_t;\ntypedef unsigned long ino_t;\n"
             "typedef unsigned long blkdev_t;\ntypedef long blksize_t;\n"
-            "typedef long pid_t;\n"
             /* BSD types musl/glibc expose from sys/types.h under
              * _GNU_SOURCE/_BSD_SOURCE; nginx uses u_char pervasively
              * after only sys/types.h (Sprint 781). */
@@ -829,7 +834,9 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "int getpwnam_r(const char *name, struct passwd *pwd, char *buf, unsigned long buflen, struct passwd **result);\n"
             "int getpwuid_r(unsigned int uid, struct passwd *pwd, char *buf, unsigned long buflen, struct passwd **result);\n"
             "unsigned int getuid(void);\n"
-            "unsigned int geteuid(void);\n"
+            "#ifdef __linux__\n"
+            ZC_VIRTUAL_LINUX_GETEUID
+            "#else\nunsigned int geteuid(void);\n#endif\n"
             "#endif\n"
         );
     }

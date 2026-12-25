@@ -35,4 +35,21 @@
     "typedef long off_t;\n" \
     "#endif\n"
 
+/* Keep the hosted process and UID ABI independent of pointer width. */
+#define ZC_VIRTUAL_LINUX_PID_T \
+    "#ifndef __DEFINED_pid_t\n" \
+    "typedef int pid_t;\n" \
+    "#define __DEFINED_pid_t\n" \
+    "#endif\n"
+
+#define ZC_VIRTUAL_LINUX_UID_T \
+    "#ifndef __DEFINED_uid_t\n" \
+    "typedef unsigned int uid_t;\n" \
+    "#define __DEFINED_uid_t\n" \
+    "#endif\n"
+
+#define ZC_VIRTUAL_LINUX_GETEUID \
+    ZC_VIRTUAL_LINUX_UID_T \
+    "uid_t geteuid(void);\n"
+
 #endif
