@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-25T19:50:00Z
+timestamp: 2026-12-25T20:10:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-25 — Updated `isa-backends.md`
+- Sprint 1283: nested functions with quad values.
 
 ## 2026-12-25 — Updated `isa-backends.md`
 - Sprint 1282: x86-64 one-word FP records use XMM registers (also `abi-sysv-x86_64.md`).

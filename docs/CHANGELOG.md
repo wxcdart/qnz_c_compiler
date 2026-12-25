@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1283: on x86-64 and AArch64, nested functions now receive and return
+  `long double` and `__float128` values correctly. AArch64 arguments read as
+  zero; x86-64 `__float128` crashed.
+
 - Sprint 1282: on x86-64, structs and unions of at most 8 bytes made only of
   `float`/`double` (`struct { float x, y; }`, `struct { double d; }`) are now
   passed and returned in XMM registers, matching GCC. They used integer

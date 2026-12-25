@@ -2831,7 +2831,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 bool arg_is_wide_fp = false; /* __float128 takes 2 FP slots */
                 bool arg_is_f128 = false; /* quad-model __float128 arg: address-form, 2 FP slots */
-                if (!callee_is_ms_abi && !(callee_fn && callee_fn->is_nested) && zc_f128_active(c)) {
+                if (!callee_is_ms_abi && zc_nested_quad_abi(c, callee_fn) && zc_f128_active(c)) {
                     if (eff_param_count > 0 && param_idx < eff_param_count) {
                         arg_is_f128 = zc_zt_is_quad(c, &eff_params[param_idx]);
                     } else {
@@ -3675,8 +3675,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
 
             if ((zc_zt_is_quad(c, &call_ret_type) || builtin_quad_ret) &&
-                !callee_is_ms_abi &&
-                !(callee_fn && callee_fn->is_nested)) {
+                !callee_is_ms_abi && zc_nested_quad_abi(c, callee_fn)) {
                 c->expr.is_float = 0;
                 if (zc_rv32_scalar_quad(c) && callee_uses_sret) {
                     int obj = zc_alloc_temp(c);

@@ -352,7 +352,7 @@ static void tramp_asm_emit_aarch64(ZeroCCCompiler *c,
         tramp_asm_a64_frame(out, false, reg, p->entry_gpr_off + 8 * g);
     }
     for (int f = 0; f < 8; f++) {
-        snprintf(reg, sizeof(reg), "d%d", f);
+        snprintf(reg, sizeof(reg), "q%d", f);
         tramp_asm_a64_frame(out, false, reg, p->entry_fp_off + 16 * f);
     }
     for (int s = 0; s < p->entry_stack_n; s++) {
@@ -396,7 +396,7 @@ static void tramp_asm_emit_aarch64(ZeroCCCompiler *c,
     for (int i = 0; i < p->n; i++) {
         const ZeroCCTrampUnit *a = &p->u[i];
         if (a->fin_slot < 0) continue;
-        snprintf(reg, sizeof(reg), "%c%d", a->is_fp ? 'd' : 'x', a->fin_slot);
+        snprintf(reg, sizeof(reg), "%c%d", !a->is_fp ? 'x' : a->src == 2 ? 'q' : 'd', a->fin_slot);
         if (a->src == 0) {
             fprintf(out, "\tldr\t%s, [x9, #%d]\n", reg, a->src_off);
         } else if (a->src == 5) {

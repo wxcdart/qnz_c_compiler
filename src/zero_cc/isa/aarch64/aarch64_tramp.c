@@ -35,6 +35,14 @@ void tramp64_str_neg(ZeroCCCompiler *c, int src, uint32_t off, bool fp) {
     }
 }
 
+/* ldur/stur q, [x29, #-off]: an FP argument register is saved and restored
+ * whole, so a binary128 long double survives the stub (Sprint 1283). The
+ * entry FP saves sit within 256 bytes of x29. */
+static void tramp64_q_neg(ZeroCCCompiler *c, int reg, uint32_t off, bool load) {
+    arm64_emit_u32(c, (load ? 0x3CC00000u : 0x3C800000u) |
+                      (((0x200u - off) & 0x1FFu) << 12) | (29u << 5) | (uint32_t)(reg & 0x1F));
+}
+
 void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     size_t C = nf->nested_captured_count;
     size_t U = nf->param_count - C;
@@ -193,9 +201,9 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
     /* save entry GPR arg regs x0..x7 */
     for (int g = 0; g < 8; g++)
         tramp64_str_neg(c, g, entry_gpr_off + 8 * g, false);
-    /* save entry FP arg regs d0..d7 */
+    /* save entry FP arg regs q0..q7 */
     for (int f = 0; f < 8; f++)
-        tramp64_str_neg(c, f, entry_fp_off + 16 * f, true);
+        tramp64_q_neg(c, f, entry_fp_off + 16 * f, false);
     /* save entry stack units: [x29+16+8m] -> [x29-208-8m] (via x10) */
     for (int s = 0; s < entry_stack_n; s++) {
         arm64_emit_u32(c, 0xF9400000u | ((((16u + 8u * (uint32_t)s) / 8u) << 10) | (29u << 5)) | 10u); /* ldr x10, [x29, #16+8s] */
@@ -259,7 +267,7 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
                 arm64_emit_u32(c, 0xFD400000u | (((uint32_t)a->src_off / 8u) << 10) | (9u << 5) | (uint32_t)(a->fin_slot & 0x1F));
                 break;
             case 2:  /* entry FP save */
-                tramp64_ldr_neg(c, a->fin_slot, (uint32_t)a->src_off, true);
+                tramp64_q_neg(c, a->fin_slot, (uint32_t)a->src_off, true);
                 break;
             case 3:  /* entry stack save (FP stack unit) */
                 tramp64_ldr_neg(c, a->fin_slot, (uint32_t)a->src_off, true);
