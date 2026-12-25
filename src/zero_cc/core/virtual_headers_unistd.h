@@ -1,6 +1,7 @@
 #ifndef ZERO_CC_CORE_VIRTUAL_HEADERS_UNISTD_H
 #define ZERO_CC_CORE_VIRTUAL_HEADERS_UNISTD_H
 
+#include "zero_cc/core/virtual_headers_file_lockf.h"
 #include "zero_cc/core/virtual_headers_posix_types.h"
 
 /* Owns the virtual unistd.h payload. Header routing stays in the preprocessor. */
@@ -10,6 +11,13 @@ static inline const char *zc_builtin_unistd_h(void) {
         "typedef __SIZE_TYPE__ size_t;\n"
         ZC_VIRTUAL_POSIX_SSIZE_T
         ZC_VIRTUAL_POSIX_OFF_T
+        "#if defined(__linux__) && (defined(_XOPEN_SOURCE) || " ZC_FILE_LOCKF_EXT_VISIBLE ")\n"
+#define ZC_LOCKF_DECL(ret, name, params) #ret " " #name #params ";\n"
+#define ZC_LOCKF_OP(name, value) "#define " #name " " #value "\n"
+#include "zero_cc/core/virtual_headers_file_lockf.def"
+#undef ZC_LOCKF_OP
+#undef ZC_LOCKF_DECL
+        "#endif\n"
         "#define SEEK_SET 0\n#define SEEK_CUR 1\n#define SEEK_END 2\n"
         "#define R_OK 4\n#define W_OK 2\n#define X_OK 1\n#define F_OK 0\n"
         "#ifdef __linux__\n"

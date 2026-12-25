@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-25T05:30:17Z
+timestamp: 2026-12-25T05:47:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1238: Match Linux file advice types and per-header lockf visibility.
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1237: Match Linux fcntl declaration placement and allocation and creation types.
@@ -548,9 +551,3 @@ Updated [isa-backends.md](./isa-backends.md): bypass linking for preprocessing, 
 
 ## 2026-12-22 — Updated `isa-backends.md`
 - Sprint 1030: Match AArch32 aligned variadic aggregate reads and emit each RV32 variadic vector word once.
-
-## 2026-12-22 — Joint Hardening Plan progress
-- Sprint 1029: Record the landed Joint 2 classification queue and the current Joint 1 handoff. No compiler, fixture or gate changes.
-
-## 2026-12-22 — Updated `build-and-verification.md`
-- Sprint 1027: Test gate-cache hits and the CI bypass separately.

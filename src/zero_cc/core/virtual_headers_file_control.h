@@ -1,6 +1,7 @@
 #ifndef ZERO_CC_CORE_VIRTUAL_HEADERS_FILE_CONTROL_H
 #define ZERO_CC_CORE_VIRTUAL_HEADERS_FILE_CONTROL_H
 
+#include "zero_cc/core/virtual_headers_file_lockf.h"
 #include "zero_cc/core/virtual_headers_posix_types.h"
 
 /* File-control payloads. Header selection stays in the preprocessor. */
@@ -38,6 +39,18 @@ static inline const char *zc_builtin_fcntl_h(void) {
 #define ZC_FCNTL_DECL(ret, name, params) #ret " " #name #params ";\n"
 #include "zero_cc/core/virtual_headers_fcntl_declarations.def"
 #undef ZC_FCNTL_DECL
+#define ZC_FADVISE_DECL(ret, name, params) #ret " " #name #params ";\n"
+#define ZC_FADVISE_FLAG(name, value) "#define " #name " " #value "\n"
+#include "zero_cc/core/virtual_headers_file_advice.def"
+#undef ZC_FADVISE_FLAG
+#undef ZC_FADVISE_DECL
+        "#if " ZC_FILE_LOCKF_EXT_VISIBLE "\n"
+#define ZC_LOCKF_DECL(ret, name, params) #ret " " #name #params ";\n"
+#define ZC_LOCKF_OP(name, value) "#define " #name " " #value "\n"
+#include "zero_cc/core/virtual_headers_file_lockf.def"
+#undef ZC_LOCKF_OP
+#undef ZC_LOCKF_DECL
+        "#endif\n"
         "struct flock { short l_type; short l_whence; off_t l_start;"
         " off_t l_len; pid_t l_pid; };\n"
         "#else\n"

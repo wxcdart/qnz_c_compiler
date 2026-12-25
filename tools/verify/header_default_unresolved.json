@@ -1,8 +1,4 @@
 {
-  "fcntl.h": [
-    "lockf",
-    "posix_fadvise"
-  ],
   "inttypes.h": [
     "imaxabs",
     "imaxdiv",
@@ -245,7 +241,6 @@
     "getpass",
     "getusershell",
     "issetugid",
-    "lockf",
     "nice",
     "pause",
     "setdomainname",

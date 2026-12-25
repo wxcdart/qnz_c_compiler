@@ -1,0 +1,8 @@
+/* Linux fcntl.h file-advice declarations and constants. */
+ZC_FADVISE_DECL(int, posix_fadvise, (int fd, off_t offset, off_t length, int advice))
+ZC_FADVISE_FLAG(POSIX_FADV_NORMAL, 0)
+ZC_FADVISE_FLAG(POSIX_FADV_RANDOM, 1)
+ZC_FADVISE_FLAG(POSIX_FADV_SEQUENTIAL, 2)
+ZC_FADVISE_FLAG(POSIX_FADV_WILLNEED, 3)
+ZC_FADVISE_FLAG(POSIX_FADV_DONTNEED, 4)
+ZC_FADVISE_FLAG(POSIX_FADV_NOREUSE, 5)

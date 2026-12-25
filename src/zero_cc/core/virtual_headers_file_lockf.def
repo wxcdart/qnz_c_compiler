@@ -1,0 +1,6 @@
+/* One declaration and operation list; callers select their own feature gate. */
+ZC_LOCKF_DECL(int, lockf, (int fd, int operation, off_t length))
+ZC_LOCKF_OP(F_ULOCK, 0)
+ZC_LOCKF_OP(F_LOCK, 1)
+ZC_LOCKF_OP(F_TLOCK, 2)
+ZC_LOCKF_OP(F_TEST, 3)

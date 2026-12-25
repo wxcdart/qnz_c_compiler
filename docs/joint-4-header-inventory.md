@@ -799,3 +799,19 @@ and allocation of a 4 KiB range above 4 GiB with both header routes. The
 lock record and commands, other aliases, routing, and non-Linux output are
 unchanged. The two exact `fcntl.h` rows leave the default unresolved
 ledger, from 254 to 252 names per GNU mode. Exclusions are unchanged.
+
+### Linux file advice and `lockf` (Sprint 1238)
+
+Linux virtual `fcntl.h` declares `posix_fadvise(int, off_t, off_t, int)`
+with the six `POSIX_FADV_*` constants in every supported musl profile.
+Virtual `lockf` and the four lock operations are shared between BSD/GNU
+(or default-extension) `fcntl.h` and `unistd.h`; explicit X/Open without
+extensions exposes them only in `unistd.h`. Strict C and POSIX-only expose
+neither `lockf` nor its operations. The signature and constant tables also
+drive the parity checks. With configured musl, advice succeeds on a range
+above 4 GiB and returns `EBADF` directly for an invalid descriptor. A
+separately compiled lock client distinguishes overlapping and non-overlapping
+ranges above 4 GiB against a lock held by a different process. The final two
+`fcntl.h` entries and `unistd.h`-`lockf` leave the default unresolved ledger
+(252 to 249 per GNU mode). Providers, routing, and non-Linux output are
+unchanged.
