@@ -1925,35 +1925,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                                 if (cv.kind == ZC_CV_PTR &&
                                     (gtype.tag == TYPE_PTR || ptr_depth > 0)) {
                                     zero_cc_emit_u64(&c->out.data_section, 0);
-                                    if (cv.ptr && c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
-                                        const uint8_t *dbase = (const uint8_t *)c->out.data_section.data;
-                                        const uint8_t *dend = dbase + c->out.data_section.length;
-                                        ZeroCCDataReloc dr = {0};
-                                        dr.data_patch_offset = var_offset;
-                                        dr.target_global_idx = -1;
-                                        if (dbase && cv.ptr >= dbase && cv.ptr < dend) {
-                                            size_t off = (size_t)(cv.ptr - dbase);
-                                            int gidx = -1;
-                                            for (size_t gi = 0; gi < c->syms.global_var_count; gi++) {
-                                                ZeroCCGlobalVar *gv = &c->syms.global_vars[gi];
-                                                if (off >= gv->data_offset &&
-                                                    off <= gv->data_offset + gv->size) {
-                                                    gidx = (int)gi;
-                                                    break;
-                                                }
-                                            }
-                                            dr.target_kind = 1;
-                                            dr.target_data_offset = off;
-                                            dr.target_global_idx = gidx;
-                                        } else {
-                                            size_t ro_off = c->out.rodata_section.length;
-                                            size_t slen = strlen((const char *)cv.ptr);
-                                            zero_cc_buf_put_bytes(&c->out.rodata_section, cv.ptr, slen + 1);
-                                            dr.target_kind = 0;
-                                            dr.rodata_offset = ro_off;
-                                        }
-                                        zc_record_static_init_reloc(c, &dr);
-                                    }
+                                    zc_init_record_const_ptr(c, cv.ptr, var_offset);
                                     size = 8;
                                     ptr_reloc_emitted = true;
                                     init_val = 0;

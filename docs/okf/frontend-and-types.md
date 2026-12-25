@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T15:40:00Z
+timestamp: 2026-12-25T15:57:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -352,3 +352,5 @@ Sprint 1266: the initializer folders read a variable as zero, so `zc_check_stati
 The type walker sizes `(T[]){...}` with `zero_cc_measure_array_init_at` (Sprint 1267). Sprint 1268: aggregate elements are sized by `zc_measure_designated_array`, which walks the positional cursor like the lowering does. Elements containing unions, and values it cannot classify, keep the older generous count. A brace group met mid-element initializes the next subobject.
 
 The file-scope walker (Sprint 1269) moves a single value down to the leaf at its cursor (`zc_init_descend_elided`) before storing it, so address constants reach pointer members. A value entering a union uses the whole union up.
+
+Sprint 1270: copying a compound literal into a member also copies its data relocations (`zc_init_copy_compound`), and conditional constants in pointer slots go through `zc_init_conditional_ptr`, never the integer folder.

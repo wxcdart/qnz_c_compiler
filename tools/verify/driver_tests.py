@@ -1480,6 +1480,7 @@ def main():
         expect_program("unsized-array-len", [src("unsized_array_len.c")])
         expect_program("elided-init", [src("elided_init.c")])
         expect_program("elided-static-addr", [src("elided_static_addr.c")])
+        expect_program("static-clit-cond", [src("static_clit_cond.c")])
         expect_program("c23-auto", [src("c23_auto_types.c"), "-std=gnu23"])
         expect_program("c23-auto-storage", [src("c23_auto_storage.c"), "-std=gnu23"])
         rc, out, err = run_zerocc([src("c23_auto_storage_multi.c"), "-std=gnu23", "-c", "-o",

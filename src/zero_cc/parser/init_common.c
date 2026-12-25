@@ -2345,6 +2345,12 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             continue;
         }
 
+        if (!is_range && zc_init_conditional_ptr(c, &tgt, &obj_type, data_patch_off + tgt.abs_off)) {
+            zc_init_cursor_leaf(cursor, has_desig, &tgt);
+            c->lex.token_pos += c->lex.tokens[c->lex.token_pos].type == TK_COMMA;
+            continue;
+        }
+
         if (tgt.val_type.is_complex && tgt.abs_off <= buf_cap && tgt.val_type.size <= buf_cap - tgt.abs_off &&
             zc_encode_complex_init(c, &tgt.val_type, buf + tgt.abs_off, buf_cap - tgt.abs_off)) {
             size_t count = is_range ? (size_t)(desig_hi - desig_lo) + 1 : 1;
@@ -2646,18 +2652,8 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                  * anonymous object's address. Storing the address
                  * reloc unconditionally put pointer bytes where the
                  * vector/struct value belonged. */
-                size_t copy_sz = cur_t.size ? cur_t.size : tgt.val_type.size;
-                if (tgt.val_type.size && copy_sz > tgt.val_type.size)
-                    copy_sz = tgt.val_type.size;
-                if (tgt.abs_off < buf_cap && copy_sz > buf_cap - tgt.abs_off)
-                    copy_sz = buf_cap - tgt.abs_off;
-                if (storage.offset + extra_offset + copy_sz <=
-                    c->out.data_section.length) {
-                    memcpy(buf + tgt.abs_off,
-                           (uint8_t *)c->out.data_section.data +
-                               storage.offset + extra_offset,
-                           copy_sz);
-                }
+                zc_init_copy_compound(c, buf, buf_cap, data_patch_off, &tgt,
+                                      storage.offset + extra_offset, cur_t.size);
             } else {
                 for (size_t b = 0; b < 8 && tgt.abs_off + b < buf_cap; b++) {
                     buf[tgt.abs_off + b] = 0;

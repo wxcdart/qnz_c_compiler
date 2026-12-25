@@ -1,6 +1,8 @@
 /* Constant-ness check for initializers of static-storage objects. */
 #include <string.h>
 
+#include "zero_cc/jit/const_ptr_eval.h"
+#include "zero_cc/parser/const_eval.h"
 #include "zero_cc/parser/decl_constexpr.h"
 #include "zero_cc/parser/init_common.h"
 #include "zero_cc/semantic/diagnostics.h"
@@ -88,5 +90,87 @@ void zc_init_descend_elided(ZeroCCCompiler *c, ZcInitTarget *out) {
         inner.union_count = out->union_count;
         memcpy(inner.unions, out->unions, sizeof(inner.unions));
         *out = inner;
+    }
+}
+
+/* Relocate the pointer slot at patch to the object or string the constant
+ * evaluator returned as a compiler-side address. */
+void zc_init_record_const_ptr(ZeroCCCompiler *c, const uint8_t *ptr, size_t patch) {
+    if (!ptr || c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return;
+    const uint8_t *dbase = (const uint8_t *)c->out.data_section.data;
+    const uint8_t *dend = dbase + c->out.data_section.length;
+    ZeroCCDataReloc dr = {.data_patch_offset = patch, .target_global_idx = -1};
+    if (dbase && ptr >= dbase && ptr < dend) {
+        size_t off = (size_t)(ptr - dbase);
+        for (size_t gi = 0; gi < c->syms.global_var_count; gi++) {
+            const ZeroCCGlobalVar *gv = &c->syms.global_vars[gi];
+            if (off >= gv->data_offset && off <= gv->data_offset + gv->size) {
+                dr.target_global_idx = (int)gi;
+                break;
+            }
+        }
+        dr.target_kind = 1;
+        dr.target_data_offset = off;
+    } else {
+        dr.target_kind = 0;
+        dr.rodata_offset = c->out.rodata_section.length;
+        zero_cc_buf_put_bytes(&c->out.rodata_section, ptr, strlen((const char *)ptr) + 1);
+    }
+    zc_record_static_init_reloc(c, &dr);
+}
+
+/* A conditional constant in a pointer slot, e.g. `1 ? "t" : "f"`. The scalar
+ * folder below it would store the compiler's own address as an integer. */
+bool zc_init_conditional_ptr(ZeroCCCompiler *c, const ZcInitTarget *tgt, const ZeroCCType *obj,
+                             size_t patch) {
+    bool pointer = tgt->val_type.tag == TYPE_PTR ||
+                   (tgt->val_type.tag == TYPE_INT64 && obj->tag == TYPE_ARRAY && obj->base &&
+                    obj->base->tag == TYPE_PTR);
+    if (!tgt->is_scalar || !pointer) return false;
+    size_t save = c->lex.token_pos;
+    bool conditional = false;
+    int depth = 0;
+    for (size_t i = save; i < c->lex.token_count; i++) {
+        ZeroCCTokType t = c->lex.tokens[i].type;
+        if (depth == 0 && (t == TK_COMMA || t == TK_RBRACE)) break;
+        if (t == TK_LPAREN || t == TK_LBRACE || t == TK_LBRACKET) depth++;
+        if (t == TK_RPAREN || t == TK_RBRACE || t == TK_RBRACKET) depth--;
+        if (t == TK_QUESTION) conditional = true;
+    }
+    if (!conditional) return false;
+    ZCPAddr addr;
+    int64_t diff = 0;
+    if (zc_eval_const_ptr_expr(c, &addr, &diff) == 1 &&
+        (c->lex.tokens[c->lex.token_pos].type == TK_COMMA ||
+         c->lex.tokens[c->lex.token_pos].type == TK_RBRACE)) {
+        zc_cpe_record_addr(c, &addr, patch);
+        return true;
+    }
+    c->lex.token_pos = save;
+    ZCConstVal cv = zero_cc_eval_const_expr_val(c);
+    if (cv.kind == ZC_CV_PTR) {
+        zc_init_record_const_ptr(c, cv.ptr, patch);
+        return true;
+    }
+    c->lex.token_pos = save;
+    return false;
+}
+
+/* A compound literal initializing a non-pointer member or element (struct,
+ * vector, scalar via a suffix) copies its object, including the addresses
+ * relocated inside it. */
+void zc_init_copy_compound(ZeroCCCompiler *c, uint8_t *buf, size_t buf_cap, size_t data_off,
+                           const ZcInitTarget *tgt, size_t src, size_t size) {
+    size_t copy = size ? size : tgt->val_type.size;
+    if (tgt->val_type.size && copy > tgt->val_type.size) copy = tgt->val_type.size;
+    if (tgt->abs_off < buf_cap && copy > buf_cap - tgt->abs_off) copy = buf_cap - tgt->abs_off;
+    if (src + copy > c->out.data_section.length) return;
+    memcpy(buf + tgt->abs_off, (const uint8_t *)c->out.data_section.data + src, copy);
+    size_t count = c->out.data_reloc_count;
+    for (size_t i = 0; i < count; i++) {
+        ZeroCCDataReloc dr = c->out.data_relocs[i];
+        if (dr.data_patch_offset < src || dr.data_patch_offset >= src + copy) continue;
+        dr.data_patch_offset = data_off + tgt->abs_off + (dr.data_patch_offset - src);
+        zc_record_static_init_reloc(c, &dr);
     }
 }
