@@ -120,6 +120,11 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | :--- | :--- | :--- |
 | [`setup_musl_cross.sh`](./toolchain/setup_musl_cross.sh) | Build per-ISA static-musl cross toolchain (`musl-gcc-<arch>`) | `tools/toolchain/setup_musl_cross.sh --arch aarch64 --ccbin aarch64-linux-gnu-gcc` |
 | [`update_musl.sh`](./toolchain/update_musl.sh) | Update vendored musl source (checksum-verified, header-diff report, riscv32 prefix rebuild) | `tools/toolchain/update_musl.sh --version <x.y.z> --sha256 <hex> --dry-run` |
+| [`update_bearssl.sh`](./toolchain/update_bearssl.sh) | Deliberately update vendored BearSSL smoke corpus (checksum-verified, diff report, smoke-pin rewrite; own sprint + smoke re-verification) | `tools/toolchain/update_bearssl.sh --version <x.y> --sha256 <hex> --dry-run` |
+| [`update_quickjs.sh`](./toolchain/update_quickjs.sh) | Deliberately update vendored QuickJS-NG smoke corpus (checksum-verified, vendored-subset staging, smoke-pin rewrite; own sprint + smoke re-verification) | `tools/toolchain/update_quickjs.sh --version <x.y.z> --sha256 <hex> --dry-run` |
+| [`update_ryu.sh`](./toolchain/update_ryu.sh) | Update vendored Ryu runtime sources (checksum-verified, diff report) | `tools/toolchain/update_ryu.sh --version <x.y.z> --sha256 <hex> --tarball <path> --dry-run` |
+| [`update_c_torture.sh`](./toolchain/update_c_torture.sh) | Deliberately update vendored c-torture corpus (checksum-verified, diff report, corpus-commit rewrite; own sprint + baseline re-ratchet) | `tools/toolchain/update_c_torture.sh --version <commit> --sha256 <hex> --tarball <path> --dry-run` |
+| [`update_gcc_dg.sh`](./toolchain/update_gcc_dg.sh) | Deliberately update vendored gcc.dg cases (checksum-verified, diff report) | `tools/toolchain/update_gcc_dg.sh --version <commit> --sha256 <hex> --tarball <path> --dry-run` |
 | [`musl_host_toolchain.sh`](./toolchain/musl_host_toolchain.sh) | Build static-musl host toolchain (used by Makefile) | invoked by `make` |
 | [`embed_symtab.py`](./toolchain/embed_symtab.py) | Pre-baked `.symtab` generator for zero_rt dlfcn | invoked by `make build/bin/zerocc` |
 | [`build_stage1.py`](./toolchain/build_stage1.py) | Self-hosting Stage 1 compiler builder: compiles and links `zerocc-stage1` | `python3 tools/toolchain/build_stage1.py` / `make stage1` |

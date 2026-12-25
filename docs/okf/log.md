@@ -14,6 +14,9 @@ status: active
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
+## 2026-12-25 — Updated `build-and-verification.md`
+- Sprint 1271: vendored-dep READMEs and deliberate-update scripts for bearssl, quickjs, ryu, c-torture, gcc.dg.
+
 ## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1269: file-scope elided-brace addresses.
 
