@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T02:43:01Z
+timestamp: 2026-12-25T02:47:41Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -201,8 +201,8 @@ integer rank are outside this rule.
 - Virtual `stdio.h` exposes four unlocked character APIs under the POSIX feature group and seven additional unlocked character/status APIs under GNU/BSD (1172), matching musl.
 - Virtual `stdio.h` declares `getw` and `putw` in the same GNU/BSD group as musl. Both use the existing opaque `FILE` type (1176).
 - Virtual `stdio.h` declares `popen` and `pclose` in the musl POSIX and extension group, using the existing opaque `FILE` type (1183).
-- Virtual `stdio.h` declares `dprintf` under musl's POSIX and extension profiles. `vdprintf` remains unresolved (1184).
-- Virtual `stdio.h` declares `asprintf` under musl's GNU/BSD profiles. `vasprintf` remains unresolved (1185).
+- Virtual `stdio.h` declares `dprintf` under musl's POSIX and extension profiles (1184) and `asprintf` under its GNU/BSD profiles (1185).
+- Virtual Linux `stdio.h` declares `vsscanf` in ISO, `vdprintf` under the POSIX and extension group, and `vasprintf` under the GNU/BSD and matching default profile group (1222). The signatures use the existing target `va_list`; the provider and configured precedence do not change.
 - Virtual Linux `stdlib.h` declares `setkey` in musl-compatible X/Open and extension profiles. Strict ISO, POSIX-only and bare-metal routes keep it hidden. Configured-musl interoperability uses the unchanged libc provider (1217).
 - Virtual `stdio.h` adds `renameat`, `ctermid`, and `L_ctermid` in the musl POSIX and extension profiles (1186).
 - Virtual `string.h` declares the 17 formerly unresolved names with musl feature groups: ISO `strcoll`/`strxfrm`, POSIX `strerror_r`/`stpcpy`/`stpncpy`/`strnlen`/`strndup`/`strsignal`/`strerror_l`/`strcoll_l`/`strxfrm_l`/`memmem` plus `locale_t`, X/Open `memccpy`, GNU/BSD `strsep`/`strlcat`/`strlcpy`/`explicit_bzero` (1175). `strerror_r` is the musl XSI `int` form; glibc-linked default AOT binds the GNU `char *` form.

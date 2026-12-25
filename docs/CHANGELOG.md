@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1222: Declare `vsscanf`, `vdprintf`, and `vasprintf` in virtual Linux `stdio.h` under their existing musl feature profiles. Verify forwarding to the unchanged provider and clear the remaining default `stdio.h` declaration rows.
+
 - Sprint 1220: Declare eight Linux path functions in virtual `fcntl.h` and `unistd.h`, including `openat` and the five base `AT_*` flags. Match musl prototypes without changing libc or header precedence.
 
 - Sprint 1221: Record readability as folded into the existing hardening joints (no new joint): split-on-touch under the file-size ceiling, file-header contracts, generated header declaration tables under Joint 4. Refresh the plan board: Joint 3 complete, Joint 4 active front, Joint 10 split out, Sprint 1216 landed, OKF log rotation closed. Plan text only.

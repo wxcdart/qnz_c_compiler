@@ -193,11 +193,6 @@
     "sigwait",
     "sigwaitinfo"
   ],
-  "stdio.h": [
-    "vasprintf",
-    "vdprintf",
-    "vsscanf"
-  ],
   "sys/stat.h": [
     "fchmod",
     "fchmodat",

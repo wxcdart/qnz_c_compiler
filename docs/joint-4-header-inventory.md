@@ -504,17 +504,17 @@ routing change.
 Virtual `stdio.h` declares `dprintf` in the POSIX and extension group
 with musl's signature. Direct calls using a string, signed `int`,
 `long long` and `double` are checked for exact bytes and count on
-both header routes. The separate `vdprintf` forwarding call remains
-unresolved; the configured route did not pass its non-x86 runtime
-checks. There is no provider or routing change.
+both header routes. Non-x86 runtime failures in the separate `vdprintf`
+forwarding call were still unresolved here. Sprint 1222 covers it after
+the ILP32 cursor fix. There is no provider or routing change.
 
 ### Allocating formatting (Sprint 1185)
 
 Virtual `stdio.h` declares `asprintf` under GNU/BSD extensions and
 the matching default and all-source profiles. Linked probes check the
 reported length, exact formatted contents, allocation for empty
-output and caller cleanup. `vasprintf` is separate and remains
-unresolved. No provider or routing change.
+output and caller cleanup. The separate `vasprintf` forwarding check is
+covered in Sprint 1222. No provider or routing change.
 
 ### POSIX paths (Sprint 1186)
 
@@ -649,3 +649,13 @@ The raw test checks signatures and flag values without linking libc. A
 configured runtime check uses the same source to exercise a directory
 fixture, including symlink bytes, missing paths, and `AT_REMOVEDIR`.
 Providers, configured header precedence, and non-Linux branches are unchanged.
+
+### Remaining Linux stdio va_list declarations (Sprint 1222)
+
+Virtual Linux `stdio.h` declares `vsscanf` in ISO, `vdprintf` in POSIX
+and extension profiles, and `vasprintf` in GNU/BSD and matching default
+and all-source profiles. One fixture checks each type and visibility
+independently, then forwards mixed arguments to configured musl for
+scanning, descriptor output, or allocating output. No change to
+`va_list`, non-Linux header payloads, libc, or header routing. The default
+GNU-mode `stdio.h` unresolved ledger is now empty.
