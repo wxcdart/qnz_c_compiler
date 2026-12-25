@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T15:57:00Z
+timestamp: 2026-12-25T16:22:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -346,6 +346,10 @@ Sprint 1265: on AArch64 and RISC-V, a member spelled `_Complex _Float128` takes 
 ## Static initializer constness
 
 Sprint 1266: the initializer folders read a variable as zero, so `zc_check_static_init` diagnoses reads of automatic and block-scope objects and of scalar non-const globals in static-storage initializers. Address-of stays valid. It skips initializers with `?:`, `&&` or `||`. Folding block-scope `const`/`constexpr` values there is not implemented.
+
+## Enum member signedness
+
+`zc_enum_is_signed` (Sprint 1272) gives an enum member or bit-field a signed type when a fixed underlying type is signed, or, without one, when an enumerator is negative. Anonymous inline enums get a generated tag so their enumerators can be told apart.
 
 ## Unsized array lengths
 

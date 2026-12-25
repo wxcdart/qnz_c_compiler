@@ -369,6 +369,19 @@ static void zc_member_finish_fnptr(ZeroCCCompiler *c, ZeroCCStructMember *m, siz
     }
 }
 
+/* A fixed underlying type decides; otherwise GCC gives an enum with a
+ * negative enumerator a signed type. */
+static bool zc_enum_is_signed(ZeroCCCompiler *c, const ZeroCCType *type, const char *tag) {
+    const ZeroCCType *et = type && type->is_fixed_enum ? type :
+                           (tag[0] ? zero_cc_find_enum(c, tag) : NULL);
+    if (et && et->is_fixed_enum) return !et->enum_unsigned;
+    for (size_t i = 0; tag[0] && i < c->syms.enum_const_capacity; i++) {
+        const ZeroCCEnumConst *e = &c->syms.enum_constants[i];
+        if (e->value < 0 && e->name[0] && strcmp(e->enum_tag, tag) == 0) return true;
+    }
+    return false;
+}
+
 static void zero_cc_setup_bitfield_type(ZeroCCCompiler *c, ZeroCCStructMember *m,
                                                ZeroCCTokType mt, const char *type_ident,
                                                bool is_unsigned, bool is_signed_kw) {
@@ -406,8 +419,8 @@ static void zero_cc_setup_bitfield_type(ZeroCCCompiler *c, ZeroCCStructMember *m
             m->tag = TYPE_BOOL;
             m->is_signed = false;
         } else if ((td && td->tag == TYPE_ENUM) || zero_cc_find_enum(c, type_ident)) {
-            m->tag = TYPE_UINT32;
-            m->is_signed = false;
+            m->is_signed = zc_enum_is_signed(c, td, td ? td->struct_name : type_ident);
+            m->tag = m->is_signed ? TYPE_INT32 : TYPE_UINT32;
         } else if (td && (td->tag == TYPE_UINT8 || td->tag == TYPE_UINT16 ||
                           td->tag == TYPE_UINT32 || td->tag == TYPE_UINT64)) {
             m->tag = td->tag;
@@ -685,6 +698,10 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             inner_type.align = is_enum ? 4 : 1;
             if (inner_tag[0] != '\0') {
                 snprintf(inner_type.struct_name, sizeof(inner_type.struct_name), "%s", inner_tag);
+            } else if (is_enum) {
+                /* Tells its enumerators apart for zc_enum_is_signed. */
+                snprintf(inner_type.struct_name, sizeof(inner_type.struct_name), "__anon_enum_%zu",
+                         c->anon_struct_seq++);
             }
             /* C23: `enum e : <type> { ... }` member - the fixed type
              * (if any) sits between the tag and the body. */
@@ -991,7 +1008,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     m->is_bitfield = is_bitfield;
                     m->bit_offset = 0;
                     m->bit_width = is_bitfield ? bit_width : (uint8_t)(base_size * 8);
-                    bool t_signed = !is_enum && (inner_type.tag != TYPE_BOOL && inner_type.tag != TYPE_UINT8 &&
+                    bool t_signed = is_enum ? zc_enum_is_signed(c, &inner_type, inner_type.struct_name) : (inner_type.tag != TYPE_BOOL && inner_type.tag != TYPE_UINT8 &&
                                                  inner_type.tag != TYPE_UINT16 && inner_type.tag != TYPE_UINT32 &&
                                                  inner_type.tag != TYPE_UINT64);
                     m->is_signed = t_signed;
@@ -1090,7 +1107,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     m->is_bitfield = true;
                     m->bit_offset = m_bit_off;
                     m->bit_width = bit_width;
-                    bool t_signed = !is_enum && (inner_type.tag != TYPE_BOOL && inner_type.tag != TYPE_UINT8 &&
+                    bool t_signed = is_enum ? zc_enum_is_signed(c, &inner_type, inner_type.struct_name) : (inner_type.tag != TYPE_BOOL && inner_type.tag != TYPE_UINT8 &&
                                                  inner_type.tag != TYPE_UINT16 && inner_type.tag != TYPE_UINT32 &&
                                                  inner_type.tag != TYPE_UINT64);
                     m->is_signed = t_signed;

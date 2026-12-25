@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-25T15:57:00Z
+timestamp: 2026-12-25T16:22:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1272: signedness of enum members and bit-fields.
 
 ## 2026-12-25 — Updated `build-and-verification.md`
 - Sprint 1271: vendored-dep READMEs and deliberate-update scripts for bearssl, quickjs, ryu, c-torture, gcc.dg.
