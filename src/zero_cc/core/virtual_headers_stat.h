@@ -1,20 +1,42 @@
 #ifndef ZERO_CC_CORE_VIRTUAL_HEADERS_STAT_H
 #define ZERO_CC_CORE_VIRTUAL_HEADERS_STAT_H
 
-/* Owns the virtual sys/stat.h payload. Routing and record layouts stay unchanged. */
+#include "zero_cc/core/virtual_headers_posix_stat_types.h"
+#include "zero_cc/core/virtual_headers_posix_types.h"
+
+/* Owns the virtual sys/stat.h payload. Routing stays in the preprocessor. */
 static inline const char *zc_builtin_stat_h(void) {
     return
         "#ifndef _SYS_STAT_H\n#define _SYS_STAT_H 1\n"
         "typedef __SIZE_TYPE__ size_t;\n"
+        "#if " ZC_VIRTUAL_LINUX_LP64_STAT "\n"
+        ZC_VIRTUAL_LP64_DEVICE_TYPES
+        ZC_VIRTUAL_LP64_BLOCK_TYPES
+        ZC_VIRTUAL_LINUX_OFF_T
+        ZC_VIRTUAL_LINUX_UID_T
+        ZC_VIRTUAL_LINUX_GID_T
+        ZC_VIRTUAL_LP64_TIMESPEC
+        /* Both configured musl and the standalone kernel-backed provider
+         * use the matching target LP64 layout. */
+        "struct stat { dev_t st_dev; ino_t st_ino;\n"
+        "#ifdef __x86_64__\n"
+        "  nlink_t st_nlink; mode_t st_mode; uid_t st_uid; gid_t st_gid;\n"
+        "  unsigned int __pad0; dev_t st_rdev;\n"
+        "  off_t st_size; blksize_t st_blksize; blkcnt_t st_blocks;\n"
+        "#else\n"
+        "  mode_t st_mode; nlink_t st_nlink; uid_t st_uid; gid_t st_gid;\n"
+        "  dev_t st_rdev; unsigned long long __pad;\n"
+        "  off_t st_size; blksize_t st_blksize; int __pad2; blkcnt_t st_blocks;\n"
+        "#endif\n"
+        "  struct timespec st_atim; struct timespec st_mtim; struct timespec st_ctim;\n"
+        "#ifdef __x86_64__\n  long __unused[3];\n#else\n  unsigned int __unused[2];\n#endif\n"
+        "};\n"
+        "#define st_atime st_atim.tv_sec\n#define st_mtime st_mtim.tv_sec\n#define st_ctime st_ctim.tv_sec\n"
+        "#else\n"
         "typedef unsigned long dev_t;\n"
         "typedef unsigned long ino_t;\n"
         "typedef unsigned int mode_t;\n"
-        /* glibc x86-64 struct stat layout (144 bytes) - the host stat()/
-         * fstat() fill this exact shape, so the field offsets must match
-         * (st_ino/st_nlink are read at runtime, e.g. by sqlite's
-         * os_unix.c; the old simplified {st_mode,st_size,st_mtime} layout
-         * had no test coverage for the field offsets). st_mtime keeps its
-         * historical name but now sits at the real mtime-seconds offset. */
+        /* Preserve the existing ILP32 and non-Linux payload for this slice. */
         "struct stat { unsigned long long st_dev; unsigned long long st_ino;\n"
         "  unsigned long long st_nlink; unsigned int st_mode; unsigned int st_uid;\n"
         "  unsigned int st_gid; int __pad0; unsigned long long st_rdev;\n"
@@ -22,6 +44,7 @@ static inline const char *zc_builtin_stat_h(void) {
         "  long long st_atime; long long __atime_nsec; long long st_mtime;\n"
         "  long long __mtime_nsec; long long st_ctime; long long __ctime_nsec;\n"
         "  int __unused[2]; int __tail[4]; };\n"
+        "#endif\n"
         "int stat(const char *path, struct stat *buf);\n"
         "int lstat(const char *path, struct stat *buf);\n"
         "int fstat(int fd, struct stat *buf);\n"

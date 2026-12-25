@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1239: Give virtual Linux `struct stat` its target LP64 layout and musl field types. Check both configured musl and standalone zero_rt without changing providers.
 - Sprint 1238: Add Linux virtual `posix_fadvise` and `lockf` with musl types, constants and per-header feature visibility.
 - Sprint 1237: Put Linux virtual `fcntl` and `posix_fallocate` in `fcntl.h`, use `off_t` for both allocation arguments, and give `creat` its `mode_t` parameter.
 - Sprint 1236: Fix Linux virtual `fcntl.h` lock commands on AArch32 and RV32 and give the POSIX lock record one owner. Provider selection and non-Linux output are unchanged.

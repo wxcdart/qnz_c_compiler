@@ -815,3 +815,18 @@ ranges above 4 GiB against a lock held by a different process. The final two
 `fcntl.h` entries and `unistd.h`-`lockf` leave the default unresolved ledger
 (252 to 249 per GNU mode). Providers, routing, and non-Linux output are
 unchanged.
+
+### Linux LP64 stat records (Sprint 1239)
+
+Virtual `sys/stat.h` used the x86-64 record shape on every target. On
+AArch64 and RV64, both configured musl and standalone zero_rt returned
+success, but callers read the file owner ID as the mode. Virtual Linux
+LP64 now uses the 144-byte x86-64 record or 128-byte AArch64/RV64 record,
+with the musl field types, three `timespec` members, and existing timestamp
+aliases. Virtual `sys/types.h` and `time.h` share guarded types. The
+fixture checks sizes, offsets, types and include order, then verifies
+`stat` and `fstat` on a sparse file above 4 GiB with timestamps after 2038
+for both providers. Configured `lstat` is checked separately. No provider,
+routing, ILP32, non-Linux, or missing declaration changes are included.
+RV32 time64 translation and AArch32 time64 redirection/translation remain
+separate work.

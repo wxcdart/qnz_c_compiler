@@ -7,6 +7,7 @@
 #include "zero_cc/core/virtual_headers_avx512_fill.h"
 #include "zero_cc/core/virtual_headers_dirent.h"
 #include "zero_cc/core/virtual_headers_file_control.h"
+#include "zero_cc/core/virtual_headers_posix_stat_types.h"
 #include "zero_cc/core/virtual_headers_posix_types.h"
 #include "zero_cc/core/virtual_headers_stat.h"
 #include "zero_cc/core/virtual_headers_stdatomic.h"
@@ -522,14 +523,20 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
     if (strcmp(name, "time.h") == 0) {
         return strdup(
             "#ifndef _TIME_H\n#define _TIME_H 1\n"
+            "#if " ZC_VIRTUAL_LINUX_LP64_STAT "\n"
+            ZC_VIRTUAL_LP64_TIMESPEC
+            "#else\n"
             "typedef long time_t;\n"
+            "#endif\n"
             "struct tm { int tm_sec; int tm_min; int tm_hour; int tm_mday; int tm_mon; int tm_year; int tm_wday; int tm_yday; int tm_isdst; };\n"
             "time_t time(time_t *t);\n"
             "double difftime(time_t stop, time_t start);\n"
             "struct tm *gmtime(const time_t *t);\n"
             "struct tm *localtime(const time_t *t);\n"
             "char *ctime(const time_t *t);\n"
+            "#if !(" ZC_VIRTUAL_LINUX_LP64_STAT ")\n"
             "struct timespec { long tv_sec; long tv_nsec; };\n"
+            "#endif\n"
             "#define CLOCK_REALTIME 0\n#define CLOCK_MONOTONIC 1\n"
             "int clock_gettime(int clk_id, struct timespec *tp);\n"
             "int nanosleep(const struct timespec *rq, struct timespec *rm);\n"
@@ -551,9 +558,15 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             ZC_VIRTUAL_LINUX_GID_T
             "#else\ntypedef long pid_t;\ntypedef unsigned int uid_t;\ntypedef unsigned int gid_t;\n#endif\n"
             ZC_VIRTUAL_POSIX_OFF_T
+            "#if " ZC_VIRTUAL_LINUX_LP64_STAT "\n"
+            ZC_VIRTUAL_LP64_DEVICE_TYPES
+            ZC_VIRTUAL_LP64_BLOCK_TYPES
+            "typedef unsigned long blkdev_t;\n"
+            "#else\n"
             "typedef unsigned int mode_t;\n"
             "typedef unsigned long dev_t;\ntypedef unsigned long ino_t;\n"
             "typedef unsigned long blkdev_t;\ntypedef long blksize_t;\n"
+            "#endif\n"
             /* BSD types musl/glibc expose from sys/types.h under
              * _GNU_SOURCE/_BSD_SOURCE; nginx uses u_char pervasively
              * after only sys/types.h (Sprint 781). */
