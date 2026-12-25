@@ -16,6 +16,7 @@
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
+#include "zero_cc/ir/lowering/a64_hfa_ret.h"
 #include "zero_cc/ir/lowering/x87_ld_convert.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/ir/lowering/a32_vfp_groups.h"
@@ -604,7 +605,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         ZcA64IncomingHfas hfa_stack = {.count = 0};
         ZcRvCxParamCopy rv_cx_copy[64];
         int rv_cx_count = 0;
-        if (uses_sret) {
+        bool hfa_result = zc_a64_hfa_ret(c, &fn->return_type).lanes != 0;
+        if (uses_sret && !hfa_result) {
             ir_emit_param_save_int(c, group_result.save_index, fn->sret_stack_offset);
             int_idx = (int)group_result.reserved_gp;
         }
@@ -1329,6 +1331,13 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     }
 
     c->lowering.epilogue_label = c->ir.next_label++;
+    /* After every parameter save: the lea may use an argument register. */
+    c->lowering.epilogue_converts_result =
+        lowering_fn && zc_a64_hfa_ret(c, &lowering_fn->return_type).lanes;
+    bool a64_hfa_sret = lowering_fn && zc_a64_hfa_ret(c, &lowering_fn->return_type).lanes &&
+                        zc_group_current_result(c, &lowering_fn->return_type).indirect;
+    if (a64_hfa_sret)
+        zc_a64_hfa_ret_entry(c, &lowering_fn->return_type, lowering_fn->sret_stack_offset);
 
     /* Sprint 37: static locals. When the function has at least one, reserve
      * an 8-byte frame slot that shields VREG_0 (return value / sret
@@ -1515,6 +1524,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         ir_emit_load(c, VREG_2, BE(c)->fp_reg, -c->lowering.static_local_rt2_off);
         ir_emit_load(c, VREG_0, BE(c)->fp_reg, -c->lowering.static_local_rt_off);
     }
+    if (lowering_fn)
+        zc_a64_hfa_ret_exit(c, &lowering_fn->return_type, a64_hfa_sret,
+                            lowering_fn->sret_stack_offset);
 
     if (c->tgt.isa == ISA_AARCH32 && lowering_fn && lowering_fn->is_variadic &&
         !is_ms_fn && (!lowering_fn->is_nested || lowering_fn->has_variadic_chain) &&

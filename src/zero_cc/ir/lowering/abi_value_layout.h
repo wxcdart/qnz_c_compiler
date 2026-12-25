@@ -315,9 +315,9 @@ static inline ZcHfaLayout zc_hfa_named_layout(const ZeroCCCompiler *c, const Zer
 
 static inline ZcHfaLayout zc_hfa_fixed_pair_result(const ZeroCCCompiler *c, const ZeroCCType *t,
                                                    bool variadic, bool nested) {
-    if (variadic || nested || (c->tgt.isa != ISA_AARCH64 && c->tgt.isa != ISA_RISCV64) ||
-        !c->sem_ctx || t->tag != TYPE_STRUCT ||
-        (t->size != 8 && !(c->tgt.isa == ISA_AARCH64 && t->size == 16))) return (ZcHfaLayout){0};
+    /* AArch64 HFA results convert at the ABI boundary (a64_hfa_ret.h). */
+    if (variadic || nested || c->tgt.isa != ISA_RISCV64 ||
+        !c->sem_ctx || t->tag != TYPE_STRUCT || t->size != 8) return (ZcHfaLayout){0};
     return zc_hfa_layout_ti(c, zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, *t), ZC_HFA_FIXED_RETURN);
 }
 

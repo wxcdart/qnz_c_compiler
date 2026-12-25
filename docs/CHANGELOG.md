@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1277: on AArch64, functions returning a struct or union of 1 to 4
+  `float`, `double` or `long double` members now return it in `v0`-`v3` as GCC
+  does. Only `float`x2 and `double`x2 did before (and not in variadic functions).
+
 - Sprint 1276: on AArch64, struct and union arguments made of 1 to 4 `float`,
   `double` or `long double` members now follow the platform calling convention
   (one SIMD register each), so calls to and from GCC-built code get the right

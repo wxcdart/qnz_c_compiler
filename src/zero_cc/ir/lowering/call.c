@@ -7,6 +7,7 @@
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
+#include "zero_cc/ir/lowering/a64_hfa_ret.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/ir/lowering/a32_vfp_groups.h"
 #include "zero_cc/ir/lowering/x87_ext80_complex.h"
@@ -3591,7 +3592,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 ir_emit_call_range(c, (uint8_t)mem_arg_range_pos,
                                    (int16_t)mem_arg_range_count, mem_arg_range_off);
             }
-
+            zc_a64_hfa_ret_after_call(c, &call_ret_type, ast_node_get_typeinfo(c, node), callee_uses_sret ? buf_stack_off : 0);
             if (callee_is_ms_abi && callee_uses_sret &&
                 (zc_zt_is_ext80(c, &call_ret_type) || zc_zt_is_ext80_complex(c, &call_ret_type))) {
                 int addr = zc_alloc_temp(c);

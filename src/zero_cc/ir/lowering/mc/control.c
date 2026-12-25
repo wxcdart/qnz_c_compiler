@@ -150,6 +150,7 @@ int zc_mc_emit_control(ZeroCCCompiler *c, MCEmitCtx *m) {
                     }
                     /* Option 2: Inline epilogue on early returns when no static-local mirror or CSR reload is required */
                     if (instr->label_idx == c->lowering.epilogue_label &&
+                        !c->lowering.epilogue_converts_result &&
                         !c->lowering.has_stack_protector &&
                         c->lowering.static_local_rt_off == 0 &&
                         c->regalloc.used_callee_saved_gpr_mask == 0 &&

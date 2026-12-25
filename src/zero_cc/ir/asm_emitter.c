@@ -706,7 +706,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             }
             /* Option 2: Inline epilogue on early returns when no static-local mirror or CSR restore is required */
             if (instr->label_idx == c->lowering.epilogue_label &&
-                !c->lowering.has_stack_protector &&
+                !c->lowering.epilogue_converts_result && !c->lowering.has_stack_protector &&
                 c->lowering.static_local_rt_off == 0 &&
                 c->regalloc.used_callee_saved_gpr_mask == 0 &&
                 BE(c)->core.emit_epilogue_asm) {

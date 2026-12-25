@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-25T17:55:00Z
+timestamp: 2026-12-25T18:15:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-25 — Updated `isa-backends.md`
+- Sprint 1277: AArch64 HFA results.
 
 ## 2026-12-25 — Updated `isa-backends.md`, `hermetic-toolchain-roadmap.md`
 - Sprint 1276: AArch64 fixed HFA arguments and nested-function stubs; corrected the AArch64 `long double` format.
