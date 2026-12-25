@@ -887,3 +887,22 @@ Use `-D_POSIX_C_SOURCE=200809L` for the configured calendar fixture;
 `ZEROCC_PHYSICAL_PTHREAD` selects physical pthread types, and `-include`
 with the physical musl threads header checks its sleep/condition ABI
 without changing the default virtual-first `threads.h` policy.
+
+### Linux struct tm layout (Sprint 1242)
+
+The virtual record stopped at `tm_isdst` (36 bytes) on every target. Musl's
+record also holds an offset and a zone pointer: 56 bytes on x86-64, AArch64
+and RV64, 44 on AArch32 and RV32. A musl `gmtime_r` call with a virtual
+`struct tm` destination wrote 16 bytes (LP64) or 8 bytes (ILP32) past the
+object. The virtual Linux record now has the same layout, and the public
+member names follow musl's feature macros. Symbol selection, providers and
+bare-metal output are unchanged.
+
+`test/isa_qemu/virtual_tm_layout.c` checks size, alignment and offsets.
+`ZEROCC_TM_PUBLIC` checks the public names, and `ZEROCC_TM_RUNTIME` (with
+`-D_POSIX_C_SOURCE=200809L`) runs `gmtime_r` and `localtime_r` against
+guarded objects with `TZ=UTC`.
+
+Found while testing, not fixed here: `_Generic` does not match a plain
+`char` or `char *` struct member against its declared type, so the fixture
+checks the zone member by width. This reproduces on Sprint 1241.
