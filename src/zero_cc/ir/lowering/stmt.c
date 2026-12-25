@@ -1757,7 +1757,10 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             bool a32_cf = layout.result == ZC_CX_RET_A32_SPAIR;
             bool a32_cx_sret = c->tgt.isa == ISA_AARCH32 && ret_cx_is_fp &&
                                ret_esz <= 8 && cur_fn2->is_variadic;
-            bool scalar_cx_object = c->tgt.isa != ISA_X86_64 && ret_cx_is_fp &&
+            /* A real operand becomes a {value, 0} object on every target: moving
+             * it straight into the result registers let the zero's temp take
+             * the real part's register. */
+            bool scalar_cx_object = ret_cx_is_fp &&
                                     (ret_esz == 4 || ret_esz == 8 ||
                                      (ret_esz == 16 && (c->tgt.isa == ISA_AARCH64 ||
                                                         c->tgt.isa == ISA_RISCV64)));
@@ -1780,7 +1783,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 } else if (!rhs_is_cx && scalar_cx_object) {
                     /* Sprint 974: a scalar binary128 operand is an
                      * address-form quad object, not a model double. */
-                    int model = (zc_ti_is_quad(c, r_ti))
+                    int model = zc_ext80_exp_type(c, r_ti) ? zc_ext80_to_scalar(c, cval, ret_esz == 4)
+                        : (zc_ti_is_quad(c, r_ti))
                         ? (c->tgt.isa == ISA_AARCH64 ? zc_cx_quad_to_double(c, cval)
                                                    : zc_emit_f128_to_double(c, cval))
                         : c->expr.is_float ? cval : zc_emit_int_to_fp(c, cval, r_ti, ret_esz == 4);

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1259: a `double _Complex` or `float _Complex` function that returns a real value (`return 3;`, `return x;`) now returns that value with a zero imaginary part. On x86-64 it returned 0, 0 with no diagnostic.
 - Sprint 1257: struct and union members declared with bare `_Complex` (or a `_Complex` typedef), `double _Atomic _Complex`, `long double _Complex` or `_Atomic(double _Complex)` now have GCC's size, alignment and type. Atomic members of a complex typedef are now aligned to the whole object.
 - Sprint 1258: reverted Sprint 1255. Its specifier rewrite broke a local function pointer returning `long double _Complex`. The 1255 entry below no longer applies and both fixes will return later.
 - Sprint 1256: a block-scope `constexpr` initializer that reads a non-`constexpr` local or non-`const` global, calls an ordinary function, or uses `++`/`--` is now an error. It was accepted silently.
