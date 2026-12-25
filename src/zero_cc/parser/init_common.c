@@ -189,7 +189,8 @@ static bool zc_init_resolve_leaf_slot(const ZeroCCType *t, size_t *cursor, size_
                                               size_t tok_count) {
     out->union_count = 0;
     zc_init_collect_positional_crossings(t, *cursor, base_off, out);
-    bool utf16_string = tok && tok_pos < tok_count && tok[tok_pos].type == TK_STRING && tok[tok_pos].is_utf16;
+    size_t units = tok && tok_pos < tok_count && tok[tok_pos].type == TK_STRING ?
+                   zc_token_string_width(&tok[tok_pos]) : 1;
     if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
         if (!t->members) return false;
         size_t member_start = 0;
@@ -297,11 +298,11 @@ static bool zc_init_resolve_leaf_slot(const ZeroCCType *t, size_t *cursor, size_
                         out->is_scalar = true;
                         out->scalar_sz = (el->size > 8) ? 8 : (el->size ? el->size : 4);
                         out->advance = 1;
-                        if (zc_matches_string_units(el->tag, utf16_string ? 2 : 1)) {
+                        if (zc_matches_string_units(el->tag, units)) {
                             out->arr_ctx_off = base_off + m->offset;
                             out->arr_ctx_size = m->size;
                         } else if (el->tag == TYPE_ARRAY && el->base &&
-                                   (zc_matches_string_units(el->base->tag, utf16_string ? 2 : 1))) {
+                                   (zc_matches_string_units(el->base->tag, units))) {
                             out->arr_ctx_off = base_off + m->offset + local * el->size;
                             out->arr_ctx_size = el->size;
                         }
@@ -320,11 +321,11 @@ static bool zc_init_resolve_leaf_slot(const ZeroCCType *t, size_t *cursor, size_
                         out->scalar_sz = 0;
                         out->local_leaf = local;
                         out->advance = leaves_m;
-                        if (zc_matches_string_units(el->tag, utf16_string ? 2 : 1)) {
+                        if (zc_matches_string_units(el->tag, units)) {
                             out->arr_ctx_off = base_off + m->offset;
                             out->arr_ctx_size = m->size;
                         } else if (el->tag == TYPE_ARRAY && el->base &&
-                                   (zc_matches_string_units(el->base->tag, utf16_string ? 2 : 1))) {
+                                   (zc_matches_string_units(el->base->tag, units))) {
                             out->arr_ctx_off = base_off + m->offset;
                             out->arr_ctx_size = m->size;
                         }
@@ -412,15 +413,11 @@ static bool zc_init_resolve_leaf_slot(const ZeroCCType *t, size_t *cursor, size_
             out->is_scalar = true;
             out->scalar_sz = (el->size > 8) ? 8 : (el->size ? el->size : 4);
             out->advance = 1;
-            if (zc_matches_string_units(el->tag, utf16_string ? 2 : 1) ||
-                ((el->tag == TYPE_INT32 || el->tag == TYPE_UINT32) &&
-                 tok && tok_pos < tok_count && tok[tok_pos].type == TK_STRING && tok[tok_pos].is_wide)) {
+            if (zc_matches_string_units(el->tag, units)) {
                 out->arr_ctx_off = base_off;
                 out->arr_ctx_size = t->size ? t->size : (t->array_len == 0 ? (size_t)-1 : 0);
             } else if (el->tag == TYPE_ARRAY && el->base &&
-                       (zc_matches_string_units(el->base->tag, utf16_string ? 2 : 1) ||
-                        ((el->base->tag == TYPE_INT32 || el->base->tag == TYPE_UINT32) &&
-                         tok && tok_pos < tok_count && tok[tok_pos].type == TK_STRING && tok[tok_pos].is_wide))) {
+                       zc_matches_string_units(el->base->tag, units)) {
                 out->arr_ctx_off = base_off + (*cursor) * el->size;
                 out->arr_ctx_size = el->size;
             }
@@ -434,7 +431,7 @@ static bool zc_init_resolve_leaf_slot(const ZeroCCType *t, size_t *cursor, size_
             out->local_leaf = *cursor % per;
             out->advance = per;
             if (el->tag == TYPE_ARRAY && el->base &&
-                (zc_matches_string_units(el->base->tag, utf16_string ? 2 : 1))) {
+                (zc_matches_string_units(el->base->tag, units))) {
                 out->arr_ctx_off = base_off + ei * el->size;
                 out->arr_ctx_size = el->size;
             } else if ((el->tag == TYPE_STRUCT || el->tag == TYPE_UNION) && el->members &&
@@ -452,16 +449,14 @@ static bool zc_init_resolve_leaf_slot(const ZeroCCType *t, size_t *cursor, size_
                         size_t local = out->local_leaf - m_start;
                         if (m->tag == TYPE_ARRAY && m->base && m->base->size > 0) {
                             const ZeroCCType *mel = m->base;
-                            if (zc_matches_string_units(mel->tag, utf16_string ? 2 : 1) ||
-                                ((mel->tag == TYPE_INT32 || mel->tag == TYPE_UINT32) &&
-                                 tok && tok_pos < tok_count && tok[tok_pos].type == TK_STRING && tok[tok_pos].is_wide)) {
+                            if (zc_matches_string_units(mel->tag, units)) {
                                 out->arr_ctx_off = base_off + ei * el->size + m->offset;
                                 out->arr_ctx_size = m->size;
                                 out->abs_off = base_off + ei * el->size + m->offset + local * mel->size;
                                 out->in_member = true;
                                 out->advance = leaves_m;
                             } else if (mel->tag == TYPE_ARRAY && mel->base &&
-                                       (zc_matches_string_units(mel->base->tag, utf16_string ? 2 : 1))) {
+                                       (zc_matches_string_units(mel->base->tag, units))) {
                                 size_t per_row = mel->array_len ? mel->array_len : 1;
                                 out->arr_ctx_off = base_off + ei * el->size + m->offset + (local / per_row) * mel->size;
                                 out->arr_ctx_size = mel->size;

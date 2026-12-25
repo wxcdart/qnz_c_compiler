@@ -75,6 +75,8 @@ void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_
     zero_cc_cpp_define_obj(cpp, "__SIZEOF_LONG_DOUBLE__", "16");
     zero_cc_cpp_define_obj(cpp, "__SIZEOF_WCHAR_T__", "4");
     zero_cc_cpp_define_obj(cpp, "__SIZEOF_WINT_T__", "4");
+    zero_cc_cpp_define_obj(cpp, "__CHAR16_TYPE__", "unsigned short");
+    zero_cc_cpp_define_obj(cpp, "__CHAR32_TYPE__", "unsigned int");
     /* GCC-style __*_TYPE__ macros (LP64 Linux). Undefined in the
      * preprocessor, these silently became `int` base types and
      * miscompiled stdint-style code (c-torture execute/pr42833). */

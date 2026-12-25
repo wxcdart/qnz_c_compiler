@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T16:22:00Z
+timestamp: 2026-12-25T16:41:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -350,6 +350,10 @@ Sprint 1266: the initializer folders read a variable as zero, so `zc_check_stati
 ## Enum member signedness
 
 `zc_enum_is_signed` (Sprint 1272) gives an enum member or bit-field a signed type when a fixed underlying type is signed, or, without one, when an enumerator is negative. Anonymous inline enums get a generated tag so their enumerators can be told apart.
+
+## String units in initializers
+
+The positional resolver matches an array against the string token's unit width (`zc_token_string_width`: 1, 2 or 4) at every level, so members and nested rows take wide strings like top-level arrays (Sprint 1273).
 
 ## Unsized array lengths
 

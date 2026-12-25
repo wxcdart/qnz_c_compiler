@@ -1482,6 +1482,7 @@ def main():
         expect_program("elided-static-addr", [src("elided_static_addr.c")])
         expect_program("static-clit-cond", [src("static_clit_cond.c")])
         expect_program("enum-bitfield-sign", [src("enum_bitfield_sign.c"), "-std=gnu23"])
+        expect_program("wide-member-init", [src("wide_member_init.c")])
         expect_program("c23-auto", [src("c23_auto_types.c"), "-std=gnu23"])
         expect_program("c23-auto-storage", [src("c23_auto_storage.c"), "-std=gnu23"])
         rc, out, err = run_zerocc([src("c23_auto_storage_multi.c"), "-std=gnu23", "-c", "-o",
