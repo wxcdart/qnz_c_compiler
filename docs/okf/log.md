@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-25T03:09:38Z
+timestamp: 2026-12-25T03:22:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-25 — Updated `zero-rt.md`
+- Sprint 1225: signed Arm RTABI divmod for musl fork
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1224: Linux unistd descriptor and config parity
@@ -543,8 +546,3 @@ Updated [isa-backends.md](./isa-backends.md): bypass linking for preprocessing, 
 
 ## 2026-12-22 — Updated `build-and-verification.md`
 - Sprint 1026: GitHub API transport for the landing lease (updateRefs CAS, commit-carried queue state)
-
-## 2026-12-22 — Updated `build-and-verification.md`
-- Sprint 1020 adds a disposable-remote-tested FIFO queue and an atomic landing lease fence; production adoption remains off.
-
-- Sprint 1009: Joint 2 shares the typed AArch64 fixed short-vector classifier across the existing D/Q queries. Argument placement, the separate semantic-type fallback and variadic lowering stay unchanged.

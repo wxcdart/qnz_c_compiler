@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1225: Supply signed AArch32 `__aeabi_ldivmod` in producer-built slim zero_rt. Configured musl `fork` can now own-link without a compiler archive.
 - Sprint 1224: Match nine Linux descriptor, path and configuration functions and their selectors in virtual `unistd.h`, sharing rows with the physical and virtual header parity fixture.
 - Sprint 1223: Match eight Linux process and group queries in virtual `unistd.h` and share the musl `gid_t` guard. Extract the virtual `unistd.h` payload and use one declaration table for the new text and the signature checks.
 

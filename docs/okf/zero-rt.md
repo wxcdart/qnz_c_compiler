@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-23T23:33:22Z
+timestamp: 2026-12-25T03:22:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -138,6 +138,18 @@ staging and release support scopes are unchanged.
 capture, exact full musl `printf` output and both project-owned div0
 paths under QEMU at `-O0` through `-O3`. `--with-libgcc` separately checks
 defined division and stdio with the existing fallback present.
+
+### AArch32 signed quotient and remainder
+
+Sprint 1225 supplies signed `__aeabi_ldivmod` on the same producer-built
+slim-runtime path. Configured musl `fork` can pull `__tz.o`, which needs
+the signed entry even when its caller does not explicitly divide. The
+helper uses the unsigned division core for operand magnitudes and restores
+both signs in the Arm register-pair convention. It preserves the numerator
+on division by zero and uses the same overridable `__aeabi_ldiv0` hook.
+`tools/verify/aarch32_musl_ldivmod.py` separately checks the register returns
+and a real `fork`/`waitpid` call with no consumer compiler archive. The
+optional compiler archive, libc and freestanding runtime stay unchanged.
 
 ### RV64 binary128 helpers
 
