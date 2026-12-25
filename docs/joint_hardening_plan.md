@@ -616,6 +616,9 @@ known-wrong ratchet that may only shrink. It reuses `abi_interop.py` and
 `ilp32_matrix.py` rather than adding a third harness, and the joint ends with
 it wired into hosted CI.
 
+**Slice A.** [Inventory and boundary review](joint-11-abi-inventory.md)
+(Sprint 1288).
+
 **Cohesion and coupling review (initial).** Placement rules are low in
 cohesion: one target's rules are spread over the classifier headers,
 `call.c`, `core.c`, `varargs.c` and the trampoline emitters. Coupling is by
