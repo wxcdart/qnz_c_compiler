@@ -35,6 +35,7 @@ static inline const char *zc_builtin_stdlib_h(void) {
         "char *mkdtemp(char *path);\nint mkstemp(char *path);\nint mkostemp(char *path, int flags);\n"
         "#endif\n"
         "#if defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) || defined(_BSD_SOURCE) || defined(_DEFAULT_SOURCE) || defined(_ALL_SOURCE) || (!defined(_POSIX_SOURCE) && !defined(_POSIX_C_SOURCE) && !defined(__STRICT_ANSI__))\n"
+        "#if defined(__linux__)\nvoid setkey(const char *key);\n#endif\n"
         "int putenv(char *string);\n"
         "long a64l(const char *string);\nchar *l64a(long value);\n"
         "long random(void);\nvoid srandom(unsigned int seed);\n"

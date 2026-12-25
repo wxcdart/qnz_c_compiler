@@ -199,9 +199,6 @@
     "vdprintf",
     "vsscanf"
   ],
-  "stdlib.h": [
-    "setkey"
-  ],
   "sys/stat.h": [
     "fchmod",
     "fchmodat",

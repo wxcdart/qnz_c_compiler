@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1217: Declare `setkey` in virtual Linux `<stdlib.h>` under the same feature profiles as musl. Verify the existing provider separately without changing it.
+
 - Sprint 1216: Use the native one-word `va_list` cursor on AArch32 and RV32 so a list can cross a compiler or libc boundary, including forwarding to musl `vasprintf`. Unnamed stack and saved-register words share one stream; RV32 named complex double uses a GP reference if two FP registers are unavailable in a variadic signature. LP64 layouts are unchanged.
 
 - Sprint 1218: Keep the RISC-V scalar and complex binary128 ABI case in the raw QEMU corpus, and test `strtold` separately against configured musl with both header routes. No compiler changes or test exclusions.

@@ -475,6 +475,12 @@ jobs:
             sh test/abi_interop/riscv_strtold_provider/run.sh "$isa" "$RUNNER_TEMP/strtold-sysroots/$isa"
           done
 
+      - name: Hosted setkey with configured musl
+        run: |
+          for isa in riscv32 riscv64; do
+            sh test/abi_interop/musl_setkey_provider/run.sh "$isa" "$RUNNER_TEMP/strtold-sysroots/$isa"
+          done
+
       - name: Five-ISA QEMU differential, full corpus (raw AOT)
         # Sprint 532: CI previously ran only the two loop-idiom files of
         # the 63-file corpus.  The full corpus at -O2 is ~315 strict

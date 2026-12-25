@@ -203,6 +203,7 @@ integer rank are outside this rule.
 - Virtual `stdio.h` declares `popen` and `pclose` in the musl POSIX and extension group, using the existing opaque `FILE` type (1183).
 - Virtual `stdio.h` declares `dprintf` under musl's POSIX and extension profiles. `vdprintf` remains unresolved (1184).
 - Virtual `stdio.h` declares `asprintf` under musl's GNU/BSD profiles. `vasprintf` remains unresolved (1185).
+- Virtual Linux `stdlib.h` declares `setkey` in musl-compatible X/Open and extension profiles. Strict ISO, POSIX-only and bare-metal routes keep it hidden. Configured-musl interoperability uses the unchanged libc provider (1217).
 - Virtual `stdio.h` adds `renameat`, `ctermid`, and `L_ctermid` in the musl POSIX and extension profiles (1186).
 - Virtual `string.h` declares the 17 formerly unresolved names with musl feature groups: ISO `strcoll`/`strxfrm`, POSIX `strerror_r`/`stpcpy`/`stpncpy`/`strnlen`/`strndup`/`strsignal`/`strerror_l`/`strcoll_l`/`strxfrm_l`/`memmem` plus `locale_t`, X/Open `memccpy`, GNU/BSD `strsep`/`strlcat`/`strlcpy`/`explicit_bzero` (1175). `strerror_r` is the musl XSI `int` form; glibc-linked default AOT binds the GNU `char *` form.
 - The virtual `stdio.h` text lives in `src/zero_cc/core/virtual_headers_stdio.h`; `virtual_headers.h` still dispatches it and the configured-header order is unchanged (1173).

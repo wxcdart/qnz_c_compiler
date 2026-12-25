@@ -14,6 +14,9 @@ status: active
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
+## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1217: Match musl visibility and the signature of hosted `setkey`, with independent raw declaration and configured provider checks.
+
 ## 2026-12-25 — Updated `frontend-and-types.md` and `isa-backends.md`
 - Sprint 1216: Use native one-word AArch32 and RV32 variadic cursors, keep saved GP and caller stack words contiguous, and gate cross-compiler and musl forwarding in CI.
 
