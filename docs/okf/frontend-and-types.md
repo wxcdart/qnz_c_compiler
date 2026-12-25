@@ -177,8 +177,6 @@ Declarations OR their written qualifiers into the base type, so a `typeof` or ty
 
 C23 `auto x = expr;` uses the `__auto_type` path, so the local has its type before later declarations and unevaluated operands read it. `auto *p` and `constexpr auto` use it too, with written qualifiers applied per pointer level. `static auto` and braced `auto` initializers still use the older deferred path.
 
-After tokenizing, each specifier run that names `_Complex` is rewritten to `const`/`volatile`, then `_Complex`, then the element type, because the declaration parsers handle that order reliably.
-
 Block-scope `constexpr` initializers are scanned for non-constant parts (`parser/decl_constexpr.h`): variables not declared `constexpr`, ordinary function calls and `++`/`--`. A `const` file-scope object is still let through.
 
 ## 9. Statements, labels, nested functions, cleanup

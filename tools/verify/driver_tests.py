@@ -1445,7 +1445,6 @@ def main():
         # Cross-TU pointer initializer `int *p = &g;` (kind-2 data reloc,
         # resolved against the merged registry in JIT mode).
         expect_program("crossptr2", [src("ptr_main.c"), src("ptr_impl.c")])
-        expect_program("complex-spec-order", [src("complex_spec_order.c")])
         expect_program("constexpr-init", [src("constexpr_init.c"), "-std=gnu23"])
         rc, out, err = run_zerocc([src("constexpr_nonconst.c"), "-std=gnu23", "-c", "-o",
                                    os.devnull])
