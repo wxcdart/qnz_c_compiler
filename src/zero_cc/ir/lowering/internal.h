@@ -522,11 +522,17 @@ void zc_emit_cvtbf2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src);
  * parts of size 2 (half kind 1 = _Float16, 2 = __bf16, 0 = neither),
  * converting through the double model on load/store instead of doing
  * integer arithmetic on the raw bits. */
+/* Part kind for zc_cx_load_fp_part: 1 half, 2 bf16, 3 long double (an x87
+ * value on x86-64 SysV, so it has to be converted and not just loaded). */
 static inline int zc_cx_elem_half_ti(const TypeInfo *el) {
-    return el ? (el->is_half ? 1 : el->is_bf16 ? 2 : 0) : 0;
+    if (!el) return 0;
+    if (el->is_long_double && !el->is_float128) return 3;
+    return el->is_half ? 1 : el->is_bf16 ? 2 : 0;
 }
 static inline int zc_cx_elem_half_zt(const ZeroCCType *el) {
-    return el ? (el->is_half ? 1 : el->is_bf16 ? 2 : 0) : 0;
+    if (!el) return 0;
+    if (el->is_long_double && !el->is_float128) return 3;
+    return el->is_half ? 1 : el->is_bf16 ? 2 : 0;
 }
 static inline bool zc_cx_elem_fp_ti(const TypeInfo *el) {
     return el && (type_is_floating(el) || zc_cx_elem_half_ti(el) != 0);

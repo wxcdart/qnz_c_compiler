@@ -210,7 +210,8 @@ static inline bool zc_ext80_complex_lower(ZeroCCCompiler *c, ZeroCCASTArena *are
         *result = zc_ovf_cmp_set_imm(c, truth, 0, CC_EQ);
         return true;
     }
-    if (node->tag == NODE_CAST && !result_cx && ti &&
+    /* A cast to a narrower complex type converts each part in cast.c. */
+    if (node->tag == NODE_CAST && !result_cx && ti && ti->kind != TYPE_KIND_COMPLEX &&
         zc_ti_is_ext80_complex(c, zc_ext80_exp_typeof(c, arena, node->left))) {
         const TypeInfo *src = zc_ext80_exp_typeof(c, arena, node->left);
         int val = lower_expr(c, arena, node->left);

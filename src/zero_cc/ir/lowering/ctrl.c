@@ -772,6 +772,13 @@ int zc_cx_load_fp_part(ZeroCCCompiler *c, int addr, size_t esz, int half_kind) {
     /* RV complex parts share scalar object bytes so their addresses alias
      * scalar storage. Arithmetic still uses the existing double model. */
     if (zc_rv_cx_quad_storage(c, esz)) return zc_emit_f128_to_double(c, addr);
+    if (esz == 16 && half_kind == 3 && c->tgt.isa == ISA_X86_64 &&
+        c->opts.ext80_long_double && !c->is_win64_abi) {
+        int was_float = c->expr.is_float;
+        int value = zc_ext80_to_scalar(c, addr, false);
+        c->expr.is_float = was_float;
+        return value;
+    }
     int r = zc_alloc_temp(c);
     if (esz == 2 && half_kind != 0) {
         int bits = zc_alloc_temp(c);

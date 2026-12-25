@@ -1871,7 +1871,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     }
                     int word = zc_alloc_temp(c);
                     if (type_is_floating(src_elem) && ret_cx_is_fp) {
-                        word = zc_cx_load_fp_part(c, sa, src_esz, 0);
+                        word = zc_cx_load_fp_part(c, sa, src_esz, zc_cx_elem_half_ti(src_elem));
                         zc_cx_store_fp_part(c, da, word, ret_esz, 0); continue;
                     }
                     if (src_esz == 1) ir_emit_load_byte(c, word, sa);
