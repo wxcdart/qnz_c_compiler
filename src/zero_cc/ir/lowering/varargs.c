@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "zero_cc/ir/lowering/a64_pair.h"
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/rv64_va_arg_lower.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
@@ -209,6 +210,10 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     if (fp_idx < fp_regs) fp_idx++; else stack_named++;
                 } else if (pmulti) {
                     int chunks = (int)((ps->type.size + 7) / 8);
+                    if (c->tgt.isa == ISA_AARCH64 && chunks == 2 && zc_a64_even_pair(&ps->type)) { /* C.10 */
+                        if (gp_idx < gp_regs) gp_idx += gp_idx & 1;
+                        if (gp_idx >= gp_regs) stack_named += stack_named & 1;
+                    }
                     if (c->tgt.isa == ISA_AARCH64 && chunks == 2 && gp_idx == gp_regs - 1) gp_idx++; /* C.13 */
                     for (int ch = 0; ch < chunks; ch++) {
                         /* Sprint 158 (x86-64): per-unit class merge - a 9-16B unit holding an FP member

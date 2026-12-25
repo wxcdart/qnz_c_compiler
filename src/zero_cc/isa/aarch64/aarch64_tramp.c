@@ -1,6 +1,7 @@
 /* AArch64 raw emitter: nested-function trampoline stub, split out of aarch64.c */
 #include <stdint.h>
 #include <stdlib.h>
+#include "zero_cc/ir/lowering/a64_pair.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/isa/tramp_stub.h"
 #include "zero_cc/ir/machine_emitter.h"
@@ -50,6 +51,18 @@ static bool a64_tramp_pair(const ZeroCCType *t) {
            !zero_cc_type_is_vector(t) && !t->is_vla_struct;
 }
 
+/* C.10 on the output side: skip to an even register, or pad the outgoing
+ * stack to 16 bytes with a unit whose value is unused. */
+static void a64_tramp_even(ZeroCCTrampUnit *u, int *n, int *gpr_run, int *stack_run,
+                           const ZeroCCType *t) {
+    if (!zc_a64_even_pair(t)) return;
+    if (*gpr_run < 8) *gpr_run += *gpr_run & 1;
+    if (*gpr_run >= 8 && (*stack_run & 1) && *n < ZERO_CC_TRAMP_MAX_UNITS) {
+        u[*n] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = (*stack_run)++, .src = 6};
+        (*n)++;
+    }
+}
+
 void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     size_t C = nf->nested_captured_count;
     size_t U = nf->param_count - C;
@@ -80,6 +93,10 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
         int slots = zero_cc_tramp_unit_slots(t);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
         /* AAPCS64: a two-word record never splits between x7 and the stack. */
+        if (zc_a64_even_pair(t)) {
+            if (e_gpr < 8) e_gpr += e_gpr & 1;
+            if (e_gpr >= 8) e_shared += e_shared & 1;
+        }
         if (e_gpr == 7 && a64_tramp_pair(t)) e_gpr = 8;
         for (int w = 0; w < slots; w++) {
             int sidx = (isfp ? e_fp : e_gpr) + w;
@@ -115,6 +132,7 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
         bool big_struct = (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
                           !zero_cc_type_is_vector(t) && t->size > 16;
         int words = (int)((t->size + 7) / 8);
+        a64_tramp_even(u, &n, &gpr_run, &decl_stack_run, t);
         if (gpr_run == 7 && a64_tramp_pair(t)) gpr_run = 8;
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
@@ -163,7 +181,10 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
         int slots = zero_cc_tramp_unit_slots(t);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
         if (hfa[ui].lanes) zc_a64_tramp_hfa_reserve(&hfa[ui], &image_end);
-        else if (gpr_run == 7 && a64_tramp_pair(t)) gpr_run = 8;
+        else {
+            a64_tramp_even(u, &n, &gpr_run, &decl_stack_run, t);
+            if (gpr_run == 7 && a64_tramp_pair(t)) gpr_run = 8;
+        }
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;

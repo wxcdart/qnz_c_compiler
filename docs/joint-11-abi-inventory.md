@@ -92,5 +92,7 @@ AArch64 a 16-byte record or `__int128` starting at x7 was split between x7 and t
 which breaks calls to and from GCC. Caller, callee entry, `va_start` and the
 stub now move it to the stack. Check it with
 `python3 tools/verify/rv64_float_abi.py --aarch64 --gcc <aarch64 gcc> --qemu qemu-aarch64-static`.
-Still open: `__int128` and 16-byte-aligned records do not start on an even
-register on AArch64.
+Sprint 1290 added the AAPCS64 even-register rule for `__int128` and records with
+a 16-byte-aligned member, in `ir/lowering/a64_pair.h`, used by caller, callee
+entry, `va_start`, `va_arg` and the stub. It is the first shared query for the
+AArch64 extraction.

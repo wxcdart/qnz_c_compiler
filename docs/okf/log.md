@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-25T21:56:00Z
+timestamp: 2026-12-25T22:46:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-25 — Updated `isa-backends.md`
+- Sprint 1290: AArch64 even-register rule for 16-byte-aligned arguments.
 
 ## 2026-12-25 — Updated `isa-backends.md`
 - Sprint 1289: two-word records at the last argument register and in nested-function stubs.

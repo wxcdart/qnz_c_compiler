@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-25T21:56:00Z
+timestamp: 2026-12-25T22:46:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -363,7 +363,10 @@ since; do not quote 70/80 as current.)
 AArch64 (1289): a 9-16 byte record or `__int128` with only x7 left goes wholly on the stack,
 for named and variadic arguments; caller, callee entry, `va_start` and the
 nested stub agree. HFAs stay in the FP bank. RV64 and RV32 may split across a7
-and the stack. Open: 16-byte-aligned values do not start on an even register.
+and the stack.
+AAPCS64 C.10 (1290, `ir/lowering/a64_pair.h`): `__int128` and records with a
+16-byte-aligned member start at an even register or an aligned stack slot; an
+aligned attribute on the record type does not count.
 Check: `tools/verify/rv64_float_abi.py --aarch64`.
 
 Structs over the register-return limit return via a caller-allocated

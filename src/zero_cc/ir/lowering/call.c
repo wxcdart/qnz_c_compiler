@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "zero_cc/ir/lowering/a64_pair.h"
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
@@ -1862,10 +1863,11 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                            (ati->kind == TYPE_KIND_STRUCT ||
                             ati->kind == TYPE_KIND_UNION));
     }
-    /* AAPCS64 C.12/C.13: a two-word record fits entirely in the GP
-     * bank or uses the stack; no later argument may use the last GP. */
-    if (c->tgt.isa == ISA_AARCH64 &&
-        arg_is_struct_u && arg_struct_sz > 8 && arg_struct_sz <= 16 && *gp_stream == gp_regs_avail - 1)
+    /* AAPCS64 C.10-C.13: even start when 16-aligned; never split at x7. */
+    if (c->tgt.isa == ISA_AARCH64 && arg_is_struct_u && arg_struct_sz == 16 &&
+        zc_a64_even_arg(c, arg_struct_sym ? &arg_struct_sym->type : NULL, vec_ty))
+        zc_call_align_vararg_pair(c, gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+    if (c->tgt.isa == ISA_AARCH64 && arg_is_struct_u && arg_struct_sz > 8 && arg_struct_sz <= 16 && *gp_stream == gp_regs_avail - 1)
         *gp_stream = gp_regs_avail;
     /* RV64 allows an unaligned two-word aggregate to straddle a7 and
      * the stack, but an explicitly 16-aligned pair cannot straddle. */
@@ -2213,15 +2215,12 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         /* Sprint 158 x86-64: a range entry (is_fp=4) covers
          * ALL of this arg's chunks - no per-chunk spill. */
     } else if (t128 && !zc_target_is_32bit(c)) {
-        if ((c->tgt.isa == ISA_AARCH64 || c->tgt.isa == ISA_RISCV64) &&
-            is_callee_variadic && param_idx > named_params) {
-            /* AAPCS64 C.10/C.11/C.14 and the RV64 integer convention:
-             * an unnamed aligned pair starts at an even GP or goes
-             * entirely onto the 16-byte-aligned stack slot. */
+        if (c->tgt.isa == ISA_AARCH64 || (c->tgt.isa == ISA_RISCV64 && is_callee_variadic && param_idx > named_params)) {
+            /* AAPCS64 C.10/C.14 (named too) and unnamed RV64: even GP,
+             * or a 16-byte-aligned stack slot. */
             zc_call_align_vararg_pair(c, gp_regs_avail, gp_stream, int_arg_idx,
                                       int_spill_offsets, int_spill_stack_pos, stack_arg_count);
         }
-        if (c->tgt.isa == ISA_AARCH64 && *gp_stream == gp_regs_avail - 1) *gp_stream = gp_regs_avail; /* C.13 */
         int hi_temp = zc_alloc_temp(c);
         ir_emit_hi128(c, hi_temp, (*temp));
         int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);

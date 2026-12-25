@@ -2,6 +2,7 @@
 #define ZERO_CC_IR_LOWERING_A64_VA_ARG_LOWER_H
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/a64_pair.h"
 #include "zero_cc/isa/aarch64/aarch64_vararg_save.h"
 
 static inline int zc_va_a64_add(ZeroCCCompiler *c, int base, int offset) {
@@ -92,7 +93,10 @@ static inline int zc_lower_a64_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         return object;
     }
     int span = indirect ? 8 : (int)((bytes + 7) & ~(size_t)7);
-    bool aligned = !indirect && t && type_align(t) > 8;
+    /* A record's padding rule follows its natural alignment, not an
+     * aligned attribute on the record type. */
+    bool aligned = !indirect && t && (record ? span > 8 && zc_a64_even_arg(c, NULL, t)
+                                             : type_align(t) > 8);
     int slot = zc_va_a64_slot(c, ap, fp, fp ? 1 : (span > 8 ? 2 : 1),
                              span ? span : 8, aligned, TEMP_NONE);
     int result = zc_alloc_temp(c);

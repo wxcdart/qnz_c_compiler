@@ -13,6 +13,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "zero_cc/ir/lowering/a64_pair.h"
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
@@ -883,6 +884,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 xmm_idx++;
             } else if (is_multi_chunk_struct) {
                 int num_chunks = (int)((sym->type.size + 7) / 8);
+                if (c->tgt.isa == ISA_AARCH64 && num_chunks == 2 && zc_a64_even_pair(&sym->type)) { /* C.10 */
+                    if (int_idx < BE(c)->conv->int_arg_reg_count) int_idx += int_idx & 1;
+                    if (int_idx >= BE(c)->conv->int_arg_reg_count) stack_idx += stack_idx & 1;
+                }
                 if (c->tgt.isa == ISA_AARCH64 && num_chunks == 2 && sym->type.tag != TYPE_USER_0 && !sym->type.is_vla_struct &&
                     int_idx == BE(c)->conv->int_arg_reg_count - 1) int_idx++; /* C.13 */
                 for (int ch = 0; ch < num_chunks; ch++) {

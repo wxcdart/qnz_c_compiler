@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1290: on 64-bit ARM, `__int128` and records with a 16-byte-aligned
+  member now start at an even register or a 16-byte stack slot, so they match
+  GCC. An aligned attribute on the record type alone no longer pads `va_arg`.
 - Sprint 1289: on 64-bit ARM, a 16-byte struct or `__int128` starting at the last argument
   register was split between that register and the stack, so calls to or from
   GCC-built code passed wrong values. It now goes wholly on the stack. Two-word
