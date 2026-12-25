@@ -180,9 +180,11 @@ C23 `auto x = expr;` uses the `__auto_type` path, so the local has its type befo
 
 Block-scope `constexpr` initializers are scanned for non-constant parts (`parser/decl_constexpr.h`): variables not declared `constexpr`, ordinary function calls and `++`/`--`. A `const` file-scope object is still let through.
 
+A type name applies a suffix `_Complex` to the base type before any `*` or `[]`.
+
 Complex part loads are told the element kind (`zc_cx_elem_half_ti`; 3 is `long double`), so x87 parts are converted rather than read as doubles. New part loads must pass it, not 0.
 
-After tokenizing, a specifier run that names `_Complex` has its `const`/`volatile` moved to the front. `_Complex` stays prefix or suffix: the two spellings take different declaration paths. Open: under a pointer, a suffix-form `_Generic` association type does not match.
+After tokenizing, a specifier run that names `_Complex` has its `const`/`volatile` moved to the front. `_Complex` stays prefix or suffix: the two spellings take different declaration paths.
 
 ## 9. Statements, labels, nested functions, cleanup
 

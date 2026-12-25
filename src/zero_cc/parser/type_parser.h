@@ -1024,6 +1024,15 @@ static inline ZeroCCType zc_parse_type_name_with_array(ZeroCCCompiler *c, size_t
     if (vec_attr_size > 0 && !zero_cc_type_is_vector(&ty)) {
         ty = zero_cc_type_vector(&ty, vec_attr_size);
     }
+    /* Suffix complex: `double _Complex` (C99 6.7.2.3). It belongs to the base
+     * type, so it comes before any `*`. */
+    if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_IDENT &&
+        zero_cc_tok_is_complex_spec(c->lex.tokens[*pos].str_val) &&
+        !ty.is_complex) {
+        (*pos)++;
+        zc_reject_complex_decimal(c, &ty);
+        ty = zc_type_complex_leaf(ty, q_const, q_volatile);
+    }
     /* Qualifiers may also TRAIL the base name: `u32 volatile *p`,
      * `struct S const *s`, `enum E restrict *e` (C99 6.7.3 - the
      * specifier list is order-insensitive). With a pointer declarator
@@ -1073,14 +1082,6 @@ static inline ZeroCCType zc_parse_type_name_with_array(ZeroCCCompiler *c, size_t
               *pos + 1 < c->lex.token_count && c->lex.tokens[*pos + 1].type == TK_STAR)) {
             break;
         }
-    }
-    /* Suffix complex: `double _Complex` (C99 6.7.2.3). */
-    if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_IDENT &&
-        zero_cc_tok_is_complex_spec(c->lex.tokens[*pos].str_val) &&
-        !ty.is_complex) {
-        (*pos)++;
-        zc_reject_complex_decimal(c, &ty);
-        ty = zero_cc_type_complex(&ty);
     }
     {
         ssize_t arr_dims[8];

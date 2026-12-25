@@ -1450,6 +1450,7 @@ def main():
         expect_program("complex-real-return", [src("complex_real_return.c")])
         expect_program("complex-spec-order", [src("complex_spec_order.c")])
         expect_program("complex-ld-narrow", [src("complex_ld_narrow.c")])
+        expect_program("complex-type-name", [src("complex_type_name.c")])
         rc, out, err = run_zerocc([src("constexpr_nonconst.c"), "-std=gnu23", "-c", "-o",
                                    os.devnull])
         check("constexpr-nonconst-rejected",

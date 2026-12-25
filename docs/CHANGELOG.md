@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1262: a type name such as `double _Complex *` or `const double _Complex *` is now a pointer to complex. `_Generic` silently took `default`, and casts, `sizeof` and `__builtin_types_compatible_p` with it failed to compile.
 - Sprint 1261: on x86-64, converting `long double _Complex` to `double _Complex` or `float _Complex` (assignment, initializer, argument, return, cast, `_Atomic` store) now keeps the value. It read the wrong bytes or was rejected.
 - Sprint 1260: `const` and `volatile` may now sit between `_Complex` and its element type (`double const _Complex`, `_Complex const double`). This returns the second Sprint 1255 fix in a form that keeps local function pointers returning complex values working.
 - Sprint 1259: a `double _Complex` or `float _Complex` function that returns a real value (`return 3;`, `return x;`) now returns that value with a zero imaginary part. On x86-64 it returned 0, 0 with no diagnostic.
