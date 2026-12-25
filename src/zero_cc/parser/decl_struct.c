@@ -1442,6 +1442,16 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             int ptr_depth = 0;
             unsigned member_ptr_quals = zc_member_parse_ptr_run(c, &ptr_depth);
             bool is_ptr = ptr_depth > 0;
+            /* A spelled binary128 `_Complex` member takes the path of a member
+             * declared with a complex typedef, so its size and type match.
+             * x86-64 has no lowering and rejects it below. */
+            if (member_is_complex && member_is_float128 && mt == TK_IDENT && c->tgt.isa != ISA_X86_64) {
+                ZeroCCType quad = zero_cc_type_double();
+                quad.is_float128 = true;
+                snprintf(type_ident, sizeof(type_ident), "__zc_complex_float128");
+                zero_cc_register_typedef(c, type_ident, zc_member_complex_pointee(quad));
+                member_is_float128 = member_is_complex = false;
+            }
             size_t base_align = 8, base_size = 8;
             if (is_typeof) {
                 base_align = typeof_type.align > 0 ? typeof_type.align : 8;

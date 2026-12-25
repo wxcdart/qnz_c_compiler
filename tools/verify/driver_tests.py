@@ -1465,6 +1465,10 @@ def main():
                 if rc == 0 or "_Complex _Float128 is not supported on x86-64" not in err:
                     accepted.append((case, rc, err))
             check("complex-f128-rejected", not accepted, f"accepted={accepted!r}")
+        for isa in ("aarch64", "riscv64"):
+            rc, out, err = run_zerocc([src("complex_f128_member.c"), "--target", isa, "-c",
+                                       "-o", os.devnull])
+            check(f"complex-f128-member-layout-{isa}", rc == 0, f"rc={rc} err={err!r}")
         expect_program("c23-auto", [src("c23_auto_types.c"), "-std=gnu23"])
         expect_program("c23-auto-storage", [src("c23_auto_storage.c"), "-std=gnu23"])
         rc, out, err = run_zerocc([src("c23_auto_storage_multi.c"), "-std=gnu23", "-c", "-o",

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1265: on AArch64 and RISC-V, a struct or union member spelled `_Complex _Float128` / `_Complex __float128` is now 32 bytes, as with a typedef. It was 16, so later members and `sizeof` were wrong. AArch64 runtime values of this type are still not correct; that is separate, older work.
 - Sprint 1264: C23 `auto` now works with `static` and at file scope (`static auto x = 5;`, `auto d = 1.5;`, `static constexpr auto k = 7;`). These were rejected.
 - Sprint 1263: on x86-64, objects and values of `_Complex _Float128` / `_Complex __float128` (locals, globals, parameters, returns, casts, dereferences, struct and union members) are now rejected with "not supported on x86-64 yet". They compiled with wrong sizes and values. Typedefs, prototypes, pointers and `sizeof` still work, so headers compile. A pointer member to a typedef of this type now has the right stride. Full support is later work.
 - Sprint 1262: a type name such as `double _Complex *` or `const double _Complex *` is now a pointer to complex. `_Generic` silently took `default`, and casts, `sizeof` and `__builtin_types_compatible_p` with it failed to compile.
