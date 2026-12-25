@@ -2328,6 +2328,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             }
             if (cursor) *cursor = cur;
         }
+        if (!is_range) zc_init_descend_elided(c, &tgt);
 
         /* Sprint 932: union member switch reinitializes the union. */
         zc_global_apply_union_switch(

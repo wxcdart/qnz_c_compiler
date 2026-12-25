@@ -62,3 +62,31 @@ void zc_check_static_init(ZeroCCCompiler *c, bool in_block) {
     }
     c->lex.token_pos = saved;
 }
+
+/* Elided braces (C99 6.7.9p20): a single value whose positional target is
+ * still an aggregate belongs to the leaf at its cursor. Brace groups,
+ * whole-record values and strings filling a char array keep the aggregate. */
+void zc_init_descend_elided(ZeroCCCompiler *c, ZcInitTarget *out) {
+    size_t pos = c->lex.token_pos;
+    if (pos >= c->lex.token_count) return;
+    const ZeroCCToken *tok = &c->lex.tokens[pos];
+    if (tok->type == TK_LBRACE || (tok->type == TK_STRING && out->arr_ctx_size)) return;
+    if (tok->type == TK_LPAREN && zc_probe_clit_init(c, pos, NULL, NULL)) return;
+    while (!out->is_scalar && !out->val_type.is_complex &&
+           (out->val_type.tag == TYPE_STRUCT || out->val_type.tag == TYPE_UNION ||
+            out->val_type.tag == TYPE_ARRAY)) {
+        ZeroCCType outer = out->val_type;
+        size_t leaf = out->local_leaf;
+        ZcInitTarget inner = {0};
+        if (!zc_init_resolve_positional(&outer, &leaf, out->abs_off, 0, &inner, c->lex.tokens, pos,
+                                        c->lex.token_count))
+            return;
+        /* One value initializes a union's first member and uses the union up. */
+        if (outer.tag == TYPE_UNION) inner.advance = out->advance;
+        inner.leaf_idx = out->leaf_idx;
+        inner.in_member = true;
+        inner.union_count = out->union_count;
+        memcpy(inner.unions, out->unions, sizeof(inner.unions));
+        *out = inner;
+    }
+}

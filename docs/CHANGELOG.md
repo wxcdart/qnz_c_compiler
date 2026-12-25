@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1269: file-scope struct arrays written without inner braces (`struct p a[] = {"ab", 1, "cd", 2};`) left string and address members null. They now hold the addresses, and unsized arrays of this kind get the right length in the common cases.
 - Sprint 1268: struct and array initializers with omitted inner braces now place values correctly when a braced value or a member expression appears mid-element (`{1,{2},3}`, `{v.a, v.b}` gave zeros). Unsized arrays of this kind, at file scope or block scope, now get the right length; some were too small and dropped values.
 - Sprint 1267: `sizeof` and `typeof` of an unsized-array compound literal (`sizeof((int[]){1,2})`) gave 0. Block-scope unsized arrays with omitted inner braces (`int a[][2] = {1,2,3}`, `struct s b[] = {1,2,3,4}`) were also too big.
 - Sprint 1266: a static or file-scope initializer that reads a variable (`static int y = x;`, `int y = g + 1;`) is now an error. It was accepted and became 0. Reading a block-scope `const` or `constexpr` object there is also an error for now; it became 0 too. Initializers containing `?:`, `&&` or `||` are not checked.

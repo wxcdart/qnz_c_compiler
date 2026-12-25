@@ -110,7 +110,15 @@ static bool zc_init_classify_value(ZeroCCCompiler *c, size_t pos, size_t end,
         ZeroCCFunction *fn = zero_cc_find_function(c, tok[pos].str_val);
         return fn && fn->return_type.tag != TYPE_STRUCT && fn->return_type.tag != TYPE_UNION;
     }
+    if (!chain && pos + 1 < end && tok[pos].type == TK_IDENT &&
+        (tok[pos + 1].type == TK_PLUS || tok[pos + 1].type == TK_MINUS)) {
+        ZeroCCGlobalVar *gv = find_global_var(c, tok[pos].str_val);
+        if (gv && gv->type.tag == TYPE_ARRAY) return true; /* `arr + 1` */
+    }
     if (!chain) return false;
+    if (end == pos + 1 && !zero_cc_find_local(c, tok[pos].str_val) &&
+        !find_global_var(c, tok[pos].str_val) && zero_cc_find_function(c, tok[pos].str_val))
+        return true; /* a function designator fills one leaf */
     size_t saved = c->lex.token_pos, at = pos;
     ZeroCCType type = zero_cc_type_of_equality(c, &at);
     c->lex.token_pos = saved;
@@ -162,7 +170,7 @@ size_t zc_measure_designated_array(ZeroCCCompiler *c, ZeroCCType *elem, size_t b
         if (positional && !whole && !target.is_scalar) {
             if (kind == TK_STRING) {
                 if (!zc_init_leaf_is_pointer(target)) goto fail;
-            } else if (!zc_init_classify_value(c, value, zc_init_value_end(c, value),
+            } else if (kind != TK_AMP && /* `&x` is one address leaf */!zc_init_classify_value(c, value, zc_init_value_end(c, value),
                                                &target.val_type, &whole)) {
                 goto fail;
             }
