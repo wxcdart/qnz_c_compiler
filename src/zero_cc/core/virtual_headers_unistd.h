@@ -32,6 +32,12 @@ static inline const char *zc_builtin_unistd_h(void) {
         "ssize_t readlinkat(int fd, const char *path, char *buf, size_t size);\n"
         "int symlinkat(const char *target, int fd, const char *linkpath);\n"
         "int unlinkat(int fd, const char *path, int flags);\n"
+#define ZC_UNISTD_FD(ret, name, params) #ret " " #name #params ";\n"
+#include "zero_cc/core/virtual_headers_unistd_fd.def"
+#undef ZC_UNISTD_FD
+#define ZC_UNISTD_CONFIG(name, value) "#define " #name " " #value "\n"
+#include "zero_cc/core/virtual_headers_unistd_config.def"
+#undef ZC_UNISTD_CONFIG
         "#endif\n"
         "int access(const char *path, int mode);\n"
         "int pipe(int pipefd[2]);\n"

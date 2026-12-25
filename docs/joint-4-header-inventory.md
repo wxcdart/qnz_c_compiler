@@ -670,3 +670,14 @@ routes. Linux `unistd.h` and `sys/types.h` share the musl `gid_t` guard;
 its type is still `unsigned int`. Configured runtimes use the same libc
 and are checked against host kernel process and controlling-terminal data.
 Non-Linux header branches and precedence are unchanged.
+
+### Linux descriptor, path and configuration queries (Sprint 1224)
+
+The virtual Linux `unistd.h` exposes `dup3`, `pipe2`, `posix_close`,
+`fpathconf`, `pathconf`, `confstr`, `ttyname`, `ttyname_r`, and `truncate`
+in all profiles, like configured musl. The signatures and the `POSIX_CLOSE_RESTART`,
+`_PC_`, and `_CS_` values each have a table shared with the compile-time
+parity fixture. The runtime fixture exercises nonblocking descriptors,
+terminal names, configuration buffers and file lengths above 32 bits
+through both header routes, using the same configured musl provider.
+The header precedence, underlying types, and non-Linux payload are unchanged.
