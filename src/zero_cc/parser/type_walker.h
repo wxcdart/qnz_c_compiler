@@ -574,12 +574,9 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
             }
             ZeroCCFunction *fn = zero_cc_find_function(c, name);
             if (!fn) return zero_cc_type_int();
-            ZeroCCType ty = zero_cc_type_strip_qualifiers(fn->return_type);
-            while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LBRACKET &&
-                   (ty.tag == TYPE_ARRAY || ty.tag == TYPE_PTR)) {
-                ty = zc_type_of_subscript(c, pos, ty);
-            }
-            return ty;
+            /* `f()->m`, `f().a[1]`: members apply to the result too. */
+            return zc_type_symbol_postfix(c, pos,
+                                          zero_cc_type_strip_qualifiers(fn->return_type));
         }
         ZeroCCSym *sym = zero_cc_find_local(c, name);
         if (sym) return zc_type_symbol_postfix(c, pos, sym->type);

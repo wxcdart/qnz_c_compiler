@@ -164,8 +164,10 @@ TypeInfo *decl_handle_var(SemContext *ctx, ZeroCCASTNode *node) {
             value = type_pointer_to(ctx->perm_arena, value->details.array.base);
         else if (value && type_is_function(value))
             value = type_pointer_to(ctx->perm_arena, value);
-        if (!value || !var_t || !zero_cc_types_compatible(typeinfo_to_zero_cc_type(var_t),
-                                                          typeinfo_to_zero_cc_type(value))) {
+        /* The declared type takes no qualifiers from the initializer. */
+        if (!value || !var_t || !zero_cc_types_compatible(
+                zero_cc_type_strip_qualifiers(typeinfo_to_zero_cc_type(var_t)),
+                zero_cc_type_strip_qualifiers(typeinfo_to_zero_cc_type(value)))) {
             decl_error(ctx, node, "cannot deduce the initializer type for '__auto_type' variable '%s'", name);
             return NULL;
         }
