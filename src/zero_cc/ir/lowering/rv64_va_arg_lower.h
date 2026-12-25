@@ -37,6 +37,8 @@ static inline int zc_lower_rv64_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         return zc_cx_rv_va_arg(c, arena, node, type_size(element));
     int ap = zero_cc_lower_lvalue_addr(c, arena, node->left);
     if (ap == TEMP_NONE) return TEMP_NONE;
+    if (zc_rv64_scalar_quad(c) && zc_ti_is_quad(c, t))
+        return zc_rv64_va_take(c, ap, 16, true);
     size_t bytes = t ? type_size(t) : ZC_RV64_VA_WORD;
     bool record = type_is_struct_or_union(t);
     bool vla = record && t->details.record.is_vla_struct;

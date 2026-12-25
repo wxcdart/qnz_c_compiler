@@ -276,7 +276,10 @@ static bool zc_assign_atomic_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int32_t)resz);
         int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, rhs_addr, o2);
         if (rhs_fp) {
-            if (resz == 4) {
+            if (zc_rv_cx_quad_storage(c, resz)) {
+                rr = zc_cx_load_fp_part(c, rhs_addr, resz, 0);
+                ri = zc_cx_load_fp_part(c, a2, resz, 0);
+            } else if (resz == 4) {
                 ir_emit_vloadss(c, (uint32_t)rr, (uint32_t)rhs_addr);
                 ir_emit_vloadss(c, (uint32_t)ri, (uint32_t)a2);
             } else {
@@ -319,7 +322,10 @@ static bool zc_assign_atomic_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int eo = zc_alloc_temp(c); ir_emit_mov_imm(c, eo, (int32_t)elsz);
         ir_emit_add(c, addr_i, addr, eo);
         int lr = zc_alloc_temp(c), li = zc_alloc_temp(c);
-        if (elsz == 4) {
+        if (zc_rv_cx_quad_storage(c, elsz)) {
+            lr = zc_cx_load_fp_part(c, addr, elsz, 0);
+            li = zc_cx_load_fp_part(c, addr_i, elsz, 0);
+        } else if (elsz == 4) {
             ir_emit_vloadss(c, (uint32_t)lr, (uint32_t)addr);
             ir_emit_vloadss(c, (uint32_t)li, (uint32_t)addr_i);
         } else {
@@ -328,7 +334,10 @@ static bool zc_assign_atomic_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         }
         int out_r, out_i;
         zc_atomic_cx_parts(c, op, lr, li, rr, ri, &out_r, &out_i);
-        if (elsz == 4) {
+        if (zc_rv_cx_quad_storage(c, elsz)) {
+            zc_cx_store_fp_part(c, addr, out_r, elsz, 0);
+            zc_cx_store_fp_part(c, addr_i, out_i, elsz, 0);
+        } else if (elsz == 4) {
             ir_emit_vstoress(c, (uint32_t)addr, (uint32_t)out_r);
             ir_emit_vstoress(c, (uint32_t)addr_i, (uint32_t)out_i);
         } else {

@@ -133,9 +133,10 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     defines.long_double_model = target_isa == ISA_X86_64 && !opts->is_win64_abi && !opts->is_pe
         ? ZC_CPP_LDOUBLE_EXT80 : ZC_CPP_LDOUBLE_LEGACY;
+    bool hosted_quad = target_isa == ISA_AARCH64 || target_isa == ISA_RISCV64 || target_isa == ISA_RISCV32;
+    if (hosted_quad && !opts->baremetal && !opts->is_pe && !opts->is_macho && !opts->is_win64_abi)
+        defines.long_double_model = ZC_CPP_LDOUBLE_BINARY128;
     if (target_isa == ISA_AARCH64) {
-        if (!opts->baremetal && !opts->is_pe && !opts->is_macho && !opts->is_win64_abi)
-            defines.long_double_model = ZC_CPP_LDOUBLE_BINARY128;
         defines.defs[defines.count].name = strdup("__x86_64__");
         defines.defs[defines.count].value = NULL;
         defines.undef[defines.count++] = 1;

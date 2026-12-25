@@ -325,9 +325,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     int obj = zc_f128_convert_temp(c, val_temp, elem_reg_ti);
                     int addr = zc_alloc_temp(c);
                     ir_emit_lea(c, addr, TEMP_NONE, abs_store_off);
-                    int t128 = zc_alloc_temp(c);
-                    ir_emit_load128(c, t128, obj);
-                    ir_emit_store128(c, t128, addr);
+                    zc_copy_quad_obj(c, obj, addr);
                     c->expr.is_float = 0;
                     cur_ref = elem_node->next;
                     continue;
@@ -689,6 +687,17 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                         size_t dst_esz = zc_type_offset_complex_esz(&sym->type, abs_off);
                         if (dst_esz == 0) dst_esz = abs_sz / 2;
                         if (dst_esz == 0) dst_esz = 8;
+                        const TypeInfo *src_part = elem_cx ? elem_ti_cx->details.array.base : NULL;
+                        if (abs_is_float && zc_rv_cx_quad_storage(c, dst_esz) &&
+                            (!elem_cx || zc_ti_is_quad(c, src_part))) {
+                            int dst = zc_alloc_temp(c);
+                            ir_emit_lea(c, dst, TEMP_NONE, abs_store_off);
+                            if (elem_cx) zc_emit_mem_copy(c, val_temp, dst, 32);
+                            else zc_init_rv_quad_complex(c, dst, zc_f128_convert_temp(c, val_temp, elem_ti_cx));
+                            c->expr.is_float = 0;
+                            cur_ref = elem_node->next;
+                            continue;
+                        }
                         int rh, li;
                         if (elem_cx) {
                             const TypeInfo *el = elem_ti_cx->details.array.base;
@@ -1002,9 +1011,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 int obj = zc_f128_convert_temp(c, val_temp, eti);
                 int addr_temp = zc_alloc_temp(c);
                 ir_emit_lea(c, addr_temp, TEMP_NONE, store_offset);
-                int t128 = zc_alloc_temp(c);
-                ir_emit_load128(c, t128, obj);
-                ir_emit_store128(c, t128, addr_temp);
+                zc_copy_quad_obj(c, obj, addr_temp);
             } else if (elem_dec_w) {
                 /* Decimal leaf: copy its BID object bytes (Sprint
                  * 531: _Decimal32/64 as well as _Decimal128). */

@@ -1913,7 +1913,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                                (elem_size == 4 && gtype.tag == TYPE_FLOAT) ||
                                (elem_size == 8 && gtype.tag == TYPE_DOUBLE) ||
                                ((gtype.is_long_double || gtype.is_float128) && (it == TK_NUM || it == TK_FLOAT)) ||
-                               (gtype.is_float128 && (it == TK_LPAREN || it == TK_IDENT)) ||
+                               (zc_zt_is_quad(c, &gtype) && (it == TK_LPAREN || it == TK_IDENT)) ||
                                (gtype.is_decimal && (it == TK_NUM || it == TK_FLOAT || it == TK_LPAREN || it == TK_IDENT)) ||
                                ((it == TK_PLUS || it == TK_MINUS) &&
                                 (gtype.tag == TYPE_FLOAT || gtype.tag == TYPE_DOUBLE || gtype.is_long_double || gtype.is_float128 || gtype.is_decimal))) {

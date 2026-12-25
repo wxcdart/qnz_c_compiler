@@ -892,6 +892,16 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 if (r_esz == 0) r_esz = 8;
                 if (r_is_fp && r_half == 0 && r_esz != 4 && r_esz != 8 && r_esz != 16) r_esz = 8; /* LD stride 16 */
 
+                if (is_elem_fp && zc_rv_cx_quad_storage(c, cesz) &&
+                    (!rhs_is_cx || (r_is_fp && r_esz == 16))) {
+                    int dst = zc_alloc_temp(c);
+                    ir_emit_lea(c, dst, BE(c)->fp_reg, soff);
+                    if (rhs_is_cx) zc_emit_mem_copy(c, result_temp, dst, 32);
+                    else zc_init_rv_quad_complex(c, dst, zc_f128_convert_temp(c, result_temp, r_ti));
+                    c->expr.is_float = 0;
+                    return;
+                }
+
                 int rh = zc_alloc_temp(c), li = zc_alloc_temp(c);
                 if (rhs_is_cx) {
                     if (r_is_fp) {
@@ -912,9 +922,10 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                     }
                 } else {
                     /* Scalar RHS: (val, 0) */
-                    if (c->tgt.isa == ISA_AARCH64 && zc_ti_is_quad(c, r_ti)) {
+                    if (zc_ti_is_quad(c, r_ti)) {
                         r_is_fp = true;
-                        rh = zc_cx_quad_to_double(c, result_temp);
+                        rh = c->tgt.isa == ISA_AARCH64 ? zc_cx_quad_to_double(c, result_temp)
+                                                       : zc_emit_f128_to_double(c, result_temp);
                         li = zc_alloc_temp(c);
                         ir_emit_fmov_imm(c, (uint32_t)li, (int64_t)zc_rodata_double_offset(c, 0.0));
                     } else if (c->expr.is_float) {
@@ -984,9 +995,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 int val_addr = zc_f128_convert_temp(c, result_temp, init_ti);
                 int dst = zc_alloc_temp(c);
                 ir_emit_lea(c, (uint32_t)dst, BE(c)->fp_reg, -sym->stack_offset);
-                int t128 = zc_alloc_temp(c);
-                ir_emit_load128(c, t128, val_addr);
-                ir_emit_store128(c, t128, dst);
+                zc_copy_quad_obj(c, val_addr, dst);
                 c->expr.is_float = 0;
                 return;
             }
@@ -1760,11 +1769,14 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ZeroCCGlobalVar *gv = find_global_var(c, ret_expr->s.str);
                     if (gv && zero_cc_type_is_complex(&gv->type)) rhs_is_cx = true;
                 }
-                if (!rhs_is_cx && scalar_cx_object) {
+                if (!rhs_is_cx && ret_cx_is_fp && zc_rv_cx_quad_storage(c, ret_esz)) {
+                    caddr = zc_new_rv_quad_complex(c, zc_f128_convert_temp(c, cval, r_ti));
+                } else if (!rhs_is_cx && scalar_cx_object) {
                     /* Sprint 974: a scalar binary128 operand is an
                      * address-form quad object, not a model double. */
-                    int model = (c->tgt.isa == ISA_AARCH64 && zc_ti_is_quad(c, r_ti))
-                        ? zc_cx_quad_to_double(c, cval)
+                    int model = (zc_ti_is_quad(c, r_ti))
+                        ? (c->tgt.isa == ISA_AARCH64 ? zc_cx_quad_to_double(c, cval)
+                                                   : zc_emit_f128_to_double(c, cval))
                         : c->expr.is_float ? cval : zc_emit_int_to_fp(c, cval, r_ti, ret_esz == 4);
                     caddr = zc_cx_scalar_return_object(c, model, (unsigned)ret_esz);
                 } else if (c->expr.is_float) {
@@ -1825,7 +1837,13 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
              * places its imaginary component at its own element width, not
              * at the destination width. */
             size_t src_esz = type_size(src_elem);
-            if (!zc_target_is_32bit(c) && src_elem && src_esz != ret_esz &&
+            if (ret_cx_is_fp && zc_rv_cx_quad_storage(c, ret_esz) && src_elem && src_esz != ret_esz) {
+                c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
+                int dst = zc_alloc_temp(c);
+                ir_emit_lea(c, dst, BE(c)->fp_reg, -c->loc.stack_frame);
+                zc_store_rv_cx_arg(c, dst, caddr, r_ti, true, src_esz);
+                caddr = dst;
+            } else if (!zc_target_is_32bit(c) && src_elem && src_esz != ret_esz &&
                 (src_esz == 1 || src_esz == 2 || src_esz == 4 || src_esz == 8 || src_esz == 16)) {
                 c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
                 c->loc.stack_frame += 32;
@@ -1867,7 +1885,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
             }
-            if (layout.result == ZC_CX_RET_RV64_QUAD_SRET &&
+            if (layout.result == ZC_CX_RET_RV_QUAD_SRET &&
                 zc_cx_rv_sret_return(c, caddr, cur_fn2->sret_stack_offset)) {
                 return;
             }
@@ -2323,7 +2341,13 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             } else {
                 qaddr = zc_emit_f128_from_int(c, result_temp, ret_expr_ti);
             }
-            ir_emit_vload(c, (uint32_t)VREG_F0, (uint32_t)qaddr);
+            if (zc_rv32_scalar_quad(c)) {
+                int dst = zc_alloc_temp(c);
+                ir_emit_load(c, dst, BE(c)->fp_reg, -cur_fn->sret_stack_offset);
+                zc_emit_mem_copy(c, qaddr, dst, 16);
+            } else {
+                zc_f128_place_result(c, qaddr);
+            }
             c->expr.is_float = 0;
             ir_emit_jmp(c, c->lowering.epilogue_label);
             return;

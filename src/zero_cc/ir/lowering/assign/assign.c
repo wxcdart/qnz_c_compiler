@@ -325,7 +325,7 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         int guard_res = 0;
         if (is_compound && zc_assign_atomic_compound(c, arena, node, left_node, &guard_res)) return guard_res;
         if (!is_compound && zc_assign_atomic_plain(c, arena, node, left_node, &guard_res)) return guard_res;
-        if (zc_assign_a64_cxld_part(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;
+        if (zc_assign_quad_cxld_part(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;
         if (zc_assign_wide_scalar(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;
         if (zc_assign_i64_vm_complex(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;
         if (zc_assign_deref_store(c, arena, node, is_compound, left_node, &guard_res)) return guard_res;

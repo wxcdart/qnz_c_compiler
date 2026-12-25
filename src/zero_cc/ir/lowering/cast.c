@@ -127,6 +127,8 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     int c_half = zc_cx_elem_half_ti(cel);
                     bool is_target_fp = cel ? zc_cx_elem_fp_ti(cel) : true;
                     if (is_target_fp && c_half == 0 && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8;
+                    if (is_target_fp && zc_rv_cx_quad_storage(c, cesz))
+                        return zc_new_rv_quad_complex(c, addr);
                     int model = (c->tgt.isa == ISA_AARCH64)
                         ? zc_cx_quad_to_double(c, addr)
                         : zc_emit_f128_to_double(c, addr);
@@ -316,6 +318,9 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 int c_half = zc_cx_elem_half_ti(cel);
                 bool is_target_fp = cel ? zc_cx_elem_fp_ti(cel) : true;
                 if (is_target_fp && c_half == 0 && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
+                if (is_target_fp && zc_rv_cx_quad_storage(c, cesz) &&
+                    (!cst2 || cst2->kind != TYPE_KIND_COMPLEX))
+                    return zc_new_rv_quad_complex(c, zc_f128_convert_temp(c, result, cst2));
                 c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
                 c->loc.stack_frame = (c->loc.stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
                 int32_t coff = c->loc.stack_frame;
@@ -329,6 +334,11 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     int s_half = zc_cx_elem_half_ti(src_el);
                     bool is_src_fp = src_el ? zc_cx_elem_fp_ti(src_el) : true;
                     if (is_src_fp && s_half == 0 && sesz != 4 && sesz != 8 && sesz != 16) sesz = 8; /* LD stride 16 */
+                    if (is_target_fp && is_src_fp && cesz == sesz && zc_rv_cx_quad_storage(c, cesz)) {
+                        zc_emit_mem_copy(c, result, ca, 32);
+                        c->expr.is_float = 0;
+                        return ca;
+                    }
                     int sr = zc_alloc_temp(c), si = zc_alloc_temp(c);
                     int so2 = zc_alloc_temp(c); ir_emit_mov_imm(c, so2, (int)sesz);
                     int sa2 = zc_alloc_temp(c); ir_emit_add(c, sa2, result, so2);

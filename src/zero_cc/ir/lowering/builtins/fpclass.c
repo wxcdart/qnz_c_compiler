@@ -118,12 +118,12 @@ static int zc_fpclassify_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef r
         min_exp = 1;
         exponent = zc_ext80_bit_and(c, zc_ext80_signexp(c, val), max_exp);
     } else if (quad) {
-        hi = zc_f128_half(c, val, 1);
-        lo = zc_f128_half(c, val, 0);
-        fraction_mask = INT64_C(0x0000ffffffffffff);
+        hi = zc_f128_high_word(c, val);
+        lo = zc_f128_significand_bits(c, val, hi);
+        fraction_mask = 0;
         max_exp = 0x7FFF;
         min_exp = 1;
-        exponent = zc_fp_exponent(c, hi, 48, max_exp);
+        exponent = zc_fp_exponent(c, hi, zc_f128_sign_shift(c) - 15, max_exp);
     } else {
         int32_t slot = zc_f64_spill(c, val);
         int low_addr = zc_alloc_temp(c);
@@ -548,16 +548,15 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 int xa = zc_f128_lower_value(c, arena, ca1);
                 int ya = zc_f128_lower_value(c, arena, ca2);
                 int obj = zc_emit_f128_copy(c, xa);
-                int xh = zc_f128_half(c, obj, 1);
-                int yh = zc_f128_half(c, ya, 1);
-                int m_mag = zc_alloc_temp(c); ir_emit_mov_imm(c, m_mag, (int64_t)0x7FFFFFFFFFFFFFFFULL);
-                int mag = zc_alloc_temp(c); ir_emit_and(c, (uint32_t)mag, (uint32_t)xh, (uint32_t)m_mag);
-                int m_sgn = zc_alloc_temp(c); ir_emit_mov_imm(c, m_sgn, (int64_t)0x8000000000000000ULL);
-                int sgn = zc_alloc_temp(c); ir_emit_and(c, (uint32_t)sgn, (uint32_t)yh, (uint32_t)m_sgn);
-                int nh = zc_alloc_temp(c); ir_emit_or(c, (uint32_t)nh, (uint32_t)mag, (uint32_t)sgn);
-                int o8 = zc_alloc_temp(c); ir_emit_mov_imm(c, o8, 8);
-                int a8 = zc_alloc_temp(c); ir_emit_add(c, (uint32_t)a8, (uint32_t)obj, (uint32_t)o8);
-                ir_emit_store_64(c, (uint32_t)nh, (uint32_t)a8);
+                int xh = zc_f128_high_word(c, obj);
+                int yh = zc_f128_high_word(c, ya);
+                bool ilp32 = zc_rv32_scalar_quad(c);
+                int m_mag = zc_alloc_temp(c); ir_emit_mov_imm(c, m_mag, ilp32 ? INT32_MAX : INT64_MAX);
+                int mag = zc_alloc_temp(c); ir_emit_and(c, mag, xh, m_mag);
+                int m_sgn = zc_alloc_temp(c); ir_emit_mov_imm(c, m_sgn, ilp32 ? INT32_MIN : INT64_MIN);
+                int sgn = zc_alloc_temp(c); ir_emit_and(c, sgn, yh, m_sgn);
+                int nh = zc_alloc_temp(c); ir_emit_or(c, nh, mag, sgn);
+                zc_f128_store_high_word(c, obj, nh);
                 c->expr.is_float = 0;
                 *out_temp = obj;
                 return true;

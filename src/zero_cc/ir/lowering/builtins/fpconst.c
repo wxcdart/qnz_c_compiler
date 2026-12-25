@@ -387,12 +387,10 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                  * a copy of the object. */
                 int addr = lower_expr(c, arena, node->right);
                 int obj = zc_emit_f128_copy(c, addr);
-                int hi = zc_f128_half(c, obj, 1);
-                int m = zc_alloc_temp(c); ir_emit_mov_imm(c, m, (int64_t)0x7FFFFFFFFFFFFFFFULL);
-                int nh = zc_alloc_temp(c); ir_emit_and(c, (uint32_t)nh, (uint32_t)hi, (uint32_t)m);
-                int o8 = zc_alloc_temp(c); ir_emit_mov_imm(c, o8, 8);
-                int a8 = zc_alloc_temp(c); ir_emit_add(c, (uint32_t)a8, (uint32_t)obj, (uint32_t)o8);
-                ir_emit_store_64(c, (uint32_t)nh, (uint32_t)a8);
+                int hi = zc_f128_high_word(c, obj);
+                int m = zc_alloc_temp(c); ir_emit_mov_imm(c, m, zc_rv32_scalar_quad(c) ? INT32_MAX : INT64_MAX);
+                int nh = zc_alloc_temp(c); ir_emit_and(c, nh, hi, m);
+                zc_f128_store_high_word(c, obj, nh);
                 c->expr.is_float = 0;
                 *out_temp = obj;
                 return true;

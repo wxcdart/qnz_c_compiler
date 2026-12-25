@@ -22,6 +22,7 @@ static inline const char *zc_builtin_stdlib_h(void) {
         "long long strtoll(const char *nptr, char **endptr, int base);\nlong strtol(const char *nptr, char **endptr, int base);\n"
         "unsigned long strtoul(const char *nptr, char **endptr, int base);\ndouble strtod(const char *nptr, char **endptr);\n"
         "float strtof(const char *nptr, char **endptr);\n"
+        "#if defined(__linux__)\nlong double strtold(const char *nptr, char **endptr);\n#endif\n"
         "unsigned long long strtoull(const char *nptr, char **endptr, int base);\nlong long atoll(const char *nptr);\n"
         "long atol(const char *nptr);\ndouble atof(const char *nptr);\nvoid abort(void);\n"
         "char* getenv(const char *name);\n"

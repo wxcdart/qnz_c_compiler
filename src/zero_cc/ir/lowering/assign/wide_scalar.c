@@ -371,9 +371,7 @@ bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                             int rv = zc_f128_lower_value(c, arena, node->right);
                             val_addr = zc_emit_f128_binop(c, fn, target, rv);
                         }
-                        int t128 = zc_alloc_temp(c);
-                        ir_emit_load128(c, t128, val_addr);
-                        ir_emit_store128(c, t128, target);
+                        zc_copy_quad_obj(c, val_addr, target);
                         c->expr.is_float = 0;
                         c->expr.is_128 = 0;
                         { *res = target; return true; }

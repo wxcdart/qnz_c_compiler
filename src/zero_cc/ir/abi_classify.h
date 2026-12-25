@@ -322,6 +322,7 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
         if (c && ((c->tgt.isa == ISA_RISCV32 && !c->tgt.has_rvv) || c->tgt.isa == ISA_AARCH32)) return type->size > 8;
         return type->size > 16;
     }
+    if (zc_rv32_scalar_quad(c) && zc_zt_is_quad(c, type)) return true;
     /* Sprint 765: __int128 on the 32-bit targets is address-form
      * (Sprint 716) and gcc has no such type there, so the internal
      * ABI follows the 16-byte aggregate convention: hidden sret
@@ -329,6 +330,8 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
     if (c && (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32) &&
         (type->tag == TYPE_INT128 || type->tag == TYPE_UINT128))
         return true;
+    if (zc_rv32_scalar_quad(c) && type->is_complex && type->base &&
+        zc_zt_is_quad(c, type->base)) return true;
     /* Sprint 974: RV64 _Complex long double / _Float128 is > 2*XLEN,
      * returned through the hidden sret pointer (psABI). */
     if (c && c->tgt.isa == ISA_RISCV64 && type->is_complex && type->base &&

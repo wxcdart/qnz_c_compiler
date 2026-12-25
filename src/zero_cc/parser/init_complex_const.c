@@ -32,6 +32,10 @@ static bool zc_cx_const_cast(ZeroCCCompiler *c, ZcConstComplex *v, ZeroCCType ds
 
 static ZeroCCType zc_cx_const_common(ZeroCCCompiler *c, ZeroCCType a, ZeroCCType b) {
     if (zc_zt_is_ext80(c, &a) || zc_zt_is_ext80(c, &b)) return zero_cc_type_long_double();
+    if (zc_rv_cx_quad_storage(c, 16)) {
+        if (a.is_float128 || b.is_float128) return zero_cc_type_float128();
+        if (a.is_long_double || b.is_long_double) return zero_cc_type_long_double();
+    }
     if (a.tag == TYPE_DOUBLE || b.tag == TYPE_DOUBLE) return zero_cc_type_double();
     if (a.tag == TYPE_FLOAT || b.tag == TYPE_FLOAT) return zero_cc_type_float();
     if (a.size < 4) a = zero_cc_type_int();
@@ -97,6 +101,10 @@ static bool zc_cx_const_unary(ZeroCCCompiler *c, ZcConstComplex *v) {
             if (!zc_qv_cast(c, &v->elem, &v->re) || !zc_qv_cast(c, &v->elem, &v->im)) return false;
             v->re.hi ^= ZC_EXT80_SIGN;
             v->im.hi ^= ZC_EXT80_SIGN;
+        } else if (zc_rv_cx_quad_storage(c, 16) && zc_zt_is_quad(c, &v->elem)) {
+            if (!zc_qv_cast(c, &v->elem, &v->re) || !zc_qv_cast(c, &v->elem, &v->im)) return false;
+            v->re.hi ^= UINT64_C(1) << 63;
+            v->im.hi ^= UINT64_C(1) << 63;
         } else if (v->elem.tag == TYPE_FLOAT || v->elem.tag == TYPE_DOUBLE) {
             v->re.d = zc_fp_negate(zc_qv_to_double(&v->re));
             v->im.d = zc_fp_negate(zc_qv_to_double(&v->im));
@@ -170,7 +178,12 @@ static bool zc_cx_const_unary(ZeroCCCompiler *c, ZcConstComplex *v) {
         value.u = (uint64_t)t->num_val;
         value.i = t->num_val;
     } else if (t->type == TK_FLOAT) {
-        if (c->opts.ext80_long_double && (t->int_suffix & 2)) {
+        uint8_t suf = t->int_suffix;
+        bool explicit_quad = ((suf & 32) && !(suf & 1)) || (suf & 128);
+        if (zc_rv_cx_quad_storage(c, 16) && ((suf & 2) || explicit_quad)) {
+            v->elem = explicit_quad ? zero_cc_type_float128() : zero_cc_type_long_double();
+            value = (zc_qval){.kind = ZC_QV_QUAD, .lo = t->quad_lo, .hi = t->quad_hi};
+        } else if (c->opts.ext80_long_double && (suf & 2)) {
             v->elem = zero_cc_type_long_double();
             value.kind = ZC_QV_EXT80;
             value.lo = t->ext80_sig;
@@ -230,7 +243,8 @@ bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *
     const size_t half = type->base->size;
     const bool padded_ld = c->tgt.isa == ISA_X86_64 && half == 16 &&
                            type->base->is_long_double && !zc_zt_is_quad(c, type->base);
-    if ((!padded_ld && half != 1 && half != 2 && half != 4 && half != 8) ||
+    const bool quad_storage = zc_rv_cx_quad_storage(c, half) && zc_zt_is_quad(c, type->base);
+    if ((!padded_ld && !quad_storage && half != 1 && half != 2 && half != 4 && half != 8) ||
         type->size != half * 2 || type->size > dst_cap) return false;
     unsigned braces = 0;
     while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
@@ -269,6 +283,13 @@ bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *
     zc_qval parts[2] = {v.re, two_parts ? imag.re : v.im};
     for (size_t i = 0; i < 2; i++) {
         uint64_t bits;
+        if (quad_storage) {
+            uint64_t halves[2];
+            zc_qv_to_quad(&parts[i], &halves[0], &halves[1]);
+            for (size_t byte = 0; byte < 16; byte++)
+                dst[i * half + byte] = (uint8_t)(halves[byte / 8] >> (8 * (byte % 8)));
+            continue;
+        }
         if (zc_zt_is_ext80(c, type->base)) {
             ZcExt80 x = zc_qv_to_ext80(&parts[i]);
             zc_write_ext80(dst, i * half, dst_cap, x.sig, x.se);

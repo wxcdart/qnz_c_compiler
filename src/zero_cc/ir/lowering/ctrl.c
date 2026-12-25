@@ -769,6 +769,9 @@ int zc_cx_quad_to_double(ZeroCCCompiler *c, int addr) {
 }
 
 int zc_cx_load_fp_part(ZeroCCCompiler *c, int addr, size_t esz, int half_kind) {
+    /* RV complex parts share scalar object bytes so their addresses alias
+     * scalar storage. Arithmetic still uses the existing double model. */
+    if (zc_rv_cx_quad_storage(c, esz)) return zc_emit_f128_to_double(c, addr);
     int r = zc_alloc_temp(c);
     if (esz == 2 && half_kind != 0) {
         int bits = zc_alloc_temp(c);
@@ -778,12 +781,8 @@ int zc_cx_load_fp_part(ZeroCCCompiler *c, int addr, size_t esz, int half_kind) {
     } else if (esz == 4) {
         ir_emit_vloadss(c, (uint32_t)r, (uint32_t)addr);
     } else {
-        /* Sprint 985: internal _Complex long double objects keep
-         * double payloads at stride 16 on every target; true
-         * binary128 conversion happens only at ABI boundaries
-         * (call marshal, param save, return, va_arg). Sprint 974
-         * converted here, so every non-boundary producer/consumer
-         * (constants, locals, atomics) disagreed on representation. */
+        /* Other targets keep their established double payload at stride 16.
+         * Their ABI boundaries convert separately where necessary. */
         ir_emit_vloadsd(c, (uint32_t)r, (uint32_t)addr);
     }
     return r;
@@ -791,7 +790,9 @@ int zc_cx_load_fp_part(ZeroCCCompiler *c, int addr, size_t esz, int half_kind) {
 
 void zc_cx_store_fp_part(ZeroCCCompiler *c, int addr, int val, size_t esz,
                          int half_kind) {
-    if (esz == 2 && half_kind != 0) {
+    if (zc_rv_cx_quad_storage(c, esz)) {
+        zc_copy_quad_obj(c, zc_emit_f128_from_double(c, val), addr);
+    } else if (esz == 2 && half_kind != 0) {
         int bits = zc_alloc_temp(c);
         if (half_kind == 1) zc_emit_cvtd2h(c, (uint32_t)bits, (uint32_t)val);
         else zc_emit_cvtd2bf(c, (uint32_t)bits, (uint32_t)val);

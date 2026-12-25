@@ -173,11 +173,21 @@ int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             ir_emit_lea(c, ca, BE(c)->fp_reg, -coff);
             int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)cesz);
             int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, ca, o2);
+            if (zc_rv_cx_quad_storage(c, cesz) && node->quad_idx && node->quad_idx <= c->quad_const_count) {
+                const uint64_t *bits = c->quad_consts[node->quad_idx - 1];
+                zc_copy_quad_obj(c, zc_emit_f128_const(c, 0, 0), ca);
+                zc_copy_quad_obj(c, zc_emit_f128_const(c, bits[0], bits[1]), a2);
+                c->expr.is_float = 0;
+                return ca;
+            }
             int zr = zc_alloc_temp(c);
             ir_emit_fmov_imm(c, (uint32_t)zr, (int64_t)zc_rodata_double_offset(c, 0.0));
             int vv = zc_alloc_temp(c);
             ir_emit_fmov_imm(c, (uint32_t)vv, (int64_t)ro_off);
-            if (cesz == 4) {
+            if (zc_rv_cx_quad_storage(c, cesz)) {
+                zc_cx_store_fp_part(c, ca, zr, cesz, 0);
+                zc_cx_store_fp_part(c, a2, vv, cesz, 0);
+            } else if (cesz == 4) {
                 ir_emit_vstoress(c, (uint32_t)ca, (uint32_t)zr);
                 ir_emit_vstoress(c, (uint32_t)a2, (uint32_t)vv);
             } else {

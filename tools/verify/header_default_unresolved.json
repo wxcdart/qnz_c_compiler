@@ -200,8 +200,7 @@
     "vsscanf"
   ],
   "stdlib.h": [
-    "setkey",
-    "strtold"
+    "setkey"
   ],
   "sys/stat.h": [
     "fchmod",

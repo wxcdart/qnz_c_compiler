@@ -288,3 +288,7 @@ integer rank are outside this rule.
 - [IR & Register Allocation](./ir-and-regalloc.md)
 - [ISA Backends](./isa-backends.md)
 - [DWARF Debug Information](./dwarf-debug-info.md)
+
+## Hosted RISC-V scalar long double
+
+Sprint 1215 uses address-form binary128 values for hosted RV64 and RV32 scalar `long double`. RV64 carries a fixed scalar quad in two XLEN slots, with a possible register/stack split; anonymous arguments use an even pair or both aligned stack words. The shared placement rule drives calls, incoming parameters and named-prefix counting. RV32 copies a scalar quad for by-reference argument passing and uses a caller-owned hidden return slot. This does not change the representation or cross-library ABI of `va_list`. The platform limits and virtual ISO `strtold` declaration match the existing musl provider, and compiler arithmetic calls the existing zero_rt TFmode helpers without introducing GNU libm or libgcc as link dependencies. Hosted RISC-V wide floating complex objects keep two binary128 components, including static storage, component lvalues and native by-reference argument and result copies. Existing runtime complex arithmetic still uses the double model.

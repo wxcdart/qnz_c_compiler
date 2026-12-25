@@ -12,7 +12,8 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
     if (!call_ret_type.is_complex) return false;
     ZcComplexLayout layout = zc_complex_result_layout(c, &call_ret_type, false);
     if (callee_uses_sret) {
-        if (layout.result == ZC_CX_RET_RV64_QUAD_SRET && call_ret_type.base->tag == TYPE_DOUBLE) {
+        if (layout.result == ZC_CX_RET_RV_QUAD_SRET && call_ret_type.base->tag == TYPE_DOUBLE &&
+            !zc_rv_cx_quad_storage(c, layout.part_bytes)) {
             /* Sprint 974: the sret buffer holds binary128 parts; the
              * internal object keeps double payloads at stride 16. */
             int buf = zc_alloc_temp(c); ir_emit_mov_reg(c, buf, VREG_0);
@@ -209,8 +210,8 @@ void zc_va_read_unit(ZeroCCCompiler *c, int ap_addr, bool fp, int dst) {
 }
 
 
-/* Sprint 974: RV64 named _Complex parameter placement. Long double
- * arrives by reference (pointer saved in the sym slot, conversion
+/* RISC-V named wide floating _Complex placement. It
+ * arrives by reference (pointer saved in the sym slot, materialization
  * deferred to zc_cx_rv_convert_params); float/double that does not
  * wholly fit the remaining fa registers falls back to the GP stream
  * whole (float packed one word, double two words), then the stack.
@@ -218,15 +219,16 @@ void zc_va_read_unit(ZeroCCCompiler *c, int ap_addr, bool fp, int dst) {
 bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, int32_t esz,
                              int32_t sym_off, int xmm_idx, int *int_idx,
                              int *stack_idx, int32_t *dst_off, int *count) {
-    if (c->tgt.isa != ISA_RISCV64 || nested) return false;
-    ZcComplexArgRoute route = zc_complex_rv64_arg_route((size_t)esz, false,
-                                                       BE(c)->conv->fp_arg_reg_count - xmm_idx);
-    if (route == ZC_CX_ARG_RV64_QUAD_REF) {
+    ZcComplexLayout layout = zc_complex_layout(c, (size_t)esz, 0, true);
+    if (c->tgt.isa != ISA_RISCV64 && !zc_rv_cx_quad_storage(c, esz)) return false;
+    ZcComplexArgRoute route = zc_complex_arg_route(c, layout, nested, false,
+                                                   BE(c)->conv->fp_arg_reg_count - xmm_idx);
+    if (route == ZC_CX_ARG_RV64_QUAD_REF || route == ZC_CX_ARG_RV32_REF) {
         if (*int_idx < BE(c)->conv->int_arg_reg_count) {
             ir_emit_param_save_int(c, *int_idx, sym_off);
             (*int_idx)++;
         } else {
-            int32_t caller_off = zc_target_caller_arg_offset(c) + 8 * (*stack_idx);
+            int32_t caller_off = zc_target_caller_arg_offset(c) + zc_target_slot_size(c) * (*stack_idx);
             ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
             ir_emit_store(c, VREG_0, BE(c)->fp_reg, -sym_off);
             (*stack_idx)++;
@@ -253,14 +255,19 @@ bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, int32_t esz,
     return false;
 }
 
-/* Sprint 974: convert deferred by-reference RV64 _Complex long
- * double params (binary128 parts) into the internal double-payload
- * object at stride 16, after all argument registers are saved. */
+/* RV64 by-reference parameters already have binary128 components on the
+ * ABI boundary. A hosted callee copies the caller's object without rounding. */
 void zc_cx_rv_convert_params(ZeroCCCompiler *c, const int32_t *dst_off,
                              int count) {
     for (int q = 0; q < count; q++) {
         int pt = zc_alloc_temp(c);
         ir_emit_load(c, pt, BE(c)->fp_reg, -dst_off[q]);
+        if (zc_rv_cx_quad_storage(c, 16)) {
+            int dst = zc_alloc_temp(c);
+            ir_emit_lea(c, dst, BE(c)->fp_reg, -dst_off[q]);
+            zc_emit_mem_copy(c, pt, dst, 32);
+            continue;
+        }
         int rv = zc_cx_quad_to_double(c, pt);
         ir_emit_fstore(c, (uint32_t)rv, TEMP_NONE, -dst_off[q]);
         int o16 = zc_alloc_temp(c);
@@ -282,6 +289,13 @@ void zc_cx_rv_convert_params(ZeroCCCompiler *c, const int32_t *dst_off,
 bool zc_cx_rv_sret_return(ZeroCCCompiler *c, int caddr, int32_t sret_off) {
     int dst = zc_alloc_temp(c);
     ir_emit_load(c, dst, BE(c)->fp_reg, -sret_off);
+    if (zc_rv_cx_quad_storage(c, 16)) {
+        zc_emit_mem_copy(c, caddr, dst, 32);
+        ir_emit_load(c, VREG_0, BE(c)->fp_reg, -sret_off);
+        c->expr.is_float = 0;
+        ir_emit_jmp(c, c->lowering.epilogue_label);
+        return true;
+    }
     int rv = zc_cx_load_fp_part(c, caddr, 16, 0);
     zc_cx_double_to_quad(c, dst, rv);
     int o16 = zc_alloc_temp(c);
@@ -347,6 +361,11 @@ int zc_cx_rv_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int pt = zc_alloc_temp(c);
         int slot = zc_rv64_va_take(c, ap_addr, 8, false);
         ir_emit_deref(c, pt, slot);
+        if (zc_rv_cx_quad_storage(c, el_sz)) {
+            zc_emit_mem_copy(c, pt, obj, 32);
+            c->expr.is_float = 0;
+            return obj;
+        }
         int rv = zc_cx_quad_to_double(c, pt);
         ir_emit_vstoresd(c, (uint32_t)obj, (uint32_t)rv);
         int o16 = zc_alloc_temp(c);

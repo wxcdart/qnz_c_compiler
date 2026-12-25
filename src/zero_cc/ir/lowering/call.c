@@ -1053,7 +1053,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
             pt_cx->tag == TYPE_BOOL, pt_cx->size, zero_cc_type_is_unsigned(pt_cx));
     } else if (param_is_cx || arg_is_cx) {
         const ZeroCCType *formal_elem = param_is_cx ? cx_formal->base : NULL;
-        const TypeInfo *actual_elem = cx_ati ? cx_ati->details.array.base : NULL;
+        const TypeInfo *actual_elem = cx_ati && cx_ati->kind == TYPE_KIND_COMPLEX ? cx_ati->details.array.base : NULL;
         ZcComplexLayout layout = zc_complex_call_layout(c, formal_elem, actual_elem);
         size_t cesz = layout.part_bytes, csz = layout.object_bytes;
         size_t read_esz = arg_is_cx && actual_elem ? type_size(actual_elem) :
@@ -1065,23 +1065,14 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
         bool legacy_nested = cx_nested && !(c->tgt.isa == ISA_RISCV64 && is_var_arg);
         ZcComplexArgRoute route = zc_complex_arg_route(c, layout, legacy_nested, is_var_arg,
                                                       fp_regs_avail - *fp_stream);
-        if (arg_is_cx && route == ZC_CX_ARG_RV32_REF) {
-            /* Sprint 813: psABI aggregate > 2*XLEN is by reference: anonymous
-             * _Complex double marshals one GP word pointing at a caller copy,
-             * not even-aligned half pairs (AAPCS32 shape below). Named still
-             * rides fa pairs. Copy so the callee cannot alias caller storage. */
+        bool rv_quad_obj = layout.floating && zc_rv_cx_quad_storage(c, cesz) &&
+            (route == ZC_CX_ARG_RV32_REF || route == ZC_CX_ARG_RV64_QUAD_REF);
+        if (rv_quad_obj || (arg_is_cx && route == ZC_CX_ARG_RV32_REF)) {
             c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + (int32_t)csz;
             int copy_addr = zc_alloc_temp(c);
             ir_emit_lea(c, copy_addr, BE(c)->fp_reg, -c->loc.stack_frame);
-            for (size_t w = 0; w < csz / 4; w++) {
-                int src = (*temp), dst = copy_addr;
-                if (w > 0) {
-                    int wo = zc_alloc_temp(c); ir_emit_mov_imm(c, wo, (int)(4 * w));
-                    src = zc_alloc_temp(c); ir_emit_add(c, src, (*temp), wo);
-                    dst = zc_alloc_temp(c); ir_emit_add(c, dst, copy_addr, wo);
-                }
-                int wv = zc_alloc_temp(c); ir_emit_load_32(c, wv, src); ir_emit_store_32(c, wv, dst);
-            }
+            if (!rv_quad_obj) zc_emit_mem_copy(c, *temp, copy_addr, csz);
+            else zc_store_rv_cx_arg(c, copy_addr, *temp, cx_ati, arg_is_cx, read_esz);
             lower_call_cx_word_slot(c, copy_addr, gp_regs_avail, gp_stream, int_arg_idx,
                                     int_spill_offsets, int_spill_stack_pos, stack_arg_count);
             c->expr.is_float = 0; return true;
@@ -3189,6 +3180,16 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         ir_emit_store(c, temp, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
                         fp_arg_idx++;
                     }
+                } else if (arg_is_f128 && zc_rv32_scalar_quad(c)) {
+                    temp = zc_emit_f128_copy(c, temp);
+                    int_spill_stack_pos[int_arg_idx] = gp_stream < gp_regs_avail ? 255 : (uint8_t)stack_arg_count++;
+                    gp_stream++;
+                    c->loc.stack_frame = ((c->loc.stack_frame + 3) & ~3) + 4;
+                    int_spill_offsets[int_arg_idx++] = c->loc.stack_frame;
+                    ir_emit_store(c, temp, BE(c)->fp_reg, -c->loc.stack_frame);
+                } else if (arg_is_f128 && zc_rv64_scalar_quad(c)) {
+                    zc_rv64_spill_quad_arg(c, temp, is_var_arg, gp_regs_avail, &gp_stream,
+                                          &stack_arg_count, &int_arg_idx, int_spill_offsets, int_spill_stack_pos);
                 } else if (a64_short_vec || arg_is_f128 || arg_is_dec128) {
                     zc_call_spill_a64_short_or_quad(c, temp, a64_short_vec, &fp_arg_idx, &fp_stream, fp_regs_avail,
                                          &stack_arg_count, fp_spill_offsets, fp_spill_stack_pos);
@@ -3591,6 +3592,14 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 return addr;
             }
 
+            if (callee_uses_sret && call_ret_type.is_complex && call_ret_type.base &&
+                zc_rv_cx_quad_storage(c, call_ret_type.base->size) && zc_zt_is_quad(c, call_ret_type.base)) {
+                int addr = zc_alloc_temp(c);
+                ir_emit_lea(c, addr, BE(c)->fp_reg, -buf_stack_off);
+                c->expr.is_float = 0;
+                return addr;
+            }
+
             {
                 int ret_temp_rt = 0;
                 if (lower_call_complex_ret(c, call_ret_type, call_ir_idx, c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi, callee_uses_sret, &ret_temp_rt)) return ret_temp_rt; /* 526: ST0:ST1 any callee */
@@ -3659,21 +3668,13 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             if ((zc_zt_is_quad(c, &call_ret_type) || builtin_quad_ret) &&
                 !callee_is_ms_abi &&
                 !(callee_fn && callee_fn->is_nested)) {
-                /* __float128 / _Float128 / _Float64x return (x86-64, gcc
-                 * xmm ABI): the whole 16-byte value arrives in xmm0
-                 * alone (SSE+SSEUP). Materialize it into a 16-byte stack
-                 * object and return its address, like vector returns. */
-                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-                c->loc.stack_frame += 16;
-                int32_t f128_off = c->loc.stack_frame;
-                int f128_addr = zc_alloc_temp(c);
-                ir_emit_lea(c, f128_addr, BE(c)->fp_reg, -f128_off);
-                ir_emit_vstore(c, (uint32_t)f128_addr, (uint32_t)VREG_F0);
-                /* Quad model: the rvalue IS the materialized object -
-                 * hand back its address (both halves hold true
-                 * binary128 bits), like a vector return. */
                 c->expr.is_float = 0;
-                return f128_addr;
+                if (zc_rv32_scalar_quad(c) && callee_uses_sret) {
+                    int obj = zc_alloc_temp(c);
+                    ir_emit_lea(c, obj, BE(c)->fp_reg, -buf_stack_off);
+                    return obj;
+                }
+                return zc_f128_collect_result(c);
             }
 
             if (call_ret_type.is_decimal && zc_dec_active(c) &&

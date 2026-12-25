@@ -298,22 +298,6 @@ int zc_bf16_init_bits(ZeroCCCompiler *c, int val_temp) {
  * ir_note_helper_call.
  * ------------------------------------------------------------------- */
 
-static void zc_register_half_helper(ZeroCCCompiler *c, const char *fn) {
-    if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS &&
-        !zero_cc_find_function(c, fn)) {
-        ZeroCCFunction *zfn = &c->syms.functions[c->syms.function_count++];
-        memset(zfn, 0, sizeof(*zfn));
-        snprintf(zfn->name, sizeof(zfn->name), "%s", fn);
-        zfn->text_offset = 0;
-        zfn->returns_struct = false;
-        zfn->ret_struct_sz = 0;
-        zfn->is_prototype = true;
-        zfn->has_prototype = false;
-        zfn->is_external = true;
-        zfn->is_variadic = false;
-    }
-}
-
 /* Note a helper OP_CALL whose single argument is an FP value spilled
  * to `slot` (the __divdc3 side-table shape). */
 static void zc_note_fp_arg_helper_call(ZeroCCCompiler *c, int32_t slot) {
@@ -394,7 +378,7 @@ static void zc_cvth2d_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src) 
  * other targets keep the HFmode helper boundary. */
 static void zc_call_binary16_helper(ZeroCCCompiler *c, const char *fn, uint32_t src,
                                     bool fp_arg, int32_t slot, uint8_t kind) {
-    zc_register_half_helper(c, fn);
+    zc_register_fp_helper(c, fn);
     ir_emit_call(c, fn);
     if (ir_get_count(c) > 0) {
         Instr *li = (Instr *)&ir_get_buffer(c)[ir_get_count(c) - 1];
@@ -503,7 +487,7 @@ static void zc_cvtd2bf_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src)
 }
 
 void zc_emit_cvtd2bf(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
-    zc_register_half_helper(c, "__truncdfbf2");
+    zc_register_fp_helper(c, "__truncdfbf2");
     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
     c->loc.stack_frame += 8;
     int32_t slot = c->loc.stack_frame;
@@ -559,405 +543,6 @@ void zc_emit_cvtbf2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
     c->expr.half_value_temp = (int)dst;
 }
 
-
-/* ---------------------------------------------------------------------
- * __float128 quad model (x86-64): address-form 16-byte objects holding
- * true IEEE binary128 bits; every operation is a libgcc-convention
- * helper call into zero_rt's soft_quad. Marshalling follows gcc's
- * System V ABI: a __float128 value rides ONE XMM register (SSE+SSEUP),
- * so each quad argument is copied into a 16-byte frame slot and
- * recorded in the per-call FP-spill side table as a single
- * ZC_FPSLOT_V128 entry (the __m128 placement, one entry per OP_CALL,
- * in emission order), with a vload temp as the call-arg temp; a quad
- * result arrives whole in VREG_F0 and is materialized into a fresh
- * frame object with one 128-bit store.
- * ------------------------------------------------------------------- */
-
-int zc_f128_new_obj(ZeroCCCompiler *c) {
-    c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-    c->loc.stack_frame += 16;
-    int32_t off = c->loc.stack_frame;
-    int addr = zc_alloc_temp(c);
-    ir_emit_lea(c, (uint32_t)addr, BE(c)->fp_reg, -off);
-    return addr;
-}
-
-int zc_f128_half(ZeroCCCompiler *c, int obj_addr, int hi) {
-    if (!hi) {
-        int lo = zc_alloc_temp(c);
-        ir_emit_deref(c, lo, obj_addr);
-        return lo;
-    }
-    int o8 = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, o8, 8);
-    int a8 = zc_alloc_temp(c);
-    ir_emit_add(c, a8, obj_addr, o8);
-    int hv = zc_alloc_temp(c);
-    ir_emit_deref(c, hv, a8);
-    return hv;
-}
-
-/* Copy nq quad argument objects into fresh 16-byte frame slots (one
- * ZC_FPSLOT_V128 side-table entry each) and produce a vload arg temp
- * per argument. Fills args_out[]/slots_out[]. */
-static void zc_f128_spill_quads(ZeroCCCompiler *c, const int *addrs, int nq,
-                                int *args_out, int32_t *slots_out) {
-    for (int h = 0; h < nq; h++) {
-        c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
-        c->loc.stack_frame += 16;
-        int32_t slot = c->loc.stack_frame;
-        for (int vw = 0; vw < 2; vw++) {
-            int half = zc_f128_half(c, addrs[h], vw);
-            ir_emit_store(c, (uint32_t)half, BE(c)->fp_reg, -(slot - 8 * vw));
-        }
-        slots_out[h] = slot | (ZC_FPSLOT_V128 << 24);
-        args_out[h] = zc_alloc_temp(c);
-        ir_emit_vload(c, (uint32_t)args_out[h], (uint32_t)addrs[h]);
-    }
-}
-
-static void zc_f128_note_call(ZeroCCCompiler *c, const int32_t *slots, int nfp) {
-    for (int h = 0; h < nfp && h < 16; h++) {
-        ir_emit_call_fpslot(c, (uint8_t)((slots[h] >> 24) & 0xFF), slots[h] & ZC_FPSLOT_OFF_MASK);
-    }
-}
-
-/* Patch the just-emitted OP_CALL (counted args already in place). */
-static void zc_f128_patch_call(ZeroCCCompiler *c, int nargs, int arg0, int arg1,
-                               int is_fp, int fp_count) {
-    if (ir_get_count(c) == 0) return;
-    Instr *ci = (Instr *)&ir_get_buffer(c)[ir_get_count(c) - 1];
-    ci->temp_dest = (uint32_t)nargs;
-    ci->temp_src1 = (uint32_t)arg0;
-    ci->temp_src2 = (uint32_t)arg1;
-    ci->imm = IR_CALL_ARG01_REG;
-    ci->cond = is_fp ? 1 : 0;
-    ci->width = is_fp ? 1 : 0;
-    ci->call_fp_regs = (uint8_t)fp_count;
-}
-
-/* Materialize a quad call result (the whole value in VREG_F0) into a
- * fresh object; returns the object's address temp. */
-static int zc_f128_collect_result(ZeroCCCompiler *c) {
-    int obj = zc_f128_new_obj(c);
-    ir_emit_vstore(c, (uint32_t)obj, (uint32_t)VREG_F0);
-    return obj;
-}
-
-int zc_emit_f128_const(ZeroCCCompiler *c, uint64_t lo, uint64_t hi) {
-    while (c->out.rodata_section.length % 16 != 0) zero_cc_emit_u8(&c->out.rodata_section, 0);
-    size_t ro = c->out.rodata_section.length;
-    zero_cc_buf_put_bytes(&c->out.rodata_section, &lo, sizeof(lo));
-    zero_cc_buf_put_bytes(&c->out.rodata_section, &hi, sizeof(hi));
-    int addr = zc_alloc_temp(c);
-    ir_emit_lea_rip(c, (uint32_t)addr, ro);
-    return addr;
-}
-
-int zc_emit_f128_copy(ZeroCCCompiler *c, int src_addr) {
-    int obj = zc_f128_new_obj(c);
-    int t = zc_alloc_temp(c);
-    ir_emit_load128(c, t, src_addr);
-    ir_emit_store128(c, t, obj);
-    return obj;
-}
-
-int zc_emit_f128_binop(ZeroCCCompiler *c, const char *fn, int a_addr, int b_addr) {
-    zc_register_half_helper(c, fn);
-    int addrs[2] = { a_addr, b_addr };
-    int args[2];
-    int32_t slots[2];
-    zc_f128_spill_quads(c, addrs, 2, args, slots);
-    ir_emit_call(c, fn);
-    zc_f128_patch_call(c, 2, args[0], args[1], 1, 2);
-    zc_f128_note_call(c, slots, 2);
-    return zc_f128_collect_result(c);
-}
-
-int zc_emit_f128_cmp_call(ZeroCCCompiler *c, const char *fn, int a_addr, int b_addr) {
-    zc_register_half_helper(c, fn);
-    int addrs[2] = { a_addr, b_addr };
-    int args[2];
-    int32_t slots[2];
-    zc_f128_spill_quads(c, addrs, 2, args, slots);
-    ir_emit_call(c, fn);
-    zc_f128_patch_call(c, 2, args[0], args[1], 1, 2);
-    zc_f128_note_call(c, slots, 2);
-    int res = zc_alloc_temp(c);
-    ir_emit_mov_reg(c, (uint32_t)res, VREG_0);
-    ir_emit_sext(c, res, 4);
-    return res;
-}
-
-/* Call a tf helper taking ONE quad argument; the result handling is
- * the caller's (result collect or scalar move). */
-static void zc_f128_call_1q(ZeroCCCompiler *c, const char *fn, int addr) {
-    zc_register_half_helper(c, fn);
-    int args[1];
-    int32_t slots[1];
-    zc_f128_spill_quads(c, &addr, 1, args, slots);
-    ir_emit_call(c, fn);
-    zc_f128_patch_call(c, 1, args[0], TEMP_NONE, 1, 1);
-    zc_f128_note_call(c, slots, 1);
-}
-
-int zc_emit_f128_to_double(ZeroCCCompiler *c, int addr) {
-    zc_f128_call_1q(c, "__trunctfdf2", addr);
-    int res = zc_alloc_temp(c);
-    ir_emit_fmov(c, (uint32_t)res, (uint32_t)VREG_F0);
-    return res;
-}
-
-int zc_emit_f128_to_float(ZeroCCCompiler *c, int addr) {
-    zc_f128_call_1q(c, "__trunctfsf2", addr);
-    /* The float result rides in the low 32 bits of VREG_F0 as a raw
-     * ABI float pattern; capture it with the RAW store (vstoress
-     * would reinterpret VREG_F0 as a model double and narrow that -
-     * with a libgcc-convention helper the "double" is a subnormal
-     * ~0), then reload as the model double (vloadss). */
-    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-    c->loc.stack_frame += 8;
-    int32_t slot = c->loc.stack_frame;
-    int sa = zc_alloc_temp(c);
-    ir_emit_lea(c, (uint32_t)sa, BE(c)->fp_reg, -slot);
-    ir_emit_vstoress_raw(c, (uint32_t)sa, (uint32_t)VREG_F0);
-    int res = zc_alloc_temp(c);
-    ir_emit_vloadss(c, (uint32_t)res, (uint32_t)sa);
-    return res;
-}
-
-int zc_emit_f128_to_int(ZeroCCCompiler *c, int addr, const TypeInfo *dst_ti) {
-    size_t dsz = dst_ti ? type_size(dst_ti) : 8;
-    bool uns = dst_ti && (dst_ti->modifiers & TYPE_MOD_UNSIGNED);
-    return zc_emit_f128_to_int_sz(c, addr, dsz, uns);
-}
-
-int zc_emit_f128_to_int_sz(ZeroCCCompiler *c, int addr, size_t dsz, bool uns) {
-    const char *fn = (dsz >= 8) ? (uns ? "__fixunstfdi" : "__fixtfdi")
-                                : (uns ? "__fixunstfsi" : "__fixtfsi");
-    zc_f128_call_1q(c, fn, addr);
-    int res = zc_alloc_temp(c);
-    ir_emit_mov_reg(c, (uint32_t)res, VREG_0);
-    if (dsz < 8) {
-        /* si-family results are 32-bit; extend to the temp's full width
-         * the way the destination type reads it, then narrow for
-         * 1/2-byte destinations. */
-        if (uns) ir_emit_zext(c, (uint32_t)res, 4);
-        else ir_emit_sext(c, (uint32_t)res, 4);
-        if (dsz == 1 || dsz == 2) {
-            if (uns) ir_emit_zext(c, (uint32_t)res, (int)dsz);
-            else ir_emit_sext(c, (uint32_t)res, (int)dsz);
-        }
-    }
-    return res;
-}
-
-int zc_emit_f128_to_bool(ZeroCCCompiler *c, int addr) {
-    /* Exact without a call: nonzero iff any significand/exponent bit
-     * is set (the sign bit alone is -0.0, which is false). */
-    int lo = zc_f128_half(c, addr, 0);
-    int hi = zc_f128_half(c, addr, 1);
-    int m = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, m, (int64_t)0x7FFFFFFFFFFFFFFFULL);
-    int hm = zc_alloc_temp(c);
-    ir_emit_and(c, (uint32_t)hm, (uint32_t)hi, (uint32_t)m);
-    int t = zc_alloc_temp(c);
-    ir_emit_or(c, (uint32_t)t, (uint32_t)lo, (uint32_t)hm);
-    int z = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, z, 0);
-    int res = zc_alloc_temp(c);
-    ir_emit_cmp(c, (uint32_t)t, (uint32_t)z);
-    ir_emit_cond_set(c, (uint32_t)res, CC_NE);
-    return res;
-}
-
-int zc_emit_f128_from_double(ZeroCCCompiler *c, int fp_temp) {
-    zc_register_half_helper(c, "__extenddftf2");
-    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-    c->loc.stack_frame += 8;
-    int32_t slot = c->loc.stack_frame;
-    ir_emit_fstore(c, (uint32_t)fp_temp, TEMP_NONE, -slot);
-    int arg = zc_alloc_temp(c);
-    ir_emit_fload(c, (uint32_t)arg, TEMP_NONE, -slot);
-    ir_emit_call(c, "__extenddftf2");
-    zc_f128_patch_call(c, 1, arg, TEMP_NONE, 1, 1);
-    int32_t slots[1] = { slot };
-    zc_f128_note_call(c, slots, 1);
-    return zc_f128_collect_result(c);
-}
-
-int zc_emit_f128_from_float(ZeroCCCompiler *c, int fp_temp) {
-    zc_register_half_helper(c, "__extendsftf2");
-    /* The helper takes a float: the spill slot must hold the float bit
-     * pattern in its low 4 bytes (high half zeroed). */
-    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-    c->loc.stack_frame += 8;
-    int32_t slot = c->loc.stack_frame;
-    int z = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, z, 0);
-    ir_emit_store(c, (uint32_t)z, BE(c)->fp_reg, -slot);
-    int sa = zc_alloc_temp(c);
-    ir_emit_lea(c, (uint32_t)sa, BE(c)->fp_reg, -slot);
-    ir_emit_vstoress(c, (uint32_t)sa, (uint32_t)fp_temp);
-    int arg = zc_alloc_temp(c);
-    ir_emit_fload(c, (uint32_t)arg, TEMP_NONE, -slot);
-    ir_emit_call(c, "__extendsftf2");
-    zc_f128_patch_call(c, 1, arg, TEMP_NONE, 1, 1);
-    int32_t slots[1] = { slot };
-    zc_f128_note_call(c, slots, 1);
-    return zc_f128_collect_result(c);
-}
-
-int zc_emit_f128_from_int(ZeroCCCompiler *c, int int_temp, const TypeInfo *src_ti) {
-    size_t ssz = src_ti ? type_size(src_ti) : 8;
-    bool uns = src_ti && (src_ti->modifiers & TYPE_MOD_UNSIGNED);
-    const char *fn;
-    int arg = int_temp;
-    if (ssz >= 8) {
-        fn = uns ? "__floatunditf" : "__floatditf";
-    } else {
-        fn = uns ? "__floatunsitf" : "__floatsitf";
-        /* The helper reads a full 32-bit int; extend the value from
-         * its true width first so stale high bits cannot leak in. */
-        int ext = zc_alloc_temp(c);
-        ir_emit_mov_reg(c, (uint32_t)ext, (uint32_t)int_temp);
-        if (uns) ir_emit_zext(c, (uint32_t)ext, (int)ssz);
-        else ir_emit_sext(c, (uint32_t)ext, (int)ssz);
-        arg = ext;
-    }
-    zc_register_half_helper(c, fn);
-    ir_emit_call(c, fn);
-    zc_f128_patch_call(c, 1, arg, TEMP_NONE, 0, 0);
-
-    return zc_f128_collect_result(c);
-}
-
-int zc_f128_convert_temp(ZeroCCCompiler *c, int t, const TypeInfo *ti) {
-    if (zc_ext80_exp_type(c, ti)) return zc_ext80_as_quad(c, t);
-    if (zc_ti_is_quad(c, ti)) {
-        c->expr.is_float = 0;
-        return t;
-    }
-    if (c->expr.is_float) {
-        int r = (ti && ti->kind == TYPE_KIND_FLOAT)
-                    ? zc_emit_f128_from_float(c, t)
-                    : zc_emit_f128_from_double(c, t);
-        c->expr.is_float = 0;
-        return r;
-    }
-    if (c->expr.is_128) {
-        /* __int128 -> quad, composed exactly: hi * 2^64 + lo with the
-         * signed high half and the unsigned low half. */
-        int lo = zc_alloc_temp(c);
-        ir_emit_lo128(c, (uint32_t)lo, (uint32_t)t);
-        int hi = zc_alloc_temp(c);
-        ir_emit_hi128(c, (uint32_t)hi, (uint32_t)t);
-        TypeInfo s64 = {0}, u64 = {0};
-        s64.kind = TYPE_KIND_LONG; u64.kind = TYPE_KIND_LONG;
-        u64.modifiers = TYPE_MOD_UNSIGNED;
-        int a = zc_emit_f128_from_int(c, hi, &s64);
-        int scale = zc_emit_f128_const(c, 0, (uint64_t)0x403FULL << 48); /* 2^64 */
-        a = zc_emit_f128_binop(c, "__multf3", a, scale);
-        int b = zc_emit_f128_from_int(c, lo, &u64);
-        int r = zc_emit_f128_binop(c, "__addtf3", a, b);
-        c->expr.is_128 = 0;
-        c->expr.is_float = 0;
-        return r;
-    }
-    {
-        int r = zc_emit_f128_from_int(c, t, ti);
-        c->expr.is_float = 0;
-        return r;
-    }
-}
-
-/* Convert an address-form quad object to a NON-quad destination,
- * described by parts (kind is a TYPE_KIND_* value; the integer path
- * uses only dst_size/dst_unsigned). This is the implicit-conversion
- * counterpart of the explicit-cast dispatch in lowering/cast.c:
- * assignment, declaration initializers, returns and call arguments all
- * convert a quad source through here. Sets expr.is_float to the
- * result's form (1 for float/double/half/bf16 model values). */
-int zc_f128_convert_from(ZeroCCCompiler *c, int addr, int dst_kind,
-                         size_t dst_size, bool dst_unsigned,
-                         bool dst_is_half, bool dst_is_bf16) {
-    if (dst_is_half) {
-        /* quad -> _Float16: through the exact double value, then the
-         * single-rounding half conversion (mirrors the cast path). */
-        int d = zc_emit_f128_to_double(c, addr);
-        int hb = zc_alloc_temp(c);
-        zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)d);
-        int hr = zc_alloc_temp(c);
-        zc_emit_cvth2d(c, (uint32_t)hr, (uint32_t)hb);
-        c->expr.is_float = 1;
-        return hr;
-    }
-    if (dst_is_bf16) {
-        int d = zc_emit_f128_to_double(c, addr);
-        int hb = zc_alloc_temp(c);
-        zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)d);
-        int hr = zc_alloc_temp(c);
-        zc_emit_cvtbf2d(c, (uint32_t)hr, (uint32_t)hb);
-        c->expr.is_float = 1;
-        return hr;
-    }
-    switch (dst_kind) {
-        case TYPE_KIND_DOUBLE: {
-            int r = zc_emit_f128_to_double(c, addr);
-            c->expr.is_float = 1;
-            return r;
-        }
-        case TYPE_KIND_FLOAT: {
-            int r = zc_emit_f128_to_float(c, addr);
-            c->expr.is_float = 1;
-            return r;
-        }
-        case TYPE_KIND_BOOL: {
-            int r = zc_emit_f128_to_bool(c, addr);
-            c->expr.is_float = 0;
-            return r;
-        }
-        case TYPE_KIND_VOID:
-            c->expr.is_float = 0;
-            return addr;
-        default: {
-            int r = zc_emit_f128_to_int_sz(c, addr, dst_size, dst_unsigned);
-            c->expr.is_float = 0;
-            return r;
-        }
-    }
-}
-
-int zc_f128_convert_from_zt(ZeroCCCompiler *c, int addr, const ZeroCCType *dst) {
-    int kind = TYPE_KIND_LONG;
-    if (dst) {
-        if (dst->tag == TYPE_FLOAT) kind = TYPE_KIND_FLOAT;
-        else if (dst->tag == TYPE_DOUBLE) kind = TYPE_KIND_DOUBLE;
-        else if (dst->tag == TYPE_BOOL) kind = TYPE_KIND_BOOL;
-        else if (dst->tag == TYPE_VOID) kind = TYPE_KIND_VOID;
-    }
-    return zc_f128_convert_from(c, addr, kind,
-                                dst ? dst->size : 8,
-                                dst ? zero_cc_type_is_unsigned(dst) : false,
-                                dst ? dst->is_half : false,
-                                dst ? dst->is_bf16 : false);
-}
-
-int zc_f128_convert_from_ti(ZeroCCCompiler *c, int addr, const TypeInfo *dst) {
-    return zc_f128_convert_from(c, addr,
-                                dst ? dst->kind : TYPE_KIND_LONG,
-                                dst ? type_size(dst) : 8,
-                                dst ? (dst->modifiers & TYPE_MOD_UNSIGNED) != 0 : false,
-                                dst ? dst->is_half : false,
-                                dst ? dst->is_bf16 : false);
-}
-
-int zc_f128_lower_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
-    int t = lower_expr(c, arena, ref);
-    ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
-    TypeInfo *ti = n ? ast_node_get_typeinfo(c, n) : NULL;
-    return zc_f128_convert_temp(c, t, ti);
-}
 
 /* ---------------------------------------------------------------------
  * C23 decimal floating point (x86-64): BID bit patterns carried as
@@ -1022,7 +607,7 @@ static int32_t zc_dec_frame_slot(ZeroCCCompiler *c, int align, int size) {
 static int32_t zc_dec_spill1(ZeroCCCompiler *c, int width, int temp, int *arg_out) {
     if (width == 128) {
         int32_t slot;
-        zc_f128_spill_quads(c, &temp, 1, arg_out, &slot);
+        zc_spill_fp_quad_slots(c, &temp, 1, arg_out, &slot);
         return slot;
     }
     *arg_out = temp;
@@ -1071,14 +656,14 @@ int zc_emit_dec_binop(ZeroCCCompiler *c, int width, const char *op, int a, int b
     /* ir_emit_call stores the name pointer: intern it (the f128 layer
      * passes literals; a stack buffer would dangle). */
     const char *ifn = zero_cc_intern_string(c, fn);
-    zc_register_half_helper(c, ifn);
+    zc_register_fp_helper(c, ifn);
     int args[2];
     int32_t slots[2];
     slots[0] = zc_dec_spill1(c, width, a, &args[0]);
     slots[1] = zc_dec_spill1(c, width, b, &args[1]);
     ir_emit_call(c, ifn);
-    zc_f128_patch_call(c, 2, args[0], args[1], 1, 2);
-    zc_f128_note_call(c, slots, 2);
+    zc_patch_fp_helper_call(c, 2, args[0], args[1], 1, 2);
+    zc_emit_fp_helper_slots(c, slots, 2);
     return zc_dec_collect(c, width);
 }
 
@@ -1086,14 +671,14 @@ int zc_emit_dec_cmp_call(ZeroCCCompiler *c, int width, const char *op, int a, in
     char fn[24];
     snprintf(fn, sizeof(fn), "__bid_%s%s2", op, zc_dec_sfx(width));
     const char *ifn = zero_cc_intern_string(c, fn);
-    zc_register_half_helper(c, ifn);
+    zc_register_fp_helper(c, ifn);
     int args[2];
     int32_t slots[2];
     slots[0] = zc_dec_spill1(c, width, a, &args[0]);
     slots[1] = zc_dec_spill1(c, width, b, &args[1]);
     ir_emit_call(c, ifn);
-    zc_f128_patch_call(c, 2, args[0], args[1], 1, 2);
-    zc_f128_note_call(c, slots, 2);
+    zc_patch_fp_helper_call(c, 2, args[0], args[1], 1, 2);
+    zc_emit_fp_helper_slots(c, slots, 2);
     int res = zc_alloc_temp(c);
     ir_emit_mov_reg(c, (uint32_t)res, VREG_0);
     /* The __bid_*2 helpers return a C int: only eax is guaranteed, so
@@ -1109,13 +694,13 @@ int zc_emit_dec_cmp_call(ZeroCCCompiler *c, int width, const char *op, int a, in
  * returning a decimal value of width rw. */
 static int zc_dec_call_1d(ZeroCCCompiler *c, const char *fn, int aw, int a, int rw) {
     fn = zero_cc_intern_string(c, fn);
-    zc_register_half_helper(c, fn);
+    zc_register_fp_helper(c, fn);
     int arg;
     int32_t slot = zc_dec_spill1(c, aw, a, &arg);
     ir_emit_call(c, fn);
-    zc_f128_patch_call(c, 1, arg, TEMP_NONE, 1, 1);
+    zc_patch_fp_helper_call(c, 1, arg, TEMP_NONE, 1, 1);
     int32_t slots[1] = { slot };
-    zc_f128_note_call(c, slots, 1);
+    zc_emit_fp_helper_slots(c, slots, 1);
     return zc_dec_collect(c, rw);
 }
 
@@ -1192,9 +777,9 @@ static int zc_emit_dec_from_int(ZeroCCCompiler *c, int int_temp,
                  zc_dec_sfx(width));
     }
     const char *ifn = zero_cc_intern_string(c, fn);
-    zc_register_half_helper(c, ifn);
+    zc_register_fp_helper(c, ifn);
     ir_emit_call(c, ifn);
-    zc_f128_patch_call(c, 1, arg, TEMP_NONE, 0, 0);
+    zc_patch_fp_helper_call(c, 1, arg, TEMP_NONE, 0, 0);
 
     return zc_dec_collect(c, width);
 }
@@ -1205,13 +790,13 @@ static int zc_emit_dec_to_int_sz(ZeroCCCompiler *c, int t, int width,
     snprintf(fn, sizeof(fn), "__bid_fix%s%s%s", uns ? "uns" : "",
              zc_dec_sfx(width), dsz >= 8 ? "di" : "si");
     const char *ifn = zero_cc_intern_string(c, fn);
-    zc_register_half_helper(c, ifn);
+    zc_register_fp_helper(c, ifn);
     int arg;
     int32_t slot = zc_dec_spill1(c, width, t, &arg);
     ir_emit_call(c, ifn);
-    zc_f128_patch_call(c, 1, arg, TEMP_NONE, 1, 1);
+    zc_patch_fp_helper_call(c, 1, arg, TEMP_NONE, 1, 1);
     int32_t slots[1] = { slot };
-    zc_f128_note_call(c, slots, 1);
+    zc_emit_fp_helper_slots(c, slots, 1);
     int res = zc_alloc_temp(c);
     ir_emit_mov_reg(c, (uint32_t)res, VREG_0);
     if (dsz < 8) {
@@ -1245,13 +830,13 @@ static int zc_emit_dec_to_float(ZeroCCCompiler *c, int t, int width) {
     char fn[28];
     snprintf(fn, sizeof(fn), "__bid_trunc%ssf", zc_dec_sfx(width));
     const char *ifn = zero_cc_intern_string(c, fn);
-    zc_register_half_helper(c, ifn);
+    zc_register_fp_helper(c, ifn);
     int arg;
     int32_t slot = zc_dec_spill1(c, width, t, &arg);
     ir_emit_call(c, ifn);
-    zc_f128_patch_call(c, 1, arg, TEMP_NONE, 1, 1);
+    zc_patch_fp_helper_call(c, 1, arg, TEMP_NONE, 1, 1);
     int32_t slots[1] = { slot };
-    zc_f128_note_call(c, slots, 1);
+    zc_emit_fp_helper_slots(c, slots, 1);
     int32_t rslot = zc_dec_frame_slot(c, 8, 8);
     int sa = zc_alloc_temp(c);
     ir_emit_lea(c, (uint32_t)sa, BE(c)->fp_reg, -rslot);
@@ -1274,7 +859,7 @@ static int zc_emit_dec_from_binary(ZeroCCCompiler *c, int t, bool is_float_kind,
              (is_float_kind || width != 32) ? "extend" : "trunc",
              is_float_kind ? "sf" : "df", zc_dec_sfx(width));
     const char *ifn = zero_cc_intern_string(c, fn);
-    zc_register_half_helper(c, ifn);
+    zc_register_fp_helper(c, ifn);
     int32_t slot = zc_dec_frame_slot(c, 8, 8);
     if (is_float_kind) {
         int sa = zc_alloc_temp(c);
@@ -1284,9 +869,9 @@ static int zc_emit_dec_from_binary(ZeroCCCompiler *c, int t, bool is_float_kind,
         ir_emit_fstore(c, (uint32_t)t, TEMP_NONE, -slot);
     }
     ir_emit_call(c, ifn);
-    zc_f128_patch_call(c, 1, t, TEMP_NONE, 1, 1);
+    zc_patch_fp_helper_call(c, 1, t, TEMP_NONE, 1, 1);
     int32_t slots[1] = { slot };
-    zc_f128_note_call(c, slots, 1);
+    zc_emit_fp_helper_slots(c, slots, 1);
     return zc_dec_collect(c, width);
 }
 

@@ -19,14 +19,13 @@ static bool zc_cxpart_operand_is_lvalue(ZeroCCASTNode *n) {
            (n->tag == NODE_UNOP && n->aux.op == TK_STAR);
 }
 
-/* Sprint 985: __real__/__imag__ assignment on AArch64 _Complex long
- * double. The internal object keeps double payloads at stride 16,
- * but a scalar long double assign would copy the binary128 object
- * over the part. Convert to the model and store the payload. */
-bool zc_assign_a64_cxld_part(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+/* __real__/__imag__ assignment for a complex object whose parts keep
+ * double payloads even though scalar long double uses binary128. */
+bool zc_assign_quad_cxld_part(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                     ZeroCCASTNode *node, bool is_compound,
                                     ZeroCCASTNode *left_node, int *res) {
-    if (c->tgt.isa != ISA_AARCH64 || !left_node ||
+    bool rv_quad = zc_rv32_scalar_quad(c) || zc_rv64_scalar_quad(c);
+    if ((!rv_quad && c->tgt.isa != ISA_AARCH64) || !left_node ||
         left_node->tag != NODE_CALL) return false;
     ZeroCCASTNode *cal = zero_cc_ast_get(arena, left_node->left);
     if (!cal || cal->tag != NODE_IDENT || !cal->s.str ||
@@ -39,23 +38,35 @@ bool zc_assign_a64_cxld_part(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     size_t esz = (cx_ti && cx_ti->kind == TYPE_KIND_COMPLEX &&
                   cx_ti->details.array.base)
                      ? type_size(cx_ti->details.array.base) : 0;
-    if (esz != 16) return false;
+    if (esz != 16 || (rv_quad && !zc_ti_is_quad(c, cx_ti->details.array.base))) return false;
+    if (rv_quad && !zc_cxpart_operand_is_lvalue(cx_node)) {
+        diag_report_error_at_token(c, "lvalue required as left operand of assignment");
+        *res = TEMP_NONE;
+        return true;
+    }
     int addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
     int rhs = lower_expr(c, arena, node->right);
     ZeroCCASTNode *rhs_node = zero_cc_ast_get(arena, node->right);
     TypeInfo *rhs_ti = rhs_node ? ast_node_get_typeinfo(c, rhs_node) : NULL;
+    if (rv_quad && !is_compound) {
+        int value = zc_f128_convert_temp(c, rhs, rhs_ti);
+        zc_copy_quad_obj(c, value, addr);
+        *res = value;
+        return true;
+    }
     int val;
     if (zc_ti_is_quad(c, rhs_ti)) {
-        val = zc_cx_quad_to_double(c, rhs);
+        val = rv_quad ? zc_emit_f128_to_double(c, rhs) : zc_cx_quad_to_double(c, rhs);
     } else if (c->expr.is_float) {
         val = rhs;
+    } else if (rv_quad) {
+        val = zc_emit_int_to_double(c, rhs, rhs_ti);
     } else {
         val = zc_alloc_temp(c);
         ir_emit_cvtsi2sd(c, (uint32_t)val, (uint32_t)rhs);
     }
     if (is_compound) {
-        int old = zc_alloc_temp(c);
-        ir_emit_vloadsd(c, (uint32_t)old, (uint32_t)addr);
+        int old = zc_cx_load_fp_part(c, addr, 16, 0);
         int out = zc_alloc_temp(c);
         if (node->aux.op == TK_ADD_ASSIGN) ir_emit_fadd(c, out, old, val);
         else if (node->aux.op == TK_SUB_ASSIGN) ir_emit_fsub(c, out, old, val);
@@ -63,6 +74,12 @@ bool zc_assign_a64_cxld_part(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         else if (node->aux.op == TK_DIV_ASSIGN) ir_emit_fdiv(c, out, old, val);
         else return false;
         val = out;
+    }
+    if (rv_quad) {
+        *res = zc_emit_f128_from_double(c, val);
+        zc_copy_quad_obj(c, *res, addr);
+        c->expr.is_float = 0;
+        return true;
     }
     ir_emit_vstoresd(c, (uint32_t)addr, (uint32_t)val);
     int z0 = zc_alloc_temp(c);
@@ -588,11 +605,12 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                                 lower_extend_narrow(c, ri, rel);
                             }
                         }
-                    } else if (c->tgt.isa == ISA_AARCH64 && zc_ti_is_quad(c, rhs_ti_c)) {
+                    } else if (zc_ti_is_quad(c, rhs_ti_c)) {
                         /* Sprint 974: scalar binary128 operand is an
                          * address-form quad object. */
                         rhs_fp2 = true;
-                        rr = zc_cx_quad_to_double(c, rhs_v);
+                        rr = c->tgt.isa == ISA_AARCH64 ? zc_cx_quad_to_double(c, rhs_v)
+                                                        : zc_emit_f128_to_double(c, rhs_v);
                         ir_emit_fmov_imm(c, (uint32_t)ri,
                                          (int64_t)zc_rodata_double_offset(c, 0.0));
                     } else if (c->expr.is_float) {
@@ -1096,6 +1114,20 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     *res = target_addr;
                     return true;
                 }
+                bool lhs_quad_cx = lhs_cx && lhs_is_fp && zc_rv_cx_quad_storage(c, lhs_esz);
+                if (lhs_quad_cx && (!rhs_cx || (rhs_is_fp && rhs_esz == 16))) {
+                    if (target_off != TEMP_NONE) {
+                        target_addr = zc_alloc_temp(c);
+                        ir_emit_lea(c, target_addr, BE(c)->fp_reg, -target_off);
+                    }
+                    int value = lower_expr(c, arena, node->right);
+                    if (rhs_cx) zc_emit_mem_copy(c, value, target_addr, 32);
+                    else zc_init_rv_quad_complex(c, target_addr, zc_f128_convert_temp(c, value, rhs_ti_a));
+                    c->expr.is_float = 0;
+                    *res = target_addr;
+                    return true;
+                }
+
                 ZcExprVal rval = lower_expr_val(c, arena, node->right);
                 int rv = rval.temp;
                 bool rv_is_float = rval.is_float;
@@ -1121,8 +1153,9 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     }
                 } else {
                     if (lhs_is_fp) {
-                        if (c->tgt.isa == ISA_AARCH64 && zc_ti_is_quad(c, rhs_ti_a)) {
-                            rh = zc_cx_quad_to_double(c, rv);
+                        if (zc_ti_is_quad(c, rhs_ti_a)) {
+                            rh = c->tgt.isa == ISA_AARCH64 ? zc_cx_quad_to_double(c, rv)
+                                                        : zc_emit_f128_to_double(c, rv);
                         } else if (rv_is_float) {
                             ir_emit_fmov(c, rh, (uint32_t)rv);
                         } else {

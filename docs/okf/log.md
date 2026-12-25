@@ -15,6 +15,9 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-24 — Updated `frontend-and-types.md`
+- Sprint 1215 gives RV32/RV64 hosted scalar `long double` the binary128 value model, including the respective indirect/GPR ABI and the precise variadic scalar placement. Wide floating complex storage keeps binary128 component aliases on both widths without changing the runtime complex arithmetic model. Virtual `stdlib.h` declares `strtold` for Linux with musl as the provider.
+
+## 2026-12-24 — Updated `frontend-and-types.md`
 - Sprint 1214: Report the tested AArch64 Linux binary128 long double limits through one predefine table without changing selection or other targets.
 
 ## 2026-12-24 — Updated `frontend-and-types.md`

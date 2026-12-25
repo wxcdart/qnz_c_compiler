@@ -54,9 +54,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int old_obj = zc_emit_f128_copy(c, target);
                         int one = zc_emit_f128_const(c, 0, (uint64_t)0x3FFFULL << 48); /* 1.0Q */
                         int nv = zc_emit_f128_binop(c, node->aux.op == TK_INC ? "__addtf3" : "__subtf3", target, one);
-                        int t128 = zc_alloc_temp(c);
-                        ir_emit_load128(c, t128, nv);
-                        ir_emit_store128(c, t128, target);
+                        zc_copy_quad_obj(c, nv, target);
                         c->expr.is_float = 0;
                         if (node->flags & 1) return old_obj;
                         return target;
@@ -890,17 +888,12 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 int obj = zc_emit_f128_copy(c, operand_temp);
                 if (node->aux.op == TK_MINUS) {
-                    int o8 = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, o8, 8);
-                    int a8 = zc_alloc_temp(c);
-                    ir_emit_add(c, (uint32_t)a8, (uint32_t)obj, (uint32_t)o8);
-                    int hi = zc_alloc_temp(c);
-                    ir_emit_deref(c, hi, a8);
+                    int hi = zc_f128_high_word(c, obj);
                     int sm = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, sm, (int64_t)0x8000000000000000ULL);
+                    ir_emit_mov_imm(c, sm, zc_rv32_scalar_quad(c) ? INT32_MIN : INT64_MIN);
                     int nf = zc_alloc_temp(c);
-                    ir_emit_xor(c, (uint32_t)nf, (uint32_t)hi, (uint32_t)sm);
-                    ir_emit_store_64(c, (uint32_t)nf, (uint32_t)a8);
+                    ir_emit_xor(c, nf, hi, sm);
+                    zc_f128_store_high_word(c, obj, nf);
                 }
                 c->expr.is_float = 0;
                 return obj;

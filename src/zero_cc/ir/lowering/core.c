@@ -688,7 +688,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                                           (sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type))) && sym->type.size > 8;
             /* A 128-bit integer uses the same two GP units as a 16-byte struct chunk. */
             bool is_128_scalar = !cap_byref && (sym->type.tag == TYPE_INT128 || sym->type.tag == TYPE_UINT128);
-            if (is_128_scalar) is_multi_chunk_struct = true;
+            if (is_128_scalar || (!cap_byref && (zc_rv64_scalar_quad(c) || zc_rv32_scalar_quad(c)) && zc_zt_is_quad(c, &sym->type)))
+                is_multi_chunk_struct = true;
             bool is_64_scalar = !cap_byref && zc_scalar_i64_pair(c, &sym->type);
             ZcShortVectorLayout a64_vec;
             if (!cap_byref && (!fn->is_nested || c->opts.ext80_long_double) && c->tgt.isa == ISA_X86_64 && !is_ms_fn && (sym->type.is_long_double || (zero_cc_type_is_complex(&sym->type) && sym->type.base && sym->type.base->is_long_double))) {
@@ -849,6 +850,19 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     ir_emit_store(c, VREG_0, BE(c)->fp_reg, -chunk_off);
                 }
                 stack_idx += nch;
+            } else if (is_multi_chunk_struct && zc_rv64_scalar_quad(c) && zc_zt_is_quad(c, &sym->type)) {
+                ZcRv64QuadArg slots = zc_rv64_quad_arg(&int_idx, &stack_idx,
+                                                       BE(c)->conv->int_arg_reg_count, false);
+                for (int w = 0; w < 2; w++) {
+                    int dst = sym->stack_offset - w * 8;
+                    if (w < slots.gp_words) {
+                        ir_emit_param_save_int(c, slots.gp_first + w, dst);
+                    } else {
+                        int caller_off = caller_arg_base + 8 * (slots.stack_first + w - slots.gp_words);
+                        ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
+                        ir_emit_store(c, VREG_0, BE(c)->fp_reg, -dst);
+                    }
+                }
             } else if (is_multi_chunk_struct) {
                 int num_chunks = (int)((sym->type.size + 7) / 8);
                 for (int ch = 0; ch < num_chunks; ch++) {

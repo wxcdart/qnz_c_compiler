@@ -12,6 +12,26 @@
 #include "zero_cc/types/type_funcs.h"
 #include "zero_cc/types/symbols.h"
 
+/* LP64D has two XLEN words for a scalar quad. A fixed argument may
+ * split between the last GPR and the stack. An anonymous argument is
+ * either an even register pair or an aligned pair entirely on stack. */
+typedef struct {
+    int skipped_gp;
+    int gp_first, gp_words, stack_first;
+} ZcRv64QuadArg;
+
+static inline ZcRv64QuadArg zc_rv64_quad_arg(int *gp, int *stack, int cap, bool unnamed) {
+    int skipped = unnamed && *gp < cap && (*gp & 1) ? 1 : 0;
+    *gp += skipped;
+    int left = cap - *gp;
+    int gp_words = left <= 0 ? 0 : left == 1 ? 1 : 2;
+    if (!gp_words) *stack = (*stack + 1) & ~1;
+    ZcRv64QuadArg result = {skipped && gp_words, *gp, gp_words, *stack};
+    *gp += gp_words;
+    *stack += 2 - gp_words;
+    return result;
+}
+
 typedef enum {
     ZC_CX_ARG_DEFAULT,
     ZC_CX_ARG_A64_HFA,
@@ -26,7 +46,7 @@ typedef enum {
     ZC_CX_RET_PACKED_F32,
     ZC_CX_RET_A32_SPAIR,
     ZC_CX_RET_A64_QUAD,
-    ZC_CX_RET_RV64_QUAD_SRET,
+    ZC_CX_RET_RV_QUAD_SRET,
 } ZcComplexReturnKind;
 
 typedef struct {
@@ -51,7 +71,8 @@ static inline ZcComplexLayout zc_complex_layout(const ZeroCCCompiler *c, size_t 
     if (part == 4 && c->tgt.isa == ISA_X86_64) l.result = ZC_CX_RET_PACKED_F32;
     if (part == 4 && c->tgt.isa == ISA_AARCH32) l.result = ZC_CX_RET_A32_SPAIR;
     if (part == 16 && c->tgt.isa == ISA_AARCH64) l.result = ZC_CX_RET_A64_QUAD;
-    if (part == 16 && c->tgt.isa == ISA_RISCV64) l.result = ZC_CX_RET_RV64_QUAD_SRET;
+    if (part == 16 && (c->tgt.isa == ISA_RISCV64 || zc_rv32_scalar_quad(c)))
+        l.result = ZC_CX_RET_RV_QUAD_SRET;
     return l;
 }
 
@@ -82,7 +103,11 @@ static inline ZcComplexArgRoute zc_complex_arg_route(const ZeroCCCompiler *c, Zc
                                                     bool nested, bool anonymous, int fp_left) {
     if (!l.floating) return ZC_CX_ARG_DEFAULT;
     const size_t part = l.part_bytes;
-    if (c->tgt.isa == ISA_RISCV32 && anonymous && part >= 8) return ZC_CX_ARG_RV32_REF;
+    if (c->tgt.isa == ISA_RISCV32 &&
+        ((anonymous && part >= 8) || zc_rv_cx_quad_storage(c, part)))
+        return ZC_CX_ARG_RV32_REF;
+    if (c->tgt.isa == ISA_RISCV64 && zc_rv_cx_quad_storage(c, part))
+        return ZC_CX_ARG_RV64_QUAD_REF;
     if (nested) return ZC_CX_ARG_DEFAULT;
     if (c->tgt.isa == ISA_RISCV64) return zc_complex_rv64_arg_route(part, anonymous, fp_left);
     if (c->tgt.isa == ISA_AARCH64 && (part == 2 || part == 4 || part == 8 || part == 16))

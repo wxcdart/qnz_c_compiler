@@ -293,7 +293,10 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 ir_emit_add(c, la, addr, off);
             }
             c->expr.is_64 = 0;
-            if (is_elem_fp) {
+            if (is_elem_fp && zc_rv_cx_quad_storage(c, esz)) {
+                res = zc_emit_f128_copy(c, la);
+                c->expr.is_float = 0;
+            } else if (is_elem_fp) {
                 res = zc_cx_load_fp_part(c, la, esz, elem_half);
                 if (zc_long_double_is_binary128(c) && esz == 16) {
                     res = zc_emit_f128_from_double(c, res);

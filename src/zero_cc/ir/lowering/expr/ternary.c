@@ -218,17 +218,13 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
                 ir_emit_je(c, (uint32_t)cond_temp, q_else);
                 {
                     int tv = zc_f128_lower_value(c, arena, node->right);
-                    int t128 = zc_alloc_temp(c);
-                    ir_emit_load128(c, t128, tv);
-                    ir_emit_store128(c, t128, res_obj);
+                    zc_copy_quad_obj(c, tv, res_obj);
                 }
                 ir_emit_jmp(c, q_end);
                 ir_emit_label(c, q_else);
                 {
                     int ev = zc_f128_lower_value(c, arena, node->aux.alt);
-                    int t128 = zc_alloc_temp(c);
-                    ir_emit_load128(c, t128, ev);
-                    ir_emit_store128(c, t128, res_obj);
+                    zc_copy_quad_obj(c, ev, res_obj);
                 }
                 ir_emit_label(c, q_end);
                 c->expr.is_float = 0;

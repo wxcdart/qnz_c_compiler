@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1215 | [Fix the hosted RISC-V scalar long double ABI and declare strtold](in-flight/1215.md) | Instinct compiler lane | claimed | `e3bae7adca08420b48d7212c009f27cf0570cfa4` | 2026-12-31T18:59:49-05:00 | after 1214 |
 | 1216 | [Use the native ILP32 va_list cursor on AArch32 and RISC-V32](in-flight/1216.md) | Develop | claimed | `372533f3` | 2026-12-31T19:15:51-05:00 | after 1215 |
 
 ## Parked claims

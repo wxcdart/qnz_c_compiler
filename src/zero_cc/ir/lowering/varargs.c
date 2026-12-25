@@ -108,6 +108,11 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     /* Sprint 813: hidden nested params ride one GP word each,
                      * whatever the captured object's type. */
                     if (gp_idx < gp_regs) gp_idx++; else stack_named++;
+                } else if (zc_rv32_scalar_quad(c) && (zc_zt_is_quad(c, &ps->type) ||
+                           (ps->type.is_complex && ps->type.base && zc_zt_is_quad(c, ps->type.base)))) {
+                    if (gp_idx < gp_regs) gp_idx++; else stack_named++;
+                } else if (zc_rv64_scalar_quad(c) && zc_zt_is_quad(c, &ps->type)) {
+                    (void)zc_rv64_quad_arg(&gp_idx, &stack_named, gp_regs, false);
                 } else if (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
                     ps->type.is_long_double &&
                     !zero_cc_type_is_complex(&ps->type)) {
@@ -787,7 +792,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
          * 16-byte aligned). The result is the ADDRESS of the value,
          * which is exactly the address form quad consumers expect. */
         if (t_t && (zc_ti_is_quad(c, t_t) || (t_t->is_decimal && t_t->dec_width == 128)) &&
-            zc_f128_active(c) &&
+            zc_f128_active(c) && !zc_rv32_scalar_quad(c) &&
             !c->is_win64_abi && BE(c)->conv->fp_arg_reg_count == 8 &&
             !(c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count &&
               c->syms.functions[c->lowering.current_func_idx].is_ms_abi)) {
@@ -873,6 +878,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             zc_target_traits(c)->va_layout == VA_LIST_LAYOUT_RV32) {
             int result_temp = zc_alloc_temp(c);
             int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+            bool rv32_quad = zc_rv32_scalar_quad(c) && zc_ti_is_quad(c, t_t);
             /* Aggregates are handled separately from scalar pairs below. */
             ZcScalarLayout scalar = zc_scalar_va_layout(c, t_t, is_fp);
             /* AAPCS32 base PCS: an anonymous _Float16/__bf16 argument
@@ -915,7 +921,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                  * word as a >8B aggregate; the result is the object
                  * address (address-form). */
                 bool is_i128_va = t_t && t_t->kind == TYPE_KIND_INT128;
-                if (struct_sz > 8 || is_i128_va) {
+                if (struct_sz > 8 || is_i128_va || rv32_quad) {
                     zc_va32_read_word(c, addr_gp, addr_gp_end, addr_ovf, result_temp);
                 } else if (struct_sz > 4 && c->tgt.isa == ISA_AARCH32 && type_align(t_t) >= 8) {
                     zc_va32_unit8_addr(c, addr_gp, addr_gp_end, addr_ovf, gp_save_bytes,
@@ -1081,8 +1087,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     ir_emit_label(c, end_label);
                 }
             }
-            c->expr.is_float = is_fp ? 1 : 0;
-            c->expr.is_64 = (scalar.words == 2 && !scalar.floating && !is_vec8) ? 1 : 0;
+            c->expr.is_float = is_fp && !rv32_quad;
+            c->expr.is_64 = scalar.words == 2 && !scalar.floating && !is_vec8 && !rv32_quad;
             c->expr.is_128 = (t_t && t_t->kind == TYPE_KIND_INT128) ? 1 : 0;
             return result_temp;
         }

@@ -639,12 +639,24 @@ static inline bool zc_long_double_is_double(const ZeroCCCompiler *c) {
     return c && c->tgt.isa == ISA_AARCH32;
 }
 
+static inline bool zc_rv64_scalar_quad(const ZeroCCCompiler *c) {
+    return c && c->tgt.isa == ISA_RISCV64 && c->tgt.hosted_linux;
+}
+
+static inline bool zc_rv32_scalar_quad(const ZeroCCCompiler *c) {
+    return c && c->tgt.isa == ISA_RISCV32 && c->tgt.hosted_linux;
+}
+
+static inline bool zc_rv_cx_quad_storage(const ZeroCCCompiler *c, size_t part_bytes) {
+    return part_bytes == 16 && (zc_rv64_scalar_quad(c) || zc_rv32_scalar_quad(c));
+}
+
 static inline bool zc_long_double_is_binary128(const ZeroCCCompiler *c) {
-    return c && c->tgt.isa == ISA_AARCH64;
+    return c && (c->tgt.isa == ISA_AARCH64 || zc_rv64_scalar_quad(c) || zc_rv32_scalar_quad(c));
 }
 
 static inline bool zc_f128_active(const ZeroCCCompiler *c) {
-    return c && (c->tgt.isa == ISA_X86_64 || c->tgt.isa == ISA_AARCH64);
+    return c && (c->tgt.isa == ISA_X86_64 || zc_long_double_is_binary128(c));
 }
 
 static inline bool zc_zt_is_ext80(const ZeroCCCompiler *c, const ZeroCCType *t) {

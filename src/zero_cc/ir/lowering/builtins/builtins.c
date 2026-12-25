@@ -112,10 +112,10 @@ static bool zc_lower_simd_builtin(ZeroCCCompiler *c, ZeroCCASTArena *arena,
  *   quiet bit = bit 47 of hi; sign = bit 63 of hi.
  * ------------------------------------------------------------------- */
 int zc_f128_classify(ZeroCCCompiler *c, int addr, int which) {
-    int lo = zc_f128_half(c, addr, 0);
-    int hi = zc_f128_half(c, addr, 1);
+    int hi = zc_f128_high_word(c, addr);
+    int sign_shift = zc_f128_sign_shift(c);
     int t_exp = zc_alloc_temp(c);
-    int sh = zc_alloc_temp(c); ir_emit_mov_imm(c, sh, 48);
+    int sh = zc_alloc_temp(c); ir_emit_mov_imm(c, sh, sign_shift - 15);
     ir_emit_shr(c, (uint32_t)t_exp, (uint32_t)hi, (uint32_t)sh);
     int m_exp = zc_alloc_temp(c); ir_emit_mov_imm(c, m_exp, 0x7FFF);
     ir_emit_and(c, (uint32_t)t_exp, (uint32_t)t_exp, (uint32_t)m_exp);
@@ -138,15 +138,12 @@ int zc_f128_classify(ZeroCCCompiler *c, int addr, int which) {
         return zc_ovf_and(c, not_zero, not_max);
     }
     if (which == ZC_F128_CLASS_SIGNBIT) {
-        int sh63 = zc_alloc_temp(c); ir_emit_mov_imm(c, sh63, 63);
+        int sh63 = zc_alloc_temp(c); ir_emit_mov_imm(c, sh63, sign_shift);
         int res = zc_alloc_temp(c);
         ir_emit_shr(c, (uint32_t)res, (uint32_t)hi, (uint32_t)sh63);
         return res;
     }
-    int t_sig = zc_alloc_temp(c);
-    int m_sig = zc_alloc_temp(c); ir_emit_mov_imm(c, m_sig, (int64_t)0x0000FFFFFFFFFFFFULL);
-    ir_emit_and(c, (uint32_t)t_sig, (uint32_t)hi, (uint32_t)m_sig);
-    ir_emit_or(c, (uint32_t)t_sig, (uint32_t)t_sig, (uint32_t)lo);
+    int t_sig = zc_f128_significand_bits(c, addr, hi);
     int sig_nz = zc_ovf_cmp_set_imm(c, t_sig, 0, CC_NE);
     if (which == ZC_F128_CLASS_ISNAN) {
         return zc_ovf_and(c, exp_max, sig_nz);
@@ -157,7 +154,7 @@ int zc_f128_classify(ZeroCCCompiler *c, int addr, int which) {
     }
     /* ISSIGNALING: NaN with the quiet bit clear. */
     int t_q = zc_alloc_temp(c);
-    int sh47 = zc_alloc_temp(c); ir_emit_mov_imm(c, sh47, 47);
+    int sh47 = zc_alloc_temp(c); ir_emit_mov_imm(c, sh47, sign_shift - 16);
     ir_emit_shr(c, (uint32_t)t_q, (uint32_t)hi, (uint32_t)sh47);
     int m1 = zc_alloc_temp(c); ir_emit_mov_imm(c, m1, 1);
     ir_emit_and(c, (uint32_t)t_q, (uint32_t)t_q, (uint32_t)m1);
