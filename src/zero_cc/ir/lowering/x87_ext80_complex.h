@@ -39,14 +39,26 @@ static inline int zc_ext80_complex_value(ZeroCCCompiler *c, int value, const Typ
     if (zc_ti_is_ext80_complex(c, ti)) return value;
     if (ti && ti->kind == TYPE_KIND_COMPLEX) {
         const TypeInfo *elem = ti->details.array.base;
-        if (!elem || !type_is_floating(elem) || zc_ti_is_quad(c, elem))
+        bool integral = elem && type_is_integer(elem);
+        if (!elem || (!integral && (!type_is_floating(elem) || zc_ti_is_quad(c, elem))))
             return zc_ext80_exp_unsupported(c);
         size_t size = type_size(elem);
         int part[] = {value, zc_ext80_part_addr(c, value, (int)size)};
         int x[2];
         for (int i = 0; i < 2; i++) {
-            int scalar = zc_cx_load_fp_part(c, part[i], size, zc_cx_elem_half_ti(elem));
-            c->expr.is_float = 1;
+            int scalar;
+            if (integral) { /* GNU integer complex: `z = 1 + 2i;` */
+                scalar = zc_alloc_temp(c);
+                if (size == 1) ir_emit_load_byte(c, scalar, part[i]);
+                else if (size == 2) ir_emit_load_16(c, scalar, part[i]);
+                else if (size == 4) ir_emit_load_32(c, scalar, part[i]);
+                else ir_emit_deref(c, scalar, part[i]);
+                lower_extend_narrow(c, scalar, elem);
+                c->expr.is_float = 0;
+            } else {
+                scalar = zc_cx_load_fp_part(c, part[i], size, zc_cx_elem_half_ti(elem));
+                c->expr.is_float = 1;
+            }
             x[i] = zc_ext80_exp_convert(c, scalar, elem);
         }
         return zc_ext80_make_complex(c, x[0], x[1]);

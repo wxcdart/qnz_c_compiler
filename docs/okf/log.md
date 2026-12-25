@@ -533,3 +533,6 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-23 — Updated `build-and-verification.md`
 - Sprint 1043: OpenSSL 3.5.10 smoke gate (no-shared/no-asm/no-engine/no-module) at -O0/-O2/-O3
+
+## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1246: ext80 parts on every x86-64 `_Complex long double` initializer path

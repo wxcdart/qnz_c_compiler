@@ -1202,7 +1202,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 /* Preserve long-double and atomic flags on a typedef base. */
                 {
                     ZeroCCType *tdq = zero_cc_find_typedef(c, type_ident);
-                    if (tdq && tdq->is_long_double) member_is_long_double = true;
+                    /* a `_Complex long double` typedef is the whole two-part object */
+                    if (tdq && tdq->is_long_double && !tdq->is_complex) member_is_long_double = true;
                     if (tdq && tdq->is_atomic) member_is_atomic = true;
                 }
                 /* C23 _Decimal32/64/128 member, by spelling or typedef. */

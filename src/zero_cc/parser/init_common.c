@@ -101,6 +101,10 @@ static ZeroCCType zc_init_member_cx_elem(const ZeroCCStructMember *m) {
     }
     el.size = m->size / 2;
     el.align = m->align;
+    if (el.size == 16) { /* wide parts keep their flavor, or store as double */
+        el.is_long_double |= m->is_long_double;
+        el.is_float128 |= m->is_float128;
+    }
     return el;
 }
 
@@ -517,6 +521,10 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
         out->val_type.size = esz;
         out->val_type.align = t->align;
         out->val_type.base = NULL;
+        if (esz == 16) {
+            out->val_type.is_long_double = t->is_long_double || (t->base && t->base->is_long_double);
+            out->val_type.is_float128 = t->is_float128 || (t->base && t->base->is_float128);
+        }
         out->is_scalar = true;
         out->scalar_sz = (esz > 8) ? 8 : (esz ? esz : 4);
         out->advance = 1;

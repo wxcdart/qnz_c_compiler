@@ -1,7 +1,7 @@
 /* AST Lowering - expression cases split out of lower_expr_body (Sprint 381) */
 
 #include "zero_cc/ir/lowering/internal.h"
-#include "zero_cc/ir/lowering/x87_ext80_value.h"
+#include "zero_cc/ir/lowering/x87_ext80_complex.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/parser/init_common.h"
@@ -687,6 +687,18 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                         size_t dst_esz = zc_type_offset_complex_esz(&sym->type, abs_off);
                         if (dst_esz == 0) dst_esz = abs_sz / 2;
                         if (dst_esz == 0) dst_esz = 8;
+                        if (c->opts.ext80_long_double && dst_esz == 16 &&
+                            !zc_type_offset_is_float128(c, &sym->type, abs_off)) {
+                            /* x86-64 `_Complex long double`: both parts are ext80
+                             * objects, not the double model in a 16-byte slot. */
+                            int obj = zc_ext80_complex_value(c, val_temp, elem_ti_cx);
+                            int dst = zc_alloc_temp(c);
+                            ir_emit_lea(c, dst, TEMP_NONE, abs_store_off);
+                            zc_emit_mem_copy(c, obj, dst, 32);
+                            c->expr.is_float = 0;
+                            cur_ref = elem_node->next;
+                            continue;
+                        }
                         const TypeInfo *src_part = elem_cx ? elem_ti_cx->details.array.base : NULL;
                         if (abs_is_float && zc_rv_cx_quad_storage(c, dst_esz) &&
                             (!elem_cx || zc_ti_is_quad(c, src_part))) {

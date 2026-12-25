@@ -754,6 +754,12 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
         const char *var = node->s.str;
         ZeroCCSym *sym = lowering_local_sym(c, node, var);
         if (sym && zc_zt_is_ext80_complex(c, &sym->type)) {
+            ZeroCCASTNode *init = zero_cc_ast_get(arena, node->left);
+            if (init && init->tag == NODE_COMPOUND_LIT && lowering_local_sym(c, init, init->s.str) == sym) {
+                (void)lower_expr(c, arena, node->left); /* `z = {re}` fills the object itself */
+                c->expr.is_float = 0;
+                return;
+            }
             int value = zc_ext80_complex_operand(c, arena, node->left);
             zc_emit_mem_copy(c, value, zc_sym_addr(c, sym, 0), 32);
             c->expr.is_float = 0;
