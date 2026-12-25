@@ -1477,6 +1477,7 @@ def main():
             if rc == 0 or ("is not constant" not in err and "static initializer" not in err):
                 accepted.append((case, rc, err))
         check("static-init-nonconst-rejected", not accepted, f"accepted={accepted!r}")
+        expect_program("unsized-array-len", [src("unsized_array_len.c")])
         expect_program("c23-auto", [src("c23_auto_types.c"), "-std=gnu23"])
         expect_program("c23-auto-storage", [src("c23_auto_storage.c"), "-std=gnu23"])
         rc, out, err = run_zerocc([src("c23_auto_storage_multi.c"), "-std=gnu23", "-c", "-o",

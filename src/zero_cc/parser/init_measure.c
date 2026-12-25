@@ -125,6 +125,25 @@ fail:
  * '{' of a braced list, or the string literal for a whole-string char
  * initializer). Returns the object's byte size, or 0 when not measurable.
  * *out_count (optional) receives the element count (0 for whole-string). */
+/* How many flat initializers fill one element when its braces are elided.
+ * 0 when that needs more than counting (nested aggregates, bit-fields). */
+static size_t zc_flat_leaves(const ZeroCCType *t) {
+    if (t->is_complex) return 1;
+    if (t->tag == TYPE_ARRAY) {
+        if (!t->base || t->array_len <= 0) return 0;
+        size_t inner = zc_flat_leaves(t->base);
+        if (t->base->tag == TYPE_ARRAY && t->base->base && t->base->base->size == 1) return 0;
+        return inner * (size_t)t->array_len;
+    }
+    if (t->tag != TYPE_STRUCT) return t->tag == TYPE_UNION ? 0 : 1;
+    for (size_t i = 0; i < t->member_count; i++) {
+        const ZeroCCStructMember *m = &t->members[i];
+        if (m->tag == TYPE_ARRAY || m->tag == TYPE_STRUCT || m->tag == TYPE_UNION || m->is_bitfield)
+            return 0;
+    }
+    return t->member_count;
+}
+
 size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
                                             size_t brace_pos, size_t *out_count) {
     size_t count = 0, total = 0;
@@ -145,6 +164,7 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
         if (out_count) *out_count = designated_count;
         return designated_count * elem_sz;
     }
+    size_t leaves = zc_flat_leaves(elem), filled = 0; /* brace elision */
     size_t q = brace_pos + 1; /* first token after '{' */
     while (q < c->lex.token_count) {
         ZeroCCTokType tt = c->lex.tokens[q].type;
@@ -157,6 +177,8 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
                 else if (c->lex.tokens[q].type == TK_RBRACE) d2--;
                 q++;
             }
+            /* Inside an elided element a group initializes its next scalar. */
+            if (filled > 0) { filled = (filled + 1) % leaves; continue; }
             count++;
             /* Each nested group initializes ONE FULL element (e.g. one 16-byte
              * struct row) - charge the full element size, not an 8-byte cap
@@ -167,7 +189,7 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
         }
         /* A top-level element. */
         count++;
-        if (tt == TK_STRING) {
+        if (tt == TK_STRING && leaves <= 1) {
             size_t width = zc_token_string_width(&c->lex.tokens[q]);
             if (elem_is_ptr) {
                 total += 8;
@@ -184,7 +206,7 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
             bool elem_is_aggr = (elem->tag == TYPE_STRUCT || elem->tag == TYPE_UNION ||
                                  elem->tag == TYPE_ARRAY);
             bool is_whole_struct = false;
-            if ((elem->tag == TYPE_STRUCT || elem->tag == TYPE_UNION) && elem_sz > 8) {
+            if ((elem->tag == TYPE_STRUCT || elem->tag == TYPE_UNION) && (elem_sz > 8 || leaves > 1)) {
                 if (tt == TK_IDENT && c->lex.tokens[q].str_val[0]) {
                     const char *nm = c->lex.tokens[q].str_val;
                     ZeroCCTokType nt = (q + 1 < c->lex.token_count) ? c->lex.tokens[q + 1].type : TK_EOF;
@@ -239,7 +261,15 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
                     }
                 }
             }
-            total += is_whole_struct ? elem_sz : ((elem_is_aggr && elem_sz >= 8) ? 8 : elem_sz);
+            if (leaves > 1) {
+                bool whole = is_whole_struct ||
+                             (tt == TK_STRING && elem->tag == TYPE_ARRAY && elem->base &&
+                              elem->base->size == 1);
+                if (whole || filled == 0) total += elem_sz;
+                filled = whole ? 0 : (filled + 1) % leaves;
+            } else {
+                total += is_whole_struct ? elem_sz : ((elem_is_aggr && elem_sz >= 8) ? 8 : elem_sz);
+            }
             /* Skip the constant-expression tokens up to a top-level ',' or '}'. */
             int paren = 0, brace = 0;
             for (;;) {

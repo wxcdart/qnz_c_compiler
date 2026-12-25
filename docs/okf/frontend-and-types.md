@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-25T14:26:00Z
+timestamp: 2026-12-25T14:56:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -346,3 +346,7 @@ Sprint 1265: on AArch64 and RISC-V, a member spelled `_Complex _Float128` takes 
 ## Static initializer constness
 
 Sprint 1266: the initializer folders read a variable as zero, so `zc_check_static_init` diagnoses reads of automatic and block-scope objects and of scalar non-const globals in static-storage initializers. Address-of stays valid. It skips initializers with `?:`, `&&` or `||`. Folding block-scope `const`/`constexpr` values there is not implemented.
+
+## Unsized array lengths
+
+Sprint 1267: the type walker sizes `(T[]){...}` with `zero_cc_measure_array_init_at`, which now groups flat initializers by element when the element's members are all scalars. Nested aggregates keep the older count. File-scope brace-elided struct arrays use a separate counter and are still oversized.

@@ -21,6 +21,8 @@ int64_t eval_sizeof(ZeroCCCompiler *c, size_t *pos);
 int64_t eval_alignof(ZeroCCCompiler *c, size_t *pos);
 bool zero_cc_tok_is_type_start(ZeroCCCompiler *c, size_t pos);
 static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos);
+size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
+                                     size_t brace_pos, size_t *out_count);
 static inline ZeroCCType zero_cc_type_of_relational(ZeroCCCompiler *c, size_t *pos);
 static inline ZeroCCType zero_cc_type_of_shift(ZeroCCCompiler *c, size_t *pos);
 static inline ZeroCCType zc_type_arithmetic_result(ZeroCCType a, ZeroCCType b);
@@ -484,6 +486,13 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
             ZeroCCType cast_ty = zero_cc_parse_type_name_at_pos(c, pos);
             if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
             if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LBRACE) {
+                /* `(T[]){...}` takes its length from the initializer. */
+                if (cast_ty.tag == TYPE_ARRAY && cast_ty.base && cast_ty.array_len == 0 &&
+                    cast_ty.base->size > 0) {
+                    size_t bytes = zero_cc_measure_array_init_at(c, cast_ty.base, *pos, NULL);
+                    cast_ty.array_len = bytes / cast_ty.base->size;
+                    cast_ty.size = bytes;
+                }
                 int bdepth = 1;
                 (*pos)++;
                 while (*pos < c->lex.token_count && bdepth > 0) {
