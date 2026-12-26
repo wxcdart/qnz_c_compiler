@@ -1961,6 +1961,8 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
             "using alignment 16",
             (unsigned long)max_local_align);
     }
+    if (c->tgt.isa == ISA_AARCH32 && c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+        c->loc.stack_frame = BE(c)->callee_save_frame_reserve; /* d14/d15 save slots */
     size_t total_frame_size = (size_t)((c->loc.stack_frame + 15) & ~15);
     if (align_realign) {
         size_t N = max_local_align;

@@ -15,6 +15,8 @@ enum {
     ZC_A64_FP_SCRATCH2 = 29,
     ZC_A64_VEC_SCRATCH = 30,
 };
+/* RISC-V fs0-fs1 are f8-f9, fs2-fs11 are f18-f27. */
+#define ZC_RV_FP_CALLEE_SAVED (0x300u | 0x0ffc0000u)
 #define ZC_A64_FP_VEC_RESERVED (0xff00u | (1u << 16) | (1u << ZC_A64_VEC_SCRATCH))
 
 /*
@@ -361,6 +363,8 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                     .num_gprs = 16,
                     .num_fp_regs = 16,
                     .num_vec_regs = 16,
+                    /* d8-d13 are callee-saved; only the d14/d15 scratches are saved. */
+                    .reserved_fp_mask = 0x3f00u,
                     .vec_aliases_xmm = true,
                     .vec_reg_names = NULL,
                     .fp_scratch_reg1 = 15,
@@ -432,6 +436,8 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                     .num_gprs = 32,
                     .num_fp_regs = 32,
                     .num_vec_regs = 32,
+                    /* fs0-fs11: callee-saved, and prologues do not save them. */
+                    .reserved_fp_mask = ZC_RV_FP_CALLEE_SAVED,
                     .reserved_vec_mask = (1u << 0) | (1u << 16) | (1u << 31),  /* v0 mask + v16/v31: RVV emitter scratch (hadd, select, V128_CMP mask expansion) */
                     .vec_aliases_xmm = false,
                     .vec_reg_names = s_vec_regs_riscv,
@@ -504,6 +510,8 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                     .num_gprs = 32,
                     .num_fp_regs = 32,
                     .num_vec_regs = 32,
+                    /* fs0-fs11: callee-saved, and prologues do not save them. */
+                    .reserved_fp_mask = ZC_RV_FP_CALLEE_SAVED,
                     .reserved_vec_mask = (1u << 0) | (1u << 16) | (1u << 31),
                     .vec_aliases_xmm = false,
                     .vec_reg_names = NULL,

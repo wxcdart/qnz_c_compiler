@@ -11,6 +11,22 @@ static void aarch32_emit_store_asm(ZeroCCCompiler *c, int src, int base, int32_t
 static void aarch32_emit_lea_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
 static void aarch32_emit_load_fp_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out);
 
+/* Text twin of aarch32_emit_fp_scratch_save. */
+static void aarch32_emit_fp_scratch_save_asm(ZeroCCCompiler *c, const char *op, FILE *out) {
+    int base = zero_cc_frame_base_reg(c);
+    for (int i = 0; i < 2; i++) {
+        int32_t off = zero_cc_frame_disp(c, -(ZC_A32_FP_SAVE_SLOT - 8 * i));
+        const char *reg = aarch32_get_hw_reg_name(base);
+        if (off > 1020 || off < -1020) {
+            aarch32_emit_mov_imm_asm(c, 12, (int64_t)off, out);
+            fprintf(out, "\tadd\tr12, %s, r12\n", reg);
+            reg = "r12";
+            off = 0;
+        }
+        fprintf(out, "\t%s\td%d, [%s, #%d]\n", op, 14 + i, reg, (int)off);
+    }
+}
+
 static void aarch32_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
     ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
@@ -75,6 +91,7 @@ static void aarch32_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
     }
     if (save_chain) aarch32_emit_store_asm(c, 14, zero_cc_frame_base_reg(c),
                                             zero_cc_frame_disp(c, -cur_fn->variadic_chain_off), out);
+    aarch32_emit_fp_scratch_save_asm(c, "vstr", out);
     uint32_t mask = c->regalloc.used_callee_saved_gpr_mask;
     if (mask && BE(c)->conv && BE(c)->conv->callee_saved_gpr) {
         const int *callee_saved = BE(c)->conv->callee_saved_gpr;
@@ -112,6 +129,7 @@ static void aarch32_emit_epilogue_asm(ZeroCCCompiler *c) {
                 aarch32_emit_load_asm(c, reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, -slot), out);
             }
         }
+        aarch32_emit_fp_scratch_save_asm(c, "vldr", out);
         fprintf(out, "\tmov\tsp, r11\n");
         fprintf(out, "\tpop\t{r11, lr}\n");
         if (cur_fn && cur_fn->is_variadic) fprintf(out, "\tadd\tsp, sp, #%d\n", ZC_A32_VA_SAVE);

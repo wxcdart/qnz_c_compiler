@@ -21,6 +21,7 @@
  * This file mirrors the AArch64 backend structure but with 32-bit ARM encodings.
  * ========================================================================= */
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
+#include "zero_cc/isa/aarch32/aarch32_frame.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
 #include "zero_cc/isa/isa_backend_int128.h"
@@ -162,6 +163,7 @@ static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
                 thumb_emit_u32(c, 0xEBAD, 0x0D0C); /* sub.w sp, sp, r12 */
             }
         }
+        aarch32_emit_fp_scratch_save(c, false);
         return;
     }
 
@@ -195,6 +197,7 @@ static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
         }
         if (save_chain) aarch32_emit_store(c, 14, zero_cc_frame_base_reg(c),
                                             zero_cc_frame_disp(c, -cur_fn->variadic_chain_off));
+        aarch32_emit_fp_scratch_save(c, false);
         return;
     }
 
@@ -213,12 +216,15 @@ static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
     }
     if (save_chain) aarch32_emit_store(c, 14, zero_cc_frame_base_reg(c),
                                         zero_cc_frame_disp(c, -cur_fn->variadic_chain_off));
+    aarch32_emit_fp_scratch_save(c, false);
 }
 
 static void aarch32_emit_leave(ZeroCCCompiler *c) {
     ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
                              ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;
+
+    if (!c->lowering.is_frameless) aarch32_emit_fp_scratch_save(c, true);
 
     if (c->tgt.is_thumb) {
         if (!c->lowering.is_frameless) {
@@ -249,37 +255,6 @@ static void aarch32_emit_ret(ZeroCCCompiler *c); /* fwd */
 static void aarch32_emit_epilogue(ZeroCCCompiler *c) {
     aarch32_emit_leave(c);
     aarch32_emit_ret(c);
-}
-
-/* =========================================================================
- * Stack guard (canary)
- * ========================================================================= */
-static void aarch32_emit_stack_guard_init(ZeroCCCompiler *c, int32_t slot_off) {
-    /* LDR r12, =__stack_chk_guard  (load guard address) */
-    /* STR r12, [r11, #-slot_off]  (store canary in frame) */
-    aarch32_emit_mov_imm(c, 12, 0);  /* placeholder - actual address from GOT */
-    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_LDR_STR(1,1,0,0,1) | ARM_RN(11) | ARM_RD(12) | (slot_off & 0xFFF));
-}
-
-static void aarch32_emit_stack_guard_check(ZeroCCCompiler *c, int32_t slot_off) {
-    /* LDR r12, [r11, #-slot_off]  (load canary) */
-    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_LDR_STR(1,1,0,0,1) | ARM_RN(11) | ARM_RD(12) | (slot_off & 0xFFF));
-    /* LDR r12, [r12]  (dereference guard) */
-    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_LDR_STR(1,1,0,0,1) | ARM_RN(12) | ARM_RD(12) | 0);
-    /* CMP r12, r12  (placeholder - compare with saved canary) */
-    arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_DP_I_IMM | ARM_OPCODE(ARM_OP_CMP) |
-                   ARM_RN(12) | 0);
-    /* BNE __stack_chk_fail - use label patching mechanism */
-    size_t patch_pos = me_get_offset(c);
-    arm32_emit_u32(c, ARM_COND(ARM_CC_NE) | 0xEA000000u);  /* placeholder offset */
-    for (int i = 0; i < c->label_count; i++) {
-        if (c->labels[i].name && strcmp(c->labels[i].name, "__stack_chk_fail") == 0) {
-            if (c->labels[i].patch_count < 16) {
-                c->labels[i].patches[c->labels[i].patch_count++] = patch_pos;
-            }
-            break;
-        }
-    }
 }
 
 /* =========================================================================
@@ -1070,7 +1045,7 @@ void aarch32_init_backend(void) {
     aarch32_backend.g128_scratch_lo[1] = 8;   /* r8 */
     aarch32_backend.g128_scratch_hi[1] = 10;  /* r10 */
     aarch32_backend.g128_scratch_pair_count = 2;
-    aarch32_backend.callee_save_frame_reserve = 32;  /* 8 callee-saved * 4 bytes */
+    aarch32_backend.callee_save_frame_reserve = ZC_A32_CALLEE_SAVE_RESERVE;
 
     /* MC emitters */
     aarch32_backend.core.emit_prologue = aarch32_emit_prologue;

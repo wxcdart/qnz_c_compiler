@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-25T23:55:00Z
+timestamp: 2026-12-26T01:11:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -373,6 +373,11 @@ and returns when both banks have room, else the integer convention. Unions and
 pointer members are excluded. Nested stubs rebuild such a record
 (`isa/riscv/rv64_tramp_record.h`) and pass it on as integer words. Open: x86-64,
 AArch32 and RV32 nested stubs still fail some FP-record shapes.
+
+Callee-saved FP registers (1297): prologues save none of them on RISC-V, so
+fs0-fs11 are reserved from allocation; AArch32 reserves d8-d13 and saves the
+d14/d15 scratches at the frame top, which makes every AArch32 function framed.
+`tools/verify/callee_saved_abi.py` probes all five targets from a GCC caller.
 
 Nested stubs exist twice (raw emitters and `isa/tramp_asm.c`); a placement change
 must update both and run `make test-emitter-diff-cross`.

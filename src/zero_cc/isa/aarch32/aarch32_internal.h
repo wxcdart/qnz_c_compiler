@@ -12,6 +12,10 @@
 #include "zero_cc/ir/asm_emitter.h"
 #include "zero_cc/types/vregs.h"
 
+/* Frame-top save area: r4-r10 in the first 32 bytes, then d14 and d15. */
+#define ZC_A32_FP_SAVE_SLOT 48
+#define ZC_A32_CALLEE_SAVE_RESERVE ZC_A32_FP_SAVE_SLOT
+
 /* =========================================================================
  * ARMv7-A instruction encoding helpers (32-bit ARM, not Thumb-2)
  * ========================================================================= */

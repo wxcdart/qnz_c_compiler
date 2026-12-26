@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1297: code built for 32-bit ARM and RISC-V no longer overwrites
+  floating-point registers that the caller expects to keep. GCC-built callers,
+  including C library callbacks, could get silently wrong floating-point values.
 - Sprint 1296: reviewed `docs/joint_hardening_plan.md` against an external
   design critique, verified each point against main, and updated the plan:
   Joint 12 (aggregate value representation — address-form vs packed-word,
