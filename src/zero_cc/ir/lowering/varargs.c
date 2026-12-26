@@ -193,6 +193,9 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                         route == ZC_CX_ARG_RV64_QUAD_REF) {
                         zc_cx_rv_va_start_count(layout.part_bytes, fp_regs, gp_regs,
                                                 &fp_idx, &gp_idx, &stack_named);
+                    } else if (layout.floating && zc_sysv_cx_spills(c, layout.part_bytes,
+                                   fn->is_ms_abi, fp_idx, fp_regs)) {
+                        stack_named += 2;
                     } else if (layout.floating) {
                         for (unsigned sl = 0; sl < layout.fp_units; sl++) {
                             if (fp_idx < fp_regs) fp_idx++; else stack_named++;
@@ -612,6 +615,9 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                          * A separate store at +el_sz would overwrite imag. */
                         zc_va_read_unit(c, ap_addr, false, rv);
                         ir_emit_store_64(c, rv, obj);
+                    } else if (el_fp && el_sz == 8 && csz == 16 &&
+                               c->tgt.isa == ISA_X86_64 && !c->is_win64_abi) {
+                        zc_va_read_cx_double(c, ap_addr, obj);
                     } else {
                         int iv = zc_alloc_temp(c);
                         zc_va_read_unit(c, ap_addr, el_fp, rv);

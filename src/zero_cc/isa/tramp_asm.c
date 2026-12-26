@@ -151,7 +151,7 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         if (entry_mem && is_x86 && t->align > 8) e_shared = (e_shared + 1) & ~1;
         for (int w = 0; w < slots && ue_n < ZERO_CC_TRAMP_MAX_UNITS; w++) {
             /* AArch32 advances its cursor per word below. */
-            int sidx = entry_mem ? p->gpr_cap
+            int sidx = entry_mem ? (isfp ? 8 : p->gpr_cap)
                      : (isfp ? e_fp : e_gpr) + (c->tgt.isa == ISA_AARCH32 ? 0 : w);
             int cap = isfp ? 8 : p->gpr_cap;
             ue_isfp[ue_n] = isfp;

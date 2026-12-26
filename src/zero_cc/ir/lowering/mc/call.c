@@ -166,12 +166,24 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                 (ZcA32VfpScalarTags){ZC_FPSLOT_F32, ZC_FPSLOT_F64, true}, vfp_place);
         /* Sprint 585: VFP placement covers up to 16 register arguments
          * (s0..s15); the legacy window stays at fp_reg_cap. */
-        int fp_loop_cap = vfp_by_abi ? fp_count : fp_reg_cap;
+        /* x86-64: an argument that went wholly to the stack can precede one
+         * that still takes a register (a _Complex double with one XMM left),
+         * so the register index counts register arguments only. */
+        bool skip_stack = c->tgt.isa == ISA_X86_64 && total_arg_count > 0;
+        int fp_loop_cap = vfp_by_abi || skip_stack ? fp_count : fp_reg_cap;
+        int next_reg = 0, ai = 0;
         for (int f = 0; f < fp_count && f < fp_loop_cap; f++) {
             int32_t spill_off = meta.fp_offsets[f];
             uint8_t vkind = meta.fp_kinds[f];
-            int fp_arg_reg = backend_get_fp_arg_reg(BE(c), f);
-            if (fp_arg_reg < 0) fp_arg_reg = f;
+            int reg_index = f;
+            if (skip_stack) {
+                while (ai < total_arg_count && call_arg_is_fp[ai] != 1) ai++;
+                if (ai < total_arg_count && call_arg_stack_pos[ai++] < 255) continue;
+                reg_index = next_reg++;
+                if (reg_index >= fp_reg_cap) break;
+            }
+            int fp_arg_reg = backend_get_fp_arg_reg(BE(c), reg_index);
+            if (fp_arg_reg < 0) fp_arg_reg = reg_index;
             if (vfp_by_abi) {
                 fp_arg_reg = zc_a32_vfp_call_reg(vfp_place[f]);
                 if (fp_arg_reg < 0) continue;

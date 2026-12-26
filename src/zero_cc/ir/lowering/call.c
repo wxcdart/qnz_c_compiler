@@ -1272,9 +1272,8 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 ir_emit_vstoress(c, (uint32_t)sa2, (uint32_t)i_val); /* hi32 = imag */
                 (*fp_arg_idx)++;
             } else {
-                /* _Complex double (and RV32 _Complex float,
-                 * which the psABI passes in TWO registers):
-                 * one 8-byte slot per half, model doubles. */
+                /* Two halves (_Complex double, RV32 _Complex float): a slot each. */
+                int kept = zc_call_cx_park(c, cesz, fp_regs_avail, fp_stream);
                 for (int half = 0; half < 2; half++) {
                     int hv = (half == 0) ? r_val : i_val;
                     if (zc_cx32_call_half(c, cesz, hv, fp_regs_avail, fp_stream,
@@ -1290,6 +1289,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                                      fp_stream, fp_regs_avail, stack_arg_count,
                                      fp_spill_offsets, fp_spill_stack_pos);
                 }
+                if (kept >= 0) *fp_stream = kept;
             }
         } else {
             /* Integer complex argument in GPR(s) */

@@ -14,6 +14,18 @@ static inline bool zc_call_record_spills(ZeroCCCompiler *c, ZeroCCASTNode *arg_n
     return zc_sysv_record_spills(units.fp[0], units.fp[1], gp_used, gp_regs, fp_used, fp_regs);
 }
 
+/* A _Complex double that goes wholly to the stack (zc_sysv_cx_spills) must
+ * leave the last XMM register free: fill the FP stream for its two halves and
+ * return the count to restore afterwards, else -1. Eight FP registers means
+ * System V, not the Microsoft convention. */
+static inline int zc_call_cx_park(const ZeroCCCompiler *c, size_t part, int fp_regs,
+                                  int *fp_stream) {
+    if (fp_regs != 8 || !zc_sysv_cx_spills(c, part, false, *fp_stream, fp_regs)) return -1;
+    int kept = *fp_stream;
+    *fp_stream = fp_regs;
+    return kept;
+}
+
 /* A record held in the result register pair (`low`, VREG_2), such as a call
  * result, has no object for a stack copy to read: give it one. Returns the
  * address. */

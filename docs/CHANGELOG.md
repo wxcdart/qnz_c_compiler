@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1308: x86-64: a `_Complex double` argument with only one XMM register
+  left was split between that register and the stack. It now goes wholly to
+  the stack, as GCC does. Calls with GCC code got wrong values.
 - Sprint 1307: x86-64: a parameter declared through a `typedef` of
   `long double` was passed and read as a `double`. Calls with GCC code gave
   wrong values, and so could ZeroCC-only programs. Other targets are unchanged

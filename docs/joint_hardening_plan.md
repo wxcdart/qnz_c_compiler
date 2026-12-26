@@ -706,6 +706,11 @@ in parameter lists. x86-64 ratchet 246 to 178. The fix is x86-64 only: on
 riscv64 a nested function cannot take a `long double` parameter (plain spelling,
 pre-existing), so enabling the typedef there broke matrix rows. Fix that first.
 
+**Slice D, seventh bug (Sprint 1308).** A `_Complex double` could be split
+between the last XMM register and the stack. The raw emitter also assigned FP
+registers by argument index, not counting arguments already on the stack.
+x86-64 ratchet 178 to 168.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

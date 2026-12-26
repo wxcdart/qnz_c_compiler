@@ -89,6 +89,15 @@ static inline bool zc_sysv_record_spills(bool fp0, bool fp1, int gp_used, int gp
     return (need_gp && gp_used + need_gp > gp_regs) || (need_fp && fp_used + need_fp > fp_regs);
 }
 
+/* The same rule for _Complex double, two SSE eightbytes: with one XMM register
+ * left the whole value goes to the stack and the register stays free. `part` is
+ * the byte size of each half. */
+static inline bool zc_sysv_cx_spills(const ZeroCCCompiler *c, size_t part, bool ms_abi,
+                                     int fp_used, int fp_regs) {
+    return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !ms_abi && part == 8 &&
+           fp_used == fp_regs - 1;
+}
+
 /* Decoupled ABI query: check if an 8B unit of a struct/union is an FP/SSE class unit */
 static inline bool zc_abi_unit_is_fp(ZeroCCCompiler *c, const TypeInfo *t, int u) {
     if (!zc_target_traits(c)->struct_units_split_fp) return false;

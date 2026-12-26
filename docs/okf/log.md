@@ -16,6 +16,8 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1308** — `_Complex double` is never split between XMM and stack
+  (`abi-sysv-x86_64.md`).
 - **Sprint 1307** — `long double` typedef parameters keep their ABI
   (`abi-sysv-x86_64.md`).
 - **Sprint 1306** — 8-byte vectors are SSE class (`abi-sysv-x86_64.md`).

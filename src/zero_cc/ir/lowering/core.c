@@ -955,6 +955,10 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     }
                     xmm_idx++;
                 } else {
+                    bool whole = zc_sysv_cx_spills(c, (size_t)esz, is_ms_fn, xmm_idx,
+                                                   BE(c)->conv->fp_arg_reg_count);
+                    int kept = xmm_idx;
+                    if (whole) xmm_idx = BE(c)->conv->fp_arg_reg_count;
                     for (int half = 0; half < 2; half++) {
                         int32_t half_off = sym->stack_offset - (int32_t)half * esz;
                         if (xmm_idx < BE(c)->conv->fp_arg_reg_count) {
@@ -975,6 +979,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         }
                         xmm_idx++;
                     }
+                    if (whole) xmm_idx = kept;
                 }
             } else if (!cap_byref && !is_fp && (zero_cc_type_is_complex(&sym->type) ||
                                    (zc_target_is_32bit(c) && zero_cc_type_is_struct_or_union(&sym->type) &&

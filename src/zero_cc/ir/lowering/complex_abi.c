@@ -209,6 +209,63 @@ void zc_va_read_unit(ZeroCCCompiler *c, int ap_addr, bool fp, int dst) {
     ir_emit_label(c, ok_lbl);
 }
 
+/* x86-64 va_arg of _Complex double: two FP units from one place. With one XMM
+ * slot left both come from the overflow area and the slot stays for a later
+ * argument, so the FP cursor is parked on its end for the two reads. */
+static void zc_va_jump_if_one_fp_left(ZeroCCCompiler *c, int saved_off, int addr_end_field,
+                                      uint16_t yes, uint16_t no) {
+    int saved = zc_alloc_temp(c);
+    ir_emit_load(c, saved, BE(c)->fp_reg, -saved_off);
+    int m8 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, m8, -8);
+    int next = zc_alloc_temp(c);
+    ir_emit_add(c, next, saved, m8);
+    int end = zc_alloc_temp(c);
+    ir_emit_deref(c, end, addr_end_field);
+    int diff = zc_alloc_temp(c);
+    ir_emit_sub(c, diff, next, end);
+    ir_emit_je(c, (uint32_t)diff, yes);
+    ir_emit_jmp(c, no);
+}
+
+void zc_va_read_cx_double(ZeroCCCompiler *c, int ap_addr, int obj) {
+    int ptr_off = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, ptr_off, 16);
+    int addr_ptr_field = zc_alloc_temp(c);
+    ir_emit_add(c, addr_ptr_field, ap_addr, ptr_off);
+    int end_off = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, end_off, 24);
+    int addr_end_field = zc_alloc_temp(c);
+    ir_emit_add(c, addr_end_field, ap_addr, end_off);
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    int saved_off = c->loc.stack_frame;
+    int cursor = zc_alloc_temp(c);
+    ir_emit_deref(c, cursor, addr_ptr_field);
+    ir_emit_store(c, cursor, BE(c)->fp_reg, -saved_off);
+    uint16_t park = c->ir.next_label++, read = c->ir.next_label++;
+    uint16_t restore = c->ir.next_label++, done = c->ir.next_label++;
+    zc_va_jump_if_one_fp_left(c, saved_off, addr_end_field, park, read);
+    ir_emit_label(c, park);
+    int end = zc_alloc_temp(c);
+    ir_emit_deref(c, end, addr_end_field);
+    ir_emit_store_64(c, end, addr_ptr_field);
+    ir_emit_label(c, read);
+    int re = zc_alloc_temp(c), im = zc_alloc_temp(c);
+    zc_va_read_unit(c, ap_addr, true, re);
+    zc_va_read_unit(c, ap_addr, true, im);
+    ir_emit_store_64(c, re, obj);
+    int o8 = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, o8, 8);
+    int obj_im = zc_alloc_temp(c);
+    ir_emit_add(c, obj_im, obj, o8);
+    ir_emit_store_64(c, im, obj_im);
+    zc_va_jump_if_one_fp_left(c, saved_off, addr_end_field, restore, done);
+    ir_emit_label(c, restore);
+    int back = zc_alloc_temp(c);
+    ir_emit_load(c, back, BE(c)->fp_reg, -saved_off);
+    ir_emit_store_64(c, back, addr_ptr_field);
+    ir_emit_label(c, done);
+}
 
 /* RISC-V named wide floating _Complex placement. It
  * arrives by reference (pointer saved in the sym slot, materialization
