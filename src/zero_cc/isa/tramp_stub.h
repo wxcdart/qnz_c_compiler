@@ -56,13 +56,14 @@ static inline bool zc_tramp_param_is_fp(const ZeroCCCompiler *c, const ZeroCCFun
     return zero_cc_tramp_unit_is_fp(t) || zc_sysv_sse8(c, t, nf->is_ms_abi);
 }
 
-/* x86-64: does this user record go wholly to the stack, with `gp_used` and
+/* x86-64: does this record or __int128 go wholly to the stack, with `gp_used` and
  * `fp_used` argument registers already taken (zc_sysv_record_spills)? A stub
  * asks once for the entry layout and once for the final one. Records with an
  * SSE unit are left to the stubs' integer-word handling. */
 static inline bool zc_tramp_record_spills(const ZeroCCCompiler *c, const ZeroCCFunction *nf,
                                           const ZeroCCType *t, int gp_used, int fp_used) {
-    if ((t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) ||
+    if ((t->tag != TYPE_STRUCT && t->tag != TYPE_UNION &&
+         t->tag != TYPE_INT128 && t->tag != TYPE_UINT128) ||
         !zc_sysv_record_needs_fit(c, t->size, nf->is_ms_abi) ||
         zc_sysv_record_units(c, t).sse) return false;
     return zc_sysv_record_spills(false, false, gp_used, 6, fp_used, 8);

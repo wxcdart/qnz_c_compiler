@@ -171,7 +171,6 @@ x86_64 gz Cplx: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixe
 x86_64 gz Packed: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7
 x86_64 gz Vec: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
 x86_64 gz cdouble: fixed-D7 fixed-F7 ind-D7 nest-D7 va-D7
-x86_64 gz int128: fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 va-L5 va-L7
 x86_64 gz ldouble: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
 x86_64 gz v2sf: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
 x86_64 gz v2si: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
@@ -191,7 +190,6 @@ x86_64 zg Nest: nest-D7
 x86_64 zg Packed: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7
 x86_64 zg Vec: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
 x86_64 zg cdouble: fixed-D7 fixed-F7 ind-D7 nest-D7 va-D7
-x86_64 zg int128: fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 va-L5 va-L7
 x86_64 zg ldouble: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
 x86_64 zg v2df: nest-D7
 x86_64 zg v2sf: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7

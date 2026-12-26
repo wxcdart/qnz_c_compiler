@@ -684,6 +684,9 @@ is never split between registers and the stack. 197 x86-64 matrix results left
 the known-wrong list (716 to 519). `__int128` has the same rule and is still
 open.
 
+**Slice D, second bug (Sprint 1302).** `__int128` follows the same register
+rule. x86-64 known-wrong results went from 519 to 505.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

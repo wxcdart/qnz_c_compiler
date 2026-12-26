@@ -30,4 +30,13 @@ static inline int zc_call_pair_object(ZeroCCCompiler *c, int low) {
     return addr;
 }
 
+/* Position of one GP word of an __int128: 255 for a register, else the stack
+ * slot. A value that goes wholly to the stack (`whole`) takes no register. */
+static inline uint8_t zc_call_gp_word(bool whole, int *gp_stream, int gp_regs, int *stack) {
+    if (whole) return (uint8_t)((*stack)++);
+    uint8_t pos = (*gp_stream) < gp_regs ? 255 : (uint8_t)((*stack)++);
+    (*gp_stream)++;
+    return pos;
+}
+
 #endif /* ZERO_CC_LOWERING_ABI_CALL_ARG_H */

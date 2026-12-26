@@ -216,6 +216,10 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     }
                 } else if (!cap_byref && zc_sysv_sse8(c, &ps->type, fn->is_ms_abi)) {
                     if (fp_idx < fp_regs) fp_idx++; else stack_named++;
+                } else if ((ps->type.tag == TYPE_INT128 || ps->type.tag == TYPE_UINT128) &&
+                           zc_sysv_record_needs_fit(c, 16, fn->is_ms_abi)) {
+                    if (gp_idx + 2 > gp_regs) stack_named = ((stack_named + 1) & ~1) + 2;
+                    else gp_idx += 2;
                 } else if (pmulti && zc_sysv_record_needs_fit(c, ps->type.size, fn->is_ms_abi) &&
                            (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
                            zc_sysv_record_spills(zc_struct_unit_is_fp(&ps->type, 0),
@@ -1041,7 +1045,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                  * wholly on the stack: read both units from there and take
                  * no register (zc_sysv_record_spills is the static form). */
                 uint16_t whole_done_lbl = 0;
-                if (!is_i128_va64 && zc_sysv_record_needs_fit(c, struct_sz, false)) {
+                if (zc_sysv_record_needs_fit(c, is_i128_va64 ? 16 : struct_sz, false)) {
+                    if (is_i128_va64) i128_hi_temp = zc_alloc_temp(c);
                     ZcSysvUnits units = zc_sysv_record_units_ti(c, t_t);
                     int need_fp = (units.fp[0] ? 1 : 0) + (units.fp[1] ? 1 : 0);
                     uint16_t mem_lbl = c->ir.next_label++;
@@ -1095,7 +1100,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     ir_emit_mov_imm(c, o8, 8);
                     int second = zc_alloc_temp(c);
                     ir_emit_add(c, second, ovf, o8);
-                    ir_emit_deref(c, VREG_2, second);
+                    ir_emit_deref(c, is_i128_va64 ? i128_hi_temp : VREG_2, second);
                     int past = zc_alloc_temp(c);
                     ir_emit_add(c, past, second, o8);
                     ir_emit_store_64(c, past, addr_ovf_field);
@@ -1134,7 +1139,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     uint16_t a_lbl = c->ir.next_label++;
                     ir_emit_je(c, (uint32_t)cd, o_lbl);
                     int dst = (ch == 0) ? result_temp
-                                : (is_i128_va64 ? zc_alloc_temp(c) : VREG_2);
+                                : (!is_i128_va64 ? VREG_2
+                                   : i128_hi_temp != TEMP_NONE ? i128_hi_temp : zc_alloc_temp(c));
                     if (is_i128_va64 && ch == 1) i128_hi_temp = dst;
                     ir_emit_deref(c, dst, cp);
                     int n8 = zc_alloc_temp(c);

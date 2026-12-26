@@ -752,7 +752,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             } else if (is_multi_chunk_struct && (sym->type.size > zero_cc_abi_agg_ref_threshold(c, sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)) ||
                        (c->tgt.isa == ISA_X86_64 && !is_ms_fn && zc_abi_x87_record_arg(c, &sym->type)) ||
                        (zc_sysv_record_needs_fit(c, sym->type.size, is_ms_fn) &&
-                        (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
+                        (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION || is_128_scalar) &&
                         zc_sysv_record_spills(zc_struct_unit_is_fp(&sym->type, 0),
                                               zc_struct_unit_is_fp(&sym->type, 1), int_idx,
                                               BE(c)->conv->int_arg_reg_count, xmm_idx,

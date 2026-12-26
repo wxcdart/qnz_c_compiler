@@ -549,18 +549,21 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
      * 32*ci + 8j). */
     for (size_t ci = 0; ci < C; ci++) {
         int slots;
-        bool isfp;
+        bool isfp, cap_mem = false;
         if (nf->nested_capture_byref[ci]) {
             slots = 1; isfp = false;
         } else {
             const ZeroCCType *t = &nf->nested_capture_types[ci];
             slots = zc_x86_tramp_units(t);
             isfp = zero_cc_tramp_unit_is_fp(t);
+            cap_mem = zc_tramp_record_spills(c, nf, t, gpr_run, xmm_run);
+            if (cap_mem && t->align > 8) decl_stack_run = (decl_stack_run + 1) & ~1;
         }
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;
-            if (isfp)      u[n].fin_slot = xmm_run < 8 ? xmm_run++ : -1;
+            if (cap_mem)   u[n].fin_slot = -1;
+            else if (isfp) u[n].fin_slot = xmm_run < 8 ? xmm_run++ : -1;
             else           u[n].fin_slot = gpr_run < 6 ? gpr_run++ : -1;
             u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
             u[n].src = 0;

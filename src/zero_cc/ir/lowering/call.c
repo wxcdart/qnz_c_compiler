@@ -2223,8 +2223,9 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         }
         int hi_temp = zc_alloc_temp(c);
         ir_emit_hi128(c, hi_temp, (*temp));
-        int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
-        (*gp_stream)++;
+        bool whole = zc_sysv_record_needs_fit(c, 16, callee_is_ms_abi) && *gp_stream + 2 > gp_regs_avail;
+        if (whole) *stack_arg_count = (*stack_arg_count + 1) & ~1; /* 16-byte slot */
+        int_spill_stack_pos[(*int_arg_idx)] = zc_call_gp_word(whole, gp_stream, gp_regs_avail, stack_arg_count);
         if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
             c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
             c->loc.stack_frame += 8;
@@ -2232,8 +2233,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
             ir_emit_store(c, (*temp), BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
             (*int_arg_idx)++;
         }
-        int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
-        (*gp_stream)++;
+        int_spill_stack_pos[(*int_arg_idx)] = zc_call_gp_word(whole, gp_stream, gp_regs_avail, stack_arg_count);
         if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
             c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
             c->loc.stack_frame += 8;

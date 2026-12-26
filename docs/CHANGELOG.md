@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1302: x86-64: an `__int128` argument that does not fit two registers
+  is now passed wholly on the stack in a 16-byte aligned slot, as GCC does.
+  Calls between ZeroCC and GCC code could silently receive wrong values.
 - Sprint 1301: x86-64: a 9-16 byte struct or union argument that does not fit
   the remaining registers is now passed wholly on the stack, as GCC does.
   Calls between ZeroCC and GCC code could silently receive wrong values.

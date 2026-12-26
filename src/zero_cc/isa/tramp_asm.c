@@ -187,10 +187,12 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
             a64_tramp_even(p->u, &n, &gpr_run, &decl_stack_run, t);
             if (gpr_run == 7 && a64_tramp_pair(t)) gpr_run = 8;
         }
+        bool cap_mem = zc_tramp_record_spills(c, nf, t, gpr_run, fp_run);
+        if (cap_mem && is_x86 && t->align > 8) decl_stack_run = (decl_stack_run + 1) & ~1;
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return false;
             p->u[n].is_fp = isfp;
-            p->u[n].fin_slot = isfp ? (fp_run < 8 ? fp_run++ : -1)
+            p->u[n].fin_slot = cap_mem ? -1 : isfp ? (fp_run < 8 ? fp_run++ : -1)
                                     : (gpr_run < p->gpr_cap ? gpr_run++ : -1);
             p->u[n].fin_stack = p->u[n].fin_slot < 0 ? decl_stack_run++ : -1;
             if (big_struct) {
