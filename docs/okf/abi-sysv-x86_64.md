@@ -35,6 +35,7 @@ ZeroCC implements the System V AMD64 ABI for x86-64 in JIT and AOT, verified by 
 - **`long double` typedef parameters (Sprint 1307):** the parameter parser keeps `is_long_double` from the resolved typedef, on x86-64 only (other ISAs keep the double model until nested-function `long double` parameters work). Test `s39_ldouble_typedef`.
 - **`_Complex double` (Sprint 1308):** with one XMM register left it goes wholly to the stack (`zc_sysv_cx_spills`), at caller, callee entry, `va_start`, `va_arg` and nested stubs. Test `s40_cdouble_tail`.
 - **Padding-only eightbyte (Sprint 1309):** an over-aligned record whose second eightbyte has no member takes one register for it (`zc_sysv_tail_empty`); on the stack it keeps both slots. Test `s41_padded_tail`.
+- **Misaligned members (Sprint 1310):** a 9-16 byte record with a member off its natural alignment is MEMORY class (`zc_abi_sysv_unaligned_record`): stack argument, hidden-pointer return. At most 8 bytes is still open. Test `s42_packed_memory`.
 
 ### Float model at the boundary (115m)
 

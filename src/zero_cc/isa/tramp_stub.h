@@ -56,6 +56,14 @@ static inline bool zc_tramp_param_is_fp(const ZeroCCCompiler *c, const ZeroCCFun
     return zero_cc_tramp_unit_is_fp(t) || zc_sysv_sse8(c, t, nf->is_ms_abi);
 }
 
+/* Stack words of a parameter that is MEMORY class at 16 bytes or less, else 0. */
+static inline int zc_tramp_memory_words(const ZeroCCCompiler *c, const ZeroCCFunction *nf,
+                                        const ZeroCCType *t, bool ext80) {
+    int words = zc_x87_tramp_stack_words(t, ext80);
+    if (!words && !nf->is_ms_abi && zc_abi_sysv_unaligned_record(c, t)) return 2;
+    return words;
+}
+
 /* x86-64: does this record, __int128 or _Complex double go wholly to the stack, with `gp_used` and
  * `fp_used` argument registers already taken (zc_sysv_record_spills)? A stub
  * asks once for the entry layout and once for the final one. Records with an
@@ -160,13 +168,14 @@ static inline int zc_x86_tramp_units(const ZeroCCType *t) {
 static inline int zc_x86_tramp_total_units(const ZeroCCCompiler *c, const ZeroCCFunction *fn) {
     bool ext80 = c->opts.ext80_long_double && !fn->is_ms_abi;
     int total = (ext80 ? zero_cc_abi_type_uses_sret_var(c, &fn->return_type, false, fn->is_variadic)
-                       : fn->ret_struct_sz > 16) + 2 * fn->goto_pair_count;
+                       : fn->ret_struct_sz > 16 ||
+                         (!fn->is_ms_abi && zc_abi_sysv_unaligned_record(c, &fn->return_type))) + 2 * fn->goto_pair_count;
     for (size_t i = 0; i < fn->param_count; i++) {
         if (i < fn->nested_captured_count) {
             total += fn->nested_capture_byref[i] ? 1 : zc_x86_tramp_units(&fn->nested_capture_types[i]);
         } else {
             const ZeroCCType *t = &fn->param_types[i];
-            int memory_words = zc_x87_tramp_stack_words(t, ext80);
+            int memory_words = zc_tramp_memory_words(c, fn, t, ext80);
             int record_words = zc_x86_tramp_record_words(c, fn, t);
             total += memory_words ? memory_words
                    : record_words ? record_words : zc_x86_tramp_units(t);

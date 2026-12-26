@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1310: x86-64: a 9 to 16 byte record with a misaligned member (for
+  example a packed `char` then `double`) used registers. It is now passed on the
+  stack and returned through a hidden pointer, as GCC does. Smaller packed
+  records are unchanged.
 - Sprint 1309: x86-64: a record whose second eightbyte is only padding (for
   example two `int`s with `aligned(16)`) used two argument registers. It now
   uses one, as GCC does. Calls with GCC code got wrong values.

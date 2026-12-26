@@ -6,9 +6,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-| Sprint | Title | Owner | Status | Base | Expires | Order |
-| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1310 | [A record with a misaligned member is MEMORY class on x86-64](in-flight/1310.md) | Instinct compiler lane | claimed | `5439b79bb9f5e0159fe0864a495d58b40a2c6abf` | 2027-01-02T10:02:00-05:00 |  |
+_None._
 
 ## Parked claims
 

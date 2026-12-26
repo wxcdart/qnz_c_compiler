@@ -530,7 +530,8 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     size_t U = nf->param_count - C;
     bool ext80 = c->opts.ext80_long_double && !nf->is_ms_abi;
     bool has_sret = ext80 ? zero_cc_abi_type_uses_sret_var(c, &nf->return_type, false, nf->is_variadic)
-                         : nf->ret_struct_sz > 16;
+                         : nf->ret_struct_sz > 16 ||
+                           (!nf->is_ms_abi && zc_abi_sysv_unaligned_record(c, &nf->return_type));
 
     ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
     int n = 0, gpr_run = 0, xmm_run = 0, decl_stack_run = 0;
@@ -589,7 +590,7 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     int ugpr = 0, uxmm = 0;
     for (size_t ui = 0; ui < U; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
-        int memory_words = zc_x87_tramp_stack_words(t, ext80);
+        int memory_words = zc_tramp_memory_words(c, nf, t, ext80);
         if (!memory_words && zc_x86_tramp_record_words(c, nf, t)) {
             ZcX86TrampSlot in[ZERO_CC_TRAMP_MAX_UNITS], out[ZERO_CC_TRAMP_MAX_UNITS];
             int egp = ugpr + (has_sret ? 1 : 0);
@@ -616,7 +617,7 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
         }
         int slots = memory_words ? memory_words : zc_x86_tramp_units(t);
         bool isfp = !memory_words && zc_tramp_param_is_fp(c, nf, t);
-        if (memory_words) {
+        if (zc_x87_tramp_stack_words(t, ext80)) {
             entry_stack_n = (entry_stack_n + 1) & ~1;
             decl_stack_run = (decl_stack_run + 1) & ~1;
         }

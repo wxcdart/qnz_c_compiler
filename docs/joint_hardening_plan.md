@@ -714,6 +714,10 @@ x86-64 ratchet 178 to 168.
 **Slice D, eighth bug (Sprint 1309).** A padding-only second eightbyte
 (over-aligned record) took a register. x86-64 ratchet 168 to 116.
 
+**Slice D, ninth bug (Sprint 1310).** A 9-16 byte record with a misaligned
+member was not MEMORY class. x86-64 ratchet 116 to 68. Packed records of at
+most 8 bytes are not covered by the matrix and are still open.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

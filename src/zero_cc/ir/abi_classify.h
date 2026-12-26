@@ -80,7 +80,40 @@ static inline bool zc_abi_struct_x87_return(const ZeroCCType *t) {
     return t && (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && zc_abi_x87_return_shape(t);
 }
 
+/* Does any scalar inside `t`, placed at byte `off`, sit off its natural
+ * alignment (a packed record)? */
+static inline bool zc_abi_unaligned_at(const ZeroCCType *t, size_t off) {
+    if (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) return false;
+    for (size_t i = 0; i < t->member_count; i++) {
+        const ZeroCCStructMember *m = &t->members[i];
+        if (m->is_bitfield || !m->size) continue;
+        size_t at = off + m->offset, size = m->size;
+        if (m->tag == TYPE_ARRAY && m->base && m->base->size) {
+            size = m->base->size;
+            if (zc_abi_unaligned_at(m->base, at) ||
+                (m->size > size && zc_abi_unaligned_at(m->base, at + size))) return true;
+        } else if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base) {
+            if (zc_abi_unaligned_at(m->base, at)) return true;
+            continue;
+        }
+        if (m->is_complex) size /= 2;
+        if ((size == 2 || size == 4 || size == 8 || size == 16) && at % size) return true;
+    }
+    return false;
+}
+
+/* SysV x86-64: a 9-16 byte record with a misaligned member is MEMORY class:
+ * stack argument, hidden-pointer return. Records of at most 8 bytes are not
+ * covered yet. */
+static inline bool zc_abi_sysv_unaligned_record(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && t && t->size > 8 && t->size <= 16 &&
+           zc_abi_unaligned_at(t, 0);
+}
+
+/* A record that travels on the stack at 16 bytes or less: x87 members or a
+ * misaligned member. */
 static inline bool zc_abi_x87_record_arg(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    if (zc_abi_sysv_unaligned_record(c, t)) return true;
     return t && (t->tag == TYPE_STRUCT || (c->opts.ext80_long_double && t->tag == TYPE_UNION)) &&
            zc_abi_type_has_ld_member(t);
 }
@@ -356,6 +389,7 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
         if (c && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi) {
             if (zc_abi_struct_x87_return(type)) return false; /* ST0 */
             if (c->opts.ext80_long_double && zc_abi_type_has_ld_member(type)) return true;
+            if (zc_abi_sysv_unaligned_record(c, type)) return true;
         }
         ABIStructClassification cl = zero_cc_classify_return(c, type);
         return cl.count == 0 || cl.classes[0] == ABI_CLASS_MEMORY;

@@ -42,7 +42,7 @@ static inline bool zc_abi_call_result_is_object(ZeroCCCompiler *c, ZeroCCASTAren
     if (type_is_struct_or_union(ti) && ti->details.record.tag &&
         c->tgt.isa == ISA_X86_64 && !c->is_win64_abi) {
         const ZeroCCType *st = zero_cc_find_struct(c, ti->details.record.tag);
-        if (zc_abi_struct_x87_return(st) ||
+        if (zc_abi_struct_x87_return(st) || zc_abi_sysv_unaligned_record(c, st) ||
             (c->opts.ext80_long_double && zc_abi_x87_record_arg(c, st))) return true;
     }
     /* Sprint 830: AArch32 HFA call returns in s/d lanes and is

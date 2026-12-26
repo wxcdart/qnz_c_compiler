@@ -223,6 +223,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                            zc_sysv_record_needs_fit(c, 16, fn->is_ms_abi)) {
                     if (gp_idx + 2 > gp_regs) stack_named = ((stack_named + 1) & ~1) + 2;
                     else gp_idx += 2;
+                } else if (pmulti && !fn->is_ms_abi && zc_abi_sysv_unaligned_record(c, &ps->type)) {
+                    stack_named += 2; /* MEMORY class: no register */
                 } else if (pmulti && zc_sysv_record_needs_fit(c, ps->type.size, fn->is_ms_abi) &&
                            (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
                            zc_sysv_record_spills(zc_struct_unit_is_fp(&ps->type, 0),
