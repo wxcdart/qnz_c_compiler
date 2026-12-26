@@ -133,9 +133,11 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         }
         if (c->tgt.isa == ISA_AARCH64) a64_tramp_entry_pair(&e_gpr, &e_shared, t);
         if (memory_words) e_shared = (e_shared + 1) & ~1;
+        bool entry_mem = memory_words || zc_tramp_record_spills(c, nf, t, e_gpr, e_fp);
+        if (entry_mem && is_x86 && t->align > 8) e_shared = (e_shared + 1) & ~1;
         for (int w = 0; w < slots && ue_n < ZERO_CC_TRAMP_MAX_UNITS; w++) {
             /* AArch32 advances its cursor per word below. */
-            int sidx = memory_words ? p->gpr_cap
+            int sidx = entry_mem ? p->gpr_cap
                      : (isfp ? e_fp : e_gpr) + (c->tgt.isa == ISA_AARCH32 ? 0 : w);
             int cap = isfp ? 8 : p->gpr_cap;
             ue_isfp[ue_n] = isfp;
@@ -146,7 +148,7 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
                 if (isfp) e_fp++; else e_gpr++;
             }
         }
-        if (!memory_words && c->tgt.isa != ISA_AARCH32) {
+        if (!entry_mem && c->tgt.isa != ISA_AARCH32) {
             if (isfp) e_fp += slots; else e_gpr += slots;
         }
     }
@@ -234,10 +236,12 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
             a64_tramp_even(p->u, &n, &gpr_run, &decl_stack_run, t);
             if (gpr_run == 7 && a64_tramp_pair(t)) gpr_run = 8;
         }
+        bool final_mem = memory_words || zc_tramp_record_spills(c, nf, t, gpr_run, fp_run);
+        if (final_mem && is_x86 && t->align > 8) decl_stack_run = (decl_stack_run + 1) & ~1;
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS || (!h->lanes && j >= ue_n)) return false;
             p->u[n].is_fp = isfp;
-            p->u[n].fin_slot = memory_words ? -1 : isfp ? (fp_run < 8 ? fp_run++ : -1)
+            p->u[n].fin_slot = final_mem ? -1 : isfp ? (fp_run < 8 ? fp_run++ : -1)
                                     : (gpr_run < p->gpr_cap ? gpr_run++ : -1);
             p->u[n].fin_stack = p->u[n].fin_slot < 0 ? decl_stack_run++ : -1;
             if (h->lanes) { /* rebuilt object: address or words */

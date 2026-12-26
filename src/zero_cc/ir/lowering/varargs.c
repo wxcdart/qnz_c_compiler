@@ -216,6 +216,13 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     }
                 } else if (!cap_byref && zc_sysv_sse8(c, &ps->type, fn->is_ms_abi)) {
                     if (fp_idx < fp_regs) fp_idx++; else stack_named++;
+                } else if (pmulti && zc_sysv_record_needs_fit(c, ps->type.size, fn->is_ms_abi) &&
+                           (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
+                           zc_sysv_record_spills(zc_struct_unit_is_fp(&ps->type, 0),
+                                                 zc_struct_unit_is_fp(&ps->type, 1),
+                                                 gp_idx, gp_regs, fp_idx, fp_regs)) {
+                    int slots = ps->type.align > 8 ? (int)(ps->type.align / 8) : 1;
+                    stack_named = ((stack_named + slots - 1) & ~(slots - 1)) + 2;
                 } else if (pmulti) {
                     int chunks = (int)((ps->type.size + 7) / 8);
                     if (c->tgt.isa == ISA_AARCH64 && chunks == 2 && zc_a64_even_pair(&ps->type)) { /* C.10 */
@@ -1030,6 +1037,71 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 ir_emit_label(c, ha_lbl);
             } else if (is_struct2) {
                 int i128_hi_temp = TEMP_NONE;
+                /* A record that does not fit the registers left was passed
+                 * wholly on the stack: read both units from there and take
+                 * no register (zc_sysv_record_spills is the static form). */
+                uint16_t whole_done_lbl = 0;
+                if (!is_i128_va64 && zc_sysv_record_needs_fit(c, struct_sz, false)) {
+                    ZcSysvUnits units = zc_sysv_record_units_ti(c, t_t);
+                    int need_fp = (units.fp[0] ? 1 : 0) + (units.fp[1] ? 1 : 0);
+                    uint16_t mem_lbl = c->ir.next_label++;
+                    uint16_t reg_lbl = c->ir.next_label++;
+                    whole_done_lbl = c->ir.next_label++;
+                    for (int bank = 0; bank < 2; bank++) {
+                        int need = bank ? need_fp : 2 - need_fp;
+                        for (int n = 0; n < need; n++) {
+                            /* Save-slot cursors step down by 8 to their end. */
+                            int ptr_off = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, ptr_off, bank ? 16 : 0);
+                            int ptr_field = zc_alloc_temp(c);
+                            ir_emit_add(c, ptr_field, ap_addr, ptr_off);
+                            int end_off = zc_alloc_temp(c);
+                            ir_emit_mov_imm(c, end_off, bank ? 24 : 8);
+                            int end_field = zc_alloc_temp(c);
+                            ir_emit_add(c, end_field, ap_addr, end_off);
+                            int ptr = zc_alloc_temp(c);
+                            ir_emit_deref(c, ptr, ptr_field);
+                            if (n) {
+                                int m8 = zc_alloc_temp(c);
+                                ir_emit_mov_imm(c, m8, -8);
+                                int next = zc_alloc_temp(c);
+                                ir_emit_add(c, next, ptr, m8);
+                                ptr = next;
+                            }
+                            int end = zc_alloc_temp(c);
+                            ir_emit_deref(c, end, end_field);
+                            int diff = zc_alloc_temp(c);
+                            ir_emit_sub(c, diff, ptr, end);
+                            ir_emit_je(c, (uint32_t)diff, mem_lbl);
+                        }
+                    }
+                    ir_emit_jmp(c, reg_lbl);
+                    ir_emit_label(c, mem_lbl);
+                    int ovf = zc_alloc_temp(c);
+                    ir_emit_deref(c, ovf, addr_ovf_field);
+                    if (type_align(t_t) > 8) {
+                        int am1 = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, am1, 15);
+                        int up = zc_alloc_temp(c);
+                        ir_emit_add(c, up, ovf, am1);
+                        int mk = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, mk, -16);
+                        int aligned = zc_alloc_temp(c);
+                        ir_emit_and(c, aligned, up, mk);
+                        ovf = aligned;
+                    }
+                    ir_emit_deref(c, result_temp, ovf);
+                    int o8 = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, o8, 8);
+                    int second = zc_alloc_temp(c);
+                    ir_emit_add(c, second, ovf, o8);
+                    ir_emit_deref(c, VREG_2, second);
+                    int past = zc_alloc_temp(c);
+                    ir_emit_add(c, past, second, o8);
+                    ir_emit_store_64(c, past, addr_ovf_field);
+                    ir_emit_jmp(c, whole_done_lbl);
+                    ir_emit_label(c, reg_lbl);
+                }
                 /* 16B (or 9-16B) struct va_arg: two 8-byte chunks, but
                  * each chunk needs its OWN GP-exhaustion check - the
                  * chunks can straddle the register-stack boundary (the
@@ -1082,6 +1154,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     ir_emit_store_64(c, co2, addr_ovf_field);
                     ir_emit_label(c, a_lbl);
                 }
+                if (whole_done_lbl) ir_emit_label(c, whole_done_lbl);
                 if (is_i128_va64 && i128_hi_temp != TEMP_NONE) {
                     /* Consumer expects a GPR128 pair temp, not the
                      * struct convention (chunk1 in VREG_2). */

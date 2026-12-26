@@ -72,6 +72,23 @@ static inline ZcSysvUnits zc_sysv_record_units_ti(const ZeroCCCompiler *c, const
     return u;
 }
 
+/* Argument placement (psABI 3.2.3): a 9-16 byte record is never split
+ * between registers and the stack. When its two eightbytes do not both fit in
+ * the registers left, the whole record goes to the stack and consumes none, so
+ * a later argument can still take them. Caller, callee entry, va_start and
+ * va_arg ask this. `fp0`/`fp1` are the units' classes, `gp_used`/`fp_used`
+ * the argument registers already taken. */
+static inline bool zc_sysv_record_needs_fit(const ZeroCCCompiler *c, size_t size, bool ms_abi) {
+    return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !ms_abi && size > 8 && size <= 16;
+}
+
+static inline bool zc_sysv_record_spills(bool fp0, bool fp1, int gp_used, int gp_regs,
+                                         int fp_used, int fp_regs) {
+    int need_fp = (fp0 ? 1 : 0) + (fp1 ? 1 : 0);
+    int need_gp = 2 - need_fp;
+    return (need_gp && gp_used + need_gp > gp_regs) || (need_fp && fp_used + need_fp > fp_regs);
+}
+
 /* Decoupled ABI query: check if an 8B unit of a struct/union is an FP/SSE class unit */
 static inline bool zc_abi_unit_is_fp(ZeroCCCompiler *c, const TypeInfo *t, int u) {
     if (!zc_target_traits(c)->struct_units_split_fp) return false;

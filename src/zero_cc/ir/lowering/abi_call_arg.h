@@ -1,0 +1,33 @@
+#ifndef ZERO_CC_LOWERING_ABI_CALL_ARG_H
+#define ZERO_CC_LOWERING_ABI_CALL_ARG_H
+
+/* Caller side of argument placement (Joint 11). Include after
+ * zero_cc/ir/lowering/internal.h. */
+
+/* Must this record argument go wholly to the stack (zc_sysv_record_spills)?
+ * `arg_node` is NULL for an argument that is not such a candidate. */
+static inline bool zc_call_record_spills(ZeroCCCompiler *c, ZeroCCASTNode *arg_node,
+                                         size_t size, bool ms_abi, int gp_used, int gp_regs,
+                                         int fp_used, int fp_regs) {
+    if (!arg_node || !zc_sysv_record_needs_fit(c, size, ms_abi)) return false;
+    ZcSysvUnits units = zc_sysv_record_units_ti(c, ast_node_get_typeinfo(c, arg_node));
+    return zc_sysv_record_spills(units.fp[0], units.fp[1], gp_used, gp_regs, fp_used, fp_regs);
+}
+
+/* A record held in the result register pair (`low`, VREG_2), such as a call
+ * result, has no object for a stack copy to read: give it one. Returns the
+ * address. */
+static inline int zc_call_pair_object(ZeroCCCompiler *c, int low) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 16;
+    int first = zc_alloc_temp(c);
+    ir_emit_mov_reg(c, first, low);
+    int high = zc_alloc_temp(c);
+    ir_emit_mov_reg(c, high, VREG_2);
+    ir_emit_store(c, first, BE(c)->fp_reg, -c->loc.stack_frame);
+    ir_emit_store(c, high, BE(c)->fp_reg, -c->loc.stack_frame + 8);
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+    return addr;
+}
+
+#endif /* ZERO_CC_LOWERING_ABI_CALL_ARG_H */

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1301: x86-64: a 9-16 byte struct or union argument that does not fit
+  the remaining registers is now passed wholly on the stack, as GCC does.
+  Calls between ZeroCC and GCC code could silently receive wrong values.
 - Sprint 1300: x86-64 record returns ask one query which halves travel in SSE
   registers (Joint 11 slice D, part 1). No compiler behavior changes.
 - Sprint 1299: moved struct-return placement behind two queries and one

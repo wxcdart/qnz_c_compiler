@@ -593,11 +593,16 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
             entry_stack_n = (entry_stack_n + 1) & ~1;
             decl_stack_run = (decl_stack_run + 1) & ~1;
         }
+        bool entry_mem = memory_words ||
+            zc_tramp_record_spills(c, nf, t, ugpr + (has_sret ? 1 : 0), uxmm);
+        bool final_mem = memory_words || zc_tramp_record_spills(c, nf, t, gpr_run, xmm_run);
+        if (entry_mem && t->align > 8) entry_stack_n = (entry_stack_n + 1) & ~1;
+        if (final_mem && t->align > 8) decl_stack_run = (decl_stack_run + 1) & ~1;
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;
             int entry_slot, entry_stack = -1;
-            if (memory_words) { entry_slot = -1; entry_stack = entry_stack_n++; }
+            if (entry_mem) { entry_slot = -1; entry_stack = entry_stack_n++; }
             else if (isfp) {
                 entry_slot = uxmm++;
                 if (entry_slot >= 8) { entry_slot = -1; entry_stack = entry_stack_n++; }
@@ -605,7 +610,7 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
                 entry_slot = ugpr++ + (has_sret ? 1 : 0);
                 if (entry_slot >= 6) { entry_slot = -1; entry_stack = entry_stack_n++; }
             }
-            if (memory_words) u[n].fin_slot = -1;
+            if (final_mem)   u[n].fin_slot = -1;
             else if (isfp)   u[n].fin_slot = xmm_run < 8 ? xmm_run++ : -1;
             else             u[n].fin_slot = gpr_run < 6 ? gpr_run++ : -1;
             u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;

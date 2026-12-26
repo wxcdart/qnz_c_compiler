@@ -6,6 +6,7 @@
 
 #include "zero_cc/ir/lowering/a64_pair.h"
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/abi_call_arg.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/a64_hfa_ret.h"
@@ -1898,7 +1899,9 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         }
         arg_ld_mem = zc_abi_x87_record_arg(c, lst);
     }
-    if ((arg_struct_sz > zero_cc_abi_agg_ref_threshold(c, !arg_is_struct_u) || arg_ld_mem) && (arg_is_struct_u || zc_target_is_32bit(c))) {
+    bool arg_pair_spills = zc_call_record_spills(c, arg_is_struct_u && !arg_ld_mem ? arg_node : NULL,
+        arg_struct_sz, callee_is_ms_abi, *gp_stream, gp_regs_avail, *fp_stream, fp_regs_avail);
+    if ((arg_struct_sz > zero_cc_abi_agg_ref_threshold(c, !arg_is_struct_u) || arg_ld_mem || arg_pair_spills) && (arg_is_struct_u || zc_target_is_32bit(c))) {
         if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
             /* System V AMD64: a by-value struct/union LARGER than
              * 16 bytes is a MEMORY-class argument - the CALLER lays
@@ -1932,6 +1935,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
              * `temp` already holds the value's address. */
             big_src_addr = (*temp);
         }
+        if (big_src_addr == TEMP_NONE && arg_pair_spills) big_src_addr = zc_call_pair_object(c, *temp);
         if (big_src_addr != TEMP_NONE && !big_mem_arg) big_struct_ptr_conv = true;
     }
     /* SysV x86-64: a vector argument that cannot take the
@@ -1996,12 +2000,10 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     bool emit_vl_shadow = (arg_is_vl && callee_extern_vl && zc_target_traits(c)->has_sysv_va_list);
     bool mem_arg_range_done = false;  /* range entry covers all chunks */
     int mem_arg_chunk_src = TEMP_NONE; /* per-chunk source address (x86-64 mem arg) */
-    /* Sprint 527: a >16B struct with long double members crosses the
-     * SysV boundary as a MEMORY object with true 80-bit slots; the
-     * internal object keeps double-model values. Copy to a private
-     * frame buffer and convert outbound there (never in place: the
-     * caller's object must keep its internal representation). The
-     * callee prologue converts inbound symmetrically. */
+    /* Sprint 527: a >16B struct with long double members crosses SysV as a
+     * MEMORY object with true 80-bit slots. Convert in a private frame
+     * buffer, never in place: the caller's object keeps the internal
+     * double-model form. The callee prologue converts inbound. */
     if (big_mem_arg && big_src_addr != TEMP_NONE &&
         c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi) {
         const ZeroCCType *st = NULL;
@@ -2025,10 +2027,8 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
             big_src_addr = buf_t;
         }
     }
-    /* Sprint 527: a MEMORY-class stack argument keeps its type
-     * alignment (LD structs are align-16): round the stack slot index
-     * up before chunk assignment, or a preceding odd stack slot shifts
-     * the object by 8 bytes vs gcc. */
+    /* Sprint 527: a MEMORY stack argument keeps its type alignment (LD
+     * structs are align-16), or an odd preceding slot shifts it by 8. */
     if (big_mem_arg && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi) {
         size_t al = 8;
         if (arg_struct_sym) al = arg_struct_sym->type.align;

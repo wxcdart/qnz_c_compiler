@@ -678,6 +678,12 @@ byte record are SSE. Still to move in slice D: arguments at caller and callee
 entry, `va_start`/`va_arg`, one-eightbyte records, x87, vectors, Win64 and
 the stubs.
 
+**Slice D, first bug (Sprint 1301).** x86-64 caller, callee entry,
+`va_start` and `va_arg` ask `zc_sysv_record_spills`, so a two-eightbyte record
+is never split between registers and the stack. 197 x86-64 matrix results left
+the known-wrong list (716 to 519). `__int128` has the same rule and is still
+open.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet
