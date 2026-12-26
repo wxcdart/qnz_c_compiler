@@ -353,7 +353,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                 }
                 if (target_an && target_an->tag == NODE_IDENT && target_an->s.str) {
                     const char *cand = target_an->s.str;
-                    if (zero_cc_resolve_callee(c, cand)) {
+                    if (zc_can_devirtualize(c, cand)) {
                         arg_fn_target = cand;
                     } else if (c->lowering.inlining.active_depth > 0) {
                         for (int ap = 0; ap < c->lowering.inlining.param_count; ap++) {

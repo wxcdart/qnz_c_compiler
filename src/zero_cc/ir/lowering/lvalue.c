@@ -261,7 +261,8 @@ int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef r
             ir_emit_global_addr(c, addr_temp, gv);
             return addr_temp;
         }
-        ZeroCCFunction *fn = zero_cc_find_function(c, operand->s.str);
+        ZeroCCFunction *fn = zero_cc_resolve_callee(c, operand->s.str);
+        if (!fn || !fn->is_nested) fn = zero_cc_find_function(c, operand->s.str);
         if (fn) {
             int addr_temp = zc_lower_fn_value(c, fn);
             if (addr_temp >= 0) return addr_temp;

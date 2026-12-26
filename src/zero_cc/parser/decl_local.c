@@ -846,7 +846,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                              *                      user_param_0, user_param_1, ...)
                              * Callers pass the current values of captured
                              * variables when invoking the nested function. */
-                            nf->nested_enclosing_fn_idx = (c->syms.function_count >= 2) ? (c->syms.function_count - 2) : (size_t)-1;
+                            nf->nested_enclosing_fn_idx = c->syms.tramp_pool_parse_owner - 1; /* the body being parsed */
                             nf->enclosing_local_count = c->loc.count;
                             if (c->loc.count > 0) {
                                 Arena *farena = zero_cc_get_fn_arena(c);

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1304: fixed three nested-function bugs. With optimization on, a
+  captured variable could read as garbage after a tail call or in a callback
+  passed on from another nested function, and the second nested function in a
+  body could be confused with a same-named one elsewhere.
 - Sprint 1303: x86-64: calling a nested function through a pointer now passes
   large structs, structs with float or double members and 16-byte vectors
   where the callee reads them. The callee could silently receive wrong values,

@@ -313,7 +313,10 @@ int zc_lower_expr_ident(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
                 c->expr.is_float = 0;
                 return temp;
             }
-            ZeroCCFunction *fn = zero_cc_find_function(c, name);
+            /* a nested function of this activation or an enclosing one, else
+             * the file-scope name */
+            ZeroCCFunction *fn = zero_cc_resolve_callee(c, name);
+            if (!fn || !fn->is_nested) fn = zero_cc_find_function(c, name);
             if (fn) {
                 fn->is_addr_taken = true;
                 int temp = zc_lower_fn_value(c, fn);

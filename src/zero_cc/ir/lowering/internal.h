@@ -899,6 +899,16 @@ static inline void ir_emit_global_addr(ZeroCCCompiler *c, uint32_t temp, const Z
     else ir_emit_mov_global(c, temp, gv->name);
 }
 
+/* Whether an inlined call through an argument naming `cand` may call that
+ * function directly. Inside a nested function the captured names are pointer
+ * mirrors the inlined body cannot see, so a capturing target keeps its
+ * callback stub. */
+static inline bool zc_can_devirtualize(ZeroCCCompiler *c, const char *cand) {
+    const ZeroCCFunction *target = zero_cc_resolve_callee(c, cand);
+    const ZeroCCFunction *host = zero_cc_get_current_fn(c);
+    return target && !(host && host->is_nested && target->is_nested && target->nested_captured_count);
+}
+
 #include "zero_cc/ir/lowering/x86_tramp_pool_lower.h"
 
 /* Phase 3b: lower the address of a function as a VALUE (assignment, call

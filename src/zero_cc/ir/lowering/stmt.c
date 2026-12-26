@@ -128,6 +128,20 @@ static bool zc_expr_has_local_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
     return zc_expr_has_local_addr_depth(c, arena, ref, 0);
 }
 
+/* A nested function reads its enclosing frame through the addresses in its
+ * hidden parameters or callback context, so a function that has one must keep
+ * its frame across every call. */
+static bool zc_frame_reachable_from_nested(const ZeroCCCompiler *c, const ZeroCCFunction *fn) {
+    size_t fn_idx = (size_t)(fn - c->syms.functions);
+    for (size_t f = 0; f < c->syms.function_count; f++) {
+        const ZeroCCFunction *nf = &c->syms.functions[f];
+        if (nf->is_nested && !nf->is_tramp_stub && nf->nested_enclosing_fn_idx == fn_idx &&
+            (nf->nested_captured_count || nf->goto_pair_count))
+            return true;
+    }
+    return false;
+}
+
 /* Sprint 229 & 234: Tail Call Optimization (TCO) helper for self and sibling tail calls */
 static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef call_ref, ZeroCCASTNode *call_node) {
     if (!c || !call_node || c->opts.opt_level < OPT_LEVEL_O1) return false;
@@ -139,6 +153,7 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
      * must run in this activation's ordinary epilogue. */
     if (!cur_fn || cur_fn->is_variadic || cur_fn->has_tramp_pool_children) return false;
     if (cur_fn->is_nested && cur_fn->goto_pair_count > 0) return false;
+    if (zc_frame_reachable_from_nested(c, cur_fn)) return false;
     if (zc_group_current_result(c, &cur_fn->return_type).indirect) return false;
     /* A local whose address was taken may be reachable through a pointer
      * that outlives this frame: a self tail call re-enters the body and
