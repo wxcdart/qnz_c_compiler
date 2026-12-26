@@ -11,6 +11,7 @@
 #include "zero_cc/types/symbols.h"
 #include "zero_cc/types/vregs.h"
 #include "zero_cc/ir/hfa_return.h"
+#include "zero_cc/ir/lowering/abi_view.h"
 
 /*
  * Classify a struct/union or scalar type according to System V AMD64 ABI §3.2.3.
@@ -110,22 +111,26 @@ static inline bool zc_abi_sysv_unaligned_record(const ZeroCCCompiler *c, const Z
            zc_abi_unaligned_at(t, 0);
 }
 
-/* A 16-byte record whose members all cover one 16-byte vector. Its psABI
- * classes are SSE and SSEUP, so it is placed exactly like that vector. Any
- * other member (a float array in a union, say) changes the classes. */
+/* A 16-byte record whose psABI classes are SSE then SSEUP, so it is placed
+ * exactly like a vector: the high eightbyte holds only the upper half of a
+ * 16-byte vector and the low one holds nothing integer. A float array or a
+ * double pair sharing the high half makes it SSE, SSE; an integer makes that
+ * eightbyte INTEGER. */
+static inline bool zc_abi_leaf_vec_high(void *ctx, ZcAbiLeafKind kind) {
+    *(bool *)ctx = kind == ZC_ABI_LEAF_VEC128;
+    return *(bool *)ctx;
+}
+
+static inline bool zc_abi_leaf_not_integer(void *ctx, ZcAbiLeafKind kind) {
+    (void)ctx;
+    return kind != ZC_ABI_LEAF_OTHER;
+}
+
 static inline bool zc_abi_vector_record(const ZeroCCType *t) {
-    if (!t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || t->size != 16 ||
-        !t->member_count) return false;
-    for (size_t i = 0; i < t->member_count; i++) {
-        const ZeroCCStructMember *m = &t->members[i];
-        const ZeroCCType *in = m->base;
-        if (m->offset || m->size != 16 || m->is_complex || m->tag == TYPE_PTR) return false;
-        if (m->tag == TYPE_USER_0 || (in && in->tag == TYPE_USER_0 && in->size == 16)) continue;
-        /* a nested record or a one-element array of one */
-        if (in && m->tag == TYPE_ARRAY && in->size != 16) return false;
-        if (!zc_abi_vector_record(in)) return false;
-    }
-    return true;
+    if (!t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || t->size != 16) return false;
+    bool high = false;
+    return zc_abi_view_zt(t, 0, 8, 16, 0, zc_abi_leaf_vec_high, &high) && high &&
+           zc_abi_view_zt(t, 0, 0, 8, 0, zc_abi_leaf_not_integer, NULL);
 }
 
 /* A value the ABI passes as a vector: a vector, or on SysV x86-64 a record

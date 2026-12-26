@@ -16,6 +16,8 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1314** — a vector member is an SSE leaf in mixed records
+  (`abi-sysv-x86_64.md`).
 - **Sprint 1313** — a block-scope `extern` hides nothing
   (`frontend-and-types.md`).
 - **Sprint 1312** — a record wrapping a 16-byte vector is SSE+SSEUP

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1314: x86-64: a union of a vector and a float array or a long was
+  passed and returned in general registers, and a struct wrapping an 8-byte
+  vector likewise. They now use XMM registers, as GCC does. Calls with GCC code
+  got wrong values.
 - Sprint 1313: Sprint 1311 broke block-scope `extern` pointers: the name was
   treated as a new local and read garbage. It names the file-scope object again.
 - Sprint 1312: x86-64: a record that only wraps a 16-byte vector was passed and

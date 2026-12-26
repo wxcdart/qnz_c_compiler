@@ -17,7 +17,8 @@
 
 typedef enum {
     ZC_ABI_LEAF_FLOAT = 0,  /* binary or decimal floating, at most 8 bytes */
-    ZC_ABI_LEAF_OTHER = 1   /* integer, pointer, bit-field, wide floating, unknown */
+    ZC_ABI_LEAF_OTHER = 1,  /* integer, pointer, bit-field, wide floating, unknown */
+    ZC_ABI_LEAF_VEC128 = 2  /* 16-byte vector; an 8-byte one is a FLOAT leaf */
 } ZcAbiLeafKind;
 
 typedef bool (*ZcAbiLeafFn)(void *ctx, ZcAbiLeafKind kind);
@@ -27,6 +28,10 @@ typedef bool (*ZcAbiLeafFn)(void *ctx, ZcAbiLeafKind kind);
 static inline bool zc_abi_complex_is_float(const ZeroCCType *base) {
     return base && (base->tag == TYPE_FLOAT || base->tag == TYPE_DOUBLE) &&
            !base->is_long_double && !base->is_float128 && !base->is_decimal;
+}
+
+static inline ZcAbiLeafKind zc_abi_vector_leaf(size_t size) {
+    return size == 16 ? ZC_ABI_LEAF_VEC128 : size == 8 ? ZC_ABI_LEAF_FLOAT : ZC_ABI_LEAF_OTHER;
 }
 
 static inline bool zc_abi_view_zt(const ZeroCCType *t, size_t off, size_t lo, size_t hi,
@@ -50,6 +55,9 @@ static inline bool zc_abi_view_zt_member(const ZeroCCStructMember *mm, size_t of
     size_t mlo = off + mm->offset;
     if (mlo >= hi || mlo + mm->size <= lo) return true;
     if (mm->is_bitfield) return fn(ctx, ZC_ABI_LEAF_OTHER);
+    if (mm->tag == TYPE_USER_0 || (mm->tag != TYPE_ARRAY && mm->tag != TYPE_PTR && mm->base &&
+                                   mm->base->tag == TYPE_USER_0 && mm->base->size == mm->size))
+        return fn(ctx, zc_abi_vector_leaf(mm->size));
     if (mm->is_complex) {
         /* A scalar complex member has no base: its tag is the element type and
          * its size is both parts, so anything wider than two doubles is out. */
@@ -74,6 +82,7 @@ static inline bool zc_abi_view_zt(const ZeroCCType *t, size_t off, size_t lo, si
                                   int depth, ZcAbiLeafFn fn, void *ctx) {
     if (!t || depth > ZC_ABI_VIEW_MAX_DEPTH || t->size == 0) return true;
     if (off >= hi || off + t->size <= lo) return true;
+    if (t->tag == TYPE_USER_0) return fn(ctx, zc_abi_vector_leaf(t->size));
     if (t->is_complex)
         return fn(ctx, zc_abi_complex_is_float(t->base) ? ZC_ABI_LEAF_FLOAT : ZC_ABI_LEAF_OTHER);
     if (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) {
@@ -99,6 +108,7 @@ static inline bool zc_abi_view_ti(const TypeInfo *t, size_t off, size_t lo, size
     if (!t || depth > ZC_ABI_VIEW_MAX_DEPTH) return true;
     size_t sz = type_size(t);
     if (sz == 0 || off >= hi || off + sz <= lo) return true;
+    if (type_is_vector(t)) return fn(ctx, zc_abi_vector_leaf(sz));
     if (t->kind == TYPE_KIND_COMPLEX && t->details.array.base) {
         const TypeInfo *base = t->details.array.base;
         bool narrow = (base->kind == TYPE_KIND_FLOAT || base->kind == TYPE_KIND_DOUBLE) &&

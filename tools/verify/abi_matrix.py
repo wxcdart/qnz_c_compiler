@@ -91,7 +91,16 @@ TYPES = dict([
     # A vector member goes through a typedef: ZeroCC rejects the attribute
     # written directly on a member declaration.
     record("Vec", "V4f v;", ".v[0]:f .v[1]:f .v[2]:f .v[3]:f"),
+    record("Vec2f", "V2f v;", ".v[0]:f .v[1]:f"),
+    record("Vec2i", "V2i v;", ".v[0]:i .v[1]:i"),
+    record("Vec2x2", "V2f a; V2i b;", ".a[0]:f .a[1]:f .b[0]:i .b[1]:i"),
     ("UnionD", ("union { double d; long long l; }", [(".l", "i")])),
+    # A vector that shares a union changes class by what shares it (Sprint 1314).
+    ("UnionVF", ("union { V4f v; float f[4]; }", [(".f[%d]" % i, "f") for i in range(4)])),
+    ("UnionVL", ("union { V4f v; long l; }", [(".v[%d]" % i, "f") for i in range(4)])),
+    ("UnionVI", ("union { V4f v; int i[4]; }", [(".i[%d]" % i, "i") for i in range(4)])),
+    ("UnionVD", ("union { V4f v; double d; }", [(".v[%d]" % i, "f") for i in range(4)])),
+    ("UnionVDD", ("union { V4f v; double d[2]; }", [(".d[%d]" % i, "f") for i in range(2)])),
 ])
 
 # Default argument promotion changes these in a variadic call.
@@ -208,7 +217,7 @@ def rows_for(names, groups, target):
 
 def generate(work, rows):
     names = list(dict.fromkeys(name for name, _ in rows))
-    head = "#include <stdarg.h>\ntypedef float __attribute__((vector_size(16))) V4f;\n" + "".join(
+    head = "#include <stdarg.h>\ntypedef float __attribute__((vector_size(16))) V4f;\ntypedef float __attribute__((vector_size(8))) V2f;\ntypedef int __attribute__((vector_size(8))) V2i;\n" + "".join(
         "typedef %s T_%s;\n" % (TYPES[n][0], n) for n in names) + "".join(map(helpers, names))
     provider, main, calls = [], [], []
     for index, (name, pos) in enumerate(rows):

@@ -22,7 +22,7 @@
  * the eightbyte rule, once, for both type representations. */
 static inline bool zc_sysv_leaf_is_sse(void *ctx, ZcAbiLeafKind kind) {
     int *sse = (int *)ctx;
-    *sse = kind == ZC_ABI_LEAF_FLOAT;
+    *sse = kind != ZC_ABI_LEAF_OTHER;
     return *sse != 0; /* One non-floating leaf makes the unit INTEGER. */
 }
 

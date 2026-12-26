@@ -725,6 +725,11 @@ most 8 bytes are not covered by the matrix and are still open.
 two general registers. x86-64 ratchet 68 to 0. Mixed vector unions are not in
 the matrix and are still open.
 
+**Slice D, eleventh bug (Sprint 1314).** The type view reported a vector
+member as an integer leaf, so vector unions and wrapped 8-byte vectors used
+general registers. The view now has a vector leaf. The matrix gained union and
+8-byte vector rows; x86-64 stays at 0.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet
