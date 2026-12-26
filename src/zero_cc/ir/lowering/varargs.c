@@ -100,6 +100,14 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                                  p < fn->nested_captured_count + 2 * (size_t)fn->goto_pair_count;
                 if (c->tgt.isa == ISA_AARCH64 &&
                     zc_a64_hfa_named_cursor(c, zc_hfa_named_layout(c, fn, ps), &fp_idx, &stack_named)) continue;
+                if (c->tgt.isa == ISA_RISCV64 && !cap_byref && !goto_pair) {
+                    ZcHfaLayout hfa = zc_hfa_named_layout(c, fn, ps);
+                    if (zc_rv64_fp_record_fits(&hfa.rv, fp_idx, gp_idx, fp_regs, gp_regs)) {
+                        fp_idx += (int)hfa.rv.nfp;
+                        gp_idx += (int)(hfa.rv.n - hfa.rv.nfp);
+                        continue;
+                    }
+                }
                 if (c->tgt.isa == ISA_RISCV32 && !cap_byref && !goto_pair) {
                     ZcHfaLayout hfa = zc_hfa_named_layout(c, fn, ps);
                     /* A successful named FP placement uses no GP slots. */

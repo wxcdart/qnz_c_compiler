@@ -28,6 +28,7 @@
 #include "zero_cc/isa/x86/x86_tramp_pool.h"
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
 #include "zero_cc/isa/aarch64/a64_tramp_hfa.h"
+#include "zero_cc/isa/riscv/rv64_tramp_record.h"
 
 typedef struct {
     ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
@@ -43,6 +44,7 @@ typedef struct {
     int entry_st_off;
     int fp_stride;  /* entry FP save slot stride */
     ZcA64TrampHfa hfa[ZERO_CC_TRAMP_MAX_UNITS]; /* per user param */
+    ZcRvTrampImage rv_img;
 } ZeroCCTrampAsmPlan;
 
 static int tramp_asm_slots(ZeroCCCompiler *c, const ZeroCCType *t) {
@@ -104,6 +106,7 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
     int ue_reg[ZERO_CC_TRAMP_MAX_UNITS];
     int ue_stk[ZERO_CC_TRAMP_MAX_UNITS];
     int ue_n = 0, e_gpr = has_sret ? 1 : 0, e_fp = 0, e_shared = 0;
+    int ue_img[ZERO_CC_TRAMP_MAX_UNITS] = {0};
     if (U > ZERO_CC_TRAMP_MAX_UNITS) return false;
     for (size_t ui = 0; ui < U && ue_n < ZERO_CC_TRAMP_MAX_UNITS; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
@@ -112,6 +115,22 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         int memory_words = zc_x87_tramp_stack_words(t, ext80);
         int slots = memory_words ? memory_words : tramp_asm_slots(c, t);
         bool isfp = !memory_words && zc_tramp_param_is_fp(c, nf, t);
+        int top = zc_rv_tramp_record(c, t, p->entry_gpr_off, p->entry_fp_off, &e_gpr, &e_fp,
+                                     &p->rv_img);
+        if (top) {
+            for (int w = 0; w < slots && ue_n < ZERO_CC_TRAMP_MAX_UNITS; w++) {
+                ue_isfp[ue_n] = false;
+                ue_img[ue_n++] = top - 8 * w;
+            }
+            continue;
+        }
+        if (c->tgt.isa == ISA_RISCV64 && isfp && slots == 1 && e_fp >= 8 && e_gpr < 8 &&
+            ue_n < ZERO_CC_TRAMP_MAX_UNITS) { /* named float past fa7: a GPR */
+            ue_isfp[ue_n] = false;
+            ue_stk[ue_n] = -1;
+            ue_reg[ue_n++] = e_gpr++;
+            continue;
+        }
         if (c->tgt.isa == ISA_AARCH64) a64_tramp_entry_pair(&e_gpr, &e_shared, t);
         if (memory_words) e_shared = (e_shared + 1) & ~1;
         for (int w = 0; w < slots && ue_n < ZERO_CC_TRAMP_MAX_UNITS; w++) {
@@ -227,7 +246,10 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
                 n++;
                 continue;
             }
-            if (ue_isfp[j]) {
+            if (ue_img[j]) {
+                p->u[n].src = ZC_RV_TRAMP_IMAGE_SRC;
+                p->u[n].src_off = ue_img[j];
+            } else if (ue_isfp[j]) {
                 if (ue_reg[j] >= 0) {
                     p->u[n].src = 2;
                     p->u[n].src_off = p->entry_fp_off + p->fp_stride * ue_reg[j];
@@ -277,7 +299,8 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
             D = (D + (size_t)pad + (size_t)align - 1) & ~((size_t)align - 1);
         }
     }
-    p->frame = D;
+    zc_rv_tramp_place_image(&p->rv_img, p->u, p->n, D);
+    p->frame = D + (size_t)p->rv_img.bytes;
     return true;
 }
 
@@ -456,6 +479,12 @@ static void tramp_asm_emit_riscv(ZeroCCCompiler *c,
         fprintf(out, "\t%s\tt1, %d(s0)\n", lw, 16 + p->word * s);
         fprintf(out, "\t%s\tt1, %d(s0)\n", sw,
                 -(p->entry_st_off + p->word * s));
+    }
+    for (int i = 0; i < p->rv_img.n; i++) { /* rebuild FP-register records */
+        int size = p->rv_img.copy[i].size;
+        fprintf(out, "\tld\tt1, %d(s0)\n", -p->rv_img.copy[i].src);
+        fprintf(out, "\ts%c\tt1, %d(s0)\n", size == 8 ? 'd' : size == 4 ? 'w' : size == 2 ? 'h' : 'b',
+                -p->rv_img.copy[i].dst);
     }
     fprintf(out, "\tlla\tt0, %s\n", nf->tramp_ctx_name);
     for (size_t ci = 0; ci < nf->nested_captured_count; ci++) {

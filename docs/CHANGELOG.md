@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1292: on 64-bit RISC-V, structs with `float`/`double` members such as
+  `{double, double}` or `{double, long}` now pass and return in the registers
+  GCC uses. Calls to and from GCC-built code previously got wrong values.
+  Nested functions called through a pointer are fixed for these structs too.
 - Sprint 1291: nested functions passing two-word values through a pointer were
   still wrong when compiled through assembly text (`-S`). The text form of the
   stub now places arguments the same way as the direct object output.

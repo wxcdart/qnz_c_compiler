@@ -2775,7 +2775,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 ZcHfaLayout layout = zc_hfa_layout_ti(c, hfa_type, hfa_use);
                 int hfa = zc_try_call_fp_record(c, arena, arg, arg_node, layout,
                     &fp_arg_idx, &fp_stream, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos,
-                    &int_arg_idx, int_spill_offsets, int_spill_stack_pos, &stack_arg_count);
+                    &int_arg_idx, int_spill_offsets, int_spill_stack_pos, &stack_arg_count, gp_regs_avail, &gp_stream);
                 if (hfa < 0) return TEMP_NONE;
                 if (hfa) { param_idx++; arg = arg_node->next; continue; }
                 const ZeroCCType *formal = param_idx < eff_param_count ? &eff_params[param_idx] : NULL;

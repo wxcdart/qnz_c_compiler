@@ -6,6 +6,7 @@
 #include "zero_cc/isa/tramp_stub.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/riscv/riscv_common.h"
+#include "zero_cc/isa/riscv/rv64_tramp_record.h"
 
 void riscv64_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm);
 
@@ -64,6 +65,7 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
     int entry_fp_off = zero_cc_riscv_tramp_fp_save_offset(gpr_sz);
     int entry_st_off = entry_fp_off + 8 * 16;
     bool has_sret = zc_tramp_ilp32_sret(c, nf);
+    ZcRvTrampImage img = {0};
     ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
     int n = 0, entry_stack_n = 0, fin_stack_n = 0, copy_words = 0;
     if (is_32) {
@@ -85,10 +87,26 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
     int  ue_reg[ZERO_CC_TRAMP_MAX_UNITS];
     int  ue_stk[ZERO_CC_TRAMP_MAX_UNITS];
     int ue_n = 0, e_gpr = has_sret, e_fp = 0, e_shared = 0;
+    int ue_img[ZERO_CC_TRAMP_MAX_UNITS] = {0};
     for (size_t ui = 0; ui < U && ue_n < ZERO_CC_TRAMP_MAX_UNITS; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
         int slots = zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
+        int top = zc_rv_tramp_record(c, t, entry_gpr_off, entry_fp_off, &e_gpr, &e_fp, &img);
+        if (top) {
+            for (int w = 0; w < slots && ue_n < ZERO_CC_TRAMP_MAX_UNITS; w++) {
+                ue_isfp[ue_n] = false;
+                ue_img[ue_n++] = top - 8 * w;
+            }
+            continue;
+        }
+        if (!is_32 && isfp && slots == 1 && e_fp >= 8 && e_gpr < 8 && ue_n < ZERO_CC_TRAMP_MAX_UNITS) {
+            /* LP64D: a named float past fa7 arrives in a GPR. */
+            ue_isfp[ue_n] = false;
+            ue_stk[ue_n] = -1;
+            ue_reg[ue_n++] = e_gpr++;
+            continue;
+        }
         for (int w = 0; w < slots; w++) {
             /* Each word of a two-word value (record, or RV32 long long)
              * has its own entry register. */
@@ -168,7 +186,10 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
             u[n].fin_slot = isfp ? (fp_run < 8 ? fp_run++ : -1)
                                  : (gpr_run < 8 ? gpr_run++ : -1);
             u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
-            if (ue_isfp[j]) {
+            if (ue_img[j]) {
+                u[n].src = ZC_RV_TRAMP_IMAGE_SRC;
+                u[n].src_off = ue_img[j];
+            } else if (ue_isfp[j]) {
                 if (ue_reg[j] >= 0) {
                     u[n].src = 2;
                     u[n].src_off = entry_fp_off + 16 * ue_reg[j];
@@ -191,6 +212,8 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
 
 tramp_frame:;
     size_t D = (size_t)entry_st_off + (size_t)gpr_sz * (size_t)entry_stack_n + (size_t)gpr_sz * (size_t)copy_words;
+    zc_rv_tramp_place_image(&img, u, n, D);
+    D += (size_t)img.bytes;
     int stack_bytes = 0;
     for (int i = 0; i < n; i++) {
         if (u[i].fin_stack >= 0)
@@ -228,6 +251,12 @@ tramp_frame:;
     for (int s = 0; s < entry_stack_n; s++) {
         riscv_emit_u32(c, rv64_I(RV64_T1, RV64_S0, f3_gpr, 16 + gpr_sz * s, 0x03)); /* lw/ld t1, ... */
         riscv_emit_u32(c, rv64_S(RV64_S0, RV64_T1, f3_gpr, -(int32_t)(entry_st_off + gpr_sz * s), 0x23));
+    }
+
+    for (int i = 0; i < img.n; i++) { /* rebuild FP-register records */
+        int width = img.copy[i].size == 8 ? 3 : img.copy[i].size == 4 ? 2 : img.copy[i].size == 2;
+        riscv_emit_u32(c, rv64_I(RV64_T1, RV64_S0, 3, -img.copy[i].src, 0x03));
+        riscv_emit_u32(c, rv64_S(RV64_S0, RV64_T1, width, -img.copy[i].dst, 0x23));
     }
 
     /* ctx base in t0: auipc+addi pair with the data reloc (same shape
@@ -268,6 +297,7 @@ tramp_frame:;
             case 0:  /* ctx: fld dst, off(t0) */
                 riscv_emit_u32(c, rv64_I(dst, RV64_T0, 3, a->src_off, 0x07));
                 break;
+            case 1:  /* entry GPR save */
             case 2:  /* entry FP save */
             case 3:  /* entry stack save */
                 riscv_emit_u32(c, rv64_I(dst, RV64_S0, 3, -a->src_off, 0x07));
@@ -304,6 +334,7 @@ tramp_frame:;
                 case 0:
                     riscv_emit_u32(c, rv64_I(28 /* ft8 */, RV64_T0, 3, a->src_off, 0x07));
                     break;
+                case 1:
                 case 2:
                 case 3:
                     riscv_emit_u32(c, rv64_I(28, RV64_S0, 3, -a->src_off, 0x07));
