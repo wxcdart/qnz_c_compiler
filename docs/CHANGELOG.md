@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1313: Sprint 1311 broke block-scope `extern` pointers: the name was
+  treated as a new local and read garbage. It names the file-scope object again.
 - Sprint 1311: a call through a function-pointer parameter or local that had
   the same name as a function called that function instead. A nested function
   of one function could also be picked up by name from another, which made a

@@ -51,7 +51,8 @@ static ZeroCCFunction *zc_named_function(ZeroCCCompiler *c, const char *name) {
  * it (the call then goes through that object's value). */
 ZeroCCFunction *zero_cc_resolve_callee(ZeroCCCompiler *c, const char *name) {
     const ZeroCCSym *sym = zero_cc_find_local(c, name);
-    if (sym && (sym->type.is_func_ptr || sym->type.tag == TYPE_PTR ||
+    /* A block-scope `extern` names the file-scope entity, it hides nothing. */
+    if (sym && !sym->is_extern && (sym->type.is_func_ptr || sym->type.tag == TYPE_PTR ||
                 !zc_nested_in_scope(c, name)))
         return NULL;
     if (c->lowering.inlining.active_depth > 0) {
