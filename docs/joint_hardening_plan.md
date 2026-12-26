@@ -694,6 +694,10 @@ Open, outside the matrix: at -O1 and above a non-volatile local captured by a
 nested function called through a pointer reads as garbage, and two nested
 functions of one name in different functions share a stub.
 
+**Slice D, fourth bug (Sprint 1305).** The two type views disagreed about a
+scalar `_Complex` member, so callers used XMM registers and callees did not.
+x86-64 ratchet 468 to 366.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

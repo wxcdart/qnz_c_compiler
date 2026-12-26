@@ -6,9 +6,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-| Sprint | Title | Owner | Status | Base | Expires | Order |
-| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1305 | [A _Complex struct member keeps its floating class when passed or returned](in-flight/1305.md) | Instinct compiler lane | claimed | `67d17d1039e14a6ff770e6f1c0ecc6df3797aba0` | 2027-01-02T04:10:00-05:00 |  |
+_None._
 
 ## Parked claims
 

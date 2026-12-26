@@ -50,8 +50,13 @@ static inline bool zc_abi_view_zt_member(const ZeroCCStructMember *mm, size_t of
     size_t mlo = off + mm->offset;
     if (mlo >= hi || mlo + mm->size <= lo) return true;
     if (mm->is_bitfield) return fn(ctx, ZC_ABI_LEAF_OTHER);
-    if (mm->is_complex)
-        return fn(ctx, zc_abi_complex_is_float(mm->base) ? ZC_ABI_LEAF_FLOAT : ZC_ABI_LEAF_OTHER);
+    if (mm->is_complex) {
+        /* A scalar complex member has no base: its tag is the element type and
+         * its size is both parts, so anything wider than two doubles is out. */
+        bool narrow = mm->base ? zc_abi_complex_is_float(mm->base)
+            : (mm->tag == TYPE_FLOAT || mm->tag == TYPE_DOUBLE) && mm->size <= 16;
+        return fn(ctx, narrow ? ZC_ABI_LEAF_FLOAT : ZC_ABI_LEAF_OTHER);
+    }
     if (mm->tag == TYPE_FLOAT || mm->tag == TYPE_DOUBLE) {
         bool narrow = (!mm->base || (!mm->base->is_long_double && !mm->base->is_float128)) &&
                       mm->size <= 8;

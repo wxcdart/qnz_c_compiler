@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1305: x86-64: a struct with a `_Complex float` or `_Complex double`
+  member is now passed and returned in floating-point registers on both sides
+  of a call. Passing or returning one gave wrong values, even in programs built
+  only with ZeroCC.
 - Sprint 1304: fixed three nested-function bugs. With optimization on, a
   captured variable could read as garbage after a tail call or in a callback
   passed on from another nested function, and the second nested function in a
