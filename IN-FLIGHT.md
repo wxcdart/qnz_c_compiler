@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1315 | [va_start counts named records through the shared SysV placement](in-flight/1315.md) | Instinct compiler lane | claimed | `78f5cfc275843dc6cc535d87f50c899dccfcd5be` | 2027-01-02T15:07:58-05:00 |  |
-| 1316 | [Correct stale pre-cutover lease wording in AGENTS and ARCHITECTURE](in-flight/1316.md) | Develop | claimed | `267caad3` | 2027-01-02T15:31:00-05:00 | after 1315 |
 
 ## Parked claims
 

@@ -75,7 +75,7 @@ The ILP32 job also runs [native `va_list` split-TU interop](../test/abi_interop/
 
 The [opt-in shared ticket pilot](./okf/build-and-verification.md#shared-pass-tickets-opt-in) reuses eight audited structural opcode-table sub-gates across trees when their inputs match. It does not skip compiler execution gates or change landing policy.
 
-The [opt-in landing queue](./okf/build-and-verification.md#opt-in-landing-queue) couples the lease CAS and the actual main fast-forward in one Git transaction. It does not change the manual window until participating lanes adopt it.
+The [landing lease](./okf/build-and-verification.md#opt-in-landing-queue) couples the lease CAS and the actual main fast-forward in one Git transaction. Since the 2026-12-22 cutover it is the landing path for all lanes: the FIFO serializes only the final rebase, regate, and push window, and there is no direct-push fallback.
 
 On an inert rebase, `make check-land` can carry the tested compiler gates only with the prior green base, head and compiler SHA-256. The selector checks both Git deltas against its audited bookkeeping inventory. Disjoint product changes still run the reduced regate; overlap or shared inputs require the full regate.
 

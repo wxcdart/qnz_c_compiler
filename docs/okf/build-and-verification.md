@@ -504,8 +504,10 @@ The default Git server compares ref IDs, not timestamps. Participants need
 synchronized clocks; the client refuses to start a push after its deadline,
 but it cannot guarantee a server-side wall-clock cutoff for an already in-flight
 push. A successor's CAS takeover fences the old owner at the actual ref
-transaction. Direct pushes by unadopted lanes bypass the queue; this is an
-opt-in coordination protocol between trusted writers, not access control.
+transaction. Direct pushes by unadopted lanes bypass the queue; this is a
+coordination protocol between trusted writers, not access control.
+Adopted lanes have no direct-push fallback: a bypass is a process
+violation the CAS cannot prevent, not an allowed path.
 The fixture command is `python3 tools/verify/test_landing_lease.py`; it does not
 use production refs.
 

@@ -201,7 +201,7 @@ Every miscompile fix lands with a regression test named for the bug.
    - **Shard wide gate boards from the start.** Run independent cross-reference builds, QEMU ISA runs, and ILP32 checks on separate workers rather than putting the whole board on one sandbox. Worker CPU speed can vary. Pin the toolchain and reference versions for each target, use the same candidate tree across shards, and combine commands and results in one checkpoint ledger. Wait for every required shard to pass before taking the landing slot.
 6. **Checkpoint after every verified gate milestone.** Send the patch and ledger to durable storage outside the sandbox. Record the base commit SHA, patch SHA-256, toolchain versions, completed gate commands and results, and the next unfinished gate. Verify the base and checksum on recovery and record any gate that needs a rerun.
 7. **Parallelize the work; serialize landings.** The maintainer's own agents use the direct-to-`main` queue, not PRs. Follow the [commit conventions](#7-patch-conventions-and-run-limits). In your slot, fetch, reconfirm the sprint number, rebase onto the latest `origin/main`, and rerun the applicable gates. The landing commit deletes your `in-flight/NNN.md` and regenerates `IN-FLIGHT.md` in the same commit as code, OKF, and CHANGELOG — no separate board-close commit. Push the authorized change fast-forward on green, verify the remote, then send the patch File with the landed commit and base. No force-push to keep a slot. If a second independent human joins, their changes and their fleet's come through reviewed PRs with green CI. Protect `main` and use a merge queue then, not in the current setup.
-   - The [opt-in landing queue](docs/okf/build-and-verification.md#opt-in-landing-queue) does not replace the manual window before the maintainer releases the hold and all participating lanes adopt it. Never test its writes on production refs.
+   - The [landing lease](docs/okf/build-and-verification.md#opt-in-landing-queue) is the landing path since the 2026-12-22 cutover: speculative local work and gates proceed in parallel, and the FIFO lease serializes only the final rebase, regate, and push window. Land by explicit SHA with a tree-hash assertion, never `HEAD`. There is no direct-push fallback when the atomic update is rejected. Never test its writes on production refs.
 8. **Keep `develop` current.** Rebase `develop` onto `origin/main` at the start of each session and at least daily when active. Land its work on `main` in small, independently gated slices via the same queue, never as one big merge. Reconcile landed slices on `develop`; do not rewrite shared history without approval.
 
 ### Coordination flow
@@ -211,9 +211,9 @@ flowchart TD
     Streams["Maintainer · maintainer's crew · develop crew<br/>One worktree or sandbox per worker"]
     Streams --> Claim["Publish in-flight/NNN.md claim + generated index"]
     Claim --> Work["Implement and verify in parallel"]
-    Work --> Queue["Take one landing slot<br/>Fetch and rebase onto landed main"]
+    Work --> Queue["Take the landing lease (FIFO)<br/>Fetch and rebase onto landed main"]
     Queue --> Gates["Run required gates on the rebased tree"]
-    Gates -->|Green| Main["Land: delete claim file in product commit, fast-forward main, send patch File"]
+    Gates -->|Green| Main["Land under lease: delete claim file in product commit, fast-forward main, send patch File"]
     Gates -->|Not green: fix and recheck| Work
     Main -.- Future["If a second independent human joins, their fleet uses PRs<br/>Protect main: review, green CI, and a merge queue"]
 ```
