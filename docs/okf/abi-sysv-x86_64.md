@@ -28,6 +28,7 @@ ZeroCC implements the System V AMD64 ABI for x86-64 in JIT and AOT, verified by 
 - **Variadic `%al` (115m):** set `%al` = FP-register-arg count before `call`; glibc callees save XMM0–7 only if nonzero. MC: `emit_variadic_al_setup`; `-S`: `x86_emit_call_asm` (missing `-S` form printed `0.000000` for `printf("%f", sin(1.0))`).
 
 - **Record arguments never split (Sprint 1301, psABI 3.2.3):** a 9-16B struct/union whose two eightbytes do not both fit the remaining GP/SSE registers goes wholly to the caller stack and takes no register; later arguments still may. `zc_sysv_record_spills` (`ir/lowering/sysv_eightbyte.h`) is asked by caller, callee entry, `va_start`; `va_arg` applies it at run time. `__int128` follows the same rule with a 16-byte aligned stack slot (Sprint 1302).
+- **Nested-function stubs (Sprint 1303):** a stub both receives and passes on each by-value record and 16B vector, placing it with `zc_x86_tramp_place` (`isa/tramp_stub.h`) for the entry and the final layout: per-eightbyte GP/SSE bank, whole record to the stack when it does not fit, records over 16B always on the stack. Raw and text emitters share it.
 
 ### Float model at the boundary (115m)
 

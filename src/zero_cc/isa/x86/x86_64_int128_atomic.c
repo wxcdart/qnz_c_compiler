@@ -590,6 +590,30 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     for (size_t ui = 0; ui < U; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
         int memory_words = zc_x87_tramp_stack_words(t, ext80);
+        if (!memory_words && zc_x86_tramp_record_words(c, nf, t)) {
+            ZcX86TrampSlot in[ZERO_CC_TRAMP_MAX_UNITS], out[ZERO_CC_TRAMP_MAX_UNITS];
+            int egp = ugpr + (has_sret ? 1 : 0);
+            int cnt = zc_x86_tramp_place(c, nf, t, &egp, &uxmm, &entry_stack_n,
+                                         in, ZERO_CC_TRAMP_MAX_UNITS - n);
+            ugpr = egp - (has_sret ? 1 : 0);
+            /* the same value takes its final place after the captures */
+            int fcnt = zc_x86_tramp_place(c, nf, t, &gpr_run, &xmm_run, &decl_stack_run,
+                                          out, ZERO_CC_TRAMP_MAX_UNITS - n);
+            if (cnt < 0 || fcnt < 0) return;
+            /* captures only take registers away, so a value never has fewer
+             * final units than entry units; a vector in an XMM register can
+             * become two stack words. */
+            for (int w = 0; w < fcnt; w++, n++) {
+                int iw = w < cnt ? w : cnt - 1;
+                u[n].is_fp = out[w].fp;
+                u[n].fin_slot = out[w].reg;
+                u[n].fin_stack = out[w].stk;
+                if (in[iw].reg < 0) { u[n].src = 3; u[n].src_off = -192 - 8 * in[iw].stk; }
+                else if (in[iw].fp) { u[n].src = 2; u[n].src_off = -64 - 16 * in[iw].reg + 8 * (w - iw); }
+                else                { u[n].src = 1; u[n].src_off = -8 * (in[iw].reg + 1); }
+            }
+            continue;
+        }
         int slots = memory_words ? memory_words : zc_x86_tramp_units(t);
         bool isfp = !memory_words && zc_tramp_param_is_fp(c, nf, t);
         if (memory_words) {

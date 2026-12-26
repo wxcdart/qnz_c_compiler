@@ -687,6 +687,13 @@ open.
 **Slice D, second bug (Sprint 1302).** `__int128` follows the same register
 rule. x86-64 known-wrong results went from 519 to 505.
 
+**Slice D, third bug (Sprint 1303).** Nested-function stubs treated large and
+floating-point records as integer words and vectors as two general registers.
+Both emitters now place them through one query. x86-64 ratchet 505 to 468.
+Open, outside the matrix: at -O1 and above a non-volatile local captured by a
+nested function called through a pointer reads as garbage, and two nested
+functions of one name in different functions share a stub.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

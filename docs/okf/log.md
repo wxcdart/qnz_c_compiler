@@ -14,6 +14,11 @@ status: active
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
+## 2026-12-26
+
+- **Sprint 1303** — x86-64 nested-function stubs place by-value records and
+  16B vectors as System V does (`abi-sysv-x86_64.md`).
+
 ## 2026-12-26 — Updated `abi-sysv-x86_64.md`
 - Sprint 1302: `__int128` argument placement.
 - Sprint 1301: a 9-16B record argument never splits between registers and stack.

@@ -107,12 +107,26 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
     int ue_stk[ZERO_CC_TRAMP_MAX_UNITS];
     int ue_n = 0, e_gpr = has_sret ? 1 : 0, e_fp = 0, e_shared = 0;
     int ue_img[ZERO_CC_TRAMP_MAX_UNITS] = {0};
+    int ue_cnt[ZERO_CC_TRAMP_MAX_UNITS] = {0}; /* x86 record/vector entry units */
     if (U > ZERO_CC_TRAMP_MAX_UNITS) return false;
     for (size_t ui = 0; ui < U && ue_n < ZERO_CC_TRAMP_MAX_UNITS; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
         if (c->tgt.isa == ISA_AARCH64 &&
             zc_a64_tramp_hfa_entry(c, nf, t, &e_fp, &e_shared, &p->hfa[ui])) continue;
         int memory_words = zc_x87_tramp_stack_words(t, ext80);
+        if (is_x86 && !memory_words && zc_x86_tramp_record_words(c, nf, t)) {
+            ZcX86TrampSlot s[ZERO_CC_TRAMP_MAX_UNITS];
+            int cnt = zc_x86_tramp_place(c, nf, t, &e_gpr, &e_fp, &e_shared,
+                                         s, ZERO_CC_TRAMP_MAX_UNITS - ue_n);
+            if (cnt < 0) return false;
+            ue_cnt[ui] = cnt;
+            for (int w = 0; w < cnt; w++, ue_n++) {
+                ue_isfp[ue_n] = s[w].fp;
+                ue_reg[ue_n] = s[w].reg;
+                ue_stk[ue_n] = s[w].stk;
+            }
+            continue;
+        }
         int slots = memory_words ? memory_words : tramp_asm_slots(c, t);
         bool isfp = !memory_words && zc_tramp_param_is_fp(c, nf, t);
         int top = zc_rv_tramp_record(c, t, p->entry_gpr_off, p->entry_fp_off, &e_gpr, &e_fp,
@@ -229,6 +243,32 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         int memory_words = zc_x87_tramp_stack_words(t, ext80);
         int slots = memory_words ? memory_words : tramp_asm_slots(c, t);
         bool isfp = !memory_words && zc_tramp_param_is_fp(c, nf, t);
+        if (ue_cnt[ui]) {
+            ZcX86TrampSlot s[ZERO_CC_TRAMP_MAX_UNITS];
+            int cnt = ue_cnt[ui];
+            int fcnt = zc_x86_tramp_place(c, nf, t, &gpr_run, &fp_run, &decl_stack_run,
+                                          s, ZERO_CC_TRAMP_MAX_UNITS - n);
+            if (fcnt < 0) return false;
+            for (int w = 0; w < fcnt; w++, n++) {
+                int e = j + (w < cnt ? w : cnt - 1);
+                p->u[n].is_fp = s[w].fp;
+                p->u[n].fin_slot = s[w].reg;
+                p->u[n].fin_stack = s[w].stk;
+                if (ue_reg[e] < 0) {
+                    p->u[n].src = 3;
+                    p->u[n].src_off = -(p->entry_st_off + 8 * ue_stk[e]);
+                } else if (ue_isfp[e]) {
+                    p->u[n].src = 2;
+                    p->u[n].src_off = -(p->entry_fp_off + p->fp_stride * ue_reg[e]) +
+                                      8 * (w - (e - j));
+                } else {
+                    p->u[n].src = 1;
+                    p->u[n].src_off = -8 * (ue_reg[e] + 1);
+                }
+            }
+            j += cnt;
+            continue;
+        }
         if (memory_words) decl_stack_run = (decl_stack_run + 1) & ~1;
         ZcA64TrampHfa *h = &p->hfa[ui];
         if (h->lanes) {

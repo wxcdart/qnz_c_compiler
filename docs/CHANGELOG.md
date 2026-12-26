@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1303: x86-64: calling a nested function through a pointer now passes
+  large structs, structs with float or double members and 16-byte vectors
+  where the callee reads them. The callee could silently receive wrong values,
+  even in programs built only with ZeroCC.
 - Sprint 1302: x86-64: an `__int128` argument that does not fit two registers
   is now passed wholly on the stack in a 16-byte aligned slot, as GCC does.
   Calls between ZeroCC and GCC code could silently receive wrong values.
