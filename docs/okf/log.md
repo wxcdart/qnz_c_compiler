@@ -16,6 +16,8 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1319** — a compound literal of a memory-class record is
+  address-form (`abi-sysv-x86_64.md`).
 - **Sprint 1318** — an array element that is a record is never a scalar
   initializer target (`frontend-and-types.md`).
 - **Sprint 1317** — function entry reads the shared SysV placement

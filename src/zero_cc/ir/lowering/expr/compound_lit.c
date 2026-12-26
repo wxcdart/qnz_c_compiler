@@ -1162,6 +1162,11 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
                 c->expr.is_float = 0;
                 return ptr_temp;
+            } else if (zc_abi_record_in_memory(c, ast_node_get_typeinfo(c, node))) {
+                int ptr_temp = zc_alloc_temp(c);
+                ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
+                c->expr.is_float = 0;
+                return ptr_temp;
             } else if (sym->type.size <= 8) {
                 int val_temp = zc_alloc_temp(c);
                 ir_emit_load(c, val_temp, BE(c)->fp_reg, -sym->stack_offset);

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1319: x86-64: passing a compound literal such as `(Ld){3}` of a long
+  double or packed struct read zero or crashed. It is now passed correctly.
 - Sprint 1318: an array of one-member structs or unions with static storage,
   such as `struct { double m; } a[2] = {{5},{6}};`, stored floating values as
   integer bits, and `{.m = 5}` inside an element was rejected. Both now work.
