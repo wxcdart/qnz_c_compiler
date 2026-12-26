@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1295: refreshed `docs/development_plan.md` (last touched Sprint 970)
+  to the current board: the landing lease as the serialized landing path,
+  Joints 9–11 and PIC-lite sequencing, the agreed hardening → aports ladder →
+  kernel-probe order, nightly provisioning proof, and vendored-dependency
+  deliberate-update discipline. Documentation only.
 - Sprint 1294: the coding style guide (`docs/coding_style.md`) now matches
   how the project actually works — sprint claims, the landing lease, the
   gate-scope rules, the readability standing rules, and the

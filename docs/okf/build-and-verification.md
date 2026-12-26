@@ -438,9 +438,14 @@ pilot does not change the reduced disjoint regate or exact-tree CI requirements.
 
 ### Opt-in landing queue
 
-Sprint 1020 provides `tools/verify/landing_lease.py` for participating lanes.
-It is not wired to the Makefile, CI, or any lane. Keep the existing manual
-window until the maintainer releases the hold and all participants adopt it.
+Sprint 1020 provides `tools/verify/landing_lease.py`; Sprint 1026 adds the
+API transport below. Current multi-stream practice adopted the lease at the
+2026-12-22 cutover: speculative local work and gates proceed in parallel, the
+FIFO lease serializes only the final rebase → regate → push window, and there
+is no direct-push fallback when the atomic update is rejected. (The heading
+keeps its original "opt-in" name so existing anchors stay valid.) Sprint 1295
+records this, the Joints 9–11 / PIC-lite board, and the hardening → aports →
+kernel sequencing in the [development plan](../development_plan.md).
 Use only one authenticated remote with identical fetch and push destinations.
 Custom refs and atomic updates must be supported; there is no non-atomic fallback.
 

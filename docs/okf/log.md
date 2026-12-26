@@ -15,6 +15,7 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26 — Updated `build-and-verification.md`
+- Sprint 1295: development plan refreshed to current board (lease, Joints 9–11, PIC-lite, aports sequencing).
 - Sprint 1294: coding style guide audited and refreshed (claims, lease, gates, readability, vendored deps).
 ## 2026-12-25 — Updated `build-and-verification.md`
 - Sprint 1293: gcc.dg cases are live torture tests via c-torture wrappers; README corrected.
