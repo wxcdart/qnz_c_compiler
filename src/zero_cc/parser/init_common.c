@@ -284,7 +284,9 @@ static bool zc_init_resolve_leaf_slot(const ZeroCCType *t, size_t *cursor, size_
                     /* A brace group initializes the WHOLE member even when its
                      * element is scalar (C99 6.7.9p17). */
                     bool braced = (tok && tok_pos < tok_count && tok[tok_pos].type == TK_LBRACE);
-                    if (per <= 1 && !nested_desig && !braced) {
+                    /* A record element is never its own leaf, even with one member. */
+                    bool record_el = el->tag == TYPE_STRUCT || el->tag == TYPE_UNION;
+                    if (per <= 1 && !record_el && !nested_desig && !braced) {
                         out->abs_off = base_off + m->offset + local * el->size;
                         out->val_type.tag = el->tag;
                         out->val_type.size = el->size;
@@ -397,7 +399,7 @@ static bool zc_init_resolve_leaf_slot(const ZeroCCType *t, size_t *cursor, size_
         const ZeroCCType *el = t->base;
         if (!el || el->size == 0) return false;
         size_t per = zc_object_count_scalar_leaves(el);
-        if (per <= 1) {
+        if (per == 0 || (per == 1 && el->tag != TYPE_STRUCT && el->tag != TYPE_UNION)) {
             /* array_len == 0: unsized array (T a[] = { ... }) - unbounded */
             if (t->array_len > 0 && *cursor >= t->array_len) return false;
             out->abs_off = base_off + (*cursor) * el->size;

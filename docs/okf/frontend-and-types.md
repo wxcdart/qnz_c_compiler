@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-26T17:05:00Z
+timestamp: 2026-12-26T22:10:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -130,6 +130,7 @@ return paths ask `zc_sysv_record_units` (`ir/lowering/sysv_eightbyte.h`).
 
 ## 6. Arrays, VLAs, flexible members
 
+- Initializer targets (Sprint 1318): an array element that is a struct or union is always a record target, even with one scalar leaf. Treating it as that scalar stored floating members as integer bits and rejected `.m` inside the element. Test `test/jit/single_member_record_array.c`.
 - Multi-dimensional fixed arrays nest as `array[d0] of array[d1] … of T` in both representations; chained indexing multiplies by full row stride and intermediate array/struct elements decay to addresses without loads. The loop vectorizer analyzes innermost loops only.
 - Matrix VLAs (`int a[n][M]`, runtime dimension 0, constant inner dimensions) are supported in JIT and AOT. Every declarator in a declaration parses its own dimensions/VLA info (`float a[n], b[n];`); multiple VLAs per function are allowed (function scope, not inside loops — the remaining rules). VLA parameter dimension expressions are recorded, evaluated at entry, and the innermost/runtime size lives in a per-param size slot that `sizeof` reads; stride scaling uses the type's `vla_dim` — separate mechanisms, both must be wired on every parameter path. A `sizeof`-constructed dimension is constant, not a VLA (`char a[sizeof(int16_t)]`); a bare integer typedef in a cast type group is a constant bound while its operand is still scanned for runtime expressions (fixed union members such as SQLite `Bitvec`).
 - GNU variably-modified members (`struct s { int a; char b[argc]; };`, block scope): `is_vla`/`vla_dim`/`vla_elem_size` on the member, `is_vla_struct` propagated through the bridge both ways. Static layout reserves a 2-element placeholder per VLA member (later offsets stable); runtime size re-lays out with the real dimension and alignment. Definition-time capture: each member dimension evaluates once at the definition (including no-declarator definitions) into a frame slot; `sizeof`/allocation/by-value size words load the captured value — mutating the dimension variable afterwards does not change `sizeof`. Objects use the 24-byte VLA reservation shape (frame slot holds the object pointer, `vla_slot_off` the runtime size); member access is pointer-relative, by-value params/args marshal as two GPR units (pointer, size), assignment is runtime-sized `memcpy`, `va_arg` reads the two GP units, arrays use the runtime stride. A different-layout block-scope redefinition of the same tag rejects cleanly; identical-layout, forward→complete, and complete→forward compile.

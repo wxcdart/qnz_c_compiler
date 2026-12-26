@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1318: an array of one-member structs or unions with static storage,
+  such as `struct { double m; } a[2] = {{5},{6}};`, stored floating values as
+  integer bits, and `{.m = 5}` inside an element was rejected. Both now work.
 - Sprint 1317: internal. On x86-64, function entry saves record and 16-byte
   vector parameters through the same placement as va_start and nested stubs.
 - Sprint 1316: docs only. AGENTS.md and ARCHITECTURE.md no longer describe
