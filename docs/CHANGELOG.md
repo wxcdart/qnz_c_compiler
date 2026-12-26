@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1294: the coding style guide (`docs/coding_style.md`) now matches
+  how the project actually works — sprint claims, the landing lease, the
+  gate-scope rules, the readability standing rules, and the
+  vendored-dependency update discipline are documented there, and the stale
+  directory layout and changelog-format descriptions are corrected.
 - Sprint 1293: corrected the vendored gcc.dg README (Sprint 1271): all six
   cases are live torture tests included by c-torture wrappers via relative
   paths, not unreferenced reference cases; a gcc.dg update now explicitly

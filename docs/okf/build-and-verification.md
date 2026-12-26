@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-25T03:48:34Z
+timestamp: 2026-12-26T01:11:56Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -121,6 +121,13 @@ the decision a large file owns, and generated tables over hand-written
 repetition (Joint 4 header declaration tables next). Board at the same
 refresh: Joint 3 complete at `eae74ea3`, Joint 4 the active front, Joint 10
 holds PIC-lite, Sprint 1216 landed native ILP32 `va_list`.
+
+Coding style guide (Sprint 1294): `docs/coding_style.md` audited against
+current practice (last touched Sprint 1031) and refreshed — directory
+layout, readability standing rules, gate-scope table summary, claim-file /
+landing-lease / commit discipline, and the vendored-dependency
+README + update-script rules. `AGENTS.md` remains the operative contract
+where the two overlap.
 
 ### Stale-build guard
 

@@ -1,12 +1,16 @@
 # ZeroCC Coding Style
 
 Style reference for contributors and agents. This records the conventions the
-codebase actually follows (verified against the tree, Sprint 42); where the
-existing code is mixed, the guide prescribes the form for **new and touched
-code** — do not churn untouched files to reflow them.
+codebase actually follows (style rules verified against the tree in Sprint 42;
+process sections audited and refreshed in Sprint 1294); where the existing
+code is mixed, the guide prescribes the form for **new and touched code** — do
+not churn untouched files to reflow them.
 
-Build/verification rules live in [`AGENTS.md`](../AGENTS.md) §2; architectural
-invariants live in the OKF bundle ([`docs/okf/index.md`](okf/index.md)).
+Build/verification rules live in [`AGENTS.md`](../AGENTS.md) §2, the
+change-class-to-gate map in §6, and parallel-work/landing rules in §9;
+architectural invariants live in the OKF bundle
+([`docs/okf/index.md`](okf/index.md)). Where this file and `AGENTS.md`
+overlap, `AGENTS.md` is the operative contract and this file is the summary.
 
 ## 1. Directory layout
 
@@ -18,17 +22,26 @@ include/              # public API surface (flat by design — see §2.3)
 src/
   main.c              # CLI entry point
   zero_cc/            # all implementation; private headers co-located with sources
-    core/             #   preprocessor, compiler state, pragma state
+    core/             #   preprocessor, compiler state, pragma state, virtual headers
     lexer/  parser/   #   tokenizing + AST
     semantic/         #   type checking, scopes, diagnostics
     ir/               #   IR, lowering, machine emitter, regalloc
     opt/              #   optimization passes (one file per pass)
     isa/              #   per-ISA backends (x86_64, aarch64, riscv) + _asm.c text emitters
     jit/              #   in-memory JIT, ELF writers, type bridge
+    driver/  linker/  #   CLI/driver pipeline stages; own linker
+    dwarf/  simd/     #   debug info; SIMD builtin lowering
     common/  types/   #   shared utilities, token/symbol tables
+zero_rt/              # freestanding target runtime/mini-libc, compiled by zerocc
 test/<category>/      # regression tests; every test/*.c is auto-built by `make all`
                       # (wildcard — no Makefile edit needed for new tests)
-tools/                # Python verifiers/harnesses (gate runners live here)
+tools/                # Python verifiers/harnesses (gate runners live here):
+                      #   verify/ gates, analysis/ inspection, okf/ knowledge
+                      #   tooling, toolchain/ setup + vendored-dep update scripts
+third_party/vendor/   # vendored deps and smoke/test corpora (see §10)
+in-flight/            # per-sprint claim files NNN.md (see §7); IN-FLIGHT.md
+                      # at the root is the generated index, never hand-edited
+python/               # Python IR builder bindings (generated; see OKF)
 docs/                 # plans, changelog, this file
 docs/okf/             # OKF v0.2 knowledge bundle (the architecture knowledge graph)
 ```
@@ -63,9 +76,10 @@ Rules:
 2. System/external headers (`<...>`).
 3. Project headers (`"zero_cc/..."`), umbrella/dependency-first.
 
-The tree is fully ordered this way as of the Sprint 162 style burn-down
-(`tools/verify/style_check.py` reports 0 warnings); new files and edits should keep
-it that way (the INC010 rule is scoped to the flat top include region —
+The tree was fully ordered this way at the Sprint 162 style burn-down; a
+small INC010 warning set has since regrown in newer files (8 warnings at the
+Sprint 1294 audit) and is standing debt, not a license — new files and edits
+keep the prescribed order (the INC010 rule is scoped to the flat top include region —
 conditional includes below it, e.g. a freestanding `#if __has_include`
 fallback, are exempt).
 
@@ -152,6 +166,20 @@ the prefix presence.
 - **Module prefixes for new code**: `vec_` (vectorizer), `slp_`, `simd_`
   (SIMD builtin lowering), and `<isa>_<group>_` for backend groups
   (`aarch64_sve_`, `x86_avx512_`). Existing names are not renamed on their own.
+- **Readability standing rules** (Sprint 1221; folded into the existing
+  joints in `docs/joint_hardening_plan.md`, deliberately not a joint of
+  their own):
+  1. *Split-on-touch under the file-size ceiling.* When a sprint grows an
+     oversized file, split whole related functions or header families into a
+     module named for its job in that sprint or a named follow-up; the
+     SIZ001 baseline only ratchets down.
+  2. *File-header contracts.* Each large file states at its head which
+     decision it owns and what it must not re-derive; consumption sites name
+     the interface they consume.
+  3. *Generated tables over hand-written repetition.* Where a decision is a
+     table (opcode registry, header declaration tables), generate the
+     repetitive surface from it instead of hand-maintaining copies that can
+     drift.
 
 ### 4.2 Comments and pass headers
 
@@ -220,10 +248,12 @@ Rules: include conventions (no `../`/`./`, no bare subfolder names, no
 angled project headers, order as warning), tab-free indentation,
 trailing whitespace, EOF newline, header-guard presence, the
 `<module>_<action>` public-function prefix (NAM001), and unbounded
-string calls (STR010, warning). Exit code reflects errors only; the
-warning set (include order INC010, unbounded `strcpy`/`strcat`/`sprintf`
-STR010) is driven to **0** as of the Sprint 162 style burn-down — a new
-warning regresses the tree and should be fixed, not accepted.
+string calls (STR010, warning). Exit code reflects errors only. The
+INC010/STR010 warning set was driven to 0 at the Sprint 162 style burn-down
+and has since regrown to a small standing set (8 INC010 + 1 STR010 at the
+Sprint 1294 audit, 488 files, 0 errors); a new warning still regresses the
+tree and should be fixed, not accepted, and the standing set is burn-down
+debt.
 
 Size and pass-header rules (stage B1): SIZ001 compares file sizes with
 `tools/verify/style_baseline.json` (error if a baselined file grows or an
@@ -232,7 +262,7 @@ over 2500 as standing debt), PASS001 requires the `/* PASS: ... */` header
 in new `opt_*.c` files (baselined old files only warn), and SIZ002 counts
 functions over 150 lines (warn-only, listed with `--sizes`, no baseline).
 `--update-baseline` only lowers entries. SIZ001 and PASS001 warnings are
-counted in the summary and are not part of the "warnings are 0" rule above.
+counted in the summary on top of the INC010/STR010 set above.
 
 ## 6. IR / optimization / codegen invariants
 
@@ -244,28 +274,71 @@ truth:
 - ABI / sret rules → `docs/okf/abi-sysv-x86_64.md`
 - Per-ISA raw-emitter state → `docs/okf/isa-backends.md`
 
-Any change to a pass, lowering, or emitter must pass the gates in
-`AGENTS.md` §2 (`make test`, `make test-opt` for optimizer changes, the
-QEMU gate for raw-emitter changes).
+Any change to a pass, lowering, or emitter must pass the gates the
+change-class map in `AGENTS.md` §6 assigns to it (`make test` +
+`make test-driver` baseline; `make test-opt` for optimizer changes, the
+QEMU gate for raw-emitter changes, and so on). How much regating a rebase
+needs is the gate-scope decision table in `AGENTS.md` §9 (Sprint 983):
+full skip only for a proven inert rebase, abbreviated gates for a
+conflict-free disjoint rebase, full regate on overlap, gate-cache hits
+cited by key and counts, CI always on the exact landed tree with the cache
+off. `make check-land` selects the scope; skipped or unfinished required
+gates are not green, and gate counts are quoted from the gate's own output,
+never inferred from a command chain advancing.
 
-## 7. Commits & documentation discipline
+## 7. Claims, commits, landing & documentation discipline
 
-- **Commit message**: `type(scope): imperative summary` —
-  `fix(riscv):`, `feat(c23):`, `style(build):`, `test:`, `tools:`. Body
-  explains root cause + verification results (the repo convention; see
-  recent `git log`).
-- **Sprint numbering**: ongoing work groups under a sprint number; each
-  landed unit gets a `## [Sprint N] - <date> - <title>` entry in
-  `docs/CHANGELOG.md` (newest first) with a verification-results block.
+The operative rules are `AGENTS.md` §7/§9 and
+[`in-flight/README.md`](../in-flight/README.md); this section is the summary
+a new contributor needs before touching code.
+
+- **Claim before editing.** Work is grouped under a sprint number claimed
+  on `main` as `in-flight/NNN.md` (Sprint 970 system): fetch `origin/main`,
+  take the next free number (never reused, parked or released included),
+  publish the claim file with scope, owner, base SHA, exact-file `touch`
+  globs, `okf_impact`, and a 7-day `expires_at`, and regenerate the index
+  (`python3 tools/verify/check_claims.py --write-index`; `IN-FLIGHT.md` is
+  generated and hand edits fail CI). An unpushed claim reserves nothing.
+  Read an existing claim's scope and exclusions before assuming it covers a
+  bug; overlapping `touch` globs must declare `after`/`landing_order`, and
+  broad directory globs are a coordination bug — name exact files. Each
+  agent works in its own worktree; nobody shares a working tree.
+- **Landing order is not work order.** Do claimed work locally and
+  speculatively while another lane lands; serialize only the final
+  rebase → regate → push window through the landing lease
+  (`tools/verify/landing_lease.py`, FIFO queue + bounded renewable lease,
+  Sprint 1020; GitHub API transport for API-only lanes, Sprint 1026). There
+  is no direct-push fallback when the lease CAS rejects: read `status`,
+  reconcile, and retry under the lease. Push by explicit SHA with a
+  tree-hash assertion, never `HEAD` to a push helper. The landing commit
+  deletes the claim file and regenerates `IN-FLIGHT.md` in the same commit
+  as code + OKF + CHANGELOG. Never force-push `main`.
+- **Commit message**: `type(scope): imperative summary` carrying the sprint
+  number — `fix(riscv): ... in Sprint NNN`, `feat: Sprint NNN ...`. Body
+  explains root cause + verification results. Author **and** committer are
+  always Walter Chang <Walter.Chang.th@dartmouth.edu>, set explicitly; no
+  agent identity, no trailers. One logical change per commit; a pre-existing
+  bug found outside the task gets its own sprint, bugs-first.
+- **Changelog**: every behavior-affecting commit adds a `- Sprint NNN: ...`
+  bullet under `[Unreleased]` in `docs/CHANGELOG.md` in the same commit
+  (newest first), written for a reader of the compiler, not the diff. Pure
+  refactors that keep output byte-identical add one line too.
 - **OKF upkeep** (mandatory for any architectural change — see
-  `AGENTS.md` §3): update the relevant concept page(s), then
-  `python3 tools/okf/okf.py update <page.md> --log "..."` and
-  `python3 tools/okf/okf.py lint && python3 tools/okf/okf.py index`.
-- **New regression tests**: drop them in `test/<category>/` (auto-picked by
-  the Makefile wildcard); for preprocessor/frontend behavior prefer a
-  library-API test (host-gcc-built, runs under `make test`) plus a direct
+  `AGENTS.md` §3): update the relevant concept page(s) named in the claim's
+  `okf_impact`, then `python3 tools/okf/okf.py update <page.md> --log "..."`
+  and `python3 tools/okf/okf.py lint && python3 tools/okf/okf.py index`.
+  `docs/okf/log.md` is newest-first under a ~30 KB cap; rotate older entries
+  verbatim to `docs/okf-archive/` when it exceeds the cap.
+- **Checkpointing**: after every verified gate milestone, save the patch and
+  a ledger (base SHA, patch SHA-256, toolchain versions, gate commands and
+  counts, next unfinished gate) outside the sandbox/worktree.
+- **New regression tests**: every miscompile fix lands with a regression test
+  named for the bug in `test/<category>/` (auto-picked by the Makefile
+  wildcard); for preprocessor/frontend behavior prefer a library-API test
+  (host-gcc-built, runs under `make test`) plus a direct
   `./build/bin/zerocc` JIT+AOT check of the CLI behavior (per
-  `AGENTS.md` §2).
+  `AGENTS.md` §2). Sibling-probe a fix's neighbors before claiming the next
+  sprint.
 
 ## 8. SOLID principles in this C codebase
 
@@ -332,3 +405,26 @@ anything beyond them needs a second real consumer first.
 Explicitly skipped: formal Mediator and Observer, Decorator for
 instrumentation, Prototype and Abstract Factory. No second consumer
 justifies them today; add one only when a second consumer exists.
+
+## 10. Vendored dependencies (`third_party/vendor/`)
+
+Every vendored tree carries our own `README.md` (Sprints 1227/1271) stating
+provenance, upstream version (or explicitly that it is not recorded in-tree),
+license, whether it is a real runtime dependency (musl, Ryu) or a pinned
+smoke/test corpus (BearSSL, QuickJS, c-torture, gcc.dg), its in-tree
+consumers, and its update semantics. Vendored trees are **not forks**: no
+local patches, so updates replace the tree wholesale and preserve only our
+README. When checking for consumers, search relative `#include` paths as
+well as names — the gcc.dg cases are live through c-torture wrappers'
+`../../` includes, which a name search misses (Sprint 1293).
+
+Updates go through the matching `tools/toolchain/update_<dep>.sh` script
+(musl Sprint 1229; the rest Sprint 1271), never by hand-copying a tarball:
+caller-supplied `--version` and `--sha256` verified fail-closed (no
+checksum, no update), extracted-layout validation, a diff report against
+the vendored tree, dirty-path and same-version refusals, and `--dry-run`
+first. Corpus updates are deliberate sprints, not one-command bumps:
+upgrading a smoke/test corpus changes the test, so the landing re-verifies
+the smoke or baseline that consumes it. A runtime-dependency update
+re-runs the gates its README names (for musl, the header-coverage ledger is
+the declaration-drift tripwire) on the exact landing tree.
