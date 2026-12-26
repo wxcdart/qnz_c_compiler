@@ -693,6 +693,9 @@ Both emitters now place them through one query. x86-64 ratchet 505 to 468.
 Open, outside the matrix: at -O1 and above a non-volatile local captured by a
 nested function called through a pointer reads as garbage, and two nested
 functions of one name in different functions share a stub.
+Fixed by Sprint 1311: the unreadable capture was a call bound by name to
+another function's nested function, past the parameter that hid it.
+The shared-stub case no longer reproduces.
 
 **Slice D, fourth bug (Sprint 1305).** The two type views disagreed about a
 scalar `_Complex` member, so callers used XMM registers and callees did not.

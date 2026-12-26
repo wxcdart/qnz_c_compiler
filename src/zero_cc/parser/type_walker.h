@@ -595,7 +595,18 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
                 else if (c->lex.tokens[*pos].type == TK_RPAREN) pdepth--;
                 (*pos)++;
             }
-            ZeroCCFunction *fn = zero_cc_find_function(c, name);
+            /* A function-pointer object hides a same-named function, and
+             * its result type is what the call has (Sprint 1311). */
+            const ZeroCCSym *obj = zero_cc_find_local(c, name);
+            const ZeroCCGlobalVar *ogv = obj ? NULL : find_global_var(c, name);
+            const ZeroCCType *ot = obj ? &obj->type : (ogv ? &ogv->type : NULL);
+            ZeroCCFunction *fn = ot ? NULL : zero_cc_find_function(c, name);
+            if (ot && ot->is_func_ptr && ot->base) {
+                ZeroCCType ret = *ot->base;
+                ret.is_func = false;
+                ret.is_func_ptr = false;
+                return zc_type_symbol_postfix(c, pos, zero_cc_type_strip_qualifiers(ret));
+            }
             if (!fn) return zero_cc_type_int();
             /* `f()->m`, `f().a[1]`: members apply to the result too. */
             return zc_type_symbol_postfix(c, pos,

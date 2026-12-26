@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1311: a call through a function-pointer parameter or local that had
+  the same name as a function called that function instead. A nested function
+  of one function could also be picked up by name from another, which made a
+  callback read a captured variable as garbage at `-O2`. Calls now bind to the
+  innermost declaration, on all targets.
 - Sprint 1310: x86-64: a 9 to 16 byte record with a misaligned member (for
   example a packed `char` then `double`) used registers. It is now passed on the
   stack and returned through a hidden pointer, as GCC does. Smaller packed

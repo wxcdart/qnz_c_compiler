@@ -100,6 +100,10 @@ static const ZeroCCType *zc_init_expr_type(ZeroCCCompiler *c, ZeroCCASTArena *ar
     case NODE_CALL: {
         ZeroCCASTNode *cal = zero_cc_ast_get(arena, n->left);
         if (cal && cal->tag == NODE_IDENT) {
+            const ZeroCCSym *obj = zero_cc_find_local(c, cal->s.str);
+            const ZeroCCGlobalVar *ogv = obj ? NULL : find_global_var(c, cal->s.str);
+            const ZeroCCType *ot = obj ? &obj->type : (ogv ? &ogv->type : NULL);
+            if (ot) return (ot->is_func_ptr && ot->base) ? ot->base : NULL;
             ZeroCCFunction *fn = zero_cc_find_function(c, cal->s.str);
             if (fn) return &fn->return_type;
         }

@@ -24,35 +24,8 @@
  * copy (c-torture execute/pr23135 passes a 128KB struct = 16K chunks). 32 chunks = 256B. */
 #define ABI_MAX_INLINE_MEM_CHUNKS 32
 
-/* GNU nested functions are block-scoped: several enclosing functions in the same TU may each define a
- * nested function with the same source name (e.g. three `nested` fns in c-torture execute/20061220-1.c).
- * Resolve a call name by walking the ENCLOSING CHAIN from the function currently being lowered: at each
- * level, a nested function defined in that function with the given name is the callee (innermost level
- * wins, per C block scoping). Falls back to the global function table for top-level names. */
-ZeroCCFunction *zero_cc_resolve_callee(ZeroCCCompiler *c, const char *name) {
-    if (c->lowering.current_func_idx < c->syms.function_count) {
-        size_t lvl = c->lowering.current_func_idx;
-        while (lvl < c->syms.function_count) {
-            const ZeroCCFunction *lf = &c->syms.functions[lvl];
-            for (size_t f = 0; f < c->syms.function_count; f++) {
-                const ZeroCCFunction *nf = &c->syms.functions[f];
-                if (!nf->is_nested || nf->nested_enclosing_fn_idx != lvl) continue;
-                if (strcmp(nf->name, name) == 0) return (ZeroCCFunction *)nf;
-            }
-            if (!lf->is_nested || lf->nested_enclosing_fn_idx == (size_t)-1) break;
-            lvl = lf->nested_enclosing_fn_idx;
-        }
-    }
-    ZeroCCFunction *fn = zero_cc_find_function(c, name);
-    if ((!fn || fn->is_prototype || fn->is_external || fn->is_weak) &&
-        c->lto_mode && c->lto_ctx && (!fn || !fn->is_static)) {
-        ZeroCCFunction *cross = zero_cc_lto_find_function(c->lto_ctx, name);
-        if (cross && (!fn || fn->is_prototype || fn->is_external || !cross->is_weak)) {
-            return cross;
-        }
-    }
-    return fn;
-}
+/* zero_cc_resolve_callee: what a called name means here. */
+#include "zero_cc/ir/lowering/callee_resolve.h"
 
 /* Splice caller's trailing variadic argument AST list in place of __builtin_va_arg_pack() and replace
  * __builtin_va_arg_pack_len() with va_pack_len inside an inlined variadic function body. */
@@ -2415,7 +2388,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
 
             if (devirt_target) {
-                ZeroCCFunction *dfn = zero_cc_resolve_callee(c, devirt_target);
+                ZeroCCFunction *dfn = zc_named_function(c, devirt_target);
                 if (dfn) callee_fn = dfn;
                 name = devirt_target;
                 callee_sym = NULL;
