@@ -6,7 +6,9 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1314 | [A vector inside a mixed record is an SSE leaf (x86-64)](in-flight/1314.md) | Instinct compiler lane | claimed | `23ae8665aae417a030be0da6f557a647f5fc52dc` | 2027-01-02T13:55:41-05:00 |  |
 
 ## Parked claims
 
