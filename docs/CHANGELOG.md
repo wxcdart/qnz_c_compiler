@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1307: x86-64: a parameter declared through a `typedef` of
+  `long double` was passed and read as a `double`. Calls with GCC code gave
+  wrong values, and so could ZeroCC-only programs. Other targets are unchanged
+  and still have this bug.
 - Sprint 1306: x86-64: 8-byte vector arguments and return values now use
   floating-point registers, as GCC does. Calls between ZeroCC and GCC code
   passed wrong values.

@@ -514,7 +514,11 @@ static inline void zero_cc_parse_param_list(
         param_base.is_const |= param_is_const;
         param_base.is_volatile |= param_is_volatile;
         if (param_is_atomic) param_base.is_atomic = true;
-        param_base.is_long_double = param_is_long_double && !zc_long_double_is_double(c);
+        /* A typedef carries long double on the base type. Only x86-64 keeps it:
+         * other ISAs still mis-handle long double nested-function params, so a
+         * typedef there stays on the double model until that is fixed. */
+        param_base.is_long_double = (param_is_long_double && !zc_long_double_is_double(c)) ||
+                                    (c->tgt.isa == ISA_X86_64 && param_base.is_long_double);
         /* C99 long double: 16-byte object, 16-byte aligned (x86-64 SysV).
          * The base was resolved through the 64-bit double value model
          * (8/8); widen the object size to match zero_cc_type_long_double()

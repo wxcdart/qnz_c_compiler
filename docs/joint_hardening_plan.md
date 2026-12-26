@@ -701,6 +701,11 @@ x86-64 ratchet 468 to 366.
 **Slice D, fifth bug (Sprint 1306).** 8-byte vectors used general registers.
 x86-64 ratchet 366 to 246.
 
+**Slice D, sixth bug (Sprint 1307).** A typedef of long double lost its type
+in parameter lists. x86-64 ratchet 246 to 178. The fix is x86-64 only: on
+riscv64 a nested function cannot take a `long double` parameter (plain spelling,
+pre-existing), so enabling the typedef there broke matrix rows. Fix that first.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

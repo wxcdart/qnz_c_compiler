@@ -32,6 +32,7 @@ ZeroCC implements the System V AMD64 ABI for x86-64 in JIT and AOT, verified by 
 - **Nested-function frames (Sprint 1304):** a function whose nested functions capture or receive goto pairs makes no tail call; a nested function's parent is the body being parsed (`tramp_pool_parse_owner`), not the previous function entry; inside a nested function a capturing target is not devirtualized into an inlined body. Test `187_nested_frame_and_siblings.c`.
 - **Complex members (Sprint 1305):** a scalar `_Complex` struct member has no `base`; `abi_view.h` reads its element class from the member tag, so the `ZeroCCType` and `TypeInfo` views agree. Test `s37_complex_member`.
 - **8-byte vectors (Sprint 1306):** SSE class, named or unnamed, arguments and returns (`zc_sysv_sse8`); a vector of `double` keeps its previous placement. A struct member of this type is not yet classified SSE. Test `s38_vec8`.
+- **`long double` typedef parameters (Sprint 1307):** the parameter parser keeps `is_long_double` from the resolved typedef, on x86-64 only (other ISAs keep the double model until nested-function `long double` parameters work). Test `s39_ldouble_typedef`.
 
 ### Float model at the boundary (115m)
 
