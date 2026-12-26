@@ -227,6 +227,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                            (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
                            zc_sysv_record_spills(zc_struct_unit_is_fp(&ps->type, 0),
                                                  zc_struct_unit_is_fp(&ps->type, 1),
+                                                 zc_sysv_tail_empty(c, &ps->type, fn->is_ms_abi),
                                                  gp_idx, gp_regs, fp_idx, fp_regs)) {
                     int slots = ps->type.align > 8 ? (int)(ps->type.align / 8) : 1;
                     stack_named = ((stack_named + slots - 1) & ~(slots - 1)) + 2;
@@ -237,6 +238,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                         if (gp_idx >= gp_regs) stack_named += stack_named & 1;
                     }
                     if (c->tgt.isa == ISA_AARCH64 && chunks == 2 && gp_idx == gp_regs - 1) gp_idx++; /* C.13 */
+                    if (zc_sysv_tail_empty(c, &ps->type, fn->is_ms_abi)) chunks = 1;
                     for (int ch = 0; ch < chunks; ch++) {
                         /* Sprint 158 (x86-64): per-unit class merge - a 9-16B unit holding an FP member
                          * rides the SSE stream, the rest ride the GPR stream (mirrors the prologue param-
@@ -1055,11 +1057,12 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     if (is_i128_va64) i128_hi_temp = zc_alloc_temp(c);
                     ZcSysvUnits units = zc_sysv_record_units_ti(c, t_t);
                     int need_fp = (units.fp[0] ? 1 : 0) + (units.fp[1] ? 1 : 0);
+                    int need_all = zc_sysv_tail_empty_ti(c, t_t, false) ? 1 : 2;
                     uint16_t mem_lbl = c->ir.next_label++;
                     uint16_t reg_lbl = c->ir.next_label++;
                     whole_done_lbl = c->ir.next_label++;
                     for (int bank = 0; bank < 2; bank++) {
-                        int need = bank ? need_fp : 2 - need_fp;
+                        int need = bank ? need_fp : need_all - need_fp;
                         for (int n = 0; n < need; n++) {
                             /* Save-slot cursors step down by 8 to their end. */
                             int ptr_off = zc_alloc_temp(c);
@@ -1126,6 +1129,10 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                      * the GP slots (ap+0/ap+8) - mirroring the caller's
                      * per-unit chunk placement (c-torture stdarg-3 f6: S2
                      * = {double, long}). */
+                    if (ch == 1 && zc_sysv_tail_empty_ti(c, t_t, false)) {
+                        ir_emit_mov_imm(c, VREG_2, 0); /* padding: no register was used */
+                        continue;
+                    }
                     bool ch_fp = zc_abi_unit_is_fp(c, t_t, ch);
                     int c_pf = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, c_pf, ch_fp ? 16 : 0);

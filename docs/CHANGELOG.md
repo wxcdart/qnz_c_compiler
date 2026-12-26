@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1309: x86-64: a record whose second eightbyte is only padding (for
+  example two `int`s with `aligned(16)`) used two argument registers. It now
+  uses one, as GCC does. Calls with GCC code got wrong values.
 - Sprint 1308: x86-64: a `_Complex double` argument with only one XMM register
   left was split between that register and the stack. It now goes wholly to
   the stack, as GCC does. Calls with GCC code got wrong values.

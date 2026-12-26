@@ -10,8 +10,20 @@ static inline bool zc_call_record_spills(ZeroCCCompiler *c, ZeroCCASTNode *arg_n
                                          size_t size, bool ms_abi, int gp_used, int gp_regs,
                                          int fp_used, int fp_regs) {
     if (!arg_node || !zc_sysv_record_needs_fit(c, size, ms_abi)) return false;
-    ZcSysvUnits units = zc_sysv_record_units_ti(c, ast_node_get_typeinfo(c, arg_node));
-    return zc_sysv_record_spills(units.fp[0], units.fp[1], gp_used, gp_regs, fp_used, fp_regs);
+    const TypeInfo *ti = ast_node_get_typeinfo(c, arg_node);
+    ZcSysvUnits units = zc_sysv_record_units_ti(c, ti);
+    return zc_sysv_record_spills(units.fp[0], units.fp[1], zc_sysv_tail_empty_ti(c, ti, ms_abi),
+                                 gp_used, gp_regs, fp_used, fp_regs);
+}
+
+/* Units the caller places after the first one: `chunks`, less a padding-only
+ * eightbyte that takes no register. `arg_node` is NULL when the value is not a
+ * record in registers. Eight FP registers means System V. */
+static inline int zc_call_record_chunks(ZeroCCCompiler *c, ZeroCCASTNode *arg_node,
+                                        int fp_regs, int chunks) {
+    if (arg_node && fp_regs == 8 &&
+        zc_sysv_tail_empty_ti(c, ast_node_get_typeinfo(c, arg_node), false)) return 1;
+    return chunks;
 }
 
 /* A _Complex double that goes wholly to the stack (zc_sysv_cx_spills) must

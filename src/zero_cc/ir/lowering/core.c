@@ -754,7 +754,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                        (zc_sysv_record_needs_fit(c, sym->type.size, is_ms_fn) &&
                         (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION || is_128_scalar) &&
                         zc_sysv_record_spills(zc_struct_unit_is_fp(&sym->type, 0),
-                                              zc_struct_unit_is_fp(&sym->type, 1), int_idx,
+                                              zc_struct_unit_is_fp(&sym->type, 1),
+                                              zc_sysv_tail_empty(c, &sym->type, is_ms_fn), int_idx,
                                               BE(c)->conv->int_arg_reg_count, xmm_idx,
                                               BE(c)->conv->fp_arg_reg_count))) &&
                 (zc_target_is_32bit(c) || !(sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)))) {
@@ -896,6 +897,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 if (c->tgt.isa == ISA_AARCH64 && num_chunks == 2 && sym->type.tag != TYPE_USER_0 && !sym->type.is_vla_struct &&
                     int_idx == BE(c)->conv->int_arg_reg_count - 1) int_idx++; /* C.13 */
+                if (zc_sysv_tail_empty(c, &sym->type, is_ms_fn)) num_chunks = 1;
                 for (int ch = 0; ch < num_chunks; ch++) {
                     int32_t chunk_off = sym->stack_offset - ch * 8;
                     /* Sprint 158 (x86-64): per-unit class merge - a 9-16B

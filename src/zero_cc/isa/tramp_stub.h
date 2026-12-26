@@ -69,7 +69,8 @@ static inline bool zc_tramp_record_spills(const ZeroCCCompiler *c, const ZeroCCF
          t->tag != TYPE_INT128 && t->tag != TYPE_UINT128) ||
         !zc_sysv_record_needs_fit(c, t->size, nf->is_ms_abi) ||
         zc_sysv_record_units(c, t).sse) return false;
-    return zc_sysv_record_spills(false, false, gp_used, 6, fp_used, 8);
+    return zc_sysv_record_spills(false, false, zc_sysv_tail_empty(c, t, nf->is_ms_abi),
+                                 gp_used, 6, fp_used, 8);
 }
 
 /* x86-64 System V placement of a by-value record or 16-byte vector that a
@@ -108,8 +109,9 @@ static inline int zc_x86_tramp_place(const ZeroCCCompiler *c, const ZeroCCFuncti
         regs = *fp < 8 ? 1 : 0;
     } else if (words <= 2) {
         for (int w = 0; w < words; w++) sse[w] = zc_struct_unit_is_fp(t, w);
-        int need_fp = sse[0] + sse[1], need_gp = words - need_fp;
-        if ((!need_gp || *gp + need_gp <= 6) && (!need_fp || *fp + need_fp <= 8)) regs = words;
+        int used = zc_sysv_tail_empty(c, t, nf->is_ms_abi) ? 1 : words;
+        int need_fp = sse[0] + sse[1], need_gp = used - need_fp;
+        if ((!need_gp || *gp + need_gp <= 6) && (!need_fp || *fp + need_fp <= 8)) regs = used;
     }
     if (regs) {
         if (regs > cap) return -2;

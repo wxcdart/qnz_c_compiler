@@ -1723,8 +1723,8 @@ static void lower_call_arg_struct_tail(ZeroCCCompiler *c, bool arg_is_struct_u, 
         lower_call_cx_word_slot(c, w1, gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count);
         return;
     }
-    int num_chunks = (big_mem_arg) ? big_mem_chunks
-                                   : (int)((arg_struct_sz + 7) / 8);
+    int num_chunks = zc_call_record_chunks(c, arg_is_struct_u && !big_mem_arg ? arg_node : NULL,
+        fp_regs_avail, big_mem_arg ? big_mem_chunks : (int)((arg_struct_sz + 7) / 8));
     for (int ch = 1; ch < num_chunks && (*int_arg_idx) < IR_CALL_MAX_ARGS; ch++) {
         int ch_temp = zc_alloc_temp(c);
         /* Sprint 158 (x86-64): a 9-16B struct unit that

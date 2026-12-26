@@ -711,6 +711,9 @@ between the last XMM register and the stack. The raw emitter also assigned FP
 registers by argument index, not counting arguments already on the stack.
 x86-64 ratchet 178 to 168.
 
+**Slice D, eighth bug (Sprint 1309).** A padding-only second eightbyte
+(over-aligned record) took a register. x86-64 ratchet 168 to 116.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

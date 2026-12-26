@@ -72,6 +72,34 @@ static inline ZcSysvUnits zc_sysv_record_units_ti(const ZeroCCCompiler *c, const
     return u;
 }
 
+/* A 9-16 byte record whose second eightbyte is only padding (over-alignment):
+ * that eightbyte is class NO_CLASS, so it takes no argument register. On the
+ * stack the record still occupies both slots. Any leaf stops the walk. */
+static inline bool zc_sysv_leaf_present(void *ctx, ZcAbiLeafKind kind) {
+    (void)kind;
+    *(bool *)ctx = true;
+    return false;
+}
+
+static inline bool zc_sysv_tail_empty(const ZeroCCCompiler *c, const ZeroCCType *t, bool ms_abi) {
+    if (c->tgt.isa != ISA_X86_64 || c->is_win64_abi || ms_abi || !t || t->is_vla_struct ||
+        (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || t->size <= 8 || t->size > 16)
+        return false;
+    bool used = false;
+    zc_abi_view_zt(t, 0, 8, 16, 0, zc_sysv_leaf_present, &used);
+    return !used;
+}
+
+static inline bool zc_sysv_tail_empty_ti(const ZeroCCCompiler *c, const TypeInfo *t, bool ms_abi) {
+    if (c->tgt.isa != ISA_X86_64 || c->is_win64_abi || ms_abi || !t ||
+        (t->kind != TYPE_KIND_STRUCT && t->kind != TYPE_KIND_UNION)) return false;
+    size_t size = type_size(t);
+    if (size <= 8 || size > 16) return false;
+    bool used = false;
+    zc_abi_view_ti(t, 0, 8, 16, 0, zc_sysv_leaf_present, &used);
+    return !used;
+}
+
 /* Argument placement (psABI 3.2.3): a 9-16 byte record is never split
  * between registers and the stack. When its two eightbytes do not both fit in
  * the registers left, the whole record goes to the stack and consumes none, so
@@ -82,10 +110,10 @@ static inline bool zc_sysv_record_needs_fit(const ZeroCCCompiler *c, size_t size
     return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !ms_abi && size > 8 && size <= 16;
 }
 
-static inline bool zc_sysv_record_spills(bool fp0, bool fp1, int gp_used, int gp_regs,
-                                         int fp_used, int fp_regs) {
+static inline bool zc_sysv_record_spills(bool fp0, bool fp1, bool tail_empty, int gp_used,
+                                         int gp_regs, int fp_used, int fp_regs) {
     int need_fp = (fp0 ? 1 : 0) + (fp1 ? 1 : 0);
-    int need_gp = 2 - need_fp;
+    int need_gp = (tail_empty ? 1 : 2) - need_fp;
     return (need_gp && gp_used + need_gp > gp_regs) || (need_fp && fp_used + need_fp > fp_regs);
 }
 
