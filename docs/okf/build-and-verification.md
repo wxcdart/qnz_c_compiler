@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-26T01:11:56Z
+timestamp: 2026-12-26T02:05:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -369,6 +369,7 @@ ratchets for the load-bearing gates follow the tables.
 | `make test-asm` | `test/asm/*.c` on AOT text path -O0..-O3, host-gcc assembled/linked, diffed vs `gcc -O2` (Sprint 135) |
 | `diag_battery.py` | Diagnostics vs gcc on `test/diag/*.c`, category-ratcheted; run after parser/semantic/diagnostic changes |
 | `make test-abi-interop` | Bidirectional zerocc.o ↔ gcc.o linking, gcc control + both directions at -O0/-O1/-O2; ground truth for SysV classification — see [SysV ABI](./abi-sysv-x86_64.md) (§5) |
+| `make test-abi-matrix` | Joint 11: one type per boundary (fixed, after registers run out, return, variadic, indirect, callback, nested) on five targets, GCC in both directions plus ZeroCC only, raw and text, O0–O3. `test/abi_interop/abi_matrix_known_wrong.txt` may only shrink: a new failure or a listed row that passes fails the run. Local only until slice H wires it into CI. `--matrix --target T --type NAME --levels N` narrows a run; `--update-ratchet` rewrites the list |
 | `make test-fuzz-avx512` / `test-avx512-sde` | Seeded AVX-512 intrinsic chains vs native gcc (needs AVX-512 host, skips cleanly otherwise; Sprint 343; IFMA fixture Sprint 661); execution under Intel SDE profiles icl/spr/zen4, nightly since Sprint 733, `--require` there, skips exit 0 locally when SDE absent |
 | `python3 tools/c11/test_c11.py`, `tools/vla/test_vla.py` | C11 feature/concurrency suite; C99 VLA + matrix VLA suite |
 | `sret_verifier.py`, `struct_abi_verifier.py`, `prologue_epilogue_verifier.py` | sret (>16B return) caller/callee patterns (incl. `--target-all` QEMU cross-check); struct classification; prologue/epilogue shapes on all 5 ISAs |

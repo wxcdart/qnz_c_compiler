@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1298: added `make test-abi-matrix`, a generated type-by-boundary ABI
+  matrix against GCC on all five targets, with a known-wrong list that may only
+  shrink. No compiler behavior changes.
 - Sprint 1297: code built for 32-bit ARM and RISC-V no longer overwrites
   floating-point registers that the caller expects to keep. GCC-built callers,
   including C library callbacks, could get silently wrong floating-point values.

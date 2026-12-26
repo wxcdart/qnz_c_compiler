@@ -652,6 +652,11 @@ point fixes before the matrix and interface exist create intermediate
 helpers (`a64_pair.h` beside `abi32.c`, `abi_value_layout.h`,
 `sysv_eightbyte.h`, `abi_classify.h`) that Slices C–H must replace.
 
+**Slice B (Sprint 1298).** `abi_interop.py --matrix` (`abi_matrix.py`,
+`make test-abi-matrix`) generates the matrix and checks it against
+`test/abi_interop/abi_matrix_known_wrong.txt`. It reuses the interop gate as
+its entry point; the ILP32 matrix is unchanged.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

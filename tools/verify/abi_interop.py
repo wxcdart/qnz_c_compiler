@@ -46,6 +46,7 @@ skipped with a printed [skip] line and counted in the summary -- infra
 limits, never silent passes (Sprint 532).
 
 Usage:
+    python3 tools/verify/abi_interop.py --matrix [--target T...] [--type NAME...]
     python3 tools/abi_interop.py [--zerocc PATH] [--levels 0 1 2]
                                  [--verbose] [--scenario NAME]
 """
@@ -278,10 +279,22 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--zerocc", default=ZEROCC)
     ap.add_argument("--gcc", default=GCC)
-    ap.add_argument("--levels", type=int, nargs="+", default=[0, 1, 2])
+    ap.add_argument("--levels", type=int, nargs="+")
     ap.add_argument("--scenario", help="run a single scenario (name prefix match)")
     ap.add_argument("--verbose", action="store_true")
+    ap.add_argument("--matrix", action="store_true",
+                    help="run the five-target type-by-boundary matrix (abi_matrix.py)")
+    ap.add_argument("--target", nargs="+", help="matrix targets (default: all five)")
+    ap.add_argument("--type", nargs="+", help="matrix types (default: all)")
+    ap.add_argument("--update-ratchet", action="store_true",
+                    help="rewrite the matrix known-wrong list from this run")
     args = ap.parse_args()
+
+    if args.matrix:
+        from abi_matrix import run_matrix
+        levels = [0, 1, 2, 3] if args.levels is None else args.levels
+        return run_matrix(args.target, levels, args.type, args.update_ratchet)
+    args.levels = [0, 1, 2] if args.levels is None else args.levels
 
     if not os.path.exists(args.zerocc):
         print(f"abi_interop: zerocc not found at {args.zerocc} (build it first)",
