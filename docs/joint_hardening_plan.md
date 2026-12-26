@@ -698,6 +698,9 @@ functions of one name in different functions share a stub.
 scalar `_Complex` member, so callers used XMM registers and callees did not.
 x86-64 ratchet 468 to 366.
 
+**Slice D, fifth bug (Sprint 1306).** 8-byte vectors used general registers.
+x86-64 ratchet 366 to 246.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

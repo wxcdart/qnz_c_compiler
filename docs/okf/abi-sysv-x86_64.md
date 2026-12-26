@@ -31,6 +31,7 @@ ZeroCC implements the System V AMD64 ABI for x86-64 in JIT and AOT, verified by 
 - **Nested-function stubs (Sprint 1303):** a stub both receives and passes on each by-value record and 16B vector, placing it with `zc_x86_tramp_place` (`isa/tramp_stub.h`) for the entry and the final layout: per-eightbyte GP/SSE bank, whole record to the stack when it does not fit, records over 16B always on the stack. Raw and text emitters share it.
 - **Nested-function frames (Sprint 1304):** a function whose nested functions capture or receive goto pairs makes no tail call; a nested function's parent is the body being parsed (`tramp_pool_parse_owner`), not the previous function entry; inside a nested function a capturing target is not devirtualized into an inlined body. Test `187_nested_frame_and_siblings.c`.
 - **Complex members (Sprint 1305):** a scalar `_Complex` struct member has no `base`; `abi_view.h` reads its element class from the member tag, so the `ZeroCCType` and `TypeInfo` views agree. Test `s37_complex_member`.
+- **8-byte vectors (Sprint 1306):** SSE class, named or unnamed, arguments and returns (`zc_sysv_sse8`); a vector of `double` keeps its previous placement. A struct member of this type is not yet classified SSE. Test `s38_vec8`.
 
 ### Float model at the boundary (115m)
 

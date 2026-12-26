@@ -1836,7 +1836,8 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     TypeInfo *vec_ty = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
     bool var_vec8 = is_mem_struct && arg_struct_sz == 8 && vec_ty &&
                     type_is_vector(vec_ty) && is_callee_variadic && param_idx > named_params;
-    bool sysv_vec8 = var_vec8 && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi && !c->is_win64_abi;
+    /* named or unnamed, an 8-byte vector is SSE class (Sprint 1306) */
+    bool sysv_vec8 = is_mem_struct && arg_struct_sz == 8 && vec_ty && type_is_vector(vec_ty) && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi && !c->is_win64_abi && (var_vec8 || !zc_sysv_vec8_in_memory(vec_ty));
     bool vec8_stack = sysv_vec8 && (zc_sysv_vec8_in_memory(vec_ty) || *fp_stream >= fp_regs_avail);
     if (sysv_vec8 && !vec8_stack) {
         zc_call_spill_vec8(c, mem_struct_addr, fp_arg_idx, fp_stream, fp_regs_avail,

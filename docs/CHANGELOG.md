@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1306: x86-64: 8-byte vector arguments and return values now use
+  floating-point registers, as GCC does. Calls between ZeroCC and GCC code
+  passed wrong values.
 - Sprint 1305: x86-64: a struct with a `_Complex float` or `_Complex double`
   member is now passed and returned in floating-point registers on both sides
   of a call. Passing or returning one gave wrong values, even in programs built

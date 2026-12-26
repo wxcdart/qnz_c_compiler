@@ -105,8 +105,11 @@ static inline bool zc_abi_struct_unit_is_fp(ZeroCCCompiler *c, const ZeroCCType 
  * register. Lowering keeps it as an integer word and converts at the call
  * boundary. */
 static inline bool zc_sysv_sse8(const ZeroCCCompiler *c, const ZeroCCType *t, bool ms_abi) {
-    return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !ms_abi && t &&
-           (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && t->size && t->size <= 8 &&
+    if (c->tgt.isa != ISA_X86_64 || c->is_win64_abi || ms_abi || !t) return false;
+    /* Sprint 1306: an 8-byte vector is SSE class too, except one of double. */
+    if (t->tag == TYPE_USER_0)
+        return t->size == 8 && !(t->base && t->base->tag == TYPE_DOUBLE);
+    return (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && t->size && t->size <= 8 &&
            !t->is_vla_struct && zc_struct_unit_is_fp(t, 0);
 }
 
