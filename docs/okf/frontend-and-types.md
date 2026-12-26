@@ -57,7 +57,8 @@ integer rank are outside this rule.
 
 **ABI view (Sprint 1299).** Placement rules read neither representation
 directly: `ir/lowering/abi_view.h` adapts both to the leaves overlapping a byte
-window. Add a leaf kind there, not a second member walker.
+window. Add a leaf kind there, not a second member walker. x86-64 record
+return paths ask `zc_sysv_record_units` (`ir/lowering/sysv_eightbyte.h`).
 
 ## 2. Scalar types, signedness, promotion, conversion
 

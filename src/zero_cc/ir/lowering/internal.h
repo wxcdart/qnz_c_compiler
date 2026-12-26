@@ -637,7 +637,7 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
         /* Sprint 706: 9-16B FP-unit literals are address-form too (158). */
         if (type_is_struct_or_union(ti) && (type_size(ti) > (size_t)zc_target_ret_struct_max_regs_size(c) ||
-            (type_size(ti) > 8 && type_size(ti) <= 16 && (zc_abi_unit_is_fp(c, ti, 0) || zc_abi_unit_is_fp(c, ti, 1))))) return true;
+            zc_sysv_record_units_ti(c, ti).sse)) return true;
     } else if (node->tag == NODE_UNOP && (node->aux.op == '*' || node->aux.op == TK_STAR)) {
         /* A multi-chunk struct deref (p_size > 8) yields the ADDRESS (see
          * lower_expr_unop), so consumers read chunks from ptr + i*8. */

@@ -43,6 +43,35 @@ static inline bool zc_typeinfo_unit_is_fp(const TypeInfo *t, int u) {
     return sse != 0;
 }
 
+/* Return placement (Joint 11 slice D): which halves of a 9-16 byte record
+ * travel in SSE registers when it is returned. `sse` is false on targets that
+ * do not split units by bank, and for every other size. Return and
+ * call-result paths ask this and test neither the target nor the members. */
+typedef struct {
+    bool sse;       /* at least one unit is SSE */
+    bool fp[2];
+} ZcSysvUnits;
+
+static inline ZcSysvUnits zc_sysv_record_units(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    ZcSysvUnits u = { false, { false, false } };
+    if (!t || !zc_target_traits(c)->struct_units_split_fp || t->size <= 8 || t->size > 16) return u;
+    u.fp[0] = zc_struct_unit_is_fp(t, 0);
+    u.fp[1] = zc_struct_unit_is_fp(t, 1);
+    u.sse = u.fp[0] || u.fp[1];
+    return u;
+}
+
+static inline ZcSysvUnits zc_sysv_record_units_ti(const ZeroCCCompiler *c, const TypeInfo *t) {
+    ZcSysvUnits u = { false, { false, false } };
+    if (!t || !zc_target_traits(c)->struct_units_split_fp) return u;
+    size_t size = type_size(t);
+    if (size <= 8 || size > 16) return u;
+    u.fp[0] = zc_typeinfo_unit_is_fp(t, 0);
+    u.fp[1] = zc_typeinfo_unit_is_fp(t, 1);
+    u.sse = u.fp[0] || u.fp[1];
+    return u;
+}
+
 /* Decoupled ABI query: check if an 8B unit of a struct/union is an FP/SSE class unit */
 static inline bool zc_abi_unit_is_fp(ZeroCCCompiler *c, const TypeInfo *t, int u) {
     if (!zc_target_traits(c)->struct_units_split_fp) return false;

@@ -2016,10 +2016,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                         ir_emit_jmp(c, c->lowering.epilogue_label);
                         return;
                     }
-                    bool u0fp = zc_target_traits(c)->struct_units_split_fp &&
-                                sym->type.size > 8 && zc_struct_unit_is_fp(&sym->type, 0);
-                    bool u1fp = zc_target_traits(c)->struct_units_split_fp &&
-                                sym->type.size > 8 && zc_struct_unit_is_fp(&sym->type, 1);
+                    ZcSysvUnits units = zc_sysv_record_units(c, &sym->type);
+                    bool u0fp = units.fp[0], u1fp = units.fp[1];
                     if (u0fp) ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)src);
                     else ir_emit_deref(c, VREG_0, src);
                     if (sym->type.size > 8) {

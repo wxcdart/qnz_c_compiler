@@ -1168,8 +1168,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 c->expr.is_float = 0;
                 return val_temp;
             } else if (sym->type.size <= 16 &&
-                       (zc_abi_unit_is_fp(c, ast_node_get_typeinfo(c, node), 0) ||
-                        zc_abi_unit_is_fp(c, ast_node_get_typeinfo(c, node), 1))) {
+                       zc_sysv_record_units_ti(c, ast_node_get_typeinfo(c, node)).sse) {
                 /* Sprint 706: FP-unit 9-16B compound literal is
                  * address-form (matching ast_expr_is_struct_addr). */
                 int ptr_temp = zc_alloc_temp(c);

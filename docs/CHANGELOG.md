@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1300: x86-64 record returns ask one query which halves travel in SSE
+  registers (Joint 11 slice D, part 1). No compiler behavior changes.
 - Sprint 1299: moved struct-return placement behind two queries and one
   canonical type view (Joint 11 slice C). No compiler behavior changes.
 - Sprint 1298: added `make test-abi-matrix`, a generated type-by-boundary ABI

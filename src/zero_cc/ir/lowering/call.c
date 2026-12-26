@@ -820,9 +820,9 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
     if (!callee_uses_sret && (call_ret_type.tag == TYPE_STRUCT || call_ret_type.tag == TYPE_UNION) &&
         call_ret_type.size > 8 && call_ret_type.size <= 16) {
         TypeInfo *ret_unit_ti = ast_node_get_typeinfo(c, node);
-        bool u0fp = zc_typeinfo_unit_is_fp(ret_unit_ti, 0);
-        bool u1fp = zc_typeinfo_unit_is_fp(ret_unit_ti, 1);
-        if (zc_target_traits(c)->struct_units_split_fp && (u0fp || u1fp)) {
+        ZcSysvUnits units = zc_sysv_record_units_ti(c, ret_unit_ti);
+        bool u0fp = units.fp[0], u1fp = units.fp[1];
+        if (units.sse) {
             /* Sprint 158 (x86-64): an SSE/SSEup 9-16B struct return arrives in the class register pair -
              * SSE class (both units FP): XMM0+XMM1; SSEup: the single FP unit in XMM0 and the integral
              * unit in RAX (System V: the integer half of a return is always RAX). Materialize into a stack

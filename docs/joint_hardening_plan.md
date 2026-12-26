@@ -671,6 +671,13 @@ capture), and the per-target predicates the two queries still call. The
 view has two leaf kinds, what x86-64 needs; HFA and FP-record rules add
 kinds when their target moves.
 
+**Slice D part 1 (Sprint 1300).** x86-64 record returns: the return
+statement, captured-record return, call-result capture and the
+address-or-value checks ask `zc_sysv_record_units` which halves of a 9-16
+byte record are SSE. Still to move in slice D: arguments at caller and callee
+entry, `va_start`/`va_arg`, one-eightbyte records, x87, vectors, Win64 and
+the stubs.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

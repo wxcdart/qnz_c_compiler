@@ -15,6 +15,9 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
+- Sprint 1300: x86-64 record return query over the ABI view.
+
+## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1299: one canonical type view for ABI placement (Joint 11 slice C).
 
 ## 2026-12-25 — Updated `build-and-verification.md`

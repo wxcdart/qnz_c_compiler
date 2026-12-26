@@ -36,10 +36,7 @@ static inline bool zc_abi_call_result_is_object(ZeroCCCompiler *c, ZeroCCASTAren
     /* Sprint 158: a 9-16B struct call with any SSE unit is
      * materialized into a stack object; consumers see its ADDRESS,
      * like the >16B sret form (value travels XMM, not GPR pair). */
-    if (zc_target_traits(c)->struct_units_split_fp && type_is_struct_or_union(ti) &&
-        type_size(ti) > 8 && type_size(ti) <= 16 &&
-        (zc_typeinfo_unit_is_fp(ti, 0) || zc_typeinfo_unit_is_fp(ti, 1)))
-        return true;
+    if (type_is_struct_or_union(ti) && zc_sysv_record_units_ti(c, ti).sse) return true;
     /* Sprint 527: struct { long double x; } call returns in ST0 and
      * is materialized into a frame buffer (address form). */
     if (type_is_struct_or_union(ti) && ti->details.record.tag &&

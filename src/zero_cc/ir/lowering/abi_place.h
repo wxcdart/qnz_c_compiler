@@ -58,11 +58,10 @@ static inline ZcRetPlace zc_abi_place_return(ZeroCCCompiler *c, const ZeroCCType
         p.kind = ZC_RET_VEC128;
     else if (t->size <= 16) {
         p.kind = ZC_RET_GP_PAIR;
-        if (zc_target_traits(c)->struct_units_split_fp) {
-            p.unit_fp[0] = zc_struct_unit_is_fp(t, 0);
-            p.unit_fp[1] = zc_struct_unit_is_fp(t, 1);
-            if (p.unit_fp[0] || p.unit_fp[1]) p.kind = ZC_RET_SYSV_UNITS;
-        }
+        ZcSysvUnits units = zc_sysv_record_units(c, t);
+        p.unit_fp[0] = units.fp[0];
+        p.unit_fp[1] = units.fp[1];
+        if (units.sse) p.kind = ZC_RET_SYSV_UNITS;
     }
     return p;
 }
