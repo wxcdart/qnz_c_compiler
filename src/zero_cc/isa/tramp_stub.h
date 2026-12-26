@@ -32,6 +32,7 @@
 #include "zero_cc/ir/lowering/x87_ld_layout.h"
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/ir/lowering/sysv_eightbyte.h"
+#include "zero_cc/ir/lowering/sysv_place.h"
 
 /* Hard cap on the total units (sret + captures + user params) a stub
  * can re-marshal; AArch32 VFP-group stubs count 4-byte words (Sprint
@@ -81,65 +82,6 @@ static inline bool zc_tramp_record_spills(const ZeroCCCompiler *c, const ZeroCCF
                                  gp_used, 6, fp_used, 8);
 }
 
-/* x86-64 System V placement of a by-value record or 16-byte vector that a
- * stub both receives and passes on (psABI 3.2.3). Each eightbyte of a record
- * of at most 16 bytes goes to the bank its class names, or the whole record
- * goes to the stack; a larger record is always on the stack; a 16-byte vector
- * takes one XMM register or two 16-byte aligned stack words. A stub calls this
- * once for the entry layout and once for the final one. */
-typedef struct { bool fp; int reg; int stk; } ZcX86TrampSlot; /* reg -1: stack */
-
-static inline bool zc_x86_tramp_is_vec128(const ZeroCCType *t) {
-    return t->size == 16 && (zero_cc_type_is_vector(t) || zc_abi_vector_record(t));
-}
-
-/* Words the type occupies when a stub treats it by this rule, else 0. */
-static inline int zc_x86_tramp_record_words(const ZeroCCCompiler *c, const ZeroCCFunction *nf,
-                                            const ZeroCCType *t) {
-    if (c->tgt.isa != ISA_X86_64 || c->is_win64_abi || nf->is_ms_abi) return 0;
-    if (zc_x86_tramp_is_vec128(t)) return 2;
-    if ((t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || t->is_vla_struct || !t->size) return 0;
-    return (int)((t->size + 7) / 8);
-}
-
-/* Returns the number of units written to `out`, -1 when the type keeps the
- * stub's generic handling, -2 when it does not fit in `cap`. */
-static inline int zc_x86_tramp_place(const ZeroCCCompiler *c, const ZeroCCFunction *nf,
-                                     const ZeroCCType *t, int *gp, int *fp, int *stk,
-                                     ZcX86TrampSlot *out, int cap) {
-    int words = zc_x86_tramp_record_words(c, nf, t);
-    if (!words) return -1;
-    bool vec = zc_x86_tramp_is_vec128(t);
-    bool sse[2] = { false, false };
-    int regs = 0; /* register units when the value fits */
-    if (vec) {
-        sse[0] = true;
-        regs = *fp < 8 ? 1 : 0;
-    } else if (words <= 2) {
-        for (int w = 0; w < words; w++) sse[w] = zc_struct_unit_is_fp(t, w);
-        int used = zc_sysv_tail_empty(c, t, nf->is_ms_abi) ? 1 : words;
-        int need_fp = sse[0] + sse[1], need_gp = used - need_fp;
-        if ((!need_gp || *gp + need_gp <= 6) && (!need_fp || *fp + need_fp <= 8)) regs = used;
-    }
-    if (regs) {
-        if (regs > cap) return -2;
-        for (int w = 0; w < regs; w++) {
-            out[w].fp = sse[w];
-            out[w].reg = sse[w] ? (*fp)++ : (*gp)++;
-            out[w].stk = -1;
-        }
-        return regs;
-    }
-    if (words > cap) return -2;
-    if (t->align > 8 || vec) *stk = (*stk + 1) & ~1;
-    for (int w = 0; w < words; w++) {
-        out[w].fp = false;
-        out[w].reg = -1;
-        out[w].stk = (*stk)++;
-    }
-    return words;
-}
-
 /* Number of ABI units this type occupies in the argument stream. */
 static inline int zero_cc_tramp_unit_slots_isa(const ZeroCCType *t, ZeroCCISA isa) {
     if (zero_cc_tramp_unit_is_fp(t)) return t->is_complex ? 2 : 1;
@@ -176,7 +118,7 @@ static inline int zc_x86_tramp_total_units(const ZeroCCCompiler *c, const ZeroCC
         } else {
             const ZeroCCType *t = &fn->param_types[i];
             int memory_words = zc_tramp_memory_words(c, fn, t, ext80);
-            int record_words = zc_x86_tramp_record_words(c, fn, t);
+            int record_words = zc_sysv_value_words(c, fn->is_ms_abi, t);
             total += memory_words ? memory_words
                    : record_words ? record_words : zc_x86_tramp_units(t);
         }

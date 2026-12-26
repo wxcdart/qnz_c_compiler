@@ -591,14 +591,14 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     for (size_t ui = 0; ui < U; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
         int memory_words = zc_tramp_memory_words(c, nf, t, ext80);
-        if (!memory_words && zc_x86_tramp_record_words(c, nf, t)) {
-            ZcX86TrampSlot in[ZERO_CC_TRAMP_MAX_UNITS], out[ZERO_CC_TRAMP_MAX_UNITS];
+        if (!memory_words && zc_sysv_value_words(c, nf->is_ms_abi, t)) {
+            ZcSysvSlot in[ZERO_CC_TRAMP_MAX_UNITS], out[ZERO_CC_TRAMP_MAX_UNITS];
             int egp = ugpr + (has_sret ? 1 : 0);
-            int cnt = zc_x86_tramp_place(c, nf, t, &egp, &uxmm, &entry_stack_n,
+            int cnt = zc_sysv_place_value(c, nf->is_ms_abi, t, &egp, &uxmm, &entry_stack_n,
                                          in, ZERO_CC_TRAMP_MAX_UNITS - n);
             ugpr = egp - (has_sret ? 1 : 0);
             /* the same value takes its final place after the captures */
-            int fcnt = zc_x86_tramp_place(c, nf, t, &gpr_run, &xmm_run, &decl_stack_run,
+            int fcnt = zc_sysv_place_value(c, nf->is_ms_abi, t, &gpr_run, &xmm_run, &decl_stack_run,
                                           out, ZERO_CC_TRAMP_MAX_UNITS - n);
             if (cnt < 0 || fcnt < 0) return;
             /* captures only take registers away, so a value never has fewer

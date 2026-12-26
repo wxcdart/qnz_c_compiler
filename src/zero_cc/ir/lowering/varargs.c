@@ -16,6 +16,7 @@
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
+#include "zero_cc/ir/lowering/sysv_place.h"
 
 int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         /* va_start(ap, last) - initialize the ABI-correct va_list.
@@ -120,6 +121,11 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     /* Sprint 813: hidden nested params ride one GP word each,
                      * whatever the captured object's type. */
                     if (gp_idx < gp_regs) gp_idx++; else stack_named++;
+                } else if ((ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION ||
+                            (ps->type.tag == TYPE_USER_0 && ps->type.size == 16)) &&
+                           zc_sysv_place_value(c, fn->is_ms_abi, &ps->type, &gp_idx, &fp_idx,
+                                               &stack_named, NULL, 0) >= 0) {
+                    /* Joint 11: SysV x86-64 records and 16-byte vectors. */
                 } else if (zc_rv32_scalar_quad(c) && (zc_zt_is_quad(c, &ps->type) ||
                            (ps->type.is_complex && ps->type.base && zc_zt_is_quad(c, ps->type.base)))) {
                     if (gp_idx < gp_regs) gp_idx++; else stack_named++;

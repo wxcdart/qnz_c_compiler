@@ -5,7 +5,9 @@
 - Sprint 1316: docs only. AGENTS.md and ARCHITECTURE.md no longer describe
   the landing lease as opt-in or pre-cutover; it has been the landing path
   since 2026-12-22, with no direct-push fallback.
-
+- Sprint 1315: x86-64: a variadic function with a named 16-byte aligned
+  struct passed on the stack could read its first variadic argument from the
+  padding slot. va_start now uses the same placement as nested-function stubs.
 - Sprint 1314: x86-64: a union of a vector and a float array or a long was
   passed and returned in general registers, and a struct wrapping an 8-byte
   vector likewise. They now use XMM registers, as GCC does. Calls with GCC code

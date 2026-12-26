@@ -115,9 +115,9 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         if (c->tgt.isa == ISA_AARCH64 &&
             zc_a64_tramp_hfa_entry(c, nf, t, &e_fp, &e_shared, &p->hfa[ui])) continue;
         int memory_words = zc_tramp_memory_words(c, nf, t, ext80);
-        if (is_x86 && !memory_words && zc_x86_tramp_record_words(c, nf, t)) {
-            ZcX86TrampSlot s[ZERO_CC_TRAMP_MAX_UNITS];
-            int cnt = zc_x86_tramp_place(c, nf, t, &e_gpr, &e_fp, &e_shared,
+        if (is_x86 && !memory_words && zc_sysv_value_words(c, nf->is_ms_abi, t)) {
+            ZcSysvSlot s[ZERO_CC_TRAMP_MAX_UNITS];
+            int cnt = zc_sysv_place_value(c, nf->is_ms_abi, t, &e_gpr, &e_fp, &e_shared,
                                          s, ZERO_CC_TRAMP_MAX_UNITS - ue_n);
             if (cnt < 0) return false;
             ue_cnt[ui] = cnt;
@@ -245,9 +245,9 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         int slots = memory_words ? memory_words : tramp_asm_slots(c, t);
         bool isfp = !memory_words && zc_tramp_param_is_fp(c, nf, t);
         if (ue_cnt[ui]) {
-            ZcX86TrampSlot s[ZERO_CC_TRAMP_MAX_UNITS];
+            ZcSysvSlot s[ZERO_CC_TRAMP_MAX_UNITS];
             int cnt = ue_cnt[ui];
-            int fcnt = zc_x86_tramp_place(c, nf, t, &gpr_run, &fp_run, &decl_stack_run,
+            int fcnt = zc_sysv_place_value(c, nf->is_ms_abi, t, &gpr_run, &fp_run, &decl_stack_run,
                                           s, ZERO_CC_TRAMP_MAX_UNITS - n);
             if (fcnt < 0) return false;
             for (int w = 0; w < fcnt; w++, n++) {

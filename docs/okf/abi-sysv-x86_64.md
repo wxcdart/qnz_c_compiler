@@ -4,7 +4,7 @@ title: System V AMD64 ABI & Struct Calling Conventions (sret)
 description: Complete x86-64 System V ABI rules implemented in ZeroCC, including register assignment, by-value struct arguments, and hidden pointer (sret) returns for >16 byte structs.
 resource: abi/sysv-x86_64
 tags: [abi, x86_64, sret, structs, calling-convention, funcptr]
-timestamp: 2026-12-26T19:10:00Z
+timestamp: 2026-12-26T20:10:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -38,6 +38,7 @@ ZeroCC implements the System V AMD64 ABI for x86-64 in JIT and AOT, verified by 
 - **Misaligned members (Sprint 1310):** a 9-16 byte record with a member off its natural alignment is MEMORY class (`zc_abi_sysv_unaligned_record`): stack argument, hidden-pointer return. At most 8 bytes is still open. Test `s42_packed_memory`.
 - **Vector records (Sprint 1312):** a 16-byte struct or union whose high eightbyte holds only a vector's upper half and whose low one holds no integer is SSE+SSEUP and placed exactly like the vector (`zc_abi_vector_class`): one XMM register, 16B-aligned stack slot past XMM7, `va_arg` through the vector walk. Test `s43_vector_record`.
 - **Vector leaves (Sprint 1314):** a vector member is its own leaf in `abi_view.h`, never an integer. A union with a float array or double pair is SSE, SSE (two XMM registers), with a `long` INTEGER, SSE; an 8-byte vector is SSE. Test `s44_vector_union`.
+- **Shared placement (Sprint 1315):** `zc_sysv_place_value` (`sysv_place.h`) places a named record or 16-byte vector for nested stubs and `va_start`, including over-aligned stack slots. Test `s45_va_start_record`.
 
 ### Float model at the boundary (115m)
 

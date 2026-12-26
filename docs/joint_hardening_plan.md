@@ -730,6 +730,11 @@ member as an integer leaf, so vector unions and wrapped 8-byte vectors used
 general registers. The view now has a vector leaf. The matrix gained union and
 8-byte vector rows; x86-64 stays at 0.
 
+**Slice D part 2 (Sprint 1315).** `zc_sysv_place_value` (`sysv_place.h`) is the
+one SysV placement of a named record or 16-byte vector; nested stubs and
+`va_start` call it. This also fixed `va_start` after an aligned record on the
+stack. Callee entry and the call site still carry their own copies.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet
