@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1312 | [A record holding a 16-byte vector travels in one XMM register (x86-64)](in-flight/1312.md) | Instinct compiler lane | claimed | `99cac963616b2a9051138017a8034816b4c187d6` | 2027-01-02T11:28:09-05:00 |  |
+| 1313 | [A block-scope extern hides nothing from a use of its name](in-flight/1313.md) | Instinct compiler lane | claimed | `54050a598e0d64881e0564a0e2bf218c6760aa8c` | 2027-01-02T12:02:16-05:00 |  |
 
 ## Parked claims
 
