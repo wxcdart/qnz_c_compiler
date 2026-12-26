@@ -46,6 +46,7 @@
 #include "zero_cc/ir/lowering/x86_threeway_cmp.h"
 #include "zero_cc/ir/lowering/matmul_nest.h"
 #include "zero_cc/ir/lowering/late_branch_tests.h"
+#include "zero_cc/ir/lowering/sysv_param.h"
 
 static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms_fn,
                             const ISACallingConvention *orig_conv, bool struct_loop,
@@ -696,7 +697,18 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 is_multi_chunk_struct = true;
             bool is_64_scalar = !cap_byref && zc_scalar_i64_pair(c, &sym->type);
             ZcShortVectorLayout a64_vec;
-            if (!cap_byref && (!fn->is_nested || c->opts.ext80_long_double) && c->tgt.isa == ISA_X86_64 && !is_ms_fn && (sym->type.is_long_double || (zero_cc_type_is_complex(&sym->type) && sym->type.base && sym->type.base->is_long_double))) {
+            ZcSysvParam sysv = ZC_SYSV_PARAM_NONE;
+            if (is_multi_chunk_struct && !is_128_scalar && !zc_type_is_vla_struct_obj(&sym->type))
+                sysv = zc_sysv_save_param(c, &sym->type, sym->stack_offset, is_ms_fn, caller_arg_base,
+                                          &int_idx, &xmm_idx, &stack_idx);
+            if (sysv != ZC_SYSV_PARAM_NONE) {
+                if (sysv == ZC_SYSV_PARAM_STACK && ld_param_count < 64 &&
+                    zc_type_has_ld_member(&sym->type)) {
+                    ld_param_type[ld_param_count] = &sym->type;
+                    ld_param_off[ld_param_count] = sym->stack_offset;
+                    ld_param_count++;
+                }
+            } else if (!cap_byref && (!fn->is_nested || c->opts.ext80_long_double) && c->tgt.isa == ISA_X86_64 && !is_ms_fn && (sym->type.is_long_double || (zero_cc_type_is_complex(&sym->type) && sym->type.base && sym->type.base->is_long_double))) {
                 /* Sprint 524/526: LD/_Complex LD param (fixed or named variadic): SysV x87 stack slot. */
                 bool cx = zero_cc_type_is_complex(&sym->type); if (stack_idx & 1) stack_idx++;
                 int32_t caller_off = caller_arg_base + 8 * stack_idx;
@@ -750,12 +762,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     }
                 }
             } else if (is_multi_chunk_struct && (sym->type.size > zero_cc_abi_agg_ref_threshold(c, sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)) ||
-                       (c->tgt.isa == ISA_X86_64 && !is_ms_fn && zc_abi_x87_record_arg(c, &sym->type)) ||
-                       (zc_sysv_record_needs_fit(c, sym->type.size, is_ms_fn) &&
-                        (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION || is_128_scalar) &&
-                        zc_sysv_record_spills(zc_struct_unit_is_fp(&sym->type, 0),
-                                              zc_struct_unit_is_fp(&sym->type, 1),
-                                              zc_sysv_tail_empty(c, &sym->type, is_ms_fn), int_idx,
+                       /* SysV __int128 is never split (records took the shared placement). */
+                       (is_128_scalar && zc_sysv_record_needs_fit(c, sym->type.size, is_ms_fn) &&
+                        zc_sysv_record_spills(false, false, false, int_idx,
                                               BE(c)->conv->int_arg_reg_count, xmm_idx,
                                               BE(c)->conv->fp_arg_reg_count))) &&
                 (zc_target_is_32bit(c) || !zc_abi_vector_class(c, &sym->type))) {
@@ -895,32 +904,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 if (c->tgt.isa == ISA_AARCH64 && num_chunks == 2 && sym->type.tag != TYPE_USER_0 && !sym->type.is_vla_struct &&
                     int_idx == BE(c)->conv->int_arg_reg_count - 1) int_idx++; /* C.13 */
-                if (zc_sysv_tail_empty(c, &sym->type, is_ms_fn)) num_chunks = 1;
                 for (int ch = 0; ch < num_chunks; ch++) {
                     int32_t chunk_off = sym->stack_offset - ch * 8;
-                    /* Sprint 158 (x86-64): per-unit class merge - a 9-16B
-                     * struct/union unit that holds a float/double member
-                     * rides the SSE stream (XMM registers, then the shared
-                     * caller-stack FP stream), the other units ride the GPR
-                     * stream. Matches the caller-side placement in
-                     * lowering/call.c (s03_struct16 interop). */
-                    bool unit_fp = (zc_target_traits(c)->struct_units_split_fp &&
-                                    (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
-                                    zc_struct_unit_is_fp(&sym->type, ch));
-                    if (unit_fp) {
-                        if (xmm_idx < BE(c)->conv->fp_arg_reg_count) {
-                            ir_emit_param_save_fp(c, xmm_idx, chunk_off, 0);
-                        } else {
-                            if (fpstack_copy_count < 64) {
-                                fpstack_src_off[fpstack_copy_count] = zc_target_caller_arg_offset(c) + 8 * stack_idx;
-                                fpstack_dst_off[fpstack_copy_count] = chunk_off;
-                                fpstack_is_flt[fpstack_copy_count] = 0;
-                                fpstack_copy_count++;
-                            }
-                            stack_idx++;
-                        }
-                        xmm_idx++;
-                    } else if (int_idx < BE(c)->conv->int_arg_reg_count) {
+                    if (int_idx < BE(c)->conv->int_arg_reg_count) {
                         ir_emit_param_save_int(c, int_idx, chunk_off);
                         int_idx++;
                     } else {

@@ -735,6 +735,10 @@ one SysV placement of a named record or 16-byte vector; nested stubs and
 `va_start` call it. This also fixed `va_start` after an aligned record on the
 stack. Callee entry and the call site still carry their own copies.
 
+**Slice D part 3 (Sprint 1317).** Callee entry (`sysv_param.h`) reads the
+shared placement for records and 16-byte vectors over 8 bytes. The call site
+and `va_arg` still carry their own copies.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

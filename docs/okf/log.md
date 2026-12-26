@@ -16,6 +16,8 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1317** — function entry reads the shared SysV placement
+  (`abi-sysv-x86_64.md`).
 - **Sprint 1316** — lease wording corrected to post-cutover practice in
   AGENTS.md, ARCHITECTURE.md, and `build-and-verification.md`.
 - **Sprint 1315** — `va_start` and nested stubs share one SysV placement

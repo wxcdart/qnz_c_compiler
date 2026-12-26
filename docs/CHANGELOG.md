@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1317: internal. On x86-64, function entry saves record and 16-byte
+  vector parameters through the same placement as va_start and nested stubs.
 - Sprint 1316: docs only. AGENTS.md and ARCHITECTURE.md no longer describe
   the landing lease as opt-in or pre-cutover; it has been the landing path
   since 2026-12-22, with no direct-push fallback.
