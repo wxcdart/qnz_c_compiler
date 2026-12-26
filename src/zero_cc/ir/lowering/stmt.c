@@ -8,6 +8,7 @@
 #include <stdio.h>
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/abi_place.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/x87_ext80_complex.h"
@@ -2056,29 +2057,28 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 return;
             }
             int32_t struct_offset = -sym->stack_offset;
-            bool uses_sret = cur_fn2 && zc_group_current_result(c, &cur_fn2->return_type).indirect;
-            /* Sprint 527: struct { long double x; } returns in ST0. */
-            if (cur_fn2 && !cur_fn2->is_ms_abi && c->tgt.isa == ISA_X86_64 &&
-                !c->is_win64_abi && zc_abi_struct_x87_return(&cur_fn2->return_type)) {
+            ZcRetPlace place = zc_abi_place_return(c, &sym->type, cur_fn2);
+            switch (place.kind) {
+            case ZC_RET_X87:
                 c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 16;
                 zc_x87_ld_to_st0(c, struct_offset, -c->loc.stack_frame);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
-            }
-            if (!uses_sret && cur_fn2 && !cur_fn2->is_variadic && zc_hfa_a32_result(c, &sym->type).lanes) {
+            case ZC_RET_A32_HFA: {
                 int addr = zc_alloc_temp(c);
                 ir_emit_lea(c, addr, BE(c)->fp_reg, struct_offset);
                 zc_emit_ret_regs_from(c, &sym->type, addr);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
-            } else if (!uses_sret && cur_fn2 && !cur_fn2->is_variadic && !cur_fn2->is_nested &&
-                       zc_rv32_f32_record_result(c, &cur_fn2->return_type)) {
+            }
+            case ZC_RET_RV32_F32: {
                 int addr = zc_alloc_temp(c);
                 ir_emit_lea(c, addr, BE(c)->fp_reg, struct_offset);
                 ir_emit_vloadss_raw(c, (uint32_t)VREG_F0, (uint32_t)addr);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
-            } else if (!uses_sret && zc_rv32_fp_pair(c, &sym->type, NULL)) {
+            }
+            case ZC_RET_RV32_FP_PAIR: {
                 /* Sprint 1022: RV32 two-FP-leaf struct returns fa0/fa1. */
                 unsigned elem = 0;
                 zc_rv32_fp_pair(c, &sym->type, &elem);
@@ -2087,102 +2087,78 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 zc_rv32_fp_pair_load_lanes(c, elem, addr);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
-            } else if (!uses_sret && c->tgt.isa == ISA_AARCH32 && cur_fn2 && !cur_fn2->is_variadic &&
-                       zero_cc_type_is_vector(&sym->type) && sym->type.size == 8) {
-                /* Sprint 1022: AAPCS-VFP fixed 8-byte vector returns in
-                 * d0, matching its argument placement; the core-pair
-                 * path below disagreed with GCC callers. */
+            }
+            case ZC_RET_A32_D0: {
                 int addr = zc_alloc_temp(c);
                 ir_emit_lea(c, addr, BE(c)->fp_reg, struct_offset);
                 ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)addr);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
-            } else if (!uses_sret && zc_target_is_32bit(c) && sym->type.size > 4 && sym->type.size <= 8) {
-                /* ILP32 ABI: 5-8 byte struct returned across a0/r0 (VREG_0) and a1/r1 (VREG_2) */
+            }
+            case ZC_RET_GP32_PAIR:
+                /* a0/r0 (VREG_0) and a1/r1 (VREG_2). */
                 ir_emit_load(c, VREG_0, BE(c)->fp_reg, struct_offset);
                 ir_emit_load(c, VREG_2, BE(c)->fp_reg, struct_offset + 4);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
-            } else if (!uses_sret && sym->type.size <= 8) {
-                /* System V AMD64 ABI: <=8 byte struct returned in rax (VREG_0) */
+            case ZC_RET_GP_WORD:
                 ir_emit_load(c, VREG_0, BE(c)->fp_reg, struct_offset);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
-            } else if (!uses_sret && zero_cc_abi_vec512_in_zmm_cur(c, &sym->type)) {
-                /* System V AMD64 + AVX-512F: a 64-byte vector returns whole in ZMM0 */
+            case ZC_RET_ZMM:
+            case ZC_RET_YMM: {
                 int va0 = zc_alloc_temp(c);
                 ir_emit_lea(c, va0, BE(c)->fp_reg, struct_offset);
-                ir_emit(c, (Instr){.op = OP_V512_LOAD, .temp_dest = (uint32_t)VREG_F0,
+                ir_emit(c, (Instr){.op = place.kind == ZC_RET_ZMM ? OP_V512_LOAD : OP_V256_LOAD,
+                                   .temp_dest = (uint32_t)VREG_F0,
                                    .temp_src1 = (uint32_t)va0, .temp_src2 = TEMP_NONE,
                                    .flags_out = 0xFF, .flags_in = 0xFF});
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
-            } else if (!uses_sret && zero_cc_abi_vec256_in_ymm_cur(c, &sym->type)) {
-                /* System V AMD64 + AVX: a 32-byte vector returns whole in YMM0 */
-                int va0 = zc_alloc_temp(c);
-                ir_emit_lea(c, va0, BE(c)->fp_reg, struct_offset);
-                ir_emit(c, (Instr){.op = OP_V256_LOAD, .temp_dest = (uint32_t)VREG_F0,
-                                   .temp_src1 = (uint32_t)va0, .temp_src2 = TEMP_NONE,
-                                   .flags_out = 0xFF, .flags_in = 0xFF});
-                ir_emit_jmp(c, c->lowering.epilogue_label);
-                return;
-            } else if (!uses_sret && sym->type.tag == TYPE_USER_0 && sym->type.size == 16 &&
-                       zero_cc_type_is_vector(&sym->type) &&
-                       (zc_target_traits(c)->pass_large_struct_by_value_on_stack || zc_short_vector_layout(c, &sym->type, true).lane == ZC_SHORT_VEC_A64_Q)) {
-                /* SysV XMM0 or AAPCS64 q0 holds the complete short vector. */
+            }
+            case ZC_RET_VEC128: {
                 int va0 = zc_alloc_temp(c);
                 ir_emit_lea(c, va0, BE(c)->fp_reg, struct_offset);
                 ir_emit_vload(c, (uint32_t)VREG_F0, (uint32_t)va0);
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
-            } else if (!uses_sret && sym->type.size <= 16) {
-                /* System V AMD64 ABI: 9-16 byte struct returned across rax and rdx
-                 * Canonical secondary value register: VREG_2 maps to rdx/x1/a1
-                 * via regalloc_get_reg_for_temp. */
-                if (zc_target_traits(c)->struct_units_split_fp && sym->type.size > 8 &&
-                    (zc_struct_unit_is_fp(&sym->type, 0) || zc_struct_unit_is_fp(&sym->type, 1))) {
-                    /* Sprint 158: SSE/SSEup 9-16B struct return (System V
-                     * return rule): SSE class (both units FP) -> XMM0+XMM1;
-                     * SSEup -> the FP unit in XMM0 and the integral unit in
-                     * RAX (VREG_0) - the integer half of a RETURN is always
-                     * RAX (the by-position RAX/RDX split is the ARGUMENT
-                     * rule; using RDX here broke gcc interop and the mixed
-                     * consumer paths, c-torture pr92904 f12). */
-                    bool u0fp = zc_struct_unit_is_fp(&sym->type, 0);
-                    bool u1fp = zc_struct_unit_is_fp(&sym->type, 1);
-                    if (u0fp) {
-                        int a0 = zc_alloc_temp(c);
-                        ir_emit_lea(c, a0, BE(c)->fp_reg, struct_offset);
-                        ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)a0);
-                    } else {
-                        ir_emit_load(c, VREG_0, BE(c)->fp_reg, struct_offset);
-                    }
-                    if (sym->type.size > 8) {
-                        if (u1fp) {
-                            int a1 = zc_alloc_temp(c);
-                            ir_emit_lea(c, a1, BE(c)->fp_reg, struct_offset + 8);
-                            ir_emit_vloadsd(c, (uint32_t)(u0fp ? VREG_F1 : VREG_F0), (uint32_t)a1);
-                        } else {
-                            ir_emit_load(c, VREG_0, BE(c)->fp_reg, struct_offset + 8);
-                        }
-                    }
-                    ir_emit_jmp(c, c->lowering.epilogue_label);
-                    return;
+            }
+            case ZC_RET_SYSV_UNITS: {
+                /* Sprint 158: both units SSE use XMM0+XMM1. With one SSE
+                 * unit it is in XMM0 and the integer unit is in RAX: the
+                 * integer half of a RETURN is always RAX, unlike the
+                 * by-position RAX/RDX split of arguments. */
+                bool u0fp = place.unit_fp[0], u1fp = place.unit_fp[1];
+                if (u0fp) {
+                    int a0 = zc_alloc_temp(c);
+                    ir_emit_lea(c, a0, BE(c)->fp_reg, struct_offset);
+                    ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)a0);
+                } else {
+                    ir_emit_load(c, VREG_0, BE(c)->fp_reg, struct_offset);
                 }
-                // 1. Load lower 8 bytes into rax (VREG_0) via IR
-                ir_emit_load(c, VREG_0, BE(c)->fp_reg, struct_offset);
-
-                // 2. Load upper 8 bytes into rdx (VREG_2) via IR
-                ir_emit_load(c, VREG_2, BE(c)->fp_reg, struct_offset + 8);
-
-                // 3. Jump to epilogue (which will emit leave; ret)
+                if (u1fp) {
+                    int a1 = zc_alloc_temp(c);
+                    ir_emit_lea(c, a1, BE(c)->fp_reg, struct_offset + 8);
+                    ir_emit_vloadsd(c, (uint32_t)(u0fp ? VREG_F1 : VREG_F0), (uint32_t)a1);
+                } else {
+                    ir_emit_load(c, VREG_0, BE(c)->fp_reg, struct_offset + 8);
+                }
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
+            }
+            case ZC_RET_GP_PAIR:
+                /* VREG_2 maps to rdx/x1/a1. */
+                ir_emit_load(c, VREG_0, BE(c)->fp_reg, struct_offset);
+                ir_emit_load(c, VREG_2, BE(c)->fp_reg, struct_offset + 8);
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return;
+            case ZC_RET_HIDDEN_PTR:
+                break;
             }
 
             /* System V AMD64 ABI: >16 byte struct returned via hidden pointer (sret) */
             /* RDI contains the hidden pointer to caller's buffer */
-            else {
+            {
                 ZeroCCFunction *cur_fn = zero_cc_get_current_fn(c);
                 int32_t sret_off = cur_fn ? cur_fn->sret_stack_offset : 0;
 

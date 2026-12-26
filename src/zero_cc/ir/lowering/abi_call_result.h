@@ -1,0 +1,75 @@
+#ifndef ZERO_CC_LOWERING_ABI_CALL_RESULT_H
+#define ZERO_CC_LOWERING_ABI_CALL_RESULT_H
+
+/* Return placement, caller side (Joint 11): does this call's struct or union
+ * result reach its consumers as the address of an object, not as a word in a
+ * register? ast_expr_is_struct_addr asks here so it holds no threshold of its
+ * own. `ti` is the call expression's type. Included by
+ * zero_cc/ir/lowering/internal.h. */
+static inline bool zc_abi_call_result_is_object(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                                ZeroCCASTNode *node, TypeInfo *ti) {
+    if (type_is_struct_or_union(ti)) {
+        bool is_ms = (c && c->tgt.isa == ISA_X86_64 && c->is_win64_abi);
+        ZeroCCASTNode *cal = zero_cc_ast_get(arena, node->left);
+        if (cal && cal->tag == NODE_IDENT && cal->s.str) {
+            const ZeroCCFunction *cf = zero_cc_find_function(c, cal->s.str);
+            if (!cf) cf = zero_cc_find_function_by_symbol(c, cal->s.str);
+            if (cf && cf->is_ms_abi) is_ms = true;
+        }
+        if (!is_ms && cal) {
+            TypeInfo *cti = ast_node_get_typeinfo(c, cal);
+            if (cti && cti->kind == TYPE_KIND_POINTER && cti->details.pointer.base &&
+                cti->details.pointer.base->kind == TYPE_KIND_FUNCTION) {
+                if (cti->details.pointer.base->details.function.is_ms_abi) is_ms = true;
+            } else if (cti && cti->kind == TYPE_KIND_FUNCTION) {
+                if (cti->details.function.is_ms_abi) is_ms = true;
+            }
+        }
+        if (is_ms) {
+            size_t sz = type_size(ti);
+            if (sz != 1 && sz != 2 && sz != 4 && sz != 8) return true;
+        }
+        /* sret (address form) above the target's register-return limit:
+         * 16 on 64-bit, 8 on RISC-V ILP32, 4 on AAPCS32. */
+        if (type_size(ti) > (size_t)zc_target_ret_struct_max_regs_size(c)) return true;
+    }
+    /* Sprint 158: a 9-16B struct call with any SSE unit is
+     * materialized into a stack object; consumers see its ADDRESS,
+     * like the >16B sret form (value travels XMM, not GPR pair). */
+    if (zc_target_traits(c)->struct_units_split_fp && type_is_struct_or_union(ti) &&
+        type_size(ti) > 8 && type_size(ti) <= 16 &&
+        (zc_typeinfo_unit_is_fp(ti, 0) || zc_typeinfo_unit_is_fp(ti, 1)))
+        return true;
+    /* Sprint 527: struct { long double x; } call returns in ST0 and
+     * is materialized into a frame buffer (address form). */
+    if (type_is_struct_or_union(ti) && ti->details.record.tag &&
+        c->tgt.isa == ISA_X86_64 && !c->is_win64_abi) {
+        const ZeroCCType *st = zero_cc_find_struct(c, ti->details.record.tag);
+        if (zc_abi_struct_x87_return(st) ||
+            (c->opts.ext80_long_double && zc_abi_x87_record_arg(c, st))) return true;
+    }
+    /* Sprint 830: AArch32 HFA call returns in s/d lanes and is
+     * materialized into a frame object (address form) at any size,
+     * including the 4-byte single-float struct. */
+    if (ti && ti->kind == TYPE_KIND_STRUCT && ti->details.record.tag &&
+        (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32)) {
+        const ZeroCCType *st = zero_cc_find_struct(c, ti->details.record.tag);
+        bool cal_variadic = false;
+        ZeroCCASTNode *cal = zero_cc_ast_get(arena, node->left);
+        if (cal && cal->tag == NODE_IDENT && cal->s.str) {
+            const ZeroCCFunction *cf = zero_cc_find_function(c, cal->s.str);
+            if (cf && cf->is_variadic) cal_variadic = true;
+        }
+        if (!cal_variadic && cal) {
+            TypeInfo *cti = ast_node_get_typeinfo(c, cal);
+            if (cti && cti->kind == TYPE_KIND_POINTER && cti->details.pointer.base &&
+                cti->details.pointer.base->kind == TYPE_KIND_FUNCTION &&
+                cti->details.pointer.base->details.function.is_variadic)
+                cal_variadic = true;
+        }
+        if (st && ((c->tgt.isa == ISA_RISCV32 && zc_rv32_fp_pair_type(st, NULL)) || (!cal_variadic && zc_a32_hfa_return(c, st, NULL, NULL)))) return true; /* 830/1022 */
+    }
+    return false;
+}
+
+#endif /* ZERO_CC_LOWERING_ABI_CALL_RESULT_H */

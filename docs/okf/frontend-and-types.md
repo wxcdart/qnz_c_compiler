@@ -55,6 +55,10 @@ integer rank are outside this rule.
 - `NODE_MEMBER`/`NODE_ARROW` payload aliasing: the 32-byte `ZeroCCASTNode` payload union aliases `s.{str,len}` with `aux.{op,alt,step,extra}`. The parser stores the member name in `s.str`; semantic analysis overwrites the same bytes with `aux.alt` (member offset). After semantic analysis, lowering reads member identity from `aux.alt` or the `TypeInfo`, never `s.str`.
 - Local lookup is name-keyed/latest-wins, but lowering runs after the whole function parses, so shadowing would misresolve initializer targets. `NODE_DECL`/`NODE_COMPOUND_LIT` stash `aux.step = index + 1`; initializer lowering uses `lowering_local_sym()` (index first, by-name fallback; plain scalars stay by-name).
 
+**ABI view (Sprint 1299).** Placement rules read neither representation
+directly: `ir/lowering/abi_view.h` adapts both to the leaves overlapping a byte
+window. Add a leaf kind there, not a second member walker.
+
 ## 2. Scalar types, signedness, promotion, conversion
 
 - Every integer type carries explicit signedness end-to-end: `TYPE_UINT8/16/32/64` tags on the `ZeroCCType` side, `TYPE_MOD_UNSIGNED` on `TYPE_KIND_CHAR/SHORT/INT/LONG` on the `TypeInfo` side; the bridge preserves it both ways. `zero_cc_resolve_base_type` always returns the signed variant; callers apply the `UINTn` remap. A leading `signed`/`unsigned` run is consumed in every declaration path (locals, parameters in both parsers, returns, members at all tag sites, globals, cast/initializer type names); the legacy parameter parser consumes the full specifier run in any order (char > short > long > int) so no trailing `int` is re-parsed as a second parameter.

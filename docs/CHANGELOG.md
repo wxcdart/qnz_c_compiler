@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1299: moved struct-return placement behind two queries and one
+  canonical type view (Joint 11 slice C). No compiler behavior changes.
 - Sprint 1298: added `make test-abi-matrix`, a generated type-by-boundary ABI
   matrix against GCC on all five targets, with a known-wrong list that may only
   shrink. No compiler behavior changes.

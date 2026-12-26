@@ -657,6 +657,20 @@ helpers (`a64_pair.h` beside `abi32.c`, `abi_value_layout.h`,
 `test/abi_interop/abi_matrix_known_wrong.txt`. It reuses the interop gate as
 its entry point; the ILP32 matrix is unchanged.
 
+**Slice C (Sprint 1299).** The classifier's input is a small canonical view,
+not either struct: `abi_view.h` reports the leaves overlapping a byte window
+and has one adapter for `ZeroCCType` and one for `TypeInfo`. The x86-64
+eightbyte rule is written once over it. `zc_abi_place_return`
+(`abi_place.h`) answers where a record or vector result goes and the
+return-statement path for a local object consumes it;
+`zc_abi_call_result_is_object` (`abi_call_result.h`) is the one caller-side
+query behind `ast_expr_is_struct_addr`. Not yet moved, and owned by slices D
+to G with their targets: argument positions, the other return paths (global,
+captured, dereferenced, inlined and complex results, and call-result
+capture), and the per-target predicates the two queries still call. The
+view has two leaf kinds, what x86-64 needs; HFA and FP-record rules add
+kinds when their target moves.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet
