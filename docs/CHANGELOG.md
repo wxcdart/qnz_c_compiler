@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+- Sprint 1296: reviewed `docs/joint_hardening_plan.md` against an external
+  design critique, verified each point against main, and updated the plan:
+  Joint 12 (aggregate value representation — address-form vs packed-word,
+  the 1278/1280/1281/1284/1285/1286 bug class) and Joint 13 (raw/text
+  emitter decision parity via a shared decision layer, explicitly not an
+  MCInst rewrite) added, unassigned and inventory-first; closure rule
+  recorded (mechanical invariant or single-consumer contract, not an empty
+  queue); Joint 11 Slice B (matrix/ratchet) and Slice C (interface)
+  sequenced before further ABI point fixes, with a canonical type view
+  over the `ZeroCCType`/`TypeInfo` dual representation as Slice C's
+  prerequisite; Joint 6's minimal binding/visibility slice named as the
+  Joint 10 stage 1 unblock; Joint 9 parked-claim expiry (2026-12-30)
+  decision recorded; board refreshed to Sprint 1295 (nightly provisioning
+  proven, sanitizer 870/0; vendored-dep sweep). Documentation only.
 - Sprint 1295: refreshed `docs/development_plan.md` (last touched Sprint 970)
   to the current board: the landing lease as the serialized landing path,
   Joints 9–11 and PIC-lite sequencing, the agreed hardening → aports ladder →

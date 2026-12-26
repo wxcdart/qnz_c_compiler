@@ -129,6 +129,19 @@ landing-lease / commit discipline, and the vendored-dependency
 README + update-script rules. `AGENTS.md` remains the operative contract
 where the two overlap.
 
+Joint-hardening plan review (Sprint 1296): external critique verified
+against main and folded into `docs/joint_hardening_plan.md` — Joint 12
+(aggregate value representation, address-form vs word-form) and Joint 13
+(raw/text emitter decision parity, shared decision layer, not an MCInst
+rewrite) added unassigned/inventory-first; closure rule recorded (a joint
+closes on an enforced invariant/single-consumer contract, not an empty
+queue — the Joint 1/2 → Joint 11 lesson); Joint 11 Slice B/C sequenced
+before further ABI point fixes, with a canonical type view (one input
+over the `ZeroCCType`/`TypeInfo` dual representation) as Slice C's
+prerequisite; Joint 6's minimal binding/visibility slice named as the
+Joint 10 stage 1 unblock; Joint 9 parked claims (1066–1073, 1075) expire
+2026-12-30 with the renew/unpark/release decision recorded, not taken.
+
 ### Stale-build guard
 
 `main()` (src/main.c) runs a layout check before anything else:

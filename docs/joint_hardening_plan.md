@@ -1,9 +1,10 @@
 # ZeroCC joint-hardening plan
 
 *Published in Sprint 918 (2026-12-20); updated in Sprints 941, 942, 947, 994, 1029, 1033, 1046, 1059 (Joint 9 added), 1060 (Step 0 compressed), 1062, 1111 (review refresh), 1112 (Sprint 780 ratification), 1152 (PIC-lite staged design, then in Joint 5), 1187 (PIC-lite split out as Joint 10), 1221 (readability folded in,
-board refresh), 1287 (Joint 11 added), and reviewed 2026-12-24.*
+board refresh), 1287 (Joint 11 added), and 1296 (external-critique review:
+Joints 12–13 added, closure rule and Joint 11 sequencing recorded).*
 
-*Progress reviewed on 2026-12-24 at `fa5f6695` (Sprint 1221). Fetch `origin/main` and
+*Progress reviewed on 2026-12-25 at `4f45dfa6` (Sprint 1295). Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
 claiming a slice. Only overlapping claims block that slice; unrelated work
 need not wait.*
@@ -55,6 +56,14 @@ joints instead:
 
 Each joint's done criteria already imply the rest: one funnel, old copies
 gone, interop checks passing.
+
+**Closure rule (Sprint 1296).** A joint closes only when its mechanical
+invariant or single-consumer contract is enforced — a guard that fails
+loudly (Joint 8's freeze), one classifier every boundary consumes, old
+copies deleted, differential gate in CI. An empty claimed queue is not
+closure: Joints 1 and 2 closed their queues while consumers still
+re-derived placement, which is why Joint 11 exists. A joint whose queue
+empties without the invariant stays open with the residual named.
 
 ## Step 0: Clear only overlapping claims — done
 
@@ -265,7 +274,7 @@ glibc `wchar.h` did not parse on the default path — fixed in 892
 (`__gnuc_va_list` typedef); `u"..."` literals truncated — fixed in 893;
 virtual `pwd.h` missing POSIX account enumeration (`setpwent`/`getpwent`/`endpwent`,
 exposed by OpenSSH probe 1052, fixed in 1054 `6dcc7d51`); virtual `errno.h`
-missing constants (parked claim 1074).
+missing constants (fixed in 1074).
 Each was found by probe, not by a coverage gate. Header shadowing means a
 missing declaration is a silent miscompile risk, not a build error.
 
@@ -287,11 +296,12 @@ to add platform runtimes or to resume the parked MinGW unwind claim (917).
 **Gate.** Coverage checker in CI over all virtual headers; a compile-only
 smoke that includes each virtual header alone and uses each declared name.
 
-**Progress at `fa5f6695` — the active front.** The coverage checker and
+**Progress at `4f45dfa6` — the active front.** The coverage checker and
 unresolved-name ledger are live; cohorts land declaration-by-declaration
 against musl signatures and feature groups (string.h 17 names in 1175,
-stdlib env in 1174, rand48 in 1209, identity types in 1219, path
-declarations claimed in 1220). Full parity is the chosen target because
+stdlib env in 1174, rand48 in 1209, identity types in 1219, errno.h
+constants in 1074, Linux descriptor/configuration cohorts through
+Sprint 1242). Full parity is the chosen target because
 every missing or mis-typed declaration is a silent failure mode found
 only when a real program hits it; explicit exclusions with reasons remain
 the escape for names intentionally not provided. Readability fold-in for
@@ -359,6 +369,15 @@ boundary. `!drop` remains counted-only/reserved; if it gains semantics, the
 
 **Gate.** Existing contract/ratchet checks plus type-tag strict in CI; a
 ratchet count that only moves down.
+
+**Minimal unblocking slice (named Sprint 1296, still unassigned).** This
+joint is the silent bottleneck: unassigned since Sprint 918, yet Joint 10
+stage 1 cannot start until symbol binding/visibility is carried in IR.
+That slice alone — binding/visibility on the symbol record, verifier
+checks, printer/loader round-trip — is claimable without the typed-IR
+redesign and should be taken ahead of the rest of this joint when Joint
+10 stage 1 is wanted. Until it is claimed, Joint 10 stage 1 is blocked
+by assignment, not by design.
 
 ## Joint 7 — Nested-function contexts
 
@@ -473,15 +492,20 @@ declarator shape is a corpus row plus, at most, a table entry — not
 a new registration path — and declaration order no longer changes
 whether two spellings of one type compare compatible.
 
-**Progress at `577512c9`.** Sprints 1066–1073 (plus adjacent parked claims
-1074 for Joint 4 and 1075 for Joint 5) were claimed by Develop (`bbb042ac`)
-and parked (`964b5c12`) after repeated security-notice stops during
-landing, plus file overlap with Joint 3's run; none have landed yet.
-Joint 3 is now complete, so nothing architectural blocks this queue —
-unparking is a plain scheduling decision. The parked claims expire
-2026-12-30 — renew, unpark, or release before then, or
-`make check-claims` fails on `main`. Resume rebases over the Joint 3 run
-in adjacent parser files; the 1066 candidate needs a full regate.
+**Progress at `4f45dfa6`.** Sprints 1066–1073 (plus adjacent parked claim
+1075 for Joint 5; 1074, the Joint 4 errno.h cohort, has since landed)
+were claimed by Develop (`bbb042ac`) and parked (`964b5c12`) after
+repeated security-notice stops during landing, plus file overlap with
+Joint 3's run; none of 1066–1073/1075 have landed yet. Joint 3 is
+complete, so nothing architectural blocks this queue — unparking is a
+plain scheduling decision. **The parked claims expire 2026-12-30: renew,
+unpark, or release before then, or `make check-claims` fails on `main`.**
+That decision is Walter's; this plan records it, it does not take it.
+Resume rebases over the Joint 3 run in adjacent parser files; the 1066
+candidate needs a full regate. The dual type representation (Joint 11,
+canonical type view) sits under this joint too: type-identity comparisons
+must read the canonical view, not whichever of `ZeroCCType`/`TypeInfo` a
+site happens to hold.
 
 ## Joint 10 — PIC / address-materialization classification
 
@@ -601,8 +625,12 @@ on both the raw and text routes. Per-ISA rules that differ stay separate rows.
 Boundaries keep their own instruction emission; they stop deciding placement.
 
 **Not in scope.** A single representation for record values (register word or
-address). The inventory sprint states whether any boundary cannot consume the
-classifier without it; if so, that goes to Walter before work on it starts.
+address) — that is Joint 12. The inventory (1288) found the classifier can
+be consumed without it, with one tie at call results:
+`ast_expr_is_struct_addr` must ask the classifier instead of re-deriving
+thresholds. If a later slice finds a boundary that cannot consume the
+classifier without Joint 12 landing first, that goes to Walter before work
+on it starts.
 
 **Gate.** A generated type-by-boundary matrix against GCC: split translation
 units in both mixed directions plus a ZeroCC-only control, all five targets,
@@ -617,7 +645,31 @@ known-wrong ratchet that may only shrink. It reuses `abi_interop.py` and
 it wired into hosted CI.
 
 **Slice A.** [Inventory and boundary review](joint-11-abi-inventory.md)
-(Sprint 1288).
+(Sprint 1288). Seed fixes 1289–1292 then landed ahead of Slices B/C
+(x7 boundary, AArch64 even-register rule, text nested stubs, RV64 FP
+records) — correct fixes, but the Joint 1/2 failure mode in miniature:
+point fixes before the matrix and interface exist create intermediate
+helpers (`a64_pair.h` beside `abi32.c`, `abi_value_layout.h`,
+`sysv_eightbyte.h`, `abi_classify.h`) that Slices C–H must replace.
+
+**Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
+ratchet) and Slice C (placement interface) land before any further ABI
+point fixes. A bug found while reading is recorded as a failing ratchet
+row in Slice B and fixed through the new interface in Slices D–G.
+Bugs-first ahead of extraction is reserved for regressions and urgent
+user-blocking bugs only.
+
+**Canonical type view prerequisite (Sprint 1296).** The inventory's first
+table is the warning: `zc_struct_unit_is_fp` (on `ZeroCCType`) and
+`zc_typeinfo_unit_is_fp` (on `TypeInfo`) are two walkers for one rule,
+because the frontend carries a dual type representation (OKF
+`frontend-and-types.md`; the `type_info.h` bridge converts both ways).
+Before Slice C, decide the classifier's single input: one of the two
+structs, or a small canonical view both convert into at the boundary.
+Building the unified classifier over both representations would halve
+the duplication instead of eliminating it. The same canonical view is
+the input Joint 9's identity comparisons and Joint 12's representation
+contract read.
 
 **Cohesion and coupling review (initial).** Placement rules are low in
 cohesion: one target's rules are spread over the classifier headers,
@@ -632,7 +684,7 @@ table before any code moves.
 |---|---|---|
 | A | Inventory: every placement decision site by target and boundary, with the full cohesion and coupling review | None (document) |
 | B | Matrix generator and known-wrong ratchet | None (tests) |
-| C | Placement interface, adopted by return paths first | None |
+| C | Placement interface on the canonical type view, adopted by return paths first | None |
 | D | x86-64 (SysV and Win64): all boundaries consume it | None; bugs get own sprints |
 | E | AArch64 | Same |
 | F | RISC-V64 | Same |
@@ -644,6 +696,86 @@ branches on type shape to place a value, and the matrix passes with an empty
 ratchet or a named, documented exclusion per row (half-HFA returns stay
 excluded).
 
+## Joint 12 — Aggregate value representation in AST lowering
+
+*Added Sprint 1296 from external-critique review; verified against the
+log. Unassigned; inventory first.*
+
+**Evidence.** No joint owned whether a struct/union rvalue is held as an
+address or as a packed register word, and the recent log is the cost:
+1278 (whole record elements in brace initializers), 1280 (records from
+comma/statement expressions), 1281 (large union values returned by
+value), 1284 (whole elements from grouped struct values), 1285 (value
+of struct assignments), 1286 (extern record objects used by value) —
+one bug class, expressions disagreeing on representation, fixed shape
+by shape. The decision lives in `ast_expr_is_struct_addr` and
+`zc_struct_value_max` (`ir/lowering/internal.h`, 4 bytes on 32-bit
+targets, 8 on 64-bit), consulted from at least 14 lowering files
+(assign, call, member, HFA paths), with producers (compound literals,
+assignments, comma/ternary, call results) each separately agreeing to
+match it. Joint 11 explicitly scoped representation out; its inventory
+found one tie (call results must ask the classifier) and left the rest
+unowned.
+
+**Target.** One lowering contract: a single predicate/descriptor answers,
+for (type, expression form, target), whether the value is address-form
+or word-form and where the bytes live; every producer materializes to
+that contract and every consumer reads it, instead of producer/consumer
+pairs agreeing pairwise. Inventory first: every producer and consumer
+site tabulated by expression form × size class × leaf mix, marking
+where the threshold is re-derived rather than asked. The contract reads
+the canonical type view (Joint 11 prerequisite), not both type structs.
+
+**Gate.** A representation differential corpus against gcc: record
+values through assignment (incl. chained), comma/statement/ternary
+expressions, compound literals, brace-initializer elements, call
+arguments/results, returns, and member access, by size class
+(≤ word, two-word, > two-word) and leaf mix (integer, FP, mixed),
+AOT O0–O3 + JIT, wired in before extraction. Each of 1278/1280/1281/
+1284/1285/1286 is a corpus row first.
+
+**Done when** a new expression form that yields a record is a corpus row
+plus, at most, one contract entry — not a new agreement between its
+producer and each consumer — and `ast_expr_is_struct_addr`'s callers ask
+the contract instead of restating its thresholds.
+
+## Joint 13 — Raw/text emitter decision parity
+
+*Added Sprint 1296 from external-critique review. Unassigned; inventory
+first. Explicitly not a full MCInst rewrite.*
+
+**Evidence.** The text emitter (`ir/asm_emitter.c`, 3,353 lines) is a
+second implementation beside the raw machine-code emitters, and
+divergence keeps surfacing inside other joints: 1291 (text nested stubs
+did not place two-word values as the raw stubs did), Joint 10's probe
+(raw `R_X86_64_64` movabs vs text `leaq sym(%rip)` PC32 for the same
+global), 898 (text path dropping the trampoline context). Parity is
+currently a test-gate symptom (`emitter_diff.py`) inside other joints,
+so every new stub, call-lowering, or relocation rule is hand-maintained
+twice and the sibling emitter is the next bug.
+
+**Target.** A shared decision layer above the two emitters for the
+decisions they must agree on — stub argument placement, call lowering
+choices, relocation/address materialization (consuming Joint 10's
+classification), section/symbol emission choices — with each emitter
+keeping its own instruction selection and encoding. Inventory first:
+every decision both emitters make, tabulated raw vs text, marking
+shared, duplicated-agreeing, and diverged. Not in scope: unifying
+instruction encoding or a single MCInst-style backend; the raw emitter's
+direct encoding is a feature (JIT, own linker), not the bug.
+
+**Gate.** Emitter-diff extended from encoding comparison to decision
+coverage: the inventory's decision table becomes corpus rows (stubs,
+calls, relocations by symbol class), raw vs text output compared
+semantically (relocations, placement) and executed where the harness
+allows, in CI. A decision with only one emitter's row is a gate
+failure, not a follow-up.
+
+**Done when** a new stub/call/relocation rule is written once in the
+decision layer and both emitters consume it, the duplicated copies are
+deleted, and the diff gate covers the decision — not when the two
+outputs happen to match on the current corpus.
+
 ## Sequencing
 
 | Order | Work | Why there |
@@ -652,14 +784,18 @@ excluded).
 | 0′ | Read-only inventory for Joints 1–5 as capacity allows | The initial ILP32 inventory landed in 994. Inventory on other tracks can proceed independently, including the header checker. |
 | 1 | Joint 1 ILP32 placement, Joint 2 classification | Joint 1 closed through 1045 plus follow-ups 1047–1049; Joint 2 landed through 1051. |
 | 2 | Joint 3 initializer evaluator | Complete at `eae74ea3` (456/456 standalone probe). |
-| 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table, Joint 10 stage 0 | Joint 9 parked queue (1066–1073) ready to unpark — Joint 3 complete, nothing blocks it; Joint 5 kills the silent-ignore class (1075 parked); Joint 10 stage 0 is the `-fPIC`/`-shared` diagnostic row in the mode table. |
-| 4 | Joint 4 header coverage, Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Joint 4 is the active front (cohorts through 1219 landed, 1220 claimed); Joints 6–7 move at smoke/ratchet pace. |
+| 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table, Joint 10 stage 0 | Joint 9 parked queue (1066–1073, 1075) expires 2026-12-30 — renew/unpark/release decision due before then; Joint 5 kills the silent-ignore class (1075 parked); Joint 10 stage 0 is the `-fPIC`/`-shared` diagnostic row in the mode table. |
+| 4 | Joint 4 header coverage, Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Joint 4 is the active front (cohorts through 1242 landed); Joint 6's minimal binding/visibility slice is the named unblocking slice for Joint 10 stage 1; Joint 7 moves at smoke pace. |
 | 5 | Joint 10 PIC-lite stages 1–3 | **Depends on Joint 6:** stage 1 requires symbol binding/visibility carried in IR (a Joint 6 slice) before the classification function can be consumed by optimizer + both emitters. Stage 4 (own-linker ET_DYN) is separable and reopens Joint 8 only if claimed. |
-| Next | Joint 11 one ABI classification per target | Walter's order of 2026-12-25: ahead of the remaining bug queue. |
+| Next | Joint 11 Slices B–C, then D–H | Walter's order of 2026-12-25: ahead of the remaining bug queue. Slice A (1288) and seed fixes 1289–1292 landed; B (matrix/ratchet) and C (interface on the canonical type view) before further ABI point fixes. |
+| Then | Joint 12 aggregate representation, Joint 13 emitter decision parity | Added Sprint 1296, unassigned, inventory first. Joint 12's contract and Joint 9's comparisons read Joint 11's canonical type view; Joint 13 consumes Joint 10's classification. Order between them is Walter's call. |
 
-Bugs-first still overrides this order: a confirmed silent wrong result found
-during any inventory gets its own sprint ahead of the extraction it was
-found in, and is recorded as a matrix row so the gate keeps it.
+Bugs-first still overrides this order outside Joint 11: a confirmed silent
+wrong result found during any inventory gets its own sprint ahead of the
+extraction it was found in, and is recorded as a matrix row so the gate
+keeps it. Inside Joint 11 the Sprint 1296 constraint applies instead:
+ratchet row first, fix through the interface, bugs-first only for
+regressions or urgent user-blocking bugs.
 
 ## Track handoff
 
@@ -674,17 +810,19 @@ not a claim that the next action has already been verified.
 | 2. ABI classification | Instinct compiler lane, claimed queue landed through 1051 (`9916ab66`) | Reuse the landed classifiers for Joint 1. Keep argument and return checks separate; the excluded and residual cases are not assigned by this plan. |
 | 3. Initializer evaluation | Complete at `eae74ea3` (Sprint 1136); 456/456 standalone probe incl. original 48 failures, 8/8 invalid-subtraction rejects | Closed. Reopen only on a new instance of the class. |
 | Bitfield precision/conversion | Instinct compiler lane, 906 at `ab8bc9d0`; Develop, 933 at `3c32a4a2` | Keep the direct mixed-width comparison and its controls in the precision/conversion regression set; do not infer coverage from 933 alone. |
-| 4. Virtual headers | Active front: cohorts through 1219 landed, 1220 claimed; coverage ledger live; plan reviewed at `fa5f6695` | Continue cohorts to parity or explicit exclusion; split `virtual_headers.h` per family on touch; generated declaration tables. |
-| 5. Driver and link modes | 1075 parked; plan reviewed at `fa5f6695` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8; PIC classification is Joint 10. |
-| 6. IR contracts | Next slice unassigned; plan reviewed at `fa5f6695` | Continue the existing checks one measured change at a time. |
-| 7. Nested-function contexts | Next slice unassigned; plan reviewed at `fa5f6695` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
+| 4. Virtual headers | Active front: cohorts through 1242 landed; coverage ledger live; plan reviewed at `4f45dfa6` | Continue cohorts to parity or explicit exclusion; split `virtual_headers.h` per family on touch; generated declaration tables. |
+| 5. Driver and link modes | 1075 parked (expires 2026-12-30); plan reviewed at `4f45dfa6` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8; PIC classification is Joint 10. |
+| 6. IR contracts | Next slice unassigned; plan reviewed at `4f45dfa6` | Minimal binding/visibility slice first if Joint 10 stage 1 is wanted; otherwise continue the ratchet one measured change at a time. |
+| 7. Nested-function contexts | Next slice unassigned; plan reviewed at `4f45dfa6` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
-| 9. Declaration and type identity | Develop, parked queue 1066–1073 (`964b5c12`); Joint 3 complete | Unpark decision is Walter's; land the bugs-first corpus + fixes ahead of extraction. Claims expire 2026-12-30. |
+| 9. Declaration and type identity | Develop, parked queue 1066–1073 + 1075 (`964b5c12`); Joint 3 complete; 1074 landed | Renew/unpark/release decision is Walter's, due before claims expire 2026-12-30; land the bugs-first corpus + fixes ahead of extraction. |
 | 10. PIC / address-materialization classification | Design recorded Sprint 1152 (in Joint 5), split out Sprint 1187; no implementation claimed | Stage 0 diagnostic with Joint 5; stage 1 gated on Joint 6 binding/visibility in IR; stages 2–3 per Joint 10; stage 4 separable, reopens Joint 8. |
-| 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan recorded in Sprint 1287 | Slice A inventory and review. |
+| 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, inventory Slice A Sprint 1288, seed fixes 1289–1292 | Slice B matrix/ratchet, then Slice C interface on the canonical type view; no further ABI point fixes ahead of B/C except regressions/urgent. |
+| 12. Aggregate value representation | Added Sprint 1296; unassigned | Inventory producers/consumers of address-form vs word-form; corpus before extraction. |
+| 13. Raw/text emitter decision parity | Added Sprint 1296; unassigned | Inventory decisions both emitters make; shared decision layer, not an MCInst rewrite. |
 | Win64 native unwind harness | Instinct compiler lane, 917 on the live board | Parked. Does not hold up unrelated work. |
 
-## Open risks at `fa5f6695`
+## Open risks at `4f45dfa6`
 
 - Joint 9 parked queue (1066–1075) expires 2026-12-30; 14 confirmed bugs,
   including two segfaults, remain unfixed. Joint 3 is complete, so this is
@@ -693,12 +831,23 @@ not a claim that the next action has already been verified.
   unblocking the declarations that waited on it.
 - Sprint 780's abbreviated-gate deviation was ratified as an instance
   on 2026-12-23 (Step 0); abbreviated-on-overlap is not precedent.
-- Nightly provisioning: Sprint 1104 half-landed (cross compilers without
-  cross libc; Dec 24 run 6/7 jobs green, sanitizer 726 ok / 144 FAIL all
-  provisioning), completed in Sprint 1199 (cross libc dev packages + RV32
-  musl prefix). Proof is the next scheduled nightly's sanitizer counts,
-  not yet observed at review time. The OKF log rotation risk is closed
+- Nightly provisioning is proven: Sprint 1199 completed Sprint 1104's
+  half-landed fix, and the Dec 25 nightly sanitizer sweep ran 870 ok /
+  0 FAIL against the Dec 24 baseline of 726 ok / 144 FAIL (all
+  provisioning). Remaining nightly reds that run were infrastructure
+  (tarball fetch timeouts) and the own-linker `.note.gnu.property`
+  rejection, fixed in Sprint 1279. The OKF log rotation risk is closed
   (Sprint 1152: 28,707 → 18,639 bytes).
+- Vendored dependencies now carry provenance READMEs and fail-closed
+  update scripts (musl 1227/1229; bearssl/quickjs/c-torture/gcc.dg/ryu
+  1271, gcc.dg consumer correction 1293): corpora updates are deliberate
+  sprints with smoke/baseline re-verification, not one-command bumps.
+- Joint 11 sequencing: seed fixes 1289–1292 landed ahead of the matrix
+  and interface; without the Sprint 1296 constraint the joint replays
+  the Joint 1/2 pattern and Slices C–H inherit more helpers to delete.
+- Dual type representation (`ZeroCCType` vs `TypeInfo`) underlies
+  Joints 9, 11, and 12; if Slice C builds over both, every later joint
+  inherits two walkers per rule.
 - Landing velocity vs gate depth: Heavy/nightly lag the tip, so
   regressions can surface hours after landing; per-landing CI is the
   exact-tree check.

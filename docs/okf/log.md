@@ -15,6 +15,7 @@ status: active
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26 — Updated `build-and-verification.md`
+- Sprint 1296: hardening plan critique review — Joints 12–13 added, closure rule, Joint 11 B/C sequencing + canonical type view, Joint 6 minimal slice, Joint 9 expiry decision recorded.
 - Sprint 1295: development plan refreshed to current board (lease, Joints 9–11, PIC-lite, aports sequencing).
 - Sprint 1294: coding style guide audited and refreshed (claims, lease, gates, readability, vendored deps).
 ## 2026-12-25 — Updated `build-and-verification.md`
