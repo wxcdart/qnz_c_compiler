@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1293: corrected the vendored gcc.dg README (Sprint 1271): all six
+  cases are live torture tests included by c-torture wrappers via relative
+  paths, not unreferenced reference cases; a gcc.dg update now explicitly
+  requires torture-baseline re-verification for those six wrappers. The
+  other vendored corpora READMEs were checked for the same blind spot and
+  already name their consumers.
 - Sprint 1292: on 64-bit RISC-V, structs with `float`/`double` members such as
   `{double, double}` or `{double, long}` now pass and return in the registers
   GCC uses. Calls to and from GCC-built code previously got wrong values.

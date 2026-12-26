@@ -14,6 +14,9 @@ status: active
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
+## 2026-12-25 — Updated `build-and-verification.md`
+- Sprint 1293: gcc.dg cases are live torture tests via c-torture wrappers; README corrected.
+
 ## 2026-12-25 — Updated `isa-backends.md`
 - Sprint 1292: LP64D FP-record arguments and returns.
 

@@ -8,7 +8,12 @@ ratcheting baseline `test/torture/baseline.json`; see
 [`docs/okf/c-torture-gate.md`](../../../docs/okf/c-torture-gate.md) for
 the gate design. Layout: `compile/` and `execute/` are the active corpus
 (~3,940 tests); `compat/` and `unsorted/` are vendored but excluded from
-the gate. It carries no local patches.
+the gate. Six wrappers (`compile/pr88423.c`, `execute/pr98304-2.c`,
+`execute/pr105777.c`, `execute/pr109938.c`, `execute/pr109986.c`,
+`execute/pr30314.c`) `#include` cases from the sibling vendored
+[`gcc.dg/`](../gcc.dg/README.md) tree via relative `../../` paths, so a
+gcc.dg update changes live torture tests and needs baseline
+re-verification for those wrappers. It carries no local patches.
 
 ## Provenance and version
 

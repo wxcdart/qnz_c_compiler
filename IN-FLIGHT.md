@@ -6,9 +6,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-| Sprint | Title | Owner | Status | Base | Expires | Order |
-| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1293 | [Correct gcc.dg README consumer claim](in-flight/1293.md) | Develop | claimed | `a96942a4` | 2027-01-01T20:08:00-05:00 | 1 |
+_None._
 
 ## Parked claims
 
