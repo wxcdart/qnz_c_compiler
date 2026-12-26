@@ -90,7 +90,7 @@ static inline bool zc_tramp_record_spills(const ZeroCCCompiler *c, const ZeroCCF
 typedef struct { bool fp; int reg; int stk; } ZcX86TrampSlot; /* reg -1: stack */
 
 static inline bool zc_x86_tramp_is_vec128(const ZeroCCType *t) {
-    return t->tag == TYPE_USER_0 && zero_cc_type_is_vector(t) && t->size == 16;
+    return t->size == 16 && (zero_cc_type_is_vector(t) || zc_abi_vector_record(t));
 }
 
 /* Words the type occupies when a stub treats it by this rule, else 0. */

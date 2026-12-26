@@ -63,4 +63,14 @@ static inline uint8_t zc_call_gp_word(bool whole, int *gp_stream, int gp_regs, i
     return pos;
 }
 
+/* Whether this argument is placed as a vector (see zc_abi_vector_class). */
+static inline bool zc_call_arg_vector_class(ZeroCCCompiler *c, const ZeroCCSym *sym,
+                                            const ZeroCCASTNode *node) {
+    if (sym) return zc_abi_vector_class(c, &sym->type);
+    TypeInfo *ti = node ? ast_node_get_typeinfo(c, node) : NULL;
+    if (!ti) return false;
+    if (type_is_vector(ti)) return true;
+    return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && zc_abi_vector_record_ti(c, ti);
+}
+
 #endif /* ZERO_CC_LOWERING_ABI_CALL_ARG_H */

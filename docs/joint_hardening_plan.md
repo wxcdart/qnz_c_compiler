@@ -721,6 +721,10 @@ x86-64 ratchet 178 to 168.
 member was not MEMORY class. x86-64 ratchet 116 to 68. Packed records of at
 most 8 bytes are not covered by the matrix and are still open.
 
+**Slice D, tenth bug (Sprint 1312).** A record wrapping a 16-byte vector used
+two general registers. x86-64 ratchet 68 to 0. Mixed vector unions are not in
+the matrix and are still open.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

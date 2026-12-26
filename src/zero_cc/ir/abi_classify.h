@@ -110,6 +110,32 @@ static inline bool zc_abi_sysv_unaligned_record(const ZeroCCCompiler *c, const Z
            zc_abi_unaligned_at(t, 0);
 }
 
+/* A 16-byte record whose members all cover one 16-byte vector. Its psABI
+ * classes are SSE and SSEUP, so it is placed exactly like that vector. Any
+ * other member (a float array in a union, say) changes the classes. */
+static inline bool zc_abi_vector_record(const ZeroCCType *t) {
+    if (!t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || t->size != 16 ||
+        !t->member_count) return false;
+    for (size_t i = 0; i < t->member_count; i++) {
+        const ZeroCCStructMember *m = &t->members[i];
+        const ZeroCCType *in = m->base;
+        if (m->offset || m->size != 16 || m->is_complex || m->tag == TYPE_PTR) return false;
+        if (m->tag == TYPE_USER_0 || (in && in->tag == TYPE_USER_0 && in->size == 16)) continue;
+        /* a nested record or a one-element array of one */
+        if (in && m->tag == TYPE_ARRAY && in->size != 16) return false;
+        if (!zc_abi_vector_record(in)) return false;
+    }
+    return true;
+}
+
+/* A value the ABI passes as a vector: a vector, or on SysV x86-64 a record
+ * that only wraps a 16-byte one. */
+static inline bool zc_abi_vector_class(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    if (!t) return false;
+    if (t->tag == TYPE_USER_0) return true;
+    return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && zc_abi_vector_record(t);
+}
+
 /* A record that travels on the stack at 16 bytes or less: x87 members or a
  * misaligned member. */
 static inline bool zc_abi_x87_record_arg(const ZeroCCCompiler *c, const ZeroCCType *t) {

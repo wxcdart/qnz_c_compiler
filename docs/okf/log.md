@@ -18,6 +18,8 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 - **Sprint 1313** — a block-scope `extern` hides nothing
   (`frontend-and-types.md`).
+- **Sprint 1312** — a record wrapping a 16-byte vector is SSE+SSEUP
+  (`abi-sysv-x86_64.md`).
 - **Sprint 1311** — a called name binds to the innermost declaration
   (`frontend-and-types.md`).
 - **Sprint 1310** — misaligned 9-16 byte records are MEMORY class

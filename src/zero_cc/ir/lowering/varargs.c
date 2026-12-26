@@ -227,13 +227,14 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     stack_named += 2; /* MEMORY class: no register */
                 } else if (pmulti && zc_sysv_record_needs_fit(c, ps->type.size, fn->is_ms_abi) &&
                            (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
+                           !zc_abi_vector_class(c, &ps->type) &&
                            zc_sysv_record_spills(zc_struct_unit_is_fp(&ps->type, 0),
                                                  zc_struct_unit_is_fp(&ps->type, 1),
                                                  zc_sysv_tail_empty(c, &ps->type, fn->is_ms_abi),
                                                  gp_idx, gp_regs, fp_idx, fp_regs)) {
                     int slots = ps->type.align > 8 ? (int)(ps->type.align / 8) : 1;
                     stack_named = ((stack_named + slots - 1) & ~(slots - 1)) + 2;
-                } else if (pmulti) {
+                } else if (pmulti && !zc_abi_vector_class(c, &ps->type)) {
                     int chunks = (int)((ps->type.size + 7) / 8);
                     if (c->tgt.isa == ISA_AARCH64 && chunks == 2 && zc_a64_even_pair(&ps->type)) { /* C.10 */
                         if (gp_idx < gp_regs) gp_idx += gp_idx & 1;
@@ -257,7 +258,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     for (int w = 0; w < 2; w++) {
                         if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                     }
-                } else if (!fn->is_nested && zero_cc_type_is_vector(&ps->type) &&
+                } else if (!fn->is_nested && zc_abi_vector_class(c, &ps->type) &&
                            ps->type.size == 16) {
                     /* Sprint 717: a named 16-byte vector parameter is not one GP slot. On x86-64 SysV it
                      * rides one XMM register (or a 16-byte-aligned two-slot stack object past the register
@@ -778,7 +779,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             c->expr.is_float = 0;
             return result_v;
         }
-        if (t_t && type_is_vector(t_t) && type_size(t_t) == 16 && c->tgt.isa == ISA_X86_64 &&
+        if (t_t && (type_is_vector(t_t) || zc_abi_vector_record_ti(c, t_t)) && type_size(t_t) == 16 && c->tgt.isa == ISA_X86_64 &&
             !c->is_win64_abi && BE(c)->conv->fp_arg_reg_count == 8 &&
             !(c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count &&
               c->syms.functions[c->lowering.current_func_idx].is_ms_abi)) {

@@ -52,7 +52,7 @@ static inline ZcRetPlace zc_abi_place_return(ZeroCCCompiler *c, const ZeroCCType
     else if (t->size <= 8) p.kind = ZC_RET_GP_WORD;
     else if (zero_cc_abi_vec512_in_zmm_cur(c, t)) p.kind = ZC_RET_ZMM;
     else if (zero_cc_abi_vec256_in_ymm_cur(c, t)) p.kind = ZC_RET_YMM;
-    else if (t->tag == TYPE_USER_0 && t->size == 16 && zero_cc_type_is_vector(t) &&
+    else if (t->size == 16 && (fn->is_ms_abi ? zero_cc_type_is_vector(t) : zc_abi_vector_class(c, t)) &&
              (zc_target_traits(c)->pass_large_struct_by_value_on_stack ||
               zc_short_vector_layout(c, t, true).lane == ZC_SHORT_VEC_A64_Q))
         p.kind = ZC_RET_VEC128;

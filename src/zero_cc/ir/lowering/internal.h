@@ -695,6 +695,7 @@ static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *ar
          * lowering. */
         TypeInfo *ti = ast_node_get_typeinfo(c, node);
         if (c->tgt.isa == ISA_AARCH64 && zc_a64_var_hfa_type(ti).lanes) return true;
+        if (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && zc_abi_vector_record_ti(c, ti)) return true;
         if (type_is_struct_or_union(ti) &&
             (type_size(ti) > 16 || (zc_target_is_32bit(c) && type_size(ti) > 4)))
             return true;

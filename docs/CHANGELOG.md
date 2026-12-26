@@ -4,6 +4,9 @@
 
 - Sprint 1313: Sprint 1311 broke block-scope `extern` pointers: the name was
   treated as a new local and read garbage. It names the file-scope object again.
+- Sprint 1312: x86-64: a record that only wraps a 16-byte vector was passed and
+  returned in two general registers. It now uses one XMM register, as GCC does.
+  Calls with GCC code got wrong values.
 - Sprint 1311: a call through a function-pointer parameter or local that had
   the same name as a function called that function instead. A nested function
   of one function could also be picked up by name from another, which made a

@@ -792,7 +792,8 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
         zc_rv32_fp_pair_materialize(c, &call_ret_type, out_temp))) return true; /* 830/1022 */
     /* Check if function returns a 9-16 byte struct/union */
     if (!callee_uses_sret && (call_ret_type.tag == TYPE_STRUCT || call_ret_type.tag == TYPE_UNION) &&
-        call_ret_type.size > 8 && call_ret_type.size <= 16) {
+        call_ret_type.size > 8 && call_ret_type.size <= 16 &&
+        !zc_abi_vector_class(c, &call_ret_type)) {
         TypeInfo *ret_unit_ti = ast_node_get_typeinfo(c, node);
         ZcSysvUnits units = zc_sysv_record_units_ti(c, ret_unit_ti);
         bool u0fp = units.fp[0], u1fp = units.fp[1];
@@ -861,7 +862,7 @@ static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, s
         *out_temp = zc_a32_hfa_store_lanes(c, &call_ret_type, layout.lane_bytes, layout.lanes);
         return true;
     }
-    if (!callee_uses_sret && call_ret_type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&call_ret_type) &&
+    if (!callee_uses_sret && (callee_is_ms_abi ? zero_cc_type_is_vector(&call_ret_type) : zc_abi_vector_class(c, &call_ret_type)) &&
         ((call_ret_type.size >= 1 && call_ret_type.size <= 16) ||
          zero_cc_abi_vec256_in_ymm(c, &call_ret_type, callee_is_ms_abi) ||
          zero_cc_abi_vec512_in_zmm(c, &call_ret_type, callee_is_ms_abi))) {
@@ -1839,6 +1840,14 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                             ati->kind == TYPE_KIND_UNION));
     }
     /* AAPCS64 C.10-C.13: even start when 16-aligned; never split at x7. */
+    /* A vector record (Sprint 1312) is placed and copied like its vector. */
+    if (arg_is_struct_u && arg_struct_sz == 16 && !callee_is_ms_abi &&
+        zc_call_arg_vector_class(c, arg_struct_sym, arg_node)) {
+        if (!is_mem_struct)
+            mem_struct_addr = arg_struct_sym ? zc_sym_addr(c, arg_struct_sym, 0) : zc_call_pair_object(c, *temp);
+        is_mem_struct = true;
+        arg_is_struct_u = false;
+    }
     if (c->tgt.isa == ISA_AARCH64 && arg_is_struct_u && arg_struct_sz == 16 &&
         zc_a64_even_arg(c, arg_struct_sym ? &arg_struct_sym->type : NULL, vec_ty))
         zc_call_align_vararg_pair(c, gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count);
@@ -1923,10 +1932,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         arg_struct_sz >= 16 &&
         zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
         !callee_is_ms_abi) {
-        TypeInfo *vti_m = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-        bool is_vec_m = (arg_struct_sym && arg_struct_sym->type.tag == TYPE_USER_0 &&
-                         zero_cc_type_is_vector(&arg_struct_sym->type)) ||
-                        (vti_m && type_is_vector(vti_m));
+        bool is_vec_m = zc_call_arg_vector_class(c, arg_struct_sym, arg_node);
         if (is_vec_m) {
             bool width_in_reg = (arg_struct_sz == 16) ||
                                 (arg_struct_sz == 32 && c->tgt.has_avx) ||
@@ -2151,11 +2157,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
         !(arg_struct_sz >= 32 && is_callee_variadic && param_idx > named_params) &&
         (*fp_stream) < fp_regs_avail && (*fp_arg_idx) < 16) {
-        TypeInfo *vti_a = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-        bool is_vec_a = (arg_struct_sym && arg_struct_sym->type.tag == TYPE_USER_0 &&
-                         zero_cc_type_is_vector(&arg_struct_sym->type)) ||
-                        (vti_a && type_is_vector(vti_a));
-        arg_is_vec_xmm = is_vec_a;
+        arg_is_vec_xmm = zc_call_arg_vector_class(c, arg_struct_sym, arg_node);
     }
     if (c->tgt.isa == ISA_AARCH32 && arg_is_struct_u && !big_struct_ptr_conv && arg_struct_sz > 4 && arg_struct_sz <= 8)
         zc_a32_align8_composite_pad(c, eff_param_count > 0 && param_idx >= 1 && param_idx <= eff_param_count

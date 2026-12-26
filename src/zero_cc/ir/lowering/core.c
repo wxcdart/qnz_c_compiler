@@ -758,7 +758,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                                               zc_sysv_tail_empty(c, &sym->type, is_ms_fn), int_idx,
                                               BE(c)->conv->int_arg_reg_count, xmm_idx,
                                               BE(c)->conv->fp_arg_reg_count))) &&
-                (zc_target_is_32bit(c) || !(sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type)))) {
+                (zc_target_is_32bit(c) || !zc_abi_vector_class(c, &sym->type))) {
                 if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                     /* Sprint 158 (x86-64): a >16B struct/union parameter is
                      * a System V MEMORY argument - the caller placed the
@@ -830,8 +830,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                  * whole in one YMM register. */
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 3);
                 xmm_idx++;
-            } else if (is_multi_chunk_struct && sym->type.tag == TYPE_USER_0 &&
-                       zero_cc_type_is_vector(&sym->type) && sym->type.size == 16 &&
+            } else if (is_multi_chunk_struct && zc_abi_vector_class(c, &sym->type) && sym->type.size == 16 &&
                        zc_target_traits(c)->pass_large_struct_by_value_on_stack &&
                        xmm_idx < BE(c)->conv->fp_arg_reg_count) {
                 /* SysV x86-64: a 16-byte vector parameter (__m128 & co) is
@@ -839,8 +838,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                  * (mirrors the caller's ZC_FPSLOT_V128 placement). */
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 2);
                 xmm_idx++;
-            } else if (is_multi_chunk_struct && sym->type.tag == TYPE_USER_0 &&
-                       zero_cc_type_is_vector(&sym->type) &&
+            } else if (is_multi_chunk_struct && zc_abi_vector_class(c, &sym->type) &&
                        (sym->type.size == 16 ||
                         (sym->type.size == 32 && c->tgt.has_avx) ||
                         (sym->type.size == 64 && c->tgt.has_avx512f)) &&

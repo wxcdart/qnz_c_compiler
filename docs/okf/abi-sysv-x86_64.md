@@ -4,7 +4,7 @@ title: System V AMD64 ABI & Struct Calling Conventions (sret)
 description: Complete x86-64 System V ABI rules implemented in ZeroCC, including register assignment, by-value struct arguments, and hidden pointer (sret) returns for >16 byte structs.
 resource: abi/sysv-x86_64
 tags: [abi, x86_64, sret, structs, calling-convention, funcptr]
-timestamp: 2026-12-26T00:00:00Z
+timestamp: 2026-12-26T16:45:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -36,6 +36,7 @@ ZeroCC implements the System V AMD64 ABI for x86-64 in JIT and AOT, verified by 
 - **`_Complex double` (Sprint 1308):** with one XMM register left it goes wholly to the stack (`zc_sysv_cx_spills`), at caller, callee entry, `va_start`, `va_arg` and nested stubs. Test `s40_cdouble_tail`.
 - **Padding-only eightbyte (Sprint 1309):** an over-aligned record whose second eightbyte has no member takes one register for it (`zc_sysv_tail_empty`); on the stack it keeps both slots. Test `s41_padded_tail`.
 - **Misaligned members (Sprint 1310):** a 9-16 byte record with a member off its natural alignment is MEMORY class (`zc_abi_sysv_unaligned_record`): stack argument, hidden-pointer return. At most 8 bytes is still open. Test `s42_packed_memory`.
+- **Vector records (Sprint 1312):** a 16-byte struct or union whose members all cover one 16-byte vector is SSE+SSEUP and placed exactly like the vector (`zc_abi_vector_class`): one XMM register, 16B-aligned stack slot past XMM7, `va_arg` through the vector walk. A union that also has a float or integer member has other classes and is not covered. Test `s43_vector_record`.
 
 ### Float model at the boundary (115m)
 

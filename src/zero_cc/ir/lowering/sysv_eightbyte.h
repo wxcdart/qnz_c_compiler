@@ -55,10 +55,20 @@ typedef struct {
 static inline ZcSysvUnits zc_sysv_record_units(const ZeroCCCompiler *c, const ZeroCCType *t) {
     ZcSysvUnits u = { false, { false, false } };
     if (!t || !zc_target_traits(c)->struct_units_split_fp || t->size <= 8 || t->size > 16) return u;
-    u.fp[0] = zc_struct_unit_is_fp(t, 0);
-    u.fp[1] = zc_struct_unit_is_fp(t, 1);
+    /* A vector record is SSE+SSEUP: address-form like other SSE records, but
+     * moved as one XMM register, never as two units (Sprint 1312). */
+    bool vec = zc_abi_vector_record(t);
+    u.fp[0] = vec || zc_struct_unit_is_fp(t, 0);
+    u.fp[1] = vec || zc_struct_unit_is_fp(t, 1);
     u.sse = u.fp[0] || u.fp[1];
     return u;
+}
+
+/* The TypeInfo view carries no member list, so ask the registered record. */
+static inline bool zc_abi_vector_record_ti(const ZeroCCCompiler *c, const TypeInfo *t) {
+    if (!t || (t->kind != TYPE_KIND_STRUCT && t->kind != TYPE_KIND_UNION) ||
+        !t->details.record.tag || t->details.record.size != 16) return false;
+    return zc_abi_vector_record(zero_cc_find_struct((ZeroCCCompiler *)c, t->details.record.tag));
 }
 
 static inline ZcSysvUnits zc_sysv_record_units_ti(const ZeroCCCompiler *c, const TypeInfo *t) {
@@ -66,8 +76,9 @@ static inline ZcSysvUnits zc_sysv_record_units_ti(const ZeroCCCompiler *c, const
     if (!t || !zc_target_traits(c)->struct_units_split_fp) return u;
     size_t size = type_size(t);
     if (size <= 8 || size > 16) return u;
-    u.fp[0] = zc_typeinfo_unit_is_fp(t, 0);
-    u.fp[1] = zc_typeinfo_unit_is_fp(t, 1);
+    bool vec = zc_abi_vector_record_ti(c, t);
+    u.fp[0] = vec || zc_typeinfo_unit_is_fp(t, 0);
+    u.fp[1] = vec || zc_typeinfo_unit_is_fp(t, 1);
     u.sse = u.fp[0] || u.fp[1];
     return u;
 }

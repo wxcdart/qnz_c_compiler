@@ -153,6 +153,10 @@ static inline void zc_emit_ret_regs_from(ZeroCCCompiler *c, const ZeroCCType *t,
         }
     }
     ZcSysvUnits units = zc_sysv_record_units(c, t);
+    if (units.sse && zc_abi_vector_class(c, t)) {
+        ir_emit_vload(c, (uint32_t)VREG_F0, (uint32_t)addr);
+        return;
+    }
     if (units.sse) {
         bool u0fp = units.fp[0], u1fp = units.fp[1];
         if (u0fp) ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)addr);
