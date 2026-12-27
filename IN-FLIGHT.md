@@ -10,6 +10,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1323 | [x87 boundaries ask one predicate](in-flight/1323.md) | Instinct compiler lane | claimed | `9973f6a4c29e5cf8a887ec3cb7b83f4a0f80ff7d` | 2027-01-02T21:36:40-05:00 |  |
 | 1324 | [Windows neighborhood plan](in-flight/1324.md) | Develop | claimed | `710f086338a80b74e521705748fbf444620e1b3f` | 2027-01-02T21:43:46-05:00 | after 1323 |
+| 1325 | [Refresh development plan and architecture neighborhoods](in-flight/1325.md) | Develop | claimed | `74a262aa` | 2027-01-02T21:45:00-05:00 | after 1323,1324 |
 
 ## Parked claims
 
