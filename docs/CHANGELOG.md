@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1320: `__attribute__((aligned(N)))` written between `struct` or `union`
+  and the brace was ignored, so sizes and layouts differed from GCC. It now applies.
 - Sprint 1319: x86-64: passing a compound literal such as `(Ld){3}` of a long
   double or packed struct read zero or crashed. It is now passed correctly.
 - Sprint 1318: an array of one-member structs or unions with static storage,

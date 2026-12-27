@@ -543,6 +543,26 @@ static __attribute__((noinline)) void zc_parse_member_pointee_array(
     zero_cc_declarator_free(&d);
 }
 
+/* `struct __attribute__((aligned(N))) tag {`: the largest N written between the
+ * record keyword and the brace at `brace`, else 0. Every definition site steps
+ * over these markers before the body, so the body reads them back here. */
+static size_t zc_record_head_align(ZeroCCCompiler *c, size_t brace) {
+    size_t first = brace;
+    while (first > 0 && brace - first < 64) {
+        ZeroCCTokType t = c->lex.tokens[first - 1].type;
+        if (t == TK_STRUCT || t == TK_UNION) break;
+        if (t == TK_SEMI || t == TK_LBRACE || t == TK_RBRACE) return 0;
+        first--;
+    }
+    size_t align = 0;
+    for (size_t pos = first; pos < brace;) {
+        size_t probe = 0;
+        if (!zero_cc_parse_aligned_attr(c, &pos, &probe)) pos++;
+        else if (probe > align) align = probe;
+    }
+    return align;
+}
+
 ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
     ZeroCCType st; memset(&st, 0, sizeof(st));
     st.tag = is_union ? TYPE_UNION : TYPE_STRUCT;
@@ -577,8 +597,10 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
      * recompute at the end of the body). */
     size_t bf_unnamed_align = 1;
     size_t anon_align_max = 1;
+    size_t head_align = 0;
 
     if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
+        head_align = zc_record_head_align(c, c->lex.token_pos);
         c->lex.token_pos++;
     }
 
@@ -2527,6 +2549,10 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
         st.align = bf_unnamed_align;
         size_t raw = is_union ? max_size : current_offset;
         st.size = (raw + st.align - 1) & ~(st.align - 1);
+    }
+    if (head_align > st.align) {
+        st.align = head_align;
+        st.size = (st.size + head_align - 1) / head_align * head_align;
     }
     c->default_pack = orig_pack;
     return st;
