@@ -108,6 +108,14 @@ typedef int __attribute__((vector_size(8))) V2i1333;
 MS_ABI static int take_v2(V2i1333 v, int w) { return v[0] * 1000 + v[1] * 100 + w; }
 MS_ABI static int take_ci(_Complex int v, int w) { return __real__ v * 1000 + __imag__ v * 100 + w; }
 
+/* Sprint 1334: 16-byte values arrive by reference. */
+typedef float __attribute__((vector_size(16))) V4f1334;
+MS_ABI static int take_v4(V4f1334 v, int w) { return (int)(v[0] * 1000 + v[3] * 100) + w; }
+MS_ABI static int take_cd(_Complex double v, int w) { return (int)(__real__ v * 1000 + __imag__ v * 100) + w; }
+#ifdef __SIZEOF_INT128__
+MS_ABI static int take_i128(__int128 v, int w) { return (int)v * 1000 + (int)(v >> 64) * 100 + w; }
+#endif
+
 int main(void) {
     /* 1 */
     int r1 = add4(1, 2, 3, 4);
@@ -197,6 +205,23 @@ int main(void) {
         printf("Test 11 failed\n");
         return 13;
     }
+
+    /* 12: 16-byte arguments */
+    V4f1334 v4 = {1, 2, 3, 4};
+    _Complex double cd;
+    __real__ cd = 1;
+    __imag__ cd = 2;
+    if (take_v4(v4, 7) != 1407 || take_cd(cd, 7) != 1207) {
+        printf("Test 12 failed\n");
+        return 14;
+    }
+#ifdef __SIZEOF_INT128__
+    int small = -1;
+    if (take_i128(((__int128)2 << 64) | 1, 7) != 1207 || take_i128(small, 7) != -1093) {
+        printf("Test 13 failed\n");
+        return 15;
+    }
+#endif
 
     printf("ALL MS_ABI TESTS PASSED!\n");
     return 0;

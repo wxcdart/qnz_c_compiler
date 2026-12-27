@@ -1429,7 +1429,6 @@ static bool lower_call_arg_ms_abi(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTR
             if (asym && (asym->type.tag == TYPE_STRUCT || asym->type.tag == TYPE_UNION)) {
                 arg_struct_sz = asym->type.size;
                 is_struct = true;
-                src_addr = zc_alloc_temp(c);
                 src_addr = zc_sym_addr(c, asym, 0); /* Sprint 579: capture mirror */
             } else if (!asym) {
                 ZeroCCGlobalVar *gv = find_global_var(c, arg_node->s.str);
@@ -1456,8 +1455,7 @@ static bool lower_call_arg_ms_abi(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTR
             }
         }
 
-        /* Vectors and _Complex follow the record rule: 1, 2, 4 or 8 bytes
-         * travel in the slot, anything else by reference. */
+        /* Vectors, _Complex, __int128: 1/2/4/8 bytes in the slot, else by reference. */
         TypeInfo *vti = !is_struct && arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
         if (vti && type_is_vector(vti) && (!pt || zero_cc_type_is_vector(pt))) {
             if (ast_expr_is_vector_addr(c, arena, arg)) {
@@ -1469,6 +1467,11 @@ static bool lower_call_arg_ms_abi(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTR
             arg_struct_sz = type_size(vti);
             is_struct = true;
             src_addr = temp;
+        } else if (c->expr.is_128 || (pt && (pt->tag == TYPE_INT128 || pt->tag == TYPE_UINT128))) {
+            src_addr = zc_call_i128_object(c, temp, vti && (vti->modifiers & TYPE_MOD_UNSIGNED));
+            arg_struct_sz = 16;
+            is_struct = true;
+            c->expr.is_128 = 0;
         }
 
         if (is_struct && arg_struct_sz != 1 && arg_struct_sz != 2 && arg_struct_sz != 4 && arg_struct_sz != 8) {

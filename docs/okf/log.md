@@ -73,6 +73,8 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
   (`abi-sysv-x86_64.md`).
 - **Sprint 1304** — nested-function frame, parent and capture rules
   (`abi-sysv-x86_64.md`).
+- **Sprint 1334** — `ms_abi` 16-byte parameters (vector, `_Complex`,
+  `__int128`) received by reference; `__int128` arguments passed the same way.
 - **Sprint 1303** — x86-64 nested-function stubs place by-value records and
   16B vectors as System V does (`abi-sysv-x86_64.md`).
 

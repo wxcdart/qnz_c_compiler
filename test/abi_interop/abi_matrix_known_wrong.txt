@@ -205,12 +205,12 @@ riscv64 zz cfloat: nest-D7
 riscv64 zz cint: ret-L7
 riscv64 zz cldouble: nest nest-D7
 riscv64 zz ldouble: cbret
-win64 gz cdouble: cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
-win64 gz cfloat: cbret fixed fixed-D1 fixed-D3 fixed-F1 fixed-F3 fixed-L1 fixed-L3 ind ret ret-L7
-win64 gz int128: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
-win64 gz v2df: cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 gz v4sf: cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 gz v4si: cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
+win64 gz cdouble: cbret ret ret-L7
+win64 gz cfloat: cbret ret ret-L7
+win64 gz int128: cbret ret ret-L7
+win64 gz v2df: cbret
+win64 gz v4sf: cbret
+win64 gz v4si: cbret
 win64 zg Al16: cbret compile-nest
 win64 zg Arr: compile-nest
 win64 zg Bits: compile-nest
@@ -253,25 +253,25 @@ win64 zg Vec2f: compile-nest
 win64 zg Vec2i: compile-nest
 win64 zg Vec2x2: compile-nest
 win64 zg bool: compile-nest
-win64 zg cdouble: cb cbret compile-nest ret ret-L7
-win64 zg cfloat: cb cbret compile-nest ret ret-L7
+win64 zg cdouble: cbret compile-nest ret ret-L7
+win64 zg cfloat: cbret compile-nest ret ret-L7
 win64 zg char: compile-nest
 win64 zg cint: compile-nest
 win64 zg cldouble: compile-nest
 win64 zg double: compile-nest
 win64 zg float: compile-nest
 win64 zg int: compile-nest
-win64 zg int128: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
+win64 zg int128: cbret compile-nest ret ret-L7
 win64 zg ldouble: compile-nest
 win64 zg llong: compile-nest
 win64 zg long: compile-nest
 win64 zg ptr: compile-nest
 win64 zg short: compile-nest
-win64 zg v2df: cb compile-nest ret ret-L7
+win64 zg v2df: compile-nest ret ret-L7
 win64 zg v2sf: compile-nest
 win64 zg v2si: compile-nest
-win64 zg v4sf: cb compile-nest ret ret-L7
-win64 zg v4si: cb compile-nest ret ret-L7
+win64 zg v4sf: compile-nest ret ret-L7
+win64 zg v4si: compile-nest ret ret-L7
 win64 zz Al16: cbret compile-nest
 win64 zz Arr: compile-nest
 win64 zz Bits: compile-nest
@@ -314,22 +314,22 @@ win64 zz Vec2f: compile-nest
 win64 zz Vec2i: compile-nest
 win64 zz Vec2x2: compile-nest
 win64 zz bool: compile-nest
-win64 zz cdouble: cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz cfloat: cb compile-nest fixed fixed-D1 fixed-D3 fixed-F1 fixed-F3 fixed-L1 fixed-L3 ind
+win64 zz cdouble: compile-nest
+win64 zz cfloat: compile-nest
 win64 zz char: compile-nest
 win64 zz cint: compile-nest
 win64 zz cldouble: compile-nest
 win64 zz double: compile-nest
 win64 zz float: compile-nest
 win64 zz int: compile-nest
-win64 zz int128: compile-nest fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind-D7
+win64 zz int128: compile-nest
 win64 zz ldouble: compile-nest
 win64 zz llong: compile-nest
 win64 zz long: compile-nest
 win64 zz ptr: compile-nest
 win64 zz short: compile-nest
-win64 zz v2df: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
+win64 zz v2df: cbret compile-nest ret ret-L7
 win64 zz v2sf: compile-nest
 win64 zz v2si: compile-nest
-win64 zz v4sf: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
-win64 zz v4si: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
+win64 zz v4sf: cbret compile-nest ret ret-L7
+win64 zz v4si: cbret compile-nest ret ret-L7

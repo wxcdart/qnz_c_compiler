@@ -620,8 +620,12 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 if (!sym->is_param) continue;
                 int slot = ms_slot++;
                 bool ext80 = zc_zt_is_ext80(c, &sym->type) || (sym->type.is_complex && zc_zt_is_ext80(c, sym->type.base));
-                bool is_fp = !ext80 && (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
-                bool is_struct = ext80 || sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION;
+                /* Vectors, _Complex and __int128 follow the record rule. */
+                bool record_like = zero_cc_type_is_vector(&sym->type) || zero_cc_type_is_complex(&sym->type) ||
+                                   sym->type.tag == TYPE_INT128 || sym->type.tag == TYPE_UINT128;
+                bool is_fp = !ext80 && !record_like &&
+                             (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
+                bool is_struct = ext80 || record_like || sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION;
                 bool is_pass_by_ref_struct = is_struct && (sym->type.size != 1 && sym->type.size != 2 &&
                                                            sym->type.size != 4 && sym->type.size != 8);
 

@@ -781,6 +781,12 @@ applied the record rule to records only; vectors and `_Complex` passed an addres
 in the value slot. Open: 16-byte callee entry and returns, `__int128` (both
 sides), and a complex source passed to a scalar `ms_abi` parameter.
 
+**Slice D, Win64 16-byte parameters (Sprint 1334).** `ms_abi` callee entry
+now classifies vector, `_Complex` and `__int128` parameters with the record
+rule, and the caller passes `__int128` arguments by reference. The two sides
+changed together, because rows with both wrong had passed by accident. The
+win64 ratchet fell from 458 to 168 row directions with none added.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

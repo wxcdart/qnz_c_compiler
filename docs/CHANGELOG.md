@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1334: `ms_abi` functions now receive vector, `_Complex` and
+  `__int128` parameters by the Win64 record rule, and callers pass `__int128`
+  arguments by reference. 290 win64 matrix row directions fixed, 168 remain.
 - Sprint 1333: `ms_abi` callers pass vector and `_Complex` arguments by the
   Microsoft x64 rule (8 bytes in the slot, larger by reference). Known-wrong
   matrix rows: 3057 to 2866. `__int128` still needs caller and callee together.

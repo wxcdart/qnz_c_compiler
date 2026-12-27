@@ -53,6 +53,22 @@ static inline int zc_call_pair_object(ZeroCCCompiler *c, int low) {
     return addr;
 }
 
+/* A 16-byte object for an __int128 argument passed by reference; a narrower
+ * source is widened by its own signedness first. */
+static inline int zc_call_i128_object(ZeroCCCompiler *c, int value, bool is_unsigned) {
+    if (!c->expr.is_128) {
+        int wide = zc_alloc_temp(c);
+        if (is_unsigned) ir_emit_zext64_128(c, wide, value);
+        else ir_emit_sext64_128(c, wide, value);
+        value = wide;
+    }
+    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 16;
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+    ir_emit_store128(c, (uint32_t)value, (uint32_t)addr);
+    return addr;
+}
+
 /* Position of one GP word of an __int128: 255 for a register, else the stack
  * slot. A value that goes wholly to the stack (`whole`) takes no register. */
 static inline uint8_t zc_call_gp_word(bool whole, int *gp_stream, int gp_regs, int *stack) {
