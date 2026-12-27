@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1327: the ABI matrix has a `win64` target (Joint 11 slice D): x86-64
+  with every boundary declared `ms_abi`, against GCC. 1738 failing row
+  directions are listed as known-wrong, existing bugs to fix.
 - Sprint 1326: docs only. Refined `docs/windows.md` to split Stage 1 into
   Stage 1a (COFF `.obj` + MinGW-w64 UCRT link on native Windows CI) and
   Stage 1b (direct PE `.exe` + UCRT routing), and recorded LLP64

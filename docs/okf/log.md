@@ -16,6 +16,8 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1327** — `win64` rows in the ABI matrix (`joint_hardening_plan.md`,
+  Joint 11 slice D).
 - **Sprint 1325** — development plan / architecture / joint sequencing
   refreshed: Windows neighborhood, Joint 11 B/C/D progress, canonical
   type view, Joint 9 expiry 2027-01-06 (`architecture-pipeline.md`,

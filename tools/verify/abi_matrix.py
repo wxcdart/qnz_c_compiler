@@ -24,6 +24,11 @@ RATCHET = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
 ILP32 = {"aarch32", "riscv32"}
 CC_FLAGS = {"riscv32": ["-march=rv32gc", "-mabi=ilp32d"]}
 DIRECTIONS = ("zg", "gz", "zz")
+# "win64" is the x86-64 toolchain with every boundary function and function
+# pointer declared ms_abi. It has no variadic rows: ZeroCC does not support
+# __builtin_ms_va_start, and GCC's ms va_arg misreads by-reference records.
+BASE = {"win64": "x86_64"}
+UNSUPPORTED = {"win64": {"va"}}
 BATCH = 4
 
 
@@ -170,16 +175,16 @@ def row(name, pos, index):
     body = ("return ck_%s(a,1)|(z!=7)|(y!=2.5)|ck_%s(b,40)|(w!=9)%s;" % (name, name, chk))
     kind = pos.split("-")[0]
     if kind in ("fixed", "ind"):
-        d = "int f_%s(%s){ %s }\n" % (fn, sig, body)
-        decl = "int f_%s(%s);\n" % (fn, sig)
+        d = "ABI int f_%s(%s){ %s }\n" % (fn, sig, body)
+        decl = "ABI int f_%s(%s);\n" % (fn, sig)
         if kind == "fixed":
             return d, decl, "f_%s(%s%s)" % (fn, call, values)
-        ptr = "int (*volatile q_%s)(%s) = f_%s;\n" % (fn, sig, fn)
+        ptr = "int (ABI *volatile q_%s)(%s) = f_%s;\n" % (fn, sig, fn)
         return d, decl + ptr, "q_%s(%s%s)" % (fn, call, values)
     if kind == "ret":
-        d = "%s f_%s(%sint s){ %s v=mk_%s(s); (void)(0%s); return v; }\n" % (
+        d = "ABI %s f_%s(%sint s){ %s v=mk_%s(s); (void)(0%s); return v; }\n" % (
             T, fn, pre, T, name, chk)
-        decl = "%s f_%s(%sint s);\n" % (T, fn, pre)
+        decl = "ABI %s f_%s(%sint s);\n" % (T, fn, pre)
         return d, decl, "ck_%s(f_%s(%s40),40)" % (name, fn, call)
     if kind == "va":
         d = ("int f_%s(%sint n,...){ va_list ap; va_start(ap,n); %s a=va_arg(ap,%s); "
@@ -190,34 +195,39 @@ def row(name, pos, index):
         return d, decl, "f_%s(%s3,mk_%s(1),7L,mk_%s(40),2.5,9)" % (fn, call, name, name)
     if kind == "cb":
         if pos == "cbret":
-            d = "int f_%s(%s (*g)(int)){ return ck_%s(g(40),40); }\n" % (fn, T, name)
-            m = ("static %s g_%s(int s){ return mk_%s(s); }\nint f_%s(%s (*g)(int));\n" % (
+            d = "ABI int f_%s(%s (ABI *g)(int)){ return ck_%s(g(40),40); }\n" % (fn, T, name)
+            m = ("static ABI %s g_%s(int s){ return mk_%s(s); }\nABI int f_%s(%s (ABI *g)(int));\n" % (
                 T, fn, name, fn, T))
             return d, m, "f_%s(g_%s)" % (fn, fn)
-        d = "int f_%s(int (*g)(%s)){ return g(%s); }\n" % (fn, sig, values)
-        m = "static int g_%s(%s){ %s }\nint f_%s(int (*g)(%s));\n" % (fn, sig, body, fn, sig)
+        d = "ABI int f_%s(int (ABI *g)(%s)){ return g(%s); }\n" % (fn, sig, values)
+        m = "static ABI int g_%s(%s){ %s }\nABI int f_%s(int (ABI *g)(%s));\n" % (fn, sig, body, fn, sig)
         return d, m, "f_%s(g_%s)" % (fn, fn)
     # nest: the main file passes a capturing nested function to the provider.
-    d = "int f_%s(int (*g)(%s)){ return g(%s%s); }\n" % (fn, sig, call, values)
-    m = "int f_%s(int (*g)(%s));\n" % (fn, sig)
-    stmt = ("({ volatile int cap=0; int g_%s(%s){ return cap|(ck_%s(a,1)|(z!=7)|(y!=2.5)"
+    d = "ABI int f_%s(int (ABI *g)(%s)){ return g(%s%s); }\n" % (fn, sig, call, values)
+    m = "ABI int f_%s(int (ABI *g)(%s));\n" % (fn, sig)
+    stmt = ("({ volatile int cap=0; ABI int g_%s(%s){ return cap|(ck_%s(a,1)|(z!=7)|(y!=2.5)"
             "|ck_%s(b,40)|(w!=9)%s); } f_%s(g_%s); })" % (fn, sig, name, name, chk, fn, fn))
     return d, m, stmt
+
+
+def config(target):
+    return ISAS[BASE.get(target, target)]
 
 
 def rows_for(names, groups, target):
     out = []
     for name in names:
         for group in groups:
-            if group == "va" and name in PROMOTED:
+            if group in UNSUPPORTED.get(target, ()) or (group == "va" and name in PROMOTED):
                 continue
             out += [(name, pos) for pos in GROUPS[group]]
     return out
 
 
-def generate(work, rows):
+def generate(work, rows, target):
     names = list(dict.fromkeys(name for name, _ in rows))
-    head = "#include <stdarg.h>\ntypedef float __attribute__((vector_size(16))) V4f;\ntypedef float __attribute__((vector_size(8))) V2f;\ntypedef int __attribute__((vector_size(8))) V2i;\n" + "".join(
+    abi = "__attribute__((ms_abi))" if target == "win64" else ""
+    head = "#define ABI %s\n" % abi + "#include <stdarg.h>\ntypedef float __attribute__((vector_size(16))) V4f;\ntypedef float __attribute__((vector_size(8))) V2f;\ntypedef int __attribute__((vector_size(8))) V2i;\n" + "".join(
         "typedef %s T_%s;\n" % (TYPES[n][0], n) for n in names) + "".join(map(helpers, names))
     provider, main, calls = [], [], []
     for index, (name, pos) in enumerate(rows):
@@ -246,7 +256,7 @@ def sh(cmd, env=None, timeout=60):
 
 
 def compile_tu(target, mode, source, obj, opt):
-    cfg = ISAS[target]
+    cfg = config(target)
     flags = CC_FLAGS.get(target, [])
     if mode == "gcc":
         return sh([cfg["ref"], *flags, "-O2", "-w", "-c", source, "-o", obj]).returncode == 0
@@ -260,9 +270,9 @@ def compile_tu(target, mode, source, obj, opt):
 
 def run_rows(target, exe, count):
     """Failing row indexes. A crash fails that row and resumes after it."""
-    bad, start, env = set(), 0, qemu_env(ISAS[target]["target"])
+    bad, start, env = set(), 0, qemu_env(config(target)["target"])
     while start < count:
-        result = sh([ISAS[target]["qemu"], exe, str(start)], env=env, timeout=30)
+        result = sh([config(target)["qemu"], exe, str(start)], env=env, timeout=30)
         for line in result.stdout.splitlines():
             parts = line.split()
             if len(parts) == 3 and parts[0] == "R" and parts[1] == str(start):
@@ -276,7 +286,7 @@ def run_rows(target, exe, count):
 
 
 def link(target, objs, exe):
-    cfg = ISAS[target]
+    cfg = config(target)
     runtime = os.path.join(os.path.dirname(str(ZEROC)), "..", "lib", "zero_rt_%s.a" % cfg["target"])
     extra = [runtime] if os.path.isfile(runtime) else []
     return sh([cfg["ref"], *CC_FLAGS.get(target, []), "-static", *objs, *extra,
@@ -286,7 +296,7 @@ def link(target, objs, exe):
 def run_batch(target, opt, rows):
     """Return (failures, control_errors); failures are (direction, type, pos)."""
     with tempfile.TemporaryDirectory(prefix="abimx_") as work:
-        generate(work, rows)
+        generate(work, rows, target)
         objs = {}
         for tu in "md":
             for mode in ("gcc", "raw", "text"):
@@ -406,4 +416,4 @@ def run_matrix(targets, levels, types=None, update=False, jobs=None):
     return 1 if new or (full and stale) else 0
 
 
-ISAS_ORDER = ("x86_64", "aarch64", "aarch32", "riscv64", "riscv32")
+ISAS_ORDER = ("x86_64", "win64", "aarch64", "aarch32", "riscv64", "riscv32")

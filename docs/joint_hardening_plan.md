@@ -756,6 +756,10 @@ answers for long double arguments, ST0 and ST1 returns and callee entry;
 record MEMORY class stays in `zc_abi_x87_record_arg`. A GCC probe of these
 boundaries, including `ms_abi` callers, found no differences.
 
+**Slice D, Win64 matrix rows (Sprint 1327).** `abi_interop.py --matrix
+--target win64` declares every boundary `ms_abi`. It has no variadic rows.
+The first ratchet lists 1738 failing row directions; x86-64 stays at 0.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet
