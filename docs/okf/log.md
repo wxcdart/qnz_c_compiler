@@ -80,6 +80,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 - **Sprint 1337** — block scope `ms_abi` declarations parse; capturing `ms_abi`
   nested functions cannot have their address taken (parked, see
   `docs/ms_abi_nested_functions.md`).
+- **Sprint 1338** — record call results returned across calling conventions.
 - **Sprint 1303** — x86-64 nested-function stubs place by-value records and
   16B vectors as System V does (`abi-sysv-x86_64.md`).
 

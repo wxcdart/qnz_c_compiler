@@ -12,6 +12,28 @@ static inline bool zc_abi_record_in_memory(ZeroCCCompiler *c, const TypeInfo *ti
            (c->opts.ext80_long_double && zc_abi_x87_record_arg(c, st));
 }
 
+/* Whether a call expression's callee uses the Microsoft x64 convention. */
+static inline bool zc_abi_call_is_ms(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                     ZeroCCASTNode *node) {
+    bool is_ms = (c && c->tgt.isa == ISA_X86_64 && c->is_win64_abi);
+    ZeroCCASTNode *cal = zero_cc_ast_get(arena, node->left);
+    if (cal && cal->tag == NODE_IDENT && cal->s.str) {
+        const ZeroCCFunction *cf = zero_cc_find_function(c, cal->s.str);
+        if (!cf) cf = zero_cc_find_function_by_symbol(c, cal->s.str);
+        if (cf && cf->is_ms_abi) is_ms = true;
+    }
+    if (!is_ms && cal) {
+        TypeInfo *cti = ast_node_get_typeinfo(c, cal);
+        if (cti && cti->kind == TYPE_KIND_POINTER && cti->details.pointer.base &&
+            cti->details.pointer.base->kind == TYPE_KIND_FUNCTION) {
+            if (cti->details.pointer.base->details.function.is_ms_abi) is_ms = true;
+        } else if (cti && cti->kind == TYPE_KIND_FUNCTION) {
+            if (cti->details.function.is_ms_abi) is_ms = true;
+        }
+    }
+    return is_ms;
+}
+
 /* Return placement, caller side (Joint 11): does this call's struct or union
  * result reach its consumers as the address of an object, not as a word in a
  * register? ast_expr_is_struct_addr asks here so it holds no threshold of its
@@ -20,22 +42,7 @@ static inline bool zc_abi_record_in_memory(ZeroCCCompiler *c, const TypeInfo *ti
 static inline bool zc_abi_call_result_is_object(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                                 ZeroCCASTNode *node, TypeInfo *ti) {
     if (type_is_struct_or_union(ti)) {
-        bool is_ms = (c && c->tgt.isa == ISA_X86_64 && c->is_win64_abi);
-        ZeroCCASTNode *cal = zero_cc_ast_get(arena, node->left);
-        if (cal && cal->tag == NODE_IDENT && cal->s.str) {
-            const ZeroCCFunction *cf = zero_cc_find_function(c, cal->s.str);
-            if (!cf) cf = zero_cc_find_function_by_symbol(c, cal->s.str);
-            if (cf && cf->is_ms_abi) is_ms = true;
-        }
-        if (!is_ms && cal) {
-            TypeInfo *cti = ast_node_get_typeinfo(c, cal);
-            if (cti && cti->kind == TYPE_KIND_POINTER && cti->details.pointer.base &&
-                cti->details.pointer.base->kind == TYPE_KIND_FUNCTION) {
-                if (cti->details.pointer.base->details.function.is_ms_abi) is_ms = true;
-            } else if (cti && cti->kind == TYPE_KIND_FUNCTION) {
-                if (cti->details.function.is_ms_abi) is_ms = true;
-            }
-        }
+        bool is_ms = zc_abi_call_is_ms(c, arena, node);
         if (is_ms) {
             size_t sz = type_size(ti);
             if (sz != 1 && sz != 2 && sz != 4 && sz != 8) return true;

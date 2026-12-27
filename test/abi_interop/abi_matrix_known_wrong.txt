@@ -205,7 +205,7 @@ riscv64 zz cfloat: nest-D7
 riscv64 zz cint: ret-L7
 riscv64 zz cldouble: nest nest-D7
 riscv64 zz ldouble: cbret
-win64 zg Al16: cbret compile-nest
+win64 zg Al16: compile-nest
 win64 zg Arr: compile-nest
 win64 zg Bits: compile-nest
 win64 zg C1: compile-nest
@@ -224,14 +224,14 @@ win64 zg FD: compile-nest
 win64 zg FFD: compile-nest
 win64 zg FI: compile-nest
 win64 zg I1: compile-nest
-win64 zg I3: cbret compile-nest
+win64 zg I3: compile-nest
 win64 zg ID: compile-nest
 win64 zg IF: compile-nest
 win64 zg LD1: compile-nest
 win64 zg LDI: compile-nest
-win64 zg LL: cbret compile-nest
+win64 zg LL: compile-nest
 win64 zg LLL: compile-nest
-win64 zg LLong: cbret compile-nest
+win64 zg LLong: compile-nest
 win64 zg Nest: compile-nest
 win64 zg Packed: compile-nest
 win64 zg S3: compile-nest
@@ -240,7 +240,7 @@ win64 zg UnionF: compile-nest
 win64 zg UnionVD: compile-nest
 win64 zg UnionVDD: compile-nest
 win64 zg UnionVF: compile-nest
-win64 zg UnionVI: cbret compile-nest
+win64 zg UnionVI: compile-nest
 win64 zg UnionVL: compile-nest
 win64 zg Vec: compile-nest
 win64 zg Vec2f: compile-nest
@@ -266,7 +266,7 @@ win64 zg v2sf: compile-nest
 win64 zg v2si: compile-nest
 win64 zg v4sf: compile-nest
 win64 zg v4si: compile-nest
-win64 zz Al16: cbret compile-nest
+win64 zz Al16: compile-nest
 win64 zz Arr: compile-nest
 win64 zz Bits: compile-nest
 win64 zz C1: compile-nest
@@ -285,14 +285,14 @@ win64 zz FD: compile-nest
 win64 zz FFD: compile-nest
 win64 zz FI: compile-nest
 win64 zz I1: compile-nest
-win64 zz I3: cbret compile-nest
+win64 zz I3: compile-nest
 win64 zz ID: compile-nest
 win64 zz IF: compile-nest
 win64 zz LD1: compile-nest
 win64 zz LDI: compile-nest
-win64 zz LL: cbret compile-nest
+win64 zz LL: compile-nest
 win64 zz LLL: compile-nest
-win64 zz LLong: cbret compile-nest
+win64 zz LLong: compile-nest
 win64 zz Nest: compile-nest
 win64 zz Packed: compile-nest
 win64 zz S3: compile-nest
@@ -301,7 +301,7 @@ win64 zz UnionF: compile-nest
 win64 zz UnionVD: compile-nest
 win64 zz UnionVDD: compile-nest
 win64 zz UnionVF: compile-nest
-win64 zz UnionVI: cbret compile-nest
+win64 zz UnionVI: compile-nest
 win64 zz UnionVL: compile-nest
 win64 zz Vec: compile-nest
 win64 zz Vec2f: compile-nest

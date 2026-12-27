@@ -8,6 +8,7 @@
 #include <stdio.h>
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/abi_call_arg.h"
 #include "zero_cc/ir/lowering/abi_place.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
@@ -2452,14 +2453,17 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
              * array element, deref): result_temp is its address. Copy every
              * byte to the caller's sret buffer. */
             int32_t sret_off = cur_fn->sret_stack_offset;
-            int dst_addr = zc_alloc_temp(c);
-            ir_emit_load(c, dst_addr, BE(c)->fp_reg, -sret_off);
             size_t ret_bytes = (size_t)cur_fn->ret_struct_sz;
             /* Microsoft x64 returns 3, 5, 6 and 7 byte records through the
-             * pointer, and `*p` of those arrives as the value, not an address. */
-            int src = cur_fn->is_ms_abi && ret_bytes <= 8 &&
-                      !ast_expr_is_struct_addr(c, arena, node->left)
-                      ? zc_spill_word_addr(c, result_temp) : result_temp;
+             * pointer, and `*p` of those arrives as the value, not an address.
+             * So does a 9-16 byte record from a System V call (rax, rdx):
+             * materialize it before anything else can clobber rdx. */
+            bool by_value = cur_fn->is_ms_abi && !ast_expr_is_struct_addr(c, arena, node->left);
+            int src = by_value && ret_bytes <= 8 ? zc_spill_word_addr(c, result_temp)
+                      : by_value && ret_bytes <= 16 && ret_expr->tag == NODE_CALL
+                            ? zc_call_pair_object(c, result_temp) : result_temp;
+            int dst_addr = zc_alloc_temp(c);
+            ir_emit_load(c, dst_addr, BE(c)->fp_reg, -sret_off);
             zc_emit_mem_copy(c, src, dst_addr, ret_bytes);
             if (!cur_fn->is_ms_abi && zc_type_has_ld_member(&cur_fn->return_type)) {
                 int hp = zc_alloc_temp(c);
@@ -2508,7 +2512,12 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ir_emit_jmp(c, c->lowering.epilogue_label);
                     return;
                 }
-                if (ret_expr->tag == NODE_CALL) {
+                /* Passthrough, except a Win64 callee's hidden-pointer result
+                 * in a System V function: that one is loaded from memory. */
+                if (ret_expr->tag == NODE_CALL &&
+                    !(c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && cur_fn && !cur_fn->is_ms_abi &&
+                      fn_ret_s.size != 1 && fn_ret_s.size != 2 && fn_ret_s.size != 4 &&
+                      fn_ret_s.size != 8 && zc_abi_call_is_ms(c, arena, ret_expr))) {
                     ir_emit_jmp(c, c->lowering.epilogue_label);
                     return;
                 }

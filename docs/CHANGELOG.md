@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1338: returning a record straight from a call to the other calling
+  convention (Win64 from System V, or the reverse) no longer crashes. 10 win64
+  matrix row directions fixed; the 122 left are the parked nested case.
 - Sprint 1337: a block scope declaration may start with `__attribute__((ms_abi))`
   (local function pointers, nested functions). Nested functions without captures
   now use the Win64 convention. Taking the address of a capturing `ms_abi` nested

@@ -803,6 +803,11 @@ called directly, but taking their address is refused. Full support is parked
 (`docs/ms_abi_nested_functions.md`); the win64 `compile-nest` rows stay in the
 ratchet.
 
+**Slice D, cross-convention record returns (Sprint 1338).** `return f(x);` with
+a record result now works when the callee uses the other x86-64 convention.
+The win64 ratchet fell from 132 to 122 row directions, all of them the parked
+`compile-nest` case.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

@@ -142,6 +142,15 @@ static int leak_1337(void) {
     return fp(three) + mp(three);
 }
 
+/* Sprint 1338: returning a record call result across conventions. */
+typedef struct { long long a, b; } Two1338;
+typedef struct { double a; long long b; } Mix1338;
+static Two1338 mk_two_1338(int s) { Two1338 v = {s, s + 1}; return v; }
+MS_ABI static Two1338 ms_from_sysv_1338(int s) { return mk_two_1338(s); }
+static Two1338 sysv_from_ms_1338(int s) { return ms_from_sysv_1338(s); }
+MS_ABI static Mix1338 mk_mix_1338(int s) { Mix1338 v = {s, s + 1}; return v; }
+static Mix1338 sysv_mix_1338(Mix1338 (MS_ABI *f)(int), int s) { return f(s); }
+
 int main(void) {
     /* 1 */
     int r1 = add4(1, 2, 3, 4);
@@ -277,6 +286,14 @@ int main(void) {
     if (nested_1337() != 18 || leak_1337() != 304) {
         printf("Test 17 failed\n");
         return 19;
+    }
+
+    /* 18: record results across conventions */
+    Two1338 t1 = ms_from_sysv_1338(40), t2 = sysv_from_ms_1338(50);
+    Mix1338 m1 = sysv_mix_1338(mk_mix_1338, 60);
+    if (t1.a != 40 || t1.b != 41 || t2.a != 50 || t2.b != 51 || m1.a != 60 || m1.b != 61) {
+        printf("Test 18 failed\n");
+        return 20;
     }
 
     printf("ALL MS_ABI TESTS PASSED!\n");
