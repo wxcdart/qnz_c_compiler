@@ -205,8 +205,6 @@ riscv64 zz cfloat: nest-D7
 riscv64 zz cint: ret-L7
 riscv64 zz cldouble: nest nest-D7
 riscv64 zz ldouble: cbret
-win64 gz cdouble: cbret ret ret-L7
-win64 gz cfloat: cbret ret ret-L7
 win64 zg Al16: cbret compile-nest
 win64 zg Arr: compile-nest
 win64 zg Bits: compile-nest
@@ -249,8 +247,8 @@ win64 zg Vec2f: compile-nest
 win64 zg Vec2i: compile-nest
 win64 zg Vec2x2: compile-nest
 win64 zg bool: compile-nest
-win64 zg cdouble: cbret compile-nest ret ret-L7
-win64 zg cfloat: cbret compile-nest ret ret-L7
+win64 zg cdouble: compile-nest
+win64 zg cfloat: compile-nest
 win64 zg char: compile-nest
 win64 zg cint: compile-nest
 win64 zg cldouble: compile-nest

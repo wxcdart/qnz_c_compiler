@@ -792,6 +792,11 @@ win64 ratchet fell from 458 to 168 row directions with none added.
 results are still wrong. The win64 ratchet fell from 168 to 144 row
 directions with none added.
 
+**Slice D, Win64 complex results (Sprint 1336).** `ms_abi` `_Complex` results
+of 8 bytes travel in RAX and larger ones through the hidden result pointer.
+The win64 ratchet fell from 144 to 132 row directions with none added. Most of
+what remains is the nested-function compile failure.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

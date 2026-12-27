@@ -123,6 +123,10 @@ MS_ABI static V4f1335 give_v4(int w) { V4f1335 v = {0, 2, 3, 4}; v[0] = w; retur
 MS_ABI static __int128 give_i128(int w) { return ((__int128)2 << 64) | w; }
 #endif
 
+/* Sprint 1336: 8-byte _Complex in RAX, larger through the hidden pointer. */
+MS_ABI static _Complex float give_cf(int w) { _Complex float c; __real__ c = w; __imag__ c = 2; return c; }
+MS_ABI static _Complex double give_cd(int w) { _Complex double c; __real__ c = w; __imag__ c = 2; return c; }
+
 int main(void) {
     /* 1 */
     int r1 = add4(1, 2, 3, 4);
@@ -244,6 +248,15 @@ int main(void) {
         return 17;
     }
 #endif
+
+    /* 16: _Complex results */
+    _Complex float gf = give_cf(7);
+    _Complex double gd = give_cd(9);
+    _Complex float (MS_ABI *pgf)(int) = give_cf;
+    if (__real__ gf != 7 || __imag__ gf != 2 || __real__ gd != 9 || __imag__ gd != 2 || __real__ pgf(5) != 5) {
+        printf("Test 16 failed\n");
+        return 18;
+    }
 
     printf("ALL MS_ABI TESTS PASSED!\n");
     return 0;

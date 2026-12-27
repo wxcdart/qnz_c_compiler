@@ -47,6 +47,16 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
         int res = zc_alloc_temp(c); ir_emit_mov_reg(c, res, VREG_0);
         c->expr.is_float = 0; *out_temp = res; return true;
     }
+    /* Win64 returns an 8-byte complex in RAX. */
+    if (c->tgt.isa == ISA_X86_64 && !callee_uses_x87_long_double_abi && layout.object_bytes <= 8) {
+        int word = zc_alloc_temp(c);
+        ir_emit_mov_reg(c, word, VREG_0);
+        c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+        int addr = zc_alloc_temp(c);
+        ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+        ir_emit_store_64(c, word, addr);
+        c->expr.is_float = 0; *out_temp = addr; return true;
+    }
     /* Materialize {real, imag} into a stack object; return its address. */
     {
         size_t cesz = layout.part_bytes, csz = layout.object_bytes;

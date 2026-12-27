@@ -1909,7 +1909,14 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 }
                 caddr = dst;
             }
-            if (a32_cx_sret) {
+            bool ms_cx = c->tgt.isa == ISA_X86_64 && (cur_fn2->is_ms_abi || c->is_win64_abi);
+            if (ms_cx && ret_csz <= 8) { /* Win64: one integer register. */
+                ir_emit_deref(c, VREG_0, caddr);
+                c->expr.is_float = 0;
+                ir_emit_jmp(c, c->lowering.epilogue_label);
+                return;
+            }
+            if (a32_cx_sret || ms_cx) {
                 int dst = zc_alloc_temp(c);
                 ir_emit_load(c, dst, BE(c)->fp_reg, -cur_fn2->sret_stack_offset);
                 zc_emit_mem_copy(c, caddr, dst, (int)ret_csz);

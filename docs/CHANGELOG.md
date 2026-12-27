@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1336: `ms_abi` `_Complex` results now follow Win64: 8 bytes in RAX,
+  larger through the hidden pointer. 12 win64 matrix row directions fixed,
+  132 remain.
 - Sprint 1335: `ms_abi` functions return 16-byte vectors and `__int128` in
   XMM0, and callers read them there. 24 win64 matrix row directions fixed,
   144 remain.

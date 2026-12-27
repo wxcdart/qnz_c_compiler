@@ -389,6 +389,8 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
     if (!type) return false;
     if (c && c->tgt.isa == ISA_X86_64 && (is_ms_abi || c->is_win64_abi)) {
         if (zc_zt_is_ext80(c, type) || (type->is_complex && zc_zt_is_ext80(c, type->base))) return true;
+        /* _Complex follows the record rule: 8 bytes in RAX, larger by sret. */
+        if (type->is_complex) return type->size > 8;
         if (type->tag == TYPE_STRUCT || type->tag == TYPE_UNION) {
             size_t sz = type->size;
             /* Microsoft x64 ABI: structs/unions of size 1, 2, 4, 8 return in RAX; all other sizes use sret */
