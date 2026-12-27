@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1335: `ms_abi` functions return 16-byte vectors and `__int128` in
+  XMM0, and callers read them there. 24 win64 matrix row directions fixed,
+  144 remain.
 - Sprint 1334: `ms_abi` functions now receive vector, `_Complex` and
   `__int128` parameters by the Win64 record rule, and callers pass `__int128`
   arguments by reference. 290 win64 matrix row directions fixed, 168 remain.

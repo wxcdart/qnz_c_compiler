@@ -207,10 +207,6 @@ riscv64 zz cldouble: nest nest-D7
 riscv64 zz ldouble: cbret
 win64 gz cdouble: cbret ret ret-L7
 win64 gz cfloat: cbret ret ret-L7
-win64 gz int128: cbret ret ret-L7
-win64 gz v2df: cbret
-win64 gz v4sf: cbret
-win64 gz v4si: cbret
 win64 zg Al16: cbret compile-nest
 win64 zg Arr: compile-nest
 win64 zg Bits: compile-nest
@@ -261,17 +257,17 @@ win64 zg cldouble: compile-nest
 win64 zg double: compile-nest
 win64 zg float: compile-nest
 win64 zg int: compile-nest
-win64 zg int128: cbret compile-nest ret ret-L7
+win64 zg int128: compile-nest
 win64 zg ldouble: compile-nest
 win64 zg llong: compile-nest
 win64 zg long: compile-nest
 win64 zg ptr: compile-nest
 win64 zg short: compile-nest
-win64 zg v2df: compile-nest ret ret-L7
+win64 zg v2df: compile-nest
 win64 zg v2sf: compile-nest
 win64 zg v2si: compile-nest
-win64 zg v4sf: compile-nest ret ret-L7
-win64 zg v4si: compile-nest ret ret-L7
+win64 zg v4sf: compile-nest
+win64 zg v4si: compile-nest
 win64 zz Al16: cbret compile-nest
 win64 zz Arr: compile-nest
 win64 zz Bits: compile-nest
@@ -328,8 +324,8 @@ win64 zz llong: compile-nest
 win64 zz long: compile-nest
 win64 zz ptr: compile-nest
 win64 zz short: compile-nest
-win64 zz v2df: cbret compile-nest ret ret-L7
+win64 zz v2df: compile-nest
 win64 zz v2sf: compile-nest
 win64 zz v2si: compile-nest
-win64 zz v4sf: cbret compile-nest ret ret-L7
-win64 zz v4si: cbret compile-nest ret ret-L7
+win64 zz v4sf: compile-nest
+win64 zz v4si: compile-nest

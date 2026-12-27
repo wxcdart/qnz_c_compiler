@@ -53,6 +53,29 @@ static inline int zc_call_pair_object(ZeroCCCompiler *c, int low) {
     return addr;
 }
 
+/* An __int128 call result: XMM0 for Win64, else the (rax, rdx) pair. */
+static inline int zc_call_i128_result(ZeroCCCompiler *c, bool ms_abi) {
+    int res;
+    if (ms_abi) {
+        c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 16;
+        int addr = zc_alloc_temp(c);
+        ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+        ir_emit_vstore(c, (uint32_t)addr, (uint32_t)VREG_F0);
+        res = zc_alloc_temp(c);
+        ir_emit_load128(c, res, addr);
+    } else {
+        int lo = zc_alloc_temp(c);
+        ir_emit_mov_reg(c, lo, VREG_0);
+        int hi = zc_alloc_temp(c);
+        ir_emit_mov_reg(c, hi, VREG_2);
+        res = zc_alloc_temp(c);
+        ir_emit_mk128(c, res, lo, hi);
+    }
+    c->expr.is_float = 0;
+    c->expr.is_128 = 1;
+    return res;
+}
+
 /* A 16-byte object for an __int128 argument passed by reference; a narrower
  * source is widened by its own signedness first. */
 static inline int zc_call_i128_object(ZeroCCCompiler *c, int value, bool is_unsigned) {

@@ -787,6 +787,11 @@ rule, and the caller passes `__int128` arguments by reference. The two sides
 changed together, because rows with both wrong had passed by accident. The
 win64 ratchet fell from 458 to 168 row directions with none added.
 
+**Slice D, Win64 XMM0 results (Sprint 1335).** `ms_abi` 16-byte vector and
+`__int128` results travel in XMM0 on both sides of the call. `_Complex`
+results are still wrong. The win64 ratchet fell from 168 to 144 row
+directions with none added.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

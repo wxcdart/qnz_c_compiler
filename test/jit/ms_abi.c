@@ -116,6 +116,13 @@ MS_ABI static int take_cd(_Complex double v, int w) { return (int)(__real__ v * 
 MS_ABI static int take_i128(__int128 v, int w) { return (int)v * 1000 + (int)(v >> 64) * 100 + w; }
 #endif
 
+/* Sprint 1335: 16-byte vectors and __int128 are returned in XMM0. */
+typedef float __attribute__((vector_size(16))) V4f1335;
+MS_ABI static V4f1335 give_v4(int w) { V4f1335 v = {0, 2, 3, 4}; v[0] = w; return v; }
+#ifdef __SIZEOF_INT128__
+MS_ABI static __int128 give_i128(int w) { return ((__int128)2 << 64) | w; }
+#endif
+
 int main(void) {
     /* 1 */
     int r1 = add4(1, 2, 3, 4);
@@ -220,6 +227,21 @@ int main(void) {
     if (take_i128(((__int128)2 << 64) | 1, 7) != 1207 || take_i128(small, 7) != -1093) {
         printf("Test 13 failed\n");
         return 15;
+    }
+#endif
+
+    /* 14: 16-byte results */
+    V4f1335 rv4 = give_v4(7);
+    V4f1335 (MS_ABI *pv4)(int) = give_v4;
+    if (rv4[0] != 7 || rv4[3] != 4 || pv4(9)[0] != 9) {
+        printf("Test 14 failed\n");
+        return 16;
+    }
+#ifdef __SIZEOF_INT128__
+    __int128 r128 = give_i128(7);
+    if ((int)r128 != 7 || (int)(r128 >> 64) != 2 || (int)(give_i128(3) + give_i128(4)) != 7) {
+        printf("Test 15 failed\n");
+        return 17;
     }
 #endif
 

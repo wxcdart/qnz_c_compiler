@@ -897,9 +897,9 @@ static bool lower_call_vector_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, s
             *out_temp = va;
             return true;
         }
-        if (vsz == 16 && !callee_is_ms_abi &&
-            (zc_target_traits(c)->pass_large_struct_by_value_on_stack || layout.lane == ZC_SHORT_VEC_A64_Q)) {
-            /* SysV XMM0 or AAPCS64 q0 holds the complete short vector. */
+        if (vsz == 16 && (callee_is_ms_abi ||
+            zc_target_traits(c)->pass_large_struct_by_value_on_stack || layout.lane == ZC_SHORT_VEC_A64_Q)) {
+            /* SysV or Win64 XMM0, or AAPCS64 q0, holds the complete vector. */
             c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
             res_off = c->loc.stack_frame;
             int va = zc_alloc_temp(c);
@@ -3809,19 +3809,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 return call_res_temp;
             }
 
-            /* GNU 128-bit return: the (rax, rdx) = (VREG_0, VREG_2) pair holds
-             * the (lo, hi) result; form a GPR128 temp from it. */
-            if (call_ret_type.tag == TYPE_INT128 || call_ret_type.tag == TYPE_UINT128) {
-                int lo = zc_alloc_temp(c);
-                ir_emit_mov_reg(c, lo, VREG_0);
-                int hi = zc_alloc_temp(c);
-                ir_emit_mov_reg(c, hi, VREG_2);
-                int res = zc_alloc_temp(c);
-                ir_emit_mk128(c, res, lo, hi);
-                c->expr.is_float = 0;
-                c->expr.is_128 = 1;
-                return res;
-            }
+            if (call_ret_type.tag == TYPE_INT128 || call_ret_type.tag == TYPE_UINT128)
+                return zc_call_i128_result(c, callee_is_ms_abi);
 
             if (zc_scalar_i64_pair(c, &call_ret_type)) {
                 int lo = zc_alloc_temp(c);

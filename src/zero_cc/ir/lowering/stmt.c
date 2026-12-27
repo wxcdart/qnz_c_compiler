@@ -1737,8 +1737,17 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 if (c->expr.is_float) res = zc_emit_fp_to_i128(c, res, cur_fn2->return_type.tag == TYPE_UINT128);
                 else { int d = zc_alloc_temp(c); if (src_u) ir_emit_zext64_128(c, d, res); else ir_emit_sext64_128(c, d, res); res = d; }
             }
-            ir_emit_mov_reg(c, VREG_0, res);   /* lo -> rax */
-            ir_emit_hi128(c, VREG_2, res);     /* hi -> rdx */
+            if (c->tgt.isa == ISA_X86_64 && (cur_fn2->is_ms_abi || c->is_win64_abi)) {
+                /* Win64 returns __int128 in XMM0. */
+                c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 16;
+                int addr = zc_alloc_temp(c);
+                ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+                ir_emit_store128(c, (uint32_t)res, (uint32_t)addr);
+                ir_emit_vload(c, (uint32_t)VREG_F0, (uint32_t)addr);
+            } else {
+                ir_emit_mov_reg(c, VREG_0, res);   /* lo -> rax */
+                ir_emit_hi128(c, VREG_2, res);     /* hi -> rdx */
+            }
             c->expr.is_float = 0;
             c->expr.is_128 = 0;
             ir_emit_jmp(c, c->lowering.epilogue_label);
@@ -2375,6 +2384,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                  * literal): the expression lowered to the address of a 16/8B
                  * stack object; load the 8-byte chunks into the register pair. */
                 if (fn_ret.size == 16 && (zc_target_traits(c)->pass_large_struct_by_value_on_stack ||
+                                          (c->tgt.isa == ISA_X86_64 && cur_fn && (cur_fn->is_ms_abi || c->is_win64_abi)) ||
                                           zc_short_vector_layout(c, &fn_ret, true).lane == ZC_SHORT_VEC_A64_Q)) {
                     /* SysV XMM0 or AAPCS64 q0 holds the complete short vector. */
                     ir_emit_vload(c, (uint32_t)VREG_F0, (uint32_t)result_temp);
