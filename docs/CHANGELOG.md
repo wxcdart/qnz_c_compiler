@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1331: a parameter written `int (__attribute__((ms_abi)) *g)(int)` is now
+  called as `ms_abi`, and no longer turns its function into an `ms_abi` one.
+  Known-wrong matrix rows: 3273 to 3057.
 - Sprint 1330: `docs/windows.md` records lessons from the Go and Rust Windows ports.
 - Sprint 1329: `ms_abi` calls no longer crash when a small record argument comes
   straight from a call result. The ABI matrix `cbret` rows now test callbacks;

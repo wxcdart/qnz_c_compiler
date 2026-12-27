@@ -16,6 +16,8 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1331** — `ms_abi` on function-pointer parameters
+  (`joint_hardening_plan.md`, Joint 11 slice D).
 - **Sprint 1330** — Windows lessons from Go and Rust (`windows.md`).
 - **Sprint 1329** — `ms_abi` record call results; matrix `cbret` rows
   (`joint_hardening_plan.md`, Joint 11 slice D).

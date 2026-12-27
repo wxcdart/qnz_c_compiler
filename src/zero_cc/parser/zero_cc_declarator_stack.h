@@ -572,9 +572,19 @@ static inline void zero_cc_parse_param_list(
         }
 
         const char *pname = NULL;
+        /* `(ABI *g)(...)`: step over the convention marker here; the full
+         * declarator re-parse below reads it. */
+        size_t conv = 0;
+        if (c->lex.token_pos + 2 < c->lex.token_count &&
+            c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
+            c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT &&
+            c->lex.tokens[c->lex.token_pos + 2].type == TK_STAR &&
+            (strcmp(c->lex.tokens[c->lex.token_pos + 1].str_val, "__zc_ms_abi__") == 0 ||
+             strcmp(c->lex.tokens[c->lex.token_pos + 1].str_val, "__zc_sysv_abi__") == 0))
+            conv = 1;
         if (c->lex.token_pos + 1 < c->lex.token_count &&
             c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
-            (c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR ||
+            (c->lex.tokens[c->lex.token_pos + 1 + conv].type == TK_STAR ||
              (c->lex.token_pos + 3 < c->lex.token_count &&
               c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT &&
               c->lex.tokens[c->lex.token_pos + 2].type == TK_RPAREN &&
@@ -582,7 +592,7 @@ static inline void zero_cc_parse_param_list(
             is_param_func_ptr = true;
             size_t decl_start = c->lex.token_pos; /* '(*' - declarator re-parse anchor */
             bool fp_wrapped_name = false;
-            c->lex.token_pos += (c->lex.tokens[c->lex.token_pos + 1].type == TK_STAR) ? 2 : 1;
+            c->lex.token_pos += conv + ((c->lex.tokens[c->lex.token_pos + 1 + conv].type == TK_STAR) ? 2 : 1);
             /* Qualifiers can follow each star: `(*const *f)`. The full
              * re-parse below assigns them to the correct pointer layers. */
             while (c->lex.token_pos < c->lex.token_count &&
@@ -657,7 +667,7 @@ static inline void zero_cc_parse_param_list(
              * quick-built type below.  The re-parse base carries the
              * leading star run (the re-parse starts at `(*`, so its own
              * declarator covers only the fn-ptr level and the pointee). */
-            if (c->lex.tokens[decl_start + 1].type == TK_STAR) {
+            if (c->lex.tokens[decl_start + 1 + conv].type == TK_STAR) {
                 size_t saved_pos = c->lex.token_pos;
                 c->lex.token_pos = decl_start;
                 ZeroCCDeclarator dp;

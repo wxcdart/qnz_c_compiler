@@ -95,6 +95,14 @@ ZC_REC(1) ZC_REC(2) ZC_REC(3) ZC_REC(4) ZC_REC(5) ZC_REC(7) ZC_REC(8) ZC_REC(12)
         take_rec##N((z++, make_rec##N()), 7) != (S) * 100 + 7 || take_rec##N(l = make_rec##N(), 7) != (S) * 100 + 7) { \
         printf("Test 9 failed at size %d\n", N); return 11; } } while (0)
 
+/* Sprint 1331: an inline ms_abi function pointer parameter keeps its
+ * convention, and does not change the convention of the outer function. */
+static int sysv_takes(int (MS_ABI *g)(int, int), int k) { return g(7, 3) + k * 1000; }
+MS_ABI static int ms_takes(int (MS_ABI *g)(int, int)) { return g(7, 3); }
+static int proto_takes(int (MS_ABI *)(int, int), int);
+static int proto_takes(int (MS_ABI *const g)(int, int), int k) { return g(k, 3); }
+MS_ABI static int tens(int a, int b) { return a * 10 + b; }
+
 int main(void) {
     /* 1 */
     int r1 = add4(1, 2, 3, 4);
@@ -168,6 +176,12 @@ int main(void) {
     /* 9: record arguments from call results */
     ZC_CHECK(1, 1); ZC_CHECK(2, 5); ZC_CHECK(3, 14); ZC_CHECK(4, 30); ZC_CHECK(5, 55);
     ZC_CHECK(7, 140); ZC_CHECK(8, 204); ZC_CHECK(12, 650); ZC_CHECK(16, 1496);
+
+    /* 10: inline ms_abi function pointer parameters */
+    if (sysv_takes(tens, 2) != 2073 || ms_takes(tens) != 73 || proto_takes(tens, 5) != 53) {
+        printf("Test 10 failed\n");
+        return 12;
+    }
 
     printf("ALL MS_ABI TESTS PASSED!\n");
     return 0;

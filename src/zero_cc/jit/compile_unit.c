@@ -2331,13 +2331,21 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
         {
             size_t dstart = c->lex.token_pos;
             size_t dend = zero_cc_find_decl_header_end(c, dstart);
-            int scan_brace = 0;
+            int scan_brace = 0, scan_paren = 0;
             for (size_t p = dstart; p < dend; p++) {
                 if (c->lex.tokens[p].type == TK_LBRACE) scan_brace++;
                 else if (c->lex.tokens[p].type == TK_RBRACE) { if (scan_brace > 0) scan_brace--; }
+                else if (c->lex.tokens[p].type == TK_LPAREN) scan_paren++;
+                else if (c->lex.tokens[p].type == TK_RPAREN) { if (scan_paren > 0) scan_paren--; }
                 if (scan_brace > 0) continue;
                 if (c->lex.tokens[p].type == TK_IDENT) {
                     const char *id = c->lex.tokens[p].allocated_str ? c->lex.tokens[p].allocated_str : c->lex.tokens[p].str_val;
+                    /* A convention marker nested in a parameter's own
+                     * declarator, `f(int (ABI *g)(int))`, belongs to that
+                     * parameter: leave it for the declarator parser. */
+                    if (id && scan_paren >= 2 && (strcmp(id, "__zc_ms_abi__") == 0 ||
+                                                  strcmp(id, "__zc_sysv_abi__") == 0))
+                        continue;
                     if (id && strcmp(id, "__zc_interrupt__") == 0) {
                         c->pend.interrupt = 1;
                         if (p + 3 < dend &&

@@ -767,6 +767,11 @@ Open: a function-pointer parameter declared `int (__attribute__((ms_abi)) *g)(in
 is called as System V (the typedef form is correct), and a `?:` between small
 records from calls crashes under both conventions.
 
+**Slice D, convention on parameters (Sprint 1331).** The inline form of an
+`ms_abi` function-pointer parameter now keeps its convention. The marker was
+being hoisted to the enclosing function; markers nested two parentheses deep
+stay with their declarator. The `?:` record crash from 1329 is still open.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet
