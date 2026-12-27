@@ -95,12 +95,12 @@ The mapping is the point of calling this a neighborhood:
 
 | Windows surface | Owning joint | What the joint must supply |
 | --- | --- | --- |
-| `ms_abi` argument/return/`va_arg` placement, mixed-convention calls | Joint 11 — one ABI classification per target | Win64 rows in the type-by-boundary matrix; placement decided once, consumed by caller, callee entry, return, stubs, and both emitters |
-| PE section layout, import/export directory construction, reloc application order | Joint 8 analogue (own-linker layout ordering) | A freeze/derive contract for PE layout like the ELF one; reopen Joint 8 only if the same decision is genuinely shared, otherwise record the PE contract beside the writer |
-| DLL import/export classification: which symbols are imported, exported, bound locally, or need thunks; `dllexport`/`dllimport` handling | Joint 10 analogue (address-materialization / binding classification) | One classification function consumed by lowering, both emitters, and the PE writer; binding/visibility carried in IR (the Joint 6 slice) rather than re-read from declarations per site |
+| `ms_abi` argument/return/`va_arg` placement, mixed-convention calls, LLP64 (`sizeof(long) == 4`, `sizeof(void*) == 8`, `L`/`UL` literal sizing) | Joint 11 — one ABI classification per target | Win64 rows in the type-by-boundary matrix and LLP64 type sizing; placement decided once, consumed by caller, callee entry, return, stubs, and both emitters |
+| PE section layout, import/export directory construction, `.reloc` base relocations (`IMAGE_REL_BASED_DIR64`) for ASLR (`DYNAMIC_BASE`), reloc application order | Joint 8 analogue (own-linker layout ordering) | A freeze/derive contract for PE layout like the ELF one; reopen Joint 8 only if the same decision is genuinely shared, otherwise record the PE contract beside the writer |
+| DLL import/export classification: which symbols are imported, exported, bound locally, or need thunks or indirect `__imp_<sym>` data loads; `dllexport`/`dllimport` handling | Joint 10 analogue (address-materialization / binding classification) | One classification function consumed by lowering, both emitters, and the PE writer; binding/visibility carried in IR (the Joint 6 slice) rather than re-read from declarations per site |
 | Driver modes: `--pe`, `-mwindows`, `-shared` to `.dll`, subsystem and entry-point selection, unsupported-flag diagnostics | Joint 5 — driver/link-mode table | Mode rows with explicit diagnostics; no silent-ignore of Windows flags in ELF modes or ELF flags in PE mode |
 | Windows headers and predefined macros (`_WIN32`, `__MINGW32__`, UCRT feature macros) | Joint 4 — virtual headers / sysroot precedence | A Windows cohort in the coverage ledger with parity-or-exclusion per name; header precedence decided once, not per include path |
-| Raw vs text emitter agreement on Win64 prologues, shadow space, unwind metadata | Joint 13 — emitter decision parity | Shared decision layer for the Win64 frame/unwind decisions both emitters make |
+| Raw vs text emitter agreement on Win64 prologues, shadow space, `___chkstk_ms`/`__chkstk` stack probing for frames > 4 KB, unwind metadata | Joint 13 — emitter decision parity | Shared decision layer for the Win64 frame/unwind/stack-probe decisions both emitters make |
 | Aggregate argument/return representation at the Win64 boundary | Joint 12 — aggregate value representation | The address-form vs word-form contract, read by the Win64 boundary instead of re-derived there |
 | Nested-function contexts and callbacks under `ms_abi` | Joint 7 — nested-function contexts | Activation-bound context evidence on Win64 before any default-on claim there |
 
@@ -119,7 +119,10 @@ unfinished evidence.
 ### Stage 0 — Inventory (read-only)
 
 One inventory pass over the current PE surface: driver spellings and
-mode interactions, import-name table coverage, entry-point and startup
+mode interactions, LLP64 (`sizeof(long) == 4`) coverage across parser/semantic/headers,
+stack-probe (`___chkstk_ms`/`__chkstk`) emission for frames > 4 KB, `.reloc`
+base-relocation emission for absolute data pointers under ASLR, imported-data
+`__imp_*` handling, import-name table coverage, entry-point and startup
 assumptions, TLS and thread-local handling, section/reloc kinds the
 writer accepts and rejects, and every place `msvcrt.dll` is assumed.
 Output is a table in this file or a linked inventory, with each gap
@@ -129,20 +132,29 @@ change.
 ### Stage 1 — Native executable evidence
 
 The first product claim: a ZeroCC-built console `.exe` runs on native
-Windows in CI.
+Windows in CI. Because `ucrtbase.dll` does not export `printf`, `fprintf`,
+`sprintf`, or `scanf` as plain DLL symbols (UCRT headers define them as
+`static inline` wrappers over `__stdio_common_*` and `__acrt_iob_func`),
+Stage 1 is split so native Windows CI is not blocked on reinventing UCRT
+startup/import-library plumbing in `pe_writer.c`:
 
-- A Windows CI job (hosted Windows runner) that builds or receives the
-  PE artifacts and executes them: exit codes, stdout, argv, environment,
-  file I/O through the C runtime, and a multi-translation-unit program.
+- **Stage 1a (COFF `.obj` + MinGW-w64 UCRT link):** `zerocc -c` produces
+  COFF `.obj` files linked by MinGW-w64 UCRT `gcc`/`ld` in a Windows CI
+  job (hosted Windows runner) and executed natively: exit codes, stdout,
+  argv, environment, file I/O through UCRT, LLP64 layout/literal checks,
+  >4 KB stack-frame probing (`___chkstk_ms`), and a multi-translation-unit
+  program.
+- **Stage 1b (direct PE `.exe` + UCRT routing):** `zerocc -o foo.exe`
+  replaces the `msvcrt.dll` name table with UCRT routing for the
+  direct executable path: startup, import set, `.reloc` base relocations
+  for ASLR, and runtime initialization decided in one place and covered
+  by the same native CI runs. If UCRT startup requires objects ZeroCC
+  does not produce, that gap is named here with the smallest honest
+  bridge (for example linking MinGW `crt2.o`/import libraries) rather
+  than papered over.
 - Sprint 917's native unwind harness, when its owner unparks it, is the
   unwinder evidence; until then SEH claims stay at the Sprint 900
   structural level and say so.
-- UCRT routing replaces the `msvcrt.dll` name table for the executable
-  path: startup, import set, and runtime initialization decided in one
-  place and covered by the native runs. If UCRT startup requires
-  objects ZeroCC does not produce, that gap is named here with the
-  smallest honest bridge (for example linking MinGW startup objects)
-  rather than papered over.
 - Exit criterion: native CI runs green on the exact landed tree, and
   the README/OKF support language is updated in the same sprint that
   first observes them — not before.
@@ -152,12 +164,13 @@ Windows in CI.
 Make ZeroCC objects and executables compose with the MinGW-w64
 toolchain in both directions:
 
-- COFF `.obj` output that MinGW GCC/`ld` links into a running
-  executable, and MinGW-produced objects/archives that ZeroCC links,
-  each with mixed-convention call fixtures.
+- Bidirectional MinGW-w64 interop: widening Stage 1a's COFF `.obj` →
+  MinGW `ld` path so ZeroCC also links MinGW-produced objects and
+  import archives (`.a`/`.lib`), with mixed-convention call fixtures,
+  imported-data `__imp_*` loads, and >4 KB stack-frame probing.
 - Win64 rows in the Joint 11 matrix (arguments, returns, variadic,
-  callbacks), so placement regressions are caught by the ratchet rather
-  than by Windows smoke alone.
+  callbacks) and LLP64 layout/API checks, so placement and data-model
+  regressions are caught by the ratchet rather than by Windows smoke alone.
 - Windows header cohort in the Joint 4 ledger: predefined macros and
   the declaration surface real MinGW programs use, parity-or-exclusion.
 - A pinned real-program smoke built for Windows and run natively,
@@ -174,9 +187,11 @@ objects: imports are explicit, there is no semantic interposition to
 decline, and export ordinals/names, `DllMain`, TLS callbacks, and
 delay-load are PE-specific decisions that need their own rows.
 
-- One classification function: local, imported (with thunk), exported,
-  and re-exported symbols, consumed by lowering, both emitters, and
-  the PE writer.
+- One classification function: local, imported (jump thunk for functions,
+  indirect `__imp_<sym>` load for data), exported, and re-exported
+  symbols, consumed by lowering, both emitters, and the PE writer —
+  unifying the `__imp_<sym>` data loads already needed for UCRT/MinGW
+  DLL globals with `dllexport`/`dllimport` for ZeroCC-built DLLs.
 - Import library generation for ZeroCC-built DLLs and consumption of
   MinGW import libraries, verified by linking in both directions.
 - Native CI evidence: a ZeroCC DLL loaded by a MinGW-built executable

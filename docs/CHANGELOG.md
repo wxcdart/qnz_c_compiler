@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1326: docs only. Refined `docs/windows.md` to split Stage 1 into
+  Stage 1a (COFF `.obj` + MinGW-w64 UCRT link on native Windows CI) and
+  Stage 1b (direct PE `.exe` + UCRT routing), and recorded LLP64
+  (`sizeof(long) == 4`), `___chkstk_ms`/`__chkstk` stack probing, `.reloc`
+  base relocations for ASLR, and imported-data `__imp_*` loads in the
+  joint mapping and Stage 0–3 gates.
 - Sprint 1325: docs only. Development plan, architecture map, joint-hardening
   sequencing/track rows, and OKF pages refreshed to landed work: Windows as a
   MinGW-w64 + UCRT neighborhood, Joint 11 Slices B/C landed and Slice D in
