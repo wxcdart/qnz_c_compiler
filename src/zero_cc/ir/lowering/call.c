@@ -2899,11 +2899,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                          * like any scalar argument. */
                         temp = zc_f128_convert_from_zt(c, temp, pt);
                     } else if (pt->is_complex) {
-                        /* complex argument: temp is the object's address;
-                             * marshaling happens below (two FP slots). */
+                        /* complex argument: temp is the object's address; marshaling below. */
                     } else if (arg_node && ast_node_get_typeinfo(c, arg_node) &&
                                ast_node_get_typeinfo(c, arg_node)->kind == TYPE_KIND_COMPLEX) {
-                        /* Complex source, scalar param: extraction below. */
+                        /* Complex source, scalar param: extraction below, except Win64. */
+                        if (callee_is_ms_abi) temp = zc_complex_to_scalar(c, temp, ast_node_get_typeinfo(c, arg_node), param_is_fp, pt->tag == TYPE_BOOL, pt->size, zero_cc_type_is_unsigned(pt));
                     } else if (pt->is_half && pt->size == 2) {
                         /* _Float16 parameter: reduce the value to its
                          * binary16 bits (the register class is decided

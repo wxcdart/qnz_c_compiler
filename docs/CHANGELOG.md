@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1339: passing a `_Complex` value to a scalar `ms_abi` parameter now
+  passes its real part; before, it passed an address.
 - Sprint 1338: returning a record straight from a call to the other calling
   convention (Win64 from System V, or the reverse) no longer crashes. 10 win64
   matrix row directions fixed; the 122 left are the parked nested case.

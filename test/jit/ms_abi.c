@@ -151,6 +151,12 @@ static Two1338 sysv_from_ms_1338(int s) { return ms_from_sysv_1338(s); }
 MS_ABI static Mix1338 mk_mix_1338(int s) { Mix1338 v = {s, s + 1}; return v; }
 static Mix1338 sysv_mix_1338(Mix1338 (MS_ABI *f)(int), int s) { return f(s); }
 
+/* Sprint 1339: a complex argument to a scalar parameter passes the real part. */
+MS_ABI static double cx_d_1339(double a) { return a; }
+MS_ABI static int cx_i_1339(int a) { return a; }
+MS_ABI static float cx_f_1339(int a, int b, int c, int d, float e) { return e; }
+MS_ABI static _Bool cx_b_1339(_Bool a) { return a; }
+
 int main(void) {
     /* 1 */
     int r1 = add4(1, 2, 3, 4);
@@ -294,6 +300,20 @@ int main(void) {
     if (t1.a != 40 || t1.b != 41 || t2.a != 50 || t2.b != 51 || m1.a != 60 || m1.b != 61) {
         printf("Test 18 failed\n");
         return 20;
+    }
+
+    /* 19: complex to scalar parameter */
+    _Complex double cz;
+    __real__ cz = 7;
+    __imag__ cz = 2;
+    _Complex float cg = cz;
+    _Complex int ck;
+    __real__ ck = 0;
+    __imag__ ck = 3;
+    if (cx_d_1339(cz) != 7 || cx_i_1339(cg) != 7 || cx_f_1339(1, 2, 3, 4, cz) != 7 ||
+        cx_d_1339(ck) != 0 || !cx_b_1339(ck)) {
+        printf("Test 19 failed\n");
+        return 21;
     }
 
     printf("ALL MS_ABI TESTS PASSED!\n");

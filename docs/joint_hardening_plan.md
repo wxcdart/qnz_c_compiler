@@ -808,6 +808,10 @@ a record result now works when the callee uses the other x86-64 convention.
 The win64 ratchet fell from 132 to 122 row directions, all of them the parked
 `compile-nest` case.
 
+**Slice D, complex to scalar parameter (Sprint 1339).** The Win64 argument path
+now converts a `_Complex` source to the scalar parameter's type before placing
+it.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet
