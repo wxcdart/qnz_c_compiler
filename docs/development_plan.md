@@ -50,7 +50,7 @@ gone, and the interop checks still pass — a green run alone is not done.
 | Vectorizer | Pick the next measured SVE, RVV, NEON or AVX-512 gap from the [refusal notes](./okf/optimization-passes.md). | Positive and refusal cases, raw/text parity, target execution and preserved scalar semantics. |
 | Frontend / IR | Further typed-Python or `!drop` ownership work on top of `zir 1.0`, M2 and the landed M3 `!noalias` slice. `!drop` is still reserved and unconsumed. | C/IR or CPython parity and independent tests before a pass consumes a new fact. |
 | Linux packaging / release | Finish the [Stream 7](./okf/hermetic-toolchain-roadmap.md) Alpha evidence. The scorecard is an evidence index, not a release decision. | Run against installed artifacts and project tests. |
-| Portability / ABI | Native Windows/macOS execution proof. Linux foreign-loader success is not native-host proof. | Native runtime or an independent GCC/musl cross-call oracle, including the unsupported cases. |
+| Portability / ABI | Native Windows/macOS execution proof. Linux foreign-loader success is not native-host proof. Windows sequencing (MinGW-w64 + UCRT, executable first, DLLs after import/export classification) is in the [Windows neighborhood plan](./windows.md). | Native runtime or an independent GCC/musl cross-call oracle, including the unsupported cases. |
 | Optimizer / code health | Choose the next measured residual (emitter parity, type-tag/representation audit, or generic optimization). Don't reopen the three landed scalar kernels without a fresh measured gap. | Narrow repro or before/after measurement, fixed reference, no collateral codegen change. |
 
 The standalone GPU compiler stays a separate effort. See the
@@ -108,6 +108,15 @@ maintainer pick and its own claims.
   (Sprints 1227/1229/1271/1293). Smoke and test corpora are pinned tests:
   upgrading one changes the test and requires its own sprint with smoke or
   baseline re-verification. Ryu is a real `zero_rt` runtime dependency.
+- **Windows is a neighborhood, MinGW-w64 + UCRT, executable first**
+  (Sprint 1324, [plan](./windows.md)). It is a target platform, not a
+  joint; placement, classification, header, and emitter decisions inside
+  it belong to their joints. DLL support follows the import/export
+  classification work (the Joint 10 analogue, gated on Joint 6
+  binding/visibility in IR), and native Windows CI execution — not
+  structural PE checks or Linux foreign-loader runs — is the evidence
+  bar for support language. MSVC compatibility and a native Windows
+  host build are separate later decisions.
 - **Stable IR names, not enum numbers.** Opcode names are append-only. A
   producer names values and types, not frame offsets or ABI registers; the
   loader owns frame and call layout. The

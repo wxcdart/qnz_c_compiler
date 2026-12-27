@@ -483,7 +483,7 @@ Unlike GCC or Clang (which typically require separate cross-compilers like `risc
 | **Linux (Server/Desktop)** | Linux Kernel | ELF (`ET_EXEC`) | **Full (Native & Cross)** | Default target across all **5 target ISAs**. |
 | **Android** | Linux Kernel | ELF (`ET_EXEC`) | **Supported Today (Out of the box)** | Self-contained static AArch64/RISC-V binary via ADB (`/data/local/tmp`) or Termux. |
 | **iOS / iPadOS** | Apple XNU (Darwin) | Mach-O | **Structural only** | Mach-O writer and `libSystem.B.dylib` import routing exist and are structurally validated; no native macOS/iOS execution evidence, and code signing is not provided. |
-| **Windows** | Windows NT | PE/COFF (`.exe`) | **Structural only (WSL2 runs the Linux build)** | PE/COFF writer, Win64 ABI, and SEH unwind emission (Sprint 900) exist and are structurally validated; native Windows execution is not yet established (Sprint 917, MinGW native unwind test, in flight). |
+| **Windows** | Windows NT | PE/COFF (`.exe`) | **Structural only (WSL2 runs the Linux build)** | PE/COFF writer, Win64 ABI, and SEH unwind emission (Sprint 900) exist and are structurally validated; native Windows execution is not yet established (Sprint 917, MinGW native unwind test, parked). Sequencing: [Windows neighborhood plan](../windows.md). |
 
 ### 6.1. Deploying to Android Phones (ARM64 & RISC-V)
 
@@ -515,10 +515,16 @@ iOS devices run Apple's XNU kernel and enforce strict platform constraints that 
 
 ### 6.3. Porting to Native Windows (`T3-Win`)
 
+Windows is a target neighborhood, not a joint: MinGW-w64 + UCRT direction,
+executable first, DLLs after import/export classification, native Windows
+CI execution as the evidence bar. The staged plan, current-state inventory,
+and joint mapping live in the [Windows neighborhood plan](../windows.md)
+(Sprint 1324); this page records the runtime facts underneath it.
+
 1. **Current State (WSL2)**: ZeroCC runs 100% natively under WSL2 with identical performance to native Linux.
 2. **Native `.exe` cross-compilation (`T3-Win`) status**:
    - **PE/COFF Executable Writer**: implemented (DOS stub, PE header, section headers, import tables, DLL export tables) and structurally validated.
-   - **Win64 Calling Convention**: implemented (`rcx, rdx, r8, r9`, 32-byte shadow space, no red zone), with SEH unwind emission landed in Sprint 900. Native Windows execution of the unwinder is Sprint 917 (in flight, MinGW harness); until it lands, Windows support is structural-only, matching the README support matrix.
+   - **Win64 Calling Convention**: implemented (`rcx, rdx, r8, r9`, 32-byte shadow space, no red zone), with SEH unwind emission landed in Sprint 900. Native Windows execution of the unwinder is Sprint 917 (parked, MinGW harness); until native evidence lands, Windows support is structural-only, matching the README support matrix. PE imports still route to `KERNEL32.dll`/`msvcrt.dll`; UCRT routing is planned work, not current state.
    - **Win32 OS Boundary**: route `zero_rt` operations to `WriteFile`, `ReadFile`, `VirtualAlloc`, and `ExitProcess` — no freestanding Win32 `zero_rt` OS layer yet.
    - **Win32 Dynamic Loading**: Completed in Phase 6 (`zero_rt/dlfcn/dlfcn_win32.h`) translating `dlopen()` to `LoadLibraryA()` and `dlsym()` to `GetProcAddress()`.
 

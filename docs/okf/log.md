@@ -16,6 +16,9 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1324** — Windows neighborhood plan (`docs/windows.md`):
+  MinGW-w64 + UCRT, executable first, DLLs after classification, native
+  CI evidence bar (`host-runtime-and-portability.md`).
 - **Sprint 1322** — call convention follows the callee; record sret copies
   every byte (`abi-sysv-x86_64.md`).
 - **Sprint 1321** — one System V record class (`joint_hardening_plan.md`,

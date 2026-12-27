@@ -1,0 +1,235 @@
+# Windows neighborhood plan
+
+Windows is a **target neighborhood**, not a joint: a platform surface with
+its own driver modes, object format, runtime boundary, headers, and
+execution evidence, comparable to an ISA backend. The decisions inside it
+that are re-derived at several sites belong to joints in the
+[joint-hardening plan](./joint_hardening_plan.md); this page owns the
+platform sequencing and the evidence required before Windows support is
+described as more than experimental.
+
+This is a plan, not a queue. Each implementation slice needs its own claim
+and maintainer pick. Active and parked claims live in
+[`IN-FLIGHT.md`](../IN-FLIGHT.md).
+
+## Direction
+
+- **MinGW-w64 first.** The GCC-compatible Windows toolchain is the oracle
+  and interop partner: `x86_64-w64-mingw32` naming, GNU attributes and
+  inline assembly, COFF objects that GNU `ld` can inspect and cross-link,
+  and `ms_abi` differential tests against GCC. MSVC compatibility is a
+  later layer, not the first target; choosing MinGW first does not block
+  it, but no MSVC-specific surface is promised by this plan.
+- **UCRT is the C runtime direction.** New work targets the Universal CRT
+  rather than treating legacy `msvcrt.dll` as the destination. That is a
+  direction, not the current state: the PE writer still routes ordinary C
+  library imports to `msvcrt.dll` (see Current state), and moving that
+  routing — startup objects, import libraries, `__stdio_common_*` and
+  friends, and the exact DLL set — is explicit work below, gated by
+  execution, not a rename.
+- **Executable first.** A console `.exe` that starts, runs, and exits
+  correctly on native Windows is the first product. GUI subsystem support
+  already exists structurally and follows the same evidence bar. DLLs are
+  sequenced after the import/export classification work described below;
+  the structural DLL writer that exists today does not make DLL support
+  a supported product.
+- **Native execution is the evidence bar.** Structural PE checks, GNU
+  binutils cross-checks, Linux `ms_abi` interop, and the in-process
+  foreign loader are all useful and none of them is native Windows
+  execution. Support language in the README and OKF changes only when
+  native runs are observed in CI.
+
+## Current state
+
+Verified against the tree at Sprint 1324 claim time; recheck before
+relying on any line.
+
+- **PE/COFF writer exists** (`src/zero_cc/linker/pe_writer.{h,c}`,
+  Sprints 246/249): PE32+ console and GUI executables, COFF `.obj`
+  output, multi-object linking with COFF relocations, `.idata` import
+  routing with IAT thunks, and a structural `.dll` writer with an
+  `.edata` export table. Driver spellings include `--pe`, `-mpe`,
+  `--target=x86_64-w64-mingw32`, `-mwindows`/`-mconsole`, and output-name
+  detection for `.exe`/`.dll`/`.obj`.
+- **Imports are legacy-shaped.** External calls route to `KERNEL32.dll`
+  and `msvcrt.dll` by a built-in name table. There is no UCRT import
+  routing, no MinGW startup-object (`crt2.o`/`dllcrt2.o`) story, and no
+  import-library (`.a`/`.lib`) consumption story for Windows system
+  libraries.
+- **Microsoft x64 ABI exists** (`ABI_WIN64`/`ms_abi`, Sprint 253):
+  positional `rcx`/`rdx`/`r8`/`r9` and `xmm0`–`xmm3` slots, 32-byte shadow
+  space, no red zone, by-value record rules. Sprint 1322 fixed the
+  callee-convention boundary inside `ms_abi` functions (calls follow the
+  callee, via `zc_call_conv`) and hidden-pointer record copies dropping
+  tail bytes. Known residuals recorded in the OKF: `xmm6`–`xmm15` are
+  not preserved around System V calls from `ms_abi` code, and
+  `__builtin_ms_va_start` is unsupported on the Linux host. The Joint 11
+  matrix has no Win64 rows yet.
+- **SEH unwind emission exists for a narrow path** (Sprint 900):
+  single-translation-unit `-fseh` records real prologue instruction ends
+  and GPR/XMM save slots into `.pdata`/`.xdata`, with an RBP chain that
+  survives realigned bodies. COFF multi-translation-unit input remains
+  outside that path.
+- **Native unwind proof is parked.** Sprint 917 (MinGW-only native Win64
+  unwind test, Instinct compiler lane) is parked on the board: pinned
+  Scoop WinLibs GCC harness, GNU-assembly bridge, GCC reference DLL and
+  ZeroCC DLL through the same native Windows unwinder. This plan does
+  not unpark, transfer, or duplicate it; it is the named evidence slice
+  for the unwinder.
+- **Verification today is structural.** `make test-pe`
+  (`tools/verify/pe_tests.py`) checks PE32+ headers, subsystems, import
+  and export tables, section layout, COFF objects, CLI spellings, and an
+  `-O0`..`-O3` sweep with `objdump` cross-checks. The README support
+  matrix accordingly lists Windows PE/COFF (x86-64) as experimental,
+  structural only. No workflow runs on a Windows runner.
+- **No Windows runtime neighborhood yet.** There is no freestanding
+  Win32 `zero_rt` OS layer (the `zero_rt/` tree has Linux and baremetal
+  layers plus a `dlfcn` Win32 shim header), no Windows header cohort in
+  the Joint 4 coverage ledger, and no defined TLS, thread, or
+  `errno` story for a Windows target.
+
+## Internal joints
+
+Windows work should not re-derive decisions that a joint already owns.
+The mapping is the point of calling this a neighborhood:
+
+| Windows surface | Owning joint | What the joint must supply |
+| --- | --- | --- |
+| `ms_abi` argument/return/`va_arg` placement, mixed-convention calls | Joint 11 — one ABI classification per target | Win64 rows in the type-by-boundary matrix; placement decided once, consumed by caller, callee entry, return, stubs, and both emitters |
+| PE section layout, import/export directory construction, reloc application order | Joint 8 analogue (own-linker layout ordering) | A freeze/derive contract for PE layout like the ELF one; reopen Joint 8 only if the same decision is genuinely shared, otherwise record the PE contract beside the writer |
+| DLL import/export classification: which symbols are imported, exported, bound locally, or need thunks; `dllexport`/`dllimport` handling | Joint 10 analogue (address-materialization / binding classification) | One classification function consumed by lowering, both emitters, and the PE writer; binding/visibility carried in IR (the Joint 6 slice) rather than re-read from declarations per site |
+| Driver modes: `--pe`, `-mwindows`, `-shared` to `.dll`, subsystem and entry-point selection, unsupported-flag diagnostics | Joint 5 — driver/link-mode table | Mode rows with explicit diagnostics; no silent-ignore of Windows flags in ELF modes or ELF flags in PE mode |
+| Windows headers and predefined macros (`_WIN32`, `__MINGW32__`, UCRT feature macros) | Joint 4 — virtual headers / sysroot precedence | A Windows cohort in the coverage ledger with parity-or-exclusion per name; header precedence decided once, not per include path |
+| Raw vs text emitter agreement on Win64 prologues, shadow space, unwind metadata | Joint 13 — emitter decision parity | Shared decision layer for the Win64 frame/unwind decisions both emitters make |
+| Aggregate argument/return representation at the Win64 boundary | Joint 12 — aggregate value representation | The address-form vs word-form contract, read by the Win64 boundary instead of re-derived there |
+| Nested-function contexts and callbacks under `ms_abi` | Joint 7 — nested-function contexts | Activation-bound context evidence on Win64 before any default-on claim there |
+
+Two consequences follow. First, a Windows bug whose root cause is a
+placement, representation, or classification decision is fixed in the
+owning joint, with a Windows regression row — not by a Windows-local
+copy of the rule. Second, sequencing below can use joint progress as
+entry criteria instead of restating it.
+
+## Sequencing
+
+Each stage is gated by the evidence named in it. Stages are ordered;
+a later stage does not start by quietly absorbing an earlier stage's
+unfinished evidence.
+
+### Stage 0 — Inventory (read-only)
+
+One inventory pass over the current PE surface: driver spellings and
+mode interactions, import-name table coverage, entry-point and startup
+assumptions, TLS and thread-local handling, section/reloc kinds the
+writer accepts and rejects, and every place `msvcrt.dll` is assumed.
+Output is a table in this file or a linked inventory, with each gap
+assigned to a joint above or to the neighborhood itself. No behavior
+change.
+
+### Stage 1 — Native executable evidence
+
+The first product claim: a ZeroCC-built console `.exe` runs on native
+Windows in CI.
+
+- A Windows CI job (hosted Windows runner) that builds or receives the
+  PE artifacts and executes them: exit codes, stdout, argv, environment,
+  file I/O through the C runtime, and a multi-translation-unit program.
+- Sprint 917's native unwind harness, when its owner unparks it, is the
+  unwinder evidence; until then SEH claims stay at the Sprint 900
+  structural level and say so.
+- UCRT routing replaces the `msvcrt.dll` name table for the executable
+  path: startup, import set, and runtime initialization decided in one
+  place and covered by the native runs. If UCRT startup requires
+  objects ZeroCC does not produce, that gap is named here with the
+  smallest honest bridge (for example linking MinGW startup objects)
+  rather than papered over.
+- Exit criterion: native CI runs green on the exact landed tree, and
+  the README/OKF support language is updated in the same sprint that
+  first observes them — not before.
+
+### Stage 2 — MinGW interop surface
+
+Make ZeroCC objects and executables compose with the MinGW-w64
+toolchain in both directions:
+
+- COFF `.obj` output that MinGW GCC/`ld` links into a running
+  executable, and MinGW-produced objects/archives that ZeroCC links,
+  each with mixed-convention call fixtures.
+- Win64 rows in the Joint 11 matrix (arguments, returns, variadic,
+  callbacks), so placement regressions are caught by the ratchet rather
+  than by Windows smoke alone.
+- Windows header cohort in the Joint 4 ledger: predefined macros and
+  the declaration surface real MinGW programs use, parity-or-exclusion.
+- A pinned real-program smoke built for Windows and run natively,
+  chosen the way the existing smoke ladder chooses targets: small,
+  C-only, and already understood on Linux.
+
+### Stage 3 — DLLs, after classification
+
+DLL support becomes a product only after the import/export
+classification decision has one owner (the Joint 10 analogue above,
+which itself waits on binding/visibility in IR from Joint 6 — the same
+prerequisite as ELF PIC-lite stage 1). PE DLLs are not ELF shared
+objects: imports are explicit, there is no semantic interposition to
+decline, and export ordinals/names, `DllMain`, TLS callbacks, and
+delay-load are PE-specific decisions that need their own rows.
+
+- One classification function: local, imported (with thunk), exported,
+  and re-exported symbols, consumed by lowering, both emitters, and
+  the PE writer.
+- Import library generation for ZeroCC-built DLLs and consumption of
+  MinGW import libraries, verified by linking in both directions.
+- Native CI evidence: a ZeroCC DLL loaded by a MinGW-built executable
+  and a MinGW DLL loaded by a ZeroCC executable, including `DllMain`
+  and TLS behavior actually claimed.
+- Until this stage lands, `-shared` PE output stays structural/
+  experimental and is described that way.
+
+### Stage 4 — Host and packaging (separate decision)
+
+Running `zerocc` itself natively on Windows — build system, path and
+process handling, packaging, code signing — is a host-portability
+decision, not implied by target support. WSL2 already runs the Linux
+build. This stage starts only on an explicit maintainer pick, with its
+own evidence bar (native build, test suite subset, and self-host
+considerations stated separately).
+
+## Non-goals
+
+- No MSVC ABI or UCRT-as-MSVC compatibility claim in stages 0–3;
+  MinGW-w64 + UCRT is the target, and MSVC interop is a later layer if
+  ever.
+- No 32-bit Windows (PE32/i386) target in this plan; x86-64 only, like
+  the current writer. ARM64 Windows is likewise out until named.
+- No Windows kernel, driver, or UWP/AppContainer surface.
+- No silent fallback: an unsupported Windows mode, flag, or import
+  shape diagnoses (Joint 5) instead of producing a plausible-looking
+  binary.
+- No support-language upgrade on structural evidence. Foreign-loader
+  execution on Linux and `objdump` validation remain useful gates;
+  they are not native execution and are never reported as such.
+
+## Open decisions
+
+Recorded here so they are taken explicitly, in claim scope, rather
+than by whichever slice touches the code first:
+
+- UCRT startup strategy: produce startup objects, link MinGW's, or a
+  `zero_rt` Win32 layer that needs neither — with licensing and
+  hermetic-toolchain consequences stated for the chosen route.
+- Whether the PE layout contract extends Joint 8 or stands beside it.
+- Windows CI shape: hosted runner per-push, nightly, or path-filtered,
+  following the existing CI tier rules rather than a Windows exception.
+- Sprint 917 disposition stays with its owner; this plan names it as
+  evidence and does not schedule it.
+
+## References
+
+- [Development plan](./development_plan.md) — roadmap lanes and standing
+  decisions; the portability lane points here.
+- [Joint-hardening plan](./joint_hardening_plan.md) — Joints 4, 5, 6, 7,
+  8, 10, 11, 12, 13 as mapped above.
+- OKF: [host runtime and portability](./okf/host-runtime-and-portability.md),
+  [own linker](./okf/own-linker.md),
+  [build and verification](./okf/build-and-verification.md),
+  [ABI](./okf/abi-sysv-x86_64.md).
