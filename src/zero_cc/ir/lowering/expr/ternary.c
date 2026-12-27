@@ -120,6 +120,18 @@ static int zc_ternary_widen_i64(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return dst;
 }
 
+/* Address of one record arm. Every record ?: yields an address (see
+ * ast_expr_is_struct_addr), but an arm such as a small call result arrives
+ * in registers and has to be stored first. */
+static int zc_ternary_record_arm(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                 ASTRef ref, const TypeInfo *res_ti) {
+    int addr = zero_cc_lower_lvalue_addr(c, arena, ref);
+    if (addr != TEMP_NONE) return addr;
+    size_t size = res_ti ? type_size(res_ti) : 0;
+    if (!size || ast_expr_is_struct_addr(c, arena, ref)) return lower_expr(c, arena, ref);
+    return zc_lower_record_copy(c, arena, ref, size);
+}
+
 int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
     (void)ref;
     (void)arena;
@@ -368,7 +380,7 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
         const bool tern_i64 = !is_struct_tern && zc_ternary_ilp32_i64(c, tern_ti);
 
         ZcExprVal tv = {0};
-        int then_temp = is_struct_tern ? zero_cc_lower_lvalue_addr(c, arena, node->right) : (int)TEMP_NONE;
+        int then_temp = is_struct_tern ? zc_ternary_record_arm(c, arena, node->right, tern_ti) : (int)TEMP_NONE;
         if (then_temp == TEMP_NONE) { tv = lower_expr_val(c, arena, node->right); then_temp = tv.temp; }
         int then_fp = is_struct_tern ? 0 : tv.is_float;
         int then_64 = (zc_target_is_32bit(c) && tv.is_64);
@@ -410,7 +422,7 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
 
         ir_emit_label(c, else_label);
         ZcExprVal ev = {0};
-        int else_temp = is_struct_tern ? zero_cc_lower_lvalue_addr(c, arena, node->aux.alt) : (int)TEMP_NONE;
+        int else_temp = is_struct_tern ? zc_ternary_record_arm(c, arena, node->aux.alt, tern_ti) : (int)TEMP_NONE;
         if (else_temp == TEMP_NONE) { ev = lower_expr_val(c, arena, node->aux.alt); else_temp = ev.temp; }
         int else_fp = is_struct_tern ? 0 : ev.is_float;
         int else_64 = (zc_target_is_32bit(c) && ev.is_64);

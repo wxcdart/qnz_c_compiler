@@ -772,6 +772,10 @@ records from calls crashes under both conventions.
 being hoisted to the enclosing function; markers nested two parentheses deep
 stay with their declarator. The `?:` record crash from 1329 is still open.
 
+**Record conditionals (Sprint 1332).** `ast_expr_is_struct_addr` promises an
+address for every record `?:`, but a small call-result arm arrived in registers.
+Each arm is now stored in a frame object first, on all five targets.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

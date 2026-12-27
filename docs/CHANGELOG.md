@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1332: a `?:` between small records returned by calls no longer crashes
+  or drops bytes.
 - Sprint 1331: a parameter written `int (__attribute__((ms_abi)) *g)(int)` is now
   called as `ms_abi`, and no longer turns its function into an `ms_abi` one.
   Known-wrong matrix rows: 3273 to 3057.
