@@ -844,9 +844,13 @@ parenthesized-operand walker.
 **`ms_abi` XMM preservation (Sprint 1345).** An `ms_abi` function whose body
 can touch XMM registers saves xmm6 to xmm15 in its prologue and restores them
 on exit (`x86_ms_xmm.h`, both emitters). PE `-fseh` keeps its own saves. A
-whole-Windows target without `-fseh` was not checked. Open: a leading `ms_abi`
-on a function-pointer parameter (`MS double (*f)(double)`) is applied to the
-enclosing function; the inline `(MS *f)` form is correct.
+whole-Windows target without `-fseh` was not checked.
+
+**Leading `ms_abi` on a parameter (Sprint 1346).** The declaration marker scan
+now leaves a convention marker inside any parameter list for that parameter, so
+`int k(MS double (*f)(double))` keeps `k` in the default convention. Scenario
+`s48_ms_abi_param_lead`. Open, unrelated to the marker: a parameter written with
+function type, `int k(double f(double))`, is rejected.
 
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI

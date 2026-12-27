@@ -42,6 +42,21 @@ typedef struct {
     size_t q_cap;
 } ZeroCCIPOCtx;
 
+/* Whether the '(' at `p` only groups a declarator, `(*f)` or `(name)`, rather
+ * than opening a parameter list. Convention markers are looked through. */
+static bool zero_cc_paren_groups_declarator(ZeroCCCompiler *c, size_t p, size_t end) {
+    size_t n = p + 1;
+    while (n < end && c->lex.tokens[n].type == TK_IDENT &&
+           (strcmp(c->lex.tokens[n].str_val, "__zc_ms_abi__") == 0 ||
+            strcmp(c->lex.tokens[n].str_val, "__zc_sysv_abi__") == 0))
+        n++;
+    if (n >= end) return false;
+    if (c->lex.tokens[n].type == TK_STAR || c->lex.tokens[n].type == TK_LPAREN) return true;
+    return c->lex.tokens[n].type == TK_IDENT && n + 1 < end &&
+           c->lex.tokens[n + 1].type == TK_RPAREN &&
+           !zero_cc_find_typedef(c, c->lex.tokens[n].str_val);
+}
+
 static void zero_cc_ipo_push_fn(ZeroCCIPOCtx *ctx, size_t fi);
 static void zero_cc_ipo_mark_sym(ZeroCCIPOCtx *ctx, const char *name);
 static void zero_cc_ipo_mark_gv_data(ZeroCCIPOCtx *ctx, ZeroCCGlobalVar *gv);
@@ -2332,19 +2347,28 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
             size_t dstart = c->lex.token_pos;
             size_t dend = zero_cc_find_decl_header_end(c, dstart);
             int scan_brace = 0, scan_paren = 0;
+            /* Depth of the outermost open parameter list, 0 outside one. */
+            int scan_params = 0;
             for (size_t p = dstart; p < dend; p++) {
                 if (c->lex.tokens[p].type == TK_LBRACE) scan_brace++;
                 else if (c->lex.tokens[p].type == TK_RBRACE) { if (scan_brace > 0) scan_brace--; }
-                else if (c->lex.tokens[p].type == TK_LPAREN) scan_paren++;
-                else if (c->lex.tokens[p].type == TK_RPAREN) { if (scan_paren > 0) scan_paren--; }
+                else if (c->lex.tokens[p].type == TK_LPAREN) {
+                    scan_paren++;
+                    if (!scan_params && !zero_cc_paren_groups_declarator(c, p, dend))
+                        scan_params = scan_paren;
+                } else if (c->lex.tokens[p].type == TK_RPAREN) {
+                    if (scan_params == scan_paren) scan_params = 0;
+                    if (scan_paren > 0) scan_paren--;
+                }
                 if (scan_brace > 0) continue;
                 if (c->lex.tokens[p].type == TK_IDENT) {
                     const char *id = c->lex.tokens[p].allocated_str ? c->lex.tokens[p].allocated_str : c->lex.tokens[p].str_val;
-                    /* A convention marker nested in a parameter's own
-                     * declarator, `f(int (ABI *g)(int))`, belongs to that
-                     * parameter: leave it for the declarator parser. */
-                    if (id && scan_paren >= 2 && (strcmp(id, "__zc_ms_abi__") == 0 ||
-                                                  strcmp(id, "__zc_sysv_abi__") == 0))
+                    /* A convention marker inside a parameter list, leading as
+                     * in `f(ABI int (*g)(int))` or nested as in
+                     * `f(int (ABI *g)(int))`, belongs to that parameter:
+                     * leave it for the declarator parser. */
+                    if (id && scan_params && (strcmp(id, "__zc_ms_abi__") == 0 ||
+                                              strcmp(id, "__zc_sysv_abi__") == 0))
                         continue;
                     if (id && strcmp(id, "__zc_interrupt__") == 0) {
                         c->pend.interrupt = 1;

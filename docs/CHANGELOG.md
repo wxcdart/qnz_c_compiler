@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1346: a leading `ms_abi` on a function-pointer parameter stays with the parameter, not the enclosing function.
 - Sprint 1345: x86-64 `ms_abi` functions preserve xmm6 to xmm15; scratch use and System V callees overwrote them.
 - Sprint 1344: `sizeof` accepts a call on any function or function pointer operand (`sizeof(s.fp())`, `sizeof(f()())`, `sizeof(table[0]())`); these were compile errors.
 - Sprint 1343: RISC-V nested functions pass and return `long double` (binary128) by the target ABI; arguments were lost and returns crashed.
