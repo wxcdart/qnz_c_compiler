@@ -82,6 +82,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
   `docs/ms_abi_nested_functions.md`).
 - **Sprint 1338** — record call results returned across calling conventions.
 - **Sprint 1339** — complex arguments to scalar `ms_abi` parameters.
+- **Sprint 1340**: one System V rule places the SSE-class units of a record argument at the call site (`sysv_call.h`).
 - **Sprint 1303** — x86-64 nested-function stubs place by-value records and
   16B vectors as System V does (`abi-sysv-x86_64.md`).
 

@@ -6,6 +6,7 @@
 
 #include "zero_cc/ir/lowering/a64_pair.h"
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/lowering/sysv_call.h"
 #include "zero_cc/ir/lowering/abi_call_arg.h"
 #include "zero_cc/ir/lowering/call_conv.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
@@ -1726,37 +1727,14 @@ static void lower_call_arg_struct_tail(ZeroCCCompiler *c, bool arg_is_struct_u, 
         fp_regs_avail, big_mem_arg ? big_mem_chunks : (int)((arg_struct_sz + 7) / 8));
     for (int ch = 1; ch < num_chunks && (*int_arg_idx) < IR_CALL_MAX_ARGS; ch++) {
         int ch_temp = zc_alloc_temp(c);
-        /* Sprint 158 (x86-64): a 9-16B struct unit that
-         * holds a float/double member travels in the SSE
-         * stream (XMM register, or the FP stack stream
-         * past XMM7), not the GPR chunk stream - the
-         * pre-158 all-GPR model broke gcc interop for
-         * {double,double} & co (s03_struct16). */
-        if (zc_abi_unit_is_fp(c, ast_node_get_typeinfo(c, arg_node), ch) &&
-            !big_mem_arg && arg_is_struct_u) {
-            int ch_addr = TEMP_NONE;
-            if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
-                ch_addr = zc_alloc_temp(c);
-                ch_addr = zc_sym_addr(c, arg_struct_sym, ch * 8);
-            } else if (is_mem_struct) {
-                int off_t = zc_alloc_temp(c);
-                ir_emit_mov_imm(c, off_t, ch * 8);
-                ch_addr = zc_alloc_temp(c);
-                ir_emit_add(c, ch_addr, mem_struct_addr, off_t);
-            }
-            if (ch_addr != TEMP_NONE) {
-                int fch = zc_alloc_temp(c);
-                ir_emit_vloadsd(c, (uint32_t)fch, (uint32_t)ch_addr);
-                fp_spill_stack_pos[(*fp_arg_idx)] = ((*fp_stream) < fp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
-                (*fp_stream)++;
-                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                c->loc.stack_frame += 8;
-                fp_spill_offsets[(*fp_arg_idx)] = c->loc.stack_frame;
-                ir_emit_fstore(c, (uint32_t)fch, TEMP_NONE, -fp_spill_offsets[(*fp_arg_idx)]);
-                (*fp_arg_idx)++;
-                continue;
-            }
-        }
+        /* Sprint 158 (x86-64): an SSE-class unit travels in the FP stream,
+         * not the GPR chunk stream. */
+        if (arg_is_struct_u && !big_mem_arg &&
+            zc_sysv_call_fp_unit(c, ast_node_get_typeinfo(c, arg_node), arg_struct_sym,
+                                 is_mem_struct ? mem_struct_addr : (int)TEMP_NONE, ch,
+                                 fp_arg_idx, fp_stream, fp_regs_avail, stack_arg_count,
+                                 fp_spill_offsets, fp_spill_stack_pos))
+            continue;
         int_spill_stack_pos[(*int_arg_idx)] = (big_mem_arg) ? (uint8_t)((*stack_arg_count)++)
                  : ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
         if (!big_mem_arg) (*gp_stream)++;
@@ -2284,46 +2262,12 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         }
     } else if (arg_is_struct_u && !big_mem_arg && zc_sse8_arg(c, ast_node_get_typeinfo(c, arg_node), arg_struct_sz, callee_is_ms_abi)) {
         zc_sse8_arg_spill(c, *temp, is_mem_struct ? mem_struct_addr : (int)TEMP_NONE, fp_arg_idx, fp_stream, fp_regs_avail, stack_arg_count, fp_spill_offsets, fp_spill_stack_pos);
-    } else if (zc_abi_unit_is_fp(c, ast_node_get_typeinfo(c, arg_node), 0) &&
-               arg_is_struct_u &&
-               arg_struct_sz > 8 && arg_struct_sz <= 16 &&
-               !big_mem_arg) {
-        /* Sprint 158: 9-16B struct unit 0 that holds a float/double
-         * member travels in the SSE stream (XMM register / FP stack
-         * stream). Re-read the value as a double from the source
-         * object (all 9-16B struct shapes keep it in memory: local
-         * slot, sret buffer, compound literal, ...). */
-        int src_addr = TEMP_NONE;
-        if (arg_node && arg_node->tag == NODE_IDENT && arg_struct_sym) {
-            src_addr = zc_alloc_temp(c);
-            src_addr = zc_sym_addr(c, arg_struct_sym, 0);
-        } else if (is_mem_struct && mem_struct_addr != TEMP_NONE) {
-            src_addr = zc_alloc_temp(c);
-            ir_emit_mov_reg(c, src_addr, mem_struct_addr);
-        }
-        if (src_addr == TEMP_NONE) {
-            /* no usable source address - fall back to the
-             * GPR spill (best effort, pre-158 behavior) */
-            int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
-            (*gp_stream)++;
-            if ((*int_arg_idx) < IR_CALL_MAX_ARGS) {
-                c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-                c->loc.stack_frame += 8;
-                int_spill_offsets[(*int_arg_idx)] = c->loc.stack_frame;
-                ir_emit_store(c, (*temp), BE(c)->fp_reg, -int_spill_offsets[(*int_arg_idx)]);
-                (*int_arg_idx)++;
-            }
-        } else {
-            int f0 = zc_alloc_temp(c);
-            ir_emit_vloadsd(c, (uint32_t)f0, (uint32_t)src_addr);
-            fp_spill_stack_pos[(*fp_arg_idx)] = ((*fp_stream) < fp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
-            (*fp_stream)++;
-            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-            c->loc.stack_frame += 8;
-            fp_spill_offsets[(*fp_arg_idx)] = c->loc.stack_frame;
-            ir_emit_fstore(c, (uint32_t)f0, TEMP_NONE, -fp_spill_offsets[(*fp_arg_idx)]);
-            (*fp_arg_idx)++;
-        }
+    } else if (arg_is_struct_u && !big_mem_arg && arg_struct_sz > 8 && arg_struct_sz <= 16 &&
+               zc_sysv_call_fp_unit(c, ast_node_get_typeinfo(c, arg_node), arg_struct_sym,
+                                    is_mem_struct ? mem_struct_addr : (int)TEMP_NONE, 0,
+                                    fp_arg_idx, fp_stream, fp_regs_avail, stack_arg_count,
+                                    fp_spill_offsets, fp_spill_stack_pos)) {
+        /* Sprint 158: an SSE-class first unit travels in the FP stream. */
     } else {
         /* SysV memory arguments occupy a stack slot without using a GP register. */
         int_spill_stack_pos[(*int_arg_idx)] = (big_mem_arg || vec8_stack) ? (uint8_t)((*stack_arg_count)++)

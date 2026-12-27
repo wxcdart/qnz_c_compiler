@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1340: the first and later SSE-class units of a record argument are placed by one System V rule (`sysv_call.h`); no behavior change.
 - Sprint 1339: passing a `_Complex` value to a scalar `ms_abi` parameter now
   passes its real part; before, it passed an address.
 - Sprint 1338: returning a record straight from a call to the other calling

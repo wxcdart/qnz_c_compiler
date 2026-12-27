@@ -812,6 +812,12 @@ The win64 ratchet fell from 132 to 122 row directions, all of them the parked
 now converts a `_Complex` source to the scalar parameter's type before placing
 it.
 
+**Slice D closeout part 1 (Sprint 1340).** The call site loaded an SSE-class
+record unit in two places, one for the first eightbyte and one in the tail
+loop. Both now call `zc_sysv_call_fp_unit` (`sysv_call.h`). The one-word SSE
+case (`zc_sse8_arg`), the general register units and the `va_arg` runtime
+cursors are unchanged.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet
