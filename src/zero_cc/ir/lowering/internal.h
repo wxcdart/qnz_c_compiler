@@ -935,6 +935,11 @@ static inline int zc_lower_fn_value(ZeroCCCompiler *c, const ZeroCCFunction *fn)
         ir_emit_mov_global(c, (uint32_t)t, zero_cc_fn_emit_symbol(fn));
         return t;
     }
+    if (fn->ms_abi_captures) {
+        diag_report_error_at_token(c, "cannot take the address of ms_abi nested function '%s' "
+                                      "with enclosing locals (not supported)", fn->name);
+        return -1;
+    }
     if (fn->tramp_stub_fn_idx < 0) {
         diag_report_error_at_token(c,
             "cannot take the address of nested function '%s' "

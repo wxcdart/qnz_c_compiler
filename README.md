@@ -271,6 +271,7 @@ ZeroCC maintains an **Open Knowledge Format (OKF v0.2)** knowledge graph in [`do
 | `docs/okf/sanitizer-roadmap.md` | Target-side sanitizer roadmap |
 | `docs/ir_text_format.md` | Textual IR (.zir) format, loader and verifier contract |
 | `docs/nested_function_contexts.md` | Nested-function context design; opt-in W^X pool status |
+| `docs/ms_abi_nested_functions.md` | `ms_abi` nested functions with captures: parked design notes |
 | `docs/joint_hardening_plan.md` | Joint-hardening plan: subsystem-boundary contracts and sequencing |
 | `docs/CHANGELOG.md` | Full release notes |
 | `docs/development_plan.md` | Project development roadmap |

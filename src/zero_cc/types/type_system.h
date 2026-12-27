@@ -445,6 +445,7 @@ typedef struct ZeroCCFunction {
     size_t tramp_pool_owner;                 /* lexical owner index plus one, or zero */
     int32_t tramp_pool_ctx_off, tramp_pool_cookie_off;
     bool has_variadic_chain;                /* ILP32 static chain, outside public arguments */
+    bool ms_abi_captures;                   /* declared ms_abi, but its captures use the SysV order */
     int32_t variadic_chain_off;             /* saved incoming static chain */
     int32_t variadic_gp_save_off;           /* register-save base (RV64: local initial cursor slot) */
     bool has_tramp_pool_children;

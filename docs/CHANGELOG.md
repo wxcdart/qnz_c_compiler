@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1337: a block scope declaration may start with `__attribute__((ms_abi))`
+  (local function pointers, nested functions). Nested functions without captures
+  now use the Win64 convention. Taking the address of a capturing `ms_abi` nested
+  function is a compile error; before, it compiled with the wrong convention or
+  failed to parse. Parked design: `docs/ms_abi_nested_functions.md`.
 - Sprint 1336: `ms_abi` `_Complex` results now follow Win64: 8 bytes in RAX,
   larger through the hidden pointer. 12 win64 matrix row directions fixed,
   132 remain.

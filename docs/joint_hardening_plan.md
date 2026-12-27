@@ -797,6 +797,12 @@ of 8 bytes travel in RAX and larger ones through the hidden result pointer.
 The win64 ratchet fell from 144 to 132 row directions with none added. Most of
 what remains is the nested-function compile failure.
 
+**Slice D, Win64 block scope attribute (Sprint 1337).** A leading `ms_abi` on a
+block scope declaration now parses. Capturing `ms_abi` nested functions can be
+called directly, but taking their address is refused. Full support is parked
+(`docs/ms_abi_nested_functions.md`); the win64 `compile-nest` rows stay in the
+ratchet.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

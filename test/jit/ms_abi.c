@@ -127,6 +127,21 @@ MS_ABI static __int128 give_i128(int w) { return ((__int128)2 << 64) | w; }
 MS_ABI static _Complex float give_cf(int w) { _Complex float c; __real__ c = w; __imag__ c = 2; return c; }
 MS_ABI static _Complex double give_cd(int w) { _Complex double c; __real__ c = w; __imag__ c = 2; return c; }
 
+/* Sprint 1337: a leading attribute on a block scope declaration. */
+MS_ABI static int give_int_1337(int a) { return a * 100; }
+static int twice_1337(int (MS_ABI *f)(int), int v) { return f(f(v)); }
+static int nested_1337(void) {
+    MS_ABI int triple(int a) { return a * 3; }
+    return twice_1337(triple, 2);
+}
+static int plain_1337(int a) { return a + 1; }
+static int leak_1337(void) {
+    MS_ABI int three = 3;
+    int (*fp)(int) = plain_1337;
+    MS_ABI int (*mp)(int) = give_int_1337;
+    return fp(three) + mp(three);
+}
+
 int main(void) {
     /* 1 */
     int r1 = add4(1, 2, 3, 4);
@@ -256,6 +271,12 @@ int main(void) {
     if (__real__ gf != 7 || __imag__ gf != 2 || __real__ gd != 9 || __imag__ gd != 2 || __real__ pgf(5) != 5) {
         printf("Test 16 failed\n");
         return 18;
+    }
+
+    /* 17: block scope leading attribute */
+    if (nested_1337() != 18 || leak_1337() != 304) {
+        printf("Test 17 failed\n");
+        return 19;
     }
 
     printf("ALL MS_ABI TESTS PASSED!\n");

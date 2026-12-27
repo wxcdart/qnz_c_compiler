@@ -7,11 +7,20 @@
 #include "zero_cc/parser/cleanup.h"
 #include "zero_cc/semantic/decl.h"
 
-/* The preprocessor preserves cleanup(F) as an identifier marker. */
+/* The preprocessor preserves cleanup(F) as an identifier marker. A calling
+ * convention marker may lead a block declaration in the same positions, so it
+ * is consumed here too and left for the function declarator to read. */
 void zero_cc_parse_cleanup_attr(ZeroCCCompiler *c, const char **out) {
     while (c->lex.token_pos + 1 < c->lex.token_count) {
         size_t pos = c->lex.token_pos;
         ZeroCCToken *tok = &c->lex.tokens[pos];
+        int abi = tok->type != TK_IDENT ? 0 : strcmp(tok->str_val, "__zc_ms_abi__") == 0 ? 1
+                  : strcmp(tok->str_val, "__zc_sysv_abi__") == 0 ? 2 : 0;
+        if (abi) {
+            c->pend.ms_abi = abi;
+            c->lex.token_pos++;
+            continue;
+        }
         if (tok->type != TK_IDENT || strcmp(tok->str_val, "__zc_cleanup__") != 0) return;
         if (pos + 3 >= c->lex.token_count || c->lex.tokens[pos + 1].type != TK_LPAREN ||
             c->lex.tokens[pos + 2].type != TK_IDENT || c->lex.tokens[pos + 3].type != TK_RPAREN) {
