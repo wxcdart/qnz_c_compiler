@@ -141,6 +141,14 @@ static inline bool zc_abi_vector_class(const ZeroCCCompiler *c, const ZeroCCType
     return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && zc_abi_vector_record(t);
 }
 
+/* Whether a function of this convention passes long double and x87 records by
+ * the System V rules: a stack slot for an argument, ST0 (ST1 for complex) for a
+ * result. Under the Microsoft convention both go through a pointer. Callers,
+ * returns and callee entry ask this before any x87 placement. */
+static inline bool zc_abi_sysv_x87(const ZeroCCCompiler *c, bool ms_abi) {
+    return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !ms_abi;
+}
+
 /* A record that travels on the stack at 16 bytes or less: x87 members or a
  * misaligned member. */
 static inline bool zc_abi_x87_record_arg(const ZeroCCCompiler *c, const ZeroCCType *t) {

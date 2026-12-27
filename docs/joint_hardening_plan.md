@@ -751,6 +751,11 @@ calls from `ms_abi` functions using the caller's convention and hand-written
 hidden-pointer copies dropping tail bytes. Both now use one rule each
 (`zc_call_conv`, `zc_emit_mem_copy`). The matrix has no Win64 rows yet.
 
+**Slice D, x87 boundary (Sprint 1323).** `zc_abi_sysv_x87` (`abi_classify.h`)
+answers for long double arguments, ST0 and ST1 returns and callee entry;
+record MEMORY class stays in `zc_abi_x87_record_arg`. A GCC probe of these
+boundaries, including `ms_abi` callers, found no differences.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

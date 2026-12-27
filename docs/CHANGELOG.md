@@ -13,6 +13,8 @@
   evidence bar, current state (PE writer, Sprint 900 SEH, Sprint 1322
   ms_abi boundary, parked Sprint 917) and the internal joint mapping.
   Development plan portability lane and OKF portability page point to it.
+- Sprint 1323: the x87 boundaries (long double arguments, ST0 and ST1 returns,
+  callee entry) ask one predicate (Joint 11 slice D). No behavior change.
 - Sprint 1322: Win64 fixes (Joint 11 slice D). Inside an `ms_abi` function, calls
   to System V functions passed arguments by the Windows rules, and a value live
   across such a call could be lost in `rsi` or `rdi`. A record returned through

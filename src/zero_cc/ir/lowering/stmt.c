@@ -1818,8 +1818,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                         int rz = zc_alloc_temp(c);
                         ir_emit_fmov_imm(c, (uint32_t)rz, (int64_t)zc_rodata_double_offset(c, 0.0));
                         ir_emit_fmov(c, (uint32_t)VREG_F1, (uint32_t)rz);
-                        if (ret_esz == 16 && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
-                            !(cur_fn2 && cur_fn2->is_ms_abi)) { /* 526: ST0:ST1 */
+                        if (ret_esz == 16 && zc_abi_sysv_x87(c, cur_fn2 && cur_fn2->is_ms_abi)) { /* 526: ST0:ST1 */
                             zc_x87_complex_ld_return(c, cval, rz);
                         }
                     } else {
@@ -1844,8 +1843,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                         int rz = zc_alloc_temp(c);
                         ir_emit_fmov_imm(c, (uint32_t)rz, (int64_t)zc_rodata_double_offset(c, 0.0));
                         ir_emit_fmov(c, (uint32_t)VREG_F1, (uint32_t)rz);
-                        if (ret_esz == 16 && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
-                            !(cur_fn2 && cur_fn2->is_ms_abi)) { /* 526: ST0:ST1 */
+                        if (ret_esz == 16 && zc_abi_sysv_x87(c, cur_fn2 && cur_fn2->is_ms_abi)) { /* 526: ST0:ST1 */
                             zc_x87_complex_ld_return(c, fv, rz);
                         }
                     } else {
@@ -1951,8 +1949,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     zc_cx_double_to_quad(c, qobj2, iv);
                     ir_emit_vload(c, (uint32_t)VREG_F0, (uint32_t)qobj);
                     ir_emit_vload(c, (uint32_t)VREG_F1, (uint32_t)qobj2);
-                } else if (ret_esz == 16 && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
-                           !(cur_fn2 && cur_fn2->is_ms_abi)) {
+                } else if (ret_esz == 16 && zc_abi_sysv_x87(c, cur_fn2 && cur_fn2->is_ms_abi)) {
                     /* Sprint 526: _Complex long double returns in ST0:ST1. */
                     int rv = zc_alloc_temp(c), iv = zc_alloc_temp(c);
                     ir_emit_vloadsd(c, (uint32_t)rv, (uint32_t)caddr);
@@ -2590,7 +2587,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 ir_emit_store(c, (uint32_t)zero_tmp, BE(c)->fp_reg, -zero_off);
                 ir_emit_fload(c, (uint32_t)VREG_F1, TEMP_NONE, -zero_off);
             } else { if (final_float_temp != VREG_F0) ir_emit_fmov(c, (uint32_t)VREG_F0, (uint32_t)final_float_temp); /* 524: LD also ST0 */
-                if (fn_ret_type.is_long_double && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !(cur_fn && cur_fn->is_ms_abi)) {
+                if (fn_ret_type.is_long_double && zc_abi_sysv_x87(c, cur_fn && cur_fn->is_ms_abi)) {
                     c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
                     int32_t model_off = c->loc.stack_frame;
                     ir_emit_fstore(c, (uint32_t)final_float_temp, TEMP_NONE, -model_off);

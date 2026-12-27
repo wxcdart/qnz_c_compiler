@@ -444,8 +444,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     /* Sprint 526: fixed long double arrives in a SysV
                      * memory-class stack slot, not an FP register - the
                      * promoted-vreg model has no stack-slot form. */
-                    if (sym->type.is_long_double && c->tgt.isa == ISA_X86_64 &&
-                        !c->is_win64_abi) {
+                    if (sym->type.is_long_double && zc_abi_sysv_x87(c, false)) {
                         can_promote_params = false; break;
                     }
                     /* _Decimal128: 16-byte BID object arriving in one

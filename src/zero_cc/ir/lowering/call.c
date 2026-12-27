@@ -2971,7 +2971,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     const ZeroCCType *a32_named_cx_double = c->tgt.isa == ISA_AARCH32 && is_callee_variadic &&
                         !arg_is_var_arg && (!(callee_fn && callee_fn->is_nested) || chain_call) &&
                         zc_a32_base_complex_double(formal) ? formal : NULL;
-                    bool cx_x87 = c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi && !(callee_fn && callee_fn->is_nested);
+                    bool cx_x87 = zc_abi_sysv_x87(c, callee_is_ms_abi) && !(callee_fn && callee_fn->is_nested);
                     if (lower_call_arg_complex(c, arg_node, &callee_fn, &fp_arg_idx, fp_regs_avail,
                             fp_spill_offsets, fp_spill_stack_pos, &fp_stream, gp_regs_avail, &gp_stream,
                             &int_arg_idx, int_spill_offsets, int_spill_stack_pos, param_idx, arg_is_var_arg,
@@ -3071,7 +3071,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int_spill_offsets[int_arg_idx] = slot;
                         int_arg_idx++;
                     }
-                } else if (arg_is_long_double && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi &&
+                } else if (arg_is_long_double && zc_abi_sysv_x87(c, callee_is_ms_abi) &&
                            !(callee_fn && callee_fn->is_nested) &&
                            (eff_param_count == 0 || param_idx > eff_param_count ||
                             eff_params[param_idx - 1].is_long_double)) {
@@ -3724,7 +3724,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         ir_emit_store(c, VREG_2, BE(c)->fp_reg, -slot + 4);
                         ir_emit_fload(c, fp_res, TEMP_NONE, -slot);
                     }
-                } else if ((call_ret_type.is_long_double || builtin_x87_ret) && c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi) { /* 524: ST0 any callee */
+                } else if ((call_ret_type.is_long_double || builtin_x87_ret) && zc_abi_sysv_x87(c, callee_is_ms_abi)) { /* 524: ST0 any callee */
                     /* Scalar long double returns in ST0; capture through
                      * an m80 scratch so signaling NaNs are not quieted. */
                     c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
