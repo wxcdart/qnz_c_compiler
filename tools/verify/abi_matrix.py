@@ -193,7 +193,7 @@ def row(name, pos, index):
              "|(y!=2.5)|(w!=9)%s; }\n" % (fn, pre, T, T, T, T, name, name, chk))
         decl = "int f_%s(%sint n,...);\n" % (fn, pre)
         return d, decl, "f_%s(%s3,mk_%s(1),7L,mk_%s(40),2.5,9)" % (fn, call, name, name)
-    if kind == "cb":
+    if kind in ("cb", "cbret"):
         if pos == "cbret":
             d = "ABI int f_%s(%s (ABI *g)(int)){ return ck_%s(g(40),40); }\n" % (fn, T, name)
             m = ("static ABI %s g_%s(int s){ return mk_%s(s); }\nABI int f_%s(%s (ABI *g)(int));\n" % (

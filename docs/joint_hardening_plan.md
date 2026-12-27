@@ -760,6 +760,13 @@ boundaries, including `ms_abi` callers, found no differences.
 --target win64` declares every boundary `ms_abi`. It has no variadic rows.
 The first ratchet lists 1738 failing row directions; x86-64 stays at 0.
 
+**Slice D, Win64 record call results (Sprint 1329).** A record argument that is
+still a register value is stored before `ms_abi` lowering copies it. The matrix
+`cbret` rows generated nested functions on every target; they now test callbacks.
+Open: a function-pointer parameter declared `int (__attribute__((ms_abi)) *g)(int)`
+is called as System V (the typedef form is correct), and a `?:` between small
+records from calls crashes under both conventions.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

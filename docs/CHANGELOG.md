@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1329: `ms_abi` calls no longer crash when a small record argument comes
+  straight from a call result. The ABI matrix `cbret` rows now test callbacks;
+  they had generated nested functions. Known-wrong rows: 4186 to 3273.
 - Sprint 1328: docs only. Synced `docs/windows.md`, `docs/development_plan.md`,
   and `docs/joint_hardening_plan.md` through Sprint 1327 (`f84fa436`),
   recording Sprint 1323 (x87 boundary predicate), Sprint 1326 (Windows Stage

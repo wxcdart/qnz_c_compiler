@@ -1387,7 +1387,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
 }
 
 /* Sprint 401: Microsoft x64 argument placement: assigns the argument its fixed slot (register for the first four, stack after) and spills it. Returns true when the argument was handled and the loop advances. */
-static bool lower_call_arg_ms_abi(ZeroCCCompiler *c, bool abi_float_arg, bool arg_is_f32_va, ZeroCCASTNode *arg_node, int *fp_arg_idx, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, bool is_callee_variadic, int *ms_slot, int named_params, int param_idx, int *stack_arg_count, int temp) {
+static bool lower_call_arg_ms_abi(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg, bool abi_float_arg, bool arg_is_f32_va, ZeroCCASTNode *arg_node, int *fp_arg_idx, int32_t *fp_spill_offsets, uint8_t *fp_spill_stack_pos, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, bool is_callee_variadic, int *ms_slot, int named_params, int param_idx, int *stack_arg_count, int temp) {
     int slot = (*ms_slot)++;
     bool is_var_arg = is_callee_variadic && (param_idx > named_params);
     uint8_t spos = (slot < 4) ? (uint8_t)(240 + slot) : (uint8_t)(slot - 4);
@@ -1445,7 +1445,14 @@ static bool lower_call_arg_ms_abi(ZeroCCCompiler *c, bool abi_float_arg, bool ar
             if (ati && (ati->kind == TYPE_KIND_STRUCT || ati->kind == TYPE_KIND_UNION)) {
                 arg_struct_sz = type_size(ati);
                 is_struct = true;
-                src_addr = temp;
+                /* A record that fits a register may arrive as its value (a
+                 * call result, say): `temp` is then not an address. */
+                if (ast_expr_is_struct_addr(c, arena, arg))
+                    src_addr = temp;
+                else if (arg_struct_sz == 3 || (arg_struct_sz >= 5 && arg_struct_sz <= 7))
+                    src_addr = zc_spill_word_addr(c, temp);
+                else if (arg_struct_sz > 8)
+                    src_addr = zc_call_pair_object(c, temp);
             }
         }
 
@@ -1486,7 +1493,6 @@ static bool lower_call_arg_ms_abi(ZeroCCCompiler *c, bool abi_float_arg, bool ar
         }
     }
     return true;
-    return false;
 }
 
 /* Sprint 403: big-struct pointer conversion and shadow copy for one by-value argument */
@@ -2951,7 +2957,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 param_idx++;
                 if (callee_is_ms_abi) {
-                    if (lower_call_arg_ms_abi(c, abi_float_arg, arg_is_f32_va, arg_node, &fp_arg_idx, fp_spill_offsets, fp_spill_stack_pos, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, is_callee_variadic, &ms_slot, named_params, param_idx, &stack_arg_count, temp)) {
+                    if (lower_call_arg_ms_abi(c, arena, arg, abi_float_arg, arg_is_f32_va, arg_node, &fp_arg_idx, fp_spill_offsets, fp_spill_stack_pos, &int_arg_idx, int_spill_offsets, int_spill_stack_pos, is_callee_variadic, &ms_slot, named_params, param_idx, &stack_arg_count, temp)) {
                         arg = arg_node ? arg_node->next : AST_NULL;
                         continue;
                     }

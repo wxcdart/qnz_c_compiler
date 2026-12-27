@@ -16,6 +16,8 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1329** — `ms_abi` record call results; matrix `cbret` rows
+  (`joint_hardening_plan.md`, Joint 11 slice D).
 - **Sprint 1327** — `win64` rows in the ABI matrix (`joint_hardening_plan.md`,
   Joint 11 slice D).
 - **Sprint 1325** — development plan / architecture / joint sequencing

@@ -1,7 +1,7 @@
 # Known-wrong ABI matrix rows (Joint 11). This list may only shrink.
 # <target> <direction> <type>: <boundary>...
 # zg: ZeroCC calls GCC. gz: GCC calls ZeroCC. zz: ZeroCC only.
-aarch32 gz Al16: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 gz Al16: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
 aarch32 gz Arr: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
 aarch32 gz Bits: fixed-D8 fixed-D9
 aarch32 gz Cplx: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
@@ -18,7 +18,7 @@ aarch32 gz I3: va va-D7 va-L5 va-L7
 aarch32 gz ID: va va-D7 va-L5 va-L7
 aarch32 gz IF: fixed-D8 fixed-D9
 aarch32 gz LD1: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
-aarch32 gz LDI: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 gz LDI: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
 aarch32 gz LL: fixed-D8 fixed-D9
 aarch32 gz LLL: va va-D7 va-L5 va-L7
 aarch32 gz LLong: va va-D7 va-L5 va-L7
@@ -26,20 +26,20 @@ aarch32 gz Nest: va va-D7 va-L5 va-L7
 aarch32 gz Packed: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
 aarch32 gz S3: fixed-D8 fixed-D9
 aarch32 gz UnionF: fixed-D8 fixed-D9
-aarch32 gz UnionVD: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
-aarch32 gz UnionVDD: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
-aarch32 gz UnionVF: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
-aarch32 gz UnionVI: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
-aarch32 gz UnionVL: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 gz UnionVD: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 gz UnionVDD: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 gz UnionVF: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 gz UnionVI: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 gz UnionVL: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
 aarch32 gz Vec: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
 aarch32 gz Vec2f: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
 aarch32 gz Vec2i: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
 aarch32 gz Vec2x2: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
-aarch32 gz cint: fixed-D8 fixed-D9 ret ret-L7
+aarch32 gz cint: cbret fixed-D8 fixed-D9 ret ret-L7
 aarch32 gz v2df: va va-D7 va-L5 va-L7
 aarch32 gz v4sf: va va-D7 va-L5 va-L7
 aarch32 gz v4si: va va-D7 va-L5 va-L7
-aarch32 zg Al16: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 zg Al16: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
 aarch32 zg Arr: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
 aarch32 zg Bits: fixed-D8 fixed-D9
 aarch32 zg Cplx: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
@@ -57,20 +57,20 @@ aarch32 zg I3: va va-D7 va-L5 va-L7
 aarch32 zg ID: va va-D7 va-L5 va-L7
 aarch32 zg IF: fixed-D8 fixed-D9
 aarch32 zg LD1: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
-aarch32 zg LDI: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 zg LDI: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
 aarch32 zg LL: fixed-D8 fixed-D9
 aarch32 zg LLL: va va-D7 va-L5 va-L7
 aarch32 zg LLong: va va-D7 va-L5 va-L7
 aarch32 zg Nest: va va-D7 va-L5 va-L7
 aarch32 zg Packed: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
 aarch32 zg S3: fixed-D8 fixed-D9
-aarch32 zg UnionD: cbret nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 zg UnionD: nest nest-D7 va va-D7 va-L5 va-L7
 aarch32 zg UnionF: fixed-D8 fixed-D9
-aarch32 zg UnionVD: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
-aarch32 zg UnionVDD: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
-aarch32 zg UnionVF: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
-aarch32 zg UnionVI: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
-aarch32 zg UnionVL: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 zg UnionVD: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 zg UnionVDD: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 zg UnionVF: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 zg UnionVI: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 zg UnionVL: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 va va-D7 va-L5 va-L7
 aarch32 zg Vec: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
 aarch32 zg Vec2f: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
 aarch32 zg Vec2i: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
@@ -80,10 +80,10 @@ aarch32 zg v2df: va va-D7 va-L5 va-L7
 aarch32 zg v4sf: va va-D7 va-L5 va-L7
 aarch32 zg v4si: va va-D7 va-L5 va-L7
 aarch32 zz D1: va va-D7 va-L5 va-L7
-aarch32 zz LD1: cbret nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 zz LD1: nest nest-D7 va va-D7 va-L5 va-L7
 aarch32 zz Packed: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
-aarch32 zz UnionD: cbret nest nest-D7 va va-D7 va-L5 va-L7
-aarch32 zz cint: cbret nest nest-D7 ret-L7
+aarch32 zz UnionD: nest nest-D7 va va-D7 va-L5 va-L7
+aarch32 zz cint: nest nest-D7 ret-L7
 aarch64 gz Vec: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
 aarch64 gz Vec2f: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
 aarch64 gz Vec2i: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
@@ -95,7 +95,7 @@ aarch64 gz v2sf: va va-D7 va-L5 va-L7
 aarch64 gz v2si: va va-D7 va-L5 va-L7
 aarch64 gz v4sf: va va-D7 va-L5 va-L7
 aarch64 gz v4si: va va-D7 va-L5 va-L7
-aarch64 zg LD1: cbret nest nest-D7
+aarch64 zg LD1: nest nest-D7
 aarch64 zg Vec: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
 aarch64 zg Vec2f: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
 aarch64 zg Vec2i: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
@@ -103,23 +103,24 @@ aarch64 zg Vec2x2: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 f
 aarch64 zg cdouble: nest-D7
 aarch64 zg cfloat: nest-D7
 aarch64 zg cint: ret-L7
-aarch64 zg cldouble: cbret nest nest-D7
-aarch64 zg ldouble: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7
-aarch64 zg v2df: cbret nest nest-D7 va va-D7 va-L5 va-L7
-aarch64 zg v2sf: cbret nest nest-D7 va va-D7 va-L5 va-L7
-aarch64 zg v2si: cbret nest nest-D7 va va-D7 va-L5 va-L7
-aarch64 zg v4sf: cbret nest nest-D7 va va-D7 va-L5 va-L7
-aarch64 zg v4si: cbret nest nest-D7 va va-D7 va-L5 va-L7
-aarch64 zz LD1: cbret nest nest-D7
+aarch64 zg cldouble: nest nest-D7
+aarch64 zg ldouble: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7
+aarch64 zg v2df: nest nest-D7 va va-D7 va-L5 va-L7
+aarch64 zg v2sf: nest nest-D7 va va-D7 va-L5 va-L7
+aarch64 zg v2si: nest nest-D7 va va-D7 va-L5 va-L7
+aarch64 zg v4sf: nest nest-D7 va va-D7 va-L5 va-L7
+aarch64 zg v4si: nest nest-D7 va va-D7 va-L5 va-L7
+aarch64 zz LD1: nest nest-D7
 aarch64 zz cdouble: fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F6 fixed-F7 fixed-F8 fixed-F9 ind-D7 nest-D7
 aarch64 zz cfloat: nest-D7
 aarch64 zz cint: ret-L7
-aarch64 zz cldouble: cbret nest nest-D7
-aarch64 zz v2df: cbret nest nest-D7
-aarch64 zz v2sf: cbret nest nest-D7 va va-D7 va-L5 va-L7
-aarch64 zz v2si: cbret nest nest-D7 va va-D7 va-L5 va-L7
-aarch64 zz v4sf: cbret nest nest-D7
-aarch64 zz v4si: cbret nest nest-D7
+aarch64 zz cldouble: nest nest-D7
+aarch64 zz ldouble: cbret
+aarch64 zz v2df: nest nest-D7
+aarch64 zz v2sf: nest nest-D7 va va-D7 va-L5 va-L7
+aarch64 zz v2si: nest nest-D7 va va-D7 va-L5 va-L7
+aarch64 zz v4sf: nest nest-D7
+aarch64 zz v4si: nest nest-D7
 riscv32 gz Arr: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest ret ret-L7
 riscv32 gz Cplx: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest ret ret-L7
 riscv32 gz D1: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
@@ -141,11 +142,11 @@ riscv32 gz v2si: fixed-L6 fixed-L8 fixed-L9
 riscv32 zg Arr: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest ret ret-L7
 riscv32 zg Cplx: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest ret ret-L7
 riscv32 zg D1: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
-riscv32 zg D2: cbret nest
+riscv32 zg D2: nest
 riscv32 zg DC: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
 riscv32 zg DI: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
-riscv32 zg F1: cbret nest nest-D7
-riscv32 zg F2: cbret nest
+riscv32 zg F1: nest nest-D7
+riscv32 zg F2: nest
 riscv32 zg FD: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest ret ret-L7
 riscv32 zg FI: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
 riscv32 zg ID: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
@@ -157,17 +158,18 @@ riscv32 zg Vec2i: fixed-L6 fixed-L8 fixed-L9 va va-D7 va-L5 va-L7
 riscv32 zg cdouble: fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 ind-D7 nest-D7
 riscv32 zg cfloat: fixed-D7 fixed-F7 ind-D7 nest-D7
 riscv32 zg cint: ret-L7
-riscv32 zg cldouble: cbret nest nest-D7
-riscv32 zg ldouble: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7
+riscv32 zg cldouble: nest nest-D7
+riscv32 zg ldouble: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7
 riscv32 zg v2sf: fixed-L6 fixed-L8 fixed-L9
 riscv32 zg v2si: fixed-L6 fixed-L8 fixed-L9
-riscv32 zz D2: cbret nest
-riscv32 zz F1: cbret nest nest-D7
-riscv32 zz F2: cbret nest
+riscv32 zz D2: nest
+riscv32 zz F1: nest nest-D7
+riscv32 zz F2: nest
 riscv32 zz cdouble: nest-D7
 riscv32 zz cfloat: nest-D7
 riscv32 zz cint: ret-L7
-riscv32 zz cldouble: cbret nest nest-D7
+riscv32 zz cldouble: nest nest-D7
+riscv32 zz ldouble: cbret
 riscv64 gz Al16: fixed-L6 fixed-L8 fixed-L9
 riscv64 gz LD1: fixed-L6 fixed-L8 fixed-L9
 riscv64 gz UnionVD: fixed-L6 fixed-L8 fixed-L9
@@ -192,7 +194,7 @@ riscv64 zg Vec: fixed-L6 fixed-L8 fixed-L9
 riscv64 zg cdouble: nest-D7
 riscv64 zg cfloat: nest-D7
 riscv64 zg cint: ret-L7
-riscv64 zg cldouble: cbret nest nest-D7
+riscv64 zg cldouble: nest nest-D7
 riscv64 zg int128: fixed-L6 fixed-L8 fixed-L9
 riscv64 zg ldouble: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7
 riscv64 zg v2df: fixed-L6 fixed-L8 fixed-L9 va va-D7 va-L5 va-L7
@@ -201,132 +203,188 @@ riscv64 zg v4si: fixed-L6 fixed-L8 fixed-L9 va va-D7 va-L5 va-L7
 riscv64 zz cdouble: nest-D7
 riscv64 zz cfloat: nest-D7
 riscv64 zz cint: ret-L7
-riscv64 zz cldouble: cbret nest nest-D7
-win64 gz cdouble: fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
-win64 gz cfloat: fixed fixed-D1 fixed-D3 fixed-F1 fixed-F3 fixed-L1 fixed-L3 ind ret ret-L7
-win64 gz int128: fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
-win64 gz v2df: fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 gz v4sf: fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 gz v4si: fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg Al16: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg Arr: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg Bits: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg C1: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg C3: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg Cplx: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg D1: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg D2: compile-cb compile-nest
-win64 zg D3: compile-cb compile-nest
-win64 zg DC: compile-cb compile-nest
-win64 zg DI: compile-cb compile-nest
-win64 zg F1: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg F2: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg F3: compile-cb compile-nest
-win64 zg F4: compile-cb compile-nest
-win64 zg FD: compile-cb compile-nest
-win64 zg FFD: compile-cb compile-nest
-win64 zg FI: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg I1: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg I3: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg ID: compile-cb compile-nest
-win64 zg IF: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg LD1: compile-cb compile-nest
-win64 zg LDI: compile-cb compile-nest
-win64 zg LL: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg LLL: compile-cb compile-nest
-win64 zg LLong: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg Nest: compile-cb compile-nest
-win64 zg Packed: compile-cb compile-nest
-win64 zg S3: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg UnionD: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg UnionF: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg UnionVD: compile-cb compile-nest
-win64 zg UnionVDD: compile-cb compile-nest
-win64 zg UnionVF: compile-cb compile-nest
-win64 zg UnionVI: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg UnionVL: compile-cb compile-nest
-win64 zg Vec: compile-cb compile-nest
-win64 zg Vec2f: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg Vec2i: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg Vec2x2: compile-cb compile-nest
-win64 zg bool: compile-cb compile-nest
-win64 zg cdouble: compile-cb compile-nest ret ret-L7
-win64 zg cfloat: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
-win64 zg char: compile-cb compile-nest
-win64 zg cint: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg cldouble: compile-cb compile-nest
-win64 zg double: compile-cb compile-nest
-win64 zg float: compile-cb compile-nest
-win64 zg int: compile-cb compile-nest
-win64 zg int128: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
-win64 zg ldouble: compile-cb compile-nest
-win64 zg llong: compile-cb compile-nest
-win64 zg long: compile-cb compile-nest
-win64 zg ptr: compile-cb compile-nest
-win64 zg short: compile-cb compile-nest
-win64 zg v2df: compile-cb compile-nest ret ret-L7
-win64 zg v2sf: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg v2si: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zg v4sf: compile-cb compile-nest ret ret-L7
-win64 zg v4si: compile-cb compile-nest ret ret-L7
-win64 zz Al16: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz Arr: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz Bits: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz C1: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz C3: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz Cplx: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz D1: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz D2: compile-cb compile-nest
-win64 zz D3: compile-cb compile-nest
-win64 zz DC: compile-cb compile-nest
-win64 zz DI: compile-cb compile-nest
-win64 zz F1: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz F2: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz F3: compile-cb compile-nest
-win64 zz F4: compile-cb compile-nest
-win64 zz FD: compile-cb compile-nest
-win64 zz FFD: compile-cb compile-nest
-win64 zz FI: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz I1: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz I3: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz ID: compile-cb compile-nest
-win64 zz IF: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz LD1: compile-cb compile-nest
-win64 zz LDI: compile-cb compile-nest
-win64 zz LL: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz LLL: compile-cb compile-nest
-win64 zz LLong: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz Nest: compile-cb compile-nest
-win64 zz Packed: compile-cb compile-nest
-win64 zz S3: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz UnionD: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz UnionF: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz UnionVD: compile-cb compile-nest
-win64 zz UnionVDD: compile-cb compile-nest
-win64 zz UnionVF: compile-cb compile-nest
-win64 zz UnionVI: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz UnionVL: compile-cb compile-nest
-win64 zz Vec: compile-cb compile-nest
-win64 zz Vec2f: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz Vec2i: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz Vec2x2: compile-cb compile-nest
-win64 zz bool: compile-cb compile-nest
-win64 zz cdouble: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz cfloat: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz char: compile-cb compile-nest
-win64 zz cint: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz cldouble: compile-cb compile-nest
-win64 zz double: compile-cb compile-nest
-win64 zz float: compile-cb compile-nest
-win64 zz int: compile-cb compile-nest
-win64 zz int128: compile-cb compile-nest fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind-D7
-win64 zz ldouble: compile-cb compile-nest
-win64 zz llong: compile-cb compile-nest
-win64 zz long: compile-cb compile-nest
-win64 zz ptr: compile-cb compile-nest
-win64 zz short: compile-cb compile-nest
-win64 zz v2df: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
-win64 zz v2sf: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz v2si: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
-win64 zz v4sf: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
-win64 zz v4si: compile-cb compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
+riscv64 zz cldouble: nest nest-D7
+riscv64 zz ldouble: cbret
+win64 gz Al16: cb cbret
+win64 gz Arr: cb cbret
+win64 gz Bits: cb cbret
+win64 gz C1: cb cbret
+win64 gz C3: cb cbret
+win64 gz Cplx: cb cbret
+win64 gz D1: cb cbret
+win64 gz D2: cb cbret
+win64 gz D3: cb cbret
+win64 gz DC: cb cbret
+win64 gz DI: cb cbret
+win64 gz F1: cb cbret
+win64 gz F2: cb cbret
+win64 gz F3: cb cbret
+win64 gz F4: cb cbret
+win64 gz FD: cb cbret
+win64 gz FFD: cb cbret
+win64 gz FI: cb cbret
+win64 gz I1: cb cbret
+win64 gz I3: cb cbret
+win64 gz ID: cb cbret
+win64 gz IF: cb cbret
+win64 gz LD1: cb cbret
+win64 gz LDI: cb cbret
+win64 gz LL: cb cbret
+win64 gz LLL: cb cbret
+win64 gz LLong: cb cbret
+win64 gz Nest: cb cbret
+win64 gz Packed: cb cbret
+win64 gz S3: cb cbret
+win64 gz UnionD: cb cbret
+win64 gz UnionF: cb cbret
+win64 gz UnionVD: cb cbret
+win64 gz UnionVDD: cb cbret
+win64 gz UnionVF: cb cbret
+win64 gz UnionVI: cb cbret
+win64 gz UnionVL: cb cbret
+win64 gz Vec: cb cbret
+win64 gz Vec2f: cb cbret
+win64 gz Vec2i: cb cbret
+win64 gz Vec2x2: cb cbret
+win64 gz bool: cb
+win64 gz cdouble: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
+win64 gz cfloat: cb cbret fixed fixed-D1 fixed-D3 fixed-F1 fixed-F3 fixed-L1 fixed-L3 ind ret ret-L7
+win64 gz char: cb cbret
+win64 gz cint: cb cbret
+win64 gz cldouble: cb cbret
+win64 gz double: cb cbret
+win64 gz float: cb cbret
+win64 gz int: cb cbret
+win64 gz int128: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
+win64 gz ldouble: cb cbret
+win64 gz llong: cb cbret
+win64 gz long: cb cbret
+win64 gz ptr: cb cbret
+win64 gz short: cb cbret
+win64 gz v2df: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
+win64 gz v2sf: cb cbret
+win64 gz v2si: cb cbret
+win64 gz v4sf: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
+win64 gz v4si: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
+win64 zg Al16: cbret compile-nest
+win64 zg Arr: compile-nest
+win64 zg Bits: compile-nest
+win64 zg C1: compile-nest
+win64 zg C3: compile-nest
+win64 zg Cplx: compile-nest
+win64 zg D1: compile-nest
+win64 zg D2: compile-nest
+win64 zg D3: compile-nest
+win64 zg DC: compile-nest
+win64 zg DI: compile-nest
+win64 zg F1: compile-nest
+win64 zg F2: compile-nest
+win64 zg F3: compile-nest
+win64 zg F4: compile-nest
+win64 zg FD: compile-nest
+win64 zg FFD: compile-nest
+win64 zg FI: compile-nest
+win64 zg I1: compile-nest
+win64 zg I3: cbret compile-nest
+win64 zg ID: compile-nest
+win64 zg IF: compile-nest
+win64 zg LD1: compile-nest
+win64 zg LDI: compile-nest
+win64 zg LL: cbret compile-nest
+win64 zg LLL: compile-nest
+win64 zg LLong: cbret compile-nest
+win64 zg Nest: compile-nest
+win64 zg Packed: compile-nest
+win64 zg S3: compile-nest
+win64 zg UnionD: compile-nest
+win64 zg UnionF: compile-nest
+win64 zg UnionVD: compile-nest
+win64 zg UnionVDD: compile-nest
+win64 zg UnionVF: compile-nest
+win64 zg UnionVI: cbret compile-nest
+win64 zg UnionVL: compile-nest
+win64 zg Vec: compile-nest
+win64 zg Vec2f: compile-nest
+win64 zg Vec2i: compile-nest
+win64 zg Vec2x2: compile-nest
+win64 zg bool: compile-nest
+win64 zg cdouble: cb cbret compile-nest ret ret-L7
+win64 zg cfloat: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
+win64 zg char: compile-nest
+win64 zg cint: compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
+win64 zg cldouble: compile-nest
+win64 zg double: compile-nest
+win64 zg float: compile-nest
+win64 zg int: compile-nest
+win64 zg int128: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
+win64 zg ldouble: compile-nest
+win64 zg llong: compile-nest
+win64 zg long: compile-nest
+win64 zg ptr: compile-nest
+win64 zg short: compile-nest
+win64 zg v2df: cb compile-nest ret ret-L7
+win64 zg v2sf: compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
+win64 zg v2si: compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
+win64 zg v4sf: cb compile-nest ret ret-L7
+win64 zg v4si: cb compile-nest ret ret-L7
+win64 zz Al16: cb cbret compile-nest
+win64 zz Arr: cb cbret compile-nest
+win64 zz Bits: cb cbret compile-nest
+win64 zz C1: cb cbret compile-nest
+win64 zz C3: cb cbret compile-nest
+win64 zz Cplx: cb cbret compile-nest
+win64 zz D1: cb cbret compile-nest
+win64 zz D2: cb cbret compile-nest
+win64 zz D3: cb cbret compile-nest
+win64 zz DC: cb cbret compile-nest
+win64 zz DI: cb cbret compile-nest
+win64 zz F1: cb cbret compile-nest
+win64 zz F2: cb cbret compile-nest
+win64 zz F3: cb cbret compile-nest
+win64 zz F4: cb cbret compile-nest
+win64 zz FD: cb cbret compile-nest
+win64 zz FFD: cb cbret compile-nest
+win64 zz FI: cb cbret compile-nest
+win64 zz I1: cb cbret compile-nest
+win64 zz I3: cb cbret compile-nest
+win64 zz ID: cb cbret compile-nest
+win64 zz IF: cb cbret compile-nest
+win64 zz LD1: cb cbret compile-nest
+win64 zz LDI: cb cbret compile-nest
+win64 zz LL: cb cbret compile-nest
+win64 zz LLL: cb cbret compile-nest
+win64 zz LLong: cb cbret compile-nest
+win64 zz Nest: cb cbret compile-nest
+win64 zz Packed: cb cbret compile-nest
+win64 zz S3: cb cbret compile-nest
+win64 zz UnionD: cb cbret compile-nest
+win64 zz UnionF: cb cbret compile-nest
+win64 zz UnionVD: cb cbret compile-nest
+win64 zz UnionVDD: cb cbret compile-nest
+win64 zz UnionVF: cb cbret compile-nest
+win64 zz UnionVI: cb cbret compile-nest
+win64 zz UnionVL: cb cbret compile-nest
+win64 zz Vec: cb cbret compile-nest
+win64 zz Vec2f: cb cbret compile-nest
+win64 zz Vec2i: cb cbret compile-nest
+win64 zz Vec2x2: cb cbret compile-nest
+win64 zz bool: cb cbret compile-nest
+win64 zz cdouble: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
+win64 zz cfloat: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
+win64 zz char: cb cbret compile-nest
+win64 zz cint: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
+win64 zz cldouble: cb cbret compile-nest
+win64 zz double: cb cbret compile-nest
+win64 zz float: cb cbret compile-nest
+win64 zz int: cb cbret compile-nest
+win64 zz int128: cb cbret compile-nest fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind-D7
+win64 zz ldouble: cb cbret compile-nest
+win64 zz llong: cb cbret compile-nest
+win64 zz long: cb cbret compile-nest
+win64 zz ptr: cb cbret compile-nest
+win64 zz short: cb cbret compile-nest
+win64 zz v2df: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
+win64 zz v2sf: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
+win64 zz v2si: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7
+win64 zz v4sf: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7
+win64 zz v4si: cb cbret compile-nest fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 ret ret-L7

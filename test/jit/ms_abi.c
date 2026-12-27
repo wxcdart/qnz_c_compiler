@@ -85,6 +85,16 @@ MS_ABI int clobber_caller_regs(int x) {
     return x * 2;
 }
 
+/* Sprint 1329: a small record taken straight from a call result. */
+#define ZC_REC(N) typedef struct { char a[N]; } Rec##N; \
+    static Rec##N make_rec##N(void) { Rec##N v; for (int i = 0; i < N; i++) v.a[i] = (char)(i + 1); return v; } \
+    MS_ABI static int take_rec##N(Rec##N x, int w) { int s = 0; for (int i = 0; i < N; i++) s += x.a[i] * (i + 1); return s * 100 + w; }
+ZC_REC(1) ZC_REC(2) ZC_REC(3) ZC_REC(4) ZC_REC(5) ZC_REC(7) ZC_REC(8) ZC_REC(12) ZC_REC(16)
+#define ZC_CHECK(N, S) do { Rec##N (*p)(void) = make_rec##N; Rec##N l; int z = 1; \
+    if (take_rec##N(make_rec##N(), 7) != (S) * 100 + 7 || take_rec##N(p(), 7) != (S) * 100 + 7 || \
+        take_rec##N((z++, make_rec##N()), 7) != (S) * 100 + 7 || take_rec##N(l = make_rec##N(), 7) != (S) * 100 + 7) { \
+        printf("Test 9 failed at size %d\n", N); return 11; } } while (0)
+
 int main(void) {
     /* 1 */
     int r1 = add4(1, 2, 3, 4);
@@ -154,6 +164,10 @@ int main(void) {
         printf("Test 8 failed: %d\n", r8);
         return 10;
     }
+
+    /* 9: record arguments from call results */
+    ZC_CHECK(1, 1); ZC_CHECK(2, 5); ZC_CHECK(3, 14); ZC_CHECK(4, 30); ZC_CHECK(5, 55);
+    ZC_CHECK(7, 140); ZC_CHECK(8, 204); ZC_CHECK(12, 650); ZC_CHECK(16, 1496);
 
     printf("ALL MS_ABI TESTS PASSED!\n");
     return 0;
