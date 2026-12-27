@@ -39,6 +39,31 @@ and maintainer pick. Active and parked claims live in
   execution. Support language in the README and OKF changes only when
   native runs are observed in CI.
 
+## Lessons from Go and Rust
+
+Guidance that informs this plan. It adds no queued work.
+
+- **Settle the CRT early.** Stay with UCRT and build nothing new against
+  `msvcrt.dll`. Rust's [`windows-gnu`](https://doc.rust-lang.org/rustc/platform-support/windows-gnu.html)
+  still defaults to MSVCRT; its UCRT option arrived as a separate
+  [`windows-gnullvm`](https://doc.rust-lang.org/rustc/platform-support/windows-gnullvm.html)
+  target.
+- **Reuse MinGW-w64's runtime contract.** Rust links MinGW
+  [`crt2.o`/`dllcrt2.o`](https://doc.rust-lang.org/stable/nightly-rustc/src/rustc_target/spec/crt_objects.rs.html)
+  and import libraries. For ZeroCC that would supply the entry stub and
+  `argc`/`argv` setup (use a UCRT build). Stack probing is still the
+  compiler's job: a frame of a page or more must call a helper such as
+  [`__chkstk`](https://learn.microsoft.com/en-us/cpp/build/prolog-and-epilog)
+  (`___chkstk_ms` in libgcc).
+- **LLP64 is the first correctness bar:** `long` 4 bytes, `wchar_t` 2, and
+  `_WIN32` defined. At Sprint 1329 the `x86_64-w64-mingw32` target had
+  `long` 8, `wchar_t` 4 and no `_WIN32`.
+- **Run on real Windows from the start,** even for hello world. Structural
+  checks do not show that a program starts.
+- **Aim for complete SEH unwind data,** on by default. Go has emitted it on
+  `windows/amd64` [since 1.21](https://go.dev/doc/go1.21). C interop needs
+  foreign debuggers and unwinders to walk ZeroCC frames.
+
 ## Current state
 
 Verified against the tree at Sprint 1324 claim time; recheck before

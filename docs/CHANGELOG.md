@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1330: `docs/windows.md` records lessons from the Go and Rust Windows ports.
 - Sprint 1329: `ms_abi` calls no longer crash when a small record argument comes
   straight from a call result. The ABI matrix `cbret` rows now test callbacks;
   they had generated nested functions. Known-wrong rows: 4186 to 3273.
