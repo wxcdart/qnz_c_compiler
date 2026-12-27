@@ -16,6 +16,8 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1333** — `ms_abi` vector and `_Complex` arguments
+  (`joint_hardening_plan.md`, Joint 11 slice D).
 - **Sprint 1332** — record `?:` over call results
   (`joint_hardening_plan.md`, Joint 11).
 - **Sprint 1331** — `ms_abi` on function-pointer parameters

@@ -776,6 +776,11 @@ stay with their declarator. The `?:` record crash from 1329 is still open.
 address for every record `?:`, but a small call-result arm arrived in registers.
 Each arm is now stored in a frame object first, on all five targets.
 
+**Slice D, Win64 vector and complex arguments (Sprint 1333).** `ms_abi` callers
+applied the record rule to records only; vectors and `_Complex` passed an address
+in the value slot. Open: 16-byte callee entry and returns, `__int128` (both
+sides), and a complex source passed to a scalar `ms_abi` parameter.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

@@ -103,6 +103,11 @@ static int proto_takes(int (MS_ABI *)(int, int), int);
 static int proto_takes(int (MS_ABI *const g)(int, int), int k) { return g(k, 3); }
 MS_ABI static int tens(int a, int b) { return a * 10 + b; }
 
+/* Sprint 1333: 8-byte vectors and _Complex int travel in the slot by value. */
+typedef int __attribute__((vector_size(8))) V2i1333;
+MS_ABI static int take_v2(V2i1333 v, int w) { return v[0] * 1000 + v[1] * 100 + w; }
+MS_ABI static int take_ci(_Complex int v, int w) { return __real__ v * 1000 + __imag__ v * 100 + w; }
+
 int main(void) {
     /* 1 */
     int r1 = add4(1, 2, 3, 4);
@@ -181,6 +186,16 @@ int main(void) {
     if (sysv_takes(tens, 2) != 2073 || ms_takes(tens) != 73 || proto_takes(tens, 5) != 53) {
         printf("Test 10 failed\n");
         return 12;
+    }
+
+    /* 11: 8-byte non-scalar arguments */
+    V2i1333 v2 = {1, 2};
+    _Complex int ci;
+    __real__ ci = 1;
+    __imag__ ci = 2;
+    if (take_v2(v2, 7) != 1207 || take_ci(ci, 7) != 1207) {
+        printf("Test 11 failed\n");
+        return 13;
     }
 
     printf("ALL MS_ABI TESTS PASSED!\n");

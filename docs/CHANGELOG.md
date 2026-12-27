@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1333: `ms_abi` callers pass vector and `_Complex` arguments by the
+  Microsoft x64 rule (8 bytes in the slot, larger by reference). Known-wrong
+  matrix rows: 3057 to 2866. `__int128` still needs caller and callee together.
 - Sprint 1332: a `?:` between small records returned by calls no longer crashes
   or drops bytes.
 - Sprint 1331: a parameter written `int (__attribute__((ms_abi)) *g)(int)` is now
