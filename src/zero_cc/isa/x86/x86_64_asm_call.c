@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "zero_cc/ir/lowering/call_conv.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/regalloc.h"
@@ -120,7 +121,7 @@ void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, 
                 ms_fp_count++;
             }
         } else {
-            if (arg_is_fp == 1 && arg_pos >= 255 && fp_arg_idx < BE(c)->conv->fp_arg_reg_count && fp_move_cnt < 8) {
+            if (arg_is_fp == 1 && arg_pos >= 255 && fp_arg_idx < zc_call_conv(c, false)->fp_arg_reg_count && fp_move_cnt < 8) {
                 fp_dst_idx[fp_move_cnt] = fp_arg_idx;
                 fp_spill_sp[fp_move_cnt] = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
                 fp_src_reg[fp_move_cnt] = phys_reg;
@@ -300,7 +301,7 @@ void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, 
         int p_src[8];
         int p_dst[8];
         for (int k = 0; k < fp_move_cnt; k++) {
-            int dreg = backend_get_fp_arg_reg(BE(c), fp_dst_idx[k]);
+            int dreg = zc_call_fp_reg(c, false, fp_dst_idx[k]);
             p_dst[k] = dreg;
             p_src[k] = fp_src_reg[k];
             pending[k] = (fp_spill_sp[k] < 0 && p_src[k] >= 0 && dreg >= 0 && p_src[k] != dreg) ? 1 : 0;
@@ -348,7 +349,7 @@ void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, 
         /* 2. Spilled FP loads (cannot clobber any remaining reg-to-reg source). */
         for (int k = 0; k < fp_move_cnt; k++) {
             if (fp_spill_sp[k] >= 0) {
-                int fp_arg_reg = backend_get_fp_arg_reg(BE(c), fp_dst_idx[k]);
+                int fp_arg_reg = zc_call_fp_reg(c, false, fp_dst_idx[k]);
                 int32_t off = spill_base_offset + (fp_spill_sp[k] + 1) * 8;
                 if (BE(c)->core.emit_load_fp_asm && fp_arg_reg >= 0) {
                     BE(c)->core.emit_load_fp_asm(c, fp_arg_reg, zero_cc_frame_base_reg(c), zero_cc_frame_disp_at(c, -off, extra_sp), out);
@@ -366,7 +367,7 @@ void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, 
                     int32_t off = meta->fp_offsets[f];
                     int vkind = meta->fp_kinds[f];
                     if (vkind != ZC_FPSLOT_V128 && vkind != ZC_FPSLOT_V256 && vkind != ZC_FPSLOT_V512) continue;
-                    int vreg = backend_get_fp_arg_reg(BE(c), f);
+                    int vreg = zc_call_fp_reg(c, false, f);
                     if (vreg < 0) vreg = f;
                     if (vkind == ZC_FPSLOT_V512) {
                         if (BE(c)->avx512->emit_v512_load_asm)

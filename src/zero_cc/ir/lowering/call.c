@@ -7,6 +7,7 @@
 #include "zero_cc/ir/lowering/a64_pair.h"
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/abi_call_arg.h"
+#include "zero_cc/ir/lowering/call_conv.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/a64_hfa_ret.h"
@@ -2608,8 +2609,6 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 builtin_x87_ret = (nl > 0 && c->tgt.isa == ISA_X86_64);
                 builtin_quad_ret = (nl > 0 && zc_long_double_is_binary128(c));
             }
-            int gp_regs_avail = BE(c)->conv->int_arg_reg_count;
-            int fp_regs_avail = BE(c)->conv->fp_arg_reg_count;
             int gp_stream = 0, fp_stream = 0, stack_arg_count = 0;
             /* Sprint 585: aarch32 plain named float/double arguments are
              * placed by abi32_assign over the whole FP sequence (s0..s15
@@ -2668,6 +2667,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             const TypeInfo *vsig /* Sprint 830: variadic HFA return is sret */ = zc_call_pointee_typeinfo(c, zero_cc_ast_get(arena, node->left));
             if (c->tgt.isa == ISA_AARCH32 && call_ret_type.tag == TYPE_UNION && call_ret_type.size == 8) zero_cc_reattach_struct_members(c, &call_ret_type);
             bool ret_variadic = (callee_fn && callee_fn->is_variadic) || (vsig && vsig->details.function.is_variadic);
+            int gp_regs_avail = zc_call_conv(c, callee_is_ms_abi)->int_arg_reg_count;
+            int fp_regs_avail = zc_call_conv(c, callee_is_ms_abi)->fp_arg_reg_count;
             ZcGroupResult group_result = zc_group_decl_result(c, &call_ret_type, callee_is_ms_abi, ret_variadic);
             bool callee_uses_sret = group_result.indirect;
             gp_stream = (int)group_result.reserved_gp;

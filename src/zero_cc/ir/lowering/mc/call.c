@@ -10,6 +10,7 @@
 #include "zero_cc/isa/isa_backend_avx512.h"
 #include "zero_cc/isa/isa_backend_simd128.h"
 #include "zero_cc/isa/isa_backend_simd256.h"
+#include "zero_cc/ir/lowering/call_conv.h"
 
 /* x86: should a vzeroupper precede this call? Yes when the function wrote
  * YMM/ZMM state and the call passes no YMM/ZMM argument (vzeroupper would
@@ -159,7 +160,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
     bool have_fp_table = (meta.fp_count > 0);
     if (have_fp_table && !is_ms_call) {
         int fp_count = meta.fp_count;
-        int fp_reg_cap = BE(c)->conv ? BE(c)->conv->fp_arg_reg_count : 8;
+        int fp_reg_cap = zc_call_conv(c, false)->fp_arg_reg_count;
         ZcA32VfpCallSlot vfp_place[IR_CALL_MAX_ARGS];
         bool vfp_by_abi = c->tgt.isa == ISA_AARCH32 &&
             zc_a32_plan_vfp_call(meta.fp_kinds, fp_count,
@@ -182,7 +183,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                 reg_index = next_reg++;
                 if (reg_index >= fp_reg_cap) break;
             }
-            int fp_arg_reg = backend_get_fp_arg_reg(BE(c), reg_index);
+            int fp_arg_reg = zc_call_fp_reg(c, false, reg_index);
             if (fp_arg_reg < 0) fp_arg_reg = reg_index;
             if (vfp_by_abi) {
                 fp_arg_reg = zc_a32_vfp_call_reg(vfp_place[f]);
@@ -217,7 +218,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
          * mechanism the -S emitter uses (x86_emit_call_asm).
          * Without this, functions with >64 calls pass garbage
          * FP args on the MC path while -S/JIT-via-asm work. */
-        int fp_reg_cap = BE(c)->conv ? BE(c)->conv->fp_arg_reg_count : 8;
+        int fp_reg_cap = zc_call_conv(c, false)->fp_arg_reg_count;
         if (fp_reg_cap > 8) fp_reg_cap = 8;
         int fp_seen = 0;
         int p_dst[8], p_src[8], p_sp[8], pending[8];
@@ -225,7 +226,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
             if (call_arg_is_fp[ai] != 1) continue;
             if (call_arg_stack_pos[ai] < 255) continue; /* FP stack arg, pushed below */
             int temp = call_arg_temps[ai];
-            int fp_arg_reg = backend_get_fp_arg_reg(BE(c), fp_seen);
+            int fp_arg_reg = zc_call_fp_reg(c, false, fp_seen);
             if (fp_arg_reg < 0) break;
             p_dst[fp_seen] = fp_arg_reg;
             p_sp[fp_seen] = regalloc_get_spill_slot_for_temp(&c->regalloc, temp);
@@ -281,7 +282,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
      * spill slot the lowering stored (their XMM temp is unused).
      * (C2b fallback without the side table: the old int-only
      * formula. */
-    int int_arg_count = BE(c)->conv->int_arg_reg_count;
+    int int_arg_count = zc_call_conv(c, false)->int_arg_reg_count;
     int n_stack;
     int stack_meta_temp[IR_CALL_MAX_ARGS];  /* per stack slot: int arg temp, -1 for FP */
     int stack_meta_fp[IR_CALL_MAX_ARGS];    /* per stack slot: FP stream index, -1 for int */
@@ -490,7 +491,7 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
         }
         for (int a = n_args - 1; a >= 0; a--) {
             int dst_reg = a == chain_idx ? (c->tgt.isa == ISA_AARCH32 ? 12 : 7)
-                                         : backend_get_int_arg_reg(BE(c), a);
+                                         : zc_call_int_reg(c, false, a);
             if (dst_reg < 0) {
                 /* Argument is stack-passed, skip register assignment */
                 continue;

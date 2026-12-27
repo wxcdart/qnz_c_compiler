@@ -2175,49 +2175,10 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 ZeroCCFunction *cur_fn = zero_cc_get_current_fn(c);
                 int32_t sret_off = cur_fn ? cur_fn->sret_stack_offset : 0;
 
-                /* Load hidden pointer directly into VREG_0 (RAX) from stack slot (RDI saved at -sret_off) */
-                ir_emit_load(c, VREG_0, BE(c)->fp_reg, -sret_off);
-
-                /* Store each 8-byte chunk to [hidden_ptr + i*8] */
-                const size_t csz = zc_target_is_32bit(c) ? 4 : 8; int num_chunks = (int)((sym->type.size + csz - 1) / csz);
-                for (int i = 0; i < num_chunks; i++) {
-                    size_t rem = sym->type.size - (size_t)i * csz;
-                    int chunk_temp = zc_alloc_temp(c);
-                    int addr_temp;
-                    if (i == 0) {
-                        addr_temp = zc_alloc_temp(c);
-                        ir_emit_load(c, addr_temp, BE(c)->fp_reg, -sret_off);
-                    } else {
-                        int base_temp = zc_alloc_temp(c);
-                        ir_emit_load(c, base_temp, BE(c)->fp_reg, -sret_off);
-                        int off_temp = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, off_temp, (int)(i * csz));
-                        addr_temp = zc_alloc_temp(c);
-                        ir_emit_add(c, addr_temp, base_temp, off_temp);
-                    }
-
-                    /* Load chunk from local stack: local offset is -(sym->stack_offset - i*8) */
-                    int32_t chunk_stack_off = -(sym->stack_offset - (int)(i * csz));
-                    if (rem >= 8 && csz == 8) {
-                        ir_emit_load(c, chunk_temp, BE(c)->fp_reg, chunk_stack_off);
-                        ir_emit_store_64(c, chunk_temp, addr_temp);
-                    } else if (rem >= 4) {
-                        int src_addr = zc_alloc_temp(c);
-                        ir_emit_lea(c, src_addr, TEMP_NONE, chunk_stack_off);
-                        ir_emit_load_32(c, chunk_temp, src_addr);
-                        ir_emit_store_32(c, chunk_temp, addr_temp);
-                    } else if (rem >= 2) {
-                        int src_addr = zc_alloc_temp(c);
-                        ir_emit_lea(c, src_addr, TEMP_NONE, chunk_stack_off);
-                        ir_emit_load_16(c, chunk_temp, src_addr);
-                        ir_emit_store_16(c, chunk_temp, addr_temp);
-                    } else {
-                        int src_addr = zc_alloc_temp(c);
-                        ir_emit_lea(c, src_addr, TEMP_NONE, chunk_stack_off);
-                        ir_emit_load_byte(c, chunk_temp, src_addr);
-                        ir_emit_store_byte(c, chunk_temp, addr_temp);
-                    }
-                }
+                /* Copy the whole object: chunk loops dropped tail bytes. */
+                int dst_addr = zc_alloc_temp(c);
+                ir_emit_load(c, dst_addr, BE(c)->fp_reg, -sret_off);
+                zc_emit_mem_copy(c, zc_sym_addr(c, sym, 0), dst_addr, sym->type.size);
 
                 /* Sprint 527: outbound 80-bit conversion of LD members
                  * in the caller's sret buffer. */
@@ -2254,59 +2215,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             /* >16B: sret chunk copy into the caller's hidden-pointer buffer */
             ZeroCCFunction *gf = zero_cc_get_current_fn(c);
             int32_t gs_off = gf ? gf->sret_stack_offset : 0;
-            int g_chunks = (int)((gsym->type.size + 7) / 8);
-            if (zc_target_is_32bit(c)) {
-                /* Sprint 428: 32-bit targets copy 4-byte words, then the tail bytes
-                 * (8-byte chunks over-ran and left odd words unwritten). */
-                for (size_t o = 0; o < gsym->type.size; ) {
-                    size_t step = (gsym->type.size - o >= 4) ? 4 : 1;
-                    int s_base = gaddr;
-                    if (o > 0) {
-                        int s_off = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, s_off, (int)o);
-                        s_base = zc_alloc_temp(c);
-                        ir_emit_add(c, s_base, gaddr, s_off);
-                    }
-                    int d_base = zc_alloc_temp(c);
-                    ir_emit_load(c, d_base, BE(c)->fp_reg, -gs_off);
-                    int d_addr = d_base;
-                    if (o > 0) {
-                        int d_off = zc_alloc_temp(c);
-                        ir_emit_mov_imm(c, d_off, (int)o);
-                        d_addr = zc_alloc_temp(c);
-                        ir_emit_add(c, d_addr, d_base, d_off);
-                    }
-                    int gchunk = zc_alloc_temp(c);
-                    if (step == 4) { ir_emit_load_32(c, gchunk, s_base); ir_emit_store_32(c, gchunk, d_addr); }
-                    else { ir_emit_load_byte(c, gchunk, s_base); ir_emit_store_byte(c, gchunk, d_addr); }
-                    o += step;
-                }
-                g_chunks = 0;
-            }
-            for (int i = 0; i < g_chunks; i++) {
-                int s_base = gaddr;
-                if (i > 0) {
-                    int s_off = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, s_off, i * 8);
-                    s_base = zc_alloc_temp(c);
-                    ir_emit_add(c, s_base, gaddr, s_off);
-                }
-                int d_base = zc_alloc_temp(c);
-                ir_emit_load(c, d_base, BE(c)->fp_reg, -gs_off);
-                if (i > 0) {
-                    int d_off = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, d_off, i * 8);
-                    int d_addr = zc_alloc_temp(c);
-                    ir_emit_add(c, d_addr, d_base, d_off);
-                    int gchunk = zc_alloc_temp(c);
-                    ir_emit_deref(c, gchunk, s_base);
-                    ir_emit_store_64(c, gchunk, d_addr);
-                } else {
-                    int gchunk = zc_alloc_temp(c);
-                    ir_emit_deref(c, gchunk, s_base);
-                    ir_emit_store_64(c, gchunk, d_base);
-                }
-            }
+            int g_dst = zc_alloc_temp(c);
+            ir_emit_load(c, g_dst, BE(c)->fp_reg, -gs_off);
+            zc_emit_mem_copy(c, gaddr, g_dst, gsym->type.size);
             if (gf && !gf->is_ms_abi && zc_type_has_ld_member(&gsym->type)) {
                 int hp = zc_alloc_temp(c);
                 ir_emit_load(c, hp, BE(c)->fp_reg, -gs_off);
@@ -2523,57 +2434,19 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 result_temp = c->expr.is_float ? zc_emit_fp_to_i128(c, result_temp, cur_fn->return_type.tag == TYPE_UINT128)
                     : zc_w32_i128_from_scalar(c, result_temp, c->expr.is_64 != 0, src_u != 0); c->expr.is_64 = 0;
             }
-            /* Return expression (e.g., NODE_CALL or NODE_COMPOUND_LIT) evaluated to a pointer to a >16B struct buffer.
-             * Copy chunks from [result_temp + i*8] to caller's sret buffer at -sret_off. */
+            /* A record returned from an expression (call, compound literal,
+             * array element, deref): result_temp is its address. Copy every
+             * byte to the caller's sret buffer. */
             int32_t sret_off = cur_fn->sret_stack_offset;
-            c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-            c->loc.stack_frame += 8;
-            int32_t src_ptr_off = c->loc.stack_frame;
-            ir_emit_store(c, result_temp, BE(c)->fp_reg, -src_ptr_off);
-
-            size_t st_size = (size_t)cur_fn->ret_struct_sz;
-            ZcGroupLayout group = zc_group_layout(st_size, 1, zc_target_is_32bit(c) ? 4 : 8);
-            const size_t csz = group.unit_bytes;
-            int num_chunks = (int)group.units;
-            for (int i = 0; i < num_chunks; i++) {
-                size_t rem = st_size - (size_t)i * csz;
-                int chunk_temp = zc_alloc_temp(c);
-                int src_addr;
-                int dst_addr;
-                if (i == 0) {
-                    src_addr = zc_alloc_temp(c);
-                    ir_emit_load(c, src_addr, BE(c)->fp_reg, -src_ptr_off);
-                    dst_addr = zc_alloc_temp(c);
-                    ir_emit_load(c, dst_addr, BE(c)->fp_reg, -sret_off);
-                } else {
-                    int s_base = zc_alloc_temp(c);
-                    ir_emit_load(c, s_base, BE(c)->fp_reg, -src_ptr_off);
-                    int s_off = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, s_off, (int)(i * csz));
-                    src_addr = zc_alloc_temp(c);
-                    ir_emit_add(c, src_addr, s_base, s_off);
-
-                    int d_base = zc_alloc_temp(c);
-                    ir_emit_load(c, d_base, BE(c)->fp_reg, -sret_off);
-                    int d_off = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, d_off, (int)(i * csz));
-                    dst_addr = zc_alloc_temp(c);
-                    ir_emit_add(c, dst_addr, d_base, d_off);
-                }
-                if (rem >= 8 && csz == 8) {
-                    ir_emit_deref(c, chunk_temp, src_addr);
-                    ir_emit_store_64(c, chunk_temp, dst_addr);
-                } else if (rem >= 4) {
-                    ir_emit_load_32(c, chunk_temp, src_addr);
-                    ir_emit_store_32(c, chunk_temp, dst_addr);
-                } else if (rem >= 2) {
-                    ir_emit_load_16(c, chunk_temp, src_addr);
-                    ir_emit_store_16(c, chunk_temp, dst_addr);
-                } else {
-                    ir_emit_load_byte(c, chunk_temp, src_addr);
-                    ir_emit_store_byte(c, chunk_temp, dst_addr);
-                }
-            }
+            int dst_addr = zc_alloc_temp(c);
+            ir_emit_load(c, dst_addr, BE(c)->fp_reg, -sret_off);
+            size_t ret_bytes = (size_t)cur_fn->ret_struct_sz;
+            /* Microsoft x64 returns 3, 5, 6 and 7 byte records through the
+             * pointer, and `*p` of those arrives as the value, not an address. */
+            int src = cur_fn->is_ms_abi && ret_bytes <= 8 &&
+                      !ast_expr_is_struct_addr(c, arena, node->left)
+                      ? zc_spill_word_addr(c, result_temp) : result_temp;
+            zc_emit_mem_copy(c, src, dst_addr, ret_bytes);
             if (!cur_fn->is_ms_abi && zc_type_has_ld_member(&cur_fn->return_type)) {
                 int hp = zc_alloc_temp(c);
                 ir_emit_load(c, hp, BE(c)->fp_reg, -sret_off);

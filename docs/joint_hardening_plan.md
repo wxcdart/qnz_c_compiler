@@ -745,6 +745,11 @@ units take a register. Shared placement, the call site's spill check and
 `va_arg` read it. The call site still builds its own units and `va_arg` still
 walks runtime cursors.
 
+**Slice D, Win64 boundary (Sprint 1322).** A probe against GCC `ms_abi` found
+calls from `ms_abi` functions using the caller's convention and hand-written
+hidden-pointer copies dropping tail bytes. Both now use one rule each
+(`zc_call_conv`, `zc_emit_mem_copy`). The matrix has no Win64 rows yet.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

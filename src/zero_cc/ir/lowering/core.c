@@ -252,6 +252,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         if (BE(c)) ((ZeroCCISABackend *)BE(c))->conv = x86_64_get_win64_conv();
         c->regalloc.custom_callee_saved_gpr_mask = (1u << 3) | (1u << 6) | (1u << 7) |
                                                    (1u << 12) | (1u << 13) | (1u << 14) | (1u << 15);
+        if (!c->is_win64_abi) c->regalloc.call_clobbered_gpr_mask = (1u << 6) | (1u << 7);
     }
     /* Prescan AST for address-taken variables (both static locals and automatic locals) */
     zero_cc_prescan_static_addr_taken(c, arena, root);
@@ -2453,5 +2454,6 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
     if (is_ms_fn && BE(c)) {
         ((ZeroCCISABackend *)BE(c))->conv = orig_conv;
         c->regalloc.custom_callee_saved_gpr_mask = 0;
+        c->regalloc.call_clobbered_gpr_mask = 0;
     }
 }

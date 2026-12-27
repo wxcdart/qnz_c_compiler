@@ -4,7 +4,7 @@ title: System V AMD64 ABI & Struct Calling Conventions (sret)
 description: Complete x86-64 System V ABI rules implemented in ZeroCC, including register assignment, by-value struct arguments, and hidden pointer (sret) returns for >16 byte structs.
 resource: abi/sysv-x86_64
 tags: [abi, x86_64, sret, structs, calling-convention, funcptr]
-timestamp: 2026-12-26T22:55:00Z
+timestamp: 2026-12-27T01:45:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -149,3 +149,12 @@ Limits/companions: glibc steps overflow by 16 vs zerocc 8B packing — overflow 
 - See [Frontend, Type System & Semantic Analysis](./frontend-and-types.md)
 - See [Multi-ISA Backends](./isa-backends.md)
 - See [Build, Test & Verification Guide](./build-and-verification.md)
+
+## Callee convention inside `ms_abi` functions (Sprint 1322)
+
+`BE(c)->conv` is the Microsoft one while an `ms_abi` function is lowered and
+emitted. Argument registers of a call come from `zc_call_conv` (`call_conv.h`),
+chosen by the callee. `rsi` and `rdi` are saved by the prologue but never hold a
+value across a call (`call_clobbered_gpr_mask`). Still open: `xmm6` to `xmm15`
+are not preserved around System V calls, and `__builtin_ms_va_start` is not
+supported on the Linux host.

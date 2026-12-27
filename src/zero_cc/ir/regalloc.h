@@ -128,6 +128,10 @@ typedef struct RegAllocator {
      * Bit N is set if pool index N was assigned to some live interval. */
     uint32_t used_callee_saved_gpr_mask;
     uint32_t custom_callee_saved_gpr_mask;
+    /* Saved by this function's prologue but not by the functions it calls:
+     * rsi and rdi in an ms_abi function calling System V code. No value live
+     * across a call may sit in one. */
+    uint32_t call_clobbered_gpr_mask;
     uint32_t extra_reserved_vec_mask; /* Scratch reserved by private ops in this function only. */
 
     /* Cost-based allocation flag */
@@ -168,7 +172,7 @@ static void regalloc_set_isa(RegAllocator *ra, ZeroCCISA isa) {
     for (int i = 0; i < GPR_COUNT; i++) {
         ra->gpr_free[i] = (traits->regs.allocatable_gpr_mask & (1u << i)) != 0;
     }
-    ra->used_callee_saved_gpr_mask |= traits->regs.initial_used_callee_saved_mask;
+    ra->used_callee_saved_gpr_mask |= traits->regs.initial_used_callee_saved_mask | ra->call_clobbered_gpr_mask;
     for (int i = 0; i < XMM_COUNT; i++) {
         bool is_avail = (i < traits->regs.num_fp_regs);
         if (i == traits->regs.fp_scratch_reg1 || i == traits->regs.fp_scratch_reg2) is_avail = false;
@@ -193,6 +197,7 @@ static void regalloc_init(RegAllocator *ra) {
     ra->instruction_count = 0;
     ra->used_callee_saved_gpr_mask = 0;
     ra->custom_callee_saved_gpr_mask = 0;
+    ra->call_clobbered_gpr_mask = 0;
     ra->extra_reserved_vec_mask = 0;
     ra->use_cost_based = true;   /* Enable cost-based allocation for better loop performance */
     ra->spill_across_calls = false;
@@ -391,7 +396,7 @@ static inline bool regalloc_is_callee_saved_gpr(const RegAllocator *ra, int phys
     if (!ra || phys_reg < 0 || phys_reg >= GPR_COUNT) return false;
     uint32_t mask = ra->custom_callee_saved_gpr_mask ? ra->custom_callee_saved_gpr_mask
                                                      : zero_cc_get_target_traits(ra->target_isa)->regs.callee_saved_gpr_mask;
-    return (mask & (1u << phys_reg)) != 0;
+    return (mask & ~ra->call_clobbered_gpr_mask & (1u << phys_reg)) != 0;
 }
 
 /* A victim's pair may have come from the general pool. A call-live
@@ -494,6 +499,7 @@ static int alloc_reg(RegAllocator *ra, LiveInterval *interval) {
                 return -1;
             }
             uint32_t cs_mask = ra->custom_callee_saved_gpr_mask ? ra->custom_callee_saved_gpr_mask : regs->callee_saved_gpr_mask;
+            cs_mask &= ~ra->call_clobbered_gpr_mask;
             /* x86-64 fixed asm operands can pin a callee-saved register
              * (e.g. =b). Reserve it across an overlapping call-live range
              * just as in the ordinary GPR pool and the spill-victim path. */

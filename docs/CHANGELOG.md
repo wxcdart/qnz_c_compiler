@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1322: Win64 fixes (Joint 11 slice D). Inside an `ms_abi` function, calls
+  to System V functions passed arguments by the Windows rules, and a value live
+  across such a call could be lost in `rsi` or `rdi`. A record returned through
+  the hidden pointer from `*p`, an element or a local dropped bytes past the last
+  whole 2 or 4 bytes (System V too, for example a 19-byte record).
 - Sprint 1321: the call site and `va_arg` read the same System V record class
   as the shared placement (Joint 11 slice D). No behavior change.
 - Sprint 1320: `__attribute__((aligned(N)))` written between `struct` or `union`
