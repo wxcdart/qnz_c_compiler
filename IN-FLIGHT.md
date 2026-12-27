@@ -6,14 +6,15 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1066 | [File-scope grouped and parenthesized declarators](in-flight/1066.md) | Instinct compiler lane | claimed | `a46efe42` | 2027-01-03T18:40:00-05:00 |  |
 
 ## Parked claims
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 917 | [MinGW-only native Win64 unwind test](in-flight/917.md) | Instinct compiler lane | parked | `f7bbdd79` | 2026-12-28T17:45:00-05:00 | 1 |
-| 1066 | [File-scope grouped and parenthesized declarators](in-flight/1066.md) | Develop | parked | `bb7bdfac` | 2027-01-06T07:35:00-05:00 | after 1065 |
 | 1067 | [VLA typedef and row sizeof capture](in-flight/1067.md) | Develop | parked | `bb7bdfac` | 2027-01-06T07:35:00-05:00 | after 1065,1066 |
 | 1068 | [Record tag shadowing scope identity](in-flight/1068.md) | Develop | parked | `bb7bdfac` | 2027-01-06T07:35:00-05:00 | after 1065,1066,1067 |
 | 1069 | [C23 auto deduction local and file scope](in-flight/1069.md) | Develop | parked | `bb7bdfac` | 2027-01-06T07:35:00-05:00 | after 1065,1066,1067,1068 |
