@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1328: docs only. Synced `docs/windows.md`, `docs/development_plan.md`,
+  and `docs/joint_hardening_plan.md` through Sprint 1327 (`f84fa436`),
+  recording Sprint 1323 (x87 boundary predicate), Sprint 1326 (Windows Stage
+  1a/1b split + Win64 requirements), and Sprint 1327 (non-variadic Win64
+  `ms_abi` ABI matrix rows).
+
 - Sprint 1327: the ABI matrix has a `win64` target (Joint 11 slice D): x86-64
   with every boundary declared `ms_abi`, against GCC. 1738 failing row
   directions are listed as known-wrong, existing bugs to fix.

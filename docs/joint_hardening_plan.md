@@ -4,7 +4,7 @@
 board refresh), 1287 (Joint 11 added), and 1296 (external-critique review:
 Joints 12–13 added, closure rule and Joint 11 sequencing recorded).*
 
-*Progress reviewed on 2026-12-25 at `4f45dfa6` (Sprint 1295). Fetch `origin/main` and
+*Progress reviewed on 2026-12-26 at `f84fa436` (Sprint 1327). Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
 claiming a slice. Only overlapping claims block that slice; unrelated work
 need not wait.*
@@ -896,7 +896,7 @@ outputs happen to match on the current corpus.
 | 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table, Joint 10 stage 0 | Joint 9 parked queue (1066–1073, 1075) renewed to expire 2027-01-06 — renew/unpark/release decision due before then; Joint 5 kills the silent-ignore class (1075 parked); Joint 10 stage 0 is the `-fPIC`/`-shared` diagnostic row in the mode table. |
 | 4 | Joint 4 header coverage, Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Joint 4 is the active front (cohorts through 1242 landed); Joint 6's minimal binding/visibility slice is the named unblocking slice for Joint 10 stage 1; Joint 7 moves at smoke pace. |
 | 5 | Joint 10 PIC-lite stages 1–3 | **Depends on Joint 6:** stage 1 requires symbol binding/visibility carried in IR (a Joint 6 slice) before the classification function can be consumed by optimizer + both emitters. Stage 4 (own-linker ET_DYN) is separable and reopens Joint 8 only if claimed. |
-| Next | Joint 11 Slice D completion, then E–H | Walter's order of 2026-12-25: ahead of the remaining bug queue. Slices A (1288), B (1298 matrix/ratchet), and C (1299 interface on the canonical type view) landed; Slice D x86-64 adoption in progress through Sprint 1322, x86-64 ratchet at 0. Point fixes go through the interface as ratchet rows. |
+| Next | Joint 11 Slice D completion, then E–H | Walter's order of 2026-12-25: ahead of the remaining bug queue. Slices A (1288), B (1298 matrix/ratchet), and C (1299 interface on the canonical type view) landed; Slice D x86-64 adoption in progress through Sprint 1327 (x87 predicate 1323, Win64 `ms_abi` matrix rows 1327; x86-64 ratchet at 0, initial Win64 ratchet at 1,738). Point fixes go through the interface as ratchet rows. |
 | Then | Joint 12 aggregate representation, Joint 13 emitter decision parity | Added Sprint 1296, unassigned, inventory first. Joint 12's contract and Joint 9's comparisons read Joint 11's canonical type view; Joint 13 consumes Joint 10's classification. Order between them is Walter's call. |
 
 Bugs-first still overrides this order outside Joint 11: a confirmed silent
@@ -926,11 +926,11 @@ not a claim that the next action has already been verified.
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
 | 9. Declaration and type identity | Develop, parked queue 1066–1073 + 1075 (`964b5c12`); Joint 3 complete; 1074 landed | Renew/unpark/release decision is Walter's, due before claims expire 2027-01-06 (1066 left parked 2026-12-25); land the bugs-first corpus + fixes ahead of extraction. |
 | 10. PIC / address-materialization classification | Design recorded Sprint 1152 (in Joint 5), split out Sprint 1187; no implementation claimed | Stage 0 diagnostic with Joint 5; stage 1 gated on Joint 6 binding/visibility in IR; stages 2–3 per Joint 10; stage 4 separable, reopens Joint 8. |
-| 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, Slice A 1288, B 1298, C 1299 canonical view, Slice D through Sprint 1322 (x86-64 ratchet 0) | Finish Slice D boundaries, then E–H per-target adoption and old-copy deletion; bugs as ratchet rows through the interface. |
+| 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, Slice A 1288, B 1298, C 1299 canonical view, Slice D through Sprint 1327 (x87 predicate 1323, Win64 matrix rows 1327; x86-64 ratchet 0, Win64 ratchet 1,738) | Finish Slice D boundaries, then E–H per-target adoption and old-copy deletion; bugs as ratchet rows through the interface. |
 | 12. Aggregate value representation | Added Sprint 1296; unassigned | Inventory producers/consumers of address-form vs word-form; corpus before extraction. |
 | 13. Raw/text emitter decision parity | Added Sprint 1296; unassigned | Inventory decisions both emitters make; shared decision layer, not an MCInst rewrite. |
 | Win64 native unwind harness | Instinct compiler lane, 917 parked, expires 2026-12-28 | Parked. Does not hold up unrelated work; renew/unpark/release is the owner's call. |
-| Windows neighborhood | Plan recorded Sprint 1324 (`docs/windows.md`): MinGW-w64 + UCRT, executable-first | A neighborhood, not a joint: PE layout (Joint 8 analogue), `ms_abi` rows (Joint 11), DLL classification after Joint 10, headers (Joint 4), SEH/unwind. Native Windows CI execution is the evidence bar. |
+| Windows neighborhood | Plan recorded Sprint 1324 (`docs/windows.md`), refined Sprint 1326 (Stage 1a/1b split, LLP64/`chkstk`/`.reloc`/`__imp_*`): MinGW-w64 + UCRT, executable-first | A neighborhood, not a joint: PE layout (Joint 8 analogue), `ms_abi` rows (Joint 11), DLL classification after Joint 10, headers (Joint 4), SEH/unwind. Native Windows CI execution is the evidence bar. |
 
 ## Open risks at `9973f6a4`
 

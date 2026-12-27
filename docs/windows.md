@@ -63,8 +63,10 @@ relying on any line.
   callee, via `zc_call_conv`) and hidden-pointer record copies dropping
   tail bytes. Known residuals recorded in the OKF: `xmm6`–`xmm15` are
   not preserved around System V calls from `ms_abi` code, and
-  `__builtin_ms_va_start` is unsupported on the Linux host. The Joint 11
-  matrix has no Win64 rows yet.
+  `__builtin_ms_va_start` is unsupported on the Linux host. Sprint 1327
+  added non-variadic Win64 (`ms_abi`) rows to the Joint 11 ABI matrix
+  (`abi_interop.py --matrix --target win64`, initial ratchet 1,738
+  failing row directions).
 - **SEH unwind emission exists for a narrow path** (Sprint 900):
   single-translation-unit `-fseh` records real prologue instruction ends
   and GPR/XMM save slots into `.pdata`/`.xdata`, with an RBP chain that
