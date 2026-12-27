@@ -920,6 +920,6 @@ targets does not. `test/isa_qemu/virtual_inttypes_stat_at.c` checks
 signatures on every target and runs the calls on x86-64, or elsewhere with
 `-DZEROCC_MUSL_RUNTIME` and a musl toolchain.
 
-Found while testing, not fixed here: the built-in `llabs`/`imaxabs` lowering
-is wrong for 64-bit values on AArch32, and virtual `intmax_t`/`int64_t` are
+Found while testing: the built-in `llabs`/`imaxabs` lowering was wrong for
+64-bit values on AArch32 (fixed in Sprint 1348). Not fixed: virtual `intmax_t`/`int64_t` are
 `long long` on LP64 where musl uses `long`.

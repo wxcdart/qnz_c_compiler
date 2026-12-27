@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1348: `llabs` and `imaxabs` return correct 64-bit values on 32-bit targets; `labs` uses the 32-bit width of `long` there.
 - Sprint 1347: virtual `inttypes.h` functions and six `sys/stat.h` calls on Linux; fix `S_ISFIFO` and `S_ISCHR`.
 - Sprint 1346: a leading `ms_abi` on a function-pointer parameter stays with the parameter, not the enclosing function.
 - Sprint 1345: x86-64 `ms_abi` functions preserve xmm6 to xmm15; scratch use and System V callees overwrote them.

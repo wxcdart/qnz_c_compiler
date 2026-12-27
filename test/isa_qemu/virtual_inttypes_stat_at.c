@@ -34,8 +34,7 @@ int main(void) {
     imaxdiv_t d = imaxdiv(-7000000000LL, 3);
     char *end;
     wchar_t *wend;
-    intmax_t (*volatile musl_abs)(intmax_t) = imaxabs;
-    printf("%d %d %d\n", musl_abs(-6000000000LL) == 6000000000LL,
+    printf("%d %d %d\n", imaxabs(-6000000000LL) == 6000000000LL,
            d.quot == -2333333333LL, d.rem == -1);
     printf("%d %d\n", strtoimax("-5000000000x", &end, 10) == -5000000000LL && *end == 'x',
            strtoumax("18446744073709551615", 0, 10) == 18446744073709551615ULL);

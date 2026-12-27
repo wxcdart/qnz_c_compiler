@@ -340,7 +340,36 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
              * for both readings, incl. LONG_MIN). */
             bool is_uabs32 = (strcmp(callee->s.str, "__builtin_uabs") == 0 ||
                               strcmp(callee->s.str, "uabs") == 0);
+            /* ILP32: long is 32-bit, and a long long lives in a register
+             * pair that the one-register sequence below cannot negate. */
+            bool ilp32 = zc_target_is_32bit(c);
+            if (ilp32 && (strcmp(bplain, "labs") == 0 || strcmp(bplain, "ulabs") == 0)) {
+                is_32bit = true;
+                is_uabs32 = bplain[0] == 'u';
+            }
+            if (ilp32 && !is_32bit) {
+                /* (x ^ sign) - sign */
+                int x = zc_operand_to64(c, arena, node->right);
+                int count = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, count, 63);
+                int sign = zc_alloc_temp(c);
+                ir_emit_sar64(c, sign, x, count);
+                int flipped = zc_alloc_temp(c);
+                ir_emit_xor64(c, flipped, x, sign);
+                int wide = zc_alloc_temp(c);
+                ir_emit_sub64(c, wide, flipped, sign);
+                c->expr.is_float = 0;
+                c->expr.is_64 = 1;
+                *out_temp = wide;
+                return true;
+            }
             int arg_temp = lower_expr(c, arena, node->right);
+            if (ilp32 && c->expr.is_64) {
+                int narrow = zc_alloc_temp(c);
+                ir_emit_trunc64_32(c, narrow, arg_temp);
+                arg_temp = narrow;
+                c->expr.is_64 = 0;
+            }
             if (is_32bit) {
                 ir_emit_sext(c, arg_temp, 4);
             }
