@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1323 | [x87 boundaries ask one predicate](in-flight/1323.md) | Instinct compiler lane | claimed | `9973f6a4c29e5cf8a887ec3cb7b83f4a0f80ff7d` | 2027-01-02T21:36:40-05:00 |  |
-| 1325 | [Refresh development plan and architecture neighborhoods](in-flight/1325.md) | Develop | claimed | `74a262aac377a42d53f9999271990b8a0cbd06b1` | 2027-01-02T21:45:00-05:00 | after 1323,1324 |
 
 ## Parked claims
 

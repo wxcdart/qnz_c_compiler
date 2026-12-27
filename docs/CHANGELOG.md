@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1325: docs only. Development plan, architecture map, joint-hardening
+  sequencing/track rows, and OKF pages refreshed to landed work: Windows as a
+  MinGW-w64 + UCRT neighborhood, Joint 11 Slices B/C landed and Slice D in
+  progress on the canonical type view, Joints 12/13 unassigned, Joint 9
+  parked expiry corrected to 2027-01-06.
 - Sprint 1324: docs only. Added `docs/windows.md`, the Windows
   neighborhood plan: MinGW-w64 + UCRT direction, executable first, DLLs
   after import/export classification, native Windows CI execution as the

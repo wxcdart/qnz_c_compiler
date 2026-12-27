@@ -14,7 +14,7 @@ Shared IR -> optimization -> register allocation and late lowering
     `-> target assembly text (-S)
 ```
 
-C lowering and ZIR loading are separate inputs to the shared backend. The [ZIR format](./ir_text_format.md) is versioned; the [generated Python builder](../python/zerocc_zir.py) uses the producer registry. `--emit-zir` canonicalizes ZIR input; it does not translate C to ZIR. Raw and assembly emitters are separate implementations of the same target operations. The AOT driver chooses the own or system linker as appropriate; object writing and linking are different stages. See [own linker](./okf/own-linker.md) and [runtime paths](./okf/zero-rt.md).
+C lowering and ZIR loading are separate inputs to the shared backend. The [ZIR format](./ir_text_format.md) is versioned; the [generated Python builder](../python/zerocc_zir.py) uses the producer registry. `--emit-zir` canonicalizes ZIR input; it does not translate C to ZIR. Raw and assembly emitters are separate implementations of the same target operations (their shared-decision gap is Joint 13). ABI placement reads one canonical type view (`ir/lowering/abi_view.h`, Sprint 1299) adapting both `ZeroCCType` and `TypeInfo`; boundaries consume shared placement queries instead of re-deriving them (Joint 11, Slice D in progress). The AOT driver chooses the own or system linker as appropriate; object writing and linking are different stages. See [own linker](./okf/own-linker.md) and [runtime paths](./okf/zero-rt.md).
 
 ## 2. Directory map (src/zero_cc)
 
@@ -29,6 +29,22 @@ C lowering and ZIR loading are separate inputs to the shared backend. The [ZIR f
 | `dwarf/`, `driver/`, `common/` | Debug info, command-line parsing/link pipeline and shared data structures. |
 
 Outside `src`: `zero_rt/` is the freestanding runtime, `python/` holds the generated ZIR builder, `test/` holds fixtures and baselines, and `tools/` holds gates and analyses.
+
+### Neighborhoods and joints
+
+The neighborhoods are the cohesive subsystems: frontend/types
+(`parser/`, `semantic/`, `types/`), AST lowering and IR (`ir/`), the
+optimizer (`opt/`, `simd/`), ISA backends (`isa/`), object writing and
+linking (`jit/`, `linker/`), the freestanding runtime (`zero_rt/`), and
+the driver (`driver/`). Target platforms are neighborhoods too, not
+joints: Windows is the MinGW-w64 + UCRT target neighborhood
+([windows.md](./windows.md), executable-first, structurally checked
+today, native execution unproven), and its internal seams — PE layout,
+`ms_abi` classification, DLL import/export classification, Windows
+headers, SEH/unwind — are rows in the joint-hardening plan
+(Joints 4/8/10/11), not a Windows joint. The joints themselves are the
+decisions re-derived across neighborhood boundaries; see the
+[joint-hardening plan](./joint_hardening_plan.md).
 
 ## 3. Optimizer pass order
 
@@ -59,7 +75,7 @@ Sprint 680 shipped unit-stride scalable integer mixed-width loads/stores: 8/16-b
 
 ## 6. Backends
 
-The [backend registry](../src/zero_cc/isa/backend_registry.c) binds a target to `ZeroCCISABackend`, with a core vtable and optional groups. Target capability, calling convention, object format, and availability of a particular raw/text operation are distinct. Check both emitters when changing a shared IR operation. The generated wiring inventory is separate from the evidence-scoped support manifest (`tools/verify/backend_support.json`). A wired group is not feature support.
+The [backend registry](../src/zero_cc/isa/backend_registry.c) binds a target to `ZeroCCISABackend`, with a core vtable and optional groups. Target capability, calling convention, object format, and availability of a particular raw/text operation are distinct. Check both emitters when changing a shared IR operation. Placement classification is converging on one query per target over the canonical type view (Joint 11); a wired backend group does not mean its boundaries consume the shared classifier yet. The generated wiring inventory is separate from the evidence-scoped support manifest (`tools/verify/backend_support.json`). A wired group is not feature support.
 
 ## 7. Numeric model
 
@@ -81,7 +97,7 @@ On an inert rebase, `make check-land` can carry the tested compiler gates only w
 
 The installed-package `package-neon` gate tests both shipped musl artifacts in an offline consumer. Its Python runner also stages the required fixtures; do not maintain a second fixture list in the container wrapper. See [offline installed-package CI](./okf/own-linker.md#offline-installed-package-ci-consumer).
 
-`make test-header-coverage` checks native bundled declarations and default virtual declarations in GNU11/GNU23. The default unresolved ledger is a ratchet, not an exclusion list. See [the Joint 4 inventory](./joint-4-header-inventory.md) for the strict check.
+`make test-abi-matrix` runs the Joint 11 type-by-boundary matrix against its known-wrong ratchet (Sprint 1298). `make test-header-coverage` checks native bundled declarations and default virtual declarations in GNU11/GNU23. The default unresolved ledger is a ratchet, not an exclusion list. See [the Joint 4 inventory](./joint-4-header-inventory.md) for the strict check.
 
 ## 9. Debugging
 

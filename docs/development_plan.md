@@ -6,7 +6,8 @@ the Python frontend produces textual IR.
 
 [Changelog](./CHANGELOG.md) · [Architecture](./ARCHITECTURE.md) ·
 [OKF](./okf/index.md) · [Support matrix](../README.md#support-matrix) ·
-[Joint hardening plan](./joint_hardening_plan.md)
+[Joint hardening plan](./joint_hardening_plan.md) ·
+[Windows neighborhood](./windows.md)
 
 This plan describes priorities, sequencing, and the evidence needed to advance
 them. It is a reviewed snapshot, not the live queue: for active and parked
@@ -17,10 +18,11 @@ index of `in-flight/NNN.md` claim files. Closed work is in git history
 
 ## Current board
 
-Reviewed 2026-12-25 after Sprint 1294. At review time the only active claim
-was this plan refresh; the parked claims were 917 (MinGW native Win64 unwind
-test) and the Joint 9 queue below. Streams land hourly, so recheck
-`IN-FLIGHT.md` before claiming or reporting status.
+Reviewed 2026-12-26 after the Sprint 1324 Windows neighborhood plan.
+Parked claims at review: 917 (MinGW native Win64 unwind test, Instinct,
+expires 2026-12-28) and the Joint 9 queue below (renewed to 2027-01-06;
+1066 was left parked at the maintainer's direction on 2026-12-25). Streams
+land hourly, so recheck `IN-FLIGHT.md` before claiming or reporting status.
 
 The joint-hardening program is the main structural work. Joints 1 (ILP32
 placement), 2 (complex/HFA/vector classification), 3 (initializer/address
@@ -29,13 +31,15 @@ reopen only on a new instance of the same class. The open joints are:
 
 | Joint | State | Next bounded step |
 | --- | --- | --- |
-| 11 — One ABI classification per target | Ordered ahead of the remaining bug queue. Slice A inventory landed in Sprint 1288; seed bugs from that inventory were fixed bugs-first in Sprints 1289–1292. | Slice B: generated type-by-boundary matrix against GCC with a known-wrong ratchet that only shrinks, then the placement interface (slice C) and per-target adoption (slices D–H). Done means adding an argument class is one row per target and no boundary re-derives placement. |
+| 11 — One ABI classification per target | Ordered ahead of the remaining bug queue. Slice A inventory (1288), Slice B matrix + known-wrong ratchet (1298), and Slice C placement interface on the canonical type view (1299) have landed; Slice D x86-64 adoption is in progress through Sprint 1322 (shared SysV placement at stubs/`va_start`/callee entry/call site/`va_arg`, Win64 boundary rule), with the x86-64 matrix ratchet at 0 since Sprint 1312. | Finish Slice D boundaries (call-site unit construction, `va_arg` runtime cursors, stubs, Win64 matrix rows), then per-target adoption (Slices E–H) and deletion of the old copies. Bugs found while reading become ratchet rows, fixed through the interface; bugs-first ahead of extraction is for regressions/urgent cases only. Done means adding an argument class is one row per target and no boundary re-derives placement. |
 | 4 — Virtual headers / sysroot precedence | Active front. The coverage checker and unresolved-name ledger are live; cohorts land declaration-by-declaration against musl signatures and feature groups. | Continue cohorts to parity or explicit exclusion with a reason. Split `virtual_headers.h` per header family on touch and generate declaration tables where the cohort shape allows. |
-| 9 — Declaration and type identity | Parked queue 1066–1073 plus adjacent 1075: 14 confirmed bugs, including two segfaults. Joint 3 is complete, so nothing architectural blocks it; claims expire 2026-12-30. | Maintainer unpark decision. On resume, rebase the preserved 1066 candidate, renew claims if needed, wire the declaration-shape differential corpus, and fix bugs-first ahead of extraction. |
+| 9 — Declaration and type identity | Parked queue 1066–1073 plus adjacent 1075: 14 confirmed bugs, including two segfaults. Joint 3 is complete, so nothing architectural blocks it; claims were renewed to expire 2027-01-06. | Maintainer renew/unpark/release decision by 2027-01-06. On resume, rebase the preserved 1066 candidate (its claim touch also needs the new header it creates), wire the declaration-shape differential corpus, and fix bugs-first ahead of extraction. Identity comparisons read the canonical type view. |
 | 5 — Driver / link-mode table | Unassigned. The silent-ignore class is the target: an unsupported feature in a mode must diagnose, never silently do nothing. | Inventory mode-specific archives, init/fini handling, and diagnostics as a declarative table. The PIC stage 0 diagnostic row lives here; PIC classification is Joint 10. |
 | 6 — IR contracts | Unassigned beyond the landed ratchet (Sprints 746–748). Typed IR / temp `TypeRef` unification is the deepest remaining coupling. | Continue the ratchet one measured change at a time. The binding/visibility-in-IR slice gates Joint 10 stage 1. |
 | 7 — Nested-function contexts | W^X precompiled-entry pool landed opt-in on x86-64 (Sprint 865); other ISAs, JIT/LTO/PIE edges, and default-on are undecided. | x86-64 activation-bound smoke (capacity, lifetime/reuse, threading, PIE edges) before widening to other ISAs. |
 | 10 — PIC / address-materialization classification | PIC-lite design recorded (Sprint 1152, split out in Sprint 1187); no implementation claimed. Today `-fPIC` is effectively inert and ELF shared output is not produced. | Stage 0 diagnostic with Joint 5, then stage 1 (one classification function: RIP-relative vs GOT, no semantic interposition) once Joint 6 carries binding/visibility in IR. Stage 2 adds TLS initial-exec and a hidden-by-default `zero_rt` `.so`; stage 3 full PIC and stage 4 own-linker ET_DYN only if needed. |
+| 12 — Aggregate value representation | Added Sprint 1296; unassigned. Address-form vs packed-word record rvalues are still re-derived per consumer (`ast_expr_is_struct_addr`); recent representation fixes (1318/1319) keep arriving. | Inventory producers/consumers first, representation differential corpus, then one lowering contract reading the canonical type view. |
+| 13 — Raw/text emitter decision parity | Added Sprint 1296; unassigned. Shared decision layer above the emitters, explicitly not an MCInst rewrite. | Inventory decisions both emitters make (stubs, calls, relocations); decision-coverage diff gate. |
 
 Confirmed wrong-code or ABI defects still come first, in their own sprints,
 ahead of the extraction or inventory that found them. A rule counts as
@@ -50,7 +54,7 @@ gone, and the interop checks still pass — a green run alone is not done.
 | Vectorizer | Pick the next measured SVE, RVV, NEON or AVX-512 gap from the [refusal notes](./okf/optimization-passes.md). | Positive and refusal cases, raw/text parity, target execution and preserved scalar semantics. |
 | Frontend / IR | Further typed-Python or `!drop` ownership work on top of `zir 1.0`, M2 and the landed M3 `!noalias` slice. `!drop` is still reserved and unconsumed. | C/IR or CPython parity and independent tests before a pass consumes a new fact. |
 | Linux packaging / release | Finish the [Stream 7](./okf/hermetic-toolchain-roadmap.md) Alpha evidence. The scorecard is an evidence index, not a release decision. | Run against installed artifacts and project tests. |
-| Portability / ABI | Native Windows/macOS execution proof. Linux foreign-loader success is not native-host proof. Windows sequencing (MinGW-w64 + UCRT, executable first, DLLs after import/export classification) is in the [Windows neighborhood plan](./windows.md). | Native runtime or an independent GCC/musl cross-call oracle, including the unsupported cases. |
+| Portability / ABI | [Windows neighborhood](./windows.md): MinGW-w64 + UCRT, executable-first. Native Windows execution proof; macOS stays a separate structural-only target. Linux foreign-loader success is not native-host proof. | Native Windows CI execution (including the parked Sprint 917 unwind harness scope), then DLL support after the Joint 10 classification work. |
 | Optimizer / code health | Choose the next measured residual (emitter parity, type-tag/representation audit, or generic optimization). Don't reopen the three landed scalar kernels without a fresh measured gap. | Narrow repro or before/after measurement, fixed reference, no collateral codegen change. |
 
 The standalone GPU compiler stays a separate effort. See the
@@ -67,9 +71,12 @@ order, and it will mostly rediscover joint bugs at higher cost until the
 funnels are done. Neither ladder is queued by this plan — each tier needs a
 maintainer pick and its own claims.
 
-1. **Hardening first.** Joint 11 ahead of the remaining bug queue, Joint 4
-   cohorts to parity-or-exclusion, the Joint 9 unpark decision, and the
-   Joint 5/6/7/10 slices above. Header parity (Joint 4) is a prerequisite for
+1. **Hardening first.** Joint 11 Slice D–H adoption ahead of the remaining
+   bug queue, Joint 4 cohorts to parity-or-exclusion, the Joint 9 decision
+   by 2027-01-06, and the Joint 5/6/7/10/12/13 slices above. Windows is a
+   target neighborhood, not a joint: its internal joints are rows in
+   Joints 4/8/10/11, and the [Windows plan](./windows.md) sequences it
+   executable-first without gating the hardening program. Header parity (Joint 4) is a prerequisite for
    arbitrary userland packages; PIC-lite (Joint 10 stages 1–2) is the
    prerequisite for dynamic ones.
 2. **Aports ladder.** ZeroCC as the C compiler for Alpine `aports` recipes,
@@ -98,6 +105,16 @@ maintainer pick and its own claims.
   [AGENTS.md](../AGENTS.md#9-working-in-parallel) for claims, the gate-scope
   decision table, and exact-tree validation; report skipped or unfinished
   gates as such.
+- **Windows is a neighborhood, MinGW-w64 + UCRT first** (Sprint 1324):
+  executable-first, native Windows CI execution as the evidence bar, DLLs
+  after Joint 10 classification. MSVC tooling compatibility is
+  a later layer, not the entry point. See [windows.md](./windows.md).
+- **One canonical type view for classification** (Sprint 1299):
+  `abi_view.h` adapts both `ZeroCCType` and `TypeInfo` to leaf windows;
+  placement rules read the view, never a second member walker. Joint 9
+  identity comparisons and the Joint 12 representation contract read the
+  same view. Interning/hash-consing and twin-walker deletion outside SysV
+  are not yet named slices.
 - **Readability is folded into the joints** (Sprint 1221), not a separate
   joint: split-on-touch under the file-size ceiling, file-header contracts
   stating what decision a file owns, and generated tables over hand-written
@@ -155,7 +172,8 @@ Known constraints live in the
 supports static executables and x86-64 static PIE, not ELF shared output
 (Joint 10); nested-function activation contexts are opt-in on Linux x86-64
 SysV AOT (Joint 7); 32-bit coverage is narrower; Windows and macOS output is
-structurally checked, not natively executed beyond the Sprint 900 evidence.
+structurally checked, not natively executed beyond the Sprint 900 evidence
+(Windows direction and evidence bar: [windows.md](./windows.md)).
 The [change-to-gate map](../AGENTS.md#6-change-class-to-gate) determines what
 to rerun.
 

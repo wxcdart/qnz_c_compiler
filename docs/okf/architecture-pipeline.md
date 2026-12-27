@@ -85,6 +85,19 @@ Invariants (each from a miscompile):
 
 (All paths under `src/zero_cc/` unless shown.)
 
+## Neighborhoods, joints, and the Windows target
+
+Neighborhoods are the cohesive subsystems (frontend/types, lowering/IR,
+optimizer, ISA backends, object writing/linking, `zero_rt`, driver);
+joints are the decisions re-derived across their boundaries, tracked in
+the [joint-hardening plan](../joint_hardening_plan.md). Target platforms
+are neighborhoods, not joints: Windows is the MinGW-w64 + UCRT target
+neighborhood ([windows.md](../windows.md), Sprint 1324, executable-first,
+structurally checked, native execution unproven), with its seams as rows
+in Joints 4/8/10/11. ABI placement reads the canonical type view
+(`ir/lowering/abi_view.h`, Sprint 1299) over both type representations;
+Joint 11 Slice D adoption is in progress.
+
 ## Related Concepts
 - Return to [Root Index](./index.md)
 - See [Frontend, Type System & Semantic Analysis](./frontend-and-types.md)
