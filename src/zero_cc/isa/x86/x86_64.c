@@ -1,4 +1,5 @@
 #include <string.h>
+#include "zero_cc/isa/x86/x86_ms_xmm.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
@@ -220,6 +221,7 @@ static void x86_emit_epilogue(ZeroCCCompiler *c) {
 static void x86_emit_leave(ZeroCCCompiler *c) {
     if (c->lowering.is_frameless) return;
     if (zc_win64_seh(c)) x86_win64_xmm_restore(c);
+    zc_ms_xmm_restore(c);
     if (c->lowering.omit_frame_pointer && !zc_win64_seh_realign(c)) {
         x86_emit_frame_teardown(c);
         return;

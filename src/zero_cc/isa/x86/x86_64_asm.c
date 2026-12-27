@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "zero_cc/isa/x86/x86_ms_xmm.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/regalloc.h"
@@ -115,6 +116,8 @@ static void x86_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
                     (int)zero_cc_frame_disp(c, -offset), base_name);
         }
 
+        zc_ms_xmm_save_asm(c, out);
+
         /* Sprint 99: SP snapshot (pair marshalling) + entry-rbp snapshot
          * (rbp is still the caller's value in OFP mode). */
         if (c->lowering.sp_snap_off > 0) {
@@ -157,6 +160,8 @@ static void x86_emit_prologue_asm(ZeroCCCompiler *c, size_t stack_size) {
         fprintf(out, "\tmovq\t%%%s, -%d(%%rbp)\n", reg_name, offset);
     }
 
+    zc_ms_xmm_save_asm(c, out);
+
     /* Sprint 99: SP snapshot for nonlocal-goto pair marshalling (FP mode:
      * raw rbp-relative offsets). */
     if (c->lowering.sp_snap_off > 0) {
@@ -181,6 +186,7 @@ static void x86_emit_epilogue_asm(ZeroCCCompiler *c) {
         fprintf(out, "\tret\n");
         return;
     }
+    zc_ms_xmm_restore_asm(c, out);
 
     /* Restore callee-saved registers (only those allocated by register allocator) */
     const int *callee_saved = BE(c)->conv->callee_saved_gpr;

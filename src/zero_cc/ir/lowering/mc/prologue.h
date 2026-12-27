@@ -5,6 +5,7 @@
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/isa/x86/x86_win64_seh.h"
+#include "zero_cc/isa/x86/x86_ms_xmm.h"
 
 static void zc_mc_save_csrs(ZeroCCCompiler *c, ZeroCCSehPrologue *seh) {
     uint32_t mask = c->regalloc.used_callee_saved_gpr_mask;
@@ -27,6 +28,7 @@ static void zc_mc_save_csrs(ZeroCCCompiler *c, ZeroCCSehPrologue *seh) {
             }
         }
     }
+    zc_ms_xmm_save(c);
     if (seh && seh->recorded) {
         x86_win64_xmm_save(c, seh);
         seh->length = me_get_offset(c) - seh->start;

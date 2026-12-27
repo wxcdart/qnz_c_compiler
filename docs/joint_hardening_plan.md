@@ -841,6 +841,13 @@ arguments, and one returning `long double` crashed.
 operand had no call case. It now shares `zc_type_call_result` with the
 parenthesized-operand walker.
 
+**`ms_abi` XMM preservation (Sprint 1345).** An `ms_abi` function whose body
+can touch XMM registers saves xmm6 to xmm15 in its prologue and restores them
+on exit (`x86_ms_xmm.h`, both emitters). PE `-fseh` keeps its own saves. A
+whole-Windows target without `-fseh` was not checked. Open: a leading `ms_abi`
+on a function-pointer parameter (`MS double (*f)(double)`) is applied to the
+enclosing function; the inline `(MS *f)` form is correct.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

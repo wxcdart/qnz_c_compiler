@@ -1879,6 +1879,13 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
     int min_reserve = zc_frame_spill_reserve(c, win64_seh && zc_win64_seh_needs_xmm(ir_get_buffer(c), ir_get_count(c)));
     /* Allocate frame spill slots for any temps that were spilled. */
     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->lowering.ms_xmm_off = 0;
+    if (lowering_fn && lowering_fn->is_ms_abi && !c->is_win64_abi && c->tgt.isa == ISA_X86_64 &&
+        zc_win64_seh_needs_xmm(ir_get_buffer(c), ir_get_count(c))) {
+        if (c->loc.stack_frame < min_reserve) c->loc.stack_frame = min_reserve;
+        c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 10 * 16;
+        c->lowering.ms_xmm_off = c->loc.stack_frame;
+    }
     /* Ensure spill_base_offset is at least CALLEE_SAVE_FRAME_RESERVE to avoid overlapping with callee-saved register area,
      * unless the function has no frame needs (no stack slots, no spills, and no callee-saved registers). */
     if (c->loc.stack_frame < min_reserve &&
