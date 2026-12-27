@@ -833,6 +833,10 @@ the epilogue restored corrupted registers into the caller. Lowering now starts
 the frame counter at `callee_save_frame_reserve` and gives the frame back when
 nothing was taken. Scenario `s46_callee_saved` checks the registers from GCC.
 
+**RISC-V nested binary128 (Sprint 1343).** `zc_nested_quad_abi` now covers
+riscv64 and riscv32. Before this a nested function lost its `long double`
+arguments, and one returning `long double` crashed.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

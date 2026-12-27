@@ -147,11 +147,12 @@ static inline void zc_sse8_arg_spill(ZeroCCCompiler *c, int word, int addr,
     (*fp_arg_idx)++;
 }
 
-/* Sprint 1283: x86-64 and AArch64 nested functions pass and return binary128
- * values by the target ABI. RISC-V keeps its earlier path (still open). */
+/* Sprint 1283/1343: nested functions pass and return binary128 values by the
+ * target ABI on x86-64, AArch64 and RISC-V. */
 static inline bool zc_nested_quad_abi(const ZeroCCCompiler *c, const ZeroCCFunction *callee) {
     return !(callee && callee->is_nested) || c->tgt.isa == ISA_X86_64 ||
-           c->tgt.isa == ISA_AARCH64;
+           c->tgt.isa == ISA_AARCH64 || c->tgt.isa == ISA_RISCV64 ||
+           c->tgt.isa == ISA_RISCV32;
 }
 
 #endif
