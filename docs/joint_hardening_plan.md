@@ -837,6 +837,10 @@ nothing was taken. Scenario `s46_callee_saved` checks the registers from GCC.
 riscv64 and riscv32. Before this a nested function lost its `long double`
 arguments, and one returning `long double` crashed.
 
+**Chained calls in `sizeof` (Sprint 1344).** The postfix walker after a named
+operand had no call case. It now shares `zc_type_call_result` with the
+parenthesized-operand walker.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

@@ -364,9 +364,30 @@ static inline ZeroCCType zc_type_of_subscript(ZeroCCCompiler *c, size_t *pos, Ze
 }
 
 /* Locals and globals have the same suffix grammar in the type walker. */
+/* A call applied to a function type or function pointer: consume the argument
+ * list and give the result type. A function type carries its return type in
+ * the type itself; a pointer's base is the return type, which may again be a
+ * function pointer (`f()()`). */
+static inline ZeroCCType zc_type_call_result(ZeroCCCompiler *c, size_t *pos, ZeroCCType ty) {
+    int depth = 0;
+    while (*pos < c->lex.token_count) {
+        ZeroCCTokType at = c->lex.tokens[(*pos)++].type;
+        if (at == TK_LPAREN) depth++;
+        else if (at == TK_RPAREN && --depth == 0) break;
+    }
+    if (ty.is_func_ptr && ty.base) ty = *ty.base;
+    else ty.is_func_ptr = false;
+    ty.is_func = false;
+    return ty;
+}
+
 static inline ZeroCCType zc_type_symbol_postfix(ZeroCCCompiler *c, size_t *pos, ZeroCCType ty) {
     while (true) {
         ZeroCCTokType mt = c->lex.tokens[*pos].type;
+        if (mt == TK_LPAREN && (ty.is_func || ty.is_func_ptr)) {
+            ty = zc_type_call_result(c, pos, ty);
+            continue;
+        }
         if (mt == TK_INC || mt == TK_DEC) {
             (*pos)++;
             continue;
@@ -560,23 +581,8 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
                 continue;
             }
             if (pt == TK_LPAREN && (ty.is_func || ty.is_func_ptr)) {
-                /* Call through a parenthesized designator: `sizeof ((f)(3))`.
-                 * A function type carries its return type in the type
-                 * itself (is_func); a function pointer's base is the
-                 * return type. Consume the argument list balanced. */
-                int pdepth = 0;
-                while (*pos < c->lex.token_count) {
-                    ZeroCCTokType at = c->lex.tokens[*pos].type;
-                    (*pos)++;
-                    if (at == TK_LPAREN) pdepth++;
-                    else if (at == TK_RPAREN) {
-                        pdepth--;
-                        if (pdepth == 0) break;
-                    }
-                }
-                if (ty.is_func_ptr && ty.base) ty = *ty.base;
-                ty.is_func = false;
-                ty.is_func_ptr = false;
+                /* `sizeof ((f)(3))`: a call through a parenthesized designator. */
+                ty = zc_type_call_result(c, pos, ty);
                 continue;
             }
             break;
@@ -603,8 +609,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
             ZeroCCFunction *fn = ot ? NULL : zero_cc_find_function(c, name);
             if (ot && ot->is_func_ptr && ot->base) {
                 ZeroCCType ret = *ot->base;
-                ret.is_func = false;
-                ret.is_func_ptr = false;
+                ret.is_func = false; /* a function pointer result stays callable */
                 return zc_type_symbol_postfix(c, pos, zero_cc_type_strip_qualifiers(ret));
             }
             if (!fn) return zero_cc_type_int();
