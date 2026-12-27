@@ -270,6 +270,47 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
  * the next top-level item; false when it must fall through to the normal
  * top-level path (an initialized `extern int t = 0;`, or an extern function,
  * for which the position is reset to just after `extern`). */
+/* The declaration's specifier type: `type` as parsed from the tokens in
+ * [from, c->lex.token_pos) includes any `*` written there, but those belong
+ * to the first declarator only (C99 6.7.5).  A pointer typedef writes no
+ * star, so it keeps its pointer. */
+static ZeroCCType zc_specifier_type(const ZeroCCCompiler *c, ZeroCCType type, size_t from) {
+    int braces = 0;
+    for (size_t i = from; i < c->lex.token_pos; i++) {
+        ZeroCCTokType t = c->lex.tokens[i].type;
+        if (t == TK_LBRACE) braces++;
+        else if (t == TK_RBRACE) braces--;
+        else if (t == TK_STAR && braces == 0 && type.tag == TYPE_PTR && type.base) type = *type.base;
+    }
+    return type;
+}
+
+/* Later declarators of an `extern` list that need the full declarator
+ * grammar (`extern int (*f)(void), *a[];`).  Each applies to the shared
+ * specifier type and reserves no storage.  Consumes through the last one. */
+static void zc_extern_later_declarators(ZeroCCCompiler *c, SemContext *shared_ctx_p,
+                                        ZeroCCType base) {
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+        c->lex.token_pos++;
+        ZeroCCASTArena darena;
+        ZeroCCDeclarator d;
+        zero_cc_ast_arena_init(&darena, 256);
+        if (!zero_cc_parse_declarator(c, &darena, shared_ctx_p, &d, false) || !d.name) {
+            diag_report_error_at_token(c, "expected declarator in extern declaration");
+            while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
+        } else if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
+            ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
+            fn->text_offset = 0; /* External, no code */
+            snprintf(fn->name, sizeof(fn->name), "%s", d.name);
+            fn->return_type = zero_cc_declarator_apply(&d, base);
+            fn->is_external = true;
+            fn->is_prototype = true;
+            fn->is_object = true;
+        }
+        zero_cc_ast_arena_free(&darena);
+    }
+}
+
 static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
         if (!zc_file_scope_extern_has_init(c, c->lex.token_pos + 1)) {
         c->lex.token_pos++; /* skip extern */
@@ -302,6 +343,7 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
         /* Anonymous struct/union extern: `extern struct { ... } name;` */
         bool ext_is_union = (c->lex.tokens[c->lex.token_pos].type == TK_UNION);
         /* Parse type and identifier */
+        size_t ext_type_start = c->lex.token_pos;
         ZeroCCType ext_type = zero_cc_parse_type_name(c);
         if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
             /* Consume the body so the member layout is known; the
@@ -318,7 +360,7 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
                 c->lex.tokens[c->lex.token_pos].type == TK_NORETURN)) c->lex.token_pos++;
         /* C89 parenthesized declarator: `extern int (f) (int);` */
         zc_unparen_declarator(c);
-        ZeroCCType base_ext_type = (ext_type.tag == TYPE_PTR && ext_type.base) ? *ext_type.base : ext_type;
+        ZeroCCType base_ext_type = zc_specifier_type(c, ext_type, ext_type_start);
         if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT && c->lex.tokens[c->lex.token_pos + 1].type == TK_LPAREN) {
             /* Extern function declaration/prototype: let function parser handle it */
             c->lex.token_pos = after_extern;
@@ -355,31 +397,7 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
                     fn->is_dllexport = (c->pend.dllexport != 0);
                 }
                 zero_cc_ast_arena_free(&darena);
-                /* Comma declarators share the applied type. */
-                while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
-                    c->lex.token_pos++;
-                    while (c->lex.token_pos < c->lex.token_count &&
-                           (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
-                            c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE ||
-                            c->lex.tokens[c->lex.token_pos].type == TK_STAR)) c->lex.token_pos++;
-                    if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_IDENT) {
-                        while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
-                        if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
-                        break;
-                    }
-                    char ext_name2[128];
-                    snprintf(ext_name2, sizeof(ext_name2), "%s", c->lex.tokens[c->lex.token_pos].str_val);
-                    c->lex.token_pos++;
-                    if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
-                        ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
-                        fn->text_offset = 0;
-                        snprintf(fn->name, sizeof(fn->name), "%s", ext_name2);
-                        fn->return_type = dt;
-                        fn->is_external = true;
-                        fn->is_prototype = true;
-                        fn->is_object = true;
-                    }
-                }
+                zc_extern_later_declarators(c, shared_ctx_p, base_ext_type);
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
                 return true;
             }
@@ -491,6 +509,14 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
                     }
                 }
                 if (c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
+                    size_t look = c->lex.token_pos + 1;
+                    while (look < c->lex.token_count &&
+                           (c->lex.tokens[look].type == TK_STAR || c->lex.tokens[look].type == TK_CONST ||
+                            c->lex.tokens[look].type == TK_VOLATILE)) look++;
+                    if (look < c->lex.token_count && c->lex.tokens[look].type == TK_LPAREN) {
+                        zc_extern_later_declarators(c, shared_ctx_p, base_ext_type);
+                        break;
+                    }
                     c->lex.token_pos++;
                     int ptr_d = 0;
                     while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
@@ -528,6 +554,33 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
  * hand-off of function definitions.  Returns true when the declaration was
  * consumed and the caller moves on to the next top-level item; false when it is
  * a function and must fall through to the function parser. */
+/* Consume a later declarator's stars and qualifiers and rebuild its type from
+ * the declaration's shared base (C99 6.7.5: each declarator owns its own
+ * pointer chain). */
+static ZeroCCType zc_next_declarator_type(ZeroCCCompiler *c, ZeroCCType base,
+                                          int *ptr_depth, uint8_t ptr_quals[16]) {
+    int depth = 0;
+    memset(ptr_quals, 0, 16);
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
+        c->lex.token_pos++;
+        uint8_t pq = zc_consume_qualifiers(c, &c->lex.token_pos);
+        if (depth < 16) ptr_quals[depth] = pq;
+        depth++;
+        size_t probe = 0;
+        while (zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) { /* skip */ }
+    }
+    uint8_t extra_q = zc_consume_qualifiers(c, &c->lex.token_pos);
+    ZeroCCType type = base;
+    if (depth == 0 && extra_q) zc_apply_qual_mask(&type, extra_q);
+    for (int i = 0; i < depth; i++) {
+        type = zero_cc_type_ptr(&type);
+        if (i < 16) zc_apply_qual_mask(&type, ptr_quals[i]);
+    }
+    if (depth > 0 && extra_q) zc_apply_qual_mask(&type, extra_q);
+    *ptr_depth = depth;
+    return type;
+}
+
 static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_p, Arena *perm) {
     /* Save position before parsing - needed to back up for function definitions */
     size_t global_start = c->lex.token_pos;
@@ -720,6 +773,10 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
         gtype = zero_cc_type_ptr(&gtype);
         if (pd < 16) zc_apply_qual_mask(&gtype, ptr_quals[pd]);
     }
+    /* Each declarator of the list is dispatched by its own shape; a later
+     * one re-enters here with its type rebuilt from the shared base. */
+    bool later_declarator = false;
+zc_next_declarator:;
     /* Unwrap pure parenthesized pointer/identifier declarators with no
      * function or array suffixes inside the parentheses, e.g.
      * `int (* (* ... (* q4_var ) ... )) = 0;` (c-torture
@@ -747,7 +804,9 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                 (c->lex.tokens[p].type == TK_ASSIGN ||
                  c->lex.tokens[p].type == TK_COMMA ||
                  c->lex.tokens[p].type == TK_SEMI ||
-                 c->lex.tokens[p].type == TK_LBRACKET)) {
+                 /* `(name)[3]` only: in `(*name)[3]` the parentheses bind
+                  * the star first (a pointer to an array). */
+                 (c->lex.tokens[p].type == TK_LBRACKET && extra_stars == 0))) {
                 int wrap_stars = extra_stars > 16 ? 16 : extra_stars;
                 for (int s = 0; s < wrap_stars; s++) {
                     gtype = zero_cc_type_ptr(&gtype);
@@ -775,6 +834,13 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                 /* A function declarator (definition or prototype):
                  * back up and let the function parser handle it. */
                 zero_cc_ast_arena_free(&darena);
+                if (later_declarator) {
+                    diag_report_error_at_token(c, "unsupported declarator in declaration list");
+                    while (c->lex.token_pos < c->lex.token_count &&
+                           c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
+                    if (c->lex.token_pos < c->lex.token_count) c->lex.token_pos++;
+                    break;
+                }
                 c->lex.token_pos = global_start;
                 pdecl_handoff_fn = true;
                 break;
@@ -784,7 +850,9 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
              * the bound is inferred from a brace initializer - count
              * top-level elements. Element width for a function-pointer
              * array is 8 (a pointer). */
-            bool pdecl_unsized = zero_cc_declarator_has_array(&d);
+            /* Only an array object has a bound to infer: `(*p)[3]` is a
+             * pointer and takes one slot. */
+            bool pdecl_unsized = decl_type.tag == TYPE_ARRAY;
             int64_t pdecl_arr_len = 1;
             if (pdecl_unsized) {
                 pdecl_arr_len = 0;
@@ -810,6 +878,8 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
             size_t voff = c->out.data_section.length;
             bool vinit = false;
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_ASSIGN) {
+                ZeroCCGlobalVar *ref_array = NULL;
+                size_t ref_end = 0, ref_addend = 0;
                 c->lex.token_pos++; /* = */
                 vinit = true;
                 zc_check_static_init(c, false);
@@ -858,6 +928,19 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                 }
                 if (shared_symbol_init) {
                     /* The common symbol address path already emitted the slot. */
+                } else if (decl_type.tag == TYPE_PTR &&
+                           c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS &&
+                           (ref_array = zc_global_array_element(c, &ref_end, &ref_addend))) {
+                    /* `int (*pa)[3] = grid;`: the array decays to the
+                     * address of its first element. */
+                    c->lex.token_pos = ref_end;
+                    for (size_t zb = 0; zb < elem_w; zb++) zero_cc_emit_u8(&c->out.data_section, 0);
+                    ZeroCCDataReloc dr = {0};
+                    dr.data_patch_offset = voff;
+                    dr.target_kind = 1;
+                    dr.target_data_offset = ref_array->data_offset + ref_addend;
+                    dr.target_global_idx = (int)(ref_array - c->syms.global_vars);
+                    zc_record_static_init_reloc(c, &dr);
                 } else if (brace_init) {
                     /* One target-width slot per element: a function
                      * address (kind-3 relocation) or a constant. */
@@ -1020,7 +1103,9 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
             zero_cc_ast_arena_free(&darena);
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
                 c->lex.token_pos++; /* next declarator with the same base type */
-                continue;
+                gtype = zc_next_declarator_type(c, gtype_base, &ptr_depth, ptr_quals);
+                later_declarator = true;
+                goto zc_next_declarator;
             }
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
             break;
@@ -1042,7 +1127,7 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
          (c->lex.tokens[c->lex.token_pos].type == TK_FALSE &&
           c->opts.std_dialect != ZC_STD_C23 && c->opts.std_dialect != ZC_STD_GNU23))) {
         /* Check if this is a function (followed by '(') or variable */
-        if (c->lex.tokens[c->lex.token_pos + 1].type == TK_LPAREN) {
+        if (c->lex.tokens[c->lex.token_pos + 1].type == TK_LPAREN && !later_declarator) {
             /* This is a function definition, back up to start and let function parser handle it */
             c->lex.token_pos = global_start;
         } else if (gtype.is_func) {
@@ -2034,36 +2119,15 @@ static bool zc_file_scope_global_decl(ZeroCCCompiler *c, SemContext *shared_ctx_
                      * comma hit the "malformed" skip and dropped the
                      * rest of the declaration (c-torture pr57281,
                      * pr57321, pr125039, 20020116-1). */
-                    int nd_ptr = 0;
-                    uint8_t nd_quals[16];
-                    memset(nd_quals, 0, sizeof(nd_quals));
-                    while (c->lex.token_pos < c->lex.token_count &&
-                           c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
-                        int pidx = nd_ptr;
-                        nd_ptr++;
-                        c->lex.token_pos++;
-                        uint8_t pq = zc_consume_qualifiers(c, &c->lex.token_pos);
-                        if (pidx < 16) nd_quals[pidx] = pq;
-                        size_t probe = 0;
-                        while (zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &probe)) { /* skip */ }
-                    }
-                    uint8_t extra_q = zc_consume_qualifiers(c, &c->lex.token_pos);
-                    ZeroCCType ng = gtype_base;
-                    if (nd_ptr == 0 && extra_q) {
-                        zc_apply_qual_mask(&ng, extra_q);
-                    }
-                    for (int nd = 0; nd < nd_ptr; nd++) {
-                        ng = zero_cc_type_ptr(&ng);
-                        if (nd < 16) zc_apply_qual_mask(&ng, nd_quals[nd]);
-                    }
-                    if (nd_ptr > 0 && extra_q) {
-                        zc_apply_qual_mask(&ng, extra_q);
-                    }
-                    gtype = ng;
-                    ptr_depth = nd_ptr;
-                    elem_size = ng.size > 0 ? ng.size : 8;
-                    elem_align = ng.align > 0 ? ng.align : 8;
+                    gtype = zc_next_declarator_type(c, gtype_base, &ptr_depth, ptr_quals);
+                    elem_size = gtype.size > 0 ? gtype.size : 8;
+                    elem_align = gtype.align > 0 ? gtype.align : 8;
                     if (elem_align < 8) elem_align = 8;
+                    if (c->lex.token_pos < c->lex.token_count &&
+                        c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
+                        later_declarator = true;
+                        goto zc_next_declarator;
+                    }
                     if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_IDENT) {
                         /* malformed: skip to end of declaration */
                         while (c->lex.token_pos < c->lex.token_count &&

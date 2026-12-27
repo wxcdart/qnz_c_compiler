@@ -90,6 +90,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 - **Sprint 1348**: 64-bit integer abs built-ins fixed on 32-bit targets.
 - **Sprint 1347**: virtual `inttypes.h` functions and `sys/stat.h` at-style calls; `S_ISFIFO`/`S_ISCHR` fixed.
 - **Sprint 1346**: a parameter's leading `ms_abi` no longer changes the outer function.
+- **Sprint 1066**: each file-scope declarator in a list is dispatched by its own shape.
 - **Sprint 1345**: `ms_abi` functions save and restore xmm6 to xmm15.
 - **Sprint 1303** — x86-64 nested-function stubs place by-value records and
   16B vectors as System V does (`abi-sysv-x86_64.md`).

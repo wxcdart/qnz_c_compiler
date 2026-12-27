@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1066: file-scope declarator lists give each declarator its own shape; inline-struct pointer declarators take static addresses; pointer-to-array globals initialize from an array name.
 - Sprint 1348: `llabs` and `imaxabs` return correct 64-bit values on 32-bit targets; `labs` uses the 32-bit width of `long` there.
 - Sprint 1347: virtual `inttypes.h` functions and six `sys/stat.h` calls on Linux; fix `S_ISFIFO` and `S_ISCHR`.
 - Sprint 1346: a leading `ms_abi` on a function-pointer parameter stays with the parameter, not the enclosing function.

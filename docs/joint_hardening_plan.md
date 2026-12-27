@@ -1016,7 +1016,7 @@ not a claim that the next action has already been verified.
 | 6. IR contracts | Next slice unassigned; plan reviewed at `4f45dfa6` | Minimal binding/visibility slice first if Joint 10 stage 1 is wanted; otherwise continue the ratchet one measured change at a time. |
 | 7. Nested-function contexts | Next slice unassigned; plan reviewed at `4f45dfa6` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
-| 9. Declaration and type identity | Develop, parked queue 1066–1073 + 1075 (`964b5c12`); Joint 3 complete; 1074 landed | Renew/unpark/release decision is Walter's, due before claims expire 2027-01-06 (1066 left parked 2026-12-25); land the bugs-first corpus + fixes ahead of extraction. |
+| 9. Declaration and type identity | Develop, parked queue 1066–1073 + 1075 (`964b5c12`); Joint 3 complete; 1074 landed | 1066–1073 + 1075 moved to the Instinct compiler lane on 2026-12-27 at Walter's direction, one at a time and fresh from main; 1066 landed. Land the bugs-first fixes ahead of extraction. |
 | 10. PIC / address-materialization classification | Design recorded Sprint 1152 (in Joint 5), split out Sprint 1187; no implementation claimed | Stage 0 diagnostic with Joint 5; stage 1 gated on Joint 6 binding/visibility in IR; stages 2–3 per Joint 10; stage 4 separable, reopens Joint 8. |
 | 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, Slice A 1288, B 1298, C 1299 canonical view, Slice D through Sprint 1327 (x87 predicate 1323, Win64 matrix rows 1327; x86-64 ratchet 0, Win64 ratchet 1,738) | Finish Slice D boundaries, then E–H per-target adoption and old-copy deletion; bugs as ratchet rows through the interface. |
 | 12. Aggregate value representation | Added Sprint 1296; unassigned | Inventory producers/consumers of address-form vs word-form; corpus before extraction. |
@@ -1024,13 +1024,26 @@ not a claim that the next action has already been verified.
 | Win64 native unwind harness | Instinct compiler lane, 917 parked, expires 2026-12-28 | Parked. Does not hold up unrelated work; renew/unpark/release is the owner's call. |
 | Windows neighborhood | Plan recorded Sprint 1324 (`docs/windows.md`), refined Sprint 1326 (Stage 1a/1b split, LLP64/`chkstk`/`.reloc`/`__imp_*`): MinGW-w64 + UCRT, executable-first | A neighborhood, not a joint: PE layout (Joint 8 analogue), `ms_abi` rows (Joint 11), DLL classification after Joint 10, headers (Joint 4), SEH/unwind. Native Windows CI execution is the evidence bar. |
 
+## Joint 9 review, Sprint 1066
+
+- Cohesion: file-scope declarator shape is decided in three places (the
+  global-declaration path, the `extern` path and the inline-struct path),
+  each with its own initializer and comma handling. This sprint makes each
+  one rebuild a later declarator from the specifiers, but does not merge
+  them.
+- Coupling: all three depend on `zero_cc_parse_declarator` for grouped
+  shapes and on the static-address evaluator plus a shared array-name
+  helper for initializers. Extraction should give them one declarator
+  loop.
+
 ## Open risks at `9973f6a4`
 
 - Joint 9 parked queue (1066–1073 + 1075) was renewed to expire
   2027-01-06; 14 confirmed bugs, including two segfaults, remain unfixed.
   Joint 3 is complete, so this is a plain renew/unpark/release decision
   by then, not a blocked queue. 1066 was left parked on 2026-12-25 after
-  repeated security-notice stops.
+  repeated security-notice stops; it landed on 2026-12-27 after the
+  takeover.
 - Sprint 1216 landed the native ILP32 `va_list` cursor (`ec017e27`),
   unblocking the declarations that waited on it.
 - Sprint 780's abbreviated-gate deviation was ratified as an instance

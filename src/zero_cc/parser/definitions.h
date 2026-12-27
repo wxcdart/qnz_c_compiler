@@ -27,6 +27,24 @@ static inline ZeroCCType zc_apply_function_typedef_suffix(
     ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCType result);
 
 /* Typedef or Standalone Struct/Union Definition */
+/* An initializer that is a file-scope array name, optionally `+ N`: the
+ * array decays to an element address.  Returns NULL for any other shape. */
+static inline ZeroCCGlobalVar *zc_global_array_element(ZeroCCCompiler *c, size_t *end, size_t *addend) {
+    size_t pos = c->lex.token_pos;
+    if (pos + 1 >= c->lex.token_count || c->lex.tokens[pos].type != TK_IDENT) return NULL;
+    ZeroCCGlobalVar *gv = find_global_var(c, c->lex.tokens[pos++].str_val);
+    if (!gv || gv->type.tag != TYPE_ARRAY || !gv->type.base) return NULL;
+    *addend = 0;
+    if (pos + 2 < c->lex.token_count && c->lex.tokens[pos].type == TK_PLUS &&
+        c->lex.tokens[pos + 1].type == TK_NUM) {
+        *addend = (size_t)c->lex.tokens[pos + 1].num_val * gv->type.base->size;
+        pos += 2;
+    }
+    if (c->lex.tokens[pos].type != TK_COMMA && c->lex.tokens[pos].type != TK_SEMI) return NULL;
+    *end = pos;
+    return gv;
+}
+
 static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     /* Sprint 68: storage-class prefixes on file-scope struct/union
      * definitions with declarators: `static struct S { ... } u;`,
@@ -386,6 +404,8 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c, ZeroCCASTArena
                             vreg_type = zero_cc_type_array(&vreg_type, (ssize_t)vdims[d]);
                         }
                         if (c->lex.tokens[c->lex.token_pos].type == TK_ASSIGN) {
+                            ZeroCCGlobalVar *ref_array = NULL;
+                            size_t ref_end = 0, ref_addend = 0;
                             c->lex.token_pos++;
                             vhas_init = true;
                             zc_check_static_init(c, false);
@@ -408,6 +428,22 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c, ZeroCCASTArena
                                     if (c->lex.token_pos < c->lex.token_count) c->lex.token_pos++;
                                 }
                                 free(vbuf);
+                            } else if (vptr_depth > 0 && vdim_count == 0 &&
+                                       zc_file_address_init(c, var_offset, 8, false)) {
+                                /* `&obj`, `&arr[1]` and strings: the shared
+                                 * static address evaluator. */
+                            } else if (vptr_depth > 0 && vdim_count == 0 &&
+                                       (ref_array = zc_global_array_element(c, &ref_end, &ref_addend))) {
+                                c->lex.token_pos = ref_end;
+                                zero_cc_emit_u64(&c->out.data_section, 0);
+                                if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                    ZeroCCDataReloc dr = {0};
+                                    dr.data_patch_offset = var_offset;
+                                    dr.target_kind = 1;
+                                    dr.target_data_offset = ref_array->data_offset + ref_addend;
+                                    dr.target_global_idx = (int)(ref_array - c->syms.global_vars);
+                                    zc_record_static_init_reloc(c, &dr);
+                                }
                             } else if (vptr_depth > 0 &&
                                        (c->lex.tokens[c->lex.token_pos].type == TK_AMP ||
                                         c->lex.tokens[c->lex.token_pos].type == TK_LPAREN ||
@@ -511,9 +547,8 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c, ZeroCCASTArena
                         }
                         if (c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
                             c->lex.token_pos++;
-                            bool cstar = (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STAR &&
-                                          c->lex.token_pos + 1 < c->lex.token_count &&
-                                          c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT);
+                            bool cstar = (c->lex.token_pos < c->lex.token_count &&
+                                          c->lex.tokens[c->lex.token_pos].type == TK_STAR);
                             if (c->lex.token_pos >= c->lex.token_count ||
                                 (c->lex.tokens[c->lex.token_pos].type != TK_IDENT && !cstar)) {
                                 while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
@@ -524,6 +559,7 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c, ZeroCCASTArena
                             while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
                                 cstar_depth++;
                                 c->lex.token_pos++;
+                                (void)zc_consume_qualifiers(c, &c->lex.token_pos);
                             }
                             if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_IDENT) {
                                 while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
@@ -535,7 +571,9 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c, ZeroCCASTArena
                             /* Comma declarator may carry its own pointer/array suffixes */
                             vt = st;
                             for (int cd = 0; cd < cstar_depth; cd++) vt = zero_cc_type_ptr(&vt);
-                            while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) { vt = zero_cc_type_ptr(&vt); c->lex.token_pos++; }
+                            /* This declarator's own depth: the pointer
+                             * initializer forms below depend on it. */
+                            vptr_depth = cstar_depth;
                             varray_len = 1; vdim_count = 0;
                             if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
                                 while (c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
