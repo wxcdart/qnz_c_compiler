@@ -818,6 +818,11 @@ loop. Both now call `zc_sysv_call_fp_unit` (`sysv_call.h`). The one-word SSE
 case (`zc_sse8_arg`), the general register units and the `va_arg` runtime
 cursors are unchanged.
 
+**Slice D closeout part 2 (Sprint 1341).** The two-unit `va_arg` path now
+reads each unit's bank from the same `ZcSysvClass` that sizes its fit check,
+and both take the bank's cursor addresses from `zc_va_bank` (`sysv_vaarg.h`).
+The one-register cursor reads and the MEMORY-class reads are unchanged.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

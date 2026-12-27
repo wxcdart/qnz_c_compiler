@@ -17,6 +17,7 @@
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/semantic/diagnostics.h"
 #include "zero_cc/ir/lowering/sysv_place.h"
+#include "zero_cc/ir/lowering/sysv_vaarg.h"
 
 int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         /* va_start(ap, last) - initialize the ABI-correct va_list.
@@ -1069,16 +1070,9 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         int need = bank ? need_fp : cls.used - need_fp;
                         for (int n = 0; n < need; n++) {
                             /* Save-slot cursors step down by 8 to their end. */
-                            int ptr_off = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, ptr_off, bank ? 16 : 0);
-                            int ptr_field = zc_alloc_temp(c);
-                            ir_emit_add(c, ptr_field, ap_addr, ptr_off);
-                            int end_off = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, end_off, bank ? 24 : 8);
-                            int end_field = zc_alloc_temp(c);
-                            ir_emit_add(c, end_field, ap_addr, end_off);
+                            ZcVaBank at = zc_va_bank(c, ap_addr, bank != 0);
                             int ptr = zc_alloc_temp(c);
-                            ir_emit_deref(c, ptr, ptr_field);
+                            ir_emit_deref(c, ptr, at.ptr);
                             if (n) {
                                 int m8 = zc_alloc_temp(c);
                                 ir_emit_mov_imm(c, m8, -8);
@@ -1087,7 +1081,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                                 ptr = next;
                             }
                             int end = zc_alloc_temp(c);
-                            ir_emit_deref(c, end, end_field);
+                            ir_emit_deref(c, end, at.end);
                             int diff = zc_alloc_temp(c);
                             ir_emit_sub(c, diff, ptr, end);
                             ir_emit_je(c, (uint32_t)diff, mem_lbl);
@@ -1137,19 +1131,11 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                         ir_emit_mov_imm(c, VREG_2, 0); /* padding: no register was used */
                         continue;
                     }
-                    bool ch_fp = zc_abi_unit_is_fp(c, t_t, ch);
-                    int c_pf = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, c_pf, ch_fp ? 16 : 0);
-                    int c_ptr_field = zc_alloc_temp(c);
-                    ir_emit_add(c, c_ptr_field, ap_addr, c_pf);
-                    int c_ef = zc_alloc_temp(c);
-                    ir_emit_mov_imm(c, c_ef, ch_fp ? 24 : 8);
-                    int c_end_field = zc_alloc_temp(c);
-                    ir_emit_add(c, c_end_field, ap_addr, c_ef);
+                    ZcVaBank at = zc_va_bank(c, ap_addr, cls.fp[ch]);
                     int cp = zc_alloc_temp(c);
-                    ir_emit_deref(c, cp, c_ptr_field);       /* fresh stream ptr */
+                    ir_emit_deref(c, cp, at.ptr);            /* fresh stream ptr */
                     int ce = zc_alloc_temp(c);
-                    ir_emit_deref(c, ce, c_end_field);       /* fresh end sentinel */
+                    ir_emit_deref(c, ce, at.end);            /* fresh end sentinel */
                     int cd = zc_alloc_temp(c);
                     ir_emit_sub(c, cd, cp, ce);
                     uint16_t o_lbl = c->ir.next_label++;
@@ -1164,7 +1150,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     ir_emit_mov_imm(c, n8, -8);
                     int cp2 = zc_alloc_temp(c);
                     ir_emit_add(c, cp2, cp, n8);
-                    ir_emit_store_64(c, cp2, c_ptr_field);
+                    ir_emit_store_64(c, cp2, at.ptr);
                     ir_emit_jmp(c, a_lbl);
                     ir_emit_label(c, o_lbl);
                     int co = zc_alloc_temp(c);
