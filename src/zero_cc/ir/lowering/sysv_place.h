@@ -4,6 +4,37 @@
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/ir/lowering/sysv_eightbyte.h"
 
+/* How System V classifies a record passed by value (psABI 3.2.3), before any
+ * register is counted: MEMORY class at 16 bytes or less (x87 or misaligned
+ * members), the class of each eightbyte, and how many of them take a register.
+ * The placement below, the call site and va_arg read this one answer. */
+typedef struct { bool memory; bool fp[2]; int used; } ZcSysvClass;
+
+static inline ZcSysvClass zc_sysv_record_class(const ZeroCCCompiler *c, const ZeroCCType *t,
+                                               bool ms_abi) {
+    int words = (int)((t->size + 7) / 8);
+    ZcSysvClass k = { zc_abi_x87_record_arg(c, t), { false, false }, words };
+    if (k.memory || words > 2) return k;
+    for (int w = 0; w < words; w++) k.fp[w] = zc_struct_unit_is_fp(t, w);
+    if (zc_sysv_tail_empty(c, t, ms_abi)) k.used = 1;
+    return k;
+}
+
+/* The same answer for the TypeInfo the caller and va_arg hold. MEMORY comes
+ * from the registered record; the unit classes apply to 9-16 byte records. */
+static inline ZcSysvClass zc_sysv_record_class_ti(const ZeroCCCompiler *c, const TypeInfo *t,
+                                                  bool ms_abi) {
+    ZcSysvClass k = { false, { false, false }, 2 };
+    if (t && (t->kind == TYPE_KIND_STRUCT || t->kind == TYPE_KIND_UNION) && t->details.record.tag)
+        k.memory = zc_abi_x87_record_arg(c, zero_cc_find_struct((ZeroCCCompiler *)c,
+                                                               t->details.record.tag));
+    ZcSysvUnits units = zc_sysv_record_units_ti(c, t);
+    k.fp[0] = units.fp[0];
+    k.fp[1] = units.fp[1];
+    if (zc_sysv_tail_empty_ti(c, t, ms_abi)) k.used = 1;
+    return k;
+}
+
 /* x86-64 System V placement of a by-value record or 16-byte vector that a
  * stub both receives and passes on (psABI 3.2.3). Each eightbyte of a record
  * of at most 16 bytes goes to the bank its class names, or the whole record
@@ -36,16 +67,16 @@ static inline int zc_sysv_place_value(const ZeroCCCompiler *c, bool ms_abi,
     bool vec = zc_sysv_is_vec128(t);
     bool sse[2] = { false, false };
     int regs = 0; /* register units when the value fits */
-    if (!vec && zc_abi_x87_record_arg(c, t)) {
-        /* MEMORY class at 16 bytes or less: x87 or misaligned members. */
-    } else if (vec) {
+    if (vec) {
         sse[0] = true;
         regs = *fp < 8 ? 1 : 0;
     } else if (words <= 2) {
-        for (int w = 0; w < words; w++) sse[w] = zc_struct_unit_is_fp(t, w);
-        int used = zc_sysv_tail_empty(c, t, ms_abi) ? 1 : words;
-        int need_fp = sse[0] + sse[1], need_gp = used - need_fp;
-        if ((!need_gp || *gp + need_gp <= 6) && (!need_fp || *fp + need_fp <= 8)) regs = used;
+        ZcSysvClass k = zc_sysv_record_class(c, t, ms_abi);
+        sse[0] = k.fp[0];
+        sse[1] = k.fp[1];
+        int need_fp = sse[0] + sse[1], need_gp = k.used - need_fp;
+        if (!k.memory && (!need_gp || *gp + need_gp <= 6) && (!need_fp || *fp + need_fp <= 8))
+            regs = k.used;
     }
     if (regs) {
         if (!out) {

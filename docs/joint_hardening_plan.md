@@ -739,6 +739,12 @@ stack. Callee entry and the call site still carry their own copies.
 shared placement for records and 16-byte vectors over 8 bytes. The call site
 and `va_arg` still carry their own copies.
 
+**Slice D part 4 (Sprint 1321).** `zc_sysv_record_class` (and its `_ti` form)
+in `sysv_place.h` answers MEMORY class, the two unit classes and how many
+units take a register. Shared placement, the call site's spill check and
+`va_arg` read it. The call site still builds its own units and `va_arg` still
+walks runtime cursors.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet

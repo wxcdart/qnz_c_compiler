@@ -957,12 +957,9 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
             size_t struct_sz = (t_t && (t_t->kind == TYPE_KIND_STRUCT || t_t->kind == TYPE_KIND_UNION)) ? type_size(t_t) : 0;
             /* Sprint 527: LD-member aggregate is MEMORY class at any
              * size (SysV x87 rule) - overflow area, not chunk pair. */
-            bool struct_ld_mem = false;
-            if (struct_sz > 0 && struct_sz <= 16 && c->tgt.isa == ISA_X86_64 &&
-                t_t && t_t->details.record.tag) {
-                const ZeroCCType *lst = zero_cc_find_struct(c, t_t->details.record.tag);
-                struct_ld_mem = zc_abi_x87_record_arg(c, lst);
-            }
+            ZcSysvClass cls = zc_sysv_record_class_ti(c, t_t, false);
+            bool struct_ld_mem = struct_sz > 0 && struct_sz <= 16 &&
+                                 c->tgt.isa == ISA_X86_64 && cls.memory;
             bool is_struct_hidden = (!is_fp && (struct_sz > 16 || struct_ld_mem));
             /* Sprint 765: va_arg(ap, __int128) on 64-bit targets is
              * two GP chunks like a 16-byte struct; the generic path
@@ -1064,14 +1061,12 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                 uint16_t whole_done_lbl = 0;
                 if (zc_sysv_record_needs_fit(c, is_i128_va64 ? 16 : struct_sz, false)) {
                     if (is_i128_va64) i128_hi_temp = zc_alloc_temp(c);
-                    ZcSysvUnits units = zc_sysv_record_units_ti(c, t_t);
-                    int need_fp = (units.fp[0] ? 1 : 0) + (units.fp[1] ? 1 : 0);
-                    int need_all = zc_sysv_tail_empty_ti(c, t_t, false) ? 1 : 2;
+                    int need_fp = (cls.fp[0] ? 1 : 0) + (cls.fp[1] ? 1 : 0);
                     uint16_t mem_lbl = c->ir.next_label++;
                     uint16_t reg_lbl = c->ir.next_label++;
                     whole_done_lbl = c->ir.next_label++;
                     for (int bank = 0; bank < 2; bank++) {
-                        int need = bank ? need_fp : need_all - need_fp;
+                        int need = bank ? need_fp : cls.used - need_fp;
                         for (int n = 0; n < need; n++) {
                             /* Save-slot cursors step down by 8 to their end. */
                             int ptr_off = zc_alloc_temp(c);
@@ -1138,7 +1133,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                      * the GP slots (ap+0/ap+8) - mirroring the caller's
                      * per-unit chunk placement (c-torture stdarg-3 f6: S2
                      * = {double, long}). */
-                    if (ch == 1 && zc_sysv_tail_empty_ti(c, t_t, false)) {
+                    if (ch == 1 && cls.used == 1) {
                         ir_emit_mov_imm(c, VREG_2, 0); /* padding: no register was used */
                         continue;
                     }

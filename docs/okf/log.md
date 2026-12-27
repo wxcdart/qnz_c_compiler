@@ -16,6 +16,8 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1321** — one System V record class (`joint_hardening_plan.md`,
+  Joint 11 slice D).
 - **Sprint 1320** — record head `aligned(N)` takes effect
   (`frontend-and-types.md`).
 - **Sprint 1319** — a compound literal of a memory-class record is

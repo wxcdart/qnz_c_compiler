@@ -11,9 +11,8 @@ static inline bool zc_call_record_spills(ZeroCCCompiler *c, ZeroCCASTNode *arg_n
                                          int fp_used, int fp_regs) {
     if (!arg_node || !zc_sysv_record_needs_fit(c, size, ms_abi)) return false;
     const TypeInfo *ti = ast_node_get_typeinfo(c, arg_node);
-    ZcSysvUnits units = zc_sysv_record_units_ti(c, ti);
-    return zc_sysv_record_spills(units.fp[0], units.fp[1], zc_sysv_tail_empty_ti(c, ti, ms_abi),
-                                 gp_used, gp_regs, fp_used, fp_regs);
+    ZcSysvClass k = zc_sysv_record_class_ti(c, ti, ms_abi);
+    return zc_sysv_record_spills(k.fp[0], k.fp[1], k.used == 1, gp_used, gp_regs, fp_used, fp_regs);
 }
 
 /* Units the caller places after the first one: `chunks`, less a padding-only

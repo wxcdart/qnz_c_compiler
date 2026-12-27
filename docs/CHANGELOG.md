@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1321: the call site and `va_arg` read the same System V record class
+  as the shared placement (Joint 11 slice D). No behavior change.
 - Sprint 1320: `__attribute__((aligned(N)))` written between `struct` or `union`
   and the brace was ignored, so sizes and layouts differed from GCC. It now applies.
 - Sprint 1319: x86-64: passing a compound literal such as `(Ld){3}` of a long
