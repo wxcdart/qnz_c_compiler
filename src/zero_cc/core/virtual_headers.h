@@ -9,6 +9,7 @@
 #include "zero_cc/core/virtual_headers_file_control.h"
 #include "zero_cc/core/virtual_headers_posix_stat_types.h"
 #include "zero_cc/core/virtual_headers_posix_types.h"
+#include "zero_cc/core/virtual_headers_inttypes.h"
 #include "zero_cc/core/virtual_headers_stat.h"
 #include "zero_cc/core/virtual_headers_stdatomic.h"
 #include "zero_cc/core/virtual_headers_stdio.h"
@@ -148,22 +149,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#define bool _Bool\n#define true 1\n#define false 0\n#define __bool_true_false_are_defined 1\n"
             "#endif\n");
     }
-    if (strcmp(name, "inttypes.h") == 0) {
-        /* Freestanding inttypes: the stdint types plus PRI* formatting
-         * macros (the only addition over stdint.h). */
-        return strdup(
-            "#ifndef _INTTYPES_H\n#define _INTTYPES_H 1\n"
-            "#include <stdint.h>\n"
-            "#define PRId8 \"hd\"\n#define PRId16 \"hd\"\n#define PRId32 \"d\"\n#define PRId64 \"ld\"\n"
-            "#define PRIu8 \"hu\"\n#define PRIu16 \"hu\"\n#define PRIu32 \"u\"\n#define PRIu64 \"lu\"\n"
-            "#define PRIx8 \"hx\"\n#define PRIx16 \"hx\"\n#define PRIx32 \"x\"\n#define PRIx64 \"lx\"\n"
-            "#define PRIX8 \"hX\"\n#define PRIX16 \"hX\"\n#define PRIX32 \"X\"\n#define PRIX64 \"lX\"\n"
-            "#define SCNd8 \"hd\"\n#define SCNd16 \"hd\"\n#define SCNd32 \"d\"\n#define SCNd64 \"ld\"\n"
-            "#define SCNu8 \"hu\"\n#define SCNu16 \"hu\"\n#define SCNu32 \"u\"\n#define SCNu64 \"lu\"\n"
-            "#define SCNx8 \"hx\"\n#define SCNx16 \"hx\"\n#define SCNx32 \"x\"\n#define SCNx64 \"lx\"\n"
-            "#endif\n"
-        );
-    }
+    if (strcmp(name, "inttypes.h") == 0) return strdup(zc_builtin_inttypes_h());
     if (strcmp(name, "stdckdint.h") == 0) {
         return strdup(
             "#ifndef _STDCKDINT_H\n#define _STDCKDINT_H 1\n"

@@ -1,12 +1,4 @@
 {
-  "inttypes.h": [
-    "imaxabs",
-    "imaxdiv",
-    "strtoimax",
-    "strtoumax",
-    "wcstoimax",
-    "wcstoumax"
-  ],
   "math.h": [
     "acoshl",
     "acosl",
@@ -177,14 +169,6 @@
     "sigtimedwait",
     "sigwait",
     "sigwaitinfo"
-  ],
-  "sys/stat.h": [
-    "fstatat",
-    "futimens",
-    "lchmod",
-    "mknod",
-    "mknodat",
-    "utimensat"
   ],
   "sys/time.h": [
     "adjtime",

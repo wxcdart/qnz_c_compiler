@@ -87,6 +87,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 - **Sprint 1342**: frame temporaries start past the callee-saved save area; long double leaf returns no longer clobber the caller's registers.
 - **Sprint 1343**: RISC-V nested functions use the target binary128 convention for `long double`.
 - **Sprint 1344**: `sizeof` types calls on members, array elements and call results.
+- **Sprint 1347**: virtual `inttypes.h` functions and `sys/stat.h` at-style calls; `S_ISFIFO`/`S_ISCHR` fixed.
 - **Sprint 1346**: a parameter's leading `ms_abi` no longer changes the outer function.
 - **Sprint 1345**: `ms_abi` functions save and restore xmm6 to xmm15.
 - **Sprint 1303** — x86-64 nested-function stubs place by-value records and

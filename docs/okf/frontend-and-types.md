@@ -406,3 +406,5 @@ Sprint 1286: an `extern` object has only a function-table entry (`is_object`), n
 Sprint 1285: a record assignment evaluates to the destination address when it does not fit a register, else to the value (`zc_assign_record_result`, `ir/lowering/assign/internal.h`); every store path must follow this, matching `ast_expr_is_struct_addr`.
 
 Sprint 1280: a comma or statement expression whose record value is wider than one register evaluates to the address of a fresh frame copy (`zc_lower_record_copy`), and `ast_expr_is_struct_addr` says so. Do not special-case the final expression's node kind in consumers.
+
+Sprint 1347: the Linux virtual `inttypes.h` declares the musl `imax*` and `*toimax` functions, and `sys/stat.h` declares the directory-relative and node calls. See the [header inventory](../joint-4-header-inventory.md).

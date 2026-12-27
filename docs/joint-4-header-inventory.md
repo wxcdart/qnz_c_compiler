@@ -906,3 +906,20 @@ guarded objects with `TZ=UTC`.
 Found while testing, not fixed here: `_Generic` does not match a plain
 `char` or `char *` struct member against its declared type, so the fixture
 checks the zone member by width. This reproduces on Sprint 1241.
+
+### Linux inttypes and directory-relative stat calls (Sprint 1347)
+
+The virtual `inttypes.h` now declares `imaxabs`, `imaxdiv`, `strtoimax`,
+`strtoumax`, `wcstoimax` and `wcstoumax` on Linux, from its own payload file.
+`sys/stat.h` adds `fstatat`, `futimens`, `utimensat`, `mknod`, `mknodat` and
+`lchmod` with musl's feature macros and AArch32 time64 symbol names.
+`S_ISFIFO` and `S_ISCHR` had the wrong values and now match musl.
+
+Musl supplies the definitions. The standalone `zero_rt` route of the cross
+targets does not. `test/isa_qemu/virtual_inttypes_stat_at.c` checks
+signatures on every target and runs the calls on x86-64, or elsewhere with
+`-DZEROCC_MUSL_RUNTIME` and a musl toolchain.
+
+Found while testing, not fixed here: the built-in `llabs`/`imaxabs` lowering
+is wrong for 64-bit values on AArch32, and virtual `intmax_t`/`int64_t` are
+`long long` on LP64 where musl uses `long`.
