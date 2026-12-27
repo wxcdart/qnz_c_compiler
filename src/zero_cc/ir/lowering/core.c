@@ -1502,6 +1502,11 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             }
         }
     }
+    /* Temporaries take frame slots from the counter as the body is lowered,
+     * so it starts past the callee-saved save area (Sprint 1342). */
+    int32_t frame_before = c->loc.stack_frame;
+    int32_t frame_floor = BE(c)->callee_save_frame_reserve;
+    if (frame_before < frame_floor) c->loc.stack_frame = frame_floor;
     /* Lower AST to IR (instruction selection). */
     if (struct_loop) struct_loop_emit(c, struct_loop_unsigned);
     else if (scalar_copy) x86_copy_emit(c);
@@ -1572,6 +1577,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
         ir_emit_load(c, VREG_0, BE(c)->fp_reg, -slot);
     }
+    /* No slot was taken: a function without frame needs keeps no frame. */
+    if (frame_before < frame_floor && c->loc.stack_frame == frame_floor) c->loc.stack_frame = frame_before;
     emit_lowered_ir(c, current_fn_idx, is_ms_fn, orig_conv, struct_loop, scalar_copy, fib_loop, scalar_scan); }
 void zero_cc_backend_emit_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms_fn, const ISACallingConvention *orig_conv) {
     emit_lowered_ir(c, current_fn_idx, is_ms_fn, orig_conv, false, false, false, false);

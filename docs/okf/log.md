@@ -84,6 +84,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 - **Sprint 1339** — complex arguments to scalar `ms_abi` parameters.
 - **Sprint 1340**: one System V rule places the SSE-class units of a record argument at the call site (`sysv_call.h`).
 - **Sprint 1341**: `va_arg` two-unit reads take their banks from `ZcSysvClass` and share one cursor rule (`sysv_vaarg.h`).
+- **Sprint 1342**: frame temporaries start past the callee-saved save area; long double leaf returns no longer clobber the caller's registers.
 - **Sprint 1303** — x86-64 nested-function stubs place by-value records and
   16B vectors as System V does (`abi-sysv-x86_64.md`).
 

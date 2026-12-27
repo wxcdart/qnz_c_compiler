@@ -823,6 +823,16 @@ reads each unit's bank from the same `ZcSysvClass` that sizes its fit check,
 and both take the bank's cursor addresses from `zc_va_bank` (`sysv_vaarg.h`).
 The one-register cursor reads and the MEMORY-class reads are unchanged.
 
+**Slice D closed (2026-12-27).** Stubs and `va_start` use
+`zc_sysv_place_value`; the call site and `va_arg` read the shared record
+class. The call site still emits its general register units inline.
+
+**Frame temporaries (Sprint 1342).** A function with no frame slot before its
+body gave a later temporary an offset inside the callee-saved save area, so
+the epilogue restored corrupted registers into the caller. Lowering now starts
+the frame counter at `callee_save_frame_reserve` and gives the frame back when
+nothing was taken. Scenario `s46_callee_saved` checks the registers from GCC.
+
 **Sequencing constraint (Sprint 1296).** Slice B (matrix + known-wrong
 ratchet) and Slice C (placement interface) land before any further ABI
 point fixes. A bug found while reading is recorded as a failing ratchet
