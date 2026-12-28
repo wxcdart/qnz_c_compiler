@@ -1477,7 +1477,7 @@ ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
     }
     if (t == TK_CHAR_LIT) {
         ZCConstVal v = zc_cv_int(c->lex.tokens[*pos].num_val);
-        v.int_tag = TYPE_INT32;
+        v.int_tag = (c->lex.tokens[*pos].int_suffix & 1) ? TYPE_UINT32 : TYPE_INT32;
         (*pos)++;
         return v;
     }

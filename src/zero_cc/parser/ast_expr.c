@@ -758,13 +758,14 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
         }
 
         case TK_CHAR_LIT: {
-            /* Character constant: type int in C, value from the lexer */
+            /* Character constant: value and prefix type from the lexer */
             c->lex.token_pos++;
             ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_INT);
             ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
             n->line = (uint32_t)tok->line;
             n->col = (uint32_t)tok->col;
             n->int_val = tok->num_val;
+            n->flags = (uint16_t)tok->int_suffix;
             return ref;
         }
 

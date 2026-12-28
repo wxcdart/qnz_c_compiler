@@ -1035,7 +1035,7 @@ static int zc_eval_const_quad_primary(ZeroCCCompiler *c, zc_qval *out) {
         c->lex.token_pos++;
     } else if (tt == TK_CHAR_LIT || tt == TK_TRUE || tt == TK_FALSE) {
         v.kind = ZC_QV_INT;
-        v.i = tt == TK_CHAR_LIT ? (int)c->lex.tokens[c->lex.token_pos].num_val : tt == TK_TRUE;
+        v.i = tt == TK_CHAR_LIT ? c->lex.tokens[c->lex.token_pos].num_val : tt == TK_TRUE;
         c->lex.token_pos++;
     } else if (tt == TK_IDENT) {
         const char *nm = c->lex.tokens[c->lex.token_pos].str_val;

@@ -8,6 +8,14 @@
 #include "zero_cc/lexer/state.h"
 #include "zero_cc/types/token.h"
 
+/* C23 6.4.4.4: `u8'x'`, `u'x'` and `U'x'` have types char8_t, char16_t and
+ * char32_t.  Record the kind in int_suffix (the NODE_INT flags) and keep the
+ * value within that type: 64 = unsigned char, 128 = unsigned short, 1 = U. */
+static void zc_char_literal_prefix(ZeroCCToken *tok, char prefix) {
+    tok->int_suffix = prefix == 'U' ? 1 : prefix == 'u' ? 128 : 64;
+    tok->num_val &= prefix == 'U' ? INT64_C(0xFFFFFFFF) : prefix == 'u' ? 0xFFFF : 0xFF;
+}
+
 /* Get next token - main lexer function */
 static inline int zero_cc_lexer_next(ZeroCCLexer *lx, ZeroCCToken *out) {
     if (!lx || !out || !lx->src || !lx->cur) return -1;
@@ -119,6 +127,7 @@ static inline int zero_cc_lexer_next(ZeroCCLexer *lx, ZeroCCToken *out) {
         s++; offset++; col++;
         lx->cur = s; lx->line = line; lx->col = col; lx->offset = offset;
         int ret = is_char ? zero_cc_scan_char(lx, out) : zero_cc_scan_string(lx, out);
+        if (is_char && s[-1] != 'L') zc_char_literal_prefix(out, s[-1]);
         out->src = s - 1;
         out->len++;
         return ret;
@@ -129,6 +138,7 @@ static inline int zero_cc_lexer_next(ZeroCCLexer *lx, ZeroCCToken *out) {
         s += 2; offset += 2; col += 2;
         lx->cur = s; lx->line = line; lx->col = col; lx->offset = offset;
         int ret = is_char ? zero_cc_scan_char(lx, out) : zero_cc_scan_string(lx, out);
+        if (is_char) zc_char_literal_prefix(out, '8');
         out->src = s - 2;
         out->len += 2;
         return ret;

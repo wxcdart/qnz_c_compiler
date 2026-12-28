@@ -452,8 +452,9 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
         return zero_cc_type_double();
     }
     if (t == TK_CHAR_LIT) {
-        (*pos)++;
-        return zero_cc_type_int();
+        uint8_t kind = c->lex.tokens[(*pos)++].int_suffix;
+        return (kind & 64) ? zero_cc_type_uint8() : (kind & 128) ? zero_cc_type_uint16() :
+               (kind & 1) ? zero_cc_type_uint32() : zero_cc_type_int();
     }
     if (t == TK_TRUE || t == TK_FALSE) {
         (*pos)++;

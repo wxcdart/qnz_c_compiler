@@ -138,6 +138,8 @@ TypeInfo *expr_handle_literal(SemContext *ctx, ZeroCCASTNode *node) {
                 } else {
                     el = type_long(ctx->perm_arena);
                 }
+            } else if (node->flags & (64u | 128u)) { /* u8'x', u'x' */
+                el = (node->flags & 64u) ? type_uchar(ctx->perm_arena) : type_ushort(ctx->perm_arena);
             } else {
                 el = type_int_literal(ctx->perm_arena,
                                       (uint8_t)(node->flags & 7u), node->int_val);

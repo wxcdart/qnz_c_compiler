@@ -63,7 +63,10 @@ static bool zc_fp_int_expr(ZeroCCCompiler *c, size_t *pos, int min_prec,
         if (t->int_suffix || t->num_val < 0 || t->num_val > INT32_MAX) return false;
         v = t->num_val;
         break;
-    case TK_CHAR_LIT: v = t->num_val; break;
+    case TK_CHAR_LIT:
+        if (t->int_suffix & 1) return false;
+        v = t->num_val;
+        break;
     case TK_TRUE: v = 1; break;
     case TK_FALSE: break;
     case TK_IDENT: {
@@ -166,7 +169,7 @@ double zc_eval_const_fp_primary(ZeroCCCompiler *c) {
         v = (double)c->lex.tokens[c->lex.token_pos].num_val;
         c->lex.token_pos++;
     } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_CHAR_LIT) {
-        v = (double)(int)c->lex.tokens[c->lex.token_pos].num_val;
+        v = (double)c->lex.tokens[c->lex.token_pos].num_val;
         c->lex.token_pos++;
     } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
         /* FP special constants (Sprint 70, c-torture ieee/copysign1/2):

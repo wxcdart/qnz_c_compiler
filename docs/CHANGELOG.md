@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1072: `u'x'`, `U'x'` and `u8'x'` now have the C23 types `char16_t`, `char32_t` and `unsigned char`, so `sizeof(u'a')` is 2 and `_Generic` picks the right branch.
 - Sprint 1071: `_Atomic struct S s;` (and union or enum) now compiles for locals and members, `_Atomic(struct S)` compiles as a member type, and atomic aggregate members get gcc's alignment.
 - Sprint 1070: typedef lists with grouped declarators, such as `typedef int (*f1)(int), (*f2)(int);`, register every name with its own type.
 - Sprint 1069: regression case for C23 `auto` sizes and values at local, static and file scope. The reported bugs were already fixed on main; no compiler change.
