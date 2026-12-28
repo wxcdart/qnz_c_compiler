@@ -20,6 +20,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1357** — `setup_musl_cross.sh` fetches the GCC source from a mirror list; the SHA-256 still decides what is accepted.
 - **Sprint 1354** — `zero_cc_parse_param_list` re-parses a `name(`-shaped parameter with the declarator parser (C99 6.7.6.3p8).
 - **Sprint 1355** — the function record takes the renamed (`name~N`) parameter names, which the inliner matches against the body.
 - **Sprint 1353** — `vla_dim` references in local types are cloned alongside the deferred (`lto_defer`) function body.

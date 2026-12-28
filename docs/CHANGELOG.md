@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1357: the RV32 libatomic build tries several GNU mirrors for the pinned GCC source, so one unreachable server no longer fails the reference toolchain step.
 - Sprint 1354: a parameter written as `int f(int)` is now accepted and treated as a function pointer. Before, it was a syntax error.
 - Sprint 1356: docs refresh — development plan, architecture map, joint-hardening plan, and Windows plan brought current (Joint 9 queue landed, Joint 10 before Joint 13, `ms_abi` Slice D closed, Sprint 917 expiry undecided). Docs only.
 - Sprint 1355: at `-O2`, inlining a function whose parameter hides a typedef name or enumeration constant could use the wrong value. This came in with 1351 and is fixed.

@@ -215,11 +215,21 @@ SHIM_EOF
   }
   if ! atomic_source_ok "$ATOMIC_SOURCE"; then
     source_tmp=$(mktemp "$ATOMIC_CACHE/.source.XXXXXX")
-    if ! curl --fail --silent --show-error --location --retry 2 \
-      --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 180 \
-      --output "$source_tmp" \
-      "https://ftp.gnu.org/gnu/gcc/$ATOMIC_BASENAME/$ATOMIC_BASENAME.tar.xz" \
-      || ! atomic_source_ok "$source_tmp"; then
+    # Any mirror will do: the SHA-256 above decides what is accepted.
+    for atomic_url in \
+      "https://ftpmirror.gnu.org/gcc/$ATOMIC_BASENAME/$ATOMIC_BASENAME.tar.xz" \
+      "https://mirrors.kernel.org/gnu/gcc/$ATOMIC_BASENAME/$ATOMIC_BASENAME.tar.xz" \
+      "https://sourceware.org/pub/gcc/releases/$ATOMIC_BASENAME/$ATOMIC_BASENAME.tar.xz" \
+      "https://ftp.gnu.org/gnu/gcc/$ATOMIC_BASENAME/$ATOMIC_BASENAME.tar.xz"; do
+      if curl --fail --silent --show-error --location --retry 2 \
+        --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 180 \
+        --output "$source_tmp" "$atomic_url" && atomic_source_ok "$source_tmp"; then
+        break
+      fi
+      echo "RV32 libatomic: no verified source from $atomic_url" >&2
+      : > "$source_tmp"
+    done
+    if ! atomic_source_ok "$source_tmp"; then
       rm -f "$source_tmp"
       echo "RV32 libatomic: could not verify GCC $ATOMIC_VERSION source" >&2
       exit 1
