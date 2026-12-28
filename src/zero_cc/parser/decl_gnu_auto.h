@@ -1,6 +1,7 @@
 #ifndef ZERO_CC_PARSER_DECL_GNU_AUTO_H
 #define ZERO_CC_PARSER_DECL_GNU_AUTO_H
 
+#include "zero_cc/parser/scope_hide.h"
 #include "zero_cc/parser/decl_constexpr.h"
 
 /* Block-scope GNU __auto_type and C23 `auto` have one initialized identifier. Record an
@@ -145,6 +146,12 @@ static inline bool zc_parse_gnu_auto_decl(ZeroCCCompiler *c, ZeroCCASTArena *are
         return true;
     }
     ty.is_restrict = ty.is_atomic = false;
+    /* The declarator is not visible in its initializer: hide an outer typedef
+     * or enumeration constant of this name from the `;` on. */
+    const char *inner = zc_hide_decl_name(c, end, name);
+    if (inner != name)
+        snprintf(c->lex.tokens[pos].str_val, sizeof(c->lex.tokens[pos].str_val), "%s", inner);
+    name = inner;
     ZeroCCSym *sym = zero_cc_add_local(c, name, ty);
     if (!sym) {
         diag_report_error_at_token(c, "out of memory allocating __auto_type variable '%s'", name);
