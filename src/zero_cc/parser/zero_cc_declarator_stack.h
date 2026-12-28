@@ -133,6 +133,21 @@ static inline void zero_cc_declarator_free(ZeroCCDeclarator *d) {
     d->param_zt_names = NULL;
 }
 
+/* Link the runtime bounds of a row type, outermost first, the way array
+ * parameter suffixes are linked. */
+static inline ASTRef zc_chain_row_bounds(ZeroCCASTArena *arena, const ZeroCCType *row) {
+    ASTRef head = AST_NULL;
+    ZeroCCASTNode *tail = NULL;
+    for (; row && row->tag == TYPE_ARRAY; row = row->base) {
+        if (!row->is_vla || !row->vla_dim) continue;
+        ASTRef dim = (ASTRef)row->vla_dim;
+        if (head == AST_NULL) head = dim;
+        else if (tail) tail->next = dim;
+        tail = zero_cc_ast_get(arena, dim);
+    }
+    return head;
+}
+
 /* GNU asm label following a complete declarator:
  *   `asm ( "name" )` / `__asm__ ( "a" "b" )` - a run of string literals
  * inside one balanced paren group (the symbol/register name).  Consumes
@@ -946,6 +961,10 @@ static inline void zero_cc_parse_param_list(
         }
 
         ptype = zero_cc_type_adjust_function_param(ptype);
+        /* `T (*p)[n]` carries its runtime bounds only in the declarator's
+         * type; `T p[][n]` chained them above.  Both evaluate at entry. */
+        if (param_dim_expr == AST_NULL && ptype.tag == TYPE_PTR)
+            param_dim_expr = zc_chain_row_bounds(arena, ptype.base);
         ASTRef p_ref = zero_cc_ast_alloc_node(arena, NODE_DECL);
         ZeroCCASTNode *p_node = zero_cc_ast_get(arena, p_ref);
         p_node->line = c->lex.tokens[c->lex.token_pos].line;

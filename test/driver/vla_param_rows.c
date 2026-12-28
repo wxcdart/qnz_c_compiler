@@ -6,11 +6,6 @@ void reject(int n, int m, int a[n][m]) {
     int b[n][n][n]; b[1][1][1] = 0;
 #endif
 }
-void reject_pointer(int m, int (*a)[m]) {
-#if CASE == 8
-    a[1][0] = 0;
-#endif
-}
 #else
 #define PAREN (4)
 int G = 4;
@@ -28,6 +23,7 @@ static int chars(int m, char a[][m]) { return a[3][1]; }
 static long repeated(int m, long a[m][m]) { return a[1][2] + a[3][3]; }
 static int inner_fixed(int m, int a[][m][2]) { a[1][2][1] += 5; return a[1][2][1]; }
 static int row_sizes(int m, int a[][m]) { return (int)(sizeof a[0] * 1000 + sizeof(*a) * 10 + sizeof a); }
+static int row_pointer(int m, int (*a)[m]) { a[1][0] += 7; return a[1][0] * 100 + (int)sizeof *a; }
 static int short_sizes(int m, short a[m][m]) { return (int)(sizeof(a[0]) * 100 + sizeof a[0][0]); }
 
 int main(void) {
@@ -50,6 +46,7 @@ int main(void) {
     if (row_sizes(4, s) != 16000 + 160 + (int)sizeof(void *)) return 8;
     if (short_sizes(4, (void *)s) != 802) return 9;
     if (open_outer(4, s) != 1213) return 10;
+    if (row_pointer(4, s) != 1716) return 13;
 
     int n = 3, m = four;
     int a[n][m];

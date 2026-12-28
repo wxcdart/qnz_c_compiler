@@ -1486,7 +1486,7 @@ def main():
         for level in ("-O0", "-O2"):
             expect_program(f"vla-param-rows{level}", [src("vla_param_rows.c"), level])
         accepted = []
-        for case in (6, 8):  # row shapes that are not lowered yet
+        for case in (6,):  # row shapes that are not lowered yet
             rc, out, err = run_zerocc([src("vla_param_rows.c"), f"-DCASE={case}", "-c",
                                        "-o", os.devnull])
             if rc == 0 or "variable-length array row" not in err:

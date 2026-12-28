@@ -425,3 +425,5 @@ Sprint 1280: a comma or statement expression whose record value is wider than on
 Sprint 1347: the Linux virtual `inttypes.h` declares the musl `imax*` and `*toimax` functions, and `sys/stat.h` declares the directory-relative and node calls. See the [header inventory](../joint-4-header-inventory.md).
 
 Sprint 1359: the built-in `stdint.h` takes 64-bit and pointer ranks from the target predefines (`__INT64_TYPE__`, `__INTPTR_TYPE__`, ...) and constants from `__SIZEOF_LONG__`; the fast and least types follow musl. Do not spell these types literally in a virtual header. Limits: `__INT_FAST16_TYPE__`/`__INT_FAST32_TYPE__` still predefine the glibc choice, and `--macho` still gets the Linux ranks.
+
+Sprint 1361: a parameter's runtime bounds reach lowering only through its node's `right` chain; a declarator that builds a pointer-to-VLA-row type must chain them there (`zc_chain_row_bounds`).

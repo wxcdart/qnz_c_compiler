@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1361: a parameter written `int (*v)[n]` now works like `int v[][n]`. Before, indexing it was rejected and `sizeof *v` crashed at run time.
 - Sprint 1360: a PE exe or DLL built from one source file now carries Win64 unwind tables by default; `-fno-unwind-tables` or `-fno-seh` turns them off, and `-fno-exceptions` no longer does. `-c` objects and multi-file links still have none.
 - Sprint 917: a native Win64 unwind test now runs in CI: ZeroCC `-fseh` PE DLLs and a GCC reference DLL go through the Windows x64 unwinder, built with pinned WinLibs GCC. No MSVC or MASM.
 - Sprint 1359: the built-in `<stdint.h>` now spells `int64_t` and `intmax_t` as `long` where `long` is 64-bit, `intptr_t` as `int` on 32-bit targets, and adds the `int_fastN_t` and `int_leastN_t` types; 64-bit `PRI*`/`SCN*` use `ll` on 32-bit targets.
