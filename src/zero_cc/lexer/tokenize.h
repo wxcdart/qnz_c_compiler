@@ -56,6 +56,46 @@ static inline void zc_hoist_complex_qualifiers(ZeroCCToken *tokens, size_t count
     }
 }
 
+/* Free token memory */
+static inline void zero_cc_token_free(ZeroCCToken *tok) {
+    if (tok && tok->allocated_str) {
+        free(tok->allocated_str);
+        tok->allocated_str = NULL;
+    }
+}
+
+/* C23 `_BitInt(N)` is not supported.  Say so once per use and read it as
+ * `int`, instead of parsing it as a call to an undeclared function.  A file
+ * that declares its own `_BitInt` identifier or function is left alone. */
+static inline void zc_reject_bitint(ZeroCCCompiler *c) {
+    ZeroCCToken *t = c->lex.tokens;
+    for (size_t i = 0; i < c->lex.token_count; i++) {
+        if (t[i].type != TK_IDENT || strcmp(t[i].str_val, "_BitInt") != 0) continue;
+        if (i + 3 >= c->lex.token_count || t[i + 1].type != TK_LPAREN ||
+            t[i + 2].type == TK_RPAREN || t[i + 2].type == TK_VOID ||
+            t[i + 2].type == TK_CONST || zc_tok_is_arith_spec(&t[i + 2]) ||
+            (t[i + 2].type == TK_IDENT &&
+             (t[i + 3].type == TK_IDENT || t[i + 3].type == TK_STAR)))
+            return; /* the user's own name */
+    }
+    for (size_t i = 0; i < c->lex.token_count; i++) {
+        if (t[i].type != TK_IDENT || strcmp(t[i].str_val, "_BitInt") != 0) continue;
+        size_t end = i + 1;
+        for (int depth = 0; end < c->lex.token_count; end++) {
+            if (t[end].type == TK_LPAREN) depth++;
+            else if (t[end].type == TK_RPAREN && --depth == 0) break;
+        }
+        if (end == c->lex.token_count) return;
+        c->lex.token_pos = i;
+        diag_report_error_at_token(c, "'_BitInt' is not supported");
+        t[i].type = TK_INT;
+        for (size_t k = i + 1; k <= end; k++) zero_cc_token_free(&t[k]);
+        memmove(&t[i + 1], &t[end + 1], (c->lex.token_count - end - 1) * sizeof(*t));
+        c->lex.token_count -= end - i;
+    }
+    c->lex.token_pos = 0;
+}
+
 /* Main tokenization function */
 static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
     if (!src || !c) return;
@@ -177,14 +217,6 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
                 c->lex.tokens[ti].type = TK_IDENT;
             }
         }
-    }
-}
-
-/* Free token memory */
-static inline void zero_cc_token_free(ZeroCCToken *tok) {
-    if (tok && tok->allocated_str) {
-        free(tok->allocated_str);
-        tok->allocated_str = NULL;
     }
 }
 

@@ -190,8 +190,8 @@ def main():
 
         rc, o, e = sh([Z, "-shared", src("multi_b.c"), "-o", os.path.join(work, "libm.so")],
                       env=env, cwd=work)
-        check("-shared with empty PATH: clear error, non-zero exit",
-              rc != 0 and "-shared requires a system linker" in e, e)
+        check("-shared for ELF: clear error, non-zero exit",
+              rc != 0 and "-shared is not supported for ELF targets" in e, e)
 
         # 6. riscv32: headers always come from the sysroot; the link needs the
         # cross-built crt objects (not buildable without a riscv cross gcc).

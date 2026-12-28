@@ -1073,6 +1073,14 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         return -1;
     }
 
+    /* Joint 10 stage 0: an ELF `-shared` link used to produce an ordinary
+     * executable.  Refuse it until there is a PIC code model. */
+    if (opts->is_shared && !opts->is_pe && !opts->is_macho &&
+        !opts->emit_object && !opts->emit_asm && !opts->emit_preproc) {
+        fprintf(stderr, "zerocc: error: -shared is not supported for ELF targets yet "
+                        "(no position-independent code); build a static library instead\n");
+        return -1;
+    }
     return 1; /* Continue with compilation */
 }
 

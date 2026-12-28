@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "zero_cc/core/core.h"
+#include "zero_cc/lexer/lexer.h"
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/emit_helpers.h"
 #include "zero_cc/semantic/decl.h"
@@ -2282,11 +2283,11 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
     if (c->lex.tokens && c->lex.token_count > 0 && c->lex.tokens[0].filename) {
         diag_set_file(&shared_diags, c->lex.tokens[0].filename);
     }
-    /* Initialize compiler's diagnostic buffer */
-    diag_init(&c->diag.buf, tmp);
+    diag_init(&c->diag.buf, tmp); /* the compiler's own buffer */
     if (c->lex.tokens && c->lex.token_count > 0 && c->lex.tokens[0].filename) {
         diag_set_file(&c->diag.buf, c->lex.tokens[0].filename);
     }
+    zc_reject_bitint(c); /* needs the buffer above */
     SemContext shared_ctx;
     if (!sem_context_init(&shared_ctx, perm, tmp, &shared_diags, NULL, c)) {
         zero_cc_type_pool_free();

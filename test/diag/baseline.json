@@ -381,6 +381,23 @@
       "gcc_categories": [
         "pointer-subtraction"
       ]
+    },
+    "55_bitint_unsupported": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 2,
+      "zerocc_categories": [],
+      "gcc_error_count": 4,
+      "gcc_categories": [
+        "expected-punctuator",
+        "undeclared-ident"
+      ]
+    },
+    "56_bitint_user_name": {
+      "expect_rc_zero": true,
+      "zerocc_error_count": 0,
+      "zerocc_categories": [],
+      "gcc_error_count": 0,
+      "gcc_categories": []
     }
   }
 }

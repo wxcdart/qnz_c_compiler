@@ -226,6 +226,7 @@ After tokenizing, a specifier run that names `_Complex` has its `const`/`volatil
 - A leading `_Atomic` on a `struct`/`union`/`enum` specifier is moved behind the specifier before block-scope and member parsing (`zc_atomic_after_aggregate`); members also rewrite `_Atomic(struct S)` this way. An atomic aggregate member of 1, 2, 4, 8 or 16 bytes is aligned to its size (1071). Open: `_Alignof` of an atomic aggregate type name or local object still reports the plain alignment.
 - Prefixed character literals record their kind in the token's `int_suffix`, which becomes the `NODE_INT` flags: `u8` = 64 (`unsigned char`), `u` = 128 (`unsigned short`), `U` = 1 (`unsigned int`); `L` stays `int`. The value is masked to the type in the lexer (1072). Open: `sizeof` of a conditional with two operands narrower than `int` reports the narrow size.
 - `zc_complete_array_from_init` (init_measure.c) gives a `T[]` compound literal type its length; every `sizeof` path calls it (1073). Open: a parenthesized string in a braced `char[]` initializer, `{("abc")}`, is measured as one element.
+- `zc_reject_bitint` (tokenize.h, called once the diagnostic buffer exists) reports each `_BitInt(N)` and reads it as `int`; a file that uses `_BitInt` as its own name is left alone (1075).
 
 ## 11. Preprocessor and virtual headers
 
