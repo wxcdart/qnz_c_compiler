@@ -66,6 +66,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
     if (t == TK_LABEL) return zero_cc_parse_local_labels(c, arena, ctx, line, col, out_ref);
     /* Variable Declaration or Typedef Declaration */
     skip_c23_attributes(c);
+    zc_atomic_after_aggregate(c, false);
     const char *cleanup_default = NULL; c->pend.ms_abi = 0; /* per declaration */
     zero_cc_parse_cleanup_attr(c, &cleanup_default);
     /* Parse alignment, storage specifiers & type qualifiers */

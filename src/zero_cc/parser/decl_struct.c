@@ -16,6 +16,7 @@
 #include "zero_cc/parser/ast_expr.h"
 #include "zero_cc/parser/zero_cc_declarator_stack.h"
 #include "zero_cc/parser/vla_struct.h"
+#include "zero_cc/parser/atomic_spec.h"
 
 void zero_cc_sync_globals_with_struct(ZeroCCCompiler *c, const char *name, const ZeroCCType *complete) {
     if (!c || !name || name[0] == '\0' || !complete) return;
@@ -606,6 +607,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
 
     while (c->lex.tokens[c->lex.token_pos].type != TK_RBRACE && c->lex.tokens[c->lex.token_pos].type != TK_EOF) {
         skip_c23_attributes(c);
+        zc_atomic_after_aggregate(c, true);
         size_t iter_start = c->lex.token_pos;
         size_t member_align = 0;
         if (c->lex.tokens[c->lex.token_pos].type == TK_ALIGNAS) {
@@ -768,12 +770,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
 
             /* Qualifiers after the type specifier qualify the same base
              * as leading qualifiers; do not consume qualifiers after '*'. */
-            while (c->lex.tokens[c->lex.token_pos].type == TK_CONST ||
-                   c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) {
-                st_base_const |= c->lex.tokens[c->lex.token_pos].type == TK_CONST;
-                st_base_volatile |= c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE;
-                c->lex.token_pos++;
-            }
+            bool st_base_atomic = zc_aggregate_post_quals(c, &inner_type, &st_base_const,
+                                                          &st_base_volatile);
 
             if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) {
                 /* Anonymous struct or union member */
@@ -861,7 +859,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     c->lex.token_pos++;
                 }
             }
-            (void)nested_ptr_is_restrict; (void)nested_ptr_is_atomic;
+            (void)nested_ptr_is_restrict;
             /* Sprint 72: function-pointer member with a struct/union/enum
              * return type (`struct B *(*chunkfun)(void *, long);`) - the
              * `(` after the star run is a funcptr declarator (same shape
@@ -1049,6 +1047,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     if (is_ptr) {
                         if (st_base_const) pt.is_const = true;
                         if (st_base_volatile) pt.is_volatile = true;
+                        m->is_atomic = nested_ptr_is_atomic;
+                        m->is_atomic_pointee = st_base_atomic && !nested_ptr_is_atomic;
                         if (dcl_ptr_array_type.tag == TYPE_PTR) {
                             m->base = dcl_ptr_array_type.base;
                             m->is_const = dcl_ptr_array_type.is_const;
@@ -1077,6 +1077,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->base = zero_cc_type_alloc_base(&inner_type);
                         m->is_const = st_base_const;
                         m->is_volatile = st_base_volatile;
+                        m->is_atomic = st_base_atomic;
                     }
                     if (!is_ptr && !is_bitfield && (is_array || is_flexible)) {
                         m->tag = TYPE_ARRAY; /* array-of-struct member in union */
@@ -1160,6 +1161,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     if (is_ptr) {
                         if (st_base_const) pt.is_const = true;
                         if (st_base_volatile) pt.is_volatile = true;
+                        m->is_atomic = nested_ptr_is_atomic;
+                        m->is_atomic_pointee = st_base_atomic && !nested_ptr_is_atomic;
                         if (dcl_ptr_array_type.tag == TYPE_PTR) {
                             m->base = dcl_ptr_array_type.base;
                             m->is_const = dcl_ptr_array_type.is_const;
@@ -1180,6 +1183,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->base = zero_cc_type_alloc_base(&inner_type);
                         m->is_const = st_base_const;
                         m->is_volatile = st_base_volatile;
+                        m->is_atomic = st_base_atomic;
                     }
                     if (!is_ptr && (is_array || is_flexible)) {
                         /* Array of struct/union/enum member (`struct S arr[N]`):

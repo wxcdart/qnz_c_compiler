@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1071: `_Atomic struct S s;` (and union or enum) now compiles for locals and members, `_Atomic(struct S)` compiles as a member type, and atomic aggregate members get gcc's alignment.
 - Sprint 1070: typedef lists with grouped declarators, such as `typedef int (*f1)(int), (*f2)(int);`, register every name with its own type.
 - Sprint 1069: regression case for C23 `auto` sizes and values at local, static and file scope. The reported bugs were already fixed on main; no compiler change.
 - Sprint 1068: a struct or union tag declared in an inner block no longer changes the outer tag; sibling blocks may reuse a tag with a different layout.
