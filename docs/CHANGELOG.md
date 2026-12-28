@@ -2,8 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1354: a parameter written as `int f(int)` is now accepted and treated as a function pointer. Before, it was a syntax error.
 - Sprint 1356: docs refresh — development plan, architecture map, joint-hardening plan, and Windows plan brought current (Joint 9 queue landed, Joint 10 before Joint 13, `ms_abi` Slice D closed, Sprint 917 expiry undecided). Docs only.
-
 - Sprint 1355: at `-O2`, inlining a function whose parameter hides a typedef name or enumeration constant could use the wrong value. This came in with 1351 and is fixed.
 - Sprint 1353: at `-O2`, a static function with a runtime-sized row typedef or multi-dimensional array could crash. Runtime bounds now move with the cloned function body.
 - Sprint 1352: pointer arithmetic on runtime-sized rows (`a + 1`, `v++`, `p - q`) and local row pointers (`int (*p)[m]`) now work; both were rejected.

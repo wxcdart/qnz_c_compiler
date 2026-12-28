@@ -568,6 +568,7 @@ static inline void zero_cc_parse_param_list(
 
         /* Consume the plain star run FIRST so function-pointer branches are
          * reachable after pointer prefixes (`T * (*f)(params)`). */
+        size_t declarator_start = c->lex.token_pos;
         while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_STAR &&
                param_ptr_depth < 16) {
             ppc_const[param_ptr_depth] = false;
@@ -598,7 +599,35 @@ static inline void zero_cc_parse_param_list(
             (strcmp(c->lex.tokens[c->lex.token_pos + 1].str_val, "__zc_ms_abi__") == 0 ||
              strcmp(c->lex.tokens[c->lex.token_pos + 1].str_val, "__zc_sysv_abi__") == 0))
             conv = 1;
-        if (c->lex.token_pos + 1 < c->lex.token_count &&
+        /* C99 6.7.6.3p8: `int f(int)` and `int (*f(int))(int)` declare a
+         * parameter of function type, adjusted to a pointer to it. Parse the
+         * whole declarator, stars included, to keep the return type. */
+        size_t name_at = c->lex.token_pos;
+        if (name_at < c->lex.token_count && c->lex.tokens[name_at].type == TK_LPAREN) {
+            name_at++;
+            while (name_at < c->lex.token_count &&
+                   (c->lex.tokens[name_at].type == TK_STAR || c->lex.tokens[name_at].type == TK_CONST ||
+                    c->lex.tokens[name_at].type == TK_VOLATILE || c->lex.tokens[name_at].type == TK_RESTRICT))
+                name_at++;
+        }
+        if (name_at + 1 < c->lex.token_count && c->lex.tokens[name_at].type == TK_IDENT &&
+            c->lex.tokens[name_at + 1].type == TK_LPAREN &&
+            strncmp(c->lex.tokens[name_at].str_val, "__", 2) != 0) {
+            size_t quick_pos = c->lex.token_pos;
+            c->lex.token_pos = declarator_start;
+            ZeroCCDeclarator dp;
+            if (zero_cc_parse_declarator(c, arena, ctx, &dp, false)) {
+                ptype = zero_cc_declarator_apply(&dp, param_base);
+                ptype_full = true;
+                pname = c->lex.tokens[name_at].str_val;
+            } else {
+                c->lex.token_pos = quick_pos;
+            }
+            zero_cc_declarator_free(&dp);
+        }
+        if (ptype_full) {
+            /* The declarator above consumed the whole parameter. */
+        } else if (c->lex.token_pos + 1 < c->lex.token_count &&
             c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
             (c->lex.tokens[c->lex.token_pos + 1 + conv].type == TK_STAR ||
              (c->lex.token_pos + 3 < c->lex.token_count &&

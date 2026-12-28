@@ -20,6 +20,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1354** — `zero_cc_parse_param_list` re-parses a `name(`-shaped parameter with the declarator parser (C99 6.7.6.3p8).
 - **Sprint 1355** — the function record takes the renamed (`name~N`) parameter names, which the inliner matches against the body.
 - **Sprint 1353** — `vla_dim` references in local types are cloned alongside the deferred (`lto_defer`) function body.
 - **Sprint 1352** — row-pointer arithmetic scales by the runtime row stride; a local `T (*p)[n]` keeps its bound in a hidden slot (`NODE_DECL_ROW_BOUND`).
