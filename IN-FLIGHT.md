@@ -6,7 +6,9 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1349 | [VLA in a loop body leaks stack on aarch64, riscv and aarch32](in-flight/1349.md) | Instinct compiler lane | claimed | `32fb745b` | 2027-01-04T00:48:00-05:00 |  |
 
 ## Parked claims
 
