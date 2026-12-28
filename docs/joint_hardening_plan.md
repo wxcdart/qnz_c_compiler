@@ -398,6 +398,11 @@ process-wide security boundary and can fail under NX/W^X.
 **Gate.** Activation-bound context fixtures (recursion, two live activations,
 foreign GCC caller, capacity exhaustion trap) per ISA as each lands.
 
+**Next slice also consumes** `docs/ms_abi_nested_functions.md` (decided
+2026-12-27): the x86-64 static chain for capturing `ms_abi` nested functions
+is designed once, with this joint's next slice, not before it. Until then the
+122 win64 matrix rows stay marked known-wrong.
+
 ## Joint 8 — Own-linker layout ordering (closed with contract)
 
 **Evidence.** Seven instances in one family, all 2026-12-21: section
