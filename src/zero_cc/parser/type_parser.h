@@ -1044,9 +1044,11 @@ static inline ZeroCCType zc_parse_type_name_with_array(ZeroCCCompiler *c, size_t
      * `u32 volatile *` unparseable (sqlite3.c's WAL casts). */
     while (*pos < c->lex.token_count &&
            (c->lex.tokens[*pos].type == TK_CONST || c->lex.tokens[*pos].type == TK_VOLATILE ||
-            c->lex.tokens[*pos].type == TK_RESTRICT)) {
+            c->lex.tokens[*pos].type == TK_RESTRICT ||
+            (c->lex.tokens[*pos].type == TK_ATOMIC && c->lex.tokens[*pos + 1].type != TK_LPAREN))) {
         if (c->lex.tokens[*pos].type == TK_CONST) q_const = true;
         else if (c->lex.tokens[*pos].type == TK_VOLATILE) q_volatile = true;
+        else if (c->lex.tokens[*pos].type == TK_ATOMIC) ty.is_atomic = true;
         else q_restrict = true;
         (*pos)++;
     }

@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-28T21:42:00Z
+timestamp: 2026-12-28T22:28:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -230,6 +230,9 @@ After tokenizing, a specifier run that names `_Complex` has its `const`/`volatil
 block for its declarations and sets `c->loc.block_value`; the block parser
 types its last item while those are visible. The locals made are never
 lowered, so their names are cleared.
+
+**Query operands.** Array arms of `?:` decay before the result type is
+chosen. A trailing `_Atomic` qualifies like `const` and `volatile`.
 
 **Renamed spellings.** Diagnostics and DWARF cut the `~N` suffix
 (`zc_strip_hide_suffix`); object-file symbol names keep it.

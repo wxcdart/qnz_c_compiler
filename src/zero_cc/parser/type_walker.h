@@ -103,6 +103,9 @@ static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos
         ZeroCCType f = zero_cc_type_of_equality(c, pos);
         t = zc_type_promote_bitfield(t);
         f = zc_type_promote_bitfield(f);
+        /* C11 6.3.2.1p3: an array operand is a pointer to its element. */
+        if (t.tag == TYPE_ARRAY && t.base) t = zero_cc_type_ptr(t.base);
+        if (f.tag == TYPE_ARRAY && f.base) f = zero_cc_type_ptr(f.base);
         if (f.tag == TYPE_PTR && zc_type_span_literal_zero(c, t_start, t_end)) {
             left = f;
         } else if (t.tag == TYPE_PTR && zc_type_span_literal_zero(c, f_start, *pos)) {
