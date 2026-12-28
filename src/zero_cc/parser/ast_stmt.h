@@ -483,7 +483,8 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
         } else if (tp < c->lex.token_count && c->lex.tokens[tp].type == TK_ENUM) {
             zero_cc_stmt_typedef_enum(c);
         } else {
-            zero_cc_stmt_typedef_scalar(c, arena);
+            /* Hidden bound captures of a variably modified typedef. */
+            return zero_cc_stmt_typedef_scalar(c, arena);
         }
         return AST_NULL;
     }

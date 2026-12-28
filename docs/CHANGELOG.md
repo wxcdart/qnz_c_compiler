@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1067: variably modified array typedefs save their bounds once at the declaration; objects of those types work and `sizeof` reports every level.
 - Sprint 1066: file-scope declarator lists give each declarator its own shape; inline-struct pointer declarators take static addresses; pointer-to-array globals initialize from an array name.
 - Sprint 1348: `llabs` and `imaxabs` return correct 64-bit values on 32-bit targets; `labs` uses the 32-bit width of `long` there.
 - Sprint 1347: virtual `inttypes.h` functions and six `sys/stat.h` calls on Linux; fix `S_ISFIFO` and `S_ISCHR`.

@@ -14,6 +14,17 @@
 #include "zero_cc/parser/const_eval.h"
 #include "zero_cc/parser/init_common.h"
 #include "zero_cc/parser/vla_struct.h"
+
+/* True for an array type with at least one runtime bound, all of them saved. */
+static bool zc_typedef_vm_bounds_known(const ZeroCCType *type) {
+    bool runtime = false;
+    for (; type->tag == TYPE_ARRAY && type->base; type = type->base) {
+        if (!type->is_vla) continue;
+        if (!type->vla_dim) return false;
+        runtime = true;
+    }
+    return runtime;
+}
 #include "zero_cc/types/type_info.h"
 
 #include "zero_cc/parser/ast_expr.h"
@@ -1448,19 +1459,28 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 if (runtime_size != AST_NULL) return runtime_size;
             }
 
-            /* VLA typedef operand (`sizeof T` with `typedef double T[n];`):
-             * the size is (runtime dimension) * (static factor in ty.size).
-             * Emit the product as an expression, not a constant. */
-            if (ty.is_vla && ty.tag == TYPE_ARRAY && ty.vla_dim != 0) {
-                ASTRef es_ref = zero_cc_ast_alloc_node(arena, NODE_INT);
-                ZeroCCASTNode *en = zero_cc_ast_get(arena, es_ref);
-                en->int_val = (int64_t)(sz > 0 ? sz : 1);
-                ASTRef sr = zero_cc_ast_alloc_node(arena, NODE_BINOP);
-                ZeroCCASTNode *sn = zero_cc_ast_get(arena, sr);
-                sn->left = (ASTRef)ty.vla_dim;
-                sn->right = es_ref;
-                sn->aux.op = (uint32_t)TK_STAR;
-                return zc_sizeof_as_size_t(c, arena, sr, size_type);
+            /* VLA typedef operand (`sizeof T` with `typedef double T[n][4];`):
+             * the leaf size times every level's bound, runtime or constant. */
+            if (ty.tag == TYPE_ARRAY && zc_typedef_vm_bounds_known(&ty)) {
+                ASTRef total = AST_NULL, factor;
+                const ZeroCCType *level = &ty;
+                for (; level->tag == TYPE_ARRAY && level->base; level = level->base) {
+                    if (level->is_vla) {
+                        factor = (ASTRef)level->vla_dim;
+                    } else {
+                        factor = zero_cc_ast_alloc_node(arena, NODE_INT);
+                        zero_cc_ast_get(arena, factor)->int_val = (int64_t)level->array_len;
+                    }
+                    if (total == AST_NULL) {
+                        total = zero_cc_ast_alloc_node(arena, NODE_INT);
+                        zero_cc_ast_get(arena, total)->int_val = 1;
+                    }
+                    total = zc_offsetof_binop(arena, total, factor, (uint32_t)TK_STAR);
+                }
+                factor = zero_cc_ast_alloc_node(arena, NODE_INT);
+                zero_cc_ast_get(arena, factor)->int_val = (int64_t)(level->size > 0 ? level->size : 1);
+                total = zc_offsetof_binop(arena, total, factor, (uint32_t)TK_STAR);
+                return zc_sizeof_as_size_t(c, arena, total, size_type);
             }
 
             /* GNU variably-modified struct operand (`sizeof struct s`): the

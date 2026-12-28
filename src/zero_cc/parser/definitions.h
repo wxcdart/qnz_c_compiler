@@ -792,7 +792,52 @@ static inline ZeroCCType zc_apply_function_typedef_suffix(
     return result;
 }
 
-static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
+/* `T v;` where `T` is a variably modified array typedef: the bounds come
+ * from the type, not the declarator, but the object is still a VLA. */
+static inline void zc_adopt_vm_typedef(ZeroCCASTArena *arena, const ZeroCCType *type,
+                                bool *has_vla, ASTRef *outer_dim) {
+    if (*has_vla || type->tag != TYPE_ARRAY) return;
+    const ZeroCCType *level = type;
+    while (level->tag == TYPE_ARRAY && level->base && !(level->is_vla && level->vla_dim)) level = level->base;
+    if (level->tag != TYPE_ARRAY || !level->is_vla || !level->vla_dim) return;
+    *has_vla = true;
+    if (type->is_vla) {
+        *outer_dim = (ASTRef)type->vla_dim;
+    } else {
+        *outer_dim = zero_cc_ast_alloc_node(arena, NODE_INT);
+        zero_cc_ast_get(arena, *outer_dim)->int_val = (int64_t)type->array_len;
+    }
+}
+
+/* C99 6.7.8p5: a variably modified typedef's bounds are evaluated once,
+ * where the typedef is declared.  Store each in a hidden local and let the
+ * type refer to that local; the declaration joins the statement list. */
+static inline ASTRef zc_capture_vm_dim(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef dim,
+                                       ASTRef *head, ASTRef *tail) {
+    char name[64];
+    snprintf(name, sizeof(name), "__zc_vm_%zu", c->anon_struct_seq++);
+    ZeroCCType type = zero_cc_type_int64();
+    ZeroCCSym *sym = zero_cc_add_local(c, name, type);
+    if (!sym || !c->sem_ctx) return dim;
+    ASTRef ref = zero_cc_ast_alloc_node(arena, NODE_DECL);
+    ZeroCCASTNode *decl = zero_cc_ast_get(arena, ref);
+    decl->s.str = zero_cc_intern_string(c, name);
+    decl->s_len = strlen(decl->s.str);
+    decl->left = dim;
+    decl->aux.step = (uint32_t)(sym - c->loc.syms) + 1;
+    decl_node_set_type(c->sem_ctx, decl, zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, type));
+    if (*tail == AST_NULL) *head = ref;
+    else zero_cc_ast_get(arena, *tail)->next = ref;
+    *tail = ref;
+    ASTRef use = zero_cc_ast_alloc_node(arena, NODE_IDENT);
+    ZeroCCASTNode *ident = zero_cc_ast_get(arena, use);
+    ident->s.str = zero_cc_intern_string(c, name);
+    ident->s_len = strlen(ident->s.str);
+    return use;
+}
+
+static inline ASTRef zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
+    ASTRef captured = AST_NULL, captured_tail = AST_NULL;
     c->lex.token_pos++; /* consume TK_TYPEDEF */
     size_t td_align = 0;
     (void)zero_cc_parse_aligned_attr(c, &c->lex.token_pos, &td_align);
@@ -1114,7 +1159,7 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
         }
         zero_cc_declarator_free(&decl);
         if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
-        return;
+        return AST_NULL;
     }
 
     size_t grouped = c->lex.token_pos;
@@ -1126,7 +1171,7 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
         ttype = zc_apply_function_typedef_suffix(c, arena, ttype);
         zero_cc_register_typedef(c, alias, ttype);
         if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
-        return;
+        return AST_NULL;
     }
 
     /* Function pointer typedef: typedef RetType (*Alias)(params...);
@@ -1155,7 +1200,7 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
             zero_cc_register_typedef(c, alias, fp_type);
         }
         if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
-        return;
+        return AST_NULL;
     }
 
     if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
@@ -1202,6 +1247,10 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
                             td = zero_cc_eval_const_expr(c);
                         } else {
                             td_expr = parse_expr_ast_internal(c, arena);
+                            if (arena != c->tu_ast_arena) {
+                                td_expr = zc_capture_vm_dim(c, arena, (ASTRef)td_expr,
+                                                            &captured, &captured_tail);
+                            }
                             td_vla = true;
                         }
                     }
@@ -1224,28 +1273,20 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
                         t_dim_count++;
                     }
                 }
+                /* Each level is built as the declarator path builds it, so
+                 * `sizeof` and object declarations see every runtime bound.
+                 * A VLA level's `size` is its element's static factor. */
                 ZeroCCType tt2 = ttype;
                 for (int d = t_dim_count - 1; d >= 0; d--) {
-                    tt2 = zero_cc_type_array(&tt2, (ssize_t)t_dims[d]);
-                }
-                /* VLA dimension: mark it, keep the outermost runtime
-                 * expression, and put the STATIC factor (element size times
-                 * the product of the constant dims) in `size` so
-                 * `sizeof name` = vla_dim * size at runtime. */
-                if (t_dim_count > 0) {
-                    int first_vla = -1;
-                    int64_t static_prod = (ttype.size > 0) ? (int64_t)ttype.size : 1;
-                    for (int d = 0; d < t_dim_count; d++) {
-                        if (t_vla[d]) {
-                            if (first_vla < 0) first_vla = d;
-                        } else {
-                            static_prod *= t_dims[d];
-                        }
-                    }
-                    if (first_vla >= 0) {
+                    if (t_vla[d]) {
+                        ZeroCCType elem = tt2;
+                        tt2 = zero_cc_type_array(&elem, 0);
                         tt2.is_vla = true;
-                        tt2.vla_dim = t_vla_expr[first_vla];
-                        tt2.size = (size_t)(static_prod > 0 ? static_prod : 1);
+                        tt2.vla_dim = t_vla_expr[d];
+                        tt2.size = elem.size > 0 ? elem.size : 1;
+                        tt2.align = 8;
+                    } else {
+                        tt2 = zero_cc_type_array(&tt2, (ssize_t)t_dims[d]);
                     }
                 }
                 ttype = tt2;
@@ -1279,11 +1320,12 @@ static inline void zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena
             if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_IDENT) {
                 while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_SEMI) c->lex.token_pos++;
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
-                return;
+                return AST_NULL;
             }
         } while (1);
     }
     if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) c->lex.token_pos++;
+    return captured;
 }
 
 #endif /* ZERO_CC_STATEMENTS_DEFINITIONS_H */

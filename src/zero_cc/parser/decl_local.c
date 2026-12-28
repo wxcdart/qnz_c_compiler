@@ -1380,11 +1380,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                  * chain in the lowering. */
                 ASTRef vla_dim_expr = AST_NULL;
                 int64_t outer_cv = 0;
-                if (has_any_vla) {
-                    if (!zero_cc_declarator_outer_dim(&decl, arena, &outer_cv, &vla_dim_expr)) {
-                        vla_dim_expr = zero_cc_declarator_vla_dim_expr(&decl);
-                    }
-                } else {
+                if (!has_any_vla || !zero_cc_declarator_outer_dim(&decl, arena, &outer_cv, &vla_dim_expr)) {
                     vla_dim_expr = zero_cc_declarator_vla_dim_expr(&decl);
                 }
 
@@ -1448,6 +1444,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 }
 
                 ZeroCCType decl_type = zero_cc_declarator_apply(&decl, base_decl);
+                zc_adopt_vm_typedef(arena, &decl_type, &has_any_vla, &vla_dim_expr);
                 /* C99 6.7.2.1: objects cannot have function type
                  * (e.g. `func f;` with `typedef int func(void);`). */
                 if (decl_type.is_func) {
@@ -1755,6 +1752,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     } else {
                         nvla_dim_expr = zero_cc_declarator_vla_dim_expr(&next_decl);
                     }
+                    zc_adopt_vm_typedef(arena, &next_type, &nhas_any_vla, &nvla_dim_expr);
 
                     /* C99 6.7.9: an unsized array's outermost dimension is
                      * inferred from its initializer (the mirror of the

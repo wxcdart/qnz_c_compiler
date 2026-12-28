@@ -6,9 +6,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-| Sprint | Title | Owner | Status | Base | Expires | Order |
-| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1067 | [VLA typedef and row sizeof capture](in-flight/1067.md) | Instinct compiler lane | claimed | `3d4d2339` | 2027-01-03T19:25:00-05:00 | after 1065,1066 |
+_None._
 
 ## Parked claims
 
