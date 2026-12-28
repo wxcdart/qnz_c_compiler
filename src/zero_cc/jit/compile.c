@@ -1143,7 +1143,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         if (c->loc.hash_buckets && c->loc.hash_bucket_count > 0) {
             for (size_t b = 0; b < c->loc.hash_bucket_count; b++) c->loc.hash_buckets[b] = -1;
         }
-        c->loc.stack_frame = zc_function_frame_reserve(c); /* Reserve top of frame for callee-saves */
+        c->loc.stack_frame = zc_function_frame_reserve(c, fn->is_ms_abi); /* Reserve top of frame for callee-saves */
 
         /* Stack protector canary slot: sits between local variables and
          * the callee-saved register reserve / saved FP. */
@@ -1472,7 +1472,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 if (c->loc.hash_buckets && c->loc.hash_bucket_count > 0) {
                     for (size_t b = 0; b < c->loc.hash_bucket_count; b++) c->loc.hash_buckets[b] = -1;
                 }
-                c->loc.stack_frame = zc_function_frame_reserve(c);
+                c->loc.stack_frame = zc_function_frame_reserve(c, nf->is_ms_abi);
                 if (c->opts.stack_protector != 0) {
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;

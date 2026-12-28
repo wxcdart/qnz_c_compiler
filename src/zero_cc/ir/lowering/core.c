@@ -1505,7 +1505,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     /* Temporaries take frame slots from the counter as the body is lowered,
      * so it starts past the callee-saved save area (Sprint 1342). */
     int32_t frame_before = c->loc.stack_frame;
-    int32_t frame_floor = BE(c)->callee_save_frame_reserve;
+    int32_t frame_floor = zc_csr_save_bytes(c, is_ms_fn);
     if (frame_before < frame_floor) c->loc.stack_frame = frame_floor;
     /* Lower AST to IR (instruction selection). */
     if (struct_loop) struct_loop_emit(c, struct_loop_unsigned);
@@ -1876,7 +1876,7 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
     live_range_free(&lra);
 
     bool win64_seh = zc_win64_seh(c);
-    int min_reserve = zc_frame_spill_reserve(c, win64_seh && zc_win64_seh_needs_xmm(ir_get_buffer(c), ir_get_count(c)));
+    int min_reserve = zc_frame_spill_reserve(c, is_ms_fn, win64_seh && zc_win64_seh_needs_xmm(ir_get_buffer(c), ir_get_count(c)));
     /* Allocate frame spill slots for any temps that were spilled. */
     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
     c->lowering.ms_xmm_off = 0;
