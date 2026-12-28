@@ -1114,6 +1114,21 @@ def check_hidden_name_spelling(scratch):
           f"rc={rc} err={err!r}")
 
 
+def check_fast_int_predefines(scratch):
+    """The __INT_FAST*_TYPE__ predefines name ZeroCC's <stdint.h> fast types.
+    A driver check: the host compiler that builds test/jit disagrees."""
+    src = scratch / "fast-int.c"
+    pairs = [(f"__{u}INT_FAST{w}_TYPE__", f"{u.lower()}int_fast{w}_t")
+             for u in ("", "U") for w in (8, 16, 32, 64)]
+    terms = " && ".join(f"_Generic(({m})0, {t}: 1, default: 0)" for m, t in pairs[:3] + pairs[4:7])
+    wide = " && ".join(f"sizeof({m}) == sizeof({t})" for m, t in (pairs[3], pairs[7]))
+    src.write_text(f"#include <stdint.h>\nint main(void) {{ return !({terms} && {wide}); }}\n")
+    exe = scratch / "fast-int"
+    rc, _, err = run_zerocc([str(src), "-o", str(exe)])
+    run_rc = subprocess.run([str(exe)]).returncode if rc == 0 else None
+    check("fast-int-predefines", rc == 0 and run_rc == 0, f"rc={rc} run={run_rc} err={err!r}")
+
+
 def check_wide_atomics(scratch):
     artifact = scratch / "wide-atomic.output"
     source = src("wide_atomic_operations.c")
@@ -1184,7 +1199,7 @@ PARALLEL_CHECKS = [
     "check_jit_phase_reporting", "check_preprocessed_assembly",
     "check_grouped_brace_address", "check_grouped_array_decay",
     "check_null_base_offset_diagnostics", "check_wide_atomics",
-    "check_hidden_name_spelling",
+    "check_hidden_name_spelling", "check_fast_int_predefines",
     "check_member_load_width", "check_fib_edge_loop",
     "check_scalar_reduce", "check_scan_byte_mul33",
     "check_halfword_extends", "check_scan_cursor_oracle",

@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-28T22:28:00Z
+timestamp: 2026-12-28T23:13:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -230,6 +230,9 @@ After tokenizing, a specifier run that names `_Complex` has its `const`/`volatil
 block for its declarations and sets `c->loc.block_value`; the block parser
 types its last item while those are visible. The locals made are never
 lowered, so their names are cleared.
+
+**Fast integer types.** Predefines and the virtual `stdint.h` follow musl;
+glibc's 64-bit `int_fast16_t`/`int_fast32_t` are not matched.
 
 **Query operands.** Array arms of `?:` decay before the result type is
 chosen. A trailing `_Atomic` qualifies like `const` and `volatile`.

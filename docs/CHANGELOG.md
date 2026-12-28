@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1373: `__INT_FAST8/16/32_TYPE__` (and the unsigned forms) now name the same types as the `<stdint.h>` ZeroCC supplies (`signed char`, `int`, `int`, as musl does). Before, they said `long`. A library built by GCC against glibc uses 8-byte `int_fast16_t`/`int_fast32_t`, which ZeroCC's header does not match; that is unchanged.
 - Sprint 1372: `_Atomic` written after the type (`struct T _Atomic *`, `_Alignof(int _Atomic)`) is accepted, and `sizeof`/`typeof` of `c ? a : b` on arrays gives the pointer type. Before, the first was a syntax error and `sizeof` silently returned the array's size.
 - Sprint 1371: variable-length arrays work in `-mthumb` GNU assembly (`-S`). Before, the assembly did not assemble. Thumb object files written directly by ZeroCC (`-c`) are still broken for most programs, with or without VLAs.
 - Sprint 1370: statement expressions work inside `sizeof`, `__typeof__` and `__auto_type` initializers, so nested `MIN`/`MAX` macros built on `__typeof__` now compile. Before this they were rejected with `invalid constant expression`.

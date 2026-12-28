@@ -96,13 +96,14 @@ void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_
     zero_cc_cpp_define_obj(cpp, "__UINT_LEAST16_TYPE__", "unsigned short");
     zero_cc_cpp_define_obj(cpp, "__UINT_LEAST32_TYPE__", "unsigned int");
     zero_cc_cpp_define_obj(cpp, "__UINT_LEAST64_TYPE__", "long unsigned int");
-    zero_cc_cpp_define_obj(cpp, "__INT_FAST8_TYPE__", "long int");
-    zero_cc_cpp_define_obj(cpp, "__INT_FAST16_TYPE__", "long int");
-    zero_cc_cpp_define_obj(cpp, "__INT_FAST32_TYPE__", "long int");
+    /* Fast types follow the virtual <stdint.h>, which follows musl. */
+    zero_cc_cpp_define_obj(cpp, "__INT_FAST8_TYPE__", "signed char");
+    zero_cc_cpp_define_obj(cpp, "__INT_FAST16_TYPE__", "int");
+    zero_cc_cpp_define_obj(cpp, "__INT_FAST32_TYPE__", "int");
     zero_cc_cpp_define_obj(cpp, "__INT_FAST64_TYPE__", "long int");
-    zero_cc_cpp_define_obj(cpp, "__UINT_FAST8_TYPE__", "long unsigned int");
-    zero_cc_cpp_define_obj(cpp, "__UINT_FAST16_TYPE__", "long unsigned int");
-    zero_cc_cpp_define_obj(cpp, "__UINT_FAST32_TYPE__", "long unsigned int");
+    zero_cc_cpp_define_obj(cpp, "__UINT_FAST8_TYPE__", "unsigned char");
+    zero_cc_cpp_define_obj(cpp, "__UINT_FAST16_TYPE__", "unsigned int");
+    zero_cc_cpp_define_obj(cpp, "__UINT_FAST32_TYPE__", "unsigned int");
     zero_cc_cpp_define_obj(cpp, "__UINT_FAST64_TYPE__", "long unsigned int");
     zero_cc_cpp_define_obj(cpp, "__INTMAX_TYPE__", "long int");
     zero_cc_cpp_define_obj(cpp, "__UINTMAX_TYPE__", "long unsigned int");
