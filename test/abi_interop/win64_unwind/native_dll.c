@@ -1,4 +1,4 @@
-/* No imports or CRT. Called from the Windows SDK test harness. */
+/* No imports or CRT. Called from the native MinGW harness. */
 typedef int (*visit_fn)(void *);
 
 __declspec(dllexport) int zc_unwind_fixed(visit_fn inspect, void *ctx) {

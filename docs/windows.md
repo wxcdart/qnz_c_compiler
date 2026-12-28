@@ -98,13 +98,12 @@ relying on any line.
   and GPR/XMM save slots into `.pdata`/`.xdata`, with an RBP chain that
   survives realigned bodies. COFF multi-translation-unit input remains
   outside that path.
-- **Native unwind proof is parked.** Sprint 917 (MinGW-only native Win64
-  unwind test, Instinct compiler lane, parked claim expiring
-  2026-12-28 17:45 ET, renew/unpark/release undecided) is parked on the board: pinned
-  Scoop WinLibs GCC harness, GNU-assembly bridge, GCC reference DLL and
-  ZeroCC DLL through the same native Windows unwinder. This plan does
-  not unpark, transfer, or duplicate it; it is the named evidence slice
-  for the unwinder.
+- **Native unwind test (Sprint 917).** CI builds ZeroCC PE DLLs on Linux
+  (`-fseh`, `-O0` and `-O2`) and runs them with a GCC reference DLL through
+  the Windows x64 unwinder on a `windows-2025` runner, using a pinned WinLibs
+  GCC harness (`test/abi_interop/win64_unwind/run.py`). It covers six frame
+  shapes in single-translation-unit DLLs. Without `-fseh` ZeroCC emits no
+  `.pdata`, so the frames cannot be unwound.
 - **Verification today is structural.** `make test-pe`
   (`tools/verify/pe_tests.py`) checks PE32+ headers, subsystems, import
   and export tables, section layout, COFF objects, CLI spellings, and an
@@ -181,9 +180,8 @@ startup/import-library plumbing in `pe_writer.c`:
   does not produce, that gap is named here with the smallest honest
   bridge (for example linking MinGW `crt2.o`/import libraries) rather
   than papered over.
-- Sprint 917's native unwind harness, when its owner unparks it, is the
-  unwinder evidence; until then SEH claims stay at the Sprint 900
-  structural level and say so.
+- Sprint 917's native unwind test is the unwinder evidence for those six
+  frame shapes only; wider SEH claims stay structural.
 - Exit criterion: native CI runs green on the exact landed tree, and
   the README/OKF support language is updated in the same sprint that
   first observes them — not before.
@@ -264,10 +262,8 @@ than by whichever slice touches the code first:
 - Whether the PE layout contract extends Joint 8 or stands beside it.
 - Windows CI shape: hosted runner per-push, nightly, or path-filtered,
   following the existing CI tier rules rather than a Windows exception.
-- Sprint 917 disposition stays with its owner (parked claim expiring
-  2026-12-28 17:45 ET; renew/unpark/release undecided at the
-  2026-12-28 review); this plan names it as evidence and does not
-  schedule it.
+- Whether ZeroCC should emit unwind tables by default for PE targets, as
+  the Win64 ABI expects, instead of only under `-fseh`.
 
 ## References
 
