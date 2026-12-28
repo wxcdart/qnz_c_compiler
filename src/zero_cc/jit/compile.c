@@ -296,6 +296,28 @@ bool zero_cc_parse_fn_declarator(
 
 static size_t zc_grouped_fn_decl_end(const ZeroCCCompiler *c, size_t at);
 
+/* True when an array/pointer chain carries a runtime bound expression. */
+static bool zc_type_has_vla_dim(const ZeroCCType *t) {
+    for (; t && (t->tag == TYPE_ARRAY || t->tag == TYPE_PTR); t = t->base)
+        if (t->tag == TYPE_ARRAY && t->is_vla && t->vla_dim) return true;
+    return false;
+}
+
+/* A runtime bound is an AST reference held in the type, which cloning a
+ * function body does not follow.  Clone each bound into `to` and give the
+ * local its own copy of the type chain. */
+static void zc_rehome_vla_dims(ZeroCCType *t, ZeroCCASTArena *from, ZeroCCASTArena *to,
+                               Arena *perm) {
+    if (!zc_type_has_vla_dim(t)) return;
+    if (t->tag == TYPE_ARRAY && t->is_vla && t->vla_dim)
+        t->vla_dim = (size_t)zero_cc_ast_clone(from, (ASTRef)t->vla_dim, to);
+    ZeroCCType *base = t->base ? (ZeroCCType *)arena_alloc(perm, sizeof(*base)) : NULL;
+    if (!base) return;
+    *base = *t->base;
+    t->base = base;
+    zc_rehome_vla_dims(base, from, to, perm);
+}
+
 void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {  /* Sprint 114: extern, called from compile_unit.c */
     /* Skip static / inline / const / _Noreturn */
     bool fn_noreturn = false;
@@ -1330,6 +1352,10 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                         if (fn->lto_locals) {
                             memcpy(fn->lto_locals, c->loc.syms, c->loc.count * sizeof(ZeroCCSym));
                             fn->lto_local_count = c->loc.count;
+                            /* Parameters keep their bounds in param_dim_exprs. */
+                            for (size_t li = 0; li < fn->lto_local_count; li++)
+                                if (!fn->lto_locals[li].is_param)
+                                    zc_rehome_vla_dims(&fn->lto_locals[li].type, &arena, tu_arena, perm);
                         }
                     }
                     fn->lto_stack_frame = c->loc.stack_frame;
@@ -1711,6 +1737,12 @@ void zero_cc_lower_deferred_fn(ZeroCCCompiler *c, ZeroCCFunction *fn) {
     ZeroCCASTArena work_arena;
     zero_cc_ast_arena_init(&work_arena, 1024);
     ASTRef work_body = zero_cc_ast_clone((ZeroCCASTArena *)fn->ast_arena, (ASTRef)fn->lto_body, &work_arena);
+    if (work_body != AST_NULL) {
+        for (size_t li = 0; li < c->loc.count; li++)
+            if (!c->loc.syms[li].is_param)
+                zc_rehome_vla_dims(&c->loc.syms[li].type, (ZeroCCASTArena *)fn->ast_arena,
+                                   &work_arena, fn->perm_arena);
+    }
 
     c->syms.has_pending_lowering_fn = true;
     c->syms.pending_lowering_fn_idx = (size_t)(fn - c->syms.functions);
