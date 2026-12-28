@@ -1555,10 +1555,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                  * latest-wins, so type-dependent initializers must resolve
                  * the symbol of this declaration (see lowering_local_sym). */
                 if (sym) dn->aux.step = (uint32_t)((size_t)(sym - c->loc.syms)) + 1;
-                if (has_any_vla && decl_type.tag == TYPE_ARRAY) {
-                    dn->flags |= NODE_DECL_IS_VLA;
-                    dn->right = vla_dim_expr; /* outermost runtime dimension expr */
-                }
+                zc_decl_note_vla(dn, &decl_type, has_any_vla, vla_dim_expr);
                 if (defines_vla_struct) {
                     /* This declaration DEFINES the VLA struct: the lowering
                      * captures the member dimensions at definition time. */
@@ -1828,10 +1825,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     }
                     if (next_dn->cleanup_fn && !arena->first_cleanup_decl) arena->first_cleanup_decl = next_decl_ref;
                     if (next_sym) next_dn->aux.step = (uint32_t)((size_t)(next_sym - c->loc.syms)) + 1;
-                    if (nhas_any_vla && next_type.tag == TYPE_ARRAY) {
-                        next_dn->flags |= NODE_DECL_IS_VLA;
-                        next_dn->right = nvla_dim_expr; /* outermost runtime dimension expr */
-                    }
+                    zc_decl_note_vla(next_dn, &next_type, nhas_any_vla, nvla_dim_expr);
 
                     /* Attach type to AST node for semantic analysis */
                     decl_node_set_type(ctx, next_dn, next_ti);

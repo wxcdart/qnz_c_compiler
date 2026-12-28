@@ -2,20 +2,8 @@
  * size. Row uses that are not lowered yet must be errors (CASE builds). */
 #ifdef CASE
 void reject(int n, int m, int a[n][m]) {
-#if CASE == 1
-    int *p = *(a + 1); (void)p;
-#elif CASE == 2
-    a++;
-#elif CASE == 3
-    a += 1;
-#elif CASE == 4
-    int (*p)[m] = a; p[1][0] = 0;
-#elif CASE == 5
-    typedef int Row[m]; Row *r = 0; r[1][0] = 0;
-#elif CASE == 6
+#if CASE == 6
     int b[n][n][n]; b[1][1][1] = 0;
-#elif CASE == 7
-    int b[n][n]; (void)((b + 1) - b);
 #endif
 }
 void reject_pointer(int m, int (*a)[m]) {

@@ -232,7 +232,7 @@ static ASTRef zc_cleanup_visit(ZeroCCCleanup *p, ASTRef ref, ZeroCCCleanupEdge e
     }
     case NODE_DECL:
         zc_cleanup_list(p, &n->left, edge, depth, false);
-        if (n->flags & NODE_DECL_IS_VLA) {
+        if (n->flags & NODE_DECL_HAS_BOUND) {
             zc_cleanup_visit(p, n->right, edge, depth);
         }
         if (n->cleanup_fn) {

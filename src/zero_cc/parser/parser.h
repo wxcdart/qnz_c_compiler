@@ -93,6 +93,9 @@ typedef enum {
                                              * initializer expression during
                                              * semantic analysis */
 #define NODE_DECL_GNU_AUTO    (1u << 4)  /* GNU __auto_type: name starts after initializer */
+#define NODE_DECL_ROW_BOUND   (1u << 5)  /* `T (*p)[n]`: right = n */
+/* `right` is a runtime bound, not a function body. */
+#define NODE_DECL_HAS_BOUND   (NODE_DECL_IS_VLA | NODE_DECL_ROW_BOUND)
     NODE_TYPEDEF_DECL,/* struct/enum/scalar typedef */
     NODE_STATIC_ASSERT/* left = cond */,
     NODE_COMMA,       /* left = lhs, right = rhs (comma operator) */

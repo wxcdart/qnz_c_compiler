@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1352: pointer arithmetic on runtime-sized rows (`a + 1`, `v++`, `p - q`) and local row pointers (`int (*p)[m]`) now work; both were rejected.
 - Sprint 1351: an inner variable, parameter, typedef or enumerator now hides an outer typedef name or enumeration constant until its scope ends. Before, `(T) * y` was read as a cast, and inner names could leak past their block.
 - Sprint 1350: `h.p->v` no longer segfaults when `h` is a local struct with a
   pointer member. The member-chain walk now starts from the member's own slot.

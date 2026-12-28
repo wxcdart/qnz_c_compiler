@@ -498,6 +498,10 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             }
         }
     }
+    if (node->flags & NODE_DECL_ROW_BOUND) {
+        ZeroCCSym *row_ptr = lowering_local_sym(c, node, node->s.str);
+        if (row_ptr) zc_capture_row_bound(c, arena, row_ptr, node->right);
+    }
     if (node->flags & NODE_DECL_IS_VLA) {
         c->lowering.vla.has_runtime_vla = true;
         c->lowering.vla.vla_count++;
@@ -2701,7 +2705,7 @@ void lower_node(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
             break;
         case NODE_DECL:
             /* If this is a function definition (has body in right), lower the body */
-            if (!(node->flags & NODE_DECL_IS_VLA) && node->right != AST_NULL) {
+            if (!(node->flags & NODE_DECL_HAS_BOUND) && node->right != AST_NULL) {
                 lower_stmt_block(c, arena, node->right);
             } else {
                 /* C initializers see their own declaration. GNU __auto_type

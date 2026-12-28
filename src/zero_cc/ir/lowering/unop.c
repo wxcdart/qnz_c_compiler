@@ -13,6 +13,8 @@
 int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
         if (node->aux.op == TK_INC || node->aux.op == TK_DEC) {
             ZeroCCASTNode *operand = zero_cc_ast_get(arena, node->left);
+            int row_res = zc_vm_row_incdec(c, arena, node);
+            if (row_res != TEMP_NONE) return row_res;
             {
                 int cx_res;
                 if (zc_incdec_complex_part(c, arena, node, operand, &cx_res))

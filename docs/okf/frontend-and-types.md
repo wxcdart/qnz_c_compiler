@@ -228,6 +228,7 @@ After tokenizing, a specifier run that names `_Complex` has its `const`/`volatil
 - Prefixed character literals record their kind in the token's `int_suffix`, which becomes the `NODE_INT` flags: `u8` = 64 (`unsigned char`), `u` = 128 (`unsigned short`), `U` = 1 (`unsigned int`); `L` stays `int`. The value is masked to the type in the lexer (1072). Open: `sizeof` of a conditional with two operands narrower than `int` reports the narrow size.
 - `zc_complete_array_from_init` (init_measure.c) gives a `T[]` compound literal type its length; every `sizeof` path calls it (1073). Open: a parenthesized string in a braced `char[]` initializer, `{("abc")}`, is measured as one element.
 - `zc_reject_bitint` (tokenize.h, called once the diagnostic buffer exists) reports each `_BitInt(N)` and reads it as `int`; a file that uses `_BitInt` as its own name is left alone (1075).
+- Variably modified rows (one runtime dimension below the pointer): `zc_vm_row_sym` (lvalue.c) finds the variable that carries the stride of a pointer expression; `+`, `-`, `+=`, `++` and indexing scale by it. A local `T (*p)[n]` evaluates `n` at its declaration (1352). Open: the parameter spelling `T (*v)[n]`, pointers over two or more runtime dimensions, and `sizeof *p` after `n` changes.
 - VLA stack reclaim: lowering zeroes a saved-SP slot per VLA at function entry; every `vla_alloc` emitter saves SP there the first time and restores it on re-entry (x86-64 earlier, other ISAs 1349). Thumb does not emit VLA allocation correctly and is not covered.
 
 ## 11. Preprocessor and virtual headers

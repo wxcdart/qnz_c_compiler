@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1352** — row-pointer arithmetic scales by the runtime row stride; a local `T (*p)[n]` keeps its bound in a hidden slot (`NODE_DECL_ROW_BOUND`).
 - **Sprint 1351** — block-scope hiding of typedef names and enumeration constants by token renaming (`parser/scope_hide.h`).
 - **Sprint 1350** — `lower_member_chain_addr` starts from the SROA member slot when the chain's first segment is a scalar-replaced member (`h.p->v` segfaulted).
 - **Sprint 1349** — the aarch64, riscv and aarch32 `vla_alloc` emitters (raw and text) honor the saved-SP watermark slot.

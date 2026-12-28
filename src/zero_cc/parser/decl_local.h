@@ -31,4 +31,17 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
 bool zero_cc_parse_local_labels(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                 SemContext *ctx, uint32_t line, uint32_t col, ASTRef *out_ref);
 
+/* Hang a variably modified declaration's runtime bound on its node: a VLA's
+ * outermost dimension, or the row bound of a `T (*p)[n]` pointer. */
+static inline void zc_decl_note_vla(ZeroCCASTNode *dn, const ZeroCCType *type,
+                                    bool has_any_vla, ASTRef outer_dim) {
+    if (has_any_vla && type->tag == TYPE_ARRAY) {
+        dn->flags |= NODE_DECL_IS_VLA;
+        dn->right = outer_dim;
+    } else if (type->tag == TYPE_PTR && type->base && type->base->is_vla && type->base->vla_dim) {
+        dn->flags |= NODE_DECL_ROW_BOUND;
+        dn->right = (ASTRef)type->base->vla_dim;
+    }
+}
+
 #endif /* ZERO_CC_PARSER_DECL_LOCAL_H */
