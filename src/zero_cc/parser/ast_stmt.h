@@ -562,11 +562,15 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
 
         ASTRef head = AST_NULL;
         ASTRef tail = AST_NULL;
+        size_t last_item = 0;
+        ZeroCCType *value = c->loc.block_value; /* asked for by the walker */
+        c->loc.block_value = NULL;
 
         while (c->lex.token_pos < c->lex.token_count &&
                c->lex.tokens[c->lex.token_pos].type != TK_RBRACE &&
                c->lex.tokens[c->lex.token_pos].type != TK_EOF) {
             size_t entry_pos = c->lex.token_pos;
+            last_item = entry_pos;
             ASTRef s = zero_cc_parse_stmt_ast(c, arena, ctx);
             if (s != AST_NULL) {
                 if (head == AST_NULL) {
@@ -617,6 +621,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
             bn->aux.alt = locals_at_entry + 1;
             bn->aux.step = (uint32_t)(c->loc.count + 1);
         }
+        if (value && last_item) zc_type_of_block_tail(c, last_item, value);
         zc_end_local_scope(c, locals_at_entry, c->loc.count);
         return block_ref;
     }

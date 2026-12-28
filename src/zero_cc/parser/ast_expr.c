@@ -1371,7 +1371,9 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             pos++; /* consume TK_SIZEOF */
             size_t operand_pos = pos;
             bool has_paren = false;
-            if (pos < c->lex.token_count && c->lex.tokens[pos].type == TK_LPAREN) {
+            /* `sizeof ({...})`: that `(` belongs to the statement expression. */
+            if (pos < c->lex.token_count && c->lex.tokens[pos].type == TK_LPAREN &&
+                c->lex.tokens[pos + 1].type != TK_LBRACE) {
                 has_paren = true;
                 pos++;
             }

@@ -448,7 +448,7 @@ int64_t eval_sizeof(ZeroCCCompiler *c, size_t *pos)
 {
     (*pos)++; /* consume TK_SIZEOF */
     bool has_paren = false;
-    if (c->lex.tokens[*pos].type == TK_LPAREN) {
+    if (c->lex.tokens[*pos].type == TK_LPAREN && c->lex.tokens[*pos + 1].type != TK_LBRACE) {
         has_paren = true;
         (*pos)++; /* consume '(' */
     }

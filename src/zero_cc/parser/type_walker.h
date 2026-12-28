@@ -417,6 +417,67 @@ static inline ZeroCCType zc_type_symbol_postfix(ZeroCCCompiler *c, size_t *pos, 
     return ty;
 }
 
+/* Grouping does not terminate a postfix operand: `(a)[i]`,
+ * `((c ? a : b).c)` or `(x)++` keep the suffix inside sizeof. */
+static inline ZeroCCType zc_type_of_suffixes(ZeroCCCompiler *c, size_t *pos, ZeroCCType ty) {
+    while (*pos < c->lex.token_count) {
+        ZeroCCTokType pt = c->lex.tokens[*pos].type;
+        if (pt == TK_INC || pt == TK_DEC) { (*pos)++; continue; }
+        if (pt == TK_LBRACKET && (ty.tag == TYPE_ARRAY || ty.tag == TYPE_PTR)) {
+            ty = zc_type_of_subscript(c, pos, ty);
+            continue;
+        }
+        if (pt == TK_DOT || pt == TK_ARROW) {
+            (*pos)++;
+            if (c->lex.tokens[*pos].type == TK_IDENT) {
+                ty = zero_cc_type_find_member(c, ty, (*pos)++);
+            }
+            continue;
+        }
+        if (pt == TK_LPAREN && (ty.is_func || ty.is_func_ptr)) {
+            /* `sizeof ((f)(3))`: a call through a parenthesized designator. */
+            ty = zc_type_call_result(c, pos, ty);
+            continue;
+        }
+        break;
+    }
+    return ty;
+}
+
+/* The value type of a block whose last item starts at token `last`, typed
+ * while the block's own declarations are still in scope. */
+static inline void zc_type_of_block_tail(ZeroCCCompiler *c, size_t last, ZeroCCType *value) {
+    while (last + 1 < c->lex.token_count && c->lex.tokens[last].type == TK_IDENT &&
+           c->lex.tokens[last + 1].type == TK_COLON)
+        last += 2; /* `label: expr;` */
+    ZeroCCTokType first = c->lex.tokens[last].type;
+    if (first == TK_LBRACE || first == TK_RBRACE || first == TK_IF || first == TK_FOR ||
+        first == TK_WHILE || first == TK_SWITCH || first == TK_DO || first == TK_RETURN ||
+        (first != TK_LPAREN && zero_cc_tok_is_type_start(c, last)))
+        return;
+    *value = zero_cc_type_of_comma(c, &last);
+}
+
+/* The type of `({ ... })`, entered with *pos on the `{`. The block is parsed
+ * for its declarations; its locals are never lowered, so their names go. */
+static inline ZeroCCType zc_type_of_stmt_expr(ZeroCCCompiler *c, size_t *pos) {
+    size_t saved_pos = c->lex.token_pos, entry = c->loc.count;
+    ZeroCCType value = zero_cc_type_void();
+    ZeroCCASTArena scratch;
+    zero_cc_ast_arena_init(&scratch, 64);
+    c->lex.token_pos = *pos;
+    c->loc.block_value = &value;
+    (void)zero_cc_parse_stmt_ast(c, &scratch, c->sem_ctx);
+    size_t end = c->lex.token_pos;
+    zero_cc_ast_arena_free(&scratch);
+    c->lex.token_pos = saved_pos;
+    *pos = end; /* after the restore: `pos` may be &c->lex.token_pos */
+    for (size_t i = entry; i < c->loc.count; i++) c->loc.syms[i].name[0] = '\0';
+
+    if (c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
+    return value;
+}
+
 static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
 {
     ZeroCCTokType t = c->lex.tokens[*pos].type;
@@ -518,6 +579,10 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
     if (t == TK_ATOMIC) { (*pos)++; if (c->lex.tokens[*pos].type == TK_LPAREN) { (*pos)++; } ZeroCCType ty = zero_cc_type_of_primary(c, pos); if (c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++; ty.is_atomic = true; return ty; }
     if (t == TK_LPAREN) {
         (*pos)++;
+        if (c->lex.tokens[*pos].type == TK_LBRACE && c->syms.fn_typedef_base) {
+            ZeroCCType value = zc_type_of_stmt_expr(c, pos);
+            return zc_type_of_suffixes(c, pos, value);
+        }
         /* Could be cast, compound literal, or parenthesized expression */
         if (*pos < c->lex.token_count && zero_cc_tok_is_type_start(c, *pos)) {
             /* Cast: (type) expr, or Compound Literal: (type){ ... } */
@@ -562,30 +627,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
         }
         ZeroCCType ty = zero_cc_type_of_comma(c, pos);
         if (c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
-        /* Grouping does not terminate a postfix operand: `(a)[i]`,
-         * `((c ? a : b).c)` or `(x)++` keep the suffix inside sizeof. */
-        while (*pos < c->lex.token_count) {
-            ZeroCCTokType pt = c->lex.tokens[*pos].type;
-            if (pt == TK_INC || pt == TK_DEC) { (*pos)++; continue; }
-            if (pt == TK_LBRACKET && (ty.tag == TYPE_ARRAY || ty.tag == TYPE_PTR)) {
-                ty = zc_type_of_subscript(c, pos, ty);
-                continue;
-            }
-            if (pt == TK_DOT || pt == TK_ARROW) {
-                (*pos)++;
-                if (c->lex.tokens[*pos].type == TK_IDENT) {
-                    ty = zero_cc_type_find_member(c, ty, (*pos)++);
-                }
-                continue;
-            }
-            if (pt == TK_LPAREN && (ty.is_func || ty.is_func_ptr)) {
-                /* `sizeof ((f)(3))`: a call through a parenthesized designator. */
-                ty = zc_type_call_result(c, pos, ty);
-                continue;
-            }
-            break;
-        }
-        return ty;
+        return zc_type_of_suffixes(c, pos, ty);
     }
     if (t == TK_IDENT) {
         const char *name = c->lex.tokens[*pos].str_val;
