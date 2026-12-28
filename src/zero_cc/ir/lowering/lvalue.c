@@ -134,7 +134,18 @@ int lower_member_chain_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
         ZeroCCSym *sym = zero_cc_find_local(c, base_node->s.str);
         ZeroCCGlobalVar *ggv = (sym && !sym->is_extern) ? NULL : find_global_var(c, base_node->s.str);
         if (sym && !sym->is_extern) {
-            addr = zc_sym_addr(c, sym, 0);
+            /* A scalar-replaced member has its own slot: start the walk
+             * there, not at the unused contiguous object. */
+            int slot = TEMP_NONE;
+            if (sym->is_sroa) slot = zero_cc_sroa_member_offset(c, arena, stack[n - 2]->left);
+            if (slot != TEMP_NONE) {
+                addr = zc_alloc_temp(c);
+                ir_emit_lea(c, addr, BE(c)->fp_reg, -slot);
+                n--;
+                base_node = NULL;
+            } else {
+                addr = zc_sym_addr(c, sym, 0);
+            }
         } else if (ggv) {
             addr = zc_alloc_temp(c);
             ir_emit_global_addr(c, addr, ggv);
