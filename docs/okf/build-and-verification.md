@@ -108,7 +108,7 @@ ctest --test-dir build/cmake-smoke --output-on-failure
 PIC/shared status (Sprint 1152): there is no PIC code model yet —
 `-fPIC`/`-fPIE` only set `disable_fib_loop`, raw-emitter objects carry
 absolute `R_X86_64_64` global addresses (`DT_TEXTREL` under `gcc -shared`),
-and ELF `-shared` is rejected with a diagnostic (1075; `-fPIC` is still accepted). The staged PIC-lite design
+ELF `-shared` is rejected with a diagnostic (1075), and `-fPIC`/`-fPIE` print a warning and keep compiling (1358, the maintainer's choice over an error). The staged PIC-lite design
 (no-interposition contract, one address-materialization classification
 function, full PIC only if needed) is recorded under Joint 10 in
 `docs/joint_hardening_plan.md` (recorded under Joint 5 in Sprint 1152,

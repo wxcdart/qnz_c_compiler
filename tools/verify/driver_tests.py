@@ -1874,6 +1874,15 @@ def main():
         ok = rc == 2
         check("compat-flags-accepted", ok, f"rc={rc} err={err!r}")
 
+        # 11a. -fPIC/-fPIE have no code model on ELF: warn once, keep compiling
+        for flags, want in ((["-fPIC"], "-fPIC"), (["-fpic"], "-fpic"), (["-fPIE"], "-fPIE"),
+                            (["-fpie"], "-fpie"), (["-fPIC", "-fno-PIC"], None),
+                            (["-fPIC", "-w"], None), ([], None)):
+            rc, _, err = run_zerocc([*flags, "-c", "compat.c", "-o", "compat.o"], cwd=dep_dir)
+            said = err.count("has no effect: ELF output is not position-independent")
+            ok = rc == 0 and said == (1 if want else 0) and (not want or f"warning: {want} " in err)
+            check(f"pic-warning{''.join(flags) or '-none'}", ok, f"rc={rc} err={err!r}")
+
         # 11b. -L<dir> -l<name> own-linker archive resolution
         lib_dir = Path(dep_dir) / "libtest"
         lib_dir.mkdir(exist_ok=True)

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1358: `-fPIC` and `-fPIE` now print a warning on ELF targets, because the output is not position-independent. Compilation continues; `-w` silences it.
 - Sprint 1357: the RV32 libatomic build tries several GNU mirrors for the pinned GCC source, so one unreachable server no longer fails the reference toolchain step.
 - Sprint 1354: a parameter written as `int f(int)` is now accepted and treated as a function pointer. Before, it was a syntax error.
 - Sprint 1356: docs refresh — development plan, architecture map, joint-hardening plan, and Windows plan brought current (Joint 9 queue landed, Joint 10 before Joint 13, `ms_abi` Slice D closed, Sprint 917 expiry undecided). Docs only.

@@ -105,6 +105,8 @@ typedef struct {
     int is_fat;             /* --fat / --macho-fat / --universal: package Mach-O slices into universal binary (Sprint 270) */
     int is_shared;          /* -shared: emit dynamic library (.so / .dll / .dylib) */
     bool disable_fib_loop;   /* -fPIC/-fPIE or -fno-optimize-sibling-calls */
+    const char *pic_flag;    /* the last -fPIC/-fPIE spelling in effect */
+    bool inhibit_warnings;   /* -w */
     int is_thumb;           /* -mthumb: generate ARM Thumb / Thumb-2 code (Sprint 275) */
     int is_windows_gui;     /* -mwindows: Windows GUI subsystem (subsystem = 2) */
     int is_win64_abi;       /* -mabi=ms / -mabi=win64: Microsoft x64 Calling Convention */
@@ -902,6 +904,11 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                  strcmp(arg, "-fsemantic-interposition") == 0 ||
                  strcmp(arg, "-fno-optimize-sibling-calls") == 0) {
             opts->disable_fib_loop = true;
+            if (arg[2] == 'P' || arg[2] == 'p') opts->pic_flag = arg;
+        }
+        else if (strcmp(arg, "-fno-PIC") == 0 || strcmp(arg, "-fno-pic") == 0 ||
+                 strcmp(arg, "-fno-PIE") == 0 || strcmp(arg, "-fno-pie") == 0) {
+            opts->pic_flag = NULL;
         }
         else if (arg[0] == '-' && arg[1] == 'f' && arg[2]) {
             if (opts->verbose) fprintf(stderr, "zerocc: note: ignoring '%s' (flag not implemented yet)\n", arg);
@@ -961,6 +968,7 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             /* Warning controls (Sprint 70): -w suppresses all warnings -
              * zerocc's diagnostics are error-shaped and not gated on a
              * warning level, so accepting it is a no-op. */
+            if (strcmp(arg, "-w") == 0) opts->inhibit_warnings = true;
             if (opts->verbose) fprintf(stderr, "zerocc: note: ignoring '%s' (warning control)\n", arg);
         }
         else if (strncmp(arg, "--param", 7) == 0) {
@@ -1080,6 +1088,12 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         fprintf(stderr, "zerocc: error: -shared is not supported for ELF targets yet "
                         "(no position-independent code); build a static library instead\n");
         return -1;
+    }
+    /* Joint 10 stage 0: say so instead of silently ignoring the request. */
+    if (opts->pic_flag && !opts->inhibit_warnings && !opts->is_pe && !opts->is_macho &&
+        !opts->emit_preproc) {
+        fprintf(stderr, "zerocc: warning: %s has no effect: ELF output is not "
+                        "position-independent yet\n", opts->pic_flag);
     }
     return 1; /* Continue with compilation */
 }
