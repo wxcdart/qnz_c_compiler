@@ -72,6 +72,16 @@ properties union, both drop when any input lacks them, and NEEDED
 properties union and survive inputs without a note. Malformed notes
 and unsupported property types are rejected, never stripped.
 
+## PE/COFF objects (1364)
+
+COFF keeps the addend in the patched field, so the object writer clears every
+RIP-relative field it emits a relocation for. Static initializers become
+`.data` ADDR64 relocations, zero-initialized globals live in `.bss`, const
+globals stay in `.data`, and internal-linkage symbols use the STATIC storage
+class, which `zero_cc_pe_link_objects` never matches across objects. The direct
+(single compilation) writer patches the same addresses itself. Both use
+`pe_data_reloc_ref`, so a new `target_kind` is classified in one place.
+
 ## Repeated static archives
 
 Sprint 818 coalesces input spellings that refer to the same physical archive and the same bytes. Identity comes from the opened file, so relative/absolute spellings and symlinks share one extraction state without suppressing same-named definitions from distinct archives. If file identity is unavailable, only identical path spellings and unchanged content are coalesced. The existing greedy fixpoint already revisits every input archive and is unchanged. The linker gate covers all three alias forms and a genuine conflict across distinct archives.

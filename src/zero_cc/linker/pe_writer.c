@@ -12,6 +12,7 @@
 #include "zero_cc.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/linker/pe_unwind.h"
+#include "zero_cc/linker/pe_data_ref.h"
 
 static inline uint32_t pe_align_up(uint32_t val, uint32_t align) {
     if (align == 0) return val;
@@ -538,6 +539,42 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
         }
     }
 
+    /* An undefined function whose address the code takes without calling it. */
+    for (size_t i = 0; i < comp->out.reloc_count; i++) {
+        ZeroCCReloc *r = &comp->out.relocs[i];
+        const char *sym = r->target_symbol;
+        if (r->is_call || r->is_abs_call || strncmp(sym, "__imp_", 6) == 0 ||
+            strncmp(sym, "__data_", 7) == 0 || find_global_var(comp, sym)) continue;
+        ZeroCCFunction *fn = zero_cc_find_function_by_symbol(comp, sym);
+        if (!fn || (!fn->is_prototype && !fn->is_dllimport)) continue;
+        bool found = false;
+        for (size_t j = 0; j < num_imports; j++) {
+            if (strcmp(imports[j].name, sym) == 0) found = true;
+        }
+        if (!found && num_imports < 256) {
+            snprintf(imports[num_imports].name, sizeof(imports[num_imports].name), "%s", sym);
+            imports[num_imports].dll = pe_classify_symbol_dll(sym);
+            num_imports++;
+        }
+    }
+
+    /* A function whose address appears only in a static initializer. */
+    for (size_t i = 0; i < comp->out.data_reloc_count; i++) {
+        const ZeroCCDataReloc *dr = &comp->out.data_relocs[i];
+        if (dr->target_kind != 3) continue;
+        PeDataRef ref = pe_data_reloc_ref(comp, dr);
+        if (ref.sec != PE_REF_EXTERN) continue;
+        bool found = false;
+        for (size_t j = 0; j < num_imports; j++) {
+            if (strcmp(imports[j].name, ref.name) == 0) found = true;
+        }
+        if (!found && num_imports < 256) {
+            snprintf(imports[num_imports].name, sizeof(imports[num_imports].name), "%s", ref.name);
+            imports[num_imports].dll = pe_classify_symbol_dll(ref.name);
+            num_imports++;
+        }
+    }
+
     /* Group imports by DLL */
     const char *dll_names[16];
     size_t num_dlls = 0;
@@ -920,6 +957,20 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
                 uint64_t va = ZERO_CC_PE_DEFAULT_IMAGE_BASE + data_rva + (uint64_t)gv->data_offset;
                 if (gv->is_bss) va += (uint64_t)comp->out.data_section.length;
                 memcpy(full_text + stub_size + r->text_patch_offset, &va, 8);
+            } else {
+                /* The address of a function: defined here, or through its thunk. */
+                ZeroCCFunction *fn = zero_cc_find_function_by_symbol(comp, r->target_symbol);
+                uint64_t va = 0;
+                if (fn && !fn->is_prototype && !fn->is_dllimport) {
+                    va = ZERO_CC_PE_DEFAULT_IMAGE_BASE + text_rva + (uint64_t)stub_size + fn->text_offset;
+                } else {
+                    for (size_t k = 0; k < num_imports; k++) {
+                        if (strcmp(imports[k].name, r->target_symbol) == 0) {
+                            va = ZERO_CC_PE_DEFAULT_IMAGE_BASE + text_rva + (uint64_t)imports[k].thunk_offset;
+                        }
+                    }
+                }
+                if (va) memcpy(full_text + stub_size + r->text_patch_offset, &va, 8);
             }
         }
     }
@@ -930,6 +981,32 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
         uint32_t rip_at_next = text_rva + (uint32_t)stub_size + (uint32_t)sr->text_patch_offset + 4;
         int32_t rel = (int32_t)(target_rva - rip_at_next);
         memcpy(full_text + stub_size + sr->text_patch_offset, &rel, 4);
+    }
+
+    for (size_t i = 0; i < comp->out.data_reloc_count; i++) {
+        const ZeroCCDataReloc *dr = &comp->out.data_relocs[i];
+        size_t size = pe_data_reloc_size(comp, dr);
+        if (size == 0) continue;
+        uint8_t *slot = (uint8_t *)comp->out.data_section.data + dr->data_patch_offset;
+        if (dr->target_kind == 6) {
+            int64_t diff = (int64_t)dr->target_data_offset;
+            memcpy(slot, &diff, size);
+            continue;
+        }
+        PeDataRef ref = pe_data_reloc_ref(comp, dr);
+        uint64_t rva = 0;
+        if (ref.sec == PE_REF_TEXT) rva = text_rva + stub_size + ref.off;
+        else if (ref.sec == PE_REF_DATA) rva = data_rva + ref.off;
+        else if (ref.sec == PE_REF_RDATA) rva = rdata_rva + ref.off;
+        else if (ref.sec == PE_REF_BSS) rva = data_rva + comp->out.data_section.length + ref.off;
+        else {
+            for (size_t k = 0; k < num_imports; k++) {
+                if (strcmp(imports[k].name, ref.name) == 0) rva = text_rva + imports[k].thunk_offset + ref.off;
+            }
+            if (rva == 0) fprintf(stderr, "zerocc: undefined reference to '%s'\n", ref.name);
+        }
+        uint64_t va = rva ? ZERO_CC_PE_DEFAULT_IMAGE_BASE + rva : 0;
+        memcpy(slot, &va, size);
     }
 
     /* 9. Construct Headers */
@@ -1234,199 +1311,6 @@ bool zero_cc_pe_write_coff_obj(const char *filename,
     return true;
 }
 
-static uint32_t add_coff_symbol(ZeroCCCoffSymbol *syms, uint32_t *sym_count,
-                                char *strtab, uint32_t *strtab_size,
-                                const char *name, uint32_t value,
-                                int16_t section, uint16_t type, uint8_t storage_class)
-{
-    uint32_t idx = (*sym_count)++;
-    ZeroCCCoffSymbol *s = &syms[idx];
-    memset(s, 0, sizeof(*s));
-    s->value = value;
-    s->section_number = section;
-    s->type = type;
-    s->storage_class = storage_class;
-
-    size_t len = strlen(name);
-    if (len <= 8) {
-        memcpy(s->name.short_name, name, len);
-    } else {
-        s->name.long_name.zeroes = 0;
-        s->name.long_name.offset = *strtab_size;
-        memcpy(strtab + *strtab_size, name, len + 1);
-        *strtab_size += (uint32_t)(len + 1);
-    }
-    return idx;
-}
-
-bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *comp) {
-    if (!filename || !comp) return false;
-
-    FILE *f = fopen(filename, "wb");
-    if (!f) return false;
-
-    uint16_t num_sections = 3; /* .text, .data, .rdata */
-    ZeroCCCoffFileHeader hdr;
-    memset(&hdr, 0, sizeof(hdr));
-    hdr.machine = ZERO_CC_IMAGE_FILE_MACHINE_AMD64;
-    hdr.number_of_sections = num_sections;
-    hdr.time_date_stamp = (uint32_t)time(NULL);
-    hdr.size_of_optional_header = 0;
-    hdr.characteristics = 0;
-
-    #define MAX_COFF_SYMS 2048
-    #define MAX_COFF_RELOCS 4096
-    ZeroCCCoffSymbol syms[MAX_COFF_SYMS];
-    uint32_t sym_count = 0;
-    char strtab[65536];
-    uint32_t strtab_size = 4;
-
-    /* Section symbols: .text (1), .data (2), .rdata (3) */
-    add_coff_symbol(syms, &sym_count, strtab, &strtab_size, ".text", 0, 1, 0, ZERO_CC_IMAGE_SYM_CLASS_STATIC);
-    add_coff_symbol(syms, &sym_count, strtab, &strtab_size, ".data", 0, 2, 0, ZERO_CC_IMAGE_SYM_CLASS_STATIC);
-    add_coff_symbol(syms, &sym_count, strtab, &strtab_size, ".rdata", 0, 3, 0, ZERO_CC_IMAGE_SYM_CLASS_STATIC);
-
-    /* Defined function symbols */
-    for (size_t i = 0; i < comp->syms.function_count; i++) {
-        ZeroCCFunction *fn = &comp->syms.functions[i];
-        if (fn->name[0] && !fn->is_prototype && !fn->is_external && !fn->lto_eliminated) {
-            add_coff_symbol(syms, &sym_count, strtab, &strtab_size,
-                            fn->name, (uint32_t)fn->text_offset, 1, 0x20, ZERO_CC_IMAGE_SYM_CLASS_EXTERNAL);
-        }
-    }
-
-    /* Global variable symbols */
-    for (size_t i = 0; i < comp->syms.global_var_count; i++) {
-        ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
-        if (gv->name[0] && !gv->alias_target[0] && !gv->lto_eliminated) {
-            int16_t sec_num = gv->type.is_const ? 3 : 2;
-            add_coff_symbol(syms, &sym_count, strtab, &strtab_size,
-                            gv->name, (uint32_t)gv->data_offset, sec_num, 0, ZERO_CC_IMAGE_SYM_CLASS_EXTERNAL);
-        }
-    }
-
-    /* Relocations for .text */
-    ZeroCCCoffReloc text_relocs[MAX_COFF_RELOCS];
-    uint32_t text_reloc_count = 0;
-
-    /* String relocations (.rdata symbol is index 2) */
-    for (size_t i = 0; i < comp->out.str_reloc_count && text_reloc_count < MAX_COFF_RELOCS; i++) {
-        ZeroCCStringReloc *sr = &comp->out.str_relocs[i];
-        if (comp->out.text_section.data && sr->text_patch_offset + 4 <= comp->out.text_section.length) {
-            uint32_t val = (uint32_t)sr->rodata_offset;
-            memcpy(comp->out.text_section.data + sr->text_patch_offset, &val, 4);
-        }
-        text_relocs[text_reloc_count].virtual_address = (uint32_t)sr->text_patch_offset;
-        text_relocs[text_reloc_count].symbol_table_index = 2;
-        text_relocs[text_reloc_count].type = ZERO_CC_IMAGE_REL_AMD64_REL32;
-        text_reloc_count++;
-    }
-
-    /* Relocations from comp->out.relocs */
-    for (size_t i = 0; i < comp->out.reloc_count && text_reloc_count < MAX_COFF_RELOCS; i++) {
-        ZeroCCReloc *r = &comp->out.relocs[i];
-        const char *target = r->target_symbol;
-        if (strncmp(target, "__data_", 7) == 0) target += 7;
-
-        /* Find symbol in syms */
-        uint32_t target_sym_idx = 0;
-        bool found = false;
-        for (uint32_t s = 0; s < sym_count; s++) {
-            const char *sname = (syms[s].name.long_name.zeroes == 0 && syms[s].name.long_name.offset >= 4)
-                                ? strtab + syms[s].name.long_name.offset
-                                : syms[s].name.short_name;
-            if (strncmp(sname, target, strlen(target)) == 0) {
-                target_sym_idx = s;
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            target_sym_idx = add_coff_symbol(syms, &sym_count, strtab, &strtab_size,
-                                             target, 0, 0, r->is_call ? 0x20 : 0, ZERO_CC_IMAGE_SYM_CLASS_EXTERNAL);
-        }
-
-        text_relocs[text_reloc_count].virtual_address = (uint32_t)r->text_patch_offset;
-        text_relocs[text_reloc_count].symbol_table_index = target_sym_idx;
-        text_relocs[text_reloc_count].type = r->is_call ? ZERO_CC_IMAGE_REL_AMD64_REL32 : ZERO_CC_IMAGE_REL_AMD64_ADDR64;
-        text_reloc_count++;
-    }
-
-    /* Calculate layout */
-    uint32_t header_size = (uint32_t)(sizeof(ZeroCCCoffFileHeader) + num_sections * sizeof(ZeroCCSectionHeader));
-    uint32_t text_offset = header_size;
-    uint32_t text_size = (uint32_t)comp->out.text_section.length;
-    uint32_t text_relocs_offset = text_offset + text_size;
-    uint32_t text_relocs_size = text_reloc_count * (uint32_t)sizeof(ZeroCCCoffReloc);
-
-    uint32_t data_offset = text_relocs_offset + text_relocs_size;
-    uint32_t data_size = (uint32_t)comp->out.data_section.length;
-
-    uint32_t rdata_offset = data_offset + data_size;
-    uint32_t rdata_size = (uint32_t)comp->out.rodata_section.length;
-
-    uint32_t symtab_offset = rdata_offset + rdata_size;
-
-    /* Fill string table size in first 4 bytes */
-    memcpy(strtab, &strtab_size, 4);
-
-    hdr.pointer_to_symbol_table = symtab_offset;
-    hdr.number_of_symbols = sym_count;
-
-    ZeroCCSectionHeader sec[3];
-    memset(sec, 0, sizeof(sec));
-
-    /* .text */
-    memcpy(sec[0].name, ".text\0\0\0", 8);
-    sec[0].size_of_raw_data = text_size;
-    sec[0].pointer_to_raw_data = (text_size > 0) ? text_offset : 0;
-    sec[0].pointer_to_relocations = (text_reloc_count > 0) ? text_relocs_offset : 0;
-    sec[0].number_of_relocations = (uint16_t)text_reloc_count;
-    sec[0].characteristics = ZERO_CC_IMAGE_SCN_CNT_CODE |
-                             ZERO_CC_IMAGE_SCN_MEM_EXECUTE |
-                             ZERO_CC_IMAGE_SCN_MEM_READ;
-
-    /* .data */
-    memcpy(sec[1].name, ".data\0\0\0", 8);
-    sec[1].size_of_raw_data = data_size;
-    sec[1].pointer_to_raw_data = (data_size > 0) ? data_offset : 0;
-    sec[1].characteristics = ZERO_CC_IMAGE_SCN_CNT_INITIALIZED_DATA |
-                             ZERO_CC_IMAGE_SCN_MEM_READ |
-                             ZERO_CC_IMAGE_SCN_MEM_WRITE;
-
-    /* .rdata */
-    memcpy(sec[2].name, ".rdata\0\0", 8);
-    sec[2].size_of_raw_data = rdata_size;
-    sec[2].pointer_to_raw_data = (rdata_size > 0) ? rdata_offset : 0;
-    sec[2].characteristics = ZERO_CC_IMAGE_SCN_CNT_INITIALIZED_DATA |
-                             ZERO_CC_IMAGE_SCN_MEM_READ;
-
-    fwrite(&hdr, 1, sizeof(hdr), f);
-    fwrite(sec, 1, sizeof(sec), f);
-
-    if (comp->out.text_section.data && text_size > 0) {
-        fwrite(comp->out.text_section.data, 1, text_size, f);
-    }
-    if (text_reloc_count > 0) {
-        fwrite(text_relocs, sizeof(ZeroCCCoffReloc), text_reloc_count, f);
-    }
-    if (comp->out.data_section.data && data_size > 0) {
-        fwrite(comp->out.data_section.data, 1, data_size, f);
-    }
-    if (comp->out.rodata_section.data && rdata_size > 0) {
-        fwrite(comp->out.rodata_section.data, 1, rdata_size, f);
-    }
-    if (sym_count > 0) {
-        fwrite(syms, sizeof(ZeroCCCoffSymbol), sym_count, f);
-    }
-    if (strtab_size > 4) {
-        fwrite(strtab, 1, strtab_size, f);
-    }
-
-    fclose(f);
-    return true;
-}
-
 /* ========================================================================= */
 /* Windows PE/COFF Multi-TU Relocatable Object Linker (Sprint 259)           */
 /* ========================================================================= */
@@ -1632,7 +1516,8 @@ bool zero_cc_pe_link_objects(const char *filename,
     for (size_t i = 0; i < obj_count; i++) {
         for (size_t s = 0; s < objs[i].symbol_count; s++) {
             ZeroCCCoffSymParsed *cs = &objs[i].symbols[s];
-            if (cs->section_number > 0 && cs->name[0] != '\0') {
+            if (cs->section_number > 0 && cs->name[0] != '\0' &&
+                cs->storage_class != ZERO_CC_IMAGE_SYM_CLASS_STATIC) {
                 int16_t sidx = cs->section_number - 1;
                 if (sidx >= 0 && (size_t)sidx < objs[i].section_count) {
                     const char *sname = objs[i].sections[sidx].name;

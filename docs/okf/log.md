@@ -20,6 +20,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1364** — PE COFF objects: clean REL32 addends, exact symbol match, `.data` relocations, `.bss`, internal-linkage symbols; function addresses in the direct PE writer.
 - **Sprint 1363** — ms_abi/Win64 frames reserve all seven callee-saved GPR slots.
 - **Sprint 1362** — parenthesized string initializers, narrow `?:` sizeof, row-pointer `sizeof *p`, atomic aggregate `_Alignof`.
 - **Sprint 1361** — `(*v)[n]` parameters record their runtime row bound for entry evaluation.

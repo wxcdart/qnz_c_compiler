@@ -21,6 +21,7 @@ import os
 import platform
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -1161,6 +1162,7 @@ def check_wide_atomics(scratch):
 # in declaration order so counts and failure attribution are identical
 # to the serial run. ZC_TEST_JOBS=1 forces serial.
 PARALLEL_CHECKS = [
+    "check_pe_object_link",
     "check_ms_abi_csr",
     "check_jit_phase_reporting", "check_preprocessed_assembly",
     "check_grouped_brace_address", "check_grouped_array_decay",
@@ -1203,6 +1205,74 @@ def check_ms_abi_csr(scratch):
     for level in range(4):
         got, detail = build([BIN, "--target", "x86-64", f"-O{level}"])
         check(f"ms-abi-csr-O{level}", got == want, detail if got is None else f"got {got!r} want {want!r}")
+
+
+def _coff_tables(path):
+    """Sections, symbols and relocations of a COFF object."""
+    data = path.read_bytes()
+    count = struct.unpack_from("<H", data, 2)[0]
+    symoff, nsyms = struct.unpack_from("<II", data, 8)
+    strings = data[symoff + 18 * nsyms:]
+    symbols = []
+    for i in range(nsyms):
+        raw = data[symoff + 18 * i:symoff + 18 * (i + 1)]
+        if raw[:4] == b"\0\0\0\0":
+            off = struct.unpack_from("<I", raw, 4)[0]
+            name = strings[off:strings.index(b"\0", off)]
+        else:
+            name = raw[:8].rstrip(b"\0")
+        section, _, klass = struct.unpack_from("<hHB", raw, 12)
+        symbols.append((name.decode(), section, klass))
+    sections = {}
+    for i in range(count):
+        head = data[20 + 40 * i:60 + 40 * i]
+        size, raw, reloff = struct.unpack_from("<III", head, 16)
+        nrel = struct.unpack_from("<H", head, 32)[0]
+        relocs = []
+        for r in range(nrel):
+            at, sym, kind = struct.unpack_from("<IIH", data, reloff + 10 * r)
+            relocs.append((symbols[sym][0], kind, data[raw + at:raw + at + 4]))
+        sections[head[:8].rstrip(b"\0").decode()] = (size, relocs)
+    return sections, {s[0]: (s[1], s[2]) for s in symbols}
+
+
+def check_pe_object_link(scratch):
+    """PE objects carry exact symbols and clean addends (Sprint 1364)."""
+    a, b = (os.path.join(ROOT, "test", "driver", f"pe_link_{n}.c") for n in "ab")
+    want = "2 101 3 6 2002 101\n3 5 12 3 2 7\nhey\nhey\n"
+    wine = shutil.which("wine")
+    for level in (0, 2):
+        obj_a, obj_b, exe = scratch / "pe_a.obj", scratch / "pe_b.obj", scratch / "pe.exe"
+        steps = [[a, "-c", "-o", obj_a], [b, "-c", "-o", obj_b], [obj_b, obj_a, "-o", exe]]
+        for args in steps:
+            p = subprocess.run([BIN, "-mpe", f"-O{level}", *args], capture_output=True, text=True, timeout=60)
+            if p.returncode or "undefined reference" in p.stderr:
+                check(f"pe-object-link-O{level}", False, p.stderr[:1200])
+                return
+        sections, symbols = _coff_tables(obj_a)
+        errors = []
+        text, data = sections[".text"][1], sections[".data"][1]
+        calls = [r for r in text if r[1] == 4 and not r[0].startswith(".")]
+        if any(r[2] != b"\0\0\0\0" for r in calls):
+            errors.append("REL32 field not cleared")
+        if not {"add2", "abcdefgh"} <= set(symbols):
+            errors.append("missing function symbol")
+        if not {".text", ".rdata", ".data", ".bss", "puts"} <= {r[0] for r in data}:
+            errors.append(f".data relocations: {[r[0] for r in data]}")
+        if symbols.get("helper", (0, 0))[1] != 3 or symbols.get("cg", (0, 0))[0] != 2:
+            errors.append(f"helper/cg symbols: {symbols.get('helper')} {symbols.get('cg')}")
+        if symbols.get("bz", (0, 0))[0] != 4 or sections.get(".bss", (0, []))[0] < 20000:
+            errors.append("zero-initialized array not in .bss")
+        check(f"pe-object-link-O{level}", not errors, "; ".join(errors))
+        if wine:
+            for label, inputs in (("objects", [obj_b, obj_a]), ("sources", [a, b])):
+                p = subprocess.run([BIN, "-mpe", f"-O{level}", *inputs, "-o", exe],
+                                   capture_output=True, text=True, timeout=60)
+                if p.returncode == 0:
+                    p = subprocess.run([wine, exe], capture_output=True, text=True, timeout=60)
+                got = p.stdout.replace("\r\n", "\n")
+                check(f"pe-object-run-{label}-O{level}", p.returncode == 0 and got == want,
+                      f"rc={p.returncode} got {got!r}")
 
 
 def _run_one_check(name):
