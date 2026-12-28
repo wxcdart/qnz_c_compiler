@@ -20,6 +20,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1360** — single-unit PE images emit `.pdata`/`.xdata` by default; COFF objects and multi-unit links still do not.
 - **Sprint 917** — native Win64 unwind test (MinGW-only) added to CI; PE output needs `-fseh` for `.pdata`.
 - **Sprint 1359** — built-in `stdint.h`/`inttypes.h` take 64-bit and pointer ranks from the target predefines, matching musl.
 - **Sprint 1358** — the driver warns for `-fPIC`/`-fPIE` on ELF (Joint 10 stage 0 complete).

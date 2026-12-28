@@ -251,6 +251,7 @@ static void add_include_dir_opt(CompileOptions *opts, const char *dir, bool syst
 
 static int parse_args(int argc, char **argv, CompileOptions *opts) {
     memset(opts, 0, sizeof(*opts));
+    opts->emit_seh = -1; /* resolved once the target and mode are known */
     opts->opt_level = 1; /* Default -O1 */
     opts->omit_frame_pointer = -1; /* Default: omit for fixed frames at -O1+ */
     opts->std_dialect = ZC_STD_GNU11; /* Default: gnu11 (C11 + GNU extensions) */
@@ -617,7 +618,7 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         else if (strcmp(arg, "-fseh") == 0 || strcmp(arg, "-funwind-tables") == 0 || strcmp(arg, "-fexceptions") == 0) {
             opts->emit_seh = 1;
         }
-        else if (strcmp(arg, "-fno-seh") == 0 || strcmp(arg, "-fno-unwind-tables") == 0 || strcmp(arg, "-fno-exceptions") == 0) {
+        else if (strcmp(arg, "-fno-seh") == 0 || strcmp(arg, "-fno-unwind-tables") == 0) {
             opts->emit_seh = 0;
         }
         else if ((strcmp(arg, "--target") == 0 && i + 1 < argc) || strncmp(arg, "--target=", 9) == 0) {
@@ -1094,6 +1095,12 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         !opts->emit_preproc) {
         fprintf(stderr, "zerocc: warning: %s has no effect: ELF output is not "
                         "position-independent yet\n", opts->pic_flag);
+    }
+    /* Win64 expects unwind tables, so a PE image gets them unless refused.
+     * Only the single-unit writer emits .pdata; COFF objects do not yet. */
+    if (opts->emit_seh < 0) {
+        opts->emit_seh = opts->is_pe && !opts->emit_object && !opts->emit_asm &&
+                         opts->input_count == 1;
     }
     return 1; /* Continue with compilation */
 }

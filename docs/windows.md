@@ -94,16 +94,17 @@ relying on any line.
   the parked capturing-`ms_abi`-nested-function (`compile-nest`) case.
   `__builtin_ms_va_start` remains unsupported on the Linux host.
 - **SEH unwind emission exists for a narrow path** (Sprint 900):
-  single-translation-unit `-fseh` records real prologue instruction ends
+  single-translation-unit SEH (`-fseh`, the PE image default since 1360) records real prologue instruction ends
   and GPR/XMM save slots into `.pdata`/`.xdata`, with an RBP chain that
   survives realigned bodies. COFF multi-translation-unit input remains
   outside that path.
 - **Native unwind test (Sprint 917).** CI builds ZeroCC PE DLLs on Linux
-  (`-fseh`, `-O0` and `-O2`) and runs them with a GCC reference DLL through
+  (default flags, `-O0` and `-O2`) and runs them with a GCC reference DLL through
   the Windows x64 unwinder on a `windows-2025` runner, using a pinned WinLibs
   GCC harness (`test/abi_interop/win64_unwind/run.py`). It covers six frame
-  shapes in single-translation-unit DLLs. Without `-fseh` ZeroCC emits no
-  `.pdata`, so the frames cannot be unwound.
+  shapes in single-translation-unit DLLs. Since Sprint 1360 a PE image built
+  from one source file has `.pdata` by default; `-c` objects and multi-file
+  links still have none.
 - **Verification today is structural.** `make test-pe`
   (`tools/verify/pe_tests.py`) checks PE32+ headers, subsystems, import
   and export tables, section layout, COFF objects, CLI spellings, and an
@@ -262,8 +263,7 @@ than by whichever slice touches the code first:
 - Whether the PE layout contract extends Joint 8 or stands beside it.
 - Windows CI shape: hosted runner per-push, nightly, or path-filtered,
   following the existing CI tier rules rather than a Windows exception.
-- Whether ZeroCC should emit unwind tables by default for PE targets, as
-  the Win64 ABI expects, instead of only under `-fseh`.
+- Unwind tables in COFF objects and multi-file PE links.
 
 ## References
 

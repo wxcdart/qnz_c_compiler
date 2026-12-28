@@ -76,7 +76,7 @@ def test_pe_exe_headers():
             "<HHIIIHH", data, coff_offset
         )
         report("COFF Machine AMD64 (0x8664)", machine == 0x8664, f"got 0x{machine:04X}")
-        report("COFF section count == 4", num_sec == 4, f"got {num_sec}")
+        report("COFF section count == 6", num_sec == 6, f"got {num_sec}")
         report("COFF optional header size == 240", opt_size == 240, f"got {opt_size}")
 
         # 4. Optional Header 64
@@ -103,8 +103,8 @@ def test_pe_exe_headers():
             name = name_raw.split(b"\x00")[0].decode("ascii", errors="ignore")
             names.append(name)
 
-        report("Section names [.text, .rdata, .data, .idata]",
-               names == [".text", ".rdata", ".data", ".idata"],
+        report("Section names [.text, .rdata, .data, .pdata, .xdata, .idata]",
+               names == [".text", ".rdata", ".data", ".pdata", ".xdata", ".idata"],
                f"got {names}")
 
         # 6. IDATA Import table check
@@ -251,7 +251,7 @@ def test_dll_exports_and_headers():
         machine, num_sec, _, _, _, opt_size, charact = struct.unpack_from("<HHIIIHH", data, coff_offset)
 
         report("DLL IMAGE_FILE_DLL characteristic (0x2000)", bool(charact & 0x2000), f"charact=0x{charact:04X}")
-        report("DLL section count == 5 (with .edata)", num_sec == 5, f"got {num_sec}")
+        report("DLL section count == 7 (with .edata)", num_sec == 7, f"got {num_sec}")
 
         # Section headers inspection
         sec_offset = coff_offset + 20 + opt_size
@@ -537,6 +537,15 @@ def test_pe_seh_unwind_tables():
             return helper_frameless(10) + helper_alloc(20);
         }
         """)
+
+        # Sprint 1360: unwind tables are the PE default and can be refused.
+        for flags, want in (([], True), (["-fno-unwind-tables"], False),
+                            (["-fno-exceptions"], True), (["-fno-seh"], False)):
+            proc = subprocess.run([str(ZEROCC), "-mpe", *flags, str(src), "-o", str(exe)],
+                                  capture_output=True, text=True)
+            got = proc.returncode == 0 and b".pdata" in exe.read_bytes()[:1024]
+            report(f"PE .pdata with {flags or 'default flags'} == {want}",
+                   proc.returncode == 0 and got == want, proc.stderr[:200])
 
         # 1. Compile with -fseh
         cmd = [str(ZEROCC), "-mpe", "-fseh", str(src), "-o", str(exe)]

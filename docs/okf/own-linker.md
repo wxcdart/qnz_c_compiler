@@ -98,6 +98,11 @@ The PE byte verifier checks metadata independently of objdump's annotations;
 the Windows SDK fixture separately uses the native unwinder. COFF multiple
 translation units remain outside this path.
 
+Sprint 1360: that path is the default for a PE image built from one source
+file (`driver_opts.h`); `-fno-unwind-tables` and `-fno-seh` refuse it. `-c`
+and multi-unit links keep it off because the COFF writer and reader carry no
+`.pdata`.
+
 Driver integration (`src/main.c`): `--zerocc-link` (with `-o`) selects the
 own linker; supports x86-64, aarch64, aarch32, riscv64, and riscv32 (rejected with a clear error otherwise).
 `--zerocc-link-pie` selects the **static-PIE** variant (x86-64 only; see

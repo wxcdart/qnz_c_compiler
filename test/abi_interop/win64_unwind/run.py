@@ -26,7 +26,7 @@ def zerocc_dll(level):
 def build_dlls(args):
     zerocc = Path(args.zerocc).resolve()
     for level in LEVELS:
-        subprocess.run([str(zerocc), level, "-fseh", "-shared", str(HERE / "native_dll.c"),
+        subprocess.run([str(zerocc), level, "-shared", str(HERE / "native_dll.c"),
                         "-o", str(args.out / zerocc_dll(level))], check=True)
 
 
