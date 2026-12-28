@@ -8,7 +8,7 @@ zc=${ZEROCC:-./build/bin/zerocc}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-for fixture in 155_a32_word_cas 156_a32_word_cas_forms; do
+for fixture in 155_a32_word_cas 156_a32_word_cas_forms 203_vla_thumb; do
     source=$test_dir/isa_qemu/$fixture.c
     for opt in 0 1 2 3; do
         "$cc" -mthumb -O"$opt" -static "$source" -o "$work/gcc"

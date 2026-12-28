@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-28
 
+- **Sprint 1371** — Thumb VLA: `it eq` before the saved-SP `moveq` in `-S`, Thumb-2 encodings for `vla_alloc` in the MC emitter. Direct Thumb object output still crashes for hosted programs.
 - **Sprint 1370** — the unevaluated type walker types `({ ... })` by parsing the block into a scratch arena and typing its last item before the block's scope closes.
 - **Sprint 1369** — `zc_strip_hide_suffix` removes the `~N` rename suffix in diagnostics and DWARF names.
 - **Sprint 1368** — `zc_parse_gnu_auto_decl` applies the 1351 renaming from the `;` on, so the initializer still sees the outer name.

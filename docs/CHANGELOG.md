@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1371: variable-length arrays work in `-mthumb` GNU assembly (`-S`). Before, the assembly did not assemble. Thumb object files written directly by ZeroCC (`-c`) are still broken for most programs, with or without VLAs.
 - Sprint 1370: statement expressions work inside `sizeof`, `__typeof__` and `__auto_type` initializers, so nested `MIN`/`MAX` macros built on `__typeof__` now compile. Before this they were rejected with `invalid constant expression`.
 - Sprint 1369: error messages and DWARF debug info show a hidden declaration's source name (`T`) instead of the compiler's internal `T~1`.
 - Sprint 1368: an `auto` or `__auto_type` variable that reuses an outer typedef name or enumeration constant now hides it until its scope ends. Before, `(T) * q` could be read as a cast and crash, and `sizeof(T)` could return the outer type's size.

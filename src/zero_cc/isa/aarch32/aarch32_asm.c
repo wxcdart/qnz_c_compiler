@@ -906,7 +906,9 @@ static void aarch32_emit_vla_alloc_asm(ZeroCCCompiler *c, int dst, int size, FIL
     if (slot != 0) { /* see aarch32_emit_vla_alloc */
         int base = zero_cc_frame_base_reg(c);
         aarch32_emit_load_asm(c, 14, base, zero_cc_frame_disp(c, slot), out);
-        fprintf(out, "\tcmp\tlr, #0\n\tmoveq\tlr, sp\n");
+        fprintf(out, "\tcmp\tlr, #0\n");
+        if (c->tgt.is_thumb) fprintf(out, "\tit\teq\n");
+        fprintf(out, "\tmoveq\tlr, sp\n");
         aarch32_emit_store_asm(c, 14, base, zero_cc_frame_disp(c, slot), out);
         fprintf(out, "\tmov\tsp, lr\n");
     }
