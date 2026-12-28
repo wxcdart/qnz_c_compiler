@@ -541,6 +541,14 @@ static void aarch64_emit_variadic_al_setup(ZeroCCCompiler *c, int num_fp_args) {
 
 /* vla_alloc - variable length array allocation */
 static void aarch64_emit_vla_alloc(ZeroCCCompiler *c, int dst_reg, int size_reg) {
+    int32_t slot = c->lowering.vla.cur_sp_slot_disp;
+    if (slot != 0) { /* anchor SP so a re-entered declaration does not leak */
+        aarch64_emit_load(c, 17, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, slot));
+        arm64_emit_u32(c, 0xB5000051); /* cbnz x17, +8 */
+        arm64_emit_u32(c, 0x910003F1); /* mov x17, sp */
+        aarch64_emit_store(c, 17, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, slot));
+        arm64_emit_u32(c, 0x9100023F); /* mov sp, x17 */
+    }
     /* x16 = sp */
     arm64_emit_u32(c, 0x910003F0);
     /* x16 = x16 - size_reg */

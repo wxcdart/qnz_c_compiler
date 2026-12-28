@@ -902,6 +902,14 @@ static void aarch32_emit_cvtsd2ss_asm(ZeroCCCompiler *c, int dst, int src, FILE 
     fprintf(out, "\tvcvt.f32.f64\ts%d, d%d\n", dst * 2, src);
 }
 static void aarch32_emit_vla_alloc_asm(ZeroCCCompiler *c, int dst, int size, FILE *out) {
+    int32_t slot = c->lowering.vla.cur_sp_slot_disp;
+    if (slot != 0) { /* see aarch32_emit_vla_alloc */
+        int base = zero_cc_frame_base_reg(c);
+        aarch32_emit_load_asm(c, 14, base, zero_cc_frame_disp(c, slot), out);
+        fprintf(out, "\tcmp\tlr, #0\n\tmoveq\tlr, sp\n");
+        aarch32_emit_store_asm(c, 14, base, zero_cc_frame_disp(c, slot), out);
+        fprintf(out, "\tmov\tsp, lr\n");
+    }
     (void)c; (void)dst; (void)size; (void)out;
     fprintf(out, "\tsub\tsp, sp, %s\n", aarch32_get_hw_reg_name(size));
     fprintf(out, "\tmov\t%s, sp\n", aarch32_get_hw_reg_name(dst));

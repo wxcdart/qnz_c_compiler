@@ -694,6 +694,14 @@ static void aarch32_emit_deref(ZeroCCCompiler *c, int dst_reg, int src_reg) {
  * VLA allocation
  * ========================================================================= */
 static void aarch32_emit_vla_alloc(ZeroCCCompiler *c, int dst_reg, int size_reg) {
+    int32_t slot = c->lowering.vla.cur_sp_slot_disp;
+    if (slot != 0 && !c->tgt.is_thumb) { /* anchor SP (lr is saved by the prologue) */
+        aarch32_emit_load(c, 14, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, slot));
+        arm32_emit_u32(c, 0xE35E0000u); /* cmp lr, #0 */
+        arm32_emit_u32(c, 0x01A0E00Du); /* moveq lr, sp */
+        aarch32_emit_store(c, 14, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, slot));
+        arm32_emit_u32(c, 0xE1A0D00Eu); /* mov sp, lr */
+    }
     arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | ARM_OPCODE(ARM_OP_SUB) |
                    ARM_RD(13) | ARM_RN(13) | ARM_RM(size_reg));
     aarch32_emit_mov_reg(c, dst_reg, 13);

@@ -1105,10 +1105,16 @@ static void riscv64_emit_variadic_al_setup(ZeroCCCompiler *c, int num_fp_args) {
     (void)c; (void)num_fp_args;
 }
 
-/* Special operations */
-
 /* vla_alloc dst, size - variable length array allocation */
 static void riscv64_emit_vla_alloc(ZeroCCCompiler *c, int dst_reg, int size_reg) {
+    int32_t slot = c->lowering.vla.cur_sp_slot_disp;
+    if (slot != 0) { /* anchor SP so a re-entered declaration does not leak */
+        riscv64_emit_load(c, RV64_T6, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, slot));
+        riscv_emit_u32(c, rv64_B(RV64_T6, 0, 1, 8));          /* bne t6, x0, +8 */
+        riscv_emit_u32(c, rv64_I(RV64_T6, 2, 0, 0, 0x13));    /* mv t6, sp */
+        riscv64_emit_store(c, RV64_T6, zero_cc_frame_base_reg(c), zero_cc_frame_disp(c, slot));
+        riscv_emit_u32(c, rv64_I(2, RV64_T6, 0, 0, 0x13));    /* mv sp, t6 */
+    }
     /* sub sp, sp, size (sub x2, x2, size_reg): opcode 0x33, funct3 0, funct7 0x20 */
     riscv_emit_u32(c, 0x40000033 | (2 << 7) | (2 << 15) | ((RV_REG(size_reg) & 0x1f) << 20));
     if (dst_reg != 2) {

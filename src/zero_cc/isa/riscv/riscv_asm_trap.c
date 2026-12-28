@@ -381,3 +381,15 @@ void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
         return;
     }
 }
+
+/* Text form of the VLA anchor in riscv64_emit_vla_alloc. */
+void riscv_emit_vla_anchor_asm(ZeroCCCompiler *c, FILE *out) {
+    static int seq;
+    int32_t slot = c->lowering.vla.cur_sp_slot_disp;
+    if (slot == 0) return;
+    int base = zero_cc_frame_base_reg(c), n = ++seq;
+    riscv_emit_load_asm(c, 31, base, zero_cc_frame_disp(c, slot), out);
+    fprintf(out, "\tbnez\tt6, .Lvla_anc_%d\n\tmv\tt6, sp\n.Lvla_anc_%d:\n", n, n);
+    riscv_emit_store_asm(c, 31, base, zero_cc_frame_disp(c, slot), out);
+    fprintf(out, "\tmv\tsp, t6\n");
+}

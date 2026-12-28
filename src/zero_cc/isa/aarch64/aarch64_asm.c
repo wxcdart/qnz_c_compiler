@@ -585,6 +585,15 @@ static void aarch64_emit_fp_cvtd2h_asm(ZeroCCCompiler *c, int int_dst, int fp_sr
 
 /* VLA_ALLOC: sub dst, sp, size */
 static void aarch64_emit_vla_alloc_asm(ZeroCCCompiler *c, int dst, int size, FILE *out) {
+    int32_t slot = c->lowering.vla.cur_sp_slot_disp;
+    if (slot != 0) { /* see aarch64_emit_vla_alloc */
+        static int seq;
+        int base = zero_cc_frame_base_reg(c), n = ++seq;
+        aarch64_emit_load_asm(c, 17, base, zero_cc_frame_disp(c, slot), out);
+        fprintf(out, "\tcbnz\tx17, .Lvla_anc_%d\n\tmov\tx17, sp\n.Lvla_anc_%d:\n", n, n);
+        aarch64_emit_store_asm(c, 17, base, zero_cc_frame_disp(c, slot), out);
+        fprintf(out, "\tmov\tsp, x17\n");
+    }
     const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
     const char *size_name = BE(c)->core.get_hw_reg_name(size);
     fprintf(out, "\tsub\tx16, sp, %s\n", size_name);

@@ -1285,10 +1285,9 @@ static void riscv_emit_fp_cvtsi_asm(ZeroCCCompiler *c, int int_dst, int fp_src, 
 
 /* VLA_ALLOC: sub dst, sp, size */
 static void riscv_emit_vla_alloc_asm(ZeroCCCompiler *c, int dst, int size, FILE *out) {
-    const char *dst_name = BE(c)->core.get_hw_reg_name(dst);
-    const char *size_name = BE(c)->core.get_hw_reg_name(size);
-    fprintf(out, "\tsub\tsp, sp, %s\n", size_name);
-    fprintf(out, "\tmv\t%s, sp\n", dst_name);
+    riscv_emit_vla_anchor_asm(c, out);
+    fprintf(out, "\tsub\tsp, sp, %s\n", BE(c)->core.get_hw_reg_name(size));
+    fprintf(out, "\tmv\t%s, sp\n", BE(c)->core.get_hw_reg_name(dst));
 }
 
 static void riscv_emit_load_sized_asm(ZeroCCCompiler *c, int phys_dst, int phys_addr, int size_bytes, FILE *out) {

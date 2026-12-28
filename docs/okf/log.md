@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1349** — the aarch64, riscv and aarch32 `vla_alloc` emitters (raw and text) honor the saved-SP watermark slot.
 - **Sprint 1075** — unsupported `_BitInt` diagnostic (a file's own `_BitInt` identifier is kept); ELF `-shared` rejected (Joint 10 stage 0, `-shared` half).
 - **Sprint 1073** — `sizeof (T[]){...}` completes the array type from its initializer in the constant evaluator, the AST builder and the type walker through one helper.
 - **Sprint 1072** — prefixed character literals carry their type and masked value from the lexer through the parser, type walker, semantic pass and constant initializers.

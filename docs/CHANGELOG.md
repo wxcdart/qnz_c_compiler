@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1349: a variable-length array declared inside a loop no longer grows the stack on every pass on aarch64, riscv and aarch32 (programs crashed).
 - Sprint 1075: `_BitInt(N)` now stops with "'_BitInt' is not supported" instead of confusing follow-on errors. `-shared` on ELF targets now errors; before, it produced an ordinary executable.
 - Sprint 1073: `sizeof (int[]){1,2,3}` written without outer parentheses gave 0; it now takes the length from the initializer.
 - Sprint 1072: `u'x'`, `U'x'` and `u8'x'` now have the C23 types `char16_t`, `char32_t` and `unsigned char`, so `sizeof(u'a')` is 2 and `_Generic` picks the right branch.

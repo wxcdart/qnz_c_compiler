@@ -207,4 +207,6 @@ void riscv64_emit_ovf_trap_asm(ZeroCCCompiler *c, int res, int a, int b, int wid
 void riscv64_emit_asan_check_asm(ZeroCCCompiler *c, int phys, int size, int is_write, FILE *out);
 void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi, int alo, int ahi, int blo, int bhi, int width, int op, FILE *out);
 
+void riscv_emit_vla_anchor_asm(ZeroCCCompiler *c, FILE *out);
+
 #endif
