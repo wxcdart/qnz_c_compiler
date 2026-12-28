@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-28
 
+- **Sprint 1367** — 917 docs drift corrected: prose no longer restates claim status/expiry (917 landed); live state is in `in-flight/` + generated `IN-FLIGHT.md`.
 - **Sprint 1356** — development/architecture/hardening/Windows docs refreshed to the live board (Joint 9 landed, Joint 10 before Joint 13, Slice D closed, 917 expiry undecided).
 
 ## 2026-12-26

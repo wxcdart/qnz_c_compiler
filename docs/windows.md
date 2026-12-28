@@ -110,7 +110,8 @@ relying on any line.
   and export tables, section layout, COFF objects, CLI spellings, and an
   `-O0`..`-O3` sweep with `objdump` cross-checks. The README support
   matrix accordingly lists Windows PE/COFF (x86-64) as experimental,
-  structural only. No workflow runs on a Windows runner.
+  structural only. The one native exception is Sprint 917's unwind
+  test on a `windows-2025` runner, above.
 - **No Windows runtime neighborhood yet.** There is no freestanding
   Win32 `zero_rt` OS layer (the `zero_rt/` tree has Linux and baremetal
   layers plus a `dlfcn` Win32 shim header), no Windows header cohort in

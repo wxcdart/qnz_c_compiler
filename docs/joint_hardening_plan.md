@@ -67,7 +67,7 @@ empties without the invariant stays open with the residual named.
 
 ## Step 0: Clear only overlapping claims — done
 
-Step 0 is complete and its overlapping claims no longer block any structural slice (history in `git log`, `docs/CHANGELOG.md`, and the OKF log): 905 and 906 landed; 907 closed as cannot reproduce, reopening only if the original `BF` declaration and `make_bf`/`use_bf` bodies, or an equivalent reproducible case, become available; 917 remains parked (native MinGW Win64 unwind test tooling, not a dependency for the other tracks); and Sprint 780's abbreviated-gate final rebase after four livelocked full regates, although the incoming movement overlapped (CI passed), was ratified as an instance by Walter on 2026-12-23, with abbreviated-on-overlap explicitly rejected as precedent (the landing lease and gate cache remove the livelock that forced it) — read-only inventory can run in parallel, and before editing, let overlapping claims land or agree on non-overlapping file and test boundaries.
+Step 0 is complete and its overlapping claims no longer block any structural slice (history in `git log`, `docs/CHANGELOG.md`, and the OKF log): 905 and 906 landed; 907 closed as cannot reproduce, reopening only if the original `BF` declaration and `make_bf`/`use_bf` bodies, or an equivalent reproducible case, become available; 917 landed 2026-12-28 (native MinGW Win64 unwind test in CI, not a dependency for the other tracks); and Sprint 780's abbreviated-gate final rebase after four livelocked full regates, although the incoming movement overlapped (CI passed), was ratified as an instance by Walter on 2026-12-23, with abbreviated-on-overlap explicitly rejected as precedent (the landing lease and gate cache remove the livelock that forced it) — read-only inventory can run in parallel, and before editing, let overlapping claims land or agree on non-overlapping file and test boundaries.
 
 ## Joint 1 — ILP32 ABI placement (AArch32 + RISC-V32)
 
@@ -291,7 +291,7 @@ Linux uses the musl reference for its bundled route; a bare-metal board
 uses its supported `zero_rt`/BSP surface; hosted Darwin and Windows need
 matching SDK/runtime pairs before making a coverage claim. Keep compile,
 link/import and native execution evidence separate. This is not approval
-to add platform runtimes or to resume the parked MinGW unwind claim (917).
+to add platform runtimes. (The MinGW unwind claim, Sprint 917, landed 2026-12-28.)
 
 **Gate.** Coverage checker in CI over all virtual headers; a compile-only
 smoke that includes each virtual header alone and uses each declared name.
@@ -985,7 +985,7 @@ outputs happen to match on the current corpus.
 
 | Order | Work | Why there |
 |---|---|---|
-| 0 | 905 and 906 are landed; 907 is closed without a fix and 917 remains parked | Clear only claims that overlap the proposed slice. |
+| 0 | 905, 906 and 917 are landed; 907 is closed without a fix | Clear only claims that overlap the proposed slice. |
 | 0′ | Read-only inventory for Joints 1–5 as capacity allows | The initial ILP32 inventory landed in 994. Inventory on other tracks can proceed independently, including the header checker. |
 | 1 | Joint 1 ILP32 placement, Joint 2 classification | Joint 1 closed through 1045 plus follow-ups 1047–1049; Joint 2 landed through 1051. |
 | 2 | Joint 3 initializer evaluator | Complete at `eae74ea3` (456/456 standalone probe). |
@@ -1025,7 +1025,7 @@ not a claim that the next action has already been verified.
 | 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, Slice A 1288, B 1298, C 1299 canonical view, Slice D closed 2026-12-27 (x86-64 ratchet 0; 122 parked Win64 rows) | E–H per-target adoption and old-copy deletion; bugs as ratchet rows through the interface. |
 | 12. Aggregate value representation | Added Sprint 1296; unassigned | Inventory producers/consumers of address-form vs word-form; corpus before extraction. |
 | 13. Raw/text emitter decision parity | Added Sprint 1296; unassigned | Inventory decisions both emitters make; shared decision layer, not an MCInst rewrite. |
-| Win64 native unwind harness | Instinct compiler lane, 917 parked, expires 2026-12-28 17:45 ET | Parked; renew/unpark/release undecided at the 2026-12-28 review and stays the owner's call. Does not hold up unrelated work. |
+| Win64 native unwind harness | Landed Sprint 917 (2026-12-28) | Native CI evidence for six single-TU DLL frame shapes; wider SEH claims stay structural (see `docs/windows.md`). Live claim status is in `in-flight/` + `IN-FLIGHT.md`, not restated in prose. |
 | Windows neighborhood | Plan recorded Sprint 1324 (`docs/windows.md`), refined Sprint 1326 (Stage 1a/1b split, LLP64/`chkstk`/`.reloc`/`__imp_*`): MinGW-w64 + UCRT, executable-first | A neighborhood, not a joint: PE layout (Joint 8 analogue), `ms_abi` rows (Joint 11), DLL classification after Joint 10, headers (Joint 4), SEH/unwind. Native Windows CI execution is the evidence bar. |
 
 ## Joint 9 review, Sprint 1066
@@ -1060,9 +1060,10 @@ not a claim that the next action has already been verified.
   risk is extraction lag (three declarator paths, flat typedef/enum
   tables — see the 1066–1068 reviews below), so new declaration-shape
   instances should become corpus rows, not new registration paths.
-- Sprint 917's parked claim expires 2026-12-28 17:45 ET with
-  renew/unpark/release undecided; if it lapses, the board drops the
-  native-unwind evidence slice `docs/windows.md` names.
+- Sprint 917 landed 2026-12-28: native Win64 unwind evidence in CI
+  for six frame shapes. Claim status/expiry duplicated into prose
+  drifted within hours of the 1356 refresh; prose now points at the
+  claim files instead of restating them.
 - Sprint 1216 landed the native ILP32 `va_list` cursor (`ec017e27`),
   unblocking the declarations that waited on it.
 - Sprint 780's abbreviated-gate deviation was ratified as an instance
@@ -1101,7 +1102,7 @@ not a claim that the next action has already been verified.
   a bug, the bug is its own sprint.
 - Windows is a target neighborhood with its own plan
   ([windows.md](./windows.md), Sprint 1324: MinGW-w64 + UCRT,
-  executable-first; 900 landed single-TU PE SEH/unwind, 917 parked for
-  native unwind testing), not a joint in this plan; macOS execution,
+  executable-first; 900 landed single-TU PE SEH/unwind, 917 landed
+  native unwind testing in CI), not a joint in this plan; macOS execution,
   many-contributors setup, and PEP 853 hosted mode remain separate
   decisions.

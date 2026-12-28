@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1367: docs correction — Sprint 917 landed, so the development plan, joint-hardening plan and Windows plan no longer describe it as parked/expiring; prose points at the claim files for live claim status instead of restating it. Docs only.
 - Sprint 1366: a variable declared in a `for` header or a closed block no longer hides an outer name of the same spelling. Before this, a later call to a function with that name could segfault, and `sizeof`, `typeof`, `_Generic` and `&name` could silently use the dead local.
 - Sprint 1365: arrays with two or more runtime dimensions (`int a[2][n][m]`) can be indexed, stepped and sized through parameters, row pointers and locals; before this they were rejected. `sizeof` of a row expression such as `(*p)[0]` or `*(p + 1)` no longer silently returns the element size.
 - Sprint 1364: Windows (PE) builds that link more than one object work. Calls within a file applied their offset twice and crashed, a symbol could bind to a longer name with the same prefix, and addresses in static initializers, function pointers, const and zero-initialized globals were wrong or missing, some of them in single-file builds too.

@@ -18,9 +18,11 @@ index of `in-flight/NNN.md` claim files. Closed work is in git history
 
 ## Current board
 
-Reviewed 2026-12-28 after Sprint 1355. Parked claim at review: 917
-(MinGW native Win64 unwind test, Instinct, expires 2026-12-28 17:45 ET;
-renew/unpark/release undecided, disposition stays with its owner). The
+Reviewed 2026-12-28 after Sprint 1355; Sprint 917 (MinGW native Win64
+unwind test) landed later that day. Live claim status and expiry live
+only in the `in-flight/NNN.md` claim files and the generated
+`IN-FLIGHT.md` index — prose here does not restate them, so it cannot
+drift from the board. The
 Joint 9 queue was unparked by the other lane and landed 2026-12-27/28
 (1066–1073, plus adjacent 1075). Streams
 land hourly, so recheck `IN-FLIGHT.md` before claiming or reporting status.
@@ -55,7 +57,7 @@ gone, and the interop checks still pass — a green run alone is not done.
 | Vectorizer | Pick the next measured SVE, RVV, NEON or AVX-512 gap from the [refusal notes](./okf/optimization-passes.md). | Positive and refusal cases, raw/text parity, target execution and preserved scalar semantics. |
 | Frontend / IR | Further typed-Python or `!drop` ownership work on top of `zir 1.0`, M2 and the landed M3 `!noalias` slice. `!drop` is still reserved and unconsumed. | C/IR or CPython parity and independent tests before a pass consumes a new fact. |
 | Linux packaging / release | Finish the [Stream 7](./okf/hermetic-toolchain-roadmap.md) Alpha evidence. The scorecard is an evidence index, not a release decision. | Run against installed artifacts and project tests. |
-| Portability / ABI | [Windows neighborhood](./windows.md): MinGW-w64 + UCRT, executable-first. Native Windows execution proof; macOS stays a separate structural-only target. Linux foreign-loader success is not native-host proof. | Native Windows CI execution (including the parked Sprint 917 unwind harness scope), then DLL support after the Joint 10 classification work. |
+| Portability / ABI | [Windows neighborhood](./windows.md): MinGW-w64 + UCRT, executable-first. Native Windows execution proof; macOS stays a separate structural-only target. Linux foreign-loader success is not native-host proof. | Native Windows CI execution beyond the Sprint 917 unwind harness, then DLL support after the Joint 10 classification work. |
 | Optimizer / code health | Choose the next measured residual (emitter parity, type-tag/representation audit, or generic optimization). Don't reopen the three landed scalar kernels without a fresh measured gap. | Narrow repro or before/after measurement, fixed reference, no collateral codegen change. |
 
 The standalone GPU compiler stays a separate effort. See the
