@@ -836,6 +836,45 @@ static inline ASTRef zc_capture_vm_dim(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return use;
 }
 
+/* True when the rest of a typedef is a list in which some declarator needs
+ * the full declarator grammar: parentheses, or at file scope brackets.
+ * Block-scope bracket-only lists keep the path that captures VLA bounds. */
+static inline bool zc_typedef_list_needs_declarators(const ZeroCCCompiler *c, bool file_scope) {
+    int parens = 0, brackets = 0;
+    bool comma = false, grouped = false, array = false;
+    for (size_t p = c->lex.token_pos; p < c->lex.token_count; p++) {
+        const ZeroCCTokType t = c->lex.tokens[p].type;
+        if (t == TK_SEMI && !parens && !brackets) break;
+        if (t == TK_IDENT && strncmp(c->lex.tokens[p].str_val, "__attribute", 11) == 0) return false;
+        if (t == TK_LPAREN) { grouped |= !brackets; parens++; }
+        else if (t == TK_RPAREN) parens--;
+        else if (t == TK_LBRACKET) { array = true; brackets++; }
+        else if (t == TK_RBRACKET) brackets--;
+        else if (t == TK_COMMA && !parens && !brackets) comma = true;
+    }
+    return comma && (grouped || (file_scope && array));
+}
+
+/* C99 6.7.5: every declarator of a typedef list applies to the shared
+ * specifier type on its own. */
+static inline void zc_typedef_declarator_list(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                              ZeroCCType base) {
+    for (;;) {
+        ZeroCCDeclarator decl;
+        bool ok = zero_cc_parse_declarator(c, arena, NULL, &decl, false) && decl.name &&
+                  zero_cc_declarator_validate(c, &decl);
+        if (ok) zero_cc_register_typedef(c, decl.name, zero_cc_declarator_apply(&decl, base));
+        zero_cc_declarator_free(&decl);
+        if (!ok || c->lex.token_pos >= c->lex.token_count ||
+            c->lex.tokens[c->lex.token_pos].type != TK_COMMA) break;
+        c->lex.token_pos++;
+    }
+    while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_SEMI) {
+        c->lex.token_pos++;
+    }
+    if (c->lex.token_pos < c->lex.token_count) c->lex.token_pos++;
+}
+
 static inline ASTRef zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef captured = AST_NULL, captured_tail = AST_NULL;
     c->lex.token_pos++; /* consume TK_TYPEDEF */
@@ -1136,6 +1175,10 @@ static inline ASTRef zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTAre
         if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) ttype.is_const = true;
         if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) ttype.is_volatile = true;
         c->lex.token_pos++;
+    }
+    if (vec_attr_size == 0 && zc_typedef_list_needs_declarators(c, arena == c->tu_ast_arena)) {
+        zc_typedef_declarator_list(c, arena, ttype);
+        return AST_NULL;
     }
     while (c->lex.tokens[c->lex.token_pos].type == TK_STAR) {
         c->lex.token_pos++;

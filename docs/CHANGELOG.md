@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1070: typedef lists with grouped declarators, such as `typedef int (*f1)(int), (*f2)(int);`, register every name with its own type.
 - Sprint 1069: regression case for C23 `auto` sizes and values at local, static and file scope. The reported bugs were already fixed on main; no compiler change.
 - Sprint 1068: a struct or union tag declared in an inner block no longer changes the outer tag; sibling blocks may reuse a tag with a different layout.
 - Sprint 1067: variably modified array typedefs save their bounds once at the declaration; objects of those types work and `sizeof` reports every level.
