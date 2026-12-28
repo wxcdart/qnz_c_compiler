@@ -1016,7 +1016,7 @@ not a claim that the next action has already been verified.
 | 6. IR contracts | Next slice unassigned; plan reviewed at `4f45dfa6` | Minimal binding/visibility slice first if Joint 10 stage 1 is wanted; otherwise continue the ratchet one measured change at a time. |
 | 7. Nested-function contexts | Next slice unassigned; plan reviewed at `4f45dfa6` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
-| 9. Declaration and type identity | Develop, parked queue 1066–1073 + 1075 (`964b5c12`); Joint 3 complete; 1074 landed | 1066–1073 + 1075 moved to the Instinct compiler lane on 2026-12-27 at Walter's direction, one at a time and fresh from main; 1066 and 1067 landed. Land the bugs-first fixes ahead of extraction. |
+| 9. Declaration and type identity | Develop, parked queue 1066–1073 + 1075 (`964b5c12`); Joint 3 complete; 1074 landed | 1066–1073 + 1075 moved to the Instinct compiler lane on 2026-12-27 at Walter's direction, one at a time and fresh from main; 1066–1068 landed. Land the bugs-first fixes ahead of extraction. |
 | 10. PIC / address-materialization classification | Design recorded Sprint 1152 (in Joint 5), split out Sprint 1187; no implementation claimed | Stage 0 diagnostic with Joint 5; stage 1 gated on Joint 6 binding/visibility in IR; stages 2–3 per Joint 10; stage 4 separable, reopens Joint 8. |
 | 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, Slice A 1288, B 1298, C 1299 canonical view, Slice D through Sprint 1327 (x87 predicate 1323, Win64 matrix rows 1327; x86-64 ratchet 0, Win64 ratchet 1,738) | Finish Slice D boundaries, then E–H per-target adoption and old-copy deletion; bugs as ratchet rows through the interface. |
 | 12. Aggregate value representation | Added Sprint 1296; unassigned | Inventory producers/consumers of address-form vs word-form; corpus before extraction. |
@@ -1042,6 +1042,13 @@ not a claim that the next action has already been verified.
   declaration, `sizeof` and lowering read one representation.
 - Coupling: the typedef handler declares hidden locals and returns their
   declarations to the statement parser. Lowering is unchanged.
+
+## Joint 9 review, Sprint 1068
+
+- Cohesion: scope identity for record tags is decided in one place, the
+  statement parser, before any declaration path runs.
+- Coupling: it relies on every consumer reading the tag from the token
+  stream. Typedef and enum names still use flat tables.
 
 ## Open risks at `9973f6a4`
 

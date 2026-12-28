@@ -90,6 +90,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 - **Sprint 1348**: 64-bit integer abs built-ins fixed on 32-bit targets.
 - **Sprint 1347**: virtual `inttypes.h` functions and `sys/stat.h` at-style calls; `S_ISFIFO`/`S_ISCHR` fixed.
 - **Sprint 1346**: a parameter's leading `ms_abi` no longer changes the outer function.
+- **Sprint 1068**: inner-block record tags get their own internal name.
 - **Sprint 1067**: VLA typedef bounds are captured in hidden locals; typedef-named objects take the VLA path.
 - **Sprint 1066**: each file-scope declarator in a list is dispatched by its own shape.
 - **Sprint 1345**: `ms_abi` functions save and restore xmm6 to xmm15.

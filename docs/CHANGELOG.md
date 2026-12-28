@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1068: a struct or union tag declared in an inner block no longer changes the outer tag; sibling blocks may reuse a tag with a different layout.
 - Sprint 1067: variably modified array typedefs save their bounds once at the declaration; objects of those types work and `sizeof` reports every level.
 - Sprint 1066: file-scope declarator lists give each declarator its own shape; inline-struct pointer declarators take static addresses; pointer-to-array globals initialize from an array name.
 - Sprint 1348: `llabs` and `imaxabs` return correct 64-bit values on 32-bit targets; `labs` uses the 32-bit width of `long` there.

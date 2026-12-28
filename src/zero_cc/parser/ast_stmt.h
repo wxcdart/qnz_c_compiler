@@ -46,11 +46,71 @@ static void zero_cc_synchronize_ast(ZeroCCCompiler *c) {
     }
 }
 
+/* The token index of a `struct`/`union` keyword's tag, or 0 when untagged. */
+static size_t zc_tag_after_keyword(const ZeroCCCompiler *c, size_t pos) {
+    if (c->lex.tokens[pos].type != TK_STRUCT && c->lex.tokens[pos].type != TK_UNION) return 0;
+    for (pos++; pos < c->lex.token_count && c->lex.tokens[pos].type == TK_IDENT &&
+         strncmp(c->lex.tokens[pos].str_val, "__attribute", 11) == 0; pos++) {
+        int depth = 0;
+        while (++pos < c->lex.token_count) {
+            if (c->lex.tokens[pos].type == TK_LPAREN) depth++;
+            else if (c->lex.tokens[pos].type == TK_RPAREN && --depth == 0) break;
+        }
+    }
+    return pos < c->lex.token_count && c->lex.tokens[pos].type == TK_IDENT ? pos : 0;
+}
+
+/* True when the token at `pos` declares the tag `name` (C11 6.7.2.3p7-8). */
+static bool zc_declares_tag(const ZeroCCCompiler *c, size_t pos, const char *name) {
+    size_t tag = zc_tag_after_keyword(c, pos);
+    return tag && tag + 1 < c->lex.token_count && strcmp(c->lex.tokens[tag].str_val, name) == 0 &&
+           (c->lex.tokens[tag + 1].type == TK_LBRACE || c->lex.tokens[tag + 1].type == TK_SEMI);
+}
+
+/* C11 6.2.1p4: a tag declared in an inner block hides the outer one.  The
+ * tag tables are flat, so give the inner tag its own name by renaming every
+ * `struct`/`union` use of it from here to the end of the block. */
+static void zc_shadow_block_tag(ZeroCCCompiler *c) {
+    size_t at = c->lex.token_pos;
+    while (at + 1 < c->lex.token_count) {
+        ZeroCCTokType t = c->lex.tokens[at].type;
+        if (t != TK_TYPEDEF && t != TK_STATIC && t != TK_EXTERN && t != TK_CONST &&
+            t != TK_VOLATILE && t != TK_REGISTER) break;
+        at++;
+    }
+    size_t tag = at < c->lex.token_count ? zc_tag_after_keyword(c, at) : 0;
+    if (!tag) return;
+    char name[128];
+    snprintf(name, sizeof(name), "%s", c->lex.tokens[tag].str_val);
+    if (!zc_declares_tag(c, at, name)) return;
+    const ZeroCCType *outer = zero_cc_find_struct(c, name);
+    if (!outer || !outer->member_count) return;
+    /* A second declaration in the same block is not a new tag. */
+    int depth = 0;
+    for (size_t i = at; i-- > 0;) {
+        if (c->lex.tokens[i].type == TK_RBRACE) depth++;
+        else if (c->lex.tokens[i].type == TK_LBRACE && depth-- == 0) break;
+        else if (depth == 0 && zc_declares_tag(c, i, name)) return;
+    }
+    char inner[128];
+    snprintf(inner, sizeof(inner), "%.100s~%zu", name, c->anon_struct_seq++);
+    depth = 0;
+    for (size_t i = at; i < c->lex.token_count; i++) {
+        if (c->lex.tokens[i].type == TK_LBRACE) depth++;
+        else if (c->lex.tokens[i].type == TK_RBRACE && depth-- == 0) break;
+        size_t use = zc_tag_after_keyword(c, i);
+        if (use && strcmp(c->lex.tokens[use].str_val, name) == 0) {
+            snprintf(c->lex.tokens[use].str_val, sizeof(c->lex.tokens[use].str_val), "%s", inner);
+        }
+    }
+}
+
 ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemContext *ctx) {
     if (!c || !arena || c->lex.token_pos >= c->lex.token_count) return AST_NULL;
 
     skip_c23_attributes(c);
     if (c->lex.token_pos >= c->lex.token_count) return AST_NULL;
+    zc_shadow_block_tag(c);
 
     ZeroCCTokType t = c->lex.tokens[c->lex.token_pos].type;
     uint32_t line = (uint32_t)c->lex.tokens[c->lex.token_pos].line;
