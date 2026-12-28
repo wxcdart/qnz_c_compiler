@@ -848,14 +848,19 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                              * Callers pass the current values of captured
                              * variables when invoking the nested function. */
                             nf->nested_enclosing_fn_idx = c->syms.tramp_pool_parse_owner - 1; /* the body being parsed */
-                            nf->enclosing_local_count = c->loc.count;
-                            if (c->loc.count > 0) {
+                            /* Capture only the locals still in scope here. */
+                            size_t live = 0;
+                            for (size_t ci = 0; ci < c->loc.count; ci++)
+                                if (!c->loc.syms[ci].scope_ended) live++;
+                            nf->enclosing_local_count = live;
+                            if (live > 0) {
                                 Arena *farena = zero_cc_get_fn_arena(c);
-                                nf->enclosing_local_snapshot = (ZeroCCSym *)arena_alloc(farena, c->loc.count * sizeof(ZeroCCSym));
-                                memcpy(nf->enclosing_local_snapshot, c->loc.syms, c->loc.count * sizeof(ZeroCCSym));
-                                nf->nested_captured_count = c->loc.count;
+                                nf->enclosing_local_snapshot = (ZeroCCSym *)arena_alloc(farena, live * sizeof(ZeroCCSym));
+                                for (size_t ci = 0, k = 0; ci < c->loc.count; ci++)
+                                    if (!c->loc.syms[ci].scope_ended) nf->enclosing_local_snapshot[k++] = c->loc.syms[ci];
+                                nf->nested_captured_count = live;
                                 /* Total parameters = captured + user params */
-                                size_t total_param_count = c->loc.count + fc->param_count;
+                                size_t total_param_count = live + fc->param_count;
                                 nf->param_count = total_param_count;
                                 if (total_param_count > 0) {
                                     nf->param_names = (const char **)arena_alloc(farena, total_param_count * sizeof(const char *));
@@ -863,12 +868,12 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                     /* Phase 3a: per-capture by-ref flags +
                                      * original (pointee) types for the mirror
                                      * locals added in the nested setup. */
-                                    nf->nested_capture_byref = (bool *)arena_alloc(farena, c->loc.count * sizeof(bool));
-                                    nf->nested_capture_types = (ZeroCCType *)arena_alloc(farena, c->loc.count * sizeof(ZeroCCType));
+                                    nf->nested_capture_byref = (bool *)arena_alloc(farena, live * sizeof(bool));
+                                    nf->nested_capture_types = (ZeroCCType *)arena_alloc(farena, live * sizeof(ZeroCCType));
                                     /* Captured variables come first */
                                     size_t pi = 0;
-                                    for (size_t ci = 0; ci < c->loc.count; ci++, pi++) {
-                                        ZeroCCType lt = c->loc.syms[ci].type;
+                                    for (size_t ci = 0; ci < live; ci++, pi++) {
+                                        ZeroCCType lt = nf->enclosing_local_snapshot[ci].type;
                                         /* Sprint 527: long double (16B slot,
                                          * double-width value) captures by
                                          * reference too - by-value FP capture
@@ -916,7 +921,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                          * capture name with the pointee type while
                                          * lowering routes accesses through the param
                                          * (is_capture_mirror). */
-                                        nf->param_names[pi] = zero_cc_intern_string(c, c->loc.syms[ci].name);
+                                        nf->param_names[pi] = zero_cc_intern_string(c, nf->enclosing_local_snapshot[ci].name);
                                     }
                                     /* Then user parameters */
                                     if (kr_nested) {

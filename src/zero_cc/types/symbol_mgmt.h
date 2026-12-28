@@ -51,6 +51,16 @@ static inline ZeroCCSym* zero_cc_find_local(ZeroCCCompiler *c, const char *name)
     return NULL;
 }
 
+/* Hide the locals [from, to) from name lookup: their C scope has closed. */
+static inline void zc_end_local_scope(ZeroCCCompiler *c, size_t from, size_t to) {
+    for (size_t i = from; i < to && i < c->loc.count; i++) c->loc.syms[i].scope_ended = true;
+}
+
+/* A parsed body is walked again, by passes that bound lookup themselves. */
+static inline void zc_reopen_local_scopes(ZeroCCCompiler *c) {
+    for (size_t i = 0; i < c->loc.count; i++) c->loc.syms[i].scope_ended = false;
+}
+
 /* Find a thread‑local variable by name. Returns the opaque handle used by the TLS backend, or NULL if not found. */
 static inline void *zero_cc_find_tls(ZeroCCCompiler *c, const char *name) {
     for (size_t i = 0; i < c->thread_local_count; i++) {

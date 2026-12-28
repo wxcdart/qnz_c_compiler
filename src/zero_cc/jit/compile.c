@@ -1213,6 +1213,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         }
         c->syms.tramp_pool_parse_owner = (size_t)(fn - c->syms.functions) + 1;
         ASTRef body = zero_cc_parse_stmt_ast(c, &arena, ctx);
+        zc_reopen_local_scopes(c);
         c->syms.tramp_pool_parse_owner = 0;
         if (fn->is_constexpr) {
             fn->constexpr_body_end = c->lex.token_pos;
@@ -1520,6 +1521,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 zero_cc_ast_arena_init(&n_arena, 1024);
                 c->syms.tramp_pool_parse_owner = ni + 1;
                 ASTRef n_body = zero_cc_parse_stmt_ast(c, &n_arena, ctx);
+                zc_reopen_local_scopes(c);
                 c->syms.tramp_pool_parse_owner = 0;
                 c->syms.enc_byref_captures = NULL;
                 c->syms.enc_capture_count = 0;

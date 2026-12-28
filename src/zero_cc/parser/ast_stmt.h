@@ -617,6 +617,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
             bn->aux.alt = locals_at_entry + 1;
             bn->aux.step = (uint32_t)(c->loc.count + 1);
         }
+        zc_end_local_scope(c, locals_at_entry, c->loc.count);
         return block_ref;
     }
 
@@ -749,6 +750,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
         }
 
         /* 1. Init */
+        uint32_t for_entry = (uint32_t)c->loc.count;
         ASTRef init_stmt = AST_NULL;
         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_SEMI) {
             init_stmt = zero_cc_parse_stmt_ast(c, arena, ctx);
@@ -765,7 +767,10 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
          * 0 = no init declaration). */
         {
             ZeroCCASTNode *fn_now = zero_cc_ast_get(arena, for_ref);
-            if (fn_now) fn_now->aux.op = (uint32_t)(c->loc.count + 1);
+            if (fn_now) {
+                fn_now->aux.op = (uint32_t)(c->loc.count + 1);
+                fn_now->desig_idx = for_entry + 1;
+            }
         }
 
         /* 2. Cond */
@@ -796,6 +801,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
             fn->aux.step = step_expr;
             fn->aux.alt = body_stmt;
         }
+        zc_end_local_scope(c, for_entry, c->loc.count);
         return for_ref;
     }
 

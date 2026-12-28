@@ -371,6 +371,8 @@ void lower_stmt_for(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
     c->lowering.vla.loop_depth++;
     if (!node) return;
     int32_t saved_for_bound = c->loc.lookup_bound;
+    size_t for_entry = node->desig_idx ? node->desig_idx - 1 : 0;
+    size_t for_end = node->desig_idx && node->aux.op ? node->aux.op - 1 : 0;
     if (node->aux.op != 0) c->loc.lookup_bound = (int32_t)(node->aux.op - 1);
     /* Init: `for (int i = 0, j = 5; ...)` chains its declarators through
      * ->next, so lower every declarator, not just the first. */
@@ -404,6 +406,8 @@ void lower_stmt_for(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
     ir_emit_label(c, loop_exit);
     label_patcher_exit_loop(&c->label_patcher);
     c->loc.lookup_bound = saved_for_bound;
+    /* C11 6.8.5: the init declarations end with the loop. */
+    if (c->lowering.inlining.active_depth == 0) zc_end_local_scope(c, for_entry, for_end);
     c->lowering.vla.loop_depth--;
 }
 

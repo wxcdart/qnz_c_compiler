@@ -20,6 +20,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1366** — local scope end: the parser marks a block's and a `for` statement's declarations `scope_ended` as it leaves them, the flags are cleared after each body parse, and lowering ends `for`-init names after the loop (entry count kept on the `NODE_FOR` `desig_idx`). A nested function's capture snapshot takes only live locals.
 - **Sprint 1365** — variably modified rows: one saved slot per runtime dimension, `zc_vm_row_sym` reports the subscript depth, row `sizeof` expressions lowered from the operand.
 - **Sprint 1364** — PE COFF objects: clean REL32 addends, exact symbol match, `.data` relocations, `.bss`, internal-linkage symbols; function addresses in the direct PE writer.
 - **Sprint 1363** — ms_abi/Win64 frames reserve all seven callee-saved GPR slots.
