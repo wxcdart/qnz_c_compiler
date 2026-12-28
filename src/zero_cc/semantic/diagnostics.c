@@ -77,6 +77,7 @@ static void diag_report_internal(DiagBuf *buf, const char *file, uint32_t line, 
     char *msg = (char *)arena_alloc(buf->tmp_arena, (size_t)needed + 1);
     if (!msg) return;
     vsnprintf(msg, (size_t)needed + 1, fmt, ap);
+    zc_strip_hide_suffix(msg);
     diag_ensure_capacity(buf);
     DiagEntry *e = &buf->entries[buf->count];
     e->file = file ? file : (buf->default_file ? buf->default_file : "<stdin>");
@@ -332,12 +333,14 @@ void diag_report_error_at_token(ZeroCCCompiler *c, const char *fmt, ...) {
         if (ttext && ttext[0]) {
             char full_buf[320];
             snprintf(full_buf, sizeof(full_buf), "%s (near '%.24s')", tmp_buf, ttext);
+            zc_strip_hide_suffix(full_buf);
             diag_report_error_file(&c->diag.buf, file, line, col, NULL, "%s", full_buf);
             c->diag.had_error = 1;
             snprintf(c->diag.error_msg, sizeof(c->diag.error_msg), "%s", full_buf);
             return;
         }
     }
+    zc_strip_hide_suffix(tmp_buf);
     diag_report_error_file(&c->diag.buf, file, line, col, NULL, "%s", tmp_buf);
     /* Also set legacy fields for backward compat */
     c->diag.had_error = 1;

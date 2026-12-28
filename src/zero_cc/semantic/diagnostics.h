@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 #include "zero_cc/common/arena.h"
 
 /* Forward declaration */
@@ -151,3 +152,35 @@ void diag_report_warning_named(ZeroCCCompiler *c, uint32_t line, uint32_t col,
 
 /** Report a warning diagnostic at the compiler's current token position with warning name. */
 void diag_report_warning_at_token_named(ZeroCCCompiler *c, const char *warn_name, const char *fmt, ...);
+
+/* Hidden block-scope declarations are renamed `name~N`
+ * (parser/scope_hide.h); cut the suffix before the user sees the name. A `~`
+ * inside a path (`dir/FILE~1.h`) is left alone. */
+static inline void zc_strip_hide_suffix(char *s) {
+    char *out = s, *word = s;
+    for (const char *in = s; *in;) {
+        unsigned char ch = (unsigned char)*in;
+        if (ch == '~' && out > word && in[1] >= '0' && in[1] <= '9' &&
+            !(word > s && (word[-1] == '/' || word[-1] == '\\' || word[-1] == '.'))) {
+            const char *end = in + 1;
+            while (*end >= '0' && *end <= '9') end++;
+            unsigned char e = (unsigned char)*end;
+            if (!(e == '.' || e == '_' || e == '/' || e == '\\' || (unsigned)((e | 32) - 'a') < 26u)) {
+                in = end;
+                continue;
+            }
+        }
+        *out++ = *in++;
+        if (!(ch == '_' || (unsigned)(ch - '0') < 10u || (unsigned)((ch | 32) - 'a') < 26u))
+            word = out;
+    }
+    *out = '\0';
+}
+
+/* `name` as the source spelled it; `buf` holds the copy when it differs. */
+static inline const char *zc_source_name(const char *name, char buf[256]) {
+    if (!name || !strchr(name, '~') || strlen(name) >= 256) return name;
+    snprintf(buf, 256, "%s", name);
+    zc_strip_hide_suffix(buf);
+    return buf;
+}

@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-28T19:20:00Z
+timestamp: 2026-12-28T20:05:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -225,6 +225,9 @@ After tokenizing, a specifier run that names `_Complex` has its `const`/`volatil
 - K&R definitions (`ret f(a, b) type a; type b; { }`, all dialects, top-level and nested): a bare identifier is a parameter name only if not a typedef/tag type name (`f(four_quarters j)` is a prototype). Each parameter is declared exactly once, every declaration name must be a parameter, only `register` may prefix a parameter declaration, undeclared parameters default to `int` (including `int f(a) { }`), array suffixes decay, and the declaration list may reorder and multi-declare. Nested K&R probes the shape before the declarator parser and rewinds to just past `)`. `int (**foo)()` counts inner stars; parenthesized fnptr parameter names (`void (* const (funcp)(time_t))`) parse; mixed local function/variable declarator lists register prototypes and locals on one chain; pointer-returning nested definitions (`void *x() { … }`) are functions, fnptr declarators are not.
 - gnu89 leniencies (probed vs `gcc -std=gnu89`): implicit function declarations get `int name(...)` at the call site with a did-you-mean warning, excluding compiler-builtin names (`__builtin_*`/`__sync_*`/`__atomic_*`/`__zerocc_*`, complex extractors, `__func__`/`__PRETTY_FUNCTION__`/`__FUNCTION__`, `__alignof__`/`_Alignof`, `alloca`) whose special typing an implicit symbol would shadow; error counting ignores warnings; JIT undefined externals fail cleanly. Implicit-`int` function names, variables (file/block scope; a name already declared as global/extern/function makes `name = expr;` an assignment), and typedefs are accepted; `IDENT (*` keeps the fnptr-declarator reading. `__func__`, `__FUNCTION__`, `__PRETTY_FUNCTION__` type as `char *` and lower to the function-name string. File-scope bare `;` is skipped. Const-expression pointer casts consume trailing star runs; unknown identifiers yield 0 and stay in sync.
 - `__builtin_apply_args()` snapshots parameters into 8-byte slots at their type widths and returns the block base; `__builtin_apply(fn, block, n)` ignores `n`, takes the signature from the function table (else pointee `TypeInfo`, else K&R-style unprototyped fallback), and marshals through the indirect-call machinery. A function calling `__builtin_apply_args` is never inlined. (Host GCC miscompiles non-void `__builtin_apply` results; the regression test is zerocc-only.)
+
+**Renamed spellings.** Diagnostics and DWARF cut the `~N` suffix
+(`zc_strip_hide_suffix`); object-file symbol names keep it.
 
 **`auto` hiding.** `auto`/`__auto_type` declarators hide typedef and
 enumerator names from the end of their initializer (`decl_gnu_auto.h`).

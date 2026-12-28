@@ -7,6 +7,7 @@
 
 #include "zero_cc/types/types.h"
 #include "zero_cc/jit/elf_writer.h"
+#include "zero_cc/semantic/diagnostics.h"
 
 #ifdef __cplusplus
 extern "C" {

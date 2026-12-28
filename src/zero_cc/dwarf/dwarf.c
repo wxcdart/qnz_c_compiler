@@ -1014,7 +1014,7 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
                                    : (is_named ? ABBREV_STRUCTURE_TYPE : ABBREV_STRUCTURE_TYPE_ANON);
         dwarf_emit_uleb128(info, abbrev);
         if (is_named) {
-            uint32_t sname_off = dwarf_str_add(str_buf, type.struct_name);
+            uint32_t sname_off = dwarf_str_add(str_buf, zc_source_name(type.struct_name, (char[256]){0}));
             dwarf_relocs_add(relocs, debug_info_idx, info->length, ".debug_str", rel_sec_type, sname_off);
             dwarf_emit_u32(info, sname_off);
         }
@@ -1025,7 +1025,7 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
                 ZeroCCStructMember *m = &src->members[mi];
                 if (!m->name[0]) continue;
 
-                uint32_t mname_off = dwarf_str_add(str_buf, m->name);
+                uint32_t mname_off = dwarf_str_add(str_buf, zc_source_name(m->name, (char[256]){0}));
                 ZeroCCType mtype;
                 memset(&mtype, 0, sizeof(mtype));
                 mtype.tag = m->tag;
@@ -1127,7 +1127,7 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
         uint32_t abbrev = is_named ? ABBREV_ENUM_TYPE : ABBREV_ENUM_TYPE_ANON;
         dwarf_emit_uleb128(info, abbrev);
         if (is_named) {
-            uint32_t ename_off = dwarf_str_add(str_buf, type.struct_name);
+            uint32_t ename_off = dwarf_str_add(str_buf, zc_source_name(type.struct_name, (char[256]){0}));
             dwarf_relocs_add(relocs, debug_info_idx, info->length, ".debug_str", rel_sec_type, ename_off);
             dwarf_emit_u32(info, ename_off);
         }
@@ -1166,7 +1166,7 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
                 if (c->syms.enum_constants[ec].name[0] &&
                     strcmp(c->syms.enum_constants[ec].enum_tag, type.struct_name) == 0) {
                     dwarf_emit_uleb128(info, ABBREV_ENUMERATOR);
-                    uint32_t cname_off = dwarf_str_add(str_buf, c->syms.enum_constants[ec].name);
+                    uint32_t cname_off = dwarf_str_add(str_buf, zc_source_name(c->syms.enum_constants[ec].name, (char[256]){0}));
                     dwarf_relocs_add(relocs, debug_info_idx, info->length, ".debug_str", rel_sec_type, cname_off);
                     dwarf_emit_u32(info, cname_off);
                     dwarf_emit_sleb128(info, c->syms.enum_constants[ec].value);
@@ -1380,7 +1380,7 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
         dwarf_type_map_add(&type_map, key, td_ref);
 
         dwarf_emit_uleb128(info, ABBREV_TYPEDEF);
-        uint32_t aname_off = dwarf_str_add(str_buf, td->alias);
+        uint32_t aname_off = dwarf_str_add(str_buf, zc_source_name(td->alias, (char[256]){0}));
         dwarf_relocs_add(relocs, debug_info_idx, info->length, ".debug_str", rel_sec_type, aname_off);
         dwarf_emit_u32(info, aname_off);
         dwarf_emit_u8(info, 1);      /* decl_file */
@@ -1405,7 +1405,7 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
         ZeroCCGlobalVar *gv = &c->syms.global_vars[gi];
         if (!gv->name[0] || gv->alias_target[0] || gv->is_tls || gv->lto_eliminated) continue;
 
-        uint32_t gv_name_off = dwarf_str_add(str_buf, gv->name);
+        uint32_t gv_name_off = dwarf_str_add(str_buf, zc_source_name(gv->name, (char[256]){0}));
         uint32_t type_ref = dwarf_get_type_ref(c, info, str_buf, debug_info_idx,
                                                rel_sec_type, rel_addr_type, relocs,
                                                gv->type, base_refs, void_ptr_ref, &type_map);
@@ -1442,7 +1442,7 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
             continue;
         }
 
-        uint32_t fn_name_off = dwarf_str_add(str_buf, fn->name);
+        uint32_t fn_name_off = dwarf_str_add(str_buf, zc_source_name(fn->name, (char[256]){0}));
         bool is_void = (fn->return_type.tag == TYPE_VOID);
         uint32_t ret_type_ref = 0;
         if (!is_void) {
@@ -1485,7 +1485,7 @@ static void dwarf_generate_info(ZeroCCCompiler *c,
             ZeroCCDwarfVar *var = &fn->dwarf_vars[vi];
             if (!var->name[0] || var->name[0] == '.') continue;
 
-            uint32_t var_name_off = dwarf_str_add(str_buf, var->name);
+            uint32_t var_name_off = dwarf_str_add(str_buf, zc_source_name(var->name, (char[256]){0}));
             dwarf_vla_slot_off = var->vla_slot_off;
             dwarf_vla_elem_size = (var->type.tag == TYPE_ARRAY && var->type.base)
                 ? var->type.base->size : 0;

@@ -1097,6 +1097,23 @@ def check_null_base_offset_diagnostics(scratch):
               f"rc={rc} err={err!r}")
 
 
+def check_hidden_name_spelling(scratch):
+    """A renamed hiding declaration keeps its source spelling for the user."""
+    bad = scratch / "hidden-name~1.c"
+    bad.write_text("typedef int T;\nint main(void) { char *T = 0; int T = 1; return 0; }\n")
+    rc, _, err = run_zerocc(["-c", str(bad), "-o", str(scratch / "bad.o")])
+    check("hidden-name-diagnostic",
+          rc == 1 and "redefinition of 'T'" in err and "T~" not in err,
+          f"rc={rc} err={err!r}")
+    good = scratch / "hidden.c"
+    good.write_text("typedef int T;\nint main(void) { int T = 1; return T - 1; }\n")
+    obj = scratch / "hidden.o"
+    rc, _, err = run_zerocc(["-g", "-c", str(good), "-o", str(obj)])
+    data = obj.read_bytes() if rc == 0 else b""
+    check("hidden-name-dwarf", rc == 0 and b"\0T\0" in data and b"T~0\0" not in data,
+          f"rc={rc} err={err!r}")
+
+
 def check_wide_atomics(scratch):
     artifact = scratch / "wide-atomic.output"
     source = src("wide_atomic_operations.c")
@@ -1167,6 +1184,7 @@ PARALLEL_CHECKS = [
     "check_jit_phase_reporting", "check_preprocessed_assembly",
     "check_grouped_brace_address", "check_grouped_array_decay",
     "check_null_base_offset_diagnostics", "check_wide_atomics",
+    "check_hidden_name_spelling",
     "check_member_load_width", "check_fib_edge_loop",
     "check_scalar_reduce", "check_scan_byte_mul33",
     "check_halfword_extends", "check_scan_cursor_oracle",

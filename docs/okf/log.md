@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-28
 
+- **Sprint 1369** — `zc_strip_hide_suffix` removes the `~N` rename suffix in diagnostics and DWARF names.
 - **Sprint 1368** — `zc_parse_gnu_auto_decl` applies the 1351 renaming from the `;` on, so the initializer still sees the outer name.
 - **Sprint 1367** — 917 docs drift corrected: prose no longer restates claim status/expiry (917 landed); live state is in `in-flight/` + generated `IN-FLIGHT.md`.
 - **Sprint 1356** — development/architecture/hardening/Windows docs refreshed to the live board (Joint 9 landed, Joint 10 before Joint 13, Slice D closed, 917 expiry undecided).
