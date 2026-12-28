@@ -359,3 +359,11 @@ size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,
     if (out_count) *out_count = count;
     return total;
 }
+
+void zc_complete_array_from_init(ZeroCCCompiler *c, ZeroCCType *type, size_t brace_pos) {
+    if (type->tag != TYPE_ARRAY || !type->base || type->array_len != 0 || type->base->size == 0)
+        return;
+    size_t bytes = zero_cc_measure_array_init_at(c, type->base, brace_pos, NULL);
+    type->array_len = bytes / type->base->size;
+    type->size = bytes;
+}

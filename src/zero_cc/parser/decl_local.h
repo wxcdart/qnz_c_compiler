@@ -20,6 +20,9 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,
                               uint32_t col,
                               ASTRef *out_ref);
 
+/* Give a `T[]` compound literal type the length of the initializer whose
+ * brace is at `brace_pos`; other types are left alone. */
+void zc_complete_array_from_init(ZeroCCCompiler *c, ZeroCCType *type, size_t brace_pos);
 /* Measure (without consuming tokens) the byte size of an unsized-array
  * initializer; see init_measure.c. */
 size_t zero_cc_measure_array_init_at(ZeroCCCompiler *c, ZeroCCType *elem,

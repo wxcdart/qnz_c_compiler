@@ -1433,6 +1433,7 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 }
                 while (probe < c->lex.token_count && c->lex.tokens[probe].type == TK_STAR) probe++;
                 if (probe < c->lex.token_count && c->lex.tokens[probe].type == TK_LBRACE) {
+                    zc_complete_array_from_init(c, &ty, probe); /* `sizeof (T[]){...}` */
                     pos = probe;
                     int bd = 0;
                     while (pos < c->lex.token_count) {
