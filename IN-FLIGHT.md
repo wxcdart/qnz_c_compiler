@@ -6,13 +6,14 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1072 | [Char literal prefix types](in-flight/1072.md) | Instinct compiler lane | claimed | `c644b61f` | 2027-01-03T22:21:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071 |
 
 ## Parked claims
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 917 | [MinGW-only native Win64 unwind test](in-flight/917.md) | Instinct compiler lane | parked | `f7bbdd79` | 2026-12-28T17:45:00-05:00 | 1 |
-| 1072 | [Char literal prefix types](in-flight/1072.md) | Develop | parked | `bb7bdfac` | 2027-01-06T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071 |
 | 1073 | [Unsized array compound literal sizeof](in-flight/1073.md) | Develop | parked | `bb7bdfac` | 2027-01-06T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072 |
 | 1075 | [_BitInt unsupported diagnostic](in-flight/1075.md) | Develop | parked | `bb7bdfac` | 2027-01-06T07:35:00-05:00 | after 1065,1066,1067,1068,1069,1070,1071,1072,1073,1074 |
