@@ -176,6 +176,29 @@ int main(void) {
     return 0;
 }
 """, dialects=["gnu23"]),
+    C23Case("auto_deduced_size_and_value", "auto", """
+struct P { int a; double b; };
+static int seven(void) { return 7; }
+int arr[3] = {1, 2, 3};
+auto ga = arr;
+auto gs = (struct P){8, 9.5};
+auto gf = seven;
+auto gd = 2.5;
+int main(void) {
+    auto d = 3.25;
+    auto f = 1.5f;
+    auto s = gs;
+    static auto st = 9.5;
+    if (sizeof d != 8 || sizeof f != 4 || sizeof s != sizeof(struct P)) return 1;
+    if (d != 3.25 || f != 1.5f || s.a != 8 || s.b != 9.5) return 2;
+    if (sizeof ga != sizeof(int *) || ga[2] != 3 || gf() != 7) return 3;
+    if (sizeof gd != 8 || gd != 2.5 || st != 9.5 || sizeof st != 8) return 4;
+    auto b = false;
+    if (sizeof b != 1 || sizeof true != 1) return 5;
+    if (!_Generic(b, _Bool: 1, default: 0) || !_Generic(true, _Bool: 1, default: 0)) return 6;
+    return 0;
+}
+""", dialects=["gnu23"]),
     C23Case("auto_noinit_rejected", "auto", """
 int main(void) {
     auto x;

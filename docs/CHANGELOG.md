@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1069: regression case for C23 `auto` sizes and values at local, static and file scope. The reported bugs were already fixed on main; no compiler change.
 - Sprint 1068: a struct or union tag declared in an inner block no longer changes the outer tag; sibling blocks may reuse a tag with a different layout.
 - Sprint 1067: variably modified array typedefs save their bounds once at the declaration; objects of those types work and `sizeof` reports every level.
 - Sprint 1066: file-scope declarator lists give each declarator its own shape; inline-struct pointer declarators take static addresses; pointer-to-array globals initialize from an array name.
