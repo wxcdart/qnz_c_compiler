@@ -522,6 +522,12 @@ window ride the caller stack (354). Known gap: 64-bit vector elements
   `tools/verify/extension_verifier.py` (statement expressions, case
   ranges, designated ranges, `offsetof`).
 
+**Win64 save area (1363).** The x86-64 backend value `callee_save_frame_reserve`
+(48) covers the SysV set. Win64 functions, including `ms_abi` on Linux, save
+seven GPRs down to slot 56: every place that starts allocating locals, spills or
+temporaries must use `zc_csr_save_bytes(c, ms_fn)`. The parse-time reserve needs
+the flag from the function, because the convention is only swapped at lowering.
+
 ## Parallel argument setup
 
 Argument sources may sit in registers that are also ABI destinations.

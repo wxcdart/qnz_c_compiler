@@ -20,14 +20,27 @@ enum {
     ZC_WIN64_SEH_MAX_FIXED = 240
 };
 
-static inline int zc_function_frame_reserve(const ZeroCCCompiler *c) {
-    return zc_win64_seh(c) ? ZC_WIN64_SEH_SAVE_RESERVE : BE(c)->callee_save_frame_reserve;
+/* Bytes below the frame pointer that hold callee-saved GPRs.  Win64 saves
+ * seven (rbx, rsi, rdi, r12-r15), two more than the SysV backend value, so
+ * locals and temporaries of an ms_abi function must start lower. */
+static inline int zc_csr_save_bytes(const ZeroCCCompiler *c, bool ms_fn) {
+    int bytes = BE(c)->callee_save_frame_reserve;
+    if (c->tgt.isa == ISA_X86_64 && (ms_fn || c->is_win64_abi)) {
+        const ISACallingConvention *conv = x86_64_get_win64_conv();
+        int last = conv->callee_save_slot_offsets[conv->callee_saved_gpr_count - 1];
+        if (last > bytes) bytes = last;
+    }
+    return bytes;
+}
+
+static inline int zc_function_frame_reserve(const ZeroCCCompiler *c, bool ms_fn) {
+    return zc_win64_seh(c) ? ZC_WIN64_SEH_SAVE_RESERVE : zc_csr_save_bytes(c, ms_fn);
 }
 
 /* The fixed top area covers all nonvolatile saves. A function that never
  * acquired a local slot can drop the unused reserved region. */
-static inline int zc_frame_spill_reserve(ZeroCCCompiler *c, bool save_xmm) {
-    if (!zc_win64_seh(c)) return BE(c)->callee_save_frame_reserve;
+static inline int zc_frame_spill_reserve(ZeroCCCompiler *c, bool ms_fn, bool save_xmm) {
+    if (!zc_win64_seh(c)) return zc_csr_save_bytes(c, ms_fn);
     c->lowering.seh_save_xmm = save_xmm;
     if (save_xmm) return ZC_WIN64_SEH_SAVE_RESERVE;
     if (c->loc.stack_frame == ZC_WIN64_SEH_SAVE_RESERVE) c->loc.stack_frame = 0;

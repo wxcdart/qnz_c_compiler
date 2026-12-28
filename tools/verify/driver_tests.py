@@ -1161,6 +1161,7 @@ def check_wide_atomics(scratch):
 # in declaration order so counts and failure attribution are identical
 # to the serial run. ZC_TEST_JOBS=1 forces serial.
 PARALLEL_CHECKS = [
+    "check_ms_abi_csr",
     "check_jit_phase_reporting", "check_preprocessed_assembly",
     "check_grouped_brace_address", "check_grouped_array_decay",
     "check_null_base_offset_diagnostics", "check_wide_atomics",
@@ -1174,6 +1175,34 @@ PARALLEL_CHECKS = [
     "check_struct_conditional_addr", "check_x86_scalar_copy",
     "check_x86_inline_text_alignment", "check_lp64_cross_struct_addr",
 ]
+
+
+def check_ms_abi_csr(scratch):
+    """ms_abi callees keep the seven Win64 nonvolatile GPRs (Sprint 1363)."""
+    gcc = shutil.which("gcc")
+    if not gcc:
+        check("ms-abi-csr-tools", False, "requires gcc")
+        return
+    callee = os.path.join(ROOT, "test", "driver", "ms_abi_csr.c")
+    oracle = os.path.join(ROOT, "test", "driver", "ms_abi_csr_oracle.c")
+    obj, exe = scratch / "ms_abi_csr.o", scratch / "ms_abi_csr"
+
+    def build(compiler):
+        p = subprocess.run([*compiler, "-c", callee, "-o", obj], capture_output=True, text=True, timeout=60)
+        if p.returncode == 0:
+            p = subprocess.run([gcc, oracle, obj, "-o", exe], capture_output=True, text=True, timeout=60)
+        if p.returncode:
+            return None, p.stderr[:1200]
+        p = run_exe(exe)
+        return p.stdout if p.returncode == 0 else None, f"rc={p.returncode} {p.stderr[:400]}"
+
+    want, detail = build([gcc, "-O2"])
+    if want is None or any(not line.startswith("0 ") for line in want.splitlines()):
+        check("ms-abi-csr-oracle", False, want or detail)
+        return
+    for level in range(4):
+        got, detail = build([BIN, "--target", "x86-64", f"-O{level}"])
+        check(f"ms-abi-csr-O{level}", got == want, detail if got is None else f"got {got!r} want {want!r}")
 
 
 def _run_one_check(name):
