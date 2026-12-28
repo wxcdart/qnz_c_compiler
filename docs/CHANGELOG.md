@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1355: at `-O2`, inlining a function whose parameter hides a typedef name or enumeration constant could use the wrong value. This came in with 1351 and is fixed.
 - Sprint 1353: at `-O2`, a static function with a runtime-sized row typedef or multi-dimensional array could crash. Runtime bounds now move with the cloned function body.
 - Sprint 1352: pointer arithmetic on runtime-sized rows (`a + 1`, `v++`, `p - q`) and local row pointers (`int (*p)[m]`) now work; both were rejected.
 - Sprint 1351: an inner variable, parameter, typedef or enumerator now hides an outer typedef name or enumeration constant until its scope ends. Before, `(T) * y` was read as a cast, and inner names could leak past their block.

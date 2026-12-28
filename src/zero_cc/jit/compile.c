@@ -1173,6 +1173,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         c->syms.fn_typedef_base = saved_typedef_count;
         for (size_t p = 0; p < param_count && p < ZERO_CC_MAX_PARAMS; p++) {
             param_names[p] = zc_hide_decl_name(c, c->lex.token_pos + 1, param_names[p]);
+            fn->param_names[p] = param_names[p]; /* the inliner matches by name */
         }
 
         /* Parameters and locals are allocated stack offsets in c->loc.stack_frame.

@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1354 | [function-type parameters written as name(params) are rejected](in-flight/1354.md) | Instinct compiler lane | claimed | `1020395a` | 2027-01-04T04:42:00-05:00 | after 1355 |
-| 1355 | [-O2 inlining loses parameters that hide a typedef or enumerator](in-flight/1355.md) | Instinct compiler lane | claimed | `f777f50a` | 2027-01-04T04:43:00-05:00 |  |
 
 ## Parked claims
 
