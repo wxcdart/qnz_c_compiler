@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1359: the built-in `<stdint.h>` now spells `int64_t` and `intmax_t` as `long` where `long` is 64-bit, `intptr_t` as `int` on 32-bit targets, and adds the `int_fastN_t` and `int_leastN_t` types; 64-bit `PRI*`/`SCN*` use `ll` on 32-bit targets.
 - Sprint 1358: `-fPIC` and `-fPIE` now print a warning on ELF targets, because the output is not position-independent. Compilation continues; `-w` silences it.
 - Sprint 1357: the RV32 libatomic build tries several GNU mirrors for the pinned GCC source, so one unreachable server no longer fails the reference toolchain step.
 - Sprint 1354: a parameter written as `int f(int)` is now accepted and treated as a function pointer. Before, it was a syntax error.

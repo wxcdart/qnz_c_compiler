@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 917 | [MinGW-only native Win64 unwind test](in-flight/917.md) | Instinct compiler lane | claimed | `251584e7` | 2027-01-04T07:51:00-05:00 | 1 |
-| 1359 | [stdint.h 64-bit types use the target's long rank and fast/least types exist](in-flight/1359.md) | Instinct compiler lane | claimed | `db4af024` | 2027-01-04T07:36:00-05:00 |  |
 
 ## Parked claims
 

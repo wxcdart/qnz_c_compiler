@@ -20,6 +20,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-26
 
+- **Sprint 1359** — built-in `stdint.h`/`inttypes.h` take 64-bit and pointer ranks from the target predefines, matching musl.
 - **Sprint 1358** — the driver warns for `-fPIC`/`-fPIE` on ELF (Joint 10 stage 0 complete).
 - **Sprint 1357** — `setup_musl_cross.sh` fetches the GCC source from a mirror list; the SHA-256 still decides what is accepted.
 - **Sprint 1354** — `zero_cc_parse_param_list` re-parses a `name(`-shaped parameter with the declarator parser (C99 6.7.6.3p8).
