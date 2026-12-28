@@ -86,19 +86,21 @@ relying on any line.
   space, no red zone, by-value record rules. Sprint 1322 fixed the
   callee-convention boundary inside `ms_abi` functions (calls follow the
   callee, via `zc_call_conv`) and hidden-pointer record copies dropping
-  tail bytes. Known residuals recorded in the OKF: `xmm6`–`xmm15` are
-  not preserved around System V calls from `ms_abi` code, and
-  `__builtin_ms_va_start` is unsupported on the Linux host. Sprint 1327
-  added non-variadic Win64 (`ms_abi`) rows to the Joint 11 ABI matrix
-  (`abi_interop.py --matrix --target win64`, initial ratchet 1,738
-  failing row directions).
+  tail bytes. Sprints 1327–1346 then landed Win64 matrix rows and the `ms_abi`
+  boundary surface: record/vector/complex/`__int128` arguments and
+  results, cross-convention record returns, leading `ms_abi` on block
+  and parameter declarations, and `xmm6`–`xmm15` preservation (1345).
+  The Win64 matrix ratchet fell from 1,738 to 122 row directions, all
+  the parked capturing-`ms_abi`-nested-function (`compile-nest`) case.
+  `__builtin_ms_va_start` remains unsupported on the Linux host.
 - **SEH unwind emission exists for a narrow path** (Sprint 900):
   single-translation-unit `-fseh` records real prologue instruction ends
   and GPR/XMM save slots into `.pdata`/`.xdata`, with an RBP chain that
   survives realigned bodies. COFF multi-translation-unit input remains
   outside that path.
 - **Native unwind proof is parked.** Sprint 917 (MinGW-only native Win64
-  unwind test, Instinct compiler lane) is parked on the board: pinned
+  unwind test, Instinct compiler lane, parked claim expiring
+  2026-12-28 17:45 ET, renew/unpark/release undecided) is parked on the board: pinned
   Scoop WinLibs GCC harness, GNU-assembly bridge, GCC reference DLL and
   ZeroCC DLL through the same native Windows unwinder. This plan does
   not unpark, transfer, or duplicate it; it is the named evidence slice
@@ -262,8 +264,10 @@ than by whichever slice touches the code first:
 - Whether the PE layout contract extends Joint 8 or stands beside it.
 - Windows CI shape: hosted runner per-push, nightly, or path-filtered,
   following the existing CI tier rules rather than a Windows exception.
-- Sprint 917 disposition stays with its owner; this plan names it as
-  evidence and does not schedule it.
+- Sprint 917 disposition stays with its owner (parked claim expiring
+  2026-12-28 17:45 ET; renew/unpark/release undecided at the
+  2026-12-28 review); this plan names it as evidence and does not
+  schedule it.
 
 ## References
 

@@ -96,7 +96,7 @@ neighborhood ([windows.md](../windows.md), Sprint 1324, executable-first,
 structurally checked, native execution unproven), with its seams as rows
 in Joints 4/8/10/11. ABI placement reads the canonical type view
 (`ir/lowering/abi_view.h`, Sprint 1299) over both type representations;
-Joint 11 Slice D adoption is in progress.
+Joint 11 Slice D closed 2026-12-27 (Slices E–H remain); the Joint 9 queue landed 2026-12-27/28 and Joint 10 is queued before Joint 13.
 
 ## Related Concepts
 - Return to [Root Index](./index.md)

@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1354 | [function-type parameters written as name(params) are rejected](in-flight/1354.md) | Instinct compiler lane | claimed | `1020395a` | 2027-01-04T04:42:00-05:00 | after 1355 |
-| 1356 | [refresh development, architecture, hardening, and Windows docs](in-flight/1356.md) | Develop | claimed | `2fc20490` | 2027-01-04T06:35:00-05:00 | after 1354 |
 
 ## Parked claims
 

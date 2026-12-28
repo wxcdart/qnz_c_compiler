@@ -61,7 +61,7 @@ window. Add a leaf kind there, not a second member walker. x86-64 record
 return paths ask `zc_sysv_record_units` (`ir/lowering/sysv_eightbyte.h`);
 shared SysV placement (`zc_sysv_place_value`, `zc_sysv_record_class`) is
 consumed by stubs, `va_start`, callee entry, call site, and `va_arg`
-(Sprints 1315–1321, Joint 11 Slice D in progress). The same canonical
+(Sprints 1315–1346, Joint 11 Slice D closed 2026-12-27). The same canonical
 view is the input Joint 9 identity comparisons and the Joint 12
 representation contract read. Interning/hash-consing and deleting twin
 walkers outside the SysV classifier are not yet named slices.

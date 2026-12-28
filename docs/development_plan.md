@@ -18,10 +18,11 @@ index of `in-flight/NNN.md` claim files. Closed work is in git history
 
 ## Current board
 
-Reviewed 2026-12-26 after Sprint 1327 (`ms_abi` ABI matrix rows).
-Parked claims at review: 917 (MinGW native Win64 unwind test, Instinct,
-expires 2026-12-28) and the Joint 9 queue below (renewed to 2027-01-06;
-1066 was left parked at the maintainer's direction on 2026-12-25). Streams
+Reviewed 2026-12-28 after Sprint 1355. Parked claim at review: 917
+(MinGW native Win64 unwind test, Instinct, expires 2026-12-28 17:45 ET;
+renew/unpark/release undecided, disposition stays with its owner). The
+Joint 9 queue was unparked by the other lane and landed 2026-12-27/28
+(1066–1073, plus adjacent 1075). Streams
 land hourly, so recheck `IN-FLIGHT.md` before claiming or reporting status.
 
 The joint-hardening program is the main structural work. Joints 1 (ILP32
@@ -31,13 +32,13 @@ reopen only on a new instance of the same class. The open joints are:
 
 | Joint | State | Next bounded step |
 | --- | --- | --- |
-| 11 — One ABI classification per target | Ordered ahead of the remaining bug queue. Slice A inventory (1288), Slice B matrix + known-wrong ratchet (1298), and Slice C placement interface on the canonical type view (1299) have landed; Slice D x86-64 adoption is in progress through Sprint 1327 (shared SysV placement at stubs/`va_start`/callee entry/call site/`va_arg`, Win64 boundary rule 1322, x87 boundary predicate 1323, and non-variadic Win64 matrix rows 1327), with the x86-64 matrix ratchet at 0 since Sprint 1312 and the initial Win64 ratchet at 1,738. | Finish Slice D boundaries (call-site unit construction, `va_arg` runtime cursors, stubs, burning down the Win64 ratchet), then per-target adoption (Slices E–H) and deletion of the old copies. Bugs found while reading become ratchet rows, fixed through the interface; bugs-first ahead of extraction is for regressions/urgent cases only. Done means adding an argument class is one row per target and no boundary re-derives placement. |
+| 11 — One ABI classification per target | Ordered ahead of the remaining bug queue. Slice A inventory (1288), Slice B matrix + known-wrong ratchet (1298), and Slice C placement interface on the canonical type view (1299) have landed; Slice D x86-64 adoption closed 2026-12-27 through Sprint 1346 (shared SysV placement at stubs/`va_start`/callee entry/call site/`va_arg`, Win64 boundary rule 1322, x87 predicate 1323, Win64 matrix rows 1327, `ms_abi` record/vector/complex/`__int128` arguments and results 1329–1339, XMM6–15 preservation 1345), with the x86-64 matrix ratchet at 0 and the Win64 ratchet down to 122 parked `compile-nest` rows (capturing `ms_abi` nested functions). | Per-target adoption (Slices E–H) and deletion of the old copies. Bugs found while reading become ratchet rows, fixed through the interface; bugs-first ahead of extraction is for regressions/urgent cases only. Done means adding an argument class is one row per target and no boundary re-derives placement. |
 | 4 — Virtual headers / sysroot precedence | Active front. The coverage checker and unresolved-name ledger are live; cohorts land declaration-by-declaration against musl signatures and feature groups. | Continue cohorts to parity or explicit exclusion with a reason. Split `virtual_headers.h` per header family on touch and generate declaration tables where the cohort shape allows. |
-| 9 — Declaration and type identity | Parked queue 1066–1073 plus adjacent 1075: 14 confirmed bugs, including two segfaults. Joint 3 is complete, so nothing architectural blocks it; claims were renewed to expire 2027-01-06. | Maintainer renew/unpark/release decision by 2027-01-06. On resume, rebase the preserved 1066 candidate (its claim touch also needs the new header it creates), wire the declaration-shape differential corpus, and fix bugs-first ahead of extraction. Identity comparisons read the canonical type view. |
+| 9 — Declaration and type identity | Queue landed: the other lane unparked it 2026-12-27 and landed 1066–1073 (grouped declarators, VLA typedefs, record tag identity, C23 `auto`, `_Atomic` locals, character-literal types, compound-literal `sizeof`) plus adjacent 1075 (`_BitInt` diagnostic, ELF `-shared` rejection). | Extraction/corpus follow-through only: one declarator loop and the declaration-shape differential corpus if new instances appear; identity comparisons read the canonical type view. Reopen on a new instance of the class. |
 | 5 — Driver / link-mode table | Unassigned. The silent-ignore class is the target: an unsupported feature in a mode must diagnose, never silently do nothing. | Inventory mode-specific archives, init/fini handling, and diagnostics as a declarative table. The PIC stage 0 diagnostic row lives here; PIC classification is Joint 10. |
 | 6 — IR contracts | Unassigned beyond the landed ratchet (Sprints 746–748). Typed IR / temp `TypeRef` unification is the deepest remaining coupling. | Continue the ratchet one measured change at a time. The binding/visibility-in-IR slice gates Joint 10 stage 1. |
 | 7 — Nested-function contexts | W^X precompiled-entry pool landed opt-in on x86-64 (Sprint 865); other ISAs, JIT/LTO/PIE edges, and default-on are undecided. | x86-64 activation-bound smoke (capacity, lifetime/reuse, threading, PIE edges) before widening to other ISAs. |
-| 10 — PIC / address-materialization classification | PIC-lite design recorded (Sprint 1152, split out in Sprint 1187); no implementation claimed. Today `-fPIC` is effectively inert and ELF shared output is not produced. | Stage 0 diagnostic with Joint 5, then stage 1 (one classification function: RIP-relative vs GOT, no semantic interposition) once Joint 6 carries binding/visibility in IR. Stage 2 adds TLS initial-exec and a hidden-by-default `zero_rt` `.so`; stage 3 full PIC and stage 4 own-linker ET_DYN only if needed. |
+| 10 — PIC / address-materialization classification | PIC-lite design recorded (Sprint 1152, split out in Sprint 1187); no implementation claimed; queued before Joint 13 (2026-12-27). Today `-fPIC` is effectively inert, ELF shared output is not produced, and ELF `-shared` is rejected (Sprint 1075, stage 0 in part). | Remaining stage 0 diagnostic (`-fPIC`) with Joint 5, then stage 1 (one classification function: RIP-relative vs GOT, no semantic interposition) once Joint 6 carries binding/visibility in IR. Stage 2 adds TLS initial-exec and a hidden-by-default `zero_rt` `.so`; stage 3 full PIC and stage 4 own-linker ET_DYN only if needed. |
 | 12 — Aggregate value representation | Added Sprint 1296; unassigned. Address-form vs packed-word record rvalues are still re-derived per consumer (`ast_expr_is_struct_addr`); recent representation fixes (1318/1319) keep arriving. | Inventory producers/consumers first, representation differential corpus, then one lowering contract reading the canonical type view. |
 | 13 — Raw/text emitter decision parity | Added Sprint 1296; unassigned. Shared decision layer above the emitters, explicitly not an MCInst rewrite. | Inventory decisions both emitters make (stubs, calls, relocations); decision-coverage diff gate. |
 
@@ -71,9 +72,9 @@ order, and it will mostly rediscover joint bugs at higher cost until the
 funnels are done. Neither ladder is queued by this plan — each tier needs a
 maintainer pick and its own claims.
 
-1. **Hardening first.** Joint 11 Slice D–H adoption ahead of the remaining
-   bug queue, Joint 4 cohorts to parity-or-exclusion, the Joint 9 decision
-   by 2027-01-06, and the Joint 5/6/7/10/12/13 slices above. Windows is a
+1. **Hardening first.** Joint 11 Slices E–H adoption ahead of the remaining
+   bug queue, Joint 4 cohorts to parity-or-exclusion, Joint 10 queued
+   before Joint 13, and the Joint 5/6/7/12 slices above. Windows is a
    target neighborhood, not a joint: its internal joints are rows in
    Joints 4/8/10/11, and the [Windows plan](./windows.md) sequences it
    executable-first without gating the hardening program. Header parity (Joint 4) is a prerequisite for

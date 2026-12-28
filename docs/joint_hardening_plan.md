@@ -4,7 +4,7 @@
 board refresh), 1287 (Joint 11 added), and 1296 (external-critique review:
 Joints 12–13 added, closure rule and Joint 11 sequencing recorded).*
 
-*Progress reviewed on 2026-12-26 at `f84fa436` (Sprint 1327). Fetch `origin/main` and
+*Progress reviewed on 2026-12-28 at `2fc20490` (Sprint 1355). Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
 claiming a slice. Only overlapping claims block that slice; unrelated work
 need not wait.*
@@ -497,21 +497,19 @@ declarator shape is a corpus row plus, at most, a table entry — not
 a new registration path — and declaration order no longer changes
 whether two spellings of one type compare compatible.
 
-**Progress at `4f45dfa6`.** Sprints 1066–1073 (plus adjacent parked claim
-1075 for Joint 5; 1074, the Joint 4 errno.h cohort, has since landed)
-were claimed by Develop (`bbb042ac`) and parked (`964b5c12`) after
-repeated security-notice stops during landing, plus file overlap with
-Joint 3's run; none of 1066–1073/1075 have landed yet. Joint 3 is
-complete, so nothing architectural blocks this queue — unparking is a
-plain scheduling decision. **The parked claims were renewed to expire
-2027-01-06: renew,
-unpark, or release before then, or `make check-claims` fails on `main`.**
-That decision is Walter's; this plan records it, it does not take it.
-Resume rebases over the Joint 3 run in adjacent parser files; the 1066
-candidate needs a full regate. The dual type representation (Joint 11,
-canonical type view) sits under this joint too: type-identity comparisons
-must read the canonical view, not whichever of `ZeroCCType`/`TypeInfo` a
-site happens to hold.
+**Progress at `2fc20490` (2026-12-28).** The queue landed: the other
+lane unparked it on 2026-12-27 (after the Develop claim/park cycle
+`bbb042ac`/`964b5c12` and the renewal to 2027-01-06) and landed
+1066–1073 — grouped declarators, VLA typedefs and row `sizeof`, record
+tag identity, C23 `auto` deduction, grouped typedef lists, leading
+`_Atomic` locals/members, character-literal types, unsized-array
+compound-literal `sizeof` — plus adjacent 1075 (`_BitInt` diagnostic,
+ELF `-shared` rejection). What remains is extraction/corpus
+follow-through (one declarator loop; declaration-shape differential
+corpus), not the bug queue. The dual type representation (Joint 11,
+canonical type view) sits under this joint too: type-identity
+comparisons must read the canonical view, not whichever of
+`ZeroCCType`/`TypeInfo` a site happens to hold.
 
 ## Joint 10 — PIC / address-materialization classification
 
@@ -990,10 +988,10 @@ outputs happen to match on the current corpus.
 | 0′ | Read-only inventory for Joints 1–5 as capacity allows | The initial ILP32 inventory landed in 994. Inventory on other tracks can proceed independently, including the header checker. |
 | 1 | Joint 1 ILP32 placement, Joint 2 classification | Joint 1 closed through 1045 plus follow-ups 1047–1049; Joint 2 landed through 1051. |
 | 2 | Joint 3 initializer evaluator | Complete at `eae74ea3` (456/456 standalone probe). |
-| 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table, Joint 10 stage 0 | Joint 9 parked queue (1066–1073, 1075) renewed to expire 2027-01-06 — renew/unpark/release decision due before then; Joint 5 kills the silent-ignore class (1075 parked); Joint 10 stage 0 is the `-fPIC`/`-shared` diagnostic row in the mode table. |
+| 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table, Joint 10 stage 0 | Joint 9 queue landed 2026-12-27/28 (1066–1073, 1075); Joint 5 kills the silent-ignore class; Joint 10 stage 0 is partly landed (ELF `-shared` rejected, 1075), `-fPIC` diagnostic remains. |
 | 4 | Joint 4 header coverage, Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Joint 4 is the active front (cohorts through 1242 landed); Joint 6's minimal binding/visibility slice is the named unblocking slice for Joint 10 stage 1; Joint 7 moves at smoke pace. |
 | 5 | Joint 10 PIC-lite stages 1–3 | **Depends on Joint 6:** stage 1 requires symbol binding/visibility carried in IR (a Joint 6 slice) before the classification function can be consumed by optimizer + both emitters. Stage 4 (own-linker ET_DYN) is separable and reopens Joint 8 only if claimed. |
-| Next | Joint 11 Slice D completion, then E–H | Walter's order of 2026-12-25: ahead of the remaining bug queue. Slices A (1288), B (1298 matrix/ratchet), and C (1299 interface on the canonical type view) landed; Slice D x86-64 adoption in progress through Sprint 1327 (x87 predicate 1323, Win64 `ms_abi` matrix rows 1327; x86-64 ratchet at 0, initial Win64 ratchet at 1,738). Point fixes go through the interface as ratchet rows. |
+| Next | Joint 11 Slices E–H | Walter's order of 2026-12-25: ahead of the remaining bug queue. Slices A (1288), B (1298), C (1299), and D (x86-64 SysV + Win64, closed 2026-12-27 through Sprint 1346; x86-64 ratchet 0, Win64 ratchet 122 parked `compile-nest` rows) landed. Point fixes go through the interface as ratchet rows. |
 | Then | Joint 12 aggregate representation; Joint 6 binding/visibility and Joint 10 stage 1; then Joint 13 emitter decision parity | Added Sprint 1296, unassigned, inventory first. Joint 12's contract and Joint 9's comparisons read Joint 11's canonical type view; Joint 13 consumes Joint 10's classification. Walter put Joint 10 ahead of Joint 13 on 2026-12-27. |
 
 Bugs-first still overrides this order outside Joint 11: a confirmed silent
@@ -1017,16 +1015,16 @@ not a claim that the next action has already been verified.
 | 3. Initializer evaluation | Complete at `eae74ea3` (Sprint 1136); 456/456 standalone probe incl. original 48 failures, 8/8 invalid-subtraction rejects | Closed. Reopen only on a new instance of the class. |
 | Bitfield precision/conversion | Instinct compiler lane, 906 at `ab8bc9d0`; Develop, 933 at `3c32a4a2` | Keep the direct mixed-width comparison and its controls in the precision/conversion regression set; do not infer coverage from 933 alone. |
 | 4. Virtual headers | Active front: cohorts through 1242 landed; coverage ledger live; plan reviewed at `4f45dfa6` | Continue cohorts to parity or explicit exclusion; split `virtual_headers.h` per family on touch; generated declaration tables. |
-| 5. Driver and link modes | 1075 parked (expires 2027-01-06); plan reviewed at `9973f6a4` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8; PIC classification is Joint 10. |
+| 5. Driver and link modes | 1075 landed (ELF `-shared` rejection); plan reviewed at `2fc20490` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8; PIC classification is Joint 10. |
 | 6. IR contracts | Next slice unassigned; plan reviewed at `4f45dfa6` | Binding/visibility slice is queued ahead of Joint 10 stage 1 (Walter, 2026-12-27); otherwise continue the ratchet one measured change at a time. |
 | 7. Nested-function contexts | Next slice unassigned; plan reviewed at `4f45dfa6` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
-| 9. Declaration and type identity | Develop, parked queue 1066–1073 + 1075 (`964b5c12`); Joint 3 complete; 1074 landed | 1066–1073 + 1075 moved to the Instinct compiler lane on 2026-12-27 at Walter's direction, one at a time and fresh from main; 1066–1068 landed. Land the bugs-first fixes ahead of extraction. |
+| 9. Declaration and type identity | Queue landed 2026-12-27/28 (1066–1073 + 1075, other lane after unparking) | Extraction/corpus follow-through only; reopen on a new instance of the class. |
 | 10. PIC / address-materialization classification | Design recorded Sprint 1152 (in Joint 5), split out Sprint 1187; no implementation claimed | Queued before Joint 13 (Walter, 2026-12-27): stage 0 diagnostic alongside 1075, then the Joint 6 binding/visibility slice, then stage 1. Stages 2–3 per Joint 10; stage 4 separable, reopens Joint 8. |
 | 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, Slice A 1288, B 1298, C 1299 canonical view, Slice D closed 2026-12-27 (x86-64 ratchet 0; 122 parked Win64 rows) | E–H per-target adoption and old-copy deletion; bugs as ratchet rows through the interface. |
 | 12. Aggregate value representation | Added Sprint 1296; unassigned | Inventory producers/consumers of address-form vs word-form; corpus before extraction. |
 | 13. Raw/text emitter decision parity | Added Sprint 1296; unassigned | Inventory decisions both emitters make; shared decision layer, not an MCInst rewrite. |
-| Win64 native unwind harness | Instinct compiler lane, 917 parked, expires 2026-12-28 | Parked. Does not hold up unrelated work; renew/unpark/release is the owner's call. |
+| Win64 native unwind harness | Instinct compiler lane, 917 parked, expires 2026-12-28 17:45 ET | Parked; renew/unpark/release undecided at the 2026-12-28 review and stays the owner's call. Does not hold up unrelated work. |
 | Windows neighborhood | Plan recorded Sprint 1324 (`docs/windows.md`), refined Sprint 1326 (Stage 1a/1b split, LLP64/`chkstk`/`.reloc`/`__imp_*`): MinGW-w64 + UCRT, executable-first | A neighborhood, not a joint: PE layout (Joint 8 analogue), `ms_abi` rows (Joint 11), DLL classification after Joint 10, headers (Joint 4), SEH/unwind. Native Windows CI execution is the evidence bar. |
 
 ## Joint 9 review, Sprint 1066
@@ -1055,14 +1053,15 @@ not a claim that the next action has already been verified.
 - Coupling: it relies on every consumer reading the tag from the token
   stream. Typedef and enum names still use flat tables.
 
-## Open risks at `9973f6a4`
+## Open risks at `2fc20490`
 
-- Joint 9 parked queue (1066–1073 + 1075) was renewed to expire
-  2027-01-06; 14 confirmed bugs, including two segfaults, remain unfixed.
-  Joint 3 is complete, so this is a plain renew/unpark/release decision
-  by then, not a blocked queue. 1066 was left parked on 2026-12-25 after
-  repeated security-notice stops; it landed on 2026-12-27 after the
-  takeover.
+- Joint 9's queue landed 2026-12-27/28 after unparking; the residual
+  risk is extraction lag (three declarator paths, flat typedef/enum
+  tables — see the 1066–1068 reviews below), so new declaration-shape
+  instances should become corpus rows, not new registration paths.
+- Sprint 917's parked claim expires 2026-12-28 17:45 ET with
+  renew/unpark/release undecided; if it lapses, the board drops the
+  native-unwind evidence slice `docs/windows.md` names.
 - Sprint 1216 landed the native ILP32 `va_list` cursor (`ec017e27`),
   unblocking the declarations that waited on it.
 - Sprint 780's abbreviated-gate deviation was ratified as an instance
@@ -1079,9 +1078,9 @@ not a claim that the next action has already been verified.
   1271, gcc.dg consumer correction 1293): corpora updates are deliberate
   sprints with smoke/baseline re-verification, not one-command bumps.
 - Joint 11 sequencing: Slices B/C landed before Slice D adoption, per
-  the Sprint 1296 constraint; the remaining risk is Slice D stalling
-  half-adopted (call-site unit construction and `va_arg` cursors still
-  carry copies), leaving two placement paths per boundary.
+  the Sprint 1296 constraint, and Slice D closed 2026-12-27; the
+  remaining risk is Slices E–H stalling half-adopted per target,
+  leaving two placement paths per boundary there.
 - Dual type representation (`ZeroCCType` vs `TypeInfo`) underlies
   Joints 9, 11, and 12. The classifier reads the canonical view
   (Sprint 1299), but twin walkers outside SysV and the absence of

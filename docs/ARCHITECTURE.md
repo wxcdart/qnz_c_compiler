@@ -14,7 +14,7 @@ Shared IR -> optimization -> register allocation and late lowering
     `-> target assembly text (-S)
 ```
 
-C lowering and ZIR loading are separate inputs to the shared backend. The [ZIR format](./ir_text_format.md) is versioned; the [generated Python builder](../python/zerocc_zir.py) uses the producer registry. `--emit-zir` canonicalizes ZIR input; it does not translate C to ZIR. Raw and assembly emitters are separate implementations of the same target operations (their shared-decision gap is Joint 13). ABI placement reads one canonical type view (`ir/lowering/abi_view.h`, Sprint 1299) adapting both `ZeroCCType` and `TypeInfo`; boundaries consume shared placement queries instead of re-deriving them (Joint 11, Slice D in progress). The AOT driver chooses the own or system linker as appropriate; object writing and linking are different stages. See [own linker](./okf/own-linker.md) and [runtime paths](./okf/zero-rt.md).
+C lowering and ZIR loading are separate inputs to the shared backend. The [ZIR format](./ir_text_format.md) is versioned; the [generated Python builder](../python/zerocc_zir.py) uses the producer registry. `--emit-zir` canonicalizes ZIR input; it does not translate C to ZIR. Raw and assembly emitters are separate implementations of the same target operations (their shared-decision gap is Joint 13). ABI placement reads one canonical type view (`ir/lowering/abi_view.h`, Sprint 1299) adapting both `ZeroCCType` and `TypeInfo`; boundaries consume shared placement queries instead of re-deriving them (Joint 11, Slice D closed 2026-12-27; Slices E–H per-target adoption remain). The AOT driver chooses the own or system linker as appropriate; object writing and linking are different stages. See [own linker](./okf/own-linker.md) and [runtime paths](./okf/zero-rt.md).
 
 ## 2. Directory map (src/zero_cc)
 
@@ -42,7 +42,9 @@ joints: Windows is the MinGW-w64 + UCRT target neighborhood
 today, native execution unproven), and its internal seams — PE layout,
 `ms_abi` classification, DLL import/export classification, Windows
 headers, SEH/unwind — are rows in the joint-hardening plan
-(Joints 4/8/10/11), not a Windows joint. The joints themselves are the
+(Joints 4/8/10/11), not a Windows joint. The Joint 9 declaration/type
+identity queue landed 2026-12-27/28 (Sprints 1066–1073, 1075); Joint 10
+PIC classification is queued before Joint 13 emitter parity. The joints themselves are the
 decisions re-derived across neighborhood boundaries; see the
 [joint-hardening plan](./joint_hardening_plan.md).
 
