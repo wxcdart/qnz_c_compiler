@@ -11,6 +11,7 @@
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/registry.h"
 #include "zero_cc/types/global_vars.h"
+#include "zero_cc/parser/scope_hide.h"
 
 /* Forward declarations for constant-evaluation and C23 attribute helpers */
 int64_t eval_sizeof(ZeroCCCompiler *c, size_t *pos);
@@ -233,6 +234,7 @@ static inline void zero_cc_parse_enum_members(ZeroCCCompiler *c,
              c->opts.std_dialect != ZC_STD_C23 && c->opts.std_dialect != ZC_STD_GNU23)) {
             char ename[128];
             snprintf(ename, sizeof(ename), "%s", c->lex.tokens[c->lex.token_pos].str_val);
+            zc_hide_ordinary_name(c, c->lex.token_pos, ename, sizeof(ename));
             c->lex.token_pos++;
             skip_c23_attributes(c);
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_ASSIGN) {

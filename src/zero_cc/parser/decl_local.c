@@ -1477,7 +1477,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 /* Derive canonical TypeInfo* directly from decl_type */
                 TypeInfo *decl_ti = zero_cc_type_to_typeinfo(ctx->perm_arena, decl_type);
                 int32_t prev_frame = c->loc.stack_frame;
-                ZeroCCSym *sym = zero_cc_add_local(c, vname, decl_type);
+                ZeroCCSym *sym = zero_cc_add_local(c, vname = zc_hide_decl_name(c, c->lex.token_pos, vname), decl_type);
                 if (!sym) { diag_report_error_at_token(c, "out of memory allocating local variable '%s'", vname);
                     *out_ref = AST_NULL; return true; }
                 const size_t sym_slot = (size_t)(sym - c->loc.syms); /* init parse may realloc c->loc.syms */
@@ -1780,7 +1780,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
 
                     TypeInfo *next_ti = zero_cc_type_to_typeinfo(ctx->perm_arena, next_type);
                     int32_t prev_next_frame = c->loc.stack_frame;
-                    ZeroCCSym *next_sym = zero_cc_add_local(c, next_vname, next_type);
+                    ZeroCCSym *next_sym = zero_cc_add_local(c, next_vname = zc_hide_decl_name(c, c->lex.token_pos, next_vname), next_type);
                     if (!next_sym) {
                         diag_report_error_at_token(c, "out of memory allocating local variable '%s'", next_vname);
                         *out_ref = AST_NULL; return true;

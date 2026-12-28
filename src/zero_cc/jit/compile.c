@@ -17,6 +17,7 @@
 #include "zero_cc/parser/const_eval.h"
 #include "zero_cc/parser/init_common.h"
 #include "zero_cc/parser/cleanup.h"
+#include "zero_cc/parser/scope_hide.h"
 #include "zero_cc/semantic/decl.h"
 #include "zero_cc/semantic/type.h"
 #include "zero_cc/semantic/scope.h"
@@ -1148,6 +1149,9 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         size_t saved_typedef_count = c->syms.typedef_count;
         c->syms.fn_struct_base = saved_struct_count;
         c->syms.fn_typedef_base = saved_typedef_count;
+        for (size_t p = 0; p < param_count && p < ZERO_CC_MAX_PARAMS; p++) {
+            param_names[p] = zc_hide_decl_name(c, c->lex.token_pos + 1, param_names[p]);
+        }
 
         /* Parameters and locals are allocated stack offsets in c->loc.stack_frame.
          * The function prologue and parameter save instructions will be emitted into IR in zero_cc_lower_ast(). */

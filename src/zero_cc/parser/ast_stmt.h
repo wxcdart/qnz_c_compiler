@@ -8,6 +8,7 @@
 #include <string.h>
 #include <stdio.h>
 
+#include "zero_cc/parser/scope_hide.h"
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/parser/parser.h"
@@ -531,6 +532,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
     /* Block-scoped typedef: typedef X Alias; - register into the TU-wide
        typedef table (same handlers as file scope); emits no IR. */
     if (t == TK_TYPEDEF) {
+        zc_hide_block_typedef(c, c->lex.token_pos);
         size_t tp = c->lex.token_pos + 1;
         while (tp < c->lex.token_count &&
                (c->lex.tokens[tp].type == TK_CONST ||

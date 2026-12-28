@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1351: an inner variable, parameter, typedef or enumerator now hides an outer typedef name or enumeration constant until its scope ends. Before, `(T) * y` was read as a cast, and inner names could leak past their block.
 - Sprint 1350: `h.p->v` no longer segfaults when `h` is a local struct with a
   pointer member. The member-chain walk now starts from the member's own slot.
 - Sprint 1349: a variable-length array declared inside a loop no longer grows the stack on every pass on aarch64, riscv and aarch32 (programs crashed).
