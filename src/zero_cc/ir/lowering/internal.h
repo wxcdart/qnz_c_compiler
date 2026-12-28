@@ -1181,11 +1181,11 @@ static inline bool zc_has_vla_row_param(const ZeroCCFunction *fn) {
     }
     return false;
 }
-ZeroCCSym *zc_vm_row_sym(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef base);
-int zc_emit_vm_row_stride(ZeroCCCompiler *c, const ZeroCCSym *sym);
+ZeroCCSym *zc_vm_row_sym(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef base, int *depth);
+int zc_emit_vm_row_stride(ZeroCCCompiler *c, const ZeroCCSym *sym, int depth);
+void zc_vm_save_dim(ZeroCCCompiler *c, size_t index, int level, int value);
 int zc_vm_row_incdec(ZeroCCCompiler *c, ZeroCCASTArena *arena, const ZeroCCASTNode *node);
-void zc_capture_row_bound(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCSym *sym,
-                          ASTRef bound);
+void zc_capture_row_bound(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCSym *s);
 bool zc_reject_vm_stride(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node);
 /* SROA-aware variant: a member of a non-escaping local struct
  * resolves to the member's SROA slot address. */

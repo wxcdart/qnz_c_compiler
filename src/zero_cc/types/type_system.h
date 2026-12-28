@@ -249,6 +249,12 @@ typedef struct ZeroCCDwarfLineEntry {
     bool is_prologue_end;
 } ZeroCCDwarfLineEntry;
 
+/* Array levels of a variably modified element type that can be indexed. */
+#define ZC_VM_LEVELS 4
+/* `sizeof` of a row `depth` subscripts down is NODE_VLA_SLOT with
+ * int_val = -(sym + (depth - 1) * ZC_VM_SYM_SPAN) - 2. */
+#define ZC_VM_SYM_SPAN (1 << 20)
+
 /* Local Symbol Representation */
 typedef struct {
     char name[128];
@@ -262,6 +268,11 @@ typedef struct {
      * written at declaration). NODE_VLA_SLOT loads it for runtime
      * `sizeof` on VLA types. 0 = no slot. */
     int32_t vla_slot_off;
+    /* Variably modified objects: the runtime dimensions of the element type.
+     * Entry i is the frame slot holding the dimension of the i-th array level
+     * of type.base, saved where the object is declared; 0 for a constant
+     * level. */
+    int32_t vm_dim_off[ZC_VM_LEVELS];
     bool is_param;
     int param_reg_idx;
     bool is_vla;

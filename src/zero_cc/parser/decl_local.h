@@ -38,9 +38,13 @@ static inline void zc_decl_note_vla(ZeroCCASTNode *dn, const ZeroCCType *type,
     if (has_any_vla && type->tag == TYPE_ARRAY) {
         dn->flags |= NODE_DECL_IS_VLA;
         dn->right = outer_dim;
-    } else if (type->tag == TYPE_PTR && type->base && type->base->is_vla && type->base->vla_dim) {
-        dn->flags |= NODE_DECL_ROW_BOUND;
-        dn->right = (ASTRef)type->base->vla_dim;
+    } else if (type->tag == TYPE_PTR) {
+        for (const ZeroCCType *row = type->base; row && row->tag == TYPE_ARRAY; row = row->base) {
+            if (!row->is_vla || !row->vla_dim) continue;
+            dn->flags |= NODE_DECL_ROW_BOUND;
+            dn->right = (ASTRef)row->vla_dim;
+            break;
+        }
     }
 }
 

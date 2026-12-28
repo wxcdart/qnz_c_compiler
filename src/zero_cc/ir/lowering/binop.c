@@ -2110,10 +2110,11 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 ir_emit_sub(c, d, left_temp, right_temp);
                 size_t psz = type_size(lti2->kind == TYPE_KIND_ARRAY ?
                     lti2->details.array.base : lti2->details.pointer.base);
-                ZeroCCSym *row = zc_vm_row_sym(c, arena, node->left);
-                if (!row) row = zc_vm_row_sym(c, arena, node->right);
+                int depth = 0;
+                ZeroCCSym *row = zc_vm_row_sym(c, arena, node->left, &depth);
+                if (!row) row = zc_vm_row_sym(c, arena, node->right, &depth);
                 if (row || psz > 1) {
-                    int ds = row ? zc_emit_vm_row_stride(c, row) : zc_alloc_temp(c);
+                    int ds = row ? zc_emit_vm_row_stride(c, row, depth) : zc_alloc_temp(c);
                     if (!row) ir_emit_mov_imm(c, ds, (int32_t)psz);
                     int dq = zc_alloc_temp(c);
                     ir_emit_div(c, dq, d, ds);
@@ -2126,9 +2127,10 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 const TypeInfo *pti = l_ptr ? lti2 : rti2;
                 size_t psz = type_size(pti->kind == TYPE_KIND_ARRAY ?
                     pti->details.array.base : pti->details.pointer.base);
-                ZeroCCSym *row = zc_vm_row_sym(c, arena, l_ptr ? node->left : node->right);
+                int depth = 0;
+                ZeroCCSym *row = zc_vm_row_sym(c, arena, l_ptr ? node->left : node->right, &depth);
                 if (row || psz > 1) {
-                    int si = row ? zc_emit_vm_row_stride(c, row) : zc_alloc_temp(c);
+                    int si = row ? zc_emit_vm_row_stride(c, row, depth) : zc_alloc_temp(c);
                     if (!row) ir_emit_mov_imm(c, si, (int32_t)psz);
                     int s = zc_alloc_temp(c);
                     if (l_ptr) {

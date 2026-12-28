@@ -46,17 +46,34 @@ int zc_lower_expr_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Zero
 
 int zc_lower_expr_vla_slot(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
     (void)ref;
-    (void)arena;
-    (void)node;
+    if (node->left != AST_NULL) {
+        /* `sizeof` of an expression: `a[i]` and `*p` are sized as one element
+         * of what they subscript, when that element has a runtime dimension. */
+        const ZeroCCASTNode *e = zero_cc_ast_get(arena, node->left);
+        int depth = 0;
+        ZeroCCSym *row = NULL;
+        if (e && e->tag == NODE_INDEX) {
+            row = zc_vm_row_sym(c, arena, e->left, &depth);
+            if (!row) row = zc_vm_row_sym(c, arena, e->right, &depth);
+        } else if (e && e->tag == NODE_UNOP && e->aux.op == TK_STAR) {
+            row = zc_vm_row_sym(c, arena, e->left, &depth);
+        }
+        c->expr.is_float = 0;
+        if (row) return zc_emit_vm_row_stride(c, row, depth);
+        int fixed = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, fixed, (int32_t)node->int_val);
+        return fixed;
+    }
         /* Runtime VLA object size (C99 6.5.3.4): load the per-
          * declaration frame slot (VLA param: dim value evaluated at
          * entry; VLA local: allocation size written at the
          * declaration). int_val = c->loc.syms index. */
         int li = (int)node->int_val;
         int temp = zc_alloc_temp(c);
-        if (li <= -2 && (size_t)(-li - 2) < c->loc.count) {
-            /* One row of the named VLA local or parameter. */
-            temp = zc_emit_vm_row_stride(c, &c->loc.syms[-li - 2]);
+        if (li <= -2 && (size_t)((-li - 2) % ZC_VM_SYM_SPAN) < c->loc.count) {
+            /* A row of the named VLA object, parameter or row pointer. */
+            temp = zc_emit_vm_row_stride(c, &c->loc.syms[(-li - 2) % ZC_VM_SYM_SPAN],
+                                         (-li - 2) / ZC_VM_SYM_SPAN + 1);
         } else if (li >= 0 && (size_t)li < c->loc.count && c->loc.syms[li].vla_slot_off > 0) {
             ir_emit_load(c, temp, BE(c)->fp_reg, -c->loc.syms[li].vla_slot_off);
         } else {

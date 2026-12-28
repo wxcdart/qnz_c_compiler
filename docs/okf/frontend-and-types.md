@@ -41,6 +41,15 @@ promote to `int`. The checked address-offset parser keeps its separate
 end checks and overflow/zero-divisor policy. Other operators and general
 integer rank are outside this rule.
 
+## Variably modified rows (1365)
+
+A symbol with a runtime row keeps one frame slot per runtime dimension of its
+element type (`ZeroCCSym.vm_dim_off`, up to `ZC_VM_LEVELS`), saved where it is
+declared. `zc_vm_row_sym` maps a pointer expression to that symbol and the
+subscript depth; `zc_emit_vm_row_stride` multiplies the constant dimensions by
+the saved ones. `sizeof` of an expression over such an object is a
+`NODE_VLA_SLOT` with the operand in `left`.
+
 ## 1. Two type representations, one bridge
 
 - `ZeroCCType` (`src/zero_cc/types/type_system.h`) is the parser/lowering type: `tag` (`TYPE_INT32`, `TYPE_PTR`, `TYPE_STRUCT`, `TYPE_UNION`, `TYPE_ARRAY`, …), `size`, `align`, `base`, `members`, qualifiers (`is_const`, `is_volatile`, `is_restrict`, `is_atomic`), `is_func_ptr`, and flavor flags (`is_complex`, `is_long_double`, `is_float128`, `is_decimal`/`dec_width`, `is_half`/`is_bf16`, `is_plain_char`, `is_flexible`, `is_vla`, …), used by symbol tables and lowering.

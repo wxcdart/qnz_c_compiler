@@ -1302,6 +1302,16 @@ static ASTRef zc_sizeof_type_array_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return bytes;
 }
 
+/* True when tokens [from, to) name a local with a runtime row dimension. */
+static bool zc_sizeof_mentions_vm(ZeroCCCompiler *c, size_t from, size_t to) {
+    for (size_t i = from; i < to && i < c->lex.token_count; i++) {
+        if (c->lex.tokens[i].type != TK_IDENT) continue;
+        const ZeroCCSym *s = zero_cc_find_local(c, c->lex.tokens[i].str_val);
+        if (s && s->type.base && zc_type_chain_has_vla(*s->type.base)) return true;
+    }
+    return false;
+}
+
 /* Unary Expressions: +a, -a, !a, ~a, *a, &a, ++a, --a */
 ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     if (c->lex.token_pos >= c->lex.token_count) return AST_NULL;
@@ -1359,6 +1369,7 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             TypeInfo *size_type = zc_sizeof_typeinfo(c);
             size_t pos = c->lex.token_pos;
             pos++; /* consume TK_SIZEOF */
+            size_t operand_pos = pos;
             bool has_paren = false;
             if (pos < c->lex.token_count && c->lex.tokens[pos].type == TK_LPAREN) {
                 has_paren = true;
@@ -1453,6 +1464,20 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             }
             c->lex.token_pos = pos;
             size_t sz = ty.size;
+            /* `sizeof (*p)[i]`, `sizeof *(p + 1)`: an expression over a
+             * variably modified object may name a row, whose size is only
+             * known from the lowered expression.  Keep the static size as the
+             * answer for everything else. */
+            if (!is_type_operand && !sz_paren_done && zc_sizeof_mentions_vm(c, operand_pos, pos)) {
+                c->lex.token_pos = operand_pos;
+                ASTRef operand = parse_unary_ast(c, arena);
+                c->lex.token_pos = pos;
+                ASTRef row_ref = zero_cc_ast_alloc_node(arena, NODE_VLA_SLOT);
+                ZeroCCASTNode *rown = zero_cc_ast_get(arena, row_ref);
+                rown->left = operand;
+                rown->int_val = (int64_t)sz;
+                return zc_sizeof_as_size_t(c, arena, row_ref, size_type);
+            }
             /* A variably modified typedef element needs a size captured
              * at its declaration, rather than replaying its old bound here. */
             if (array.first_bound && !array.element_has_vla && ty.tag == TYPE_ARRAY &&

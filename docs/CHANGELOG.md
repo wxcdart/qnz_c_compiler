@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1365: arrays with two or more runtime dimensions (`int a[2][n][m]`) can be indexed, stepped and sized through parameters, row pointers and locals; before this they were rejected. `sizeof` of a row expression such as `(*p)[0]` or `*(p + 1)` no longer silently returns the element size.
 - Sprint 1364: Windows (PE) builds that link more than one object work. Calls within a file applied their offset twice and crashed, a symbol could bind to a longer name with the same prefix, and addresses in static initializers, function pointers, const and zero-initialized globals were wrong or missing, some of them in single-file builds too.
 - Sprint 1363: `__attribute__((ms_abi))` functions no longer overwrite the caller's r15. Win64 saves seven registers but the frame reserved room for five, so a local or spilled parameter could land on the saved r15 (every -O level).
 - Sprint 1362: four wrong values are fixed. A parenthesized string initializing a local char array gave size 0; `sizeof (c ? ch : ch)` was 1; `sizeof *p` on a runtime-sized row re-read a changed bound; `_Alignof` of an atomic struct ignored its atomic alignment.

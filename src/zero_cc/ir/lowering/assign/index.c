@@ -38,11 +38,12 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             }
             if (elem_size == 0) elem_size = 4;
 
-            ZeroCCSym *vla_2d_sym = zc_vm_row_sym(c, arena, left_node->left);
+            int vm_depth = 0;
+            ZeroCCSym *vla_2d_sym = zc_vm_row_sym(c, arena, left_node->left, &vm_depth);
 
             int scaled_index;
             if (vla_2d_sym) {
-                int stride_temp = zc_emit_vm_row_stride(c, vla_2d_sym);
+                int stride_temp = zc_emit_vm_row_stride(c, vla_2d_sym, vm_depth);
                 scaled_index = zc_alloc_temp(c);
                 ir_emit_mul(c, scaled_index, index_temp, stride_temp);
             } else if (elem_size == 1) {

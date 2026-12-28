@@ -86,13 +86,14 @@ int zc_lower_expr_index(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             if (reg) vla_et = reg;
         }
 
-        ZeroCCSym *vla_2d_sym = zc_vm_row_sym(c, arena, node->left);
+        int vm_depth = 0;
+        ZeroCCSym *vla_2d_sym = zc_vm_row_sym(c, arena, node->left, &vm_depth);
 
         int scaled_index;
         if (mirror_form) {
             scaled_index = TEMP_NONE; /* addr = index + scaled BASE below */
         } else if (vla_2d_sym) {
-            int stride_temp = zc_emit_vm_row_stride(c, vla_2d_sym);
+            int stride_temp = zc_emit_vm_row_stride(c, vla_2d_sym, vm_depth);
             scaled_index = zc_alloc_temp(c);
             ir_emit_mul(c, scaled_index, index_temp, stride_temp);
         } else if (vla_et) {

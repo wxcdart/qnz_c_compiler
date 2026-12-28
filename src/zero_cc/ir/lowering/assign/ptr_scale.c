@@ -24,9 +24,10 @@ bool zc_assign_ptr_compound_scale(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
             if (lvti && (type_is_pointer(lvti) || lvti->kind == TYPE_KIND_ARRAY)) {
                 size_t psz = type_size(lvti->kind == TYPE_KIND_ARRAY ?
                     lvti->details.array.base : lvti->details.pointer.base);
-                ZeroCCSym *row = zc_vm_row_sym(c, arena, node->left);
+                int depth = 0;
+                ZeroCCSym *row = zc_vm_row_sym(c, arena, node->left, &depth);
                 if (row || psz > 1) {
-                    int si = row ? zc_emit_vm_row_stride(c, row) : zc_alloc_temp(c);
+                    int si = row ? zc_emit_vm_row_stride(c, row, depth) : zc_alloc_temp(c);
                     if (!row) ir_emit_mov_imm(c, si, (int32_t)psz);
                     int s = zc_alloc_temp(c);
                     ir_emit_mul(c, s, right_temp, si);

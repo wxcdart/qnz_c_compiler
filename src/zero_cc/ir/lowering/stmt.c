@@ -500,7 +500,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
     }
     if (node->flags & NODE_DECL_ROW_BOUND) {
         ZeroCCSym *row_ptr = lowering_local_sym(c, node, node->s.str);
-        if (row_ptr) zc_capture_row_bound(c, arena, row_ptr, node->right);
+        if (row_ptr) zc_capture_row_bound(c, arena, row_ptr);
     }
     if (node->flags & NODE_DECL_IS_VLA) {
         c->lowering.vla.has_runtime_vla = true;
@@ -546,31 +546,44 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 int elem_temp = (sz_ast != AST_NULL) ? lower_expr(c, arena, sz_ast) : count_temp;
                 size_temp = zc_alloc_temp(c);
                 ir_emit_mul(c, size_temp, count_temp, elem_temp);
-            } else if (sym->type.base && sym->type.base->tag == TYPE_ARRAY && sym->type.base->is_vla) {
-                const ZeroCCType *leaf = sym->type.base;
-                while (leaf && leaf->tag == TYPE_ARRAY && leaf->is_vla) {
-                    leaf = leaf->base;
-                }
-                size_t leaf_sz = (leaf && leaf->size > 0) ? leaf->size : 4;
-                int stride_temp = zc_alloc_temp(c);
-                ir_emit_mov_imm(c, stride_temp, (int32_t)leaf_sz);
+            } else if (sym->type.base && sym->type.base->tag == TYPE_ARRAY &&
+                       zc_type_chain_has_vla(*sym->type.base)) {
+                /* Save each runtime dimension, then size one element. */
+                size_t index = (size_t)(sym - c->loc.syms);
+                size_t fixed = 1;
                 const ZeroCCType *it = sym->type.base;
-                while (it && it->tag == TYPE_ARRAY && it->is_vla) {
-                    if (it->vla_dim != 0) {
-                        int d_temp = lower_expr(c, arena, (ASTRef)it->vla_dim);
-                        if (c->opts.sanitize_vla_bound) {
-                            int pw = zc_target_is_32bit(c) ? 4 : 8;
-                            ir_emit(c, (Instr){.op = OP_OVF_TRAP, .temp_dest = (uint32_t)d_temp,
-                                .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
-                                .imm = ZC_OVF_OP_VLA_BOUND, .label_idx = 0, .width = (uint8_t)pw});
-                        }
-                        int prod = zc_alloc_temp(c);
-                        ir_emit_mul(c, prod, stride_temp, d_temp);
-                        stride_temp = prod;
+                int runtime = TEMP_NONE;
+                for (int level = 0; it && it->tag == TYPE_ARRAY; it = it->base, level++) {
+                    if (!it->is_vla) {
+                        fixed *= it->array_len;
+                        continue;
                     }
-                    it = it->base;
+                    if (!it->vla_dim) continue;
+                    int d_temp = lower_expr(c, arena, (ASTRef)it->vla_dim);
+                    if (c->opts.sanitize_vla_bound) {
+                        int pw = zc_target_is_32bit(c) ? 4 : 8;
+                        ir_emit(c, (Instr){.op = OP_OVF_TRAP, .temp_dest = (uint32_t)d_temp,
+                            .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                            .imm = ZC_OVF_OP_VLA_BOUND, .label_idx = 0, .width = (uint8_t)pw});
+                    }
+                    zc_vm_save_dim(c, index, level, d_temp);
+                    if (runtime == TEMP_NONE) {
+                        runtime = d_temp;
+                    } else {
+                        int prod = zc_alloc_temp(c);
+                        ir_emit_mul(c, prod, runtime, d_temp);
+                        runtime = prod;
+                    }
                 }
-                ir_emit_store(c, stride_temp, BE(c)->fp_reg, -(sym->stack_offset - 16));
+                sym = &c->loc.syms[index];
+                fixed *= it && it->size > 0 ? it->size : 4;
+                int stride_temp = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, stride_temp, (int32_t)fixed);
+                if (runtime != TEMP_NONE) {
+                    int prod = zc_alloc_temp(c);
+                    ir_emit_mul(c, prod, stride_temp, runtime);
+                    stride_temp = prod;
+                }
                 size_temp = zc_alloc_temp(c);
                 ir_emit_mul(c, size_temp, count_temp, stride_temp);
             } else {

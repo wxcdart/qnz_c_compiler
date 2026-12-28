@@ -1342,13 +1342,31 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
              * array size that runtime sizeof reads. */
             ASTRef dim = lowering_fn->param_dim_exprs[p];
             int last_val = -1;
+            int tail[ZC_VM_LEVELS];
+            int bounds = 0;
             while (dim != AST_NULL) {
                 ZeroCCASTNode *dn = zero_cc_ast_get(dim_arena, dim);
                 last_val = lower_expr(c, dim_arena, dim);
+                if (bounds == ZC_VM_LEVELS) {
+                    memmove(tail, tail + 1, (ZC_VM_LEVELS - 1) * sizeof(tail[0]));
+                    bounds--;
+                }
+                tail[bounds++] = last_val;
                 dim = dn ? dn->next : AST_NULL;
             }
             if (last_val >= 0 && p < c->loc.count && c->loc.syms[p].vla_slot_off > 0) {
                 ir_emit_store(c, last_val, BE(c)->fp_reg, -c->loc.syms[p].vla_slot_off);
+            }
+            if (p < c->loc.count && c->loc.syms[p].type.tag == TYPE_PTR) {
+                int levels = 0;
+                for (const ZeroCCType *t = c->loc.syms[p].type.base; t && t->tag == TYPE_ARRAY; t = t->base)
+                    levels += t->is_vla;
+                int next = bounds - levels;
+                int level = 0;
+                for (const ZeroCCType *t = c->loc.syms[p].type.base; next >= 0 && t && t->tag == TYPE_ARRAY;
+                     t = t->base, level++) {
+                    if (t->is_vla) zc_vm_save_dim(c, p, level, tail[next++]);
+                }
             }
         }
     }

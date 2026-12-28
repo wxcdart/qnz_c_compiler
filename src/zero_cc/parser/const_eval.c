@@ -227,11 +227,9 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos, bool has_paren,
         ZeroCCSym *p = zero_cc_find_local(c, c->lex.tokens[at + 1].str_val);
         /* `*p` is one row, so it is sized like `p[0]`: from the bound saved
          * at the declaration, not by evaluating the bound again. */
-        bool vm_row = p && p->type.base &&
-            (p->is_param ? p->type.tag == TYPE_PTR && zc_type_chain_has_vla(*p->type.base)
-                         : (p->type.tag == TYPE_PTR || p->type.tag == TYPE_ARRAY) &&
-                           p->type.base->tag == TYPE_ARRAY && p->type.base->is_vla &&
-                           p->type.base->base && !zc_type_chain_has_vla(*p->type.base->base));
+        bool vm_row = p && p->type.base && zc_type_chain_has_vla(*p->type.base) &&
+            (p->type.tag == TYPE_PTR || (!p->is_param && p->type.tag == TYPE_ARRAY &&
+                                         p->type.base->tag == TYPE_ARRAY));
         if (vm_row &&
             (!has_paren || after == TK_RPAREN) && after != TK_LBRACKET && after != TK_DOT &&
             after != TK_ARROW && after != TK_LPAREN && after != TK_INC && after != TK_DEC) {
@@ -353,14 +351,12 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos, bool has_paren,
         /* A row of a variably modified object is sized by its element, not by
          * the object's slot. Report which saved value holds it. */
         if (ty.tag == TYPE_ARRAY && depth_count > 0) {
-            bool one_row = depth_count == 1 && ty.base &&
-                           (ls->is_param ? !zc_type_chain_has_vla(*ty.base) && ty.is_vla : ty.is_vla);
-            if (!one_row) {
+            if (depth_count > ZC_VM_LEVELS) {
                 diag_report_error_at_token(c, "'sizeof' of this variable-length array row is not supported yet");
                 c->diag.had_error = 1;
             }
             /* A negative index asks lowering for one row's size. */
-            *out_vla_local = -(int)(ls - c->loc.syms) - 2;
+            *out_vla_local = -(int)((ls - c->loc.syms) + (depth_count - 1) * ZC_VM_SYM_SPAN) - 2;
             if (out_vla_strip) *out_vla_strip = 1;
         }
         return SIZE_MAX;

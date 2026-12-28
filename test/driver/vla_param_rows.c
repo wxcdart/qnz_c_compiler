@@ -3,7 +3,8 @@
 #ifdef CASE
 void reject(int n, int m, int a[n][m]) {
 #if CASE == 6
-    int b[n][n][n]; b[1][1][1] = 0;
+    /* more runtime row levels than are saved */
+    int b[n][n][n][n][n][n]; b[1][1][1][1][1][1] = 0;
 #endif
 }
 #else
@@ -55,6 +56,9 @@ int main(void) {
             a[i][j] = i * 10 + j;
     if (sizeof a != 48 || sizeof a[0] != 16 || sizeof *a != 16 || sizeof a[0][0] != 4) return 11;
     if (both(n, m, a) != 1223 || a[2][1] != 21) return 12;
+    int b[n][n][n];
+    b[1][2][1] = 7;
+    if (b[1][2][1] != 7 || sizeof b[1] != 36 || sizeof b[1][2] != 12) return 14;
     return 0;
 }
 #endif

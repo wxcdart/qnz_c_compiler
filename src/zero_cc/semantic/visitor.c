@@ -493,6 +493,10 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
         }
 
         /* Operators / Expressions */
+        case NODE_VLA_SLOT:
+            /* The row form of `sizeof` types its operand for lowering. */
+            if (node->left != AST_NULL) (void)sem_analyze_ref(ctx, node->left);
+            break;
         case NODE_UNOP: {
             TypeInfo *operand_type = sem_analyze_ref(ctx, node->left);
             if (operand_type) {
