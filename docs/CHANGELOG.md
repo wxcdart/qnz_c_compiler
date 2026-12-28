@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Sprint 1362: four wrong values are fixed. A parenthesized string initializing a local char array gave size 0; `sizeof (c ? ch : ch)` was 1; `sizeof *p` on a runtime-sized row re-read a changed bound; `_Alignof` of an atomic struct ignored its atomic alignment.
 - Sprint 1361: a parameter written `int (*v)[n]` now works like `int v[][n]`. Before, indexing it was rejected and `sizeof *v` crashed at run time.
 - Sprint 1360: a PE exe or DLL built from one source file now carries Win64 unwind tables by default; `-fno-unwind-tables` or `-fno-seh` turns them off, and `-fno-exceptions` no longer does. `-c` objects and multi-file links still have none.
 - Sprint 917: a native Win64 unwind test now runs in CI: ZeroCC `-fseh` PE DLLs and a GCC reference DLL go through the Windows x64 unwinder, built with pinned WinLibs GCC. No MSVC or MASM.

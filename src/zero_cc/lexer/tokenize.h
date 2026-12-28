@@ -96,6 +96,44 @@ static inline void zc_reject_bitint(ZeroCCCompiler *c) {
     c->lex.token_pos = 0;
 }
 
+/* `char s[] = ("ab");` initializes the array from the literal (a GNU
+ * allowance), but the initializer routes recognize a bare string token.
+ * Drop parentheses that enclose only string literals where they stand as
+ * a whole initializer or list element; the value is the same.  Returns the
+ * new token count and moves the `#pragma pack` positions with it. */
+static inline size_t zc_unparen_string_inits(ZeroCCCompiler *c) {
+    ZeroCCToken *tok = c->lex.tokens;
+    size_t count = c->lex.token_count, out = 0, event = 0;
+    for (size_t i = 0; i < count;) {
+        size_t open = 0, strings = 0, close = 0;
+        ZeroCCTokType prev = out ? tok[out - 1].type : TK_EOF;
+        if (prev == TK_ASSIGN || prev == TK_LBRACE || prev == TK_COMMA) {
+            while (i + open < count && tok[i + open].type == TK_LPAREN) open++;
+            while (i + open + strings < count && tok[i + open + strings].type == TK_STRING) strings++;
+            while (close < open && i + open + strings + close < count &&
+                   tok[i + open + strings + close].type == TK_RPAREN) close++;
+        }
+        size_t end = i + open + strings + close;
+        bool drop = open && strings && close == open && end < count &&
+                    (tok[end].type == TK_COMMA || tok[end].type == TK_SEMI ||
+                     tok[end].type == TK_RBRACE);
+        size_t next = drop ? end : i + 1;
+        while (event < c->pack_ev_n && c->pack_ev_tok[event] < next)
+            c->pack_ev_tok[event++] = out;
+        if (drop) {
+            for (size_t k = i; k < end; k++) {
+                if (k >= i + open && k < i + open + strings) tok[out++] = tok[k];
+                else zero_cc_token_free(&tok[k]);
+            }
+        } else {
+            tok[out++] = tok[i];
+        }
+        i = next;
+    }
+    while (event < c->pack_ev_n) c->pack_ev_tok[event++] = out;
+    return out;
+}
+
 /* Main tokenization function */
 static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
     if (!src || !c) return;
@@ -206,6 +244,7 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
         if (tok->type == TK_EOF) break;
     }
     zc_hoist_complex_qualifiers(c->lex.tokens, c->lex.token_count);
+    c->lex.token_count = zc_unparen_string_inits(c);
 
     /* C23 6.4.4.1: true/false are keywords only in c23/gnu23 mode.
      * In other dialects, revert TK_TRUE/TK_FALSE to TK_IDENT so they

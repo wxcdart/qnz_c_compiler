@@ -1106,7 +1106,12 @@ static inline ZeroCCType zc_parse_type_name_with_array(ZeroCCCompiler *c, size_t
     (void)q_const; (void)q_volatile; (void)q_restrict; /* applied at the base type */
     if (q_static) ty.is_static = true;
     if (q_constexpr) ty.is_constexpr = true;
-    zero_cc_type_atomic_complex_align(&ty); return ty;
+    zero_cc_type_atomic_complex_align(&ty);
+    /* An `_Atomic` aggregate of 1, 2, 4, 8 or 16 bytes is aligned to its
+     * size, as member and object layout already do (atomic_spec.h). */
+    if (ty.is_atomic && (ty.tag == TYPE_STRUCT || ty.tag == TYPE_UNION) &&
+        ty.size <= 16 && !(ty.size & (ty.size - 1)) && ty.size > ty.align) ty.align = ty.size;
+    return ty;
 }
 
 static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_t *pos)

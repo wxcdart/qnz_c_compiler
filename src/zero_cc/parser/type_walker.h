@@ -110,7 +110,10 @@ static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos
         } else if ((t.tag == TYPE_STRUCT && f.tag == TYPE_STRUCT) ||
             (t.tag == TYPE_UNION && f.tag == TYPE_UNION)) {
             left = t;
-        } else if (t.tag == f.tag && t.is_long_double == f.is_long_double && t.is_complex == f.is_complex) left = t;
+        } else if (t.tag == f.tag && t.is_long_double == f.is_long_double && t.is_complex == f.is_complex &&
+            !(zero_cc_type_is_arithmetic(&t) && !zero_cc_type_is_vector(&t) && t.size < 4)) left = t;
+        /* C11 6.5.15p5: arithmetic arms convert, so narrow ones promote
+         * even when both have the same type. */
         else if (zero_cc_type_is_arithmetic(&t) || zero_cc_type_is_arithmetic(&f) || t.is_complex || f.is_complex)
             left = zc_type_arithmetic_result(t, f);
         else left = zero_cc_type_int();

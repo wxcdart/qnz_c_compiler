@@ -225,7 +225,14 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos, bool has_paren,
         c->lex.tokens[at + 1].type == TK_IDENT) {
         ZeroCCTokType after = c->lex.tokens[at + 2].type;
         ZeroCCSym *p = zero_cc_find_local(c, c->lex.tokens[at + 1].str_val);
-        if (p && p->is_param && p->type.tag == TYPE_PTR && p->type.base && zc_type_chain_has_vla(*p->type.base) &&
+        /* `*p` is one row, so it is sized like `p[0]`: from the bound saved
+         * at the declaration, not by evaluating the bound again. */
+        bool vm_row = p && p->type.base &&
+            (p->is_param ? p->type.tag == TYPE_PTR && zc_type_chain_has_vla(*p->type.base)
+                         : (p->type.tag == TYPE_PTR || p->type.tag == TYPE_ARRAY) &&
+                           p->type.base->tag == TYPE_ARRAY && p->type.base->is_vla &&
+                           p->type.base->base && !zc_type_chain_has_vla(*p->type.base->base));
+        if (vm_row &&
             (!has_paren || after == TK_RPAREN) && after != TK_LBRACKET && after != TK_DOT &&
             after != TK_ARROW && after != TK_LPAREN && after != TK_INC && after != TK_DEC) {
             row_deref = true;
