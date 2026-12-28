@@ -6,7 +6,9 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1350 | [Arrow access through a pointer member of a scalar-replaced struct reads the wrong slot](in-flight/1350.md) | Instinct compiler lane | claimed | `db103bb5` | 2027-01-04T01:33:00-05:00 |  |
 
 ## Parked claims
 
