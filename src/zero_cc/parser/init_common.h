@@ -116,6 +116,7 @@ bool zc_init_resolve_positional(const ZeroCCType *t, size_t *cursor, size_t base
 void zc_init_descend_elided(ZeroCCCompiler *c, ZcInitTarget *out);
 bool zc_init_conditional_ptr(ZeroCCCompiler *c, const ZcInitTarget *tgt, const ZeroCCType *obj,
                              size_t patch);
+bool zc_init_scalar_conditional_ptr(ZeroCCCompiler *c, size_t patch);
 void zc_init_record_const_ptr(ZeroCCCompiler *c, const uint8_t *ptr, size_t patch);
 void zc_init_copy_compound(ZeroCCCompiler *c, uint8_t *buf, size_t buf_cap, size_t data_off,
                            const ZcInitTarget *tgt, size_t src, size_t size);

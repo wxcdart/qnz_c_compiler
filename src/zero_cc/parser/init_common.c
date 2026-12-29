@@ -3496,9 +3496,9 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
     if (zero_cc_type_is_integer(&sym->type) &&
         zc_static_label_difference(c, sym->static_data_offset, sym->type.size)) return true;
     if (sym->type.tag == TYPE_PTR) {
-        size_t save = c->lex.token_pos;
-        bool ok = false;
+        size_t save = c->lex.token_pos; bool ok = false;
         ZcInitAddress shared_addr;
+        if (zc_init_scalar_conditional_ptr(c, sym->static_data_offset)) return true;
         if (zc_eval_static_init_address(c, ZC_INIT_ADDR_LOCAL_SCALAR, &shared_addr)) {
             if (shared_addr.kind != ZC_INIT_ADDR_INVALID_OFFSET &&
                 c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return false;

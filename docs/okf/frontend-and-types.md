@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-29T10:35:00-05:00
+timestamp: 2026-12-29T11:30:00-05:00
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -116,6 +116,11 @@ distinguish `unsigned long` from `unsigned int`.
 
 - Typed constant folding (1375): when both operands of a constant expression have a known C type (`int_tag`), `zc_cv_typed_binop` applies the integer promotions and usual arithmetic conversions and wraps to the result type; values of unknown type (CTFE locals, const globals, most builtins) keep untyped 64-bit folding. Array dimensions found constant by the untyped AST fold take their value from this evaluator. An unprefixed character constant converts from plain char at lexing, so `'\xff'` is -1 where char is signed. Open: `#if` evaluates character constants as unsigned; a runtime expression types an unsuffixed decimal past `INT_MAX` as before.
 
+- Static pointer conditionals (1395): a pointer object whose initializer
+  holds a top-level `?:` folds through `zc_init_scalar_conditional_ptr`
+  before the plain address paths, so the condition may start with a string
+  or `&`. Not covered: function-pointer and integer objects whose condition
+  is an address.
 - GNU `a ?: b` (1377): every constant folder and the type walker treat the omitted middle operand as the condition (`n->right == AST_NULL` in the AST). Floating static initializers parse conditionals and comparisons around the additive grammar. Open: a pointer initializer such as `char *s = "x" ?: "y"` is still rejected.
 
 ## 4. Declarators, typedefs, function pointers, prototypes

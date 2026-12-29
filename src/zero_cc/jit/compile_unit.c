@@ -1427,7 +1427,8 @@ zc_next_declarator:;
                         goto zc_ptr_init_done;
                     }
                     if (!is_clit && !has_array_suffix && (gtype.tag == TYPE_PTR || ptr_depth > 0) &&
-                        zc_file_address_init(c, var_offset, 8, false)) {
+                        (zc_init_scalar_conditional_ptr(c, var_offset) ||
+                         zc_file_address_init(c, var_offset, 8, false))) {
                         size = 8;
                         goto zc_ptr_init_done;
                     }

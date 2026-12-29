@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1395: `char *g = "x" ?: "y";` and `char *g = "x" ? "a" : "b";` at file scope or in a
+  static local were rejected.
 - Sprint 1394: RVV `vfmv.v.f` at esz=2 no longer narrows its scalar source register in
   place, which clobbered a live `double` source. Both the raw and text emitters narrow
   through the backend FP scratch f15/fa5. Outside contribution (PR #2, issue #1),

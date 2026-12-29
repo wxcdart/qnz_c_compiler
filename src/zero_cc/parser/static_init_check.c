@@ -132,7 +132,7 @@ bool zc_init_conditional_ptr(ZeroCCCompiler *c, const ZcInitTarget *tgt, const Z
     int depth = 0;
     for (size_t i = save; i < c->lex.token_count; i++) {
         ZeroCCTokType t = c->lex.tokens[i].type;
-        if (depth == 0 && (t == TK_COMMA || t == TK_RBRACE)) break;
+        if (depth == 0 && (t == TK_COMMA || t == TK_RBRACE || t == TK_SEMI)) break;
         if (t == TK_LPAREN || t == TK_LBRACE || t == TK_LBRACKET) depth++;
         if (t == TK_RPAREN || t == TK_RBRACE || t == TK_RBRACKET) depth--;
         if (t == TK_QUESTION) conditional = true;
@@ -142,7 +142,8 @@ bool zc_init_conditional_ptr(ZeroCCCompiler *c, const ZcInitTarget *tgt, const Z
     int64_t diff = 0;
     if (zc_eval_const_ptr_expr(c, &addr, &diff) == 1 &&
         (c->lex.tokens[c->lex.token_pos].type == TK_COMMA ||
-         c->lex.tokens[c->lex.token_pos].type == TK_RBRACE)) {
+         c->lex.tokens[c->lex.token_pos].type == TK_RBRACE ||
+         c->lex.tokens[c->lex.token_pos].type == TK_SEMI)) {
         zc_cpe_record_addr(c, &addr, patch);
         return true;
     }
@@ -153,6 +154,20 @@ bool zc_init_conditional_ptr(ZeroCCCompiler *c, const ZcInitTarget *tgt, const Z
         return true;
     }
     c->lex.token_pos = save;
+    return false;
+}
+
+/* Sprint 1395: the same for a whole pointer object, whose condition may
+ * itself start like an address (`"x" ?: "y"`, `&x ? &x : 0`). The slot at
+ * patch is zero-filled when the data section does not reach it yet. */
+bool zc_init_scalar_conditional_ptr(ZeroCCCompiler *c, size_t patch) {
+    size_t length = c->out.data_section.length;
+    while (c->out.data_section.length < patch + 8) zero_cc_emit_u8(&c->out.data_section, 0);
+    ZcInitTarget tgt = {0};
+    tgt.is_scalar = true;
+    tgt.val_type.tag = TYPE_PTR;
+    if (zc_init_conditional_ptr(c, &tgt, &tgt.val_type, patch)) return true;
+    c->out.data_section.length = length;
     return false;
 }
 
