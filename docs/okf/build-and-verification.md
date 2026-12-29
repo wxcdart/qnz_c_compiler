@@ -858,7 +858,11 @@ unclassified docs and assets do not qualify. Style, OKF lint and claims still ru
 Gate-result cache + parallel tests: `make test`/`make test-driver`
 run through `tools/verify/gate_cache.py`, keyed by SHA-256 over
 code-relevant files (`src/`, `zero_rt/`, `python/`, `test/`, `tools/`,
-`Makefile`) + gate + command + toolchain fingerprint. Markdown and
+`Makefile`) + gate + command + toolchain fingerprint. Sprint 1404:
+the fingerprint binds Makefile build variables (`CFLAGS`, `LDFLAGS`,
+`CC`, `BUILD_DIR`, …) and the built compiler's SHA-256, and excludes
+gate-control metadata (`ZC_GATE_TESTED_*`, scope/base, cache plumbing)
+so rebase evidence cannot invalidate a result. Markdown and
 `in-flight/` changes hit and cite stored counts; only rc=0 runs store.
 Cache lives outside the repo (`~/.cache/zerocc-gates`,
 `ZC_GATE_CACHE_DIR` overrides, `ZC_GATE_CACHE=off` bypasses — CI

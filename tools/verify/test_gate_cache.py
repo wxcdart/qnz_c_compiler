@@ -36,6 +36,9 @@ def main():
         os.environ["ZC_GATE_CACHE_DIR"] = str(cache)
         os.environ.pop("ZC_GATE_CACHE", None)
         os.environ.pop("CI", None)  # Exercise caching before testing its bypasses.
+        for name in ("CFLAGS", "LDFLAGS", "BUILD_DIR", "ZC_GATE_TESTED_BASE",
+                     "ZC_GATE_SCOPE", "ZC_GATE_BASE"):
+            os.environ.pop(name, None)
         runs = Path(tmp) / "runs"
         cmd = [sys.executable, "-c",
                f"open({str(runs)!r},'a').write('x');"
@@ -91,10 +94,50 @@ def main():
         after_ci = {entry.name: entry.read_bytes() for entry in cache.iterdir()}
         if runs.read_text() != "xxxxxxx" or before_ci != after_ci:
             failures.append("CI did not bypass cache reads and writes")
+        os.environ.pop("CI")
+
+        # Sprint 1404: gate-control metadata is not an execution input;
+        # supplying rebase evidence still hits.
+        os.environ["ZC_GATE_TESTED_BASE"] = "0" * 40
+        os.environ["ZC_GATE_SCOPE"] = "full"
+        assert gate_cache.run_gate("test", cmd, root) == 0
+        if runs.read_text() != "xxxxxxx":
+            failures.append("ZC_GATE_TESTED_* invalidated cache")
+        os.environ.pop("ZC_GATE_TESTED_BASE")
+        os.environ.pop("ZC_GATE_SCOPE")
+
+        # Build flags are execution inputs (Makefile CFLAGS/LDFLAGS ?=).
+        os.environ["CFLAGS"] = "-O2"
+        assert gate_cache.run_gate("test", cmd, root) == 0
+        assert gate_cache.run_gate("test", cmd, root) == 0
+        if runs.read_text() != "xxxxxxxx":
+            failures.append("CFLAGS change did not invalidate exactly once")
+        os.environ.pop("CFLAGS")
+        os.environ["LDFLAGS"] = "-lm"
+        assert gate_cache.run_gate("test", cmd, root) == 0
+        if runs.read_text() != "xxxxxxxxx":
+            failures.append("LDFLAGS change did not invalidate")
+        os.environ.pop("LDFLAGS")
+        assert gate_cache.run_gate("test", cmd, root) == 0
+        if runs.read_text() != "xxxxxxxxx":
+            failures.append("restored build env did not hit original entry")
+
+        # Built compiler bytes are bound: a rebuilt artifact misses.
+        compiler = root / "build" / "bin" / "zerocc"
+        compiler.parent.mkdir(parents=True)
+        compiler.write_bytes(b"compiler v1")
+        assert gate_cache.run_gate("test", cmd, root) == 0
+        assert gate_cache.run_gate("test", cmd, root) == 0
+        if runs.read_text() != "xxxxxxxxxx":
+            failures.append("compiler appearance did not invalidate once")
+        compiler.write_bytes(b"compiler v2")
+        assert gate_cache.run_gate("test", cmd, root) == 0
+        if runs.read_text() != "xxxxxxxxxxx":
+            failures.append("compiler byte change did not invalidate")
     if failures:
         print("FAIL: " + "; ".join(failures))
         return 1
-    print("gate_cache fixture: 8/8 passed")
+    print("gate_cache fixture: 12/12 passed")
     return 0
 
 

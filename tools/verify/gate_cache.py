@@ -4,7 +4,11 @@
 Key = SHA-256 over the contents of code-relevant tracked files
 (src/, zero_rt/, python/, test/, tools/, include/, third_party/,
 Makefile, simd_regression_baseline.json) + gate name +
-command + toolchain fingerprint (cc/python versions, ZC_* env, uname).
+command + toolchain fingerprint (cc/python versions, ZC_* execution env,
+Makefile build variables such as CFLAGS/LDFLAGS, built compiler bytes,
+uname). Gate-control metadata (ZC_GATE_TESTED_*, ZC_GATE_SCOPE,
+ZC_GATE_BASE, cache mode/runner) is not an execution input and is
+excluded, so supplying rebase evidence cannot invalidate a result.
 Markdown, docs/, and in-flight/ claim files are excluded, so a rebase
 over docs/claim movement hits the cache and cites the stored counts
 instead of re-running. Only successful (rc=0) runs are stored.
@@ -83,7 +87,45 @@ def tree_key(root, gate, cmd):
     return h.hexdigest()
 
 
-def toolchain_fingerprint():
+# Makefile variables declared with ?= : environment values change the
+# build, so they are execution inputs. Unset means the Makefile default,
+# whose text is already in the tree key.
+BUILD_ENV = ("BUILD_DIR", "CC", "CFLAGS", "HOST_GCC", "LDFLAGS",
+             "OBJ_DIR", "SYSROOT_CC", "TEST_BIN_DIR", "ZC_BIN", "ZC_CC",
+             "ZC_DFP_CC", "ZC_DFP_TEST_CC")
+# Gate-control metadata, not execution inputs (Sprint 1404): rebase
+# evidence and cache plumbing must not invalidate cached results.
+GATE_CONTROL_ENV = ("ZC_GATE_BASE", "ZC_GATE_CACHE", "ZC_GATE_CACHE_DIR",
+                    "ZC_GATE_CACHE_REMOTE", "ZC_GATE_RUNNER",
+                    "ZC_GATE_SCOPE")
+
+
+def _is_gate_control(name):
+    return name in GATE_CONTROL_ENV or name.startswith("ZC_GATE_TESTED_")
+
+
+def compiler_digest(root):
+    """SHA-256 of the built compiler bytes, or a marker when absent.
+
+    build/ is excluded from the tree key, so without this a rebuilt
+    artifact (different flags, stale branch) could reuse results the
+    current binary never produced.
+    """
+    build_dir = Path(os.environ.get("BUILD_DIR", "build"))
+    if not build_dir.is_absolute():
+        build_dir = Path(root) / build_dir
+    try:
+        h = hashlib.sha256()
+        with (build_dir / "bin" / "zerocc").open("rb") as handle:
+            for block in iter(lambda: handle.read(1024 * 1024), b""):
+                h.update(block)
+        return h.hexdigest()
+    except OSError:
+        return "absent"
+
+
+def toolchain_fingerprint(root=None):
+    root = root or repo_root()
     parts = [platform.platform(), sys.version.split()[0]]
     for tool in ("cc", "gcc", "python3"):
         try:
@@ -93,7 +135,10 @@ def toolchain_fingerprint():
         except (OSError, subprocess.TimeoutExpired, IndexError):
             parts.append(f"{tool}:absent")
     parts += [f"{k}={v}" for k, v in sorted(os.environ.items())
-              if k.startswith("ZC_") and k != "ZC_GATE_CACHE_DIR"]
+              if k.startswith("ZC_") and not _is_gate_control(k)]
+    parts += [f"{k}={os.environ[k]}" for k in BUILD_ENV
+              if k in os.environ and not k.startswith("ZC_")]
+    parts.append(f"zerocc_sha256={compiler_digest(root)}")
     return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:16]
 
 
@@ -193,7 +238,7 @@ def run_gate(gate, cmd, root=None):
             return result
         print(f"[gate-cache] no proven shared closure for {gate}; running uncached", flush=True)
         return subprocess.run(cmd, cwd=root).returncode
-    key = tree_key(root, gate, cmd) + "-" + toolchain_fingerprint()
+    key = tree_key(root, gate, cmd) + "-" + toolchain_fingerprint(root)
     entry = cache_dir() / f"{gate}-{key}.json"
     if entry.is_file():
         try:

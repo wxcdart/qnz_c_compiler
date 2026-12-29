@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1404: gate-result cache keys now bind build flags (`CFLAGS`/`LDFLAGS`
+  and the other Makefile `?=` variables) and the built compiler's bytes, so a
+  rebuilt artifact cannot reuse earlier results; gate-control metadata
+  (`ZC_GATE_TESTED_*` etc.) no longer invalidates cached results.
 - Sprint 1403: gate-scope selection fails closed. A rebased candidate with no
   tested-base evidence (`ZC_GATE_TESTED_BASE`) now selects the full gate instead
   of classifying on an empty incoming set that hid incoming shared-header
