@@ -4,7 +4,7 @@ title: Performance Measurements & the JIT-vs-GCC Claim
 description: Historical compiler-cost measurements and retracted JIT speed claim, plus recent named-kernel native runtimes and AArch64 guest instruction counts.
 resource: concepts/perf-measurements
 tags: [performance, profiling, jit, gcc, benchmark, opt-profile, mem2reg, temp-id]
-timestamp: 2026-12-21T18:40:41Z
+timestamp: 2026-12-29T22:27:46Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -181,6 +181,36 @@ The Sprint 1400 LICM change grew five x86-64 -O2 kernels past `ci_ceiling.json`
 and turned hosted CI red. By maintainer decision the ceiling moved instead of
 the code: copy_loop 783→789, qsort_cmp 806→855, str_scan 799→805,
 struct_update 961→978, sum_count 1024→1030 bytes. Run time was not re-measured.
+### sum_count byte tally SWAR (Sprint 1409, 2026-12-29)
+
+The 1399 worst gap, `cnt` (`c += (p[i] == ch)`, unsigned char data,
+i32 bound/index/key), is the Sprint 663 closed scalar tally: lowering
+emits a pointer walk, so the vectorizer never sees a countable loop
+and its mid-body-condition refusal is not the operative gate. Slice
+landed in the closed kernel (`x86_scalar_reduce.h`): a SWAR main loop
+counts 16 bytes per iteration in two 64-bit words
+(`((t - ones) & ~t & highs) >> 7` per word, byte-lane accumulator
+flushed every 127 iterations so no lane carries), the scalar loop
+stays as tail, keys outside [0, 255] return 0 without reading, and
+only whole chunks inside `[p, p+n)` load. No new IR op; both
+emitters and JIT share the scalar ops. Regression
+`test/jit/byte_tally_swar.c` (chunk/block boundaries, unaligned
+starts, out-of-range keys, null with n <= 0).
+
+Paired medians, 21 randomized interleaved runs, same shared-CPU host,
+zerocc -O2 vs GCC 15.3.0 -O2, checksums matched (absolute ms drift
+with host load; ratios are the signal). Isolated `cnt` over 1 MiB,
+400 calls: before 293.1 ms, after 73.2 ms, gcc 104.6 ms — 4.0x
+faster than before, 0.70x gcc (gcc widens bytes to dword lanes).
+Whole `sum_count` kernel: before 229.6 ms (1.36x gcc), after
+171.0 ms, gcc 168.9 ms — parity, the conditional i64 `sum` half now
+dominates. Text: sum_count object 1030 -> 1608 B; `ci_ceiling.json`
+sum_count 1030 -> 1608 (the other kernels' growth since 1399 was
+ratcheted by Sprint 1414).
+Residuals: signed-char / long-bound / uchar-key tallies and the
+`if (p[i] == ch) c++` form do not match the closed shape and stay
+scalar; SSE2 pcmpeqb/psadbw would need a runtime byte splat the IR
+does not have yet (1410's runtime-scalar splat work is the seam).
 
 ## Related
 - [Optimization Passes](./optimization-passes.md)

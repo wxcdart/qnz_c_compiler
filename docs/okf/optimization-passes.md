@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-29T21:32:53Z
+timestamp: 2026-12-29T22:27:46Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -174,7 +174,7 @@ Whole-shape matchers; anything unproven, instrumented, debug, volatile/atomic, i
 | Sprint | Kernel | Proof / preserved semantics |
 |---|---|---|
 | 662/686 | One-edge Fibonacci `n < 2 ? n : self(n-1) + self(n-2)` | x86-64 SysV O2/O3, single-return, i32 arg, i64 result, both resolved calls + typed constants checked; loop accumulates `self(n-1)`, reuses frame for `n-2`; entered iteration terms nonnegative so defined result bounds accumulator; negative inputs bypass; weak/interposable, PIC/shared, disabled sibling calls, protected/debug/instrumented refuse. 686: base test before frame (values <2 never touch frame), duplicate entry test + adjacent single-use arg setup folded after allocation, `n-1` staged in EDI, dword counter (`n >= 2` ⇒ `n-2` nonnegative), standard frame alignment/save-restore |
-| 663 | Closed x86 scalar reductions | Signed i64 `if (a[i] > key) sum += 2*a[i]` and unsigned-byte equality tally (i32 bound/index/key); one accumulator, one IV, three plain typed args, no escaping/volatile/atomic; pointer walk guarded `n > 0`; one load + flags-consuming CMOV (wrapped unselected candidate discarded); tally preserves full signed key, per-iteration extensions removed (tally ≤ bound) |
+| 663 | Closed x86 scalar reductions | Signed i64 `if (a[i] > key) sum += 2*a[i]` and unsigned-byte equality tally (i32 bound/index/key); one accumulator, one IV, three plain typed args, no escaping/volatile/atomic; pointer walk guarded `n > 0`; one load + flags-consuming CMOV (wrapped unselected candidate discarded); tally preserves full signed key, per-iteration extensions removed (tally ≤ bound); Sprint 1409 adds a SWAR main loop to the tally (16 bytes/iteration in two u64 words, byte-lane accumulator flushed every 127 iterations, scalar tail, key outside [0,255] returns 0 unread, whole chunks only inside [p,p+n); `test/jit/byte_tally_swar.c`) |
 | 664/805 | Canonical byte/halfword reuse + ×33 | `extend_elide` distinct-destination copy only when incoming CFG proof holds on every path (8-bit; 805 adds unmarked 16-bit between user temps, x86-64 O2/O3; 32-bit/byte rule/ABI registers/other ISAs unchanged). Typed i64 ×33 = shift-5 + add, operands not re-evaluated; overflow instrumentation keeps multiply. Checked-in `str_scan` benchmark has signed overflow — keep it and its gate, measure with modulo-unsigned control |
 | 667 | Closed unsigned hash mix | x86-64 SysV O2/O3 zero-based u64 XOR/mul/complementary-shift/XOR-shift recurrence; state+bound loaded once, register-resident, internal rotate both emitters; count 0 returns input, increment reaches bound without overflow even at `UINT64_MAX`, arithmetic mod 2^64; volatile/instrumented/wrong-width/non-complementary refuse |
 | 668 | Direct branch on loaded byte | Post-allocation x86-64 O2/O3: adjacent byte load, zero test, EQ/NE materialization, JE/JNE; boolean dies at branch (reaching uses) ⇒ retest allocated byte with one direct condition, polarity accounted; load/checks unchanged, escaping booleans unaffected |

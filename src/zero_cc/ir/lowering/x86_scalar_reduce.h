@@ -41,6 +41,120 @@ static ZeroCCASTNode *reduce_single_stmt(ZeroCCASTArena *arena, ASTRef ref) {
     return n && n->next == AST_NULL ? n : NULL;
 }
 
+/* SWAR main loop for the byte tally (Sprint 1409): 16 bytes per
+ * iteration in two 64-bit words.  A word matches the splatted key
+ * byte exactly where (word ^ splat) has a zero byte, detected by
+ * ((t - ones) & ~t & highs) >> 7, giving 0/1 per byte lane.  Lane
+ * counts accumulate in acc and flush to res every block of at most
+ * 127 iterations, so a lane (at most +2 per iteration) never exceeds
+ * 254 and cannot carry into its neighbour.  Only whole 16-byte
+ * chunks inside [cur, end) are loaded, so no byte outside the
+ * caller's n elements is read; the scalar loop remains the tail.
+ * A key outside [0, 255] matches no byte and returns the zero
+ * accumulator without touching memory.  Emitted before the scalar
+ * loop head; falls through to it with cur advanced past the chunks
+ * (or unchanged when n < 16), after a guard for an empty tail.
+ * Regression: test/jit/byte_tally_swar.c. */
+static void reduce_emit_byte_swar(ZeroCCCompiler *c, int cur, int n, int end,
+                                  int k, int res, uint16_t done) {
+    uint16_t block = c->ir.next_label++, inner = c->ir.next_label++;
+    uint16_t tail = c->ir.next_label++, clamp = c->ir.next_label++;
+    int cond = zc_alloc_temp(c), vend = zc_alloc_temp(c);
+    int bend = zc_alloc_temp(c), splat = zc_alloc_temp(c);
+    int ones = zc_alloc_temp(c), highs = zc_alloc_temp(c);
+    int acc = zc_alloc_temp(c), w = zc_alloc_temp(c);
+    int x = zc_alloc_temp(c), y = zc_alloc_temp(c);
+    int addr = zc_alloc_temp(c), imm = zc_alloc_temp(c);
+
+    ir_emit_mov_imm(c, imm, 255);
+    reduce_compare(c, k, imm);
+    ir_emit_cond_set(c, cond, CC_GT);
+    ir_emit_jne(c, cond, done);
+    reduce_compare(c, k, res);
+    ir_emit_cond_set(c, cond, CC_LT);
+    ir_emit_jne(c, cond, done);
+
+    ir_emit_mov_imm(c, imm, -16);
+    ir_emit_and(c, vend, n, imm);
+    ir_emit_add(c, vend, cur, vend);
+    reduce_compare(c, cur, vend);
+    ir_emit_cond_set(c, cond, CC_EQ);
+    ir_emit_jne(c, cond, tail);
+
+    ir_emit_mov_imm(c, ones, (int64_t)0x0101010101010101ULL);
+    ir_emit_mov_imm(c, imm, 255);
+    ir_emit_and(c, splat, k, imm);
+    ir_emit_mul(c, splat, splat, ones);
+    ir_emit_mov_imm(c, highs, (int64_t)0x8080808080808080ULL);
+
+    ir_emit_label(c, block);
+    ir_emit_sub(c, bend, vend, cur);
+    ir_emit_mov_imm(c, imm, 127 * 16);
+    reduce_compare(c, bend, imm);
+    ir_emit_cond_set(c, cond, CC_LE);
+    ir_emit_jne(c, cond, clamp);
+    ir_emit_mov_reg(c, bend, imm);
+    ir_emit_label(c, clamp);
+    ir_emit_add(c, bend, cur, bend);
+    ir_emit_mov_imm(c, acc, 0);
+    ir_emit_label(c, inner);
+    for (int half = 0; half < 2; half++) {
+        if (half == 0) {
+            ir_emit(c, (Instr){.op = OP_DEREF, .temp_dest = w, .temp_src1 = cur,
+                               .temp_src2 = TEMP_NONE, .flags_in = 0xFF,
+                               .flags_out = 0xFF});
+        } else {
+            ir_emit_mov_imm(c, imm, 8);
+            ir_emit_add(c, addr, cur, imm);
+            ir_emit(c, (Instr){.op = OP_DEREF, .temp_dest = w, .temp_src1 = addr,
+                               .temp_src2 = TEMP_NONE, .flags_in = 0xFF,
+                               .flags_out = 0xFF});
+        }
+        ir_emit_xor(c, x, w, splat);
+        ir_emit_sub(c, y, x, ones);
+        ir_emit_not(c, x, x);
+        ir_emit_and(c, x, x, y);
+        ir_emit_and(c, x, x, highs);
+        ir_emit_mov_imm(c, imm, 7);
+        ir_emit_shr(c, x, x, imm);
+        ir_emit_add(c, acc, acc, x);
+    }
+    ir_emit_mov_imm(c, imm, 16);
+    ir_emit_add(c, cur, cur, imm);
+    reduce_compare(c, cur, bend);
+    ir_emit_cond_set(c, cond, CC_NE);
+    ir_emit_jne(c, cond, inner);
+
+    /* Horizontal sum of the byte lanes (each at most 254). */
+    ir_emit_mov_imm(c, imm, 8);
+    ir_emit_shr(c, x, acc, imm);
+    ir_emit_mov_imm(c, imm, (int64_t)0x00ff00ff00ff00ffULL);
+    ir_emit_and(c, x, x, imm);
+    ir_emit_and(c, acc, acc, imm);
+    ir_emit_add(c, acc, acc, x);
+    ir_emit_mov_imm(c, imm, 16);
+    ir_emit_shr(c, x, acc, imm);
+    ir_emit_mov_imm(c, imm, (int64_t)0x0000ffff0000ffffULL);
+    ir_emit_and(c, x, x, imm);
+    ir_emit_and(c, acc, acc, imm);
+    ir_emit_add(c, acc, acc, x);
+    ir_emit_mov_imm(c, imm, 32);
+    ir_emit_shr(c, x, acc, imm);
+    ir_emit_mov_imm(c, imm, (int64_t)0x00000000ffffffffULL);
+    ir_emit_and(c, acc, acc, imm);
+    ir_emit_add(c, res, res, acc);
+    ir_emit_add(c, res, res, x);
+
+    reduce_compare(c, cur, vend);
+    ir_emit_cond_set(c, cond, CC_NE);
+    ir_emit_jne(c, cond, block);
+
+    ir_emit_label(c, tail);
+    reduce_compare(c, cur, end);
+    ir_emit_cond_set(c, cond, CC_EQ);
+    ir_emit_jne(c, cond, done);
+}
+
 /* These complete, side-effect-free loop shapes permit one traversal load.
  * On defined input, positive n denotes accessible elements; n <= 0 cannot
  * touch the pointer. The unselected sum candidate may wrap in registers,
@@ -139,6 +253,7 @@ static bool x86_lower_scalar_reduce(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         ir_emit_shl(c, n, n, scale);
     }
     ir_emit_add(c, end, cur, n);
+    if (byte) reduce_emit_byte_swar(c, cur, n, end, k, res, done);
     ir_emit_label(c, again);
     ir_emit(c, (Instr){.op = byte ? OP_LOAD_BYTE : OP_DEREF, .temp_dest = elem, .temp_src1 = cur,
                        .temp_src2 = TEMP_NONE, .flags_in = 0xFF, .flags_out = 0xFF});

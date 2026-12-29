@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-29T21:32:53Z
+timestamp: 2026-12-29T22:27:46Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,6 +13,12 @@ status: active
 # ZeroCC OKF Bundle Log
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-29 — Updated `optimization-passes.md`
+- Sprint 1409: closed byte tally gains SWAR main loop
+
+## 2026-12-29 — Updated `perf-measurements.md`
+- Sprint 1409: sum_count byte tally SWAR main loop, cnt 4.0x, kernel at gcc parity
 
 ## 2026-12-29 — Updated `optimization-passes.md`
 - Sprint 1408: LICM store hoisting refuses may-alias in-loop accesses (alias_local miscompile)

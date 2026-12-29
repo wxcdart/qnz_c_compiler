@@ -8,6 +8,13 @@
   from `int` on RV32 and AArch32, and `long long` apart from `long` on 64-bit targets. Before,
   `unsigned long` selected the `unsigned int` branch on 32-bit. Also fixed: a K&R `long`
   parameter was 8 bytes on 32-bit, and `ptrdiff_t` / pointer difference had the wrong type there.
+- Sprint 1409: the unsigned-byte equality tally (`c += (p[i] == ch)`, the
+  `sum_count` kernel's `cnt`) now counts 16 bytes per iteration with a SWAR
+  main loop inside the Sprint 663 closed kernel, keeping the scalar loop as
+  tail. Isolated `cnt` paired median 293 -> 73 ms vs gcc -O2's 105 ms on the
+  shared-CPU host; whole `sum_count` reaches parity with gcc -O2. Keys
+  outside [0, 255] return 0 without reading memory.
+
 - Sprint 1408: fix an -O2/-O3 miscompile in LICM store hoisting. Delaying an
   invariant-address store (`*p = 5` with `p = &limit`) to the loop exits left
   direct reads of the local (`i < limit`) observing the stale slot, so
