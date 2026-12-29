@@ -15,6 +15,8 @@
 #include "zero_cc/parser/const_eval.h"  /* ZCConstVal model + prototypes */
 
 /* Forward declarations for recursive functions */
+static int zc_classify_type(const ZeroCCType *t);
+
 ZCConstVal parse_conditional(ZeroCCCompiler *c, size_t *pos);
 ZCConstVal parse_logical_or(ZeroCCCompiler *c, size_t *pos);
 ZCConstVal parse_logical_and(ZeroCCCompiler *c, size_t *pos);
@@ -538,6 +540,17 @@ int64_t eval_alignof(ZeroCCCompiler *c, size_t *pos)
         diag_report_error_at_token(c, "'_Alignof' applied to a bit-field");
     if (has_paren && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
     return ty.align ? ty.align : 1;
+}
+
+/* GCC's type_class for an argument after the default conversions: every
+ * integer kind is 1, arrays and functions decay to pointer (5). */
+static int zc_classify_type(const ZeroCCType *t) {
+    if (t->is_complex) return 9;
+    if (t->tag == TYPE_PTR || t->tag == TYPE_ARRAY || t->is_func || t->is_func_ptr) return 5;
+    if (t->tag == TYPE_STRUCT) return 12;
+    if (t->tag == TYPE_UNION) return 13;
+    if (t->tag == TYPE_VOID) return 0;
+    return zero_cc_type_is_floating(t) ? 8 : 1;
 }
 
 ZCConstVal parse_conditional(ZeroCCCompiler *c, size_t *pos)
@@ -1647,6 +1660,13 @@ ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
             if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
             bool compat = zero_cc_types_compatible_builtin(t1, t2);
             return zc_cv_int(compat ? 1 : 0);
+        }
+        if (strcmp(c->lex.tokens[*pos].str_val, "__builtin_classify_type") == 0) {
+            (*pos)++;
+            if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_LPAREN) (*pos)++;
+            ZeroCCType ct = zero_cc_type_of_equality(c, pos);
+            if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
+            return zc_cv_int(zc_classify_type(&ct));
         }
         if (strcmp(c->lex.tokens[*pos].str_val, "__builtin_choose_expr") == 0) {
             /* GCC extension: __builtin_choose_expr(cond, a, b) picks a or b

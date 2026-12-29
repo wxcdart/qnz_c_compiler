@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1380: `__builtin_classify_type` now returns gcc's classes for char, `_Bool`, array,
+  function and `_Complex` operands, and works in constant expressions.
 - Sprint 1379: two blocks that declare the same `__label__` name now stay separate. Before,
   they could give wrong results at `-O1` and above.
 - Sprint 1378: `({ ...; done: r; })` now has the value of `r`. Before, using it did not

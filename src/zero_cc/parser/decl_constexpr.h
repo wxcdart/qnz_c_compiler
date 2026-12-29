@@ -14,7 +14,8 @@ static inline bool zc_constexpr_skips_group(const ZeroCCToken *tok) {
     const char *s = tok->type == TK_IDENT ? tok->str_val : NULL;
     return s && (strcmp(s, "__builtin_offsetof") == 0 ||
                  strcmp(s, "__builtin_constant_p") == 0 ||
-                 strcmp(s, "__builtin_types_compatible_p") == 0);
+                 strcmp(s, "__builtin_types_compatible_p") == 0 ||
+                 strcmp(s, "__builtin_classify_type") == 0);
 }
 
 /* Reject the clearly non-constant parts of the initializer that starts at the

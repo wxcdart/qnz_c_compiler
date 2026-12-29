@@ -243,9 +243,9 @@ bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         }
 
         /* __builtin_classify_type(expr) returns the GCC type_class enum code:
-         * no_type_class = -1, void = 0, integer = 1, char = 2, enum = 3,
-         * boolean = 4, pointer = 5, real = 8, complex = 9, function = 10,
-         * record (struct) = 12, union = 13, array = 14. */
+         * void = 0, integer = 1 (char, _Bool and enum arguments promote),
+         * pointer = 5 (arrays and functions decay), real = 8, complex = 9,
+         * record = 12, union = 13. */
         if (callee_is_ident && callee->s.str &&
             strcmp(callee->s.str, "__builtin_classify_type") == 0) {
             ASTRef ct_arg = node->right;
@@ -255,14 +255,11 @@ bool zc_lower_builtin_bits(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             if (ti) {
                 if (type_is_floating(ti)) class_id = 8;
                 else if (type_is_pointer(ti)) class_id = 5;
-                else if (ti->kind == TYPE_KIND_ARRAY) class_id = 14;
+                else if (ti->kind == TYPE_KIND_ARRAY || ti->kind == TYPE_KIND_FUNCTION) class_id = 5;
+                else if (ti->kind == TYPE_KIND_COMPLEX) class_id = 9;
                 else if (ti->kind == TYPE_KIND_STRUCT) class_id = 12;
                 else if (ti->kind == TYPE_KIND_UNION) class_id = 13;
                 else if (ti->kind == TYPE_KIND_VOID) class_id = 0;
-                else if (ti->kind == TYPE_KIND_BOOL) class_id = 4;
-                else if (ti->kind == TYPE_KIND_CHAR) class_id = 2;
-                else if (ti->kind == TYPE_KIND_ENUM) class_id = 3;
-                else if (ti->kind == TYPE_KIND_FUNCTION) class_id = 10;
                 else class_id = 1;
             } else if (an) {
                 if (an->tag == NODE_FLOAT) class_id = 8;

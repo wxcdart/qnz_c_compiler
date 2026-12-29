@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-28
 
+- **Sprint 1380** — `__builtin_classify_type` matches GCC and is a constant expression.
 - **Sprint 1379** — `__label__` names are block-scoped; same-named labels in two blocks no longer miscompile above -O0.
 - **Sprint 1378** — labelled final statement of a statement expression has a value. Open: `__label__` scoping at -O1 and above.
 - **Sprint 1377** — constant `a ?: b` and floating conditional initializers. Open: pointer `?:` initializers.
