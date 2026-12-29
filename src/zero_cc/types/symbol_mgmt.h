@@ -489,7 +489,12 @@ static inline int zero_cc_types_compatible_inner(ZeroCCType a, ZeroCCType b) {
         return 0;
     }
     if (a.is_plain_char != b.is_plain_char) return 0;
+    /* A signed enum is compatible with int. */
+    if (a.tag == TYPE_ENUM && b.tag == TYPE_INT32 && !b.is_fixed_enum) a.tag = TYPE_INT32;
+    if (b.tag == TYPE_ENUM && a.tag == TYPE_INT32 && !a.is_fixed_enum) b.tag = TYPE_INT32;
     if (a.tag != b.tag) return 0;
+    /* Two enums stay distinct types though each matches its integer type. */
+    if (a.is_fixed_enum && b.is_fixed_enum && strcmp(a.struct_name, b.struct_name)) return 0;
     switch (a.tag) {
         case TYPE_VOID:
         case TYPE_BOOL:

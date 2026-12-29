@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-28
 
+- **Sprint 1376** — enums are compatible with `unsigned int` or `int` as in gcc.
 - **Sprint 1375** — constant expressions fold in C types; character constants sign-extend where char is signed. Open: `#if` character constants stay unsigned.
 - **Sprint 1374** — packed enums are narrow, enums wider than 32 bits are 64-bit, and narrow fixed-type enums load at their width. Open: `sizeof` of a 64-bit enumerator is 4.
 - **Sprint 1373** — fast integer predefines follow the virtual `stdint.h` (musl). Open: glibc hosts use 64-bit 16/32-bit fast types.

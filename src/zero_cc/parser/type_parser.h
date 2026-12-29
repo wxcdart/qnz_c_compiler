@@ -81,6 +81,10 @@ static inline ZCEnumUnderlying zero_cc_parse_enum_underlying(ZeroCCCompiler *c) 
     ZCEnumUnderlying u; memset(&u, 0, sizeof(u));
     if (c->lex.token_pos >= c->lex.token_count ||
         c->lex.tokens[c->lex.token_pos].type != TK_COLON) return u;
+    /* `_Generic(x, enum A: expr)` and `enum E : 3;` are not a fixed type. */
+    if (c->lex.token_pos + 2 < c->lex.token_count &&
+        !zero_cc_tok_is_type_start(c, c->lex.token_pos + 1) &&
+        c->lex.tokens[c->lex.token_pos + 2].type != TK_LBRACE) return u;
     c->lex.token_pos++;
     skip_c23_attributes(c);
     bool is_bool = false, is_char = false, is_short = false;
@@ -222,15 +226,17 @@ static inline void zc_enum_apply_underlying(ZeroCCType *et, const ZCEnumUnderlyi
     }
 }
 
-/* GCC: a packed enum takes the narrowest integer holding its enumerators
- * (unsigned when none is negative); any enum too wide for 32 bits takes 64. */
+/* GCC: an enum with no negative enumerator is compatible with unsigned int; a
+ * packed enum takes the narrowest integer holding its enumerators, and any
+ * enum too wide for 32 bits takes 64. */
 static inline void zc_enum_apply_range(ZeroCCType *et, int64_t lo, int64_t hi, bool packed) {
     bool uns = lo >= 0;
     size_t size = 8;
     if (uns ? hi <= UINT8_MAX : (lo >= INT8_MIN && hi <= INT8_MAX)) size = 1;
     else if (uns ? hi <= UINT16_MAX : (lo >= INT16_MIN && hi <= INT16_MAX)) size = 2;
     else if (uns ? hi <= (int64_t)UINT32_MAX : (lo >= INT32_MIN && hi <= INT32_MAX)) size = 4;
-    if (size != 8 && (!packed || size == 4)) return;
+    if (!packed && size < 4) size = 4;
+    if (size == 4 && !uns) return; /* a plain signed int enum */
     zc_enum_set_width(et, size, uns);
     et->is_packed_enum = true;
 }

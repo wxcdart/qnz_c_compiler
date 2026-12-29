@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1376: an enum with no negative values now behaves as `unsigned int`, as in gcc.
+  Before, `e - 1 > 0` was silently false for a zero enum variable, `_Generic` did not
+  match such enums, and `_Generic(x, enum A: ...)` did not compile.
 - Sprint 1375: constant expressions now follow C's integer types. Static initializers,
   array sizes and `_Static_assert` with unsigned operands (`-1u >> 1`, `5u - 10 > 0`)
   were computed in 64-bit signed arithmetic and could be silently wrong. `'\xff'` is now

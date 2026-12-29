@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-29T01:11:00Z
+timestamp: 2026-12-29T01:56:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -151,6 +151,8 @@ walkers outside the SysV classifier are not yet named slices.
 - Local allocation aligns the frame to `max(type.align, 8)` and increments by `max(type.size, 8)`; `alloc_sz` is **not** rounded up to a multiple of 8 for all structs (compound-literal/designated-init offset math relies on exact `stack_offset`); struct copies whose size is not a multiple of 8 use size-aware tail chunks (32/16/8-bit).
 - Fixed-underlying enums (`enum E : uint8_t { … }`, typedef and forward-declaration forms) resolve standard and user typedefs, register exact size/alignment on forward declarations, validate underlying-type consistency across declarations/definitions (mismatch, missing fixed type, conflicting redeclaration all diagnose), and wrap enumerator values modulo the underlying range. `typedef long double LDT;` records long double (target-aware), and `typedef double long` order is accepted.
 - Narrow and wide enums (1374): an `__attribute__((packed))` enum takes the narrowest integer holding its enumerators (unsigned when none is negative), and any enum too wide for 32 bits takes 64. Every enum that is not a signed 32-bit one carries its underlying integer's **tag** (`TYPE_INT8`, `TYPE_UINT32`, ...), because load width and signedness key on the tag; `struct_name` keeps the enum tag and `is_fixed_enum` keeps the DWARF enumeration DIE. `zc_enum_set_width` is the one place this is set. Fixed narrow enums previously zero-extended `signed char` globals and read struct members at 4 bytes. Open: `sizeof` of a single enumerator of a 64-bit enum is still 4 (gcc: 8).
+
+- Compatible integer type (1376): an enum with no negative enumerator carries `TYPE_UINT32` (same mechanism as narrow enums; `is_fixed_enum` set), so conversions, bitfields and `_Generic` treat it as `unsigned int`; its enumerators stay `int`. A signed enum keeps `TYPE_ENUM` and compares compatible with `int`. Two named enums are never compatible with each other. `enum E:` is read as a fixed underlying type only before a type name or `{`.
 
 ## 6. Arrays, VLAs, flexible members
 
