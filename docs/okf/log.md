@@ -21,6 +21,9 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 - **Sprint 1403** — gate_select fails closed to full without tested-base evidence after a rebase; tested base alone restores classification.
 - **Sprint 1401** — OKF log rotation: oldest entries moved verbatim to the 2026 archive; log back under its ~30 KB cap.
 - **Sprint 1398** — AArch32 clone: syscall 120 plus child entry (ARM, Thumb, text twin).
+- **Sprint 1399** — x86-64 runperf re-measure vs gcc -O2; LICM global-address
+  hoist under renamed dest (sieve 1.29×→1.18×); sum_count byte-count
+  reduction named worst residual.
 - **Sprint 1397** — historical Sprint 857 nested-context proposal archived; live doc keeps the Sprint 865 W^X pool contract only.
 - **Sprint 1396** — atomic increment/decrement; x86-64 fetch-add/exchange source register.
 - **Sprint 1395** — static pointer conditionals that begin with an address.

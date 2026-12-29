@@ -110,12 +110,20 @@ static int idiom_base(ZeroCCCompiler *c, int h, int pos, uint32_t t, uint32_t co
     int a = idiom_find_def(c, h, pos - 1, t);
     if (a < 0 || ir_get(c, a)->op != OP_ADD || ir_get(c, a)->width) return -1;
     Instr *sum = ir_get(c, a);
+    /* Sprint 1399: LICM may have hoisted the global-address
+     * materialization into the preheader segment before the header
+     * label; trace the base there too. The segment ends at the
+     * previous label/branch, so the definition dominates the loop. */
+    int lo = h - 1;
+    while (lo >= 0 && !ir_op_has_flags(ir_get(c, lo)->op,
+           IR_OPF_JMP | IR_OPF_CBRANCH | IR_OPF_RET | IR_OPF_LABEL)) --lo;
+    lo++;
     for (int swap = 0; swap < 2; ++swap) {
         uint32_t base = swap ? sum->temp_src2 : sum->temp_src1;
         uint32_t index = swap ? sum->temp_src1 : sum->temp_src2;
         int base_use = a, index_use = a;
-        base = idiom_trace(c, h, &base_use, base, false);
-        int bdef = idiom_find_def(c, h, base_use - 1, base);
+        base = idiom_trace(c, lo, &base_use, base, false);
+        int bdef = idiom_find_def(c, lo, base_use - 1, base);
         if (!idiom_array(c, bdef, width)) continue;
         if (width != 1) {
             index = idiom_trace(c, h, &index_use, index, false);

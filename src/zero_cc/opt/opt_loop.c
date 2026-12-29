@@ -19,6 +19,14 @@
  *             memory); store hoisting also refuses loops with RET, EPILOGUE,
  *             SETJMP or LONGJMP and loops shorter than 4 instructions.
  * ASSUMES:    invariants are computed to a fixpoint capped at 10 iterations.
+ *             Address materialization (MOV_GLOBAL/LEA_RIP/LEA, Sprint 1399)
+ *             hoists under a fresh renamed dest: lowering reuses scratch
+ *             temps for global addresses, so the original dest is usually
+ *             defined before and used outside the loop, which the plain
+ *             hoist guard (Sprint 563) rightly refuses. Renaming rewrites
+ *             only in-body uses after the definition; any use after the
+ *             loop, before the definition in the body, or in the loop span
+ *             but outside the body refuses the hoist.
  * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
  */
 #include "zero_cc/opt/opt_loop.h"
@@ -310,6 +318,9 @@ static bool instr_is_invariant(ZeroCCCompiler *c, Instr *instr, bool *invariant_
         case OP_ZEXT32:
         case OP_CVTTSD2SI:
         case OP_CVTSI2SD:
+        case OP_MOV_GLOBAL:
+        case OP_LEA_RIP:
+        case OP_LEA:
             break;
         case OP_MOV:
             /* Stack load: invariant if the stack slot is never modified in the loop and never address-taken,
@@ -334,6 +345,53 @@ static bool instr_is_invariant(ZeroCCCompiler *c, Instr *instr, bool *invariant_
     }
     if (def_dest_count > 1) return false;
 
+    /* Sprint 1399: address materialization hoists under a renamed fresh
+     * dest (see the rename pass in opt_licm), so the Sprint 563 guard
+     * below does not apply; instead refuse when a use of the original
+     * dest could observe the in-loop definition after renaming: a use
+     * after the loop span, a use in the span but outside the body, or
+     * an in-body use before the definition (first iteration reads the
+     * pre-loop value). Uses before the header keep the original dest. */
+    bool is_addr = instr->op == OP_MOV_GLOBAL || instr->op == OP_LEA_RIP ||
+                   instr->op == OP_LEA;
+    if (is_addr) {
+        if (c->ir.next_temp_id >= 60000) return false;
+        int def_idx = -1;
+        for (int i = 0; i < body_count; i++)
+            if (ir_get(c, loop_body[i]) == instr) def_idx = loop_body[i];
+        if (def_idx < 0) return false;
+        int body_hi = body_count ? loop_body[body_count - 1] : header_idx;
+        int fc = (int)ir_get_count(c);
+        /* A use after the loop is safe only when a redefinition of the
+         * dest in the same straight-line segment dominates it (labels
+         * and branches reset the segment). */
+        bool redefined = false;
+        for (int i = body_hi + 1; i < fc; i++) {
+            Instr *x = ir_get(c, i);
+            if (!x || x->op == OP_NOP || x->op == OP_DEAD) continue;
+            if (x->op == OP_LABEL || x->op == OP_JMP ||
+                ir_op_has_flags((Opcode)x->op, IR_OPF_CBRANCH | IR_OPF_CALL))
+                redefined = false;
+            if ((x->temp_src1 == instr->temp_dest ||
+                 x->temp_src2 == instr->temp_dest) && !redefined)
+                return false;
+            if (x->temp_dest == instr->temp_dest) redefined = true;
+        }
+        for (int i = 0; i < fc; i++) {
+            Instr *x = ir_get(c, i);
+            if (!x || x->op == OP_NOP || x->op == OP_DEAD) continue;
+            if (x->temp_src1 != instr->temp_dest &&
+                x->temp_src2 != instr->temp_dest) continue;
+            if (i > body_hi) continue;
+            if (i > header_idx && i < def_idx) return false;
+            if (i > header_idx && i <= body_hi) {
+                bool in_body = false;
+                for (int b = 0; b < body_count; b++)
+                    if (loop_body[b] == i) { in_body = true; break; }
+                if (!in_body) return false;
+            }
+        }
+    } else
     /* Sprint 563: hoisting executes the definition on the zero-trip
      * path too.  If the dest temp also has a definition before the
      * loop and is used outside the body, that use observes the
@@ -545,6 +603,56 @@ void opt_licm(ZeroCCCompiler *c) {
         loop_analysis_free(&state);
         opt_licm_store_hoist(c);
         return;
+    }
+
+    /* Sprint 1399: rename the dest of each hoisted address
+     * materialization to a fresh temp and rewrite its in-body uses,
+     * innermost loops first so a nested use binds to the inner hoist.
+     * The guards in instr_is_invariant have already refused every use
+     * that could observe the original dest after the loop. */
+    {
+        bool *renamed = calloc(ir_count, sizeof(bool));
+        if (renamed) {
+            for (int pass = 0; pass < state.loop_count; pass++) {
+                int best = -1;
+                for (int l = 0; l < state.loop_count; l++) {
+                    LoopInfo *lp = &state.loops[l];
+                    bool pending = false;
+                    for (int b = 0; b < lp->body_count; b++) {
+                        int idx = lp->body_indices[b];
+                        Instr *ins = ir_get(c, idx);
+                        if (lp->is_invariant[idx] && !renamed[idx] && ins &&
+                            (ins->op == OP_MOV_GLOBAL || ins->op == OP_LEA_RIP ||
+                             ins->op == OP_LEA))
+                            pending = true;
+                    }
+                    if (pending && (best < 0 ||
+                        lp->body_count < state.loops[best].body_count))
+                        best = l;
+                }
+                if (best < 0) break;
+                LoopInfo *lp = &state.loops[best];
+                for (int b = 0; b < lp->body_count; b++) {
+                    int idx = lp->body_indices[b];
+                    Instr *ins = ir_get(c, idx);
+                    if (!lp->is_invariant[idx] || renamed[idx] || !ins ||
+                        (ins->op != OP_MOV_GLOBAL && ins->op != OP_LEA_RIP &&
+                         ins->op != OP_LEA))
+                        continue;
+                    uint32_t fresh = (uint32_t)zc_alloc_temp(c);
+                    uint32_t old = ins->temp_dest;
+                    for (int u = 0; u < lp->body_count; u++) {
+                        Instr *use = ir_get(c, lp->body_indices[u]);
+                        if (!use || use == ins) continue;
+                        if (use->temp_src1 == old) use->temp_src1 = fresh;
+                        if (use->temp_src2 == old) use->temp_src2 = fresh;
+                    }
+                    ins->temp_dest = fresh;
+                    renamed[idx] = true;
+                }
+            }
+            free(renamed);
+        }
     }
 
     /* =========================================================================

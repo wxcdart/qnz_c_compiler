@@ -6,7 +6,7 @@
     "copy_loop": 783,
     "fib_calls": 202,
     "hash64": 257,
-    "matmul": 1177,
+    "matmul": 1183,
     "qsort_cmp": 806,
     "sieve": 448,
     "str_scan": 799,

@@ -111,6 +111,40 @@ cases. Matchers/fallbacks: [optimization](./optimization-passes.md).
   −72B text both paths; baseline `4e73b29d`, measured `789ca7eb`, pinned CPU.
   Repeated fixed-array ops only — not runtime-trip/overlap/whole-program claims.
 
+### x86-64 re-measure vs gcc -O2 (Sprint 1399, 2026-12-29)
+
+All nine `test/runperf` kernels, zerocc -O2 vs GCC 15.3.0 -O2, same
+host (shared-CPU VM, so absolute ms drift; ratios from 10 randomized
+paired runs, median, checksums matched). Before = main `a07b1a5a`.
+
+| Kernel | ratio before | ratio after | note |
+| --- | ---: | ---: | --- |
+| copy_loop | ~1.00 | 1.02 | parity (gcc vectorizes only at -O3: 1.84× there) |
+| fib_calls | ~1.00 | 1.03 | parity |
+| hash64 | 1.00 | 1.00 | parity |
+| matmul | 0.77 | 0.72 | zerocc faster; text 1177→1183 B, ceiling raised |
+| qsort_cmp | 1.01 | 0.98 | parity |
+| sieve | 1.29 | 1.18 | LICM global-address hoist (below) |
+| str_scan | 1.03 | 1.02 | parity |
+| struct_update | 0.86 | 0.85 | zerocc faster |
+| sum_count | 1.60 | 1.58 | worst gap, see below |
+
+Slice landed: LICM now hoists address materialization
+(`OP_MOV_GLOBAL`/`OP_LEA_RIP`/`OP_LEA`) under a renamed fresh dest.
+Sieve's inner loop rematerialized `lea comp(%rip)` every iteration
+because lowering reuses a scratch temp for the global base and the
+Sprint 563 zero-trip guard refused the hoist; sieve 142.7→131.2 ms
+paired median. Text sizes unchanged except matmul +6 B (register
+shuffle, runtime not worse; `ci_ceiling.json` matmul 1177→1183).
+
+Worst remaining gap is `sum_count`, isolated to `cnt`
+(byte-compare count reduction): 2.72× vs gcc, which vectorizes it;
+the conditional i64 `sum` half is at parity (1.01×). The vectorizer
+refuses `cnt` ("mid-body condition" class); byte-compare reduction
+vectorization is the named next slice, not done here. Sieve's
+residual 1.18× is inner-loop shape (indexed addressing, immediate
+byte store, loop rotation) vs gcc's 4-instruction loop.
+
 ## Related
 - [Optimization Passes](./optimization-passes.md)
 - [IR & Register Allocation](./ir-and-regalloc.md)

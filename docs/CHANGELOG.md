@@ -18,6 +18,13 @@
 - Sprint 1398: threaded programs built for AArch32 died with an illegal instruction at thread
   creation. `__zerocc_clone` reused the raw syscall emitter, so the clone flags landed in the
   syscall-number register and no child entry code was emitted.
+- Sprint 1399: x86-64 perf kernels re-measured vs gcc -O2 (all nine runperf kernels;
+  seven at parity or faster, sieve 1.29×, sum_count 1.60×). LICM now hoists
+  global-address materialization out of loops under a renamed fresh dest, which
+  lowering's scratch-temp reuse previously blocked; sieve improves to 1.18×.
+  Matmul text +6 B (ceiling raised 1177→1183, runtime not worse). Worst residual
+  is the byte-compare count reduction in sum_count (2.72× isolated), named as
+  the next vectorizer slice in the perf OKF page.
 - Sprint 1397: docs only — the historical Sprint 857 patched-template proposal moved
   from `docs/nested_function_contexts.md` to
   `docs/archive/NESTED_FUNCTION_CONTEXTS_857.md`; the live doc now carries only the
