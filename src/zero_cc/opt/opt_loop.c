@@ -17,7 +17,12 @@
  *             call, indirect call, syscall, clone or inline asm (hoisting
  *             would stretch live ranges across calls and asm may touch any
  *             memory); store hoisting also refuses loops with RET, EPILOGUE,
- *             SETJMP or LONGJMP and loops shorter than 4 instructions.
+ *             SETJMP or LONGJMP, loops shorter than 4 instructions, and any
+ *             loop where another in-loop memory access may alias the stored
+ *             object (direct slot load/store, another pointer, global, array
+ *             element, struct field, narrower width) without a pointer-origin
+ *             disjointness proof (Sprint 1408,
+ *             test/jit/alias_local_store_hoist_test.c).
  * ASSUMES:    invariants are computed to a fixpoint capped at 10 iterations.
  *             Address materialization (MOV_GLOBAL/LEA_RIP/LEA, Sprint 1399)
  *             hoists under a fresh renamed dest: lowering reuses scratch
@@ -924,6 +929,102 @@ static bool check_addr_invariant(ZeroCCCompiler *c, int start, int end, uint32_t
     return false;
 }
 
+/* Sprint 1408: origin of a pointer temp, for store-hoist alias refusal.
+ * Delaying the candidate store to the loop exits is only sound when no
+ * other in-loop access can observe or overwrite the stored object.
+ * Loads through the candidate address itself are rewritten to the
+ * accumulator; every other memory access must be proven disjoint.
+ * Origin is object identity, not exact address: pointer arithmetic
+ * (indexing) keeps the base object's origin, since a defined access
+ * through it stays inside that object. */
+typedef struct {
+    int kind;            /* 0 unknown, 1 frame object, 2 global object */
+    int32_t frame_off;   /* LEA offset of the base object */
+    const char *global;  /* symbol name for kind 2 */
+} LicmPtrOrigin;
+
+static LicmPtrOrigin licm_ptr_origin(ZeroCCCompiler *c, uint32_t temp, int before_idx, int depth) {
+    LicmPtrOrigin unknown = {0, 0, NULL};
+    if (temp == TEMP_NONE || depth > 16) return unknown;
+    int def_idx = -1;
+    for (int k = before_idx - 1; k >= 0; k--) {
+        Instr *ins = ir_get(c, k);
+        if (ins && ins->temp_dest == temp && ins->op != OP_NOP && ins->op != OP_DEAD) {
+            def_idx = k;
+            break;
+        }
+    }
+    if (def_idx < 0) return unknown;
+    Instr *d = ir_get(c, def_idx);
+    switch (d->op) {
+        case OP_LEA: {
+            LicmPtrOrigin o = {1, (int32_t)d->imm64, NULL};
+            return o;
+        }
+        case OP_MOV_GLOBAL:
+        case OP_LEA_RIP: {
+            LicmPtrOrigin o = {2, 0, (const char *)(intptr_t)d->imm64};
+            return o;
+        }
+        case OP_MOV_REG:
+        case OP_SEXT32:
+        case OP_ZEXT32:
+            return licm_ptr_origin(c, d->temp_src1, def_idx, depth + 1);
+        case OP_ADD:
+        case OP_SUB: {
+            LicmPtrOrigin o = licm_ptr_origin(c, d->temp_src1, def_idx, depth + 1);
+            if (o.kind != 0) return o;
+            return licm_ptr_origin(c, d->temp_src2, def_idx, depth + 1);
+        }
+        case OP_MOV: {
+            /* Pointer loaded from a frame slot: trace the last store to
+             * that slot before the load. */
+            if (d->temp_src1 != TEMP_NONE) return unknown;
+            for (int k = def_idx - 1; k >= 0; k--) {
+                Instr *ins = ir_get(c, k);
+                if (ins && ins->op == OP_MOV_MEM && ins->imm == d->imm)
+                    return licm_ptr_origin(c, ins->temp_src1, k, depth + 1);
+            }
+            return unknown;
+        }
+        default:
+            return unknown;
+    }
+}
+
+static bool licm_origins_disjoint(LicmPtrOrigin a, LicmPtrOrigin b) {
+    if (a.kind == 1 && b.kind == 1) {
+        int32_t diff = a.frame_off - b.frame_off;
+        if (diff < 0) diff = -diff;
+        return diff >= 8;
+    }
+    if ((a.kind == 1 && b.kind == 2) || (a.kind == 2 && b.kind == 1))
+        return true;
+    if (a.kind == 2 && b.kind == 2 && a.global && b.global)
+        return strcmp(a.global, b.global) != 0;
+    return false;
+}
+
+/* True when a direct frame-slot access at slot_off may touch the
+ * candidate store's object. A slot whose address is never taken cannot
+ * be named by an unknown pointer in a defined program (the same
+ * assumption stack_slot_is_invariant_in_loop makes). */
+static bool licm_slot_may_alias(ZeroCCCompiler *c, LicmPtrOrigin cand, int32_t slot_off) {
+    if (cand.kind == 1) {
+        int32_t diff = cand.frame_off - slot_off;
+        if (diff < 0) diff = -diff;
+        return diff < 8;
+    }
+    if (cand.kind == 2) return false;
+    int fc = (int)ir_get_count(c);
+    for (int i = 0; i < fc; i++) {
+        Instr *ins = ir_get(c, i);
+        if (ins && ins->op == OP_LEA && (int32_t)ins->imm64 == slot_off)
+            return true;
+    }
+    return false;
+}
+
 /**
  * Loop-invariant store hoisting / Scalar Replacement of Aggregates (SROA)
  * Hoists invariant memory writes outside loop bodies by loading into a register
@@ -1012,6 +1113,65 @@ void opt_licm_store_hoist(ZeroCCCompiler *c) {
             default: break;
         }
         if (load_op == OP_NOP) continue;
+
+        /* Sprint 1408: the delayed store must not be observable inside
+         * the loop except through loads the rewrite turns into
+         * accumulator reads. Refuse when any other in-loop access may
+         * alias the stored object: a direct frame-slot load/store of
+         * the same local (`i < limit` while `*p = 5` with p = &limit
+         * read the stale slot and ran 100 trips instead of 5), a load
+         * through another pointer to the same object (other pointer,
+         * global, array element, struct field, narrower width), a
+         * direct slot store the exit commit would overwrite, or any
+         * other memory write. Disjointness is proven by pointer
+         * origin (frame object vs frame object at least a slot apart,
+         * frame vs global, distinct globals); unknown origins refuse. */
+        {
+            LicmPtrOrigin cand_origin = licm_ptr_origin(c, cand_addr, end + 1, 0);
+            Instr *addr_def = addr_def_idx >= 0 ? ir_get(c, addr_def_idx) : NULL;
+            bool addr_is_ptr_reload = addr_def && addr_def->op == OP_MOV &&
+                                      addr_def->temp_src1 == TEMP_NONE;
+            for (int i = start; i <= end && safe; i++) {
+                Instr *ins = ir_get(c, i);
+                if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+                if (ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE) {
+                    /* The pointer reload itself is replaced by the
+                     * preheader load; any other slot load must be
+                     * disjoint from the stored object. A reload-shaped
+                     * load into a different temp would be deleted by
+                     * the rewrite while its uses remain: refuse. */
+                    if (addr_is_ptr_reload && addr_slot < 0 && ins->imm == addr_slot) {
+                        if (ins->temp_dest != cand_addr) safe = false;
+                        continue;
+                    }
+                    if (licm_slot_may_alias(c, cand_origin, ins->imm)) safe = false;
+                    continue;
+                }
+                if (ins->op == OP_MOV_MEM) {
+                    if (licm_slot_may_alias(c, cand_origin, ins->imm)) safe = false;
+                    continue;
+                }
+                if (ins->op == store_op && ins->temp_src2 == cand_addr)
+                    continue; /* the candidate store itself */
+                if (ir_op_has_flags(ins->op, IR_OPF_MEM_WRITE | IR_OPF_STORE64 |
+                                             IR_OPF_X87_MEM)) {
+                    safe = false;
+                    break;
+                }
+                bool is_load = ir_op_has_flags(ins->op, IR_OPF_MEM_READ) ||
+                               ins->op == OP_VLOAD || ins->op == OP_VLOADSS ||
+                               ins->op == OP_VLOADSD || ins->op == OP_V256_LOAD ||
+                               ins->op == OP_V512_LOAD;
+                if (!is_load) continue;
+                if (ins->op == load_op &&
+                    is_same_addr(c, i, start, ins->temp_src1, cand_addr, addr_slot))
+                    continue; /* rewritten to an accumulator read */
+                LicmPtrOrigin load_origin = licm_ptr_origin(c, ins->temp_src1, i, 0);
+                if (!licm_origins_disjoint(cand_origin, load_origin))
+                    safe = false;
+            }
+            if (!safe) continue;
+        }
 
         /* Find all loop exit blocks */
         int exit_labels[8];

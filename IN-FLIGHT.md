@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1407 | [Thumb-2 machine code for aarch32 -mthumb objects](in-flight/1407.md) | Instinct compiler lane | claimed | `dbae7db39c46988b3f7f569aafe739b2ca6ad497` | 2027-01-05T15:55:43-05:00 |  |
-| 1408 | [alias_local address-taken local mutated through pointer miscompiles at -O2](in-flight/1408.md) | Develop | claimed | `b752385f` | 2027-01-05T16:21:27-05:00 |  |
 
 ## Parked claims
 

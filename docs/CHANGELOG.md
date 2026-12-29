@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Sprint 1408: fix an -O2/-O3 miscompile in LICM store hoisting. Delaying an
+  invariant-address store (`*p = 5` with `p = &limit`) to the loop exits left
+  direct reads of the local (`i < limit`) observing the stale slot, so
+  `alias_local(100)` returned 4950 instead of 10 on every ISA. Store hoisting
+  now refuses when any other in-loop memory access may alias the stored object
+  (direct slot load/store, another pointer, global, array element, struct
+  field, narrower width) without a pointer-origin disjointness proof; the
+  disjoint accumulator pattern still hoists.
 - Sprint 1406: on RV32 and AArch32, a plain read or assignment of a 64-bit `_Atomic` integer or
   double was two word accesses and could tear. It now goes through the 1402 runtime helpers.
 - Sprint 1400: RVV perf kernels measured vs cross gcc (no RISC-V hardware:
