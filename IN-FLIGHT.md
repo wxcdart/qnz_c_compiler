@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1400 | [RVV perf kernels after x86-64 slice](in-flight/1400.md) | Develop | claimed | `f246e80b7995a216eba366c23d4ae9227a412144` | 2027-01-05T13:55:00-05:00 | 3 after 1398,1399 |
+| 1406 | [Plain 64-bit _Atomic load and store on 32-bit targets](in-flight/1406.md) | Instinct compiler lane | claimed | `9666f901a5b9b168635568febb1284257389d79f` | 2027-01-05T15:04:10-05:00 |  |
 
 ## Parked claims
 
