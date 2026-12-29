@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1397: docs only — the historical Sprint 857 patched-template proposal moved
+  from `docs/nested_function_contexts.md` to
+  `docs/archive/NESTED_FUNCTION_CONTEXTS_857.md`; the live doc now carries only the
+  Sprint 865 opt-in W^X entry-pool contract, with a pointer to the archive.
 - Sprint 1395: `char *g = "x" ?: "y";` and `char *g = "x" ? "a" : "b";` at file scope or in a
   static local were rejected.
 - Sprint 1394: RVV `vfmv.v.f` at esz=2 no longer narrows its scalar source register in

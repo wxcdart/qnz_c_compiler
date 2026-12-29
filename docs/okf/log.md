@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-29
 
+- **Sprint 1397** — historical Sprint 857 nested-context proposal archived; live doc keeps the Sprint 865 W^X pool contract only.
 - **Sprint 1395** — static pointer conditionals that begin with an address.
 - **Sprint 1394** — RVV `vfmv.v.f` esz=2 narrows via FP scratch f15/fa5, not in place on the source (outside PR #2).
 - **Sprint 1393** — types of integer constants of 2^31 and above.

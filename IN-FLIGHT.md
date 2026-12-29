@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1397 | [Trim historical Sprint 857 proposal from nested-function contexts doc](in-flight/1397.md) | Develop | claimed | `210b6c00` | 2027-01-05T13:10:00-05:00 | 2 |
 | 1396 | [Atomic increment and 64-bit atomic builtins](in-flight/1396.md) | Instinct compiler lane | claimed | `bd4a5da3` | 2027-01-05T12:28:00-05:00 |  |
 
 ## Parked claims
