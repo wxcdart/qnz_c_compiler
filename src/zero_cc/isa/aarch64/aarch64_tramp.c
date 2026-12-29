@@ -157,7 +157,8 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
         int slots = zero_cc_tramp_unit_slots(t);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
         if (hfa[ui].lanes) zc_a64_tramp_hfa_reserve(&hfa[ui], &image_end);
-        else {
+        /* A rebuilt object of at most 16 bytes still travels in a GP pair. */
+        if (!hfa[ui].lanes || t->size <= 16) {
             a64_tramp_even(u, &n, &gpr_run, &decl_stack_run, t);
             if (gpr_run == 7 && a64_tramp_pair(t)) gpr_run = 8;
         }

@@ -1155,6 +1155,11 @@ tables (`call_fp_spills`, counts, ranges) are filled in call order and
 consumed by OP_CALL index: any pass inserting/removing/duplicating a
 call must keep them in step (`loop_idiom` does).
 
+**AArch64 short-vector records (Sprint 1413).** A record of one to four 8-byte or
+16-byte vectors is a homogeneous aggregate (`a64_var_hfa.h`): one SIMD register per
+member. Vector leaves never group with scalar floating leaves. Nested-function stubs
+rebuild the object and still apply the even-register pair rule to 16-byte records.
+
 ## Related concepts
 
 [Root index](./index.md) · [RV32 i64 roadmap](./rv32-i64-roadmap.md) ·

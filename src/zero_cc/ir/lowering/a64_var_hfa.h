@@ -20,8 +20,12 @@ typedef enum {
     ZC_A64_HFA_COMPLEX_OBJECT,
 } ZcA64HfaUse;
 
-/* Collect a single fundamental FP kind and its contiguous object lanes.
- * AAPCS64 groups the two half-precision formats by storage width. */
+/* Short vectors (HVA) are their own fundamental kind: the width carries
+ * this bit while collecting so a vector never groups with a double. */
+#define ZC_A64_HVA_WIDTH 0x100u
+
+/* Collect a single fundamental FP or short-vector kind and its contiguous
+ * object lanes. AAPCS64 groups the two half-precision formats by storage width. */
 static inline bool zc_a64_var_hfa_leaves(const TypeInfo *type, unsigned *width,
                                         unsigned *leaves, unsigned depth) {
     if (!type || depth == 0) return false;
@@ -35,10 +39,17 @@ static inline bool zc_a64_var_hfa_leaves(const TypeInfo *type, unsigned *width,
         *leaves = 1;
         return true;
     }
+    if (type->kind == TYPE_KIND_VECTOR) {
+        unsigned bytes = (unsigned)type_size(type);
+        if ((bytes != 8 && bytes != 16) || (*width && *width != (bytes | ZC_A64_HVA_WIDTH))) return false;
+        *width = bytes | ZC_A64_HVA_WIDTH;
+        *leaves = 1;
+        return true;
+    }
     if (type->kind == TYPE_KIND_COMPLEX) {
         unsigned sub = 0;
         if (!zc_a64_var_hfa_leaves(type->details.array.base, width, &sub, depth - 1) ||
-            sub != 1 || type_size(type) != 2 * *width) return false;
+            sub != 1 || type_size(type) != 2 * (*width & 0xffu)) return false;
         *leaves = 2;
         return true;
     }
@@ -64,13 +75,14 @@ static inline bool zc_a64_var_hfa_leaves(const TypeInfo *type, unsigned *width,
         /* TypeInfo flattens anonymous records. Overlap is legal for
          * union alternatives; every uniquely addressable lane must still
          * lie in one gap-free prefix of the object. */
-        if ((is_union && field->offset != 0) || field->offset > n * *width ||
-            field->offset % *width != 0) return false;
-        unsigned end = (unsigned)(field->offset / *width) + sub;
+        unsigned w = *width & 0xffu;
+        if ((is_union && field->offset != 0) || field->offset > n * w ||
+            field->offset % w != 0) return false;
+        unsigned end = (unsigned)(field->offset / w) + sub;
         if (end > n) n = end;
         if (n > 4) return false;
     }
-    if (!n || type_size(type) != n * *width) return false;
+    if (!n || type_size(type) != n * (*width & 0xffu)) return false;
     *leaves = n;
     return true;
 }
@@ -96,6 +108,7 @@ static inline ZcA64VarHfa zc_a64_hfa_classify(const TypeInfo *type, ZcA64HfaUse 
     }
     ZcA64VarHfa hfa = {0};
     if (!zc_a64_var_hfa_leaves(type, &hfa.lane_bytes, &hfa.lanes, 24)) return (ZcA64VarHfa){0};
+    hfa.lane_bytes &= 0xffu;
     /* Half-precision records keep their former integer placement. */
     if (use == ZC_A64_HFA_FIXED_ARGUMENT && hfa.lane_bytes == 2) return (ZcA64VarHfa){0};
     if (use == ZC_A64_HFA_FIXED_PAIR) {

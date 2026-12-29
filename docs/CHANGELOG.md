@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1413: on AArch64, structs made of 8- or 16-byte vectors are now passed and returned
+  in SIMD registers as GCC does, including through nested-function pointers. 270 known-wrong
+  ABI matrix row directions are cleared.
 - Sprint 1411: x86-64 loop headers are 16-byte aligned at -O2+ in both
   emitters (raw long-NOP sled, text `.p2align 4`), the `-falign-loops`
   shape gcc uses. Sieve's residual vs gcc -O2 was this layout effect,

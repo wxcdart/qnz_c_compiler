@@ -275,7 +275,9 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         if (h->lanes) {
             zc_a64_tramp_hfa_reserve(h, &image_end);
             has_image = true;
-        } else if (c->tgt.isa == ISA_AARCH64) {
+        }
+        /* A rebuilt object of at most 16 bytes still travels in a GP pair. */
+        if (c->tgt.isa == ISA_AARCH64 && (!h->lanes || t->size <= 16)) {
             a64_tramp_even(p->u, &n, &gpr_run, &decl_stack_run, t);
             if (gpr_run == 7 && a64_tramp_pair(t)) gpr_run = 8;
         }
