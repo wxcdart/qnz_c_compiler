@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-26T02:05:00Z
+timestamp: 2026-12-29T14:05:28Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-29
 
+- **Sprint 1391** — CONTRIBUTING.md outside-PR process (MIT confirmation, sprint assigned at merge, gates, IR/ABI maintainer signoff); README Contributing refreshed.
 - **Sprint 1390** — check_claims.py plan-prose drift lint: plan docs must not restate claim status/expiry.
 
 ## 2026-12-28

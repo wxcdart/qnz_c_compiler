@@ -2,7 +2,7 @@
 
 ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) using a two-pass architecture: source lowers to a flat, <!-- zc-ir-count:intro:start -->545-opcode<!-- zc-ir-count:intro:end --> IR, which is optimized, register-allocated, and emitted to any of five target configurations (`x86-64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`). It compiles to machine code for a JIT (`--run`, the default) or to assembly, ELF objects, and — via ZeroCC's own linker — directly-executable freestanding or baremetal binaries linked against its own `zero_rt` runtime, with no host libc involved.
 
-**Developing ZeroCC?** Start with [Contributing](#contributing).
+**Developing ZeroCC?** Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Features (summary)
 
@@ -126,6 +126,7 @@ zero_cc/
 ├─ docs/                   # OKF knowledge graph (docs/okf/), CHANGELOG, plan, coding style, archive
 ├─ .agents/skills/         # Agent skills
 ├─ AGENTS.md               # Contributor / agent workflow & verification rules
+├─ CONTRIBUTING.md         # Outside-PR process: MIT confirmation, gates, IR/ABI signoff
 ├─ LICENSE                 # MIT license
 └─ Makefile                # Build system
 ```
@@ -277,6 +278,7 @@ ZeroCC maintains an **Open Knowledge Format (OKF v0.2)** knowledge graph in [`do
 | `docs/development_plan.md` | Project development roadmap |
 | `docs/coding_style.md` | C style & convention rules |
 | `tools/README.md` | Verification & tooling suite documentation |
+| `CONTRIBUTING.md` | Outside-PR process: MIT confirmation, sprint-at-merge, gates, IR/ABI signoff |
 
 ## Developer Tooling & Prerequisites
 
@@ -338,15 +340,32 @@ musl-gcc -Wall -Isrc -Iinclude -fcommon your_main.c $(find src/zero_cc -name '*.
 
 ## Contributing
 
-- Before editing, check the [in-flight claims](IN-FLIGHT.md) (generated index of per-sprint `in-flight/NNN.md` claim files; see [in-flight/README.md](in-flight/README.md)) and follow the [parallel-work rules](AGENTS.md#9-working-in-parallel) and [commit conventions](AGENTS.md#7-patch-conventions-and-run-limits).
-- Read [`AGENTS.md`](AGENTS.md) (build/verification rules) and [`docs/coding_style.md`](docs/coding_style.md) (layout, include order, naming `zero_cc_*` / `ZeroCC*` / `ZERO_CC_*`); run `python3 tools/verify/style_check.py`.
-- Project headers are included relative to the include roots (`-Isrc -Iinclude`), e.g. `#include "zero_cc/core/core.h"` — no `../` or bare-sibling project includes.
-- Consult the OKF graph (`docs/okf/index.md`) before scanning `docs/`. After a feature or fix, update the relevant OKF page and run:
-  ```bash
-  python3 tools/okf/okf.py update <page.md> --log "..."
-  python3 tools/okf/okf.py lint && python3 tools/okf/okf.py index
-  ```
-- Work lands in numbered sprints with a `docs/CHANGELOG.md` entry each.
+Outside contributions come in as pull requests; see
+[CONTRIBUTING.md](CONTRIBUTING.md) for the full process. The short version:
+
+- **MIT confirmation required**: every PR states in its description that the
+  contribution is the author's to submit and is licensed under the MIT
+  License (inbound equals outbound; no CLA). Third-party code must be
+  disclosed with its source and license.
+- **Sprint numbers are assigned at merge** by the maintainer, who records
+  the number in the landing commit, changelog, and OKF log. Outside PRs do
+  not claim sprint numbers or add `in-flight/NNN.md` claim files — that
+  sequence belongs to the maintainer's own streams (see the
+  [in-flight claims](IN-FLIGHT.md) and the
+  [parallel-work rules](AGENTS.md#9-working-in-parallel)); check it before
+  starting so your change does not collide with claimed work.
+- **Gates by change class**: CI green plus the local gates matching what
+  you touched, listed with their counts in the PR description. The map is
+  in [CONTRIBUTING.md](CONTRIBUTING.md#gates) and
+  [`AGENTS.md`](AGENTS.md) §6.
+- **IR/ABI changes need maintainer signoff** before merge — opcode
+  registry, `.zir` format/verifier, ABI classification and calling
+  conventions are trust boundaries; agree the design in an issue first.
+- Read [`AGENTS.md`](AGENTS.md) (build/verification rules) and
+  [`docs/coding_style.md`](docs/coding_style.md) (layout, include order,
+  naming `zero_cc_*` / `ZeroCC*` / `ZERO_CC_*`); consult the OKF graph
+  (`docs/okf/index.md`) before scanning `docs/`, and update the relevant
+  OKF page after a feature or fix.
 
 ## Support Matrix
 

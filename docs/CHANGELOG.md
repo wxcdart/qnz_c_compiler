@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1391: outside contributions now have a written PR process in `CONTRIBUTING.md` —
+  explicit MIT confirmation in the PR description, sprint number assigned by the maintainer
+  at merge (outside PRs do not claim numbers), gates by change class, and maintainer signoff
+  required for IR/ABI changes. The README Contributing section is refreshed to the short form.
 - Sprint 1390: `check_claims.py` now fails when plan-doc prose (development plan, joint-hardening
   plan, windows, ARCHITECTURE, README, AGENTS.md) restates a claim's status or expiry — the
   Sprint 1356 refresh recorded 917 parked/expiring hours before it landed. Prose points at

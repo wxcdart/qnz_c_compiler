@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-26T02:05:00Z
+timestamp: 2026-12-29T14:05:28Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -510,6 +510,20 @@ Adopted lanes have no direct-push fallback: a bypass is a process
 violation the CAS cannot prevent, not an allowed path.
 The fixture command is `python3 tools/verify/test_landing_lease.py`; it does not
 use production refs.
+
+### Outside pull requests
+
+Sprint 1391 adds [`CONTRIBUTING.md`](../../CONTRIBUTING.md), the outside-PR
+contract distinct from the maintainer streams' claim/lease path above:
+explicit MIT confirmation in the PR description (inbound equals outbound,
+third-party code disclosed), no sprint claim by the contributor — the
+maintainer assigns the next free sprint number at merge and records it in
+the landing commit, changelog, and OKF log — gates by change class with
+counts quoted in the PR, and explicit maintainer signoff before merge for
+IR (opcode registry, `.zir` format/verifier) and ABI (classification,
+placement, calling conventions) changes, where green CI alone is not
+sufficient. The README Contributing section is the short form pointing at
+it. No branch protection or merge queue is claimed; the maintainer merges.
 
 ### Optimizer sweep (`make test-opt`)
 
