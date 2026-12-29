@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1389 | [Compound assignment of a floating value into a bit-field](in-flight/1389.md) | Instinct compiler lane | claimed | `5c94f32d2bdab4b442affcaed04b79068d766cf6` | 2027-01-05T08:34:00-05:00 |  |
+| 1391 | [README refresh and CONTRIBUTING.md outside-PR process](in-flight/1391.md) | Develop | claimed | `e0623763` | 2027-01-05T09:04:00-05:00 |  |
 
 ## Parked claims
 
