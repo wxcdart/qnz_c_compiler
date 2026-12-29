@@ -18,7 +18,7 @@ typedef struct { uint64_t v; bool u; } ZeroCCPPValue;
 
 /* The evaluator walks `&cursor.p`; `p` stays first so a character constant
  * can reach the target's plain-char signedness from it. */
-typedef struct { const char *p; bool char_unsigned; } ZeroCCPPCursor;
+typedef struct { const char *p; bool char_unsigned, wchar_unsigned; } ZeroCCPPCursor;
 
 static inline ZeroCCPPValue zero_cc_pp_int(uint64_t v) { return (ZeroCCPPValue){v, false}; }
 
@@ -114,10 +114,13 @@ static inline ZeroCCPPValue zero_cc_cpp_eval_primary(const char **p) {
         if (**p == '\'') (*p)++;
         /* A plain constant is an int; one character has plain char's sign.
          * char16_t and char32_t are unsigned. */
-        if (!is_wide_char && !(chars == 1 && ((const ZeroCCPPCursor *)(const void *)p)->char_unsigned))
-            val = (uint64_t)(int64_t)(chars == 1 ? (int8_t)val : (int32_t)val);
-        else if (prefix == 'L') val = (uint64_t)(int64_t)(int32_t)val;
-        return (ZeroCCPPValue){val, prefix == 'u' || prefix == 'U'};
+        /* As GCC does, a constant of an unsigned plain char or wchar_t type
+         * is unsigned here even though C would promote it to int. */
+        const ZeroCCPPCursor *target = (const void *)p;
+        bool is_unsigned = prefix == 'u' || prefix == 'U' || (prefix == 'L' && target->wchar_unsigned) ||
+                           (!is_wide_char && chars == 1 && target->char_unsigned);
+        if (!is_unsigned) val = (uint64_t)(int64_t)(!is_wide_char && chars == 1 ? (int8_t)val : (int32_t)val);
+        return (ZeroCCPPValue){val, is_unsigned};
     }
 
     /* Integer literal */

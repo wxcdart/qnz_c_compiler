@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1383: `L'x'` now has `wchar_t`'s signedness, and `#if` treats `'x'` and `L'x'` as
+  unsigned on the targets where gcc does.
 - Sprint 1382: a computed `goto` through a static label table no longer crashes when the
   function declares a nested function first.
 - Sprint 1381: `#if` arithmetic on signed values is now signed. Before, `#if -1 < 0` was

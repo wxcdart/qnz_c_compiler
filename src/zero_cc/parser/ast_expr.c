@@ -779,7 +779,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             n->col = (uint32_t)tok->col;
             n->int_val = tok->num_val;
             n->flags = (uint16_t)tok->int_suffix;
-            if (tok->num_val >= 0 || tok->int_suffix || tok->is_wide) return ref;
+            if (tok->num_val >= 0 || tok->int_suffix) return ref;
             /* A negative value in a NODE_INT reads as a wrapped unsigned
              * literal, so spell '\xff' as the negation of 1. */
             n->int_val = -tok->num_val;

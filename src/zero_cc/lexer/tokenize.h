@@ -204,6 +204,15 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
             tok->num_val > INT8_MAX && tok->num_val <= UINT8_MAX &&
             !zc_plain_char_unsigned(c))
             tok->num_val -= UINT8_MAX + 1;
+        /* L'x' has wchar_t's type: int, or unsigned int (suffix 1, as U'x'). */
+        if (tok->type == TK_CHAR_LIT && tok->is_wide && !tok->int_suffix) {
+            if (zc_target_traits(c)->wchar_unsigned) {
+                tok->num_val &= INT64_C(0xFFFFFFFF);
+                tok->int_suffix = 1;
+            } else {
+                tok->num_val = (int32_t)tok->num_val;
+            }
+        }
 
         /* #pragma pack: record position-based event, drop from token stream */
         if (tok->type == TK_HASH && tok->src) {
