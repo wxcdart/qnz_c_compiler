@@ -867,6 +867,7 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         else if (width == 8) ir_emit_store_64(c, actual_old, exp_ptr_temp);
                         else ir_emit_store_32(c, actual_old, exp_ptr_temp);
                         res_temp = zc_alloc_temp(c);
+                        if (zc_atomic_narrow_width(c, width) && zc_base) lower_extend_narrow(c, actual_old, zc_base);
                         ir_emit_cmp(c, actual_old, exp_temp);
                         ir_emit_cond_set(c, res_temp, CC_EQ);
                         break;
@@ -896,6 +897,10 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         break;
                     }
                 }
+                /* Sprint 1392: emitters return the narrow old value zero-extended. */
+                if (zc_atomic_narrow_width(c, width) && zc_base && !zc_fp && kind != ZC_AT_STORE_0 &&
+                    kind != ZC_AT_CAS_BOOL && kind != ZC_AT_CAS_BOOL_SYNC && kind != ZC_AT_TEST_AND_SET)
+                    lower_extend_narrow(c, res_temp, zc_base);
                 c->expr.is_float = zc_fp_result ? 1 : 0;
                 *out_temp = res_temp;
                 return true;

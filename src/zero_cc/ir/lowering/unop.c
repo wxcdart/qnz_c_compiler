@@ -197,6 +197,8 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         int old_temp = zc_alloc_temp(c);
                         ir_emit_atomic_xadd(c, old_temp, addr_temp, delta_temp, width);
                         c->expr.is_float = 0;
+                        const TypeInfo *inc_ti = zc_atomic_narrow_width(c, width) ? ast_node_get_typeinfo(c, operand) : NULL;
+                        lower_extend_narrow(c, old_temp, inc_ti);   /* 1392 */
                         if (node->flags & 1) {
                             /* Postfix x++ / x--: return old value */
                             return old_temp;
@@ -206,6 +208,7 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             int step_temp = zc_alloc_temp(c);
                             ir_emit_mov_imm(c, step_temp, (node->aux.op == TK_INC) ? step : -step);
                             ir_emit_add(c, new_temp, old_temp, step_temp);
+                            lower_extend_narrow(c, new_temp, inc_ti);
                             return new_temp;
                         }
                     }

@@ -142,6 +142,17 @@ void x86_emit_atomic_xadd(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_
  * in place with `lock or/and/xor val, [addr]`. After the sequence, memory
  * holds the updated value and dst holds the pre-update snapshot. */
 static void x86_emit_atomic_bitwise(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width, uint8_t opcode32, uint8_t opcode8) {
+    /* Sprint 1392: a snapshot into a register that also holds the address
+     * or operand would clobber it; snapshot through a saved scratch. */
+    if (dst_reg == addr_reg || dst_reg == val_reg) {
+        int s = 8;
+        while (s == addr_reg || s == val_reg) s++;
+        me_emit_u8(c, 0x41); me_emit_u8(c, (uint8_t)(0x50 + (s & 7)));   /* push s */
+        x86_emit_atomic_bitwise(c, s, addr_reg, val_reg, width, opcode32, opcode8);
+        x86_mov_rr(c, dst_reg, s);
+        me_emit_u8(c, 0x41); me_emit_u8(c, (uint8_t)(0x58 + (s & 7)));   /* pop s */
+        return;
+    }
     /* 1) dst = [addr] (pre-update snapshot) */
     if (width == 1) me_emit_u8(c, 0x66);
     x86_rex(c, (width == 8) ? 1 : 0, (dst_reg >> 3) & 1, 0, (addr_reg >> 3) & 1);
@@ -171,7 +182,7 @@ void x86_emit_atomic_or(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_re
 }
 
 void x86_emit_atomic_and(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) {
-    x86_emit_atomic_bitwise(c, dst_reg, addr_reg, val_reg, width, 0x21, 0x10); /* and r/m, r */
+    x86_emit_atomic_bitwise(c, dst_reg, addr_reg, val_reg, width, 0x21, 0x20); /* and r/m, r */
 }
 
 void x86_emit_atomic_xor(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) {
@@ -340,11 +351,20 @@ void x86_emit_atomic_asm(ZeroCCCompiler *c, int op, int dst, int addr,
     }
     const char *mn = (op == OP_ATOMIC_XADD) ? "xadd" : (op == OP_ATOMIC_OR) ? "or" :
                      (op == OP_ATOMIC_AND) ? "and" : (op == OP_ATOMIC_XOR) ? "xor" : "xchg";
+    int snap = -1;
     if (op == OP_ATOMIC_OR || op == OP_ATOMIC_AND || op == OP_ATOMIC_XOR) {
         /* Pre-update snapshot into dst, mirroring the MC emitter. */
-        fprintf(out, "\tmov%s\t(%%%s), %%%s\n", sfx, n64[addr & 15], names[dst & 15]);
+        snap = dst & 15;
+        if (dst == addr || dst == val) {
+            snap = 8;
+            while (snap == addr || snap == val) snap++;
+            fprintf(out, "\tpushq\t%%%s\n", n64[snap]);
+        }
+        fprintf(out, "\tmov%s\t(%%%s), %%%s\n", sfx, n64[addr & 15], names[snap]);
     }
     fprintf(out, "\tlock %s%s\t%%%s, (%%%s)\n", mn, sfx, names[val & 15], n64[addr & 15]);
+    if (snap >= 0 && snap != (dst & 15))
+        fprintf(out, "\tmovq\t%%%s, %%%s\n\tpopq\t%%%s\n", n64[snap], n64[dst & 15], n64[snap]);
     if (op == OP_ATOMIC_XADD || op == OP_ATOMIC_XCHG) {
         if (width == 1) fprintf(out, "\tmovzbq\t%%%s, %%%s\n", n8[val & 15], n64[dst & 15]);
         else if (dst != val) fprintf(out, "\tmovq\t%%%s, %%%s\n", n64[val & 15], n64[dst & 15]);

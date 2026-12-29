@@ -224,28 +224,50 @@ static inline void ir_emit_callee_save_loads(ZeroCCCompiler *c, uint32_t callee_
     ir_emit(c, (Instr){.op = OP_CALLEE_SAVE_LOADS, .temp_dest= TEMP_NONE, .temp_src1= TEMP_NONE, .temp_src2= TEMP_NONE, .imm = (int16_t)(callee_save_mask & 0xFFFF), .imm64 = callee_save_mask, .label_idx = 0});
 }
 
+/* Sprint 1392: an atomic's old value needs re-extension to its type when
+ * narrower than a word, and for 32-bit words on riscv64 (lr.w and amo.w
+ * sign-extend even for unsigned objects). */
+bool zc_atomic_narrow_width(const ZeroCCCompiler *c, int width);
+/* Sprint 1392 (atomic_compound.c): sub-word helpers. */
+bool zc_atomic_riscv_subword(ZeroCCCompiler *c, int op, uint32_t dest, uint32_t addr,
+                             uint32_t expected, uint32_t val, int width);
+uint32_t zc_atomic_narrow_expected(ZeroCCCompiler *c, uint32_t expected, int width);
+
 static inline void ir_emit_atomic_xadd(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr, uint32_t temp_val, int16_t width) {
+    if (width < 4 && zc_atomic_riscv_subword(c, OP_ATOMIC_XADD, temp_dest, temp_addr, 0, temp_val, width)) return;
     ir_emit(c, (Instr){.op = OP_ATOMIC_XADD, .temp_dest = temp_dest, .temp_src1 = temp_addr, .temp_src2 = temp_val, .imm = width, .label_idx = 0});
 }
 
 static inline void ir_emit_atomic_cmpxchg(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr, uint32_t temp_expected, uint32_t temp_desired, int16_t width) {
+    if (zc_atomic_narrow_width(c, width)) {
+        temp_expected = zc_atomic_narrow_expected(c, temp_expected, width);
+        if (zc_atomic_riscv_subword(c, OP_ATOMIC_CMPXCHG, temp_dest, temp_addr, temp_expected, temp_desired, width)) return;
+    }
     ir_emit(c, (Instr){.op = OP_ATOMIC_CMPXCHG, .temp_dest = temp_dest, .temp_src1 = temp_addr, .temp_src2 = temp_desired, .imm = width, .imm64 = (int64_t)temp_expected, .label_idx = 0});
 }
 
 static inline void ir_emit_atomic_cmpxchg_bool(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr, uint32_t temp_expected, uint32_t temp_desired, int16_t width) {
+    if (zc_atomic_narrow_width(c, width)) {
+        temp_expected = zc_atomic_narrow_expected(c, temp_expected, width);
+        if (zc_atomic_riscv_subword(c, OP_ATOMIC_CMPXCHG_BOOL, temp_dest, temp_addr, temp_expected, temp_desired, width)) return;
+    }
     ir_emit(c, (Instr){.op = OP_ATOMIC_CMPXCHG_BOOL, .temp_dest = temp_dest, .temp_src1 = temp_addr, .temp_src2 = temp_desired, .imm = width, .imm64 = (int64_t)temp_expected, .label_idx = 0});
 }
 
 static inline void ir_emit_atomic_or(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr, uint32_t temp_val, int16_t width) {
+    if (width < 4 && zc_atomic_riscv_subword(c, OP_ATOMIC_OR, temp_dest, temp_addr, 0, temp_val, width)) return;
     ir_emit(c, (Instr){.op = OP_ATOMIC_OR, .temp_dest = temp_dest, .temp_src1 = temp_addr, .temp_src2 = temp_val, .imm = width, .label_idx = 0});
 }
 static inline void ir_emit_atomic_and(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr, uint32_t temp_val, int16_t width) {
+    if (width < 4 && zc_atomic_riscv_subword(c, OP_ATOMIC_AND, temp_dest, temp_addr, 0, temp_val, width)) return;
     ir_emit(c, (Instr){.op = OP_ATOMIC_AND, .temp_dest = temp_dest, .temp_src1 = temp_addr, .temp_src2 = temp_val, .imm = width, .label_idx = 0});
 }
 static inline void ir_emit_atomic_xor(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr, uint32_t temp_val, int16_t width) {
+    if (width < 4 && zc_atomic_riscv_subword(c, OP_ATOMIC_XOR, temp_dest, temp_addr, 0, temp_val, width)) return;
     ir_emit(c, (Instr){.op = OP_ATOMIC_XOR, .temp_dest = temp_dest, .temp_src1 = temp_addr, .temp_src2 = temp_val, .imm = width, .label_idx = 0});
 }
 static inline void ir_emit_atomic_xchg(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr, uint32_t temp_val, int16_t width) {
+    if (width < 4 && zc_atomic_riscv_subword(c, OP_ATOMIC_XCHG, temp_dest, temp_addr, 0, temp_val, width)) return;
     ir_emit(c, (Instr){.op = OP_ATOMIC_XCHG, .temp_dest = temp_dest, .temp_src1 = temp_addr, .temp_src2 = temp_val, .imm = width, .label_idx = 0});
 }
 

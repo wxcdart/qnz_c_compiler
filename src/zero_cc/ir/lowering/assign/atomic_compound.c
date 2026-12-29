@@ -50,6 +50,95 @@ static int zc_atomic_mask_width(ZeroCCCompiler *c, int v, size_t width) {
     return r;
 }
 
+bool zc_atomic_narrow_width(const ZeroCCCompiler *c, int width) {
+    return width < 4 || (width == 4 && c->tgt.isa == ISA_RISCV64);
+}
+
+/* Sprint 1392: match the compare value to what the load-exclusive yields:
+ * zero-extended below a word, sign-extended for riscv64 words. */
+uint32_t zc_atomic_narrow_expected(ZeroCCCompiler *c, uint32_t expected, int width) {
+    if (width < 4) return (uint32_t)zc_atomic_mask_width(c, (int)expected, (size_t)width);
+    int r = zc_alloc_temp(c);
+    ir_emit_mov_reg(c, r, (int)expected);
+    ir_emit_sext(c, r, 4);
+    return (uint32_t)r;
+}
+
+/* Sprint 1392: the riscv base A extension has no byte/half LR/SC or AMO,
+ * so a sub-word operation loops a word CAS over the containing aligned
+ * word. dest receives the zero-extended old field (or the bool result). */
+bool zc_atomic_riscv_subword(ZeroCCCompiler *c, int op, uint32_t dest, uint32_t addr,
+                             uint32_t expected, uint32_t val, int width) {
+    if (width >= 4 || (c->tgt.isa != ISA_RISCV32 && c->tgt.isa != ISA_RISCV64)) return false;
+    bool is_cas = op == OP_ATOMIC_CMPXCHG || op == OP_ATOMIC_CMPXCHG_BOOL;
+    int three = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, three, 3);
+    int off = zc_alloc_temp(c);
+    ir_emit_and(c, off, (int)addr, three);
+    int eight = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, eight, 8);
+    int shift = zc_alloc_temp(c);
+    ir_emit_mul(c, shift, off, eight);
+    int align = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, align, -4);
+    int word_addr = zc_alloc_temp(c);
+    ir_emit_and(c, word_addr, (int)addr, align);
+    int field = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, field, (int32_t)((1u << (width * 8)) - 1u));
+    int placed = zc_alloc_temp(c);
+    ir_emit_shl(c, placed, field, shift);
+    int ones = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, ones, -1);
+    int keep = zc_alloc_temp(c);
+    ir_emit_xor(c, keep, placed, ones);
+
+    int word = zc_atomic_load_width(c, word_addr, 4);
+    int old = zc_alloc_temp(c);
+    uint16_t loop = c->ir.next_label++;
+    uint16_t done = c->ir.next_label++;
+    ir_emit_label(c, loop);
+    int shifted = zc_alloc_temp(c);
+    ir_emit_shr(c, shifted, word, shift);
+    ir_emit_and(c, old, shifted, field);
+    if (is_cas) {
+        int differs = zc_alloc_temp(c);
+        ir_emit_cmp(c, old, (int)expected);
+        ir_emit_cond_set(c, differs, CC_NE);
+        ir_emit_jne(c, (uint32_t)differs, done);
+    }
+    int next = (int)val;
+    if (op != OP_ATOMIC_XCHG && !is_cas) {
+        next = zc_alloc_temp(c);
+        if (op == OP_ATOMIC_XADD) ir_emit_add(c, next, old, (int)val);
+        else if (op == OP_ATOMIC_OR) ir_emit_or(c, next, old, (int)val);
+        else if (op == OP_ATOMIC_AND) ir_emit_and(c, next, old, (int)val);
+        else ir_emit_xor(c, next, old, (int)val);
+    }
+    int low = zc_atomic_mask_width(c, next, (size_t)width);
+    int ins = zc_alloc_temp(c);
+    ir_emit_shl(c, ins, low, shift);
+    int kept = zc_alloc_temp(c);
+    ir_emit_and(c, kept, word, keep);
+    int desired = zc_alloc_temp(c);
+    ir_emit_or(c, desired, kept, ins);
+    int actual = zc_alloc_temp(c);
+    ir_emit_atomic_cmpxchg(c, actual, word_addr, word, desired, 4);
+    int raced = zc_alloc_temp(c);
+    ir_emit_cmp(c, actual, word);
+    ir_emit_cond_set(c, raced, CC_NE);
+    ir_emit_je(c, (uint32_t)raced, done);
+    ir_emit_mov_reg(c, word, actual);
+    ir_emit_jmp(c, loop);
+    ir_emit_label(c, done);
+    if (op == OP_ATOMIC_CMPXCHG_BOOL) {
+        ir_emit_cmp(c, old, (int)expected);
+        ir_emit_cond_set(c, (int)dest, CC_EQ);
+    } else {
+        ir_emit_mov_reg(c, (int)dest, old);
+    }
+    return true;
+}
+
 /* Compute desired bits from old bits for one CAS iteration. rhs is the
  * already-converted RHS temp (integer bits for int/pointer LHS, double
  * for float LHS, double for int LHS with floating RHS arithmetic). */
@@ -540,6 +629,7 @@ bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     }
     size_t cas_width = masked_word ? 4 : width;
     int old_word = zc_atomic_load_width(c, cas_addr, cas_width);
+    if (cas_width < 4) old_word = zc_atomic_mask_width(c, old_word, cas_width);
     uint16_t loop = c->ir.next_label++;
     uint16_t done = c->ir.next_label++;
     ir_emit_label(c, loop);
@@ -573,6 +663,7 @@ bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     int actual = zc_alloc_temp(c);
     ir_emit_atomic_cmpxchg(c, actual, cas_addr, old_word, desired_word,
                            (int16_t)cas_width);
+    if (cas_width < 4) actual = zc_atomic_mask_width(c, actual, cas_width);
     int diff = zc_alloc_temp(c);
     ir_emit_cmp(c, actual, old_word);
     ir_emit_cond_set(c, diff, CC_NE);

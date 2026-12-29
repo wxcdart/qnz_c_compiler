@@ -245,6 +245,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                             ir_emit_atomic_xadd(c, old_temp, addr_temp, delta_temp, width);
                             int new_temp = zc_alloc_temp(c);
                             ir_emit_add(c, new_temp, old_temp, delta_copy);
+                            if (zc_atomic_narrow_width(c, width)) lower_extend_narrow(c, new_temp, ast_node_get_typeinfo(c, node));
                             c->expr.is_float = 0;
                             { *res = new_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                         } else if (!is_compound) {

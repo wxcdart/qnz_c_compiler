@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1392: atomic read-modify-write fixes. On AArch64 and RISC-V, `char` and `short` atomics
+  operated on 4 bytes and could overwrite neighbouring objects. On all five targets, signed narrow
+  atomics returned unsigned values or failed compare-and-swap. On AArch32, a store or exchange could
+  write the object's address and clobber a live register. On x86-64, `__atomic_fetch_and`/`or`/`xor`
+  could lose the update.
 - Sprint 1389: `s.y += -0.5` on a bit-field now computes with the field's value and truncates. It
   operated on the double's raw bits.
 - Sprint 1391: outside contributions now have a written PR process in `CONTRIBUTING.md` —

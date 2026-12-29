@@ -568,7 +568,7 @@ static uint32_t aarch64_atomic_sz(int width) {
 }
 
 static void aarch64_emit_atomic_cmpxchg(ZeroCCCompiler *c, int dst, int addr, int expected, int desired, int width) {
-    uint32_t sz = aarch64_atomic_sz(width) ^ 0x80000000u; /* bases carry size=10 */
+    uint32_t sz = aarch64_atomic_sz(width); /* Sprint 1392: bases carry size=00 */
     /* Sprint 539: ldxr into dst clobbers any operand sharing dst's
      * register (regalloc may reuse it for desired/expected/addr);
      * each operand gets a distinct reserved guard (x15/x18/x17:
@@ -580,7 +580,7 @@ static void aarch64_emit_atomic_cmpxchg(ZeroCCCompiler *c, int dst, int addr, in
     }
     /* 1: ldaxr dst, [addr] (Sprint 574: was ldxr -- relaxed, but the
      * compound-assignment contract is seq_cst) */
-    arm64_emit_u32(c, 0x885FFC00 | sz | (addr << 5) | dst);
+    arm64_emit_u32(c, 0x085FFC00 | sz | (addr << 5) | dst);
     /* cmp dst, expected */
     if (width == 8) {
         arm64_emit_u32(c, 0xEB00001F | (expected << 16) | (dst << 5));
@@ -590,7 +590,7 @@ static void aarch64_emit_atomic_cmpxchg(ZeroCCCompiler *c, int dst, int addr, in
     /* b.ne 2f (+12 bytes = +3 insns) */
     arm64_emit_u32(c, 0x54000061);
     /* stlxr w16, desired, [addr] */
-    arm64_emit_u32(c, 0x8810FC00 | sz | (addr << 5) | desired);
+    arm64_emit_u32(c, 0x0810FC00 | sz | (addr << 5) | desired);
     /* cbnz w16, 1b (-16 bytes = -4 insns) */
     arm64_emit_u32(c, 0x35FFFF90);
     /* 2: */
@@ -598,11 +598,11 @@ static void aarch64_emit_atomic_cmpxchg(ZeroCCCompiler *c, int dst, int addr, in
 
 /* atomic_xadd - atomic add and return old value */
 static void aarch64_emit_atomic_xadd(ZeroCCCompiler *c, int dst, int addr, int value, int width) {
-    uint32_t sz = aarch64_atomic_sz(width) ^ 0x80000000u;
+    uint32_t sz = aarch64_atomic_sz(width);
     if (dst == addr) { aarch64_emit_mov_reg(c, 15, addr); addr = 15; }
     if (dst == value) { aarch64_emit_mov_reg(c, 18, value); value = 18; }
     /* 1: ldaxr dst, [addr] */
-    arm64_emit_u32(c, 0x885FFC00 | sz | (addr << 5) | dst);
+    arm64_emit_u32(c, 0x085FFC00 | sz | (addr << 5) | dst);
     /* add x16/w16, dst, value */
     if (width == 8) {
         arm64_emit_u32(c, 0x8B000000 | (value << 16) | (dst << 5) | 16);
@@ -610,62 +610,62 @@ static void aarch64_emit_atomic_xadd(ZeroCCCompiler *c, int dst, int addr, int v
         arm64_emit_u32(c, 0x0B000000 | (value << 16) | (dst << 5) | 16);
     }
     /* stlxr w17, w16/x16, [addr] */
-    arm64_emit_u32(c, 0x8811FC00 | sz | (addr << 5) | 16);
+    arm64_emit_u32(c, 0x0811FC00 | sz | (addr << 5) | 16);
     /* cbnz w17, 1b (-12 bytes = -3 insns) */
     arm64_emit_u32(c, 0x35FFFFB1);
 }
 
 /* atomic_xchg - atomic exchange */
 static void aarch64_emit_atomic_xchg(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) {
-    uint32_t sz = aarch64_atomic_sz(width) ^ 0x80000000u;
+    uint32_t sz = aarch64_atomic_sz(width);
     if (dst_reg == addr_reg) { aarch64_emit_mov_reg(c, 15, addr_reg); addr_reg = 15; }
     if (dst_reg == val_reg) { aarch64_emit_mov_reg(c, 18, val_reg); val_reg = 18; }
     /* 1: ldaxr dst, [addr] */
-    arm64_emit_u32(c, 0x885FFC00 | sz | (addr_reg << 5) | dst_reg);
+    arm64_emit_u32(c, 0x085FFC00 | sz | (addr_reg << 5) | dst_reg);
     /* stlxr w16, val, [addr] */
-    arm64_emit_u32(c, 0x8810FC00 | sz | (addr_reg << 5) | val_reg);
+    arm64_emit_u32(c, 0x0810FC00 | sz | (addr_reg << 5) | val_reg);
     /* cbnz w16, 1b (-8 bytes = -2 insns) */
     arm64_emit_u32(c, 0x35FFFFD0);
 }
 
 static void aarch64_emit_atomic_or(ZeroCCCompiler *c, int dst, int addr, int val, int width) {
-    uint32_t sz = aarch64_atomic_sz(width) ^ 0x80000000u;
+    uint32_t sz = aarch64_atomic_sz(width);
     if (dst == addr) { aarch64_emit_mov_reg(c, 15, addr); addr = 15; }
     if (dst == val) { aarch64_emit_mov_reg(c, 18, val); val = 18; }
     /* 1: ldaxr dst, [addr] */
-    arm64_emit_u32(c, 0x885FFC00 | sz | (addr << 5) | dst);
+    arm64_emit_u32(c, 0x085FFC00 | sz | (addr << 5) | dst);
     /* op x16/w16, dst, val */
     arm64_emit_u32(c, (width == 8 ? 0xAA000000 : 0xAA000000 & 0x7FFFFFFFu) | (val << 16) | (dst << 5) | 16);
     /* stlxr w17, w16/x16, [addr] */
-    arm64_emit_u32(c, 0x8811FC00 | sz | (addr << 5) | 16);
+    arm64_emit_u32(c, 0x0811FC00 | sz | (addr << 5) | 16);
     /* cbnz w17, 1b */
     arm64_emit_u32(c, 0x35FFFFB1);
 }
 
 static void aarch64_emit_atomic_and(ZeroCCCompiler *c, int dst, int addr, int val, int width) {
-    uint32_t sz = aarch64_atomic_sz(width) ^ 0x80000000u;
+    uint32_t sz = aarch64_atomic_sz(width);
     if (dst == addr) { aarch64_emit_mov_reg(c, 15, addr); addr = 15; }
     if (dst == val) { aarch64_emit_mov_reg(c, 18, val); val = 18; }
     /* 1: ldaxr dst, [addr] */
-    arm64_emit_u32(c, 0x885FFC00 | sz | (addr << 5) | dst);
+    arm64_emit_u32(c, 0x085FFC00 | sz | (addr << 5) | dst);
     /* op x16/w16, dst, val */
     arm64_emit_u32(c, (width == 8 ? 0x8A000000 : 0x8A000000 & 0x7FFFFFFFu) | (val << 16) | (dst << 5) | 16);
     /* stlxr w17, w16/x16, [addr] */
-    arm64_emit_u32(c, 0x8811FC00 | sz | (addr << 5) | 16);
+    arm64_emit_u32(c, 0x0811FC00 | sz | (addr << 5) | 16);
     /* cbnz w17, 1b */
     arm64_emit_u32(c, 0x35FFFFB1);
 }
 
 static void aarch64_emit_atomic_xor(ZeroCCCompiler *c, int dst, int addr, int val, int width) {
-    uint32_t sz = aarch64_atomic_sz(width) ^ 0x80000000u;
+    uint32_t sz = aarch64_atomic_sz(width);
     if (dst == addr) { aarch64_emit_mov_reg(c, 15, addr); addr = 15; }
     if (dst == val) { aarch64_emit_mov_reg(c, 18, val); val = 18; }
     /* 1: ldaxr dst, [addr] */
-    arm64_emit_u32(c, 0x885FFC00 | sz | (addr << 5) | dst);
+    arm64_emit_u32(c, 0x085FFC00 | sz | (addr << 5) | dst);
     /* op x16/w16, dst, val */
     arm64_emit_u32(c, (width == 8 ? 0xCA000000 : 0xCA000000 & 0x7FFFFFFFu) | (val << 16) | (dst << 5) | 16);
     /* stlxr w17, w16/x16, [addr] */
-    arm64_emit_u32(c, 0x8811FC00 | sz | (addr << 5) | 16);
+    arm64_emit_u32(c, 0x0811FC00 | sz | (addr << 5) | 16);
     /* cbnz w17, 1b */
     arm64_emit_u32(c, 0x35FFFFB1);
 }

@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-26T01:11:00Z
+timestamp: 2026-12-29T14:45:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1134,6 +1134,17 @@ call must keep them in step (`loop_idiom` does).
 [Optimization passes](./optimization-passes.md)
 
 ## Atomic compound assignment & CAS (539; complex 569/574)
+
+Narrow read-modify-write and CAS (1392): the emitters return the old
+value zero-extended, and lowering re-extends it to the object's type
+(also for 32-bit words on RV64, where `lr.w`/`amo.w` sign-extend) and
+normalizes the compare value to match. x86-64, AArch64 and AArch32 use
+byte/half instructions; RISC-V base A has none, so `ir_emit_atomic_*`
+loops a word CAS over the containing aligned word
+(`zc_atomic_riscv_subword`). AArch32 loops copy operands in order,
+reload overwritten ones from the pushed frame and leave r12 intact.
+x86-64 bitwise fetch ops snapshot through a saved scratch when the
+destination also holds the address or operand.
 
 Scalar `_Atomic` compound assignment (all ops) is a hardware RMW on all
 five targets, both twins (`zc_assign_atomic_compound`, intercepted at
