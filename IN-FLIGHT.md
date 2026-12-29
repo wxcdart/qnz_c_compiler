@@ -8,6 +8,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1414 | [accept Sprint 1400 size growth in the runperf CI ceiling](in-flight/1414.md) | Instinct compiler lane | claimed | `fc1dff6834b5444dc704e16ba24d147ec3df858c` | 2027-01-05T18:20:19-05:00 | 0 |
 | 1409 | [perf sum_count byte-compare count reduction vs gcc -O2](in-flight/1409.md) | Develop | claimed | `bb12132071840d2de1965049c04f8b5e3e2e772f` | 2027-01-05T17:13:00-05:00 | 1 |
 | 1410 | [perf copy_loop runtime-scalar splat vectorization vs gcc -O2](in-flight/1410.md) | Develop | claimed | `bb12132071840d2de1965049c04f8b5e3e2e772f` | 2027-01-05T17:13:00-05:00 | 2 after 1409 |
 | 1411 | [perf sieve inner marking loop vs gcc -O2](in-flight/1411.md) | Develop | claimed | `bb12132071840d2de1965049c04f8b5e3e2e772f` | 2027-01-05T17:13:00-05:00 | 3 after 1410 |
