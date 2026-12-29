@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1405: gate-scope selection reads claim `touch` globs with the claim
+  checker's parser, so inline-list and quoted-string claims keep overlap
+  detection instead of silently losing it.
 - Sprint 1404: gate-result cache keys now bind build flags (`CFLAGS`/`LDFLAGS`
   and the other Makefile `?=` variables) and the built compiler's bytes, so a
   rebuilt artifact cannot reuse earlier results; gate-control metadata

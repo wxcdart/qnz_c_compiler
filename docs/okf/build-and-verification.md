@@ -837,6 +837,10 @@ build, `make test`, test-driver, style, OKF lint, claims). Sprint 970
 was claimed under the old hand-edited table, so its migration commit
 is the checker's single bootstrap exemption from the deletion rule.
 
+Sprint 1405: gate_select reads claim `touch` globs through
+check_claims' frontmatter parser, so inline lists and quoted strings
+keep overlap detection; an unparsable claim fails closed.
+
 Sprint 1403: a candidate sitting directly on the current base with no
 `ZC_GATE_TESTED_BASE` evidence fails closed to the full gate, because a
 rebase hides incoming changes (e.g. a shared header) from every diff and

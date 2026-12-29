@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gate_select import select
+from gate_select import parse_claim_touch, select
 
 SELECTOR = Path(__file__).with_name("gate_select.py").resolve()
 
@@ -162,6 +162,18 @@ def main():
             print(f"FAIL changed={changed} touch={touch} "
                   f"incoming={incoming}: got {scope}, want {want}")
             bad += 1
+    # claim touch parsing shares check_claims' parser (Sprint 1405):
+    # block, inline, and quoted forms all yield the same globs.
+    for text in ("---\ntouch:\n  - src/a.c\n  - 'src/b.h'\n---\n",
+                 "---\ntouch: [src/a.c, 'src/b.h']\n---\n",
+                 '---\ntouch: ["src/a.c", "src/b.h"]\n---\n'):
+        got = parse_claim_touch(text)
+        if got != ["src/a.c", "src/b.h"]:
+            print(f"FAIL parse_claim_touch {text!r}: got {got}")
+            bad += 1
+    if parse_claim_touch("not a claim\n") != ["**"]:
+        print("FAIL parse_claim_touch unparsable: want fail-closed **")
+        bad += 1
     # unknown incoming (rebased, no tested base) fails closed
     scope, _ = select(["src/zero_cc/jit/compile.c"], unknown_incoming=True)
     if scope != "full":
@@ -178,7 +190,7 @@ def main():
         bad += 1
     with tempfile.TemporaryDirectory(prefix="gate-select-") as path:
         rebase_cases = check_rebase(Path(path))
-    total = len(CASES) + 3 + rebase_cases
+    total = len(CASES) + 7 + rebase_cases
     print(f"gate_select fixture: {total - bad}/{total} passed")
     return 1 if bad else 0
 

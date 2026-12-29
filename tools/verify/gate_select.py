@@ -164,6 +164,27 @@ def prove_inert(tested_base, tested_head, base, head, compiler_sha, status):
         return False
 
 
+def parse_claim_touch(text):
+    """Touch globs from claim frontmatter, via the claim checker's parser.
+
+    One parser for the claim format (Sprint 1405): inline lists and
+    quoted strings mean the same here as in check_claims.py. An
+    unparsable claim fails closed to a match-everything glob so overlap
+    detection is never silently lost.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from check_claims import parse_frontmatter
+    try:
+        data, _ = parse_frontmatter(text)
+    except ValueError:
+        return ["**"]
+    touch = data.get("touch")
+    if not isinstance(touch, list) or not all(
+            isinstance(p, str) and p for p in touch):
+        return ["**"]
+    return touch
+
+
 def claim_touch(base, changed):
     touch = []
     for path in changed:
@@ -172,14 +193,7 @@ def claim_touch(base, changed):
                 text = git("show", f"{base}:{path}")
             except subprocess.CalledProcessError:
                 continue
-            in_touch = False
-            for line in text.splitlines():
-                if line.startswith("touch:"):
-                    in_touch = True
-                elif in_touch and line.startswith("  - "):
-                    touch.append(line[4:].strip())
-                elif in_touch and line and not line.startswith(" "):
-                    in_touch = False
+            touch.extend(parse_claim_touch(text))
     return touch
 
 

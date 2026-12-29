@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-29
 
+- **Sprint 1405** — gate_select reuses check_claims parser for claim touch globs.
 - **Sprint 1404** — gate cache fingerprint binds build flags + compiler SHA-256, excludes gate-control metadata.
 - **Sprint 1403** — gate_select fails closed to full without tested-base evidence after a rebase; tested base alone restores classification.
 - **Sprint 1401** — OKF log rotation: oldest entries moved verbatim to the 2026 archive; log back under its ~30 KB cap.
