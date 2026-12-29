@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1400 | [RVV perf kernels after x86-64 slice](in-flight/1400.md) | Develop | claimed | `f246e80b7995a216eba366c23d4ae9227a412144` | 2027-01-05T13:55:00-05:00 | 3 after 1398,1399 |
 | 1407 | [Thumb-2 machine code for aarch32 -mthumb objects](in-flight/1407.md) | Instinct compiler lane | claimed | `dbae7db39c46988b3f7f569aafe739b2ca6ad497` | 2027-01-05T15:55:43-05:00 |  |
 
 ## Parked claims

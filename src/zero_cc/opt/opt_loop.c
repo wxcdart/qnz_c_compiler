@@ -256,25 +256,15 @@ static bool stack_slot_is_invariant_in_loop(ZeroCCCompiler *c, int offset, int *
             return false;
         }
     }
-    /* Check if any instruction in the loop stores to this stack offset, or performs an indirect store */
+    /* Sprint 1400: only a direct store to this offset can modify the
+     * slot. An indirect store cannot target it in a defined program:
+     * the LEA scan above refused every address-taken slot, so no
+     * pointer in the function names this frame slot. (Calls and asm
+     * already exclude the whole loop from LICM.) */
     for (int i = 0; i < body_count; i++) {
         Instr *ins = ir_get(c, loop_body[i]);
-        if (!ins) continue;
-        if (ins->op == OP_MOV_MEM && (int)ins->imm64 == offset) {
+        if (ins && ins->op == OP_MOV_MEM && (int)ins->imm64 == offset)
             return false;
-        }
-        if (ins->op == OP_STORE_BYTE || ins->op == OP_STORE_16 ||
-            ins->op == OP_STORE_32 || ins->op == OP_STORE_64 ||
-            ins->op == OP_FSTORE || ins->op == OP_FSTP_M64REAL ||
-            ins->op == OP_FSTP_M80REAL || ins->op == OP_FSTP_M32REAL || ins->op == OP_X87_BIN_POP || ins->op == OP_X87_CMP_POP2 || ins->op == OP_VOLATILE_LOAD128 || ins->op == OP_VSTORE ||
-            ins->op == OP_FLD_M64REAL ||
-            ins->op == OP_VSTORESS || ins->op == OP_VSTORESD ||
-            ins->op == OP_ATOMIC_XADD || ins->op == OP_ATOMIC_OR ||
-            ins->op == OP_ATOMIC_AND || ins->op == OP_ATOMIC_XOR ||
-            ins->op == OP_ATOMIC_CMPXCHG ||
-            ins->op == OP_ATOMIC_CMPXCHG_BOOL || ins->op == OP_ATOMIC_XCHG) {
-            return false;
-        }
     }
     return true;
 }
@@ -288,6 +278,16 @@ static bool stack_slot_is_invariant_in_loop(ZeroCCCompiler *c, int offset, int *
  *    loop header (hoisting must not create a use-before-def for sources
  *    defined after the backedge, e.g. via gotos into the loop).
  */
+/* In-place conversion: dest is also the source (temp_src1 == temp_dest).
+ * Rename-hoist must treat it as a use of the old dest, not a redefinition
+ * (Sprint 1400: SEXT32 of a hoisted slot load). */
+static bool licm_inplace_op(int op) {
+    return op == OP_SEXT8 || op == OP_SEXT16 || op == OP_SEXT32 ||
+           op == OP_ZEXT8 || op == OP_ZEXT16 || op == OP_ZEXT32 ||
+           op == OP_NOT || op == OP_LNOT ||
+           op == OP_CVTTSD2SI || op == OP_CVTSI2SD;
+}
+
 static bool instr_is_invariant(ZeroCCCompiler *c, Instr *instr, bool *invariant_map, int *loop_body, int body_count, int header_idx) {
     if (!instr) return false;
 
@@ -326,6 +326,11 @@ static bool instr_is_invariant(ZeroCCCompiler *c, Instr *instr, bool *invariant_
             /* Stack load: invariant if the stack slot is never modified in the loop and never address-taken,
              * and the destination temp is only defined once in the loop. */
             if (instr->temp_src1 == TEMP_NONE) {
+                /* Compile-time bound: the slot check scans the whole
+                 * function and body per candidate; huge bodies (scatter
+                 * corpus, >2048 instrs) made LICM quadratic. */
+                if (body_count > 1024)
+                    return false;
                 if (!stack_slot_is_invariant_in_loop(c, (int)instr->imm64, loop_body, body_count))
                     return false;
                 break;
@@ -335,7 +340,16 @@ static bool instr_is_invariant(ZeroCCCompiler *c, Instr *instr, bool *invariant_
             return false;
     }
 
-    /* The destination temp must not be modified elsewhere in the loop (must have a single definition) */
+    /* Sprint 1400: invariant stack-slot loads join address
+     * materialization as rename-hoist candidates (parameter slots on
+     * non-x86 targets reload every iteration otherwise). */
+    bool rename_hoist = instr->op == OP_MOV_GLOBAL || instr->op == OP_LEA_RIP ||
+                        instr->op == OP_LEA ||
+                        (instr->op == OP_MOV && instr->temp_src1 == TEMP_NONE);
+
+    /* The destination temp must not be modified elsewhere in the loop
+     * (must have a single definition), unless it rename-hoists: the
+     * guard below then refuses in-body uses after a redefinition. */
     int def_dest_count = 0;
     for (int i = 0; i < body_count; i++) {
         Instr *other = ir_get(c, loop_body[i]);
@@ -343,7 +357,7 @@ static bool instr_is_invariant(ZeroCCCompiler *c, Instr *instr, bool *invariant_
             def_dest_count++;
         }
     }
-    if (def_dest_count > 1) return false;
+    if (def_dest_count > 1 && !rename_hoist) return false;
 
     /* Sprint 1399: address materialization hoists under a renamed fresh
      * dest (see the rename pass in opt_licm), so the Sprint 563 guard
@@ -352,14 +366,26 @@ static bool instr_is_invariant(ZeroCCCompiler *c, Instr *instr, bool *invariant_
      * after the loop span, a use in the span but outside the body, or
      * an in-body use before the definition (first iteration reads the
      * pre-loop value). Uses before the header keep the original dest. */
-    bool is_addr = instr->op == OP_MOV_GLOBAL || instr->op == OP_LEA_RIP ||
-                   instr->op == OP_LEA;
-    if (is_addr) {
+    if (rename_hoist) {
         if (c->ir.next_temp_id >= 60000) return false;
         int def_idx = -1;
         for (int i = 0; i < body_count; i++)
             if (ir_get(c, loop_body[i]) == instr) def_idx = loop_body[i];
         if (def_idx < 0) return false;
+        /* A self-updating redefinition of the scratch dest in the body
+         * (ADD r, r, 16) carries value into the next iteration's uses;
+         * renaming the hoisted def would strand that update on the old
+         * temp. In-place conversions are exempt: they read the hoisted
+         * value and rewrite the old dest each iteration. */
+        for (int i = 0; i < body_count; i++) {
+            Instr *x = ir_get(c, loop_body[i]);
+            if (!x || x == instr || x->temp_dest != instr->temp_dest)
+                continue;
+            if ((x->temp_src1 == instr->temp_dest ||
+                 x->temp_src2 == instr->temp_dest) &&
+                !(licm_inplace_op(x->op) && x->temp_src1 == x->temp_dest))
+                return false;
+        }
         int body_hi = body_count ? loop_body[body_count - 1] : header_idx;
         int fc = (int)ir_get_count(c);
         /* A use after the loop is safe only when a redefinition of the
@@ -373,7 +399,9 @@ static bool instr_is_invariant(ZeroCCCompiler *c, Instr *instr, bool *invariant_
                 ir_op_has_flags((Opcode)x->op, IR_OPF_CBRANCH | IR_OPF_CALL))
                 redefined = false;
             if ((x->temp_src1 == instr->temp_dest ||
-                 x->temp_src2 == instr->temp_dest) && !redefined)
+                 x->temp_src2 == instr->temp_dest ||
+                 (licm_inplace_op(x->op) && x->temp_src1 == x->temp_dest &&
+                  x->temp_dest == instr->temp_dest)) && !redefined)
                 return false;
             if (x->temp_dest == instr->temp_dest) redefined = true;
         }
@@ -381,7 +409,9 @@ static bool instr_is_invariant(ZeroCCCompiler *c, Instr *instr, bool *invariant_
             Instr *x = ir_get(c, i);
             if (!x || x->op == OP_NOP || x->op == OP_DEAD) continue;
             if (x->temp_src1 != instr->temp_dest &&
-                x->temp_src2 != instr->temp_dest) continue;
+                x->temp_src2 != instr->temp_dest &&
+                !(licm_inplace_op(x->op) && x->temp_src1 == x->temp_dest &&
+                  x->temp_dest == instr->temp_dest)) continue;
             if (i > body_hi) continue;
             if (i > header_idx && i < def_idx) return false;
             if (i > header_idx && i <= body_hi) {
@@ -623,7 +653,8 @@ void opt_licm(ZeroCCCompiler *c) {
                         Instr *ins = ir_get(c, idx);
                         if (lp->is_invariant[idx] && !renamed[idx] && ins &&
                             (ins->op == OP_MOV_GLOBAL || ins->op == OP_LEA_RIP ||
-                             ins->op == OP_LEA))
+                             ins->op == OP_LEA ||
+                             (ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE)))
                             pending = true;
                     }
                     if (pending && (best < 0 ||
@@ -637,11 +668,32 @@ void opt_licm(ZeroCCCompiler *c) {
                     Instr *ins = ir_get(c, idx);
                     if (!lp->is_invariant[idx] || renamed[idx] || !ins ||
                         (ins->op != OP_MOV_GLOBAL && ins->op != OP_LEA_RIP &&
-                         ins->op != OP_LEA))
+                         ins->op != OP_LEA &&
+                         !(ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE)))
                         continue;
                     uint32_t fresh = (uint32_t)zc_alloc_temp(c);
                     uint32_t old = ins->temp_dest;
+                    /* Rewrite only uses this definition reaches: stop
+                     * at the next in-body redefinition of the scratch
+                     * dest (Sprint 1400; later uses read that def). */
+                    int cutoff = lp->body_count;
                     for (int u = 0; u < lp->body_count; u++) {
+                        if (lp->body_indices[u] <= idx) continue;
+                        Instr *x = ir_get(c, lp->body_indices[u]);
+                        if (x && x->temp_dest == old) { cutoff = u; break; }
+                    }
+                    /* An in-place conversion at the cutoff reads the
+                     * hoisted value (src rewritten) but keeps writing
+                     * the old dest, so later uses still read the
+                     * converted value and are not rewritten. */
+                    int rewrite_end = cutoff;
+                    if (cutoff < lp->body_count) {
+                        Instr *x = ir_get(c, lp->body_indices[cutoff]);
+                        if (x && licm_inplace_op(x->op) &&
+                            x->temp_src1 == x->temp_dest)
+                            rewrite_end = cutoff + 1;
+                    }
+                    for (int u = 0; u < rewrite_end; u++) {
                         Instr *use = ir_get(c, lp->body_indices[u]);
                         if (!use || use == ins) continue;
                         if (use->temp_src1 == old) use->temp_src1 = fresh;
@@ -806,19 +858,21 @@ typedef struct {
 
 static bool is_same_addr(ZeroCCCompiler *c, int from_idx, int start_idx, uint32_t t, uint32_t target_addr, int32_t target_slot) {
     if (t == target_addr) return true;
-    if (target_slot < 0) {
-        for (int k = from_idx - 1; k >= start_idx && k >= from_idx - 8; k--) {
-            Instr *ins = ir_get(c, k);
-            if (!ins) continue;
-            if (ins->temp_dest == t) {
-                if (ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE && ins->imm == target_slot) {
-                    return true;
-                }
-                if (ins->op == OP_MOV_REG) {
-                    return is_same_addr(c, k, start_idx, ins->temp_src1, target_addr, target_slot);
-                }
-                return false;
+    /* Sprint 1400: trace register copies even when the address temp was
+     * defined outside the loop (LICM-hoisted slot load); previously the
+     * in-loop slot load gave target_slot and copies traced through it. */
+    for (int k = from_idx - 1; k >= 0 && k >= from_idx - 64; k--) {
+        Instr *ins = ir_get(c, k);
+        if (!ins) continue;
+        if (ins->temp_dest == t) {
+            if (target_slot < 0 && ins->op == OP_MOV &&
+                ins->temp_src1 == TEMP_NONE && ins->imm == target_slot) {
+                return true;
             }
+            if (ins->op == OP_MOV_REG) {
+                return is_same_addr(c, k, start_idx, ins->temp_src1, target_addr, target_slot);
+            }
+            return false;
         }
     }
     return false;

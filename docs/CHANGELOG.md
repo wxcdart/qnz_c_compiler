@@ -4,6 +4,14 @@
 
 - Sprint 1406: on RV32 and AArch32, a plain read or assignment of a 64-bit `_Atomic` integer or
   double was two word accesses and could tear. It now goes through the 1402 runtime helpers.
+- Sprint 1400: RVV perf kernels measured vs cross gcc (no RISC-V hardware:
+  text/instruction counts + QEMU checksums; neither zerocc `-mrvv` nor
+  GCC 13 vectorizes the runperf kernels, zerocc scalar text 1.6–3.1× gcc).
+  LICM now rename-hoists invariant stack-slot loads, so parameter slots stop
+  reloading every iteration on RISC-V; indirect stores no longer block the
+  hoist for never-address-taken slots. Runtime-scalar splat vectorization
+  and vector-loop overhead named as residuals in the perf OKF page.
+
 - Sprint 1405: gate-scope selection reads claim `touch` globs with the claim
   checker's parser, so inline-list and quoted-string claims keep overlap
   detection instead of silently losing it.

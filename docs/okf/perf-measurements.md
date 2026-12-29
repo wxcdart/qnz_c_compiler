@@ -145,6 +145,36 @@ vectorization is the named next slice, not done here. Sieve's
 residual 1.18× is inner-loop shape (indexed addressing, immediate
 byte store, loop rotation) vs gcc's 4-instruction loop.
 
+### RVV kernels vs cross gcc (Sprint 1400, 2026-12-29)
+
+No RISC-V hardware here: perf is text/instruction counts vs
+`riscv64-linux-gnu-gcc` 13.3 `-march=rv64gcv -O2` plus QEMU checksum
+runs (qemu wall time is not speed). GCC 13 has no RISC-V
+auto-vectorizer, and zerocc `-mrvv` also emits no vector code for any
+of the nine runperf kernels (value-chain / store-shape refusals), so
+both sides are scalar: zerocc text is 1.6–3.1× gcc (copy_loop 841 vs
+301 B, sum_count 1189 vs 393 B, fib_calls 397 vs 247 B). The dominant
+overhead is scalar loop shape, not vsetvli: parameter slots reload
+from the stack every iteration and int values re-extend
+(`slli/srai` pairs), where gcc keeps parameters in registers.
+
+Slice landed: LICM rename-hoists invariant stack-slot loads (the
+Sprint 1399 mechanism), and an indirect store no longer blocks the
+hoist when the slot address is never taken. Probe loops
+(riscv64 `-mrvv` -O2): `scale` bound/pointer reloads leave the loop
+(only the multiplier slot reload remains), vectorizable `add`
+41→38 static instructions, `sadd` 39→36; kernel text moves −4…+24 B
+(hoisted copies where a reload remains in another loop). QEMU
+checksums match gcc/x86 for copy_loop, sieve, sum_count,
+struct_update, matmul.
+
+Residuals, named not done: runtime-scalar splat in the vectorizer
+(`d[i] = s[i] * k + 1` refuses the value chain, so copy_loop never
+vectorizes on RVV or x86), vector-loop overhead when it does fire
+(~25 instructions/iteration for `add`, splat and address recompute
+in-loop), and parameter-slot promotion on non-x86 targets. LMUL
+stays 1: emission overhead, not LMUL, is the measured gap.
+
 ## Related
 - [Optimization Passes](./optimization-passes.md)
 - [IR & Register Allocation](./ir-and-regalloc.md)

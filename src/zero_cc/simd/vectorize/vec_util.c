@@ -186,6 +186,23 @@ bool is_temp_or_slot_invariant_bound(ZeroCCCompiler *c, int start, int end, int 
     if (!temp_redefined_in_span(c, start, end, skip_mask, t)) {
         return true;
     }
+    /* Sprint 1400: extension of a LICM-hoisted slot load writes the
+     * bound temp in the header (SEXT32 old, fresh); find_def_backward
+     * skips extensions, so scan for it directly. */
+    for (int k = cmp_idx - 1; k >= start; k--) {
+        if (skip_mask && skip_mask[k - start]) continue;
+        const Instr *ins = ir_get(c, k);
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (ins->temp_dest != t) continue;
+        if ((ins->op == OP_SEXT8 || ins->op == OP_SEXT16 ||
+             ins->op == OP_SEXT32 || ins->op == OP_ZEXT8 ||
+             ins->op == OP_ZEXT16 || ins->op == OP_ZEXT32) &&
+            ins->temp_src1 != TEMP_NONE && ins->temp_src1 != t)
+            return is_temp_or_slot_invariant_bound(c, start, end, k,
+                                                   skip_mask, ins->temp_src1,
+                                                   out_slot);
+        break;
+    }
     int def_idx = find_def_backward_in_loop(c, start, cmp_idx, skip_mask, t);
     if (def_idx >= start) {
         const Instr *ld = ir_get(c, def_idx);
@@ -231,6 +248,16 @@ bool is_temp_or_slot_invariant_bound(ZeroCCCompiler *c, int start, int end, int 
                 }
                 if (ok) return true;
             }
+        }
+        /* Sprint 1400: bound is the in-loop extension of a LICM-hoisted
+         * slot load (SEXT32 old, fresh); invariant iff its source is. */
+        if (ld && (ld->op == OP_SEXT8 || ld->op == OP_SEXT16 ||
+                   ld->op == OP_SEXT32 || ld->op == OP_ZEXT8 ||
+                   ld->op == OP_ZEXT16 || ld->op == OP_ZEXT32) &&
+            ld->temp_src1 != TEMP_NONE && ld->temp_src1 != t) {
+            return is_temp_or_slot_invariant_bound(c, start, end, def_idx,
+                                                   skip_mask, ld->temp_src1,
+                                                   out_slot);
         }
         if (ld && ld->op == OP_MOV && ld->temp_src1 == TEMP_NONE && ld->imm < 0) {
             int32_t slot = ld->imm;

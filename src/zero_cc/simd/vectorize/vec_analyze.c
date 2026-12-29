@@ -489,7 +489,10 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                   op == OP_JLE || op == OP_JG || op == OP_JCOND)) {
                 continue;
             }
-            if ((int)blk->start == start) {
+            /* Sprint 1400: LICM emits hoisted invariants before the
+             * header label, so the header block may start before the
+             * loop start; its exiting conditional is still the test. */
+            if ((int)blk->start <= start && start < (int)blk->end) {
                 int lid = (int)t->label_idx;
                 int target_pos = -1;
                 int ic = (int)ir_get_count(c);
