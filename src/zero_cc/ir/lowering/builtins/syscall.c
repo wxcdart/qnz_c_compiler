@@ -44,6 +44,47 @@ static int zc_lower_wide_atomic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return result;
 }
 
+/* Sprint 1402: the _n / __sync forms on a 64-bit object, 32-bit target. */
+static int zc_atomic_ilp32_i64(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZCAtomicKind kind,
+                               ASTRef a0, ASTRef a1, ASTRef a2, bool fp) {
+    int obj = lower_expr(c, arena, a0);
+    int op = ZC_A64_XCHG;
+    switch (kind) {
+    case ZC_AT_LOAD:      op = ZC_A64_LOAD; break;
+    case ZC_AT_FETCH_ADD: case ZC_AT_ADD_FETCH: op = ZC_A64_ADD; break;
+    case ZC_AT_FETCH_SUB: case ZC_AT_SUB_FETCH: op = ZC_A64_SUB; break;
+    case ZC_AT_FETCH_AND: case ZC_AT_AND_FETCH: op = ZC_A64_AND; break;
+    case ZC_AT_FETCH_OR:  case ZC_AT_OR_FETCH:  op = ZC_A64_OR; break;
+    case ZC_AT_FETCH_XOR: case ZC_AT_XOR_FETCH: op = ZC_A64_XOR; break;
+    default: break;
+    }
+    if (kind == ZC_AT_ADD_FETCH || kind == ZC_AT_SUB_FETCH || kind == ZC_AT_AND_FETCH ||
+        kind == ZC_AT_OR_FETCH || kind == ZC_AT_XOR_FETCH)
+        op |= ZC_A64_NEW;
+
+    if (kind == ZC_AT_CAS_OLD || kind == ZC_AT_CAS_BOOL_SYNC) {
+        int exp = zc_w32_a64_operand(c, arena, a1, fp);
+        int des = zc_w32_a64_operand(c, arena, a2, fp);
+        int ok = zc_w32_a64_cas(c, obj, exp, des);
+        if (kind == ZC_AT_CAS_OLD) return zc_w32_a64_result(c, exp, fp);
+        c->expr.is_float = 0;
+        c->expr.is_64 = 0;
+        return ok;
+    }
+    if (kind == ZC_AT_CAS_BOOL) {
+        int exp = lower_expr(c, arena, a1);
+        int des = zc_w32_a64_operand(c, arena, a2, fp);
+        int ok = zc_w32_a64_cas(c, obj, exp, des);
+        c->expr.is_float = 0;
+        c->expr.is_64 = 0;
+        return ok;
+    }
+    int value = (kind == ZC_AT_LOAD || kind == ZC_AT_STORE_0)
+                    ? zc_w32_a64_const(c, 0, false)
+                    : zc_w32_a64_operand(c, arena, a1, fp);
+    return zc_w32_a64_result(c, zc_w32_a64_rmw(c, obj, value, op), fp);
+}
+
 /* Sprint 539: float/double atomic builtins. The value operand of
  * __atomic_exchange_n/__atomic_store_n and the desired operand of
  * the CAS builtins arrive in an FP register, and load/exchange
@@ -428,7 +469,26 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     } else {
                         int gw = base ? (int)type_size(base) : 4;
                         if (gw != 1 && gw != 2 && gw != 4 && gw != 8) gw = 4;
-                        if (kind == ZC_AT_LOAD) {
+                        if (gw == 8 && zc_target_is_32bit(c) &&
+                            (kind == ZC_AT_LOAD || kind == ZC_AT_STORE ||
+                             kind == ZC_AT_EXCHANGE || kind == ZC_AT_CAS_BOOL)) {
+                            /* Sprint 1402: the operands are already pointers. */
+                            if (kind == ZC_AT_CAS_BOOL) {
+                                int exp_addr = lower_expr(c, arena, a1);
+                                int des_addr = lower_expr(c, arena, a2);
+                                res = zc_w32_a64_cas(c, ptr_temp, exp_addr, des_addr);
+                            } else if (kind == ZC_AT_LOAD) {
+                                int ret = lower_expr(c, arena, a1);
+                                int zero = zc_w32_a64_const(c, 0, false);
+                                int old = zc_w32_a64_rmw(c, ptr_temp, zero, ZC_A64_LOAD);
+                                zc_atomic_plain_copy(c, old, ret, 8);
+                            } else {
+                                int val_addr = lower_expr(c, arena, a1);
+                                int old = zc_w32_a64_rmw(c, ptr_temp, val_addr, ZC_A64_XCHG);
+                                if (kind == ZC_AT_EXCHANGE)
+                                    zc_atomic_plain_copy(c, old, lower_expr(c, arena, a2), 8);
+                            }
+                        } else if (kind == ZC_AT_LOAD) {
                             int bits = zc_alloc_temp(c);
                             if (gw == 1) ir_emit_load_byte(c, bits, ptr_temp);
                             else if (gw == 2) ir_emit_load_16(c, bits, ptr_temp);
@@ -688,6 +748,13 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     }
                     c->expr.is_float = 0;
                     *out_temp = res_temp;
+                    return true;
+                }
+
+                /* Sprint 1402: 64-bit objects on 32-bit targets. */
+                if (width == 8 && zc_target_is_32bit(c) && !zc_cx_el &&
+                    kind != ZC_AT_FENCE && kind != ZC_AT_IS_LOCK_FREE) {
+                    *out_temp = zc_atomic_ilp32_i64(c, arena, kind, a0, a1, a2, zc_fp);
                     return true;
                 }
 

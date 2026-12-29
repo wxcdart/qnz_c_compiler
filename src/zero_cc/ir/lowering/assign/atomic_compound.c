@@ -541,6 +541,8 @@ static bool zc_atomic_compound_core(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         op != TK_MUL_ASSIGN && op != TK_DIV_ASSIGN) return false;
     size_t width = type_size(lhs_ti);
     if (width != 1 && width != 2 && width != 4 && width != 8) return false;
+    if (width == 8 && zc_target_is_32bit(c))
+        return zc_w32_a64_compound(c, arena, node, lhs_ti, res, old_out);
     if (width > (size_t)zc_target_slot_size(c)) return false;
     ZeroCCASTNode *rhs_node = (node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL;
     TypeInfo *rhs_ti = rhs_node ? ast_node_get_typeinfo(c, rhs_node) : NULL;

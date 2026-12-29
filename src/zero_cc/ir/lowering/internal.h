@@ -1336,6 +1336,22 @@ typedef enum ZCAtomicKind {
     ZC_AT_CLEAR,     ZC_AT_IS_LOCK_FREE
 } ZCAtomicKind;
 
+/* 64-bit atomics on 32-bit targets (wide32.c); op codes match
+ * zero_rt/core/atomic.c. */
+enum {
+    ZC_A64_LOAD, ZC_A64_XCHG, ZC_A64_ADD, ZC_A64_SUB, ZC_A64_AND, ZC_A64_OR,
+    ZC_A64_XOR, ZC_A64_MUL, ZC_A64_SDIV, ZC_A64_UDIV, ZC_A64_SMOD, ZC_A64_UMOD,
+    ZC_A64_SHL, ZC_A64_SAR, ZC_A64_SHR,
+    ZC_A64_NEW = 16, ZC_A64_DOUBLE = 32
+};
+int zc_w32_a64_const(ZeroCCCompiler *c, int64_t value, bool as_double);
+int zc_w32_a64_operand(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, bool as_double);
+int zc_w32_a64_result(ZeroCCCompiler *c, int slot, bool as_double);
+int zc_w32_a64_rmw(ZeroCCCompiler *c, int obj, int value_addr, int op);
+int zc_w32_a64_cas(ZeroCCCompiler *c, int obj, int expected_addr, int desired_addr);
+bool zc_w32_a64_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
+                         const TypeInfo *lhs_ti, int *res, int *old_out);
+
 struct ZCAtomicBuiltinEntry {
     const char   *name;
     ZCAtomicKind  kind;

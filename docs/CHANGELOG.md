@@ -13,6 +13,10 @@
   tested-base evidence (`ZC_GATE_TESTED_BASE`) now selects the full gate instead
   of classifying on an empty incoming set that hid incoming shared-header
   changes; supplying the original tested base restores classification.
+- Sprint 1402: 64-bit atomics on RV32 and AArch32 work. Builtins truncated to 32 bits or emitted
+  an invalid instruction, and compound assignment and `++`/`--` on `_Atomic long long` and
+  `_Atomic double` were plain load/store. They now call `__zc_atomic64_{rmw,cas}` in zero_rt
+  (`__kuser_cmpxchg64` on ARM Linux, the lock pool elsewhere).
 - Sprint 1401: docs only — OKF log rotation; oldest `docs/okf/log.md` entries moved
   verbatim to `docs/okf-archive/log-2026.md`, log back under its ~30 KB cap.
 - Sprint 1398: threaded programs built for AArch32 died with an illegal instruction at thread

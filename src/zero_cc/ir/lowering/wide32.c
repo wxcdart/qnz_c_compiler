@@ -693,3 +693,129 @@ int zc_emit_fp_to_i128(ZeroCCCompiler *c, int d, bool is_unsigned) {
     c->expr.is_128 = 1;
     return res;
 }
+
+/* -------------------------------------------------------------------------
+ * 64-bit atomics on 32-bit targets (Sprint 1402): the value goes through
+ * 8-byte frame slots into zero_rt's __zc_atomic64_{rmw,cas}.
+ * ------------------------------------------------------------------------- */
+static int w32_a64_slot(ZeroCCCompiler *c) {
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    int slot = zc_alloc_temp(c);
+    ir_emit_lea(c, slot, BE(c)->fp_reg, -c->loc.stack_frame);
+    return slot;
+}
+
+int zc_w32_a64_const(ZeroCCCompiler *c, int64_t value, bool as_double) {
+    int slot = w32_a64_slot(c);
+    if (as_double) {
+        int d = w32_fconst(c, (double)value);
+        ir_emit_vstoresd(c, (uint32_t)slot, (uint32_t)d);
+    } else {
+        int v = zc_alloc_temp(c);
+        ir_emit_mov64_imm(c, v, value);
+        ir_emit_store64(c, v, slot, 0);
+    }
+    return slot;
+}
+
+/* Lower `ref`, convert it to long long (or double) and leave it in a slot. */
+int zc_w32_a64_operand(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, bool as_double) {
+    ZcExprVal v = lower_expr_val(c, arena, ref);
+    TypeInfo *ti = ast_node_get_typeinfo(c, zero_cc_ast_get(arena, ref));
+    int val = v.temp;
+    if (as_double) {
+        if (!v.is_float)
+            val = zc_emit_int_to_double_node(c, arena, ref, val, false);
+        int slot = w32_a64_slot(c);
+        ir_emit_vstoresd(c, (uint32_t)slot, (uint32_t)val);
+        return slot;
+    }
+    if (v.is_float) {
+        val = zc_wide32_fp_to_i64(c, val);
+    } else if (!v.is_64) {
+        int w = zc_alloc_temp(c);
+        if (ti && type_is_unsigned(ti)) ir_emit_zext32_64(c, w, val);
+        else ir_emit_sext32_64(c, w, val);
+        val = w;
+    }
+    int slot = w32_a64_slot(c);
+    ir_emit_store64(c, val, slot, 0);
+    return slot;
+}
+
+/* Read a slot back as the expression result. */
+int zc_w32_a64_result(ZeroCCCompiler *c, int slot, bool as_double) {
+    int r = zc_alloc_temp(c);
+    if (as_double) {
+        ir_emit_vloadsd(c, (uint32_t)r, (uint32_t)slot);
+        zc_temp_tag_set(c, (uint32_t)r, ZC_TAG_FLOAT(ZC_TAGW_8));
+    } else {
+        ir_emit_load64(c, r, slot, 0);
+    }
+    c->expr.is_float = as_double ? 1 : 0;
+    c->expr.is_64 = as_double ? 0 : 1;
+    c->expr.is_128 = 0;
+    c->expr.cx_valid = 0;
+    return r;
+}
+
+/* Returns the slot holding the old value (new with ZC_A64_NEW). */
+int zc_w32_a64_rmw(ZeroCCCompiler *c, int obj, int value_addr, int op) {
+    int out = w32_a64_slot(c);
+    int code = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, code, op);
+    int at[4] = {obj, value_addr, out, code};
+    zc_emit_rt_call_4int(c, "__zc_atomic64_rmw", at);
+    return out;
+}
+
+/* Returns the success temp; *expected_addr receives the value seen. */
+int zc_w32_a64_cas(ZeroCCCompiler *c, int obj, int expected_addr, int desired_addr) {
+    int z = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, z, 0);
+    int at[4] = {obj, expected_addr, desired_addr, z};
+    zc_emit_rt_call_4int(c, "__zc_atomic64_cas", at);
+    int ok = zc_alloc_temp(c);
+    ir_emit_mov_reg(c, ok, VREG_0);
+    return ok;
+}
+
+/* Compound assignment and ++/-- on a 64-bit _Atomic object: the helper does
+ * the arithmetic. node->right == AST_NULL means "by one". */
+bool zc_w32_a64_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
+                         const TypeInfo *lhs_ti, int *res, int *old_out) {
+    bool fp = type_is_floating(lhs_ti);
+    ZeroCCASTNode *rhs = node->right != AST_NULL ? zero_cc_ast_get(arena, node->right) : NULL;
+    TypeInfo *rti = rhs ? ast_node_get_typeinfo(c, rhs) : NULL;
+    if (!fp && rti && type_is_floating(rti)) return false;
+    bool uns = type_is_unsigned(lhs_ti) || (rti && type_is_unsigned(rti) && type_size(rti) == 8);
+    int op;
+    switch (node->aux.op) {
+    case TK_ADD_ASSIGN: op = ZC_A64_ADD; break;
+    case TK_SUB_ASSIGN: op = ZC_A64_SUB; break;
+    case TK_AND_ASSIGN: op = ZC_A64_AND; break;
+    case TK_OR_ASSIGN:  op = ZC_A64_OR; break;
+    case TK_XOR_ASSIGN: op = ZC_A64_XOR; break;
+    case TK_MUL_ASSIGN: op = ZC_A64_MUL; break;
+    case TK_DIV_ASSIGN: op = uns ? ZC_A64_UDIV : ZC_A64_SDIV; break;
+    case TK_MOD_ASSIGN: op = uns ? ZC_A64_UMOD : ZC_A64_SMOD; break;
+    case TK_SHL_ASSIGN: op = ZC_A64_SHL; break;
+    case TK_SHR_ASSIGN: op = type_is_unsigned(lhs_ti) ? ZC_A64_SHR : ZC_A64_SAR; break;
+    default: return false;
+    }
+    int addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+    if (addr == TEMP_NONE) return false;
+    int value = rhs ? zc_w32_a64_operand(c, arena, node->right, fp)
+                    : zc_w32_a64_const(c, 1, fp);
+    if (fp) op |= ZC_A64_DOUBLE;
+    int old = zc_w32_a64_rmw(c, addr, value, old_out ? op : (op | ZC_A64_NEW));
+    if (old_out) {
+        /* Postfix: keep the old value; the updated one is unused. */
+        *old_out = zc_w32_a64_result(c, old, fp);
+        *res = *old_out;
+    } else {
+        *res = zc_w32_a64_result(c, old, fp);
+    }
+    return true;
+}
