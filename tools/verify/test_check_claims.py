@@ -128,6 +128,34 @@ def main():
         check("index drift fails",
               any("generated index" in e for e in errors), str(errors))
 
+        # Plan-prose drift lint (Sprint 1390): status/expiry restated
+        # in a plan doc fails; parked ratchet rows and dated history
+        # (changelog) are excluded.
+        root = base / "prose-drift"
+        make_tree(root, {1: claim_text(1, ["src/a.c"])})
+        (root / "docs").mkdir()
+        (root / "docs" / "development_plan.md").write_text(
+            "Sprint 917 parked, expires 2026-12-28 17:45 ET.\n")
+        errors, _ = tree_errors(root)
+        check("plan prose restating claim status fails",
+              any("restates claim" in e for e in errors), str(errors))
+
+        root = base / "prose-parked-rows"
+        make_tree(root, {1: claim_text(1, ["src/a.c"])})
+        (root / "docs").mkdir()
+        (root / "docs" / "joint_hardening_plan.md").write_text(
+            "Win64 ratchet down to 122 parked `compile-nest` rows.\n")
+        errors, _ = tree_errors(root)
+        check("parked ratchet rows pass", not errors, str(errors))
+
+        root = base / "prose-changelog"
+        make_tree(root, {1: claim_text(1, ["src/a.c"])})
+        (root / "docs").mkdir()
+        (root / "docs" / "CHANGELOG.md").write_text(
+            "Sprint 917 parked, expires 2026-12-28 (dated history).\n")
+        errors, _ = tree_errors(root)
+        check("changelog prose excluded", not errors, str(errors))
+
         # Landing-range mode against a real (throwaway) git history.
         root = base / "range"
         make_tree(root, {1: claim_text(1, ["src/a.c"])})
@@ -194,7 +222,7 @@ def main():
         print(f"test_check_claims: FAIL ({len(FAILURES)}: "
               f"{', '.join(FAILURES)})")
         return 1
-    print("test_check_claims: PASS (10 cases)")
+    print("test_check_claims: PASS (13 cases)")
     return 0
 
 

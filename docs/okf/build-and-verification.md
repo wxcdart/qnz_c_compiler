@@ -810,7 +810,10 @@ OKF log). `tools/verify/check_claims.py` (stdlib-only, fixture tests
 in `tools/verify/test_check_claims.py`) fails on schema violations,
 expired active claims (7-day default expiry; parked claims exempt),
 `touch`-glob overlap between active claims without declared
-`landing_order`/`after`, generated-index drift, and — in
+`landing_order`/`after`, generated-index drift, plan-doc prose
+restating claim status/expiry (Sprint 1390; plan docs point at
+`in-flight/NNN.md` + `IN-FLIGHT.md` instead — parked ratchet rows
+and dated history excluded), and — in
 `--range A..B` mode — landing commits that do not delete their claim
 file or skip a declared `okf_impact` page. CI runs the tree check in
 `ci.yml` and the landing-range check in `claims.yml` on every push,

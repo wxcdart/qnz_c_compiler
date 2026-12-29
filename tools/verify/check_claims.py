@@ -8,7 +8,11 @@ small YAML subset the schema uses (scalars, inline ``[]`` lists, block
 lists, quoted strings) and rejects anything else.
 
 Modes:
-  (default)        validate claims + generated index in the working tree
+  (default)        validate claims + generated index + plan-doc prose
+                   in the working tree (Sprint 1390: plan docs must not
+                   restate claim status/expiry; that drifts within
+                   hours, so prose points at ``in-flight/NNN.md`` and
+                   the generated ``IN-FLIGHT.md`` instead)
   --write-index    regenerate IN-FLIGHT.md from the claim files
   --range A..B     additionally verify landing commits in the range:
                    a product commit whose subject names ``Sprint NNN``
@@ -39,6 +43,18 @@ GATES = ("standard", "md-only", "full")
 REQUIRED = ("sprint", "title", "owner", "status", "base",
             "claimed_at", "expires_at", "touch", "okf_impact")
 DEFAULT_EXPIRY_DAYS = 7
+
+# Plan docs whose prose must not restate live claim status/expiry
+# (Sprint 1367 removed the restatements; Sprint 1390 enforces it).
+# Changelog, OKF log, and archives are dated history and excluded.
+PLAN_DOCS = ("docs/development_plan.md", "docs/joint_hardening_plan.md",
+             "docs/windows.md", "docs/ARCHITECTURE.md", "README.md",
+             "AGENTS.md")
+PROSE_DRIFT = (
+    re.compile(r"\b(?:sprint )?\d{3,4}\s+(?:parked|claimed)\b", re.I),
+    re.compile(r"\bexpires\s+\d{4}-\d{2}-\d{2}\b", re.I),
+    re.compile(r"\bparked claim expires\b", re.I),
+)
 
 
 # ---------------------------------------------------------------- parsing
@@ -245,6 +261,40 @@ def ordered(a, b):
     return oa is not None and ob is not None and oa != ob
 
 
+def check_plan_prose(root):
+    """Plan prose must not restate claim status/expiry (Sprint 1390).
+
+    The 1356 docs refresh recorded Sprint 917 parked/expiring hours
+    before it landed; 1367 rewrote the prose to point at the claim
+    files. This scan keeps it that way. Parked ratchet rows (the 122
+    parked Win64/compile-nest rows) are not claims and are excluded.
+    Missing plan docs are skipped (fixture trees); the real tree's
+    docs are covered by the style/link gates if one disappears.
+    """
+    errors = []
+    for rel in PLAN_DOCS:
+        path = root / rel
+        if not path.is_file():
+            continue
+        for lineno, line in enumerate(
+                path.read_text(errors="replace").splitlines(), 1):
+            for pattern in PROSE_DRIFT:
+                match = pattern.search(line)
+                if not match:
+                    continue
+                tail = [w.strip(".,;:()[]`'\"").lower()
+                        for w in line[match.end():].split()[:4]]
+                if "rows" in tail:
+                    continue  # parked ratchet rows, not a claim
+                errors.append(
+                    f"{rel}:{lineno}: plan prose restates claim "
+                    f"status/expiry ({match.group(0)!r}); point at "
+                    "in-flight/NNN.md + IN-FLIGHT.md for live claim "
+                    "state instead")
+                break
+    return errors
+
+
 def check_tree(root, now):
     claims, errors = load_claims(root)
     warnings = []
@@ -288,6 +338,7 @@ def check_tree(root, now):
     elif index_path.read_text() != expected:
         errors.append("IN-FLIGHT.md differs from the generated index "
                       "(hand edit?); run check_claims.py --write-index")
+    errors += check_plan_prose(root)
     return claims, errors, warnings
 
 

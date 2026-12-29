@@ -14,6 +14,10 @@ status: active
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
+## 2026-12-29
+
+- **Sprint 1390** — check_claims.py plan-prose drift lint: plan docs must not restate claim status/expiry.
+
 ## 2026-12-28
 
 - **Sprint 1388** — implicit floating to integer conversion is inserted as a cast and matches explicit casts.

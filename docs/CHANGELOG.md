@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1390: `check_claims.py` now fails when plan-doc prose (development plan, joint-hardening
+  plan, windows, ARCHITECTURE, README, AGENTS.md) restates a claim's status or expiry — the
+  Sprint 1356 refresh recorded 917 parked/expiring hours before it landed. Prose points at
+  `in-flight/NNN.md` + `IN-FLIGHT.md` for live claim state; parked ratchet rows and dated
+  history (changelog, OKF log) are excluded.
 - Sprint 1388: implicit floating to integer conversions now truncate everywhere. On every target,
   `s.m = 7.9` into an integer struct member stored the double's raw bits, and `int x = 10; x += -0.5;`
   on a global or array element gave 10 instead of 9. On AArch32 and RV32, assigning, initializing,
