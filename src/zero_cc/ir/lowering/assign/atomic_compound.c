@@ -866,6 +866,16 @@ bool zc_assign_atomic_plain(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     if (!left_node || (left_node->flags & NODE_MEMBER_IS_BITFIELD)) return false;
     TypeInfo *lhs_ti = ast_node_get_typeinfo(c, left_node);
     if (!lhs_ti || !(lhs_ti->modifiers & TYPE_MOD_ATOMIC)) return false;
+    if (zc_w32_a64_object(c, lhs_ti)) {
+        /* Sprint 1406: one atomic exchange instead of two word stores. */
+        bool fp = type_is_floating(lhs_ti);
+        int obj = zero_cc_lower_lvalue_addr(c, arena, node->left);
+        if (obj == TEMP_NONE) return false;
+        int value = zc_w32_a64_operand(c, arena, node->right, fp);
+        (void)zc_w32_a64_rmw(c, obj, value, ZC_A64_XCHG);
+        *res = zc_w32_a64_result(c, value, fp);
+        return true;
+    }
     if (lhs_ti->kind != TYPE_KIND_COMPLEX) return false;
     const TypeInfo *el = lhs_ti->details.array.base;
     if (!el || (el->kind != TYPE_KIND_FLOAT && el->kind != TYPE_KIND_DOUBLE) ||

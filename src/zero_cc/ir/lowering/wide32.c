@@ -819,3 +819,29 @@ bool zc_w32_a64_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode
     }
     return true;
 }
+
+/* A 64-bit integer or double _Atomic object on a 32-bit target, where a
+ * plain access would be two word accesses. */
+bool zc_w32_a64_object(ZeroCCCompiler *c, const TypeInfo *ti) {
+    return zc_target_is_32bit(c) && ti && (ti->modifiers & TYPE_MOD_ATOMIC) &&
+           (type_is_integer(ti) || ti->kind == TYPE_KIND_ENUM || type_is_floating(ti)) &&
+           ti->kind != TYPE_KIND_COMPLEX && !ti->is_decimal && !ti->is_long_double &&
+           !ti->is_float128 && type_size(ti) == 8;
+}
+
+/* Rvalue read of such an lvalue (Sprint 1406). */
+bool zc_w32_a64_load(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
+                     ZeroCCASTNode *node, int *res) {
+    bool lvalue = node->tag == NODE_IDENT || node->tag == NODE_MEMBER ||
+                  node->tag == NODE_INDEX ||
+                  (node->tag == NODE_UNOP && node->aux.op == TK_STAR);
+    if (!lvalue || (node->flags & NODE_MEMBER_IS_BITFIELD)) return false;
+    TypeInfo *ti = ast_node_get_typeinfo(c, node);
+    if (!zc_w32_a64_object(c, ti)) return false;
+    bool fp = type_is_floating(ti);
+    int addr = zero_cc_lower_lvalue_addr(c, arena, ref);
+    if (addr == TEMP_NONE) return false;
+    int zero = zc_w32_a64_const(c, 0, false);
+    *res = zc_w32_a64_result(c, zc_w32_a64_rmw(c, addr, zero, ZC_A64_LOAD), fp);
+    return true;
+}

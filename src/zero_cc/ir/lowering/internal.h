@@ -1344,6 +1344,9 @@ enum {
     ZC_A64_SHL, ZC_A64_SAR, ZC_A64_SHR,
     ZC_A64_NEW = 16, ZC_A64_DOUBLE = 32
 };
+bool zc_w32_a64_object(ZeroCCCompiler *c, const TypeInfo *ti);
+bool zc_w32_a64_load(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
+                     ZeroCCASTNode *node, int *res);
 int zc_w32_a64_const(ZeroCCCompiler *c, int64_t value, bool as_double);
 int zc_w32_a64_operand(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, bool as_double);
 int zc_w32_a64_result(ZeroCCCompiler *c, int slot, bool as_double);

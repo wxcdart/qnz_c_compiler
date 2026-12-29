@@ -106,6 +106,32 @@ static int atomic64(void) {
 }
 
 _Atomic long long gall = (1LL<<60)+3;
+_Atomic ll pg = 5; _Atomic double pgd = 1.5; _Atomic unsigned long long pgu;
+struct PS { int p; _Atomic ll m; } ps; _Atomic ll parr[3];
+static ll pid_(ll v){ return v; }
+static ll pret(void){ return pg; }
+static _Atomic ll pflip; static volatile int pstop; static int ptorn;
+static void *pwr(void *p){ for(int i=0;i<200000;i++){ pflip = 0; pflip = -1; } pstop=1; return p; }
+static void *prd(void *p){ while(!pstop){ ll v = pflip; if(v != 0 && v != -1) ptorn++; } return p; }
+static int plain64(void){
+  _Atomic ll loc = 7; _Atomic ll *p = &loc; struct PS *sp = &ps; int i = 1;
+  ll x = pg; printf("%lld %lld %lld\n", x, pid_(pg), pret());
+  pg = 0x123456789LL; printf("%llx\n", (ll)pg); printf("%llx\n", (ll)(pg = -3)); 
+  loc = 9; *p = *p + 1; printf("%lld %lld %lld\n", (ll)loc, (ll)*p, (ll)p[0]);
+  ps.m = 1LL<<40; sp->m = sp->m + 2; parr[i] = 1LL<<50; parr[2] = parr[1]; printf("%lld %lld %lld %lld\n", (ll)ps.m, (ll)sp->m, (ll)parr[i], (ll)*(parr+2));
+  if (pg) printf("t\n"); if (!pg) printf("no\n"); printf("%d %d %d\n", pg < 0, pg && 1, pg == -3);
+  pg = i; pgu = 3u; pgd = 2; printf("%lld %llu %.2f\n", (ll)pg, (unsigned long long)pgu, (double)pgd);
+  pg = 2.9; pgd = pg; double d = pgd; printf("%lld %.2f\n", (ll)pg, d);
+  ll y = (pg = parr[1]); y += pg ? pg : 0; printf("%lld\n", y);
+  switch (pg) { default: printf("sw\n"); }
+#ifdef __zerocc__
+  /* gcc under qemu-user tears its own ldrd/strd, so only zerocc is checked. */
+  pthread_t a,b; pthread_create(&a,0,prd,0); pthread_create(&b,0,pwr,0); pthread_join(b,0); pthread_join(a,0);
+  if (ptorn) printf("torn %d\n", ptorn);
+#endif
+  return 0;
+}
+
 int main(void){
   _Atomic long long a = (1LL<<60)+3;
   printf("init %lld\n",(long long)a);
@@ -119,5 +145,5 @@ int main(void){
   _Atomic(long long) p = (1LL<<60)+9;
   printf("paren %lld\n",(long long)p);
   gall += 1; printf("global %lld\n",(long long)gall);
-  return atomic64();
+  return atomic64() | plain64();
 }

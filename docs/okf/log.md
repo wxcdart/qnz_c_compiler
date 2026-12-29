@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-29
 
+- **Sprint 1406** — ILP32 plain 64-bit _Atomic load/store made atomic.
 - **Sprint 1405** — gate_select reuses check_claims parser for claim touch globs.
 - **Sprint 1404** — gate cache fingerprint binds build flags + compiler SHA-256, excludes gate-control metadata.
 - **Sprint 1403** — gate_select fails closed to full without tested-base evidence after a rebase; tested base alone restores classification.

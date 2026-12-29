@@ -1253,6 +1253,11 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
             zc_ext80_exp_lower(c, arena, ref, node, &out)) return out;
     }
 
+    {
+        int out;
+        if (zc_w32_a64_load(c, arena, ref, node, &out)) return out;
+    }
+
     switch (node->tag) {
         case NODE_INT:
             return zc_lower_expr_int(c, arena, ref, node);

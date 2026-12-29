@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1406: on RV32 and AArch32, a plain read or assignment of a 64-bit `_Atomic` integer or
+  double was two word accesses and could tear. It now goes through the 1402 runtime helpers.
 - Sprint 1405: gate-scope selection reads claim `touch` globs with the claim
   checker's parser, so inline-list and quoted-string claims keep overlap
   detection instead of silently losing it.
