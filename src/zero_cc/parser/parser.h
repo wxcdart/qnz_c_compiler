@@ -41,6 +41,7 @@ typedef enum {
 #define NODE_FLAG_DESIGNATED    (1u << 15)  /* element has explicit designator (.field or [idx]) */
 #define NODE_FLAG_WIDE          (1u << 14)  /* wide character or string literal */
 #define NODE_STRING_UTF16       (1u << 10)  /* NODE_STRING only: two-byte code units */
+#define NODE_STRING_UNSIGNED    (1u << 9)   /* NODE_STRING only: unsigned four-byte units */
 #define NODE_FLAG_ABS_FLOAT     (1u << 13)  /* ABS-stamped leaf is float/double */
 #define NODE_FLAG_ABS_EXT80     (1u << 12)  /* ABS-stamped scalar extended-precision leaf */
 #define NODE_FLAG_ABS_QUAD      (1u << 11)  /* ABS-stamped scalar binary128 leaf */

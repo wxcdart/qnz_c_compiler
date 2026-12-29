@@ -128,6 +128,7 @@ static inline int zero_cc_lexer_next(ZeroCCLexer *lx, ZeroCCToken *out) {
         lx->cur = s; lx->line = line; lx->col = col; lx->offset = offset;
         int ret = is_char ? zero_cc_scan_char(lx, out) : zero_cc_scan_string(lx, out);
         if (is_char && s[-1] != 'L') zc_char_literal_prefix(out, s[-1]);
+        if (!is_char) out->int_suffix = s[-1] == 'U'; /* char32_t elements are unsigned */
         out->src = s - 1;
         out->len++;
         return ret;

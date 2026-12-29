@@ -230,7 +230,7 @@ TypeInfo *expr_handle_literal(SemContext *ctx, ZeroCCASTNode *node) {
         case NODE_STRING: {
             TypeInfo *elem_t = (node->flags & NODE_STRING_UTF16) ? type_ushort(ctx->perm_arena) :
                 (node->flags & NODE_FLAG_WIDE) ?
-                type_int(ctx->perm_arena) : type_plain_char(ctx->perm_arena, zc_plain_char_unsigned(ctx->compiler));
+                (node->flags & NODE_STRING_UNSIGNED ? type_uint(ctx->perm_arena) : type_int(ctx->perm_arena)) : type_plain_char(ctx->perm_arena, zc_plain_char_unsigned(ctx->compiler));
             res = type_pointer_to(ctx->perm_arena, elem_t);
             break;
         }

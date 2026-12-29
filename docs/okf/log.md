@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-28
 
+- **Sprint 1384** — wide string literal elements have `wchar_t`'s or `char32_t`'s signedness.
 - **Sprint 1383** — wide and plain character constants have gcc's signedness on every target.
 - **Sprint 1382** — static label tables after a nested function resolve in the right function.
 - **Sprint 1381** — `#if` does signed arithmetic as signed; `#if -1 < 0` was false.

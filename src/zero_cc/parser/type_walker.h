@@ -538,9 +538,9 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
     if (t == TK_STRING) {
         size_t width = zc_token_string_width(&c->lex.tokens[*pos]);
         size_t slen = zero_cc_token_str_len(&c->lex.tokens[*pos]);
-        (*pos)++;
+        bool unsigned_units = c->lex.tokens[(*pos)++].int_suffix != 0;
         ZeroCCType elem = width == 2 ? zero_cc_type_uint16() :
-            width == 4 ? zero_cc_type_int() : zero_cc_type_plain_char(c);
+            width == 4 ? (unsigned_units ? zero_cc_type_uint32() : zero_cc_type_int()) : zero_cc_type_plain_char(c);
         ZeroCCType ty = zero_cc_type_array(&elem, (ssize_t)(slen / width + 1));
         /* Postfix subscripts on a string literal (`""[__x]` - the glibc
          * ctype.h element-size idiom; c-torture compile/split-path-5):

@@ -827,7 +827,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             ZeroCCASTNode *n = zero_cc_ast_get(arena, ref);
             n->line = (uint32_t)tok->line;
             n->col = (uint32_t)tok->col;
-            if (is_wide) n->flags |= NODE_FLAG_WIDE;
+            if (is_wide) n->flags |= NODE_FLAG_WIDE | (tok->int_suffix ? NODE_STRING_UNSIGNED : 0);
             if (tok->is_utf16) n->flags |= NODE_STRING_UTF16;
             const char *s = tok->allocated_str ? tok->allocated_str : tok->str_val;
             size_t sl = zero_cc_token_str_len(tok); /* may contain embedded NULs */

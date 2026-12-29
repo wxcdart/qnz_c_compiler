@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1384: elements of `U"..."` are unsigned, and so are those of `L"..."` on AArch64 and
+  AArch32. Before, they were signed `int`.
 - Sprint 1383: `L'x'` now has `wchar_t`'s signedness, and `#if` treats `'x'` and `L'x'` as
   unsigned on the targets where gcc does.
 - Sprint 1382: a computed `goto` through a static label table no longer crashes when the
