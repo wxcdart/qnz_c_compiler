@@ -754,13 +754,11 @@ void riscv_emit_rvv_vmv_v_x_asm(ZeroCCCompiler *c, int vd, int rs1, int esz, FIL
 void riscv_emit_rvv_vfmv_v_f_asm(ZeroCCCompiler *c, int vd, int fs1, int esz, FILE *out) {
     const char *fname = (fs1 >= 0 && fs1 < BE(c)->regs->num_fp_regs) ? BE(c)->regs->fp_regs[fs1] : "fa0";
     if (esz == 2) {
-        fprintf(out, "\tfcvt.s.d\t%s, %s\n", fname, fname);
+        fprintf(out, "\tfcvt.s.d\tfa5, %s\n", fname);
+        fname = "fa5";
     }
     riscv_emit_rvv_vsetivli_default(c, esz, out);
     fprintf(out, "\tvfmv.v.f\t%s, %s\n", BE(c)->core.get_vec_reg_name(vd), fname);
-    if (esz == 2) {
-        fprintf(out, "\tfcvt.d.s\t%s, %s\n", fname, fname);
-    }
 }
 
 void riscv_emit_rvv_vmv_x_s_asm(ZeroCCCompiler *c, int rd, int vs2, int esz, FILE *out) {
