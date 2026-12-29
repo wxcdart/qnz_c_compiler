@@ -10,6 +10,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1399 | [x86-64 perf kernels re-measure vs gcc -O2, worst-gap slice](in-flight/1399.md) | Develop | claimed | `f246e80b7995a216eba366c23d4ae9227a412144` | 2027-01-05T13:55:00-05:00 | 2 after 1398 |
 | 1400 | [RVV perf kernels after x86-64 slice](in-flight/1400.md) | Develop | claimed | `f246e80b7995a216eba366c23d4ae9227a412144` | 2027-01-05T13:55:00-05:00 | 3 after 1398,1399 |
+| 1402 | [64-bit atomics on 32-bit targets](in-flight/1402.md) | Instinct compiler lane | claimed | `7b44a4ced51831347bdac23e613f44da2e28904d` | 2027-01-05T14:04:26-05:00 |  |
 
 ## Parked claims
 
