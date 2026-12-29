@@ -657,6 +657,9 @@ bool zc_node_is_int64(ZeroCCCompiler *c, const ZeroCCASTNode *node) {
     if (node->tag == NODE_INT) {
         int64_t v = node->int_val;
         uint8_t suf = (uint8_t)(node->flags & 7u);
+        /* Sprint 1393: on ILP32 only ll, or a value past 32 bits, needs a
+         * pair; 0x80000000..0xFFFFFFFF is a 32-bit unsigned constant. */
+        if (zc_target_is_32bit(c)) return (suf & 4u) || v < 0 || v > (int64_t)UINT32_MAX;
         if (suf & 6u) return true;
         if ((suf & 1u) && (v > INT64_C(0xFFFFFFFF) || v < 0)) return true;
         if (v < INT32_MIN || v > INT32_MAX) return true;

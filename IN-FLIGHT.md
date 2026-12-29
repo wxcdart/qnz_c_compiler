@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1394 | [RVV vfmv.v.f must not clobber its scalar source (PR](in-flight/1394.md) | Develop | claimed | `6ee06681` | 2027-01-05T11:05:00-05:00 | 2 |
-| 1393 | [Type of integer constants of 2^31 and above in comparisons](in-flight/1393.md) | Instinct compiler lane | claimed | `2cb4fc80cbca0ba552e942b6318496f527f78198` | 2027-01-05T10:33:00-05:00 |  |
 
 ## Parked claims
 

@@ -341,12 +341,21 @@ static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos)
     return zero_cc_type_of_primary(c, pos);
 }
 
+/* Sprint 1393: a decimal constant without `u` past INT_MAX is signed and
+ * 64-bit (long on LP64, long long elsewhere), unlike hex or octal. */
+static inline uint16_t zc_decimal_width_suffix(ZeroCCCompiler *c, const ZeroCCToken *tok) {
+    if (tok->int_nondecimal || (tok->int_suffix & (16 | 8 | 4 | 1)) ||
+        tok->num_val <= INT32_MAX || tok->num_val > (int64_t)UINT32_MAX)
+        return 0;
+    return zc_target_is_32bit(c) ? 4 : 2;
+}
+
 static inline ZeroCCType zc_type_integer_literal(ZeroCCCompiler *c, uint8_t suf, int64_t v) {
     bool uns = (suf & 1) != 0;
     ZeroCCType elem;
     if (suf & (16 | 4)) elem = uns ? zero_cc_type_uint64() : zero_cc_type_int64();
     else if (suf & 2) {
-        if (zc_target_is_32bit(c)) elem = uns ? zero_cc_type_uint32() : zero_cc_type_int();
+        if (zc_target_is_32bit(c)) elem = uns || (v > INT32_MAX && v <= (int64_t)UINT32_MAX) ? zero_cc_type_uint32() : zero_cc_type_int();
         else elem = uns ? zero_cc_type_uint64() : zero_cc_type_int64();
     } else if (uns) elem = v > (int64_t)0xFFFFFFFF ? zero_cc_type_uint64() : zero_cc_type_uint32();
     else if (v < 0) elem = zero_cc_type_uint64(); /* wrapped 64-bit hex literal */
@@ -496,7 +505,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
         (*pos)++;
         ZeroCCType elem = zc_type_integer_literal(c, suf, v);
         /* An unsuffixed decimal constant past INT_MAX is signed (64-bit). */
-        if (!nondec && !(suf & (16 | 4 | 2 | 1)) && v > INT32_MAX && v <= (int64_t)UINT32_MAX)
+        if (!nondec && !(suf & (16 | 4 | 1)) && (!(suf & 2) || zc_target_is_32bit(c)) && v > INT32_MAX && v <= (int64_t)UINT32_MAX)
             elem = zero_cc_type_int64();
         return suf & 8 ? zero_cc_type_complex(&elem) : elem;
     }

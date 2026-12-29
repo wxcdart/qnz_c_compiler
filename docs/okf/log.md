@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-29
 
+- **Sprint 1393** — types of integer constants of 2^31 and above.
 - **Sprint 1392** — narrow-atomic width and extension, AArch32 operand/result clobbers,
   x86-64 bitwise fetch register collision.
 - **Sprint 1391** — CONTRIBUTING.md outside-PR process (MIT confirmation, sprint assigned at merge, gates, IR/ABI maintainer signoff); README Contributing refreshed.

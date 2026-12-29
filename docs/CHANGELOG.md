@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1393: on AArch32 and RV32, comparing an `int` with an unsigned constant of 2^31 or more was
+  wrong (`i == 0xffffffffu` was false for `i == -1`). On every target an unsuffixed decimal constant
+  that large was treated as `unsigned int`, so `i < 3000000000` was false for `i == -1`.
 - Sprint 1392: atomic read-modify-write fixes. On AArch64 and RISC-V, `char` and `short` atomics
   operated on 4 bytes and could overwrite neighbouring objects. On all five targets, signed narrow
   atomics returned unsigned values or failed compare-and-swap. On AArch32, a store or exchange could

@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-29T08:35:00-05:00
+timestamp: 2026-12-29T10:35:00-05:00
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -93,6 +93,13 @@ walkers outside the SysV classifier are not yet named slices.
 - Constant short-circuit: an `if` guard of integer/boolean literals, `!`, `&&`, `||` may omit the dead arm before emitting references (profiling off, including `-O0`), unless the arm is enterable via a goto label or an enclosing switch's case/default; cases of a switch wholly inside the dead arm do not make it reachable.
 
 ## 3. Literals, unevaluated typing, `_Generic`
+
+Integer constants of 2^31 and above (1393): an unsuffixed (or `l`) decimal
+constant is signed and 64-bit (`long` on LP64, `long long` on ILP32),
+while hex and octal take `unsigned int`; the parser adds the width suffix
+for the decimal form. On ILP32 only `ll` or a value past 32 bits makes a
+binary operand a register pair. Known gap: ILP32 `_Generic` does not
+distinguish `unsigned long` from `unsigned int`.
 
 - Integer literal type drives enclosing expression width. The lexer stores the suffix in `ZeroCCToken.int_suffix` (bit0 `u`, bit1 `l`, bit2 `ll`, bit3 imaginary); `parse_primary_ast` copies it to `NODE_INT.flags`; `type_int_literal(perm, suffix, value)` (`semantic/type.c`) is the canonical semantic type (separating `l`/`ul` by `type_get_target_long_size()` so ILP32/LLP64 targets get 32-bit types for in-range `L`/`UL` literals while `ll`/`ull` stays 64-bit), mirrored by the const-eval walker `zero_cc_type_of_primary` for `sizeof`/`_Alignof`. Decimal/octal/hex/binary forms, digit separators (`1'000'000`), and `u/U/l/L/ll/LL/ull/ULL` suffixes are supported (`tools/analysis/literal_verifier.py` differentials vs GCC).
 - A hex literal is floating only when the consumed prefix contains `.` or a `p`/`P` exponent; `e`/`E` are hex digits (`0x123456789ABCDEFLL` is an integer). Decimal literals keep the `.`/`e`/`E` float test; binary literals are always integers.

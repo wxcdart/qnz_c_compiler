@@ -766,7 +766,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
              * the value fits in a narrower type (1ULL is long long, not
              * int). Consumers: zero_cc_operand_int_width (C99 width
              * semantics) and literal-type inference. */
-            n->flags = (uint16_t)tok->int_suffix;
+            n->flags = (uint16_t)(tok->int_suffix | zc_decimal_width_suffix(c, tok));
             return ref;
         }
 

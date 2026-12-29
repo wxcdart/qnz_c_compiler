@@ -98,7 +98,8 @@ TypeInfo *type_int_literal(Arena *perm, uint8_t suffix, int64_t value) {
                            ? type_ulong(perm) : type_uint(perm);
             }
             if (value < 0) return type_ulong(perm);
-            if (value > INT32_MAX) return type_long(perm);
+            if (value > INT64_C(0xFFFFFFFF)) return type_long(perm);
+            if (value > INT32_MAX) return type_uint(perm); /* hex/octal */
             return type_int(perm);
         }
         return (suffix & 0x01) ? type_ulong(perm) : type_long(perm);
