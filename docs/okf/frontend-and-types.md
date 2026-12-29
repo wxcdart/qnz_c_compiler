@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-29T02:46:00Z
+timestamp: 2026-12-29T03:36:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -254,6 +254,8 @@ enumerator names from the end of their initializer (`decl_gnu_auto.h`).
 marks a closed block's or `for` statement's declarations so name lookup
 skips them, during the parse and again during lowering;
 `zc_reopen_local_scopes` clears the marks after each body parse.
+
+- A statement expression whose last statement is labelled (1378) takes that statement's value: the parser rewrites `l: x;` into `l: ;` then `x;` (`zc_unwrap_final_label`). Open: `__label__` names are not scoped, so the same name in two blocks collides above `-O0`; duplicate plain labels and jumps into a statement expression are not diagnosed.
 
 ## 10. Alignment, attributes, atomics
 

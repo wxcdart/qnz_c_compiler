@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1378: `({ ...; done: r; })` now has the value of `r`. Before, using it did not
+  compile.
 - Sprint 1377: `a ?: b` now works in constant expressions. `int b = 3 ?: 4;` at file
   scope stored a wrong value, and `_Generic(a ?: 0, ...)` did not compile. Floating static
   initializers also accept conditionals (`double d = 1 ? 3 : 4.5;` was rejected).

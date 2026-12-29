@@ -725,6 +725,19 @@ static ASTRef parse_builtin_offsetof_ast(ZeroCCCompiler *c, ZeroCCASTArena *aren
     return offset_expr;
 }
 
+/* `({ ...; l: x; })` has the value of x: rewrite to `l: ;` then `x;`. */
+static void zc_unwrap_final_label(ZeroCCASTArena *arena, ASTRef block_ref) {
+    ZeroCCASTNode *block = zero_cc_ast_get(arena, block_ref);
+    ZeroCCASTNode *last = block && block->left != AST_NULL ? zero_cc_ast_get(arena, block->left) : NULL;
+    while (last && last->next != AST_NULL) last = zero_cc_ast_get(arena, last->next);
+    while (last && last->tag == NODE_LABEL && last->left != AST_NULL) {
+        ZeroCCASTNode *inner = zero_cc_ast_get(arena, last->left);
+        if (!inner || (inner->tag != NODE_EXPR_STMT && inner->tag != NODE_LABEL)) return;
+        last->next = last->left, last->left = AST_NULL;
+        last = inner;
+    }
+}
+
 /* Primary Expressions: literals, identifiers, parenthesized expressions */
 ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     if (c->lex.token_pos >= c->lex.token_count) return AST_NULL;
@@ -1018,6 +1031,7 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             } else {
                 diag_report_error_at_token(c, "expected ')' after statement expression");
             }
+            zc_unwrap_final_label(arena, block_ref);
             ASTRef se_ref = zero_cc_ast_alloc_node(arena, NODE_STMT_EXPR);
             ZeroCCASTNode *se_node = zero_cc_ast_get(arena, se_ref);
             if (se_node) {
