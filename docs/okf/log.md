@@ -21,6 +21,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-28
 
+- **Sprint 1389** — floating compound assignment into bit-fields.
 - **Sprint 1388** — implicit floating to integer conversion is inserted as a cast and matches explicit casts.
 - **Sprint 1387** — 32-bit `long long` parameters receive widened arguments, inlined or called.
 - **Sprint 1386** — the omitted-middle conditional `a ?: b` is lowered with `a` evaluated once.

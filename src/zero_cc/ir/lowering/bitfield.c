@@ -623,6 +623,38 @@ static int bf_bool_compound_result(ZeroCCCompiler *c, uint32_t op, int curr,
     return res;
 }
 
+/* `field op= double` on an integer bit-field: operate in double on the
+ * field's value. The caller converts and stores the result. */
+static int bf_fp_compound_value(ZeroCCCompiler *c, int addr_temp, uint32_t op,
+                                int right_temp, int bit_offset, int bit_width,
+                                bool is_signed, const TypeInfo *ti) {
+    bool wide = zc_target_is_32bit(c) && bit_width > 32;
+    int cur = zc_bf_load_bytes(c, addr_temp, bit_offset, bit_width, wide);
+    if (is_signed && bit_width < 64) {
+        int s = zc_alloc_temp(c);
+        bf_mov_imm(c, s, (int64_t)(1ULL << (bit_width - 1)), wide);
+        int x = zc_alloc_temp(c);
+        bf_xor(c, x, cur, s, wide);
+        int e = zc_alloc_temp(c);
+        bf_sub(c, e, x, s, wide);
+        cur = e;
+    }
+    int cur_f;
+    if (zc_target_is_32bit(c) && (wide || (!is_signed && bit_width == 32))) {
+        c->expr.is_64 = wide;
+        cur_f = zc_emit_int_to_fp(c, cur, ti, false);
+    } else {
+        cur_f = zc_alloc_temp(c);
+        ir_emit_cvtsi2sd(c, (uint32_t)cur_f, (uint32_t)cur);
+    }
+    int res = zc_alloc_temp(c);
+    if (op == TK_ADD_ASSIGN) ir_emit_fadd(c, res, cur_f, right_temp);
+    else if (op == TK_SUB_ASSIGN) ir_emit_fsub(c, res, cur_f, right_temp);
+    else if (op == TK_MUL_ASSIGN) ir_emit_fmul(c, res, cur_f, right_temp);
+    else ir_emit_fdiv(c, res, cur_f, right_temp);
+    return res;
+}
+
 static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
                             int addr_temp, uint32_t op, int right_temp,
                             bool right_is_128, bool right_is_64,
@@ -639,6 +671,13 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
     bool is_bool = ((left_node->aux.step >> 22) & 1) != 0 ||
                    (bf_ti && bf_ti->kind == TYPE_KIND_BOOL);
     bool op_is_compound = (op != TK_ASSIGN && op != '=');
+    if (right_is_float && !is_bool && op_is_compound && !post && !sso_be &&
+        bf_arith_op(op) && bit_width <= 64) {
+        right_temp = bf_fp_compound_value(c, addr_temp, op, right_temp, bit_offset,
+                                          bit_width, is_signed, bf_ti);
+        op = TK_ASSIGN;
+        op_is_compound = false;
+    }
     if (right_is_float && !is_bool && !op_is_compound && bit_width <= 64) {
         size_t size = bit_width > 32 ? 8 : 4;
         right_temp = zc_emit_fp_to_int(c, right_temp, size, !is_signed && bit_width >= 32);

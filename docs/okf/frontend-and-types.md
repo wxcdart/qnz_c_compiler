@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-29T07:35:00-05:00
+timestamp: 2026-12-29T08:35:00-05:00
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -441,7 +441,7 @@ argument with the 64-bit conversion.
 
 Semantic analysis wraps a floating value in `NODE_CAST` for simple assignment, scalar
 initialization and `return` into an integer type (`sem_convert_fp_to_int`), so those share the
-explicit cast lowering. Bit-field destinations convert in the bit-field update funnel. Compound assignments, brace elements and arguments convert in lowering
+explicit cast lowering. Bit-field destinations convert in the bit-field update funnel, which also computes `field op= double` on the field's value (Sprint 1389). Compound assignments, brace elements and arguments convert in lowering
 through `zc_emit_fp_to_int`, which builds 64-bit and unsigned results on 32-bit targets
 (Sprint 1388).
 

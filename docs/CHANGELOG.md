@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1389: `s.y += -0.5` on a bit-field now computes with the field's value and truncates. It
+  operated on the double's raw bits.
 - Sprint 1391: outside contributions now have a written PR process in `CONTRIBUTING.md` —
   explicit MIT confirmation in the PR description, sprint number assigned by the maintainer
   at merge (outside PRs do not claim numbers), gates by change class, and maintainer signoff
