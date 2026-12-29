@@ -450,13 +450,27 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                 } else if (!p_is_fp) {
                     if (p_is128) { a_temp = zc_emit_fp_to_i128(c, a_temp, ipt && ipt->tag == TYPE_UINT128); a_is128 = true; }
                     else if (ipt && ipt->tag == TYPE_BOOL) a_temp = lower_bool_from_double(c, a_temp);
-                    else {
+                    else if (zc_target_is_32bit(c) && zc_scalar_i64_pair(c, ipt)) {
+                        a_temp = zc_wide32_fp_to_i64(c, a_temp);
+                        c->expr.is_64 = 1;
+                    } else {
                         int it = zc_alloc_temp(c);
                         ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)a_temp);
                         a_temp = it;
                     }
                     zero_cc_emit_int_extend(c, a_temp, ipt);
                 }
+                /* The body reads a 64-bit param as a register pair: widen a
+                 * narrower argument, like the real call path. */
+                if (zc_target_is_32bit(c) && !c->expr.is_64 && zc_scalar_i64_pair(c, ipt)) {
+                    int wide = zc_alloc_temp(c);
+                    if (ca_ti && type_is_integer(ca_ti) && !type_is_unsigned(ca_ti))
+                        ir_emit_sext32_64(c, wide, a_temp);
+                    else
+                        ir_emit_zext32_64(c, wide, a_temp);
+                    a_temp = wide;
+                }
+                c->expr.is_64 = 0;
                 /* Quad/decimal32/128 params are addresses/GPR bits; _Decimal64 is FP. */
                 inlined_param_is_float[p_idx] = ((zc_zt_is_quad(c, ipt)) || (p_dec_w && p_dec_w != 64)) ? false : p_is_fp;
                 inlined_param_temps[p_idx++] = a_temp;
@@ -2127,14 +2141,8 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         t64 = true; /* preserve both words through the aligned pair path */
     } else if (p64 && !t64) {
         int t64_new = zc_alloc_temp(c);
-        bool src_signed = false;
         TypeInfo *ati64 = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-        if (ati64) {
-            int k = ati64->kind;
-            src_signed = (k == TYPE_KIND_CHAR || k == TYPE_KIND_SHORT ||
-                          k == TYPE_KIND_INT || k == TYPE_KIND_LONG) &&
-                         !(ati64->modifiers & TYPE_MOD_UNSIGNED);
-        }
+        bool src_signed = ati64 && type_is_integer(ati64) && !type_is_unsigned(ati64);
         if (src_signed) ir_emit_sext32_64(c, t64_new, (*temp));
         else ir_emit_zext32_64(c, t64_new, (*temp));
         (*temp) = t64_new;
@@ -2885,7 +2893,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         c->expr.is_128 = 1;
                     } else if (!param_is_fp && c->expr.is_float) {
                         if (pt && pt->tag == TYPE_BOOL) temp = lower_bool_from_double(c, temp);
-                        else {
+                        else if (zc_target_is_32bit(c) && zc_scalar_i64_pair(c, pt)) {
+                            temp = zc_wide32_fp_to_i64(c, temp);
+                            c->expr.is_64 = 1;
+                        } else {
                             int conv_temp = zc_alloc_temp(c);
                             ir_emit_cvttsd2si(c, (uint32_t)conv_temp, (uint32_t)temp);
                             zero_cc_emit_int_extend(c, conv_temp, pt);

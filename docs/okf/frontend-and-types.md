@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-29T06:03:00-05:00
+timestamp: 2026-12-29T06:46:00-05:00
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -430,6 +430,12 @@ difference relocation as a braced element (Sprint 1385). The relocation carries 
 For GNU `a ?: b` the parser leaves `NODE_TERNARY.right` empty. Semantic analysis types the first
 arm from the condition, and lowering reuses the condition's temp through `expr.saved`, so `a` is
 evaluated once (Sprint 1386). A file-scope pointer initialized this way is still rejected.
+
+## 64-bit parameters on 32-bit targets
+
+The inliner substitutes the argument temp for the parameter, so it widens a narrower argument to a
+register pair exactly as the real call path does (Sprint 1387). Both paths convert a floating
+argument with the 64-bit conversion.
 
 ## Enum member signedness
 

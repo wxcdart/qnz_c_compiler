@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1387: on AArch32 and RV32, an argument narrower than a `long long` parameter is widened
+  when the call is inlined, and float or enum arguments to such a parameter convert correctly.
+  `f(-1)` or `f(i)` could arrive with a garbage or zeroed upper word at `-O2`.
 - Sprint 1386: GNU `a ?: b` works at run time and evaluates `a` once. It printed wrong values as
   a call argument and failed to compile in many other places.
 - Sprint 1385: a scalar `static` initialized from a label difference (`&&b - &&a`) holds the

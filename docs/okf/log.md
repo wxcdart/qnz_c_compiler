@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-28
 
+- **Sprint 1387** — 32-bit `long long` parameters receive widened arguments, inlined or called.
 - **Sprint 1386** — the omitted-middle conditional `a ?: b` is lowered with `a` evaluated once.
 - **Sprint 1385** — scalar static initializers accept a label difference; it stored 0 before.
 - **Sprint 1384** — wide string literal elements have `wchar_t`'s or `char32_t`'s signedness.
