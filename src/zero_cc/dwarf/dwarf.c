@@ -1067,7 +1067,8 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
                     mtype.members = m->base->members;
                     mtype.member_count = m->base->member_count;
                 }
-                if (m->tag == TYPE_ENUM && m->base) {
+                if (m->base && (m->tag == TYPE_ENUM || (m->base->is_fixed_enum && m->tag == m->base->tag))) {
+                    mtype.tag = m->base->tag;
                     /* Enum member: name/size/underlying ride on base. */
                     snprintf(mtype.struct_name, sizeof(mtype.struct_name), "%s", m->base->struct_name);
                     mtype.size = m->base->size;
@@ -1109,7 +1110,8 @@ static uint32_t dwarf_get_type_ref(ZeroCCCompiler *c,
         return struct_ref;
     }
 
-    if (type.tag == TYPE_ENUM) {
+    if (type.tag == TYPE_ENUM ||
+        (type.is_fixed_enum && type.tag != TYPE_PTR && type.tag != TYPE_ARRAY)) {
         char key[160];
         bool is_named = (type.struct_name[0] != '\0' &&
                          strncmp(type.struct_name, "__anon_", 7) != 0);

@@ -736,7 +736,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 if (is_enum) {
                     c->lex.token_pos++;
                     zc_enum_apply_underlying(&inner_type, &und);
-                    zero_cc_parse_enum_members(c, &und, inner_type.struct_name);
+                    zero_cc_parse_enum_members(c, &und, inner_type.struct_name, &inner_type);
                     if (inner_tag[0] != '\0') {
                         zero_cc_register_enum(c, inner_tag, inner_type);
                     }
@@ -1036,7 +1036,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     if (is_bitfield) {
                         m->tag = (inner_type.tag == TYPE_BOOL) ? TYPE_BOOL : (t_signed ? TYPE_INT32 : TYPE_UINT32);
                     } else {
-                        m->tag = is_ptr ? TYPE_PTR : (is_enum ? TYPE_ENUM : (inner_is_union ? TYPE_UNION : TYPE_STRUCT));
+                        m->tag = is_ptr ? TYPE_PTR : (is_enum ? inner_type.tag : (inner_is_union ? TYPE_UNION : TYPE_STRUCT));
                     }
                     /* A base qualifier on a struct/union/enum member
                      * attaches to the BASE type (C99 6.7.3): `const struct S *p`
@@ -1153,7 +1153,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->vla_dim = member_vla_expr;
                         m->vla_elem_size = base_size * (elem_count / 2);
                     }
-                    m->tag = is_ptr ? TYPE_PTR : (is_enum ? TYPE_ENUM : (inner_is_union ? TYPE_UNION : TYPE_STRUCT));
+                    m->tag = is_ptr ? TYPE_PTR : (is_enum ? inner_type.tag : (inner_is_union ? TYPE_UNION : TYPE_STRUCT));
                     /* A base qualifier on a struct/union/enum member attaches
                      * to the base type: `const struct S *p` = pointer to
                      * const S (see the union branch above). */

@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-28
 
+- **Sprint 1374** — packed enums are narrow, enums wider than 32 bits are 64-bit, and narrow fixed-type enums load at their width. Open: `sizeof` of a 64-bit enumerator is 4.
 - **Sprint 1373** — fast integer predefines follow the virtual `stdint.h` (musl). Open: glibc hosts use 64-bit 16/32-bit fast types.
 - **Sprint 1372** — the trailing-qualifier loop takes `_Atomic`; the type walker decays array arms of `?:`.
 - **Sprint 1371** — Thumb VLA: `it eq` before the saved-SP `moveq` in `-S`, Thumb-2 encodings for `vla_alloc` in the MC emitter. Direct Thumb object output still crashes for hosted programs.

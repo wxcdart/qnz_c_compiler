@@ -1915,11 +1915,13 @@ bool zc_filescope_enum_def_at(ZeroCCCompiler *c, size_t pos) {
     if (pos >= c->lex.token_count || c->lex.tokens[pos].type != TK_ENUM) return false;
     size_t eq = pos + 1;
     skip_c23_attributes_at(c, &eq);
+    zero_cc_consume_packed_attr_at(c, &eq);
     if (eq >= c->lex.token_count) return false;
     if (c->lex.tokens[eq].type == TK_LBRACE || c->lex.tokens[eq].type == TK_COLON) return true;
     if (c->lex.tokens[eq].type == TK_IDENT) {
         eq++;
         skip_c23_attributes_at(c, &eq);
+        zero_cc_consume_packed_attr_at(c, &eq);
         if (eq < c->lex.token_count &&
             (c->lex.tokens[eq].type == TK_LBRACE ||
              c->lex.tokens[eq].type == TK_COLON ||

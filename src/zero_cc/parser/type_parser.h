@@ -199,12 +199,40 @@ static inline int64_t zc_enum_wrap_value(int64_t v, const ZCEnumUnderlying *u) {
 
 /* Apply the fixed underlying type to an enum ZeroCCType (size + scalar
  * alignment); a traditional enum stays 4/4. */
+bool zero_cc_consume_packed_attr(ZeroCCCompiler *c);
+bool zero_cc_consume_packed_attr_at(ZeroCCCompiler *c, size_t *pos);
+
+/* Set an enum's width. Code generation keys load width and signedness on the
+ * tag, so anything but a signed 32-bit enum takes its underlying integer's
+ * tag (C compatible type); struct_name still carries the enum tag. */
+static inline void zc_enum_set_width(ZeroCCType *et, size_t size, bool is_unsigned) {
+    et->size = size;
+    et->align = size; /* scalar int alignment == size on all targets */
+    et->is_fixed_enum = true; et->enum_unsigned = is_unsigned;
+    if (size == 1) et->tag = is_unsigned ? TYPE_UINT8 : TYPE_INT8;
+    else if (size == 2) et->tag = is_unsigned ? TYPE_UINT16 : TYPE_INT16;
+    else if (size == 4) et->tag = is_unsigned ? TYPE_UINT32 : TYPE_ENUM;
+    else et->tag = is_unsigned ? TYPE_UINT64 : TYPE_INT64;
+}
+
 static inline void zc_enum_apply_underlying(ZeroCCType *et, const ZCEnumUnderlying *u) {
     if (u && u->size) {
-        et->size = u->size;
-        et->align = u->size; /* scalar int alignment == size on all targets */
-        et->is_fixed_enum = true; et->enum_unsigned = u->is_unsigned || u->is_bool;
+        zc_enum_set_width(et, u->size, u->is_unsigned || u->is_bool);
+        if (u->is_bool) et->tag = TYPE_BOOL;
     }
+}
+
+/* GCC: a packed enum takes the narrowest integer holding its enumerators
+ * (unsigned when none is negative); any enum too wide for 32 bits takes 64. */
+static inline void zc_enum_apply_range(ZeroCCType *et, int64_t lo, int64_t hi, bool packed) {
+    bool uns = lo >= 0;
+    size_t size = 8;
+    if (uns ? hi <= UINT8_MAX : (lo >= INT8_MIN && hi <= INT8_MAX)) size = 1;
+    else if (uns ? hi <= UINT16_MAX : (lo >= INT16_MIN && hi <= INT16_MAX)) size = 2;
+    else if (uns ? hi <= (int64_t)UINT32_MAX : (lo >= INT32_MIN && hi <= INT32_MAX)) size = 4;
+    if (size != 8 && (!packed || size == 4)) return;
+    zc_enum_set_width(et, size, uns);
+    et->is_packed_enum = true;
 }
 
 /* Parse one enum body `c->lex.token_pos` at the first member (LBRACE consumed);
@@ -220,8 +248,14 @@ static inline void zc_enum_apply_underlying(ZeroCCType *et, const ZCEnumUnderlyi
  * value into the fixed width. */
 static inline void zero_cc_parse_enum_members(ZeroCCCompiler *c,
                                               const ZCEnumUnderlying *und,
-                                              const char *enum_tag) {
-    int64_t enum_val = 0;
+                                              const char *enum_tag,
+                                              ZeroCCType *et) {
+    int64_t enum_val = 0, lo = 0, hi = 0;
+    /* `enum __attribute__((packed)) [tag] {` */
+    bool packed = false;
+    for (size_t p = c->lex.token_pos > 1 ? c->lex.token_pos - 2 : 0;
+         p > 0 && c->lex.tokens[p].type == TK_IDENT; p--)
+        packed |= strcmp(c->lex.tokens[p].str_val, "__zc_packed__") == 0;
     while (c->lex.token_pos < c->lex.token_count &&
            c->lex.tokens[c->lex.token_pos].type != TK_RBRACE &&
            c->lex.tokens[c->lex.token_pos].type != TK_EOF) {
@@ -244,6 +278,8 @@ static inline void zero_cc_parse_enum_members(ZeroCCCompiler *c,
             skip_c23_attributes(c);
             enum_val = zc_enum_wrap_value(enum_val, und);
             zero_cc_register_enum_const_tagged(c, ename, enum_val, enum_tag);
+            if (enum_val < lo) lo = enum_val;
+            if (enum_val > hi) hi = enum_val;
             if (enum_val == INT64_MAX) {
                 diag_report_error_at_token(c, "overflow in enumeration values");
             } else {
@@ -257,6 +293,9 @@ static inline void zero_cc_parse_enum_members(ZeroCCCompiler *c,
         }
     }
     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) c->lex.token_pos++;
+    /* `} __attribute__((packed))` */
+    packed |= zero_cc_consume_packed_attr(c);
+    if (!und || und->size == 0) zc_enum_apply_range(et, lo, hi, packed);
 }
 
 static inline ZeroCCType zero_cc_parse_type_name_at_pos(ZeroCCCompiler *c, size_t *pos);
@@ -702,12 +741,14 @@ static inline ZeroCCType zc_parse_enum_spec(ZeroCCCompiler *c, size_t *pos)
     ZeroCCType ty;
     (*pos)++; /* consume enum */
     skip_c23_attributes_at(c, pos);
+    zero_cc_consume_packed_attr_at(c, pos);
     char ename[128] = "";
     if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_IDENT) {
         snprintf(ename, sizeof(ename), "%s", c->lex.tokens[*pos].str_val);
         (*pos)++;
     }
     skip_c23_attributes_at(c, pos);
+    zero_cc_consume_packed_attr_at(c, pos);
     size_t save = c->lex.token_pos;
     c->lex.token_pos = *pos;
     ZCEnumUnderlying und = zero_cc_parse_enum_underlying(c);
@@ -718,7 +759,7 @@ static inline ZeroCCType zc_parse_enum_spec(ZeroCCCompiler *c, size_t *pos)
             snprintf(ename, sizeof(ename), "__anon_enum_%zu", c->anon_struct_seq++);
         }
         ZeroCCType *existing = (ename[0] != '\0') ? zero_cc_find_enum(c, ename) : NULL;
-        if (existing && existing->is_fixed_enum && und.size == 0) {
+        if (existing && existing->is_fixed_enum && !existing->is_packed_enum && und.size == 0) {
             diag_report_error_at_token(c, "enum declared with but defined without fixed underlying type");
         } else if (existing && !existing->is_fixed_enum && und.size) {
             diag_report_error_at_token(c, "enum declared without but defined with fixed underlying type");
@@ -727,7 +768,7 @@ static inline ZeroCCType zc_parse_enum_spec(ZeroCCCompiler *c, size_t *pos)
         }
         ty = zero_cc_type_enum(ename);
         zc_enum_apply_underlying(&ty, &und);
-        zero_cc_parse_enum_members(c, &und, ename);
+        zero_cc_parse_enum_members(c, &und, ename, &ty);
         if (ename[0] != '\0') {
             zero_cc_register_enum(c, ename, ty);
         }

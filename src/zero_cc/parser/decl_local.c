@@ -205,16 +205,18 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
     zero_cc_parse_cleanup_attr(c, &cleanup_default);
     t = c->lex.tokens[c->lex.token_pos].type;
     /* Block-scoped enum definition / declaration */
-    if (t == TK_ENUM && c->lex.token_pos + 1 < c->lex.token_count &&
-        (c->lex.tokens[c->lex.token_pos + 1].type == TK_LBRACE ||
+    size_t q = c->lex.token_pos + 1; /* past `__attribute__((packed))` */
+    zero_cc_consume_packed_attr_at(c, &q);
+    if (t == TK_ENUM && q < c->lex.token_count &&
+        (c->lex.tokens[q].type == TK_LBRACE ||
          /* C23 anonymous fixed-enum: `enum : int { ... }` */
-         c->lex.tokens[c->lex.token_pos + 1].type == TK_COLON ||
-         (c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT &&
-          c->lex.token_pos + 2 < c->lex.token_count &&
-          (c->lex.tokens[c->lex.token_pos + 2].type == TK_LBRACE ||
+         c->lex.tokens[q].type == TK_COLON ||
+         (c->lex.tokens[q].type == TK_IDENT &&
+          q + 1 < c->lex.token_count &&
+          (c->lex.tokens[q + 1].type == TK_LBRACE ||
            /* C23 fixed underlying type: `enum e : int { ... }` */
-           c->lex.tokens[c->lex.token_pos + 2].type == TK_COLON ||
-           c->lex.tokens[c->lex.token_pos + 2].type == TK_SEMI)))) {
+           c->lex.tokens[q + 1].type == TK_COLON ||
+           c->lex.tokens[q + 1].type == TK_SEMI)))) {
         /* Sprint 781 (nginx): only a bare enum definition/declaration
          * (no declarator) takes the stmt path, which registers
          * declarators as GLOBALS. With a declarator

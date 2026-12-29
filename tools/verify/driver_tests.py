@@ -1114,6 +1114,26 @@ def check_hidden_name_spelling(scratch):
           f"rc={rc} err={err!r}")
 
 
+def check_fixed_narrow_enum(scratch):
+    """C23 `enum : type` narrower than int: globals and members load at the
+    declared width and signedness. A driver check: the host compiler that
+    builds test/jit predates the syntax."""
+    src = scratch / "fixed-enum.c"
+    src.write_text(
+        "enum E : unsigned char { B = 200 }; enum F : signed char { N = -3 };\n"
+        "enum G : short { H = -1000 }; enum U : unsigned { M = 5 };\n"
+        "static enum E e = B; static enum F f = N; static enum G g = H;\n"
+        "static enum U u = M;\n"
+        "static struct { enum E a; enum F b; enum E c; } s = {B, N, B};\n"
+        "int main(void) { return !(e == 200 && f == -3 && g == -1000 &&\n"
+        "    s.a == 200 && s.b == -3 && s.c == 200 && sizeof s == 3 &&\n"
+        "    u - 6 > 0 && _Generic(f, signed char: 1, default: 0)); }\n")
+    exe = scratch / "fixed-enum"
+    rc, _, err = run_zerocc(["-std=gnu23", str(src), "-o", str(exe)])
+    run_rc = subprocess.run([str(exe)]).returncode if rc == 0 else None
+    check("fixed-narrow-enum", rc == 0 and run_rc == 0, f"rc={rc} run={run_rc} err={err!r}")
+
+
 def check_fast_int_predefines(scratch):
     """The __INT_FAST*_TYPE__ predefines name ZeroCC's <stdint.h> fast types.
     A driver check: the host compiler that builds test/jit disagrees."""
@@ -1199,7 +1219,7 @@ PARALLEL_CHECKS = [
     "check_jit_phase_reporting", "check_preprocessed_assembly",
     "check_grouped_brace_address", "check_grouped_array_decay",
     "check_null_base_offset_diagnostics", "check_wide_atomics",
-    "check_hidden_name_spelling", "check_fast_int_predefines",
+    "check_hidden_name_spelling", "check_fast_int_predefines", "check_fixed_narrow_enum",
     "check_member_load_width", "check_fib_edge_loop",
     "check_scalar_reduce", "check_scan_byte_mul33",
     "check_halfword_extends", "check_scan_cursor_oracle",

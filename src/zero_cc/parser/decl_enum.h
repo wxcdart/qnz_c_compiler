@@ -22,18 +22,20 @@ static inline void zero_cc_stmt_typedef_enum(ZeroCCCompiler *c) {
     }
     if (c->lex.tokens[c->lex.token_pos].type == TK_ENUM) {
         c->lex.token_pos++;
+        zero_cc_consume_packed_attr(c);
         char en_name[128] = "";
         if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
             snprintf(en_name, sizeof(en_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
             c->lex.token_pos++;
         }
         /* C23: `typedef enum e : <type> { ... }` / `typedef enum : <type> {...}` */
+        zero_cc_consume_packed_attr(c);
         ZCEnumUnderlying und = zero_cc_parse_enum_underlying(c);
         skip_c23_attributes(c);
         if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
             c->lex.token_pos++;
             ZeroCCType *existing = (en_name[0] != '\0') ? zero_cc_find_enum(c, en_name) : NULL;
-            if (existing && existing->is_fixed_enum && und.size == 0) {
+            if (existing && existing->is_fixed_enum && !existing->is_packed_enum && und.size == 0) {
                 diag_report_error_at_token(c, "enum declared with but defined without fixed underlying type");
             } else if (existing && !existing->is_fixed_enum && und.size) {
                 diag_report_error_at_token(c, "enum declared without but defined with fixed underlying type");
@@ -50,7 +52,7 @@ static inline void zero_cc_stmt_typedef_enum(ZeroCCCompiler *c) {
                 snprintf(et.struct_name, sizeof(et.struct_name), "__anon_enum_%zu", c->anon_struct_seq++);
             }
             zc_enum_apply_underlying(&et, &und);
-            zero_cc_parse_enum_members(c, &und, et.struct_name);
+            zero_cc_parse_enum_members(c, &und, et.struct_name, &et);
             if (en_name[0] != '\0') {
                 zero_cc_register_enum(c, en_name, et);
             }
@@ -83,7 +85,7 @@ static inline void zero_cc_stmt_typedef_enum(ZeroCCCompiler *c) {
             ZeroCCType et = existing ? *existing : zero_cc_type_enum(en_name);
             /* C23 redeclaration: `typedef enum e : <type> E;` - the
              * underlying type must match the definition (if one exists). */
-            if (existing && existing->is_fixed_enum && und.size == 0) {
+            if (existing && existing->is_fixed_enum && !existing->is_packed_enum && und.size == 0) {
                 diag_report_error_at_token(c, "enum declared with but defined without fixed underlying type");
             } else if (existing && !existing->is_fixed_enum && und.size) {
                 diag_report_error_at_token(c, "enum declared without but defined with fixed underlying type");
@@ -123,19 +125,21 @@ static inline void zero_cc_stmt_typedef_enum(ZeroCCCompiler *c) {
 static inline void zero_cc_stmt_enum(ZeroCCCompiler *c) {
     c->lex.token_pos++; /* consume TK_ENUM */
     skip_c23_attributes(c);
+    zero_cc_consume_packed_attr(c);
     char en_name[128] = "";
     if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
         snprintf(en_name, sizeof(en_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
         c->lex.token_pos++;
     }
     skip_c23_attributes(c);
+    zero_cc_consume_packed_attr(c);
     /* C23: `enum e : <type> { ... }` / `enum e : <type> x;` */
     ZCEnumUnderlying und = zero_cc_parse_enum_underlying(c);
     skip_c23_attributes(c);
     if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
         c->lex.token_pos++;
         ZeroCCType *existing = (en_name[0] != '\0') ? zero_cc_find_enum(c, en_name) : NULL;
-        if (existing && existing->is_fixed_enum && und.size == 0) {
+        if (existing && existing->is_fixed_enum && !existing->is_packed_enum && und.size == 0) {
             diag_report_error_at_token(c, "enum declared with but defined without fixed underlying type");
         } else if (existing && !existing->is_fixed_enum && und.size) {
             diag_report_error_at_token(c, "enum declared without but defined with fixed underlying type");
@@ -152,7 +156,7 @@ static inline void zero_cc_stmt_enum(ZeroCCCompiler *c) {
             snprintf(et.struct_name, sizeof(et.struct_name), "__anon_enum_%zu", c->anon_struct_seq++);
         }
         zc_enum_apply_underlying(&et, &und);
-        zero_cc_parse_enum_members(c, &und, et.struct_name);
+        zero_cc_parse_enum_members(c, &und, et.struct_name, &et);
         if (en_name[0] != '\0') {
             zero_cc_register_enum(c, en_name, et);
         }
@@ -195,7 +199,7 @@ static inline void zero_cc_stmt_enum(ZeroCCCompiler *c) {
             zc_enum_apply_underlying(&et, &und);
             zero_cc_register_enum(c, en_name, et);
         } else {
-            if (existing->is_fixed_enum && und.size == 0) {
+            if (existing->is_fixed_enum && !existing->is_packed_enum && und.size == 0) {
                 diag_report_error_at_token(c, "enum declared with but defined without fixed underlying type");
             } else if (!existing->is_fixed_enum && und.size) {
                 diag_report_error_at_token(c, "enum declared without but defined with fixed underlying type");
@@ -236,7 +240,7 @@ static inline bool zero_cc_parse_inline_enum_body(ZeroCCCompiler *c,
     et.align = 4;
     snprintf(et.struct_name, sizeof(et.struct_name), "%s", tag);
     zc_enum_apply_underlying(&et, &und);
-    zero_cc_parse_enum_members(c, &und, tag);
+    zero_cc_parse_enum_members(c, &und, tag, &et);
     zero_cc_register_enum(c, tag, et);
     *out = et;
     return true;

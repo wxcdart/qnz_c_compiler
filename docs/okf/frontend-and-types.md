@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-28T23:13:00Z
+timestamp: 2026-12-29T00:18:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -148,6 +148,7 @@ walkers outside the SysV classifier are not yet named slices.
 - Member access: multi-segment chains (`o.p->v`, `a.b.c`, `(*pp)->w`) resolve through recursive address computation (`lower_member_chain_addr`), dereferencing intermediate pointers. When the root is a scalar-replaced local, the walk starts from the first member's own slot (1350). Stores through pointers/members are width-specific (`store_byte/16/32/64`, `vstoress/vstoresd`) and never clobber adjacent fields. Narrow-integer `/=`/`%=` restore signedness after width-specific loads; narrow LHS with a real-floating RHS converts the LHS, operates in floating point, then narrows for the store; float member compound assignment loads/stores at float width. Array members decay to their address (`ir_emit_lea`). `d->m` on an array `struct S d[N]` decays (`(&d[0])->m`, read/write, subscripted bases); `d.m` on a direct array rejects, as does `p->m` for `struct S (*p)[N]`. Member assignment on index lvalues (`p[i][j].x = val`) stores through the evaluated address.
 - Local allocation aligns the frame to `max(type.align, 8)` and increments by `max(type.size, 8)`; `alloc_sz` is **not** rounded up to a multiple of 8 for all structs (compound-literal/designated-init offset math relies on exact `stack_offset`); struct copies whose size is not a multiple of 8 use size-aware tail chunks (32/16/8-bit).
 - Fixed-underlying enums (`enum E : uint8_t { … }`, typedef and forward-declaration forms) resolve standard and user typedefs, register exact size/alignment on forward declarations, validate underlying-type consistency across declarations/definitions (mismatch, missing fixed type, conflicting redeclaration all diagnose), and wrap enumerator values modulo the underlying range. `typedef long double LDT;` records long double (target-aware), and `typedef double long` order is accepted.
+- Narrow and wide enums (1374): an `__attribute__((packed))` enum takes the narrowest integer holding its enumerators (unsigned when none is negative), and any enum too wide for 32 bits takes 64. Every enum that is not a signed 32-bit one carries its underlying integer's **tag** (`TYPE_INT8`, `TYPE_UINT32`, ...), because load width and signedness key on the tag; `struct_name` keeps the enum tag and `is_fixed_enum` keeps the DWARF enumeration DIE. `zc_enum_set_width` is the one place this is set. Fixed narrow enums previously zero-extended `signed char` globals and read struct members at 4 bytes. Open: `sizeof` of a single enumerator of a 64-bit enum is still 4 (gcc: 8).
 
 ## 6. Arrays, VLAs, flexible members
 

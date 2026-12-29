@@ -162,6 +162,7 @@ typedef struct ZeroCCType {
     bool is_func;
     bool is_fixed_enum; /* C23 fixed underlying type specified */
     bool enum_unsigned; /* Fixed underlying type is unsigned (or _Bool) */
+    bool is_packed_enum; /* width came from the values, not a `: type` */
     /* Plain `char` (C99 6.2.5): a distinct type from signed/unsigned char
      * whose signedness is the target ABI's (tag carries it: TYPE_INT8 on
      * x86-64, TYPE_UINT8 on ARM/RISC-V). The flag preserves distinctness
