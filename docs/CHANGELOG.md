@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1382: a computed `goto` through a static label table no longer crashes when the
+  function declares a nested function first.
 - Sprint 1381: `#if` arithmetic on signed values is now signed. Before, `#if -1 < 0` was
   false, so code could silently compile the wrong branch.
 - Sprint 1380: `__builtin_classify_type` now returns gcc's classes for char, `_Bool`, array,

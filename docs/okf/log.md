@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-28
 
+- **Sprint 1382** — static label tables after a nested function resolve in the right function.
 - **Sprint 1381** — `#if` does signed arithmetic as signed; `#if -1 < 0` was false.
 - **Sprint 1380** — `__builtin_classify_type` matches GCC and is a constant expression.
 - **Sprint 1379** — `__label__` names are block-scoped; same-named labels in two blocks no longer miscompile above -O0.

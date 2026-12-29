@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-29T06:46:00Z
+timestamp: 2026-12-29T07:34:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -256,7 +256,7 @@ skips them, during the parse and again during lowering;
 `zc_reopen_local_scopes` clears the marks after each body parse.
 
 - A statement expression whose last statement is labelled (1378) takes that statement's value: the parser rewrites `l: x;` into `l: ;` then `x;` (`zc_unwrap_final_label`). Open: duplicate plain labels and jumps into a statement expression are not diagnosed.
-- `__label__` names are block-scoped (1379): each declaration gets a function-unique alias (`name.N`) that every label use resolves through `zc_label_name`; nested bodies, re-parsed later, restore the aliases saved at their definition, and asm `%l[name]` keeps the source spelling. Open: a static label table in a function that also has nested functions crashes on a computed `goto`; nonlocal `goto` is rejected on 32-bit targets.
+- `__label__` names are block-scoped (1379): each declaration gets a function-unique alias (`name.N`) that every label use resolves through `zc_label_name`; nested bodies, re-parsed later, restore the aliases saved at their definition, and asm `%l[name]` keeps the source spelling. A static `&&label` initializer records the function being parsed (`tramp_pool_parse_owner`), not the last one registered, which may be a nested function (1382). Open: nonlocal `goto` is rejected on 32-bit targets; a scalar `static int d = &&b - &&a;` (no braces) stores 0.
 
 - `__builtin_classify_type` (1380) follows GCC C: every integer kind (char, `_Bool`, enum) is 1, arrays and functions 5, `_Complex` 9. Lowering (`builtins/bits.c`) and the constant evaluator (`zc_classify_type`) both implement it; keep them in step. Open: vector operands are not classified as GCC does.
 

@@ -168,7 +168,9 @@ static inline bool zc_init_label_addr(ZeroCCCompiler *c, size_t pos, int groups,
         pos += 3;
         zc_close_addr_parens(c, &pos, NULL, &groups);
     }
-    int fn = c->syms.function_count ? (int)(c->syms.function_count - 1) : 0;
+    /* The body being parsed, not the last function registered: a nested
+     * function declared earlier is that. */
+    int fn = c->syms.tramp_pool_parse_owner ? (int)(c->syms.tramp_pool_parse_owner - 1) : 0;
     *addr = (ZcInitLabelAddr){first, second, pos, fn, groups};
     return true;
 }
