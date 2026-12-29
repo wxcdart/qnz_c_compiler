@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-29T05:55:00Z
+timestamp: 2026-12-29T06:46:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -259,6 +259,8 @@ skips them, during the parse and again during lowering;
 - `__label__` names are block-scoped (1379): each declaration gets a function-unique alias (`name.N`) that every label use resolves through `zc_label_name`; nested bodies, re-parsed later, restore the aliases saved at their definition, and asm `%l[name]` keeps the source spelling. Open: a static label table in a function that also has nested functions crashes on a computed `goto`; nonlocal `goto` is rejected on 32-bit targets.
 
 - `__builtin_classify_type` (1380) follows GCC C: every integer kind (char, `_Bool`, enum) is 1, arrays and functions 5, `_Complex` 9. Lowering (`builtins/bits.c`) and the constant evaluator (`zc_classify_type`) both implement it; keep them in step. Open: vector operands are not classified as GCC does.
+
+- `#if` arithmetic (1381, `core/cpp_expr.h`) carries signedness: signed operands act as `intmax_t`, unsigned as `uintmax_t`, mixes convert to unsigned, and a one-character constant takes plain `char`'s sign from `__CHAR_UNSIGNED__`. Open: `L'x'` is always treated as signed.
 
 ## 10. Alignment, attributes, atomics
 

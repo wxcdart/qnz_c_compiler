@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1381: `#if` arithmetic on signed values is now signed. Before, `#if -1 < 0` was
+  false, so code could silently compile the wrong branch.
 - Sprint 1380: `__builtin_classify_type` now returns gcc's classes for char, `_Bool`, array,
   function and `_Complex` operands, and works in constant expressions.
 - Sprint 1379: two blocks that declare the same `__label__` name now stay separate. Before,

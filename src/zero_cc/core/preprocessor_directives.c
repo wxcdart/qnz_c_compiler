@@ -733,8 +733,8 @@ int64_t zero_cc_cpp_eval_expr(ZeroCCPreprocessor *cpp, const char *expr) {
     zero_cc_buf_free(&def_buf);
 
     /* Step 4: Parse and evaluate constant expression */
-    const char *ep = exp_buf.data;
-    int64_t result = zero_cc_cpp_eval_comma(&ep);
+    ZeroCCPPCursor ep = {exp_buf.data, zero_cc_cpp_is_macro_defined(cpp, "__CHAR_UNSIGNED__")};
+    int64_t result = (int64_t)zero_cc_cpp_eval_comma(&ep.p).v;
     zero_cc_buf_free(&exp_buf);
     return result;
 }
