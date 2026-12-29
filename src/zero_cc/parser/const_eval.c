@@ -545,7 +545,8 @@ ZCConstVal parse_conditional(ZeroCCCompiler *c, size_t *pos)
     ZCConstVal left = parse_logical_or(c, pos);
     if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_QUESTION) {
         (*pos)++;
-        ZCConstVal t = parse_conditional(c, pos);
+        /* GNU `a ?: b` yields a when it is non-zero. */
+        ZCConstVal t = c->lex.tokens[*pos].type == TK_COLON ? left : parse_conditional(c, pos);
         if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_COLON) (*pos)++;
         ZCConstVal f = parse_conditional(c, pos);
         left = zc_cv_is_true(left) ? t : f;

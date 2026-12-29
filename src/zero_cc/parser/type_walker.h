@@ -96,7 +96,8 @@ static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos
      * the result type is that of the (struct/union) operands. */
     if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_QUESTION) {
         size_t t_start = ++(*pos);
-        ZeroCCType t = zero_cc_type_of_equality(c, pos);
+        /* GNU `a ?: b`: the condition is also the first arm. */
+        ZeroCCType t = c->lex.tokens[*pos].type == TK_COLON ? left : zero_cc_type_of_equality(c, pos);
         size_t t_end = *pos;
         if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_COLON) (*pos)++;
         size_t f_start = *pos;

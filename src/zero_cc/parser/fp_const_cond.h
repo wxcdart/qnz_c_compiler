@@ -46,8 +46,9 @@ static int zc_eval_const_qv_conditional(ZeroCCCompiler *c, zc_qval *out) {
     if (c->lex.token_pos >= c->lex.token_count || c->lex.tokens[c->lex.token_pos].type != TK_QUESTION) return 1;
     c->lex.token_pos++;
     bool chosen_yes = zc_qv_nonzero(out);
-    zc_qval yes, no;
-    if (!zc_eval_const_qv_conditional(c, &yes) || c->lex.token_pos >= c->lex.token_count ||
+    zc_qval yes = *out, no;
+    if ((c->lex.tokens[c->lex.token_pos].type != TK_COLON && !zc_eval_const_qv_conditional(c, &yes)) ||
+        c->lex.token_pos >= c->lex.token_count ||
         c->lex.tokens[c->lex.token_pos++].type != TK_COLON || !zc_eval_const_qv_conditional(c, &no)) return 0;
     *out = zc_qv_convert_kind(chosen_yes ? &yes : &no, zc_qv_common_kind(&yes, &no));
     return 1;

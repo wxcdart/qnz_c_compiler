@@ -564,7 +564,7 @@ bool zc_node_is_const_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
             }
         case NODE_TERNARY:
             return zc_node_is_const_expr(c, arena, n->left) &&
-                   zc_node_is_const_expr(c, arena, n->right) &&
+                   (n->right == AST_NULL || zc_node_is_const_expr(c, arena, n->right)) &&
                    zc_node_is_const_expr(c, arena, (ASTRef)n->aux.alt);
         case NODE_INDEX: {
             ZeroCCASTNode *base = zero_cc_ast_get(arena, n->left);
@@ -686,6 +686,7 @@ bool zc_ast_const_eval(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         case NODE_TERNARY: {
             int64_t cond;
             if (!zc_ast_const_eval(c, arena, n->left, &cond)) return false;
+            if (cond && n->right == AST_NULL) { *out = cond; return true; } /* `a ?: b` */
             if (cond) return zc_ast_const_eval(c, arena, n->right, out);
             return zc_ast_const_eval(c, arena, (ASTRef)n->aux.alt, out);
         }

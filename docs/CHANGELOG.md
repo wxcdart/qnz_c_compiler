@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1377: `a ?: b` now works in constant expressions. `int b = 3 ?: 4;` at file
+  scope stored a wrong value, and `_Generic(a ?: 0, ...)` did not compile. Floating static
+  initializers also accept conditionals (`double d = 1 ? 3 : 4.5;` was rejected).
 - Sprint 1376: an enum with no negative values now behaves as `unsigned int`, as in gcc.
   Before, `e - 1 > 0` was silently false for a zero enum variable, `_Generic` did not
   match such enums, and `_Generic(x, enum A: ...)` did not compile.

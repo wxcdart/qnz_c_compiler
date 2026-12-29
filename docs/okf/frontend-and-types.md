@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-29T01:56:00Z
+timestamp: 2026-12-29T02:46:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -108,6 +108,8 @@ walkers outside the SysV classifier are not yet named slices.
 - `__builtin_return_address(level)`/`__builtin_frame_address(level)` type as `void *`, force a frame (`has_frame_address` disables frameless/frame-pointer-omission), and walk the saved-FP chain: saved FP at `0(FP)`, return address at `8(FP)` (`4(FP)` on RV32).
 
 - Typed constant folding (1375): when both operands of a constant expression have a known C type (`int_tag`), `zc_cv_typed_binop` applies the integer promotions and usual arithmetic conversions and wraps to the result type; values of unknown type (CTFE locals, const globals, most builtins) keep untyped 64-bit folding. Array dimensions found constant by the untyped AST fold take their value from this evaluator. An unprefixed character constant converts from plain char at lexing, so `'\xff'` is -1 where char is signed. Open: `#if` evaluates character constants as unsigned; a runtime expression types an unsuffixed decimal past `INT_MAX` as before.
+
+- GNU `a ?: b` (1377): every constant folder and the type walker treat the omitted middle operand as the condition (`n->right == AST_NULL` in the AST). Floating static initializers parse conditionals and comparisons around the additive grammar. Open: a pointer initializer such as `char *s = "x" ?: "y"` is still rejected.
 
 ## 4. Declarators, typedefs, function pointers, prototypes
 

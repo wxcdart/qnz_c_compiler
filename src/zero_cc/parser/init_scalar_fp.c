@@ -8,6 +8,7 @@
  * `+1.0/0.0`, `1.0/0.0 - 1.0/0.0` (c-torture execute/ieee/fp-cmp-1,
  * mzero2)).  Advances token_pos past the consumed expression. */
 double zc_eval_const_fp_additive(ZeroCCCompiler *c);
+static double zc_eval_const_fp_conditional(ZeroCCCompiler *c);
 
 /* Precedence for the signed int subset of arithmetic constant initializers.
  * Zero is a token outside that grammar. */
@@ -100,8 +101,9 @@ static bool zc_fp_int_expr(ZeroCCCompiler *c, size_t *pos, int min_prec,
     }
     if (!min_prec && *pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_QUESTION) {
         (*pos)++;
-        int64_t yes, no;
-        if (!zc_fp_int_expr(c, pos, 0, depth + 1, evaluate && v, &yes) ||
+        int64_t yes = v, no;
+        if ((c->lex.tokens[*pos].type != TK_COLON &&
+             !zc_fp_int_expr(c, pos, 0, depth + 1, evaluate && v, &yes)) ||
             *pos >= c->lex.token_count || c->lex.tokens[(*pos)++].type != TK_COLON ||
             !zc_fp_int_expr(c, pos, 0, depth + 1, evaluate && !v, &no)) return false;
         v = v ? yes : no;
@@ -156,10 +158,10 @@ double zc_eval_const_fp_primary(ZeroCCCompiler *c) {
                    c->lex.tokens[c->lex.token_pos].type == TK_STAR) c->lex.token_pos++;
             if (c->lex.token_pos < c->lex.token_count &&
                 c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
-            v = zc_eval_const_fp_additive(c);
+            v = zc_eval_const_fp_conditional(c);
         } else {
             c->lex.token_pos++;
-            if (!zc_try_integer_fp_initializer(c, &v)) v = zc_eval_const_fp_additive(c);
+            if (!zc_try_integer_fp_initializer(c, &v)) v = zc_eval_const_fp_conditional(c);
             if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RPAREN) c->lex.token_pos++;
         }
     } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_FLOAT) {
@@ -246,7 +248,33 @@ double zc_eval_const_fp_additive(ZeroCCCompiler *c) {
     }
     return v;
 }
+static double zc_eval_const_fp_comparison(ZeroCCCompiler *c) {
+    double v = zc_eval_const_fp_additive(c);
+    while (c->lex.token_pos < c->lex.token_count) {
+        ZeroCCTokType op = c->lex.tokens[c->lex.token_pos].type;
+        if (op != TK_LT && op != TK_GT && op != TK_LE && op != TK_GE && op != TK_EQ && op != TK_NE)
+            break;
+        c->lex.token_pos++;
+        double r = zc_eval_const_fp_additive(c);
+        v = op == TK_LT ? v < r : op == TK_GT ? v > r : op == TK_LE ? v <= r :
+            op == TK_GE ? v >= r : op == TK_EQ ? v == r : v != r;
+    }
+    return v;
+}
+
+/* `a ? b : c` and `a ?: c` around the arithmetic above. */
+static double zc_eval_const_fp_conditional(ZeroCCCompiler *c) {
+    double v = zc_eval_const_fp_comparison(c);
+    if (c->lex.token_pos >= c->lex.token_count ||
+        c->lex.tokens[c->lex.token_pos].type != TK_QUESTION) return v;
+    c->lex.token_pos++;
+    double yes = c->lex.tokens[c->lex.token_pos].type == TK_COLON ? v : zc_eval_const_fp_conditional(c);
+    if (c->lex.tokens[c->lex.token_pos].type == TK_COLON) c->lex.token_pos++;
+    double no = zc_eval_const_fp_conditional(c);
+    return v != 0 ? yes : no;
+}
+
 double zero_cc_eval_const_expr_float(ZeroCCCompiler *c) {
     double v;
-    return zc_try_integer_fp_initializer(c, &v) ? v : zc_eval_const_fp_additive(c);
+    return zc_try_integer_fp_initializer(c, &v) ? v : zc_eval_const_fp_conditional(c);
 }

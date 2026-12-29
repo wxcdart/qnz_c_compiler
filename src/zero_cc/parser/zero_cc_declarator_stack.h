@@ -1059,7 +1059,8 @@ static inline bool zero_cc_ast_eval_const(ZeroCCASTArena *arena, ASTRef ref, int
     if (n->tag == NODE_TERNARY) {
         int64_t cval, tval, eval;
         if (!zero_cc_ast_eval_const(arena, n->left, &cval)) return false;
-        if (!zero_cc_ast_eval_const(arena, n->right, &tval)) return false;
+        tval = cval; /* `a ?: b` */
+        if (n->right != AST_NULL && !zero_cc_ast_eval_const(arena, n->right, &tval)) return false;
         if (!zero_cc_ast_eval_const(arena, n->aux.alt, &eval)) return false;
         *out = cval != 0 ? tval : eval;
         return true;
