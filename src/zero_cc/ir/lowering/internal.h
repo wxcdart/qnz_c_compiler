@@ -92,6 +92,8 @@ int lower_int64_jam_for_float(ZeroCCCompiler *c, int v);
 int zc_wide32_int_to_fp(ZeroCCCompiler *c, int src, const TypeInfo *src_ti);
 int zc_wide32_fp_to_u32(ZeroCCCompiler *c, int d);
 int zc_wide32_fp_to_i64(ZeroCCCompiler *c, int d);
+/* Truncate the double in `d` to an integer of `size` bytes. */
+int zc_emit_fp_to_int(ZeroCCCompiler *c, int d, size_t size, bool is_unsigned);
 /* Sprint 716: __int128 on 32-bit targets is address-form (the temp holds
  * the address of a 16-byte object; there is no 4-word register class and
  * the GPR128 pair emitters do not exist on AArch32/RISC-V32). Helpers in

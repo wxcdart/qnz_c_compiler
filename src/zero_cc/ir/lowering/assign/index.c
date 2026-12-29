@@ -65,7 +65,7 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             ir_emit_add(c, addr_temp, array_temp, scaled_index);
 
             bool mixed = is_compound && right_is_float &&
-                         zc_is_narrow_mixed_compound(node->aux.op, elem_ti);
+                         zc_is_int_fp_compound(node->aux.op, elem_ti);
 
             /* float/double RHS into a non-float element: truncate to the
              * element's integer type (C99 6.3.1.3) BEFORE the compound-op

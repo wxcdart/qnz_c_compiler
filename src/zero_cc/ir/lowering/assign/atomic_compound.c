@@ -81,8 +81,13 @@ static int zc_atomic_compound_desired(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     int old_val = old_bits;
     lower_extend_narrow(c, old_val, lhs_ti);
     if (rhs_float_arith) {
-        int old_fp = zc_alloc_temp(c);
-        ir_emit_cvtsi2sd(c, (uint32_t)old_fp, (uint32_t)old_val);
+        int old_fp;
+        if (zc_target_is_32bit(c) && width == 4 && type_is_unsigned(lhs_ti)) {
+            old_fp = zc_emit_int_to_fp(c, old_val, lhs_ti, false);
+        } else {
+            old_fp = zc_alloc_temp(c);
+            ir_emit_cvtsi2sd(c, (uint32_t)old_fp, (uint32_t)old_val);
+        }
         int res_fp = zc_alloc_temp(c);
         switch (op) {
             case TK_ADD_ASSIGN: ir_emit_fadd(c, (uint32_t)res_fp, (uint32_t)old_fp, (uint32_t)rhs); break;
@@ -94,8 +99,7 @@ static int zc_atomic_compound_desired(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             int b = lower_bool_from_double(c, res_fp);
             return b;
         }
-        int r = zc_alloc_temp(c);
-        ir_emit_cvttsd2si(c, (uint32_t)r, (uint32_t)res_fp);
+        int r = zc_emit_fp_to_int(c, res_fp, width, type_is_unsigned(lhs_ti));
         return zc_atomic_mask_width(c, r, width);
     }
     int r = zc_alloc_temp(c);

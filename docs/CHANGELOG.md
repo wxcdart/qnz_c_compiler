@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1388: implicit floating to integer conversions now truncate everywhere. On every target,
+  `s.m = 7.9` into an integer struct member stored the double's raw bits, and `int x = 10; x += -0.5;`
+  on a global or array element gave 10 instead of 9. On AArch32 and RV32, assigning, initializing,
+  returning or compounding a `double` into `long long` or `unsigned` also gave wrong values. Bit-field
+  assignment converts too; compound assignment of a `double` into a bit-field is still wrong.
 - Sprint 1387: on AArch32 and RV32, an argument narrower than a `long long` parameter is widened
   when the call is inlined, and float or enum arguments to such a parameter convert correctly.
   `f(-1)` or `f(i)` could arrive with a garbage or zeroed upper word at `-O2`.

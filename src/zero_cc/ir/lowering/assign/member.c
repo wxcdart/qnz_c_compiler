@@ -82,7 +82,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                 if (member_ti) m_size = type_size(member_ti);
                 bool is_flt = (member_ti && type_is_floating(member_ti)) || c->expr.is_float;
                 if (is_compound) {
-                    if (right_is_float && zc_is_narrow_mixed_compound(node->aux.op, member_ti)) {
+                    if (right_is_float && zc_is_int_fp_compound(node->aux.op, member_ti)) {
                         member_apply_compound(c, arena, node, node->aux.op, addr, &right_temp,
                                               m_size, false, right_is_float, member_ti);
                         right_is_float = 0;
@@ -361,7 +361,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                             TypeInfo *mc_ti = ast_node_get_typeinfo(c, left_node);
                             bool is_flt = (mc_ti && type_is_floating(mc_ti)) || c->expr.is_float;
                             int curr_val = zc_alloc_temp(c);
-                            if (right_is_float && zc_is_narrow_mixed_compound(node->aux.op, mc_ti)) {
+                            if (right_is_float && zc_is_int_fp_compound(node->aux.op, mc_ti)) {
                                 ir_emit_load(c, curr_val, BE(c)->fp_reg, slot_off);
                                 right_temp = zc_emit_int_fp_compound(c, arena, node, node->aux.op,
                                                                     curr_val, right_temp, mc_ti);

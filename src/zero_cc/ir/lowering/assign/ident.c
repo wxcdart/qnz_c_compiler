@@ -192,21 +192,8 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         } else {
                             ir_emit_load(c, left_temp, BE(c)->fp_reg, -sym->stack_offset);
                         }
-                        int lf = zc_alloc_temp(c);
-                        ir_emit_cvtsi2sd(c, (uint32_t)lf, (uint32_t)left_temp);
-                        int resf = zc_alloc_temp(c);
-                        switch (node->aux.op) {
-                            case TK_ADD_ASSIGN: ir_emit_fadd(c, (uint32_t)resf, (uint32_t)lf, (uint32_t)right_temp); break;
-                            case TK_SUB_ASSIGN: ir_emit_fsub(c, (uint32_t)resf, (uint32_t)lf, (uint32_t)right_temp); break;
-                            case TK_MUL_ASSIGN: ir_emit_fmul(c, (uint32_t)resf, (uint32_t)lf, (uint32_t)right_temp); break;
-                            default:            ir_emit_fdiv(c, (uint32_t)resf, (uint32_t)lf, (uint32_t)right_temp); break;
-                        }
-                        int int_temp;
-                        if (sym->type.tag == TYPE_BOOL) int_temp = lower_bool_from_double(c, resf);
-                        else {
-                            int_temp = zc_alloc_temp(c);
-                            ir_emit_cvttsd2si(c, (uint32_t)int_temp, (uint32_t)resf);
-                        }
+                        int int_temp = zc_emit_int_fp_compound(c, arena, node, node->aux.op, left_temp,
+                                                               right_temp, ast_node_get_typeinfo(c, left_node));
                         if (sym->is_capture_mirror) { zc_sym_store(c, sym, 0, int_temp); }
                         else { ir_emit_store(c, (uint32_t)int_temp, BE(c)->fp_reg, -sym->stack_offset); }
                         c->expr.is_float = 0;
@@ -506,7 +493,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 }
                 const TypeInfo *gti = ast_node_get_typeinfo(c, left_node);
                 bool mixed = is_compound && right_is_float &&
-                             zc_is_narrow_mixed_compound(node->aux.op, gti);
+                             zc_is_int_fp_compound(node->aux.op, gti);
                 if (c->expr.is_float && !mixed) {
                     /* float/double RHS -> integer global: truncate to the
                      * global's integer type (C99 6.3.1.3) BEFORE the

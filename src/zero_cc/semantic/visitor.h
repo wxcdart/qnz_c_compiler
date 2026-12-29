@@ -111,6 +111,8 @@ void sem_walk_node(SemContext *ctx, ZeroCCASTNode *node);
  * Walk an ASTRef if ctx->ast_arena is provided.
  */
 TypeInfo *sem_analyze_ref(SemContext *ctx, ASTRef ref);
+/* `ref` wrapped in a cast to `dst` when a floating `src` meets an integer. */
+ASTRef sem_convert_fp_to_int(SemContext *ctx, ASTRef ref, TypeInfo *src, TypeInfo *dst);
 
 /**
  * gnu89 implicit function declaration: a call through an identifier with no

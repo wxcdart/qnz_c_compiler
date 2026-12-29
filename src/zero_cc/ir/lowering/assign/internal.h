@@ -27,8 +27,8 @@ void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                            const TypeInfo *member_ti);
 
 /* True for real floating RHS arithmetic on a narrow integer object. */
-static inline bool zc_is_narrow_mixed_compound(int op, const TypeInfo *ti) {
-    return ti && type_is_integer(ti) && type_size(ti) < 4 &&
+static inline bool zc_is_int_fp_compound(int op, const TypeInfo *ti) {
+    return ti && type_is_integer(ti) && type_size(ti) <= 8 &&
            (op == TK_ADD_ASSIGN || op == TK_SUB_ASSIGN ||
             op == TK_MUL_ASSIGN || op == TK_DIV_ASSIGN);
 }

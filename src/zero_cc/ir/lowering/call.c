@@ -450,14 +450,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
                 } else if (!p_is_fp) {
                     if (p_is128) { a_temp = zc_emit_fp_to_i128(c, a_temp, ipt && ipt->tag == TYPE_UINT128); a_is128 = true; }
                     else if (ipt && ipt->tag == TYPE_BOOL) a_temp = lower_bool_from_double(c, a_temp);
-                    else if (zc_target_is_32bit(c) && zc_scalar_i64_pair(c, ipt)) {
-                        a_temp = zc_wide32_fp_to_i64(c, a_temp);
-                        c->expr.is_64 = 1;
-                    } else {
-                        int it = zc_alloc_temp(c);
-                        ir_emit_cvttsd2si(c, (uint32_t)it, (uint32_t)a_temp);
-                        a_temp = it;
-                    }
+                    else a_temp = zc_emit_fp_to_int(c, a_temp, ipt->size, zero_cc_type_is_unsigned(ipt));
                     zero_cc_emit_int_extend(c, a_temp, ipt);
                 }
                 /* The body reads a 64-bit param as a register pair: widen a
@@ -2893,12 +2886,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         c->expr.is_128 = 1;
                     } else if (!param_is_fp && c->expr.is_float) {
                         if (pt && pt->tag == TYPE_BOOL) temp = lower_bool_from_double(c, temp);
-                        else if (zc_target_is_32bit(c) && zc_scalar_i64_pair(c, pt)) {
-                            temp = zc_wide32_fp_to_i64(c, temp);
-                            c->expr.is_64 = 1;
-                        } else {
-                            int conv_temp = zc_alloc_temp(c);
-                            ir_emit_cvttsd2si(c, (uint32_t)conv_temp, (uint32_t)temp);
+                        else {
+                            int conv_temp = zc_emit_fp_to_int(c, temp, pt->size, zero_cc_type_is_unsigned(pt));
                             zero_cc_emit_int_extend(c, conv_temp, pt);
                             temp = conv_temp;
                         }

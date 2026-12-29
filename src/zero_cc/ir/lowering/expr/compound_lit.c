@@ -92,28 +92,36 @@ static int zc_type_offset_complex_half(const ZeroCCType *t, size_t off) {
     return 0;
 }
 
-/* True when the scalar leaf at byte offset `off` of aggregate `t` is _Bool. */
-static bool zc_type_offset_is_bool(const ZeroCCType *t, size_t off) {
-    if (!t) return false;
-    if (t->tag == TYPE_BOOL) return true;
+/* Type tag of the scalar leaf at byte offset `off` of aggregate `t`. */
+static ZeroTypeTag zc_type_offset_tag(const ZeroCCType *t, size_t off) {
+    if (!t) return TYPE_VOID;
     if (t->tag == TYPE_ARRAY && t->base) {
         size_t el_sz = t->base->size ? t->base->size : 4;
-        return zc_type_offset_is_bool(t->base, el_sz ? (off % el_sz) : 0);
+        return zc_type_offset_tag(t->base, el_sz ? (off % el_sz) : 0);
     }
     if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
         for (size_t i = 0; i < t->member_count; i++) {
             const ZeroCCStructMember *m = &t->members[i];
             if (off >= m->offset && off < m->offset + m->size) {
-                if (m->tag == TYPE_BOOL) return true;
                 if (m->tag == TYPE_ARRAY && m->base)
-                    return zc_type_offset_is_bool(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
+                    return zc_type_offset_tag(m->base, m->base->size ? ((off - m->offset) % m->base->size) : 0);
                 if ((m->tag == TYPE_STRUCT || m->tag == TYPE_UNION) && m->base)
-                    return zc_type_offset_is_bool(m->base, off - m->offset);
-                return false;
+                    return zc_type_offset_tag(m->base, off - m->offset);
+                return m->tag;
             }
         }
+        return TYPE_VOID;
     }
-    return false;
+    return t->tag;
+}
+
+static bool zc_type_offset_is_bool(const ZeroCCType *t, size_t off) {
+    return zc_type_offset_tag(t, off) == TYPE_BOOL;
+}
+
+static bool zc_type_offset_is_unsigned(const ZeroCCType *t, size_t off) {
+    ZeroTypeTag tag = zc_type_offset_tag(t, off);
+    return tag == TYPE_UINT32 || tag == TYPE_UINT64;
 }
 
 /* True when the bit-field at byte offset `off`, bit offset `boff` of
@@ -828,9 +836,8 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     if (zc_type_offset_is_bool(&sym->type, abs_off)) {
                         val_temp = lower_bool_from_double(c, val_temp);
                     } else {
-                        int conv = zc_alloc_temp(c);
-                        ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
-                        val_temp = conv;
+                        val_temp = zc_emit_fp_to_int(c, val_temp, abs_sz,
+                            zc_type_offset_is_unsigned(&sym->type, abs_off));
                     }
                     c->expr.is_float = 0;
                 } else if (!abs_is_float && !c->expr.is_float &&
@@ -1038,9 +1045,8 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 if (zc_type_offset_is_bool(&sym->type, elem_offset)) {
                     val_temp = lower_bool_from_double(c, val_temp);
                 } else {
-                    int conv = zc_alloc_temp(c);
-                    ir_emit_cvttsd2si(c, (uint32_t)conv, (uint32_t)val_temp);
-                    val_temp = conv;
+                    val_temp = zc_emit_fp_to_int(c, val_temp, elem_size,
+                        zc_type_offset_is_unsigned(&sym->type, elem_offset));
                 }
                 c->expr.is_float = 0;
             } else if (!elem_is_f128 && !elem_dec_w && !elem_is_float &&

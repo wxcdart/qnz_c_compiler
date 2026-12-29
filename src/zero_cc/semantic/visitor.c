@@ -218,6 +218,24 @@ ZeroCCASTNode *sem_get_node(SemContext *ctx, ASTRef ref) {
     return zero_cc_ast_get(ctx->ast_arena, ref);
 }
 
+/* A floating value flowing into an integer object is converted as if by a
+ * cast, so lowering has one conversion path for every destination. */
+ASTRef sem_convert_fp_to_int(SemContext *ctx, ASTRef ref, TypeInfo *src, TypeInfo *dst) {
+    if (ref == AST_NULL || !src || !dst || !type_is_floating(src) || !type_is_integer(dst) ||
+        dst->kind == TYPE_KIND_BOOL) /* != 0.0, which lowering already does */
+        return ref;
+    ASTRef cast = zero_cc_ast_alloc_node(ctx->ast_arena, NODE_CAST);
+    ZeroCCASTNode *node = zero_cc_ast_get(ctx->ast_arena, cast);
+    ZeroCCASTNode *value = zero_cc_ast_get(ctx->ast_arena, ref);
+    node->left = ref;
+    node->line = value->line;
+    node->col = value->col;
+    node->next = value->next;
+    value->next = AST_NULL;
+    node_set_type(ctx, node, dst);
+    return cast;
+}
+
 TypeInfo *sem_analyze_ref(SemContext *ctx, ASTRef ref) {
     ZeroCCASTNode *n = sem_get_node(ctx, ref);
     if (!n) return NULL;
@@ -680,6 +698,11 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     !(is_simple_assign && expr_empty_asm_pointer_tie(ctx, node, lt, rt))) {
                     sem_node_error(ctx, node, "incompatible types in assignment");
                 }
+                /* A bit-field converts in lowering, which knows its width. */
+                ZeroCCASTNode *lhs = sem_get_node(ctx, node->left);
+                if (is_simple_assign && !(lhs && lhs->tag == NODE_MEMBER &&
+                                          (lhs->flags & NODE_MEMBER_IS_BITFIELD)))
+                    node->right = sem_convert_fp_to_int(ctx, node->right, rt, lt);
             }
             res = lt;
             break;

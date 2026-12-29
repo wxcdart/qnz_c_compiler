@@ -639,6 +639,13 @@ static int bf_update_member(ZeroCCCompiler *c, ZeroCCASTNode *left_node,
     bool is_bool = ((left_node->aux.step >> 22) & 1) != 0 ||
                    (bf_ti && bf_ti->kind == TYPE_KIND_BOOL);
     bool op_is_compound = (op != TK_ASSIGN && op != '=');
+    if (right_is_float && !is_bool && !op_is_compound && bit_width <= 64) {
+        size_t size = bit_width > 32 ? 8 : 4;
+        right_temp = zc_emit_fp_to_int(c, right_temp, size, !is_signed && bit_width >= 32);
+        right_is_float = false;
+        right_is_64 = zc_target_is_32bit(c) && size == 8;
+        right_ti = NULL;
+    }
     /* Sprint 1002: ILP32 declared __int128 field wider than 32 bits:
      * byte-domain RMW on an address-form slot. */
     if (zc_target_is_32bit(c) && !sso_be && bit_width > 32 &&

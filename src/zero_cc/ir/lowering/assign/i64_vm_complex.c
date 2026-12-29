@@ -136,8 +136,23 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     int target = zero_cc_lower_lvalue_addr(c, arena, node->left);
                     if (target != TEMP_NONE) {
                         int val;
+                        ZeroCCASTNode *rhs_n = zero_cc_ast_get(arena, node->right);
+                        TypeInfo *rhs_t = rhs_n ? ast_node_get_typeinfo(c, rhs_n) : NULL;
                         if (!is_compound) {
                             val = zc_operand_to64(c, arena, node->right);
+                        } else if (rhs_t && !rhs_t->is_decimal &&
+                                   (rhs_t->kind == TYPE_KIND_FLOAT || rhs_t->kind == TYPE_KIND_DOUBLE) &&
+                                   (cop == TK_PLUS || cop == TK_MINUS || cop == TK_STAR || cop == TK_SLASH)) {
+                            /* `i64 += double`: operate in double, convert back. */
+                            int lv = zc_operand_to64(c, arena, node->left);
+                            int lf = zc_emit_int_to_fp(c, lv, lhs_ti64, false);
+                            int rv = lower_expr(c, arena, node->right);
+                            int res_fp = zc_alloc_temp(c);
+                            if (cop == TK_PLUS) ir_emit_fadd(c, res_fp, lf, rv);
+                            else if (cop == TK_MINUS) ir_emit_fsub(c, res_fp, lf, rv);
+                            else if (cop == TK_STAR) ir_emit_fmul(c, res_fp, lf, rv);
+                            else ir_emit_fdiv(c, res_fp, lf, rv);
+                            val = zc_emit_fp_to_int(c, res_fp, 8, unsigned_64);
                         } else {
                             int lv = zc_operand_to64(c, arena, node->left);
                             int rv;

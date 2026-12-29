@@ -69,6 +69,20 @@ int zc_wide32_int_to_fp(ZeroCCCompiler *c, int src, const TypeInfo *src_ti) {
     return res;
 }
 
+/* 32-bit targets convert to a register pair or an unsigned word in
+ * software; cvttsd2si alone only yields a signed word there. */
+int zc_emit_fp_to_int(ZeroCCCompiler *c, int d, size_t size, bool is_unsigned) {
+    if (zc_target_is_32bit(c) && size == 8) {
+        int wide = zc_wide32_fp_to_i64(c, d);
+        c->expr.is_64 = 1;
+        return wide;
+    }
+    if (zc_target_is_32bit(c) && size == 4 && is_unsigned) return zc_wide32_fp_to_u32(c, d);
+    int r = zc_alloc_temp(c);
+    ir_emit_cvttsd2si(c, (uint32_t)r, (uint32_t)d);
+    return r;
+}
+
 /* double in [0, 2^32) -> unsigned 32-bit word (truncating). cvttsd2si
  * saturates at 2^31, so the upper half is converted after subtracting 2^31
  * and the top bit is restored with xor. */

@@ -12,8 +12,14 @@ int zc_emit_int_fp_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     lower_extend_narrow(c, lhs, ti);
     const ZeroCCASTNode *rn = node ? zero_cc_ast_get(arena, node->right) : NULL;
     bool f32 = narrow && zc_node_is_f32(c, rn);
-    int lf = zc_alloc_temp(c);
-    ir_emit_cvtsi2sd(c, lf, lhs);
+    int lf;
+    if (zc_target_is_32bit(c) &&
+        (type_size(ti) == 8 || (type_size(ti) == 4 && type_is_unsigned(ti)))) {
+        lf = zc_emit_int_to_fp(c, lhs, ti, false);
+    } else {
+        lf = zc_alloc_temp(c);
+        ir_emit_cvtsi2sd(c, lf, lhs);
+    }
     int fp = zc_alloc_temp(c);
     switch (op) {
         case TK_ADD_ASSIGN: ir_emit_fadd(c, fp, lf, rhs); break;
@@ -31,8 +37,7 @@ int zc_emit_int_fp_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     if (ti->kind == TYPE_KIND_BOOL) {
         result = lower_bool_from_double(c, fp);
     } else {
-        result = zc_alloc_temp(c);
-        ir_emit_cvttsd2si(c, result, fp);
+        result = zc_emit_fp_to_int(c, fp, type_size(ti), type_is_unsigned(ti));
         if (type_size(ti) <= 4) lower_extend_narrow(c, result, ti);
     }
     c->expr.is_float = 0;

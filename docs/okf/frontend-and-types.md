@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-29T06:46:00-05:00
+timestamp: 2026-12-29T07:35:00-05:00
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -436,6 +436,14 @@ evaluated once (Sprint 1386). A file-scope pointer initialized this way is still
 The inliner substitutes the argument temp for the parameter, so it widens a narrower argument to a
 register pair exactly as the real call path does (Sprint 1387). Both paths convert a floating
 argument with the 64-bit conversion.
+
+## Implicit floating to integer conversion
+
+Semantic analysis wraps a floating value in `NODE_CAST` for simple assignment, scalar
+initialization and `return` into an integer type (`sem_convert_fp_to_int`), so those share the
+explicit cast lowering. Bit-field destinations convert in the bit-field update funnel. Compound assignments, brace elements and arguments convert in lowering
+through `zc_emit_fp_to_int`, which builds 64-bit and unsigned results on 32-bit targets
+(Sprint 1388).
 
 ## Enum member signedness
 

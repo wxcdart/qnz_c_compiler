@@ -247,6 +247,7 @@ bool stmt_handle_return(SemContext *ctx, ZeroCCASTNode *node) {
                 if (!type_compatible_assign(ctx->current_fn_ret_type, ret_t)) {
                     sem_node_error(ctx, node, "incompatible return type in return statement");
                 }
+                node->left = sem_convert_fp_to_int(ctx, node->left, ret_t, ctx->current_fn_ret_type);
             }
         }
     } else {

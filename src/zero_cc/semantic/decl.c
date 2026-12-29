@@ -199,6 +199,7 @@ TypeInfo *decl_handle_var(SemContext *ctx, ZeroCCASTNode *node) {
 
     /* Validate initializer compatibility if initializer exists */
     if (init_t) {
+        node->left = sem_convert_fp_to_int(ctx, node->left, init_t, var_t);
         /* C11 6.7.9p13: a string literal may initialize a char array
          * (char / unsigned char).  The literal is typed char* in the
          * semantic model, so the generic assign check would reject it.
