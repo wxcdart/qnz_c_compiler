@@ -132,7 +132,23 @@ static int zc_ternary_record_arm(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return zc_lower_record_copy(c, arena, ref, size);
 }
 
+static int zc_lower_ternary_arms(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
+                                 ZeroCCASTNode *node);
+
 int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, ZeroCCASTNode *node) {
+    if (node->right != AST_NULL) return zc_lower_ternary_arms(c, arena, ref, node);
+    /* GNU `a ?: b`: the condition is also the first arm, evaluated once. */
+    ZeroCCASTNode both = *node;
+    both.right = node->left;
+    struct ZcSavedOperand outer = c->expr.saved;
+    c->expr.saved = (struct ZcSavedOperand){.ref = node->left};
+    int t = zc_lower_ternary_arms(c, arena, ref, &both);
+    c->expr.saved = outer;
+    return t;
+}
+
+static int zc_lower_ternary_arms(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
+                                 ZeroCCASTNode *node) {
     (void)ref;
     (void)arena;
     (void)node;

@@ -685,10 +685,11 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
             break;
         }
         case NODE_TERNARY: {
-            (void)sem_analyze_ref(ctx, node->left);
-            TypeInfo *then_t = sem_analyze_ref(ctx, node->right);
+            TypeInfo *cond_t = sem_analyze_ref(ctx, node->left);
+            ASTRef then_ref = node->right ? node->right : node->left; /* `a ?: b` */
+            TypeInfo *then_t = node->right ? sem_analyze_ref(ctx, node->right) : cond_t;
             TypeInfo *else_t = sem_analyze_ref(ctx, node->aux.alt);
-            res = expr_conditional_type(ctx, zero_cc_ast_get(ctx->ast_arena, node->right), then_t,
+            res = expr_conditional_type(ctx, zero_cc_ast_get(ctx->ast_arena, then_ref), then_t,
                                         zero_cc_ast_get(ctx->ast_arena, node->aux.alt), else_t);
             if (!res) res = then_t ? then_t : else_t;
             break;

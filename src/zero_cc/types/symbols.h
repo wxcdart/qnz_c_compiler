@@ -194,6 +194,13 @@ typedef struct ZeroCCExprState {
      * the return expression so a stale record cannot match. */
     int half_bits_temp;
     int half_value_temp;
+    /* `a ?: b`: lowering of node `ref` happens once; later requests for it
+     * return the same temp and value-model flags. ref 0 = inactive. */
+    struct ZcSavedOperand {
+        uint32_t ref;
+        int done, temp, is_float, is_128, is_64, cx_valid, cx_rr, cx_ri, cx_esz,
+            half_bits_temp, half_value_temp;
+    } saved;
     /* Complex numbers (Sprint 227): temps holding the real and imaginary parts
      * of the most recent lower_expr if it produced a complex value in registers. */
     int cx_valid;

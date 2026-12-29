@@ -516,6 +516,7 @@ static inline bool zero_cc_lto_eval_expr(
         case NODE_TERNARY: {
             int64_t cond = 0;
             if (!zero_cc_lto_eval_expr(lto, tu, cur_fn, arena, n->left, &cond, depth + 1)) return false;
+            if (cond && n->right == AST_NULL) { *out = cond; return true; } /* `a ?: b` */
             ASTRef arm = cond ? n->right : (ASTRef)n->aux.alt;
             return zero_cc_lto_eval_expr(lto, tu, cur_fn, arena, arm, out, depth + 1);
         }

@@ -59,7 +59,7 @@ int ast_expr_is_fp(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
                     return ast_expr_is_fp(c, arena, n->left);
             }
         case NODE_TERNARY:
-            return ast_expr_is_fp(c, arena, n->right) ||
+            return ast_expr_is_fp(c, arena, n->right ? n->right : n->left) ||
                    ast_expr_is_fp(c, arena, n->aux.alt);
         case NODE_CALL: {
             ZeroCCASTNode *cal = zero_cc_ast_get(arena, n->left);
@@ -1148,8 +1148,40 @@ static inline uint8_t zc_tag_from_typeinfo(ZeroCCCompiler *c, const TypeInfo *ti
     }
 }
 
+static int zc_lower_expr_fresh(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
+
 int lower_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     if (ref == AST_NULL) return TEMP_NONE;
+    if (ref != (ASTRef)c->expr.saved.ref) return zc_lower_expr_fresh(c, arena, ref);
+    struct ZcSavedOperand s = c->expr.saved;
+    if (!s.done) {
+        s.temp = zc_lower_expr_fresh(c, arena, ref);
+        s.done = 1;
+        s.is_float = c->expr.is_float;
+        s.is_128 = c->expr.is_128;
+        s.is_64 = c->expr.is_64;
+        s.cx_valid = c->expr.cx_valid;
+        s.cx_rr = c->expr.cx_rr;
+        s.cx_ri = c->expr.cx_ri;
+        s.cx_esz = c->expr.cx_esz;
+        s.half_bits_temp = c->expr.half_bits_temp;
+        s.half_value_temp = c->expr.half_value_temp;
+        c->expr.saved = s;
+    } else {
+        c->expr.is_float = s.is_float;
+        c->expr.is_128 = s.is_128;
+        c->expr.is_64 = s.is_64;
+        c->expr.cx_valid = s.cx_valid;
+        c->expr.cx_rr = s.cx_rr;
+        c->expr.cx_ri = s.cx_ri;
+        c->expr.cx_esz = s.cx_esz;
+        c->expr.half_bits_temp = s.half_bits_temp;
+        c->expr.half_value_temp = s.half_value_temp;
+    }
+    return s.temp;
+}
+
+static int zc_lower_expr_fresh(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
     int t = lower_expr_body(c, arena, ref);
     if (t != (int)TEMP_NONE && zc_temp_is_user((uint32_t)t)) {
         ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);

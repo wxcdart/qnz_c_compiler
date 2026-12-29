@@ -199,15 +199,20 @@ static inline bool zc_ext80_exp_lower(ZeroCCCompiler *c, ZeroCCASTArena *arena, 
         (void)lower_expr(c, arena, node->left);
         *out = zc_ext80_exp_operand(c, arena, node->right);
     } else if (node->tag == NODE_TERNARY) {
+        /* GNU `a ?: b`: the condition is also the first arm, evaluated once. */
+        ASTRef then_ref = node->right ? node->right : node->left;
+        struct ZcSavedOperand outer = c->expr.saved;
+        if (!node->right) c->expr.saved = (struct ZcSavedOperand){.ref = node->left};
         int test = zc_lower_condition_as_int(c, arena, node->left);
         *out = zc_f128_new_obj(c);
         uint16_t other = c->ir.next_label++, done = c->ir.next_label++;
         ir_emit_je(c, test, other);
-        zc_ext80_exp_copy(c, *out, zc_ext80_exp_operand(c, arena, node->right));
+        zc_ext80_exp_copy(c, *out, zc_ext80_exp_operand(c, arena, then_ref));
         ir_emit_jmp(c, done);
         ir_emit_label(c, other);
         zc_ext80_exp_copy(c, *out, zc_ext80_exp_operand(c, arena, node->aux.alt));
         ir_emit_label(c, done);
+        c->expr.saved = outer;
     } else {
         *out = zc_ext80_exp_unsupported(c);
     }

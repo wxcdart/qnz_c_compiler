@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1386: GNU `a ?: b` works at run time and evaluates `a` once. It printed wrong values as
+  a call argument and failed to compile in many other places.
 - Sprint 1385: a scalar `static` initialized from a label difference (`&&b - &&a`) holds the
   difference. It silently held 0 unless braced. Added arithmetic on that difference is now rejected
   with an error instead of storing 0.

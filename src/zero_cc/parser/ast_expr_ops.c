@@ -191,7 +191,9 @@ ASTRef parse_ternary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
     ASTRef cond = parse_logical_or_ast(c, arena);
     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_QUESTION) {
         c->lex.token_pos++;
-        ASTRef then_expr = parse_expr_ast_internal(c, arena);
+        /* GNU `a ?: b`: no middle operand. right stays AST_NULL. */
+        ASTRef then_expr = c->lex.tokens[c->lex.token_pos].type == TK_COLON
+                               ? AST_NULL : parse_expr_ast_internal(c, arena);
         if (c->lex.tokens[c->lex.token_pos].type == TK_COLON) c->lex.token_pos++;
         ASTRef else_expr = parse_ternary_ast(c, arena);
 

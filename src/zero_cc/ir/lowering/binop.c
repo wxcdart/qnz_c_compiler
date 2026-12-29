@@ -250,7 +250,7 @@ int zero_cc_expr_int_info(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             return zero_cc_expr_int_info(c, arena, n->left, is_unsigned);
         case NODE_TERNARY: {
             int lu = 0, ru = 0;
-            int lw = zero_cc_expr_int_info(c, arena, n->right, &lu);
+            int lw = zero_cc_expr_int_info(c, arena, n->right ? n->right : n->left, &lu);
             int rw = zero_cc_expr_int_info(c, arena, n->aux.alt, &ru);
             if (lw > rw) { *is_unsigned = lu; return lw; }
             if (rw > lw) { *is_unsigned = ru; return rw; }

@@ -1127,7 +1127,8 @@ TypeInfo *expr_handle_ternary(SemContext *ctx, ZeroCCASTNode *node) {
     if (!ctx || !node) return NULL;
 
     ZeroCCASTNode *cond = expr_get_node(ctx, node->left);
-    ZeroCCASTNode *then_n = expr_get_node(ctx, node->right);
+    /* GNU `a ?: b`: the condition is also the first arm. */
+    ZeroCCASTNode *then_n = node->right ? expr_get_node(ctx, node->right) : cond;
     ZeroCCASTNode *else_n = expr_get_node(ctx, node->aux.alt);
 
     if (!cond || !then_n || !else_n) {
@@ -1136,7 +1137,7 @@ TypeInfo *expr_handle_ternary(SemContext *ctx, ZeroCCASTNode *node) {
     }
 
     TypeInfo *cond_t = expr_handle_expression(ctx, cond);
-    TypeInfo *then_t = expr_handle_expression(ctx, then_n);
+    TypeInfo *then_t = then_n == cond ? cond_t : expr_handle_expression(ctx, then_n);
     TypeInfo *else_t = expr_handle_expression(ctx, else_n);
 
     if (!cond_t || !then_t || !else_t) {
