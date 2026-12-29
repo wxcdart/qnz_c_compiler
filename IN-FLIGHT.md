@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1394 | [RVV vfmv.v.f must not clobber its scalar source (PR](in-flight/1394.md) | Develop | claimed | `6ee06681` | 2027-01-05T11:05:00-05:00 | 2 |
 | 1395 | [Static pointer initializers whose conditional starts with an address](in-flight/1395.md) | Instinct compiler lane | claimed | `993ed6ad` | 2027-01-05T11:27:00-05:00 |  |
 
 ## Parked claims

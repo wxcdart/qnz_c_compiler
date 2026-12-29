@@ -209,16 +209,15 @@ void riscv64_emit_rvv_vmv_v_x(ZeroCCCompiler *c, int vd, int rs1, int esz) {
 }
 
 void riscv64_emit_rvv_vfmv_v_f(ZeroCCCompiler *c, int vd, int fs1, int esz) {
+    int src = RV_REG(fs1);
     if (esz == 2) {
-        /* fcvt.s.d fs1, fs1 */
-        riscv_emit_u32(c, rv64_FP(RV_REG(fs1), RV_REG(fs1), 1, 0x20, 7));
+        /* fcvt.s.d f15, fs1 — narrow via backend FP scratch f15 (fa5) so fs1 stays intact. */
+        const int scratch = 15;
+        riscv_emit_u32(c, rv64_FP(scratch, src, 1, 0x20, 7));
+        src = scratch;
     }
     riscv64_emit_rvv_vsetivli_default(c, esz);
-    riscv_emit_u32(c, 0x5E005057u | ((RV_REG(fs1) & 0x1Fu) << 15) | ((RV_REG(vd) & 0x1Fu) << 7));
-    if (esz == 2) {
-        /* fcvt.d.s fs1, fs1 */
-        riscv_emit_u32(c, 0x42000053u | ((RV_REG(fs1) & 0x1Fu) << 15) | ((RV_REG(fs1) & 0x1Fu) << 7));
-    }
+    riscv_emit_u32(c, 0x5E005057u | ((src & 0x1Fu) << 15) | ((RV_REG(vd) & 0x1Fu) << 7));
 }
 
 void riscv64_emit_rvv_vmv_x_s(ZeroCCCompiler *c, int rd, int vs2, int esz) {

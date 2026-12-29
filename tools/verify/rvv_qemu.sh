@@ -104,6 +104,29 @@ if command -v riscv64-linux-gnu-gcc >/dev/null 2>&1; then
     else echo "FAIL (text build) -O$O"; head -5 $out.log; fail=1; fi
   done
 fi
+# Sprint 1394: vfmv.v.f esz=2 must not narrow its scalar source in place.
+# Reject any same-register fcvt.s.d (the clobbering narrow; same-register
+# fcvt.d.s widening of a float is legitimate) in the regression file's
+# text output, and in the raw object when a RISC-V objdump is available.
+live=test/rvv_qemu/rvv_vfmv_source_live.c
+same_reg='fcvt\.s\.d[[:space:]]+([a-z]+[0-9]+),[[:space:]]*\1([^0-9]|$)'
+if $ZC -O2 -mrvv --target riscv64 -S "$live" -o $out.s >$out.log 2>&1; then
+  n=$((n+1))
+  if grep -Eq "$same_reg" $out.s; then
+    echo "FAIL vfmv source clobber (text): same-register fcvt in $live"
+    grep -E "$same_reg" $out.s | head -5; fail=1
+  fi
+else echo "FAIL vfmv source live (build -S)"; head -5 $out.log; fail=1; fi
+if command -v riscv64-linux-gnu-objdump >/dev/null 2>&1; then
+  if $ZC -O2 -mrvv --target riscv64 -c "$live" -o $out.o >$out.log 2>&1; then
+    n=$((n+1))
+    if riscv64-linux-gnu-objdump -d $out.o | grep -Eq "$same_reg"; then
+      echo "FAIL vfmv source clobber (raw): same-register fcvt in $live"
+      riscv64-linux-gnu-objdump -d $out.o | grep -E "$same_reg" | head -5; fail=1
+    fi
+  else echo "FAIL vfmv source live (build -c)"; head -5 $out.log; fail=1; fi
+  rm -f $out.o
+fi
 rm -f $out $out.log $out.s
 [ $fail -eq 0 ] && echo "rvv_qemu: $n runs ok"
 exit $fail

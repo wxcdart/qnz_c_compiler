@@ -1001,7 +1001,11 @@ return and explicit RVV/Zvfhmin paths are unchanged (1207).
 Invariants: store opcodes treat `temp_dest` as vector USE, not def;
 default `vsetivli` insertion before vector ops, bypassed under
 `c->rvv_dynamic_vl`; scalar converts NaN-box (`fcvt.s.d` before
-`vfmv.v.f`, `fcvt.d.s` on extract).
+`vfmv.v.f`, `fcvt.d.s` on extract). The esz=2 `vfmv.v.f` narrowing
+goes through the backend FP scratch f15/fa5 (`fp_scratch_reg1`,
+excluded from allocation), never in place on the source register —
+in-place narrowing clobbered a live f64 source (1394, outside
+PR #2); both emitters, gate rejects same-register fcvt pairs.
 
 ## Adding a new ISA — 10-phase checklist
 

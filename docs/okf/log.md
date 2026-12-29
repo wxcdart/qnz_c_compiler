@@ -16,6 +16,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-29
 
+- **Sprint 1394** — RVV `vfmv.v.f` esz=2 narrows via FP scratch f15/fa5, not in place on the source (outside PR #2).
 - **Sprint 1393** — types of integer constants of 2^31 and above.
 - **Sprint 1392** — narrow-atomic width and extension, AArch32 operand/result clobbers,
   x86-64 bitwise fetch register collision.

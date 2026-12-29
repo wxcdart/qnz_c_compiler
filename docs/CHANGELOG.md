@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1394: RVV `vfmv.v.f` at esz=2 no longer narrows its scalar source register in
+  place, which clobbered a live `double` source. Both the raw and text emitters narrow
+  through the backend FP scratch f15/fa5. Outside contribution (PR #2, issue #1),
+  cherry-picked with contributor authorship; regression in `test/rvv_qemu/` plus a
+  same-register `fcvt` rejection in the RVV gate.
 - Sprint 1393: on AArch32 and RV32, comparing an `int` with an unsigned constant of 2^31 or more was
   wrong (`i == 0xffffffffu` was false for `i == -1`). On every target an unsuffixed decimal constant
   that large was treated as `unsigned int`, so `i < 3000000000` was false for `i == -1`.
