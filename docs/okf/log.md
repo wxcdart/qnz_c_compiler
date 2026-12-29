@@ -19,6 +19,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-29
 
+- **Sprint 1412** — `ZeroCCType.long_rank` keeps `long` distinct in type selection.
 - **Sprint 1407** — hosted `-mthumb` made to run: A32-word emitters now
   translate to Thumb-2; ISA differential gained a `thumb` column.
 - **Sprint 1406** — ILP32 plain 64-bit _Atomic load/store made atomic.

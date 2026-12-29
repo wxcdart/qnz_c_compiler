@@ -510,3 +510,14 @@ Sprint 1359: the built-in `stdint.h` takes 64-bit and pointer ranks from the tar
 Sprint 1361: a parameter's runtime bounds reach lowering only through its node's `right` chain; a declarator that builds a pointer-to-VLA-row type must chain them there (`zc_chain_row_bounds`).
 
 Sprint 1362: the lexer drops parentheses that wrap only string literals in a whole initializer or list element (`zc_unparen_string_inits`, which also moves `#pragma pack` token positions). `*p` of a runtime-sized row takes the same saved-bound path as `p[0]`. Open: `_Alignof (struct T _Atomic)` is still a syntax error.
+
+## Integer rank beyond the type tag (1412)
+
+Type tags carry width and signedness only. `ZeroCCType.long_rank` (and the
+matching struct member field) marks the other same-width type: `long` on
+ILP32, `long long` on LP64. Every declaration-specifier parser, literal
+typing and `zc_type_arithmetic_result` must set it; `_Generic` and type
+compatibility require it to match. A new specifier parser that omits it
+silently types `long` as `int`. Run fixture:
+`test/isa_qemu/230_generic_long_rank.c`.
+

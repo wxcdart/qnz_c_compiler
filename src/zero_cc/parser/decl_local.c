@@ -687,7 +687,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 /* Build canonical return type and function TypeInfo */
                 ZeroCCType base_ret = has_typeof_base ? typeof_base_type : zero_cc_resolve_base_type(c, type_tok, c->lex.tokens[type_start_pos].str_val);
                 if (decl_is_long_long) {
-                    base_ret = zero_cc_type_int64();
+                    base_ret = zero_cc_type_int64(), base_ret.long_rank = !zc_target_is_32bit(c);
                 }
                 if (decl_is_long_double && base_ret.tag == TYPE_DOUBLE && !zc_long_double_is_double(c)) {
                     base_ret = zero_cc_type_long_double();
@@ -1395,7 +1395,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 ZeroCCType base_decl = has_anon_struct ? anon_struct_type :
                     (has_typeof_base ? typeof_base_type : zero_cc_resolve_base_type(c, type_tok, c->lex.tokens[type_start_pos].str_val));
                 if (decl_is_long_long) {
-                    base_decl = zero_cc_type_int64();
+                    base_decl = zero_cc_type_int64(), base_decl.long_rank = !zc_target_is_32bit(c);
                 }
                 if (decl_is_long_double && base_decl.tag == TYPE_DOUBLE && !zc_long_double_is_double(c)) {
                     base_decl = zero_cc_type_long_double();
@@ -1714,7 +1714,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                     ZeroCCType next_base = has_anon_struct ? anon_struct_type :
                         (has_typeof_base ? typeof_base_type : zero_cc_resolve_base_type(c, type_tok, c->lex.tokens[type_start_pos].str_val));
                     if (decl_is_long_long) {
-                        next_base = zero_cc_type_int64();
+                        next_base = zero_cc_type_int64(), next_base.long_rank = !zc_target_is_32bit(c);
                     }
                     /* Sprint 445: `long double a, b[3], *p;` - every comma
                      * declarator is long double, not a plain 8-byte double. */

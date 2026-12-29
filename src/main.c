@@ -65,7 +65,7 @@ static void add_ilp32_defines(ZeroCCDefines *d) {
         {"__UINTPTR_MAX__", "4294967295U"}, {"__SIZEOF_LONG__", "4"}, {"__SIZEOF_POINTER__", "4"},
         {"__SIZEOF_SIZE_T__", "4"}, {"__SIZEOF_PTRDIFF_T__", "4"},
         {"__SIZE_TYPE__", "unsigned int"},
-        {"__INTPTR_TYPE__", "int"}, {"__UINTPTR_TYPE__", "unsigned int"},
+        {"__INTPTR_TYPE__", "int"}, {"__UINTPTR_TYPE__", "unsigned int"}, {"__PTRDIFF_TYPE__", "int"},
         {"__INT_FAST8_TYPE__", "signed char"}, {"__INT_FAST16_TYPE__", "int"}, {"__INT_FAST32_TYPE__", "int"},
         {"__UINT_FAST8_TYPE__", "unsigned char"}, {"__UINT_FAST16_TYPE__", "unsigned int"}, {"__UINT_FAST32_TYPE__", "unsigned int"},
         {"__INT64_TYPE__", "long long int"}, {"__UINT64_TYPE__", "long long unsigned int"},

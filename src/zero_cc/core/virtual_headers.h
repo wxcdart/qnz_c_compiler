@@ -80,7 +80,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             return strdup(
                 "#ifndef _STDDEF_H\n#define _STDDEF_H 1\n"
                 "typedef __SIZE_TYPE__ size_t;\n"
-                "typedef long ptrdiff_t;\n"
+                "typedef __PTRDIFF_TYPE__ ptrdiff_t;\n"
                 "#ifndef __DEFINED_wchar_t\n"
                 "typedef __WCHAR_TYPE__ wchar_t;\n"
                 "#define __DEFINED_wchar_t\n"
@@ -96,7 +96,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
         return strdup(
             "#ifndef _STDDEF_H\n#define _STDDEF_H 1\n"
             "typedef __SIZE_TYPE__ size_t;\n"
-            "typedef long ptrdiff_t;\n"
+            "typedef __PTRDIFF_TYPE__ ptrdiff_t;\n"
             "#ifndef __DEFINED_wchar_t\n"
             "typedef __WCHAR_TYPE__ wchar_t;\n"
             "#define __DEFINED_wchar_t\n"

@@ -1105,6 +1105,7 @@ static inline ASTRef zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTAre
         } else {
             ttype = is_unsigned ? zero_cc_type_uint32() : zero_cc_type_int();
         }
+        ttype.long_rank = zc_target_is_32bit(c) ? !is_long_long : is_long_long;
     } else if (is_unsigned) {
         ttype.is_plain_char = false;
         if (ttype.tag == TYPE_INT8) ttype.tag = TYPE_UINT8;

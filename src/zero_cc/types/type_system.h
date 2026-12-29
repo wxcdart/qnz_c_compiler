@@ -52,6 +52,7 @@ typedef struct ZeroCCStructMember {
     uint8_t bit_width; /* Bit-field width in bits (1..64) */
     bool is_signed;    /* Signed vs unsigned bit-field */
     bool is_plain_char; /* Member declared plain `char` (distinct from signed/unsigned char) */
+    bool long_rank;     /* see ZeroCCType.long_rank */
     bool is_const;
     bool is_volatile;
     bool is_atomic;    /* atomic member object (or atomic pointer) */
@@ -171,6 +172,10 @@ typedef struct ZeroCCType {
      * x86-64, TYPE_UINT8 on ARM/RISC-V). The flag preserves distinctness
      * for _Generic / type compatibility. */
     bool is_plain_char;
+    /* The same-width integer type that is not the default for this tag:
+     * `long` on ILP32 (TYPE_INT32/UINT32), `long long` on LP64
+     * (TYPE_INT64/UINT64). Distinct type in _Generic / compatibility. */
+    bool long_rank;
     uint8_t anon_entered; /* Number of outermost anonymous groups at members[0] already entered */
 
     /* Declared prototype of a function (type) / function pointer (type

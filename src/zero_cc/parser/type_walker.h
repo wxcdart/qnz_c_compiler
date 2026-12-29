@@ -114,7 +114,7 @@ static inline ZeroCCType zero_cc_type_of_equality(ZeroCCCompiler *c, size_t *pos
         } else if ((t.tag == TYPE_STRUCT && f.tag == TYPE_STRUCT) ||
             (t.tag == TYPE_UNION && f.tag == TYPE_UNION)) {
             left = t;
-        } else if (t.tag == f.tag && t.is_long_double == f.is_long_double && t.is_complex == f.is_complex &&
+        } else if (t.tag == f.tag && t.long_rank == f.long_rank && t.is_long_double == f.is_long_double && t.is_complex == f.is_complex &&
             !(zero_cc_type_is_arithmetic(&t) && !zero_cc_type_is_vector(&t) && t.size < 4)) left = t;
         /* C11 6.5.15p5: arithmetic arms convert, so narrow ones promote
          * even when both have the same type. */
@@ -220,10 +220,17 @@ static inline ZeroCCType zc_type_arithmetic_result(ZeroCCType a, ZeroCCType b) {
     if (a.is_decimal || b.is_decimal) return (a.dec_width >= b.dec_width) ? a : b;
     if (a.tag == TYPE_DOUBLE || b.tag == TYPE_DOUBLE) return zero_cc_type_double();
     if (a.tag == TYPE_FLOAT || b.tag == TYPE_FLOAT) return zero_cc_type_float();
-    if (a.tag == TYPE_UINT64 || b.tag == TYPE_UINT64) return zero_cc_type_uint64();
-    if (a.tag == TYPE_INT64 || b.tag == TYPE_INT64) return zero_cc_type_int64();
-    if (a.tag == TYPE_UINT32 || b.tag == TYPE_UINT32) return zero_cc_type_uint32();
-    return zero_cc_type_int();
+    /* The result takes the higher rank among operands of the result width. */
+    bool a64 = a.tag == TYPE_INT64 || a.tag == TYPE_UINT64;
+    bool b64 = b.tag == TYPE_INT64 || b.tag == TYPE_UINT64;
+    ZeroCCType res;
+    if (a.tag == TYPE_UINT64 || b.tag == TYPE_UINT64) res = zero_cc_type_uint64();
+    else if (a64 || b64) res = zero_cc_type_int64();
+    else if (a.tag == TYPE_UINT32 || b.tag == TYPE_UINT32) res = zero_cc_type_uint32();
+    else res = zero_cc_type_int();
+    res.long_rank = (a64 || b64) ? (a64 && a.long_rank) || (b64 && b.long_rank)
+                                 : a.long_rank || b.long_rank;
+    return res;
 }
 static inline ZeroCCType zero_cc_type_of_additive(ZeroCCCompiler *c, size_t *pos)
 {
@@ -244,7 +251,7 @@ static inline ZeroCCType zero_cc_type_of_additive(ZeroCCCompiler *c, size_t *pos
                 ZeroCCType elem = *right.base;
                 right = zero_cc_type_ptr(&elem);
             }
-            if (left.tag == TYPE_PTR && right.tag == TYPE_PTR) left = zero_cc_type_int64(); /* ptrdiff_t */
+            if (left.tag == TYPE_PTR && right.tag == TYPE_PTR) left = zc_target_is_32bit(c) ? zero_cc_type_int() : zero_cc_type_int64(); /* ptrdiff_t */
             else if ((left.tag == TYPE_PTR || right.tag == TYPE_PTR) &&
                      zero_cc_type_is_integer(left.tag == TYPE_PTR ? &right : &left)) {
                 if (left.tag != TYPE_PTR) left = right; /* int + ptr */
@@ -353,10 +360,14 @@ static inline uint16_t zc_decimal_width_suffix(ZeroCCCompiler *c, const ZeroCCTo
 static inline ZeroCCType zc_type_integer_literal(ZeroCCCompiler *c, uint8_t suf, int64_t v) {
     bool uns = (suf & 1) != 0;
     ZeroCCType elem;
-    if (suf & (16 | 4)) elem = uns ? zero_cc_type_uint64() : zero_cc_type_int64();
-    else if (suf & 2) {
-        if (zc_target_is_32bit(c)) elem = uns || (v > INT32_MAX && v <= (int64_t)UINT32_MAX) ? zero_cc_type_uint32() : zero_cc_type_int();
-        else elem = uns ? zero_cc_type_uint64() : zero_cc_type_int64();
+    if (suf & (16 | 4)) {
+        elem = uns ? zero_cc_type_uint64() : zero_cc_type_int64();
+        elem.long_rank = (suf & 4) && !zc_target_is_32bit(c);
+    } else if (suf & 2) {
+        if (zc_target_is_32bit(c)) {
+            elem = uns || (v > INT32_MAX && v <= (int64_t)UINT32_MAX) ? zero_cc_type_uint32() : zero_cc_type_int();
+            elem.long_rank = true;
+        } else elem = uns ? zero_cc_type_uint64() : zero_cc_type_int64();
     } else if (uns) elem = v > (int64_t)0xFFFFFFFF ? zero_cc_type_uint64() : zero_cc_type_uint32();
     else if (v < 0) elem = zero_cc_type_uint64(); /* wrapped 64-bit hex literal */
     else if (v > (int64_t)0xFFFFFFFF) elem = zero_cc_type_int64();
@@ -813,6 +824,7 @@ static inline void zc_member_type_identity(const ZeroCCCompiler *c, ZeroCCType *
         return;
     }
     t->is_plain_char = m->is_plain_char;
+    t->long_rank = m->long_rank;
     t->is_long_double = ld;
     t->is_float128 = m->is_float128;
     t->is_half = m->is_half;

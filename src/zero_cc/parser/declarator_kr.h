@@ -103,7 +103,7 @@ static inline int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_name
         bool p_has_unsigned = (t0 == TK_UNSIGNED), p_has_signed = (t0 == TK_SIGNED), p_has_char = (t0 == TK_CHAR),
              p_has_short = (t0 == TK_SHORT), p_has_float = (t0 == TK_FLOAT_KW),
              p_has_double = (t0 == TK_DOUBLE_KW), p_has_void = (t0 == TK_VOID);
-        int p_longs = (t0 == TK_LONG) ? 1 : 0;
+        int p_longs = 0; /* the loop below also counts t0 */
         if (t0 == TK_SIGNED || t0 == TK_UNSIGNED || t0 == TK_SHORT || t0 == TK_LONG ||
             t0 == TK_INT || t0 == TK_CHAR) {
             found = NULL;
@@ -152,6 +152,7 @@ static inline int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_name
             } else {
                 pt = zero_cc_type_int();
             }
+            pt.long_rank = zc_target_is_32bit(c) ? p_longs == 1 : p_longs >= 2;
         } else {
             pt = zero_cc_type_int();
         }

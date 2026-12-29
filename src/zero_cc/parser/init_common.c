@@ -128,6 +128,7 @@ ZeroCCType zc_init_member_value_type(const ZeroCCStructMember *m) {
         t.is_long_double = m->is_long_double;
         zero_cc_type_set_decimal_width(&t, m->dec_width);
         t.is_plain_char = m->is_plain_char;
+        t.long_rank = m->long_rank;
     }
     return t;
 }

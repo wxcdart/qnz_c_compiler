@@ -159,7 +159,7 @@ static ZeroCCType zc_member_array_elem_type(ZeroCCStructMember *m, size_t base_s
      * (16B stride, x87 variadic class); without it a[1] read at +8. */
     if (m->is_long_double) elem_t.is_long_double = true;
     /* Sprint 531: float128/decimal flavor likewise (527: LD only); 1243: plain char. */
-    elem_t.is_float128 |= m->is_float128, elem_t.is_plain_char |= m->is_plain_char && elem_t.tag != TYPE_PTR;
+    elem_t.is_float128 |= m->is_float128, elem_t.is_plain_char |= m->is_plain_char && elem_t.tag != TYPE_PTR; elem_t.long_rank |= m->long_rank && elem_t.tag != TYPE_PTR;
     if (m->dec_width) zero_cc_type_set_decimal_width(&elem_t, m->dec_width);
     if (is_complex && !elem_t.is_complex) { elem_t = zero_cc_type_complex(&elem_t); m->is_complex = false; }
     return elem_t;
@@ -173,7 +173,7 @@ static ZeroCCType zc_member_pointee(const ZeroCCStructMember *m, ZeroCCTokType t
     t.size = m->dec_width ? m->dec_width / 8 : size;
     t.align = m->dec_width ? m->dec_width / 8 : align;
     t.is_const = is_const, t.is_volatile = is_volatile;
-    t.is_plain_char = t.tag != TYPE_VOID && m->is_plain_char;
+    t.is_plain_char = t.tag != TYPE_VOID && m->is_plain_char; t.long_rank = t.tag != TYPE_VOID && m->long_rank;
     t.is_float128 = m->is_float128, t.is_long_double = is_long_double;
     zero_cc_type_set_decimal_width(&t, m->dec_width);
     return t;
@@ -415,7 +415,7 @@ static void zero_cc_setup_bitfield_type(ZeroCCCompiler *c, ZeroCCStructMember *m
             return;
         }
         ZeroCCType *td = zero_cc_find_typedef(c, type_ident);
-        if (!td) td = zero_cc_find_enum(c, type_ident);
+        if (!td) td = zero_cc_find_enum(c, type_ident); if (td) m->long_rank = td->long_rank;
         if (td && td->tag == TYPE_BOOL) {
             m->tag = TYPE_BOOL;
             m->is_signed = false;
@@ -1820,7 +1820,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     if (is_bitfield) {
                         zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned, member_signed_kw);
                     } else if (is_typeof) {
-                        m->tag = typeof_type.tag;
+                        m->tag = typeof_type.tag; m->long_rank = typeof_type.long_rank;
                         if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
                     }
                     else if (mt == TK_CHAR && !is_unsigned && !member_signed_kw) {
@@ -1841,7 +1841,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->tag = is_unsigned ? TYPE_UINT64 : TYPE_INT64;
                         } else {
                             m->tag = is_unsigned ? TYPE_UINT32 : TYPE_INT32;
-                        }
+                        } if (mt == TK_LONG) m->long_rank = zc_target_is_32bit(c) ? !member_is_long_long : member_is_long_long;
                     }
                     else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
                     else if (mt == TK_IDENT && member_is_long_double) m->tag = TYPE_DOUBLE;
@@ -1944,7 +1944,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_atomic_pointee = is_ptr && member_is_atomic && !((member_ptr_quals & ZC_MEMBER_ATOMIC) != 0);
                         m->is_restrict = is_ptr && ((member_ptr_quals & ZC_MEMBER_RESTRICT) != 0);
                         if (is_typeof) {
-                            m->tag = typeof_type.tag;
+                            m->tag = typeof_type.tag; m->long_rank = typeof_type.long_rank;
                             if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
                         } else {
                             zero_cc_setup_bitfield_type(c, m, mt, type_ident, is_unsigned, member_signed_kw);
@@ -1981,7 +1981,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_long_double = member_is_long_double && !is_ptr;
                         m->is_func_ptr = member_is_func_ptr;
                         if (is_typeof) {
-                            m->tag = typeof_type.tag;
+                            m->tag = typeof_type.tag; m->long_rank = typeof_type.long_rank;
                             if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
                         }
                         else if (mt == TK_CHAR && !is_unsigned && !member_signed_kw) {
@@ -2002,7 +2002,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->tag = is_unsigned ? TYPE_UINT64 : TYPE_INT64;
                         } else {
                             m->tag = is_unsigned ? TYPE_UINT32 : TYPE_INT32;
-                        }
+                        } if (mt == TK_LONG) m->long_rank = zc_target_is_32bit(c) ? !member_is_long_long : member_is_long_long;
                     }
                         else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
                         else if (mt == TK_IDENT && member_is_long_double) m->tag = TYPE_DOUBLE;
@@ -2210,7 +2210,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_long_double = member_is_long_double && !is_ptr;
                         m->is_func_ptr = member_is_func_ptr;
                         if (is_typeof) {
-                            m->tag = typeof_type.tag;
+                            m->tag = typeof_type.tag; m->long_rank = typeof_type.long_rank;
                             if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
                         }
                         else if (mt == TK_CHAR && !is_unsigned && !member_signed_kw) {
@@ -2231,7 +2231,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->tag = is_unsigned ? TYPE_UINT64 : TYPE_INT64;
                         } else {
                             m->tag = is_unsigned ? TYPE_UINT32 : TYPE_INT32;
-                        }
+                        } if (mt == TK_LONG) m->long_rank = zc_target_is_32bit(c) ? !member_is_long_long : member_is_long_long;
                     }
                         else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
                         else if (mt == TK_IDENT && member_is_long_double) m->tag = TYPE_DOUBLE;
@@ -2381,7 +2381,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         m->is_long_double = member_is_long_double && !is_ptr;
                         m->is_func_ptr = member_is_func_ptr;
                         if (is_typeof) {
-                            m->tag = typeof_type.tag;
+                            m->tag = typeof_type.tag; m->long_rank = typeof_type.long_rank;
                             if (typeof_type.base) m->base = zero_cc_type_alloc_base(typeof_type.base);
                         }
                         else if (mt == TK_CHAR && !is_unsigned && !member_signed_kw) {
@@ -2402,7 +2402,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->tag = is_unsigned ? TYPE_UINT64 : TYPE_INT64;
                         } else {
                             m->tag = is_unsigned ? TYPE_UINT32 : TYPE_INT32;
-                        }
+                        } if (mt == TK_LONG) m->long_rank = zc_target_is_32bit(c) ? !member_is_long_long : member_is_long_long;
                     }
                         else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
                         else if (mt == TK_IDENT && member_is_long_double) m->tag = TYPE_DOUBLE;

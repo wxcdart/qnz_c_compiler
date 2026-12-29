@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1412: `_Generic`, `__builtin_types_compatible_p` and `typeof` now keep `long` apart
+  from `int` on RV32 and AArch32, and `long long` apart from `long` on 64-bit targets. Before,
+  `unsigned long` selected the `unsigned int` branch on 32-bit. Also fixed: a K&R `long`
+  parameter was 8 bytes on 32-bit, and `ptrdiff_t` / pointer difference had the wrong type there.
 - Sprint 1408: fix an -O2/-O3 miscompile in LICM store hoisting. Delaying an
   invariant-address store (`*p = 5` with `p = &limit`) to the loop exits left
   direct reads of the local (`i < limit`) observing the stale slot, so

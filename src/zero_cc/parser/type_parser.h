@@ -413,8 +413,10 @@ static inline ZeroCCType zc_parse_basic_type_spec(ZeroCCCompiler *c, size_t *pos
     } else if (has_long) {
         if (has_long == 1 && zc_target_is_32bit(c)) {
             res = is_unsigned ? zero_cc_type_uint32() : zero_cc_type_int();
+            res.long_rank = true;
         } else {
             res = is_unsigned ? zero_cc_type_uint64() : zero_cc_type_int64();
+            res.long_rank = has_long >= 2 && !zc_target_is_32bit(c);
         }
     } else {
         res = is_unsigned ? zero_cc_type_uint32() : zero_cc_type_int();

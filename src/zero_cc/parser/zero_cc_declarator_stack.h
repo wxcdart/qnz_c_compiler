@@ -521,7 +521,7 @@ static inline void zero_cc_parse_param_list(
         ZeroCCType param_base = param_has_atomic_type ? param_atomic_type : param_has_typeof ? param_typeof_type :
             param_has_inline_type ? param_inline_type : zero_cc_resolve_base_type(c, param_type_tok, ptname);
         if (param_is_long_long) {
-            param_base = zero_cc_type_int64();
+            param_base = zero_cc_type_int64(), param_base.long_rank = !zc_target_is_32bit(c);
         }
         if (p_prefix_complex) {
             zc_reject_complex_decimal(c, &param_base);

@@ -493,6 +493,7 @@ static inline int zero_cc_types_compatible_inner(ZeroCCType a, ZeroCCType b) {
     if (a.tag == TYPE_ENUM && b.tag == TYPE_INT32 && !b.is_fixed_enum) a.tag = TYPE_INT32;
     if (b.tag == TYPE_ENUM && a.tag == TYPE_INT32 && !a.is_fixed_enum) b.tag = TYPE_INT32;
     if (a.tag != b.tag) return 0;
+    if (a.long_rank != b.long_rank && (a.tag == TYPE_INT32 || a.tag == TYPE_UINT32 || a.tag == TYPE_INT64 || a.tag == TYPE_UINT64)) return 0;
     /* Two enums stay distinct types though each matches its integer type. */
     if (a.is_fixed_enum && b.is_fixed_enum && strcmp(a.struct_name, b.struct_name)) return 0;
     switch (a.tag) {
