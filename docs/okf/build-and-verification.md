@@ -837,6 +837,13 @@ build, `make test`, test-driver, style, OKF lint, claims). Sprint 970
 was claimed under the old hand-edited table, so its migration commit
 is the checker's single bootstrap exemption from the deletion rule.
 
+Sprint 1403: a candidate sitting directly on the current base with no
+`ZC_GATE_TESTED_BASE` evidence fails closed to the full gate, because a
+rebase hides incoming changes (e.g. a shared header) from every diff and
+the selector previously classified on an empty incoming set. Supplying
+the original tested base alone restores classification; the inert
+carry-over below still requires the full trio.
+
 Sprint 1018 allows compiler gate carry-over only for a proven inert rebase.
 Supply the prior green base, head and compiler SHA-256 from the gate ledger
 via `ZC_GATE_TESTED_BASE`, `ZC_GATE_TESTED_HEAD`, and

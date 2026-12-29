@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1403: gate-scope selection fails closed. A rebased candidate with no
+  tested-base evidence (`ZC_GATE_TESTED_BASE`) now selects the full gate instead
+  of classifying on an empty incoming set that hid incoming shared-header
+  changes; supplying the original tested base restores classification.
 - Sprint 1401: docs only — OKF log rotation; oldest `docs/okf/log.md` entries moved
   verbatim to `docs/okf-archive/log-2026.md`, log back under its ~30 KB cap.
 - Sprint 1398: threaded programs built for AArch32 died with an illegal instruction at thread

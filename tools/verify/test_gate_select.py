@@ -51,9 +51,14 @@ def check_rebase(repo):
         env.pop(key, None)
 
     def choose(base, expected, *, with_proof=True, sha_override=None, off=False, scope="auto",
-               catching=None):
-        opts = ["--tested-base", old_base, "--tested-head", tested,
-                "--tested-compiler-sha", sha_override or sha] if with_proof else []
+               catching=None, base_only=False):
+        if base_only:
+            opts = ["--tested-base", old_base]
+        elif with_proof:
+            opts = ["--tested-base", old_base, "--tested-head", tested,
+                    "--tested-compiler-sha", sha_override or sha]
+        else:
+            opts = []
         proc = subprocess.run([sys.executable, str(SELECTOR), "--base", base,
                                "--print", "--scope", scope, *opts], cwd=repo,
                               env={**env, **({"ZC_GATE_CACHE": "off"} if off else {})},
@@ -78,7 +83,12 @@ def check_rebase(repo):
     rebase_from(inert)
     choose(inert, "none")
     choose(inert, "none", scope="none")
-    choose(inert, "abbrev", with_proof=False)
+    # Sprint 1403: rebased candidate, no tested-base evidence -> the
+    # incoming set is unknowable, fail closed to full. Tested base
+    # alone (no inert trio) restores classification: incoming is the
+    # inert docs/claim movement, so abbrev.
+    choose(inert, "full", with_proof=False)
+    choose(inert, "abbrev", base_only=True)
     choose(inert, "reject", scope="none", with_proof=False)
     choose(inert, "reject", scope="none", off=True)
     choose(inert, "abbrev", off=True)
@@ -114,7 +124,11 @@ def check_rebase(repo):
         base = commit(name)
         rebase_from(base)
         choose(base, want, catching=catching)
-    return 18
+        # Without tested-base evidence every rebased candidate fails
+        # closed, including the shared-header case that previously
+        # classified abbrev on an empty incoming set.
+        choose(base, "full", with_proof=False)
+    return 19 + 8
 
 CASES = [
     # Paths alone do not prove inertness.
@@ -148,6 +162,11 @@ def main():
             print(f"FAIL changed={changed} touch={touch} "
                   f"incoming={incoming}: got {scope}, want {want}")
             bad += 1
+    # unknown incoming (rebased, no tested base) fails closed
+    scope, _ = select(["src/zero_cc/jit/compile.c"], unknown_incoming=True)
+    if scope != "full":
+        print(f"FAIL unknown_incoming: got {scope}, want full")
+        bad += 1
     # catching-gate selection by changed path and by touch glob
     _, gates = select(["src/zero_cc/linker/linker.c"])
     if "make test-baremetal" not in gates:
@@ -159,7 +178,7 @@ def main():
         bad += 1
     with tempfile.TemporaryDirectory(prefix="gate-select-") as path:
         rebase_cases = check_rebase(Path(path))
-    total = len(CASES) + 2 + rebase_cases
+    total = len(CASES) + 3 + rebase_cases
     print(f"gate_select fixture: {total - bad}/{total} passed")
     return 1 if bad else 0
 

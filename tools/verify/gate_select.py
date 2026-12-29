@@ -11,6 +11,10 @@ A cache hit cites the cached counts with its key (gate_cache.py);
 CI runs the exact tree with ZC_GATE_CACHE=off.
 Override: ZC_GATE_SCOPE=none|abbrev|full (or --scope);
 none requires the same proof as automatic selection.
+A candidate sitting directly on the current base with no tested-base
+evidence (ZC_GATE_TESTED_BASE / --tested-base, the base it was
+originally tested on) fails closed to full: a rebase hides incoming
+changes from every diff, so an empty incoming set proves nothing.
 """
 import argparse
 import fnmatch
@@ -92,8 +96,15 @@ def catching_gates(changed, touch):
     return gates
 
 
-def select(changed, touch=(), incoming=(), *, inert_rebase=False):
-    """Return (scope, catching); callers must prove any inert carry-over."""
+def select(changed, touch=(), incoming=(), *, inert_rebase=False,
+           unknown_incoming=False):
+    """Return (scope, catching); callers must prove any inert carry-over.
+
+    unknown_incoming: the candidate sits directly on the current base
+    with no tested-base evidence, so it may have been rebased over
+    incoming changes that are no longer visible in any diff. Fail
+    closed to full rather than classify on an empty incoming set.
+    """
     changed = list(changed)
     if inert_rebase:
         return "none", []
@@ -101,7 +112,8 @@ def select(changed, touch=(), incoming=(), *, inert_rebase=False):
     touch_hit = any(glob_match(p, t) for p in incoming for t in touch)
     shared = any(is_shared(p) for p in changed) or \
         any(is_shared(p) for p in incoming)
-    scope = "full" if (overlap or touch_hit or shared) else "abbrev"
+    scope = "full" if (overlap or touch_hit or shared
+                       or unknown_incoming) else "abbrev"
     return scope, catching_gates(changed + list(incoming), touch)
 
 
@@ -184,7 +196,10 @@ def main():
     args = ap.parse_args()
 
     prior = (args.tested_base, args.tested_head, args.tested_compiler_sha)
-    if any(prior) and not all(prior):
+    # Tested base alone is classification evidence (what the candidate
+    # was originally based on, so incoming movement stays visible after
+    # a rebase); inert carry-over still requires the full trio.
+    if (args.tested_head or args.tested_compiler_sha) and not all(prior):
         ap.error("carry-over requires tested base, head and compiler SHA-256")
     try:
         base, head = revision(args.base), revision("HEAD")
@@ -193,23 +208,36 @@ def main():
                           "--untracked-files=all", "--ignore-submodules=none")
         changed = diff_paths(merge_base, head)
         changed.extend(os.fsdecode(line[3:]) for line in local.split(b"\0") if line)
-        tested_base, tested_head = (revision(prior[0]), revision(prior[1])) if all(prior) else (None, None)
-        if tested_base and not (ancestor(tested_base, base) and ancestor(tested_base, tested_head)):
-            ap.error("tested base must be an ancestor of the tested head and current base")
+        tested_base = revision(prior[0]) if prior[0] else None
+        tested_head = revision(prior[1]) if prior[1] else None
+        if tested_base and not ancestor(tested_base, base):
+            ap.error("tested base must be an ancestor of the current base")
+        if tested_head and not ancestor(tested_base, tested_head):
+            ap.error("tested base must be an ancestor of the tested head")
         incoming = diff_paths(tested_base or merge_base, base)
+        # Candidate directly on the current base with no tested-base
+        # evidence: fresh branch or rebased candidate are
+        # indistinguishable, and a rebase hides incoming changes from
+        # every diff. Fail closed (Sprint 1403); supplying the original
+        # tested base (even equal to the current base for a fresh
+        # branch) restores classification.
+        unknown_incoming = bool(not tested_base and merge_base == base
+                                and (head != base or local))
         touch = claim_touch(base, changed)
-        inert = bool(tested_base and os.environ.get("ZC_GATE_CACHE") != "off" and
+        inert = bool(all(prior) and os.environ.get("ZC_GATE_CACHE") != "off" and
                      prove_inert(tested_base, tested_head, base, head, prior[2], local))
     except subprocess.CalledProcessError as exc:
         ap.error(f"cannot inspect Git revisions: {os.fsdecode(exc.stderr).strip()}")
-    scope, catching = select(changed, touch, incoming, inert_rebase=inert)
+    scope, catching = select(changed, touch, incoming, inert_rebase=inert,
+                             unknown_incoming=unknown_incoming)
     if args.scope == "none" and not inert:
         ap.error("none requires a proven inert rebase of a green candidate")
     if args.scope != "auto":
         scope = args.scope
         catching = catching_gates(changed + incoming, touch) if scope != "none" else []
     print(f"[gate-select] base={base} head={head} changed={len(changed)} "
-          f"incoming={len(incoming)} touch={touch} inert_rebase={inert} scope={scope} "
+          f"incoming={len(incoming)} touch={touch} inert_rebase={inert} "
+          f"unknown_incoming={unknown_incoming} scope={scope} "
           f"catching={catching}")
     if args.print_only:
         return 0
