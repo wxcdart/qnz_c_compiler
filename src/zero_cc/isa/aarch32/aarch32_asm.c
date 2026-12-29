@@ -1009,8 +1009,29 @@ static void aarch32_emit_syscall_asm(ZeroCCCompiler *c, int arg_count, const int
     }
     fprintf(out, "\tadd\tsp, sp, #%d\n", save_bytes);
 }
+/* Text twin of aarch32_emit_clone. */
 static void aarch32_emit_clone_asm(ZeroCCCompiler *c, int arg_count, const int *arg_temps, FILE *out) {
-    aarch32_emit_syscall_asm(c, arg_count, arg_temps, out);
+    static int seq = 0;
+    int id = seq++;
+    int n = (arg_count < 5) ? arg_count : 5;
+    fprintf(out, "\tsub\tsp, sp, #32\n\tstr\tr7, [sp, #24]\n\tstr\tr4, [sp, #28]\n");
+    for (int a = 0; a < n; a++) {
+        int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[a]);
+        if (sp >= 0) {
+            int32_t off = c->regalloc.spill_base_offset + (sp + 1) * 8;
+            fprintf(out, "\tldr\tr12, [%s, #%d]\n\tstr\tr12, [sp, #%d]\n",
+                    BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
+                    (int)zero_cc_frame_disp_at(c, -off, 32), a * 4);
+        } else {
+            int r = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[a]);
+            fprintf(out, "\tstr\t%s, [sp, #%d]\n", aarch32_get_hw_reg_name(r), a * 4);
+        }
+    }
+    for (int a = 0; a < n; a++) fprintf(out, "\tldr\tr%d, [sp, #%d]\n", a, a * 4);
+    fprintf(out, "\tmov\tr7, #120\n\tsvc\t#0\n\tcmp\tr0, #0\n\tbne\t.Lzc_clone%d\n", id);
+    fprintf(out, "\tmov\tr11, #0\n\tldr\tr1, [sp]\n\tldr\tr0, [sp, #4]\n"
+                 "\tadd\tsp, sp, #16\n\tblx\tr1\n\tmov\tr7, #1\n\tsvc\t#0\n\tudf\t#0\n");
+    fprintf(out, ".Lzc_clone%d:\n\tldr\tr7, [sp, #24]\n\tldr\tr4, [sp, #28]\n\tadd\tsp, sp, #32\n", id);
 }
 static void aarch32_emit_inline_asm_asm(ZeroCCCompiler *c, size_t instr_index, FILE *out) {
     (void)c; (void)instr_index; (void)out;

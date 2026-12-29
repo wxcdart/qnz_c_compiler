@@ -4,6 +4,9 @@
 
 - Sprint 1401: docs only — OKF log rotation; oldest `docs/okf/log.md` entries moved
   verbatim to `docs/okf-archive/log-2026.md`, log back under its ~30 KB cap.
+- Sprint 1398: threaded programs built for AArch32 died with an illegal instruction at thread
+  creation. `__zerocc_clone` reused the raw syscall emitter, so the clone flags landed in the
+  syscall-number register and no child entry code was emitted.
 - Sprint 1397: docs only — the historical Sprint 857 patched-template proposal moved
   from `docs/nested_function_contexts.md` to
   `docs/archive/NESTED_FUNCTION_CONTEXTS_857.md`; the live doc now carries only the

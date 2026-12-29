@@ -56,8 +56,68 @@ void aarch32_emit_syscall(ZeroCCCompiler *c, int arg_count, const int *arg_temps
         aarch32_emit_pop_reg(c, save_regs[r]);
     }
 }
+/* OS clone (ARM SYS_clone = 120): flags, child_sp, ptid, tls, ctid in r0-r4.
+ * The child starts on the new stack with fn at [sp] and arg at [sp, #4]
+ * (zeroc_rt_clone layout), calls fn(arg) and exits. */
 void aarch32_emit_clone(ZeroCCCompiler *c, int arg_count, const int *arg_temps) {
-    aarch32_emit_syscall(c, arg_count, arg_temps);
+    int n = (arg_count < 5) ? arg_count : 5;
+    int32_t spill_base_offset = c->regalloc.spill_base_offset;
+    int32_t extra_sp = 8;
+    aarch32_emit_push_reg(c, 7);
+    aarch32_emit_push_reg(c, 4);
+    int src_regs[5] = {0};
+    for (int a = 0; a < n; a++) {
+        int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[a]);
+        int src_reg;
+        if (sp >= 0) {
+            int32_t off = spill_base_offset + (sp + 1) * 8;
+            aarch32_emit_load(c, 12, zero_cc_frame_base_reg(c),
+                              zero_cc_frame_disp_at(c, -off, extra_sp));
+            src_reg = 12;
+        } else {
+            src_reg = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[a]);
+        }
+        src_regs[a] = src_reg;
+        if (src_reg != a) {
+            aarch32_emit_push_reg(c, src_reg);
+            extra_sp += 4;
+        }
+    }
+    for (int a = n - 1; a >= 0; a--) {
+        if (src_regs[a] != a) aarch32_emit_pop_reg(c, a);
+    }
+    if (c->tgt.is_thumb) {
+        thumb_emit_u16(c, 0x2778);          /* movs r7, #120 */
+        thumb_emit_u16(c, 0xDF00);          /* svc #0 */
+        thumb_emit_u16(c, 0x2800);          /* cmp r0, #0 */
+        thumb_emit_u16(c, 0xD108);          /* bne parent */
+        thumb_emit_u32(c, 0xF04F, 0x0B00);  /* mov r11, #0 */
+        thumb_emit_u16(c, 0x9900);          /* ldr r1, [sp] */
+        thumb_emit_u16(c, 0x9801);          /* ldr r0, [sp, #4] */
+        thumb_emit_u16(c, 0xB004);          /* add sp, #16 */
+        thumb_emit_u16(c, 0x4788);          /* blx r1 */
+        thumb_emit_u16(c, 0x2701);          /* movs r7, #1 */
+        thumb_emit_u16(c, 0xDF00);          /* svc #0 */
+        thumb_emit_u16(c, 0xDE00);          /* udf */
+    } else {
+        static const uint32_t seq[] = {
+            0xE3A07078u, /* mov r7, #120 */
+            0xEF000000u, /* svc #0 */
+            0xE3500000u, /* cmp r0, #0 */
+            0x1A000007u, /* bne parent */
+            0xE3A0B000u, /* mov r11, #0 */
+            0xE59D1000u, /* ldr r1, [sp] */
+            0xE59D0004u, /* ldr r0, [sp, #4] */
+            0xE28DD010u, /* add sp, sp, #16 */
+            0xE12FFF31u, /* blx r1 */
+            0xE3A07001u, /* mov r7, #1 (SYS_exit) */
+            0xEF000000u, /* svc #0 */
+            0xE7F000F0u, /* udf */
+        };
+        for (size_t i = 0; i < sizeof(seq) / sizeof(seq[0]); i++) arm32_emit_u32(c, seq[i]);
+    }
+    aarch32_emit_pop_reg(c, 4);
+    aarch32_emit_pop_reg(c, 7);
 }
 
 void aarch32_emit_cmp_zero(ZeroCCCompiler *c, int src_reg) {

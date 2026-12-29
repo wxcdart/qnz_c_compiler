@@ -1,6 +1,7 @@
 /* Sprint 1396: ++/-- on every kind of _Atomic lvalue is one atomic RMW, and
  * a fetch-add or exchange leaves its source value intact. */
 #include <stdio.h>
+#include <pthread.h>
 
 #define N 100000
 static int fail;
@@ -23,7 +24,11 @@ static void *work(void *p) {
 }
 
 int main(void) {
-    work(0); work(0); work(0);
+    pthread_t a, b, c;
+    pthread_create(&a, 0, work, 0);
+    pthread_create(&b, 0, work, 0);
+    pthread_create(&c, 0, work, 0);
+    pthread_join(a, 0); pthread_join(b, 0); pthread_join(c, 0);
     CHECK(gi == 3 * N && gd == -3 * N && gq == 3 * N && ar[1] == 3 * N && ar[0] == 0);
     CHECK(gs == (unsigned short)(3 * N) && gl == 3 * N && st.m == 3 * N);
     CHECK(st.c == (unsigned char)(3 * N) && u == 3 * N);

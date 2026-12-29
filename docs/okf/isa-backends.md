@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-29T12:30:00-05:00
+timestamp: 2026-12-29T13:20:00-05:00
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1136,6 +1136,12 @@ call must keep them in step (`loop_idiom` does).
 [System V AMD64 ABI](./abi-sysv-x86_64.md) ·
 [IR & regalloc](./ir-and-regalloc.md) ·
 [Optimization passes](./optimization-passes.md)
+
+## Thread clone (`__zerocc_clone`)
+Every Linux backend, AArch32 included (1398), moves the five arguments into
+the kernel's registers, issues `clone`, and in the child calls `fn(arg)` from
+the new stack and exits. The raw syscall emitter cannot stand in for it.
+Known gap: AArch32 `-mthumb -c` objects are broken independently of this.
 
 ## Atomic compound assignment & CAS (539; complex 569/574)
 

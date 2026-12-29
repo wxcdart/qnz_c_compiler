@@ -17,6 +17,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 ## 2026-12-29
 
 - **Sprint 1401** — OKF log rotation: oldest entries moved verbatim to the 2026 archive; log back under its ~30 KB cap.
+- **Sprint 1398** — AArch32 clone: syscall 120 plus child entry (ARM, Thumb, text twin).
 - **Sprint 1397** — historical Sprint 857 nested-context proposal archived; live doc keeps the Sprint 865 W^X pool contract only.
 - **Sprint 1396** — atomic increment/decrement; x86-64 fetch-add/exchange source register.
 - **Sprint 1395** — static pointer conditionals that begin with an address.
