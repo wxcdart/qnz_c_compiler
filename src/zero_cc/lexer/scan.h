@@ -618,6 +618,7 @@ static int zero_cc_scan_number(ZeroCCLexer *lx, ZeroCCToken *tok) {
         }
     }
     tok->num_val = (int64_t)uval;
+    tok->int_nondecimal = parse_str[0] == '0';
 
     size_t consumed_clean = (endptr && endptr > parse_str) ? (size_t)(endptr - parse_str) : 0;
     size_t matched = 0;

@@ -198,6 +198,13 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
             break;
         }
 
+        /* C99 6.4.4.4p10: an unprefixed character constant converts from
+         * plain char, so '\xff' is -1 where char is signed. */
+        if (tok->type == TK_CHAR_LIT && !tok->is_wide && !tok->int_suffix &&
+            tok->num_val > INT8_MAX && tok->num_val <= UINT8_MAX &&
+            !zc_plain_char_unsigned(c))
+            tok->num_val -= UINT8_MAX + 1;
+
         /* #pragma pack: record position-based event, drop from token stream */
         if (tok->type == TK_HASH && tok->src) {
             const char *q = tok->src + 1;

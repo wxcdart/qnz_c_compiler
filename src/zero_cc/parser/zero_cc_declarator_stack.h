@@ -112,6 +112,18 @@ typedef struct ZeroCCDeclarator {
 /* Forward declarations */
 static inline bool zero_cc_ast_eval_const(ZeroCCASTArena *arena, ASTRef ref, int64_t *out);
 
+/* The AST constant fold is untyped. For a dimension it found constant, take the
+ * value from the typed constant evaluator, which applies C's conversions. */
+static inline int64_t zc_typed_dim(ZeroCCCompiler *c, size_t start, int64_t untyped) {
+    size_t save = c->lex.token_pos;
+    c->lex.token_pos = start;
+    int64_t v = zero_cc_eval_const_expr(c);
+    if (c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) v = untyped;
+    c->lex.token_pos = save;
+    return v;
+}
+
+
 static inline ZeroCCType zero_cc_resolve_base_type(ZeroCCCompiler *c, ZeroCCTokType t, const char *s);
 
 /* Initialize declarator struct */
@@ -874,7 +886,8 @@ static inline void zero_cc_parse_param_list(
                         ASTRef de = parse_expr_ast_internal(c, arena);
                         c->lex.token_pos = dim_end;
                         int64_t fixed = 0;
-                        bool constant = zero_cc_ast_eval_const(arena, de, &fixed) && fixed > 0;
+                        bool constant = zero_cc_ast_eval_const(arena, de, &fixed) &&
+                                        (fixed = zc_typed_dim(c, dim_start, fixed)) > 0;
                         p_dims[n_suffs] = constant ? (ssize_t)fixed : 0;
                         p_dim_exprs[n_suffs] = constant ? AST_NULL : de;
                     }
@@ -1221,6 +1234,7 @@ static inline bool zero_cc_parse_declarator_internal(
                 c->lex.token_pos++;
                 arr_chunk.array_len = 0;
             } else {
+                size_t dim_start = c->lex.token_pos;
                 ASTRef dim_expr = parse_expr_ast_internal(c, arena);
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) {
                     c->lex.token_pos++;
@@ -1229,7 +1243,8 @@ static inline bool zero_cc_parse_declarator_internal(
                     return false;
                 }
                 int64_t cval = 0;
-                if (zero_cc_ast_eval_const(arena, dim_expr, &cval) && cval >= 0) {
+                if (zero_cc_ast_eval_const(arena, dim_expr, &cval) &&
+                    (cval = zc_typed_dim(c, dim_start, cval)) >= 0) {
                     arr_chunk.array_len = (size_t)cval;
                 } else {
                     arr_chunk.is_vla = true;

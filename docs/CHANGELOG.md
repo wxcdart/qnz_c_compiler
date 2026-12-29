@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1375: constant expressions now follow C's integer types. Static initializers,
+  array sizes and `_Static_assert` with unsigned operands (`-1u >> 1`, `5u - 10 > 0`)
+  were computed in 64-bit signed arithmetic and could be silently wrong. `'\xff'` is now
+  -1 where `char` is signed (it was 255), and a static `double` initialized from a
+  large unsigned constant is no longer negative.
 - Sprint 1374: `__attribute__((packed))` enums now take the narrowest integer type, as
   gcc does (before: 4 bytes, and several spellings did not compile). Enums with values
   wider than 32 bits are 8 bytes. `enum E : signed char` globals no longer read as

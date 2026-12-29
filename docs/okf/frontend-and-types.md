@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-29T00:18:00Z
+timestamp: 2026-12-29T01:11:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -106,6 +106,8 @@ walkers outside the SysV classifier are not yet named slices.
 - `__builtin_convertvector(expr, dest_type)` parses its second argument as a type name and lowers as a cast (same-size vectors reinterpret). `__builtin_bswap64` is a builtin (byte-extract/shift/OR; byte *i* moves to position `7−i`, shift `56−8·i`), never an external call.
 - Unrecognized `__builtin_*`/`__sync_*`/`__atomic_*`/`__zerocc_*` identifiers are implicit function declarations, but the return type comes from `type_builtin_libc_return()` (`semantic/type.h`, both identifier-typing sites): `void *` for `malloc/calloc/realloc/memcpy/memmove/memchr/memset/return_address/frame_address`; `unsigned long` for `strlen/object_size` (the latter folded by `zc_objsize_walk`); `char *` for `strcpy/strncpy/strcat/strchr/strrchr/strstr`; `void` for `abort/exit/free`; `float`/`double` for `sqrtf`/`sqrt`; `int` for `memcmp/strcmp/strncmp/printf/fprintf/sprintf/snprintf/puts/putchar/fputc/fputs`; math builtins rename to libc names with matching return typing (`double` family → `double`, `f` → `float`, `l` modeled as `double`); complex builtins type as complex/element (see §7); `__builtin_{inf,nan,nans}` and `__builtin_issignaling` type by suffix (128-family → `__float128`, as do `*f128` libm spellings); otherwise legacy implicit `int`. Typing a pointer-returning builtin as `int` truncates the result to 32 bits — fatal under 48-bit JIT addresses.
 - `__builtin_return_address(level)`/`__builtin_frame_address(level)` type as `void *`, force a frame (`has_frame_address` disables frameless/frame-pointer-omission), and walk the saved-FP chain: saved FP at `0(FP)`, return address at `8(FP)` (`4(FP)` on RV32).
+
+- Typed constant folding (1375): when both operands of a constant expression have a known C type (`int_tag`), `zc_cv_typed_binop` applies the integer promotions and usual arithmetic conversions and wraps to the result type; values of unknown type (CTFE locals, const globals, most builtins) keep untyped 64-bit folding. Array dimensions found constant by the untyped AST fold take their value from this evaluator. An unprefixed character constant converts from plain char at lexing, so `'\xff'` is -1 where char is signed. Open: `#if` evaluates character constants as unsigned; a runtime expression types an unsuffixed decimal past `INT_MAX` as before.
 
 ## 4. Declarators, typedefs, function pointers, prototypes
 

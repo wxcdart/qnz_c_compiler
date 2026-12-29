@@ -491,8 +491,12 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
          * sizeof(int). */
         uint8_t suf = c->lex.tokens[*pos].int_suffix;
         int64_t v = c->lex.tokens[*pos].num_val;
+        bool nondec = c->lex.tokens[*pos].int_nondecimal;
         (*pos)++;
         ZeroCCType elem = zc_type_integer_literal(c, suf, v);
+        /* An unsuffixed decimal constant past INT_MAX is signed (64-bit). */
+        if (!nondec && !(suf & (16 | 4 | 2 | 1)) && v > INT32_MAX && v <= (int64_t)UINT32_MAX)
+            elem = zero_cc_type_int64();
         return suf & 8 ? zero_cc_type_complex(&elem) : elem;
     }
     if (t == TK_FLOAT) {
@@ -756,8 +760,11 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
             }
             return ty;
         }
-        if (zero_cc_find_enum_const(c, name)) {
-            return zero_cc_type_int();
+        const ZeroCCEnumConst *ec = zero_cc_find_enum_const(c, name);
+        if (ec) {
+            if (ec->value >= INT32_MIN && ec->value <= INT32_MAX) return zero_cc_type_int();
+            if (ec->value < 0) return zero_cc_type_int64();
+            return ec->value <= (int64_t)UINT32_MAX ? zero_cc_type_uint32() : zero_cc_type_uint64();
         }
         /* Unknown identifier */
         diag_report_error_at_token(c, "unknown identifier '%s'", c->lex.tokens[*pos - 1].str_val);

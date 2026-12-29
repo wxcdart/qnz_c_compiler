@@ -2,6 +2,11 @@
 #include <string.h>
 #include "zero_cc/parser/const_eval.h"
 
+/* An integer's value as a double; unsigned values keep their magnitude. */
+static double zc_cv_num(ZCConstVal v) {
+    return v.signed_ ? (double)v.i : (double)(uint64_t)v.i;
+}
+
 ZCConstVal zc_cv_int(int64_t i) {
     ZCConstVal v;
     v.kind = ZC_CV_INT;
@@ -235,12 +240,12 @@ ZCConstVal zc_cv_cast(ZCConstVal v, ZeroCCType ty) {
         return zc_cv_ptr((uint8_t *)(uintptr_t)addr, esz, etag);
     }
     if (ty.is_complex) {
-        double r = (v.kind == ZC_CV_INT || v.kind == ZC_CV_PTR) ? (double)v.i : v.r;
+        double r = (v.kind == ZC_CV_INT || v.kind == ZC_CV_PTR) ? zc_cv_num(v) : v.r;
         double im = (v.kind == ZC_CV_COMPLEX) ? v.im : 0.0;
         return zc_cv_complex(r, im);
     }
     if (ty.tag == TYPE_FLOAT || ty.tag == TYPE_DOUBLE) {
-        double r = (v.kind == ZC_CV_INT || v.kind == ZC_CV_PTR) ? (double)v.i : v.r;
+        double r = (v.kind == ZC_CV_INT || v.kind == ZC_CV_PTR) ? zc_cv_num(v) : v.r;
         return zc_cv_float(r);
     }
     /* GNU __int128 cast target: widen the 64-bit value into (hi, lo),
@@ -295,15 +300,15 @@ ZCConstVal zc_cv_add(ZCConstVal a, ZCConstVal b) {
         return zc_cv_ptr(np, esz, b.ptr_elem_tag);
     }
     if (a.kind == ZC_CV_COMPLEX || b.kind == ZC_CV_COMPLEX) {
-        double ar = (a.kind == ZC_CV_INT) ? (double)a.i : a.r;
+        double ar = (a.kind == ZC_CV_INT) ? zc_cv_num(a) : a.r;
         double ai = (a.kind == ZC_CV_COMPLEX) ? a.im : 0.0;
-        double br = (b.kind == ZC_CV_INT) ? (double)b.i : b.r;
+        double br = (b.kind == ZC_CV_INT) ? zc_cv_num(b) : b.r;
         double bi = (b.kind == ZC_CV_COMPLEX) ? b.im : 0.0;
         return zc_cv_complex(ar + br, ai + bi);
     }
     if (a.kind == ZC_CV_FLOAT || b.kind == ZC_CV_FLOAT) {
-        double ar = (a.kind == ZC_CV_INT) ? (double)a.i : a.r;
-        double br = (b.kind == ZC_CV_INT) ? (double)b.i : b.r;
+        double ar = (a.kind == ZC_CV_INT) ? zc_cv_num(a) : a.r;
+        double br = (b.kind == ZC_CV_INT) ? zc_cv_num(b) : b.r;
         return zc_cv_float(ar + br);
     }
     if (a.w128 || b.w128) {  /* 128-bit add (Sprint 109) */
@@ -332,15 +337,15 @@ ZCConstVal zc_cv_sub(ZCConstVal a, ZCConstVal b) {
         return zc_cv_int((int64_t)(diff / esz));
     }
     if (a.kind == ZC_CV_COMPLEX || b.kind == ZC_CV_COMPLEX) {
-        double ar = (a.kind == ZC_CV_INT) ? (double)a.i : a.r;
+        double ar = (a.kind == ZC_CV_INT) ? zc_cv_num(a) : a.r;
         double ai = (a.kind == ZC_CV_COMPLEX) ? a.im : 0.0;
-        double br = (b.kind == ZC_CV_INT) ? (double)b.i : b.r;
+        double br = (b.kind == ZC_CV_INT) ? zc_cv_num(b) : b.r;
         double bi = (b.kind == ZC_CV_COMPLEX) ? b.im : 0.0;
         return zc_cv_complex(ar - br, ai - bi);
     }
     if (a.kind == ZC_CV_FLOAT || b.kind == ZC_CV_FLOAT) {
-        double ar = (a.kind == ZC_CV_INT) ? (double)a.i : a.r;
-        double br = (b.kind == ZC_CV_INT) ? (double)b.i : b.r;
+        double ar = (a.kind == ZC_CV_INT) ? zc_cv_num(a) : a.r;
+        double br = (b.kind == ZC_CV_INT) ? zc_cv_num(b) : b.r;
         return zc_cv_float(ar - br);
     }
     if (a.w128 || b.w128) {  /* 128-bit sub (Sprint 109) */
@@ -359,15 +364,15 @@ ZCConstVal zc_cv_sub(ZCConstVal a, ZCConstVal b) {
 
 ZCConstVal zc_cv_mul(ZCConstVal a, ZCConstVal b) {
     if (a.kind == ZC_CV_COMPLEX || b.kind == ZC_CV_COMPLEX) {
-        double ar = (a.kind == ZC_CV_INT) ? (double)a.i : a.r;
+        double ar = (a.kind == ZC_CV_INT) ? zc_cv_num(a) : a.r;
         double ai = (a.kind == ZC_CV_COMPLEX) ? a.im : 0.0;
-        double br = (b.kind == ZC_CV_INT) ? (double)b.i : b.r;
+        double br = (b.kind == ZC_CV_INT) ? zc_cv_num(b) : b.r;
         double bi = (b.kind == ZC_CV_COMPLEX) ? b.im : 0.0;
         return zc_cv_complex(ar * br - ai * bi, ar * bi + ai * br);
     }
     if (a.kind == ZC_CV_FLOAT || b.kind == ZC_CV_FLOAT) {
-        double ar = (a.kind == ZC_CV_INT) ? (double)a.i : a.r;
-        double br = (b.kind == ZC_CV_INT) ? (double)b.i : b.r;
+        double ar = (a.kind == ZC_CV_INT) ? zc_cv_num(a) : a.r;
+        double br = (b.kind == ZC_CV_INT) ? zc_cv_num(b) : b.r;
         return zc_cv_float(ar * br);
     }
     if (a.w128 || b.w128) {  /* low 128 bits of the 128x128 product (Sprint 109) */
@@ -421,17 +426,17 @@ void zc_cv_udiv128(uint64_t alo, uint64_t ahi,
 
 ZCConstVal zc_cv_div(ZCConstVal a, ZCConstVal b) {
     if (a.kind == ZC_CV_COMPLEX || b.kind == ZC_CV_COMPLEX) {
-        double ar = (a.kind == ZC_CV_INT) ? (double)a.i : a.r;
+        double ar = (a.kind == ZC_CV_INT) ? zc_cv_num(a) : a.r;
         double ai = (a.kind == ZC_CV_COMPLEX) ? a.im : 0.0;
-        double br = (b.kind == ZC_CV_INT) ? (double)b.i : b.r;
+        double br = (b.kind == ZC_CV_INT) ? zc_cv_num(b) : b.r;
         double bi = (b.kind == ZC_CV_COMPLEX) ? b.im : 0.0;
         double denom = br * br + bi * bi;
         if (denom == 0.0) return zc_cv_complex(0.0, 0.0);
         return zc_cv_complex((ar * br + ai * bi) / denom, (ai * br - ar * bi) / denom);
     }
     if (a.kind == ZC_CV_FLOAT || b.kind == ZC_CV_FLOAT) {
-        double ar = (a.kind == ZC_CV_INT) ? (double)a.i : a.r;
-        double br = (b.kind == ZC_CV_INT) ? (double)b.i : b.r;
+        double ar = (a.kind == ZC_CV_INT) ? zc_cv_num(a) : a.r;
+        double br = (b.kind == ZC_CV_INT) ? zc_cv_num(b) : b.r;
         return zc_cv_float(br != 0.0 ? ar / br : 0.0);
     }
     if (a.w128 || b.w128) {  /* 128-bit div (Sprint 109) */
@@ -499,15 +504,15 @@ ZCConstVal zc_cv_mod(ZCConstVal a, ZCConstVal b) {
 
 ZCConstVal zc_cv_eq(ZCConstVal a, ZCConstVal b) {
     if (a.kind == ZC_CV_COMPLEX || b.kind == ZC_CV_COMPLEX) {
-        double ar = (a.kind == ZC_CV_INT) ? (double)a.i : a.r;
+        double ar = (a.kind == ZC_CV_INT) ? zc_cv_num(a) : a.r;
         double ai = (a.kind == ZC_CV_COMPLEX) ? a.im : 0.0;
-        double br = (b.kind == ZC_CV_INT) ? (double)b.i : b.r;
+        double br = (b.kind == ZC_CV_INT) ? zc_cv_num(b) : b.r;
         double bi = (b.kind == ZC_CV_COMPLEX) ? b.im : 0.0;
         return zc_cv_int((ar == br && ai == bi) ? 1 : 0);
     }
     if (a.kind == ZC_CV_FLOAT || b.kind == ZC_CV_FLOAT) {
-        double ar = (a.kind == ZC_CV_INT) ? (double)a.i : a.r;
-        double br = (b.kind == ZC_CV_INT) ? (double)b.i : b.r;
+        double ar = (a.kind == ZC_CV_INT) ? zc_cv_num(a) : a.r;
+        double br = (b.kind == ZC_CV_INT) ? zc_cv_num(b) : b.r;
         return zc_cv_int(ar == br ? 1 : 0);
     }
     if (a.w128 || b.w128) {  /* 128-bit (Sprint 109) */
@@ -534,8 +539,8 @@ ZCConstVal zc_cv_cmp(ZeroCCTokType op, ZCConstVal a, ZCConstVal b) {
         return zc_cv_int(res);
     }
     if (a.kind == ZC_CV_FLOAT || b.kind == ZC_CV_FLOAT || a.kind == ZC_CV_COMPLEX || b.kind == ZC_CV_COMPLEX) {
-        double ar = (a.kind == ZC_CV_INT) ? (double)a.i : a.r;
-        double br = (b.kind == ZC_CV_INT) ? (double)b.i : b.r;
+        double ar = (a.kind == ZC_CV_INT) ? zc_cv_num(a) : a.r;
+        double br = (b.kind == ZC_CV_INT) ? zc_cv_num(b) : b.r;
         int res = 0;
         if (op == TK_LT) res = (ar < br);
         else if (op == TK_GT) res = (ar > br);
@@ -579,4 +584,84 @@ ZCConstVal zc_cv_cmp(ZeroCCTokType op, ZCConstVal a, ZCConstVal b) {
         else if (op == TK_GE) res = (left >= right);
     }
     return zc_cv_int(res);
+}
+
+/* Typed integer folding (C99 6.3.1): when both operands' C types are known,
+ * arithmetic happens in the converted type and wraps to it. Values whose type
+ * is unknown (TYPE_VOID) keep the untyped 64-bit folding. */
+bool zc_cv_typed(ZCConstVal v) {
+    return v.kind == ZC_CV_INT && !v.w128 &&
+           v.int_tag >= TYPE_BOOL && v.int_tag <= TYPE_UINT64;
+}
+
+static uint8_t zc_cv_promoted(uint8_t tag) {
+    return tag < TYPE_INT32 ? TYPE_INT32 : tag;
+}
+
+static uint8_t zc_cv_common(uint8_t a, uint8_t b) {
+    a = zc_cv_promoted(a);
+    b = zc_cv_promoted(b);
+    /* Tags are widths: a 64-bit signed type holds every uint32 value. */
+    if (a == TYPE_UINT64 || b == TYPE_UINT64) return TYPE_UINT64;
+    if (a == TYPE_INT64 || b == TYPE_INT64) return TYPE_INT64;
+    if (a == TYPE_UINT32 || b == TYPE_UINT32) return TYPE_UINT32;
+    return TYPE_INT32;
+}
+
+static ZCConstVal zc_cv_wrap(uint64_t bits, uint8_t tag) {
+    if (tag == TYPE_INT32) bits = (uint64_t)(int64_t)(int32_t)(uint32_t)bits;
+    else if (tag == TYPE_UINT32) bits = (uint32_t)bits;
+    ZCConstVal r = zc_cv_int((int64_t)bits);
+    r.signed_ = tag == TYPE_INT32 || tag == TYPE_INT64;
+    r.int_tag = tag;
+    return r;
+}
+
+ZCConstVal zc_cv_typed_unary(ZeroCCTokType op, ZCConstVal v) {
+    uint64_t x = (uint64_t)v.i;
+    return zc_cv_wrap(op == TK_MINUS ? 0 - x : op == TK_TILDE ? ~x : x,
+                      zc_cv_promoted(v.int_tag));
+}
+
+/* The value of `cond ? a : b`, in the arms' common type. */
+ZCConstVal zc_cv_typed_arm(ZCConstVal chosen, ZCConstVal a, ZCConstVal b) {
+    return zc_cv_wrap((uint64_t)chosen.i, zc_cv_common(a.int_tag, b.int_tag));
+}
+
+ZCConstVal zc_cv_typed_binop(ZeroCCTokType op, ZCConstVal a, ZCConstVal b) {
+    bool shift = op == TK_SHL || op == TK_SHR;
+    uint8_t tag = shift ? zc_cv_promoted(a.int_tag) : zc_cv_common(a.int_tag, b.int_tag);
+    ZCConstVal l = zc_cv_wrap((uint64_t)a.i, tag);
+    ZCConstVal r = shift ? b : zc_cv_wrap((uint64_t)b.i, tag);
+    uint64_t x = (uint64_t)l.i, y = (uint64_t)r.i;
+    bool sg = l.signed_;
+    if (op == TK_EQ || op == TK_NE)
+        return zc_cv_wrap((x == y) == (op == TK_EQ), TYPE_INT32);
+    if (op == TK_LT || op == TK_GT || op == TK_LE || op == TK_GE) {
+        bool lt = sg ? l.i < r.i : x < y;
+        bool gt = sg ? l.i > r.i : x > y;
+        bool res = op == TK_LT ? lt : op == TK_GT ? gt : op == TK_LE ? !gt : !lt;
+        return zc_cv_wrap(res, TYPE_INT32);
+    }
+    unsigned n = (unsigned)y & 63;
+    bool by_minus_one = sg && r.i == -1;
+    uint64_t v = 0;
+    switch (op) {
+        case TK_PLUS:  v = x + y; break;
+        case TK_MINUS: v = x - y; break;
+        case TK_STAR:  v = x * y; break;
+        case TK_SLASH:
+            v = !y ? 0 : by_minus_one ? 0 - x : sg ? (uint64_t)(l.i / r.i) : x / y;
+            break;
+        case TK_PERCENT:
+            v = !y || by_minus_one ? 0 : sg ? (uint64_t)(l.i % r.i) : x % y;
+            break;
+        case TK_AMP:   v = x & y; break;
+        case TK_PIPE:  v = x | y; break;
+        case TK_CARET: v = x ^ y; break;
+        case TK_SHL:   v = x << n; break;
+        case TK_SHR:   v = sg ? (uint64_t)(l.i >> n) : x >> n; break;
+        default: break;
+    }
+    return zc_cv_wrap(v, tag);
 }

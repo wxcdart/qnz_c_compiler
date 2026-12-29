@@ -166,7 +166,8 @@ double zc_eval_const_fp_primary(ZeroCCCompiler *c) {
         v = c->lex.tokens[c->lex.token_pos].float_val;
         c->lex.token_pos++;
     } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_NUM) {
-        v = (double)c->lex.tokens[c->lex.token_pos].num_val;
+        /* A negative literal value is a wrapped unsigned 64-bit constant. */
+        v = (double)(uint64_t)c->lex.tokens[c->lex.token_pos].num_val;
         c->lex.token_pos++;
     } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_CHAR_LIT) {
         v = (double)c->lex.tokens[c->lex.token_pos].num_val;

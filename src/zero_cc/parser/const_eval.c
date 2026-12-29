@@ -549,7 +549,8 @@ ZCConstVal parse_conditional(ZeroCCCompiler *c, size_t *pos)
         if (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_COLON) (*pos)++;
         ZCConstVal f = parse_conditional(c, pos);
         left = zc_cv_is_true(left) ? t : f;
-        if (t.int_tag != f.int_tag) left.int_tag = TYPE_VOID;
+        if (zc_cv_typed(t) && zc_cv_typed(f)) left = zc_cv_typed_arm(left, t, f);
+        else if (t.int_tag != f.int_tag) left.int_tag = TYPE_VOID;
     }
     return left;
 }
@@ -561,6 +562,7 @@ ZCConstVal parse_logical_or(ZeroCCCompiler *c, size_t *pos)
         (*pos)++;
         ZCConstVal right = parse_logical_and(c, pos);
         left = zc_cv_int(zc_cv_is_true(left) || zc_cv_is_true(right));
+        left.int_tag = TYPE_INT32;
     }
     return left;
 }
@@ -572,6 +574,7 @@ ZCConstVal parse_logical_and(ZeroCCCompiler *c, size_t *pos)
         (*pos)++;
         ZCConstVal right = parse_bitor(c, pos);
         left = zc_cv_int(zc_cv_is_true(left) && zc_cv_is_true(right));
+        left.int_tag = TYPE_INT32;
     }
     return left;
 }
@@ -582,7 +585,9 @@ ZCConstVal parse_bitor(ZeroCCCompiler *c, size_t *pos)
     while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_PIPE) {
         (*pos)++;
         ZCConstVal right = parse_bitxor(c, pos);
-        if (left.w128 || right.w128) {  /* 128-bit (Sprint 109) */
+        if (zc_cv_typed(left) && zc_cv_typed(right)) {
+            left = zc_cv_typed_binop(TK_PIPE, left, right);
+        } else if (left.w128 || right.w128) {  /* 128-bit (Sprint 109) */
             left = zc_cv_promote128(left);
             right = zc_cv_promote128(right);
             left.i = left.i | right.i;
@@ -602,7 +607,9 @@ ZCConstVal parse_bitxor(ZeroCCCompiler *c, size_t *pos)
     while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_CARET) {
         (*pos)++;
         ZCConstVal right = parse_bitand(c, pos);
-        if (left.w128 || right.w128) {  /* 128-bit (Sprint 109) */
+        if (zc_cv_typed(left) && zc_cv_typed(right)) {
+            left = zc_cv_typed_binop(TK_CARET, left, right);
+        } else if (left.w128 || right.w128) {  /* 128-bit (Sprint 109) */
             left = zc_cv_promote128(left);
             right = zc_cv_promote128(right);
             left.i = left.i ^ right.i;
@@ -622,7 +629,9 @@ ZCConstVal parse_bitand(ZeroCCCompiler *c, size_t *pos)
     while (*pos < c->lex.token_count && c->lex.tokens[*pos].type == TK_AMP) {
         (*pos)++;
         ZCConstVal right = parse_equality(c, pos);
-        if (left.w128 || right.w128) {  /* 128-bit (Sprint 109) */
+        if (zc_cv_typed(left) && zc_cv_typed(right)) {
+            left = zc_cv_typed_binop(TK_AMP, left, right);
+        } else if (left.w128 || right.w128) {  /* 128-bit (Sprint 109) */
             left = zc_cv_promote128(left);
             right = zc_cv_promote128(right);
             left.i = left.i & right.i;
@@ -644,7 +653,9 @@ ZCConstVal parse_equality(ZeroCCCompiler *c, size_t *pos)
         if (op == TK_EQ || op == TK_NE) {
             (*pos)++;
             ZCConstVal right = parse_relational(c, pos);
-            if (op == TK_EQ)
+            if (zc_cv_typed(left) && zc_cv_typed(right))
+                left = zc_cv_typed_binop(op, left, right);
+            else if (op == TK_EQ)
                 left = zc_cv_eq(left, right);
             else
                 left = zc_cv_ne(left, right);
@@ -663,7 +674,8 @@ ZCConstVal parse_relational(ZeroCCCompiler *c, size_t *pos)
         if (op == TK_LT || op == TK_GT || op == TK_LE || op == TK_GE) {
             (*pos)++;
             ZCConstVal right = parse_shift(c, pos);
-            left = zc_cv_cmp(op, left, right);
+            left = zc_cv_typed(left) && zc_cv_typed(right)
+                       ? zc_cv_typed_binop(op, left, right) : zc_cv_cmp(op, left, right);
         } else {
             break;
         }
@@ -680,7 +692,9 @@ ZCConstVal parse_shift(ZeroCCCompiler *c, size_t *pos)
             (*pos)++;
             ZCConstVal right = parse_additive(c, pos);
             unsigned n = (unsigned)right.i;
-            if (left.w128 && left.kind == ZC_CV_INT) {
+            if (zc_cv_typed(left) && zc_cv_typed(right)) {
+                left = zc_cv_typed_binop(op, left, right);
+            } else if (left.w128 && left.kind == ZC_CV_INT) {
                 /* 128-bit shift: counts up to 127 are meaningful (Sprint 109) */
                 uint64_t lo = (uint64_t)left.i, hi = left.hi;
                 if (n >= 128) { lo = 0; hi = 0; }
@@ -803,22 +817,10 @@ ZcConstCheckStatus zc_eval_bounded_integer_offset(ZeroCCCompiler *c, size_t star
     return ZC_CONST_CHECK_OK;
 }
 
-/* Only change a proven 32-bit unsigned arithmetic result. Untracked
- * operand types and the signed/wide/pointer/FP paths keep their old folding. */
 static ZCConstVal zc_const_ordinary_binop(ZeroCCTokType op, ZCConstVal a, ZCConstVal b) {
-    bool narrow = a.kind == ZC_CV_INT && b.kind == ZC_CV_INT && !a.w128 && !b.w128 &&
-        a.int_tag >= TYPE_BOOL && a.int_tag <= TYPE_UINT32 &&
-        b.int_tag >= TYPE_BOOL && b.int_tag <= TYPE_UINT32;
-    if (narrow && (a.int_tag == TYPE_UINT32 || b.int_tag == TYPE_UINT32)) {
-        ZeroCCType type = zero_cc_type_uint32();
-        ZCConstVal result = zc_const_unsigned_binop(op, type, zc_cv_cast(a, type), zc_cv_cast(b, type));
-        result.int_tag = TYPE_UINT32;
-        return result;
-    }
-    ZCConstVal result = op == TK_PLUS ? zc_cv_add(a, b) : op == TK_MINUS ? zc_cv_sub(a, b) :
+    if (zc_cv_typed(a) && zc_cv_typed(b)) return zc_cv_typed_binop(op, a, b);
+    return op == TK_PLUS ? zc_cv_add(a, b) : op == TK_MINUS ? zc_cv_sub(a, b) :
         op == TK_STAR ? zc_cv_mul(a, b) : op == TK_SLASH ? zc_cv_div(a, b) : zc_cv_mod(a, b);
-    if (narrow) result.int_tag = TYPE_INT32; /* integer promotions below int */
-    return result;
 }
 
 ZCConstVal parse_additive(ZeroCCCompiler *c, size_t *pos)
@@ -1021,7 +1023,8 @@ ZCConstVal parse_unary(ZeroCCCompiler *c, size_t *pos)
     ZeroCCTokType t = c->lex.tokens[*pos].type;
     if (t == TK_PLUS) {
         (*pos)++;
-        return parse_unary(c, pos);
+        ZCConstVal v = parse_unary(c, pos);
+        return zc_cv_typed(v) ? zc_cv_typed_unary(TK_PLUS, v) : v;
     }
     if (t == TK_MINUS) {
         size_t at = (*pos)++;
@@ -1034,7 +1037,7 @@ ZCConstVal parse_unary(ZeroCCCompiler *c, size_t *pos)
         }
         if (v.kind == ZC_CV_COMPLEX) return zc_cv_complex(-v.r, -v.im);
         if (v.kind == ZC_CV_FLOAT) return zc_cv_float(-v.r);
-        return zc_cv128_neg(v);
+        return zc_cv_typed(v) ? zc_cv_typed_unary(TK_MINUS, v) : zc_cv128_neg(v);
     }
     if (t == TK_TILDE) {
         (*pos)++;
@@ -1044,11 +1047,14 @@ ZCConstVal parse_unary(ZeroCCCompiler *c, size_t *pos)
             v.hi = ~v.hi;
             return v;
         }
+        if (zc_cv_typed(v)) return zc_cv_typed_unary(TK_TILDE, v);
         { ZCConstVal r = zc_cv_int(~v.i); r.signed_ = v.signed_; return r; }
     }
     if (t == TK_BANG) {
         (*pos)++;
-        return zc_cv_int(!zc_cv_is_true(parse_unary(c, pos)));
+        ZCConstVal r = zc_cv_int(!zc_cv_is_true(parse_unary(c, pos)));
+        r.int_tag = TYPE_INT32;
+        return r;
     }
     if (t == TK_SIZEOF || t == TK_ALIGNOF) {
         ZCConstVal v = zc_cv_int(t == TK_SIZEOF ? eval_sizeof(c, pos)
@@ -1451,12 +1457,35 @@ bool zc_const_global_scalar(ZeroCCCompiler *c, const char *name,
     return true;
 }
 
+/* C99 6.4.4.1: only a hex/octal/binary constant may take an unsigned type
+ * without a U suffix. */
+static uint8_t zc_literal_tag(ZeroCCCompiler *c, uint8_t suf, int64_t val, bool nondec) {
+    uint8_t tag = (uint8_t)zc_type_integer_literal(c, suf, val).tag;
+    if (suf & 1) return tag;
+    if (val < 0) return TYPE_UINT64;
+    bool narrow_long = !(suf & 4) && (!(suf & 2) || zc_target_is_32bit(c));
+    if (narrow_long && val > INT32_MAX && val <= (int64_t)UINT32_MAX)
+        return nondec ? TYPE_UINT32 : TYPE_INT64;
+    return tag;
+}
+
+/* An enumerator is an int unless its value needs a wider type. */
+static ZCConstVal zc_enumerator_value(int64_t value) {
+    ZCConstVal v = zc_cv_int(value);
+    v.int_tag = value >= INT32_MIN && value <= INT32_MAX ? TYPE_INT32 :
+                value > 0 && value <= (int64_t)UINT32_MAX ? TYPE_UINT32 :
+                value > 0 ? TYPE_UINT64 : TYPE_INT64;
+    v.signed_ = v.int_tag == TYPE_INT32 || v.int_tag == TYPE_INT64;
+    return v;
+}
+
 ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
 {
     ZeroCCTokType t = c->lex.tokens[*pos].type;
     if (t == TK_NUM) {
         int64_t val = c->lex.tokens[*pos].num_val;
         uint8_t suf = c->lex.tokens[*pos].int_suffix;
+        bool nondec = c->lex.tokens[*pos].int_nondecimal;
         (*pos)++;
         if ((suf & 8) != 0) return zc_cv_complex(0.0, (double)val);
         {
@@ -1464,11 +1493,10 @@ ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
             /* U suffix, or a wrapped hex/octal literal past INT64_MAX
              * (its C type is unsigned long): unsigned operand. */
             v.signed_ = !((suf & 0x1) != 0 || val < 0);
-            /* The shared literal type query does not distinguish all large
-             * unsuffixed decimal vs. nondecimal constants. Do not infer a
-             * 32-bit type for those or for out-of-range long constants. */
-            if ((suf & 1) ? (uint64_t)val <= UINT32_MAX : (uint64_t)val <= INT32_MAX)
-                v.int_tag = zc_type_integer_literal(c, suf, val).tag;
+            if (!(suf & (16 | 8))) {
+                v.int_tag = zc_literal_tag(c, suf, val, nondec);
+                v.signed_ = v.int_tag == TYPE_INT32 || v.int_tag == TYPE_INT64;
+            }
             return v;
         }
     }
@@ -1665,7 +1693,7 @@ ZCConstVal parse_primary(ZeroCCCompiler *c, size_t *pos)
         const ZeroCCEnumConst *ec = zero_cc_find_enum_const(c, c->lex.tokens[*pos].str_val);
         if (ec) {
             (*pos)++;
-            return zc_cv_int(ec->value);
+            return zc_enumerator_value(ec->value);
         }
 
         /* C23 constexpr: local variable or parameter reference during CTFE.
