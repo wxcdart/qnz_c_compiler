@@ -8,6 +8,9 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1409 | [perf sum_count byte-compare count reduction vs gcc -O2](in-flight/1409.md) | Develop | claimed | `bb12132071840d2de1965049c04f8b5e3e2e772f` | 2027-01-05T17:13:00-05:00 | 1 |
+| 1410 | [perf copy_loop runtime-scalar splat vectorization vs gcc -O2](in-flight/1410.md) | Develop | claimed | `bb12132071840d2de1965049c04f8b5e3e2e772f` | 2027-01-05T17:13:00-05:00 | 2 after 1409 |
+| 1411 | [perf sieve inner marking loop vs gcc -O2](in-flight/1411.md) | Develop | claimed | `bb12132071840d2de1965049c04f8b5e3e2e772f` | 2027-01-05T17:13:00-05:00 | 3 after 1410 |
 | 1407 | [Thumb-2 machine code for aarch32 -mthumb objects](in-flight/1407.md) | Instinct compiler lane | claimed | `dbae7db39c46988b3f7f569aafe739b2ca6ad497` | 2027-01-05T15:55:43-05:00 |  |
 
 ## Parked claims
