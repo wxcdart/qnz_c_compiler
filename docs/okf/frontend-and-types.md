@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-29T09:15:00Z
+timestamp: 2026-12-29T05:14:00-05:00
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -420,6 +420,10 @@ Sprint 1265: on AArch64 and RISC-V, a member spelled `_Complex _Float128` takes 
 ## Static initializer constness
 
 Sprint 1266: the initializer folders read a variable as zero, so `zc_check_static_init` diagnoses reads of automatic and block-scope objects and of scalar non-const globals in static-storage initializers. Address-of stays valid. It skips initializers with `?:`, `&&` or `||`. Folding block-scope `const`/`constexpr` values there is not implemented.
+
+A function-local scalar `static` whose whole initializer is `&&b - &&a` takes the same label
+difference relocation as a braced element (Sprint 1385). The relocation carries no addend, so
+`&&b - &&a + 4` is diagnosed.
 
 ## Enum member signedness
 

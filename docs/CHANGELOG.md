@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1385: a scalar `static` initialized from a label difference (`&&b - &&a`) holds the
+  difference. It silently held 0 unless braced. Added arithmetic on that difference is now rejected
+  with an error instead of storing 0.
 - Sprint 1384: elements of `U"..."` are unsigned, and so are those of `L"..."` on AArch64 and
   AArch32. Before, they were signed `int`.
 - Sprint 1383: `L'x'` now has `wchar_t`'s signedness, and `#if` treats `'x'` and `L'x'` as

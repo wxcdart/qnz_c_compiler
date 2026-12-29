@@ -3493,6 +3493,8 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                                   sym->static_data_offset, &init_cursor, fam_extra, true);
         return true;
     }
+    if (zero_cc_type_is_integer(&sym->type) &&
+        zc_static_label_difference(c, sym->static_data_offset, sym->type.size)) return true;
     if (sym->type.tag == TYPE_PTR) {
         size_t save = c->lex.token_pos;
         bool ok = false;

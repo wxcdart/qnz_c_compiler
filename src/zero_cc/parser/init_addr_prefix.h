@@ -190,6 +190,30 @@ static inline ZeroCCDataReloc zc_init_label_reloc(const ZcInitLabelAddr *addr, s
     return dr;
 }
 
+/* `static int d = &&b - &&a;`: the constant folder would read it as zero.
+ * Takes the whole initializer at `patch`, or nothing. */
+static inline bool zc_static_label_difference(ZeroCCCompiler *c, size_t patch, size_t width) {
+    ZcAddrPrefix prefix;
+    size_t atom = zc_skip_addr_prefix(c, c->lex.token_pos, &prefix);
+    ZcInitLabelAddr label;
+    if (!zc_init_label_addr(c, atom, prefix.gdepth, true, &label) || !label.second) return false;
+    c->lex.token_pos = label.end;
+    ZeroCCTokType next = label.end < c->lex.token_count ? c->lex.tokens[label.end].type : TK_EOF;
+    if (label.groups || (next != TK_SEMI && next != TK_COMMA)) {
+        diag_report_error_at_token(c, "arithmetic on a label difference in a static initializer is not supported");
+        return true;
+    }
+    if (c->out.data_section.length < patch + width) {
+        size_t grow = patch + width - c->out.data_section.length;
+        zero_cc_buf_ensure(&c->out.data_section, grow);
+        c->out.data_section.length = patch + width;
+    }
+    memset((uint8_t *)c->out.data_section.data + patch, 0, width);
+    ZeroCCDataReloc dr = zc_init_label_reloc(&label, patch, width);
+    zc_record_static_init_reloc(c, &dr);
+    return true;
+}
+
 /* Trailing +/- constant on an address leaf, scaled (Sprint 831). */
 static inline void zc_addr_const_offset(ZeroCCCompiler *c, size_t *ap, size_t scale, size_t *addoff) {
     if (*ap + 1 < c->lex.token_count && c->lex.tokens[*ap + 1].type == TK_NUM &&
