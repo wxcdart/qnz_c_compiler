@@ -277,6 +277,16 @@ Whole-shape matchers; anything unproven, instrumented, debug, volatile/atomic, i
 | 637/638 | Scalar double accumulator promotion; FMUL src1 coalescing hint + `opt_fmul_isolate.c` load isolation | Exactly one reaching read proof; holder rule unchanged; other FP/vector ops and targets untouched |
 | 775 | Late compare/branch fusion accepts `CMP64` on AArch32 ARM mode and RV32 | Only the `COND_SET` whose sole reaching read is the adjacent branch is removed; signedness on high word, low-word tie-break unsigned; Thumb/LP64 unchanged |
 
+## Loop-header alignment (Sprint 1411, emitter-level)
+
+Not a pass: at -O2+ on x86-64 both emitters pad a backedge-target
+label to a 16-byte boundary (raw long-NOP sled in
+`lowering/mc/control.c`, `.p2align 4` in `asm_emitter.c`, shared
+backedge detection in `lowering/loop_align.h`). Sieve's post-1399
+residual was this layout effect, not inner-loop shape; see
+[perf measurements](./perf-measurements.md). -O0/-O1 and non-x86
+targets are byte-identical to before.
+
 ## Stale claims flagged in Sprint 956 compression
 
 Verified against the tree at the compression base; corrected above where the code is unambiguous, listed here so the change is not silent:

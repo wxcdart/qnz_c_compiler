@@ -14,6 +14,7 @@
 #include "zero_cc/isa/isa_backend_sve.h"
 #include "zero_cc/ir/lowering/mc/internal.h"
 #include "zero_cc/ir/lowering/mc/prologue.h"
+#include "zero_cc/ir/lowering/loop_align.h"
 
 typedef struct {
     bool *defined;
@@ -105,6 +106,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
     size_t *label_patch_counts = label_count ? (size_t *)calloc(label_count, sizeof(size_t)) : NULL;
     size_t *label_patch_caps = label_count ? (size_t *)calloc(label_count, sizeof(size_t)) : NULL;
     int call_idx = 0;
+    bool *loop_align_labels = zc_loop_align_backedge_labels(c, instrs, count);
 
     MCLabelPatchState ls = {
         .defined = label_defined,
@@ -674,6 +676,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
             .label_patches = label_patches,
             .label_patch_counts = label_patch_counts,
             .label_patch_caps = label_patch_caps,
+            .loop_align_labels = loop_align_labels,
             .call_idx = call_idx,
             .instr = instr,
             .phys_dst = phys_dst,
@@ -803,6 +806,7 @@ void emit_ir_to_machine_code(ZeroCCCompiler *c, int32_t spill_base_offset) {
     free(label_patches);
     free(label_patch_counts);
     free(label_patch_caps);
+    free(loop_align_labels);
 }
 
 

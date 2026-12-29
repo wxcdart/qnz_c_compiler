@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Sprint 1411: x86-64 loop headers are 16-byte aligned at -O2+ in both
+  emitters (raw long-NOP sled, text `.p2align 4`), the `-falign-loops`
+  shape gcc uses. Sieve's residual vs gcc -O2 was this layout effect,
+  not inner-loop instruction count: hand-asm probes showed a
+  gcc-shaped inner loop gained nothing while aligning the outer scan
+  header alone moved 129.0 -> 114.9 ms paired median; landed slice
+  measures sieve 129.7 -> 118.1 ms vs gcc 110.6 (1.17x -> 1.07x).
+  Runperf text grows +9..+58 B per kernel; ceilings raised. -O0/-O1
+  and non-x86 targets unchanged.
 - Sprint 1410: copy_loop's `scale` (`d[i] = s[i] * k + 1`) vectorizes.
   Loop-invariant runtime integer scalars are admitted as splat operands
   (pre-loop temp or private never-address-taken slot load beside a

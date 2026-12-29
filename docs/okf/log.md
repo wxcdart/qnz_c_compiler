@@ -14,6 +14,15 @@ status: active
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
+## 2026-12-29 — Updated `isa-backends.md`
+- Sprint 1411: x86-64 loop-header alignment in both emitters
+
+## 2026-12-29 — Updated `optimization-passes.md`
+- Sprint 1411: emitter loop-header alignment note
+
+## 2026-12-29 — Updated `perf-measurements.md`
+- Sprint 1411: x86-64 loop-header alignment, sieve residual was layout
+
 ## 2026-12-29 — Updated `optimization-passes.md`
 - Sprint 1409: closed byte tally gains SWAR main loop
 

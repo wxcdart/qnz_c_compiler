@@ -145,6 +145,26 @@ vectorization is the named next slice, not done here. Sieve's
 residual 1.18× is inner-loop shape (indexed addressing, immediate
 byte store, loop rotation) vs gcc's 4-instruction loop.
 
+### x86-64 loop-header alignment (Sprint 1411, 2026-12-29)
+
+Sieve's residual was layout, not inner-loop instruction count.
+Hand-edited asm probes (15 randomized paired runs, checksums
+matched): a gcc-shaped inner marking loop alone (indexed byte store,
+direct IV add, rotation) gained nothing, and removing the
+rematerialized `$1`, the address add, or the IV copy chain
+individually was neutral; aligning only the outer scan loop header
+to 16 bytes moved sieve 129.0 -> 114.9 ms paired median (gcc -O2
+113). Slice landed: both x86-64 emitters pad backedge-target labels
+to a 16-byte boundary at -O2+ (raw long-NOP sled, text `.p2align 4`),
+the `-falign-loops` shape gcc uses; labels record after the pad.
+Sieve paired median 129.7 -> 118.1 ms vs gcc 110.6 (1.17x -> 1.07x)
+on the shared-CPU host; struct_update and matmul also improved in
+min-of-15, the other kernels were neutral within noise. Cost is
+text: +9..+58 B per runperf kernel (sieve 448 -> 474 B), ceilings
+raised accordingly. Inner-loop shape (indexed addressing, immediate
+store, rotation) remains a named residual, now worth ~1-2% by the
+hand-asm probe, not the 18% the 1399 note attributed to it.
+
 ### RVV kernels vs cross gcc (Sprint 1400, 2026-12-29)
 
 No RISC-V hardware here: perf is text/instruction counts vs

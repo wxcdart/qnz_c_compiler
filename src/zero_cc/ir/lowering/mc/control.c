@@ -13,10 +13,33 @@
 #include "zero_cc/isa/x86/x86_win64_seh.h"
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
 #include "zero_cc/isa/riscv/riscv_internal.h"
+#include "zero_cc/ir/lowering/loop_align.h"
 
 /* Sprint 372: opcode groups split out of emit_ir_to_machine_code. */
 
 /* Sprint 377: jumps, calls, setjmp, push and pop, return and epilogue. */
+
+/* Sprint 1411: pad to a 16-byte boundary with the long-NOP encodings
+ * gcc uses, so the sled decodes as at most two instructions. */
+static void zc_mc_emit_loop_align_pad(ZeroCCCompiler *c) {
+    static const uint8_t nops[][9] = {
+        {0x90},
+        {0x66, 0x90},
+        {0x0F, 0x1F, 0x00},
+        {0x0F, 0x1F, 0x40, 0x00},
+        {0x0F, 0x1F, 0x44, 0x00, 0x00},
+        {0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00},
+        {0x0F, 0x1F, 0x80, 0x00, 0x00, 0x00, 0x00},
+        {0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00},
+        {0x66, 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00},
+    };
+    size_t pad = (16 - (BE(c)->core.get_code_offset(c) & 15)) & 15;
+    while (pad) {
+        size_t chunk = pad > 9 ? pad - 9 : pad;
+        for (size_t i = 0; i < chunk; i++) me_emit_u8(c, nops[chunk - 1][i]);
+        pad -= chunk;
+    }
+}
 
 int zc_mc_emit_control(ZeroCCCompiler *c, MCEmitCtx *m) {
     const Instr *instrs = m->instrs;
@@ -106,6 +129,8 @@ int zc_mc_emit_control(ZeroCCCompiler *c, MCEmitCtx *m) {
                             }
                         }
                     }
+                    if (zc_loop_align_label(m->loop_align_labels, label_count, instr))
+                        zc_mc_emit_loop_align_pad(c);
                     label_defined[label_idx] = true;
                     label_offsets[label_idx] = BE(c)->core.get_code_offset(c);
                     if (nl_landing) {

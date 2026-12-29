@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-29T15:08:00-05:00
+timestamp: 2026-12-29T22:29:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -569,6 +569,18 @@ kind 0 → rodata (see [global-data-relocs](./global-data-relocs.md)).
 - `OP_CMP_ZERO` `-S` emission is ISA-specific: x86-64 `testq %r,%r`,
   AArch64 `cmp r,#0`, RISC-V `mv t0,r` (cond-set reads `t0`, same
   convention as `emit_cmp_asm`'s `sub t0,a,b`).
+
+## x86-64 loop-header alignment (Sprint 1411)
+
+At -O2+ both x86-64 emitters pad a backedge-target label to a
+16-byte boundary: raw long-NOP sled (`lowering/mc/control.c`), text
+`.p2align 4` (`asm_emitter.c`), shared backedge detection in
+`lowering/loop_align.h`. The label offset records after the pad, so
+nonlocal landings and `&&label` still point at the first real
+instruction; `.text` section alignment is already 16, so the pad
+survives linking, and is inert NOPs where a layout does not preserve
+it. Other ISAs and -O0/-O1 unchanged. Evidence:
+[perf measurements](./perf-measurements.md).
 
 ## Width extension & x86 ModRM traps
 

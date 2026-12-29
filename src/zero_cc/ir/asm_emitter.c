@@ -21,6 +21,7 @@
 #include "zero_cc/ir/lowering/x86_scan_byte.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/ir/lowering/emit_jcond_asm.h"
+#include "zero_cc/ir/lowering/loop_align.h"
 /* Get physical register for a temporary */
 static inline int asm_get_phys_reg(RegAllocator *ra, int temp) {
     return regalloc_get_reg_for_temp(ra, temp);
@@ -2473,14 +2474,12 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             return;
         }
 
-
         /* SIMD/Vector Conversions */
         case OP_VCVT_SI2SS:
             if ((BE(c)->rvv && BE(c)->rvv->emit_vcvt_si2ss_asm)) {
                 BE(c)->rvv->emit_vcvt_si2ss_asm(c, phys_dst, phys_src1, out);
             }
             return;
-
         case OP_VCVT_SS2SI:
             if ((BE(c)->rvv && BE(c)->rvv->emit_vcvt_ss2si_asm)) {
                 BE(c)->rvv->emit_vcvt_ss2si_asm(c, phys_dst, phys_src1, out);
@@ -3289,15 +3288,16 @@ void emit_ir_to_asm(ZeroCCCompiler *c, int32_t spill_base_offset) {
     c->lowering.fn_dirty_upper = ir_buffer_dirties_upper(instrs, count);
     size_t func_idx = c->lowering.current_func_idx;
     FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
-    ZcAdjacentSpill written = {0};
+    ZcAdjacentSpill written = {0}; bool *loop_align_labels = zc_loop_align_backedge_labels(c, instrs, count);
     for (size_t i = 0; i < count; i++) {
         if (i + 1 < count && zc_a64_struct_ldp(c, &instrs[i], &instrs[i + 1], out)) {
             written.valid = false; ++i; continue;
         }
         emit_source_location_asm(c, out, instrs[i].line, instrs[i].col);
+        zc_loop_align_emit_asm(c, loop_align_labels, &instrs[i], out);
         asm_emit_instruction_with_spill(c, &instrs[i], i, func_idx, &written);
     }
-
+    free(loop_align_labels);
     if (c->opts.sanitize_address && c->loc.stack_frame > 0) {
         FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
         size_t fsize = (size_t)c->loc.stack_frame;

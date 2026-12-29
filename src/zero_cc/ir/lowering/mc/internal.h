@@ -14,6 +14,7 @@ typedef struct MCEmitCtx {
     size_t **label_patches;
     size_t *label_patch_counts;
     size_t *label_patch_caps;
+    const bool *loop_align_labels;  /* Sprint 1411 backedge labels, or NULL */
     int call_idx;
     const Instr *instr;
     int phys_dst;
