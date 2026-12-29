@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1414: the runperf CI size ceiling accepts the x86-64 -O2 growth from Sprint 1400
+  (copy_loop 789, qsort_cmp 855, str_scan 805, struct_update 978, sum_count 1030).
 - Sprint 1412: `_Generic`, `__builtin_types_compatible_p` and `typeof` now keep `long` apart
   from `int` on RV32 and AArch32, and `long long` apart from `long` on 64-bit targets. Before,
   `unsigned long` selected the `unsigned int` branch on 32-bit. Also fixed: a K&R `long`

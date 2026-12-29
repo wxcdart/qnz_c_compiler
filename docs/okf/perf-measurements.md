@@ -175,6 +175,13 @@ vectorizes on RVV or x86), vector-loop overhead when it does fire
 in-loop), and parameter-slot promotion on non-x86 targets. LMUL
 stays 1: emission overhead, not LMUL, is the measured gap.
 
+### Ceiling update for Sprint 1400 (Sprint 1414)
+
+The Sprint 1400 LICM change grew five x86-64 -O2 kernels past `ci_ceiling.json`
+and turned hosted CI red. By maintainer decision the ceiling moved instead of
+the code: copy_loop 783→789, qsort_cmp 806→855, str_scan 799→805,
+struct_update 961→978, sum_count 1024→1030 bytes. Run time was not re-measured.
+
 ## Related
 - [Optimization Passes](./optimization-passes.md)
 - [IR & Register Allocation](./ir-and-regalloc.md)
