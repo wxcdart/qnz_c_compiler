@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1389 | [Compound assignment of a floating value into a bit-field](in-flight/1389.md) | Instinct compiler lane | claimed | `5c94f32d2bdab4b442affcaed04b79068d766cf6` | 2027-01-05T08:34:00-05:00 |  |
+| 1390 | [Prose-drift lint in check_claims.py (plan docs only)](in-flight/1390.md) | Develop | claimed | `1d52464e` | 2027-01-05T08:42:00-05:00 |  |
 
 ## Parked claims
 
