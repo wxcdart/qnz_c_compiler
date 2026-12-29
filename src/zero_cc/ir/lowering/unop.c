@@ -20,6 +20,9 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 if (zc_incdec_complex_part(c, arena, node, operand, &cx_res))
                     return cx_res;
             }
+            int at_res;
+            if (operand && !(operand->flags & NODE_MEMBER_IS_BITFIELD) &&
+                zc_incdec_atomic(c, arena, node, operand, &at_res)) return at_res;
             if (operand && !(operand->flags & NODE_MEMBER_IS_BITFIELD)) {
                 TypeInfo *hti = ast_node_get_typeinfo(c, operand);
                 if (hti && hti->is_half && hti->kind == TYPE_KIND_SHORT) {
@@ -190,26 +193,6 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                             c->expr.is_float = 0;
                             c->expr.is_64 = 1;
                             return (node->flags & 1) ? old_temp : new_temp;
-                        }
-                        int delta_temp = zc_alloc_temp(c);
-                        int width = (sym->type.size > 0) ? (int)sym->type.size : 4;
-                        ir_emit_mov_imm(c, delta_temp, (node->aux.op == TK_INC) ? step : -step);
-                        int old_temp = zc_alloc_temp(c);
-                        ir_emit_atomic_xadd(c, old_temp, addr_temp, delta_temp, width);
-                        c->expr.is_float = 0;
-                        const TypeInfo *inc_ti = zc_atomic_narrow_width(c, width) ? ast_node_get_typeinfo(c, operand) : NULL;
-                        lower_extend_narrow(c, old_temp, inc_ti);   /* 1392 */
-                        if (node->flags & 1) {
-                            /* Postfix x++ / x--: return old value */
-                            return old_temp;
-                        } else {
-                            /* Prefix ++x / --x: return new value (old ± step) */
-                            int new_temp = zc_alloc_temp(c);
-                            int step_temp = zc_alloc_temp(c);
-                            ir_emit_mov_imm(c, step_temp, (node->aux.op == TK_INC) ? step : -step);
-                            ir_emit_add(c, new_temp, old_temp, step_temp);
-                            lower_extend_narrow(c, new_temp, inc_ti);
-                            return new_temp;
                         }
                     }
 

@@ -521,9 +521,11 @@ static bool zc_assign_atomic_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return true;
 }
 
-bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
-                                      ZeroCCASTNode *node, ZeroCCASTNode *left_node,
-                                      int *res) {
+/* Compound RMW; node->right == AST_NULL means "by one" (++/--). old_out,
+ * when set, receives the value the update replaced. */
+static bool zc_atomic_compound_core(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                    ZeroCCASTNode *node, ZeroCCASTNode *left_node,
+                                    int *res, int *old_out) {
     int op = node->aux.op;
     if (op == TK_ASSIGN || op == '=') return false;
     if (!left_node || (left_node->flags & NODE_MEMBER_IS_BITFIELD)) return false;
@@ -546,7 +548,18 @@ bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 
     int addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
     if (addr == TEMP_NONE) return false;
-    ZcExprVal rval = lower_expr_val(c, arena, node->right);
+    ZcExprVal rval = {0};
+    if (rhs_node) rval = lower_expr_val(c, arena, node->right);
+    else {
+        rval.temp = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, rval.temp, 1);
+        if (lhs_float) {
+            int one_f = zc_alloc_temp(c);
+            ir_emit_cvtsi2sd(c, (uint32_t)one_f, (uint32_t)rval.temp);
+            rval.temp = one_f;
+            rval.is_float = true;
+        }
+    }
     int rhs = rval.temp;
     bool rhs_float_arith = !lhs_float && rval.is_float &&
         (op == TK_ADD_ASSIGN || op == TK_SUB_ASSIGN ||
@@ -593,6 +606,7 @@ bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         ir_emit_add(c, new_temp, old_temp, delta_copy);
         new_temp = zc_atomic_mask_width(c, new_temp, width);
         lower_extend_narrow(c, new_temp, lhs_ti);
+        if (old_out) { lower_extend_narrow(c, old_temp, lhs_ti); *old_out = old_temp; }
         *res = new_temp;
         c->expr.is_float = 0;
         return true;
@@ -678,14 +692,44 @@ bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         int res_fp = zc_alloc_temp(c);
         if (width == 4) ir_emit_vloadss(c, (uint32_t)res_fp, (uint32_t)scratch);
         else ir_emit_vloadsd(c, (uint32_t)res_fp, (uint32_t)scratch);
+        if (old_out) {
+            if (width == 4) ir_emit_store_32(c, (uint32_t)old_bits, (uint32_t)scratch);
+            else ir_emit_store_64(c, (uint32_t)old_bits, (uint32_t)scratch);
+            *old_out = zc_alloc_temp(c);
+            if (width == 4) ir_emit_vloadss(c, (uint32_t)*old_out, (uint32_t)scratch);
+            else ir_emit_vloadsd(c, (uint32_t)*old_out, (uint32_t)scratch);
+        }
         c->expr.is_float = 1;
         *res = res_fp;
     } else {
+        if (old_out) { lower_extend_narrow(c, old_bits, lhs_ti); *old_out = old_bits; }
         int r = desired_bits;
         lower_extend_narrow(c, r, lhs_ti);
         c->expr.is_float = 0;
         *res = r;
     }
+    return true;
+}
+
+bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                               ZeroCCASTNode *node, ZeroCCASTNode *left_node, int *res) {
+    return zc_atomic_compound_core(c, arena, node, left_node, res, NULL);
+}
+
+/* Sprint 1396: ++/-- on any scalar _Atomic lvalue is the same atomic RMW. */
+bool zc_incdec_atomic(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
+                      ZeroCCASTNode *operand, int *res) {
+    TypeInfo *ti = ast_node_get_typeinfo(c, operand);
+    if (!ti || !(ti->modifiers & TYPE_MOD_ATOMIC) || (ti->modifiers & TYPE_MOD_CONST) ||
+        ti->kind == TYPE_KIND_COMPLEX || ti->is_half || ti->is_bf16) return false;
+    ZeroCCASTNode by_one = *node;
+    by_one.aux.op = node->aux.op == TK_INC ? TK_ADD_ASSIGN : TK_SUB_ASSIGN;
+    by_one.right = AST_NULL;
+    int updated = TEMP_NONE, old = TEMP_NONE;
+    bool postfix = (node->flags & 1) != 0;
+    if (!zc_atomic_compound_core(c, arena, &by_one, operand, &updated, postfix ? &old : NULL))
+        return false;
+    *res = postfix ? old : updated;
     return true;
 }
 

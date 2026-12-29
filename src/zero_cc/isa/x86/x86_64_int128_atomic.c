@@ -101,40 +101,58 @@ void x86_emit_bin128_sp(ZeroCCCompiler *c, int op, int a_mem,
     x86_rm(c, 0x89, plo, base, d_hi);             /* [d_hi] = plo */
 }
 
-/* Byte-width atomics: unextended ModRM fields 4-7 name AH/CH/DH/BH, so a
- * value register of RSP/RBP/RSI/RDI (4-7) must be relocated to scratch R11
- * (whose byte BBL encodes via REX.R) before use. */
-void x86_emit_atomic_xadd(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) {
-    if (width == 1 && val_reg >= 4 && val_reg < 8) {
-        x86_mov_rr(c, X86_R11, val_reg);
-        val_reg = X86_R11;
-    }
-    /* lock prefix: 0xF0 */
-    me_emit_u8(c, 0xF0);
-    if (width == 2) me_emit_u8(c, 0x66);
-    x86_rex(c, (width == 8) ? 1 : 0, (val_reg >> 3) & 1, 0, (addr_reg >> 3) & 1);
-    if (width == 1) {
-        me_emit_u8(c, 0x0F);
-        me_emit_u8(c, 0xC0);
-    } else {
-        me_emit_u8(c, 0x0F);
-        me_emit_u8(c, 0xC1);
-    }
-    int mod = ((addr_reg & 7) == X86_RBP) ? 1 : 0;
-    x86_modrm(c, mod, val_reg & 7, addr_reg & 7);
-    if ((addr_reg & 7) == X86_RSP) me_emit_u8(c, 0x24);
-    if (mod == 1) me_emit_u8(c, 0);
-
-    /* After xadd, val_reg holds the old value. For width 1 only the low byte
-     * changed (upper bits stale), so zero-extend from the byte register. */
-    if (width == 1) {
-        x86_rex(c, 1, (dst_reg >> 3) & 1, 0, (val_reg >> 3) & 1);
-        me_emit_u8(c, 0x0F);
-        me_emit_u8(c, 0xB6);
-        x86_modrm(c, 3, dst_reg & 7, val_reg & 7);
+/* xadd and xchg leave the old value in their source register. The IR keeps
+ * that source live (a hoisted increment, a stored value), so work on a copy in
+ * dst; when dst holds the address, work on val and restore it (Sprint 1396).
+ *
+ * Byte width: unextended ModRM fields 4-7 name AH/CH/DH/BH, so a value
+ * register of RSP/RBP/RSI/RDI (4-7) is relocated to scratch R11. */
+static void x86_emit_atomic_swapping(ZeroCCCompiler *c, int dst_reg, int addr_reg,
+                                     int val_reg, int width, bool add) {
+    int work = dst_reg, saved = -1;
+    if (dst_reg == addr_reg && dst_reg != val_reg) {
+        saved = work = val_reg;
+        if (saved >= 8) me_emit_u8(c, 0x41);
+        me_emit_u8(c, (uint8_t)(0x50 + (saved & 7)));   /* push */
     } else if (dst_reg != val_reg) {
         x86_mov_rr(c, dst_reg, val_reg);
     }
+    if (width == 1 && work >= 4 && work < 8) {
+        x86_mov_rr(c, X86_R11, work);
+        work = X86_R11;
+    }
+    if (add) me_emit_u8(c, 0xF0);                       /* xchg locks itself */
+    if (width == 2) me_emit_u8(c, 0x66);
+    x86_rex(c, (width == 8) ? 1 : 0, (work >> 3) & 1, 0, (addr_reg >> 3) & 1);
+    if (add) {
+        me_emit_u8(c, 0x0F);
+        me_emit_u8(c, width == 1 ? 0xC0 : 0xC1);
+    } else {
+        me_emit_u8(c, width == 1 ? 0x86 : 0x87);
+    }
+    int mod = ((addr_reg & 7) == X86_RBP) ? 1 : 0;
+    x86_modrm(c, mod, work & 7, addr_reg & 7);
+    if ((addr_reg & 7) == X86_RSP) me_emit_u8(c, 0x24);
+    if (mod == 1) me_emit_u8(c, 0);
+
+    /* For width 1 only the low byte changed (upper bits stale), so
+     * zero-extend from the byte register. */
+    if (width == 1) {
+        x86_rex(c, 1, (dst_reg >> 3) & 1, 0, (work >> 3) & 1);
+        me_emit_u8(c, 0x0F);
+        me_emit_u8(c, 0xB6);
+        x86_modrm(c, 3, dst_reg & 7, work & 7);
+    } else if (dst_reg != work) {
+        x86_mov_rr(c, dst_reg, work);
+    }
+    if (saved >= 0) {
+        if (saved >= 8) me_emit_u8(c, 0x41);
+        me_emit_u8(c, (uint8_t)(0x58 + (saved & 7)));   /* pop */
+    }
+}
+
+void x86_emit_atomic_xadd(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) {
+    x86_emit_atomic_swapping(c, dst_reg, addr_reg, val_reg, width, true);
 }
 
 /* Shared emitter for OP_ATOMIC_OR/AND/XOR (C11 __atomic_fetch_or/and/xor,
@@ -285,30 +303,7 @@ void x86_emit_atomic_cmpxchg_bool(ZeroCCCompiler *c, int dst_reg, int addr_reg, 
 }
 
 void x86_emit_atomic_xchg(ZeroCCCompiler *c, int dst_reg, int addr_reg, int val_reg, int width) {
-    if (width == 1 && val_reg >= 4 && val_reg < 8) {
-        x86_mov_rr(c, X86_R11, val_reg);
-        val_reg = X86_R11;
-    }
-    if (width == 2) me_emit_u8(c, 0x66);
-    x86_rex(c, (width == 8) ? 1 : 0, (val_reg >> 3) & 1, 0, (addr_reg >> 3) & 1);
-    if (width == 1) {
-        me_emit_u8(c, 0x86);
-    } else {
-        me_emit_u8(c, 0x87);
-    }
-    int mod = ((addr_reg & 7) == X86_RBP) ? 1 : 0;
-    x86_modrm(c, mod, val_reg & 7, addr_reg & 7);
-    if ((addr_reg & 7) == X86_RSP) me_emit_u8(c, 0x24);
-    if (mod == 1) me_emit_u8(c, 0);
-
-    if (width == 1) {
-        x86_rex(c, 1, (dst_reg >> 3) & 1, 0, (val_reg >> 3) & 1);
-        me_emit_u8(c, 0x0F);
-        me_emit_u8(c, 0xB6);
-        x86_modrm(c, 3, dst_reg & 7, val_reg & 7);
-    } else if (dst_reg != val_reg) {
-        x86_mov_rr(c, dst_reg, val_reg);
-    }
+    x86_emit_atomic_swapping(c, dst_reg, addr_reg, val_reg, width, false);
 }
 
 void x86_emit_mfence(ZeroCCCompiler *c) {
@@ -362,12 +357,24 @@ void x86_emit_atomic_asm(ZeroCCCompiler *c, int op, int dst, int addr,
         }
         fprintf(out, "\tmov%s\t(%%%s), %%%s\n", sfx, n64[addr & 15], names[snap]);
     }
-    fprintf(out, "\tlock %s%s\t%%%s, (%%%s)\n", mn, sfx, names[val & 15], n64[addr & 15]);
+    int work = val & 15, saved = -1;
+    if (op == OP_ATOMIC_XADD || op == OP_ATOMIC_XCHG) {
+        /* Mirror x86_emit_atomic_swapping: the source register survives. */
+        work = dst & 15;
+        if (dst == addr && dst != val) {
+            saved = work = val & 15;
+            fprintf(out, "\tpushq\t%%%s\n", n64[saved]);
+        } else if (dst != val) {
+            fprintf(out, "\tmovq\t%%%s, %%%s\n", n64[val & 15], n64[work]);
+        }
+    }
+    fprintf(out, "\tlock %s%s\t%%%s, (%%%s)\n", mn, sfx, names[work], n64[addr & 15]);
     if (snap >= 0 && snap != (dst & 15))
         fprintf(out, "\tmovq\t%%%s, %%%s\n\tpopq\t%%%s\n", n64[snap], n64[dst & 15], n64[snap]);
     if (op == OP_ATOMIC_XADD || op == OP_ATOMIC_XCHG) {
-        if (width == 1) fprintf(out, "\tmovzbq\t%%%s, %%%s\n", n8[val & 15], n64[dst & 15]);
-        else if (dst != val) fprintf(out, "\tmovq\t%%%s, %%%s\n", n64[val & 15], n64[dst & 15]);
+        if (width == 1) fprintf(out, "\tmovzbq\t%%%s, %%%s\n", n8[work], n64[dst & 15]);
+        else if ((dst & 15) != work) fprintf(out, "\tmovq\t%%%s, %%%s\n", n64[work], n64[dst & 15]);
+        if (saved >= 0) fprintf(out, "\tpopq\t%%%s\n", n64[saved]);
     }
 }
 

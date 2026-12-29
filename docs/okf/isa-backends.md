@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-29T14:45:00Z
+timestamp: 2026-12-29T12:30:00-05:00
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1149,6 +1149,11 @@ loops a word CAS over the containing aligned word
 reload overwritten ones from the pushed frame and leave r12 intact.
 x86-64 bitwise fetch ops snapshot through a saved scratch when the
 destination also holds the address or operand.
+
+`++`/`--` on any scalar `_Atomic` lvalue lowers as compound add/subtract
+by one (`zc_incdec_atomic`, 1396). x86-64 `xadd`/`xchg` work on a copy so
+the IR's source register survives. Known gap: 64-bit atomics on AArch32
+and RV32 are not implemented correctly.
 
 Scalar `_Atomic` compound assignment (all ops) is a hardware RMW on all
 five targets, both twins (`zc_assign_atomic_compound`, intercepted at

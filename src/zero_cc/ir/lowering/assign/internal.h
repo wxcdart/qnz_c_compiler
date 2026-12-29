@@ -5,6 +5,7 @@
 #include "zero_cc/ir/lowering/internal.h"
 
 bool zc_assign_atomic_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, ZeroCCASTNode *left_node, int *res);
+bool zc_incdec_atomic(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, ZeroCCASTNode *operand, int *res);
 bool zc_assign_atomic_plain(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, ZeroCCASTNode *left_node, int *res);
 bool zc_assign_wide_scalar(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *res);
 bool zc_assign_quad_cxld_part(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node, bool is_compound, ZeroCCASTNode *left_node, int *res);

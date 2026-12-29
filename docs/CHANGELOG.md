@@ -6,6 +6,9 @@
   from `docs/nested_function_contexts.md` to
   `docs/archive/NESTED_FUNCTION_CONTEXTS_857.md`; the live doc now carries only the
   Sprint 865 opt-in W^X entry-pool contract, with a pointer to the archive.
+- Sprint 1396: `++` and `--` on `_Atomic` globals, members, array elements and through pointers
+  were not atomic on 64-bit targets. On x86-64, `__atomic_fetch_add` and `__atomic_exchange_n`
+  overwrote their source value, so a repeated add could use garbage at `-O2`.
 - Sprint 1395: `char *g = "x" ?: "y";` and `char *g = "x" ? "a" : "b";` at file scope or in a
   static local were rejected.
 - Sprint 1394: RVV `vfmv.v.f` at esz=2 no longer narrows its scalar source register in
