@@ -19,7 +19,13 @@
 /* =========================================================================
  * ARMv7-A instruction encoding helpers (32-bit ARM, not Thumb-2)
  * ========================================================================= */
+void aarch32_emit_as_thumb(ZeroCCCompiler *c, uint32_t insn);
+
 static inline void arm32_emit_u32(ZeroCCCompiler *c, uint32_t insn) {
+    if (c->tgt.is_thumb) {
+        aarch32_emit_as_thumb(c, insn);
+        return;
+    }
     me_emit_u8(c, insn & 0xFF);
     me_emit_u8(c, (insn >> 8) & 0xFF);
     me_emit_u8(c, (insn >> 16) & 0xFF);

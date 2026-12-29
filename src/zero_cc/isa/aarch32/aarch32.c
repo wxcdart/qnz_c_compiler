@@ -20,6 +20,7 @@
  *
  * This file mirrors the AArch64 backend structure but with 32-bit ARM encodings.
  * ========================================================================= */
+#include <stdlib.h>
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
 #include "zero_cc/isa/aarch32/aarch32_frame.h"
 #include "zero_cc/ir/ir_emit_inline.h"
@@ -87,10 +88,8 @@ static const ISACallingConvention aarch32_conv = {
 void aarch32_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm) {
     uint32_t v = (uint32_t)imm;
     if (c->tgt.is_thumb) {
-        if (v <= 255 && dst_reg < 8) {
-            thumb_emit_u16(c, (uint16_t)(0x2000 | (dst_reg << 8) | (v & 0xFF)));
-            return;
-        }
+        /* Always the 32-bit MOVW: 16-bit MOVS sets flags, and callers place
+         * moves between a compare and the instruction that consumes it. */
         uint32_t lo16 = v & 0xFFFFu;
         uint32_t hi16 = (v >> 16) & 0xFFFFu;
         uint16_t hw1 = (uint16_t)(0xF240 | (((lo16 >> 11) & 1) << 10) | ((lo16 >> 12) & 0xF));
@@ -146,27 +145,6 @@ static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
 
     stack_size = (stack_size + 7) & ~7; /* AAPCS call-site alignment */
 
-    if (c->tgt.is_thumb) {
-        if (is_isr) {
-            thumb_emit_u32(c, 0xE92D, 0x100F); /* push {r0-r3, r12} */
-            if (c->lowering.is_frameless) return;
-        }
-        if (cur_fn && cur_fn->is_variadic)
-            thumb_emit_u16(c, 0xB080u | (ZC_A32_VA_SAVE / 4)); /* sub sp, #16 */
-        thumb_emit_u32(c, 0xE92D, 0x4800); /* push {r11, lr} */
-        thumb_emit_u16(c, 0x46EB);         /* mov r11, sp */
-        if (stack_size > 0) {
-            if (stack_size <= 508 && (stack_size & 3) == 0) {
-                thumb_emit_u16(c, (uint16_t)(0xB080 | (stack_size >> 2)));
-            } else {
-                aarch32_emit_mov_imm(c, 12, (int64_t)stack_size);
-                thumb_emit_u32(c, 0xEBAD, 0x0D0C); /* sub.w sp, sp, r12 */
-            }
-        }
-        aarch32_emit_fp_scratch_save(c, false);
-        return;
-    }
-
     bool save_chain = cur_fn && cur_fn->has_variadic_chain;
     if (cur_fn && cur_fn->is_variadic)
         arm32_emit_u32(c, 0xE24DD000u | ZC_A32_VA_SAVE); /* sub sp, sp, #16 */
@@ -179,12 +157,22 @@ static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t
         /* ADD r11, sp, #0  (set frame pointer) */
         arm32_emit_u32(c, 0xE28DB000u);
         /* Realign SP to N: BIC sp, sp, #(N-1) */
-        uint32_t enc = arm32_encode_imm((int64_t)(N - 1));
-        if (enc != 0xFFFFFFFFu) {
-            arm32_emit_u32(c, 0xE3CDD000u | enc);
+        if (c->tgt.is_thumb) {
+            /* T32 cannot BIC into SP: clear the low bits of a copy in ip
+             * (N is a power of two). */
+            uint32_t bits = 0;
+            while ((1u << bits) < N) bits++;
+            thumb_emit_u16(c, 0x46EC);                             /* mov ip, sp */
+            thumb_emit_u32(c, 0xF36F, (uint16_t)(0x0C00u | (bits - 1))); /* bfc ip, #0, #bits */
+            thumb_emit_u16(c, 0x46E5);                             /* mov sp, ip */
         } else {
-            aarch32_emit_mov_imm(c, 12, (int64_t)~((int64_t)N - 1));
-            arm32_emit_u32(c, 0xE00DD00Cu); /* AND sp, sp, r12 */
+            uint32_t enc = arm32_encode_imm((int64_t)(N - 1));
+            if (enc != 0xFFFFFFFFu) {
+                arm32_emit_u32(c, 0xE3CDD000u | enc);
+            } else {
+                aarch32_emit_mov_imm(c, 12, (int64_t)~((int64_t)N - 1));
+                arm32_emit_u32(c, 0xE00DD00Cu); /* AND sp, sp, r12 */
+            }
         }
         if (frame > 0) {
             uint32_t f_enc = arm32_encode_imm((int64_t)frame);
@@ -813,7 +801,7 @@ static size_t aarch32_emit_jcond(ZeroCCCompiler *c, int cond, const char *label)
 void aarch32_emit_call(ZeroCCCompiler *c, const char *func_name) {
     size_t patch_pos = me_get_offset(c);
     if (c->tgt.is_thumb) {
-        thumb_emit_u32(c, 0xF000, 0xD000); /* BL placeholder */
+        thumb_emit_u32(c, 0xF7FF, 0xFFFE); /* BL placeholder, addend -4 */
     } else {
         arm32_emit_u32(c, 0xEBFFFFFEu);  /* BL with placeholder */
     }
@@ -836,7 +824,10 @@ static void aarch32_emit_call_reg(ZeroCCCompiler *c, int reg) {
 
 static void aarch32_emit_jmp_reg(ZeroCCCompiler *c, int reg) {
     if (c->tgt.is_thumb) {
-        thumb_emit_u16(c, (uint16_t)(0x4700 | ((reg & 0xF) << 3))); /* BX reg */
+        /* MOV pc, reg: stays in Thumb state whatever bit 0 is. The targets
+         * (&&label, longjmp resume) are local labels without the Thumb bit,
+         * so BX would switch to ARM state. */
+        thumb_emit_u16(c, (uint16_t)(0x4687 | ((reg & 0xF) << 3)));
         return;
     }
     arm32_emit_u32(c, 0xE12FFF10u | (uint32_t)(reg & 0xF));  /* BX reg */
@@ -877,7 +868,20 @@ size_t aarch32_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_o
             uint16_t orig_hw1 = (uint16_t)(insn[0] | (insn[1] << 8));
             uint16_t orig_hw2 = (uint16_t)(insn[2] | (insn[3] << 8));
             int32_t diff = (int32_t)target_offset - (int32_t)(patch_offset + 4);
-            if ((orig_hw2 & 0xD000) == 0x9000) {
+            if (orig_hw1 == 0xF20F) {
+                /* ADR.W to a label: pc is Align(.+4, 4); ADDW form forward,
+                 * SUBW form backward. Bit 0 stays clear, matching static
+                 * &&label tables; jumps use MOV pc. */
+                int64_t delta = (int64_t)target_offset - (int64_t)((patch_offset + 4) & ~(size_t)3);
+                uint32_t off = (uint32_t)(delta < 0 ? -delta : delta);
+                if (off > 4095u) {
+                    fprintf(stderr, "Error: -mthumb: label address out of ADR range\n");
+                    exit(1);
+                }
+                uint32_t hw1 = (delta < 0 ? 0xF2AFu : 0xF20Fu) | (((off >> 11) & 1u) << 10);
+                uint32_t hw2 = (orig_hw2 & 0x0F00u) | (((off >> 8) & 7u) << 12) | (off & 255u);
+                me_patch_u32(c, patch_offset, hw1 | (hw2 << 16));
+            } else if ((orig_hw2 & 0xD000) == 0x9000) {
                 /* Unconditional b.w */
                 uint32_t S = ((uint32_t)diff >> 24) & 1;
                 uint32_t I1 = ((uint32_t)diff >> 23) & 1;

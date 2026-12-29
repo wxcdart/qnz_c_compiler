@@ -2785,7 +2785,7 @@ int zero_cc_link_exec_ext(const char *out_path,
                  "(provide a main(), Reset_Handler(), or a _start CRT object)");
         goto done;
     }
-    if (L->is_thumb && entry != 0 && (entry & 1) == 0) {
+    if (L->baremetal && L->is_thumb && entry != 0 && (entry & 1) == 0) { /* hosted stub is ARM */
         entry |= 1;
     }
     if (emit_exec(L, out_path, entry, main_vma, err, errsz) != 0) goto done;

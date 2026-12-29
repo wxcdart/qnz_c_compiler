@@ -41,7 +41,7 @@ from pathlib import Path
 REPO = find_repo_root()
 ZEROC = REPO / "build" / "bin" / "zerocc"
 TEST_DIR = REPO / "test" / "isa_qemu"
-ILP32 = {"aarch32", "riscv32"}
+ILP32 = {"aarch32", "thumb", "riscv32"}
 INT128_ORACLE_TESTS = {"167_overflow128.c", "168_bitfield128_ilp32.c"}
 
 # isa -> zerocc --target value, the static-musl reference wrapper, the QEMU
@@ -53,6 +53,10 @@ ISAS = {
                     setup="--arch aarch64 --ccbin aarch64-linux-gnu-gcc"),
     "aarch32": dict(target="aarch32", ref="musl-gcc-aarch32", qemu="qemu-arm-static",
                     ref_flags=["-mfp16-format=ieee"],
+                    setup="--arch aarch32 --ccbin arm-linux-gnueabihf-gcc --host arm-linux-musleabihf"),
+    # Same reference and runner as aarch32; zerocc emits Thumb-2 (Sprint 1407).
+    "thumb":   dict(target="aarch32", zc_flags=["-mthumb"], ref="musl-gcc-aarch32",
+                    qemu="qemu-arm-static", ref_flags=["-mfp16-format=ieee"],
                     setup="--arch aarch32 --ccbin arm-linux-gnueabihf-gcc --host arm-linux-musleabihf"),
     "riscv64": dict(target="riscv64", ref="musl-gcc-riscv64", qemu="qemu-riscv64-static",
                     setup="--arch riscv64 --ccbin riscv64-linux-gnu-gcc"),
@@ -86,7 +90,8 @@ def run(cmd, env=None, timeout=30, text=False):
 
 def build_zerocc(cfg, src, exe, opt_level, timeout=60):
     """Build a static executable via zerocc's AOT path (defaults to RAW binary emitter; ZC_TEXT_AOT=1 routes via text)."""
-    return run([str(ZEROC), "--target", cfg["target"], opt_level, str(src), "-o", str(exe)],
+    return run([str(ZEROC), "--target", cfg["target"], *cfg.get("zc_flags", []), opt_level,
+                str(src), "-o", str(exe)],
                env=dict(os.environ), timeout=timeout, text=True)
 
 
@@ -143,6 +148,8 @@ def isa_opt_outs(test):
             body = body.split(":", 1)[1] if ":" in body else body
             opt_outs.update(tok.strip(",; ") for tok in
                             body.replace("/*", " ").replace("*/", " ").split())
+    if "aarch32" in opt_outs:
+        opt_outs.add("thumb")
     return opt_outs
 
 

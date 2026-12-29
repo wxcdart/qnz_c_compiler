@@ -3,6 +3,7 @@
 #include "zero_cc/ir/sve_pred_emit.h"
 #include "zero_cc/dwarf/dwarf.h"
 #include "zero_cc/isa/aarch64/aarch64_internal.h"
+#include "zero_cc/isa/aarch32/aarch32_internal.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/isa_backend_avx512.h"
 #include "zero_cc/isa/isa_backend_int128.h"
@@ -632,8 +633,8 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 } else if (c->tgt.isa == ISA_AARCH32) {
                     /* AArch32: movw dst, #0; movt dst, #0 */
                     uint32_t r = (uint32_t)(phys_dst & 0xF);
-                    zero_cc_emit_u32(&c->out.text_section, 0xE3000000u | (r << 12));
-                    zero_cc_emit_u32(&c->out.text_section, 0xE3400000u | (r << 12));
+                    arm32_emit_u32(c, 0xE3000000u | (r << 12));
+                    arm32_emit_u32(c, 0xE3400000u | (r << 12));
                 } else if (BE(c)->core.emit_mov_imm) {
                     BE(c)->core.emit_mov_imm(c, phys_dst, 0);
                 }

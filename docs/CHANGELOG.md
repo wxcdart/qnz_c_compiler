@@ -10,6 +10,12 @@
   (direct slot load/store, another pointer, global, array element, struct
   field, narrower width) without a pointer-origin disjointness proof; the
   disjoint accumulator pattern still hoists.
+- Sprint 1407: `--target aarch32 -mthumb` and `--target thumb` now produce working Thumb-2
+  code for hosted programs. Much of the code generator still wrote ARM encodings into Thumb
+  objects, so even `printf` programs crashed. Also fixed in Thumb mode: over-aligned stack
+  locals, nested-function trampolines, `&&label` jumps, call relocations, 32-bit atomic
+  loads, interrupt-handler double push, and the built-in linker's entry state. The ISA
+  differential now runs a `thumb` column.
 - Sprint 1406: on RV32 and AArch32, a plain read or assignment of a 64-bit `_Atomic` integer or
   double was two word accesses and could tear. It now goes through the 1402 runtime helpers.
 - Sprint 1400: RVV perf kernels measured vs cross gcc (no RISC-V hardware:

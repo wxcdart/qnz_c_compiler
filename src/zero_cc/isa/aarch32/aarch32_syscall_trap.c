@@ -1,5 +1,6 @@
 /* AArch32 raw (machine-code) syscall, trap, overflow, ASan, stack and
  * nested-function trampoline emitters, split out of aarch32.c */
+#include <stdlib.h>
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
 
 /* =========================================================================
@@ -144,7 +145,7 @@ static void aarch32_emit_dmb(ZeroCCCompiler *c) {
 }
 static void aarch32_emit_ldrex(ZeroCCCompiler *c, int dst, int addr, int width) {
     if (c->tgt.is_thumb) {
-        if (width == 4) thumb_emit_u32(c, (uint16_t)(0xE850 | addr), (uint16_t)(dst << 12));
+        if (width == 4) thumb_emit_u32(c, (uint16_t)(0xE850 | addr), (uint16_t)((dst << 12) | 0x0F00));
         else if (width == 2) thumb_emit_u32(c, (uint16_t)(0xE8D0 | addr), (uint16_t)((dst << 12) | 0x0F5F));
         else thumb_emit_u32(c, (uint16_t)(0xE8D0 | addr), (uint16_t)((dst << 12) | 0x0F4F));
     } else {
@@ -598,6 +599,23 @@ void aarch32_emit_dec(ZeroCCCompiler *c, int dst) {
 }
 
 
+/* Unconditional B/BL to an already emitted text offset. Thumb code is only
+ * halfword aligned, so the distance cannot go through an A32 word offset. */
+static void aarch32_emit_branch_to(ZeroCCCompiler *c, size_t target, bool link) {
+    int64_t pos = (int64_t)me_get_offset(c);
+    if (!c->tgt.is_thumb) {
+        uint32_t imm24 = (uint32_t)(((int64_t)target - (pos + 8)) >> 2) & 0x00FFFFFFu;
+        arm32_emit_u32(c, (link ? 0xEB000000u : 0xEA000000u) | imm24);
+        return;
+    }
+    int32_t off = (int32_t)((int64_t)target - (pos + 4));
+    uint32_t s = (off >> 24) & 1u, i1 = (off >> 23) & 1u, i2 = (off >> 22) & 1u;
+    uint32_t j1 = (i1 ^ s) ^ 1u, j2 = (i2 ^ s) ^ 1u;
+    thumb_emit_u32(c, (uint16_t)(0xF000u | (s << 10) | (((uint32_t)off >> 12) & 0x3FFu)),
+                   (uint16_t)((link ? 0xD000u : 0x9000u) | (j1 << 13) | (j2 << 11) |
+                              (((uint32_t)off >> 1) & 0x7FFu)));
+}
+
 /* =====================================================================
  * Trampoline stub for a capturing nested function on AArch32 (ARMv7-A)
  *
@@ -629,8 +647,7 @@ void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
             snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", nf->tramp_ctx_name);
             r->is_call = false;
         } else zero_cc_reloc_overflow_note(c);
-        int32_t diff = (int32_t)(nf->text_offset - (me_get_offset(c) + 8));
-        arm32_emit_u32(c, 0xEA000000u | (((uint32_t)(diff >> 2)) & 0x00FFFFFFu)); /* b */
+        aarch32_emit_branch_to(c, nf->text_offset, false); /* b */
         return;
     }
     if (c->tgt.isa != ISA_AARCH32) return;
@@ -911,10 +928,7 @@ tramp_frame:;
     }
 
     /* Call real nested function */
-    size_t call_pos = me_get_offset(c);
-    int32_t diff = (int32_t)(nf->text_offset - (call_pos + 8));
-    uint32_t imm24 = ((uint32_t)(diff >> 2)) & 0x00FFFFFFu;
-    arm32_emit_u32(c, 0xEB000000u | imm24); /* BL nf */
+    aarch32_emit_branch_to(c, nf->text_offset, true); /* BL nf */
 
     /* Epilogue */
     arm32_emit_u32(c, 0xE28BD000u); /* ADD sp, r11, #0 */
@@ -922,3 +936,167 @@ tramp_frame:;
     arm32_emit_u32(c, 0xE12FFF1Eu); /* BX lr */
 }
 
+
+/* =========================================================================
+ * Thumb-2 re-encoding (Sprint 1407). Most emitters here build A32 words; a
+ * -mthumb object needs the T32 form of each. arm32_emit_u32 routes every
+ * word through aarch32_emit_as_thumb, so the two cannot drift. Only the
+ * instruction classes the backend emits are handled; anything else is a
+ * hard error rather than a wrong object.
+ * ========================================================================= */
+static void a32t_pair(ZeroCCCompiler *c, uint32_t hw1, uint32_t hw2) {
+    thumb_emit_u16(c, (uint16_t)hw1);
+    thumb_emit_u16(c, (uint16_t)hw2);
+}
+
+/* ThumbExpandImm inverse: i:imm3:imm8, or -1 when not encodable. */
+static int a32t_modimm(uint32_t v) {
+    if (v < 256u) return (int)v;
+    for (int rot = 8; rot < 32; rot++) {
+        uint32_t x = (v << rot) | (v >> (32 - rot)); /* rol by rot */
+        if (x >= 128u && x < 256u) return (rot << 7) | (int)(x & 0x7Fu);
+    }
+    return -1;
+}
+
+static bool a32t_dp(ZeroCCCompiler *c, uint32_t w) {
+    /* A32 opcode -> T32 opcode (TST/TEQ/CMP/CMN reuse AND/EOR/SUB/ADD). */
+    static const int8_t t_op[16] = {0, 4, 13, 14, 8, 10, 11, -1, 0, 4, 13, 8, 2, 2, 1, 3};
+    uint32_t op = (w >> 21) & 15u, s = (w >> 20) & 1u;
+    uint32_t rn = (w >> 16) & 15u, rd = (w >> 12) & 15u;
+    bool imm = (w >> 25) & 1u;
+    uint32_t value = 0;
+    if (imm) {
+        uint32_t rot = ((w >> 8) & 15u) * 2u, v8 = w & 255u;
+        value = rot ? (v8 >> rot) | (v8 << (32 - rot)) : v8;
+    } else if (w & 0x10u) {
+        return false; /* register-shifted register: not emitted */
+    }
+    if (op == 7) { /* RSC Rd, Rn, #0 == ~Rn + C */
+        if (!imm || value != 0 || s) return false;
+        a32t_pair(c, 0xEA6Fu, (rd << 8) | rn);          /* mvn.w rd, rn */
+        a32t_pair(c, 0xF140u | rd, rd << 8);             /* adc.w rd, rd, #0 */
+        return true;
+    }
+    if (op >= 8 && op <= 11) rd = 15;                     /* compare forms */
+    if (op == 13 || op == 15) rn = 15;                    /* MOV / MVN */
+    uint32_t top = (uint32_t)t_op[op];
+    if (!imm) {
+        uint32_t sh = (w >> 7) & 31u, type = (w >> 5) & 3u, rm = w & 15u;
+        a32t_pair(c, 0xEA00u | (top << 5) | (s << 4) | rn,
+                  ((sh >> 2) << 12) | (rd << 8) | ((sh & 3u) << 6) | (type << 4) | rm);
+        return true;
+    }
+    int m = a32t_modimm(value);
+    if (m >= 0) {
+        a32t_pair(c, 0xF000u | ((uint32_t)(m >> 11) << 10) | (top << 5) | (s << 4) | rn,
+                  ((uint32_t)((m >> 8) & 7) << 12) | (rd << 8) | (uint32_t)(m & 255));
+        return true;
+    }
+    if (!s && value < 4096u && (op == 4 || op == 2)) { /* ADDW / SUBW */
+        a32t_pair(c, (op == 4 ? 0xF200u : 0xF2A0u) | ((value >> 11) << 10) | rn,
+                  (((value >> 8) & 7u) << 12) | (rd << 8) | (value & 255u));
+        return true;
+    }
+    return false;
+}
+
+/* B / BL: the A32 offset is from pc+8, the T32 one from pc+4. */
+static void a32t_branch(ZeroCCCompiler *c, uint32_t w) {
+    int32_t imm24 = (int32_t)(w << 8) >> 8;
+    int32_t off = imm24 * 4 + 4;
+    uint32_t s = (off >> 24) & 1u, i1 = (off >> 23) & 1u, i2 = (off >> 22) & 1u;
+    uint32_t j1 = (i1 ^ s) ^ 1u, j2 = (i2 ^ s) ^ 1u;
+    a32t_pair(c, 0xF000u | (s << 10) | (((uint32_t)off >> 12) & 0x3FFu),
+              ((w & 0x01000000u) ? 0xD000u : 0x9000u) | (j1 << 13) | (j2 << 11) |
+              (((uint32_t)off >> 1) & 0x7FFu));
+}
+
+static bool a32t_insn(ZeroCCCompiler *c, uint32_t w) {
+    uint32_t rn = (w >> 16) & 15u, rd = (w >> 12) & 15u, rm = w & 15u;
+    if (w == 0xF57FF05Fu) { a32t_pair(c, 0xF3BFu, 0x8F5Fu); return true; } /* dmb */
+    if ((w >> 28) == 0xFu) return false;
+    /* VFP (coprocessor 10/11): same bits, stored as two halfwords. */
+    if (((w >> 9) & 7u) == 5u && ((w >> 24) & 15u) >= 0xCu && ((w >> 24) & 15u) <= 0xEu) {
+        a32t_pair(c, (w >> 16) | 0xE000u, w & 0xFFFFu);
+        return true;
+    }
+    w &= 0x0FFFFFFFu;
+    if ((w & 0x0F000000u) == 0x0F000000u) { thumb_emit_u16(c, 0xDF00); return true; } /* svc */
+    if ((w & 0x0E000000u) == 0x0A000000u) { a32t_branch(c, w); return true; }
+    if ((w & 0x0FFFFFF0u) == 0x012FFF10u) { thumb_emit_u16(c, (uint16_t)(0x4700 | (rm << 3))); return true; }
+    if ((w & 0x0FFFFFF0u) == 0x012FFF30u) { thumb_emit_u16(c, (uint16_t)(0x4780 | (rm << 3))); return true; }
+    if ((w & 0x0FB00000u) == 0x03000000u) { /* MOVW / MOVT */
+        uint32_t v = ((rn << 12) | (w & 0xFFFu));
+        a32t_pair(c, ((w & 0x00400000u) ? 0xF2C0u : 0xF240u) | (((v >> 11) & 1u) << 10) | (v >> 12),
+                  (((v >> 8) & 7u) << 12) | (rd << 8) | (v & 255u));
+        return true;
+    }
+    if ((w & 0x0F0000F0u) == 0x00000090u) { /* multiplies: Rd=rn, Ra=rd here */
+        uint32_t rs = (w >> 8) & 15u, kind = (w >> 21) & 7u;
+        if (w & 0x00100000u) return false; /* S form */
+        if (kind == 0) a32t_pair(c, 0xFB00u | rm, 0xF000u | (rn << 8) | rs);
+        else if (kind == 1) a32t_pair(c, 0xFB00u | rm, (rd << 12) | (rn << 8) | rs);
+        else if (kind == 3) a32t_pair(c, 0xFB00u | rm, (rd << 12) | (rn << 8) | 0x10u | rs);
+        else if (kind >= 4) {
+            static const uint16_t long_op[4] = {0xFBA0, 0xFBE0, 0xFB80, 0xFBC0};
+            a32t_pair(c, (uint32_t)long_op[kind - 4] | rm, (rd << 12) | (rn << 8) | rs);
+        } else return false;
+        return true;
+    }
+    if ((w & 0x0FD0F0F0u) == 0x0710F010u) { /* SDIV / UDIV */
+        a32t_pair(c, ((w & 0x00200000u) ? 0xFBB0u : 0xFB90u) | rm,
+                  0xF0F0u | (rn << 8) | ((w >> 8) & 15u));
+        return true;
+    }
+    if ((w & 0x0F8F03F0u) == 0x068F0070u) { /* SXTB UXTB SXTH UXTH */
+        static const uint16_t ext[4] = {0xFA4F, 0xFA0F, 0xFA5F, 0xFA1F};
+        uint32_t k = (((w >> 22) & 1u) << 1) | ((w >> 20) & 1u);
+        a32t_pair(c, ext[k], 0xF080u | (rd << 8) | rm);
+        return true;
+    }
+    if ((w & 0x0FFF0000u) == 0x092D0000u) { a32t_pair(c, 0xE92Du, w & 0xFFFFu); return true; }
+    if ((w & 0x0FFF0000u) == 0x08BD0000u) { a32t_pair(c, 0xE8BDu, w & 0xFFFFu); return true; }
+    if ((w & 0x0FFF0000u) == 0x028F0000u && (w & 0xFFFu) == 0) { /* ADR placeholder */
+        a32t_pair(c, 0xF20Fu, rd << 8);
+        return true;
+    }
+    if ((w & 0x0F200000u) == 0x05000000u) { /* LDR/STR(B) [Rn, #+-imm] */
+        uint32_t base = (w & 0x00400000u) ? 0xF800u : 0xF840u, imm12 = w & 0xFFFu;
+        if (w & 0x00100000u) base |= 0x10u;
+        if (w & 0x00800000u) a32t_pair(c, base | 0x80u | rn, (rd << 12) | imm12);
+        else if (imm12 < 256u) a32t_pair(c, base | rn, (rd << 12) | 0x0C00u | imm12);
+        else return false;
+        return true;
+    }
+    if ((w & 0x0FF000F0u) == 0x07F000F0u) { thumb_emit_u16(c, 0xDE00); return true; } /* udf */
+    if ((w & 0x0F200000u) == 0x04000000u) { /* post-indexed [Rn], #+-imm8 */
+        uint32_t base = (w & 0x00400000u) ? 0xF800u : 0xF840u, imm12 = w & 0xFFFu;
+        if (w & 0x00100000u) base |= 0x10u;
+        if (imm12 > 255u) return false;
+        a32t_pair(c, base | rn, (rd << 12) | 0x0900u | ((w & 0x00800000u) ? 0x200u : 0u) | imm12);
+        return true;
+    }
+    if ((w & 0x0FB00FF0u) == 0x07900000u) { /* LDR/LDRB [Rn, +Rm] */
+        a32t_pair(c, ((w & 0x00400000u) ? 0xF810u : 0xF850u) | rn, (rd << 12) | rm);
+        return true;
+    }
+    if ((w & 0x0C000000u) == 0) return a32t_dp(c, w);
+    return false;
+}
+
+void aarch32_emit_as_thumb(ZeroCCCompiler *c, uint32_t w) {
+    uint32_t cond = w >> 28;
+    bool branch = (w & 0x0E000000u) == 0x0A000000u && cond != 0xFu;
+    if (cond < 0xEu) {
+        if (branch) { /* b<cc>.w placeholder, patched by label */
+            a32t_pair(c, 0xF000u | (cond << 6), 0x8000u);
+            return;
+        }
+        thumb_emit_u16(c, (uint16_t)(0xBF08u | (cond << 4))); /* it <cc> */
+    }
+    if (!a32t_insn(c, w)) {
+        fprintf(stderr, "Error: -mthumb: no Thumb-2 encoding for 0x%08x\n", w);
+        exit(1);
+    }
+}

@@ -1081,6 +1081,19 @@ for ARM→Thumb interworking when `main_vma & 1`. Gate:
 `tools/verify/baremetal_test.py` (entry `0x8000001`, Flash LMA, RAM
 VMA, MMIO UART).
 
+Sprint 1407 (hosted Thumb): most shared AArch32 emitters build A32
+instruction words. In Thumb mode `arm32_emit_u32` translates each word
+(`aarch32_emit_as_thumb`; unknown forms are a hard compile error, and a
+new emitter must never write raw A32 words to the text buffer). Rules the
+translation depends on: conditional non-branches become `IT` blocks;
+conditional branches are placeholders patched by label (never hard-code a
+branch offset); moves must not use 16-bit `MOVS` (flags stay live across
+them); `BFC` on a copy replaces `BIC` into SP; text is only halfword
+aligned, so direct branches to emitted code compute Thumb offsets;
+`&&label` values have bit 0 clear and computed goto uses `MOV pc`;
+`R_ARM_THM_CALL` placeholders carry addend -4. The `thumb` column of
+`tools/verify/isa_qemu_diff.py` is the run gate.
+
 ## RV32 soft-float runtime (276)
 
 `zero_rt/core/soft_float.c`: full binary32/binary64 libgcc surface

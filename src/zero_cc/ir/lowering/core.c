@@ -15,6 +15,7 @@
 #include <string.h>
 #include "zero_cc/ir/lowering/a64_pair.h"
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/isa/aarch32/aarch32_internal.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/a64_hfa_ret.h"
@@ -2341,10 +2342,10 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
             zero_cc_emit_u32(&c->out.text_section, rv64_B(29, 0, 1, -12));
         } else if (c->tgt.isa == ISA_AARCH32) {
             /* push {r0, r1} */
-            zero_cc_emit_u32(&c->out.text_section, 0xE92D0003u);
+            arm32_emit_u32(c, 0xE92D0003u);
             /* movw r12, #0; movt r12, #0 with reloc __asan_shadow_offset */
-            zero_cc_emit_u32(&c->out.text_section, 0xE300C000u);
-            zero_cc_emit_u32(&c->out.text_section, 0xE340C000u);
+            arm32_emit_u32(c, 0xE300C000u);
+            arm32_emit_u32(c, 0xE340C000u);
             if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
                 ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
                 r->text_patch_offset = c->out.text_section.length - 4;
@@ -2354,40 +2355,43 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
                 r->is_tls = false;
             }
             /* ldr r12, [r12] */
-            zero_cc_emit_u32(&c->out.text_section, 0xE59CC000u);
+            arm32_emit_u32(c, 0xE59CC000u);
             /* cmp r12, #0 */
-            zero_cc_emit_u32(&c->out.text_section, 0xE35C0000u);
+            arm32_emit_u32(c, 0xE35C0000u);
             /* beq .skip */
             size_t br_skip = c->out.text_section.length;
-            zero_cc_emit_u32(&c->out.text_section, 0x0A000000u);
+            arm32_emit_u32(c, 0x0A000000u);
             /* sub r0, r11, #fsize */
             if (fsize <= 255) {
-                zero_cc_emit_u32(&c->out.text_section, 0xE24B0000u | (uint32_t)(fsize & 0xFF));
+                arm32_emit_u32(c, 0xE24B0000u | (uint32_t)(fsize & 0xFF));
             } else {
-                zero_cc_emit_u32(&c->out.text_section, 0xE3000000u | (((fsize >> 12) & 0xF) << 16) | (fsize & 0xFFF));
+                arm32_emit_u32(c, 0xE3000000u | (((fsize >> 12) & 0xF) << 16) | (fsize & 0xFFF));
                 if (fsize > 0xFFFF) {
-                    zero_cc_emit_u32(&c->out.text_section, 0xE3400000u | ((((fsize >> 16) >> 12) & 0xF) << 16) | ((fsize >> 16) & 0xFFF));
+                    arm32_emit_u32(c, 0xE3400000u | ((((fsize >> 16) >> 12) & 0xF) << 16) | ((fsize >> 16) & 0xFFF));
                 }
-                zero_cc_emit_u32(&c->out.text_section, 0xE04B0000u);
+                arm32_emit_u32(c, 0xE04B0000u);
             }
             /* lsr r0, r0, #3 */
-            zero_cc_emit_u32(&c->out.text_section, 0xE1A001A0u);
+            arm32_emit_u32(c, 0xE1A001A0u);
             /* add r0, r0, r12 */
-            zero_cc_emit_u32(&c->out.text_section, 0xE080000Cu);
+            arm32_emit_u32(c, 0xE080000Cu);
             /* movw r1, #shadow_bytes */
-            zero_cc_emit_u32(&c->out.text_section, 0xE3001000u | (((shadow_bytes >> 12) & 0xF) << 16) | (shadow_bytes & 0xFFF));
+            arm32_emit_u32(c, 0xE3001000u | (((shadow_bytes >> 12) & 0xF) << 16) | (shadow_bytes & 0xFFF));
             /* mov r12, #0 */
-            zero_cc_emit_u32(&c->out.text_section, 0xE3A0C000u);
+            arm32_emit_u32(c, 0xE3A0C000u);
             /* loop: strb r12, [r0], #1 */
-            zero_cc_emit_u32(&c->out.text_section, 0xE4C0C001u);
+            size_t loop_top = c->out.text_section.length;
+            arm32_emit_u32(c, 0xE4C0C001u);
             /* subs r1, r1, #1 */
-            zero_cc_emit_u32(&c->out.text_section, 0xE2511001u);
-            /* bne loop (-16 bytes -> 0x1AFFFFFC) */
-            zero_cc_emit_u32(&c->out.text_section, 0x1AFFFFFCu);
+            arm32_emit_u32(c, 0xE2511001u);
+            /* bne loop (patched: A32 and Thumb-2 distances differ) */
+            size_t br_loop = c->out.text_section.length;
+            arm32_emit_u32(c, 0x1A000000u);
+            BE(c)->simd128->patch_jmp(c, br_loop, loop_top);
             /* .skip: */
             BE(c)->simd128->patch_jmp(c, br_skip, c->out.text_section.length);
             /* pop {r0, r1} */
-            zero_cc_emit_u32(&c->out.text_section, 0xE8BD0003u);
+            arm32_emit_u32(c, 0xE8BD0003u);
         }
     }
     if (!c->asm_st.emit && c->lowering.has_stack_protector && BE(c)->core.emit_stack_guard_check) {
