@@ -1,9 +1,52 @@
 /* Local GNU label declarations and their per-frame label-value slots. */
 
+#include <stdio.h>
+#include <string.h>
+
 #include "zero_cc/types/types.h"
 #include "zero_cc/parser/decl_local.h"
 #include "zero_cc/semantic/decl.h"
 #include "zero_cc/types/type_info.h"
+
+/* User labels resolve by name across a whole function, so each `__label__`
+ * declaration gets a name no identifier can spell. */
+static const char *zc_declare_local_label(ZeroCCCompiler *c, const char *name) {
+    int n = c->loc.local_label_count;
+    if (n >= (int)(sizeof(c->loc.local_labels) / sizeof(c->loc.local_labels[0]))) {
+        diag_report_error_at_token(c, "too many nested '__label__' declarations");
+        return name;
+    }
+    char buf[96];
+    snprintf(buf, sizeof(buf), "%.63s.%u", name, ++c->loc.local_label_serial);
+    c->loc.local_labels[n].name = zero_cc_intern_string(c, name);
+    c->loc.local_labels[n].unique = zero_cc_intern_string(c, buf);
+    c->loc.local_label_count = n + 1;
+    return c->loc.local_labels[n].unique;
+}
+
+const char *zc_label_name(ZeroCCCompiler *c, const char *name) {
+    for (int i = c->loc.local_label_count - 1; i >= 0; i--) {
+        if (strcmp(c->loc.local_labels[i].name, name) == 0) return c->loc.local_labels[i].unique;
+    }
+    return zero_cc_intern_string(c, name);
+}
+
+void zc_save_local_labels(ZeroCCCompiler *c, ZeroCCFunction *nf) {
+    int n = c->loc.local_label_count;
+    if (n == 0) return;
+    size_t bytes = (size_t)n * sizeof(c->loc.local_labels[0]);
+    nf->enclosing_labels = arena_alloc(zero_cc_get_fn_arena(c), bytes);
+    if (!nf->enclosing_labels) return;
+    memcpy(nf->enclosing_labels, c->loc.local_labels, bytes);
+    nf->enclosing_label_count = n;
+}
+
+void zc_restore_local_labels(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
+    c->loc.local_label_count = nf->enclosing_label_count;
+    if (nf->enclosing_label_count > 0)
+        memcpy(c->loc.local_labels, nf->enclosing_labels,
+               (size_t)nf->enclosing_label_count * sizeof(c->loc.local_labels[0]));
+}
 
 bool zero_cc_parse_local_labels(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                 SemContext *ctx, uint32_t line, uint32_t col, ASTRef *out_ref) {
@@ -20,7 +63,7 @@ bool zero_cc_parse_local_labels(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     ASTRef head_ref = AST_NULL;
     ASTRef prev_ref = AST_NULL;
     for (;;) {
-        const char *lname = c->lex.tokens[c->lex.token_pos].str_val;
+        const char *lname = zc_declare_local_label(c, c->lex.tokens[c->lex.token_pos].str_val);
         c->lex.token_pos++;
         if (c->lex.token_pos < c->lex.token_count &&
             c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {

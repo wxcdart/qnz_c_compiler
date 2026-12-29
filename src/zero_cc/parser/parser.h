@@ -249,4 +249,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root);
 }
 #endif
 
+/* The name a label use refers to: its `__label__` alias in scope, else itself. */
+const char *zc_label_name(struct ZeroCCCompiler *c, const char *name);
+
 #endif /* ZERO_CC_PARSER_H */

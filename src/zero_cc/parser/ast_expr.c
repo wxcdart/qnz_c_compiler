@@ -1598,7 +1598,7 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
                 node->line = line;
                 node->col = col;
-                node->s.str = zero_cc_intern_string(c, lbl_str);
+                node->s.str = zc_label_name(c, lbl_str);
                 node->s_len = strlen(node->s.str);
                 return ref;
             }

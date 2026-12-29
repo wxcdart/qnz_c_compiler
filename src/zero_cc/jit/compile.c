@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include "zero_cc/parser/decl_local.h"
 #include "zero_cc/core/core.h"
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/global_vars.h"
@@ -1517,12 +1518,14 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
                 c->syms.enc_byref_captures = nf->nested_capture_byref;
                 c->syms.enc_capture_count = nf->nested_captured_count;
                 c->lex.token_pos = nf->nested_body_start;
+                zc_restore_local_labels(c, nf);
                 ZeroCCASTArena n_arena;
                 zero_cc_ast_arena_init(&n_arena, 1024);
                 c->syms.tramp_pool_parse_owner = ni + 1;
                 ASTRef n_body = zero_cc_parse_stmt_ast(c, &n_arena, ctx);
                 zc_reopen_local_scopes(c);
                 c->syms.tramp_pool_parse_owner = 0;
+                c->loc.local_label_count = 0;
                 c->syms.enc_byref_captures = NULL;
                 c->syms.enc_capture_count = 0;
                 if (n_body == AST_NULL) {

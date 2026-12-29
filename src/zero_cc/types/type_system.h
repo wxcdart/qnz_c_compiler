@@ -7,6 +7,9 @@
 #include <string.h>
 #include <sys/types.h>
 
+/* A GNU `__label__` name and the function-unique name it stands for. */
+typedef struct ZeroCCLocalLabel { const char *name, *unique; } ZeroCCLocalLabel;
+
 typedef enum {
     TYPE_VOID,
     TYPE_BOOL,
@@ -432,6 +435,8 @@ typedef struct ZeroCCFunction {
     size_t *nested_captured_indices;        /* Arena-allocated array: indices into enclosing_local_snapshot */
     ZeroCCSym *enclosing_local_snapshot;    /* Copy of enclosing function's locals for type lookup */
     size_t enclosing_local_count;           /* Number of locals in the snapshot */
+    struct ZeroCCLocalLabel *enclosing_labels;  /* `__label__` aliases at the definition */
+    int enclosing_label_count;
     /* Phase 3a: by-reference capture. A capture is by-reference when its
      * pointee is a scalar of size <= 8 (int/pointer/float/double/...): the
      * hidden param is then a POINTER to the enclosing slot and the nested

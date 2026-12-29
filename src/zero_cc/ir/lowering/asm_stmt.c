@@ -130,7 +130,14 @@ void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         /* Sprint 154: the name is emitted into the stream as a pointer to
          * the parser asm-stmt's own char[64] (stable for the whole
          * compilation) - no copy needed anymore. */
+        /* `%l[name]` spells the source name, without the `__label__` suffix. */
+        const char *dot = strchr(as->goto_labels[i], '.');
         aa.goto_label_names[i] = as->goto_labels[i];
+        if (dot) {
+            char base[sizeof(as->goto_labels[i])];
+            snprintf(base, sizeof(base), "%.*s", (int)(dot - as->goto_labels[i]), as->goto_labels[i]);
+            aa.goto_label_names[i] = zero_cc_intern_string(c, base);
+        }
         aa.goto_labels[i] = get_or_create_user_ir_label(c, as->goto_labels[i]);
     }
     if (as->is_goto) aa.has_memory = 1;
@@ -438,7 +445,7 @@ void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                            .temp_src2= TEMP_NONE, .cond = 0,
                            .flags_out = 0xFF, .flags_in = 0xFF,
                            .width = 0, .imm = 0,
-                           .imm64 = (int64_t)(intptr_t)as->goto_labels[g],
+                           .imm64 = (int64_t)(intptr_t)aa.goto_label_names[g],
                            .label_idx = aa.goto_labels[g]});
     }
 

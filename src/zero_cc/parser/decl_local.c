@@ -841,7 +841,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             snprintf(nf_nm_tmp, sizeof(nf_nm_tmp), "%s", nf->name);
                             snprintf(nf->nested_sym_name, sizeof(nf->nested_sym_name),
                                      "__zf%u_%.112s", (unsigned)(c->syms.function_count - 1), nf_nm_tmp);
-                            nf->nested_body_start = body_start;
+                            nf->nested_body_start = body_start; zc_save_local_labels(c, nf);
                             /* Phase 2: capture all enclosing locals as hidden
                              * leading parameters. The nested function's
                              * signature becomes:

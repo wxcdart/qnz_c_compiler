@@ -172,6 +172,10 @@ typedef struct ZeroCCLocalsState {
     int32_t lookup_bound;
     /* Where the next block parsed puts the type of its last expression. */
     struct ZeroCCType *block_value;
+    /* GNU `__label__`: block-scoped names, innermost last (decl_label.c). */
+    ZeroCCLocalLabel local_labels[128];
+    int local_label_count;
+    unsigned local_label_serial;
     int32_t stack_frame;
     int32_t canary_offset;          /* Dedicated frame slot offset for stack protector canary */
     size_t static_seq;              /* Sprint 37: unique mangle counter for static locals */

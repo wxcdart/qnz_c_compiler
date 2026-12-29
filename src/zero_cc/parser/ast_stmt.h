@@ -456,7 +456,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
             }
             as->clobber_count = asm_clobber_count > ZC_ASM_MAX_CLOBBERS ? ZC_ASM_MAX_CLOBBERS : asm_clobber_count;
             for (int i = 0; i < asm_label_count && i < ZC_ASM_MAX_LABELS; i++) {
-                snprintf(as->goto_labels[i], sizeof(as->goto_labels[i]), "%s", asm_labels[i]);
+                snprintf(as->goto_labels[i], sizeof(as->goto_labels[i]), "%s", zc_label_name(c, asm_labels[i]));
             }
             as->goto_label_count = asm_label_count > ZC_ASM_MAX_LABELS ? ZC_ASM_MAX_LABELS : asm_label_count;
             as->is_goto = asm_goto;
@@ -502,7 +502,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
             c->lex.token_pos++;
             gn->left = parse_expr_ast_internal(c, arena);
         } else if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
-            gn->s.str = zero_cc_intern_string(c, c->lex.tokens[c->lex.token_pos].str_val);
+            gn->s.str = zc_label_name(c, c->lex.tokens[c->lex.token_pos].str_val);
             gn->s_len = strlen(gn->s.str);
             c->lex.token_pos++;
         }
@@ -520,7 +520,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
         ZeroCCASTNode *ln = zero_cc_ast_get(arena, l_ref);
         ln->line = line;
         ln->col = col;
-        ln->s.str = zero_cc_intern_string(c, c->lex.tokens[c->lex.token_pos].str_val);
+        ln->s.str = zc_label_name(c, c->lex.tokens[c->lex.token_pos].str_val);
         ln->s_len = strlen(ln->s.str);
         c->lex.token_pos += 2; /* ident ':' */
         if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACE) {
@@ -559,6 +559,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
         bn->line = line;
         bn->col = col;
         uint32_t locals_at_entry = (uint32_t)c->loc.count;
+        int labels_at_entry = c->loc.local_label_count;
 
         ASTRef head = AST_NULL;
         ASTRef tail = AST_NULL;
@@ -623,6 +624,7 @@ ASTRef zero_cc_parse_stmt_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, SemConte
         }
         if (value && last_item) zc_type_of_block_tail(c, last_item, value);
         zc_end_local_scope(c, locals_at_entry, c->loc.count);
+        c->loc.local_label_count = labels_at_entry;
         return block_ref;
     }
 

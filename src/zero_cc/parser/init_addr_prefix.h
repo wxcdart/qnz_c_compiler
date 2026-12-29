@@ -158,13 +158,13 @@ static inline bool zc_init_label_addr(ZeroCCCompiler *c, size_t pos, int groups,
     size_t n = c->lex.token_count;
     if (pos + 1 >= n || tokens[pos].type != TK_LOGAND || tokens[pos + 1].type != TK_IDENT)
         return false;
-    const char *first = tokens[pos + 1].str_val;
+    const char *first = zc_label_name(c, tokens[pos + 1].str_val);
     const char *second = NULL;
     pos += 2;
     zc_close_addr_parens(c, &pos, NULL, &groups);
     if (allow_difference && pos + 2 < n && tokens[pos].type == TK_MINUS &&
         tokens[pos + 1].type == TK_LOGAND && tokens[pos + 2].type == TK_IDENT) {
-        second = tokens[pos + 2].str_val;
+        second = zc_label_name(c, tokens[pos + 2].str_val);
         pos += 3;
         zc_close_addr_parens(c, &pos, NULL, &groups);
     }

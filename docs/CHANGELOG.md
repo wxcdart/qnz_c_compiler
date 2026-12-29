@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1379: two blocks that declare the same `__label__` name now stay separate. Before,
+  they could give wrong results at `-O1` and above.
 - Sprint 1378: `({ ...; done: r; })` now has the value of `r`. Before, using it did not
   compile.
 - Sprint 1377: `a ?: b` now works in constant expressions. `int b = 3 ?: 4;` at file

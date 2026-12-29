@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include "zero_cc/parser/parser.h"
+#include "zero_cc/types/types.h"
 #include "zero_cc/semantic/decl.h"
 
 void zc_rewrite_storage_auto(ZeroCCCompiler *c, bool file_scope);
@@ -47,5 +48,9 @@ static inline void zc_decl_note_vla(ZeroCCASTNode *dn, const ZeroCCType *type,
         }
     }
 }
+
+/* A nested body is re-parsed later; it still sees these `__label__` names. */
+void zc_save_local_labels(ZeroCCCompiler *c, ZeroCCFunction *nf);
+void zc_restore_local_labels(ZeroCCCompiler *c, const ZeroCCFunction *nf);
 
 #endif /* ZERO_CC_PARSER_DECL_LOCAL_H */
