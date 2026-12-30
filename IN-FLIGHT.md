@@ -10,6 +10,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1418 | [RVV coverage probe gaps, bugs-first under QEMU](in-flight/1418.md) | Develop | claimed | `eef45224` | 2027-01-05T21:57:00-05:00 | 1 |
 | 1419 | [Win64 COFF unwind tables for -c and multi-file emission](in-flight/1419.md) | Develop | claimed | `eef45224` | 2027-01-05T21:57:00-05:00 | 2 after 1418 |
+| 1425 | [RV32 ilp32d records with float or double fields use FP registers (Joint 11)](in-flight/1425.md) | Instinct compiler lane | claimed | `30e1eff495378dbe0be3b2e6f603f9802c9ddf7b` | 2027-01-06T03:27:45-05:00 |  |
 
 ## Parked claims
 
