@@ -114,7 +114,7 @@ static inline ZcComplexArgRoute zc_complex_arg_route(const ZeroCCCompiler *c, Zc
     if (!l.floating) return ZC_CX_ARG_DEFAULT;
     const size_t part = l.part_bytes;
     if (c->tgt.isa == ISA_RISCV32 &&
-        ((anonymous && part >= 8) || zc_rv_cx_quad_storage(c, part)))
+        ((anonymous && part >= 8) || (part == 8 && fp_left < 2) || zc_rv_cx_quad_storage(c, part)))
         return ZC_CX_ARG_RV32_REF;
     if (c->tgt.isa == ISA_RISCV64 && zc_rv_cx_quad_storage(c, part))
         return ZC_CX_ARG_RV64_QUAD_REF;

@@ -293,7 +293,7 @@ bool zc_cx_rv_param_incoming(ZeroCCCompiler *c, bool nested, bool variadic, int3
     ZcComplexLayout layout = zc_complex_layout(c, (size_t)esz, 0, true);
     int fp_left = BE(c)->conv->fp_arg_reg_count - xmm_idx;
     bool rv32_ref = zc_rv32_va_named_cx_ref(c, (size_t)esz, variadic, fp_left);
-    if (c->tgt.isa != ISA_RISCV64 && !rv32_ref && !zc_rv_cx_quad_storage(c, esz)) return false;
+    if (c->tgt.isa != ISA_RISCV64 && c->tgt.isa != ISA_RISCV32) return false;
     ZcComplexArgRoute route = rv32_ref ? ZC_CX_ARG_RV32_REF
                                       : zc_complex_arg_route(c, layout, nested, false, fp_left);
     if (route == ZC_CX_ARG_RV64_QUAD_REF || route == ZC_CX_ARG_RV32_REF) {

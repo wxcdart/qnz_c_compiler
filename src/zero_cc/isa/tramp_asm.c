@@ -172,6 +172,24 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
             }
             continue;
         }
+        if (c->tgt.isa == ISA_RISCV32 && isfp && zc_tramp_is_f32_cx(t) && e_fp + 2 > 8 &&
+            ue_n + 2 <= ZERO_CC_TRAMP_MAX_UNITS) {
+            for (int w = 0; w < 2; w++) {
+                ue_isfp[ue_n] = false;
+                if (e_gpr < 8) { ue_reg[ue_n] = e_gpr++; ue_stk[ue_n] = -1; }
+                else           { ue_reg[ue_n] = -1;      ue_stk[ue_n] = e_shared++; }
+                ue_n++;
+            }
+            continue;
+        }
+        if (c->tgt.isa == ISA_RISCV32 && isfp && t->is_complex && t->tag == TYPE_DOUBLE &&
+            !t->is_long_double && e_fp + 2 > 8 && ue_n < ZERO_CC_TRAMP_MAX_UNITS) {
+            ue_isfp[ue_n] = false;
+            if (e_gpr < 8) { ue_reg[ue_n] = e_gpr++; ue_stk[ue_n] = -1; }
+            else           { ue_reg[ue_n] = -1;      ue_stk[ue_n] = e_shared++; }
+            ue_n++;
+            continue;
+        }
         if (c->tgt.isa == ISA_AARCH64) {
             a64_tramp_entry_pair(&e_gpr, &e_shared, t);
             if (isfp && t->is_complex && t->tag == TYPE_DOUBLE && !t->is_long_double && e_fp == 7)
@@ -397,6 +415,56 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
                 }
             }
             fp_run++;
+            continue;
+        }
+        if (c->tgt.isa == ISA_RISCV32 && isfp &&
+            ((zc_tramp_is_f32_cx(t) && fp_run + 2 > 8) ||
+             (t->is_complex && t->tag == TYPE_DOUBLE && !t->is_long_double &&
+              fp_run + 2 > 8 && !ue_isfp[j]))) {
+            int rv32_words = zc_tramp_is_f32_cx(t) ? 2 : 1;
+            for (int w = 0; w < rv32_words; w++) {
+                if (n >= ZERO_CC_TRAMP_MAX_UNITS) return false;
+                p->u[n].is_fp = false;
+                p->u[n].fin_slot = gpr_run < p->gpr_cap ? gpr_run++ : -1;
+                p->u[n].fin_stack = p->u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+                if (ue_isfp[j]) {
+                    p->u[n].src = 2;
+                    p->u[n].src_off = p->entry_fp_off + p->fp_stride * ue_reg[j];
+                } else if (ue_reg[j] >= 0) {
+                    p->u[n].src = 1;
+                    p->u[n].src_off = p->entry_gpr_off + p->word * ue_reg[j];
+                } else {
+                    p->u[n].src = 3;
+                    p->u[n].src_off = p->entry_st_off + p->word * ue_stk[j];
+                }
+                n++;
+                j++;
+            }
+            continue;
+        }
+        if (c->tgt.isa == ISA_RISCV32 && isfp &&
+            ((zc_tramp_is_f32_cx(t) && fp_run + 2 > 8) ||
+             (t->is_complex && t->tag == TYPE_DOUBLE && !t->is_long_double &&
+              fp_run + 2 > 8 && !ue_isfp[j]))) {
+            int rv32_words = zc_tramp_is_f32_cx(t) ? 2 : 1;
+            for (int w = 0; w < rv32_words; w++) {
+                if (n >= ZERO_CC_TRAMP_MAX_UNITS) return false;
+                p->u[n].is_fp = false;
+                p->u[n].fin_slot = gpr_run < p->gpr_cap ? gpr_run++ : -1;
+                p->u[n].fin_stack = p->u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+                if (ue_isfp[j]) {
+                    p->u[n].src = 2;
+                    p->u[n].src_off = p->entry_fp_off + p->fp_stride * ue_reg[j];
+                } else if (ue_reg[j] >= 0) {
+                    p->u[n].src = 1;
+                    p->u[n].src_off = p->entry_gpr_off + p->word * ue_reg[j];
+                } else {
+                    p->u[n].src = 3;
+                    p->u[n].src_off = p->entry_st_off + p->word * ue_stk[j];
+                }
+                n++;
+                j++;
+            }
             continue;
         }
         for (int w = 0; w < slots; w++) {

@@ -136,6 +136,24 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
             }
             continue;
         }
+        if (is_32 && isfp && zc_tramp_is_f32_cx(t) && e_fp + 2 > 8 &&
+            ue_n + 2 <= ZERO_CC_TRAMP_MAX_UNITS) {
+            for (int w = 0; w < 2; w++) {
+                ue_isfp[ue_n] = false;
+                if (e_gpr < 8) { ue_reg[ue_n] = e_gpr++; ue_stk[ue_n] = -1; }
+                else           { ue_reg[ue_n] = -1;      ue_stk[ue_n] = e_shared++; }
+                ue_n++;
+            }
+            continue;
+        }
+        if (is_32 && isfp && t->is_complex && t->tag == TYPE_DOUBLE && !t->is_long_double &&
+            e_fp + 2 > 8 && ue_n < ZERO_CC_TRAMP_MAX_UNITS) {
+            ue_isfp[ue_n] = false;
+            if (e_gpr < 8) { ue_reg[ue_n] = e_gpr++; ue_stk[ue_n] = -1; }
+            else           { ue_reg[ue_n] = -1;      ue_stk[ue_n] = e_shared++; }
+            ue_n++;
+            continue;
+        }
         if (!is_32 && !isfp && t->size == 16 && t->align == 16 && e_gpr >= 8)
             e_shared += e_shared & 1; /* 16-byte stack slot */
         for (int w = 0; w < slots; w++) {
@@ -215,6 +233,31 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
             (decl_stack_run & 1) && n < ZERO_CC_TRAMP_MAX_UNITS) /* unused pad word */
             u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++,
                                        .src = 3, .src_off = entry_st_off};
+        if (is_32 && isfp &&
+            ((zc_tramp_is_f32_cx(t) && fp_run + 2 > 8) ||
+             (t->is_complex && t->tag == TYPE_DOUBLE && !t->is_long_double &&
+              fp_run + 2 > 8 && !ue_isfp[j]))) {
+            int rv32_words = zc_tramp_is_f32_cx(t) ? 2 : 1;
+            for (int w = 0; w < rv32_words; w++) {
+                if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
+                u[n].is_fp = false;
+                u[n].fin_slot = gpr_run < 8 ? gpr_run++ : -1;
+                u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
+                if (ue_isfp[j]) {
+                    u[n].src = 2;
+                    u[n].src_off = entry_fp_off + 16 * ue_reg[j];
+                } else if (ue_reg[j] >= 0) {
+                    u[n].src = 1;
+                    u[n].src_off = entry_gpr_off + gpr_sz * ue_reg[j];
+                } else {
+                    u[n].src = 3;
+                    u[n].src_off = entry_st_off + gpr_sz * ue_stk[j];
+                }
+                n++;
+                j++;
+            }
+            continue;
+        }
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;
@@ -347,6 +390,7 @@ tramp_frame:;
                 riscv_emit_u32(c, rv64_I(dst, RV64_T0, f3_gpr, a->src_off, 0x03));
                 break;
             case 1:  /* entry GPR save */
+            case 2:  /* entry FP save */
             case 3:  /* entry stack save */
                 riscv_emit_u32(c, rv64_I(dst, RV64_S0, f3_gpr, -a->src_off, 0x03));
                 break;

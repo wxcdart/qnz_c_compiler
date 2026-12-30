@@ -133,6 +133,7 @@ static inline bool zc_sysv_record_spills(bool fp0, bool fp1, bool tail_empty, in
  * the byte size of each half. */
 static inline bool zc_sysv_cx_spills(const ZeroCCCompiler *c, size_t part, bool ms_abi,
                                      int fp_used, int fp_regs) {
+    if (c->tgt.isa == ISA_RISCV32 && part == 4 && fp_used == fp_regs - 1) return true;
     return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !ms_abi && part == 8 &&
            fp_used == fp_regs - 1;
 }
