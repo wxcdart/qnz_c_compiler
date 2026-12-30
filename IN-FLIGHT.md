@@ -8,6 +8,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1417 | [Refresh development, joint-hardening and architecture docs](in-flight/1417.md) | Develop | claimed | `e5bee0718d9f43fec275f309e7bd4ec9a4707e72` | 2027-01-05T21:52:00-05:00 | 1 |
 | 1416 | [AArch64 vector arguments to nested functions called through pointers (Joint 11)](in-flight/1416.md) | Instinct compiler lane | claimed | `a6fecf93fc6833e632d4db967d826c1750e36d47` | 2027-01-05T21:27:20-05:00 |  |
 
 ## Parked claims
