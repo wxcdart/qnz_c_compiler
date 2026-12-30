@@ -257,8 +257,9 @@ static inline bool zc_a32_group_save_param(ZeroCCCompiler *c, const ZeroCCSym *s
 /* A variadic signature uses the base PCS: records over 8 bytes travel by value,
  * named or not. Caller, callee entry, va_start and va_arg ask here (1435, 1436). */
 static inline bool zc_a32_variadic_record(const ZeroCCCompiler *c, const ZeroCCType *t) {
-    return c->tgt.isa == ISA_AARCH32 && t && (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
-           t->members && !t->is_vla_struct && t->size > 8;
+    if (c->tgt.isa != ISA_AARCH32 || !t || t->size <= 8) return false;
+    if (zero_cc_type_is_vector(t)) return true;
+    return (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && t->members && !t->is_vla_struct;
 }
 
 /* Sprint 825: callee side of the composite competitor: core/stack
@@ -344,8 +345,9 @@ static inline bool zc_a32_dword_aligned_ti(ZeroCCCompiler *c, const TypeInfo *ty
 
 
 static inline bool zc_a32_variadic_by_value(ZeroCCCompiler *c, const TypeInfo *type) {
-    if (c->tgt.isa != ISA_AARCH32 || !type || !type_is_struct_or_union(type) ||
-        type_size(type) <= 8 || !type->details.record.tag) return false;
+    if (c->tgt.isa != ISA_AARCH32 || !type || type_size(type) <= 8) return false;
+    if (type_is_vector(type)) return true;
+    if (!type_is_struct_or_union(type) || !type->details.record.tag) return false;
     return zc_a32_variadic_record(c, zero_cc_find_struct(c, type->details.record.tag));
 }
 

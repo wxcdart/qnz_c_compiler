@@ -42,6 +42,27 @@ static int named_va(U u, Al s, Ud d, D2 f, ...) {
            (int)(f.a * 5 + f.b * 9) + v.i[3] * 17 + y;
 }
 
+/* Sprint 1437: unnamed vectors, and unnamed records that are call results. */
+typedef int __attribute__((vector_size(16))) V4i;
+typedef struct { double d; } D1;
+
+static D1 mk_d1(int s) {
+    D1 v;
+    v.d = s;
+    return v;
+}
+
+static int vectors(int n, ...) {
+    va_list ap;
+    va_start(ap, n);
+    V4i v = va_arg(ap, V4i);
+    D1 a = va_arg(ap, D1);
+    long z = va_arg(ap, long);
+    D1 b = va_arg(ap, D1);
+    va_end(ap);
+    return n + v[0] + v[3] * 10 + (int)a.d * 100 + (int)z * 1000 + (int)b.d * 10000;
+}
+
 int main(void) {
     U u = {{0, 0}};
     Al s = {2, 3};
@@ -60,6 +81,8 @@ int main(void) {
     printf("%d %d\n", unnamed(1, u, s, d, f, 7), unnamed(3, u, s, d, f, 1, u, s, d, f, 2, u, s, d, f, 3));
     int (*volatile r)(U, Al, Ud, D2, ...) = named_va;
     printf("%d %d\n", named_va(u, s, d, f, u, 6), r(u, s, d, f, u, 9));
+    V4i w = {1, 2, 3, 4};
+    printf("%d\n", vectors(1, w, mk_d1(5), 7L, mk_d1(8)));
     printf("%d %d %d\n", u.i[0], s.a, d.i[2]);
     return 0;
 }

@@ -34,6 +34,9 @@ status: active
 - Sprint 1439 — hermetic GNU property partial-link fixtures under Bootlin assembler
 
 ## 2026-12-30 — Updated `isa-backends.md`
+- **Sprint 1437** — AArch32 variadic 16-byte vectors by value; doubleword pad for unnamed expression arguments
+
+## 2026-12-30 — Updated `isa-backends.md`
 - **Sprint 1436** — AArch32 named composites in variadic signatures by value; matrix `vn` positions
 
 ## 2026-12-30 — Updated `isa-backends.md`

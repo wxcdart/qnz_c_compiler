@@ -854,7 +854,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                  * address (address-form). */
                 bool is_i128_va = t_t && t_t->kind == TYPE_KIND_INT128;
                 if (zc_a32_variadic_by_value(c, t_t)) {
-                    int slot = zc_va32_take(c, ap_addr, (int)((struct_sz + 3) & ~(size_t)3),
+                    int slot = zc_va32_take(c, ap_addr, (int)((type_size(t_t) + 3) & ~(size_t)3),
                                             zc_a32_dword_aligned_ti(c, t_t) ? 8 : 4);
                     ir_emit_mov_reg(c, result_temp, slot);
                 } else if (struct_sz > 8 || is_i128_va || rv32_quad) {
