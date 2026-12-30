@@ -274,7 +274,8 @@ static inline ZcHfaLayout zc_hfa_named_layout(const ZeroCCCompiler *c, const Zer
         return (ZcHfaLayout){0};
     else if (use == ZC_HFA_RV32_NAMED_VAR_F32_PAIR && (t->tag != TYPE_STRUCT || t->size != 8))
         return (ZcHfaLayout){0};
-    else if (use == ZC_HFA_VAR_RECORD && t->tag != TYPE_STRUCT && t->tag != TYPE_UNION)
+    else if (use == ZC_HFA_VAR_RECORD && t->tag != TYPE_STRUCT && t->tag != TYPE_UNION &&
+             !zero_cc_type_is_vector(t)) /* named vectors stay in SIMD registers too */
         return (ZcHfaLayout){0};
     return zc_hfa_layout_ti(c, zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, *t), use);
 }

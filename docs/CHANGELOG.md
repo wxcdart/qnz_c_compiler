@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1415: on AArch64, variadic 8- and 16-byte vector arguments (and named ones in
+  variadic functions) now use SIMD registers as GCC does. Before, `va_arg` of a vector could
+  crash or read garbage when mixed with other sizes or call results. 48 known-wrong ABI
+  matrix row directions are cleared.
 - Sprint 1413: on AArch64, structs made of 8- or 16-byte vectors are now passed and returned
   in SIMD registers as GCC does, including through nested-function pointers. 270 known-wrong
   ABI matrix row directions are cleared.

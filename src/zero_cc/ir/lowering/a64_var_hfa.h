@@ -99,7 +99,9 @@ static inline ZcA64VarHfa zc_a64_hfa_classify(const TypeInfo *type, ZcA64HfaUse 
         break;
     case ZC_A64_HFA_FIXED_ARGUMENT:
     case ZC_A64_HFA_VARIADIC_RECORD:
-        if (type->kind != TYPE_KIND_STRUCT && type->kind != TYPE_KIND_UNION)
+        /* A plain short vector in the variadic part takes one SIMD register. */
+        if (type->kind != TYPE_KIND_STRUCT && type->kind != TYPE_KIND_UNION &&
+            !(use == ZC_A64_HFA_VARIADIC_RECORD && type->kind == TYPE_KIND_VECTOR))
             return (ZcA64VarHfa){0};
         break;
     case ZC_A64_HFA_COMPLEX_OBJECT:

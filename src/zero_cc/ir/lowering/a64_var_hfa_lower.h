@@ -140,7 +140,7 @@ static inline int zc_try_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena
     }
     if (src == TEMP_NONE) {
         int val = lower_expr(c, arena, arg);
-        if (ast_expr_is_struct_addr(c, arena, arg)) src = val;
+        if (ast_expr_is_struct_addr(c, arena, arg) || ast_expr_is_vector_addr(c, arena, arg)) src = val;
         else {
             unsigned bytes = zc_a64_hfa_object_bytes(hfa);
             c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + (int32_t)(8 * hfa.stack_slots);

@@ -1159,6 +1159,8 @@ call must keep them in step (`loop_idiom` does).
 16-byte vectors is a homogeneous aggregate (`a64_var_hfa.h`): one SIMD register per
 member. Vector leaves never group with scalar floating leaves. Nested-function stubs
 rebuild the object and still apply the even-register pair rule to 16-byte records.
+In variadic functions a plain 8- or 16-byte vector, named or not, takes one SIMD
+register the same way (Sprint 1415).
 
 ## Related concepts
 
