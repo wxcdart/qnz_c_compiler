@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1416: on AArch64, a nested function with an 8- or 16-byte vector parameter now gets
+  the right value when called through a function pointer. 20 known-wrong ABI matrix row
+  directions are cleared.
 - Sprint 1417: docs refresh — development plan, joint-hardening plan and
   ARCHITECTURE brought current with landed state through Sprint 1415
   (Joint 11 Slice E, gate hardening 1403–1405, prose-drift lint,

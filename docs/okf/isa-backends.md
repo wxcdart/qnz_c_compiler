@@ -1161,6 +1161,8 @@ member. Vector leaves never group with scalar floating leaves. Nested-function s
 rebuild the object and still apply the even-register pair rule to 16-byte records.
 In variadic functions a plain 8- or 16-byte vector, named or not, takes one SIMD
 register the same way (Sprint 1415).
+Nested-function stubs treat a plain vector as a one-member aggregate, reading it from the
+SIMD register and handing the nested function its internal GPR image (Sprint 1416).
 
 ## Related concepts
 

@@ -25,11 +25,13 @@ static inline bool zc_a64_tramp_hfa_entry(ZeroCCCompiler *c, const ZeroCCFunctio
                                           const ZeroCCType *t, int *fp, int *stack,
                                           ZcA64TrampHfa *out) {
     *out = (ZcA64TrampHfa){0};
-    if (!c->sem_ctx || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) ||
-        t->is_vla_struct || zero_cc_type_is_vector(t)) return false;
+    /* A plain short vector arrives like a one-member HVA. */
+    bool vec = zero_cc_type_is_vector(t) && (t->size == 8 || t->size == 16);
+    if (!c->sem_ctx || (!vec && t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) ||
+        t->is_vla_struct) return false;
     ZcA64VarHfa h = zc_a64_hfa_classify(
         zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, *t),
-        nf->is_variadic ? ZC_A64_HFA_VARIADIC_RECORD : ZC_A64_HFA_FIXED_ARGUMENT);
+        vec || nf->is_variadic ? ZC_A64_HFA_VARIADIC_RECORD : ZC_A64_HFA_FIXED_ARGUMENT);
     if (!h.lanes) return false;
     out->lane_bytes = h.lane_bytes;
     out->lanes = h.lanes;
