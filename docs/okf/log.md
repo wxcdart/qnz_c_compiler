@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-29T22:27:46Z
+timestamp: 2026-12-29T22:39:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -19,6 +19,10 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-29 — Updated `perf-measurements.md`
 - Sprint 1409: sum_count byte tally SWAR main loop, cnt 4.0x, kernel at gcc parity
+- Sprint 1410: runtime integer scalar splats + rotated runtime-bound loops admitted; byte multiply and in-body invariant arithmetic refuse
+
+## 2026-12-29 — Updated `perf-measurements.md`
+- Sprint 1410: copy_loop runtime-scalar splat vectorizes; paired ratio vs gcc -O2 1.09 -> 0.75, text 789 -> 978 B (ceiling raised)
 
 ## 2026-12-29 — Updated `optimization-passes.md`
 - Sprint 1408: LICM store hoisting refuses may-alias in-loop accesses (alias_local miscompile)

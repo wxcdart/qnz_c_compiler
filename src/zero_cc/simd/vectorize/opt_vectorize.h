@@ -50,6 +50,7 @@ typedef struct {
     int rt_width;              /* Vector width used for the runtime bound mask */
     int64_t rt_init;           /* Constant counter initial value (Sprint 597) */
     bool rt_le;                /* Runtime test is counter <= bound, not counter < bound */
+    bool rt_rotated;           /* Sprint 1410: runtime test is the conditional backedge (guard + do-while) */
     int test_instr_idx;        /* Index of loop exit test JE */
     int cmp_instr_idx;         /* Index of loop exit CMP */
     bool bound_is_src2;        /* True if bound is cmp operand temp_src2 */
@@ -79,6 +80,11 @@ typedef struct {
     bool has_mixed_width;      /* Sprint 619: narrow (8/16-bit) accesses with 32-bit compute */
     int narrow_esz;            /* Sprint 619: narrow element size when has_mixed_width */
     bool has_general_divmod;   /* Sprint 657: magic-division div/mod, pinned to 128 bits */
+    bool has_runtime_splat;    /* Sprint 1410: invariant runtime scalar splat, pinned to 128 bits */
+    bool alias_guard;          /* Sprint 1410: runtime overlap guard to scalar clone */
+    int guard_load_kind, guard_store_kind;   /* VecBaseId kind of load/store base */
+    int64_t guard_load_id, guard_store_id;   /* slot (kind 3) or temp (kind 0) */
+    int64_t guard_load_off, guard_store_off; /* constant byte offset in base */
     int cond_diamond_count;    /* Number of detected conditional diamonds */
     int64_t known_trip;        /* Sprint 624: constant trip count, 0 if runtime */
 } VectorizationInfo;

@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+- Sprint 1410: copy_loop's `scale` (`d[i] = s[i] * k + 1`) vectorizes.
+  Loop-invariant runtime integer scalars are admitted as splat operands
+  (pre-loop temp or private never-address-taken slot load beside a
+  load-fed operand, or a pure runtime store fill), broadcast once
+  before the loop (stride-0 128-bit load; SVE/RVV dup), fixed-width
+  emission pinned to 128 bits. Rotated guard + do-while runtime-bound
+  loops are admitted with an inserted header test and remainder entry
+  guard. Paired medians vs gcc -O2: ratio 1.09 before, 0.75 after
+  (gcc -O3 still 1.40× faster); text 789→978 B, ceiling raised.
+  Sibling probes fixed two miscompiles: fixed-width byte multiply
+  (no vector op; scalar opcode under vector operands) and in-body
+  invariant arithmetic in a value chain now refuse. Float scalars,
+  mixed widths, reductions and 256/512-bit runtime broadcast remain
+  refused.
 - Sprint 1414: the runperf CI size ceiling accepts the x86-64 -O2 growth from Sprint 1400
   (copy_loop 789, qsort_cmp 855, str_scan 805, struct_update 978, sum_count 1030).
 - Sprint 1412: `_Generic`, `__builtin_types_compatible_p` and `typeof` now keep `long` apart

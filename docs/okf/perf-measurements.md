@@ -4,7 +4,7 @@ title: Performance Measurements & the JIT-vs-GCC Claim
 description: Historical compiler-cost measurements and retracted JIT speed claim, plus recent named-kernel native runtimes and AArch64 guest instruction counts.
 resource: concepts/perf-measurements
 tags: [performance, profiling, jit, gcc, benchmark, opt-profile, mem2reg, temp-id]
-timestamp: 2026-12-29T22:27:46Z
+timestamp: 2026-12-29T22:39:30Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -170,10 +170,37 @@ struct_update, matmul.
 
 Residuals, named not done: runtime-scalar splat in the vectorizer
 (`d[i] = s[i] * k + 1` refuses the value chain, so copy_loop never
-vectorizes on RVV or x86), vector-loop overhead when it does fire
-(~25 instructions/iteration for `add`, splat and address recompute
-in-loop), and parameter-slot promotion on non-x86 targets. LMUL
-stays 1: emission overhead, not LMUL, is the measured gap.
+vectorizes on RVV or x86; landed Sprint 1410, below), vector-loop
+overhead when it does fire (~25 instructions/iteration for `add`,
+splat and address recompute in-loop), and parameter-slot promotion
+on non-x86 targets. LMUL stays 1: emission overhead, not LMUL, is
+the measured gap.
+
+### copy_loop runtime-scalar splat (Sprint 1410, 2026-12-29)
+
+`scale` (`d[i] = s[i] * k + 1`, runtime `n` and `k`) now vectorizes:
+the invariant integer scalar is broadcast once before the loop and
+fixed-width emission pins to 128 bits (gcc -O2 stays scalar; gcc
+vectorizes only at -O3, with an SSE2 `pmuludq` sequence). The loop
+also reaches the vectorizer in rotated guard + do-while form once
+the counter is promoted, so rotated runtime-bound loops are admitted
+with an inserted header test and remainder entry guard. Same host
+(shared-CPU VM, absolute ms drift), GCC 15.3.0, checksums matched;
+before = main `c87ae726`, 10 randomized paired runs, median; after =
+20 randomized paired runs, median of per-round ratios.
+
+| Level | zerocc before | gcc before | ratio before | zerocc after | gcc after | paired ratio after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| -O2 | 488.5 ms | 446.6 ms | 1.09 | 321.3 ms | 417.9 ms | 0.75 |
+| -O3 | 481.3 ms | 294.0 ms | 1.64 | 302.7 ms | 218.5 ms | 1.40 |
+
+Text (object `.text`, whole kernel): zerocc 789→978 B (vector loop +
+scalar remainder + broadcast; `ci_ceiling.json` copy_loop raised
+783→978), gcc 360 B (-O2) / 827 B (-O3). Residuals: float/double
+runtime scalars, mixed widths, reductions, 256/512-bit runtime
+broadcast, and in-body invariant arithmetic still refuse; the -O3
+gap is width (128-bit pinned vs gcc's SSE2 sequence at parity of
+lanes but tighter loop shape).
 
 ### Ceiling update for Sprint 1400 (Sprint 1414)
 

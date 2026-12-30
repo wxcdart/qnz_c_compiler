@@ -730,6 +730,92 @@ uint64_t vec_invariant_part_id(ZeroCCCompiler *c, int start, int end, int pos,
     return unk ? 0 : id;
 }
 
+/* Sprint 1410: see opt_vectorize_internal.h. The splat is materialized
+ * once before the loop, so the scalar must hold one value for every
+ * iteration: a pre-loop temp the body never rewrites (in-place extends
+ * of it are idempotent and keep the low bytes), or a load of a private
+ * stack slot the body never writes. A slot whose address is taken
+ * anywhere could be written through the loop's array store
+ * (`d = &k`), so that refuses; a never-address-taken slot cannot be
+ * reached by a legal array store. FP/complex/vector/128-bit temps
+ * refuse: the materialization stores a GPR temp to a frame slot and
+ * broadcasts its low elem_size bytes. */
+bool vec_runtime_splat_leaf(ZeroCCCompiler *c, int start, int end, int pos,
+                            const uint8_t *skip_mask, uint32_t t, int elem_size,
+                            int *def_out, int32_t *slot_out) {
+    if (def_out) *def_out = -1;
+    if (slot_out) *slot_out = 0;
+    if (!zc_temp_is_user(t) || end <= start ||
+        (elem_size != 1 && elem_size != 2 && elem_size != 4)) return false;
+    uint8_t tag = zc_temp_tag(c, t);
+    uint8_t cls = zc_tag_class(tag);
+    if (cls == ZC_TAGCLS_FLOAT || cls == ZC_TAGCLS_COMPLEX ||
+        cls == ZC_TAGCLS_VECTOR || cls == ZC_TAGCLS_INT128 ||
+        cls == ZC_TAGCLS_UINT128) return false;
+
+    /* Only a true in-place extend (source is t itself, or implicit)
+     * keeps t's value; is_inplace_ext_on also matches an extend that
+     * defines t from a different temp, which is a real definition
+     * (the fill_bytes shape: slot load to one temp, SEXT8 into the
+     * store operand temp). Skipping that misread the operand as a
+     * pre-loop temp and broadcast an unwritten frame slot. */
+    int def_idx = -1;
+    for (int k = pos - 1; k >= start; k--) {
+        if (skip_mask && skip_mask[k - start]) continue;
+        const Instr *d = ir_get(c, k);
+        if (!d || d->op == OP_NOP || d->op == OP_DEAD) continue;
+        if (is_inplace_ext_on(d, t) && d->temp_dest == t &&
+            (d->temp_src1 == t || d->temp_src1 == TEMP_NONE)) continue;
+        if (instr_writes_temp(d, t)) { def_idx = k; break; }
+    }
+    if (def_idx < 0) {
+        /* Pre-loop temp: no body instruction may rewrite it, or a later
+         * iteration would read a different scalar than the splat. */
+        for (int k = start; k <= end; k++) {
+            if (skip_mask && skip_mask[k - start]) continue;
+            const Instr *d = ir_get(c, k);
+            if (!d) continue;
+            if (is_inplace_ext_on(d, t) && d->temp_dest == t &&
+                (d->temp_src1 == t || d->temp_src1 == TEMP_NONE)) continue;
+            if (instr_writes_temp(d, t)) return false;
+        }
+        return true;
+    }
+    const Instr *d = ir_get(c, def_idx);
+    if (d->op != OP_MOV || d->temp_src1 != TEMP_NONE || d->imm >= 0) return false;
+    int32_t slot = d->imm;
+    /* The slot's low elem_size bytes must be the whole scalar value:
+     * a narrower integer local leaves the upper slot bytes stale, and
+     * an untagged temp proves nothing about the slot width. */
+    if (cls == ZC_TAGCLS_PTR) {
+        /* pointer slot is stored whole; low bytes are exact */
+    } else if ((cls == ZC_TAGCLS_INT || cls == ZC_TAGCLS_UINT) &&
+               zc_tag_width_bytes(tag) >= elem_size) {
+    } else {
+        return false;
+    }
+    for (int k = start; k <= end; k++) {
+        if (skip_mask && skip_mask[k - start]) continue;
+        const Instr *ins = ir_get(c, k);
+        if (!ins) continue;
+        if ((ins->op == OP_MOV_MEM || ins->op == OP_FSTORE) && ins->imm == slot)
+            return false;
+        /* The carrier temp may be recycled after the consumer (the
+         * copy_loop shape reuses k's temp for the ADD result): the
+         * value source is the slot, the nearest write before the
+         * consumer is this slot load, and every iteration reloads it.
+         * Only a write to the slot itself changes the scalar. */
+    }
+    int count = (int)ir_get_count(c);
+    for (int k = 0; k < count; k++) {
+        const Instr *ins = ir_get(c, k);
+        if (ins && ins->op == OP_LEA && ins->imm == slot) return false;
+    }
+    if (def_out) *def_out = def_idx;
+    if (slot_out) *slot_out = slot;
+    return true;
+}
+
 /*
  * True when `t` at consumer index `pos` is a pure element-wise arithmetic
  * chain (ADD/SUB/MUL/FADD/FSUB/FMUL/FDIV) built only from loop array loads.
@@ -757,9 +843,17 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
         /* Sprint 646: a constant defined before the loop (LICM-hoisted
          * divisor/splat operand) is a loop-invariant splat operand. */
         int64_t cv = 0;
-        return vc->allow_const_splat &&
-               resolve_const_at(c, pos, t, &cv, NULL) &&
-               cv >= INT32_MIN && cv <= INT32_MAX;
+        if (vc->allow_const_splat &&
+            resolve_const_at(c, pos, t, &cv, NULL) &&
+            cv >= INT32_MIN && cv <= INT32_MAX) return true;
+        /* Sprint 1410: a runtime scalar defined before the loop. */
+        if (vc->allow_runtime_splat && vc->body_end > start &&
+            vec_runtime_splat_leaf(c, start, vc->body_end, pos, skip_mask, t,
+                                   vc->elem_size, NULL, NULL)) {
+            vc->saw_runtime_splat = true;
+            return true;
+        }
+        return false;
     }
 
     const Instr *d = ir_get(c, def_idx);
@@ -786,6 +880,16 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
         if (!value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1,
                                 depth + 1, &operand) || !operand.saw_load) return false;
         vc->saw_neg = vc->saw_load = true;
+        if (operand.saw_runtime_splat) vc->saw_runtime_splat = true;
+        return true;
+    }
+
+    /* Sprint 1410: an in-body load of an invariant private slot. */
+    if (vc->allow_runtime_splat && vc->body_end > start &&
+        d->op == OP_MOV && d->temp_src1 == TEMP_NONE &&
+        vec_runtime_splat_leaf(c, start, vc->body_end, pos, skip_mask, t,
+                               vc->elem_size, NULL, NULL)) {
+        vc->saw_runtime_splat = true;
         return true;
     }
 
@@ -803,8 +907,24 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
                   (vc->allow_divmod && (d->op == OP_DIV || d->op == OP_MOD)));
     if (!arith) return false;
 
-    return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1, vc) &&
-           value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src2, depth + 1, vc);
+    VecChainCtx lhs = *vc, rhs = *vc;
+    lhs.saw_load = lhs.saw_runtime_splat = false;
+    rhs.saw_load = rhs.saw_runtime_splat = false;
+    if (!value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1, &lhs) ||
+        !value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src2, depth + 1, &rhs))
+        return false;
+    /* Sprint 1410: invariant arithmetic recomputed in the body
+     * (`a[i] + x * y`, constant or runtime operands alike) must stay
+     * scalar: the transform keeps splat-by-splat arithmetic scalar
+     * (Sprint 671, its result may feed address math), so the outer
+     * load-fed op would read the scalar result temp under a vector
+     * mapping and miscompile. LICM normally hoists the invariant to
+     * a pre-loop temp leaf, which is admitted as a splat. */
+    if (!lhs.saw_load && !rhs.saw_load) return false;
+    if (lhs.saw_load || rhs.saw_load) vc->saw_load = true;
+    if (lhs.saw_runtime_splat || rhs.saw_runtime_splat) vc->saw_runtime_splat = true;
+    if (lhs.saw_neg || rhs.saw_neg) vc->saw_neg = true;
+    return true;
 }
 
 bool trace_temp_to_slot_load(ZeroCCCompiler *c, int start, int pos,

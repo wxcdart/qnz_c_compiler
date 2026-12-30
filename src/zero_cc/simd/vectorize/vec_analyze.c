@@ -4,180 +4,6 @@
 #include "zero_cc/opt/opt_loop_idiom.h"
 #include "zero_cc/ir/ir_opcode_class.h"
 
-/* Sprint 603: base identity of an indexed address, for the single-load
- * overlap check. kind: 0 unknown temp, 1 global/rodata, 2 stack array
- * (LEA slot: distinct slots are disjoint objects), 3 pointer slot
- * (same slot = same pointer; distinct slots prove nothing).
- * Sprint 671: `inv` identifies the invariant part of the address (the
- * row base of `a[i][j]`); on the same base, a different or unknown row
- * term is a shifted access of unknown magnitude and refuses like a
- * constant shift, while distinct objects stay disjoint regardless. */
-typedef struct {
-    int kind;
-    int64_t id;
-    const char *name;
-    int64_t off;
-    uint64_t inv;
-    bool inv_unknown;
-} VecBaseId;
-
-/* Constant byte offset inside an indexed operand: (i + 1) * esz, (i + 1) << 2. */
-static int64_t vec_index_const_off(ZeroCCCompiler *c, int start, int pos,
-                                   const uint8_t *skip_mask, uint32_t t, int depth) {
-    if (depth > 8 || t == TEMP_NONE) return 0;
-    int def = find_def_backward_in_loop(c, start, pos, skip_mask, t);
-    if (def < 0) return 0;
-    const Instr *d = ir_get(c, def);
-    if (!d) return 0;
-    if (d->op == OP_MOV_REG && d->temp_src1 != TEMP_NONE)
-        return vec_index_const_off(c, start, def, skip_mask, d->temp_src1, depth + 1);
-    if (d->op == OP_SEXT8 || d->op == OP_SEXT16 || d->op == OP_SEXT32 ||
-        d->op == OP_ZEXT8 || d->op == OP_ZEXT16 || d->op == OP_ZEXT32)
-        return vec_index_const_off(c, start, def, skip_mask,
-                                   (d->temp_src1 != TEMP_NONE) ? d->temp_src1 : d->temp_dest,
-                                   depth + 1);
-    if (d->op == OP_ADD || d->op == OP_ADD_IMM) {
-        uint32_t ops[2] = { (d->temp_src1 != TEMP_NONE) ? d->temp_src1 : d->temp_dest,
-                            d->temp_src2 };
-        int64_t sum = 0;
-        for (int oi = 0; oi < 2; oi++) {
-            if (ops[oi] == TEMP_NONE) continue;
-            int64_t cv = 0;
-            if (resolve_const(c, def, ops[oi], &cv)) sum += cv;
-            else sum += vec_index_const_off(c, start, def, skip_mask, ops[oi], depth + 1);
-        }
-        return sum;
-    }
-    if (d->op == OP_SUB) {
-        /* Sprint 606: stencil index i - 1 contributes -esz. */
-        int64_t cv = 0;
-        int64_t sub = resolve_const(c, def, d->temp_src2, &cv) ? cv
-                    : vec_index_const_off(c, start, def, skip_mask, d->temp_src2, depth + 1);
-        return vec_index_const_off(c, start, def, skip_mask, d->temp_src1, depth + 1) - sub;
-    }
-    if (d->op == OP_SHL) {
-        int64_t sh = 0;
-        if (resolve_const(c, def, d->temp_src2, &sh) && sh >= 0 && sh <= 4)
-            return vec_index_const_off(c, start, def, skip_mask, d->temp_src1, depth + 1) << sh;
-        return 0;
-    }
-    if (d->op == OP_MUL) {
-        int64_t m = 0;
-        if (resolve_const(c, def, d->temp_src2, &m) && m > 0 && m <= 16)
-            return vec_index_const_off(c, start, def, skip_mask, d->temp_src1, depth + 1) * m;
-        if (resolve_const(c, def, d->temp_src1, &m) && m > 0 && m <= 16)
-            return vec_index_const_off(c, start, def, skip_mask, d->temp_src2, depth + 1) * m;
-        return 0;
-    }
-    return 0;
-}
-
-static VecBaseId vec_base_identity_rec(ZeroCCCompiler *c, int start, int end, int pos,
-                                       const uint8_t *skip_mask, uint32_t addr,
-                                       int loop_var, int32_t counter_slot, int depth) {
-    VecBaseId r = { 0, (int64_t)addr, NULL, 0, 0, false };
-    if (depth > 8) { r.inv_unknown = true; return r; }
-    r.inv = vec_invariant_part_id(c, start, end, pos, skip_mask, addr,
-                                  loop_var, counter_slot, &r.inv_unknown);
-    uint32_t t = addr;
-    int p = pos;
-    for (int hop = 0; hop < 16; hop++) {
-        int def = find_def_backward_in_loop(c, start, p, skip_mask, t);
-        const Instr *d = NULL;
-        if (def >= 0) {
-            d = ir_get(c, def);
-        } else {
-            int scan = (start > 256) ? (start - 256) : 0;
-            for (int k = start - 1; k >= scan; k--) {
-                const Instr *pre = ir_get(c, k);
-                if (!pre || pre->op == OP_DEAD || pre->op == OP_NOP) continue;
-                if ((int)pre->temp_dest == (int)t) { d = pre; def = k; break; }
-            }
-            if (!d) { r.id = (int64_t)t; return r; }
-        }
-        if (!d) return r;
-        if (d->op == OP_MOV_REG && d->temp_src1 != TEMP_NONE) {
-            t = d->temp_src1; p = def; continue;
-        }
-        if (d->op == OP_ADD || d->op == OP_ADD_IMM) {
-            uint32_t ops[2] = { (d->temp_src1 != TEMP_NONE) ? d->temp_src1 : d->temp_dest,
-                                d->temp_src2 };
-            /* Sprint 671: an invariant operand may itself be a row base
-             * (`A + i * 256`): the base carrier is whichever invariant
-             * operand resolves to a global/stack/pointer identity; a
-             * pure row term resolves to kind 0 and only contributes its
-             * constant offset. Two carriers prove nothing. */
-            VecBaseId carrier = { 0, 0, NULL, 0, 0, false };
-            bool bad = false;
-            for (int oi = 0; oi < 2; oi++) {
-                if (ops[oi] == TEMP_NONE) continue;
-                int64_t cv = 0;
-                if (resolve_const(c, def, ops[oi], &cv)) { r.off += cv; continue; }
-                int sc = 0;
-                int cls = classify_addr_temp(c, start, end, def, skip_mask, ops[oi],
-                                             loop_var, counter_slot, 0, &sc, NULL, NULL);
-                if (cls == 1 || cls == 2) { /* indexed part: keep its const offset */
-                    r.off += vec_index_const_off(c, start, def, skip_mask, ops[oi], 0);
-                    continue;
-                }
-                if (cls != 0) { bad = true; continue; }
-                VecBaseId sub = vec_base_identity_rec(c, start, end, def, skip_mask,
-                                                      ops[oi], loop_var, counter_slot,
-                                                      depth + 1);
-                r.off += sub.off;
-                if (sub.kind != 0) {
-                    if (carrier.kind != 0) bad = true;
-                    else carrier = sub;
-                }
-            }
-            if (bad || carrier.kind == 0) { r.kind = 0; r.id = (int64_t)t; return r; }
-            r.kind = carrier.kind;
-            r.id = carrier.id;
-            r.name = carrier.name;
-            return r;
-        }
-        if (d->op == OP_MOV_GLOBAL) {
-            const char *sym = (const char *)(intptr_t)d->imm64;
-            r.kind = 1; r.name = (sym && (uintptr_t)sym > 0x10000) ? sym : "?";
-            return r;
-        }
-        if (d->op == OP_LEA_RIP) { r.kind = 1; r.name = ".Lrodata"; r.off += d->imm64; return r; }
-        if (d->op == OP_LEA) { r.kind = 2; r.id = d->imm64 ? d->imm64 : d->imm; return r; }
-        if (d->op == OP_MOV && d->temp_src1 == TEMP_NONE) {
-            r.kind = 3; r.id = d->imm; return r;
-        }
-        if (d->op == OP_PARAM_LOAD) { r.kind = 3; r.id = d->imm; return r; }
-        r.kind = 0; r.id = (int64_t)t; return r;
-    }
-    return r;
-}
-
-static VecBaseId vec_base_identity(ZeroCCCompiler *c, int start, int end, int pos,
-                                   const uint8_t *skip_mask, uint32_t addr,
-                                   int loop_var, int32_t counter_slot) {
-    return vec_base_identity_rec(c, start, end, pos, skip_mask, addr,
-                                 loop_var, counter_slot, 0);
-}
-
-/* 0 unknown, 1 disjoint, 2 identical element, 3 same base shifted.
- * Sprint 671: on the same base, differing/unknown invariant row terms
- * are a shift of unknown magnitude (3), never identical. */
-static int vec_base_relation(VecBaseId a, VecBaseId b) {
-    bool same_row = !a.inv_unknown && !b.inv_unknown && a.inv == b.inv;
-    if (a.kind == 1 && b.kind == 1 && a.name && b.name) {
-        if (strcmp(a.name, b.name) != 0) return 1;
-        return (same_row && a.off == b.off) ? 2 : 3;
-    }
-    if (a.kind == 2 && b.kind == 2) {
-        if (a.id != b.id) return 1;
-        return (same_row && a.off == b.off) ? 2 : 3;
-    }
-    if (a.kind == b.kind && a.kind != 0 && a.id == b.id)
-        return (same_row && a.off == b.off) ? 2 : 3;
-    if (a.kind == 0 && b.kind == 0 && a.id == b.id && a.off == b.off && same_row) return 2;
-    return 0;
-}
-
 static int trace_ubmax_load_byte(ZeroCCCompiler *c, int start, int pos,
                                  const uint8_t *skip_mask, uint32_t temp) {
     uint32_t cur = temp;
@@ -241,6 +67,61 @@ static bool match_ubmax_diamond(ZeroCCCompiler *c, int start, int end,
     return true;
 }
 
+/* Sprint 1410 alias guard: trace an indexed address to the invariant
+ * base value usable before the loop: a pre-loop temp (kind 0) or a
+ * private slot load (kind 3, id = slot offset), plus a constant byte
+ * offset. Anything else (global, stack array, computed row base)
+ * refuses; disjoint/identical pairs never reach here. */
+static bool vec_guard_base(ZeroCCCompiler *c, int start, int end, int pos,
+                           const uint8_t *skip_mask, uint32_t addr,
+                           int loop_var, int32_t counter_slot, int depth,
+                           int *kind_out, int64_t *id_out, int64_t *off_out) {
+    if (depth > 8 || addr == TEMP_NONE) return false;
+    int def = find_def_backward_in_loop(c, start, pos, skip_mask, addr);
+    if (def < 0) {
+        *kind_out = 0; *id_out = (int64_t)addr; *off_out = 0;
+        return true;
+    }
+    const Instr *d = ir_get(c, def);
+    if (!d) return false;
+    if (d->op == OP_MOV_REG && d->temp_src1 != TEMP_NONE)
+        return vec_guard_base(c, start, end, def, skip_mask, d->temp_src1,
+                              loop_var, counter_slot, depth + 1,
+                              kind_out, id_out, off_out);
+    if (d->op == OP_MOV && d->temp_src1 == TEMP_NONE && d->imm < 0) {
+        *kind_out = 3; *id_out = d->imm; *off_out = 0;
+        return true;
+    }
+    if (d->op == OP_PARAM_LOAD) {
+        *kind_out = 0; *id_out = (int64_t)addr; *off_out = 0;
+        return true;
+    }
+    if (d->op == OP_ADD || d->op == OP_ADD_IMM) {
+        uint32_t ops[2] = { (d->temp_src1 != TEMP_NONE) ? d->temp_src1 : d->temp_dest,
+                            d->temp_src2 };
+        int64_t off = 0;
+        uint32_t inv = TEMP_NONE;
+        for (int oi = 0; oi < 2; oi++) {
+            if (ops[oi] == TEMP_NONE) continue;
+            int64_t cv = 0;
+            if (resolve_const(c, def, ops[oi], &cv)) { off += cv; continue; }
+            int sc = 0;
+            int cls = classify_addr_temp(c, start, end, def, skip_mask, ops[oi],
+                                         loop_var, counter_slot, 0, &sc, NULL, NULL);
+            if (cls == 1 || cls == 2) continue; /* indexed part */
+            if (cls != 0 || inv != TEMP_NONE) return false;
+            inv = ops[oi];
+        }
+        if (inv == TEMP_NONE) return false;
+        if (!vec_guard_base(c, start, end, def, skip_mask, inv,
+                            loop_var, counter_slot, depth + 1,
+                            kind_out, id_out, off_out)) return false;
+        *off_out += off;
+        return true;
+    }
+    return false;
+}
+
 /**
  * Analyze a single loop for vectorization opportunities
  */
@@ -264,6 +145,11 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     vinfo->narrow_esz = 0; vinfo->rt_bound = false;
     vinfo->rt_bound_temp = TEMP_NONE; vinfo->rt_width = 0;
     vinfo->rt_init = 0; vinfo->rt_le = false; vinfo->bound_inclusive = false;
+    vinfo->rt_rotated = false; vinfo->has_runtime_splat = false;
+    vinfo->alias_guard = false;
+    vinfo->guard_load_kind = vinfo->guard_store_kind = -1;
+    vinfo->guard_load_id = vinfo->guard_store_id = 0;
+    vinfo->guard_load_off = vinfo->guard_store_off = 0;
 
     int start = loop->header_idx;
     int end = loop->exit_idx;
@@ -559,7 +445,17 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             Instr *cm = ir_get(c, k);
             if (cm && cm->op == OP_CMP) { cmp_idx = k; break; }
         }
-        if (cmp_idx >= 0 && condset_idx >= 0 && test_ins->op == OP_JE) {
+        /* Sprint 1410: a rotated runtime-bound loop (guard before the
+         * header, conditional backedge as the test) is the shape the
+         * copy_loop scale loop reaches the vectorizer in once the
+         * counter and the invariant scalar are promoted to temps; the
+         * constant-bound twin keeps a slot counter and a header test.
+         * Only the runtime-bound fixed-width branch below admits it. */
+        bool rotated_test = test_idx == end && test_ins->op == OP_JNE &&
+                            ir_get(c, start) && ir_get(c, start)->op == OP_LABEL &&
+                            test_ins->label_idx == ir_get(c, start)->label_idx;
+        if (cmp_idx >= 0 && condset_idx >= 0 &&
+            (test_ins->op == OP_JE || rotated_test)) {
             Instr *cm = ir_get(c, cmp_idx);
             Instr *cs = ir_get(c, condset_idx);
             uint32_t o1 = cm->temp_src1;
@@ -573,7 +469,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             bool has_sve = state->comp && state->comp->tgt.has_sve && (state->target_isa == ISA_AARCH64);
             bool has_rvv = state->comp && state->comp->tgt.has_rvv && (state->target_isa == ISA_RISCV64 || state->target_isa == ISA_RISCV32);
             bool target_supports_scalable = has_rvv || has_sve;
-            if (c1 != c2) {
+            if (c1 != c2 && !rotated_test) {
                 int64_t bound = c1 ? cval1 : cval2;
                 uint32_t ctr_t = c1 ? o2 : o1;
                 int64_t trip = -1;
@@ -705,7 +601,8 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                     }
                 }
             } else if (!c1 && !c2 && !target_supports_scalable &&
-                       test_idx < end && ir_get(c, end) && ir_get(c, end)->op == OP_JMP) {
+                       (rotated_test ||
+                        (test_idx < end && ir_get(c, end) && ir_get(c, end)->op == OP_JMP))) {
                 /* Runtime trip count on a fixed-width SIMD target (Sprint 597:
                  * was x86-64 only, so default AArch64 NEON and RISC-V64 loops
                  * with a runtime bound stayed scalar while constant-bound
@@ -739,7 +636,44 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                      * test. */
                     bool init_ok = false;
                     int64_t init_val = 0;
-                    if (cslot != 0x7fffffff) {
+                    if (rotated_test) {
+                        /* Sprint 1410 rotated form: register counter and
+                         * bound temps only (the transform tests them at
+                         * the header, before any in-body slot load), a
+                         * constant counter init in the guard block right
+                         * before the header, and no other entry to the
+                         * header label (the masked vector bound assumes
+                         * entry at the init value). */
+                        bool shape_ok = cslot == 0x7fffffff &&
+                            !temp_redefined_in_span(c, start, end, skip_mask, bound_t);
+                        int head_label = (int)ir_get(c, start)->label_idx;
+                        int ic = (int)ir_get_count(c);
+                        for (int k = 0; shape_ok && k < ic; k++) {
+                            if (k == test_idx) continue;
+                            const Instr *j = ir_get(c, k);
+                            if (j && (j->op == OP_JMP || j->op == OP_JE ||
+                                      j->op == OP_JNE || j->op == OP_JL ||
+                                      j->op == OP_JLE || j->op == OP_JG ||
+                                      j->op == OP_JCOND) &&
+                                (int)j->label_idx == head_label)
+                                shape_ok = false;
+                        }
+                        for (int k = start - 1; shape_ok && k >= 0 && k >= start - 32; k--) {
+                            const Instr *pp = ir_get(c, k);
+                            if (!pp || pp->op == OP_NOP || pp->op == OP_DEAD) continue;
+                            if (pp->temp_dest == ctr_t) {
+                                init_ok = pp->op == OP_MOV_IMM &&
+                                          pp->imm64 >= 0 && pp->imm64 <= 1048576;
+                                init_val = init_ok ? pp->imm64 : 0;
+                                break;
+                            }
+                            if (pp->op == OP_CALL || pp->op == OP_CALL_INDIRECT ||
+                                pp->op == OP_RET || pp->op == OP_JMP ||
+                                (ir_op_flags(pp->op) & IR_OPF_MEM_WRITE))
+                                break;
+                        }
+                        if (!shape_ok) init_ok = false;
+                    } else if (cslot != 0x7fffffff) {
                         for (int k = start - 1; k >= 0; k--) {
                             const Instr *pp = ir_get(c, k);
                             if (!pp || pp->op == OP_NOP || pp->op == OP_DEAD) continue;
@@ -788,21 +722,33 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                                     has_double ? (has_avx512 ? 8 : (has_avx ? 4 : 2)) :
                                     esz == 1 ? (has_avx2 ? 32 : 16) :
                                     esz == 2 ? (has_avx2 ? 16 : 8) : state->vector_width;
+                        if (rotated_test && is_red_rt) {
+                            /* Rotated reductions keep refusing: the
+                             * transform's reduction exit wiring assumes
+                             * a header test. */
+                            vinfo->is_reduction = false;
+                            vinfo->red_load_idx = -1;
+                            vinfo->red_store_idx = -1;
+                            vinfo->red_arith_idx = -1;
+                        } else {
                         counter_slot = cslot;
                         loop_var = (int)ctr_t;
                         bound_ok = true;
                         vinfo->needs_peel = true;
                         vinfo->rt_bound = true;
+                        vinfo->rt_rotated = rotated_test;
                         vinfo->rt_bound_temp = bound_t;
+                        vinfo->bound_slot = b_src2 ? slot2 : slot1;
                         vinfo->rt_width = width;
                         vinfo->rt_init = init_val;
                         vinfo->rt_le = rt_le;
                         vinfo->test_instr_idx = test_idx;
                         vinfo->cmp_instr_idx = cmp_idx;
                         vinfo->bound_is_src2 = b_src2;
+                        }
                     }
                 }
-            } else if (!c1 && !c2 && target_supports_scalable) {
+            } else if (!c1 && !c2 && target_supports_scalable && !rotated_test) {
                 int32_t slot1 = 0x7fffffff, slot2 = 0x7fffffff;
                 bool o1_inv = is_temp_or_slot_invariant_bound(c, start, end, cmp_idx, skip_mask, o1, &slot1);
                 bool o2_inv = is_temp_or_slot_invariant_bound(c, start, end, cmp_idx, skip_mask, o2, &slot2);
@@ -952,6 +898,23 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     }
 
     int elem_size = compute_esz;
+    /* Sprint 1410 sibling probe: fixed-width byte multiply has no
+     * vector op (get_vec_op returns the scalar OP_MUL), so the
+     * transform rewrote its operands to vector temps under a scalar
+     * opcode and miscompiled (constant and runtime splat alike).
+     * Scalable SVE/RVV byte multiply exists; mixed-width loops
+     * compute in dword lanes. */
+    if (elem_size == 1 && !mixed_width && !vinfo->is_scalable) {
+        for (int i = start; i <= end; i++) {
+            if (skip_mask[i - start]) continue;
+            const Instr *d = ir_get(c, i);
+            if (d && d->op == OP_MUL) {
+                if (skip_mask != skip_buf) free(skip_mask);
+                ZC_VEC_REFUSE("analysis: fixed-width byte multiply has no vector op");
+                return;
+            }
+        }
+    }
     /* Sprint 619/657 integer div/mod admission. RVV scalable loops admit
      * any 32-bit div/mod whose operands are vector chains
      * (vdiv/vrem/vdivu/vremu); a constant divisor is not splatted on the
@@ -1042,6 +1005,15 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     int sl_store_n = 0;
     bool chains_ok = true;
     vc.saw_neg = false;
+    /* Sprint 1410: runtime-scalar splats (`d[i] = s[i] * k + 1`) for
+     * integer loops only; FP scalars, mixed widths and reductions keep
+     * refusing the invariant operand. Emitted width pins to 128 bits
+     * below (the broadcast is a stride-0 128-bit load / scalable dup). */
+    bool runtime_splat_ok = !has_fp && !mixed_width && !fp_mixed &&
+                            elem_size <= 4 && !vinfo->is_reduction;
+    vc.body_end = end;
+    vc.elem_size = elem_size;
+    vc.saw_runtime_splat = false;
     bool all_aligned = true;
     bool any_aligned_checked = false;
 
@@ -1118,8 +1090,10 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
              * and compares; collect_splat_defs gathers store/cmp-fed
              * constants and the transform materializes before the loop. */
             vc.allow_const_splat = true; /* Sprint 646: scalable splats materialize in-loop */
+            vc.allow_runtime_splat = runtime_splat_ok;
             bool chain_ok_here = value_is_vec_chain(c, start, i, skip_mask, val, 0, &vc);
             vc.allow_const_splat = false;
+            vc.allow_runtime_splat = false;
             if (!chain_ok_here) chains_ok = false;
         }
     }
@@ -1129,6 +1103,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
      * Keep constant-only arms scalar even if the constant resolver
      * cannot see through their arithmetic, e.g. the NEG of 1 in a mask. */
     vc.allow_const_splat = true; /* Sprint 646: scalable splats materialize in-loop */
+    vc.allow_runtime_splat = runtime_splat_ok;
     if (diamond_count > 0 && load_count == 0) chains_ok = false;
     for (int dd = 0; dd < diamond_count && chains_ok; dd++) {
         LoopCondDiamond *dm = &diamonds[dd];
@@ -1166,6 +1141,8 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         }
     }
     vc.allow_const_splat = false;
+    vc.allow_runtime_splat = false;
+    if (vc.saw_runtime_splat) vinfo->has_runtime_splat = true;
     if (vc.saw_neg && diamond_count == 0) chains_ok = false;
 
     if (vec_gather_aliases_store(gather_cls, store_cls)) strides_ok = false;  /* see vec_alias.c */
@@ -1210,13 +1187,14 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                                              sl_load_addrs[li], loop_var, counter_slot);
             for (int si = 0; si < sl_store_n; si++) {
                 int rel;
+                VecBaseId sb = { -1, 0, NULL, 0, 0, false };
                 if (sl_load_groups[li] && sl_store_group[si] &&
                     sl_load_groups[li] != sl_store_group[si]) {
                     rel = 1;
                 } else {
-                    VecBaseId sb = vec_base_identity(c, start, end, sl_store_pos[si],
-                                                     skip_mask, sl_store_addr[si],
-                                                     loop_var, counter_slot);
+                    sb = vec_base_identity(c, start, end, sl_store_pos[si],
+                                           skip_mask, sl_store_addr[si],
+                                           loop_var, counter_slot);
                     rel = vec_base_relation(lb, sb);
                     /* Sprint 613: leave fixed-trip byte copies for the
                      * target-aware post-promotion loop-idiom matcher. */
@@ -1235,6 +1213,43 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                 if (rel == 3 || (sl_pure_copy && rel == 0)) {
                     strides_ok = false;
                     break;
+                }
+                /* Sprint 1410: the runtime-splat scale loop is the
+                 * Sprint 685 closed scalar copy shape, whose overlap
+                 * semantics are a standing oracle (isa_qemu/102).
+                 * Vectorizing it under the non-overlap assumption
+                 * breaks shifted overlap (dst = src + 1), so a
+                 * runtime-bound single load/store pair with unknown
+                 * relation gets a runtime alias guard to the scalar
+                 * clone instead. Multi-access unknown pairs refuse;
+                 * known-trip and scalable loops keep the standing
+                 * assumption like other vector loops. */
+                if (rel == 0 && vinfo->has_runtime_splat && vinfo->rt_bound &&
+                    !vinfo->is_scalable && !vinfo->has_strided_access &&
+                    !vinfo->has_indexed_access) {
+                    int lk = -1, sk2 = -1;
+                    int64_t lid = 0, sid = 0, loff = 0, soff = 0;
+                    bool base_ok = sl_load_n == 1 && sl_store_n == 1 &&
+                        !(vinfo->bound_slot >= 0 &&
+                          temp_redefined_in_span(c, start, end, skip_mask,
+                                                 vinfo->rt_bound_temp)) &&
+                        vec_guard_base(c, start, end, sl_load_poss[li], skip_mask,
+                                       sl_load_addrs[li], loop_var, counter_slot, 0,
+                                       &lk, &lid, &loff) &&
+                        vec_guard_base(c, start, end, sl_store_pos[si], skip_mask,
+                                       sl_store_addr[si], loop_var, counter_slot, 0,
+                                       &sk2, &sid, &soff);
+                    if (!base_ok) {
+                        strides_ok = false;
+                        break;
+                    }
+                    vinfo->alias_guard = true;
+                    vinfo->guard_load_kind = lk;
+                    vinfo->guard_load_id = lid;
+                    vinfo->guard_load_off = loff;
+                    vinfo->guard_store_kind = sk2;
+                    vinfo->guard_store_id = sid;
+                    vinfo->guard_store_off = soff;
                 }
             }
         }
@@ -1295,6 +1310,10 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     /* The V128_CMP / V128_SELECT lowering compares dword lanes (LoopCondDiamond.esz is 4
      * for integers), so a diamond over 8- or 16-bit elements loaded 8/16 lanes but
      * compared 4: `r[i] = x[i] > y[i] ? x[i] : y[i]` on shorts gave wrong lanes. Refuse. */
+    if (vinfo->rt_rotated && vinfo->has_cond_select) {
+        ZC_VEC_REFUSE("analysis: rotated runtime bound with conditional select");
+        return;
+    }
     if (vinfo->has_cond_select && (elem_size == 1 || elem_size == 2) && !vinfo->is_avx512bw_ubmax) {
         ZC_VEC_REFUSE("analysis: conditional select over 8/16-bit elements");
         return;
@@ -1336,7 +1355,8 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             vinfo->elem_size = 1;
             vinfo->array_stride = 1;
         } else if (vinfo->is_reduction || vinfo->has_strided_access || vinfo->has_indexed_access ||
-            vinfo->has_cond_select || vinfo->has_mixed_width || vinfo->has_general_divmod) {
+            vinfo->has_cond_select || vinfo->has_mixed_width || vinfo->has_general_divmod ||
+            vinfo->has_runtime_splat) {
             vinfo->vector_width = (elem_size == 8) ? 2 : (elem_size == 2) ? 8 : (elem_size == 1) ? 16 : 4;
             vinfo->elem_size = elem_size;
             vinfo->array_stride = elem_size;

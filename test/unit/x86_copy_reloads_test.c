@@ -1,4 +1,7 @@
-/* Check register-only hot output from the closed x86-64 scalar copy loop. */
+/* Check register-only hot output from the closed x86-64 scalar copy loop.
+ * Sprint 1410: at -O2/-O3 the runtime-scalar splat vectorizer takes this
+ * loop, so the matched case checks the 128-bit vector loop instead; the
+ * scalar closed-loop sequence must be gone there and below -O2. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,7 +51,12 @@ static int check(const char *name, const char *src, int level, bool expected) {
         "\tcmpq\t%rdx, %r9\n"
         "\tjl\t.L";
     bool found = asm_text && strstr(asm_text, "movslq\t%edx,%rdx\n") && strstr(asm_text, loop);
-    int ok = len && !c->diag.had_error && found == expected;
+    /* Sprint 1410 vector form: stride-0 splat of k, pmulld/paddd chunk. */
+    bool vec_found = asm_text && strstr(asm_text, "pinsrd\t$1,") &&
+                     strstr(asm_text, "\tpmulld\t") && strstr(asm_text, "\tpaddd\t") &&
+                     !found;
+    int ok = len && !c->diag.had_error &&
+             (expected ? vec_found : !found);
     printf("%s %s\n", ok ? "ok" : "FAIL", name);
     free(asm_text);
     zero_cc_compiler_free(c);
@@ -56,8 +64,8 @@ static int check(const char *name, const char *src, int level, bool expected) {
 }
 
 int main(void) {
-    int ok = check("O2 copy keeps its arguments in registers", matched, 2, true);
-    ok &= check("O3 copy keeps its arguments in registers", matched, 3, true);
+    int ok = check("O2 copy vectorizes with runtime splat", matched, 2, true);
+    ok &= check("O3 copy vectorizes with runtime splat", matched, 3, true);
     ok &= check("below O2 retains old path", matched, 1, false);
     ok &= check("extra parameter uses retain old path", extra_use, 2, false);
     ok &= check("volatile parameter read retains old path", volatile_count, 2, false);

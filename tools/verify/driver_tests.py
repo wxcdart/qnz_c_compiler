@@ -922,7 +922,14 @@ def check_x86_scalar_copy(scratch):
                 ops = "\n".join(op for _, op in ins)
                 hits = [m for m in hot.finditer(ops) if
                         int(m[3], 16) == int(ins[ops.count("\n", 0, m.start())][0], 16)]
-                if p.returncode or not ins or len(hits) != int(enabled and suffix in ("s", "u")):
+                # Sprint 1410: at -O2/-O3 the s/u loops vectorize with a
+                # runtime-scalar splat plus alias guard to the scalar
+                # clone (the oracle below still checks overlap); the
+                # closed scalar hot loop is the clone, not the main path.
+                vec = "pmulld" in ops and "paddd" in ops
+                want_vec = enabled and suffix in ("s", "u")
+                if p.returncode or not ins or vec != want_vec or \
+                        (not want_vec and hits):
                     errors.append(f"{sym}: unexpected loop shape")
             if enabled:
                 p = subprocess.run([gcc, "-no-pie", obj, "-o", exe], capture_output=True, text=True, timeout=30)

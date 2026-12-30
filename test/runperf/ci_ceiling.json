@@ -3,7 +3,7 @@
   "level": "O2",
   "isa": "x86-64",
   "text": {
-    "copy_loop": 789,
+    "copy_loop": 978,
     "fib_calls": 202,
     "hash64": 257,
     "matmul": 1183,

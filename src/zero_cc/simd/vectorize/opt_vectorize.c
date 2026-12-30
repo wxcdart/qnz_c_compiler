@@ -11,7 +11,11 @@
  * REFUSES:    loops with calls, integer divide or modulo, mixed element
  *             widths, unsupported address stores, reductions with extra
  *             array stores or an unrecognized
- *             accumulator form, and loops too small to analyze. Set
+ *             accumulator form, and loops too small to analyze. Runtime
+ *             scalar splats (Sprint 1410) are integer-only, pinned to
+ *             128 bits on fixed-width targets; float scalars, mixed
+ *             widths, reductions, in-body invariant arithmetic and
+ *             fixed-width byte multiply refuse. Set
  *             ZC_VEC_DEBUG=1 to print the refusal reason per loop.
  * ASSUMES:    the loop's arrays do not overlap in a way that changes the
  *             element-wise result.

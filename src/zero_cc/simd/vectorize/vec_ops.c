@@ -1,4 +1,4 @@
-/* vec_ops.c: scalar-to-vector opcode tables and splat-constant helpers for the auto-vectorizer, split out of opt_vectorize.c */
+/* vec_ops.c: scalar-to-vector opcode tables, splat helpers, base-identity and clone-temp helpers for the auto-vectorizer, split out of opt_vectorize.c */
 #include "zero_cc/simd/vectorize/opt_vectorize_internal.h"
 
 int get_rvv_op(int scalar_op) {
@@ -200,16 +200,21 @@ int get_vec_op(int scalar_op, bool is_double, bool is_int32, bool is_int16, bool
 }
 
 
-/* Find the in-body constant definitions (MOV_IMM / FMOV_IMM) that feed a
- * vectorizable arithmetic op, a store value (Sprint 616 store-constant
- * loops), or a diamond compare operand, and must be splatted into a
- * vector. Fills defs[] with IR indices. Returns the count, or -1 when a
- * constant cannot be splatted for this loop's element type (the loop is
- * then left scalar). */
+/* Find the splat operands that feed a vectorizable arithmetic op, a
+ * store value (Sprint 616 store-constant loops), or a diamond compare
+ * operand, and must be splatted into a vector: in-body/pre-loop
+ * constant definitions (MOV_IMM / FMOV_IMM) and Sprint 1410 invariant
+ * runtime scalars. Returns the count, or -1 when an operand cannot be
+ * splatted for this loop's element type (the loop is then left
+ * scalar). */
 int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
-                              int start, int end, int *defs) {
+                              int start, int end, VecSplatDef *defs) {
     int n = 0;
-    VecChainCtx vc = { .allow_const_splat = true, .allow_divmod = true };
+    bool runtime_ok = (vinfo->is_int32 || vinfo->is_int16 || vinfo->is_int8) &&
+                      !vinfo->has_mixed_width && !vinfo->is_reduction;
+    VecChainCtx vc = { .allow_const_splat = true, .allow_divmod = true,
+                       .allow_runtime_splat = runtime_ok,
+                       .body_end = end, .elem_size = vinfo->elem_size };
     int result = 0;
     int span = end - start + 1;
     if (span <= 0) return 0;
@@ -235,8 +240,8 @@ int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
             srcs[0] = ar->temp_src1;
             srcs[1] = ar->temp_src2;
         }
-        bool is_const[2] = {false, false};
-        int cdef[2] = {-1, -1};
+        VecSplatDef cand[2] = {{-1, TEMP_NONE, 0, false}, {-1, TEMP_NONE, 0, false}};
+        bool is_splat[2] = {false, false};
         for (int q = 0; q < nsrc; q++) {
             /* Trace the operand through copies/extends to its constant
              * definition, if any (the transform forwards the splat map
@@ -258,21 +263,51 @@ int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
                 if (def < 0) break;
                 const Instr *d = ir_get(c, def);
                 if (d->op == OP_MOV_IMM || d->op == OP_FMOV_IMM) {
-                    is_const[q] = true; cdef[q] = def;
+                    is_splat[q] = true;
+                    cand[q].def_idx = def;
+                    cand[q].scalar_temp = t;
                     break;
                 }
                 if (d->op == OP_MOV_REG || d->op == OP_FMOV ||
                     d->op == OP_CVTSS2SD || d->op == OP_CVTSD2SS ||
                     d->op == OP_SEXT8 || d->op == OP_SEXT16 || d->op == OP_SEXT32 ||
                     d->op == OP_ZEXT8 || d->op == OP_ZEXT16 || d->op == OP_ZEXT32) {
+                    if (d->temp_src1 == TEMP_NONE) break;
                     t = d->temp_src1;
                     pos = def;
                     continue;
                 }
                 break;
             }
+            if (is_splat[q] || !runtime_ok) continue;
+            /* Sprint 1410: trace through copies/extends to an invariant
+             * runtime scalar leaf. */
+            t = srcs[q];
+            pos = i;
+            for (int depth = 0; depth < 8 && t != TEMP_NONE; depth++) {
+                int rdef = -1;
+                int32_t rslot = 0;
+                if (vec_runtime_splat_leaf(c, start, end, pos, sk, t,
+                                           vinfo->elem_size, &rdef, &rslot)) {
+                    is_splat[q] = true;
+                    cand[q].def_idx = rdef;
+                    cand[q].scalar_temp = t;
+                    cand[q].slot = rslot;
+                    cand[q].is_runtime = true;
+                    break;
+                }
+                int def = find_def_backward_in_loop(c, start, pos, sk, t);
+                if (def < 0) break;
+                const Instr *d = ir_get(c, def);
+                if (!d || (d->op != OP_MOV_REG &&
+                           d->op != OP_SEXT8 && d->op != OP_SEXT16 && d->op != OP_SEXT32 &&
+                           d->op != OP_ZEXT8 && d->op != OP_ZEXT16 && d->op != OP_ZEXT32) ||
+                    d->temp_src1 == TEMP_NONE || d->temp_src1 == t) break;
+                t = d->temp_src1;
+                pos = def;
+            }
         }
-        if (!is_const[0] && !is_const[1]) continue;
+        if (!is_splat[0] && !is_splat[1]) continue;
         /* Only consumers whose operands are all vector-chain values count
          * (this excludes address math on the induction variable and the
          * loop test compare, whose counter operand is not a chain).
@@ -282,34 +317,42 @@ int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
          * `a[i][j]` reduction -- and splatting both operands let the
          * transform vectorize it, so the scalar row offset feeding
          * the address was never written. A store consumer may still
-         * be a pure constant fill (Sprint 616). */
+         * be a pure constant fill (Sprint 616) or runtime fill. */
         vc.saw_load = false;
+        vc.saw_runtime_splat = false;
         bool chains = value_is_vec_chain(c, start, i, sk, srcs[0], 0, &vc);
         if (chains && nsrc == 2)
             chains = value_is_vec_chain(c, start, i, sk, srcs[1], 0, &vc);
         if (!chains) continue;
         if (!is_store && !vc.saw_load) continue;
         for (int q = 0; q < 2; q++) {
-            if (!is_const[q]) continue;
-            const Instr *d = ir_get(c, cdef[q]);
-            if (d->op == OP_FMOV_IMM) {
-                size_t off = (size_t)d->imm64;
-                if (vinfo->is_int32 || vinfo->is_int16 || vinfo->is_int8 || off + 8 > c->out.rodata_section.length) { result = -1; break; }
-                double v; memcpy(&v, c->out.rodata_section.data + off, sizeof v);
-                if (!vinfo->is_double && (double)(float)v != v) { result = -1; break; }
-            } else {
-                /* Sprint 616: narrow integer splats repeat the low
-                 * 1/2 bytes, exact for the truncating store and for
-                 * lane arithmetic modulo 2^8 / 2^16. */
-                int64_t v = d->imm64 ? d->imm64 : d->imm;
-                if ((!vinfo->is_int32 && !vinfo->is_int16 && !vinfo->is_int8) ||
-                    v < INT32_MIN || v > (int64_t)UINT32_MAX) { result = -1; break; } /* Sprint 657: lane bits exact up to UINT32_MAX */
+            if (!is_splat[q]) continue;
+            if (!cand[q].is_runtime) {
+                const Instr *d = ir_get(c, cand[q].def_idx);
+                if (d->op == OP_FMOV_IMM) {
+                    size_t off = (size_t)d->imm64;
+                    if (vinfo->is_int32 || vinfo->is_int16 || vinfo->is_int8 || off + 8 > c->out.rodata_section.length) { result = -1; break; }
+                    double v; memcpy(&v, c->out.rodata_section.data + off, sizeof v);
+                    if (!vinfo->is_double && (double)(float)v != v) { result = -1; break; }
+                } else {
+                    /* Sprint 616: narrow integer splats repeat the low
+                     * 1/2 bytes, exact for the truncating store and for
+                     * lane arithmetic modulo 2^8 / 2^16. */
+                    int64_t v = d->imm64 ? d->imm64 : d->imm;
+                    if ((!vinfo->is_int32 && !vinfo->is_int16 && !vinfo->is_int8) ||
+                        v < INT32_MIN || v > (int64_t)UINT32_MAX) { result = -1; break; } /* Sprint 657: lane bits exact up to UINT32_MAX */
+                }
             }
             bool dup = false;
-            for (int z = 0; z < n; z++) if (defs[z] == cdef[q]) dup = true;
+            for (int z = 0; z < n; z++) {
+                if (defs[z].is_runtime != cand[q].is_runtime) continue;
+                if (cand[q].is_runtime
+                        ? (defs[z].scalar_temp == cand[q].scalar_temp && defs[z].slot == cand[q].slot)
+                        : defs[z].def_idx == cand[q].def_idx) dup = true;
+            }
             if (dup) continue;
             if (n >= VEC_MAX_SPLATS) { result = -1; break; }
-            defs[n++] = cdef[q];
+            defs[n++] = cand[q];
         }
     }
     free(sk);
@@ -356,7 +399,7 @@ static void vec_magic_params(uint32_t ad, uint32_t *magic, int *shift, int *add)
 /* Sprint 657: materialize synthetic div/mod splats before the loop
  * (mask / magic / divisor), keyed by divisor scalar temp + width. */
 void vec_collect_divmod_splats(ZeroCCCompiler *c, VectorizationInfo *vinfo,
-                               int *start_idx, int *end_idx, int *splat_def, int splat_n,
+                               int *start_idx, int *end_idx, VecSplatDef *splat_def, int splat_n,
                                bool is_256, bool is_512,
                                int *mask_temp, uint32_t *mask_val, int *mask_vec, int *mask_n,
                                int *magic_temp, int *magic_width, uint32_t *magic_val,
@@ -427,7 +470,7 @@ void vec_collect_divmod_splats(ZeroCCCompiler *c, VectorizationInfo *vinfo,
             (*start_idx) += 2;
             (*end_idx) += 2;
             inserted += 2;
-            for (int z2 = 0; z2 < splat_n; z2++) if (splat_def[z2] >= (*start_idx) - 2) splat_def[z2] += 2;
+            for (int z2 = 0; z2 < splat_n; z2++) if (splat_def[z2].def_idx >= (*start_idx) - 2) splat_def[z2].def_idx += 2;
             if (vinfo->inc_instr_idx >= (*start_idx) - 2) vinfo->inc_instr_idx += 2;
             if (vinfo->test_instr_idx >= (*start_idx) - 2) vinfo->test_instr_idx += 2;
             if (vinfo->cmp_instr_idx >= (*start_idx) - 2) vinfo->cmp_instr_idx += 2;
@@ -514,4 +557,531 @@ int vec_build_magic_divmod(ZeroCCCompiler *c, int vec_src1, uint32_t d32, bool u
     #undef VEC657_EMIT
     *out_sn = sn;
     return result;
+}
+
+/* Sprint 603: base identity of an indexed address, for the single-load
+ * overlap check. kind: 0 unknown temp, 1 global/rodata, 2 stack array
+ * (LEA slot: distinct slots are disjoint objects), 3 pointer slot
+ * (same slot = same pointer; distinct slots prove nothing).
+ * Sprint 671: `inv` identifies the invariant part of the address (the
+ * row base of `a[i][j]`); on the same base, a different or unknown row
+ * term is a shifted access of unknown magnitude and refuses like a
+ * constant shift, while distinct objects stay disjoint regardless. */
+
+/* Constant byte offset inside an indexed operand: (i + 1) * esz, (i + 1) << 2. */
+static int64_t vec_index_const_off(ZeroCCCompiler *c, int start, int pos,
+                                   const uint8_t *skip_mask, uint32_t t, int depth) {
+    if (depth > 8 || t == TEMP_NONE) return 0;
+    int def = find_def_backward_in_loop(c, start, pos, skip_mask, t);
+    if (def < 0) return 0;
+    const Instr *d = ir_get(c, def);
+    if (!d) return 0;
+    if (d->op == OP_MOV_REG && d->temp_src1 != TEMP_NONE)
+        return vec_index_const_off(c, start, def, skip_mask, d->temp_src1, depth + 1);
+    if (d->op == OP_SEXT8 || d->op == OP_SEXT16 || d->op == OP_SEXT32 ||
+        d->op == OP_ZEXT8 || d->op == OP_ZEXT16 || d->op == OP_ZEXT32)
+        return vec_index_const_off(c, start, def, skip_mask,
+                                   (d->temp_src1 != TEMP_NONE) ? d->temp_src1 : d->temp_dest,
+                                   depth + 1);
+    if (d->op == OP_ADD || d->op == OP_ADD_IMM) {
+        uint32_t ops[2] = { (d->temp_src1 != TEMP_NONE) ? d->temp_src1 : d->temp_dest,
+                            d->temp_src2 };
+        int64_t sum = 0;
+        for (int oi = 0; oi < 2; oi++) {
+            if (ops[oi] == TEMP_NONE) continue;
+            int64_t cv = 0;
+            if (resolve_const(c, def, ops[oi], &cv)) sum += cv;
+            else sum += vec_index_const_off(c, start, def, skip_mask, ops[oi], depth + 1);
+        }
+        return sum;
+    }
+    if (d->op == OP_SUB) {
+        /* Sprint 606: stencil index i - 1 contributes -esz. */
+        int64_t cv = 0;
+        int64_t sub = resolve_const(c, def, d->temp_src2, &cv) ? cv
+                    : vec_index_const_off(c, start, def, skip_mask, d->temp_src2, depth + 1);
+        return vec_index_const_off(c, start, def, skip_mask, d->temp_src1, depth + 1) - sub;
+    }
+    if (d->op == OP_SHL) {
+        int64_t sh = 0;
+        if (resolve_const(c, def, d->temp_src2, &sh) && sh >= 0 && sh <= 4)
+            return vec_index_const_off(c, start, def, skip_mask, d->temp_src1, depth + 1) << sh;
+        return 0;
+    }
+    if (d->op == OP_MUL) {
+        int64_t m = 0;
+        if (resolve_const(c, def, d->temp_src2, &m) && m > 0 && m <= 16)
+            return vec_index_const_off(c, start, def, skip_mask, d->temp_src1, depth + 1) * m;
+        if (resolve_const(c, def, d->temp_src1, &m) && m > 0 && m <= 16)
+            return vec_index_const_off(c, start, def, skip_mask, d->temp_src2, depth + 1) * m;
+        return 0;
+    }
+    return 0;
+}
+
+static VecBaseId vec_base_identity_rec(ZeroCCCompiler *c, int start, int end, int pos,
+                                       const uint8_t *skip_mask, uint32_t addr,
+                                       int loop_var, int32_t counter_slot, int depth) {
+    VecBaseId r = { 0, (int64_t)addr, NULL, 0, 0, false };
+    if (depth > 8) { r.inv_unknown = true; return r; }
+    r.inv = vec_invariant_part_id(c, start, end, pos, skip_mask, addr,
+                                  loop_var, counter_slot, &r.inv_unknown);
+    uint32_t t = addr;
+    int p = pos;
+    for (int hop = 0; hop < 16; hop++) {
+        int def = find_def_backward_in_loop(c, start, p, skip_mask, t);
+        const Instr *d = NULL;
+        if (def >= 0) {
+            d = ir_get(c, def);
+        } else {
+            int scan = (start > 256) ? (start - 256) : 0;
+            for (int k = start - 1; k >= scan; k--) {
+                const Instr *pre = ir_get(c, k);
+                if (!pre || pre->op == OP_DEAD || pre->op == OP_NOP) continue;
+                if ((int)pre->temp_dest == (int)t) { d = pre; def = k; break; }
+            }
+            if (!d) { r.id = (int64_t)t; return r; }
+        }
+        if (!d) return r;
+        if (d->op == OP_MOV_REG && d->temp_src1 != TEMP_NONE) {
+            t = d->temp_src1; p = def; continue;
+        }
+        if (d->op == OP_ADD || d->op == OP_ADD_IMM) {
+            uint32_t ops[2] = { (d->temp_src1 != TEMP_NONE) ? d->temp_src1 : d->temp_dest,
+                                d->temp_src2 };
+            /* Sprint 671: an invariant operand may itself be a row base
+             * (`A + i * 256`): the base carrier is whichever invariant
+             * operand resolves to a global/stack/pointer identity; a
+             * pure row term resolves to kind 0 and only contributes its
+             * constant offset. Two carriers prove nothing. */
+            VecBaseId carrier = { 0, 0, NULL, 0, 0, false };
+            bool bad = false;
+            for (int oi = 0; oi < 2; oi++) {
+                if (ops[oi] == TEMP_NONE) continue;
+                int64_t cv = 0;
+                if (resolve_const(c, def, ops[oi], &cv)) { r.off += cv; continue; }
+                int sc = 0;
+                int cls = classify_addr_temp(c, start, end, def, skip_mask, ops[oi],
+                                             loop_var, counter_slot, 0, &sc, NULL, NULL);
+                if (cls == 1 || cls == 2) { /* indexed part: keep its const offset */
+                    r.off += vec_index_const_off(c, start, def, skip_mask, ops[oi], 0);
+                    continue;
+                }
+                if (cls != 0) { bad = true; continue; }
+                VecBaseId sub = vec_base_identity_rec(c, start, end, def, skip_mask,
+                                                      ops[oi], loop_var, counter_slot,
+                                                      depth + 1);
+                r.off += sub.off;
+                if (sub.kind != 0) {
+                    if (carrier.kind != 0) bad = true;
+                    else carrier = sub;
+                }
+            }
+            if (bad || carrier.kind == 0) { r.kind = 0; r.id = (int64_t)t; return r; }
+            r.kind = carrier.kind;
+            r.id = carrier.id;
+            r.name = carrier.name;
+            return r;
+        }
+        if (d->op == OP_MOV_GLOBAL) {
+            const char *sym = (const char *)(intptr_t)d->imm64;
+            r.kind = 1; r.name = (sym && (uintptr_t)sym > 0x10000) ? sym : "?";
+            return r;
+        }
+        if (d->op == OP_LEA_RIP) { r.kind = 1; r.name = ".Lrodata"; r.off += d->imm64; return r; }
+        if (d->op == OP_LEA) { r.kind = 2; r.id = d->imm64 ? d->imm64 : d->imm; return r; }
+        if (d->op == OP_MOV && d->temp_src1 == TEMP_NONE) {
+            r.kind = 3; r.id = d->imm; return r;
+        }
+        if (d->op == OP_PARAM_LOAD) { r.kind = 3; r.id = d->imm; return r; }
+        r.kind = 0; r.id = (int64_t)t; return r;
+    }
+    return r;
+}
+
+VecBaseId vec_base_identity(ZeroCCCompiler *c, int start, int end, int pos,
+                                   const uint8_t *skip_mask, uint32_t addr,
+                                   int loop_var, int32_t counter_slot) {
+    return vec_base_identity_rec(c, start, end, pos, skip_mask, addr,
+                                 loop_var, counter_slot, 0);
+}
+
+/* 0 unknown, 1 disjoint, 2 identical element, 3 same base shifted.
+ * Sprint 671: on the same base, differing/unknown invariant row terms
+ * are a shift of unknown magnitude (3), never identical. */
+int vec_base_relation(VecBaseId a, VecBaseId b) {
+    bool same_row = !a.inv_unknown && !b.inv_unknown && a.inv == b.inv;
+    if (a.kind == 1 && b.kind == 1 && a.name && b.name) {
+        if (strcmp(a.name, b.name) != 0) return 1;
+        return (same_row && a.off == b.off) ? 2 : 3;
+    }
+    if (a.kind == 2 && b.kind == 2) {
+        if (a.id != b.id) return 1;
+        return (same_row && a.off == b.off) ? 2 : 3;
+    }
+    if (a.kind == b.kind && a.kind != 0 && a.id == b.id)
+        return (same_row && a.off == b.off) ? 2 : 3;
+    if (a.kind == 0 && b.kind == 0 && a.id == b.id && a.off == b.off && same_row) return 2;
+    return 0;
+}
+
+/* Sprint 646: rename temps first defined inside the scalar remainder
+ * clone to fresh ids. The clone otherwise shares temp ids with the
+ * vector loop, and a recycled id (counter load redefined by a narrow
+ * truncation chain) lets late local promotion forward a promoted value
+ * across that redefinition in the clone, miscompiling narrow-store
+ * tails. Temps first used (live-in invariants, in-place extends) keep
+ * their ids; a renamed temp is indistinguishable from one in a
+ * separately written remainder loop. */
+bool vec_clone_inplace_op(Opcode op) {
+    switch (op) {
+        case OP_SEXT8: case OP_SEXT16: case OP_SEXT32:
+        case OP_ZEXT8: case OP_ZEXT16: case OP_ZEXT32:
+        case OP_INC: case OP_DEC:
+            return true;
+        default:
+            return false;
+    }
+}
+
+
+uint32_t vec_clone_map_temp(ZeroCCCompiler *c, VecCloneTemp *map,
+                                   int *map_n, int map_cap, uint32_t id,
+                                   bool is_def) {
+    if (id == TEMP_NONE || id < 16) return id;
+    for (int i = 0; i < *map_n; i++) {
+        if (map[i].orig == id) {
+            return map[i].fresh == TEMP_NONE ? id : map[i].fresh;
+        }
+    }
+    if (*map_n >= map_cap) return id;
+    uint32_t fresh = TEMP_NONE;
+    if (is_def) {
+        fresh = (uint32_t)zc_alloc_temp(c);
+        zc_temp_tag_set(c, fresh, zc_temp_tag(c, id));
+    }
+    map[*map_n].orig = id;
+    map[*map_n].fresh = fresh;
+    (*map_n)++;
+    return fresh == TEMP_NONE ? id : fresh;
+}
+
+/* Collect and materialize splat operands before the loop (Sprint 646
+ * scalable, Sprint 1410 runtime scalars): fixed-width constants load
+ * from rodata, runtime scalars broadcast via a stride-0 load, and
+ * scalable broadcasts are deferred to in-loop dup/vmv emission by the
+ * transform (splat_scalar carries the scalar temp). Returns splat_n. */
+int vec_materialize_splats(ZeroCCCompiler *c, VectorizationInfo *vinfo,
+                           int *start_idx, int *end_idx, bool is_256, bool is_512,
+                           VecSplatDef *splat_def, int *splat_vec,
+                           int *splat_scalar, int *splat_is_fp) {
+    /* 1.9 Loop-invariant constants feeding vector arithmetic: load a 16-byte splat
+     *     from rodata once, before the loop, and map the scalar constant to it. */
+    int splat_n = 0;
+    if (vinfo->is_scalable) {
+        /* Sprint 646 scalable splats: materialize the scalar constant
+         * before the loop; the broadcast itself (SVE dup/cpy, RVV
+         * vmv.v.x/vfmv.v.f) is emitted inside the loop after the
+         * whilelt/vsetvli control below, so it covers exactly the
+         * active lanes. Float constants convert double->float first:
+         * the scalar model holds them as doubles. */
+        splat_n = collect_splat_defs(c, vinfo, (*start_idx), (*end_idx), splat_def);
+        if (splat_n < 0) splat_n = 0;
+        for (int z = 0; z < splat_n; z++) {
+            if (splat_def[z].is_runtime) {
+                /* Sprint 1410: broadcast the invariant scalar itself;
+                 * a slot-load leaf is loaded once before the loop. */
+                splat_is_fp[z] = 0;
+                splat_vec[z] = zc_alloc_temp(c);
+                if (splat_def[z].slot != 0) {
+                    int scalar_t = zc_alloc_temp(c);
+                    Instr ld = {.op = OP_MOV, .temp_dest = (uint32_t)scalar_t,
+                                .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                                .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                                .imm = (int16_t)splat_def[z].slot,
+                                .imm64 = splat_def[z].slot, .label_idx = 0};
+                    ir_insert_at(c, (size_t)(*start_idx), ld);
+                    (*start_idx)++;
+                    (*end_idx)++;
+                    for (int z2 = 0; z2 < splat_n; z2++) if (splat_def[z2].def_idx >= (*start_idx) - 1) splat_def[z2].def_idx++;
+                    if (vinfo->inc_instr_idx >= (*start_idx) - 1) vinfo->inc_instr_idx++;
+                    if (vinfo->test_instr_idx >= (*start_idx) - 1) vinfo->test_instr_idx++;
+                    if (vinfo->cmp_instr_idx >= (*start_idx) - 1) vinfo->cmp_instr_idx++;
+                    if (vinfo->red_load_idx >= (*start_idx) - 1) vinfo->red_load_idx++;
+                    if (vinfo->red_store_idx >= (*start_idx) - 1) vinfo->red_store_idx++;
+                    if (vinfo->red_arith_idx >= (*start_idx) - 1) vinfo->red_arith_idx++;
+                    splat_scalar[z] = scalar_t;
+                } else {
+                    splat_scalar[z] = (int)splat_def[z].scalar_temp;
+                }
+                continue;
+            }
+            const Instr *cd = ir_get(c, splat_def[z].def_idx);
+            splat_is_fp[z] = (cd->op == OP_FMOV_IMM);
+            int scalar_t = zc_alloc_temp(c);
+            splat_vec[z] = zc_alloc_temp(c);
+            Instr mk = *cd;
+            mk.temp_dest = (uint32_t)scalar_t;
+            mk.temp_src1 = TEMP_NONE;
+            mk.temp_src2 = TEMP_NONE;
+            mk.label_idx = 0;
+            mk.cond = 0;
+            mk.flags_out = 0xFF;
+            mk.flags_in = 0xFF;
+            ir_insert_at(c, (size_t)(*start_idx), mk);
+            (*start_idx)++;
+            (*end_idx)++;
+            for (int z2 = 0; z2 < splat_n; z2++) if (splat_def[z2].def_idx >= (*start_idx) - 1) splat_def[z2].def_idx++;
+            if (vinfo->inc_instr_idx >= (*start_idx) - 1) vinfo->inc_instr_idx++;
+            if (vinfo->test_instr_idx >= (*start_idx) - 1) vinfo->test_instr_idx++;
+            if (vinfo->cmp_instr_idx >= (*start_idx) - 1) vinfo->cmp_instr_idx++;
+            if (vinfo->red_load_idx >= (*start_idx) - 1) vinfo->red_load_idx++;
+            if (vinfo->red_store_idx >= (*start_idx) - 1) vinfo->red_store_idx++;
+            if (vinfo->red_arith_idx >= (*start_idx) - 1) vinfo->red_arith_idx++;
+            /* SVE cpy takes the float in an s register; the RVV
+             * vfmv.v.f emitters convert the double-model scalar
+             * themselves, so pre-converting here double-converted. */
+            if (splat_is_fp[z] && !vinfo->is_double && vinfo->is_sve) {
+                int f32_t = zc_alloc_temp(c);
+                Instr cvt = {.op = OP_CVTSD2SS, .temp_dest = (uint32_t)f32_t,
+                             .temp_src1 = (uint32_t)scalar_t, .temp_src2 = TEMP_NONE,
+                             .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                             .imm = 0, .imm64 = 0, .label_idx = 0};
+                ir_insert_at(c, (size_t)(*start_idx), cvt);
+                (*start_idx)++;
+                (*end_idx)++;
+                for (int z2 = 0; z2 < splat_n; z2++) if (splat_def[z2].def_idx >= (*start_idx) - 1) splat_def[z2].def_idx++;
+                if (vinfo->inc_instr_idx >= (*start_idx) - 1) vinfo->inc_instr_idx++;
+                if (vinfo->test_instr_idx >= (*start_idx) - 1) vinfo->test_instr_idx++;
+                if (vinfo->cmp_instr_idx >= (*start_idx) - 1) vinfo->cmp_instr_idx++;
+                if (vinfo->red_load_idx >= (*start_idx) - 1) vinfo->red_load_idx++;
+                if (vinfo->red_store_idx >= (*start_idx) - 1) vinfo->red_store_idx++;
+                if (vinfo->red_arith_idx >= (*start_idx) - 1) vinfo->red_arith_idx++;
+                scalar_t = f32_t;
+            }
+            splat_scalar[z] = scalar_t;
+        }
+    } else {
+        splat_n = collect_splat_defs(c, vinfo, (*start_idx), (*end_idx), splat_def);
+        if (splat_n < 0) splat_n = 0;
+        for (int z = 0; z < splat_n; z++) {
+            if (splat_def[z].is_runtime) {
+                /* Sprint 1410: broadcast the invariant scalar with a
+                 * stride-0 128-bit load before the loop. A slot-load
+                 * leaf loads from its own private slot; a pre-loop
+                 * temp is stored to a fresh frame slot first (the
+                 * opt_escape frame-growth pattern). Zero-trip loops
+                 * only touch their own frame. */
+                int32_t slot = splat_def[z].slot;
+                Instr seq[3];
+                int seq_n = 0;
+                if (slot == 0) {
+                    /* loc.stack_frame does not cover the callee-save
+                     * reserve or every existing slot at vectorize
+                     * time (a promoted-params function has frame 0,
+                     * and slot -16 landed on the saved-r12 slot).
+                     * Allocate below the reserve and below every
+                     * slot the IR already references. */
+                    int32_t base = c->loc.stack_frame;
+                    if (BE(c) && base < BE(c)->callee_save_frame_reserve)
+                        base = BE(c)->callee_save_frame_reserve;
+                    int ic = (int)ir_get_count(c);
+                    for (int k = 0; k < ic; k++) {
+                        const Instr *ins = ir_get(c, k);
+                        if (!ins) continue;
+                        if ((ins->op == OP_MOV || ins->op == OP_MOV_MEM ||
+                             ins->op == OP_FSTORE || ins->op == OP_LEA) &&
+                            ins->imm < 0 && -ins->imm > base)
+                            base = -ins->imm;
+                    }
+                    c->loc.stack_frame = ((base + 15) & ~15) + 16;
+                    slot = -c->loc.stack_frame;
+                    seq[seq_n++] = (Instr){.op = OP_MOV_MEM, .temp_dest = TEMP_NONE,
+                        .temp_src1 = splat_def[z].scalar_temp, .temp_src2 = TEMP_NONE,
+                        .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                        .imm = (int16_t)slot, .imm64 = slot, .label_idx = 0};
+                }
+                int addr_t = zc_alloc_temp(c);
+                int vec_t = zc_alloc_temp(c);
+                splat_vec[z] = vec_t;
+                splat_is_fp[z] = 0;
+                seq[seq_n++] = (Instr){.op = OP_LEA, .temp_dest = (uint32_t)addr_t,
+                    .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                    .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                    .imm = (int16_t)slot, .imm64 = slot, .label_idx = 0};
+                seq[seq_n++] = (Instr){.op = OP_V128_LOAD_STRIDED, .temp_dest = (uint32_t)vec_t,
+                    .temp_src1 = (uint32_t)addr_t, .temp_src2 = TEMP_NONE,
+                    .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                    .imm = 0, .imm64 = vinfo->elem_size, .label_idx = 0};
+                for (int q = 0; q < seq_n; q++)
+                    ir_insert_at(c, (size_t)(*start_idx) + (size_t)q, seq[q]);
+                (*start_idx) += seq_n;
+                (*end_idx) += seq_n;
+                for (int z2 = 0; z2 < splat_n; z2++) if (splat_def[z2].def_idx >= (*start_idx) - seq_n) splat_def[z2].def_idx += seq_n;
+                if (vinfo->inc_instr_idx >= (*start_idx) - seq_n) vinfo->inc_instr_idx += seq_n;
+                if (vinfo->test_instr_idx >= (*start_idx) - seq_n) vinfo->test_instr_idx += seq_n;
+                if (vinfo->cmp_instr_idx >= (*start_idx) - seq_n) vinfo->cmp_instr_idx += seq_n;
+                if (vinfo->red_load_idx >= (*start_idx) - seq_n) vinfo->red_load_idx += seq_n;
+                if (vinfo->red_store_idx >= (*start_idx) - seq_n) vinfo->red_store_idx += seq_n;
+                if (vinfo->red_arith_idx >= (*start_idx) - seq_n) vinfo->red_arith_idx += seq_n;
+                continue;
+            }
+            const Instr *cd = ir_get(c, splat_def[z].def_idx);
+            size_t off = splat_rodata(c, vinfo, cd, is_512 ? 64 : (is_256 ? 32 : 16));
+            int addr_t = zc_alloc_temp(c);
+            int vec_t = zc_alloc_temp(c);
+            splat_vec[z] = vec_t;
+            Instr lea = {.op = OP_LEA_RIP, .temp_dest = (uint32_t)addr_t, .temp_src1 = TEMP_NONE,
+                         .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                         .imm = 0, .imm64 = (int64_t)off, .label_idx = 0};
+            Instr vld = {.op = is_512 ? OP_V512_LOAD : (is_256 ? OP_V256_LOAD : OP_VLOAD), .temp_dest = (uint32_t)vec_t, .temp_src1 = (uint32_t)addr_t,
+                         .temp_src2 = TEMP_NONE, .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF,
+                         .imm = 0, .imm64 = 0, .label_idx = 0};
+            ir_insert_at(c, (size_t)(*start_idx), vld);
+            ir_insert_at(c, (size_t)(*start_idx), lea);
+            (*start_idx) += 2;
+            (*end_idx) += 2;
+            for (int z2 = 0; z2 < splat_n; z2++) if (splat_def[z2].def_idx >= (*start_idx) - 2) splat_def[z2].def_idx += 2;
+            if (vinfo->inc_instr_idx >= (*start_idx) - 2) vinfo->inc_instr_idx += 2;
+            if (vinfo->test_instr_idx >= (*start_idx) - 2) vinfo->test_instr_idx += 2;
+            if (vinfo->cmp_instr_idx >= (*start_idx) - 2) vinfo->cmp_instr_idx += 2;
+            if (vinfo->red_load_idx >= (*start_idx) - 2) vinfo->red_load_idx += 2;
+            if (vinfo->red_store_idx >= (*start_idx) - 2) vinfo->red_store_idx += 2;
+            if (vinfo->red_arith_idx >= (*start_idx) - 2) vinfo->red_arith_idx += 2;
+        }
+    }
+
+    return splat_n;
+}
+
+/* Sprint 1410 rotated form: insert `cmp counter, bound; condset; JE
+ * target` at pos (jump when the loop condition is false). */
+void vec_insert_cmp_guard(ZeroCCCompiler *c, int pos,
+                          const VectorizationInfo *vinfo, uint32_t bound_t,
+                          int target_label) {
+    int flag_t = zc_alloc_temp(c);
+    int cc = vinfo->bound_is_src2 ? (vinfo->rt_le ? CC_LE : CC_LT)
+                                  : (vinfo->rt_le ? CC_GE : CC_GT);
+    Instr guard[3];
+    guard[0] = (Instr){.op = OP_CMP, .temp_dest = TEMP_NONE,
+        .temp_src1 = vinfo->bound_is_src2 ? (uint32_t)vinfo->loop_var_temp : bound_t,
+        .temp_src2 = vinfo->bound_is_src2 ? bound_t : (uint32_t)vinfo->loop_var_temp,
+        .cond = 0, .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+    guard[1] = (Instr){.op = OP_COND_SET, .temp_dest = (uint32_t)flag_t,
+        .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+        .cond = (uint8_t)cc, .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+    guard[2] = (Instr){.op = OP_JE, .temp_dest = TEMP_NONE,
+        .temp_src1 = (uint32_t)flag_t, .temp_src2 = TEMP_NONE,
+        .cond = (uint8_t)flag_t, .flags_out = 0xFF, .flags_in = 0xFF,
+        .label_idx = (uint16_t)target_label};
+    for (int q = 0; q < 3; q++) ir_insert_at(c, (size_t)(pos + q), guard[q]);
+}
+
+/* Sprint 1410 runtime alias guard for the runtime-splat scale loop:
+ * a forward chunk breaks sequential semantics only when the store
+ * base sits ahead of the load base inside the accessed range
+ * (0 < dst - src < trip * elem_size; identical bases and dst behind
+ * src are chunk-safe). Jump to the scalar clone in that case:
+ * (dst - src - 1) unsigned < (trip * elem_size - 1). */
+int vec_insert_alias_guard(ZeroCCCompiler *c, int pos,
+                           const VectorizationInfo *vinfo, int target_label) {
+    Instr seq[24];
+    int n = 0;
+    uint32_t base_t[2];
+    int kinds[2] = { vinfo->guard_load_kind, vinfo->guard_store_kind };
+    int64_t ids[2] = { vinfo->guard_load_id, vinfo->guard_store_id };
+    int64_t offs[2] = { vinfo->guard_load_off, vinfo->guard_store_off };
+    for (int q = 0; q < 2; q++) {
+        if (kinds[q] == 3) {
+            int t = zc_alloc_temp(c);
+            seq[n++] = (Instr){.op = OP_MOV, .temp_dest = (uint32_t)t,
+                .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                .flags_out = 0xFF, .flags_in = 0xFF,
+                .imm = (int16_t)ids[q], .imm64 = ids[q], .label_idx = 0};
+            base_t[q] = (uint32_t)t;
+        } else {
+            base_t[q] = (uint32_t)ids[q];
+        }
+        if (offs[q] != 0) {
+            int ct = zc_alloc_temp(c);
+            int t = zc_alloc_temp(c);
+            seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)ct,
+                .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                .flags_out = 0xFF, .flags_in = 0xFF,
+                .imm = (int16_t)offs[q], .imm64 = offs[q], .label_idx = 0};
+            seq[n++] = (Instr){.op = OP_ADD, .temp_dest = (uint32_t)t,
+                .temp_src1 = base_t[q], .temp_src2 = (uint32_t)ct,
+                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+            base_t[q] = (uint32_t)t;
+        }
+    }
+    int diff_t = zc_alloc_temp(c);
+    int one_t = zc_alloc_temp(c);
+    int diff1_t = zc_alloc_temp(c);
+    seq[n++] = (Instr){.op = OP_SUB, .temp_dest = (uint32_t)diff_t,
+        .temp_src1 = base_t[1], .temp_src2 = base_t[0],
+        .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+    seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)one_t,
+        .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+        .flags_out = 0xFF, .flags_in = 0xFF,
+        .imm = 1, .imm64 = 1, .label_idx = 0};
+    seq[n++] = (Instr){.op = OP_SUB, .temp_dest = (uint32_t)diff1_t,
+        .temp_src1 = (uint32_t)diff_t, .temp_src2 = (uint32_t)one_t,
+        .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+    /* range - 1 = ((bound - init + (le ? 1 : 0)) << log2(esz)) - 1.
+     * The bound temp may be a header slot load (non-rotated form), so
+     * reload it from its slot when analysis recorded one. */
+    uint32_t cur = vinfo->rt_bound_temp;
+    if (vinfo->bound_slot < 0) {
+        int t = zc_alloc_temp(c);
+        seq[n++] = (Instr){.op = OP_MOV, .temp_dest = (uint32_t)t,
+            .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+            .flags_out = 0xFF, .flags_in = 0xFF,
+            .imm = (int16_t)vinfo->bound_slot, .imm64 = vinfo->bound_slot,
+            .label_idx = 0};
+        cur = (uint32_t)t;
+    }
+    int64_t delta = (vinfo->rt_le ? 1 : 0) - vinfo->rt_init;
+    if (delta != 0) {
+        int ct = zc_alloc_temp(c);
+        int t = zc_alloc_temp(c);
+        seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)ct,
+            .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+            .flags_out = 0xFF, .flags_in = 0xFF,
+            .imm = (int16_t)delta, .imm64 = delta, .label_idx = 0};
+        seq[n++] = (Instr){.op = OP_ADD, .temp_dest = (uint32_t)t,
+            .temp_src1 = cur, .temp_src2 = (uint32_t)ct,
+            .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+        cur = (uint32_t)t;
+    }
+    int shift = (vinfo->elem_size == 4) ? 2 : (vinfo->elem_size == 2) ? 1 : 0;
+    if (shift != 0) {
+        int ct = zc_alloc_temp(c);
+        int t = zc_alloc_temp(c);
+        seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)ct,
+            .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+            .flags_out = 0xFF, .flags_in = 0xFF,
+            .imm = (int16_t)shift, .imm64 = shift, .label_idx = 0};
+        seq[n++] = (Instr){.op = OP_SHL, .temp_dest = (uint32_t)t,
+            .temp_src1 = cur, .temp_src2 = (uint32_t)ct,
+            .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+        cur = (uint32_t)t;
+    }
+    int range1_t = zc_alloc_temp(c);
+    int flag_t = zc_alloc_temp(c);
+    seq[n++] = (Instr){.op = OP_SUB, .temp_dest = (uint32_t)range1_t,
+        .temp_src1 = cur, .temp_src2 = (uint32_t)one_t,
+        .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+    seq[n++] = (Instr){.op = OP_CMP, .temp_dest = TEMP_NONE,
+        .temp_src1 = (uint32_t)diff1_t, .temp_src2 = (uint32_t)range1_t,
+        .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+    seq[n++] = (Instr){.op = OP_COND_SET, .temp_dest = (uint32_t)flag_t,
+        .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+        .cond = CC_FLT_LT, .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+    seq[n++] = (Instr){.op = OP_JNE, .temp_dest = TEMP_NONE,
+        .temp_src1 = (uint32_t)flag_t, .temp_src2 = TEMP_NONE,
+        .cond = (uint8_t)flag_t, .flags_out = 0xFF, .flags_in = 0xFF,
+        .label_idx = (uint16_t)target_label};
+    for (int q = 0; q < n; q++) ir_insert_at(c, (size_t)(pos + q), seq[q]);
+    return n;
 }

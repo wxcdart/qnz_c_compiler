@@ -122,9 +122,25 @@ typedef struct {
     bool allow_const_splat; /* fixed-width: loop-invariant constants in a chain are splatted */
     bool saw_load;          /* this value chain has an array-load leaf */
     bool allow_divmod;      /* Sprint 619: OP_DIV/OP_MOD admitted (shape pre-validated) */
+    /* Sprint 1410: a loop-invariant runtime scalar (parameter/local) in
+     * an integer chain is splatted once before the loop. body_end and
+     * elem_size bound the invariance proof; both must be set. */
+    bool allow_runtime_splat;
+    bool saw_runtime_splat; /* this value chain has a runtime-splat leaf */
+    int body_end;           /* last body index, 0 = runtime splats refused */
+    int elem_size;          /* compute element size in bytes (1, 2 or 4) */
 } VecChainCtx;
 bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
                                const uint8_t *skip_mask, uint32_t t, int depth, VecChainCtx *vc);
+/* Sprint 1410: validate `t` (read at `pos`) as a runtime-splat leaf: a
+ * temp defined before the loop and never rewritten in the body, or an
+ * in-body load of a private stack slot never written in the body and
+ * whose address is never taken. On success *def_out is the defining
+ * instruction (or -1 for a pre-loop temp) and *slot_out the stack slot
+ * for a slot load (0 otherwise). */
+bool vec_runtime_splat_leaf(ZeroCCCompiler *c, int start, int end, int pos,
+                            const uint8_t *skip_mask, uint32_t t, int elem_size,
+                            int *def_out, int32_t *slot_out);
 bool trace_temp_to_slot_load(ZeroCCCompiler *c, int start, int pos,
                                     const uint8_t *skip_mask, uint32_t t,
                                     int32_t counter_slot);
@@ -151,12 +167,23 @@ int detect_loop_diamonds(ZeroCCCompiler *c, int start, int end, int test_idx,
 int get_rvv_op(int scalar_op);
 int get_sve_op(int scalar_op);
 int get_vec_op(int scalar_op, bool is_double, bool is_int32, bool is_int16, bool is_int8, bool is_256, bool is_512);
+/* One splat operand collected for the transform: a constant definition
+ * (is_runtime false, def_idx is the MOV_IMM/FMOV_IMM) or a Sprint 1410
+ * runtime scalar (scalar_temp is the invariant temp; slot is its stack
+ * slot for a slot-load leaf, 0 for a pre-loop temp; def_idx is the
+ * slot load, or -1). */
+typedef struct {
+    int def_idx;
+    uint32_t scalar_temp;
+    int32_t slot;
+    bool is_runtime;
+} VecSplatDef;
 int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
-                              int start, int end, int *defs);
+                              int start, int end, VecSplatDef *defs);
 size_t splat_rodata(ZeroCCCompiler *c, const VectorizationInfo *vinfo, const Instr *d, int bytes);
 
 void vec_collect_divmod_splats(ZeroCCCompiler *c, VectorizationInfo *vinfo,
-                               int *start_idx, int *end_idx, int *splat_def, int splat_n,
+                               int *start_idx, int *end_idx, VecSplatDef *splat_def, int splat_n,
                                bool is_256, bool is_512,
                                int *mask_temp, uint32_t *mask_val, int *mask_vec, int *mask_n,
                                int *magic_temp, int *magic_width, uint32_t *magic_val,
@@ -166,5 +193,41 @@ void vec_collect_divmod_splats(ZeroCCCompiler *c, VectorizationInfo *vinfo,
 int vec_build_magic_divmod(ZeroCCCompiler *c, int vec_src1, uint32_t d32, bool uns,
                            bool is_mod, int magic_v, int divisor_v, int v_zero,
                            Instr *seq, int *out_sn);
+
+typedef struct {
+    int kind;
+    int64_t id;
+    const char *name;
+    int64_t off;
+    uint64_t inv;
+    bool inv_unknown;
+} VecBaseId;
+
+VecBaseId vec_base_identity(ZeroCCCompiler *c, int start, int end, int pos,
+                               const uint8_t *skip_mask, uint32_t addr,
+                               int loop_var, int32_t counter_slot);
+int vec_base_relation(VecBaseId a, VecBaseId b);
+typedef struct {
+    uint32_t orig;
+    uint32_t fresh; /* TEMP_NONE: live-in, keep orig */
+} VecCloneTemp;
+
+bool vec_clone_inplace_op(Opcode op);
+uint32_t vec_clone_map_temp(ZeroCCCompiler *c, VecCloneTemp *map,
+                                   int *map_n, int map_cap, uint32_t id,
+                                   bool is_def);
+
+int vec_materialize_splats(ZeroCCCompiler *c, VectorizationInfo *vinfo,
+                           int *start_idx, int *end_idx, bool is_256, bool is_512,
+                           VecSplatDef *splat_def, int *splat_vec,
+                           int *splat_scalar, int *splat_is_fp);
+
+void vec_insert_cmp_guard(ZeroCCCompiler *c, int pos,
+                          const VectorizationInfo *vinfo, uint32_t bound_t,
+                          int target_label);
+
+/* Sprint 1410 alias guard: returns instruction count inserted at pos. */
+int vec_insert_alias_guard(ZeroCCCompiler *c, int pos,
+                           const VectorizationInfo *vinfo, int target_label);
 
 #endif

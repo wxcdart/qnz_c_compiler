@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-29T22:27:46Z
+timestamp: 2026-12-29T22:39:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -157,6 +157,7 @@ Sprint 827 refuses ADCE before it uses post-dominators when a reachable block ha
       | 693 | RISC-V FP mixed widths, RV64 only behind explicit Zvfhmin opt-in (`-mzvfhmin`, `-march=rv64gcv_zvfhmin`) | Plain V and RV32 refuse (SIGILL on base V); SVE scalable FP mix refuses |
       | 318–320 | SVE path coverage; constant-trip reduction index-shift fix (`zc_vec_shift_red`, all-lane `OP_V128_HADD` cond=1); narrow-element WHILELT/CNT sizing | Runtime-bound reductions refuse on every target |
       | 371 | Chain-check state in `VecChainCtx`, no file-scope globals; byte-identical output | — |
+      | 1410 | Runtime integer scalar splats (`d[i] = s[i] * k + 1`): invariant pre-loop temp or private never-address-taken slot load beside a load-fed operand (or a pure runtime store fill / diamond compare), broadcast once before the loop (stride-0 `OP_V128_LOAD_STRIDED` fixed-width, `OP_SVE_DUP`/`OP_RVV_VMV_V_X` scalable), fixed emission pinned to 128 bits; rotated guard + do-while runtime-bound loops admitted (header test + remainder entry guard inserted) | Float/double scalars, mixed widths, reductions, in-body invariant arithmetic (constant or runtime), mutated/address-taken/global scalars, pure runtime diamond arm, 256/512-bit runtime broadcast; fixed-width byte multiply refuses (no vector op, was a scalar-op-under-vector-operands miscompile) |
 
     - **SLP (Sprints 212/224, `src/zero_cc/simd/slp/opt_slp.c`)** — priority 69, O2+, run-once. Basic-block packing across 128-bit lanes (4×32 / 2×64), contiguous store groups, vector copies, packed arithmetic/bitwise, scalar broadcasts (stride-0 strided load); tree SLP (224) matches arbitrary-depth DAGs with shared-load dedup. **Insertion-index invariant**: inserting a broadcast adjusts every cached index at/after the insertion point. Keeps scalar producers when packing would orphan an outside reader.
 9. **Dead Code Elimination (`opt_dce.c`)** — unused temps/instructions become `OP_DEAD`/`OP_NOP`; side effects (stores, calls, volatile loads, flag setters consumed by branches, `OP_OVF_TRAP`, x87 `OP_FLD_M64REAL`/`OP_FSTP_*`) are roots. Vector stores (`OP_VSTORE*`, `OP_STORE128`, `OP_STORE64`) are explicitly registered side effects. **Fixpoint liveness (Sprint 35)**: backward sweep iterates over a monotonic live set (≤10 sweeps; non-convergence marks everything live, deletes nothing). A single sweep is unsound with loops: a backedge write-back used at the loop top looks dead at its definition and deleting it makes the loop infinite.
