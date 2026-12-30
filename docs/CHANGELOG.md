@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1417: docs refresh — development plan, joint-hardening plan and
+  ARCHITECTURE brought current with landed state through Sprint 1415
+  (Joint 11 Slice E, gate hardening 1403–1405, prose-drift lint,
+  CONTRIBUTING/first outside PR, perf kernels, Thumb-2). MD-only.
+
 - Sprint 1415: on AArch64, variadic 8- and 16-byte vector arguments (and named ones in
   variadic functions) now use SIMD registers as GCC does. Before, `va_arg` of a vector could
   crash or read garbage when mixed with other sizes or call results. 48 known-wrong ABI

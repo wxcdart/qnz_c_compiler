@@ -18,8 +18,16 @@ index of `in-flight/NNN.md` claim files. Closed work is in git history
 
 ## Current board
 
-Reviewed 2026-12-28 after Sprint 1355; Sprint 917 (MinGW native Win64
-unwind test) landed later that day. Live claim status and expiry live
+Reviewed 2026-12-29 after Sprint 1415. Since the previous review:
+Sprint 917 (MinGW native Win64 unwind test) landed in CI; the gate
+selector/cache audit fixes landed (1403–1405, fail-closed tested base,
+cache bound to build flags and compiler bytes, one claim parser); the
+plan-prose drift lint landed (1390); CONTRIBUTING.md and the first
+outside contribution landed (1391, PR #2 as Sprint 1394); perf kernels
+1399–1411 brought sum_count to gcc -O2 parity, vectorized copy_loop's
+runtime-scalar splat, and cut sieve to 1.07x; Thumb-2 hosted `-mthumb`
+works (1407); 64-bit atomics on ILP32 and AArch32 clone landed
+(1402/1406/1398). Live claim status and expiry live
 only in the `in-flight/NNN.md` claim files and the generated
 `IN-FLIGHT.md` index — prose here does not restate them, so it cannot
 drift from the board. The
@@ -34,7 +42,7 @@ reopen only on a new instance of the same class. The open joints are:
 
 | Joint | State | Next bounded step |
 | --- | --- | --- |
-| 11 — One ABI classification per target | Ordered ahead of the remaining bug queue. Slice A inventory (1288), Slice B matrix + known-wrong ratchet (1298), and Slice C placement interface on the canonical type view (1299) have landed; Slice D x86-64 adoption closed 2026-12-27 through Sprint 1346 (shared SysV placement at stubs/`va_start`/callee entry/call site/`va_arg`, Win64 boundary rule 1322, x87 predicate 1323, Win64 matrix rows 1327, `ms_abi` record/vector/complex/`__int128` arguments and results 1329–1339, XMM6–15 preservation 1345), with the x86-64 matrix ratchet at 0 and the Win64 ratchet down to 122 parked `compile-nest` rows (capturing `ms_abi` nested functions). | Per-target adoption (Slices E–H) and deletion of the old copies. Bugs found while reading become ratchet rows, fixed through the interface; bugs-first ahead of extraction is for regressions/urgent cases only. Done means adding an argument class is one row per target and no boundary re-derives placement. |
+| 11 — One ABI classification per target | Ordered ahead of the remaining bug queue. Slice A inventory (1288), Slice B matrix + known-wrong ratchet (1298), and Slice C placement interface on the canonical type view (1299) have landed; Slice D x86-64 adoption closed 2026-12-27 through Sprint 1346 (shared SysV placement at stubs/`va_start`/callee entry/call site/`va_arg`, Win64 boundary rule 1322, x87 predicate 1323, Win64 matrix rows 1327, `ms_abi` record/vector/complex/`__int128` arguments and results 1329–1339, XMM6–15 preservation 1345), with the x86-64 matrix ratchet at 0 and the Win64 ratchet down to 122 parked `compile-nest` rows (capturing `ms_abi` nested functions). Slice E (AArch64) is underway: short-vector records (1413) and variadic vectors (1415) cleared 270 + 48 known-wrong matrix row directions. | Continue per-target adoption (Slices E–H) and deletion of the old copies. Bugs found while reading become ratchet rows, fixed through the interface; bugs-first ahead of extraction is for regressions/urgent cases only. Done means adding an argument class is one row per target and no boundary re-derives placement. |
 | 4 — Virtual headers / sysroot precedence | Active front. The coverage checker and unresolved-name ledger are live; cohorts land declaration-by-declaration against musl signatures and feature groups. | Continue cohorts to parity or explicit exclusion with a reason. Split `virtual_headers.h` per header family on touch and generate declaration tables where the cohort shape allows. |
 | 9 — Declaration and type identity | Queue landed: the other lane unparked it 2026-12-27 and landed 1066–1073 (grouped declarators, VLA typedefs, record tag identity, C23 `auto`, `_Atomic` locals, character-literal types, compound-literal `sizeof`) plus adjacent 1075 (`_BitInt` diagnostic, ELF `-shared` rejection). | Extraction/corpus follow-through only: one declarator loop and the declaration-shape differential corpus if new instances appear; identity comparisons read the canonical type view. Reopen on a new instance of the class. |
 | 5 — Driver / link-mode table | Unassigned. The silent-ignore class is the target: an unsupported feature in a mode must diagnose, never silently do nothing. | Inventory mode-specific archives, init/fini handling, and diagnostics as a declarative table. PIC classification is Joint 10. |
@@ -58,7 +66,7 @@ gone, and the interop checks still pass — a green run alone is not done.
 | Frontend / IR | Further typed-Python or `!drop` ownership work on top of `zir 1.0`, M2 and the landed M3 `!noalias` slice. `!drop` is still reserved and unconsumed. | C/IR or CPython parity and independent tests before a pass consumes a new fact. |
 | Linux packaging / release | Finish the [Stream 7](./okf/hermetic-toolchain-roadmap.md) Alpha evidence. The scorecard is an evidence index, not a release decision. | Run against installed artifacts and project tests. |
 | Portability / ABI | [Windows neighborhood](./windows.md): MinGW-w64 + UCRT, executable-first. Native Windows execution proof; macOS stays a separate structural-only target. Linux foreign-loader success is not native-host proof. | Native Windows CI execution beyond the Sprint 917 unwind harness, then DLL support after the Joint 10 classification work. |
-| Optimizer / code health | Choose the next measured residual (emitter parity, type-tag/representation audit, or generic optimization). Don't reopen the three landed scalar kernels without a fresh measured gap. | Narrow repro or before/after measurement, fixed reference, no collateral codegen change. |
+| Optimizer / code health | Choose the next measured residual (emitter parity, type-tag/representation audit, or generic optimization). The 1399–1411 kernel slices closed the measured sum_count/copy_loop/sieve gaps; don't reopen them without a fresh measured gap. | Narrow repro or before/after measurement, fixed reference, no collateral codegen change. |
 
 The standalone GPU compiler stays a separate effort. See the
 [previous detailed plan](https://github.com/wxcdart/qnz_c_compiler/blob/4892d01d289d28009441fa06b8bb4006cc8f4d90/docs/ZEROCC_Development_Plan.md)
@@ -128,15 +136,6 @@ maintainer pick and its own claims.
   (Sprints 1227/1229/1271/1293). Smoke and test corpora are pinned tests:
   upgrading one changes the test and requires its own sprint with smoke or
   baseline re-verification. Ryu is a real `zero_rt` runtime dependency.
-- **Windows is a neighborhood, MinGW-w64 + UCRT, executable first**
-  (Sprint 1324, [plan](./windows.md)). It is a target platform, not a
-  joint; placement, classification, header, and emitter decisions inside
-  it belong to their joints. DLL support follows the import/export
-  classification work (the Joint 10 analogue, gated on Joint 6
-  binding/visibility in IR), and native Windows CI execution — not
-  structural PE checks or Linux foreign-loader runs — is the evidence
-  bar for support language. MSVC compatibility and a native Windows
-  host build are separate later decisions.
 - **Stable IR names, not enum numbers.** Opcode names are append-only. A
   producer names values and types, not frame offsets or ABI registers; the
   loader owns frame and call layout. The
@@ -152,6 +151,16 @@ maintainer pick and its own claims.
   [verification](./okf/build-and-verification.md) for scope, and
   [benchmarks](./okf/perf-measurements.md#recent-generated-code-benchmarks)
   for measured workloads.
+- **Outside contributions come through PRs** (Sprint 1391,
+  [CONTRIBUTING.md](../CONTRIBUTING.md)): MIT confirmation in the PR, no
+  CLA, sprint number assigned at merge, maintainer sign-off for IR/ABI
+  changes. First instance: PR #2 landed as Sprint 1394 with contributor
+  authorship preserved. Own agents still trunk-land through the lease.
+- **Gate selection fails closed** (Sprints 1403–1405): no tested-base
+  evidence after a rebase means the full gate; the gate cache key binds
+  build flags and compiler bytes and excludes gate-control metadata; one
+  claim parser serves checker and selector. Plan prose must not restate
+  claim status or expiry (Sprint 1390 lint in `check_claims.py`).
 - **Reference compiler.** Differential gates use the pinned Bootlin GCC 15.3
   (stable 2026.08-1) in CI; host development builds need GCC 14.4 or newer.
 
@@ -174,8 +183,10 @@ Known constraints live in the
 [toolchain roadmap](./okf/hermetic-toolchain-roadmap.md): the own ELF linker
 supports static executables and x86-64 static PIE, not ELF shared output
 (Joint 10); nested-function activation contexts are opt-in on Linux x86-64
-SysV AOT (Joint 7); 32-bit coverage is narrower; Windows and macOS output is
-structurally checked, not natively executed beyond the Sprint 900 evidence
+SysV AOT (Joint 7); 32-bit coverage is narrower; Windows output has
+native CI execution evidence for the Sprint 917 unwind harness shapes;
+wider Windows and macOS output remains structurally checked beyond
+that evidence
 (Windows direction and evidence bar: [windows.md](./windows.md)).
 The [change-to-gate map](../AGENTS.md#6-change-class-to-gate) determines what
 to rerun.

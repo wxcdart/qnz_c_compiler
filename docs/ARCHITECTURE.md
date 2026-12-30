@@ -14,7 +14,7 @@ Shared IR -> optimization -> register allocation and late lowering
     `-> target assembly text (-S)
 ```
 
-C lowering and ZIR loading are separate inputs to the shared backend. The [ZIR format](./ir_text_format.md) is versioned; the [generated Python builder](../python/zerocc_zir.py) uses the producer registry. `--emit-zir` canonicalizes ZIR input; it does not translate C to ZIR. Raw and assembly emitters are separate implementations of the same target operations (their shared-decision gap is Joint 13). ABI placement reads one canonical type view (`ir/lowering/abi_view.h`, Sprint 1299) adapting both `ZeroCCType` and `TypeInfo`; boundaries consume shared placement queries instead of re-deriving them (Joint 11, Slice D closed 2026-12-27; Slices E–H per-target adoption remain). The AOT driver chooses the own or system linker as appropriate; object writing and linking are different stages. See [own linker](./okf/own-linker.md) and [runtime paths](./okf/zero-rt.md).
+C lowering and ZIR loading are separate inputs to the shared backend. The [ZIR format](./ir_text_format.md) is versioned; the [generated Python builder](../python/zerocc_zir.py) uses the producer registry. `--emit-zir` canonicalizes ZIR input; it does not translate C to ZIR. Raw and assembly emitters are separate implementations of the same target operations (their shared-decision gap is Joint 13). ABI placement reads one canonical type view (`ir/lowering/abi_view.h`, Sprint 1299) adapting both `ZeroCCType` and `TypeInfo`; boundaries consume shared placement queries instead of re-deriving them (Joint 11, Slice D closed 2026-12-27; Slice E AArch64 adoption underway through Sprint 1415, Slices F–H remain). The AOT driver chooses the own or system linker as appropriate; object writing and linking are different stages. See [own linker](./okf/own-linker.md) and [runtime paths](./okf/zero-rt.md).
 
 ## 2. Directory map (src/zero_cc)
 
@@ -38,11 +38,12 @@ optimizer (`opt/`, `simd/`), ISA backends (`isa/`), object writing and
 linking (`jit/`, `linker/`), the freestanding runtime (`zero_rt/`), and
 the driver (`driver/`). Target platforms are neighborhoods too, not
 joints: Windows is the MinGW-w64 + UCRT target neighborhood
-([windows.md](./windows.md), executable-first, structurally checked
-today, native execution unproven), and its internal seams — PE layout,
+([windows.md](./windows.md), executable-first; native unwind execution
+proven in CI for the Sprint 917 harness shapes, wider execution
+unproven), and its internal seams — PE layout,
 `ms_abi` classification, DLL import/export classification, Windows
 headers, SEH/unwind — are rows in the joint-hardening plan
-(Joints 4/8/10/11), not a Windows joint. The Joint 9 declaration/type
+(Joints 4/8/10/11), not a Windows joint. AArch32 hosted `-mthumb` code generation works (Sprint 1407). The Joint 9 declaration/type
 identity queue landed 2026-12-27/28 (Sprints 1066–1073, 1075); Joint 10
 PIC classification is queued before Joint 13 emitter parity. The joints themselves are the
 decisions re-derived across neighborhood boundaries; see the
@@ -73,7 +74,7 @@ See [IR and register allocation](./okf/ir-and-regalloc.md) and the [ZIR frame co
 
 Eligibility is target- and shape-specific. The compiler has fixed-width paths (x86 SIMD, NEON and RVV shapes) and scalable SVE/RVV paths; SVE is not merely a fixed 128-bit fallback. Use the [vectorizer notes](./okf/optimization-passes.md) and `ZC_VEC_DEBUG=1` for particular loops instead of a flat supported/unsupported list.
 
-Sprint 680 shipped unit-stride scalable integer mixed-width loads/stores: 8/16-bit inputs widen into 32-bit lanes and results narrow on store, in both raw and text paths. Scalable FP mixes, mixed div/mod and mixed indexed or reduction shapes are outside that change. The 693 RISC-V FP mix is a separate active claim, not part of the shipped 680 behavior. Closed four-column x86 SSE2 (681) and alignment-safe NEON (682) matmul are dedicated lowering paths, not blanket vectorizer support.
+Sprint 680 shipped unit-stride scalable integer mixed-width loads/stores: 8/16-bit inputs widen into 32-bit lanes and results narrow on store, in both raw and text paths. Runtime integer scalar splats and rotated runtime-bound loops are admitted (Sprint 1410); float scalars, mixed widths and reductions still refuse. Scalable FP mixes, mixed div/mod and mixed indexed or reduction shapes are outside that change. The 693 RISC-V FP mix is a separate active claim, not part of the shipped 680 behavior. Closed four-column x86 SSE2 (681) and alignment-safe NEON (682) matmul are dedicated lowering paths, not blanket vectorizer support.
 
 ## 6. Backends
 
@@ -95,7 +96,7 @@ The [opt-in shared ticket pilot](./okf/build-and-verification.md#shared-pass-tic
 
 The [landing lease](./okf/build-and-verification.md#opt-in-landing-queue) couples the lease CAS and the actual main fast-forward in one Git transaction. Since the 2026-12-22 cutover it is the landing path for all lanes: the FIFO serializes only the final rebase, regate, and push window, and there is no direct-push fallback.
 
-On an inert rebase, `make check-land` can carry the tested compiler gates only with the prior green base, head and compiler SHA-256. The selector checks both Git deltas against its audited bookkeeping inventory. Disjoint product changes still run the reduced regate; overlap or shared inputs require the full regate.
+Gate selection fails closed without tested-base evidence after a rebase (Sprint 1403); the gate cache key binds build flags and compiler bytes (1404); `check_claims.py` also lints plan prose for restated claim status/expiry (1390). On an inert rebase, `make check-land` can carry the tested compiler gates only with the prior green base, head and compiler SHA-256. The selector checks both Git deltas against its audited bookkeeping inventory. Disjoint product changes still run the reduced regate; overlap or shared inputs require the full regate.
 
 The installed-package `package-neon` gate tests both shipped musl artifacts in an offline consumer. Its Python runner also stages the required fixtures; do not maintain a second fixture list in the container wrapper. See [offline installed-package CI](./okf/own-linker.md#offline-installed-package-ci-consumer).
 
