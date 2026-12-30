@@ -494,8 +494,11 @@ queue, and `--enable enqueue TICKET --owner RUNNER --lane LANE` adds the ticket.
 `--enable acquire TICKET --seconds 300` returns the current fence and deadline.
 After fetching, rebasing, and recording the exact required green gates, use
 `--enable land TICKET FENCE --base BASE_SHA --head TESTED_SHA`. The `land`
-operation does not run gates or check commit authorship for you. It checks the
-current base and local ancestry, then pushes a normal fast-forward to `main`
+operation does not run gates or check commit authorship for you. Since
+Sprint 1420 it does run the candidate tree's `check_claims.py` (tree +
+`base..head` range) before any queue write or push and fails closed, so a
+landing the hosted Claims workflow would reject cannot go through the lease
+path. It checks the current base and local ancestry, then pushes a normal fast-forward to `main`
 and a fresh lease generation in one atomic Git transaction. A concurrently
 replaced or deleted lease rejects both updates. Use `renew` before expiry;
 if a push response is uncertain, read `status` and `main` before another push.

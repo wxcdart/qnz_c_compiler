@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-29 — Updated `build-and-verification.md`
+- Sprint 1420: claims check fail-closed inside landing lease `land()`
+
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-30 — Updated `architecture-pipeline.md`

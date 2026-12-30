@@ -346,5 +346,46 @@ class LegacyStateFixtures(unittest.TestCase):
         self.assertEqual(self.qb.read()[1]["queue"][0]["id"], self.ta)
 
 
+class ClaimsCheckFixtures(unittest.TestCase):
+    """Sprint 1420: land() runs the candidate tree's claims checker
+    before any queue write or push, fail closed."""
+
+    def setUp(self):
+        self.commit = LandingFixtures.commit
+        LandingFixtures.setUp(self)
+
+    def queued(self):
+        self.qa.enqueue("alice", "a", self.ta)
+        self.qb.enqueue("bob", "b", self.tb)
+        return self.qa.acquire(self.ta, 30)["fence"]
+
+    def candidate(self, checker_body):
+        (self.a / "tools/verify").mkdir(parents=True)
+        (self.a / "tools/verify/check_claims.py").write_text(checker_body)
+        (self.a / "in-flight").mkdir()
+        (self.a / "in-flight/README.md").write_text("claims\n")
+        git(self.a, "add", "-A")
+        git(self.a, "-c", "user.name=Fixture",
+            "-c", "user.email=fixture@invalid.test",
+            "commit", "-qm", "candidate with claim system")
+        return git(self.a, "rev-parse", "HEAD")
+
+    def test_failing_claims_check_refuses_before_push(self):
+        head = self.candidate("import sys; print('ERROR bad subject');"
+                              " sys.exit(1)\n")
+        fence = self.queued()
+        before = self.qa.ref(LOCK)
+        with self.assertRaises(Refused):
+            self.qa.land(self.ta, fence, self.base, head)
+        self.assertEqual(self.qa.ref(MAIN), self.base)
+        self.assertEqual(self.qa.ref(LOCK), before)
+
+    def test_passing_claims_check_lands(self):
+        head = self.candidate("print('check_claims: PASS')\n")
+        fence = self.queued()
+        self.qa.land(self.ta, fence, self.base, head)
+        self.assertEqual(self.qb.ref(MAIN), head)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

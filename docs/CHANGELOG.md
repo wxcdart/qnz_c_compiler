@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1420: the landing lease now runs the candidate tree's claims
+  checker (tree + landing range) inside `land()` before any queue write
+  or push, failing closed. A commit the hosted Claims workflow would
+  reject (the Sprint 1414 subject slip class) can no longer land through
+  the Develop lease wrapper path.
+
 - Sprint 1416: on AArch64, a nested function with an 8- or 16-byte vector parameter now gets
   the right value when called through a function pointer. 20 known-wrong ABI matrix row
   directions are cleared.

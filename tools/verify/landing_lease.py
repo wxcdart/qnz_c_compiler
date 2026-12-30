@@ -16,6 +16,9 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
+import io
 import time
 import urllib.error
 import urllib.request
@@ -473,6 +476,39 @@ class LandingQueue:
         self.write(old, state)
         return {"ticket": ticket, "cancelled": True}
 
+    def verify_claims(self, base, head):
+        """Fail closed: run the candidate tree's claims checker before
+        any queue write or push (Sprint 1420; the 1414 slip landed
+        because no pre-push claims check ran, hosted Claims caught it
+        after the fact). Trees without the claim system skip."""
+        listing = self.git("ls-tree", "-r", "--name-only", head, "--",
+                           "tools/verify/check_claims.py",
+                           "in-flight/README.md").decode().splitlines()
+        if len(listing) != 2:
+            return
+        archive = self.git("archive", head)
+        common = self.git("rev-parse", "--git-common-dir").decode().strip()
+        git_dir = Path(common)
+        if not git_dir.is_absolute():
+            git_dir = (Path(self.root) / git_dir).resolve()
+        with tempfile.TemporaryDirectory() as tmp:
+            with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+                tar.extractall(tmp, filter="data")
+            env = {**os.environ, "GIT_DIR": str(git_dir),
+                   "GIT_WORK_TREE": tmp, "GIT_TERMINAL_PROMPT": "0"}
+            try:
+                out = subprocess.run(
+                    [sys.executable,
+                     str(Path(tmp) / "tools/verify/check_claims.py"),
+                     "--root", tmp, "--range", f"{base}..{head}"],
+                    capture_output=True, text=True, timeout=180, env=env)
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise Refused(f"claims check did not run: {exc}") from exc
+            if out.returncode != 0:
+                tail = (out.stdout + out.stderr).strip().splitlines()[-5:]
+                raise Refused("claims check failed before landing: "
+                              + " | ".join(tail))
+
     def land(self, ticket, fence, base, head):
         if not matches(OID, base) or not matches(OID, head) or base == head:
             raise Refused("provide distinct exact tested base and candidate commit IDs")
@@ -482,6 +518,7 @@ class LandingQueue:
                 self.git("cat-file", "-t", base).strip() != b"commit"):
             raise Refused("base and head must be commits")
         self.git("merge-base", "--is-ancestor", base, head)
+        self.verify_claims(base, head)
         old, state, lease = self.held(ticket, fence)
         state["lease"] = None
         del state["queue"][0]
