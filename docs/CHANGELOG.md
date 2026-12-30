@@ -47,6 +47,16 @@
   reject (the Sprint 1414 subject slip class) can no longer land through
   the Develop lease wrapper path.
 
+- Sprint 1419: Win64 unwind tables now cover COFF `-c` objects and
+  multi-file PE links, not just single-source images. Objects carry
+  `.pdata`/`.xdata` sections with `IMAGE_REL_AMD64_ADDR32NB`
+  relocations against the `.text`/`.xdata` section symbols so GNU
+  ld/MinGW can place them; multi-file links (sources, objects,
+  archives) merge, sort and validate the tables and publish the
+  exception directory. `-fno-seh`/`-fno-unwind-tables` refuse the
+  tables at compile time and drop them at link time; objects compiled
+  without them contribute none. ELF output unchanged.
+
 - Sprint 1416: on AArch64, a nested function with an 8- or 16-byte vector parameter now gets
   the right value when called through a function pointer. 20 known-wrong ABI matrix row
   directions are cleared.

@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-25T18:43:30Z
+timestamp: 2026-12-30T03:04:32Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -105,13 +105,24 @@ probe and allocate the remaining area below the fixed RBP-anchored region,
 which preserves the four-bit unwind frame offset and real frame walks.
 Realigned bodies still restore RSP from RBP in a recognized Win64 epilogue.
 The PE byte verifier checks metadata independently of objdump's annotations;
-the Windows SDK fixture separately uses the native unwinder. COFF multiple
-translation units remain outside this path.
+the Windows SDK fixture separately uses the native unwinder.
 
 Sprint 1360: that path is the default for a PE image built from one source
-file (`driver_opts.h`); `-fno-unwind-tables` and `-fno-seh` refuse it. `-c`
-and multi-unit links keep it off because the COFF writer and reader carry no
-`.pdata`.
+file (`driver_opts.h`); `-fno-unwind-tables` and `-fno-seh` refuse it.
+
+Sprint 1419: the same default covers COFF `-c` objects and multi-file
+links. One builder (`pe_unwind.h`) decides which functions carry unwind
+info and encodes their `UNWIND_INFO`; the single-unit writer adds section
+RVAs, the COFF writer stores the entry fields as addends of
+`IMAGE_REL_AMD64_ADDR32NB` relocations against the `.text`/`.xdata`
+section symbols (the form GNU ld/MinGW place). `zero_cc_pe_link_objects`
+merges input `.pdata`/`.xdata`, applies those relocations, sorts entries
+by begin address, validates them (in `.text`, non-overlapping, unwind
+field in `.xdata` or chained into `.pdata`) and publishes the exception
+directory; a malformed table fails the link. `-fno-seh` at link time
+drops input tables; objects compiled without them contribute none.
+`--gc-sections` keeps a unit's entries exactly when its `.text` is live.
+ELF output is unchanged; `-S` emits no `.seh` directives.
 
 Driver integration (`src/main.c`): `--zerocc-link` (with `-o`) selects the
 own linker; supports x86-64, aarch64, aarch32, riscv64, and riscv32 (rejected with a clear error otherwise).

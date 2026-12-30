@@ -614,6 +614,253 @@ def test_pe_seh_unwind_tables():
         report(".pdata entries sorted and reference valid .xdata RVAs", sorted_ok)
 
 
+
+def parse_coff_obj(path):
+    """Sections, symbols and relocations of a COFF relocatable object."""
+    data = Path(path).read_bytes()
+    machine, num_sec, _, ptr_sym, num_sym, opt_size, _ = struct.unpack_from(
+        "<HHIIIHH", data, 0)
+    sections = []
+    for i in range(num_sec):
+        off = 20 + opt_size + i * 40
+        name = data[off:off + 8].split(b"\x00")[0].decode("ascii", errors="ignore")
+        vsz, vrva, rsz, roff, rel_off, _, nrel, _, chars = struct.unpack_from(
+            "<IIIIIIHHI", data, off + 8)
+        relocs = []
+        for r in range(nrel):
+            va, sym_idx, rtype = struct.unpack_from("<IIH", data, rel_off + r * 10)
+            relocs.append({"offset": va, "symbol": sym_idx, "type": rtype})
+        sections.append({"name": name, "size": rsz, "raw_off": roff,
+                         "relocs": relocs, "chars": chars})
+    strtab_off = ptr_sym + num_sym * 18
+    symbols = []
+    for i in range(num_sym):
+        off = ptr_sym + i * 18
+        zeroes, str_off = struct.unpack_from("<II", data, off)
+        if zeroes == 0:
+            end = data.index(b"\x00", strtab_off + str_off)
+            name = data[strtab_off + str_off:end].decode("ascii", errors="ignore")
+        else:
+            name = data[off:off + 8].split(b"\x00")[0].decode("ascii", errors="ignore")
+        value, sec_num, sym_type = struct.unpack_from("<IhH", data, off + 8)
+        symbols.append({"name": name, "value": value, "section": sec_num,
+                        "type": sym_type, "class": data[off + 16]})
+    return {"machine": machine, "sections": sections, "symbols": symbols,
+            "data": data}
+
+
+def parse_pe_image(path):
+    """Section map, exception directory and .pdata entries of a PE image."""
+    data = Path(path).read_bytes()
+    e_lfanew, = struct.unpack_from("<I", data, 60)
+    coff_off = e_lfanew + 4
+    _, num_sec, _, _, _, opt_size, _ = struct.unpack_from("<HHIIIHH", data, coff_off)
+    opt_off = coff_off + 20
+    exc_rva, exc_sz = struct.unpack_from("<II", data, opt_off + 112 + 3 * 8)
+    sections = {}
+    order = []
+    for i in range(num_sec):
+        off = opt_off + opt_size + i * 40
+        name = data[off:off + 8].split(b"\x00")[0].decode("ascii", errors="ignore")
+        vsz, vrva, rsz, roff = struct.unpack_from("<IIII", data, off + 8)
+        sections[name] = {"vsz": vsz, "rva": vrva, "rsz": rsz, "roff": roff}
+        order.append(name)
+    entries = []
+    if ".pdata" in sections:
+        base = sections[".pdata"]["roff"]
+        for i in range(exc_sz // 12):
+            entries.append(struct.unpack_from("<III", data, base + i * 12))
+    return {"sections": sections, "order": order, "exc_rva": exc_rva,
+            "exc_sz": exc_sz, "entries": entries, "data": data}
+
+
+def pdata_entries_valid(img):
+    """Sorted, non-overlapping, inside .text, unwind info inside .xdata."""
+    text = img["sections"][".text"]
+    xdata = img["sections"][".xdata"]
+    prev_end = 0
+    for begin, end, unwind in img["entries"]:
+        if not (text["rva"] <= begin < end <= text["rva"] + text["vsz"]):
+            return False
+        if begin < prev_end:
+            return False
+        if not (xdata["rva"] <= unwind < xdata["rva"] + xdata["vsz"]):
+            return False
+        if unwind % 4 != 0:
+            return False
+        prev_end = end
+    return True
+
+
+def test_pe_coff_unwind_tables():
+    """Sprint 1419: .pdata/.xdata in COFF -c objects and multi-file links."""
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        lib = td / "lib.c"
+        main_src = td / "main.c"
+        lib.write_text("""
+        static int helper_static(int x) {
+            char buf[48];
+            buf[0] = (char)x;
+            return buf[0] + 1;
+        }
+        int helper_alloc(int x) {
+            char buf[64];
+            buf[0] = (char)x;
+            return helper_static(buf[0]) * 2;
+        }
+        int helper_frameless(int a) { return a + 5; }
+        """)
+        main_src.write_text("""
+        int helper_alloc(int);
+        int helper_frameless(int);
+        int main(void) { return helper_alloc(3) + helper_frameless(4); }
+        """)
+
+        # -c default: .pdata/.xdata sections with ADDR32NB relocations.
+        lib_obj = td / "lib.obj"
+        proc = subprocess.run([str(ZEROCC), "-mpe", "-O0", "-c", str(lib),
+                               "-o", str(lib_obj)], capture_output=True, text=True)
+        report("Compile lib.c to COFF object with unwind tables",
+               proc.returncode == 0, proc.stderr)
+        if proc.returncode != 0:
+            return
+        obj = parse_coff_obj(lib_obj)
+        sec_names = [sec["name"] for sec in obj["sections"]]
+        report("COFF object sections end [.pdata, .xdata]",
+               sec_names == [".text", ".data", ".rdata", ".bss", ".pdata", ".xdata"],
+               f"got {sec_names}")
+        by_name = {sec["name"]: sec for sec in obj["sections"]}
+        text_size = by_name[".text"]["size"]
+        pdata = by_name[".pdata"]
+        xdata = by_name[".xdata"]
+        func_syms = [sym for sym in obj["symbols"]
+                     if sym["section"] == 1 and sym["type"] == 0x20]
+        n_entries = pdata["size"] // 12
+        report(".pdata has one entry per defined function",
+               pdata["size"] % 12 == 0 and n_entries == len(func_syms) and n_entries >= 3,
+               f"pdata {pdata['size']} bytes, {len(func_syms)} function symbols")
+        # Each entry: begin/end addends relocated against .text, unwind
+        # addend against .xdata, all IMAGE_REL_AMD64_ADDR32NB (3) so a
+        # linker (GNU ld/MinGW or zerocc) can place the table.
+        relocs_ok = len(pdata["relocs"]) == 3 * n_entries
+        entries_ok = True
+        prev_begin = -1
+        for i in range(n_entries):
+            begin, end, unwind = struct.unpack_from(
+                "<III", obj["data"], pdata["raw_off"] + i * 12)
+            if not (0 <= begin < end <= text_size and begin > prev_begin):
+                entries_ok = False
+            if not (0 <= unwind < xdata["size"] and unwind % 4 == 0):
+                entries_ok = False
+            # UNWIND_INFO version 1, no flags.
+            if obj["data"][xdata["raw_off"] + unwind] != 1:
+                entries_ok = False
+            prev_begin = begin
+            for field, want_sec in ((0, 1), (4, 1), (8, 6)):
+                match = [r for r in pdata["relocs"] if r["offset"] == i * 12 + field]
+                if len(match) != 1 or match[0]["type"] != 3:
+                    relocs_ok = False
+                elif obj["symbols"][match[0]["symbol"]]["section"] != want_sec:
+                    relocs_ok = False
+        report(".pdata entries sorted, in .text, unwind in .xdata", entries_ok)
+        report(".pdata ADDR32NB relocs against .text/.xdata section symbols",
+               relocs_ok, f"relocs={pdata['relocs']}")
+        report(".pdata/.xdata are read-only initialized data, 4-byte aligned",
+               all(by_name[n]["chars"] & 0x40000040 == 0x40000040 and
+                   by_name[n]["chars"] & 0x00F00000 == 0x00300000
+                   for n in (".pdata", ".xdata")))
+        dump_r = subprocess.run(["objdump", "-r", str(lib_obj)],
+                                capture_output=True, text=True)
+        report("objdump -r shows .pdata ADDR32NB relocations",
+               "RELOCATION RECORDS FOR [.pdata]" in dump_r.stdout and
+               dump_r.stdout.count("IMAGE_REL_AMD64_ADDR32NB") == 3 * n_entries,
+               dump_r.stdout[:300])
+
+        # Opt-outs at compile time, and ELF objects stay unwind-free.
+        for flags in (["-fno-seh"], ["-fno-unwind-tables"]):
+            out_obj = td / "optout.obj"
+            proc = subprocess.run([str(ZEROCC), "-mpe", *flags, "-c", str(lib),
+                                   "-o", str(out_obj)], capture_output=True, text=True)
+            names = [sec["name"] for sec in parse_coff_obj(out_obj)["sections"]] \
+                if proc.returncode == 0 else []
+            report(f"COFF object with {flags} has no .pdata/.xdata",
+                   proc.returncode == 0 and ".pdata" not in names and
+                   ".xdata" not in names, f"got {names} {proc.stderr[:200]}")
+        elf_obj = td / "lib_elf.o"
+        proc = subprocess.run([str(ZEROCC), "-O0", "-c", str(lib), "-o", str(elf_obj)],
+                              capture_output=True, text=True)
+        report("ELF -c object unchanged (no .pdata)",
+               proc.returncode == 0 and elf_obj.read_bytes()[:4] == b"\x7fELF" and
+               b".pdata" not in elf_obj.read_bytes()[:512], proc.stderr[:200])
+
+        # Multi-file source link: merged, sorted, valid exception table.
+        main_obj = td / "main.obj"
+        subprocess.run([str(ZEROCC), "-mpe", "-O0", "-c", str(main_src),
+                        "-o", str(main_obj)], check=True, capture_output=True)
+        main_entries = parse_coff_obj(main_obj)["sections"][4]["size"] // 12
+        total_entries = n_entries + main_entries
+        for label, cmd in (
+                ("multi-source", [str(ZEROCC), "-mpe", "-O0", str(main_src),
+                                  str(lib), "-o", str(td / "multi.exe")]),
+                ("multi-object", [str(ZEROCC), "-mpe", str(main_obj),
+                                  str(lib_obj), "-o", str(td / "multi.exe")])):
+            proc = subprocess.run(cmd, capture_output=True, text=True)
+            img = parse_pe_image(td / "multi.exe") if proc.returncode == 0 else None
+            report(f"{label} PE link carries merged .pdata/.xdata",
+                   img is not None and
+                   img["order"] == [".text", ".rdata", ".data", ".pdata",
+                                    ".xdata", ".idata"] and
+                   img["exc_rva"] == img["sections"][".pdata"]["rva"] and
+                   img["exc_sz"] == 12 * total_entries and
+                   len(img["entries"]) == total_entries,
+                   proc.stderr[:200] if img is None else
+                   f"order={img['order']} exc_sz={img['exc_sz']}")
+            report(f"{label} .pdata sorted and valid",
+                   img is not None and pdata_entries_valid(img))
+        dump_p = subprocess.run(["objdump", "-p", str(td / "multi.exe")],
+                                capture_output=True, text=True)
+        report("objdump parses multi-file Function Table",
+               "The Function Table (interpreted .pdata section contents)"
+               in dump_p.stdout)
+        from tools.verify.pe_unwind_prologue import compare
+        errors = compare(td / "multi.exe", "objdump")
+        report("multi-file .xdata describes the emitted prologues",
+               not errors, "; ".join(errors))
+
+        # Opt-out at link time drops the table, sources or objects alike.
+        for label, cmd in (
+                ("multi-source -fno-seh",
+                 [str(ZEROCC), "-mpe", "-fno-seh", str(main_src), str(lib),
+                  "-o", str(td / "noseh.exe")]),
+                ("multi-object -fno-unwind-tables",
+                 [str(ZEROCC), "-mpe", "-fno-unwind-tables", str(main_obj),
+                  str(lib_obj), "-o", str(td / "noseh.exe")])):
+            proc = subprocess.run(cmd, capture_output=True, text=True)
+            img = parse_pe_image(td / "noseh.exe") if proc.returncode == 0 else None
+            report(f"{label} has no .pdata or exception directory",
+                   img is not None and ".pdata" not in img["sections"] and
+                   img["exc_rva"] == 0 and img["exc_sz"] == 0,
+                   proc.stderr[:200])
+
+        # --gc-sections: a discarded unit's entries go with its text.
+        dead = td / "dead.c"
+        dead_obj = td / "dead.obj"
+        dead.write_text("int dead_func(void) { char b[32]; b[0] = 1; return b[0]; }\n")
+        subprocess.run([str(ZEROCC), "-mpe", "-O0", "-c", str(dead),
+                        "-o", str(dead_obj)], check=True, capture_output=True)
+        proc = subprocess.run([str(ZEROCC), "-mpe", "-Wl,--gc-sections",
+                               str(main_obj), str(lib_obj), str(dead_obj),
+                               "-o", str(td / "gc.exe")],
+                              capture_output=True, text=True)
+        img = parse_pe_image(td / "gc.exe") if proc.returncode == 0 else None
+        report("--gc-sections link keeps live units' unwind entries only",
+               img is not None and len(img["entries"]) == total_entries and
+               pdata_entries_valid(img),
+               proc.stderr[:200] if img is None else
+               f"entries={len(img['entries'])} want {total_entries}")
+
+
 def test_pe_static_archive_linking():
     """Verify multi-object static .a archive linking into PE32+."""
     with tempfile.TemporaryDirectory() as td:
@@ -713,6 +960,7 @@ def main():
     test_mixed_c_and_obj_linking()
     test_pe_dllimport_dllexport()
     test_pe_seh_unwind_tables()
+    test_pe_coff_unwind_tables()
     proc = subprocess.run([sys.executable, str(ROOT / "tools/verify/pe_unwind_prologue.py"),
                            "--zerocc", str(ZEROCC), "--run-rc", "155",
                            str(ROOT / "test/abi_interop/win64_unwind/prologue.c")],

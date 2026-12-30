@@ -359,20 +359,6 @@ static int compare_export_items(const void *a, const void *b) {
     return strcmp(ea->name, eb->name);
 }
 
-typedef struct {
-    uint32_t begin_rva;
-    uint32_t end_rva;
-    uint32_t unwind_info_off;
-} PeSehFunc;
-
-static int compare_seh_funcs(const void *a, const void *b) {
-    const PeSehFunc *fa = (const PeSehFunc *)a;
-    const PeSehFunc *fb = (const PeSehFunc *)b;
-    if (fa->begin_rva < fb->begin_rva) return -1;
-    if (fa->begin_rva > fb->begin_rva) return 1;
-    return 0;
-}
-
 bool zero_cc_pe_write_binary_from_comp(const char *filename,
                                        ZeroCCCompiler *comp,
                                        const ZeroCCPeOptions *opts)
@@ -610,49 +596,12 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     size_t thunks_size = num_imports * 8;
     size_t total_text_size = stub_size + comp->out.text_section.length + thunks_size;
 
-    /* Build SEH .pdata/.xdata if requested */
-    PeSehFunc seh_funcs[ZERO_CC_MAX_FUNCTIONS];
-    size_t num_seh_funcs = 0;
-    uint8_t *xdata_buf = NULL;
-    size_t cur_xdata_len = 0;
-    size_t xdata_cap = 0;
-
-    if (has_seh) {
-        xdata_cap = 4096;
-        xdata_buf = (uint8_t *)calloc(1, xdata_cap);
-        for (size_t i = 0; i < comp->syms.function_count; i++) {
-            ZeroCCFunction *f = &comp->syms.functions[i];
-            if (!f->name[0] || f->is_prototype || f->is_external || f->is_object || f->lto_eliminated) continue;
-            if (f->text_size == 0) continue;
-
-            while (cur_xdata_len % 4 != 0) {
-                if (cur_xdata_len >= xdata_cap) {
-                    xdata_cap *= 2;
-                    xdata_buf = (uint8_t *)realloc(xdata_buf, xdata_cap);
-                }
-                xdata_buf[cur_xdata_len++] = 0;
-            }
-            if (cur_xdata_len + 128 > xdata_cap) {
-                xdata_cap *= 2;
-                xdata_buf = (uint8_t *)realloc(xdata_buf, xdata_cap);
-            }
-            const ZeroCCSehPrologue *u = &f->seh;
-            if (!u->recorded || u->start != f->text_offset || u->length > 255) {
-                fprintf(stderr, "zerocc: cannot encode Win64 unwind prologue for '%s'\n", f->name);
-                free(xdata_buf);
-                return false;
-            }
-            uint32_t uoff = (uint32_t)cur_xdata_len;
-            cur_xdata_len += zc_pe_encode_unwind(xdata_buf + cur_xdata_len, u);
-
-            seh_funcs[num_seh_funcs].begin_rva = (uint32_t)(stub_size + f->text_offset);
-            seh_funcs[num_seh_funcs].end_rva   = (uint32_t)(stub_size + f->text_offset + f->text_size);
-            seh_funcs[num_seh_funcs].unwind_info_off = uoff;
-            num_seh_funcs++;
-        }
-        if (num_seh_funcs > 1) {
-            qsort(seh_funcs, num_seh_funcs, sizeof(PeSehFunc), compare_seh_funcs);
-        }
+    /* Build SEH .pdata/.xdata if requested.  Entries carry the stub
+     * offset within .text; section RVAs are added below. */
+    ZcPeUnwindTable unwind;
+    memset(&unwind, 0, sizeof(unwind));
+    if (has_seh && !zc_pe_build_unwind_table(comp, (uint32_t)stub_size, &unwind)) {
+        return false;
     }
 
     uint32_t raw_headers_size = (uint32_t)(sizeof(ZeroCCDosHeader) + 64 + 4 +
@@ -676,8 +625,8 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     uint32_t data_raw_size = pe_align_up((uint32_t)comp->out.data_section.length, file_align);
     uint32_t data_virt_size = pe_align_up((uint32_t)(comp->out.data_section.length + bss_size > 0 ? comp->out.data_section.length + bss_size : 1), sec_align);
 
-    uint32_t pdata_bytes = (uint32_t)(num_seh_funcs * sizeof(ZeroCCRuntimeFunction));
-    uint32_t xdata_bytes = (uint32_t)cur_xdata_len;
+    uint32_t pdata_bytes = (uint32_t)(unwind.count * sizeof(ZeroCCRuntimeFunction));
+    uint32_t xdata_bytes = (uint32_t)unwind.xdata_len;
     uint32_t pdata_rva = 0, pdata_raw_off = 0, pdata_raw_size = 0, pdata_virt_size = 0;
     uint32_t xdata_rva = 0, xdata_raw_off = 0, xdata_raw_size = 0, xdata_virt_size = 0;
     uint8_t *pdata_buf = NULL;
@@ -697,11 +646,11 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
         xdata_virt_size = pe_align_up(xdata_bytes > 0 ? xdata_bytes : sec_align, sec_align);
 
         pdata_buf = (uint8_t *)calloc(1, pdata_raw_size);
-        for (size_t i = 0; i < num_seh_funcs; i++) {
+        for (size_t i = 0; i < unwind.count; i++) {
             ZeroCCRuntimeFunction *rf = (ZeroCCRuntimeFunction *)(pdata_buf + i * sizeof(ZeroCCRuntimeFunction));
-            rf->begin_address = text_rva + seh_funcs[i].begin_rva;
-            rf->end_address   = text_rva + seh_funcs[i].end_rva;
-            rf->unwind_info_address = xdata_rva + seh_funcs[i].unwind_info_off;
+            rf->begin_address = text_rva + unwind.entries[i].begin_address;
+            rf->end_address   = text_rva + unwind.entries[i].end_address;
+            rf->unwind_info_address = xdata_rva + unwind.entries[i].unwind_info_address;
         }
 
         idata_rva = xdata_rva + xdata_virt_size;
@@ -740,7 +689,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     uint8_t *idata_buf = (uint8_t *)calloc(1, idata_raw_size);
     if (!idata_buf) {
         if (pdata_buf) free(pdata_buf);
-        if (xdata_buf) free(xdata_buf);
+        zc_pe_free_unwind_table(&unwind);
         return false;
     }
 
@@ -800,7 +749,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
         if (!edata_buf) {
             free(idata_buf);
             if (pdata_buf) free(pdata_buf);
-            if (xdata_buf) free(xdata_buf);
+            zc_pe_free_unwind_table(&unwind);
             return false;
         }
 
@@ -847,7 +796,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
         free(idata_buf);
         if (edata_buf) free(edata_buf);
         if (pdata_buf) free(pdata_buf);
-        if (xdata_buf) free(xdata_buf);
+        zc_pe_free_unwind_table(&unwind);
         return false;
     }
 
@@ -1016,7 +965,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
         free(idata_buf);
         if (edata_buf) free(edata_buf);
         if (pdata_buf) free(pdata_buf);
-        if (xdata_buf) free(xdata_buf);
+        zc_pe_free_unwind_table(&unwind);
         return false;
     }
 
@@ -1213,7 +1162,8 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     /* Write .pdata & .xdata (if SEH) */
     if (has_seh) {
         if (pdata_buf) fwrite(pdata_buf, 1, pdata_raw_size, f);
-        if (xdata_buf) fwrite(xdata_buf, 1, xdata_raw_size, f);
+        if (unwind.xdata) fwrite(unwind.xdata, 1, unwind.xdata_len, f);
+        for (size_t i = unwind.xdata_len; i < xdata_raw_size; i++) fputc(0, f);
     }
 
     /* Write .idata */
@@ -1229,7 +1179,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     free(idata_buf);
     if (edata_buf) free(edata_buf);
     if (pdata_buf) free(pdata_buf);
-    if (xdata_buf) free(xdata_buf);
+    zc_pe_free_unwind_table(&unwind);
     return true;
     if (edata_buf) free(edata_buf);
     return true;
@@ -1369,7 +1319,24 @@ bool zero_cc_pe_link_objects(const char *filename,
 
     bool is_dll = (opts && opts->is_dll);
     bool is_gui = (opts && opts->is_gui);
+    /* Merge input .pdata/.xdata unwind tables unless refused
+     * (-fno-seh/-fno-unwind-tables at link time drops them). */
+    bool want_seh = (opts && opts->emit_seh);
     size_t stub_size = is_dll ? 16 : 32;
+
+    if (want_seh) {
+        for (size_t i = 0; i < obj_count; i++) {
+            const ZeroCCCoffSectParsed *sp = zero_cc_coff_find_section(&objs[i], ".pdata");
+            if (sp && sp->size_of_raw_data % sizeof(ZeroCCRuntimeFunction) != 0) {
+                fprintf(stderr, "zerocc: malformed .pdata in '%s': size %u is not a "
+                                "multiple of %zu\n", obj_files[i], sp->size_of_raw_data,
+                        sizeof(ZeroCCRuntimeFunction));
+                for (size_t k = 0; k < obj_count; k++) zero_cc_coff_parsed_object_free(&objs[k]);
+                free(objs);
+                return false;
+            }
+        }
+    }
 
     uint8_t **sec_live = (uint8_t **)calloc(obj_count, sizeof(uint8_t *));
     for (size_t i = 0; i < obj_count; i++) {
@@ -1457,15 +1424,36 @@ bool zero_cc_pe_link_objects(const char *filename,
         }
     }
 
+    if (opts && opts->gc_sections) {
+        /* Nothing relocates to .pdata, so the worklist never marks it.
+         * Unwind info is live exactly when the code it describes is:
+         * keeping a dead unit's entries would point into discarded
+         * text, dropping a live unit's would break its stack walks. */
+        for (size_t i = 0; i < obj_count; i++) {
+            const ZeroCCCoffSectParsed *st = zero_cc_coff_find_section(&objs[i], ".text");
+            bool text_live = st && sec_live[i][(size_t)(st - objs[i].sections)];
+            for (size_t s = 0; s < objs[i].section_count; s++) {
+                if (strcmp(objs[i].sections[s].name, ".pdata") == 0 ||
+                    strcmp(objs[i].sections[s].name, ".xdata") == 0) {
+                    sec_live[i][s] = (want_seh && text_live) ? 1 : 0;
+                }
+            }
+        }
+    }
+
     uint32_t *text_offs = (uint32_t *)calloc(obj_count, sizeof(uint32_t));
     uint32_t *rdata_offs = (uint32_t *)calloc(obj_count, sizeof(uint32_t));
     uint32_t *data_offs = (uint32_t *)calloc(obj_count, sizeof(uint32_t));
     uint32_t *bss_offs = (uint32_t *)calloc(obj_count, sizeof(uint32_t));
+    uint32_t *pdata_offs = (uint32_t *)calloc(obj_count, sizeof(uint32_t));
+    uint32_t *xdata_offs = (uint32_t *)calloc(obj_count, sizeof(uint32_t));
 
     uint32_t total_text_size = (uint32_t)stub_size;
     uint32_t total_rdata_size = 0;
     uint32_t total_data_size = 0;
     uint32_t total_bss_size = 0;
+    uint32_t total_pdata_size = 0;
+    uint32_t total_xdata_size = 0;
 
     for (size_t i = 0; i < obj_count; i++) {
         const ZeroCCCoffSectParsed *st = zero_cc_coff_find_section(&objs[i], ".text");
@@ -1507,7 +1495,27 @@ bool zero_cc_pe_link_objects(const char *filename,
         } else if (sb && sb->size_of_raw_data > 0 && opts && opts->print_gc_sections && !sec_live[i][sb_idx]) {
             printf("zerocc: [gc-sections] discarding section '.bss' from '%s'\n", objs[i].name);
         }
+
+        if (want_seh) {
+            /* DWORD alignment preserves each unit's UNWIND_INFO
+             * alignment and keeps RUNTIME_FUNCTION entries whole. */
+            const ZeroCCCoffSectParsed *sp = zero_cc_coff_find_section(&objs[i], ".pdata");
+            size_t sp_idx = sp ? (size_t)(sp - objs[i].sections) : 0;
+            if (sp && sp->size_of_raw_data > 0 && sec_live[i][sp_idx]) {
+                total_pdata_size = pe_align_up(total_pdata_size, 4);
+                pdata_offs[i] = total_pdata_size;
+                total_pdata_size += sp->size_of_raw_data;
+            }
+            const ZeroCCCoffSectParsed *sx = zero_cc_coff_find_section(&objs[i], ".xdata");
+            size_t sx_idx = sx ? (size_t)(sx - objs[i].sections) : 0;
+            if (sx && sx->size_of_raw_data > 0 && sec_live[i][sx_idx]) {
+                total_xdata_size = pe_align_up(total_xdata_size, 4);
+                xdata_offs[i] = total_xdata_size;
+                total_xdata_size += sx->size_of_raw_data;
+            }
+        }
     }
+    bool has_unwind = want_seh && total_pdata_size > 0;
 
     #define MAX_PE_SYMS 8192
     PeLinkSym *syms = (PeLinkSym *)calloc(MAX_PE_SYMS, sizeof(PeLinkSym));
@@ -1571,6 +1579,10 @@ bool zero_cc_pe_link_objects(const char *filename,
         for (size_t s = 0; s < objs[i].section_count; s++) {
             ZeroCCCoffSectParsed *sec = &objs[i].sections[s];
             if (!sec_live[i][s]) continue;
+            /* Dropped unwind tables must not pull in imports (a foreign
+             * .xdata handler reference) for code that is not emitted. */
+            if (!want_seh && (strcmp(sec->name, ".pdata") == 0 ||
+                              strcmp(sec->name, ".xdata") == 0)) continue;
             for (size_t r = 0; r < sec->reloc_count; r++) {
                 ZeroCCCoffRelocParsed *rel = &sec->relocs[r];
                 if (rel->symbol_index >= objs[i].symbol_count) continue;
@@ -1644,7 +1656,14 @@ bool zero_cc_pe_link_objects(const char *filename,
     uint32_t total_data_virt = total_data_size + total_bss_size;
     uint32_t data_virt_size = pe_align_up(total_data_virt > 0 ? total_data_virt : 1, sec_align);
 
-    uint32_t idata_rva = data_rva + data_virt_size;
+    uint32_t pdata_rva = data_rva + data_virt_size;
+    uint32_t pdata_raw_size = has_unwind ? pe_align_up(total_pdata_size, file_align) : 0;
+    uint32_t pdata_virt_size = has_unwind ? pe_align_up(total_pdata_size, sec_align) : 0;
+    uint32_t xdata_rva = pdata_rva + pdata_virt_size;
+    uint32_t xdata_raw_size = has_unwind ? pe_align_up(total_xdata_size, file_align) : 0;
+    uint32_t xdata_virt_size = has_unwind ? pe_align_up(total_xdata_size, sec_align) : 0;
+
+    uint32_t idata_rva = xdata_rva + xdata_virt_size;
 
     /* Update RVAs in syms */
     for (size_t s = 0; s < sym_count; s++) {
@@ -1731,6 +1750,12 @@ bool zero_cc_pe_link_objects(const char *filename,
     uint8_t *merged_text = (uint8_t *)calloc(1, text_raw_size > 0 ? text_raw_size : 16);
     uint8_t *merged_rdata = (uint8_t *)calloc(1, rdata_raw_size > 0 ? rdata_raw_size : 16);
     uint8_t *merged_data = (uint8_t *)calloc(1, data_raw_size > 0 ? data_raw_size : 16);
+    /* Alignment gaps between units are NOPs, not zeros: linear
+     * disassembly (and any fall-through) stays in sync with the
+     * function boundaries .pdata records. */
+    if (merged_text) memset(merged_text, 0x90, text_raw_size);
+    uint8_t *merged_pdata = (uint8_t *)calloc(1, pdata_raw_size > 0 ? pdata_raw_size : 16);
+    uint8_t *merged_xdata = (uint8_t *)calloc(1, xdata_raw_size > 0 ? xdata_raw_size : 16);
     uint8_t *idata_buf = (uint8_t *)calloc(1, idata_raw_size > 0 ? idata_raw_size : 512);
 
     /* Copy object payloads */
@@ -1749,6 +1774,18 @@ bool zero_cc_pe_link_objects(const char *filename,
         size_t sd_idx = sd ? (size_t)(sd - objs[i].sections) : 0;
         if (sd && sd->size_of_raw_data > 0 && sd->data && sec_live[i][sd_idx]) {
             memcpy(merged_data + data_offs[i], sd->data, sd->size_of_raw_data);
+        }
+        if (has_unwind) {
+            const ZeroCCCoffSectParsed *sp = zero_cc_coff_find_section(&objs[i], ".pdata");
+            size_t sp_idx = sp ? (size_t)(sp - objs[i].sections) : 0;
+            if (sp && sp->size_of_raw_data > 0 && sp->data && sec_live[i][sp_idx]) {
+                memcpy(merged_pdata + pdata_offs[i], sp->data, sp->size_of_raw_data);
+            }
+            const ZeroCCCoffSectParsed *sx = zero_cc_coff_find_section(&objs[i], ".xdata");
+            size_t sx_idx = sx ? (size_t)(sx - objs[i].sections) : 0;
+            if (sx && sx->size_of_raw_data > 0 && sx->data && sec_live[i][sx_idx]) {
+                memcpy(merged_xdata + xdata_offs[i], sx->data, sx->size_of_raw_data);
+            }
         }
     }
 
@@ -1835,6 +1872,14 @@ bool zero_cc_pe_link_objects(const char *filename,
             } else if (strcmp(sec->name, ".data") == 0) {
                 sec_buf = merged_data + data_offs[i];
                 sec_base_rva = data_rva + data_offs[i];
+            } else if (has_unwind && strcmp(sec->name, ".pdata") == 0) {
+                /* ADDR32NB fields become image RVAs of the function and
+                 * its UNWIND_INFO, wherever the merge placed them. */
+                sec_buf = merged_pdata + pdata_offs[i];
+                sec_base_rva = pdata_rva + pdata_offs[i];
+            } else if (has_unwind && strcmp(sec->name, ".xdata") == 0) {
+                sec_buf = merged_xdata + xdata_offs[i];
+                sec_base_rva = xdata_rva + xdata_offs[i];
             } else {
                 continue;
             }
@@ -1857,6 +1902,8 @@ bool zero_cc_pe_link_objects(const char *filename,
                         else if (strcmp(sn, ".rdata") == 0) tgt_rva = rdata_rva + rdata_offs[i] + cs->value;
                         else if (strcmp(sn, ".data") == 0) tgt_rva = data_rva + data_offs[i] + cs->value;
                         else if (strcmp(sn, ".bss") == 0) tgt_rva = data_rva + total_data_size + bss_offs[i] + cs->value;
+                        else if (strcmp(sn, ".pdata") == 0) tgt_rva = pdata_rva + pdata_offs[i] + cs->value;
+                        else if (strcmp(sn, ".xdata") == 0) tgt_rva = xdata_rva + xdata_offs[i] + cs->value;
                     }
                 } else {
                     bool found = false;
@@ -1912,12 +1959,58 @@ bool zero_cc_pe_link_objects(const char *filename,
         }
     }
 
+    if (has_unwind) {
+        /* The unwinder binary-searches .pdata, so the merged table is
+         * sorted by function address and every entry is checked
+         * against the sections it now points into.  A table that
+         * fails this is refused, not published as the exception
+         * directory.  Chained entries (UNW_FLAG_CHAININFO) point
+         * their unwind field at another RUNTIME_FUNCTION in .pdata
+         * instead of an UNWIND_INFO in .xdata, so both ranges pass. */
+        size_t entry_count = total_pdata_size / sizeof(ZeroCCRuntimeFunction);
+        ZeroCCRuntimeFunction *entries = (ZeroCCRuntimeFunction *)merged_pdata;
+        qsort(entries, entry_count, sizeof(*entries), zc_pe_compare_runtime_functions);
+        bool unwind_ok = true;
+        uint32_t prev_end = 0;
+        for (size_t i = 0; i < entry_count && unwind_ok; i++) {
+            const ZeroCCRuntimeFunction *e = &entries[i];
+            bool in_text = e->begin_address >= text_rva &&
+                           e->end_address > e->begin_address &&
+                           e->end_address <= text_rva + total_text_size;
+            bool in_xdata = e->unwind_info_address >= xdata_rva &&
+                            e->unwind_info_address < xdata_rva + total_xdata_size;
+            bool in_pdata = e->unwind_info_address >= pdata_rva &&
+                            e->unwind_info_address < pdata_rva + total_pdata_size;
+            unwind_ok = in_text && (in_xdata || in_pdata) &&
+                        e->begin_address >= prev_end &&
+                        e->unwind_info_address % 4 == 0;
+            prev_end = e->end_address;
+        }
+        if (!unwind_ok) {
+            fprintf(stderr, "zerocc: invalid merged .pdata unwind table for '%s'\n", filename);
+            free(merged_text); free(merged_rdata); free(merged_data);
+            free(merged_pdata); free(merged_xdata); free(idata_buf);
+            free(syms); free(imports);
+            free(text_offs); free(rdata_offs); free(data_offs); free(bss_offs);
+            free(pdata_offs); free(xdata_offs);
+            for (size_t k = 0; k < obj_count; k++) {
+                zero_cc_coff_parsed_object_free(&objs[k]);
+                free(sec_live[k]);
+            }
+            free(sec_live);
+            free(objs);
+            return false;
+        }
+    }
+
     /* Write headers & sections to output file */
     FILE *f = fopen(filename, "wb");
     if (!f) {
-        free(merged_text); free(merged_rdata); free(merged_data); free(idata_buf);
+        free(merged_text); free(merged_rdata); free(merged_data);
+        free(merged_pdata); free(merged_xdata); free(idata_buf);
         free(syms); free(imports);
         free(text_offs); free(rdata_offs); free(data_offs); free(bss_offs);
+        free(pdata_offs); free(xdata_offs);
         for (size_t k = 0; k < obj_count; k++) {
             zero_cc_coff_parsed_object_free(&objs[k]);
             free(sec_live[k]);
@@ -1927,7 +2020,7 @@ bool zero_cc_pe_link_objects(const char *filename,
         return false;
     }
 
-    uint16_t num_sections = 4;
+    uint16_t num_sections = has_unwind ? 6 : 4;
     uint32_t raw_headers_size = (uint32_t)(sizeof(ZeroCCDosHeader) + 64 + 4 +
                                            sizeof(ZeroCCCoffFileHeader) +
                                            sizeof(ZeroCCOptionalHeader64) +
@@ -1937,7 +2030,9 @@ bool zero_cc_pe_link_objects(const char *filename,
     uint32_t text_raw_off = headers_size_aligned;
     uint32_t rdata_raw_off = text_raw_off + text_raw_size;
     uint32_t data_raw_off = rdata_raw_off + rdata_raw_size;
-    uint32_t idata_raw_off = data_raw_off + data_raw_size;
+    uint32_t pdata_raw_off = data_raw_off + data_raw_size;
+    uint32_t xdata_raw_off = pdata_raw_off + pdata_raw_size;
+    uint32_t idata_raw_off = xdata_raw_off + xdata_raw_size;
 
     ZeroCCDosHeader dos;
     memset(&dos, 0, sizeof(dos));
@@ -1974,7 +2069,8 @@ bool zero_cc_pe_link_objects(const char *filename,
     opt.major_linker_version = 1;
     opt.minor_linker_version = 0;
     opt.size_of_code = text_raw_size;
-    opt.size_of_initialized_data = rdata_raw_size + data_raw_size + idata_raw_size;
+    opt.size_of_initialized_data = rdata_raw_size + data_raw_size +
+                                   pdata_raw_size + xdata_raw_size + idata_raw_size;
     opt.size_of_uninitialized_data = (uint32_t)pe_align_up(total_bss_size, file_align);
     opt.address_of_entry_point = text_rva;
     opt.base_of_code = text_rva;
@@ -1997,6 +2093,11 @@ bool zero_cc_pe_link_objects(const char *filename,
     opt.size_of_heap_commit   = 0x1000;
     opt.number_of_rva_and_sizes = 16;
 
+    if (has_unwind) {
+        opt.data_directory[ZERO_CC_IMAGE_DIRECTORY_ENTRY_EXCEPTION].virtual_address = pdata_rva;
+        opt.data_directory[ZERO_CC_IMAGE_DIRECTORY_ENTRY_EXCEPTION].size = total_pdata_size;
+    }
+
     if (num_dlls > 0) {
         opt.data_directory[ZERO_CC_IMAGE_DIRECTORY_ENTRY_IMPORT].virtual_address = idata_rva;
         opt.data_directory[ZERO_CC_IMAGE_DIRECTORY_ENTRY_IMPORT].size = (uint32_t)((num_dlls + 1) * sizeof(ZeroCCImportDescriptor));
@@ -2006,8 +2107,9 @@ bool zero_cc_pe_link_objects(const char *filename,
         opt.data_directory[ZERO_CC_IMAGE_DIRECTORY_ENTRY_IAT].size = total_iat_len;
     }
 
-    ZeroCCSectionHeader sec[4];
+    ZeroCCSectionHeader sec[6];
     memset(sec, 0, sizeof(sec));
+    size_t sec_idx = 3; /* after .text, .rdata, .data */
 
     /* 1. .text */
     memcpy(sec[0].name, ".text\0\0\0", 8);
@@ -2033,13 +2135,33 @@ bool zero_cc_pe_link_objects(const char *filename,
     sec[2].pointer_to_raw_data = data_raw_size > 0 ? data_raw_off : 0;
     sec[2].characteristics = ZERO_CC_IMAGE_SCN_CNT_INITIALIZED_DATA | ZERO_CC_IMAGE_SCN_MEM_READ | ZERO_CC_IMAGE_SCN_MEM_WRITE;
 
-    /* 4. .idata */
-    memcpy(sec[3].name, ".idata\0\0", 8);
-    sec[3].virtual_size = idata_raw_size;
-    sec[3].virtual_address = idata_rva;
-    sec[3].size_of_raw_data = idata_raw_size;
-    sec[3].pointer_to_raw_data = idata_raw_off;
-    sec[3].characteristics = ZERO_CC_IMAGE_SCN_CNT_INITIALIZED_DATA | ZERO_CC_IMAGE_SCN_MEM_READ | ZERO_CC_IMAGE_SCN_MEM_WRITE;
+    if (has_unwind) {
+        /* 4. .pdata */
+        memcpy(sec[sec_idx].name, ".pdata\0\0", 8);
+        sec[sec_idx].virtual_size = total_pdata_size;
+        sec[sec_idx].virtual_address = pdata_rva;
+        sec[sec_idx].size_of_raw_data = pdata_raw_size;
+        sec[sec_idx].pointer_to_raw_data = pdata_raw_off;
+        sec[sec_idx].characteristics = ZERO_CC_IMAGE_SCN_CNT_INITIALIZED_DATA | ZERO_CC_IMAGE_SCN_MEM_READ;
+        sec_idx++;
+
+        /* 5. .xdata */
+        memcpy(sec[sec_idx].name, ".xdata\0\0", 8);
+        sec[sec_idx].virtual_size = total_xdata_size;
+        sec[sec_idx].virtual_address = xdata_rva;
+        sec[sec_idx].size_of_raw_data = xdata_raw_size;
+        sec[sec_idx].pointer_to_raw_data = xdata_raw_off;
+        sec[sec_idx].characteristics = ZERO_CC_IMAGE_SCN_CNT_INITIALIZED_DATA | ZERO_CC_IMAGE_SCN_MEM_READ;
+        sec_idx++;
+    }
+
+    /* .idata */
+    memcpy(sec[sec_idx].name, ".idata\0\0", 8);
+    sec[sec_idx].virtual_size = idata_raw_size;
+    sec[sec_idx].virtual_address = idata_rva;
+    sec[sec_idx].size_of_raw_data = idata_raw_size;
+    sec[sec_idx].pointer_to_raw_data = idata_raw_off;
+    sec[sec_idx].characteristics = ZERO_CC_IMAGE_SCN_CNT_INITIALIZED_DATA | ZERO_CC_IMAGE_SCN_MEM_READ | ZERO_CC_IMAGE_SCN_MEM_WRITE;
 
     fwrite(&dos, 1, sizeof(dos), f);
     fwrite(dos_stub, 1, sizeof(dos_stub), f);
@@ -2068,6 +2190,11 @@ bool zero_cc_pe_link_objects(const char *filename,
     }
     for (size_t i = total_data_size; i < data_raw_size; i++) fputc(0, f);
 
+    if (has_unwind) {
+        fwrite(merged_pdata, 1, pdata_raw_size, f);
+        fwrite(merged_xdata, 1, xdata_raw_size, f);
+    }
+
     fwrite(idata_buf, 1, idata_raw_size, f);
     fclose(f);
 
@@ -2075,6 +2202,8 @@ bool zero_cc_pe_link_objects(const char *filename,
     free(merged_text);
     free(merged_rdata);
     free(merged_data);
+    free(merged_pdata);
+    free(merged_xdata);
     free(idata_buf);
     free(syms);
     free(imports);
@@ -2082,6 +2211,8 @@ bool zero_cc_pe_link_objects(const char *filename,
     free(rdata_offs);
     free(data_offs);
     free(bss_offs);
+    free(pdata_offs);
+    free(xdata_offs);
     for (size_t k = 0; k < obj_count; k++) {
         zero_cc_coff_parsed_object_free(&objs[k]);
         free(sec_live[k]);

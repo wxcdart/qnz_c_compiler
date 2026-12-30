@@ -1,10 +1,18 @@
-/* PE/COFF relocatable object writer (-c). */
+/* PE/COFF relocatable object writer (-c).
+ *
+ * Sections: .text, .data, .rdata, .bss, and -- when the unit was
+ * compiled with SEH unwind tables -- .pdata/.xdata.  Each .pdata
+ * RUNTIME_FUNCTION field holds its offset within .text or .xdata as
+ * the addend of an IMAGE_REL_AMD64_ADDR32NB relocation against that
+ * section's symbol, the form GNU ld/MinGW place into the image
+ * exception directory (and zero_cc_pe_link_objects merges). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include "zero_cc/linker/pe_writer.h"
 #include "zero_cc/linker/pe_data_ref.h"
+#include "zero_cc/linker/pe_unwind.h"
 
 static uint32_t add_coff_symbol(ZeroCCCoffSymbol *syms, uint32_t *sym_count,
                                 char *strtab, uint32_t *strtab_size,
@@ -52,10 +60,20 @@ static uint32_t pe_coff_symbol_index(ZeroCCCoffSymbol *syms, uint32_t *sym_count
 bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *comp) {
     if (!filename || !comp) return false;
 
-    FILE *f = fopen(filename, "wb");
-    if (!f) return false;
+    /* Build the unwind table before opening the output: a function
+     * without a recorded prologue fails the compile, not the file. */
+    ZcPeUnwindTable unwind;
+    memset(&unwind, 0, sizeof(unwind));
+    if (comp->emit_seh && !zc_pe_build_unwind_table(comp, 0, &unwind)) return false;
+    bool has_unwind = unwind.count > 0;
 
-    uint16_t num_sections = 4; /* .text, .data, .rdata, .bss */
+    FILE *f = fopen(filename, "wb");
+    if (!f) {
+        zc_pe_free_unwind_table(&unwind);
+        return false;
+    }
+
+    uint16_t num_sections = has_unwind ? 6 : 4; /* .text, .data, .rdata, .bss[, .pdata, .xdata] */
     ZeroCCCoffFileHeader hdr;
     memset(&hdr, 0, sizeof(hdr));
     hdr.machine = ZERO_CC_IMAGE_FILE_MACHINE_AMD64;
@@ -70,10 +88,14 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
     char *strtab = (char *)calloc(max_syms, 129);
     ZeroCCCoffReloc *text_relocs = (ZeroCCCoffReloc *)calloc(max_relocs, sizeof(*text_relocs));
     ZeroCCCoffReloc *data_relocs = (ZeroCCCoffReloc *)calloc(max_relocs, sizeof(*data_relocs));
+    /* Three ADDR32NB relocations per .pdata entry: begin, end, unwind. */
+    ZeroCCCoffReloc *pdata_relocs = has_unwind
+        ? (ZeroCCCoffReloc *)calloc(unwind.count * 3, sizeof(*pdata_relocs)) : NULL;
     uint32_t sym_count = 0;
     uint32_t strtab_size = 4;
-    if (!syms || !strtab || !text_relocs || !data_relocs) {
-        free(syms); free(strtab); free(text_relocs); free(data_relocs);
+    if (!syms || !strtab || !text_relocs || !data_relocs || (has_unwind && !pdata_relocs)) {
+        free(syms); free(strtab); free(text_relocs); free(data_relocs); free(pdata_relocs);
+        zc_pe_free_unwind_table(&unwind);
         fclose(f);
         return false;
     }
@@ -84,6 +106,12 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
     add_coff_symbol(syms, &sym_count, strtab, &strtab_size, ".rdata", 0, 3, 0, ZERO_CC_IMAGE_SYM_CLASS_STATIC);
 
     add_coff_symbol(syms, &sym_count, strtab, &strtab_size, ".bss", 0, 4, 0, ZERO_CC_IMAGE_SYM_CLASS_STATIC);
+    uint32_t xdata_sym = 0;
+    if (has_unwind) {
+        add_coff_symbol(syms, &sym_count, strtab, &strtab_size, ".pdata", 0, 5, 0, ZERO_CC_IMAGE_SYM_CLASS_STATIC);
+        xdata_sym = add_coff_symbol(syms, &sym_count, strtab, &strtab_size, ".xdata", 0, 6, 0,
+                                    ZERO_CC_IMAGE_SYM_CLASS_STATIC);
+    }
     /* Indices of the section symbols, by PE_REF_* number. */
     static const uint32_t section_sym[] = {0, 0, 1, 2, 3};
 
@@ -178,8 +206,20 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
         data_relocs[data_reloc_count].type = ZERO_CC_IMAGE_REL_AMD64_ADDR64;
         data_reloc_count++;
     }
+    uint32_t pdata_reloc_count = 0;
+    for (size_t i = 0; i < unwind.count; i++) {
+        uint32_t base = (uint32_t)(i * sizeof(ZeroCCRuntimeFunction));
+        pdata_relocs[pdata_reloc_count++] = (ZeroCCCoffReloc){
+            base, 0 /* .text section symbol */, ZERO_CC_IMAGE_REL_AMD64_ADDR32NB};
+        pdata_relocs[pdata_reloc_count++] = (ZeroCCCoffReloc){
+            base + 4, 0, ZERO_CC_IMAGE_REL_AMD64_ADDR32NB};
+        pdata_relocs[pdata_reloc_count++] = (ZeroCCCoffReloc){
+            base + 8, xdata_sym, ZERO_CC_IMAGE_REL_AMD64_ADDR32NB};
+    }
+
     /* A section header counts relocations in 16 bits. */
-    bool too_many = text_reloc_count > UINT16_MAX || data_reloc_count > UINT16_MAX;
+    bool too_many = text_reloc_count > UINT16_MAX || data_reloc_count > UINT16_MAX ||
+                    pdata_reloc_count > UINT16_MAX;
     if (too_many) fprintf(stderr, "zerocc: too many relocations for COFF object '%s'\n", filename);
 
     size_t bss_size = 0;
@@ -206,7 +246,14 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
     uint32_t rdata_offset = data_relocs_offset + data_relocs_size;
     uint32_t rdata_size = (uint32_t)comp->out.rodata_section.length;
 
-    uint32_t symtab_offset = rdata_offset + rdata_size;
+    uint32_t pdata_offset = rdata_offset + rdata_size;
+    uint32_t pdata_size = (uint32_t)(unwind.count * sizeof(ZeroCCRuntimeFunction));
+    uint32_t pdata_relocs_offset = pdata_offset + pdata_size;
+    uint32_t pdata_relocs_size = pdata_reloc_count * (uint32_t)sizeof(ZeroCCCoffReloc);
+    uint32_t xdata_offset = pdata_relocs_offset + pdata_relocs_size;
+    uint32_t xdata_size = (uint32_t)unwind.xdata_len;
+
+    uint32_t symtab_offset = xdata_offset + xdata_size;
 
     /* Fill string table size in first 4 bytes */
     memcpy(strtab, &strtab_size, 4);
@@ -214,7 +261,7 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
     hdr.pointer_to_symbol_table = symtab_offset;
     hdr.number_of_symbols = sym_count;
 
-    ZeroCCSectionHeader sec[4];
+    ZeroCCSectionHeader sec[6];
     memset(sec, 0, sizeof(sec));
 
     /* .text */
@@ -252,8 +299,28 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
     sec[2].characteristics = ZERO_CC_IMAGE_SCN_CNT_INITIALIZED_DATA |
                              ZERO_CC_IMAGE_SCN_MEM_READ;
 
+    if (has_unwind) {
+        /* .pdata: RUNTIME_FUNCTION entries, relocated by ADDR32NB. */
+        memcpy(sec[4].name, ".pdata\0\0", 8);
+        sec[4].size_of_raw_data = pdata_size;
+        sec[4].pointer_to_raw_data = pdata_offset;
+        sec[4].pointer_to_relocations = pdata_relocs_offset;
+        sec[4].number_of_relocations = (uint16_t)pdata_reloc_count;
+        sec[4].characteristics = ZERO_CC_IMAGE_SCN_CNT_INITIALIZED_DATA |
+                                 ZERO_CC_IMAGE_SCN_MEM_READ |
+                                 ZERO_CC_IMAGE_SCN_ALIGN_4BYTES;
+
+        /* .xdata: UNWIND_INFO records the .pdata entries point into. */
+        memcpy(sec[5].name, ".xdata\0\0", 8);
+        sec[5].size_of_raw_data = xdata_size;
+        sec[5].pointer_to_raw_data = xdata_offset;
+        sec[5].characteristics = ZERO_CC_IMAGE_SCN_CNT_INITIALIZED_DATA |
+                                 ZERO_CC_IMAGE_SCN_MEM_READ |
+                                 ZERO_CC_IMAGE_SCN_ALIGN_4BYTES;
+    }
+
     fwrite(&hdr, 1, sizeof(hdr), f);
-    fwrite(sec, 1, sizeof(sec), f);
+    fwrite(sec, 1, num_sections * sizeof(ZeroCCSectionHeader), f);
 
     if (comp->out.text_section.data && text_size > 0) {
         fwrite(comp->out.text_section.data, 1, text_size, f);
@@ -270,6 +337,13 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
     if (comp->out.rodata_section.data && rdata_size > 0) {
         fwrite(comp->out.rodata_section.data, 1, rdata_size, f);
     }
+    if (has_unwind) {
+        /* Entry fields are the relocation addends: offsets in .text
+         * (begin/end) and .xdata (unwind info). */
+        fwrite(unwind.entries, sizeof(ZeroCCRuntimeFunction), unwind.count, f);
+        fwrite(pdata_relocs, sizeof(ZeroCCCoffReloc), pdata_reloc_count, f);
+        fwrite(unwind.xdata, 1, unwind.xdata_len, f);
+    }
     if (sym_count > 0) {
         fwrite(syms, sizeof(ZeroCCCoffSymbol), sym_count, f);
     }
@@ -279,6 +353,7 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
 
     bool ok = !ferror(f) && !too_many;
     fclose(f);
-    free(syms); free(strtab); free(text_relocs); free(data_relocs);
+    free(syms); free(strtab); free(text_relocs); free(data_relocs); free(pdata_relocs);
+    zc_pe_free_unwind_table(&unwind);
     return ok;
 }

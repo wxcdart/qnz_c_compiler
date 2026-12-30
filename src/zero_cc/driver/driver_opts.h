@@ -1096,11 +1096,12 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         fprintf(stderr, "zerocc: warning: %s has no effect: ELF output is not "
                         "position-independent yet\n", opts->pic_flag);
     }
-    /* Win64 expects unwind tables, so a PE image gets them unless refused.
-     * Only the single-unit writer emits .pdata; COFF objects do not yet. */
+    /* Win64 expects unwind tables, so PE output gets them unless refused:
+     * single-unit images, COFF objects (-c, as .pdata/.xdata sections with
+     * ADDR32NB relocations), and multi-file links (merged from the input
+     * objects).  Text assembly (-S) has no .seh directive emission yet. */
     if (opts->emit_seh < 0) {
-        opts->emit_seh = opts->is_pe && !opts->emit_object && !opts->emit_asm &&
-                         opts->input_count == 1;
+        opts->emit_seh = opts->is_pe && !opts->emit_asm;
     }
     return 1; /* Continue with compilation */
 }

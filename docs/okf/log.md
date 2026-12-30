@@ -22,6 +22,11 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-30 — Updated `isa-backends.md`
 - Sprint 1418: RVV indexed imm bit-4 contract, VLMAX zero/hadd invariants, header family gaps
+## 2026-12-30 — Updated `host-runtime-and-portability.md`
+- Sprint 1419: -c and multi-file PE unwind tables by default, structural evidence only
+
+## 2026-12-30 — Updated `own-linker.md`
+- Sprint 1419: Win64 .pdata/.xdata in COFF -c objects (ADDR32NB relocs) and multi-file PE links (merge/sort/validate)
 
 ## 2026-12-30 — Updated `architecture-pipeline.md`
 - Sprint 1417: docs refresh, Joint 11 Slice E and Windows evidence current

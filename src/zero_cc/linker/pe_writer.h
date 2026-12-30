@@ -60,6 +60,7 @@ typedef struct ZeroCCCompiler ZeroCCCompiler;
 #define ZERO_CC_IMAGE_SCN_MEM_EXECUTE            0x20000000
 #define ZERO_CC_IMAGE_SCN_MEM_READ               0x40000000
 #define ZERO_CC_IMAGE_SCN_MEM_WRITE              0x80000000
+#define ZERO_CC_IMAGE_SCN_ALIGN_4BYTES           0x00300000 /* object sections only */
 
 /* Section alignments */
 #define ZERO_CC_PE_SECTION_ALIGNMENT 0x1000 /* 4 KB virtual page */
@@ -275,6 +276,10 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
  * Combines .text, .rdata, .data, and .bss across all input objects, resolves global
  * and external symbols, resolves imports against KERNEL32.dll / msvcrt.dll, applies
  * x86-64 COFF relocations (REL32, ADDR64, ADDR32NB), and writes the final PE binary.
+ * With opts->emit_seh, input .pdata/.xdata unwind tables are merged, relocated,
+ * sorted by function address, and published as the exception directory; without
+ * it they are dropped.  Objects compiled without unwind tables contribute none:
+ * the linker cannot fabricate prologue descriptions it was not given.
  *
  * @param filename Output PE executable (.exe) or DLL (.dll) path.
  * @param obj_files Array of input COFF object file paths.

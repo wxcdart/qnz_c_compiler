@@ -93,18 +93,30 @@ relying on any line.
   The Win64 matrix ratchet fell from 1,738 to 122 row directions, all
   the parked capturing-`ms_abi`-nested-function (`compile-nest`) case.
   `__builtin_ms_va_start` remains unsupported on the Linux host.
-- **SEH unwind emission exists for a narrow path** (Sprint 900):
-  single-translation-unit SEH (`-fseh`, the PE image default since 1360) records real prologue instruction ends
-  and GPR/XMM save slots into `.pdata`/`.xdata`, with an RBP chain that
-  survives realigned bodies. COFF multi-translation-unit input remains
-  outside that path.
+- **SEH unwind emission covers every PE output shape** (Sprint 900,
+  default since 1360, `-c`/multi-file since 1419): SEH records real
+  prologue instruction ends and GPR/XMM save slots into
+  `.pdata`/`.xdata`, with an RBP chain that survives realigned bodies.
+  COFF `-c` objects carry `.pdata`/`.xdata` sections whose
+  `RUNTIME_FUNCTION` fields are `IMAGE_REL_AMD64_ADDR32NB` relocations
+  against the `.text`/`.xdata` section symbols, so GNU ld/MinGW can
+  place them; multi-file PE links (sources, objects, archives) merge
+  the input tables, sort by function address, validate them against
+  the merged sections, and publish the exception directory.
+  `-fno-seh`/`-fno-unwind-tables` refuse the tables at compile time
+  and drop them at link time. An object compiled without unwind
+  tables contributes none — the linker does not fabricate prologue
+  descriptions — so a mixed link's table covers only the units that
+  carried one. Text assembly (`-S`) still emits no `.seh` directives.
 - **Native unwind test (Sprint 917).** CI builds ZeroCC PE DLLs on Linux
   (default flags, `-O0` and `-O2`) and runs them with a GCC reference DLL through
   the Windows x64 unwinder on a `windows-2025` runner, using a pinned WinLibs
   GCC harness (`test/abi_interop/win64_unwind/run.py`). It covers six frame
-  shapes in single-translation-unit DLLs. Since Sprint 1360 a PE image built
-  from one source file has `.pdata` by default; `-c` objects and multi-file
-  links still have none.
+  shapes in single-translation-unit DLLs. PE images, `-c` objects and
+  multi-file links all carry `.pdata` by default (1360, 1419); the
+  native evidence remains those six single-unit frame shapes, and
+  `-c`/multi-file tables are structural (`make test-pe`) until a
+  native run covers them.
 - **Verification today is structural.** `make test-pe`
   (`tools/verify/pe_tests.py`) checks PE32+ headers, subsystems, import
   and export tables, section layout, COFF objects, CLI spellings, and an
@@ -264,7 +276,6 @@ than by whichever slice touches the code first:
 - Whether the PE layout contract extends Joint 8 or stands beside it.
 - Windows CI shape: hosted runner per-push, nightly, or path-filtered,
   following the existing CI tier rules rather than a Windows exception.
-- Unwind tables in COFF objects and multi-file PE links.
 
 ## References
 

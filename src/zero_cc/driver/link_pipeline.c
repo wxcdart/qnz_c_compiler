@@ -262,6 +262,7 @@ static int link_pe_executable(CompileOptions *opts) {
         pe_opts.is_dll = (opts->is_shared != 0);
         pe_opts.is_gui = (opts->is_windows_gui != 0);
         pe_opts.dll_name = output;
+        pe_opts.emit_seh = (opts->emit_seh != 0);
         pe_opts.gc_sections = (opts->gc_sections != 0);
         pe_opts.print_gc_sections = (opts->print_gc_sections != 0);
 
