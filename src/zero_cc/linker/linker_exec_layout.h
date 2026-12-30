@@ -12,6 +12,7 @@
 typedef struct {
     char name[16];
     bool write, exec, nobits;
+    bool noload;        /* script (NOLOAD): contents not loaded (1443) */
     bool layout_frozen; /* growth after VMA assignment errors (938) */
     uint64_t vma;
     uint64_t lma;
@@ -73,6 +74,18 @@ static inline void outsec_derive_and_freeze(ZcOutSec *s) {
     s->layout_frozen = true;
 }
 
+
+/* Segment p_align covers the largest section alignment in it
+ * (Sprint 1442: a PIE load bias is only guaranteed to p_align). */
+static inline uint64_t zc_exec_segment_align(const ZcOutSec *a,
+                                             const ZcOutSec *b,
+                                             uint64_t page, bool baremetal) {
+    uint64_t align = page;
+    if (a->max_align > align) align = a->max_align;
+    if (b->max_align > align) align = b->max_align;
+    return baremetal ? 8 : align;
+}
+
 /* Use one cursor for the default ELF virtual layout.  No address is
  * assigned until the output sizes are fixed. */
 static inline bool zc_exec_place_extent(uint64_t *cursor, uint64_t align,
@@ -96,13 +109,15 @@ static inline bool zc_exec_place_sections(ZcOutSec outsec[4], bool have_bss,
         if (i == 2 && rela_size > 0 &&
             !zc_exec_place_extent(&cursor, 8, rela_size, rela_vma)) return false;
         ZcOutSec *sec = &outsec[i];
-        if (i == 3 ? !have_bss : sec->size == 0) continue;
+        /* Presence is memsz, not file size: a NOLOAD canonical
+         * section has size 0 but still occupies address space. */
+        if (i == 3 ? !have_bss : sec->memsz == 0) continue;
         uint64_t min_align = i == 0 ? 16 : 8;
         if (i == 2) min_align = page;
         /* Empty .data: .bss starts the RW segment, so it is at least
          * page-aligned -- but never below its own max_align.  An
          * 8192-aligned .bss was placed at 0x401000 (Sprint 1442). */
-        if (i == 3 && outsec[2].size == 0 && min_align < page)
+        if (i == 3 && outsec[2].memsz == 0 && min_align < page)
             min_align = page;
         uint64_t align = sec->max_align > min_align ? sec->max_align : min_align;
         if (align == 0 || (align & (align - 1)) != 0) return false;

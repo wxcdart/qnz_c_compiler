@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Sprint 1443: own-linker NOLOAD, section routing, and startup
+  arrays are no longer silent. `.text (NOLOAD)` scripts segfaulted
+  the linker and `.rodata (NOLOAD)` folded into `.bss`; NOLOAD now
+  flips the canonical output section to SHT_NOBITS with memsz
+  accounted. NOBITS input into `.data` zero-fills instead of
+  leaving heap garbage, PROGBITS input into `.bss` keeps its
+  initializer, and foreign priority `.init_array.NNNNN`,
+  `.preinit_array`, and `.fini_array` sections are placed in GNU
+  order and run by zero_rt (preinit, init, fini in reverse after
+  atexit) instead of being silently dropped. Unsupported alloc
+  section types and startup name/type mismatches fail loudly.
 - Sprint 1442: the own linker honors section and common-symbol
   alignment above page size. An 8192-aligned `.bss` with empty
   `.data` was placed at page alignment only (and a PIE load bias

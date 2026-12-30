@@ -51,6 +51,8 @@
 #define SHT_REL  9
 #define SHT_NOBITS 8
 #define SHT_INIT_ARRAY 14
+#define SHT_FINI_ARRAY 15
+#define SHT_PREINIT_ARRAY 16
 
 #define SHF_WRITE 0x1
 #define SHF_ALLOC 0x2
@@ -124,7 +126,7 @@ typedef struct ZcLink {
     bool is_32;       /* true if 32-bit ELF (ELFCLASS32, e.g. riscv32) */
 
     ZcOutSec outsec[4]; /* .text .rodata .data .bss */
-    uint64_t init_array_start, init_array_end; /* offsets in .data */
+    uint64_t startup_off[3][2]; /* preinit/init/fini bounds, offsets in .data */
     ZcInsecMap *map;
     size_t map_count, map_cap;
 
@@ -681,11 +683,12 @@ static int gc_mark_and_sweep(ZcLink *L, char *err, size_t errsz) {
             const ZcSection *sec = &o->secs[si];
             if (!(sec->flags & SHF_ALLOC)) continue;
             if (sec->type != SHT_PROGBITS && sec->type != SHT_NOBITS &&
-                !is_default_init_array(sec)) continue;
+                !is_startup_array(sec)) continue;
 
             bool keep = false;
             if (strncmp(sec->name, ".init", 5) == 0 ||
                 strncmp(sec->name, ".fini", 5) == 0 ||
+                strncmp(sec->name, ".preinit", 8) == 0 ||
                 strncmp(sec->name, ".ctors", 6) == 0 ||
                 strncmp(sec->name, ".dtors", 6) == 0 ||
                 strncmp(sec->name, ".note", 5) == 0 ||
@@ -840,88 +843,7 @@ int linker_reserve_thunks_x86_64(ZcLink *L, char *err, size_t errsz) {
     return 0;
 }
 
-static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errsz) {
-    const ZcSection *ins = &L->objs[oi]->secs[si];
-    if (ins->type != SHT_PROGBITS && ins->type != SHT_NOBITS &&
-        !is_default_init_array(ins)) return 0;
-    if (!(ins->flags & SHF_ALLOC)) return 0;
-    if (L->gc_sections && L->sec_live[oi] && !L->sec_live[oi][si]) return 0;
-    int out = outsec_for_section(L, ins);
-    if (out < 0) {
-        /* Sections a static ET_EXEC need not carry (unwind info). */
-        if (strncmp(ins->name, ".eh_frame", 9) == 0 ||
-            strncmp(ins->name, ".ARM.extab", 10) == 0 ||
-            strncmp(ins->name, ".ARM.exidx", 10) == 0) return 0;
-        snprintf(err, errsz,
-                 "%s: unsupported alloc section `%s' "
-                 "(the own linker merges .text*/.rodata*/.data*/.bss*)",
-                 L->objs[oi]->path, ins->name);
-        return -1;
-    }
-    uint64_t al = ins->addralign;
-    if (al < 8) al = 8;
-    if (!is_power_of_two_64(al) || al > ZC_MAX_ALIGN) {
-        snprintf(err, errsz,
-                 "%s: section `%s' alignment %llu is unsupported "
-                 "(not a power of two up to %llu)",
-                 L->objs[oi]->path, ins->name,
-                 (unsigned long long)ins->addralign,
-                 (unsigned long long)ZC_MAX_ALIGN);
-        return -1;
-    }
-    ZcOutSec *os = &L->outsec[out];
-    if (al > os->max_align) os->max_align = al;
-    if (out == 0 && os->cursor == 0 && L->stub_at_front) {
-        const TargetLinkerOps *lops = zero_cc_get_linker_ops(L->machine);
-        size_t stub_sz = lops ? lops->plt_stub_size : 16;
-        if (L->pie) stub_sz = ZC_PIE_STUB_SIZE; /* self-relocating */
-        if (outsec_zero_extend(os, stub_sz) != 0) {
-            snprintf(err, errsz, "out of memory");
-            return -1;
-        }
-    }
-    /* Align the cursor; for content sections zero-extend through the
-     * gap (size later becomes cursor, so gap bytes reach the file
-     * and must not be uninitialized heap). */
-    if (os->nobits) {
-        if (outsec_nobits_extend(os, align_up(os->cursor, al)) != 0) {
-            snprintf(err, errsz, "layout frozen");
-            return -1;
-        }
-    } else if (outsec_zero_extend(os, align_up(os->cursor, al)) != 0) {
-        snprintf(err, errsz, "out of memory");
-        return -1;
-    }
-    if (L->map_count >= L->map_cap) {
-        size_t nc = L->map_cap ? L->map_cap * 2 : 64;
-        ZcInsecMap *nm = realloc(L->map, nc * sizeof(ZcInsecMap));
-        if (!nm) {
-            snprintf(err, errsz, "out of memory");
-            return -1;
-        }
-        L->map = nm;
-        L->map_cap = nc;
-    }
-    L->map[L->map_count].obj = L->objs[oi];
-    L->map[L->map_count].insec = si;
-    L->map[L->map_count].out_off = os->cursor;
-    L->map_count++;
-    if ((ins->type == SHT_PROGBITS || is_default_init_array(ins)) && !os->nobits) {
-        if (outsec_add(os, L->objs[oi]->data + ins->offset,
-                       ins->size) != 0) {
-            snprintf(err, errsz, "out of memory");
-            return -1;
-        }
-    } else {
-        /* NOBITS: cursor/memsz advance together, gap included (934). */
-        if (outsec_nobits_extend(os, os->cursor + ins->size) != 0) {
-            snprintf(err, errsz, "layout frozen");
-            return -1;
-        }
-    }
-    if (out == 3) L->have_bss = true;
-    return 0;
-}
+#include "zero_cc/linker/linker_place.h"
 
 #include "zero_cc/linker/linker_init_array.h"
 
@@ -1046,7 +968,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
     for (int oi = 0; oi < L->obj_count; oi++) {
         for (int si = 0; si < L->objs[oi]->shnum; si++) {
             const ZcSection *ins = &L->objs[oi]->secs[si];
-            if (is_default_init_array(ins)) continue;
+            if (is_startup_array(ins)) continue;
             if (have_isr_vector && (strncmp(ins->name, ".isr_vector", 11) == 0 ||
                                     strncmp(ins->name, ".vectors", 8) == 0)) {
                 continue;
@@ -1055,7 +977,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         }
     }
 
-    if (place_init_arrays(L, err, errsz) != 0) return -1;
+    if (place_startup_arrays(L, err, errsz) != 0) return -1;
 
     /* Reserve architecture-specific far-relocation thunk pool (TargetLinkerOps hook) */
     const TargetLinkerOps *lops = zero_cc_get_linker_ops(L->machine);
@@ -1102,6 +1024,55 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         L->arm_got_count = 0;
     }
 
+    /* Script section attributes on canonical outputs (1443): NOLOAD
+     * flips the output to SHT_NOBITS with its full reserved extent
+     * (inputs, commons, GOT, startup arrays) as memsz, in both the
+     * region and hosted layouts; ALIGN raises max_align.  NOLOAD or
+     * ALIGN on a non-canonical section that does not route to .bss
+     * cannot be honored by canonical placement: diagnose it instead
+     * of silently ignoring the attribute. */
+    if (L->has_script) {
+        for (int si = 0; si < L->script.section_count; si++) {
+            const ZcScriptSection *ss = &L->script.sections[si];
+            if (!ss->is_noload && ss->align == 0) continue;
+            int out = outsec_for_name(ss->name);
+            bool canonical = out >= 0 &&
+                strcmp(ss->name, L->outsec[out].name) == 0;
+            if (!canonical && out != 3) {
+                snprintf(err, errsz,
+                         "linker script section `%s' %s is unsupported "
+                         "(only canonical .text/.rodata/.data/.bss "
+                         "outputs carry section attributes)",
+                         ss->name, ss->is_noload ? "(NOLOAD)" : "ALIGN");
+                return -1;
+            }
+        }
+        for (int i = 0; i < 4; i++) {
+            const ZcScriptSection *ss =
+                zc_script_find_section(&L->script, L->outsec[i].name);
+            if (!ss) continue;
+            if (ss->align > 0) {
+                if (!is_power_of_two_64(ss->align) ||
+                    ss->align > ZC_MAX_ALIGN) {
+                    snprintf(err, errsz,
+                             "linker script section `%s' ALIGN %llu is "
+                             "unsupported (not a power of two up to %llu)",
+                             ss->name, (unsigned long long)ss->align,
+                             (unsigned long long)ZC_MAX_ALIGN);
+                    return -1;
+                }
+                if (ss->align > L->outsec[i].max_align)
+                    L->outsec[i].max_align = ss->align;
+            }
+            if (ss->is_noload) {
+                L->outsec[i].noload = true;
+                L->outsec[i].nobits = true;
+                if (L->outsec[i].memsz < L->outsec[i].cursor)
+                    L->outsec[i].memsz = L->outsec[i].cursor;
+            }
+        }
+    }
+
     /* VMAs & LMAs:
      * When a linker script with explicit memory regions is present,
      * lay out output sections according to script mappings or standard baremetal
@@ -1139,17 +1110,6 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
 
         for (int i = 0; i < 4; i++) {
             const ZcScriptSection *ss = zc_script_find_section(&script_copy, L->outsec[i].name);
-            if (ss) {
-                if (ss->is_noload && !L->outsec[i].nobits) {
-                    /* NOLOAD on a content section: its reserved extent
-                     * (inputs, commons, GOT, init arrays) becomes memsz
-                     * so region advance/headers/boundaries cover it (937). */
-                    L->outsec[i].nobits = true;
-                    if (L->outsec[i].memsz < L->outsec[i].cursor)
-                        L->outsec[i].memsz = L->outsec[i].cursor;
-                }
-                if (ss->align > L->outsec[i].max_align) L->outsec[i].max_align = ss->align;
-            }
 
             const char *vreg_name = NULL;
             if (ss && ss->has_vma_region) {
@@ -1325,7 +1285,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             ls->obj = 0; /* mark as defined */
         }
     }
-    define_init_array_symbols(L);
+    define_startup_array_symbols(L);
 
     /* RISC-V global pointer symbol (__global_pointer$ = .data + 0x800). */
     {
@@ -1627,11 +1587,20 @@ static int apply_relocations(ZcLink *L, char *err, size_t errsz) {
             if (out < 0) continue;
             ZcOutSec *os = &L->outsec[out];
             uint64_t in_off = 0;
+            bool in_map = false;
             for (size_t m = 0; m < L->map_count; m++) {
                 if (L->map[m].obj == o && L->map[m].insec == rs->info) {
                     in_off = L->map[m].out_off;
+                    in_map = true;
                     break;
                 }
+            }
+            if (!in_map && rs->reloc_count > 0) {
+                snprintf(err, errsz,
+                         "%s: relocations for unplaced section `%s'",
+                         o->path, ins->name);
+                free(pcrel_tab);
+                return -1;
             }
             const ZcSection *st = zc_elf_symtab(o);
             for (size_t r = 0; r < rs->reloc_count; r++) {
@@ -1725,6 +1694,24 @@ static int apply_relocations(ZcLink *L, char *err, size_t errsz) {
                     snprintf(err, errsz,
                              "relocation at 0x%lx outside %s of %s",
                              (unsigned long)P, os->name, o->path);
+                    return -1;
+                }
+                if (!os->content || P - os->vma >= os->cap) {
+                    /* No file image to patch: script NOLOAD contents
+                     * are not loaded, so the patch is moot; a plain
+                     * NOBITS site would silently lose its value. */
+                    if (os->noload) continue;
+                    snprintf(err, errsz,
+                             "relocation into NOBITS section %s of %s "
+                             "cannot be preserved", os->name, o->path);
+                    free(pcrel_tab);
+                    return -1;
+                }
+                if (os->nobits && !os->noload) {
+                    snprintf(err, errsz,
+                             "relocation into NOBITS section %s of %s "
+                             "cannot be preserved", os->name, o->path);
+                    free(pcrel_tab);
                     return -1;
                 }
                 uint8_t *site = os->content + (P - os->vma);
@@ -1941,47 +1928,55 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
         }
     }
 
-    bool have_rx = text->size > 0 || rodata->size > 0;
-    bool have_rw = data->size > 0 || L->have_bss;
+    /* Presence/extents are memsz-based (1443): NOLOAD canonical
+     * sections have size 0 but occupy address space, and a PROGBITS
+     * .bss has file contents. */
+    bool have_rx = text->memsz > 0 || rodata->memsz > 0;
+    bool have_rw = data->memsz > 0 || L->have_bss;
     if (!have_rx) {
         snprintf(err, errsz, "no code to link (empty .text)");
         return -1;
     }
 
-    /* Segment alignment must cover section alignment above page size
-     * (Sprint 1442): a PIE load bias is only guaranteed to p_align,
-     * so an 8192-aligned .bss under a page-aligned PT_LOAD lands
-     * misaligned half the time.  p_offset stays congruent to p_vaddr
-     * modulo p_align below. */
-    uint64_t rx_align = ZC_PAGE, rw_align = ZC_PAGE;
-    if (text->max_align > rx_align) rx_align = text->max_align;
-    if (rodata->max_align > rx_align) rx_align = rodata->max_align;
-    if (data->max_align > rw_align) rw_align = data->max_align;
-    if (bss->max_align > rw_align) rw_align = bss->max_align;
-    if (L->baremetal) rx_align = rw_align = 8;
+    uint64_t rx_align = zc_exec_segment_align(text, rodata, ZC_PAGE,
+                                              L->baremetal);
+    uint64_t rw_align = zc_exec_segment_align(data, bss, ZC_PAGE,
+                                              L->baremetal);
 
     /* File offsets (vmas already set by layout; only gaps are filled in). */
     uint64_t rx_off = rx_align > 0x1000 ? rx_align : 0x1000;
-    uint64_t rx_vma = text->vma;
-    uint64_t rx_end_vma = (rodata->size > 0)
-                              ? rodata->vma + rodata->size
-                              : text->vma + text->size;
+    uint64_t rx_vma = text->memsz > 0 ? text->vma : rodata->vma;
+    uint64_t rx_end_vma = rx_vma;
+    if (text->memsz > 0 && text->vma + text->memsz > rx_end_vma)
+        rx_end_vma = text->vma + text->memsz;
+    if (rodata->memsz > 0 && rodata->vma + rodata->memsz > rx_end_vma)
+        rx_end_vma = rodata->vma + rodata->memsz;
+    uint64_t rx_file_end = rx_vma;
+    if (!text->nobits && text->vma + text->size > rx_file_end)
+        rx_file_end = text->vma + text->size;
+    if (!rodata->nobits && rodata->memsz > 0 &&
+        rodata->vma + rodata->size > rx_file_end)
+        rx_file_end = rodata->vma + rodata->size;
     if (L->pie) {
-        uint64_t rw_start = data->size > 0 ? data->vma : bss->vma;
+        uint64_t rw_start = data->memsz > 0 ? data->vma : bss->vma;
         if (!zc_exec_rela_is_bounded(rx_end_vma, have_rw, rw_start,
                                      L->rela_dyn_vma, L->rela_dyn_size, L->rela_dyn_count)) {
             snprintf(err, errsz, "invalid ELF .rela.dyn reservation");
             return -1;
         }
-        if (L->rela_dyn_size > 0) rx_end_vma = L->rela_dyn_vma + L->rela_dyn_size;
+        if (L->rela_dyn_size > 0) {
+            rx_end_vma = L->rela_dyn_vma + L->rela_dyn_size;
+            rx_file_end = rx_end_vma;
+        }
     }
-    uint64_t rx_filesz = rx_end_vma - rx_vma; /* includes inter-section gaps */
-    text->file_off = rx_off;
-    rodata->file_off = rx_off + (rodata->vma - text->vma);
+    uint64_t rx_filesz = rx_file_end - rx_vma; /* gaps included */
+    uint64_t rx_memsz = rx_end_vma - rx_vma;
+    text->file_off = rx_off + (text->vma - rx_vma);
+    rodata->file_off = rx_off + (rodata->vma - rx_vma);
 
     uint64_t rw_off = 0, rw_vma = 0;
     if (have_rw) {
-        rw_vma = data->size > 0 ? data->vma : bss->vma;
+        rw_vma = data->memsz > 0 ? data->vma : bss->vma;
         if (L->baremetal) {
             rw_off = align_up(rx_off + rx_filesz, 8);
         } else {
@@ -1989,14 +1984,26 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             /* keep p_offset congruent to p_vaddr mod p_align */
             rw_off += (rw_vma - rw_off) & (rw_align - 1);
         }
-        data->file_off = rw_off;
-        /* SHT_NOBITS still needs a file offset within its PT_LOAD for strip. */
+        /* SHT_NOBITS still needs a file offset within its PT_LOAD. */
+        data->file_off = rw_off + (data->vma - rw_vma);
         if (L->have_bss)
-            bss->file_off = rw_off + data->size;
+            bss->file_off = rw_off + (bss->vma - rw_vma);
     }
-    uint64_t rw_memsz = data->size;
-    if (L->have_bss && bss->vma + bss->memsz > rw_vma + rw_memsz)
-        rw_memsz = bss->vma + bss->memsz - rw_vma;
+    uint64_t rw_memsz = 0, rw_filesz = 0;
+    if (have_rw) {
+        uint64_t mem_end = rw_vma, file_end = rw_vma;
+        if (data->memsz > 0 && data->vma + data->memsz > mem_end)
+            mem_end = data->vma + data->memsz;
+        if (L->have_bss && bss->vma + bss->memsz > mem_end)
+            mem_end = bss->vma + bss->memsz;
+        if (!data->nobits && data->memsz > 0 &&
+            data->vma + data->size > file_end)
+            file_end = data->vma + data->size;
+        if (L->have_bss && !bss->nobits && bss->vma + bss->size > file_end)
+            file_end = bss->vma + bss->size;
+        rw_memsz = mem_end - rw_vma;
+        rw_filesz = file_end - rw_vma;
+    }
 
     /* Output section indices: 0=NULL, then present alloc sections, then
      * symtab/strtab/shstrtab. */
@@ -2005,7 +2012,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
         int t = 1;
         for (int k = 0; k < 4; k++) {
             bool present = (k == 3) ? L->have_bss
-                        : (L->outsec[k].size > 0 ||
+                        : (L->outsec[k].memsz > 0 ||
                            (k == 2 && data->vma != 0));
             if (present) out_shndx[k] = t++;
         }
@@ -2030,7 +2037,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
     }
     for (int k = 0; k < 4; k++) {
         bool present = (k == 3) ? L->have_bss
-                    : (L->outsec[k].size > 0 || (k == 2 && data->vma != 0));
+                    : (L->outsec[k].memsz > 0 || (k == 2 && data->vma != 0));
         if (present) nsyms++;
     }
 
@@ -2086,7 +2093,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
     /* File layout: shdrs after the RW content, then shstrtab, symtab,
      * strtab. */
     uint64_t sh_off = have_rw
-        ? align_up(rw_off + data->size, 8)
+        ? align_up(rw_off + rw_filesz, 8)
         : align_up(rx_off + rx_filesz, 8);
     uint64_t file_size = sh_off + shdr_table_size +
                          shs_size + symtab_size + str_size;
@@ -2123,21 +2130,23 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
         p = img + 52;
         if (have_rx) {
             put32(&p, PT_LOAD);
-            uint32_t l_off, l_vma, l_sz;
+            uint32_t l_off, l_vma, l_fsz, l_msz;
             if (L->baremetal) {
                 l_off = (uint32_t)rx_off;
                 l_vma = (uint32_t)rx_vma;
-                l_sz = (uint32_t)rx_filesz;
+                l_fsz = (uint32_t)rx_filesz;
+                l_msz = (uint32_t)rx_memsz;
             } else {
                 l_off = (uint32_t)((rx_vma >= rx_off) ? 0 : rx_off);
                 l_vma = (uint32_t)(rx_vma - (rx_off - l_off));
-                l_sz = (uint32_t)(rx_filesz + (rx_off - l_off));
+                l_fsz = (uint32_t)(rx_filesz + (rx_off - l_off));
+                l_msz = (uint32_t)(rx_memsz + (rx_off - l_off));
             }
             put32(&p, l_off);
             put32(&p, l_vma);
             put32(&p, (uint32_t)text->lma); /* p_paddr: LMA in Flash */
-            put32(&p, l_sz);
-            put32(&p, l_sz);
+            put32(&p, l_fsz);
+            put32(&p, l_msz);
             put32(&p, PF_R | PF_X);
             put32(&p, (uint32_t)rx_align);
         }
@@ -2146,7 +2155,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             put32(&p, (uint32_t)rw_off);
             put32(&p, (uint32_t)rw_vma);
             put32(&p, (uint32_t)data->lma); /* p_paddr: LMA in Flash */
-            put32(&p, (uint32_t)data->size);
+            put32(&p, (uint32_t)rw_filesz);
             put32(&p, (uint32_t)rw_memsz);
             put32(&p, PF_R | PF_W);
             put32(&p, (uint32_t)rw_align);
@@ -2181,21 +2190,23 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
              * stub can both execute and write the relocated sites; it
              * mprotects the segment back to RX at the end of relocation. */
             put32(&p, L->pie ? (PF_R | PF_W | PF_X) : (PF_R | PF_X));
-            uint64_t l_off, l_vma, l_sz;
+            uint64_t l_off, l_vma, l_fsz, l_msz;
             if (L->baremetal) {
                 l_off = rx_off;
                 l_vma = rx_vma;
-                l_sz = rx_filesz;
+                l_fsz = rx_filesz;
+                l_msz = rx_memsz;
             } else {
                 l_off = (rx_vma >= rx_off) ? 0 : rx_off;
                 l_vma = rx_vma - (rx_off - l_off);
-                l_sz = rx_filesz + (rx_off - l_off);
+                l_fsz = rx_filesz + (rx_off - l_off);
+                l_msz = rx_memsz + (rx_off - l_off);
             }
             put64(&p, l_off);
             put64(&p, l_vma);
             put64(&p, text->lma); /* p_paddr: LMA in Flash */
-            put64(&p, l_sz);
-            put64(&p, l_sz);
+            put64(&p, l_fsz);
+            put64(&p, l_msz);
             put64(&p, rx_align);
         }
         if (have_rw) {
@@ -2204,7 +2215,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             put64(&p, rw_off);
             put64(&p, rw_vma);
             put64(&p, data->lma); /* p_paddr: LMA in Flash */
-            put64(&p, data->size);
+            put64(&p, rw_filesz);
             put64(&p, rw_memsz);
             put64(&p, rw_align);
         }
@@ -2215,6 +2226,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
     if (rodata->size)
         memcpy(img + rodata->file_off, rodata->content, rodata->size);
     if (data->size) memcpy(img + data->file_off, data->content, data->size);
+    if (bss->size) memcpy(img + bss->file_off, bss->content, bss->size);
 
     /* .rela.dyn (static PIE): Elf64_Rela entries applied by the _start
      * stub; the RX PT_LOAD above already spans this region. */
@@ -2268,16 +2280,16 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
                 0xed, 0xe8, 0x00, 0x00, 0x00, 0x00, 0x89, 0xc7, 0xb8, 0x3c,
                 0x00, 0x00, 0x00, 0x0f, 0x05,
             };
-            if (rx_filesz >= 0x80000000ULL) {
+            if (rx_memsz >= 0x80000000ULL) {
                 snprintf(err, errsz,
                          "static-PIE link: RX segment %llu bytes exceeds "
                          "the stub's 32-bit mprotect length (is .text >2GB?)",
-                         (unsigned long long)rx_filesz);
+                         (unsigned long long)rx_memsz);
                 return -1;
             }
             memcpy(st, pie_stub, ZC_PIE_STUB_SIZE);
             /* +0x0a: RX_LEN */
-            uint32_t rxlen = (uint32_t)rx_filesz;
+            uint32_t rxlen = (uint32_t)rx_memsz;
             memcpy(st + 0x0a, &rxlen, 4);
             if (L->rela_dyn_count != 0) {
                 /* +0x11: .rela.dyn disp32 (lea at 0x0e, next-ip 0x15). */
@@ -2329,7 +2341,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
                     for (int k = 0; k < 4; k++) {
                         ZcOutSec *os = &L->outsec[k];
                         bool present = (k == 3) ? L->have_bss
-                                    : (os->size > 0 || (k == 2 && data->vma != 0));
+                                    : (os->memsz > 0 || (k == 2 && data->vma != 0));
                         if (present && ls->vma >= os->vma &&
                             ls->vma < os->vma + (os->nobits ? os->memsz
                                                             : os->size)) {
@@ -2348,7 +2360,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
                     for (int k = 0; k < 4; k++) {
                         ZcOutSec *os = &L->outsec[k];
                         bool present = (k == 3) ? L->have_bss
-                                    : (os->size > 0 || (k == 2 && data->vma != 0));
+                                    : (os->memsz > 0 || (k == 2 && data->vma != 0));
                         if (present && ls->vma >= os->vma &&
                             ls->vma < os->vma + (os->nobits ? os->memsz
                                                             : os->size)) {
@@ -2363,7 +2375,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             for (int k = 0; k < 4; k++) {
                 ZcOutSec *os = &L->outsec[k];
                 bool present = (k == 3) ? L->have_bss
-                            : (os->size > 0 || (k == 2 && data->vma != 0));
+                            : (os->memsz > 0 || (k == 2 && data->vma != 0));
                 if (!present) continue;
                 put32(&sp, 0); /* section symbols have st_name = 0 in ELF */
                 put32(&sp, (uint32_t)os->vma);
@@ -2388,7 +2400,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
                     for (int k = 0; k < 4; k++) {
                         ZcOutSec *os = &L->outsec[k];
                         bool present = (k == 3) ? L->have_bss
-                                    : (os->size > 0 || (k == 2 && data->vma != 0));
+                                    : (os->memsz > 0 || (k == 2 && data->vma != 0));
                         if (present && ls->vma >= os->vma &&
                             ls->vma < os->vma + (os->nobits ? os->memsz
                                                             : os->size)) {
@@ -2408,7 +2420,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
                     for (int k = 0; k < 4; k++) {
                         ZcOutSec *os = &L->outsec[k];
                         bool present = (k == 3) ? L->have_bss
-                                    : (os->size > 0 || (k == 2 && data->vma != 0));
+                                    : (os->memsz > 0 || (k == 2 && data->vma != 0));
                         if (present && ls->vma >= os->vma &&
                             ls->vma < os->vma + (os->nobits ? os->memsz
                                                             : os->size)) {
@@ -2425,7 +2437,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             for (int k = 0; k < 4; k++) {
                 ZcOutSec *os = &L->outsec[k];
                 bool present = (k == 3) ? L->have_bss
-                            : (os->size > 0 || (k == 2 && data->vma != 0));
+                            : (os->memsz > 0 || (k == 2 && data->vma != 0));
                 if (!present) continue;
                 put32(&sp, 0); /* section symbols have st_name = 0 in ELF */
                 *sp = (uint8_t)((0 << 4) | ZC_STT_SECTION);
@@ -2447,7 +2459,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
         for (int k = 0; k < 4; k++) {
             ZcOutSec *os = &L->outsec[k];
             bool present = (k == 3) ? L->have_bss
-                        : (os->size > 0 || (k == 2 && data->vma != 0));
+                        : (os->memsz > 0 || (k == 2 && data->vma != 0));
             if (!present) continue;
             put32(&sh, shs_off[k]);
             put32(&sh, os->nobits ? SHT_NOBITS : SHT_PROGBITS);
@@ -2509,7 +2521,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
         for (int k = 0; k < 4; k++) {
             ZcOutSec *os = &L->outsec[k];
             bool present = (k == 3) ? L->have_bss
-                        : (os->size > 0 || (k == 2 && data->vma != 0));
+                        : (os->memsz > 0 || (k == 2 && data->vma != 0));
             if (!present) continue;
             put32(&sh, shs_off[k]);
             put32(&sh, os->nobits ? SHT_NOBITS : SHT_PROGBITS);

@@ -10,6 +10,18 @@
 
 typedef void (*RtAtexitFn)(void);
 
+#ifndef __BAREMETAL__
+/* Startup-array bounds defined by the own linker when foreign
+ * .preinit_array/.init_array/.fini_array sections are present
+ * (Sprint 1443); weak-undefined (0) when absent. */
+extern RtAtexitFn __preinit_array_start[] __attribute__((weak));
+extern RtAtexitFn __preinit_array_end[] __attribute__((weak));
+extern RtAtexitFn __init_array_start[] __attribute__((weak));
+extern RtAtexitFn __init_array_end[] __attribute__((weak));
+extern RtAtexitFn __fini_array_start[] __attribute__((weak));
+extern RtAtexitFn __fini_array_end[] __attribute__((weak));
+#endif
+
 #define RT_MAX_ATEXIT 32
 
 static RtAtexitFn g_atexit_fns[RT_MAX_ATEXIT];
@@ -34,6 +46,22 @@ void exit(int code) {
     while (g_atexit_count > 0) {
         g_atexit_fns[--g_atexit_count]();
     }
+#ifndef __BAREMETAL__
+    /* .fini_array destructors run after atexit handlers, in reverse
+     * array order (GNU order, Sprint 1443), at most once. */
+    {
+        static int fini_ran;
+        uintptr_t p = (uintptr_t)__fini_array_start;
+        uintptr_t end = (uintptr_t)__fini_array_end;
+        if (!fini_ran) {
+            fini_ran = 1;
+            while (p && end > p) {
+                end -= sizeof(RtAtexitFn);
+                (*(RtAtexitFn *)end)();
+            }
+        }
+    }
+#endif
     if (g_exit_override >= 0 && code == 0) code = g_exit_override;
     zeroc_rt_exit_group(code);
     for (;;) { } /* unreachable */
@@ -68,15 +96,15 @@ static void rt_entry_setup(void) {
 #endif
 }
 
-#ifndef __BAREMETAL__
-extern RtAtexitFn __init_array_start[] __attribute__((weak));
-extern RtAtexitFn __init_array_end[] __attribute__((weak));
-#endif
-
 static void rt_run_constructors(void) {
 #ifndef __BAREMETAL__
-    uintptr_t p = (uintptr_t)__init_array_start;
-    uintptr_t end = (uintptr_t)__init_array_end;
+    /* .preinit_array before .init_array, each forward in the
+     * priority order the linker placed them (Sprint 1443). */
+    uintptr_t p = (uintptr_t)__preinit_array_start;
+    uintptr_t end = (uintptr_t)__preinit_array_end;
+    for (; p && p < end; p += sizeof(RtAtexitFn)) (*(RtAtexitFn *)p)();
+    p = (uintptr_t)__init_array_start;
+    end = (uintptr_t)__init_array_end;
     for (; p && p < end; p += sizeof(RtAtexitFn)) (*(RtAtexitFn *)p)();
 #endif
 }

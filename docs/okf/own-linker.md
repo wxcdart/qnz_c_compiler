@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-30T20:27:04Z
+timestamp: 2026-12-30T20:47:47Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -559,6 +559,37 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
       `bss_align8192`, `bss_align8192_pie`, `common_align8192` in
       `tools/verify/linker_tests.py`.
 
+23. **NOLOAD routing, section-type routing, startup arrays (Sprint 1443)**:
+    - Script `(NOLOAD)` no longer routes inputs into `.bss`: it flips
+      the canonical output section (`.text`/`.rodata`/`.data`/`.bss`)
+      to `SHT_NOBITS` with the full reserved extent as `memsz`, in
+      region and hosted layouts, and emit is memsz-aware (segment
+      filesz/memsz, presence, file offsets). Before, `.text (NOLOAD)`
+      segfaulted the linker and `.rodata (NOLOAD)` silently folded
+      into `.bss`. `(NOLOAD)`/`ALIGN` on a non-canonical section that
+      does not route to `.bss` is diagnosed. Script `ALIGN` is
+      honored in hosted layout too.
+    - NOBITS input into a content section zero-fills its file extent
+      (was order-dependent heap garbage); nonzero PROGBITS input into
+      `.bss` flips the output to PROGBITS and keeps its initializer
+      (was silently dropped), as GNU ld does. Unsupported alloc
+      section types and relocations into plain NOBITS sections fail
+      loudly naming the section.
+    - Foreign `.preinit_array`, priority `.init_array.NNNNN` /
+      `.fini_array.NNNNN`, and `.fini_array` sections are placed at
+      the end of `.data` in GNU order (prioritized ascending, then
+      unprioritized) with `__preinit_array_start/end`,
+      `__init_array_start/end`, and `__fini_array_start/end` bounds;
+      zero_rt runs preinit, then init, and fini in reverse after
+      atexit handlers. They are GC roots. A startup name/type
+      mismatch is a link error, never a silent drop. Partial linking
+      (`-r`) still rejects priority/fini/preinit arrays loudly.
+      Regression: `startup_arrays`, `startup_arrays_gc`,
+      `section_routing`, `hosted_rodata_noload`, `startup_mismatch`
+      in `tools/verify/linker_tests.py`;
+      `test_noload_canonical_sections` in
+      `tools/verify/baremetal_test.py`.
+
 ## Known limitations (documented, not bugs)
 
 - The own ELF linker emits static executables, including the x86-64
@@ -582,4 +613,4 @@ Sprint 930: `installed_neon_gate.py --stage-fixtures DIR` stages the inputs from
 
 ## Hosted startup arrays
 
-Unprioritized GNU `constructor` functions are represented in raw and GNU-text ELF objects as `.init_array` entries with function-address relocations. The static linker appends these arrays contiguously in input order in the writable segment, gives the startup code `__init_array_start` and `__init_array_end`, and treats the entries as roots under `--gc-sections`. Musl's startup and the no-CRT ZeroRT wrapper use those bounds. JIT calls the equivalent marked functions after relocation and before `main`. This slice is limited to parameterless void constructors. Constructor priorities, destructor scheduling and non-ELF startup are outside it.
+Unprioritized GNU `constructor` functions are represented in raw and GNU-text ELF objects as `.init_array` entries with function-address relocations. The static linker appends these arrays contiguously in input order in the writable segment, gives the startup code `__init_array_start` and `__init_array_end`, and treats the entries as roots under `--gc-sections`. Musl's startup and the no-CRT ZeroRT wrapper use those bounds. JIT calls the equivalent marked functions after relocation and before `main`. This slice is limited to parameterless void constructors. Foreign priority `.init_array.NNNNN`, `.preinit_array`, and `.fini_array` sections are placed and run in GNU order since Sprint 1443 (item 23 above); non-ELF startup remains outside it.

@@ -1073,8 +1073,87 @@ SECTIONS {
             f"_edata not past _sdata: {s['_sdata']['value']:#x}..{s['_edata']['value']:#x}"
         assert s["_sbss"]["value"] >= s["_edata"]["value"], \
             f".bss overlaps NOLOAD .data: sbss {s['_sbss']['value']:#x} edata {s['_edata']['value']:#x}"
-        assert s["my_bss"]["value"] >= s["_edata"]["value"]
+        # Sprint 1443: .data inputs stay in the NOLOAD .data extent
+        # (zerocc emits zero-init my_bss as .data); before, NOLOAD
+        # routing folded them into .bss past _edata.
+        assert s["_sdata"]["value"] <= s["my_data"]["value"] < s["_edata"]["value"]
+        assert s["_sdata"]["value"] <= s["my_bss"]["value"] < s["_edata"]["value"]
         print("ok   NOLOAD canonical .data extent accounted, .bss after _edata")
+
+
+def test_noload_canonical_sections():
+    # Sprint 1443: (NOLOAD) on canonical .text/.rodata/.data routes
+    # to that output section as SHT_NOBITS with memsz accounted.
+    # Before: .text (NOLOAD) segfaulted zerocc, .rodata (NOLOAD)
+    # silently folded into .bss (value 0, RAM address), and .data
+    # (NOLOAD) contents likewise landed in .bss.
+    mem = """
+MEMORY {
+    ROM (rx)  : ORIGIN = 0x08000000, LENGTH = 256K
+    RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 64K
+}
+ENTRY(Reset_Handler)
+"""
+    body = {
+        ".text": ".text (NOLOAD) : { *(.text*) } > ROM\n"
+                 "    .rodata : { *(.rodata*) } > ROM\n"
+                 "    .data : { *(.data*) } > RAM AT> ROM\n"
+                 "    .bss : { *(.bss*) } > RAM\n",
+        ".rodata": ".text : { *(.text*) } > ROM\n"
+                   "    .rodata (NOLOAD) : { *(.rodata*) } > ROM\n"
+                   "    .data : { *(.data*) } > RAM AT> ROM\n"
+                   "    .bss : { *(.bss*) } > RAM\n",
+        ".data": ".text : { *(.text*) } > ROM\n"
+                 "    .rodata : { *(.rodata*) } > ROM\n"
+                 "    .data (NOLOAD) : { *(.data*) } > RAM\n"
+                 "    .bss : { *(.bss*) } > RAM\n",
+    }
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        c_path = tmp / "main.c"
+        c_path.write_text(
+            '__attribute__((section(".rodata"))) const int ro = 7;\n'
+            "int dat = 42; int bssv;\n"
+            "void Reset_Handler(void) { bssv = dat + ro; }\n")
+        for sec_name, sections in body.items():
+            ld_path = tmp / "noload.ld"
+            ld_path.write_text(mem + "SECTIONS {\n    " + sections + "}\n")
+            out = tmp / "noload.elf"
+            res = subprocess.run([str(ZEROCC), "--target", "thumb",
+                                  str(c_path), "-T", str(ld_path),
+                                  "-o", str(out)],
+                                 capture_output=True, text=True, timeout=10)
+            assert res.returncode == 0, \
+                f"{sec_name} (NOLOAD) link failed rc={res.returncode}: {res.stderr}"
+            elf = parse_elf(out)
+            secs = {s["name"]: s for s in elf["shdrs"] if s["name"]}
+            assert sec_name in secs, f"{sec_name} section missing: {list(secs)}"
+            sec = secs[sec_name]
+            assert sec["type"] == 8, \
+                f"{sec_name} (NOLOAD) type {sec['type']} != SHT_NOBITS"
+            assert sec["size"] > 0, f"{sec_name} (NOLOAD) memsz is 0"
+            syms = elf["syms"]
+            # Symbols stay in their canonical region/section.
+            assert 0x08000000 <= syms["ro"]["value"] < 0x08040000, \
+                f"ro outside ROM: {syms['ro']['value']:#x}"
+            assert syms["dat"]["value"] >= 0x20000000, \
+                f"dat outside RAM: {syms['dat']['value']:#x}"
+            assert syms["Reset_Handler"]["value"] & ~1 >= 0x08000000
+        # Non-canonical NOLOAD cannot be honored: diagnose, not ignore.
+        ld_path = tmp / "bad_noload.ld"
+        ld_path.write_text(
+            mem + "SECTIONS {\n"
+            "    .text : { *(.text*) } > ROM\n"
+            "    .mysec (NOLOAD) : { *(.rodata*) } > ROM\n"
+            "    .data : { *(.data*) } > RAM AT> ROM\n"
+            "    .bss : { *(.bss*) } > RAM\n}\n")
+        res = subprocess.run([str(ZEROCC), "--target", "thumb",
+                              str(c_path), "-T", str(ld_path),
+                              "-o", str(tmp / "bad.elf")],
+                             capture_output=True, text=True, timeout=10)
+        assert res.returncode != 0 and ".mysec" in res.stderr, \
+            f"non-canonical NOLOAD not diagnosed: rc={res.returncode} {res.stderr}"
+        print("ok   NOLOAD canonical .text/.rodata/.data, non-canonical diagnosed")
 
 
 def test_overlay_diagnostic_no_hang():
@@ -1195,6 +1274,7 @@ def main():
     test_unknown_region_diagnostic()
     test_explicit_vma()
     test_noload_canonical_data()
+    test_noload_canonical_sections()
     test_overlay_diagnostic_no_hang()
     test_unsupported_script_constructs()
 

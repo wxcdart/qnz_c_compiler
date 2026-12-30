@@ -1155,6 +1155,128 @@ def case_align8192():
               f"own rc={code} system rc={scode} {serr.strip()} (want 42)")
 
 
+def case_startup_arrays():
+    # Sprint 1443: foreign priority .init_array.NNNNN, .fini_array,
+    # and .preinit_array were silently dropped.  GNU order: preinit,
+    # init ascending priority, unprioritized, main, atexit, fini
+    # reverse.  Differential against a gcc link of the same object.
+    expect = ("preinit\ninit50\ninit101\nctor\nmain\n"
+              "atexit\nfinidef\nfini101\nfini50\n")
+    with tempfile.TemporaryDirectory(prefix="zerocc_startup_") as work:
+        obj = os.path.join(work, "startup_arrays.o")
+        p = subprocess.run(["gcc", "-c", src("startup_arrays.c"), "-o", obj],
+                           capture_output=True, text=True)
+        if p.returncode != 0:
+            check("startup_arrays", False, f"gcc compile failed: {p.stderr}")
+            return
+        for label, flags in (("startup_arrays", ()),
+                             ("startup_arrays_gc", ("--gc-sections",))):
+            exe = os.path.join(work, label)
+            rc, _, err = zc(["--zerocc-link", *flags, obj, "-o", exe])
+            if rc != 0:
+                check(label, False, f"link failed: {err.strip()}")
+                continue
+            code, out = run_exe(exe)
+            check(label, code == 0 and out == expect,
+                  f"rc={code} out={out!r}")
+        sexe, serr = link_system(work, [obj], exe="startup_sys")
+        scode, sout = run_exe(sexe) if sexe else (None, "")
+        check("startup_arrays_system", scode == 0 and sout == expect,
+              f"rc={scode} out={sout!r} {serr.strip()}")
+
+
+def case_section_routing():
+    # Sprint 1443: NOBITS input into content .data zero-fills (was
+    # heap garbage), PROGBITS input into .bss keeps its initializer
+    # (was silently dropped), hosted .rodata (NOLOAD) is not loaded
+    # (was folded into .bss), and a startup section with mismatched
+    # name/type fails loudly instead of dropping its entries.
+    asm = """
+    .section .bss.progbits,"aw",@progbits
+    .globl pbval
+    .align 8
+pbval: .quad 42
+    .section .data.nobits,"aw",@nobits
+    .globl nbval
+    .align 8
+nbval: .skip 64
+    .section .data.after,"aw",@progbits
+    .globl afterval
+    .align 8
+afterval: .quad 7
+    .text
+    .globl main
+main:
+    cmpq $42,pbval(%rip)
+    jne 1f
+    cmpq $0,nbval(%rip)
+    jne 1f
+    cmpq $0,nbval+56(%rip)
+    jne 1f
+    cmpq $7,afterval(%rip)
+    jne 1f
+    mov $42,%eax
+    ret
+1:  mov $13,%eax
+    ret
+"""
+    with tempfile.TemporaryDirectory(prefix="zerocc_routing_") as work:
+        asm_path = os.path.join(work, "routing.s")
+        Path(asm_path).write_text(asm)
+        obj = os.path.join(work, "routing.o")
+        p = subprocess.run(["gcc", "-c", asm_path, "-o", obj],
+                           capture_output=True, text=True)
+        if p.returncode != 0:
+            check("section_routing", False, f"assemble failed: {p.stderr}")
+            return
+        exe = os.path.join(work, "routing_app")
+        rc, _, err = zc(["--zerocc-link", "--no-zerocc-rt", obj, "-o", exe])
+        code = run_exe(exe)[0] if rc == 0 else None
+        sexe, _ = link_system(work, [obj], exe="routing_sys")
+        scode = run_exe(sexe)[0] if sexe else None
+        check("section_routing", code == 42 and scode == 42,
+              f"own rc={code} system rc={scode} {err.strip()} (want 42)")
+
+        # Hosted script .rodata (NOLOAD): ro is not loaded (reads 0),
+        # .data/.bss keep their values; the section stays .rodata.
+        c_path = os.path.join(work, "noload.c")
+        Path(c_path).write_text(
+            '__attribute__((section(".rodata"))) const int ro = 7;\n'
+            "int dat = 42; int bssv;\n"
+            "int main(void) { return (ro == 0 && dat == 42 && bssv == 0)"
+            " ? 42 : 13; }\n")
+        ld_path = os.path.join(work, "noload.ld")
+        Path(ld_path).write_text(
+            "SECTIONS {\n .text : { *(.text*) }\n"
+            " .rodata (NOLOAD) : { *(.rodata*) }\n"
+            " .data : { *(.data*) }\n .bss : { *(.bss*) *(COMMON) }\n}\n")
+        exe = os.path.join(work, "noload_app")
+        rc, _, err = zc(["--zerocc-link", "-T", ld_path, c_path, "-o", exe])
+        code = run_exe(exe)[0] if rc == 0 else None
+        check("hosted_rodata_noload", code == 42,
+              f"rc={code} {err.strip()} (want 42)")
+
+        # Startup name/type mismatch: INIT_ARRAY type under a foreign
+        # name (objcopy rename; gas auto-corrects the type by name).
+        bad_obj = os.path.join(work, "bad.o")
+        p = subprocess.run(["gcc", "-c", src("startup_arrays.c"),
+                            "-o", bad_obj],
+                           capture_output=True, text=True)
+        if p.returncode == 0:
+            p = subprocess.run(
+                ["objcopy", "--rename-section",
+                 ".init_array.00050=.myinit", bad_obj],
+                capture_output=True, text=True)
+        if p.returncode != 0:
+            check("startup_mismatch", False, f"fixture failed: {p.stderr}")
+            return
+        rc, _, err = zc(["--zerocc-link", "--no-zerocc-rt", bad_obj,
+                         "-o", os.path.join(work, "bad_app")])
+        check("startup_mismatch",
+              rc != 0 and "mismatched type" in err,
+              f"rc={rc} err={err.strip()!r}")
+
+
 def case_strip_bss_preservation():
     strip = shutil.which("strip")
     if not strip:
@@ -1355,6 +1477,8 @@ def main(argv=None):
     case_strip_bss_preservation()
     case_hosted_t_script()
     case_align8192()
+    case_startup_arrays()
+    case_section_routing()
 
     print("-- x86-64 relocatable partial linking --")
     case_partial_link()
