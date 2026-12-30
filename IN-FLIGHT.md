@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1433 | [Declare the remaining musl unistd.h functions (Joint 4 header parity)](in-flight/1433.md) | Instinct compiler lane | claimed | `6e4dbdb9035629542f988ee2b4a8b1339c8edc8b` | 2027-01-06T10:16:42-05:00 |  |
+| 1434 | [time.h and sys/time.h parity with musl, including ILP32 struct timeval (Joint 4)](in-flight/1434.md) | Instinct compiler lane | claimed | `2bb219e9fb0b2525473a3072c6bce3e6df79c9ca` | 2027-01-06T11:06:26-05:00 | after 1433 |
 
 ## Parked claims
 
