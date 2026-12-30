@@ -4,6 +4,14 @@
 #include "zero_cc/core/virtual_headers_file_lockf.h"
 #include "zero_cc/core/virtual_headers_posix_types.h"
 
+/* musl features.h: which profiles see BSD, XSI and legacy usleep names. */
+#define ZC_UNISTD_BSD \
+    "defined(_GNU_SOURCE) || defined(_BSD_SOURCE) || defined(_DEFAULT_SOURCE) || " \
+    "defined(_ALL_SOURCE) || (!defined(_POSIX_SOURCE) && !defined(_POSIX_C_SOURCE) && " \
+    "!defined(_XOPEN_SOURCE) && !defined(__STRICT_ANSI__))"
+#define ZC_UNISTD_XSI ZC_UNISTD_BSD " || defined(_XOPEN_SOURCE)"
+#define ZC_UNISTD_USLEEP ZC_UNISTD_BSD " || (defined(_XOPEN_SOURCE) && _XOPEN_SOURCE+0 < 700)"
+
 /* Owns the virtual unistd.h payload. Header routing stays in the preprocessor. */
 static inline const char *zc_builtin_unistd_h(void) {
     return
@@ -57,6 +65,13 @@ static inline const char *zc_builtin_unistd_h(void) {
 #include "zero_cc/core/virtual_headers_unistd_exec.def"
 #undef ZC_UNISTD_NORETURN
 #undef ZC_UNISTD_EXEC
+#define ZC_UNISTD_POSIX(ret, name, params) #ret " " #name #params ";\n"
+#define ZC_UNISTD_IF(profile) "#if " ZC_UNISTD_##profile "\n"
+#define ZC_UNISTD_END "#endif\n"
+#include "zero_cc/core/virtual_headers_unistd_posix.def"
+#undef ZC_UNISTD_END
+#undef ZC_UNISTD_IF
+#undef ZC_UNISTD_POSIX
         "#endif\n"
         "int access(const char *path, int mode);\n"
         "int pipe(int pipefd[2]);\n"

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1433: the virtual Linux `unistd.h` declares the 45 remaining musl functions (for
+  example `sleep`, `fork`, `setuid` and `gethostname`) under musl's feature guards.
 - Sprint 1432: at `-O3`, a partially unrolled loop no longer computes a wrong trip count from
   stale flags (seen on AArch32 as a wrong sum after an earlier function call).
 - Sprint 1431: on AArch32, a record of 8 bytes or less no longer changes how the other

@@ -61,6 +61,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-30
 
+- **Sprint 1433** — remaining musl `unistd.h` declarations.
 - **Sprint 1432** — flag DCE keeps compares the unroller builds.
 - **Sprint 1431** — AArch32 small records stay inside VFP group signatures.
 - **Sprint 1428** — AArch32 far label addresses; no cloning of functions with static label tables.

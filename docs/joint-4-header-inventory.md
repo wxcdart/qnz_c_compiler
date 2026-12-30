@@ -682,6 +682,13 @@ terminal names, configuration buffers and file lengths above 32 bits
 through both header routes, using the same configured musl provider.
 The header precedence, underlying types, and non-Linux payload are unchanged.
 
+### Remaining Linux unistd functions (Sprint 1433)
+
+The virtual Linux `unistd.h` declares the last 45 names from the default
+unresolved ledger, with musl signatures and musl's XSI, BSD and `usleep`
+guards. 360 declared-or-not checks against musl across eight feature profiles
+matched. Cross targets check signatures only; runtime calls run on x86-64.
+
 ### Linux process-image operations (Sprint 1226)
 
 The virtual Linux `unistd.h` matches musl for `execl`, `execle`, `execlp`,
