@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1438: the ABI matrix now runs in hosted CI (Heavy workflow, `abi-matrix` job) with
+  pinned GCC 15.3 cross toolchains; its known-wrong list may only shrink.
 - Sprint 1443: own-linker NOLOAD, section routing, and startup
   arrays are no longer silent. `.text (NOLOAD)` scripts segfaulted
   the linker and `.rodata (NOLOAD)` folded into `.bss`; NOLOAD now

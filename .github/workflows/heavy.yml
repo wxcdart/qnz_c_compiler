@@ -19,6 +19,8 @@ on:
       - 'include/**'
       - 'test/isa_qemu/**'
       - 'test/simd/**'
+      - 'test/abi_interop/**'
+      - 'tools/toolchain/**'
       - 'tools/verify/**'
       - 'Makefile'
       - '.github/workflows/heavy.yml'
@@ -36,6 +38,8 @@ on:
       - 'include/**'
       - 'test/isa_qemu/**'
       - 'test/simd/**'
+      - 'test/abi_interop/**'
+      - 'tools/toolchain/**'
       - 'tools/verify/**'
       - 'Makefile'
       - '.github/workflows/heavy.yml'
@@ -50,6 +54,30 @@ env:
   BOOTLIN_SHA256: cde893afab04ac7dcd15c46aac214ff550441b982536124c88a71146a0eeedd3
 
 jobs:
+  # Joint 11 slice H: the type-by-boundary ABI matrix against GCC, five
+  # targets plus ms_abi. The known-wrong list may only shrink.
+  abi-matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make binutils python3 qemu-user-static xz-utils
+
+      - name: Set up the matrix reference compilers
+        run: bash tools/toolchain/setup_abi_matrix_cross.sh "$RUNNER_TEMP/abi-cross"
+
+      - name: Build ZeroCC
+        run: make -j"$(nproc)" build/bin/zerocc
+
+      - name: ABI matrix
+        run: |
+          export PATH="$RUNNER_TEMP/abi-cross/bin:$PATH"
+          make test-abi-matrix
+
   simd-full:
     runs-on: ubuntu-24.04
     timeout-minutes: 90

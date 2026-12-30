@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-30 — Updated `build-and-verification.md`
+- **Sprint 1438** — ABI matrix (`make test-abi-matrix`) runs in the Heavy workflow with pinned cross toolchains
+
 ## 2026-12-30 — Updated `own-linker.md`
 - Sprint 1443: NOLOAD canonical routing, section-type routing, startup arrays in GNU order
 
