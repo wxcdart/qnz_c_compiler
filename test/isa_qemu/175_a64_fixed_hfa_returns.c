@@ -1,6 +1,6 @@
 /* Sprint 1277: AArch64 HFA results (1..4 float, double or long double
  * members) come back in v0..v3, on every return path and call form.
- * isa-skip: x86_64 aarch32 riscv64 riscv32
+ * isa-skip: x86_64 riscv64 riscv32
  * Define HFA_RET_CALLER or HFA_RET_PROVIDER for separate compiler TUs.
  */
 #include <stdarg.h>

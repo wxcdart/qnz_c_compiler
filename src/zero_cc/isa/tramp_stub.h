@@ -342,7 +342,8 @@ static inline ZcA32GroupPlace zc_a32_group_place(const ZeroCCType *t,
     pl.words = t->tag == TYPE_PTR || (zero_cc_type_is_integer(t) && t->size == 16)
                    ? 1 : (int)((t->size + 3) / 4);
     if (pl.words < 1) pl.words = 1;
-    if (zc_a32_composite_competitor(t)) {
+    bool record = t->tag == TYPE_STRUCT || t->tag == TYPE_UNION;
+    if (zc_a32_composite_competitor(t) || (record && t->align >= 8)) {
         Abi32A32Words place = abi32_a32_place_words(*gpr, *stack,
                                                      (unsigned)pl.words, t->align >= 8);
         pl.gpr_words = place.core_words;
@@ -419,11 +420,40 @@ static inline bool zc_tramp_ilp32_sret(const ZeroCCCompiler *c,
 /* Plain scalar fixed prototypes need the word planner as well: VFP
  * backfill, overflow slots and the hidden result word are not expressible
  * as the legacy list of 64-bit FP units. */
+/* Records need the word planner too: the unit list copies stack words
+ * through d7, which may hold the last FP argument. */
+static inline bool zc_tramp_a32_record_signature(const ZeroCCType *params, size_t n) {
+    bool has_record = false;
+    for (size_t i = 0; i < n; i++) {
+        const ZeroCCType *t = &params[i];
+        /* Without a group signature lowering does not place VFP objects the
+         * way the word planner does; those keep the unit list. */
+        if (zc_a32_vfp_shape(t).kind > A32_VFP_SCALAR) return false;
+        if ((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && !t->is_vla_struct) {
+            has_record = true;
+            continue;
+        }
+        if (!zc_a32_vfp_supported_param(t, zc_a32_vfp_shape(t))) return false;
+    }
+    return has_record;
+}
+
+/* Outside a VFP group signature, lowering passes a record over 8 bytes
+ * that is not a VFP object as one pointer word. */
+static inline ZcA32GroupPlace zc_tramp_a32_param_place(const ZeroCCType *t, bool group,
+        uint32_t *used, int *gpr, int *stack) {
+    ZeroCCType pointer = {.tag = TYPE_PTR, .size = 4, .align = 4};
+    bool by_ref = !group && (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
+                  t->size > 8 && zc_a32_vfp_shape(t).kind == A32_VFP_NONE;
+    return zc_a32_group_place(by_ref ? &pointer : t, used, gpr, stack);
+}
+
 static inline bool zc_tramp_a32_uses_word_plan(const ZeroCCFunction *nf) {
     size_t captures = nf->nested_captured_count;
     if (nf->is_variadic || nf->param_count < captures || !nf->param_types)
         return false;
     return zc_tramp_fixed_scalar(nf) ||
+           zc_tramp_a32_record_signature(nf->param_types + captures, nf->param_count - captures) ||
            (zc_a32_group_signature(nf->param_types + captures, nf->param_count - captures) &&
             zc_a32_group_signature(nf->param_types, nf->param_count));
 }
@@ -445,8 +475,9 @@ static inline bool zero_cc_tramp_a32_group_build(const ZeroCCFunction *nf,
     if (U > ZERO_CC_MAX_PARAMS) return false;
     uint32_t used = 0;
     int gpr = has_sret ? 1 : 0, stack = 0;
+    bool group = zc_a32_group_signature(nf->param_types + C, U);
     for (size_t ui = 0; ui < U; ui++)
-        entry[ui] = zc_a32_group_place(&nf->param_types[C + ui], &used, &gpr, &stack);
+        entry[ui] = zc_tramp_a32_param_place(&nf->param_types[C + ui], group, &used, &gpr, &stack);
     p->entry_stack_n = stack;
 
     /* Final placements: sret, captures and goto pairs are core words
@@ -473,8 +504,8 @@ static inline bool zero_cc_tramp_a32_group_build(const ZeroCCFunction *nf,
                 return false;
         }
     for (size_t ui = 0; ui < U; ui++) {
-        ZcA32GroupPlace fin = zc_a32_group_place(&nf->param_types[C + ui],
-                                                 &used, &gpr, &stack);
+        ZcA32GroupPlace fin = zc_tramp_a32_param_place(&nf->param_types[C + ui], group,
+                                                       &used, &gpr, &stack);
         const ZcA32GroupPlace *en = &entry[ui];
         for (int w = 0; w < fin.words; w++) {
             int src, src_off;

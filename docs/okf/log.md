@@ -44,6 +44,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-30
 
+- **Sprint 1427** — AArch32 nested stubs place record parameters by words.
 - **Sprint 1426** — member and table-entry calls keep the returned record fields.
 - **Sprint 1425** — RV32 ilp32d records with FP fields use FP registers.
 - **Sprint 1424** — AArch32 short-vector aggregates and long double records.

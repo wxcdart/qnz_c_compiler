@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1427: on AArch32, a nested function called through a pointer with a record parameter
+  no longer loses a floating-point argument.
 - Sprint 1426: on AArch32 and RISC-V, records returned by calls through struct members, table
   entries or returned function pointers arrive intact. This also fixes a Sprint 1425 crash on
   RV32 for such calls returning records with `float` and integer fields.

@@ -1,7 +1,7 @@
 /* Records with FP members through nested-function pointers and direct calls,
  * before and after each argument register bank is full.
- * isa-skip: x86_64 aarch32 riscv32 (their nested stubs still fail some of
- * these shapes; tracked for Joint 11). */
+ * isa-skip: x86_64 riscv32 (their nested stubs still fail some of these
+ * shapes; tracked for Joint 11). */
 int printf(const char*,...);
 typedef struct { double x,y; } D2;
 typedef struct { float x,y,z; } F3;
