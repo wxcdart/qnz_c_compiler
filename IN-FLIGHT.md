@@ -6,7 +6,9 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1435 | [AArch32 unions and over-aligned records pass by value as AAPCS (Joint 11)](in-flight/1435.md) | Instinct compiler lane | claimed | `129a3ccd5b53c4df8203711ca4dc5881d1b69e6f` | 2027-01-06T12:16:07-05:00 |  |
 
 ## Parked claims
 
