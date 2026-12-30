@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-30T22:00:48Z
+timestamp: 2026-12-30T22:03:43Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -14,6 +14,9 @@ status: active
 
 ## 2026-12-30 — Updated `frontend-and-types.md`
 - **Sprint 1448** — built-in `signal.h` / `pthread.h` types share glibc include guards; `<sys/wait.h>` compiles again
+## 2026-12-30 — Updated `abi-sysv-x86_64.md`
+- Sprint 1450: use element alignment for AArch64 complex HFA stack slots (clears aarch64 cdouble fixed/ind/vn overflow)
+
 ## 2026-12-30 — Updated `abi-sysv-x86_64.md`
 - Sprint 1449: preserve VREG_0/VREG_2 before stack-slot LEA in lower_call_complex_ret (clears cint ret-L7 on AArch64/RV64/AArch32)
 

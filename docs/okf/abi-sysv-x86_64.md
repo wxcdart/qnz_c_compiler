@@ -4,7 +4,7 @@ title: System V AMD64 ABI & Struct Calling Conventions (sret)
 description: Complete x86-64 System V ABI rules implemented in ZeroCC, including register assignment, by-value struct arguments, and hidden pointer (sret) returns for >16 byte structs.
 resource: abi/sysv-x86_64
 tags: [abi, x86_64, sret, structs, calling-convention, funcptr]
-timestamp: 2026-12-30T22:00:48Z
+timestamp: 2026-12-30T22:03:43Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -160,3 +160,4 @@ are not preserved around System V calls, and `__builtin_ms_va_start` is not
 supported on the Linux host.
 
 - **Integer `_Complex` return capture (Sprint 1449)**: `lower_call_complex_ret` (`ir/lowering/complex_abi.c`) saves `VREG_0`/`VREG_2` before emitting `ir_emit_lea` for the stack materialization object so register allocation cannot clobber the return register on high-argument calls (`cint ret-L7` on AArch64, RV64, and AArch32).
+- **AArch64 `_Complex double` HFA stack alignment (Sprint 1450)**: `zc_a64_hfa_classify` (`ir/lowering/a64_var_hfa.h`) uses `hfa.lane_bytes` (8 for `_Complex double`) rather than `type_align(type)` (16) for `stack_alignment_slots`, clearing all 20 `aarch64 cdouble` overflow rows (`fixed-D6..D9`, `fixed-F6..F9`, `ind-D7`, `vn-D7`).

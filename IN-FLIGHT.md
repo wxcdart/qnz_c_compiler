@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1450 | [Use element alignment for AArch64 complex HFA stack slots (Joint 11)](in-flight/1450.md) | Develop | claimed | `88b081268ee37ef509c3a72ec91811cd54cc82f9` | 2027-01-06T17:02:00-05:00 | after 1449 |
 | 1451 | [Fix AArch64 and RV64 complex double nested-stub overflow (Joint 11)](in-flight/1451.md) | Develop | claimed | `4bb02285a197a437b38ad1e565e2aa9521a277eb` | 2027-01-06T17:06:00-05:00 | after 1449,1450 |
 
 ## Parked claims

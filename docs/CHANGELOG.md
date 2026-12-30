@@ -5,6 +5,11 @@
 - Sprint 1448: on a glibc Linux host, including `<sys/wait.h>`, `<sys/select.h>`, `<sys/epoll.h>`,
   `<spawn.h>` or `<ucontext.h>` alongside the built-in `signal.h` compiles again (broken by 1444),
   as does `<sched.h>` after `<pthread.h>`.
+- Sprint 1450: Joint 11 AArch64 `_Complex double` HFA stack alignment.
+  `zc_a64_hfa_classify` (`src/zero_cc/ir/lowering/a64_var_hfa.h`) now uses
+  `hfa.lane_bytes` (8) instead of `type_align(type)` (16) for
+  `stack_alignment_slots`, clearing 20 `aarch64 cdouble` overflow rows.
+
 - Sprint 1449: Joint 11 `cint ret-L7` fix. `lower_call_complex_ret`
   (`src/zero_cc/ir/lowering/complex_abi.c`) now saves `VREG_0`/`VREG_2`
   before emitting `ir_emit_lea` for the stack materialization object,

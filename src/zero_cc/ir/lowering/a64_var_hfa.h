@@ -119,7 +119,8 @@ static inline ZcA64VarHfa zc_a64_hfa_classify(const TypeInfo *type, ZcA64HfaUse 
             return (ZcA64VarHfa){0};
     }
     hfa.stack_slots = (unsigned)((type_size(type) + 7) / 8);
-    hfa.stack_alignment_slots = type_align(type) > 8 ? 2 : 1;
+    size_t align = type->kind == TYPE_KIND_COMPLEX ? hfa.lane_bytes : type_align(type);
+    hfa.stack_alignment_slots = align > 8 ? 2 : 1;
     return hfa;
 }
 
