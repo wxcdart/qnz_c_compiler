@@ -13,6 +13,8 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1437 | [AArch32 variadic vectors and doubleword padding for unnamed expression arguments (Joint 11)](in-flight/1437.md) | Instinct compiler lane | claimed | `daf69e05c126c5ee8dc31c073caf8e14aa481ebf` | 2027-01-06T14:10:09-05:00 |  |
 | 1438 | [Run the ABI matrix in hosted CI (Joint 11 slice H)](in-flight/1438.md) | Instinct compiler lane | claimed | `48e38e3a06da113d411fbacf086c8e4db4947bd2` | 2027-01-06T14:14:18-05:00 |  |
 | 1444 | [signal.h and poll.h parity with musl (Joint 4)](in-flight/1444.md) | Develop | claimed | `d227dccfcc45775a6bf7745a579dbc012ac52dbe` | 2027-01-06T15:25:00-05:00 |  |
+| 1445 | [pthread.h parity with musl (Joint 4)](in-flight/1445.md) | Develop | claimed | `0aa38b489983a9660a55bd4c0a4fe17488fd77cf` | 2027-01-06T15:31:00-05:00 | after 1444 |
+| 1446 | [math.h long double parity with musl (Joint 4 closeout)](in-flight/1446.md) | Develop | claimed | `0aa38b489983a9660a55bd4c0a4fe17488fd77cf` | 2027-01-06T15:31:00-05:00 | after 1444,1445 |
 
 ## Parked claims
 
