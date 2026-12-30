@@ -1866,9 +1866,15 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
     /* RV64 allows an unaligned two-word aggregate to straddle a7 and
      * the stack, but an explicitly 16-aligned pair cannot straddle. */
     if (c->tgt.isa == ISA_RISCV64 && is_callee_variadic && param_idx > named_params &&
-        arg_is_struct_u && arg_struct_sz == 16 && vec_ty && type_align(vec_ty) > 8)
+        arg_struct_sz == 16 && vec_ty && (arg_is_struct_u || type_is_vector(vec_ty)) && type_align(vec_ty) > 8)
         zc_call_align_vararg_pair(c, gp_regs_avail, gp_stream, int_arg_idx,
                                   int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+    /* RV64: a 16-byte-aligned value wholly on the stack starts an even slot. */
+    if (c->tgt.isa == ISA_RISCV64 && *gp_stream >= gp_regs_avail && (*stack_arg_count & 1)) {
+        const ZeroCCType *pf = param_idx >= 1 && param_idx <= eff_param_count ? &eff_params[param_idx - 1] : NULL;
+        if (pf ? pf->size == 16 && pf->align == 16
+               : vec_ty && type_size(vec_ty) == 16 && type_align(vec_ty) == 16) (*stack_arg_count)++;
+    }
     bool big_struct_ptr_conv = false;
     bool big_mem_arg = false;    /* Sprint 158 (x86-64): >16B struct arg
                                   * rides the CALLER STACK as a value

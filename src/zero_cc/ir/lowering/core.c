@@ -909,6 +909,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 if (c->tgt.isa == ISA_AARCH64 && num_chunks == 2 && sym->type.tag != TYPE_USER_0 && !sym->type.is_vla_struct &&
                     int_idx == BE(c)->conv->int_arg_reg_count - 1) int_idx++; /* C.13 */
+                if (c->tgt.isa == ISA_RISCV64 && sym->type.size == 16 && sym->type.align == 16 &&
+                    !(fn->is_nested && p < fn->nested_captured_count) &&
+                    int_idx >= BE(c)->conv->int_arg_reg_count) stack_idx += stack_idx & 1;
                 for (int ch = 0; ch < num_chunks; ch++) {
                     int32_t chunk_off = sym->stack_offset - ch * 8;
                     if (int_idx < BE(c)->conv->int_arg_reg_count) {

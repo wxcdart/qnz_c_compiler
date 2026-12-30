@@ -107,6 +107,8 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
             ue_reg[ue_n++] = e_gpr++;
             continue;
         }
+        if (!is_32 && !isfp && t->size == 16 && t->align == 16 && e_gpr >= 8)
+            e_shared += e_shared & 1; /* 16-byte stack slot */
         for (int w = 0; w < slots; w++) {
             /* Each word of a two-word value (record, or RV32 long long)
              * has its own entry register. */
@@ -180,6 +182,10 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
         const ZeroCCType *t = &nf->param_types[C + ui];
         int slots = zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
         bool isfp = zero_cc_tramp_unit_is_fp(t);
+        if (!is_32 && !isfp && t->size == 16 && t->align == 16 && gpr_run >= 8 &&
+            (decl_stack_run & 1) && n < ZERO_CC_TRAMP_MAX_UNITS) /* unused pad word */
+            u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++,
+                                       .src = 3, .src_off = entry_st_off};
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;

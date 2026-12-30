@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1421: on RV64, `__int128`, 16-byte vectors and 16-byte-aligned records passed
+  wholly on the stack now start on a 16-byte slot, as GCC does, including through
+  nested-function pointers. 24 known-wrong ABI matrix row directions are cleared.
 - Sprint 1420: the landing lease now runs the candidate tree's claims
   checker (tree + landing range) inside `land()` before any queue write
   or push, failing closed. A commit the hosted Claims workflow would

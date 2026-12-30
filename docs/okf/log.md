@@ -44,6 +44,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-29
 
+- **Sprint 1421** — RV64 16-byte-aligned stack arguments take an even slot.
 - **Sprint 1416** — AArch64 nested-function stubs accept vector parameters.
 - **Sprint 1415** — AArch64 variadic vectors use SIMD registers.
 - **Sprint 1413** — AArch64 records of short vectors are homogeneous aggregates (SIMD registers).

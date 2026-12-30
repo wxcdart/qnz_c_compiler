@@ -147,6 +147,8 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
             continue;
         }
         if (c->tgt.isa == ISA_AARCH64) a64_tramp_entry_pair(&e_gpr, &e_shared, t);
+        if (c->tgt.isa == ISA_RISCV64 && !isfp && t->size == 16 && t->align == 16 && e_gpr >= 8)
+            e_shared += e_shared & 1; /* 16-byte stack slot */
         if (zc_x87_tramp_stack_words(t, ext80)) e_shared = (e_shared + 1) & ~1;
         bool entry_mem = memory_words || zc_tramp_record_spills(c, nf, t, e_gpr, e_fp);
         if (entry_mem && is_x86 && t->align > 8) e_shared = (e_shared + 1) & ~1;
@@ -281,6 +283,10 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
             a64_tramp_even(p->u, &n, &gpr_run, &decl_stack_run, t);
             if (gpr_run == 7 && a64_tramp_pair(t)) gpr_run = 8;
         }
+        if (c->tgt.isa == ISA_RISCV64 && !isfp && t->size == 16 && t->align == 16 &&
+            gpr_run >= p->gpr_cap && (decl_stack_run & 1) && n < ZERO_CC_TRAMP_MAX_UNITS)
+            p->u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++,
+                                          .src = 3, .src_off = p->entry_st_off};
         bool final_mem = memory_words || zc_tramp_record_spills(c, nf, t, gpr_run, fp_run);
         if (final_mem && is_x86 && t->align > 8) decl_stack_run = (decl_stack_run + 1) & ~1;
         for (int w = 0; w < slots; w++) {

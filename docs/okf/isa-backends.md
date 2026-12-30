@@ -367,6 +367,9 @@ and the stack.
 AAPCS64 C.10 (1290, `ir/lowering/a64_pair.h`): `__int128` and records with a
 16-byte-aligned member start at an even register or an aligned stack slot; an
 aligned attribute on the record type does not count.
+RV64 stack alignment (1421): a 16-byte value with 16-byte alignment passed
+wholly on the stack starts an even slot (caller, callee entry and both nested
+stub emitters); variadic vector pairs align like aligned records.
 RV64 LP64D records (1292, `ir/lowering/rv64_fp_record.h`): one or two FP leaves,
 or one FP and one integer leaf, use FA (and one A) register for named arguments
 and returns when both banks have room, else the integer convention. Unions and
