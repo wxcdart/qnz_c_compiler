@@ -1010,7 +1010,13 @@ def case_partial_link():
         # GNU property notes merge like GNU ld -r (Sprint 1279): ordinary
         # GCC objects carry one by default, so rejecting it broke the
         # nightly partial-empty-path case. Hand-written notes keep the
-        # property values exact on any host GCC.
+        # property values exact on any host GCC -- but only if the
+        # assembler does not inject its own: the Bootlin gas defaults
+        # -mx86-used-note=yes and adds a USED-property note to every
+        # object (including the note-less prop_plain), so the merged
+        # output correctly kept a note and partial-property-dropped
+        # failed in nightly (Sprint 1439; GNU ld -r agreed with the
+        # own linker on those inputs). Suppress the injected note.
         def property_obj(name, props):
             desc = b"".join(struct.pack("<III", t, 4, v) + b"\0" * 4 for t, v in props)
             note = struct.pack("<III", 4, len(desc), 5) + b"GNU\0" + desc
@@ -1022,7 +1028,8 @@ def case_partial_link():
             lines += [".text", ".globl " + name, name + ": ret",
                       '.section .note.GNU-stack,"",@progbits']
             (folder / (name + ".s")).write_text("\n".join(lines) + "\n")
-            subprocess.run(["gcc", "-fcf-protection=none", "-c", name + ".s", "-o", name + ".o"],
+            subprocess.run(["gcc", "-fcf-protection=none", "-Wa,-mx86-used-note=no",
+                            "-c", name + ".s", "-o", name + ".o"],
                            cwd=folder, check=True, capture_output=True, text=True)
             return name + ".o"
 

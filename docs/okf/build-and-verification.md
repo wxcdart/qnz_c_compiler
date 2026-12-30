@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-29T14:05:28Z
+timestamp: 2026-12-30T19:25:26Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -787,7 +787,11 @@ source inventory, and stage objects keep repository-relative paths so
 - **`make test-linker` / `test-baremetal`**: own-linker objects + `.a`
   archives into static ET_EXEC vs `gcc -no-pie` (target builds `zero_rt.a`
   for stack-protector symbols; far-rel32 detour pool and static-PIE pinned
-  by `test/linker/far_thunk.c` / `pie_test.c`); baremetal `-T` scripts,
+  by `test/linker/far_thunk.c` / `pie_test.c`); the partial-link GNU
+  property fixtures assemble with `-Wa,-mx86-used-note=no` because the
+  Bootlin gas injects a USED-property note into every object by default
+  (Sprint 1439 — the merge matched GNU ld; the fixture was not hermetic);
+  baremetal `-T` scripts,
   LMA/VMA separation, boundary symbols (`_sidata`, `_sdata`, `_edata`,
   `_sbss`, `_ebss`, `_stack_top`), `__STDC_HOSTED__=0`/`__BAREMETAL__=1`,
   capacity-overflow reporting, all 5 ISAs.

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1439: the partial-link GNU property fixtures in the linker gate are hermetic under
+  the Bootlin assembler, which injects a USED-property note into every object by default;
+  the fixtures now suppress it so the hand-written property values are exact. The own
+  linker's merge already matched GNU ld on those inputs; no linker behavior changed.
 - Sprint 1436: on AArch32, a named record larger than 8 bytes in a variadic function is now
   passed by value; calls from GCC-built code crashed before. The ABI matrix gained a position
   for named arguments of variadic functions, which also lists 73 older failures elsewhere.
