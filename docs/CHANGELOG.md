@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1454: the built-in headers gave three wrong values. `S_IRWXU` was 0755 instead of 0700,
+  `labs`/`llabs` were declared to return `int`, and AArch64 `SIGSTKSZ`/`MINSIGSTKSZ` were smaller
+  than musl's.
 - Sprint 1448: on a glibc Linux host, including `<sys/wait.h>`, `<sys/select.h>`, `<sys/epoll.h>`,
   `<spawn.h>` or `<ucontext.h>` alongside the built-in `signal.h` compiles again (broken by 1444),
   as does `<sched.h>` after `<pthread.h>`.

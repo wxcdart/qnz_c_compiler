@@ -109,7 +109,7 @@ static inline const char *zc_builtin_stat_h(void) {
         "#define S_ISLNK(m) (((m) & 61440) == 40960)\n"
         "#define S_ISFIFO(m) (((m) & 61440) == 4096)\n"
         "#define S_ISCHR(m) (((m) & 61440) == 8192)\n"
-        "#define S_IRWXU 493\n#define S_IRUSR 256\n#define S_IWUSR 128\n#define S_IXUSR 64\n"
+        "#define S_IRWXU 448\n#define S_IRUSR 256\n#define S_IWUSR 128\n#define S_IXUSR 64\n"
         "#define S_IRWXG 56\n#define S_IRGRP 32\n#define S_IWGRP 16\n#define S_IXGRP 8\n"
         "#define S_IRWXO 7\n#define S_IROTH 4\n#define S_IWOTH 2\n#define S_IXOTH 1\n"
         "#endif\n";

@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-30 — Updated `frontend-and-types.md`
+- **Sprint 1454** — built-in `S_IRWXU`, `labs`/`llabs` return types and AArch64 signal stack sizes match musl
+
+## 2026-12-30 — Updated `frontend-and-types.md`
 - **Sprint 1448** — built-in `signal.h` / `pthread.h` types share glibc include guards; `<sys/wait.h>` compiles again
 ## 2026-12-30 — Updated `abi-sysv-x86_64.md`
 - Sprint 1451: fix AArch64 and RV64 _Complex double nested-stub entry overflow (nest-D7)

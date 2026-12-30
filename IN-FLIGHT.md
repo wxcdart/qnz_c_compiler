@@ -10,7 +10,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1452 | [AArch64 and RV64 cfloat/cldouble nested trampolines](in-flight/1452.md) | Walter Chang | implementing | `a840e03c` | 2026-12-31T22:26:18Z |  |
 | 1453 | [AArch32 cint and v2sf/v2si variadic ABI](in-flight/1453.md) | Walter Chang | implementing | `060e6808` | 2026-12-31T22:33:50Z | after 1452 |
-| 1454 | [Wrong built-in header values from the Joint 4 probe](in-flight/1454.md) | Instinct compiler lane | claimed | `0510e9e63fc78d0a4bacb60298a90eb844302b54` | 2027-01-06T17:24:46-05:00 |  |
 
 ## Parked claims
 

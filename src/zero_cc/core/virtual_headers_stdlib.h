@@ -60,7 +60,7 @@ static inline const char *zc_builtin_stdlib_h(void) {
         "char* realpath(const char *path, char *resolved_path);\n"
         "void* qsort(void *base, size_t nmemb, size_t size, int (*compar)(const void *, const void *));\n"
         "void* bsearch(const void *key, const void *base, size_t nmemb, size_t size, int (*compar)(const void *, const void *));\n"
-        "int atoi(const char *nptr);\nint abs(int j);\nint labs(long j);\nint llabs(long long j);\n"
+        "int atoi(const char *nptr);\nint abs(int j);\nlong labs(long j);\nlong long llabs(long long j);\n"
         "#ifndef __linux__\nchar *tmpnam(char *s);\n#endif\n"
         "int rand(void);\nvoid srand(unsigned int seed);\n"
         "#define EXIT_SUCCESS 0\n#define EXIT_FAILURE 1\n"
