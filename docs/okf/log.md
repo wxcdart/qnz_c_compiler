@@ -42,6 +42,10 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 ## 2026-12-29 — Updated `optimization-passes.md`
 - Sprint 1408: LICM store hoisting refuses may-alias in-loop accesses (alias_local miscompile)
 
+## 2026-12-30
+
+- **Sprint 1423** — AArch32 array, complex and long double members count as HFA leaves.
+
 ## 2026-12-29
 
 - **Sprint 1422** — AArch32 records no longer split after a stack argument.

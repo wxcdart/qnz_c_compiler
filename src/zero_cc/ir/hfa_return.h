@@ -7,6 +7,37 @@
 #include <stddef.h>
 #include "zero_cc/types/types.h"
 
+/* Sprint 1423: AAPCS32 counts each element of a float/double array member
+ * and both parts of a _Complex member as HFA leaves. Returns the leaf count
+ * of such a member (leaf bytes in *elem), else 0. */
+static inline unsigned zc_a32_hfa_member_leaves(const ZeroCCStructMember *m, unsigned *elem) {
+    /* AArch32 long double is binary64: an 8-byte member is a double leaf. */
+    if (m->is_long_double && !(m->tag == TYPE_DOUBLE && m->size == 8 && !m->is_complex)) return 0;
+    if (m->is_bitfield || m->sso_be || m->is_float128 ||
+        m->is_decimal || m->is_flexible || m->is_half || m->is_bf16 || m->vla_dim)
+        return 0;
+    const ZeroCCType *b = m->base;
+    ZeroTypeTag tag = m->tag;
+    size_t one = 0;
+    if (m->is_complex) {
+        if (b && (b->is_long_double || b->is_float128 || b->is_decimal)) return 0;
+        tag = b ? b->tag : m->tag;
+        one = b ? b->size : m->size / 2;
+    } else if (tag == TYPE_ARRAY) {
+        while (b && b->tag == TYPE_ARRAY) b = b->base;
+        if (!b || b->is_long_double || b->is_float128 || b->is_decimal || b->is_half ||
+            b->is_bf16 || b->is_complex) return 0;
+        tag = b->tag;
+        one = b->size;
+    } else {
+        one = tag == TYPE_FLOAT ? 4 : 8;
+    }
+    if (!((tag == TYPE_FLOAT && one == 4) || (tag == TYPE_DOUBLE && one == 8))) return 0;
+    if (!m->size || m->size % one || m->size / one > 4) return 0;
+    *elem = (unsigned)one;
+    return (unsigned)(m->size / one);
+}
+
 /* Sprint 830: AArch32 HFA return (AAPCS32 VFP): a struct of 1-4
  * homogeneous float/double leaves (nested included) returns in
  * s0-s3 / d0-d3, not via the hidden sret pointer. Half HFAs are
@@ -17,16 +48,12 @@ static inline unsigned zc_a32_hfa_ret_leaves(const ZeroCCType *t, unsigned *elem
     unsigned total = 0;
     for (size_t i = 0; i < t->member_count; i++) {
         const ZeroCCStructMember *m = &t->members[i];
-        if (m->is_bitfield || m->sso_be || m->is_complex || m->is_long_double ||
-            m->is_float128 || m->is_decimal || m->is_flexible || m->is_half || m->is_bf16)
-            return 0;
-        unsigned e = 0, n = 1;
-        if (m->tag == TYPE_FLOAT && m->size == 4) e = 4;
-        else if (m->tag == TYPE_DOUBLE && m->size == 8) e = 8;
-        else if (m->tag == TYPE_STRUCT && m->base) {
+        unsigned e = 0, n = 0;
+        if (m->tag == TYPE_STRUCT && m->base && !m->is_complex) {
             n = zc_a32_hfa_ret_leaves(m->base, &e);
             if (!n || m->size != (size_t)e * n) return 0;
-        } else return 0;
+        } else n = zc_a32_hfa_member_leaves(m, &e);
+        if (!n) return 0;
         if (!*elem) *elem = e;
         if (e != *elem) return 0;
         total += n;

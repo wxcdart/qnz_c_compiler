@@ -167,16 +167,15 @@ static inline unsigned zc_a32_hfa_leaves(const ZeroCCType *t, unsigned *elem) {
     unsigned total = 0;
     for (size_t i = 0; i < t->member_count; i++) {
         const ZeroCCStructMember *m = &t->members[i];
-        if (m->is_bitfield || m->sso_be || m->is_complex || m->is_long_double ||
-            m->is_float128 || m->is_decimal || m->is_flexible) return 0;
-        unsigned e = 0, n = 1;
-        if (m->tag == TYPE_FLOAT && m->size == 4) e = 4;
-        else if (m->tag == TYPE_DOUBLE && m->size == 8) e = 8;
-        else if (m->is_half && m->size == 2) e = 2;
-        else if (m->tag == TYPE_STRUCT && m->base) {
+        unsigned e = 0, n = 0;
+        if (m->is_half && m->size == 2 && !m->is_complex && !m->is_bitfield) {
+            e = 2;
+            n = 1;
+        } else if (m->tag == TYPE_STRUCT && m->base && !m->is_complex) {
             n = zc_a32_hfa_leaves(m->base, &e);
             if (!n || m->size != (size_t)e * n) return 0;
-        } else return 0;
+        } else n = zc_a32_hfa_member_leaves(m, &e);
+        if (!n) return 0;
         if (!*elem) *elem = e;
         if (e != *elem) return 0;
         total += n;
