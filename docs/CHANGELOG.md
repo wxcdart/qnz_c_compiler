@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1435: on AArch32, unions larger than 8 bytes, over-aligned records and unnamed
+  (variadic) records larger than 8 bytes are now passed by value as GCC does, not by hidden
+  pointer. An aligned attribute on the type no longer changes argument placement.
 - Sprint 1434: the built-in `time.h` and `sys/time.h` declare the 29 musl names they lacked.
   On 32-bit RISC-V and ARM, `struct timeval` was 8 bytes where musl's is 16, so
   `gettimeofday` on RISC-V wrote past the struct; it now matches musl.

@@ -108,7 +108,7 @@ static inline int zc_call_half_bits(ZeroCCCompiler *c, int temp, bool a32_group_
  * when the VFP argument copy needs the entire homogeneous object. */
 static inline int zc_a32_group_local_arg_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                                ASTRef ref, const ZeroCCType *param) {
-    if (param->tag != TYPE_STRUCT || param->size <= 4 ||
+    if ((param->tag != TYPE_STRUCT && param->tag != TYPE_UNION) || param->size <= 4 ||
         (zc_a32_vfp_shape(param).kind != A32_VFP_OBJECT &&
          !zc_a32_composite_competitor(param)) || c->lowering.inlining.active_depth)
         return TEMP_NONE;
@@ -116,7 +116,7 @@ static inline int zc_a32_group_local_arg_addr(ZeroCCCompiler *c, ZeroCCASTArena 
     while (node && node->tag == NODE_COMMA) node = zero_cc_ast_get(arena, node->right);
     if (!node || node->tag != NODE_IDENT) return TEMP_NONE;
     const ZeroCCSym *sym = zero_cc_find_local(c, node->s.str);
-    if (!sym || sym->is_extern || sym->is_promoted || sym->type.tag != TYPE_STRUCT ||
+    if (!sym || sym->is_extern || sym->is_promoted || sym->type.tag != param->tag ||
         sym->type.size != param->size) return TEMP_NONE;
 
     /* Comma operands to the left still run once, before the object copy. */
@@ -147,7 +147,7 @@ static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, ZeroCCASTArena *aren
                                         (int)((param->size + 7) & ~(size_t)7);
         zc_a32_spill_stack_words(c, temp, slot, words);
         Abi32A32Words place = abi32_a32_place_words(
-            *gp_stream, *stack, words, param->align >= 8);
+            *gp_stream, *stack, words, zc_a32_dword_aligned(param));
         if (place.dummy_core) {
             int dummy = zc_alloc_temp(c);
             ir_emit_mov_imm(c, dummy, 0);
@@ -261,7 +261,7 @@ static inline bool zc_a32_group_save_composite(ZeroCCCompiler *c, const ZeroCCSy
     if (!zc_a32_composite_competitor(&sym->type)) return false;
     unsigned words = (unsigned)((sym->type.size + 3) / 4);
     Abi32A32Words place = abi32_a32_place_words(
-        *int_idx, *stack, words, sym->type.align >= 8);
+        *int_idx, *stack, words, zc_a32_dword_aligned(&sym->type));
     *int_idx = place.core_first + place.core_words;
     *stack = place.stack_first + (int)words - place.core_words;
     for (unsigned w = 0; w < words; w++) {
@@ -323,8 +323,24 @@ static inline const Abi32A32PairRule *zc_a32_unnamed_unit8_rule(ZeroCCCompiler *
     if (type_is_vector(type)) return abi32_a32_base_unit8_rule();
     if (!type_is_struct_or_union(type) || !type->details.record.tag) return NULL;
     const ZeroCCType *record = zero_cc_find_struct(c, type->details.record.tag);
-    return record && record->members && !record->is_vla_struct &&
+    return record && record->members && !record->is_vla_struct && zc_a32_dword_aligned(record) &&
            zc_a32_vfp_shape(record).kind == A32_VFP_NONE ? abi32_a32_base_unit8_rule() : NULL;
+}
+
+/* va_arg's view of zc_a32_dword_aligned: TypeInfo carries no member list. */
+static inline bool zc_a32_dword_aligned_ti(ZeroCCCompiler *c, const TypeInfo *type) {
+    if (!type_is_struct_or_union(type) || !type->details.record.tag) return true;
+    const ZeroCCType *record = zero_cc_find_struct(c, type->details.record.tag);
+    return !record || zc_a32_dword_aligned(record);
+}
+
+/* Whether an unnamed argument of this type travels by value (Sprint 1435).
+ * The variadic caller and va_arg must agree, so both ask here. */
+static inline bool zc_a32_variadic_by_value(ZeroCCCompiler *c, const TypeInfo *type) {
+    if (c->tgt.isa != ISA_AARCH32 || !type || !type_is_struct_or_union(type) ||
+        type_size(type) <= 8 || !type->details.record.tag) return false;
+    const ZeroCCType *record = zero_cc_find_struct(c, type->details.record.tag);
+    return record && record->members && !record->is_vla_struct;
 }
 
 /* Sprint 1022: AAPCS32 align-8 composite (e.g. union{long long;

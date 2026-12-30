@@ -1945,6 +1945,26 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         }
         if (big_src_addr == TEMP_NONE && arg_pair_spills) big_src_addr = zc_call_pair_object(c, *temp);
         if (big_src_addr != TEMP_NONE && !big_mem_arg) big_struct_ptr_conv = true;
+        /* Sprint 1435: AAPCS32 passes an unnamed composite by value in the
+         * word stream, read back in place by va_arg. */
+        TypeInfo *va_ti = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
+        if (big_struct_ptr_conv && is_callee_variadic && param_idx > named_params &&
+            zc_a32_variadic_by_value(c, va_ti)) {
+            unsigned words = (unsigned)((arg_struct_sz + 3) / 4);
+            int slot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) +
+                                            (int)((arg_struct_sz + 7) & ~(size_t)7);
+            zc_a32_spill_stack_words(c, big_src_addr, slot, words);
+            zc_a32_align8_composite_pad(c, zc_a32_dword_aligned_ti(c, va_ti) ? 8 : 4,
+                gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos,
+                stack_arg_count, NULL);
+            for (unsigned w = 0; w < words; w++) {
+                int word = zc_alloc_temp(c);
+                ir_emit_load(c, word, BE(c)->fp_reg, -(slot - (int)(4 * w)));
+                lower_call_cx_word_slot(c, word, gp_regs_avail, gp_stream, int_arg_idx,
+                    int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+            }
+            return;
+        }
     }
     /* SysV x86-64: a vector argument that cannot take the
      * ZC_FPSLOT_V* register path below - past the SSE
@@ -2178,10 +2198,12 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         (*fp_stream) < fp_regs_avail && (*fp_arg_idx) < 16) {
         arg_is_vec_xmm = zc_call_arg_vector_class(c, arg_struct_sym, arg_node);
     }
-    if (c->tgt.isa == ISA_AARCH32 && arg_is_struct_u && !big_struct_ptr_conv && arg_struct_sz > 4 && arg_struct_sz <= 8)
-        zc_a32_align8_composite_pad(c, eff_param_count > 0 && param_idx >= 1 && param_idx <= eff_param_count
-            ? eff_params[param_idx - 1].align : arg_struct_sym ? arg_struct_sym->type.align : 0,
+    if (c->tgt.isa == ISA_AARCH32 && arg_is_struct_u && !big_struct_ptr_conv && arg_struct_sz > 4 && arg_struct_sz <= 8) {
+        const ZeroCCType *pad_type = eff_param_count > 0 && param_idx >= 1 && param_idx <= eff_param_count
+            ? &eff_params[param_idx - 1] : arg_struct_sym ? &arg_struct_sym->type : NULL;
+        zc_a32_align8_composite_pad(c, pad_type && zc_a32_dword_aligned(pad_type) ? 8 : 4,
             gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count, a32_unit8);
+    }
     /* AAPCS32 C.5: no r3/stack split after a VFP overflow; r3 stays unused. */
     if (c->tgt.isa == ISA_AARCH32 && arg_is_struct_u && !big_struct_ptr_conv && arg_struct_sz > 4 &&
         arg_struct_sz <= 8 && *gp_stream == 3 && *stack_arg_count > 0) {

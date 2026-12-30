@@ -992,7 +992,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                  * even core register (r2/r3 after an sret r0) or an
                  * even stack word; skip the dummy word. */
                 if (c->tgt.isa == ISA_AARCH32 && zero_cc_type_is_struct_or_union(&sym->type) &&
-                    sym->type.align >= 8 && sym->type.size > 4 && sym->type.size <= 8) {
+                    zc_a32_dword_aligned(&sym->type) && sym->type.size > 4 && sym->type.size <= 8) {
                     if ((int_idx & 1) && int_idx < BE(c)->conv->int_arg_reg_count) int_idx++;
                     if (int_idx >= BE(c)->conv->int_arg_reg_count && (stack_idx & 1)) stack_idx++;
                 }

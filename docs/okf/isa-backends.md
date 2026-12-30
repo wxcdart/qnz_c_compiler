@@ -1364,6 +1364,8 @@ Operation-level pilot (checks, not run results):
 | linux-riscv64 | rvv-vsetvli | raw | `rvv.emit_rvv_vsetvli` | `-mrvv` | Structural: Initialized backend probe on host (Built host probe)<br>Codegen: RV64 binary disassembly and emitted assembly (RISC-V binutils)<br>Execution: Linux QEMU user mode, VLEN 128 (QEMU RVV 1.0 and RV64 cross static linker) |
 | linux-riscv64 | rvv-vsetvli | text | `rvv.emit_rvv_vsetvli_asm` | `-mrvv` | Structural: Initialized backend probe on host (Built host probe)<br>Codegen: RV64 binary disassembly and emitted assembly (RISC-V binutils)<br>Execution: Linux QEMU user mode, VLEN 128 (QEMU RVV 1.0 and an RVV-capable GNU assembler/static linker) |
 <!-- zc-backend-matrix:end -->
+- AArch32 argument placement (Sprint 1435): non-VFP composites go by value in core/stack words, including unions, over-aligned records and unnamed arguments. Doubleword alignment comes from the members (`zc_a32_dword_aligned`), not from an aligned attribute on the type. Named composites over 8 bytes in variadic signatures still use the older pointer form.
+
 ## Register-returned aggregate member access
 
 When a small aggregate returned in two integer registers is spilled for

@@ -847,9 +847,14 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                  * word as a >8B aggregate; the result is the object
                  * address (address-form). */
                 bool is_i128_va = t_t && t_t->kind == TYPE_KIND_INT128;
-                if (struct_sz > 8 || is_i128_va || rv32_quad) {
+                if (zc_a32_variadic_by_value(c, t_t)) {
+                    int slot = zc_va32_take(c, ap_addr, (int)((struct_sz + 3) & ~(size_t)3),
+                                            zc_a32_dword_aligned_ti(c, t_t) ? 8 : 4);
+                    ir_emit_mov_reg(c, result_temp, slot);
+                } else if (struct_sz > 8 || is_i128_va || rv32_quad) {
                     zc_va32_read_word(c, ap_addr, result_temp);
-                } else if (struct_sz > 4 && c->tgt.isa == ISA_AARCH32 && type_align(t_t) >= 8) {
+                } else if (struct_sz > 4 && c->tgt.isa == ISA_AARCH32 && type_align(t_t) >= 8 &&
+                           zc_a32_dword_aligned_ti(c, t_t)) {
                     zc_va32_unit8_addr(c, ap_addr, result_temp, zc_a32_unnamed_unit8_rule(c, t_t));
                 } else if (struct_sz > 4) {
                     /* The two words are contiguous even when the record

@@ -186,12 +186,22 @@ static inline unsigned zc_a32_hfa_leaves(const ZeroCCType *t, unsigned *elem) {
 }
 
 static inline A32VfpShape zc_a32_vfp_shape(const ZeroCCType *t);
+/* AAPCS32 takes a composite's argument alignment from its members, not from an
+ * aligned attribute on the type itself (Sprint 1435, matches GCC). */
+static inline bool zc_a32_dword_aligned(const ZeroCCType *t) {
+    if ((t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || !t->members) return t->align >= 8;
+    size_t widest = 1;
+    for (size_t i = 0; i < t->member_count; i++)
+        if (t->members[i].align > widest) widest = t->members[i].align;
+    return widest >= 8 && t->align >= 8;
+}
+
 /* Sprint 825: non-HFA composite competitor (F5, MixDF): AAPCS32 passes
  * it by value in core registers/stack words, not zerocc's hidden
  * pointer for >8B aggregates. */
 static inline bool zc_a32_composite_competitor(const ZeroCCType *t) {
-    if (!t || t->tag != TYPE_STRUCT || !t->members || t->is_vla_struct ||
-        t->size <= 8 || t->align > 8 || zc_a32_vfp_shape(t).kind != A32_VFP_NONE)
+    if (!t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || !t->members ||
+        t->is_vla_struct || t->size <= 8 || zc_a32_vfp_shape(t).kind != A32_VFP_NONE)
         return false;
     for (size_t i = 0; i < t->member_count; i++) {
         const ZeroCCStructMember *m = &t->members[i];
@@ -348,9 +358,9 @@ static inline ZcA32GroupPlace zc_a32_group_place(const ZeroCCType *t,
                    ? 1 : (int)((t->size + 3) / 4);
     if (pl.words < 1) pl.words = 1;
     bool record = t->tag == TYPE_STRUCT || t->tag == TYPE_UNION;
-    if (zc_a32_composite_competitor(t) || (record && t->align >= 8)) {
+    if (zc_a32_composite_competitor(t) || (record && zc_a32_dword_aligned(t))) {
         Abi32A32Words place = abi32_a32_place_words(*gpr, *stack,
-                                                     (unsigned)pl.words, t->align >= 8);
+                                                     (unsigned)pl.words, zc_a32_dword_aligned(t));
         pl.gpr_words = place.core_words;
         if (pl.gpr_words) pl.gpr = place.core_first;
         int stack_words = pl.words - pl.gpr_words;
