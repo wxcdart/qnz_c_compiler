@@ -1106,6 +1106,55 @@ def case_hosted_t_script():
               f"rc={code} out={out.strip()!r}")
 
 
+def case_align8192():
+    # Sprint 1442: alignment above page size.  An 8192-aligned .bss
+    # with empty .data was placed at page alignment only (EXEC and
+    # PIE), and an _Alignas(8192) SHN_COMMON was capped to alignment
+    # 8; both returned rc13 where GCC returns 42.
+    with tempfile.TemporaryDirectory(prefix="zerocc_align8192_") as work:
+        def gcc_obj(source, obj, flags=()):
+            p = subprocess.run(["gcc", "-c", *flags, src(source), "-o", obj],
+                               capture_output=True, text=True)
+            return p.returncode == 0, p.stderr
+
+        main_o = os.path.join(work, "bss_main.o")
+        buf_o = os.path.join(work, "bss_buf.o")
+        rc, _, err = zc(["-c", src("bss_align8192_main.c"), "-o", main_o])
+        ok, gerr = gcc_obj("bss_align8192_buf.c", buf_o)
+        if rc != 0 or not ok:
+            check("bss_align8192", False, f"compile failed: {err} {gerr}")
+            return
+        for label, flag in (("bss_align8192", "--zerocc-link"),
+                            ("bss_align8192_pie", "--zerocc-link-pie")):
+            exe = os.path.join(work, label)
+            rc, _, err = zc([flag, "--no-zerocc-rt", main_o, buf_o,
+                             "-o", exe])
+            if rc != 0:
+                check(label, False, f"link failed: {err.strip()}")
+                continue
+            code, _ = run_exe(exe)
+            check(label, code == 42, f"rc={code} (want 42)")
+
+        main_o = os.path.join(work, "common_main.o")
+        buf_o = os.path.join(work, "common_buf.o")
+        rc, _, err = zc(["-c", src("common_align8192_main.c"), "-o", main_o])
+        ok, gerr = gcc_obj("common_align8192_buf.c", buf_o, ("-fcommon",))
+        if rc != 0 or not ok:
+            check("common_align8192", False, f"compile failed: {err} {gerr}")
+            return
+        exe = os.path.join(work, "common_app")
+        rc, _, err = zc(["--zerocc-link", "--no-zerocc-rt", main_o, buf_o,
+                         "-o", exe])
+        if rc != 0:
+            check("common_align8192", False, f"link failed: {err.strip()}")
+            return
+        code, _ = run_exe(exe)
+        sexe, serr = link_system(work, [main_o, buf_o], exe="common_sys")
+        scode = run_exe(sexe)[0] if sexe else None
+        check("common_align8192", code == 42 and scode == 42,
+              f"own rc={code} system rc={scode} {serr.strip()} (want 42)")
+
+
 def case_strip_bss_preservation():
     strip = shutil.which("strip")
     if not strip:
@@ -1305,6 +1354,7 @@ def main(argv=None):
     case_link_run("chain3", ["c3_top.c", "c3_mid.c", "c3_leaf.c"])
     case_strip_bss_preservation()
     case_hosted_t_script()
+    case_align8192()
 
     print("-- x86-64 relocatable partial linking --")
     case_partial_link()

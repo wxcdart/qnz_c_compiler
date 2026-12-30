@@ -2,12 +2,19 @@
 
 ## [Unreleased]
 
+- Sprint 1442: the own linker honors section and common-symbol
+  alignment above page size. An 8192-aligned `.bss` with empty
+  `.data` was placed at page alignment only (and a PIE load bias
+  could misalign it half the time, since `PT_LOAD` `p_align` stayed
+  at page size), and an `_Alignas(8192)` common symbol was capped to
+  alignment 8. Unsupported alignment (not a power of two up to
+  16 MiB) now fails the link naming the section or symbol instead
+  of silently capping.
 - Sprint 1441: docs only. Refreshed `docs/development_plan.md` and
   `docs/joint_hardening_plan.md` through Sprint 1440 (`e4ff3c59`), recording
   landed Joint 4 (`unistd.h`, `time.h`/`sys/time.h`), Joint 11 (Slices E–G),
   Win64 COFF unwind tables (1419), `_Complex _Float128` (1430), and VLA
   typedef struct members (1440).
-
 - Sprint 1440: a struct member whose type is a variably-modified typedef
   (`typedef int T[n]; struct S { int a; T b[n]; };`) is now laid out as a
   VLA member with the element alignment, so `offsetof`, `sizeof` and

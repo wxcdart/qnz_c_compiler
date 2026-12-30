@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
 #define ZC_ELF64_RELA_SIZE 24u
 
@@ -21,6 +23,55 @@ typedef struct {
     uint8_t *content;
     size_t cap;
 } ZcOutSec;
+
+static inline int outsec_add(ZcOutSec *s, const uint8_t *data, size_t n) {
+    if (s->layout_frozen && n > 0) return -1;
+    if (s->cursor + n > s->cap) {
+        size_t nc = s->cap ? s->cap : 256;
+        while (nc < s->cursor + n) nc *= 2;
+        uint8_t *nb = realloc(s->content, nc);
+        if (!nb) return -1;
+        s->content = nb;
+        s->cap = nc;
+    }
+    memcpy(s->content + s->cursor, data, n);
+    s->cursor += n;
+    return 0;
+}
+
+/* Extend a section's content with zeros (common-symbol allocation). */
+static inline int outsec_zero_extend(ZcOutSec *s, uint64_t new_cursor) {
+    if (s->layout_frozen && new_cursor > s->cursor) return -1;
+    if (new_cursor <= s->cap) {
+        memset(s->content + s->cursor, 0, (size_t)(new_cursor - s->cursor));
+        s->cursor = new_cursor;
+        return 0;
+    }
+    size_t nc = s->cap ? s->cap : 256;
+    while (nc < new_cursor) nc *= 2;
+    uint8_t *nb = realloc(s->content, nc);
+    if (!nb) return -1;
+    memset(nb + s->cursor, 0, (size_t)(new_cursor - s->cursor));
+    s->content = nb;
+    s->cap = nc;
+    s->cursor = new_cursor;
+    return 0;
+}
+
+/* Advance a NOBITS section: cursor and memsz move together (934/938). */
+static inline int outsec_nobits_extend(ZcOutSec *s, uint64_t new_cursor) {
+    if (s->layout_frozen && new_cursor > s->cursor) return -1;
+    if (new_cursor > s->cursor) s->cursor = new_cursor;
+    if (s->cursor > s->memsz) s->memsz = s->cursor;
+    return 0;
+}
+
+/* Derive size/memsz once from the cursor, then freeze growth (938). */
+static inline void outsec_derive_and_freeze(ZcOutSec *s) {
+    s->size = s->nobits ? 0 : s->cursor;
+    if (!s->nobits) s->memsz = s->cursor;
+    s->layout_frozen = true;
+}
 
 /* Use one cursor for the default ELF virtual layout.  No address is
  * assigned until the output sizes are fixed. */
@@ -48,8 +99,13 @@ static inline bool zc_exec_place_sections(ZcOutSec outsec[4], bool have_bss,
         if (i == 3 ? !have_bss : sec->size == 0) continue;
         uint64_t min_align = i == 0 ? 16 : 8;
         if (i == 2) min_align = page;
+        /* Empty .data: .bss starts the RW segment, so it is at least
+         * page-aligned -- but never below its own max_align.  An
+         * 8192-aligned .bss was placed at 0x401000 (Sprint 1442). */
+        if (i == 3 && outsec[2].size == 0 && min_align < page)
+            min_align = page;
         uint64_t align = sec->max_align > min_align ? sec->max_align : min_align;
-        if (i == 3 && outsec[2].size == 0) align = page;
+        if (align == 0 || (align & (align - 1)) != 0) return false;
         if (!zc_exec_place_extent(&cursor, align, sec->memsz, &sec->vma)) return false;
         sec->lma = sec->vma;
     }

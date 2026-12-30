@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-30T03:04:32Z
+timestamp: 2026-12-30T20:27:04Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -542,6 +542,22 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
       are now parsed, and end boundary symbols use `memsz` for any
       nobits section, not only `.bss`. Regression:
       `test_unsupported_script_constructs`.
+
+22. **Alignment above page size (Sprint 1442)**:
+    - The empty-`.data` branch in `zc_exec_place_sections` overwrote
+      `.bss` `max_align` with page alignment, so an 8192-aligned
+      `.bss` landed at `0x401000` (EXEC) / `0x1000` (PIE) despite
+      `sh_addralign` 8192. It is now a floor, not an overwrite.
+      Commons allocation likewise capped alignment above 4096 to 8;
+      `_Alignas(8192)` `SHN_COMMON` now keeps its alignment.
+      Segment `p_align` covers the largest section alignment in the
+      segment (with `p_offset` congruent modulo `p_align`), because
+      a PIE load bias is only guaranteed to `p_align`. Alignment
+      that is not a power of two up to 16 MiB (the gap materializes
+      in the output file) is a link error naming the section or
+      common symbol, never a silent cap. Regression:
+      `bss_align8192`, `bss_align8192_pie`, `common_align8192` in
+      `tools/verify/linker_tests.py`.
 
 ## Known limitations (documented, not bugs)
 

@@ -38,6 +38,10 @@
 #define ZC_TEXT_BASE 0x401000ULL
 #define ZC_TEXT_BASE_AARCH32 0x8000ULL
 #define ZC_PAGE 0x1000ULL
+/* Largest section/common alignment honored.  Commons and content
+ * sections materialize their alignment gap in the output file, so an
+ * absurd alignment is a link error, never a silent cap to 8. */
+#define ZC_MAX_ALIGN (1ULL << 24)
 
 #define SHT_NULL 0
 #define SHT_PROGBITS 1
@@ -546,55 +550,6 @@ static int resolve_symbols(ZcLink *L, char *err, size_t errsz) {
 
 /* ---------------- layout ---------------- */
 
-static int outsec_add(ZcOutSec *s, const uint8_t *data, size_t n) {
-    if (s->layout_frozen && n > 0) return -1;
-    if (s->cursor + n > s->cap) {
-        size_t nc = s->cap ? s->cap : 256;
-        while (nc < s->cursor + n) nc *= 2;
-        uint8_t *nb = realloc(s->content, nc);
-        if (!nb) return -1;
-        s->content = nb;
-        s->cap = nc;
-    }
-    memcpy(s->content + s->cursor, data, n);
-    s->cursor += n;
-    return 0;
-}
-
-/* Extend a section's content with zeros (common-symbol allocation). */
-static int outsec_zero_extend(ZcOutSec *s, uint64_t new_cursor) {
-    if (s->layout_frozen && new_cursor > s->cursor) return -1;
-    if (new_cursor <= s->cap) {
-        memset(s->content + s->cursor, 0, (size_t)(new_cursor - s->cursor));
-        s->cursor = new_cursor;
-        return 0;
-    }
-    size_t nc = s->cap ? s->cap : 256;
-    while (nc < new_cursor) nc *= 2;
-    uint8_t *nb = realloc(s->content, nc);
-    if (!nb) return -1;
-    memset(nb + s->cursor, 0, (size_t)(new_cursor - s->cursor));
-    s->content = nb;
-    s->cap = nc;
-    s->cursor = new_cursor;
-    return 0;
-}
-
-/* Advance a NOBITS section: cursor and memsz move together (934/938). */
-static int outsec_nobits_extend(ZcOutSec *s, uint64_t new_cursor) {
-    if (s->layout_frozen && new_cursor > s->cursor) return -1;
-    if (new_cursor > s->cursor) s->cursor = new_cursor;
-    if (s->cursor > s->memsz) s->memsz = s->cursor;
-    return 0;
-}
-
-/* Derive size/memsz once from the cursor, then freeze growth (938). */
-static void outsec_derive_and_freeze(ZcOutSec *s) {
-    s->size = s->nobits ? 0 : s->cursor;
-    if (!s->nobits) s->memsz = s->cursor;
-    s->layout_frozen = true;
-}
-
 #include "zero_cc/linker/linker_section_routing.h"
 
 /* ---------------- dead section elimination (--gc-sections) ---------------- */
@@ -905,7 +860,15 @@ static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errs
     }
     uint64_t al = ins->addralign;
     if (al < 8) al = 8;
-    if (!is_power_of_two_64(al)) al = 8;
+    if (!is_power_of_two_64(al) || al > ZC_MAX_ALIGN) {
+        snprintf(err, errsz,
+                 "%s: section `%s' alignment %llu is unsupported "
+                 "(not a power of two up to %llu)",
+                 L->objs[oi]->path, ins->name,
+                 (unsigned long long)ins->addralign,
+                 (unsigned long long)ZC_MAX_ALIGN);
+        return -1;
+    }
     ZcOutSec *os = &L->outsec[out];
     if (al > os->max_align) os->max_align = al;
     if (out == 0 && os->cursor == 0 && L->stub_at_front) {
@@ -1106,7 +1069,15 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         if (!ls->is_common) continue;
         if (L->gc_sections && !ls->is_referenced) continue;
         uint64_t al = ls->common_align;
-        if (al < 8 || al > 4096 || (al & (al - 1)) != 0) al = 8;
+        if (al < 8) al = 8;
+        if (!is_power_of_two_64(al) || al > ZC_MAX_ALIGN) {
+            snprintf(err, errsz,
+                     "common symbol `%s' alignment %llu is unsupported "
+                     "(not a power of two up to %llu)",
+                     ls->name, (unsigned long long)ls->common_align,
+                     (unsigned long long)ZC_MAX_ALIGN);
+            return -1;
+        }
         ZcOutSec *d = &L->outsec[2];
         if (al > d->max_align) d->max_align = al;
         if (outsec_zero_extend(d, align_up(d->cursor, al)) != 0) {
@@ -1977,8 +1948,20 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
         return -1;
     }
 
+    /* Segment alignment must cover section alignment above page size
+     * (Sprint 1442): a PIE load bias is only guaranteed to p_align,
+     * so an 8192-aligned .bss under a page-aligned PT_LOAD lands
+     * misaligned half the time.  p_offset stays congruent to p_vaddr
+     * modulo p_align below. */
+    uint64_t rx_align = ZC_PAGE, rw_align = ZC_PAGE;
+    if (text->max_align > rx_align) rx_align = text->max_align;
+    if (rodata->max_align > rx_align) rx_align = rodata->max_align;
+    if (data->max_align > rw_align) rw_align = data->max_align;
+    if (bss->max_align > rw_align) rw_align = bss->max_align;
+    if (L->baremetal) rx_align = rw_align = 8;
+
     /* File offsets (vmas already set by layout; only gaps are filled in). */
-    uint64_t rx_off = 0x1000;
+    uint64_t rx_off = rx_align > 0x1000 ? rx_align : 0x1000;
     uint64_t rx_vma = text->vma;
     uint64_t rx_end_vma = (rodata->size > 0)
                               ? rodata->vma + rodata->size
@@ -2003,8 +1986,8 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             rw_off = align_up(rx_off + rx_filesz, 8);
         } else {
             rw_off = align_up(rx_off + rx_filesz, ZC_PAGE);
-            /* keep p_offset congruent to p_vaddr mod page */
-            rw_off += (rw_vma - rw_off) & (ZC_PAGE - 1);
+            /* keep p_offset congruent to p_vaddr mod p_align */
+            rw_off += (rw_vma - rw_off) & (rw_align - 1);
         }
         data->file_off = rw_off;
         /* SHT_NOBITS still needs a file offset within its PT_LOAD for strip. */
@@ -2156,7 +2139,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             put32(&p, l_sz);
             put32(&p, l_sz);
             put32(&p, PF_R | PF_X);
-            put32(&p, (uint32_t)(L->baremetal ? 8 : ZC_PAGE));
+            put32(&p, (uint32_t)rx_align);
         }
         if (have_rw) {
             put32(&p, PT_LOAD);
@@ -2166,7 +2149,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             put32(&p, (uint32_t)data->size);
             put32(&p, (uint32_t)rw_memsz);
             put32(&p, PF_R | PF_W);
-            put32(&p, (uint32_t)(L->baremetal ? 8 : ZC_PAGE));
+            put32(&p, (uint32_t)rw_align);
         }
     } else {
         put8(&p, 0x7f); put8(&p, 'E'); put8(&p, 'L'); put8(&p, 'F');
@@ -2213,7 +2196,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             put64(&p, text->lma); /* p_paddr: LMA in Flash */
             put64(&p, l_sz);
             put64(&p, l_sz);
-            put64(&p, L->baremetal ? 8 : ZC_PAGE);
+            put64(&p, rx_align);
         }
         if (have_rw) {
             put32(&p, PT_LOAD);
@@ -2223,7 +2206,7 @@ static int emit_exec(ZcLink *L, const char *out_path, uint64_t entry,
             put64(&p, data->lma); /* p_paddr: LMA in Flash */
             put64(&p, data->size);
             put64(&p, rw_memsz);
-            put64(&p, L->baremetal ? 8 : ZC_PAGE);
+            put64(&p, rw_align);
         }
     }
 
