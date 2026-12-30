@@ -1165,10 +1165,10 @@ void aarch32_init_backend(void) {
     aarch32_backend.core.emit_load_fp = aarch32_emit_load_fp;
     aarch32_backend.core.emit_store_fp = aarch32_emit_store_fp;
     aarch32_backend.core.emit_load_fp_rodata = aarch32_emit_load_fp_rodata;
-    aarch32_backend.core.emit_vloadsd = aarch32_emit_load_fp;
-    aarch32_backend.core.emit_vstoredsd = aarch32_emit_store_fp;
-    aarch32_backend.core.emit_vloadss = aarch32_emit_load_single_fp;
-    aarch32_backend.core.emit_vstoress = aarch32_emit_store_single_fp;
+    aarch32_backend.core.emit_vloadsd = aarch32_emit_vloadsd_unaligned;
+    aarch32_backend.core.emit_vstoredsd = aarch32_emit_vstoresd_unaligned;
+    aarch32_backend.core.emit_vloadss = aarch32_emit_vloadss_unaligned;
+    aarch32_backend.core.emit_vstoress = aarch32_emit_vstoress_unaligned;
     aarch32_backend.core.emit_vloadss_raw = aarch32_emit_load_single_fp_raw;
     aarch32_backend.core.emit_vstoress_raw = aarch32_emit_store_single_fp_raw;
     aarch32_backend.simd128->emit_cvttsd2ss = aarch32_emit_fp_cvttsd2ss;

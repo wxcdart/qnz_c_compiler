@@ -1493,8 +1493,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 /* widen into the 64-bit double lane (FP model) */
                 fprintf(out, "\tfcvt\td%s, s%s\n", dst_name + 1, dst_name + 1);
             } else if (c->tgt.isa == ISA_AARCH32) {
-                if (instr->imm != 0) fprintf(out, "\tvldr\ts%d, [%s, #%d]\n", phys_dst * 2, addr_name, instr->imm);
-                else fprintf(out, "\tvldr\ts%d, [%s]\n", phys_dst * 2, addr_name);
+                aarch32_emit_fp_bounce_asm(c, false, true, phys_dst, phys_src1, instr->imm, out);
                 fprintf(out, "\tvcvt.f64.f32\td%d, s%d\n", phys_dst, phys_dst * 2);
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_dst >= 0 && phys_dst < 32) ? BE(c)->regs->fp_regs[phys_dst] : "fa0";
@@ -1516,8 +1515,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 if (instr->imm != 0) fprintf(out, "\tldr\td%s, [%s, #%d]\n", dst_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tldr\td%s, [%s]\n", dst_name + 1, addr_name);
             } else if (c->tgt.isa == ISA_AARCH32) {
-                if (instr->imm != 0) fprintf(out, "\tvldr\td%d, [%s, #%d]\n", phys_dst, addr_name, instr->imm);
-                else fprintf(out, "\tvldr\td%d, [%s]\n", phys_dst, addr_name);
+                aarch32_emit_fp_bounce_asm(c, false, false, phys_dst, phys_src1, instr->imm, out);
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_dst >= 0 && phys_dst < 32) ? BE(c)->regs->fp_regs[phys_dst] : "fa0";
                 fprintf(out, "\tfld\t%s, %d(%s)\n", fp_name, instr->imm, addr_name);
@@ -2348,8 +2346,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 /* Mirror the raw conversion's local save of callee-saved d15. */
                 int32_t offset = instr->imm + (phys_src1 == 13 ? 8 : 0);
                 fprintf(out, "\tvpush\t{d15}\n\tvcvt.f32.f64\ts30, d%d\n", phys_src2);
-                if (offset != 0) fprintf(out, "\tvstr\ts30, [%s, #%d]\n", addr_name, offset);
-                else fprintf(out, "\tvstr\ts30, [%s]\n", addr_name);
+                aarch32_emit_fp_bounce_asm(c, true, true, 15, phys_src1, offset, out);
                 fprintf(out, "\tvpop\t{d15}\n");
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_src2 >= 0 && phys_src2 < 32) ? BE(c)->regs->fp_regs[phys_src2] : "fa0";
@@ -2372,8 +2369,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 if (instr->imm != 0) fprintf(out, "\tstr\td%s, [%s, #%d]\n", val_name + 1, addr_name, instr->imm);
                 else fprintf(out, "\tstr\td%s, [%s]\n", val_name + 1, addr_name);
             } else if (c->tgt.isa == ISA_AARCH32) {
-                if (instr->imm != 0) fprintf(out, "\tvstr\td%d, [%s, #%d]\n", phys_src2, addr_name, instr->imm);
-                else fprintf(out, "\tvstr\td%d, [%s]\n", phys_src2, addr_name);
+                aarch32_emit_fp_bounce_asm(c, true, false, phys_src2, phys_src1, instr->imm, out);
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 const char *fp_name = (phys_src2 >= 0 && phys_src2 < 32) ? BE(c)->regs->fp_regs[phys_src2] : "fa0";
                 fprintf(out, "\tfsd\t%s, %d(%s)\n", fp_name, instr->imm, addr_name);

@@ -6,6 +6,50 @@
  * Floating point (VFPv3) - Phase 2
  * ========================================================================= */
 
+/* Bounce an unaligned VFP load/store through a 16B (double) or 8B (single)
+ * stack slot using lr as the address scratch and saving r0. */
+static void aarch32_emit_fp_bounce(ZeroCCCompiler *c, bool is_store, bool is_single,
+                                   int reg, int base_reg, int32_t offset) {
+    if (!is_single) {
+        int D = (reg >> 4) & 1, Vd = reg & 0xF;
+        arm32_emit_u32(c, 0xE24DD010u); /* sub sp, sp, #16 */
+        arm32_emit_u32(c, 0xE58D0008u); /* str r0, [sp, #8] */
+        aarch32_emit_lea(c, 14, base_reg, offset + (base_reg == 13 ? 16 : 0));
+        if (!is_store) {
+            arm32_emit_u32(c, 0xE59E0000u); /* ldr r0, [lr, #0] */
+            arm32_emit_u32(c, 0xE58D0000u); /* str r0, [sp, #0] */
+            arm32_emit_u32(c, 0xE59E0004u); /* ldr r0, [lr, #4] */
+            arm32_emit_u32(c, 0xE58D0004u); /* str r0, [sp, #4] */
+            arm32_emit_u32(c, 0xED9D0B00u | (D << 22) | (Vd << 12)); /* vldr dD, [sp, #0] */
+        } else {
+            arm32_emit_u32(c, 0xED8D0B00u | (D << 22) | (Vd << 12)); /* vstr dS, [sp, #0] */
+            arm32_emit_u32(c, 0xE59D0000u); /* ldr r0, [sp, #0] */
+            arm32_emit_u32(c, 0xE58E0000u); /* str r0, [lr, #0] */
+            arm32_emit_u32(c, 0xE59D0004u); /* ldr r0, [sp, #4] */
+            arm32_emit_u32(c, 0xE58E0004u); /* str r0, [lr, #4] */
+        }
+        arm32_emit_u32(c, 0xE59D0008u); /* ldr r0, [sp, #8] */
+        arm32_emit_u32(c, 0xE28DD010u); /* add sp, sp, #16 */
+        return;
+    }
+    int s_reg = reg >= 16 ? (reg - 16) * 2 + 1 : reg * 2;
+    int D = s_reg & 1, Vd = (s_reg >> 1) & 0xF;
+    arm32_emit_u32(c, 0xE24DD008u); /* sub sp, sp, #8 */
+    arm32_emit_u32(c, 0xE58D0004u); /* str r0, [sp, #4] */
+    aarch32_emit_lea(c, 14, base_reg, offset + (base_reg == 13 ? 8 : 0));
+    if (!is_store) {
+        arm32_emit_u32(c, 0xE59E0000u); /* ldr r0, [lr, #0] */
+        arm32_emit_u32(c, 0xE58D0000u); /* str r0, [sp, #0] */
+        arm32_emit_u32(c, 0xED9D0A00u | (D << 22) | (Vd << 12)); /* vldr sS, [sp, #0] */
+    } else {
+        arm32_emit_u32(c, 0xED8D0A00u | (D << 22) | (Vd << 12)); /* vstr sS, [sp, #0] */
+        arm32_emit_u32(c, 0xE59D0000u); /* ldr r0, [sp, #0] */
+        arm32_emit_u32(c, 0xE58E0000u); /* str r0, [lr, #0] */
+    }
+    arm32_emit_u32(c, 0xE59D0004u); /* ldr r0, [sp, #4] */
+    arm32_emit_u32(c, 0xE28DD008u); /* add sp, sp, #8 */
+}
+
 /* VFP Load Double: VLDR dD, [Rn, #offset] */
 void aarch32_emit_load_fp(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset) {
     if (dst_reg >= 64) {
@@ -33,6 +77,8 @@ void aarch32_emit_load_fp(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t 
     } else if (offset < 0 && offset >= -1020 && ((-offset) & 3) == 0) {
         int imm8 = (-offset) / 4;
         arm32_emit_u32(c, 0xED100B00u | (D << 22) | ((base_reg & 0xF) << 16) | (Vd << 12) | imm8);
+    } else if ((offset & 3) != 0) {
+        aarch32_emit_fp_bounce(c, false, false, dst_reg, base_reg, offset);
     } else {
         int scratch = 14; /* lr: r12 and r9 may hold the other operand of the op */
         aarch32_emit_lea(c, scratch, base_reg, offset);
@@ -50,6 +96,8 @@ void aarch32_emit_store_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t
     } else if (offset < 0 && offset >= -1020 && ((-offset) & 3) == 0) {
         int imm8 = (-offset) / 4;
         arm32_emit_u32(c, 0xED000B00u | (D << 22) | ((base_reg & 0xF) << 16) | (Vd << 12) | imm8);
+    } else if ((offset & 3) != 0) {
+        aarch32_emit_fp_bounce(c, true, false, src_reg, base_reg, offset);
     } else {
         int scratch = 14; /* lr: r12 and r9 may hold the other operand of the op */
         aarch32_emit_lea(c, scratch, base_reg, offset);
@@ -109,6 +157,26 @@ void aarch32_emit_store_single_fp(ZeroCCCompiler *c, int src_reg, int base_reg, 
     arm32_emit_u32(c, 0xED2DFB02u); /* vpush {d15} */
     aarch32_emit_fp_cvttsd2ss(c, 15, src_reg);
     aarch32_emit_store_single_fp_raw(c, 15, base_reg, offset + (base_reg == 13 ? 8 : 0));
+    arm32_emit_u32(c, 0xECBDFB02u); /* vpop {d15} */
+}
+
+void aarch32_emit_vloadsd_unaligned(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset) {
+    aarch32_emit_fp_bounce(c, false, false, dst_reg, base_reg, offset);
+}
+
+void aarch32_emit_vstoresd_unaligned(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset) {
+    aarch32_emit_fp_bounce(c, true, false, src_reg, base_reg, offset);
+}
+
+void aarch32_emit_vloadss_unaligned(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset) {
+    aarch32_emit_fp_bounce(c, false, true, dst_reg, base_reg, offset);
+    aarch32_emit_fp_cvtss2sd(c, dst_reg, dst_reg);
+}
+
+void aarch32_emit_vstoress_unaligned(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset) {
+    arm32_emit_u32(c, 0xED2DFB02u); /* vpush {d15} */
+    aarch32_emit_fp_cvttsd2ss(c, 15, src_reg);
+    aarch32_emit_fp_bounce(c, true, true, 15, base_reg, offset + (base_reg == 13 ? 8 : 0));
     arm32_emit_u32(c, 0xECBDFB02u); /* vpop {d15} */
 }
 

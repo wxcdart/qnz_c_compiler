@@ -204,6 +204,12 @@ void aarch32_emit_load_single_fp_raw(ZeroCCCompiler *c, int dst_reg, int base_re
 void aarch32_emit_load_single_fp(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
 void aarch32_emit_store_single_fp_raw(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
 void aarch32_emit_store_single_fp(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+void aarch32_emit_vloadsd_unaligned(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
+void aarch32_emit_vstoresd_unaligned(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+void aarch32_emit_vloadss_unaligned(ZeroCCCompiler *c, int dst_reg, int base_reg, int32_t offset);
+void aarch32_emit_vstoress_unaligned(ZeroCCCompiler *c, int src_reg, int base_reg, int32_t offset);
+void aarch32_emit_fp_bounce_asm(ZeroCCCompiler *c, bool is_store, bool is_single,
+                                int reg, int base, int32_t offset, FILE *out);
 void aarch32_emit_fp_cvttsd2ss(ZeroCCCompiler *c, int dst, int src);
 void aarch32_emit_fp_cvtss2sd(ZeroCCCompiler *c, int dst, int src);
 void aarch32_emit_fp_cvtsi2ss(ZeroCCCompiler *c, int dst, int src);

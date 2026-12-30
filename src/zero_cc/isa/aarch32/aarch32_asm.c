@@ -835,9 +835,40 @@ static void aarch32_emit_jge_asm(ZeroCCCompiler *c, const char *label, FILE *out
     (void)c;
     fprintf(out, "\tbge\t%s\n", label);
 }
+void aarch32_emit_fp_bounce_asm(ZeroCCCompiler *c, bool is_store, bool is_single,
+                                int reg, int base, int32_t offset, FILE *out) {
+    if (!is_single) {
+        fprintf(out, "\tsub\tsp, sp, #16\n\tstr\tr0, [sp, #8]\n");
+        aarch32_emit_lea_asm(c, 14, base, offset + (base == 13 ? 16 : 0), out);
+        if (!is_store) {
+            fprintf(out, "\tldr\tr0, [lr, #0]\n\tstr\tr0, [sp, #0]\n"
+                         "\tldr\tr0, [lr, #4]\n\tstr\tr0, [sp, #4]\n"
+                         "\tvldr\td%d, [sp, #0]\n", reg);
+        } else {
+            fprintf(out, "\tvstr\td%d, [sp, #0]\n"
+                         "\tldr\tr0, [sp, #0]\n\tstr\tr0, [lr, #0]\n"
+                         "\tldr\tr0, [sp, #4]\n\tstr\tr0, [lr, #4]\n", reg);
+        }
+        fprintf(out, "\tldr\tr0, [sp, #8]\n\tadd\tsp, sp, #16\n");
+        return;
+    }
+    int s_reg = reg >= 16 ? (reg - 16) * 2 + 1 : reg * 2;
+    fprintf(out, "\tsub\tsp, sp, #8\n\tstr\tr0, [sp, #4]\n");
+    aarch32_emit_lea_asm(c, 14, base, offset + (base == 13 ? 8 : 0), out);
+    if (!is_store) {
+        fprintf(out, "\tldr\tr0, [lr, #0]\n\tstr\tr0, [sp, #0]\n"
+                     "\tvldr\ts%d, [sp, #0]\n", s_reg);
+    } else {
+        fprintf(out, "\tvstr\ts%d, [sp, #0]\n"
+                     "\tldr\tr0, [sp, #0]\n\tstr\tr0, [lr, #0]\n", s_reg);
+    }
+    fprintf(out, "\tldr\tr0, [sp, #4]\n\tadd\tsp, sp, #8\n");
+}
 static void aarch32_emit_load_fp_asm(ZeroCCCompiler *c, int dst, int base, int32_t offset, FILE *out) {
     if (offset >= -1020 && offset <= 1020 && (offset & 3) == 0) {
         fprintf(out, "\tfldd\td%d, [%s, #%d]\n", dst, aarch32_get_hw_reg_name(base), offset);
+    } else if ((offset & 3) != 0) {
+        aarch32_emit_fp_bounce_asm(c, false, false, dst, base, offset, out);
     } else {
         int scratch = 14;
         aarch32_emit_lea_asm(c, scratch, base, offset, out);
@@ -847,6 +878,8 @@ static void aarch32_emit_load_fp_asm(ZeroCCCompiler *c, int dst, int base, int32
 static void aarch32_emit_store_fp_asm(ZeroCCCompiler *c, int src, int base, int32_t offset, FILE *out) {
     if (offset >= -1020 && offset <= 1020 && (offset & 3) == 0) {
         fprintf(out, "\tfstd\td%d, [%s, #%d]\n", src, aarch32_get_hw_reg_name(base), offset);
+    } else if ((offset & 3) != 0) {
+        aarch32_emit_fp_bounce_asm(c, true, false, src, base, offset, out);
     } else {
         int scratch = 14;
         aarch32_emit_lea_asm(c, scratch, base, offset, out);
