@@ -107,6 +107,17 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
             ue_reg[ue_n++] = e_gpr++;
             continue;
         }
+        if (!is_32 && isfp && t->is_complex && t->tag == TYPE_DOUBLE && !t->is_long_double &&
+            e_fp + 2 > 8 && ue_n + 2 <= ZERO_CC_TRAMP_MAX_UNITS) {
+            /* LP64D: 2-double aggregate falls back to GPRs/stack without consuming fa7. */
+            for (int w = 0; w < 2; w++) {
+                ue_isfp[ue_n] = false;
+                if (e_gpr < 8) { ue_reg[ue_n] = e_gpr++; ue_stk[ue_n] = -1; }
+                else           { ue_reg[ue_n] = -1;      ue_stk[ue_n] = e_shared++; }
+                ue_n++;
+            }
+            continue;
+        }
         if (!is_32 && !isfp && t->size == 16 && t->align == 16 && e_gpr >= 8)
             e_shared += e_shared & 1; /* 16-byte stack slot */
         for (int w = 0; w < slots; w++) {

@@ -146,7 +146,21 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
             ue_reg[ue_n++] = e_gpr++;
             continue;
         }
-        if (c->tgt.isa == ISA_AARCH64) a64_tramp_entry_pair(&e_gpr, &e_shared, t);
+        if (c->tgt.isa == ISA_RISCV64 && isfp && t->is_complex && t->tag == TYPE_DOUBLE &&
+            !t->is_long_double && e_fp + 2 > 8 && ue_n + 2 <= ZERO_CC_TRAMP_MAX_UNITS) {
+            for (int w = 0; w < 2; w++) {
+                ue_isfp[ue_n] = false;
+                if (e_gpr < 8) { ue_reg[ue_n] = e_gpr++; ue_stk[ue_n] = -1; }
+                else           { ue_reg[ue_n] = -1;      ue_stk[ue_n] = e_shared++; }
+                ue_n++;
+            }
+            continue;
+        }
+        if (c->tgt.isa == ISA_AARCH64) {
+            a64_tramp_entry_pair(&e_gpr, &e_shared, t);
+            if (isfp && t->is_complex && t->tag == TYPE_DOUBLE && !t->is_long_double && e_fp == 7)
+                e_fp = 8;
+        }
         if (c->tgt.isa == ISA_RISCV64 && !isfp && t->size == 16 && t->align == 16 && e_gpr >= 8)
             e_shared += e_shared & 1; /* 16-byte stack slot */
         if (zc_x87_tramp_stack_words(t, ext80)) e_shared = (e_shared + 1) & ~1;

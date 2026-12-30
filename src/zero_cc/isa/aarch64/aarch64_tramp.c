@@ -74,6 +74,8 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
         bool isfp = zero_cc_tramp_unit_is_fp(t);
         /* AAPCS64: a two-word record never splits between x7 and the stack. */
         a64_tramp_entry_pair(&e_gpr, &e_shared, t);
+        if (isfp && t->is_complex && t->tag == TYPE_DOUBLE && !t->is_long_double && e_fp == 7)
+            e_fp = 8; /* AAPCS64 C.2/C.3: 2-lane HFA never splits across d7 and stack. */
         for (int w = 0; w < slots; w++) {
             int sidx = (isfp ? e_fp : e_gpr) + w;
             ue_isfp[ue_n] = isfp;

@@ -5,6 +5,11 @@
 - Sprint 1448: on a glibc Linux host, including `<sys/wait.h>`, `<sys/select.h>`, `<sys/epoll.h>`,
   `<spawn.h>` or `<ucontext.h>` alongside the built-in `signal.h` compiles again (broken by 1444),
   as does `<sched.h>` after `<pthread.h>`.
+- Sprint 1451: Joint 11 AArch64 and RV64 `_Complex double` nested-stub overflow.
+  `aarch64_tramp.c`, `riscv64_tramp.c`, and `tramp_asm.c` now handle
+  `e_fp == 7` (AAPCS64) and `e_fp + 2 > 8` GPR/stack fallback (LP64D),
+  clearing all 4 `cdouble nest-D7` rows.
+
 - Sprint 1450: Joint 11 AArch64 `_Complex double` HFA stack alignment.
   `zc_a64_hfa_classify` (`src/zero_cc/ir/lowering/a64_var_hfa.h`) now uses
   `hfa.lane_bytes` (8) instead of `type_align(type)` (16) for
