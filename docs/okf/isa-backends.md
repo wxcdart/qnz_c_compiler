@@ -370,6 +370,10 @@ aligned attribute on the record type does not count.
 RV64 stack alignment (1421): a 16-byte value with 16-byte alignment passed
 wholly on the stack starts an even slot (caller, callee entry and both nested
 stub emitters); variadic vector pairs align like aligned records.
+AAPCS32 short-vector aggregates (1424): one to four 8- or 16-byte vectors of one
+size are VFP objects (arguments); binary64 `long double` members no longer force
+records over 8 bytes by reference. Open: vector-aggregate returns and variadic
+rows.
 AAPCS32 homogeneous aggregates (1423): float/double array members, `_Complex`
 members and binary64 `long double` members count as leaves (the RV32 two-leaf
 rule shares the walk). Open: unions, over-aligned records and records over 8

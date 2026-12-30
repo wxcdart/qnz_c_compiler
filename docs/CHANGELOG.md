@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1424: on AArch32, records of one to four short vectors are passed in VFP registers as
+  GCC does, and records over 8 bytes with a `long double` member pass by value. 232 known-wrong
+  ABI matrix row directions are cleared.
 - Sprint 1423: on AArch32, records with float or double array members, `_Complex` members
   or `long double` members are passed and returned in VFP registers as GCC does (RV32 gains
   the array and `_Complex` cases). 194 known-wrong ABI matrix row directions are cleared.

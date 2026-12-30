@@ -44,6 +44,7 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-30
 
+- **Sprint 1424** — AArch32 short-vector aggregates and long double records.
 - **Sprint 1423** — AArch32 array, complex and long double members count as HFA leaves.
 
 ## 2026-12-29

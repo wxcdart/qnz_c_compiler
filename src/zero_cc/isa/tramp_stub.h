@@ -194,7 +194,10 @@ static inline bool zc_a32_composite_competitor(const ZeroCCType *t) {
         return false;
     for (size_t i = 0; i < t->member_count; i++) {
         const ZeroCCStructMember *m = &t->members[i];
-        if (m->is_long_double || m->is_float128 || m->is_decimal || m->is_flexible)
+        /* Sprint 1424: AArch32 long double is binary64, so an 8-byte member
+         * is ordinary data; wider long double forms stay out. */
+        if ((m->is_long_double && m->size != 8) || m->is_float128 || m->is_decimal ||
+            m->is_flexible)
             return false;
     }
     return true;
@@ -231,6 +234,25 @@ static inline A32VfpShape zc_a32_vfp_shape(const ZeroCCType *t) {
             unsigned w = elem == 8 ? 2 : 1;
             return (A32VfpShape){A32_VFP_OBJECT, leaves, w, w, elem};
         }
+        /* AAPCS32 homogeneous short-vector aggregate: one to four 8- or
+         * 16-byte vectors of one size travel like the vectors themselves. */
+        size_t one = 0;
+        if (t->members && !t->is_vla_struct && t->member_count >= 1 && t->member_count <= 4) {
+            for (size_t i = 0; i < t->member_count; i++) {
+                const ZeroCCStructMember *m = &t->members[i];
+                /* A typedef'd vector member keeps its vector type in base. */
+                if ((m->tag != TYPE_USER_0 && !(m->base && zero_cc_type_is_vector(m->base))) ||
+                    m->is_complex || m->is_bitfield ||
+                    (m->size != 8 && m->size != 16) || (one && m->size != one)) {
+                    one = 0;
+                    break;
+                }
+                one = m->size;
+            }
+        }
+        if (one && t->size == one * t->member_count)
+            return (A32VfpShape){A32_VFP_OBJECT, (unsigned)(t->size / 8), 2,
+                                 (unsigned)(t->size / 4), 8};
         return (A32VfpShape){0};
     }
     return (A32VfpShape){0};
