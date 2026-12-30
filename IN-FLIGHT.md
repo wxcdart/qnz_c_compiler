@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1429 | [Splat-path follow-ups, float/double mixed widths reductions x86 vectorizer](in-flight/1429.md) | Develop | claimed | `e3de764462f4c67cc15715124dec26ddaadd52bd` | 2027-01-06T07:50:00-05:00 | 1 |
 | 1430 | [Full _Complex _Float128 on x86-64, complex side only](in-flight/1430.md) | Develop | claimed | `e3de764462f4c67cc15715124dec26ddaadd52bd` | 2027-01-06T07:50:00-05:00 | 2 after 1429 |
 | 1433 | [Declare the remaining musl unistd.h functions (Joint 4 header parity)](in-flight/1433.md) | Instinct compiler lane | claimed | `6e4dbdb9035629542f988ee2b4a8b1339c8edc8b` | 2027-01-06T10:16:42-05:00 |  |
 

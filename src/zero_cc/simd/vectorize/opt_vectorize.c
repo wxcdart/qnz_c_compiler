@@ -12,9 +12,10 @@
  *             widths, unsupported address stores, reductions with extra
  *             array stores or an unrecognized
  *             accumulator form, and loops too small to analyze. Runtime
- *             scalar splats (Sprint 1410) are integer-only, pinned to
- *             128 bits on fixed-width targets; float scalars, mixed
- *             widths, reductions, in-body invariant arithmetic and
+ *             scalar splats (Sprints 1410/1429) cover integer and
+ *             float/double scalars, mixed widths and reductions on
+ *             fixed-width targets, pinned to 128 bits; double scalar
+ *             in float lanes, in-body invariant arithmetic and
  *             fixed-width byte multiply refuse. Set
  *             ZC_VEC_DEBUG=1 to print the refusal reason per loop.
  * ASSUMES:    the loop's arrays do not overlap in a way that changes the

@@ -85,6 +85,7 @@ typedef struct {
     int guard_load_kind, guard_store_kind;   /* VecBaseId kind of load/store base */
     int64_t guard_load_id, guard_store_id;   /* slot (kind 3) or temp (kind 0) */
     int64_t guard_load_off, guard_store_off; /* constant byte offset in base */
+    int guard_load_esz, guard_store_esz;     /* Sprint 1429: mixed-width access sizes */
     int cond_diamond_count;    /* Number of detected conditional diamonds */
     int64_t known_trip;        /* Sprint 624: constant trip count, 0 if runtime */
 } VectorizationInfo;

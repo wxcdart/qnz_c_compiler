@@ -2,9 +2,10 @@
  * vectorized loops (d[i] = s[i] * k + 1, the copy_loop scale kernel).
  * The scalar is broadcast once before the loop (stride-0 128-bit load
  * on fixed-width targets, scalable dup on SVE/RVV); fixed-width
- * emission pins to 128 bits. Integer element loops only: float
- * scalars, mixed widths, reductions and in-body invariant arithmetic
- * keep refusing and stay scalar-correct. Expected values are the
+ * emission pins to 128 bits. Float/double scalars, mixed widths
+ * and reductions followed in Sprint 1429 (see
+ * vec_runtime_splat_fp_mixed_reduction.c); in-body invariant
+ * arithmetic keeps refusing. Expected values are the
  * scalar model at every size, including negative/zero trips and
  * tails around the 128-bit chunk. */
 #include <stdio.h>

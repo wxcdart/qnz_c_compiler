@@ -150,6 +150,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     vinfo->guard_load_kind = vinfo->guard_store_kind = -1;
     vinfo->guard_load_id = vinfo->guard_store_id = 0;
     vinfo->guard_load_off = vinfo->guard_store_off = 0;
+    vinfo->guard_load_esz = vinfo->guard_store_esz = 0;
 
     int start = loop->header_idx;
     int end = loop->exit_idx;
@@ -265,18 +266,12 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     }
 
     bool is_pure_copy = (store_count >= 1 && load_count >= 1);
-    /* Sprint 616: zero-load store-constant loops (o[i] = 1.5f) are
-     * admitted; the store value-chain check below validates the stored
-     * value is an in-body constant splat (an invariant non-constant
-     * still refuses there), and there is no load to alias the store. */
+    /* Sprint 616: zero-load store-constant loops admitted; chain
+     * check proves an in-body constant splat, no load to alias. */
     bool is_store_const = (store_count >= 1 && load_count == 0);
     int mem_kind_count = (has_int8_mem ? 1 : 0) + (has_int16_mem ? 1 : 0) + (has_int32_mem ? 1 : 0) + (has_f32_mem ? 1 : 0) + (has_f64_mem ? 1 : 0);
-    /* Sprint 619 mixed widths, widened Sprint 646: narrow integer
-     * kinds (8 and/or 16-bit, with or without 32-bit accesses) compute
-     * in dword lanes (per-access widening loads / narrowing stores,
-     * each access striding in its own elements, strided narrow
-     * accesses included). FP mixes stay refused: there is no generic
-     * FP-convert vocabulary for them. */
+    /* Sprint 619/646 mixed widths: narrow integer kinds compute in
+     * dword lanes (widening loads / narrowing stores). */
     bool mixed_width = false;
     bool fp_mixed = false;
     int narrow_esz = 0;
@@ -286,20 +281,14 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         narrow_esz = has_int8_mem ? 1 : 2;
     } else if (has_f32_mem && has_f64_mem && !has_int8_mem &&
                !has_int16_mem && !has_int32_mem) {
-        /* Sprint 646 FP width mix: compute in double lanes, float
-         * accesses are the narrow accesses (widening load cvtps2pd /
-         * fcvtl / vfwcvt, narrowing store cvtpd2ps / fcvtn /
-         * vfncvt, via the 619 widen/narrow ops with an FP bit). */
+        /* Sprint 646 FP width mix: compute in double lanes. */
         mixed_width = true;
         fp_mixed = true;
         narrow_esz = 4;
     }
     if (fp_mixed) {
-        /* Rounding guard: CVTSD2SS copy-forwarding is exact only
-         * when it feeds a float store (the narrowing store rounds).
-         * A CVTSD2SS feeding arithmetic is a real intermediate
-         * rounding; refuse. Reduction/diamond shapes also refuse
-         * (accumulator/cmp lane widths differ). */
+        /* Rounding guard: CVTSD2SS exact only feeding a float
+         * store; arithmetic/reduction/diamond shapes refuse. */
         for (int i = start; i <= end; i++) {
             if (skip_mask[i - start]) continue;
             const Instr *d = ir_get(c, i);
@@ -445,12 +434,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             Instr *cm = ir_get(c, k);
             if (cm && cm->op == OP_CMP) { cmp_idx = k; break; }
         }
-        /* Sprint 1410: a rotated runtime-bound loop (guard before the
-         * header, conditional backedge as the test) is the shape the
-         * copy_loop scale loop reaches the vectorizer in once the
-         * counter and the invariant scalar are promoted to temps; the
-         * constant-bound twin keeps a slot counter and a header test.
-         * Only the runtime-bound fixed-width branch below admits it. */
+        /* Sprint 1410: rotated runtime-bound loop form. */
         bool rotated_test = test_idx == end && test_ins->op == OP_JNE &&
                             ir_get(c, start) && ir_get(c, start)->op == OP_LABEL &&
                             test_ins->label_idx == ir_get(c, start)->label_idx;
@@ -464,8 +448,24 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             int def_o1 = -1, def_o2 = -1;
             bool ok1 = (o1 != TEMP_NONE && resolve_const_at(c, cmp_idx, o1, &cval1, &def_o1));
             bool ok2 = (o2 != TEMP_NONE && resolve_const_at(c, cmp_idx, o2, &cval2, &def_o2));
-            bool c1 = ok1 && (def_o1 >= start || !temp_redefined_in_span(c, start, end, skip_mask, o1));
-            bool c2 = ok2 && (def_o2 >= start || !temp_redefined_in_span(c, start, end, skip_mask, o2));
+            /* Sprint 1429: SEXT32 bound,j in the header is a real
+             * definition; resolve_const_at traces past it to the
+             * outer bound constant. Refuse the constant reading. */
+            bool ext_redef1 = false, ext_redef2 = false;
+            for (int k = start; k < cmp_idx; k++) {
+                if (skip_mask && skip_mask[k - start]) continue;
+                const Instr *ins = ir_get(c, k);
+                if (!ins || (ins->op != OP_SEXT8 && ins->op != OP_SEXT16 &&
+                             ins->op != OP_SEXT32 && ins->op != OP_ZEXT8 &&
+                             ins->op != OP_ZEXT16 && ins->op != OP_ZEXT32))
+                    continue;
+                if (ins->temp_dest == o1 && ins->temp_src1 != TEMP_NONE &&
+                    ins->temp_src1 != o1) ext_redef1 = true;
+                if (ins->temp_dest == o2 && ins->temp_src1 != TEMP_NONE &&
+                    ins->temp_src1 != o2) ext_redef2 = true;
+            }
+            bool c1 = ok1 && !ext_redef1 && (def_o1 >= start || !temp_redefined_in_span(c, start, end, skip_mask, o1));
+            bool c2 = ok2 && !ext_redef2 && (def_o2 >= start || !temp_redefined_in_span(c, start, end, skip_mask, o2));
             bool has_sve = state->comp && state->comp->tgt.has_sve && (state->target_isa == ISA_AARCH64);
             bool has_rvv = state->comp && state->comp->tgt.has_rvv && (state->target_isa == ISA_RISCV64 || state->target_isa == ISA_RISCV32);
             bool target_supports_scalable = has_rvv || has_sve;
@@ -525,7 +525,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                 bool r_fp = false, r_dbl = false;
                 if (detect_loop_reduction(c, start, end, skip_mask, loop_var, counter_slot,
                                           &red_arr_load, &red_ld, &red_st, &red_ar,
-                                          &r_slot, &r_temp, &r_op, &r_fp, &r_dbl, has_rvv)) {
+                                          &r_slot, &r_temp, &r_op, &r_fp, &r_dbl, has_rvv ? 2 : 1)) {
                     is_red = true;
                     vinfo->is_reduction = true;
                     vinfo->reduction_op = r_op;
@@ -564,9 +564,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                                 (elem_size_pre == 2 ? (has_avx2 ? 16 : 8) : state->vector_width)));
                     int64_t v_trip = trip;
                     bool needs_peel = false;
-                    /* Sprint 624: cheap guard on the 128-bit width; loops
-                     * pinned to 128 bits at emission (cond/strided/etc.)
-                     * were over-refused on AVX targets, and the late
+                    /* Sprint 624: cheap guard on 128-bit width; late
                      * emitted-width cost check decides plain loops. */
                     int cheap_width = width;
                     int w128 = 16 / (elem_size_pre ? elem_size_pre : 4);
@@ -603,12 +601,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             } else if (!c1 && !c2 && !target_supports_scalable &&
                        (rotated_test ||
                         (test_idx < end && ir_get(c, end) && ir_get(c, end)->op == OP_JMP))) {
-                /* Runtime trip count on a fixed-width SIMD target (Sprint 597:
-                 * was x86-64 only, so default AArch64 NEON and RISC-V64 loops
-                 * with a runtime bound stayed scalar while constant-bound
-                 * twins vectorized). The vector loop runs over whole vector
-                 * chunks from the constant initial value and the cloned scalar
-                 * loop handles the rest. */
+                /* Sprint 597: runtime trip count, fixed-width SIMD. */
                 int32_t slot1 = 0x7fffffff, slot2 = 0x7fffffff;
                 bool o1_inv = is_temp_or_slot_invariant_bound(c, start, end, cmp_idx, skip_mask, o1, &slot1);
                 bool o2_inv = is_temp_or_slot_invariant_bound(c, start, end, cmp_idx, skip_mask, o2, &slot2);
@@ -627,23 +620,11 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                         const Instr *ld = ir_get(c, def_ctr);
                         if (ld && ld->op == OP_MOV && ld->temp_src1 == TEMP_NONE && ld->imm < 0) cslot = ld->imm;
                     }
-                    /* Require a nonnegative constant counter init right before
-                     * the header (Sprint 597: was 0 only, refusing stencil and
-                     * from-1 reduction shapes). The bound arithmetic in the
-                     * transform is exact for negative trip counts too: the
-                     * masked vector bound lands at or below init, so the vector
-                     * loop is zero-trip and the scalar clone runs the original
-                     * test. */
+                    /* Sprint 597: nonnegative constant counter init. */
                     bool init_ok = false;
                     int64_t init_val = 0;
                     if (rotated_test) {
-                        /* Sprint 1410 rotated form: register counter and
-                         * bound temps only (the transform tests them at
-                         * the header, before any in-body slot load), a
-                         * constant counter init in the guard block right
-                         * before the header, and no other entry to the
-                         * header label (the masked vector bound assumes
-                         * entry at the init value). */
+                        /* Sprint 1410 rotated form: register temps only. */
                         bool shape_ok = cslot == 0x7fffffff &&
                             !temp_redefined_in_span(c, start, end, skip_mask, bound_t);
                         int head_label = (int)ir_get(c, start)->label_idx;
@@ -699,7 +680,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                             bool rfp = false, rdbl = false;
                             if (detect_loop_reduction(c, start, end, skip_mask, (int)ctr_t, cslot,
                                                       &rl, &rld, &rst, &rar,
-                                                      &rslot, &rtemp, &rop, &rfp, &rdbl, false)) {
+                                                      &rslot, &rtemp, &rop, &rfp, &rdbl, 1)) {
                                 is_red_rt = true;
                                 r_dbl_rt = rdbl;
                                 vinfo->is_reduction = true;
@@ -889,13 +870,9 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         return;
     }
 
-    /* Single-load loops (copy, scale, add-constant: Sprint 603) are
-     * admitted: the transform is per-load generic, the store value chain
-     * check below validates the one load feeds the store (directly or
-     * through arithmetic / a constant splat), and the alias assumption
-     * is the same one multi-load loops already make (opt_vectorize.c).
-     * Zero-load store-constant loops (Sprint 616) need only the store;
-     * the chain check below proves a splattable constant value. */
+    /* Single-load loops (Sprint 603) and zero-load store-constant
+     * loops (Sprint 616) are admitted; the chain check below proves
+     * the stored value. */
     if (!vinfo->is_reduction && (store_count < 1 || (load_count < 1 && !is_store_const))) {
         if (skip_mask != skip_buf) free(skip_mask);
         ZC_VEC_REFUSE("analysis: too few loads or stores");
@@ -903,12 +880,8 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     }
 
     int elem_size = compute_esz;
-    /* Sprint 1410 sibling probe: fixed-width byte multiply has no
-     * vector op (get_vec_op returns the scalar OP_MUL), so the
-     * transform rewrote its operands to vector temps under a scalar
-     * opcode and miscompiled (constant and runtime splat alike).
-     * Scalable SVE/RVV byte multiply exists; mixed-width loops
-     * compute in dword lanes. */
+    /* Sprint 1410: fixed-width byte multiply has no vector op and
+     * miscompiled under a scalar opcode; refuse (scalable/mixed ok). */
     if (elem_size == 1 && !mixed_width && !vinfo->is_scalable) {
         for (int i = start; i <= end; i++) {
             if (skip_mask[i - start]) continue;
@@ -920,16 +893,9 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             }
         }
     }
-    /* Sprint 619/657 integer div/mod admission. RVV scalable loops admit
-     * any 32-bit div/mod whose operands are vector chains
-     * (vdiv/vrem/vdivu/vremu); a constant divisor is not splatted on the
-     * scalable path, so the chain check refuses it. SVE has no integer
-     * divide. Fixed-width loops admit div/mod by a nonzero 32-bit
-     * constant: div/mod by 1 (copy / zero), unsigned mod by a power of
-     * two (AND mask), and the general case via magic-number division
-     * (OP_V128_MULHI + OP_V128_SHR_IMM, mod via quotient), pinned to
-     * 128 bits. At most VEC_MAX_SPLATS distinct general divisors (one
-     * magic splat each). 64-bit div/mod was refused above. */
+    /* Sprint 619/657 integer div/mod: RVV any 32-bit chain div/mod;
+     * fixed-width div/mod by nonzero 32-bit constant via magic
+     * division, pinned 128 bits, at most VEC_MAX_SPLATS divisors. */
     if (int_divmod_count > 0) {
         bool divmod_ok = !vinfo->is_reduction && elem_size == 4 && !has_fp;
         if (divmod_ok && mixed_width && vinfo->is_scalable) divmod_ok = false;
@@ -967,16 +933,9 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         }
         vc.allow_divmod = true;
     }
-    /* Sprint 619/646: a mixed narrow-store loop with a scalar remainder
-     * clone miscompiled when the clone shared temp ids with the vector
-     * loop (recycled counter id redefined by the truncation chain, late
-     * promotion forwarding across it). The transform now renames temps
-     * first defined in the clone to fresh ids, so the shape is admitted. */
+    /* Sprint 619/646: mixed narrow-store remainder clones rename temps. */
     (void)has_narrow_store;
-    /* Sprint 680/693: FP mixes vectorize on RISC-V only behind the
-     * explicit Zvfhmin opt-in (-mzvfhmin / -march=..._zvfhmin):
-     * vfwcvt/vfncvt are Zvfhmin, not base V, so plain V stays
-     * refused; RV32 and the SVE scalable FP mix stay refused. */
+    /* Sprint 680/693: RISC-V FP mixes need explicit Zvfhmin. */
     if (fp_mixed && (state->target_isa == ISA_RISCV64 || state->target_isa == ISA_RISCV32)) {
         bool zvfhmin = state->comp && state->comp->tgt.has_zvfhmin && state->target_isa == ISA_RISCV64;
         if (!zvfhmin) {
@@ -1002,21 +961,23 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     uint32_t sl_load_addrs[64];
     int sl_load_poss[64];
     uint8_t sl_load_groups[64];
+    uint8_t sl_load_esz[64];
     int sl_load_n = 0;
     uint32_t sl_store_addr[64];
     uint32_t sl_store_val[64];
     int sl_store_pos[64];
     uint8_t sl_store_group[64];
+    uint8_t sl_store_esz[64];
     int sl_store_n = 0;
     bool chains_ok = true;
     vc.saw_neg = false;
-    /* Sprint 1410/1418: runtime-scalar splats, integer everywhere and
-     * FP on scalable RVV only; mixed widths/reductions refuse. */
-    bool runtime_splat_ok = !mixed_width && !fp_mixed && !vinfo->is_reduction &&
-                            (has_fp ? (vinfo->is_scalable && vinfo->is_rvv &&
+    /* Sprint 1429: FP splats fixed-width+RVV; mixed/reduction fixed only. */
+    bool runtime_splat_ok = (!mixed_width || !vinfo->is_scalable) &&
+                            (!vinfo->is_reduction || !vinfo->is_scalable) &&
+                            (has_fp ? ((!vinfo->is_scalable || vinfo->is_rvv) &&
                                        (elem_size == 4 || elem_size == 8))
                                     : elem_size <= 4);
-    vc.allow_fp_runtime_splat = runtime_splat_ok && has_fp;
+    vc.allow_fp_runtime_splat = (runtime_splat_ok && has_fp) ? (vinfo->is_scalable ? 1 : 2) : 0;
     vc.body_end = end;
     vc.elem_size = elem_size;
     vc.saw_runtime_splat = false;
@@ -1040,13 +1001,17 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         if (is_load && vc.allow_fp_runtime_splat &&
             (a->op == OP_VLOADSS || a->op == OP_VLOADSD || a->op == OP_FLOAD) &&
             vec_runtime_splat_leaf(c, start, end, i + 1, skip_mask, a->temp_dest,
-                                   elem_size, true, NULL, NULL)) {
+                                   elem_size, vc.allow_fp_runtime_splat, NULL, NULL, NULL)) {
             vc.saw_runtime_splat = true;
             continue;
         }
 
         uint32_t addr = is_store ? a->temp_src2 : a->temp_src1;
         uint32_t val  = is_store ? a->temp_src1 : a->temp_src2;
+        /* Sprint 619: a mixed-width access strides in its own elements. */
+        int access_esz = (a->op == OP_LOAD_BYTE || a->op == OP_STORE_BYTE) ? 1 :
+                         (a->op == OP_LOAD_16 || a->op == OP_STORE_16) ? 2 :
+                         (a->op == OP_VLOADSS || a->op == OP_VSTORESS) ? 4 : elem_size;
         if (is_load && sl_load_pos < 0) {
             sl_load_pos = i;
         }
@@ -1054,6 +1019,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             sl_load_addrs[sl_load_n] = addr;
             sl_load_poss[sl_load_n] = i;
             sl_load_groups[sl_load_n] = a->alias_group;
+            sl_load_esz[sl_load_n] = (uint8_t)access_esz;
             sl_load_n++;
         }
         if ((is_store || is_storef) && sl_store_n < 64) {
@@ -1061,6 +1027,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             sl_store_val[sl_store_n] = val;
             sl_store_pos[sl_store_n] = i;
             sl_store_group[sl_store_n] = a->alias_group;
+            sl_store_esz[sl_store_n] = (uint8_t)access_esz;
             sl_store_n++;
         }
         int scale = 0;
@@ -1069,10 +1036,6 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         int cls = classify_addr_temp(c, start, end, i, skip_mask, addr,
                                      loop_var, counter_slot, 0, &scale,
                                      &base_off, &have_base);
-        /* Sprint 619: a mixed-width access strides in its own elements. */
-        int access_esz = (a->op == OP_LOAD_BYTE || a->op == OP_STORE_BYTE) ? 1 :
-                         (a->op == OP_LOAD_16 || a->op == OP_STORE_16) ? 2 :
-                         (a->op == OP_VLOADSS || a->op == OP_VSTORESS) ? 4 : elem_size;
         if (cls == 2) {
             /* Sprint 646: indexed 32-bit accesses may gather/scatter in
              * a mixed loop; indexed narrow accesses have no widening
@@ -1086,6 +1049,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             if (is_store || is_storef) has_indexed_store = true;
             if (is_load) gather_cls |= 1u << zero_cc_tbaa_class_from_op(a->op);
         } else if (cls != 1 || scale <= 0 || (scale % access_esz) != 0) {
+            ZC_VEC_REFUSE("analysis: access not unit-stride");
             strides_ok = false;
             continue;
         }
@@ -1112,12 +1076,35 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         }
     }
 
-    /* Each arm must be a load-fed vector chain or a proven zero. The
-     * select uses a zero vector when an arm has no vector mapping.
-     * Keep constant-only arms scalar even if the constant resolver
-     * cannot see through their arithmetic, e.g. the NEG of 1 in a mask. */
+    /* Each arm: load-fed chain or proven zero; constant-only
+     * arms stay scalar (unmapped arm would read the zero vector). */
     vc.allow_const_splat = true; /* Sprint 646: scalable splats materialize in-loop */
     vc.allow_runtime_splat = runtime_splat_ok;
+    /* Sprint 1429: exactly one reduction operand is a load-fed chain. */
+    if (vinfo->is_reduction && chains_ok && vinfo->red_arith_idx >= 0) {
+        const Instr *ra = ir_get(c, vinfo->red_arith_idx);
+        int fed = 0;
+        for (int oi = 0; oi < 2; oi++) {
+            uint32_t src = oi ? ra->temp_src2 : ra->temp_src1;
+            /* Trace out the accumulator load first. */
+            uint32_t cur = src; int at = vinfo->red_arith_idx; bool is_acc = false;
+            for (int step = 0; step < 8 && cur != TEMP_NONE; step++) {
+                int dd = find_def_backward_in_loop(c, start, at, skip_mask, cur);
+                if (dd < 0) break;
+                if (dd == vinfo->red_load_idx) { is_acc = true; break; }
+                const Instr *di = ir_get(c, dd);
+                if (!di || (di->op != OP_MOV_REG && di->op != OP_FMOV && di->op != OP_SEXT32 &&
+                            di->op != OP_ZEXT32 && di->op != OP_CVTSS2SD && di->op != OP_CVTSD2SS)) break;
+                cur = di->temp_src1 != TEMP_NONE ? di->temp_src1 : di->temp_dest;
+                at = dd;
+            }
+            if (is_acc) continue;
+            vc.saw_load = false;
+            if (value_is_vec_chain(c, start, vinfo->red_arith_idx, skip_mask,
+                                   src, 0, &vc) && vc.saw_load) fed++;
+        }
+        if (fed != 1) chains_ok = false;
+    }
     if (diamond_count > 0 && load_count == 0) chains_ok = false;
     for (int dd = 0; dd < diamond_count && chains_ok; dd++) {
         LoopCondDiamond *dm = &diamonds[dd];
@@ -1161,13 +1148,10 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
 
     if (vec_gather_aliases_store(gather_cls, store_cls)) strides_ok = false;  /* see vec_alias.c */
 
-    /* Sprint 603: a forward single-load loop over overlapping pointers
-     * (dst = src + 1) has sequential semantics a vector chunk breaks.
-     * Pure copy is the memmove idiom shape (test/isa_qemu/61/62), so it
-     * needs proven disjoint/identical bases or distinct restrict
-     * groups; scale/add-constant keep the vectorizer's standing
-     * non-overlap assumption (opt_vectorize.c) but a provably shifted
-     * same-base store is refused in both cases. */
+    /* Sprint 603: overlapping forward loops (dst = src + 1) have
+     * sequential semantics a chunk breaks. Pure copy needs proven
+     * disjoint/identical bases or restrict groups; provably shifted
+     * same-base stores refuse in all cases. */
     if (strides_ok && chains_ok && !vinfo->is_reduction && sl_load_pos >= 0) {
         /* Pure copy: every stored value is the load itself (through
          * register moves only). arith_count cannot say this: address
@@ -1190,11 +1174,8 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             }
             if (!is_copy) sl_pure_copy = false;
         }
-        /* Sprint 606: provably shifted same-base load/store pairs refuse
-         * at any load count (in-place stencil `a[i] = a[i-1] + a[i]` has
-         * sequential semantics a chunk breaks); identical-element and
-         * disjoint pairs are fine, unknown pairs keep the standing
-         * non-overlap assumption except for pure copy. */
+        /* Sprint 606: shifted same-base pairs refuse at any load
+         * count (stencil semantics); identical/disjoint are fine. */
         bool all_pairs_disjoint = (sl_load_n > 0 && sl_store_n > 0);
         for (int li = 0; li < sl_load_n && strides_ok; li++) {
             VecBaseId lb = vec_base_identity(c, start, end, sl_load_poss[li], skip_mask,
@@ -1224,29 +1205,64 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                     }
                 }
                 if (rel != 1) all_pairs_disjoint = false;
-                if (rel == 3 || (sl_pure_copy && rel == 0)) {
+                /* Sprint 1429: identical-base mixed-width pair
+                 * (in-place widening) breaks sequential semantics
+                 * under a chunk; same-size identical is fine. */
+                if (rel == 3 || (sl_pure_copy && rel == 0) ||
+                    (rel == 2 && sl_load_esz[li] != sl_store_esz[si])) {
                     strides_ok = false;
                     break;
                 }
-                /* Sprint 1410: the runtime-splat scale loop is the
-                 * Sprint 685 closed scalar copy shape, whose overlap
-                 * semantics are a standing oracle (isa_qemu/102).
-                 * Vectorizing it under the non-overlap assumption
-                 * breaks shifted overlap (dst = src + 1), so a
-                 * runtime-bound single load/store pair with unknown
-                 * relation gets a runtime alias guard to the scalar
-                 * clone instead. Multi-access unknown pairs refuse;
-                 * known-trip and scalable loops keep the standing
-                 * assumption like other vector loops. */
-                if (rel == 0 && vinfo->has_runtime_splat && vinfo->rt_bound &&
+                /* Sprint 1410/1429: runtime-bound single pair with
+                 * unknown relation gets a runtime alias guard to the
+                 * scalar clone (shifted overlap breaks chunks). */
+                if (rel == 0 && (vinfo->has_runtime_splat || mixed_width) &&
+                    vinfo->rt_bound &&
                     !vinfo->is_scalable && !vinfo->has_strided_access &&
                     !vinfo->has_indexed_access) {
                     int lk = -1, sk2 = -1;
                     int64_t lid = 0, sid = 0, loff = 0, soff = 0;
+                    /* Guard reads bound at header entry: trace a
+                     * temp-only bound to its slot load for reload;
+                     * header writes make the temp stale there. */
+                    if (vinfo->bound_slot == 0x7fffffff) {
+                        uint32_t bt = vinfo->rt_bound_temp; int bpos = vinfo->cmp_instr_idx;
+                        for (int depth = 0; depth < 4; depth++) {
+                            /* Direct scan: find_def skips extensions. */
+                            int bd = -1; const Instr *bi = NULL;
+                            for (int k = bpos - 1; k >= 0; k--) {
+                                const Instr *ins = ir_get(c, k);
+                                if (ins && ins->temp_dest == bt && ins->op != OP_NOP && ins->op != OP_DEAD) {
+                                    bd = k; bi = ins; break;
+                                }
+                            }
+                            if (!bi) break;
+                            if (bi->op == OP_MOV && bi->temp_src1 == TEMP_NONE && bi->imm < 0) {
+                                vinfo->bound_slot = bi->imm; break;
+                            }
+                            if (bd < start) break;
+                            if ((bi->op == OP_SEXT32 || bi->op == OP_ZEXT32 || bi->op == OP_MOV_REG) &&
+                                bi->temp_src1 != TEMP_NONE && bi->temp_src1 != bt) {
+                                bt = bi->temp_src1; bpos = bd; continue;
+                            }
+                            break;
+                        }
+                    }
+                    bool bound_hdr_write = false;
+                    if (vinfo->bound_slot == 0x7fffffff) {
+                        for (int k = start; k <= vinfo->cmp_instr_idx; k++) {
+                            const Instr *ins = ir_get(c, k);
+                            if (ins && ins->temp_dest == vinfo->rt_bound_temp && ins->op != OP_NOP && ins->op != OP_DEAD)
+                                bound_hdr_write = true;
+                        }
+                    }
+                    /* Sprint 1429: slot-traced bound admits header-test
+                     * FP/mixed; plain int splats keep 1410 rotated-only
+                     * admission (neighbor/volatile/ms_abi stay scalar). */
                     bool base_ok = sl_load_n == 1 && sl_store_n == 1 &&
-                        !(vinfo->bound_slot >= 0 &&
-                          temp_redefined_in_span(c, start, end, skip_mask,
-                                                 vinfo->rt_bound_temp)) &&
+                        !bound_hdr_write &&
+                        (mixed_width || has_fp ||
+                         vinfo->bound_slot == 0x7fffffff) &&
                         vec_guard_base(c, start, end, sl_load_poss[li], skip_mask,
                                        sl_load_addrs[li], loop_var, counter_slot, 0,
                                        &lk, &lid, &loff) &&
@@ -1254,16 +1270,15 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                                        sl_store_addr[si], loop_var, counter_slot, 0,
                                        &sk2, &sid, &soff);
                     if (!base_ok) {
+                        ZC_VEC_REFUSE("analysis: alias guard base unproven");
                         strides_ok = false;
                         break;
                     }
                     vinfo->alias_guard = true;
-                    vinfo->guard_load_kind = lk;
-                    vinfo->guard_load_id = lid;
-                    vinfo->guard_load_off = loff;
-                    vinfo->guard_store_kind = sk2;
-                    vinfo->guard_store_id = sid;
-                    vinfo->guard_store_off = soff;
+                    vinfo->guard_load_kind = lk; vinfo->guard_load_id = lid;
+                    vinfo->guard_load_off = loff; vinfo->guard_store_kind = sk2;
+                    vinfo->guard_store_id = sid; vinfo->guard_store_off = soff;
+                    vinfo->guard_load_esz = sl_load_esz[li]; vinfo->guard_store_esz = sl_store_esz[si];
                 }
             }
         }
@@ -1302,10 +1317,8 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         return;
     }
 
-    /* Sprint 616: leave provable fixed-trip x86 byte fills for the
-     * post-promotion rep stosb idiom matcher (the Sprint 613 lesson:
-     * vectorizing ahead of it breaks the driver shape gate). Runtime
-     * byte fills and non-x86 targets vectorize. */
+    /* Sprint 616: fixed-trip x86 byte fills stay for the rep
+     * stosb idiom matcher; runtime/non-x86 fills vectorize. */
     if (is_store_const && elem_size == 1 && byte_idiom_trip > 0 &&
         store_count == 1 && !vinfo->has_strided_access && !has_indexed_store &&
         state->target_isa == ISA_X86_64) {

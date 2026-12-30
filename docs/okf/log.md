@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-30T03:23:55Z
+timestamp: 2026-12-30T13:06:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-30 — Updated `optimization-passes.md`
+- Sprint 1429: fixed-width FP/mixed/reduction runtime scalar splats, generalized alias guard
 
 ## 2026-12-29 — Updated `build-and-verification.md`
 - Sprint 1420: claims check fail-closed inside landing lease `land()`
