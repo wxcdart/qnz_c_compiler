@@ -63,10 +63,11 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
         c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
         c->loc.stack_frame = (c->loc.stack_frame + (int32_t)csz + 7) & ~7;
         int32_t cres_off = c->loc.stack_frame;
-        int caddr = zc_alloc_temp(c);
-        ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
+        int caddr = TEMP_NONE;
 
         if (layout.floating) {
+            caddr = zc_alloc_temp(c);
+            ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
             /* _Complex long double: x87 ST0:ST1 (526). */
             if (call_ret_type.is_long_double && callee_uses_x87_long_double_abi) {
                 if (zc_zt_is_ext80_complex(c, &call_ret_type)) {
@@ -127,7 +128,8 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
                 ir_emit_vstoresd(c, (uint32_t)a2, (uint32_t)VREG_F1);
             }
         } else {
-            /* Integer complex: 8B on 32-bit returns in the pair (425). */
+            /* Integer complex: save VREG_0/VREG_2 before materializing caddr
+             * so register allocation cannot clobber the return register. */
             if (layout.int_pair_offset) {
                 if (call_ir_idx < ir_get_count(c)) {
                     Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
@@ -135,19 +137,21 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
                 }
                 int t0 = zc_alloc_temp(c);
                 ir_emit_mov_reg(c, t0, VREG_0);
-                ir_emit_store(c, t0, BE(c)->fp_reg, -cres_off);
                 int t1 = zc_alloc_temp(c);
                 ir_emit_mov_reg(c, t1, VREG_2);
+                caddr = zc_alloc_temp(c);
+                ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
+                ir_emit_store(c, t0, BE(c)->fp_reg, -cres_off);
                 ir_emit_store(c, t1, BE(c)->fp_reg, -cres_off + (int)layout.int_pair_offset);
             } else {
                 int t0 = zc_alloc_temp(c);
                 ir_emit_mov_reg(c, t0, VREG_0);
-                int a0 = zc_alloc_temp(c);
-                ir_emit_lea(c, a0, BE(c)->fp_reg, -cres_off);
-                if (csz == 1) ir_emit_store_byte(c, t0, a0);
-                else if (csz == 2) ir_emit_store_16(c, t0, a0);
-                else if (csz == 4) ir_emit_store_32(c, t0, a0);
-                else ir_emit_store_64(c, t0, a0);
+                caddr = zc_alloc_temp(c);
+                ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
+                if (csz == 1) ir_emit_store_byte(c, t0, caddr);
+                else if (csz == 2) ir_emit_store_16(c, t0, caddr);
+                else if (csz == 4) ir_emit_store_32(c, t0, caddr);
+                else ir_emit_store_64(c, t0, caddr);
             }
         }
         c->expr.is_float = 0;

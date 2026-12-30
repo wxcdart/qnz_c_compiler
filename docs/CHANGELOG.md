@@ -5,6 +5,11 @@
 - Sprint 1448: on a glibc Linux host, including `<sys/wait.h>`, `<sys/select.h>`, `<sys/epoll.h>`,
   `<spawn.h>` or `<ucontext.h>` alongside the built-in `signal.h` compiles again (broken by 1444),
   as does `<sched.h>` after `<pthread.h>`.
+- Sprint 1449: Joint 11 `cint ret-L7` fix. `lower_call_complex_ret`
+  (`src/zero_cc/ir/lowering/complex_abi.c`) now saves `VREG_0`/`VREG_2`
+  before emitting `ir_emit_lea` for the stack materialization object,
+  clearing `cint ret-L7` on AArch64, RV64, and AArch32.
+
 - Sprint 1447: the hosted `abi-matrix` job failed to build ZeroCC because the toolchain script
   left a musl wrapper in `build/`. It now builds that musl in its own directory.
 - Sprint 1438: the ABI matrix now runs in hosted CI (Heavy workflow, `abi-matrix` job) with

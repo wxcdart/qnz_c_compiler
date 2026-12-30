@@ -4,7 +4,7 @@ title: System V AMD64 ABI & Struct Calling Conventions (sret)
 description: Complete x86-64 System V ABI rules implemented in ZeroCC, including register assignment, by-value struct arguments, and hidden pointer (sret) returns for >16 byte structs.
 resource: abi/sysv-x86_64
 tags: [abi, x86_64, sret, structs, calling-convention, funcptr]
-timestamp: 2026-12-27T01:45:00Z
+timestamp: 2026-12-30T22:00:48Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -158,3 +158,5 @@ chosen by the callee. `rsi` and `rdi` are saved by the prologue but never hold a
 value across a call (`call_clobbered_gpr_mask`). Still open: `xmm6` to `xmm15`
 are not preserved around System V calls, and `__builtin_ms_va_start` is not
 supported on the Linux host.
+
+- **Integer `_Complex` return capture (Sprint 1449)**: `lower_call_complex_ret` (`ir/lowering/complex_abi.c`) saves `VREG_0`/`VREG_2` before emitting `ir_emit_lea` for the stack materialization object so register allocation cannot clobber the return register on high-argument calls (`cint ret-L7` on AArch64, RV64, and AArch32).
