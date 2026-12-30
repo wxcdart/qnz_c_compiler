@@ -1030,6 +1030,10 @@ static size_t aarch64_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t t
         if ((*insn & 0x9F000000) == 0x10000000) {
             /* ADR Rd, label: 21-bit signed byte offset */
             int32_t byte_delta = (int32_t)(target_offset - patch_offset);
+            if (byte_delta < -(1 << 20) || byte_delta >= (1 << 20)) {
+                fprintf(stderr, "Error: aarch64: label address out of ADR range (1 MiB)\n");
+                exit(1);
+            }
             *insn = (*insn & 0x9F00001F) | ((byte_delta & 3) << 29) | (((byte_delta >> 2) & 0x7FFFF) << 5);
         } else if ((*insn & 0xFF000010) == 0x54000000) {
             /* B.COND: 19-bit offset in bits [23:5], preserve condition in bits [3:0] */

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1428: on AArch32, `goto` through the address of a far label no longer hangs; AArch64
+  now reports a label address beyond ADR range instead of truncating it. Functions with a static
+  `&&label` table are no longer cloned for constant arguments, which crashed at -O2.
 - Sprint 1427: on AArch32, a nested function called through a pointer with a record parameter
   no longer loses a floating-point argument.
 - Sprint 1426: on AArch32 and RISC-V, records returned by calls through struct members, table

@@ -79,9 +79,6 @@ static const ISACallingConvention aarch32_conv = {
 };
 
 
-/* Forward declarations for functions used before definition */
-
-
 /* =========================================================================
  * ARM32 emit_mov_imm - load 32-bit immediate into register
  * ========================================================================= */
@@ -833,9 +830,19 @@ static void aarch32_emit_jmp_reg(ZeroCCCompiler *c, int reg) {
     arm32_emit_u32(c, 0xE12FFF10u | (uint32_t)(reg & 0xF));  /* BX reg */
 }
 
+/* &&label: MOVW/MOVT a full PC-relative offset plus PC; ADR cannot reach far. */
 static size_t aarch32_emit_lea_label(ZeroCCCompiler *c, int dst_reg) {
     size_t patch_pos = me_get_offset(c);
-    arm32_emit_u32(c, 0xE28F0000u | ((uint32_t)(dst_reg & 0xF) << 12));  /* ADR placeholder */
+    uint32_t rd = (uint32_t)(dst_reg & 0xF);
+    if (c->tgt.is_thumb) {
+        thumb_emit_u32(c, 0xF240, (uint16_t)(rd << 8)); /* movw rd, #0 */
+        thumb_emit_u32(c, 0xF2C0, (uint16_t)(rd << 8)); /* movt rd, #0 */
+        thumb_emit_u16(c, (uint16_t)(0x4478u | ((rd & 8u) << 4) | (rd & 7u))); /* add rd, pc */
+    } else {
+        arm32_emit_u32(c, 0xE3000000u | (rd << 12));               /* movw rd, #0 */
+        arm32_emit_u32(c, 0xE3400000u | (rd << 12));               /* movt rd, #0 */
+        arm32_emit_u32(c, 0xE08F0000u | (rd << 12) | rd);          /* add rd, pc, rd */
+    }
     return patch_pos;
 }
 
@@ -868,19 +875,16 @@ size_t aarch32_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_o
             uint16_t orig_hw1 = (uint16_t)(insn[0] | (insn[1] << 8));
             uint16_t orig_hw2 = (uint16_t)(insn[2] | (insn[3] << 8));
             int32_t diff = (int32_t)target_offset - (int32_t)(patch_offset + 4);
-            if (orig_hw1 == 0xF20F) {
-                /* ADR.W to a label: pc is Align(.+4, 4); ADDW form forward,
-                 * SUBW form backward. Bit 0 stays clear, matching static
-                 * &&label tables; jumps use MOV pc. */
-                int64_t delta = (int64_t)target_offset - (int64_t)((patch_offset + 4) & ~(size_t)3);
-                uint32_t off = (uint32_t)(delta < 0 ? -delta : delta);
-                if (off > 4095u) {
-                    fprintf(stderr, "Error: -mthumb: label address out of ADR range\n");
-                    exit(1);
+            if ((orig_hw1 & 0xFBF0) == 0xF240 && !(orig_hw2 & 0x8000)) { /* MOVW, not B<cc>.W */
+                /* The ADD at +8 reads PC as +12; bit 0 stays clear (MOV pc). */
+                uint32_t off = (uint32_t)(target_offset - (patch_offset + 12));
+                for (int half = 0; half < 2; half++) {
+                    size_t at = patch_offset + (size_t)half * 4;
+                    uint32_t v = (off >> (16 * half)) & 0xFFFFu;
+                    uint32_t hw1 = (half ? 0xF2C0u : 0xF240u) | (((v >> 11) & 1u) << 10) | (v >> 12);
+                    uint32_t hw2 = (orig_hw2 & 0x0F00u) | (((v >> 8) & 7u) << 12) | (v & 255u);
+                    me_patch_u32(c, at, hw1 | (hw2 << 16));
                 }
-                uint32_t hw1 = (delta < 0 ? 0xF2AFu : 0xF20Fu) | (((off >> 11) & 1u) << 10);
-                uint32_t hw2 = (orig_hw2 & 0x0F00u) | (((off >> 8) & 7u) << 12) | (off & 255u);
-                me_patch_u32(c, patch_offset, hw1 | (hw2 << 16));
             } else if ((orig_hw2 & 0xD000) == 0x9000) {
                 /* Unconditional b.w */
                 uint32_t S = ((uint32_t)diff >> 24) & 1;
@@ -915,15 +919,12 @@ size_t aarch32_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_o
         uint32_t orig = 0;
         memcpy(&orig, c->out.text_section.data + patch_offset, 4);
         int64_t byte_diff = (int64_t)target_offset - (int64_t)(patch_offset + 8);
-        if ((orig & 0x0FE00000u) == 0x02800000u) {
-            /* ADR Rd, label (ADD/SUB Rd, pc, #imm) */
-            int is_add = (byte_diff >= 0);
-            uint32_t enc = arm32_encode_imm(is_add ? byte_diff : -byte_diff);
-            if (enc != 0xFFFFFFFFu) {
-                uint32_t op = is_add ? 0x02800000u : 0x02400000u;
-                uint32_t patched = (orig & 0xF00FF000u) | op | enc;
-                me_patch_u32(c, patch_offset, patched);
-            }
+        if ((orig & 0x0FF00000u) == 0x03000000u) { /* &&label: ADD at +8 */
+            uint32_t off = (uint32_t)(target_offset - (patch_offset + 16));
+            uint32_t rd = orig & 0x0000F000u;
+            uint32_t lo = off & 0xFFFFu, hi = off >> 16;
+            me_patch_u32(c, patch_offset, 0xE3000000u | ((lo >> 12) << 16) | rd | (lo & 0xFFFu));
+            me_patch_u32(c, patch_offset + 4, 0xE3400000u | ((hi >> 12) << 16) | rd | (hi & 0xFFFu));
         } else {
             int32_t rel = (int32_t)(byte_diff >> 2);
             uint32_t patched = (orig & 0xFF000000u) | ((uint32_t)rel & 0x00FFFFFFu);

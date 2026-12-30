@@ -382,6 +382,10 @@ list before the AArch32 and RISC-V return classifiers read it.
 AArch32 nested stubs (1427): signatures with record parameters use the word
 planner; the unit list staged stack words through d7 and lost the last FP
 argument. Align-8 records take an even core pair there.
+Label addresses (1428): AArch32 `&&label` and `setjmp` resume addresses use
+MOVW/MOVT plus ADD from PC (any distance). AArch64 keeps ADR and errors past
+1 MiB. Constant-argument cloning skips functions whose static data holds
+`&&label`, since the table points into one body.
 AAPCS32 short-vector aggregates (1424): one to four 8- or 16-byte vectors of one
 size are VFP objects (arguments); binary64 `long double` members no longer force
 records over 8 bytes by reference. Open: vector-aggregate returns and variadic

@@ -534,6 +534,7 @@ typedef struct ZeroCCFunction {
     int call_count;                          /* Direct call site count */
     bool is_addr_taken;                      /* Function address was taken */
     bool has_specialized_clones;             /* Original function has spawned specialized clones */
+    bool has_static_label_addr;              /* Static data holds &&label of this body: never clone */
 
     /* Sprint 274: Windows PE/COFF SEH & Unwind Tables */
     ZeroCCSehPrologue seh;

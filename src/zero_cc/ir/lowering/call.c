@@ -674,7 +674,7 @@ static void lower_call_specialize(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
             a_cur = an ? an->next : AST_NULL;
             p_i++;
         }
-        if (has_const && !zc_has_vla_row_param(callee_fn)) {
+        if (has_const && !zc_has_vla_row_param(callee_fn) && !callee_fn->has_static_label_addr) {
             ZeroCCCompiler *callee_tu = c;
             if (c->lto_mode && c->lto_ctx) {
                 ZeroCCLTOContext *lto_ctx = (ZeroCCLTOContext *)c->lto_ctx;
