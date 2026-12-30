@@ -7,7 +7,6 @@ riscv32 gz Vec2f: fixed-L6 fixed-L8 fixed-L9 va va-D7 va-L5 va-L7
 riscv32 gz Vec2i: fixed-L6 fixed-L8 fixed-L9 va va-D7 va-L5 va-L7
 riscv32 gz cdouble: fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 ind-D7 nest-D7
 riscv32 gz cfloat: fixed-D7 fixed-F7 ind-D7 nest-D7 vn-D7
-riscv32 gz ldouble: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 vn vn-D7 vn-L5
 riscv32 gz v2sf: fixed-L6 fixed-L8 fixed-L9
 riscv32 gz v2si: fixed-L6 fixed-L8 fixed-L9
 riscv32 zg D1: va va-D7 va-L5 va-L7
@@ -16,16 +15,10 @@ riscv32 zg Vec2f: fixed-L6 fixed-L8 fixed-L9 va va-D7 va-L5 va-L7
 riscv32 zg Vec2i: fixed-L6 fixed-L8 fixed-L9 va va-D7 va-L5 va-L7
 riscv32 zg cdouble: fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 ind-D7 nest-D7
 riscv32 zg cfloat: fixed-D7 fixed-F7 ind-D7 nest-D7 vn-D7
-riscv32 zg cint: ret-L7
-riscv32 zg cldouble: nest nest-D7
-riscv32 zg ldouble: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 vn vn-D7 vn-L5
 riscv32 zg v2sf: fixed-L6 fixed-L8 fixed-L9
 riscv32 zg v2si: fixed-L6 fixed-L8 fixed-L9
 riscv32 zz cdouble: nest-D7
 riscv32 zz cfloat: nest-D7
-riscv32 zz cint: ret-L7
-riscv32 zz cldouble: nest nest-D7
-riscv32 zz ldouble: cbret
 win64 zg Al16: compile-nest
 win64 zg Arr: compile-nest
 win64 zg Bits: compile-nest

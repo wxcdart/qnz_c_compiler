@@ -66,7 +66,8 @@ static inline bool zc_tramp_is_f32_cx(const ZeroCCType *t) {
 }
 
 static inline bool zero_cc_tramp_unit_is_fp_isa(const ZeroCCType *t, ZeroCCISA isa) {
-    if (isa == ISA_RISCV64 && (zc_tramp_is_quad_cx(t) || zc_tramp_is_quad_scalar(t))) return false;
+    if ((isa == ISA_RISCV64 || isa == ISA_RISCV32) &&
+        (zc_tramp_is_quad_cx(t) || zc_tramp_is_quad_scalar(t))) return false;
     return zero_cc_tramp_unit_is_fp(t);
 }
 
@@ -104,8 +105,9 @@ static inline bool zc_tramp_record_spills(const ZeroCCCompiler *c, const ZeroCCF
 
 /* Number of ABI units this type occupies in the argument stream. */
 static inline int zero_cc_tramp_unit_slots_isa(const ZeroCCType *t, ZeroCCISA isa) {
-    if (isa == ISA_RISCV64 && zc_tramp_is_quad_cx(t)) return 1;
+    if ((isa == ISA_RISCV64 || isa == ISA_RISCV32) && zc_tramp_is_quad_cx(t)) return 1;
     if (isa == ISA_RISCV64 && zc_tramp_is_quad_scalar(t)) return 2;
+    if (isa == ISA_RISCV32 && zc_tramp_is_quad_scalar(t)) return 1;
     if (zero_cc_tramp_unit_is_fp(t)) return t->is_complex ? 2 : 1;
     if ((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && t->is_vla_struct)
         return 2; /* (hidden pointer, total size) GPR pair */
@@ -425,6 +427,7 @@ static inline bool zc_tramp_plan32_push(ZeroCCTrampPlan32 *p,
     ZeroCCTrampUnit *a = &p->u[p->n++];
     a->is_fp = is_fp;
     a->word = true;
+    a->f32 = false;
     a->fin_slot = fin_slot;
     a->fin_stack = fin_stack;
     a->src = src;
