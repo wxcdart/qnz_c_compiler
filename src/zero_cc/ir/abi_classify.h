@@ -418,6 +418,9 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
         return true;
     if (zc_rv32_scalar_quad(c) && type->is_complex && type->base &&
         zc_zt_is_quad(c, type->base)) return true;
+    if (c && c->tgt.isa == ISA_AARCH32 && type->is_complex && type->base &&
+        !zero_cc_type_is_floating(type->base) && type->size > 4)
+        return true;
     /* Sprint 974: RV64 _Complex long double / _Float128 is > 2*XLEN,
      * returned through the hidden sret pointer (psABI). */
     if (c && c->tgt.isa == ISA_RISCV64 && type->is_complex && type->base &&

@@ -997,7 +997,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     if (int_idx >= BE(c)->conv->int_arg_reg_count && (stack_idx & 1)) stack_idx++;
                 }
                 /* AAPCS32 C.5: no r3/stack split after a VFP overflow. */
-                if (c->tgt.isa == ISA_AARCH32 && zero_cc_type_is_struct_or_union(&sym->type) &&
+                if (c->tgt.isa == ISA_AARCH32 &&
+                    (zero_cc_type_is_struct_or_union(&sym->type) || zero_cc_type_is_complex(&sym->type)) &&
                     sym->type.size > 4 && int_idx == 3 && stack_idx > 0) int_idx = 4;
                 int cx_chunk = cx32 ? 4 : 8;
                 int num_chunks = (int)((sym->type.size + (size_t)cx_chunk - 1) / (size_t)cx_chunk);

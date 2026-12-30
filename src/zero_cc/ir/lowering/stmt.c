@@ -1849,8 +1849,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             /* Sprint 834: AArch32 _Complex float returns in s0/s1;
              * a variadic AArch32 floating _Complex return is sret. */
             bool a32_cf = layout.result == ZC_CX_RET_A32_SPAIR;
-            bool a32_cx_sret = c->tgt.isa == ISA_AARCH32 && ret_cx_is_fp &&
-                               ret_esz <= 8 && cur_fn2->is_variadic;
+            bool a32_cx_sret = c->tgt.isa == ISA_AARCH32 &&
+                ((ret_cx_is_fp && ret_esz <= 8 && cur_fn2->is_variadic) ||
+                 (!ret_cx_is_fp && ret_csz > 4));
             /* A real operand becomes a {value, 0} object on every target: moving
              * it straight into the result registers let the zero's temp take
              * the real part's register. */

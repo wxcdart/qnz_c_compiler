@@ -1294,6 +1294,12 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 }
                 if (zc_target_is_32bit(c) && csz > 4) {
                     /* 32-bit: the real part in word 0, every other word zero. */
+                    if (c->tgt.isa == ISA_AARCH32 && *gp_stream == 3 && *stack_arg_count > 0) {
+                        int dummy = zc_alloc_temp(c);
+                        ir_emit_mov_imm(c, dummy, 0);
+                        lower_call_cx_word_slot(c, dummy, gp_regs_avail, gp_stream, int_arg_idx,
+                                                int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+                    }
                     lower_call_cx_word_slot(c, r_val, gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count);
                     for (size_t w = 1; w < csz / 4; w++) {
                         int z0 = zc_alloc_temp(c);
@@ -1338,6 +1344,12 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 }
             } else if (zc_target_is_32bit(c) && csz > 4) {
                 /* 32-bit: every 4-byte word of the object is its own register or stack word. */
+                if (c->tgt.isa == ISA_AARCH32 && *gp_stream == 3 && *stack_arg_count > 0) {
+                    int dummy = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, dummy, 0);
+                    lower_call_cx_word_slot(c, dummy, gp_regs_avail, gp_stream, int_arg_idx,
+                                            int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+                }
                 for (size_t w = 0; w < csz / 4; w++) {
                     int wa = (*temp);
                     if (w > 0) {
@@ -1837,7 +1849,9 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                            stack_arg_count, fp_spill_offsets, fp_spill_stack_pos);
         return;
     }
-    bool ilp32_vec8 = var_vec8 && zc_target_is_32bit(c);
+    bool ilp32_vec8 = (var_vec8 || (c->tgt.isa == ISA_AARCH32 && is_mem_struct &&
+                       arg_struct_sz == 8 && vec_ty && type_is_vector(vec_ty) &&
+                       is_callee_variadic)) && zc_target_is_32bit(c);
     const Abi32A32PairRule *a32_unit8 = is_callee_variadic && param_idx > named_params
         ? zc_a32_unnamed_unit8_rule(c, vec_ty) : NULL;
     /* SysV ABI: a by-value struct/union argument LARGER

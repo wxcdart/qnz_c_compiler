@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1453 | [AArch32 cint and v2sf/v2si variadic ABI](in-flight/1453.md) | Walter Chang | implementing | `060e6808` | 2026-12-31T22:33:50Z | after 1452 |
 | 1455 | [AArch32 HVA vector struct ABI](in-flight/1455.md) | Walter Chang | implementing | `89e71691` | 2026-12-31T22:40:53Z | after 1452,1453 |
 | 1456 | [AArch32 unaligned VFP load/store for packed structs](in-flight/1456.md) | Walter Chang | implementing | `ebc335a0` | 2026-12-31T22:44:45Z | after 1452,1453,1455 |
 | 1457 | [AArch64 and RV64 typedef long double parameter and trampoline ABI](in-flight/1457.md) | Walter Chang | implementing | `e3feb173` | 2026-12-31T23:00:34Z | after 1452,1453,1455,1456 |

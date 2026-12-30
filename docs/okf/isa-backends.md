@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-30T22:31:02Z
+timestamp: 2026-12-30T22:37:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -270,6 +270,12 @@ or branch, rather than keeping a scratch ordering value across the IR.
   `a0` (`sret`); AArch64 `_Complex long double` uses `ZC_HFA_NAMED_COMPLEX`
   with 16B-aligned stack overflow and `x11` as the `off > 256` address
   scratch in `aarch64_tramp.c`.
+- AArch32 `cint` & `v2sf`/`v2si` variadic ABI (1453): `_Complex int` (>4B)
+  uses `sret` on AAPCS32 (`zero_cc_abi_type_uses_sret_fn`, `a32_cx_sret`),
+  enforces AAPCS32 C.5 no-`r3`/stack-split across caller/callee/trampoline,
+  and excludes complex integers from `i64` even-register pairing; 8-byte
+  vectors (`v2sf`/`v2si`) in variadic calls use `zc_a32_variadic_record`
+  and `zc_a32_dword_aligned` for 8-byte stack alignment.
 - RV32: objects marked ilp32d for GCC interop (583, only with 584);
   named float register arguments NaN-boxed, named float/double overflow
   marshalled through integer registers and stack, mirrored in callee
