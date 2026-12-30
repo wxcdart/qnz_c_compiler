@@ -778,6 +778,15 @@ static void lower_call_specialize(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
 }
 
 /* Sprint 400: 9-16 byte struct return: SSE-class pairs are materialized into a stack object and returned by address, integer pairs stay in the register pair. Stores the result temp in *out_temp and returns true when it applies. */
+/* A record type rebuilt from TypeInfo has no member list, which the AArch32
+ * and RISC-V return classifiers read. Restore it from the declared record. */
+static void zc_restore_record_members(ZeroCCCompiler *c, ZeroCCType *t) {
+    if ((c->tgt.isa != ISA_AARCH32 && c->tgt.isa != ISA_RISCV32 && c->tgt.isa != ISA_RISCV64) ||
+        (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || t->members || !t->struct_name[0]) return;
+    const ZeroCCType *record = zero_cc_find_struct(c, t->struct_name);
+    if (record && record->tag == t->tag && record->size == t->size) *t = *record;
+}
+
 static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_sret, bool callee_is_variadic, int *out_temp) {
     /* Sprint 527: struct { long double x; } returns in x87 ST0. */
     if (!callee_uses_sret && c->tgt.isa == ISA_X86_64 && !c->is_win64_abi &&
@@ -2506,6 +2515,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         call_ret_type = typeinfo_to_zero_cc_type(ret_ti);
                     }
                 }
+                zc_restore_record_members(c, &call_ret_type);
             }
 
             /* Spill indirect callee pointer if needed */

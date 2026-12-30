@@ -376,6 +376,9 @@ registers, named variadic arguments included. A nested function takes them the
 same way when its stub can forward every parameter, and returns them in FP
 registers so calls through pointers agree. Open: RV64 nested functions still
 return such records in integer registers when called through a pointer.
+Callees that are general expressions (1426): `p->f()`, `tab[i]()` and `get()()`
+derive the result type from TypeInfo, so lowering restores the record's member
+list before the AArch32 and RISC-V return classifiers read it.
 AAPCS32 short-vector aggregates (1424): one to four 8- or 16-byte vectors of one
 size are VFP objects (arguments); binary64 `long double` members no longer force
 records over 8 bytes by reference. Open: vector-aggregate returns and variadic

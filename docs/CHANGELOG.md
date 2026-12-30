@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1426: on AArch32 and RISC-V, records returned by calls through struct members, table
+  entries or returned function pointers arrive intact. This also fixes a Sprint 1425 crash on
+  RV32 for such calls returning records with `float` and integer fields.
 - Sprint 1425: on RV32 (ilp32d), records with `float` or `double` fields are passed and returned
   in FP registers as GCC does. 468 known-wrong ABI matrix row directions are cleared.
 - Sprint 1424: on AArch32, records of one to four short vectors are passed in VFP registers as

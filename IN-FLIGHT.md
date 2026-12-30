@@ -10,7 +10,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1418 | [RVV coverage probe gaps, bugs-first under QEMU](in-flight/1418.md) | Develop | claimed | `eef45224` | 2027-01-05T21:57:00-05:00 | 1 |
 | 1419 | [Win64 COFF unwind tables for -c and multi-file emission](in-flight/1419.md) | Develop | claimed | `eef45224` | 2027-01-05T21:57:00-05:00 | 2 after 1418 |
-| 1426 | [Calls through struct members keep the returned record's fields (Joint 11)](in-flight/1426.md) | Instinct compiler lane | claimed | `1eb4a3d0a593ae8d25ee2ed3e93911eae4ec85d8` | 2027-01-06T04:38:54-05:00 |  |
 
 ## Parked claims
 
