@@ -1094,8 +1094,10 @@ static void lu_emit_imm_alu(IRArena *a, uint16_t op, int d, int64_t imm) {
 static void lu_emit_cmp_set(IRArena *a, int s1, int s2, int flag, int cc) {
     Instr x; memset(&x, 0, sizeof(x));
     x.op = OP_CMP; x.temp_src1 = (uint32_t)s1; x.temp_src2 = (uint32_t)s2;
+    x.flags_out = REG_FLAGS; x.flags_in = 0xFF;
     ir_arena_emit(a, x);
     x.op = OP_COND_SET; x.temp_dest = (uint32_t)flag; x.cond = (uint8_t)cc;
+    x.flags_out = 0xFF; x.flags_in = REG_FLAGS;
     ir_arena_emit(a, x);
 }
 

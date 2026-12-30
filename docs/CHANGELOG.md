@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1432: at `-O3`, a partially unrolled loop no longer computes a wrong trip count from
+  stale flags (seen on AArch32 as a wrong sum after an earlier function call).
 - Sprint 1431: on AArch32, a record of 8 bytes or less no longer changes how the other
   arguments of the same function are passed. Calls mixing such records with larger records or
   floating-point values now match GCC.

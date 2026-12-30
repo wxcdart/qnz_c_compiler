@@ -66,7 +66,9 @@ void opt_flag_dce(ZeroCCCompiler *c) {
             }
 
             // Check if this instruction reads flags
-            if (next->flags_in == REG_FLAGS) {
+            /* Sprint 1432: COND_SET always reads flags, whether or not the
+             * pass that built it filled in flags_in. */
+            if (next->flags_in == REG_FLAGS || next->op == OP_COND_SET) {
                 flags_used = true;
                 break;
             }
