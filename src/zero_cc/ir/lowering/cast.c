@@ -127,7 +127,8 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     int c_half = zc_cx_elem_half_ti(cel);
                     bool is_target_fp = cel ? zc_cx_elem_fp_ti(cel) : true;
                     if (is_target_fp && c_half == 0 && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8;
-                    if (is_target_fp && zc_rv_cx_quad_storage(c, cesz))
+                    if (is_target_fp && (zc_rv_cx_quad_storage(c, cesz) ||
+                                         zc_cx_f128_el_ti(c, cel)))
                         return zc_new_rv_quad_complex(c, addr);
                     int model = (c->tgt.isa == ISA_AARCH64)
                         ? zc_cx_quad_to_double(c, addr)
@@ -318,6 +319,12 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 int c_half = zc_cx_elem_half_ti(cel);
                 bool is_target_fp = cel ? zc_cx_elem_fp_ti(cel) : true;
                 if (is_target_fp && c_half == 0 && cesz != 4 && cesz != 8 && cesz != 16) cesz = 8; /* LD stride 16 */
+                if (is_target_fp && zc_cx_f128_el_ti(c, cel)) {
+                    int dst = zc_cx_f128_new_obj(c);
+                    zc_cx_f128_convert_store(c, dst, result, cst2,
+                                             c->expr.is_float);
+                    return dst;
+                }
                 if (is_target_fp && zc_rv_cx_quad_storage(c, cesz) &&
                     (!cst2 || cst2->kind != TYPE_KIND_COMPLEX))
                     return zc_new_rv_quad_complex(c, zc_f128_convert_temp(c, result, cst2));

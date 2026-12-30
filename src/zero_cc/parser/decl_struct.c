@@ -1486,9 +1486,9 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             unsigned member_ptr_quals = zc_member_parse_ptr_run(c, &ptr_depth);
             bool is_ptr = ptr_depth > 0;
             /* A spelled binary128 `_Complex` member takes the path of a member
-             * declared with a complex typedef, so its size and type match.
-             * x86-64 has no lowering and rejects it below. */
-            if (member_is_complex && member_is_float128 && mt == TK_IDENT && c->tgt.isa != ISA_X86_64) {
+             * declared with a complex typedef, so its size and type match
+             * (32 bytes, align 16; Sprint 1430 on x86-64 too). */
+            if (member_is_complex && member_is_float128 && mt == TK_IDENT) {
                 ZeroCCType quad = zero_cc_type_double();
                 quad.is_float128 = true;
                 snprintf(type_ident, sizeof(type_ident), "__zc_complex_float128");
@@ -1549,10 +1549,6 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                  mt == TK_CHAR || mt == TK_BOOL_KW || mt == TK_LONG ||
                  member_cx_ident);
             bool member_cx_scalar = member_cx_spec && !is_ptr;
-            /* A binary128 complex member is not marked complex below; on x86-64
-             * it has no lowering at all, so refuse it here. */
-            if (member_is_complex && member_is_float128 && !is_ptr && c->tgt.isa == ISA_X86_64)
-                diag_report_error_at_token(c, "_Complex _Float128 is not supported on x86-64 yet");
             size_t pointee_size = base_size, pointee_align = base_align;
             if (is_ptr) {
                 base_align = base_size = (size_t)zc_target_ptr_size(c);

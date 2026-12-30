@@ -20,6 +20,7 @@
  * operator had no complex test at all). */
 int zc_lower_complex_truth(ZeroCCCompiler *c, const TypeInfo *cond_ti, int cond_temp) {
     const TypeInfo *cbase = cond_ti->details.array.base;
+    if (zc_cx_f128_el_ti(c, cbase)) return zc_cx_f128_truth(c, cond_temp);
     if (zc_ext80_exp_type(c, cbase)) {
         int real = zc_ext80_truth(c, cond_temp, false);
         int imag = zc_ext80_truth(c, zc_ext80_part_addr(c, cond_temp, 16), false);
@@ -76,6 +77,19 @@ int zc_complex_to_scalar(ZeroCCCompiler *c, int addr, const TypeInfo *src_ti,
         return truth;
     }
     const TypeInfo *cbase = src_ti ? src_ti->details.array.base : NULL;
+    if (zc_cx_f128_el_ti(c, cbase)) {
+        /* Real part, converted exactly from binary128. A quad
+         * destination is the part object itself. */
+        if (dst_is_fp && dst_size == 16) {
+            c->expr.is_float = 0;
+            return zc_emit_f128_copy(c, addr);
+        }
+        return zc_f128_convert_from(c, addr,
+                                    dst_is_fp ? (dst_size == 4 ? TYPE_KIND_FLOAT
+                                                               : TYPE_KIND_DOUBLE)
+                                              : TYPE_KIND_LONG,
+                                    dst_size, dst_unsigned, false, false);
+    }
     if (zc_ext80_exp_type(c, cbase)) {
         if (dst_is_fp) return dst_size == 16 ? addr : zc_ext80_to_scalar(c, addr, dst_size == 4);
         return zc_ext80_to_int(c, addr, dst_size, dst_unsigned);
@@ -775,7 +789,9 @@ int zc_cx_quad_to_double(ZeroCCCompiler *c, int addr) {
 int zc_cx_load_fp_part(ZeroCCCompiler *c, int addr, size_t esz, int half_kind) {
     /* RV complex parts share scalar object bytes so their addresses alias
      * scalar storage. Arithmetic still uses the existing double model. */
-    if (zc_rv_cx_quad_storage(c, esz)) return zc_emit_f128_to_double(c, addr);
+    if (zc_rv_cx_quad_storage(c, esz) ||
+        (esz == 16 && half_kind == 0 && c->tgt.isa == ISA_X86_64))
+        return zc_emit_f128_to_double(c, addr);
     if (esz == 16 && half_kind == 3 && c->tgt.isa == ISA_X86_64 &&
         c->opts.ext80_long_double && !c->is_win64_abi) {
         int was_float = c->expr.is_float;
@@ -801,7 +817,8 @@ int zc_cx_load_fp_part(ZeroCCCompiler *c, int addr, size_t esz, int half_kind) {
 
 void zc_cx_store_fp_part(ZeroCCCompiler *c, int addr, int val, size_t esz,
                          int half_kind) {
-    if (zc_rv_cx_quad_storage(c, esz)) {
+    if (zc_rv_cx_quad_storage(c, esz) ||
+        (esz == 16 && half_kind == 0 && c->tgt.isa == ISA_X86_64)) {
         zc_copy_quad_obj(c, zc_emit_f128_from_double(c, val), addr);
     } else if (esz == 2 && half_kind != 0) {
         int bits = zc_alloc_temp(c);

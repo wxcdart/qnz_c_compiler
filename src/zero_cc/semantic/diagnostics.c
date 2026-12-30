@@ -496,25 +496,17 @@ bool zc_reject_complex_ll32(ZeroCCCompiler *c, const ZeroCCType *t) {
     return true;
 }
 
-static bool zc_report_complex_x86_f128(ZeroCCCompiler *c) {
-    diag_report_error_at_token(c, "_Complex _Float128 is not supported on x86-64 yet");
-    c->diag.had_error = 1;
-    return true;
-}
-
-/* x86-64 does not lower binary128 complex values: they read back as zero.
- * Declarations stay legal so headers compile; objects and values do not. */
+/* Sprint 1430: _Complex _Float128 / __float128 objects and values are
+ * lowered on x86-64 (two binary128 parts, 32 bytes, align 16), so the
+ * Sprint 1263 rejection is gone. The entry points stay for their callers. */
 bool zc_reject_complex_x86_f128(ZeroCCCompiler *c, const ZeroCCType *t) {
-    if (!c || c->tgt.isa != ISA_X86_64) return false;
-    while (t && !t->is_complex && t->tag == TYPE_ARRAY) t = t->base;
-    if (!t || !t->is_complex || !t->base || !t->base->is_float128) return false;
-    return zc_report_complex_x86_f128(c);
+    (void)c; (void)t;
+    return false;
 }
 
 bool zc_reject_complex_x86_f128_value(ZeroCCCompiler *c, const TypeInfo *t) {
-    if (!c || c->tgt.isa != ISA_X86_64 || !t || t->kind != TYPE_KIND_COMPLEX) return false;
-    const TypeInfo *el = t->details.array.base;
-    return el && el->is_float128 && zc_report_complex_x86_f128(c);
+    (void)c; (void)t;
+    return false;
 }
 
 /* Sprint 480: 16-byte integer complex values exist on the 32-bit targets only

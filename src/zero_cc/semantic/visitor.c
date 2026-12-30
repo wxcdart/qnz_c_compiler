@@ -379,9 +379,13 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     res->dec_width = vdw == 1 ? 32 : vdw == 2 ? 64 : 128;
                 }
             } else if (vsuf & 8) {
-                TypeInfo *el = (vsuf & 1) ? type_float(ctx->perm_arena) :
+                /* Sprint 1430: Qi / f128i is _Complex _Float128
+                 * (mirror of semantic/expr.c). */
+                bool quad_el = (vsuf & 128) || ((vsuf & 32) && !(vsuf & 1));
+                TypeInfo *el = (vsuf & 1) && !quad_el ? type_float(ctx->perm_arena) :
                                             type_double(ctx->perm_arena);
-                if (el && (vsuf & 2) && !zc_long_double_is_double(ctx->compiler))
+                if (el && quad_el) el->is_float128 = true;
+                else if (el && (vsuf & 2) && !zc_long_double_is_double(ctx->compiler))
                     el->is_long_double = true; /* 734: 1.0iL is _Complex long double */
                 res = type_new(ctx->perm_arena);
                 if (res) {
@@ -772,6 +776,8 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
             TypeInfo *fn_t = sem_analyze_ref(ctx, node->left);
             size_t arg_count = 0;
             TypeInfo *first_arg_t = NULL;
+            TypeInfo *second_arg_t = NULL;
+            bool any_arg_cx_quad = false;
             TypeInfo *vec_arg_t = NULL;
             ASTRef arg_ref = node->right;
             while (arg_ref != AST_NULL) {
@@ -779,6 +785,10 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                 if (arg_node) {
                     TypeInfo *at = sem_analyze_node(ctx, arg_node);
                     if (arg_count == 0) first_arg_t = at;
+                    if (arg_count == 1) second_arg_t = at;
+                    if (at && at->kind == TYPE_KIND_COMPLEX &&
+                        at->details.array.base && at->details.array.base->is_float128)
+                        any_arg_cx_quad = true;
                     if (at && type_is_vector(at)) vec_arg_t = at;
                     arg_count++;
                     arg_ref = arg_node->next;
@@ -794,6 +804,35 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                 proto_t = fn_t->details.pointer.base;
                 res = proto_t->details.function.ret;
             }
+            /* Sprint 1430 residual: a call passing/returning _Complex
+             * _Float128 needs the excluded ABI placement; diagnose.
+             * __builtin_complex/conj/creal/cimag are lowered inline. */
+            if (ctx->compiler && ctx->compiler->tgt.isa == ISA_X86_64 && proto_t) {
+                ZeroCCASTNode *cn2 = sem_get_node(ctx, node->left);
+                const char *cname2 = (cn2 && cn2->tag == NODE_IDENT) ? cn2->s.str : NULL;
+                const char *bn2 = cname2;
+                if (bn2 && strncmp(bn2, "__builtin_", 10) == 0) bn2 += 10;
+                bool inline_cx = bn2 && (!strcmp(bn2, "complex") || !strcmp(bn2, "conj") ||
+                    !strcmp(bn2, "__real") || !strcmp(bn2, "__real__") ||
+                    !strcmp(bn2, "__imag") || !strcmp(bn2, "__imag__") ||
+                    !strcmp(bn2, "conjf") || !strcmp(bn2, "conjl") ||
+                    !strcmp(bn2, "creal") || !strcmp(bn2, "crealf") || !strcmp(bn2, "creall") ||
+                    !strcmp(bn2, "cimag") || !strcmp(bn2, "cimagf") || !strcmp(bn2, "cimagl"));
+                bool abi_cx = any_arg_cx_quad;
+                TypeInfo *ret2 = proto_t->details.function.ret;
+                if (ret2 && ret2->kind == TYPE_KIND_COMPLEX &&
+                    ret2->details.array.base && ret2->details.array.base->is_float128)
+                    abi_cx = true;
+                for (size_t p = 0; p < proto_t->details.function.param_cnt && !abi_cx; p++) {
+                    TypeInfo *pt = proto_t->details.function.params[p];
+                    if (pt && pt->kind == TYPE_KIND_COMPLEX &&
+                        pt->details.array.base && pt->details.array.base->is_float128)
+                        abi_cx = true;
+                }
+                if (abi_cx && !inline_cx)
+                    sem_node_error(ctx, node,
+                        "_Complex _Float128 parameter/return is not supported on x86-64");
+            }
             /* GNU part extractors require a complex operand: `__real(E)` /
              * `__imag(E)` on a non-complex value is a constraint violation
              * (GCC: "__real applied to a non-complex value").  Reject
@@ -808,6 +847,37 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                         sem_node_error(ctx, node, "'%s' applied to a non-complex value", pname);
                     } else if (first_arg_t->details.array.base) {
                         res = first_arg_t->details.array.base;
+                    }
+                }
+                /* Sprint 1430: conj/creal/cimag keep the argument's
+                 * complex/element type (mirror of expr_handle_call);
+                 * __builtin_complex(re, im) yields the complex type of
+                 * the common real type. Without this a _Complex
+                 * _Float128 result is typed complex double and
+                 * consumers load its parts through the double model. */
+                if (pname) {
+                    const char *bn = pname;
+                    if (strncmp(bn, "__builtin_", 10) == 0) bn += 10;
+                    if (first_arg_t && first_arg_t->kind == TYPE_KIND_COMPLEX) {
+                        if (!strcmp(bn, "conj") || !strcmp(bn, "conjf") || !strcmp(bn, "conjl"))
+                            res = first_arg_t;
+                        else if ((!strcmp(bn, "creal") || !strcmp(bn, "crealf") ||
+                                  !strcmp(bn, "creall") || !strcmp(bn, "cimag") ||
+                                  !strcmp(bn, "cimagf") || !strcmp(bn, "cimagl")) &&
+                                 first_arg_t->details.array.base)
+                            res = first_arg_t->details.array.base;
+                    }
+                    if (!strcmp(pname, "__builtin_complex") && first_arg_t && second_arg_t &&
+                        type_is_arithmetic(first_arg_t) && type_is_arithmetic(second_arg_t)) {
+                        TypeInfo *el = NULL;
+                        if (first_arg_t->is_float128 || second_arg_t->is_float128) {
+                            el = type_double(ctx->perm_arena);
+                            if (el) el->is_float128 = true;
+                        } else {
+                            el = type_common_arithmetic_type(ctx->perm_arena,
+                                                             first_arg_t, second_arg_t);
+                        }
+                        if (el) res = type_complex(ctx->perm_arena, el);
                     }
                 }
             }

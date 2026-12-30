@@ -340,6 +340,20 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     cur_ref = elem_node->next;
                     continue;
                 }
+                if ((elem_node->flags & NODE_FLAG_ABS_QUAD) &&
+                    c->tgt.isa == ISA_X86_64 &&
+                    zc_type_offset_is_complex(&sym->type, abs_off) &&
+                    zc_type_offset_complex_esz(&sym->type, abs_off) == 16 &&
+                    zc_type_offset_complex_half(&sym->type, abs_off) == 0) {
+                    /* Sprint 1430: the leaf initializes a whole
+                     * _Complex _Float128 object, not one quad part. */
+                    int dst = zc_alloc_temp(c);
+                    ir_emit_lea(c, dst, TEMP_NONE, abs_store_off);
+                    zc_cx_f128_convert_store(c, dst, val_temp, elem_reg_ti,
+                                             c->expr.is_float);
+                    cur_ref = elem_node->next;
+                    continue;
+                }
                 if (elem_node->flags & NODE_FLAG_ABS_QUAD) {
                     /* The ABS width caps at 8. Only a leaf selected as
                      * binary128 by the parser gets a full quad store. */
@@ -719,6 +733,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                         if (dst_esz == 0) dst_esz = abs_sz / 2;
                         if (dst_esz == 0) dst_esz = 8;
                         if (c->opts.ext80_long_double && dst_esz == 16 &&
+                            dst_half == 3 &&
                             !zc_type_offset_is_float128(c, &sym->type, abs_off)) {
                             /* x86-64 `_Complex long double`: both parts are ext80
                              * objects, not the double model in a 16-byte slot. */
@@ -731,6 +746,17 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                             continue;
                         }
                         const TypeInfo *src_part = elem_cx ? elem_ti_cx->details.array.base : NULL;
+                        if (dst_esz == 16 && dst_half == 0 &&
+                            c->tgt.isa == ISA_X86_64) {
+                            /* Sprint 1430: whole _Complex _Float128 leaf. */
+                            int dst = zc_alloc_temp(c);
+                            ir_emit_lea(c, dst, TEMP_NONE, abs_store_off);
+                            zc_cx_f128_convert_store(c, dst, val_temp,
+                                                     elem_ti_cx,
+                                                     c->expr.is_float);
+                            cur_ref = elem_node->next;
+                            continue;
+                        }
                         if (abs_is_float && zc_rv_cx_quad_storage(c, dst_esz) &&
                             (!elem_cx || zc_ti_is_quad(c, src_part))) {
                             int dst = zc_alloc_temp(c);
@@ -995,6 +1021,19 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                 zc_store_low_bytes(c, struct16_hi, dst_hi, elem_reg_sz - pair_word);
                 c->expr.is_float = 0;
                 idx++;
+                cur_ref = elem_node->next;
+                continue;
+            }
+            if (c->tgt.isa == ISA_X86_64 &&
+                zc_type_offset_is_complex(&sym->type, elem_offset) &&
+                zc_type_offset_complex_esz(&sym->type, elem_offset) == 16 &&
+                zc_type_offset_complex_half(&sym->type, elem_offset) == 0) {
+                /* Sprint 1430: whole _Complex _Float128 leaf (flat path). */
+                int dst = zc_alloc_temp(c);
+                ir_emit_lea(c, dst, TEMP_NONE, store_offset);
+                zc_cx_f128_convert_store(c, dst, val_temp, elem_reg_ti,
+                                         c->expr.is_float);
+                idx += 2;
                 cur_ref = elem_node->next;
                 continue;
             }

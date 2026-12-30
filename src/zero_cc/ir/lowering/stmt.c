@@ -814,6 +814,50 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
             c->expr.is_64 = 1;
             return;
         }
+        /* Sprint 1430 residual: a declaration initializer is not
+         * visited by the semantic call check, so diagnose a direct
+         * call passing/returning _Complex _Float128 here too. */
+        if (c->tgt.isa == ISA_X86_64 && node->left != AST_NULL) {
+            ZeroCCASTNode *init_call = zero_cc_ast_get(arena, node->left);
+            ZeroCCASTNode *callee = init_call && init_call->tag == NODE_CALL
+                ? zero_cc_ast_get(arena, init_call->left) : NULL;
+            if (callee && callee->tag == NODE_IDENT && callee->s.str) {
+                const char *bn = callee->s.str;
+                if (strncmp(bn, "__builtin_", 10) == 0) bn += 10;
+                bool inline_cx = !strcmp(bn, "complex") || !strcmp(bn, "conj") ||
+                    !strcmp(bn, "conjf") || !strcmp(bn, "conjl") ||
+                    !strcmp(bn, "creal") || !strcmp(bn, "crealf") || !strcmp(bn, "creall") ||
+                    !strcmp(bn, "cimag") || !strcmp(bn, "cimagf") || !strcmp(bn, "cimagl") ||
+                    !strcmp(bn, "__real") || !strcmp(bn, "__real__") ||
+                    !strcmp(bn, "__imag") || !strcmp(bn, "__imag__");
+                ZeroCCFunction *cfn = zero_cc_find_function(c, callee->s.str);
+                bool abi_cx = false;
+                if (cfn && !cfn->is_object) {
+                    abi_cx = cfn->return_type.is_complex && cfn->return_type.base &&
+                             cfn->return_type.base->is_float128;
+                    for (size_t p = 0; p < cfn->param_count && !abi_cx; p++)
+                        abi_cx = cfn->param_types[p].is_complex &&
+                                 cfn->param_types[p].base &&
+                                 cfn->param_types[p].base->is_float128;
+                }
+                if (!abi_cx) {
+                    for (ASTRef ar = init_call->right; ar != AST_NULL;) {
+                        ZeroCCASTNode *an = zero_cc_ast_get(arena, ar);
+                        if (!an) break;
+                        TypeInfo *at = ast_node_get_typeinfo(c, an);
+                        if (at && at->kind == TYPE_KIND_COMPLEX &&
+                            at->details.array.base && at->details.array.base->is_float128)
+                            abi_cx = true;
+                        ar = an->next;
+                    }
+                }
+                if (abi_cx && !inline_cx) {
+                    diag_report_error_at_token(c,
+                        "_Complex _Float128 parameter/return is not supported on x86-64");
+                    c->diag.had_error = 1;
+                }
+            }
+        }
         int result_temp = lower_expr(c, arena, node->left);
         int result_is128 = c->expr.is_128, result_is64 = c->expr.is_64, result_is_float = c->expr.is_float;  /* Sprint 109 */
         if (sym && !sym->type.is_complex && !sym->type.is_decimal && !zc_zt_is_quad(c, &sym->type) &&
@@ -932,6 +976,13 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 if (r_esz == 0) r_esz = 8;
                 if (r_is_fp && r_half == 0 && r_esz != 4 && r_esz != 8 && r_esz != 16) r_esz = 8; /* LD stride 16 */
 
+                if (is_elem_fp && zc_cx_f128_el_zt(c, sym->type.base)) {
+                    int dst = zc_alloc_temp(c);
+                    ir_emit_lea(c, dst, BE(c)->fp_reg, soff);
+                    zc_cx_f128_convert_store(c, dst, result_temp, r_ti,
+                                             c->expr.is_float);
+                    return;
+                }
                 if (is_elem_fp && zc_rv_cx_quad_storage(c, cesz) &&
                     (!rhs_is_cx || (r_is_fp && r_esz == 16))) {
                     int dst = zc_alloc_temp(c);

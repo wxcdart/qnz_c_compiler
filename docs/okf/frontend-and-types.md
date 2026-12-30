@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-29T11:30:00-05:00
+timestamp: 2026-12-30T13:14:41Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -419,7 +419,7 @@ Sprint 1215 uses address-form binary128 values for hosted RV64 and RV32 scalar `
 
 ## x86-64 complex binary128
 
-Sprint 1263: x86-64 has no lowering for `_Complex _Float128` / `__float128`, so objects, values, member declarations, parameters, returns and dereferences are diagnosed. Typedefs, prototypes, pointer pass-through and `sizeof` stay valid so system headers compile. AArch64 and RISC-V are not rejected. Full support is a separate later series.
+Sprint 1430 removes the Sprint 1263 rejection: `_Complex _Float128` / `_Complex __float128` objects and values lower on x86-64 as two binary128 parts (32 bytes, align 16) — locals, globals, members, arrays, dereferences, arithmetic, conversions (including `_Complex long double`), `__real__`/`__imag__`, `Qi` literals, initializers and assignment, with true binary128 precision per part. Parameter, return and variadic placement remains the excluded ABI classification work: definitions and calls needing it are diagnosed (`_Complex _Float128 parameter/return is not supported on x86-64`), while typedefs, prototypes, pointer pass-through and `sizeof` stay valid. `_Complex _Float64x` shares the pre-existing scalar `_Float64x` binary128 mapping.
 
 ## C23 auto with storage
 
@@ -427,7 +427,7 @@ Sprint 1264: `static auto` and file-scope `auto` deduce the initializer type in 
 
 Sprint 1069: the earlier `auto` defects (zero `sizeof`, corrupted `double`/`float`/struct values, rejected file-scope `auto`) no longer reproduce; `tools/c23/test_c23.py` case `auto_deduced_size_and_value` keeps them covered.
 
-Sprint 1265: on AArch64 and RISC-V, a member spelled `_Complex _Float128` takes the complex-typedef member path (32 bytes, align 16). AArch64 runtime values of complex binary128 remain incorrect for locals and members alike.
+Sprint 1265: on AArch64 and RISC-V, a member spelled `_Complex _Float128` takes the complex-typedef member path (32 bytes, align 16); Sprint 1430 extends the same member layout to x86-64. AArch64 runtime values of complex binary128 remain incorrect for locals and members alike.
 
 ## Static initializer constness
 

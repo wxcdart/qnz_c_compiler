@@ -1266,7 +1266,14 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 break;
             case TK_BANG: { /* Logical NOT: !operand */
                 TypeInfo *op_ti = ast_node_get_typeinfo(c, zero_cc_ast_get(arena, node->left));
-                if (op_ti && op_ti->kind == TYPE_KIND_COMPLEX) {
+                if (op_ti && op_ti->kind == TYPE_KIND_COMPLEX &&
+                    zc_cx_f128_el_ti(c, op_ti->details.array.base)) {
+                    int truth = zc_cx_f128_truth(c, operand_temp);
+                    int one = zc_alloc_temp(c);
+                    ir_emit_mov_imm(c, one, 1);
+                    ir_emit_xor(c, result_temp, truth, one);
+                    c->expr.is_float = 0;
+                } else if (op_ti && op_ti->kind == TYPE_KIND_COMPLEX) {
                     const TypeInfo *cel = op_ti->details.array.base;
                     size_t esz = (cel) ? type_size(cel) : 8;
                     int elem_half = zc_cx_elem_half_ti(cel);
@@ -1336,6 +1343,12 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         ZeroCCGlobalVar *gv = find_global_var(c, op_node->s.str);
                         if (gv && zero_cc_type_is_complex(&gv->type)) op_zt = &gv->type;
                     }
+                }
+                if ((op_ti && op_ti->kind == TYPE_KIND_COMPLEX &&
+                     zc_cx_f128_el_ti(c, op_ti->details.array.base)) ||
+                    (op_zt && op_zt->is_complex &&
+                     zc_cx_f128_el_zt(c, op_zt->base))) {
+                    return zc_cx_f128_conj(c, operand_temp);
                 }
                 if ((op_ti && op_ti->kind == TYPE_KIND_COMPLEX) || (op_zt && op_zt->is_complex)) {
                     const TypeInfo *cel = (op_ti && op_ti->kind == TYPE_KIND_COMPLEX) ? op_ti->details.array.base : NULL;

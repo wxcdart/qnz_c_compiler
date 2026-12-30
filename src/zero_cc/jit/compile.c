@@ -1057,6 +1057,23 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
 
     if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
         zc_reject_complex_x86_f128(c, &fn_ret_type);
+        /* Sprint 1430 residual: _Complex _Float128 objects/values are
+         * supported on x86-64, but parameter/return placement is the
+         * excluded Joint 11 ABI classification work. Diagnose a
+         * definition that would need it instead of miscompiling;
+         * prototypes and pointer pass-through stay valid. */
+        if (c->tgt.isa == ISA_X86_64) {
+            bool abi_cx = fn_ret_type.is_complex && fn_ret_type.base &&
+                          fn_ret_type.base->is_float128;
+            for (size_t p = 0; p < param_count && !abi_cx; p++)
+                abi_cx = param_types[p].is_complex && param_types[p].base &&
+                         param_types[p].base->is_float128;
+            if (abi_cx) {
+                diag_report_error_at_token(c,
+                    "_Complex _Float128 parameter/return is not supported on x86-64");
+                c->diag.had_error = 1;
+            }
+        }
         if (c->syms.function_count >= ZERO_CC_MAX_FUNCTIONS) return;
         ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
         memset(fn, 0, sizeof(*fn));

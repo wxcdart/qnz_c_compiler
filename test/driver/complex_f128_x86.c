@@ -1,5 +1,7 @@
-/* Sprint 1263: x86-64 has no _Complex _Float128 lowering. Declarations that
- * need no storage or value still compile; each CASE must be rejected. */
+/* Sprint 1430: _Complex _Float128 objects/values lower on x86-64
+ * (two binary128 parts). Cases 1-3 and 6-11 compile; cases 4-5
+ * (parameter/return definitions) are the excluded ABI placement
+ * residual and must be diagnosed. Prototypes stay valid. */
 typedef _Float128 _Complex cq;
 cq proto(cq, cq *);
 cq *pass(cq *p) { return p; }

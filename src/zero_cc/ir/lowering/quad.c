@@ -463,6 +463,13 @@ int zc_f128_convert_temp(ZeroCCCompiler *c, int t, const TypeInfo *ti) {
         c->expr.is_float = 0;
         return t;
     }
+    if (ti && ti->kind == TYPE_KIND_COMPLEX && !c->expr.is_float &&
+        zc_cx_f128_el_ti(c, ti->details.array.base)) {
+        /* Complex -> scalar quad takes the real part (copied: the
+         * result is a value, not an alias of the object's part). */
+        c->expr.is_float = 0;
+        return zc_emit_f128_copy(c, t);
+    }
     if ((zc_rv32_scalar_quad(c) || zc_rv64_scalar_quad(c)) && ti && ti->kind == TYPE_KIND_COMPLEX) {
         const TypeInfo *part = ti->details.array.base;
         if (part && zc_ti_is_quad(c, part)) {
@@ -610,4 +617,253 @@ void zc_rv64_spill_quad_arg(ZeroCCCompiler *c, int src, bool unnamed, int gp_cap
         off[(*idx)++] = c->loc.stack_frame;
         ir_emit_store(c, word, BE(c)->fp_reg, -c->loc.stack_frame);
     }
+}
+
+/* ---- Sprint 1430: _Complex _Float128 on x86-64 ----
+ * The object is two binary128 parts (32 bytes, align 16), real first.
+ * Arithmetic is true binary128: each part operation is a tf helper call
+ * on address-form part objects, never the double model the generic
+ * complex paths load parts into. */
+bool zc_cx_f128_el_ti(const ZeroCCCompiler *c, const TypeInfo *el) {
+    return c && c->tgt.isa == ISA_X86_64 && el && el->is_float128;
+}
+
+bool zc_cx_f128_el_zt(const ZeroCCCompiler *c, const ZeroCCType *el) {
+    return c && c->tgt.isa == ISA_X86_64 && el && el->is_float128;
+}
+
+int zc_cx_f128_part_addr(ZeroCCCompiler *c, int addr, int imag) {
+    if (!imag) return addr;
+    int off = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, off, 16);
+    int part = zc_alloc_temp(c);
+    ir_emit_add(c, part, addr, off);
+    return part;
+}
+
+int zc_cx_f128_new_obj(ZeroCCCompiler *c) {
+    if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
+        c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
+    c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
+    int dst = zc_alloc_temp(c);
+    ir_emit_lea(c, dst, BE(c)->fp_reg, -c->loc.stack_frame);
+    return dst;
+}
+
+void zc_cx_f128_store_parts(ZeroCCCompiler *c, int dst, int real, int imag) {
+    zc_copy_quad_obj(c, real, dst);
+    zc_copy_quad_obj(c, imag, zc_cx_f128_part_addr(c, dst, 1));
+}
+
+/* One part of a non-quad complex object, converted to a quad object. */
+static int zc_cx_part_to_quad(ZeroCCCompiler *c, int part_addr,
+                              const TypeInfo *el) {
+    if (zc_ext80_exp_type(c, el)) return zc_ext80_as_quad(c, part_addr);
+    size_t esz = el ? type_size(el) : 8;
+    int half = zc_cx_elem_half_ti(el);
+    if (el && zc_cx_elem_fp_ti(el)) {
+        if (esz != 2 && esz != 4 && esz != 8 && esz != 16) esz = 8;
+        int v = zc_cx_load_fp_part(c, part_addr, esz, half);
+        return zc_emit_f128_from_double(c, v);
+    }
+    int v = zc_alloc_temp(c);
+    if (esz == 1) ir_emit_load_byte(c, v, part_addr);
+    else if (esz == 2) ir_emit_load_16(c, v, part_addr);
+    else if (esz == 4) ir_emit_load_32(c, v, part_addr);
+    else ir_emit_deref(c, v, part_addr);
+    if (el) lower_extend_narrow(c, v, el);
+    c->expr.is_float = 0;
+    c->expr.is_128 = 0;
+    return zc_emit_f128_from_int(c, v, el);
+}
+
+/* Split an already-lowered operand into quad part objects. A complex
+ * operand is address-form; a scalar operand converts to (value, 0).
+ * is_float describes the scalar temp's form (the expr flags may have
+ * moved on since it was lowered). */
+void zc_cx_f128_operand_parts(ZeroCCCompiler *c, int temp,
+                              const TypeInfo *ti, int is_float,
+                              int *real, int *imag) {
+    if (ti && ti->kind == TYPE_KIND_COMPLEX && !is_float) {
+        const TypeInfo *el = ti->details.array.base;
+        if (zc_cx_f128_el_ti(c, el)) {
+            *real = temp;
+            *imag = zc_cx_f128_part_addr(c, temp, 1);
+            return;
+        }
+        size_t esz = el ? type_size(el) : 8;
+        if (el && zc_cx_elem_fp_ti(el) && esz != 2 && esz != 4 &&
+            esz != 8 && esz != 16) esz = 8;
+        int off = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, off, (int)esz);
+        int imag_addr = zc_alloc_temp(c);
+        ir_emit_add(c, imag_addr, temp, off);
+        *real = zc_cx_part_to_quad(c, temp, el);
+        *imag = zc_cx_part_to_quad(c, imag_addr, el);
+        return;
+    }
+    c->expr.is_float = is_float;
+    c->expr.is_128 = (ti && ti->kind == TYPE_KIND_INT128) ? 1 : 0;
+    /* A brace leaf can carry the complex type while its temp is the
+     * scalar double-model value; convert that, not the address. */
+    *real = zc_f128_convert_temp(c, temp,
+                                 (ti && ti->kind == TYPE_KIND_COMPLEX) ? NULL : ti);
+    *imag = zc_emit_f128_const(c, 0, 0);
+    c->expr.is_float = 0;
+    c->expr.is_128 = 0;
+}
+
+/* Store a lowered complex/scalar value into a quad-complex object. */
+void zc_cx_f128_convert_store(ZeroCCCompiler *c, int dst, int temp,
+                              const TypeInfo *ti, int is_float) {
+    if (ti && ti->kind == TYPE_KIND_COMPLEX && !is_float &&
+        zc_cx_f128_el_ti(c, ti->details.array.base)) {
+        if (dst != temp) zc_emit_mem_copy(c, temp, dst, 32);
+        c->expr.is_float = 0;
+        return;
+    }
+    int real, imag;
+    zc_cx_f128_operand_parts(c, temp, ti, is_float, &real, &imag);
+    zc_cx_f128_store_parts(c, dst, real, imag);
+    c->expr.is_float = 0;
+}
+
+static int zc_cx_f128_fabs(ZeroCCCompiler *c, int addr) {
+    int obj = zc_emit_f128_copy(c, addr);
+    int hi = zc_f128_half(c, obj, 1);
+    int mask = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, mask, (int64_t)0x7FFFFFFFFFFFFFFFULL);
+    int cleared = zc_alloc_temp(c);
+    ir_emit_and(c, cleared, hi, mask);
+    zc_f128_store_high_word(c, obj, cleared);
+    return obj;
+}
+
+static int zc_cx_f128_cmp0(ZeroCCCompiler *c, const char *fn,
+                           int a, int b, int cc) {
+    int r = zc_emit_f128_cmp_call(c, fn, a, b);
+    int z = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, z, 0);
+    int res = zc_alloc_temp(c);
+    ir_emit_cmp(c, (uint32_t)r, (uint32_t)z);
+    ir_emit_cond_set(c, (uint32_t)res, cc);
+    return res;
+}
+
+/* Smith's scaled division in binary128, mirroring the generic complex
+ * path's float/long-double algorithm (the double path delegates to
+ * __divdc3; there is no __divtc3 in zero_rt). */
+static int zc_cx_f128_div(ZeroCCCompiler *c, int ar, int ai, int br, int bi) {
+    int dst = zc_cx_f128_new_obj(c);
+    int ge = zc_cx_f128_cmp0(c, "__getf2", zc_cx_f128_fabs(c, br),
+                             zc_cx_f128_fabs(c, bi), CC_GE);
+    uint16_t else_label = c->ir.next_label++;
+    uint16_t end_label = c->ir.next_label++;
+    ir_emit_je(c, (uint32_t)ge, else_label);
+    {
+        int ratio = zc_emit_f128_binop(c, "__divtf3", bi, br);
+        int den = zc_emit_f128_binop(c, "__addtf3", br,
+                    zc_emit_f128_binop(c, "__multf3", ratio, bi));
+        int rr = zc_emit_f128_binop(c, "__divtf3",
+                    zc_emit_f128_binop(c, "__addtf3", ar,
+                        zc_emit_f128_binop(c, "__multf3", ai, ratio)), den);
+        int ri = zc_emit_f128_binop(c, "__divtf3",
+                    zc_emit_f128_binop(c, "__subtf3", ai,
+                        zc_emit_f128_binop(c, "__multf3", ar, ratio)), den);
+        zc_cx_f128_store_parts(c, dst, rr, ri);
+    }
+    ir_emit_jmp(c, end_label);
+    ir_emit_label(c, else_label);
+    {
+        int ratio = zc_emit_f128_binop(c, "__divtf3", br, bi);
+        int den = zc_emit_f128_binop(c, "__addtf3", bi,
+                    zc_emit_f128_binop(c, "__multf3", ratio, br));
+        int rr = zc_emit_f128_binop(c, "__divtf3",
+                    zc_emit_f128_binop(c, "__addtf3", ai,
+                        zc_emit_f128_binop(c, "__multf3", ar, ratio)), den);
+        int ri = zc_emit_f128_binop(c, "__divtf3",
+                    zc_emit_f128_binop(c, "__subtf3",
+                        zc_emit_f128_binop(c, "__multf3", ai, ratio), ar), den);
+        zc_cx_f128_store_parts(c, dst, rr, ri);
+    }
+    ir_emit_label(c, end_label);
+    c->expr.is_float = 0;
+    return dst;
+}
+
+/* Binary operation with a _Complex _Float128 result (or ==/!= against
+ * one). Operands are already lowered; ti/is_float describe each. */
+int zc_cx_f128_binop(ZeroCCCompiler *c, uint32_t cop,
+                     int ltemp, const TypeInfo *lti, int lfloat,
+                     int rtemp, const TypeInfo *rti, int rfloat) {
+    int ar, ai, br, bi;
+    zc_cx_f128_operand_parts(c, ltemp, lti, lfloat, &ar, &ai);
+    zc_cx_f128_operand_parts(c, rtemp, rti, rfloat, &br, &bi);
+    if (cop == TK_EQ || cop == TK_NE) {
+        int eqr = zc_cx_f128_cmp0(c, "__eqtf2", ar, br, CC_EQ);
+        int eqi = zc_cx_f128_cmp0(c, "__eqtf2", ai, bi, CC_EQ);
+        int both = zc_alloc_temp(c);
+        ir_emit_and(c, both, eqr, eqi);
+        if (cop == TK_NE) {
+            int one = zc_alloc_temp(c);
+            ir_emit_mov_imm(c, one, 1);
+            int nz = zc_alloc_temp(c);
+            ir_emit_xor(c, nz, both, one);
+            both = nz;
+        }
+        c->expr.is_float = 0;
+        return both;
+    }
+    int rr, ri;
+    switch (cop) {
+        case TK_PLUS:
+            rr = zc_emit_f128_binop(c, "__addtf3", ar, br);
+            ri = zc_emit_f128_binop(c, "__addtf3", ai, bi);
+            break;
+        case TK_MINUS:
+            rr = zc_emit_f128_binop(c, "__subtf3", ar, br);
+            ri = zc_emit_f128_binop(c, "__subtf3", ai, bi);
+            break;
+        case TK_STAR:
+            rr = zc_emit_f128_binop(c, "__subtf3",
+                    zc_emit_f128_binop(c, "__multf3", ar, br),
+                    zc_emit_f128_binop(c, "__multf3", ai, bi));
+            ri = zc_emit_f128_binop(c, "__addtf3",
+                    zc_emit_f128_binop(c, "__multf3", ar, bi),
+                    zc_emit_f128_binop(c, "__multf3", ai, br));
+            break;
+        case TK_SLASH:
+            return zc_cx_f128_div(c, ar, ai, br, bi);
+        default:
+            rr = ar;
+            ri = ai;
+            break;
+    }
+    int dst = zc_cx_f128_new_obj(c);
+    zc_cx_f128_store_parts(c, dst, rr, ri);
+    c->expr.is_float = 0;
+    return dst;
+}
+
+int zc_cx_f128_conj(ZeroCCCompiler *c, int addr) {
+    int dst = zc_cx_f128_new_obj(c);
+    zc_emit_mem_copy(c, addr, dst, 32);
+    int imag = zc_cx_f128_part_addr(c, dst, 1);
+    int hi = zc_f128_half(c, imag, 1);
+    int sign = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, sign, (int64_t)0x8000000000000000ULL);
+    int flipped = zc_alloc_temp(c);
+    ir_emit_xor(c, flipped, hi, sign);
+    zc_f128_store_high_word(c, imag, flipped);
+    c->expr.is_float = 0;
+    return dst;
+}
+
+int zc_cx_f128_truth(ZeroCCCompiler *c, int addr) {
+    int r = zc_emit_f128_to_bool(c, addr);
+    int i = zc_emit_f128_to_bool(c, zc_cx_f128_part_addr(c, addr, 1));
+    int res = zc_alloc_temp(c);
+    ir_emit_or(c, res, r, i);
+    c->expr.is_float = 0;
+    return res;
 }

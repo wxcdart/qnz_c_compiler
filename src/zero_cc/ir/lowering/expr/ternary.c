@@ -26,6 +26,12 @@ static int zc_ternary_complex_arm(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     bool arm_fp = arm_cx ? (arm_el && type_is_floating(arm_el))
                          : (arm_ti && type_is_floating(arm_ti));
     int val = lower_expr(c, arena, arm_ref);
+    if (zc_cx_f128_el_ti(c, res_el)) {
+        zc_cx_f128_convert_store(c, res_addr, val, arm_ti, c->expr.is_float);
+        c->expr.is_64 = 0;
+        c->expr.is_128 = 0;
+        return res_addr;
+    }
     int rh = zc_alloc_temp(c), li = zc_alloc_temp(c);
     if (arm_cx) {
         int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)arm_esz);

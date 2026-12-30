@@ -57,6 +57,23 @@ int zc_f128_convert_temp(ZeroCCCompiler *c, int temp, const TypeInfo *ti);
  * results through the tf helpers. Sets expr.is_float = 0. */
 int zc_f128_lower_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref);
 
+/* Sprint 1430: _Complex _Float128 on x86-64 (two binary128 parts). */
+bool zc_cx_f128_el_ti(const ZeroCCCompiler *c, const TypeInfo *el);
+bool zc_cx_f128_el_zt(const ZeroCCCompiler *c, const ZeroCCType *el);
+int zc_cx_f128_part_addr(ZeroCCCompiler *c, int addr, int imag);
+int zc_cx_f128_new_obj(ZeroCCCompiler *c);
+void zc_cx_f128_store_parts(ZeroCCCompiler *c, int dst, int real, int imag);
+void zc_cx_f128_operand_parts(ZeroCCCompiler *c, int temp,
+                              const TypeInfo *ti, int is_float,
+                              int *real, int *imag);
+void zc_cx_f128_convert_store(ZeroCCCompiler *c, int dst, int temp,
+                              const TypeInfo *ti, int is_float);
+int zc_cx_f128_binop(ZeroCCCompiler *c, uint32_t cop,
+                     int ltemp, const TypeInfo *lti, int lfloat,
+                     int rtemp, const TypeInfo *rti, int rfloat);
+int zc_cx_f128_conj(ZeroCCCompiler *c, int addr);
+int zc_cx_f128_truth(ZeroCCCompiler *c, int addr);
+
 void zc_spill_fp_quad_slots(ZeroCCCompiler *c, const int *addrs, int nargs, int *args, int32_t *slots);
 void zc_rv64_spill_quad_arg(ZeroCCCompiler *c, int src, bool unnamed, int gp_cap,
                             int *gp, int *stack, int *idx, int32_t *off, uint8_t *pos);

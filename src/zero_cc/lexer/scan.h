@@ -501,6 +501,9 @@ static int zero_cc_scan_number(ZeroCCLexer *lx, ZeroCCToken *tok) {
         if (*s == 'Q' || *s == 'q') {
             suf |= 32;   /* __float128 literal */
             s++; offset++; col++;
+            /* Sprint 1430: `2.25Qi` imaginary quad (iQ already handled
+             * by the suffix loop above). */
+            if (*s == 'i' || *s == 'I') { suf |= 8; s++; offset++; col++; }
         }
         /* GNU __bf16 literal suffix `bf16` (no leading f): bit 2 (0x04),
          * unused in the float-suffix domain.  The trailing character
@@ -558,6 +561,10 @@ static int zero_cc_scan_number(ZeroCCLexer *lx, ZeroCCToken *tok) {
                 col += (int)fl;
                 break;
             }
+        }
+        /* Sprint 1430: `1.0f128i` imaginary _Float128. */
+        if ((suf & 128) && (*s == 'i' || *s == 'I')) {
+            suf |= 8; s++; offset++; col++;
         }
         tok->int_suffix = suf;
         /* Quad literals (Q alone, or the f128/f64x width bit): compute

@@ -173,9 +173,12 @@ TypeInfo *expr_handle_literal(SemContext *ctx, ZeroCCASTNode *node) {
                     res->dec_width = dwc == 1 ? 32 : dwc == 2 ? 64 : 128;
                 }
             } else if (fsuf & 8) {
-                TypeInfo *el = (fsuf & 1) ? type_float(ctx->perm_arena) :
+                /* Sprint 1430: Qi / f128i is _Complex _Float128. */
+                bool quad_el = (fsuf & 128) || ((fsuf & 32) && !(fsuf & 1));
+                TypeInfo *el = (fsuf & 1) && !quad_el ? type_float(ctx->perm_arena) :
                                             type_double(ctx->perm_arena);
-                if (el && (fsuf & 2) && !zc_long_double_is_double(ctx->compiler))
+                if (el && quad_el) el->is_float128 = true;
+                else if (el && (fsuf & 2) && !zc_long_double_is_double(ctx->compiler))
                     el->is_long_double = true; /* 734: 1.0iL is _Complex long double */
                 res = type_new(ctx->perm_arena);
                 if (res) {
@@ -579,6 +582,7 @@ TypeInfo *expr_handle_call(SemContext *ctx, ZeroCCASTNode *node) {
     /* Analyze and count arguments */
     size_t arg_count = 0;
     TypeInfo *first_arg_t = NULL;
+    TypeInfo *second_arg_t = NULL;
     TypeInfo *vec_arg_t = NULL;
     ASTRef arg_ref = node->right;
     while (arg_ref != AST_NULL) {
@@ -591,6 +595,9 @@ TypeInfo *expr_handle_call(SemContext *ctx, ZeroCCASTNode *node) {
         }
         if (arg_count == 0) {
             first_arg_t = arg_t;
+        }
+        if (arg_count == 1) {
+            second_arg_t = arg_t;
         }
         if (type_is_vector(arg_t)) {
             vec_arg_t = arg_t;
@@ -653,6 +660,34 @@ TypeInfo *expr_handle_call(SemContext *ctx, ZeroCCASTNode *node) {
         if (first_arg_t && first_arg_t->kind == TYPE_KIND_COMPLEX && first_arg_t->details.array.base) {
             res = first_arg_t->details.array.base;
         }
+    }
+
+    /* Sprint 1430: conj/creal/cimag (and __builtin_ forms) keep the
+     * argument's complex/element type; the implicit declaration
+     * otherwise types a _Complex _Float128 result as complex double
+     * and consumers load its parts through the double model. */
+    if (callee && callee->tag == NODE_IDENT && callee->s.str &&
+        first_arg_t && first_arg_t->kind == TYPE_KIND_COMPLEX) {
+        const char *bn = callee->s.str;
+        if (strncmp(bn, "__builtin_", 10) == 0) bn += 10;
+        if (!strcmp(bn, "conj") || !strcmp(bn, "conjf") || !strcmp(bn, "conjl"))
+            res = first_arg_t;
+        else if ((!strcmp(bn, "creal") || !strcmp(bn, "crealf") || !strcmp(bn, "creall") ||
+                  !strcmp(bn, "cimag") || !strcmp(bn, "cimagf") || !strcmp(bn, "cimagl")) &&
+                 first_arg_t->details.array.base)
+            res = first_arg_t->details.array.base;
+    }
+    if (callee && callee->tag == NODE_IDENT && callee->s.str &&
+        !strcmp(callee->s.str, "__builtin_complex") && first_arg_t && second_arg_t &&
+        type_is_arithmetic(first_arg_t) && type_is_arithmetic(second_arg_t)) {
+        TypeInfo *el = NULL;
+        if (first_arg_t->is_float128 || second_arg_t->is_float128) {
+            el = type_double(ctx->perm_arena);
+            if (el) el->is_float128 = true;
+        } else {
+            el = type_common_arithmetic_type(ctx->perm_arena, first_arg_t, second_arg_t);
+        }
+        if (el) res = type_complex(ctx->perm_arena, el);
     }
 
     /* __builtin_shuffle(a, b), __builtin_shufflevector(a, b, ...), and __builtin_zerocc_v*(a, ...) yield the
@@ -842,6 +877,14 @@ TypeInfo *expr_handle_va_arg(SemContext *ctx, ZeroCCASTNode *node) {
         }
     }
 
+    /* Sprint 1430 residual: variadic _Complex _Float128 placement is
+     * excluded ABI work; diagnose instead of miscompiling. */
+    if (ctx->compiler && ctx->compiler->tgt.isa == ISA_X86_64 && target_t &&
+        target_t->kind == TYPE_KIND_COMPLEX && target_t->details.array.base &&
+        target_t->details.array.base->is_float128) {
+        expr_error(ctx, node,
+                   "_Complex _Float128 parameter/return is not supported on x86-64");
+    }
     /* The result type is the target type */
     expr_node_set_type(ctx, node, target_t);
     return target_t;
@@ -1112,6 +1155,16 @@ TypeInfo *expr_conditional_type(SemContext *ctx, const ZeroCCASTNode *then_n,
     if (type_is_pointer(then_t) && zc_conditional_zero(else_n, else_t)) return then_t;
     if ((type_is_arithmetic(then_t) || then_t->kind == TYPE_KIND_COMPLEX) &&
         (type_is_arithmetic(else_t) || else_t->kind == TYPE_KIND_COMPLEX)) {
+        /* Sprint 1430: a _Complex _Float128 arm makes the conditional
+         * _Complex _Float128 (the common-type helper drops the flag). */
+        const TypeInfo *te = then_t->kind == TYPE_KIND_COMPLEX ? then_t->details.array.base : then_t;
+        const TypeInfo *ee = else_t->kind == TYPE_KIND_COMPLEX ? else_t->details.array.base : else_t;
+        if ((then_t->kind == TYPE_KIND_COMPLEX || else_t->kind == TYPE_KIND_COMPLEX) &&
+            ((te && te->is_float128) || (ee && ee->is_float128))) {
+            TypeInfo *el = type_double(ctx->perm_arena);
+            if (el) el->is_float128 = true;
+            return el ? type_complex(ctx->perm_arena, el) : then_t;
+        }
         return type_common_arithmetic_type(ctx->perm_arena, then_t, else_t);
     }
     if (!type_is_compatible(then_t, else_t) &&

@@ -1617,14 +1617,18 @@ def main():
               rc != 0 and err.count("is not a constant expression") >= 3, f"rc={rc} err={err!r}")
         if platform.machine() == "x86_64":
             expect_program("complex-f128-declarations", [src("complex_f128_x86.c")])
-            accepted = []
+            bad = []
             for case in range(1, 12):
                 rc, out, err = run_zerocc([src("complex_f128_x86.c"), f"-DCASE={case}", "-c",
                                            "-o", os.devnull])
-                if rc == 0 or "_Complex _Float128 is not supported on x86-64" not in err:
-                    accepted.append((case, rc, err))
-            check("complex-f128-rejected", not accepted, f"accepted={accepted!r}")
-        for isa in ("aarch64", "riscv64"):
+                if case in (4, 5):
+                    if rc == 0 or ("_Complex _Float128 parameter/return is not "
+                                   "supported on x86-64") not in err:
+                        bad.append((case, rc, err))
+                elif rc != 0:
+                    bad.append((case, rc, err))
+            check("complex-f128-x86-cases", not bad, f"bad={bad!r}")
+        for isa in ("x86_64", "aarch64", "riscv64"):
             rc, out, err = run_zerocc([src("complex_f128_member.c"), "--target", isa, "-c",
                                        "-o", os.devnull])
             check(f"complex-f128-member-layout-{isa}", rc == 0, f"rc={rc} err={err!r}")

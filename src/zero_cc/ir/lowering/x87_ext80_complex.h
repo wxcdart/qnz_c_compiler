@@ -40,8 +40,15 @@ static inline int zc_ext80_complex_value(ZeroCCCompiler *c, int value, const Typ
     if (ti && ti->kind == TYPE_KIND_COMPLEX) {
         const TypeInfo *elem = ti->details.array.base;
         bool integral = elem && type_is_integer(elem);
-        if (!elem || (!integral && (!type_is_floating(elem) || zc_ti_is_quad(c, elem))))
+        if (!elem || (!integral && !type_is_floating(elem)))
             return zc_ext80_exp_unsupported(c);
+        /* Sprint 1430: _Complex _Float128 -> _Complex long double
+         * converts each binary128 part to ext80. */
+        if (zc_ti_is_quad(c, elem)) {
+            int re = zc_ext80_from_quad(c, value);
+            int im = zc_ext80_from_quad(c, zc_ext80_part_addr(c, value, 16));
+            return zc_ext80_make_complex(c, re, im);
+        }
         size_t size = type_size(elem);
         int part[] = {value, zc_ext80_part_addr(c, value, (int)size)};
         int x[2];

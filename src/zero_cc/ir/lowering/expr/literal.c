@@ -175,7 +175,11 @@ int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
         if (node->flags & 8u) {
             /* 734: 1.0iL is _Complex long double (16B stride) except
              * where long double is double (AAPCS32). */
-            size_t cesz = (node->flags & 1u) ? 4 :
+            /* Sprint 1430: Qi/f128i parts are binary128 (16B stride). */
+            bool quad_cx = (node->flags & 128u) ||
+                           ((node->flags & 32u) && !(node->flags & 1u));
+            size_t cesz = quad_cx ? 16 :
+                          (node->flags & 1u) ? 4 :
                           ((node->flags & 2u) && !zc_long_double_is_double(c)) ? 16 : 8;
             c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
             c->loc.stack_frame = (c->loc.stack_frame + (int32_t)(cesz * 2) + 7) & ~7;
@@ -193,7 +197,7 @@ int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             ir_emit_lea(c, ca, BE(c)->fp_reg, -coff);
             int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)cesz);
             int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, ca, o2);
-            if (zc_rv_cx_quad_storage(c, cesz) && node->quad_idx && node->quad_idx <= c->quad_const_count) {
+            if ((zc_rv_cx_quad_storage(c, cesz) || quad_cx) && node->quad_idx && node->quad_idx <= c->quad_const_count) {
                 const uint64_t *bits = c->quad_consts[node->quad_idx - 1];
                 zc_copy_quad_obj(c, zc_emit_f128_const(c, 0, 0), ca);
                 zc_copy_quad_obj(c, zc_emit_f128_const(c, bits[0], bits[1]), a2);
@@ -204,7 +208,7 @@ int zc_lower_expr_float(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Ze
             ir_emit_fmov_imm(c, (uint32_t)zr, (int64_t)zc_rodata_double_offset(c, 0.0));
             int vv = zc_alloc_temp(c);
             ir_emit_fmov_imm(c, (uint32_t)vv, (int64_t)ro_off);
-            if (zc_rv_cx_quad_storage(c, cesz)) {
+            if (zc_rv_cx_quad_storage(c, cesz) || quad_cx) {
                 zc_cx_store_fp_part(c, ca, zr, cesz, 0);
                 zc_cx_store_fp_part(c, a2, vv, cesz, 0);
             } else if (cesz == 4) {

@@ -19,6 +19,63 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
     (void)callee_is_ident;
     (void)callee;
     (void)name;
+        /* Sprint 1430: conj/creal/cimag on _Complex _Float128 stay in
+         * binary128 (the generic complex builtin path loads parts into
+         * the double model). */
+        if (callee_is_ident && callee->s.str) {
+            const char *bn = callee->s.str;
+            if (strncmp(bn, "__builtin_", 10) == 0) bn += 10;
+            int cxk = !strcmp(bn, "conj") || !strcmp(bn, "conjl") ? 1 :
+                      !strcmp(bn, "creal") || !strcmp(bn, "creall") ? 2 :
+                      !strcmp(bn, "cimag") || !strcmp(bn, "cimagl") ? 3 : 0;
+            ZeroCCASTNode *cx_node = zero_cc_ast_get(arena, node->right);
+            TypeInfo *cx_ti = cx_node ? ast_node_get_typeinfo(c, cx_node) : NULL;
+            const ZeroCCType *el_zt = NULL;
+            if (cxk && cx_node && cx_node->tag == NODE_IDENT) {
+                ZeroCCSym *sym = zero_cc_find_local(c, cx_node->s.str);
+                if (sym && zero_cc_type_is_complex(&sym->type)) el_zt = sym->type.base;
+                else {
+                    ZeroCCGlobalVar *gv = find_global_var(c, cx_node->s.str);
+                    if (gv && zero_cc_type_is_complex(&gv->type)) el_zt = gv->type.base;
+                }
+            }
+            if (cxk && ((cx_ti && cx_ti->kind == TYPE_KIND_COMPLEX &&
+                         zc_cx_f128_el_ti(c, cx_ti->details.array.base)) ||
+                        zc_cx_f128_el_zt(c, el_zt))) {
+                int addr = lower_expr(c, arena, node->right);
+                if (cxk == 1) {
+                    *out_temp = zc_cx_f128_conj(c, addr);
+                    c->expr.is_float = 0;
+                } else {
+                    *out_temp = zc_emit_f128_copy(c,
+                        zc_cx_f128_part_addr(c, addr, cxk == 3));
+                    c->expr.is_float = 0;
+                }
+                return true;
+            }
+        }
+        /* Sprint 1430: __builtin_complex(re, im) with a _Float128
+         * part builds the 32-byte binary128 complex object; other
+         * element types keep the generic path below. */
+        if (callee_is_ident && callee->s.str &&
+            strcmp(callee->s.str, "__builtin_complex") == 0) {
+            ZeroCCASTNode *re_n = zero_cc_ast_get(arena, node->right);
+            ZeroCCASTNode *im_n = re_n ? zero_cc_ast_get(arena, re_n->next) : NULL;
+            TypeInfo *re_ti = re_n ? ast_node_get_typeinfo(c, re_n) : NULL;
+            TypeInfo *im_ti = im_n ? ast_node_get_typeinfo(c, im_n) : NULL;
+            if (re_n && im_n &&
+                (zc_cx_f128_el_ti(c, re_ti) || zc_cx_f128_el_ti(c, im_ti))) {
+                int re_v = lower_expr(c, arena, node->right);
+                int re_q = zc_f128_convert_temp(c, re_v, re_ti);
+                int im_v = lower_expr(c, arena, re_n->next);
+                int im_q = zc_f128_convert_temp(c, im_v, im_ti);
+                int obj = zc_cx_f128_new_obj(c);
+                zc_cx_f128_store_parts(c, obj, re_q, im_q);
+                c->expr.is_float = 0;
+                *out_temp = obj;
+                return true;
+            }
+        }
         if (callee_is_ident && callee->s.str &&
             strcmp(callee->s.str, "__builtin_apply") == 0) {
             ASTRef arg0 = node->right;
@@ -293,7 +350,9 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 ir_emit_add(c, la, addr, off);
             }
             c->expr.is_64 = 0;
-            if (is_elem_fp && zc_rv_cx_quad_storage(c, esz)) {
+            if (is_elem_fp && (zc_rv_cx_quad_storage(c, esz) ||
+                               zc_cx_f128_el_ti(c, el_ti) ||
+                               zc_cx_f128_el_zt(c, el_zt))) {
                 res = zc_emit_f128_copy(c, la);
                 c->expr.is_float = 0;
             } else if (is_elem_fp) {

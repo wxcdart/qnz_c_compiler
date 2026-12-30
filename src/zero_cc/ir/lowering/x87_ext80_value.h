@@ -46,6 +46,9 @@ static inline int zc_ext80_exp_convert(ZeroCCCompiler *c, int value, const TypeI
     if (ti && ti->kind == TYPE_KIND_COMPLEX) {
         ti = ti->details.array.base;
         if (zc_ext80_exp_type(c, ti)) return value;
+        /* Sprint 1430: _Complex _Float128 -> long double takes the
+         * real binary128 part. */
+        if (zc_ti_is_quad(c, ti)) return zc_ext80_from_quad(c, value);
         if (ti && type_is_floating(ti) && !zc_ti_is_quad(c, ti)) {
             value = zc_cx_load_fp_part(c, value, type_size(ti), zc_cx_elem_half_ti(ti));
             c->expr.is_float = 1;

@@ -579,6 +579,22 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         ir_emit_lea(c, sa, BE(c)->fp_reg, -target_off);
                         target_addr = sa;
                     }
+                    if (zc_cx_f128_el_ti(c, el_ti_c) || zc_cx_f128_el_zt(c, el_zt_c)) {
+                        /* Sprint 1430: compound assignment in binary128
+                         * (LHS address evaluated once above). */
+                        TypeInfo quad_el = {0}, quad_ti = {0};
+                        quad_el.is_float128 = true;
+                        quad_ti.kind = TYPE_KIND_COMPLEX;
+                        quad_ti.details.array.base = &quad_el;
+                        int rhs_v = lower_expr(c, arena, node->right);
+                        int result = zc_cx_f128_binop(c, cop_c, target_addr,
+                                                      &quad_ti, 0, rhs_v,
+                                                      rhs_ti_c, c->expr.is_float);
+                        zc_emit_mem_copy(c, result, target_addr, 32);
+                        c->expr.is_float = 0;
+                        *res = target_addr;
+                        return true;
+                    }
                     int lr = zc_alloc_temp(c), li2 = zc_alloc_temp(c);
                     {
                         int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)esz_c);
@@ -860,7 +876,45 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                         bool pel_is_fp = pel_ti ? zc_cx_elem_fp_ti(pel_ti) :
                                          (pel_zt ? zc_cx_elem_fp_zt(pel_zt) : true);
                         if (pel_is_fp && pel_half == 0 && pesz != 4 && pesz != 8 && pesz != 16) pesz = 8; /* LD stride 16 */
-                        if (is_compound && pesz > 8) {
+                        if (zc_cx_f128_el_ti(c, pel_ti) || zc_cx_f128_el_zt(c, pel_zt)) {
+                            /* Sprint 1430: binary128 part assignment. */
+                            bool cx_atomic_q = (cxati && (cxati->modifiers & TYPE_MOD_ATOMIC)) ||
+                                (cxan && cxan->tag == NODE_IDENT &&
+                                 ((zero_cc_find_local(c, cxan->s.str) &&
+                                   zero_cc_find_local(c, cxan->s.str)->is_atomic) ||
+                                  (find_global_var(c, cxan->s.str) &&
+                                   find_global_var(c, cxan->s.str)->type.is_atomic)));
+                            int paddr_q = cx_atomic_q
+                                ? zero_cc_lower_lvalue_addr(c, arena, left_node->right)
+                                : lower_expr(c, arena, left_node->right);
+                            if (cxpart_imag)
+                                paddr_q = zc_cx_f128_part_addr(c, paddr_q, 1);
+                            int prv_q = lower_expr(c, arena, node->right);
+                            c->expr.is_128 = (rhs_ti_a &&
+                                              rhs_ti_a->kind == TYPE_KIND_INT128) ? 1 : 0;
+                            int val_q = zc_f128_convert_temp(c, prv_q, rhs_ti_a);
+                            if (is_compound) {
+                                uint32_t pcop_q = node->aux.op == TK_ADD_ASSIGN ? TK_PLUS :
+                                                  node->aux.op == TK_SUB_ASSIGN ? TK_MINUS :
+                                                  node->aux.op == TK_MUL_ASSIGN ? TK_STAR :
+                                                  node->aux.op == TK_DIV_ASSIGN ? TK_SLASH : 0;
+                                if (!pcop_q) {
+                                    diag_report_error_at_token(c,
+                                        "invalid operands to binary expression");
+                                    c->expr.is_float = 0;
+                                    *res = TEMP_NONE;
+                                    return true;
+                                }
+                                const char *fn_q = pcop_q == TK_PLUS ? "__addtf3" :
+                                                   pcop_q == TK_MINUS ? "__subtf3" :
+                                                   pcop_q == TK_STAR ? "__multf3" : "__divtf3";
+                                val_q = zc_emit_f128_binop(c, fn_q, paddr_q, val_q);
+                            }
+                            zc_copy_quad_obj(c, val_q, paddr_q);
+                            c->expr.is_float = 0;
+                            *res = zc_emit_f128_copy(c, paddr_q);
+                            return true;
+                        } else if (is_compound && pesz > 8) {
                             /* Wide part: leave to the wide/ext80 paths. */
                         } else {
                         /* Sprint 978: _Atomic _Complex operand: lower_expr
@@ -1130,6 +1184,19 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     return true;
                 }
                 bool lhs_quad_cx = lhs_cx && lhs_is_fp && zc_rv_cx_quad_storage(c, lhs_esz);
+                if (lhs_cx && lhs_is_fp &&
+                    (zc_cx_f128_el_ti(c, lhs_el) ||
+                     zc_cx_f128_el_zt(c, lhs_el_zt))) {
+                    if (target_off != TEMP_NONE) {
+                        target_addr = zc_alloc_temp(c);
+                        ir_emit_lea(c, target_addr, BE(c)->fp_reg, -target_off);
+                    }
+                    int value = lower_expr(c, arena, node->right);
+                    zc_cx_f128_convert_store(c, target_addr, value, rhs_ti_a,
+                                             c->expr.is_float);
+                    *res = target_addr;
+                    return true;
+                }
                 if (lhs_quad_cx && (!rhs_cx || (rhs_is_fp && rhs_esz == 16))) {
                     if (target_off != TEMP_NONE) {
                         target_addr = zc_alloc_temp(c);

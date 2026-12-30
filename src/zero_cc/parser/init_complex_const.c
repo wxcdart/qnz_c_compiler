@@ -31,6 +31,9 @@ static bool zc_cx_const_cast(ZeroCCCompiler *c, ZcConstComplex *v, ZeroCCType ds
 }
 
 static ZeroCCType zc_cx_const_common(ZeroCCCompiler *c, ZeroCCType a, ZeroCCType b) {
+    /* Sprint 1430: x86-64 _Complex _Float128 constants fold in binary128. */
+    if (c->tgt.isa == ISA_X86_64 && (a.is_float128 || b.is_float128))
+        return zero_cc_type_float128();
     if (zc_zt_is_ext80(c, &a) || zc_zt_is_ext80(c, &b)) return zero_cc_type_long_double();
     if (zc_rv_cx_quad_storage(c, 16)) {
         if (a.is_float128 || b.is_float128) return zero_cc_type_float128();
@@ -101,7 +104,8 @@ static bool zc_cx_const_unary(ZeroCCCompiler *c, ZcConstComplex *v) {
             if (!zc_qv_cast(c, &v->elem, &v->re) || !zc_qv_cast(c, &v->elem, &v->im)) return false;
             v->re.hi ^= ZC_EXT80_SIGN;
             v->im.hi ^= ZC_EXT80_SIGN;
-        } else if (zc_rv_cx_quad_storage(c, 16) && zc_zt_is_quad(c, &v->elem)) {
+        } else if ((zc_rv_cx_quad_storage(c, 16) || c->tgt.isa == ISA_X86_64) &&
+                   zc_zt_is_quad(c, &v->elem)) {
             if (!zc_qv_cast(c, &v->elem, &v->re) || !zc_qv_cast(c, &v->elem, &v->im)) return false;
             v->re.hi ^= UINT64_C(1) << 63;
             v->im.hi ^= UINT64_C(1) << 63;
@@ -180,7 +184,8 @@ static bool zc_cx_const_unary(ZeroCCCompiler *c, ZcConstComplex *v) {
     } else if (t->type == TK_FLOAT) {
         uint8_t suf = t->int_suffix;
         bool explicit_quad = ((suf & 32) && !(suf & 1)) || (suf & 128);
-        if (zc_rv_cx_quad_storage(c, 16) && ((suf & 2) || explicit_quad)) {
+        if ((zc_rv_cx_quad_storage(c, 16) && ((suf & 2) || explicit_quad)) ||
+            (c->tgt.isa == ISA_X86_64 && explicit_quad)) {
             v->elem = explicit_quad ? zero_cc_type_float128() : zero_cc_type_long_double();
             value = (zc_qval){.kind = ZC_QV_QUAD, .lo = t->quad_lo, .hi = t->quad_hi};
         } else if (c->opts.ext80_long_double && (suf & 2)) {
@@ -243,7 +248,8 @@ bool zc_encode_complex_init(ZeroCCCompiler *c, const ZeroCCType *type, uint8_t *
     const size_t half = type->base->size;
     const bool padded_ld = c->tgt.isa == ISA_X86_64 && half == 16 &&
                            type->base->is_long_double && !zc_zt_is_quad(c, type->base);
-    const bool quad_storage = zc_rv_cx_quad_storage(c, half) && zc_zt_is_quad(c, type->base);
+    const bool quad_storage = (zc_rv_cx_quad_storage(c, half) ||
+                               c->tgt.isa == ISA_X86_64) && zc_zt_is_quad(c, type->base);
     if ((!padded_ld && !quad_storage && half != 1 && half != 2 && half != 4 && half != 8) ||
         type->size != half * 2 || type->size > dst_cap) return false;
     unsigned braces = 0;

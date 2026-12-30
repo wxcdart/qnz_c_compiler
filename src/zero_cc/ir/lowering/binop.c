@@ -1164,6 +1164,16 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 int crv = lower_expr(c, arena, node->right);
                 bool right_cx = (cr_ti && cr_ti->kind == TYPE_KIND_COMPLEX);
                 bool right_is_float = c->expr.is_float;
+                /* Sprint 1430: _Complex _Float128 arithmetic/equality is
+                 * true binary128 per part, not the double model below. */
+                if (zc_cx_f128_el_ti(c, cel) &&
+                    (node->aux.op == TK_PLUS || node->aux.op == TK_MINUS ||
+                     node->aux.op == TK_STAR || node->aux.op == TK_SLASH ||
+                     node->aux.op == TK_EQ || node->aux.op == TK_NE)) {
+                    return zc_cx_f128_binop(c, node->aux.op, clv, cl_ti,
+                                            left_is_float, crv, cr_ti,
+                                            right_is_float);
+                }
 
                 const TypeInfo *l_el = (left_cx && cl_ti && cl_ti->details.array.base) ? cl_ti->details.array.base : NULL;
                 const TypeInfo *r_el = (right_cx && cr_ti && cr_ti->details.array.base) ? cr_ti->details.array.base : NULL;

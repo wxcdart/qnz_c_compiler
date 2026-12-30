@@ -7,6 +7,11 @@
 - Sprint 1431: on AArch32, a record of 8 bytes or less no longer changes how the other
   arguments of the same function are passed. Calls mixing such records with larger records or
   floating-point values now match GCC.
+- Sprint 1430: `_Complex _Float128` / `_Complex __float128` objects and values now lower
+  on x86-64 as two binary128 parts (32 bytes, align 16): locals, globals, members,
+  arrays, dereferences, arithmetic, conversions, `__real__`/`__imag__`, `Qi` literals,
+  initializers and assignment. Parameter/return/variadic placement is still diagnosed
+  as unsupported ABI work; prototypes and pointer pass-through stay valid.
 - Sprint 1429: fixed-width vectorizer runtime scalar splats now cover
   float/double scalars, mixed-width loops, and reductions (including
   dot-product chain operands), pinned to 128-bit emission with a
