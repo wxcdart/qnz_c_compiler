@@ -2219,7 +2219,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
          * say) only has its expression type. */
         TypeInfo *pad_ti = !pad_type && arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
         bool pad_dword = pad_type ? zc_a32_dword_aligned(pad_type)
-            : pad_ti && type_align(pad_ti) >= 8 && zc_a32_dword_aligned_ti(c, pad_ti);
+            : pad_ti && zc_a32_dword_aligned_ti(c, pad_ti);
         zc_a32_align8_composite_pad(c, pad_dword ? 8 : 4,
             gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count, a32_unit8);
     }

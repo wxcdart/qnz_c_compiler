@@ -327,20 +327,20 @@ static inline void zc_a32_group_call_f128_stack(ZeroCCCompiler *c, int temp,
  * This check picks only existing base-PCS two-word consumers. */
 static inline const Abi32A32PairRule *zc_a32_unnamed_unit8_rule(ZeroCCCompiler *c,
                                                                const TypeInfo *type) {
-    if (c->tgt.isa != ISA_AARCH32 || !type || type_size(type) != 8 || type_align(type) != 8)
+    if (c->tgt.isa != ISA_AARCH32 || !type || type_size(type) != 8)
         return NULL;
-    if (type_is_vector(type)) return abi32_a32_base_unit8_rule();
+    if (type_is_vector(type)) return type_align(type) == 8 ? abi32_a32_base_unit8_rule() : NULL;
     if (!type_is_struct_or_union(type) || !type->details.record.tag) return NULL;
     const ZeroCCType *record = zero_cc_find_struct(c, type->details.record.tag);
-    return record && record->members && !record->is_vla_struct && zc_a32_dword_aligned(record) &&
-           zc_a32_vfp_shape(record).kind == A32_VFP_NONE ? abi32_a32_base_unit8_rule() : NULL;
+    return record && record->members && !record->is_vla_struct && zc_a32_dword_aligned(record)
+        ? abi32_a32_base_unit8_rule() : NULL;
 }
 
 /* va_arg's view of zc_a32_dword_aligned: TypeInfo carries no member list. */
 static inline bool zc_a32_dword_aligned_ti(ZeroCCCompiler *c, const TypeInfo *type) {
-    if (!type_is_struct_or_union(type) || !type->details.record.tag) return true;
+    if (!type_is_struct_or_union(type) || !type->details.record.tag) return type_align(type) >= 8;
     const ZeroCCType *record = zero_cc_find_struct(c, type->details.record.tag);
-    return !record || zc_a32_dword_aligned(record);
+    return record ? zc_a32_dword_aligned(record) : type_align(type) >= 8;
 }
 
 

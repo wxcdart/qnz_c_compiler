@@ -208,9 +208,15 @@ static inline bool zc_a32_dword_aligned(const ZeroCCType *t) {
     if (zero_cc_type_is_vector(t)) return t->size >= 8;
     if ((t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || !t->members) return t->align >= 8;
     size_t widest = 1;
-    for (size_t i = 0; i < t->member_count; i++)
-        if (t->members[i].align > widest) widest = t->members[i].align;
-    return widest >= 8 && t->align >= 8;
+    bool has_vec8 = false;
+    for (size_t i = 0; i < t->member_count; i++) {
+        const ZeroCCStructMember *m = &t->members[i];
+        if (m->align > widest) widest = m->align;
+        if ((m->tag == TYPE_USER_0 || (m->base && zero_cc_type_is_vector(m->base))) &&
+            m->size >= 8 && m->align != 1)
+            has_vec8 = true;
+    }
+    return (widest >= 8 && t->align >= 8) || (has_vec8 && t->align != 1);
 }
 
 /* Sprint 825: non-HFA composite competitor (F5, MixDF): AAPCS32 passes
@@ -280,7 +286,7 @@ static inline A32VfpShape zc_a32_vfp_shape(const ZeroCCType *t) {
         }
         if (one && t->size == one * t->member_count)
             return (A32VfpShape){A32_VFP_OBJECT, (unsigned)(t->size / 8), 2,
-                                 (unsigned)(t->size / 4), 8};
+                                 (unsigned)(one / 4), 8};
         return (A32VfpShape){0};
     }
     return (A32VfpShape){0};

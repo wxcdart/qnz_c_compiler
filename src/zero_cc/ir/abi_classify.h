@@ -378,7 +378,8 @@ static inline bool zc_a32_hfa_return(const ZeroCCCompiler *c, const ZeroCCType *
                                      unsigned *elem_out, unsigned *leaves_out) {
     if (!c || c->tgt.isa != ISA_AARCH32 || !t || t->tag != TYPE_STRUCT) return false;
     unsigned elem = 0, leaves = 0;
-    if (!zc_a32_hfa_return_type(t, &elem, &leaves)) return false;
+    if (!zc_a32_hfa_return_type(t, &elem, &leaves) &&
+        !zc_a32_hva_return_type(t, &elem, &leaves)) return false;
     if (elem_out) *elem_out = elem;
     if (leaves_out) *leaves_out = leaves;
     return true;

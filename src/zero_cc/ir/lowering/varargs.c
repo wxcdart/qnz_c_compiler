@@ -257,7 +257,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     }
                 } else if (pword2 && c->tgt.isa == ISA_AARCH32 && fn->is_variadic &&
                            !fn->is_nested && ps->type.size == 8 && zc_a32_dword_aligned(&ps->type) &&
-                           !ps->type.is_vla_struct && zc_a32_vfp_shape(&ps->type).kind == A32_VFP_NONE) {
+                           !ps->type.is_vla_struct) {
                     (void)abi32_a32_take_base_pair(abi32_a32_base_unit8_rule(), &gp_idx, &stack_named, NULL);
                 } else if (pword2) {
                     for (int w = 0; w < 2; w++) {
@@ -859,7 +859,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                     ir_emit_mov_reg(c, result_temp, slot);
                 } else if (struct_sz > 8 || is_i128_va || rv32_quad) {
                     zc_va32_read_word(c, ap_addr, result_temp);
-                } else if (struct_sz > 4 && c->tgt.isa == ISA_AARCH32 && type_align(t_t) >= 8 &&
+                } else if (struct_sz > 4 && c->tgt.isa == ISA_AARCH32 &&
                            zc_a32_dword_aligned_ti(c, t_t)) {
                     zc_va32_unit8_addr(c, ap_addr, result_temp, zc_a32_unnamed_unit8_rule(c, t_t));
                 } else if (struct_sz > 4) {

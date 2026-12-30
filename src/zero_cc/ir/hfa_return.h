@@ -72,6 +72,25 @@ static inline bool zc_a32_hfa_return_type(const ZeroCCType *t, unsigned *elem_ou
     return true;
 }
 
+static inline bool zc_a32_hva_return_type(const ZeroCCType *t, unsigned *elem_out, unsigned *leaves_out) {
+    if (!t || t->tag != TYPE_STRUCT || !t->members || t->is_vla_struct ||
+        t->member_count < 1 || t->member_count > 4 || t->align == 1 || t->size > 32)
+        return false;
+    size_t one = 0;
+    for (size_t i = 0; i < t->member_count; i++) {
+        const ZeroCCStructMember *m = &t->members[i];
+        if ((m->tag != TYPE_USER_0 && !(m->base && zero_cc_type_is_vector(m->base))) ||
+            m->is_complex || m->is_bitfield ||
+            (m->size != 8 && m->size != 16) || (one && m->size != one))
+            return false;
+        one = m->size;
+    }
+    if (!one || t->size != one * t->member_count) return false;
+    if (elem_out) *elem_out = 8;
+    if (leaves_out) *leaves_out = (unsigned)(t->size / 8);
+    return true;
+}
+
 /* RV32 ILP32D fixed signatures pass an ordinary single-float
  * struct as its binary32 field. Only this shape is enabled here. */
 static inline bool zc_rv32_f32_record_type(const ZeroCCType *t) {

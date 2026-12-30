@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-30T22:37:31Z
+timestamp: 2026-12-30T22:42:19Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -276,6 +276,11 @@ or branch, rather than keeping a scratch ordering value across the IR.
   and excludes complex integers from `i64` even-register pairing; 8-byte
   vectors (`v2sf`/`v2si`) in variadic calls use `zc_a32_variadic_record`
   and `zc_a32_dword_aligned` for 8-byte stack alignment.
+- AArch32 HVA vector-struct ABI (1455): `zc_a32_hva_return_type` returns
+  homogeneous 8/16-byte vector structs (`Vec`, `Vec2f`, `Vec2i`, `Vec2x2`)
+  in `d0`–`d3`; `zc_a32_vfp_shape` aligns HVA VFP lanes by `one / 4`;
+  `zc_a32_dword_aligned` and `zc_a32_unnamed_unit8_rule` keep 8-byte vector
+  structs dword-aligned on variadic/base-PCS boundaries.
 - RV32: objects marked ilp32d for GCC interop (583, only with 584);
   named float register arguments NaN-boxed, named float/double overflow
   marshalled through integer registers and stack, mirrored in callee
