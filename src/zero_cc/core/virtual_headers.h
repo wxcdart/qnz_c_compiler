@@ -15,6 +15,7 @@
 #include "zero_cc/core/virtual_headers_stdio.h"
 #include "zero_cc/core/virtual_headers_stdlib.h"
 #include "zero_cc/core/virtual_headers_time.h"
+#include "zero_cc/core/virtual_headers_signal.h"
 #include "zero_cc/core/virtual_headers_unistd.h"
 
 /* Freestanding C99 math.h (double + float families; the `long double`
@@ -773,7 +774,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
              * 48-byte cond objects.  The old 4-byte fakes corrupted the
              * heap and stack whenever host-linked code (the sqlite CLI's
              * pthread mutex wrapper) called them. */
-            "typedef unsigned long pthread_t;\n"
+            ZC_SIGNAL_PTHREAD_T
             "typedef union { char __size[40]; long int __align; } pthread_mutex_t;\n"
             "typedef union { char __size[4]; int __align; } pthread_mutexattr_t;\n"
             "typedef union { char __size[48]; long long int __align; } pthread_cond_t;\n"
@@ -809,16 +810,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#endif\n"
         );
     }
-    if (strcmp(name, "poll.h") == 0) {
-        return strdup(
-            "#ifndef _POLL_H\n#define _POLL_H 1\n"
-            "struct pollfd { int fd; short events; short revents; };\n"
-            "typedef unsigned long nfds_t;\n"
-            "#define POLLIN 0x0001\n#define POLLOUT 0x0004\n#define POLLERR 0x0008\n#define POLLHUP 0x0010\n"
-            "int poll(struct pollfd *fds, nfds_t nfds, int timeout);\n"
-            "#endif\n"
-        );
-    }
+    if (strcmp(name, "poll.h") == 0) return strdup(zc_builtin_poll_h());
     if (strcmp(name, "sys/types.h") == 0) {
         return strdup(
             "#ifndef _SYS_TYPES_H\n#define _SYS_TYPES_H 1\n"
@@ -830,15 +822,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
         );
     }
     if (strcmp(name, "sys/time.h") == 0) return strdup(zc_builtin_sys_time_h());
-    if (strcmp(name, "signal.h") == 0) {
-        return strdup(
-            "#ifndef _SIGNAL_H\n#define _SIGNAL_H 1\n"
-            "#define SIGINT 2\n#define SIGILL 4\n#define SIGBUS 7\n#define SIGABRT 6\n#define SIGFPE 8\n#define SIGSEGV 11\n#define SIGTERM 15\n"
-            "typedef void (*sighandler_t)(int);\n"
-            "sighandler_t signal(int signum, sighandler_t handler);\n"
-            "#endif\n"
-        );
-    }
+    if (strcmp(name, "signal.h") == 0) return strdup(zc_builtin_signal_h());
     if (strcmp(name, "float.h") == 0) {
         return strdup(
             "#ifndef _FLOAT_H\n#define _FLOAT_H 1\n"

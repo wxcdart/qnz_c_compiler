@@ -10,6 +10,11 @@
   alignment 8. Unsupported alignment (not a power of two up to
   16 MiB) now fails the link naming the section or symbol instead
   of silently capping.
+- Sprint 1444: Joint 4 `signal.h` and `poll.h` musl parity (28 unresolved
+  names). Split both payloads into `src/zero_cc/core/virtual_headers_signal.h`
+  with musl feature guards, `sigset_t`/`siginfo_t`/`struct sigaction`/`stack_t`
+  layouts, and AArch32 `__sigtimedwait_time64`/`__ppoll_time64` redirects.
+
 - Sprint 1441: docs only. Refreshed `docs/development_plan.md` and
   `docs/joint_hardening_plan.md` through Sprint 1440 (`e4ff3c59`), recording
   landed Joint 4 (`unistd.h`, `time.h`/`sys/time.h`), Joint 11 (Slices E–G),

@@ -938,3 +938,11 @@ ledger. `struct timeval` was two `long`s, 8 bytes on ILP32 where musl has 16,
 so musl's `gettimeofday` wrote past it on riscv32. The ledger went from 384 to
 326 name/mode checks. Strict `-std=c11` still exposes `gmtime_r`,
 `localtime_r`, `clock_gettime` and `nanosleep`, as before.
+
+## Sprint 1444: signal.h and poll.h
+
+Declared the 27 remaining musl `signal.h` functions and `ppoll` in `poll.h`,
+split into `src/zero_cc/core/virtual_headers_signal.h` with musl feature
+guards, musl-compatible `sigset_t`, `siginfo_t`, `struct sigaction`, and
+`stack_t` layouts, and AArch32 `__sigtimedwait_time64`/`__ppoll_time64`
+redirects. The unresolved ledger dropped from 326 to 270 name/mode checks.

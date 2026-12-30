@@ -60,9 +60,6 @@
     "tgammal",
     "truncl"
   ],
-  "poll.h": [
-    "ppoll"
-  ],
   "pthread.h": [
     "pthread_atfork",
     "pthread_attr_destroy",
@@ -140,34 +137,5 @@
     "pthread_spin_trylock",
     "pthread_spin_unlock",
     "pthread_testcancel"
-  ],
-  "signal.h": [
-    "kill",
-    "killpg",
-    "psiginfo",
-    "psignal",
-    "pthread_kill",
-    "pthread_sigmask",
-    "raise",
-    "sigaction",
-    "sigaddset",
-    "sigaltstack",
-    "sigdelset",
-    "sigemptyset",
-    "sigfillset",
-    "sighold",
-    "sigignore",
-    "siginterrupt",
-    "sigismember",
-    "sigpause",
-    "sigpending",
-    "sigprocmask",
-    "sigqueue",
-    "sigrelse",
-    "sigset",
-    "sigsuspend",
-    "sigtimedwait",
-    "sigwait",
-    "sigwaitinfo"
   ]
 }
