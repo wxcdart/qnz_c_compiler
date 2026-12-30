@@ -126,6 +126,7 @@ typedef struct {
      * an integer chain is splatted once before the loop. body_end and
      * elem_size bound the invariance proof; both must be set. */
     bool allow_runtime_splat;
+    bool allow_fp_runtime_splat; /* Sprint 1418: FP runtime scalar (scalable RVV only) */
     bool saw_runtime_splat; /* this value chain has a runtime-splat leaf */
     int body_end;           /* last body index, 0 = runtime splats refused */
     int elem_size;          /* compute element size in bytes (1, 2 or 4) */
@@ -138,9 +139,22 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
  * whose address is never taken. On success *def_out is the defining
  * instruction (or -1 for a pre-loop temp) and *slot_out the stack slot
  * for a slot load (0 otherwise). */
+void vec_detect_scalable_reduction(ZeroCCCompiler *c, VectorizationInfo *vinfo,
+                                   int start, int end, const uint8_t *skip_mask,
+                                   int loop_var, int32_t counter_slot,
+                                   bool *has_fp, bool *has_double);
+bool vec_rewrite_neg(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
+                     Instr *instr, int i, int v_zero, int esz,
+                     bool is_256, bool is_512, int *scalar_to_vec_map,
+                     LoopCondDiamond *diamonds, int diamond_count);
+int find_def_backward_any(ZeroCCCompiler *c, int pos, uint32_t t);
+bool vec_fp_splat_slot_leaf(ZeroCCCompiler *c, int start, int end,
+                            const uint8_t *skip_mask, int def_idx, int elem_size,
+                            int *def_out, int32_t *slot_out);
+bool vec_fp_load_is_slot(ZeroCCCompiler *c, int i, const Instr *instr, int32_t slot);
 bool vec_runtime_splat_leaf(ZeroCCCompiler *c, int start, int end, int pos,
                             const uint8_t *skip_mask, uint32_t t, int elem_size,
-                            int *def_out, int32_t *slot_out);
+                            bool allow_fp, int *def_out, int32_t *slot_out);
 bool trace_temp_to_slot_load(ZeroCCCompiler *c, int start, int pos,
                                     const uint8_t *skip_mask, uint32_t t,
                                     int32_t counter_slot);
@@ -160,7 +174,8 @@ bool detect_loop_reduction(
     int *out_red_temp,
     int *out_red_op,
     bool *out_is_fp,
-    bool *out_is_double
+    bool *out_is_double,
+    bool allow_chain_operand /* Sprint 1418: dot-product operand (RVV) */
 );
 int detect_loop_diamonds(ZeroCCCompiler *c, int start, int end, int test_idx,
                                 const uint8_t *skip_mask, LoopCondDiamond *diamonds, int max_diamonds);
@@ -177,6 +192,7 @@ typedef struct {
     uint32_t scalar_temp;
     int32_t slot;
     bool is_runtime;
+    bool is_fp; /* Sprint 1418: runtime FP scalar (scalable RVV) */
 } VecSplatDef;
 int collect_splat_defs(ZeroCCCompiler *c, const VectorizationInfo *vinfo,
                               int start, int end, VecSplatDef *defs);

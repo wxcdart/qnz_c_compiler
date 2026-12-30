@@ -1,10 +1,7 @@
 /* vec_util.c: shared helpers for the loop auto-vectorizer: constant resolution, address classification, reduction detection, split out of opt_vectorize.c */
 #include "zero_cc/simd/vectorize/opt_vectorize_internal.h"
 
-/**
- * Check if instruction is a vectorizable arithmetic operation
- * Pattern: dest = src1 + src2 (or -, *)
- */
+/* Check if instruction is a vectorizable arithmetic operation. */
 /* ZC_VEC_DEBUG=1 prints why a loop was not vectorized (one stderr line per
  * refusal: function, line, reason). No effect on code generation. */
 void zc_vec_refuse(const char *fn, int line, const char *reason) {
@@ -170,6 +167,21 @@ int find_def_backward_in_loop(ZeroCCCompiler *c, int start, int pos,
                                      const uint8_t *skip_mask, uint32_t t) {
     for (int k = pos - 1; k >= start; k--) {
         if (skip_mask && skip_mask[k - start]) continue;
+        const Instr *ins = ir_get(c, k);
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (is_inplace_ext_on(ins, t)) continue;
+        if (instr_writes_temp(ins, t)) return k;
+    }
+    return -1;
+}
+
+/* Sprint 1418: nearest definition before pos, no skip mask (the mask
+ * is indexed from the loop start, so searching from 0 with it read
+ * out of bounds and could skip the real definition, landing on a
+ * stale LEA of a recycled temp: FP reduction accumulator loads were
+ * misidentified as the array load). */
+int find_def_backward_any(ZeroCCCompiler *c, int pos, uint32_t t) {
+    for (int k = pos - 1; k >= 0; k--) {
         const Instr *ins = ir_get(c, k);
         if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
         if (is_inplace_ext_on(ins, t)) continue;
@@ -737,21 +749,33 @@ uint64_t vec_invariant_part_id(ZeroCCCompiler *c, int start, int end, int pos,
  * stack slot the body never writes. A slot whose address is taken
  * anywhere could be written through the loop's array store
  * (`d = &k`), so that refuses; a never-address-taken slot cannot be
- * reached by a legal array store. FP/complex/vector/128-bit temps
- * refuse: the materialization stores a GPR temp to a frame slot and
- * broadcasts its low elem_size bytes. */
+ * reached by a legal array store. Complex/vector/128-bit temps
+ * refuse. Sprint 1418: with allow_fp (scalable RVV only) an FP temp
+ * whose tag width matches elem_size is admitted: the materialization
+ * reloads the slot with VLOADSS/SD (or broadcasts the pre-loop temp)
+ * and vfmv.v.f broadcasts it. */
 bool vec_runtime_splat_leaf(ZeroCCCompiler *c, int start, int end, int pos,
                             const uint8_t *skip_mask, uint32_t t, int elem_size,
-                            int *def_out, int32_t *slot_out) {
+                            bool allow_fp, int *def_out, int32_t *slot_out) {
     if (def_out) *def_out = -1;
     if (slot_out) *slot_out = 0;
-    if (!zc_temp_is_user(t) || end <= start ||
-        (elem_size != 1 && elem_size != 2 && elem_size != 4)) return false;
+    if (!zc_temp_is_user(t) || end <= start) return false;
     uint8_t tag = zc_temp_tag(c, t);
     uint8_t cls = zc_tag_class(tag);
-    if (cls == ZC_TAGCLS_FLOAT || cls == ZC_TAGCLS_COMPLEX ||
-        cls == ZC_TAGCLS_VECTOR || cls == ZC_TAGCLS_INT128 ||
-        cls == ZC_TAGCLS_UINT128) return false;
+    bool is_fp = (cls == ZC_TAGCLS_FLOAT);
+    if (is_fp) {
+        /* The scalar model holds floats widened to double, so the tag
+         * width may be 8 in a float loop (and 4 for a float scalar
+         * widened into a double loop); vfmv.v.f converts exactly as
+         * the scalar CVT would. The slot-load form below still pins
+         * the load width to elem_size. */
+        if (!allow_fp || (elem_size != 4 && elem_size != 8) ||
+            (zc_tag_width_bytes(tag) != 4 && zc_tag_width_bytes(tag) != 8)) return false;
+    } else {
+        if (elem_size != 1 && elem_size != 2 && elem_size != 4) return false;
+        if (cls == ZC_TAGCLS_COMPLEX || cls == ZC_TAGCLS_VECTOR ||
+            cls == ZC_TAGCLS_INT128 || cls == ZC_TAGCLS_UINT128) return false;
+    }
 
     /* Only a true in-place extend (source is t itself, or implicit)
      * keeps t's value; is_inplace_ext_on also matches an extend that
@@ -782,6 +806,8 @@ bool vec_runtime_splat_leaf(ZeroCCCompiler *c, int start, int end, int pos,
         return true;
     }
     const Instr *d = ir_get(c, def_idx);
+    if (is_fp) return vec_fp_splat_slot_leaf(c, start, end, skip_mask, def_idx,
+                                             elem_size, def_out, slot_out);
     if (d->op != OP_MOV || d->temp_src1 != TEMP_NONE || d->imm >= 0) return false;
     int32_t slot = d->imm;
     /* The slot's low elem_size bytes must be the whole scalar value:
@@ -849,7 +875,7 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
         /* Sprint 1410: a runtime scalar defined before the loop. */
         if (vc->allow_runtime_splat && vc->body_end > start &&
             vec_runtime_splat_leaf(c, start, vc->body_end, pos, skip_mask, t,
-                                   vc->elem_size, NULL, NULL)) {
+                                   vc->elem_size, vc->allow_fp_runtime_splat, NULL, NULL)) {
             vc->saw_runtime_splat = true;
             return true;
         }
@@ -857,13 +883,22 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
     }
 
     const Instr *d = ir_get(c, def_idx);
+    /* Sprint 1418: an FP slot load is a runtime splat, not an array
+     * load; the leaf proof (private slot, never written) decides. */
+    if (vc->allow_runtime_splat && vc->allow_fp_runtime_splat && vc->body_end > start &&
+        (d->op == OP_VLOADSS || d->op == OP_VLOADSD || d->op == OP_FLOAD) &&
+        vec_runtime_splat_leaf(c, start, vc->body_end, pos, skip_mask, t,
+                               vc->elem_size, true, NULL, NULL)) {
+        vc->saw_runtime_splat = true;
+        return true;
+    }
     if (d->op == OP_LOAD_BYTE || d->op == OP_LOAD_16 ||
         d->op == OP_LOAD_32 || d->op == OP_FLOAD ||
         d->op == OP_VLOADSS || d->op == OP_VLOADSD) {
         vc->saw_load = true;
         return true;
     }
-    if (d->op == OP_MOV_REG || d->op == OP_CVTSS2SD || d->op == OP_CVTSD2SS) {
+    if (d->op == OP_MOV_REG || d->op == OP_FMOV || d->op == OP_CVTSS2SD || d->op == OP_CVTSD2SS) {
         return value_is_vec_chain(c, start, def_idx, skip_mask, d->temp_src1, depth + 1, vc);
     }
     if (d->op == OP_SEXT8 || d->op == OP_SEXT16 || d->op == OP_SEXT32 ||
@@ -888,7 +923,7 @@ bool value_is_vec_chain(ZeroCCCompiler *c, int start, int pos,
     if (vc->allow_runtime_splat && vc->body_end > start &&
         d->op == OP_MOV && d->temp_src1 == TEMP_NONE &&
         vec_runtime_splat_leaf(c, start, vc->body_end, pos, skip_mask, t,
-                               vc->elem_size, NULL, NULL)) {
+                               vc->elem_size, vc->allow_fp_runtime_splat, NULL, NULL)) {
         vc->saw_runtime_splat = true;
         return true;
     }
@@ -994,6 +1029,33 @@ static bool reduction_operand_from_load(ZeroCCCompiler *c, int start, int use,
            find_def_backward_in_loop(c, start, def, skip_mask, src) == load_idx;
 }
 
+/* Sprint 1418: dot-product reduction operand: an element-wise chain
+ * over the array loads (`s += a[i] * b[i]`), no invariant leaves. */
+static bool reduction_operand_from_chain(ZeroCCCompiler *c, int start, int use,
+                                         const uint8_t *skip_mask, uint32_t temp,
+                                         const int *arr_loads, int arr_n, int depth) {
+    if (!zc_temp_is_user(temp) || depth > 8) return false;
+    int def = find_def_backward_in_loop(c, start, use, skip_mask, temp);
+    if (def < 0) return false;
+    for (int q = 0; q < arr_n; q++) if (def == arr_loads[q]) return true;
+    const Instr *i = ir_get(c, def);
+    if (!i) return false;
+    if (i->op == OP_SEXT32 || i->op == OP_ZEXT32 || i->op == OP_MOV_REG ||
+        i->op == OP_FMOV || i->op == OP_CVTSS2SD || i->op == OP_CVTSD2SS) {
+        uint32_t src = i->temp_src1 != TEMP_NONE ? i->temp_src1 : i->temp_dest;
+        return reduction_operand_from_chain(c, start, def, skip_mask, src,
+                                            arr_loads, arr_n, depth + 1);
+    }
+    if (i->op == OP_ADD || i->op == OP_SUB || i->op == OP_MUL ||
+        i->op == OP_FADD || i->op == OP_FSUB || i->op == OP_FMUL || i->op == OP_FDIV) {
+        return reduction_operand_from_chain(c, start, def, skip_mask, i->temp_src1,
+                                            arr_loads, arr_n, depth + 1) &&
+               reduction_operand_from_chain(c, start, def, skip_mask, i->temp_src2,
+                                            arr_loads, arr_n, depth + 1);
+    }
+    return false;
+}
+
 bool detect_loop_reduction(
     ZeroCCCompiler *c,
     int start, int end,
@@ -1008,9 +1070,11 @@ bool detect_loop_reduction(
     int *out_red_temp,
     int *out_red_op,
     bool *out_is_fp,
-    bool *out_is_double
+    bool *out_is_double,
+    bool allow_chain_operand
 ) {
     int arr_load_idx = -1;
+    int arr_loads[2] = {-1, -1};
     int arr_load_count = 0;
     int elem_size = 4;
     (void)elem_size;
@@ -1046,6 +1110,7 @@ bool detect_loop_reduction(
                 int esz_req = is_dbl ? 8 : 4;
                 if (scale <= 0 || (scale % esz_req) != 0) { ZC_VEC_REFUSE("reduction: element scale does not match width"); return false; }
                 arr_load_idx = i;
+                if (arr_load_count < 2) arr_loads[arr_load_count] = i;
                 arr_load_count++;
                 elem_size = esz_req;
                 if (is_dbl) {
@@ -1058,7 +1123,7 @@ bool detect_loop_reduction(
         }
     }
 
-    if (arr_load_count != 1 || arr_load_idx < 0) { ZC_VEC_REFUSE("reduction: not exactly one array load"); return false; }
+    if (arr_load_idx < 0 || arr_load_count > (allow_chain_operand ? 2 : 1)) { ZC_VEC_REFUSE("reduction: not exactly one array load"); return false; }
 
     /* 2. Find reduction arithmetic that consumes the indexed load. */
     int red_arith_idx = -1;
@@ -1072,10 +1137,12 @@ bool detect_loop_reduction(
         if (!ins || ins->op == OP_DEAD || ins->op == OP_NOP) continue;
 
         if (ins->op == OP_ADD || ins->op == OP_FADD) {
-            bool src1_matches = reduction_operand_from_load(
-                c, start, i, skip_mask, ins->temp_src1, arr_load_idx);
-            bool src2_matches = reduction_operand_from_load(
-                c, start, i, skip_mask, ins->temp_src2, arr_load_idx);
+            bool src1_matches = allow_chain_operand
+                ? reduction_operand_from_chain(c, start, i, skip_mask, ins->temp_src1, arr_loads, arr_load_count, 0)
+                : reduction_operand_from_load(c, start, i, skip_mask, ins->temp_src1, arr_load_idx);
+            bool src2_matches = allow_chain_operand
+                ? reduction_operand_from_chain(c, start, i, skip_mask, ins->temp_src2, arr_loads, arr_load_count, 0)
+                : reduction_operand_from_load(c, start, i, skip_mask, ins->temp_src2, arr_load_idx);
 
             if (src1_matches || src2_matches) {
                 red_arith_idx = i;
@@ -1142,8 +1209,12 @@ bool detect_loop_reduction(
         } else if (ins->op == OP_VSTORESS || ins->op == OP_VSTORESD || ins->op == OP_FSTORE) {
             uint32_t val = (ins->op == OP_FSTORE) ? ins->temp_src1 : ins->temp_src2;
             if (val == acc_out_temp) {
-                uint32_t addr = ins->temp_src1;
-                int def_addr = find_def_backward_in_loop(c, 0, i, skip_mask, addr);
+                /* Sprint 1418 (RVV only; FP reassociation must not
+                 * newly admit fixed-width): FSTORE value=src1, slot=imm. */
+                uint32_t addr = (allow_chain_operand && ins->op == OP_FSTORE) ? TEMP_NONE : ins->temp_src1;
+                int def_addr = (addr == TEMP_NONE) ? -1 : allow_chain_operand
+                    ? find_def_backward_any(c, i, addr)
+                    : find_def_backward_in_loop(c, start, i, skip_mask, addr);
                 if (def_addr >= 0) {
                     Instr *da = ir_get(c, def_addr);
                     if (da && da->op == OP_LEA && da->imm < 0 && da->imm != counter_slot) {
@@ -1153,7 +1224,7 @@ bool detect_loop_reduction(
                     }
                 } else if (ins->imm < 0 && ins->imm != counter_slot) {
                     red_store_idx = i;
-                    red_slot = (int32_t)ins->imm64;
+                    red_slot = ins->imm64 ? (int32_t)ins->imm64 : ins->imm;
                     break;
                 }
             }
@@ -1173,7 +1244,9 @@ bool detect_loop_reduction(
                 break;
             } else if (ins->op == OP_VLOADSS || ins->op == OP_VLOADSD || ins->op == OP_FLOAD) {
                 uint32_t addr = ins->temp_src1;
-                int def_addr = find_def_backward_in_loop(c, 0, i, skip_mask, addr);
+                int def_addr = (addr == TEMP_NONE) ? -1 : allow_chain_operand
+                    ? find_def_backward_any(c, i, addr)
+                    : find_def_backward_in_loop(c, start, i, skip_mask, addr);
                 if (def_addr >= 0) {
                     Instr *da = ir_get(c, def_addr);
                     if (da && da->op == OP_LEA && da->imm == red_slot) {
@@ -1193,11 +1266,11 @@ bool detect_loop_reduction(
         int store_out = -1;
         if (def_in >= 0) {
             Instr *din = ir_get(c, def_in);
-            if (din && din->op == OP_MOV_REG && zc_temp_is_user(din->temp_src1)) {
+            if (din && (din->op == OP_MOV_REG || (allow_chain_operand && din->op == OP_FMOV)) && zc_temp_is_user(din->temp_src1)) {
                 for (int j = red_arith_idx + 1; j <= end; j++) {
                     if (skip_mask && skip_mask[j - start]) continue;
                     Instr *dj = ir_get(c, j);
-                    if (dj && dj->op == OP_MOV_REG && dj->temp_dest == din->temp_src1 && dj->temp_src1 == acc_out_temp) {
+                    if (dj && (dj->op == OP_MOV_REG || (allow_chain_operand && dj->op == OP_FMOV)) && dj->temp_dest == din->temp_src1 && dj->temp_src1 == acc_out_temp) {
                         true_acc = din->temp_src1;
                         store_out = j;
                         break;
@@ -1236,7 +1309,8 @@ bool detect_loop_reduction(
             if (dd == red_load_idx) { traced = true; break; }
             const Instr *di = ir_get(c, dd);
             if (!di) break;
-            if (di->op == OP_MOV_REG || di->op == OP_SEXT32 || di->op == OP_ZEXT32 ||
+            if (di->op == OP_MOV_REG || (allow_chain_operand && di->op == OP_FMOV) ||
+                di->op == OP_SEXT32 || di->op == OP_ZEXT32 ||
                 di->op == OP_CVTSS2SD || di->op == OP_CVTSD2SS) {
                 cur = (di->temp_src1 != TEMP_NONE) ? di->temp_src1 : di->temp_dest;
                 at = dd;

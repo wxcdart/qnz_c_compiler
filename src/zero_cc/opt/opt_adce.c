@@ -130,6 +130,15 @@ static void get_instruction_uses(ZeroCCCompiler *c, size_t idx, Instr *instr, in
         return;
     }
 
+    /* Sprint 1418: scatter/strided-store ops carry the stored vector
+     * value in temp_dest (src1=base, src2=index/stride), and
+     * OP_OVF_TRAP's checked result likewise; temp_dest is a use.
+     * Without this ADCE deleted the constant-splat load feeding a
+     * fixed-128 scatter_const and the store read a zero vector. */
+    if ((instr->op == OP_RVV_VSUXEI || instr->op == OP_RVV_VSSE ||
+         instr->op == OP_V128_SCATTER || instr->op == OP_OVF_TRAP) &&
+        instr->temp_dest != TEMP_NONE && *use_count < MAX_ADCE_USES)
+        uses[(*use_count)++] = (int)instr->temp_dest;
     if (instr->temp_src1 != TEMP_NONE && *use_count < MAX_ADCE_USES) uses[(*use_count)++] = (int)instr->temp_src1;
     if (instr->temp_src2 != TEMP_NONE && *use_count < MAX_ADCE_USES) uses[(*use_count)++] = (int)instr->temp_src2;
 }

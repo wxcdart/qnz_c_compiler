@@ -805,6 +805,22 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                     }
                 }
             }
+            /* Sprint 1418: FP runtime-splat slot load stays scalar. */
+            if (dt < 65536 && (instr->op == OP_VLOADSS || instr->op == OP_VLOADSD ||
+                               instr->op == OP_FLOAD)) {
+                bool fp_reload = false;
+                for (int z = 0; z < splat_n; z++) {
+                    if (splat_def[z].is_runtime && splat_def[z].is_fp &&
+                        splat_def[z].scalar_temp == dt &&
+                        vec_fp_load_is_slot(c, i, instr, splat_def[z].slot)) {
+                        fp_reload = true;
+                        scalar_to_vec_map[dt] = splat_vec[z];
+                        splat_flag[dt] = 1;
+                        splat_runtime_flag[dt] = 1;
+                    }
+                }
+                if (fp_reload) continue;
+            }
             /* An in-place extend reads its destination (temp_src1 may
              * be TEMP_NONE); it keeps the splat value, so it must not
              * clear the map before the extend handler below runs. */
@@ -982,7 +998,10 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                     instr->temp_dest = (uint32_t)vec_temp;
                     instr->temp_src1 = (uint32_t)base_t;
                     instr->temp_src2 = (uint32_t)vec_idx;
-                    instr->imm = (int16_t)vinfo->elem_size;
+                    /* Sprint 1418: vluxei imm = esz code | 0x10 (element
+                     * indices, emitter scales); was elem_size bytes. */
+                    instr->imm = vinfo->is_rvv ? (int16_t)(esz | 0x10)
+                                               : (int16_t)vinfo->elem_size;
                     instr->imm64 = 0;
                 } else {
                     instr->op = OP_VLOAD;
@@ -1079,35 +1098,10 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             continue;
         }
 
-        /* Integer negate -> 0 - x with the zero vector */
-        if (instr->op == OP_NEG && instr->width == 4 && v_zero >= 0 &&
-            zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536 &&
-            zc_temp_is_user(instr->temp_src1) && instr->temp_src1 < 65536 &&
-            scalar_to_vec_map[instr->temp_src1] >= 0 &&
-            !vinfo->is_scalable && !vinfo->is_double) {
-            int vec_src = scalar_to_vec_map[instr->temp_src1];
-            int vec_op = get_vec_op(OP_SUB, vinfo->is_double, vinfo->is_int32, vinfo->is_int16, vinfo->is_int8, is_256, is_512);
-            int vec_dest = zc_alloc_temp(c);
-            scalar_to_vec_map[instr->temp_dest] = vec_dest;
-            for (int d = 0; d < diamond_count; d++) {
-                if (i >= diamonds[d].then_start && i <= diamonds[d].then_end &&
-                    instr->temp_dest == (uint32_t)diamonds[d].then_val) diamonds[d].vec_then = vec_dest;
-                if (diamonds[d].else_start >= 0 && i >= diamonds[d].else_start && i <= diamonds[d].else_end &&
-                    instr->temp_dest == (uint32_t)diamonds[d].else_val) diamonds[d].vec_else = vec_dest;
-            }
-            instr->op = (uint16_t)vec_op;
-            instr->temp_dest = (uint32_t)vec_dest;
-            instr->temp_src1 = (uint32_t)v_zero;
-            instr->temp_src2 = (uint32_t)vec_src;
-            instr->imm = 0;
-            instr->imm64 = 0;
-            instr->label_idx = 0;
-            instr->cond = 0;
-            instr->width = 0;
-            instr->flags_out = 0xFF;
-            instr->flags_in = 0xFF;
+        /* Integer negate -> 0 - x (Sprint 1418: scalable form too). */
+        if (vec_rewrite_neg(c, vinfo, instr, i, v_zero, esz, is_256, is_512,
+                            scalar_to_vec_map, diamonds, diamond_count))
             continue;
-        }
 
         /* Scalar arithmetic -> packed vector arithmetic with fresh vector temp */
         if (is_vec_arith(instr)) {
@@ -1292,7 +1286,9 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                     instr->temp_dest = (uint32_t)vec_value;
                     instr->temp_src1 = (uint32_t)base_t;
                     instr->temp_src2 = (uint32_t)vec_idx;
-                    instr->imm = (int16_t)vinfo->elem_size;
+                    /* Sprint 1418: see the indexed-load imm note. */
+                    instr->imm = vinfo->is_rvv ? (int16_t)(esz | 0x10)
+                                               : (int16_t)vinfo->elem_size;
                     instr->imm64 = 0;
                 } else {
                     instr->op = OP_VSTORE;
@@ -1366,7 +1362,9 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
             .cond = vinfo->is_sve ? 1 : 0, /* 1: reduce every SVE lane */
             .flags_out = 0xFF,
             .flags_in = 0xFF,
-            .imm = (int16_t)esz,
+            /* Sprint 1418: imm bit 4 = scalable RVV accumulator (VLMAX
+             * hadd); imm64 stays plain is_fp (regalloc dest class). */
+            .imm = (int16_t)(esz | ((vinfo->is_scalable && vinfo->is_rvv) ? 0x10 : 0)),
             .imm64 = is_fp,
             .label_idx = 0
         };

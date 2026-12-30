@@ -325,6 +325,15 @@ void riscv64_emit_vorps(ZeroCCCompiler *c, int dst, int src1, int src2) {
 }
 
 void riscv64_emit_vxorps(ZeroCCCompiler *c, int dst, int src1, int src2) {
-    riscv_emit_u32(c, 0xCD027057);  /* vsetivli zero, 4, e32, m1, ta, ma */
+    /* Sprint 1418: the zero idiom (dst == src1 == src2, the
+     * vectorizer's v_zero / reduction accumulator) must zero every
+     * VLMAX lane, not the fixed 4: scalable loops at VLEN > 128
+     * read the garbage upper lanes. Restore the fixed config after. */
+    if (dst == src1 && dst == src2)
+        riscv_emit_u32(c, 0x0D007F57);  /* vsetvli t5, zero, e32, m1, ta, ma (VLMAX) */
+    else
+        riscv_emit_u32(c, 0xCD027057);  /* vsetivli zero, 4, e32, m1, ta, ma */
     riscv_emit_u32(c, 0x2E000057 | ((RV_REG(src1) & 0x1F) << 20) | ((RV_REG(src2) & 0x1F) << 15) | ((RV_REG(dst) & 0x1F) << 7));  /* vxor.vv */
+    if (dst == src1 && dst == src2)
+        riscv_emit_u32(c, 0xCD027057);  /* vsetivli zero, 4, e32, m1, ta, ma */
 }

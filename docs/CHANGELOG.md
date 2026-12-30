@@ -21,6 +21,26 @@
 - Sprint 1421: on RV64, `__int128`, 16-byte vectors and 16-byte-aligned records passed
   wholly on the stack now start on a 16-byte slot, as GCC does, including through
   nested-function pointers. 24 known-wrong ABI matrix row directions are cleared.
+- Sprint 1418: RVV coverage probe + measurement attack. Bugs fixed:
+  auto-vectorized indexed scatter SIGILLed (esz bytes passed as the
+  vluxei/vsuxei esz code, indices never scaled to byte offsets);
+  negated diamond arm/compare operands read the zero vector on the
+  scalable path; the vxorps zero idiom and reduction exit hadd only
+  covered 4 lanes / the ambient tail vl, losing upper accumulator
+  lanes at VLEN > 128; fixed-128 byte/short strided loads/stores
+  used e32 lanes, so a stride-0 runtime splat repeated the
+  scalar's 4-byte pattern (only every fourth byte updated);
+  DCE/ADCE did not count the scatter value in temp_dest as a use,
+  deleting the value chain / constant splat feeding nested-loop
+  and fixed-128 scatters (zero vector stored). Measured vs clang 23 (QEMU, VLEN 128/512,
+  instruction counts primary), then attacked by impact:
+  runtime-bound scalable reductions (int/float/double sum and
+  dot product) and FP runtime scalar splats (saxpy/daxpy/fill) now
+  vectorize under `-mrvv` — QEMU VLEN128 zerocc ms saxpy 847→523,
+  int sum 269→112, float sum 368→217, dot 808→245. New
+  `test/rvv_qemu` regressions: indexed scatter, neg diamond,
+  reduction/splat, autovec and explicit-op gap coverage.
+
 - Sprint 1420: the landing lease now runs the candidate tree's claims
   checker (tree + landing range) inside `land()` before any queue write
   or push, failing closed. A commit the hosted Claims workflow would

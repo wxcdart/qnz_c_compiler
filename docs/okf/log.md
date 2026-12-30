@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-30T02:54:16Z
+timestamp: 2026-12-30T03:23:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -16,6 +16,12 @@ status: active
 - Sprint 1420: claims check fail-closed inside landing lease `land()`
 
 Older entries are in the [2026 archive](../okf-archive/log-2026.md).
+
+## 2026-12-30 — Updated `optimization-passes.md`
+- Sprint 1418: RVV runtime reductions + FP runtime splats + neg diamond; measurement table in chronicle row
+
+## 2026-12-30 — Updated `isa-backends.md`
+- Sprint 1418: RVV indexed imm bit-4 contract, VLMAX zero/hadd invariants, header family gaps
 
 ## 2026-12-30 — Updated `architecture-pipeline.md`
 - Sprint 1417: docs refresh, Joint 11 Slice E and Windows evidence current

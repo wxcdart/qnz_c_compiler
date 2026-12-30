@@ -218,8 +218,16 @@ static void mark_uses(ZeroCCCompiler *c, Instr *instr) {
             return;
 
         case OP_OVF_TRAP:
+        case OP_RVV_VSUXEI:
+        case OP_RVV_VSSE:
+        case OP_V128_SCATTER:
             /* The checked result is an input, even for flag-based guards:
-             * its defining arithmetic must run before the guard. */
+             * its defining arithmetic must run before the guard.
+             * Sprint 1418: scatter/strided-store ops likewise carry the
+             * stored vector value in temp_dest (src1=base, src2=index/
+             * stride); without this, DCE deleted the whole value chain
+             * feeding a nested-loop auto-vectorized scatter and the
+             * store read a zero/uninitialized vector. */
             if (instr->temp_dest != TEMP_NONE) mark_live(instr->temp_dest);
             /* fall through */
         default:

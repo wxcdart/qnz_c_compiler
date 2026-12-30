@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-29T22:29:11Z
+timestamp: 2026-12-30T03:23:55Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1045,6 +1045,21 @@ goes through the backend FP scratch f15/fa5 (`fp_scratch_reg1`,
 excluded from allocation), never in place on the source register —
 in-place narrowing clobbered a live f64 source (1394, outside
 PR #2); both emitters, gate rejects same-register fcvt pairs.
+Sprint 1418 invariants: indexed gather/scatter `OP_RVV_VLUXEI/VSUXEI`
+imm is the esz code (explicit-intrinsic contract), bit 4 marks
+element indices the emitter scales to byte offsets with `vsll.vi`
+on reserved v31 (the auto-vectorizer previously passed elem_size
+bytes = vluxei64 under e32, SIGILL, and never scaled indices);
+`OP_VXORPS` zero idiom (dst==src1==src2) and scalable-accumulator
+`OP_V128_HADD` (imm bit 4) run at VLMAX (`vsetvli t5, zero`), not
+the 4-lane default / ambient tail vl, so upper lanes are zeroed /
+reduced at VLEN > 128; `OP_V128_LOAD/STORE_STRIDED` imm64 is
+element size in bytes and maps to the esz code (vlse8/vlse16 for
+byte/short, not e32 lanes). Header family gaps remain (outside the
+1418 claim touch): shifts, vmin/vmax, vcpop/vfirst, vid, vrgather,
+vslide, vfcvt, vredmin/max/and/or/xor, vsadd, vaadd, vmulh, vnot/
+vneg, vfsqrt/vfabs/vfneg, vfmin/vfmax, vx/vf operand forms,
+vdivu/vrem, vmv_s_x/vfmv_s_f.
 
 ## Adding a new ISA — 10-phase checklist
 

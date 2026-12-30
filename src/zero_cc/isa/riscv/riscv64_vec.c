@@ -122,15 +122,33 @@ void riscv64_emit_rvv_vsse(ZeroCCCompiler *c, int vs3, int rs1, int rs2, int esz
     riscv_emit_u32(c, insn);
 }
 
+/* Sprint 1418: esz bit 4 (auto-vectorizer indexed access) marks
+ * element indices; vluxei/vsuxei take byte offsets, so scale by
+ * 1<<esz into the reserved v31 scratch first. The explicit
+ * __riscv_vluxei* intrinsics pass byte offsets with the bit clear. */
+static int riscv64_rvv_index_reg(ZeroCCCompiler *c, int vs2, int esz) {
+    if ((esz & 0x10) && (esz & 3)) {
+        /* vsll.vi v31, vs2, esz&3 */
+        riscv_emit_u32(c, 0x96003057u | ((RV_REG(vs2) & 0x1Fu) << 20) |
+                              ((uint32_t)(esz & 3) << 15) | (31u << 7));
+        return 31;
+    }
+    return vs2;
+}
+
 void riscv64_emit_rvv_vluxei(ZeroCCCompiler *c, int vd, int rs1, int vs2, int esz) {
-    riscv64_emit_rvv_vsetivli_default(c, esz);
+    riscv64_emit_rvv_vsetivli_default(c, esz & 3);
+    vs2 = riscv64_rvv_index_reg(c, vs2, esz);
+    esz &= 3;
     uint32_t w = (esz == 0) ? 0 : (esz == 1) ? 5 : (esz == 2) ? 6 : 7;
     uint32_t insn = 0x06000007u | (w << 12) | ((RV_REG(vs2) & 0x1Fu) << 20) | ((RV_REG(rs1) & 0x1Fu) << 15) | ((RV_REG(vd) & 0x1Fu) << 7);
     riscv_emit_u32(c, insn);
 }
 
 void riscv64_emit_rvv_vsuxei(ZeroCCCompiler *c, int vs3, int rs1, int vs2, int esz) {
-    riscv64_emit_rvv_vsetivli_default(c, esz);
+    riscv64_emit_rvv_vsetivli_default(c, esz & 3);
+    vs2 = riscv64_rvv_index_reg(c, vs2, esz);
+    esz &= 3;
     uint32_t w = (esz == 0) ? 0 : (esz == 1) ? 5 : (esz == 2) ? 6 : 7;
     uint32_t insn = 0x06000027u | (w << 12) | ((RV_REG(vs2) & 0x1Fu) << 20) | ((RV_REG(rs1) & 0x1Fu) << 15) | ((RV_REG(vs3) & 0x1Fu) << 7);
     riscv_emit_u32(c, insn);
@@ -235,7 +253,17 @@ void riscv64_emit_rvv_vfmv_f_s(ZeroCCCompiler *c, int fd, int vs2, int esz) {
 }
 
 void riscv64_emit_v128_hadd(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp) {
-    riscv64_emit_rvv_vsetivli_default(c, esz);
+    if (esz & 0x10) {
+        /* Sprint 1418: scalable accumulator (imm bit 4): reduce every
+         * VLMAX lane. The ambient vl at loop exit is the tail
+         * stripmine width, so a plain vredsum dropped the upper
+         * accumulator lanes. */
+        esz &= 3;
+        uint32_t zimm = 0xC0u | ((uint32_t)esz << 3); /* e{8,16,32,64}, m1, ta, ma */
+        riscv_emit_u32(c, (zimm << 20) | (7u << 12) | (30u << 7) | 0x57u); /* vsetvli t5, zero */
+    } else {
+        riscv64_emit_rvv_vsetivli_default(c, esz);
+    }
     int v_scratch = 16;
     int v_zero = 31;
     /* vredsum/vfredusum add the seed register's lane 0 to the lane sum;
@@ -250,14 +278,23 @@ void riscv64_emit_v128_hadd(ZeroCCCompiler *c, int dst, int src, int esz, int is
     }
 }
 
+/* Sprint 1418: esz is element size in bytes (1/2/4/8); the old
+ * (esz == 8 ? 3 : 2) mapping loaded/stored e32 lanes for byte and
+ * short elements, so a stride-0 runtime splat repeated the scalar's
+ * 4-byte pattern (only every fourth byte got the addend). Map to
+ * the esz code so vlse8/vlse16 fill all 16 byte / 8 short lanes. */
+static int riscv64_v128_strided_esz_code(int esz) {
+    return esz == 1 ? 0 : esz == 2 ? 1 : esz == 8 ? 3 : 2;
+}
+
 void riscv64_emit_v128_load_strided(ZeroCCCompiler *c, int dst, int base, int stride, int esz) {
     riscv64_emit_mov_imm(c, 30, stride);  /* x30 = t5 */
-    riscv64_emit_rvv_vlse(c, dst, base, 30, (esz == 8 ? 3 : 2));
+    riscv64_emit_rvv_vlse(c, dst, base, 30, riscv64_v128_strided_esz_code(esz));
 }
 
 void riscv64_emit_v128_store_strided(ZeroCCCompiler *c, int src, int base, int stride, int esz) {
     riscv64_emit_mov_imm(c, 30, stride);  /* x30 = t5 */
-    riscv64_emit_rvv_vsse(c, src, base, 30, (esz == 8 ? 3 : 2));
+    riscv64_emit_rvv_vsse(c, src, base, 30, riscv64_v128_strided_esz_code(esz));
 }
 
 
@@ -342,12 +379,13 @@ void riscv64_emit_v128_store_narrow(ZeroCCCompiler *c, int src, int base, int st
 }
 
 void riscv64_emit_v128_gather(ZeroCCCompiler *c, int dst, int base, int idx, int esz) {
-    int rvv_esz = (esz == 8) ? 3 : 2;
+    /* OP_V128_GATHER indices are element indices (Sprint 1418). */
+    int rvv_esz = ((esz == 8) ? 3 : 2) | 0x10;
     riscv64_emit_rvv_vluxei(c, dst, base, idx, rvv_esz);
 }
 
 void riscv64_emit_v128_scatter(ZeroCCCompiler *c, int src, int base, int idx, int esz) {
-    int rvv_esz = (esz == 8) ? 3 : 2;
+    int rvv_esz = ((esz == 8) ? 3 : 2) | 0x10;
     riscv64_emit_rvv_vsuxei(c, src, base, idx, rvv_esz);
 }
 

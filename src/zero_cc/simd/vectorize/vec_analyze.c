@@ -525,7 +525,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                 bool r_fp = false, r_dbl = false;
                 if (detect_loop_reduction(c, start, end, skip_mask, loop_var, counter_slot,
                                           &red_arr_load, &red_ld, &red_st, &red_ar,
-                                          &r_slot, &r_temp, &r_op, &r_fp, &r_dbl)) {
+                                          &r_slot, &r_temp, &r_op, &r_fp, &r_dbl, has_rvv)) {
                     is_red = true;
                     vinfo->is_reduction = true;
                     vinfo->reduction_op = r_op;
@@ -699,7 +699,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                             bool rfp = false, rdbl = false;
                             if (detect_loop_reduction(c, start, end, skip_mask, (int)ctr_t, cslot,
                                                       &rl, &rld, &rst, &rar,
-                                                      &rslot, &rtemp, &rop, &rfp, &rdbl)) {
+                                                      &rslot, &rtemp, &rop, &rfp, &rdbl, false)) {
                                 is_red_rt = true;
                                 r_dbl_rt = rdbl;
                                 vinfo->is_reduction = true;
@@ -810,6 +810,11 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             }
         }
     }
+
+    /* Sprint 1418: scalable runtime-bound reduction detection. */
+    if (bound_ok && vinfo->is_scalable && vinfo->is_rvv && !vinfo->is_reduction && loop_var >= 0)
+        vec_detect_scalable_reduction(c, vinfo, start, end, skip_mask, loop_var,
+                                      counter_slot, &has_fp, &has_double);
 
     if (has_mid_body_cond || !bound_ok || loop_var < 0) {
         if (skip_mask != skip_buf) free(skip_mask);
@@ -1005,12 +1010,13 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     int sl_store_n = 0;
     bool chains_ok = true;
     vc.saw_neg = false;
-    /* Sprint 1410: runtime-scalar splats (`d[i] = s[i] * k + 1`) for
-     * integer loops only; FP scalars, mixed widths and reductions keep
-     * refusing the invariant operand. Emitted width pins to 128 bits
-     * below (the broadcast is a stride-0 128-bit load / scalable dup). */
-    bool runtime_splat_ok = !has_fp && !mixed_width && !fp_mixed &&
-                            elem_size <= 4 && !vinfo->is_reduction;
+    /* Sprint 1410/1418: runtime-scalar splats, integer everywhere and
+     * FP on scalable RVV only; mixed widths/reductions refuse. */
+    bool runtime_splat_ok = !mixed_width && !fp_mixed && !vinfo->is_reduction &&
+                            (has_fp ? (vinfo->is_scalable && vinfo->is_rvv &&
+                                       (elem_size == 4 || elem_size == 8))
+                                    : elem_size <= 4);
+    vc.allow_fp_runtime_splat = runtime_splat_ok && has_fp;
     vc.body_end = end;
     vc.elem_size = elem_size;
     vc.saw_runtime_splat = false;
@@ -1030,6 +1036,14 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
         bool is_store = (a->op == OP_STORE_BYTE || a->op == OP_STORE_16 || a->op == OP_STORE_32);
         bool is_storef = (a->op == OP_FSTORE || a->op == OP_VSTORESS || a->op == OP_VSTORESD);
         if (!is_load && !is_store && !is_storef) continue;
+        /* Sprint 1418: FP runtime-splat slot load, not an array access. */
+        if (is_load && vc.allow_fp_runtime_splat &&
+            (a->op == OP_VLOADSS || a->op == OP_VLOADSD || a->op == OP_FLOAD) &&
+            vec_runtime_splat_leaf(c, start, end, i + 1, skip_mask, a->temp_dest,
+                                   elem_size, true, NULL, NULL)) {
+            vc.saw_runtime_splat = true;
+            continue;
+        }
 
         uint32_t addr = is_store ? a->temp_src2 : a->temp_src1;
         uint32_t val  = is_store ? a->temp_src1 : a->temp_src2;

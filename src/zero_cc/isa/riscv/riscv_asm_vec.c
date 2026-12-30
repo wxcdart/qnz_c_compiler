@@ -309,8 +309,14 @@ void riscv_emit_vxorps_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE 
     const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
     const char *src1_name = BE(c)->core.get_vec_reg_name(src1);
     const char *src2_name = BE(c)->core.get_vec_reg_name(src2);
-    fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
+    /* Sprint 1418: zero idiom zeroes VLMAX lanes (see riscv64_fp.c). */
+    if (dst == src1 && dst == src2)
+        fprintf(out, "\tvsetvli\tt5, zero, e32, m1, ta, ma\n");
+    else
+        fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
     fprintf(out, "\tvxor.vv\t%s, %s, %s\n", dst_name, src1_name, src2_name);
+    if (dst == src1 && dst == src2)
+        fprintf(out, "\tvsetivli\tzero, 4, e32, m1, ta, ma\n");
 }
 
 /* Vector shuffle - Not directly supported in RVV, use vmv.v.v */
@@ -474,20 +480,33 @@ void riscv_emit_rvv_vsse_asm(ZeroCCCompiler *c, int vs3, int rs1, int rs2, int e
     fprintf(out, "\tvsse%s.v\t%s, (%s), %s\n", sz_str, vs3_name, rs1_name, rs2_name);
 }
 
+/* Sprint 1418: esz bit 4 marks element indices to scale to byte
+ * offsets (see riscv64_rvv_index_reg in riscv64_vec.c). */
+static const char *riscv_rvv_index_name(ZeroCCCompiler *c, int vs2, int esz, FILE *out) {
+    if ((esz & 0x10) && (esz & 3)) {
+        fprintf(out, "\tvsll.vi\tv31, %s, %d\n",
+                BE(c)->core.get_vec_reg_name(vs2), esz & 3);
+        return "v31";
+    }
+    return BE(c)->core.get_vec_reg_name(vs2);
+}
+
 void riscv_emit_rvv_vluxei_asm(ZeroCCCompiler *c, int vd, int rs1, int vs2, int esz, FILE *out) {
-    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    riscv_emit_rvv_vsetivli_default(c, esz & 3, out);
     const char *vd_name = BE(c)->core.get_vec_reg_name(vd);
     const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
-    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
+    const char *vs2_name = riscv_rvv_index_name(c, vs2, esz, out);
+    esz &= 3;
     const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
     fprintf(out, "\tvluxei%s.v\t%s, (%s), %s\n", sz_str, vd_name, rs1_name, vs2_name);
 }
 
 void riscv_emit_rvv_vsuxei_asm(ZeroCCCompiler *c, int vs3, int rs1, int vs2, int esz, FILE *out) {
-    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    riscv_emit_rvv_vsetivli_default(c, esz & 3, out);
     const char *vs3_name = BE(c)->core.get_vec_reg_name(vs3);
     const char *rs1_name = BE(c)->core.get_hw_reg_name(rs1);
-    const char *vs2_name = BE(c)->core.get_vec_reg_name(vs2);
+    const char *vs2_name = riscv_rvv_index_name(c, vs2, esz, out);
+    esz &= 3;
     const char *sz_str = (esz == 0) ? "8" : (esz == 1) ? "16" : (esz == 2) ? "32" : "64";
     fprintf(out, "\tvsuxei%s.v\t%s, (%s), %s\n", sz_str, vs3_name, rs1_name, vs2_name);
 }
@@ -577,7 +596,15 @@ void riscv_emit_rvv_vredsum_asm(ZeroCCCompiler *c, int vd, int vs1, int vs2, int
 }
 
 void riscv_emit_v128_hadd_asm(ZeroCCCompiler *c, int dst, int src, int esz, int is_fp, FILE *out) {
-    riscv_emit_rvv_vsetivli_default(c, esz, out);
+    if (esz & 0x10) {
+        /* Sprint 1418: scalable accumulator (imm bit 4): reduce every
+         * VLMAX lane, not the ambient tail vl (see
+         * riscv64_emit_v128_hadd). */
+        esz &= 3;
+        fprintf(out, "\tvsetvli\tt5, zero, e%d, m1, ta, ma\n", 8 << esz);
+    } else {
+        riscv_emit_rvv_vsetivli_default(c, esz, out);
+    }
     const char *src_name = BE(c)->core.get_vec_reg_name(src);
     /* Seed lane 0 is added to the sum: seed with zeroed v31, not src
      * itself, or lane 0 counts twice (Sprint 564). v16/v31 are reserved
@@ -597,20 +624,29 @@ void riscv_emit_v128_hadd_asm(ZeroCCCompiler *c, int dst, int src, int esz, int 
     }
 }
 
+/* Sprint 1418: esz is bytes (1/2/4/8); map to the esz code so
+ * byte/short strided accesses use vlse8/vlse16, not e32 lanes
+ * (see riscv64_emit_v128_load_strided). */
+static int riscv_v128_strided_esz_code(int esz) {
+    return esz == 1 ? 0 : esz == 2 ? 1 : esz == 8 ? 3 : 2;
+}
+
 void riscv_emit_v128_load_strided_asm(ZeroCCCompiler *c, int dst, int base, int stride, int esz, FILE *out) {
-    riscv_emit_rvv_vsetivli_default(c, (esz == 8 ? 3 : 2), out);
+    int code = riscv_v128_strided_esz_code(esz);
+    riscv_emit_rvv_vsetivli_default(c, code, out);
     const char *dst_name = BE(c)->core.get_vec_reg_name(dst);
     const char *base_name = BE(c)->core.get_hw_reg_name(base);
     fprintf(out, "\tli\tt5, %d\n", stride);
-    fprintf(out, "\tvlse%d.v\t%s, (%s), t5\n", (esz == 8 ? 64 : 32), dst_name, base_name);
+    fprintf(out, "\tvlse%d.v\t%s, (%s), t5\n", 8 << code, dst_name, base_name);
 }
 
 void riscv_emit_v128_store_strided_asm(ZeroCCCompiler *c, int src, int base, int stride, int esz, FILE *out) {
-    riscv_emit_rvv_vsetivli_default(c, (esz == 8 ? 3 : 2), out);
+    int code = riscv_v128_strided_esz_code(esz);
+    riscv_emit_rvv_vsetivli_default(c, code, out);
     const char *src_name = BE(c)->core.get_vec_reg_name(src);
     const char *base_name = BE(c)->core.get_hw_reg_name(base);
     fprintf(out, "\tli\tt5, %d\n", stride);
-    fprintf(out, "\tvsse%d.v\t%s, (%s), t5\n", (esz == 8 ? 64 : 32), src_name, base_name);
+    fprintf(out, "\tvsse%d.v\t%s, (%s), t5\n", 8 << code, src_name, base_name);
 }
 
 
@@ -684,12 +720,13 @@ void riscv_emit_v128_store_narrow_asm(ZeroCCCompiler *c, int src, int base, int 
 }
 
 void riscv_emit_v128_gather_asm(ZeroCCCompiler *c, int dst, int base, int idx, int esz, FILE *out) {
-    int rvv_esz = (esz == 8) ? 3 : 2;
+    /* OP_V128_GATHER indices are element indices (Sprint 1418). */
+    int rvv_esz = ((esz == 8) ? 3 : 2) | 0x10;
     riscv_emit_rvv_vluxei_asm(c, dst, base, idx, rvv_esz, out);
 }
 
 void riscv_emit_v128_scatter_asm(ZeroCCCompiler *c, int src, int base, int idx, int esz, FILE *out) {
-    int rvv_esz = (esz == 8) ? 3 : 2;
+    int rvv_esz = ((esz == 8) ? 3 : 2) | 0x10;
     riscv_emit_rvv_vsuxei_asm(c, src, base, idx, rvv_esz, out);
 }
 
