@@ -6,6 +6,7 @@ resource: okf/log
 tags: [zerocc, changelog, log, okf]
 timestamp: 2026-12-30T20:27:04Z
 timestamp: 2026-12-30T20:31:26Z
+timestamp: 2026-12-30T20:33:58Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -15,6 +16,9 @@ status: active
 
 ## 2026-12-30 — Updated `own-linker.md`
 - Sprint 1442: own-linker alignment above page size (bss/common/segment p_align)
+
+## 2026-12-30 — Updated `frontend-and-types.md`
+- Sprint 1445: musl pthread.h virtual header parity (76 names)
 
 ## 2026-12-30 — Updated `frontend-and-types.md`
 - Sprint 1444: musl signal.h and poll.h virtual header parity (28 names)

@@ -16,6 +16,7 @@
 #include "zero_cc/core/virtual_headers_stdlib.h"
 #include "zero_cc/core/virtual_headers_time.h"
 #include "zero_cc/core/virtual_headers_signal.h"
+#include "zero_cc/core/virtual_headers_pthread.h"
 #include "zero_cc/core/virtual_headers_unistd.h"
 
 /* Freestanding C99 math.h (double + float families; the `long double`
@@ -766,50 +767,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#endif\n"
         );
     }
-    if (strcmp(name, "pthread.h") == 0) {
-        return strdup(
-            "#ifndef _PTHREAD_H\n#define _PTHREAD_H 1\n"
-            /* Opaque layouts mirror glibc x86-64 (bits/pthreadtypes.h): the
-             * real pthread_* functions in libc operate on 40-byte mutex /
-             * 48-byte cond objects.  The old 4-byte fakes corrupted the
-             * heap and stack whenever host-linked code (the sqlite CLI's
-             * pthread mutex wrapper) called them. */
-            ZC_SIGNAL_PTHREAD_T
-            "typedef union { char __size[40]; long int __align; } pthread_mutex_t;\n"
-            "typedef union { char __size[4]; int __align; } pthread_mutexattr_t;\n"
-            "typedef union { char __size[48]; long long int __align; } pthread_cond_t;\n"
-            "typedef union { char __size[4]; int __align; } pthread_condattr_t;\n"
-            "typedef unsigned int pthread_key_t;\n"
-            "typedef int pthread_once_t;\n"
-            "#define PTHREAD_ONCE_INIT 0\n"
-            "#define PTHREAD_MUTEX_NORMAL 0\n#define PTHREAD_MUTEX_RECURSIVE 1\n"
-            "#define PTHREAD_MUTEX_INITIALIZER { 0 }\n"
-            "int pthread_create(pthread_t *thread, const void *attr, void *(*start_routine)(void *), void *arg);\n"
-            "int pthread_join(pthread_t thread, void **retval);\n"
-            "void pthread_exit(void *retval);\n"
-            "int pthread_equal(pthread_t a, pthread_t b);\n"
-            "pthread_t pthread_self(void);\n"
-            "int pthread_detach(pthread_t thread);\n"
-            "int pthread_once(pthread_once_t *once_control, void (*init_routine)(void));\n"
-            "int pthread_mutex_init(pthread_mutex_t *mutex, const void *attr);\n"
-            "int pthread_mutex_lock(pthread_mutex_t *mutex);\n"
-            "int pthread_mutex_trylock(pthread_mutex_t *mutex);\n"
-            "int pthread_mutex_unlock(pthread_mutex_t *mutex);\n"
-            "int pthread_mutex_destroy(pthread_mutex_t *mutex);\n"
-            "int pthread_mutexattr_init(pthread_mutexattr_t *attr);\n"
-            "int pthread_mutexattr_settype(pthread_mutexattr_t *attr, int type);\n"
-            "int pthread_mutexattr_destroy(pthread_mutexattr_t *attr);\n"
-            "int pthread_cond_init(pthread_cond_t *cond, const void *attr);\n"
-            "int pthread_cond_wait(pthread_cond_t *cond, pthread_mutex_t *mutex);\n"
-            "int pthread_cond_signal(pthread_cond_t *cond);\n"
-            "int pthread_cond_broadcast(pthread_cond_t *cond);\n"
-            "int pthread_cond_destroy(pthread_cond_t *cond);\n"
-            "int pthread_condattr_init(pthread_condattr_t *attr);\n"
-            "int pthread_condattr_destroy(pthread_condattr_t *attr);\n"
-            "#define PTHREAD_COND_INITIALIZER { { 0 } }\n"
-            "#endif\n"
-        );
-    }
+    if (strcmp(name, "pthread.h") == 0) return strdup(zc_builtin_pthread_h());
     if (strcmp(name, "poll.h") == 0) return strdup(zc_builtin_poll_h());
     if (strcmp(name, "sys/types.h") == 0) {
         return strdup(

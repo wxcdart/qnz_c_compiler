@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-30T20:31:26Z
+timestamp: 2026-12-30T20:33:58Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -345,6 +345,7 @@ skips them, during the parse and again during lowering;
 - Linux virtual `unistd.h` declares every musl function the coverage checker tracks, grouped by musl feature guard in `virtual_headers_unistd_posix.def` (1433).
 - Virtual `time.h` and `sys/time.h` live in `core/virtual_headers_time.h` (Sprint 1434): musl feature guards, AArch32 `__*_time64` names, and a 16-byte `struct timeval` on ILP32 time64 targets.
 - Virtual `signal.h` and `poll.h` live in `core/virtual_headers_signal.h` (Sprint 1444): musl feature guards, `sigset_t`/`siginfo_t`/`struct sigaction`/`stack_t` layouts, and AArch32 `__sigtimedwait_time64`/`__ppoll_time64` redirects.
+- Virtual `pthread.h` lives in `core/virtual_headers_pthread.h` (Sprint 1445): musl-sized `pthread_*_t` layouts on LP64 and ILP32, full musl `pthread_*` declarations, and AArch32 `__*_time64` redirects.
 - Linux virtual `struct tm` is 56 bytes on LP64 and 44 on ILP32, matching musl. The extension members are `tm_gmtoff` and `tm_zone` under GNU, BSD and default profiles, and `__tm_gmtoff` and `__tm_zone` under strict, POSIX and X/Open profiles (1242).
 - Virtual Linux `fcntl.h` exposes `openat` and the five base `AT_*` flags; virtual Linux `unistd.h` exposes `faccessat`, `fchdir`, `link`, `linkat`, `readlinkat`, `symlinkat` and `unlinkat`. All match the unconditional declarations in configured musl. `readlinkat` uses the existing Linux `ssize_t` type, and the non-Linux branch and provider are unchanged (1220).
 - Virtual Linux `stdio.h` declares `fmemopen`, `open_memstream`, `getdelim` and `getline` under POSIX/extension profiles, and `fgetln`, `fread_unlocked`, `fwrite_unlocked` and `setbuffer` under GNU/BSD extensions (1212). It shares the musl `ssize_t` guard and spelling with virtual `unistd.h` and `sys/types.h`: `int` on ARM32/RV32 and `long` on the LP64 targets.

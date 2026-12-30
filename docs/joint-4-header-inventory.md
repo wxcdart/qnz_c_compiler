@@ -946,3 +946,10 @@ split into `src/zero_cc/core/virtual_headers_signal.h` with musl feature
 guards, musl-compatible `sigset_t`, `siginfo_t`, `struct sigaction`, and
 `stack_t` layouts, and AArch32 `__sigtimedwait_time64`/`__ppoll_time64`
 redirects. The unresolved ledger dropped from 326 to 270 name/mode checks.
+
+## Sprint 1445: pthread.h
+
+Declared the 76 remaining musl `pthread.h` functions, split into
+`src/zero_cc/core/virtual_headers_pthread.h` with musl-compatible
+`pthread_*_t` layouts (LP64 and ILP32) and AArch32 `__*_time64`
+redirects. The unresolved ledger dropped from 270 to 118 name/mode checks.
