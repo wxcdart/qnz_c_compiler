@@ -13,7 +13,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1455 | [AArch32 HVA vector struct ABI](in-flight/1455.md) | Walter Chang | implementing | `89e71691` | 2026-12-31T22:40:53Z | after 1452,1453 |
 | 1456 | [AArch32 unaligned VFP load/store for packed structs](in-flight/1456.md) | Walter Chang | implementing | `ebc335a0` | 2026-12-31T22:44:45Z | after 1452,1453,1455 |
 | 1457 | [AArch64 and RV64 typedef long double parameter and trampoline ABI](in-flight/1457.md) | Walter Chang | implementing | `e3feb173` | 2026-12-31T23:00:34Z | after 1452,1453,1455,1456 |
-| 1458 | [Missing types in the built-in headers (Joint 4)](in-flight/1458.md) | Instinct compiler lane | claimed | `6a2b453a376884cc0015721d32abf8c1ca707524` | 2027-01-06T18:07:44-05:00 |  |
+| 1458 | [RV32 trampoline f32 init and ldouble/cint/cldouble matrix](in-flight/1458.md) | Walter Chang | implementing | `84c0b059` | 2026-12-31T23:09:50Z | after 1452,1453,1455,1456,1457 |
 
 ## Parked claims
 
