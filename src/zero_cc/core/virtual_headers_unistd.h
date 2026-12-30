@@ -2,6 +2,7 @@
 #define ZERO_CC_CORE_VIRTUAL_HEADERS_UNISTD_H
 
 #include "zero_cc/core/virtual_headers_file_lockf.h"
+#include "zero_cc/core/virtual_headers_alltypes.h"
 #include "zero_cc/core/virtual_headers_posix_types.h"
 
 /* musl features.h: which profiles see BSD, XSI and legacy usleep names. */
@@ -19,6 +20,7 @@ static inline const char *zc_builtin_unistd_h(void) {
         "typedef __SIZE_TYPE__ size_t;\n"
         ZC_VIRTUAL_POSIX_SSIZE_T
         ZC_VIRTUAL_POSIX_OFF_T
+        ZC_TYPE_USECONDS_T
         "#if defined(__linux__) && (defined(_XOPEN_SOURCE) || " ZC_FILE_LOCKF_EXT_VISIBLE ")\n"
 #define ZC_LOCKF_DECL(ret, name, params) #ret " " #name #params ";\n"
 #define ZC_LOCKF_OP(name, value) "#define " #name " " #value "\n"

@@ -35,7 +35,7 @@ assembly; `src/zero_cc/core/preprocessor_directives.c` owns lookup.
 The configured-first names are `math.h`, `errno.h`, `pthread.h`,
 `dirent.h`, `signal.h`, `time.h`, `unistd.h`, `sys/ioctl.h`, `poll.h`,
 `sys/stat.h`, `fcntl.h`, `sys/time.h`, `limits.h`, `inttypes.h`,
-`string.h`, `stdio.h`, and `stdlib.h`. The baseline checker in
+`string.h`, `stdio.h`, `stdlib.h`, and `sys/select.h` (1461). The baseline checker in
 `tools/verify/header_coverage.py` repeats that list independently.
 
 ### Measured coverage and gaps

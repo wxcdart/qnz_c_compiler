@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-30 — Updated `frontend-and-types.md`
+- **Sprint 1461** — missing POSIX types in the built-in headers, one guarded fragment per type, virtual `sys/select.h`
+
+## 2026-12-30 — Updated `frontend-and-types.md`
 - **Sprint 1454** — built-in `S_IRWXU`, `labs`/`llabs` return types and AArch64 signal stack sizes match musl
 
 ## 2026-12-30 — Updated `frontend-and-types.md`

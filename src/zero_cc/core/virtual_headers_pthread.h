@@ -4,6 +4,22 @@
 #include "zero_cc/core/virtual_headers_signal.h"
 #include "zero_cc/core/virtual_headers_time.h"
 
+/* Shared with sys/types.h, where musl declares them too. */
+#define ZC_PTHREAD_SYNC_TYPES \
+    "#ifndef __DEFINED_pthread_sync_types\n#define __DEFINED_pthread_sync_types\n" \
+    "typedef union { char __size[sizeof(long) == 8 ? 40 : 24]; long __align; } pthread_mutex_t;\n" \
+    "typedef union { char __size[4]; int __align; } pthread_mutexattr_t;\n" \
+    "typedef union { char __size[48]; long long __align; } pthread_cond_t;\n" \
+    "typedef union { char __size[4]; int __align; } pthread_condattr_t;\n" \
+    "typedef union { char __size[sizeof(long) == 8 ? 56 : 32]; long __align; } pthread_rwlock_t;\n" \
+    "typedef union { char __size[8]; int __align; } pthread_rwlockattr_t;\n" \
+    "typedef union { char __size[sizeof(long) == 8 ? 32 : 20]; long __align; } pthread_barrier_t;\n" \
+    "typedef union { char __size[4]; int __align; } pthread_barrierattr_t;\n" \
+    "typedef int pthread_spinlock_t;\n" \
+    "typedef unsigned int pthread_key_t;\n" \
+    "typedef int pthread_once_t;\n" \
+    "#endif\n"
+
 /* Owns the virtual pthread.h payload (Sprint 1445). Opaque object sizes
  * match musl on LP64 and ILP32; ARM time64 redirects match musl __REDIR. */
 static inline const char *zc_builtin_pthread_h(void) {
@@ -14,18 +30,8 @@ static inline const char *zc_builtin_pthread_h(void) {
         ZC_TIME_T64_MACRO
         ZC_SIGNAL_PTHREAD_T
         "#ifndef __DEFINED_clockid_t\ntypedef int clockid_t;\n#define __DEFINED_clockid_t\n#endif\n"
-        "typedef union { char __size[sizeof(long) == 8 ? 56 : 36]; long __align; } pthread_attr_t;\n"
-        "typedef union { char __size[sizeof(long) == 8 ? 40 : 24]; long __align; } pthread_mutex_t;\n"
-        "typedef union { char __size[4]; int __align; } pthread_mutexattr_t;\n"
-        "typedef union { char __size[48]; long long __align; } pthread_cond_t;\n"
-        "typedef union { char __size[4]; int __align; } pthread_condattr_t;\n"
-        "typedef union { char __size[sizeof(long) == 8 ? 56 : 32]; long __align; } pthread_rwlock_t;\n"
-        "typedef union { char __size[8]; int __align; } pthread_rwlockattr_t;\n"
-        "typedef union { char __size[sizeof(long) == 8 ? 32 : 20]; long __align; } pthread_barrier_t;\n"
-        "typedef union { char __size[4]; int __align; } pthread_barrierattr_t;\n"
-        "typedef int pthread_spinlock_t;\n"
-        "typedef unsigned int pthread_key_t;\n"
-        "typedef int pthread_once_t;\n"
+        ZC_SIGNAL_PTHREAD_ATTR_T
+        ZC_PTHREAD_SYNC_TYPES
         "#ifndef __DEFINED_struct_sched_param\n"
         "#ifndef _BITS_TYPES_STRUCT_SCHED_PARAM\n#define _BITS_TYPES_STRUCT_SCHED_PARAM 1\n"
         "struct sched_param { int sched_priority; int __reserved1; long __reserved2[4]; };\n"

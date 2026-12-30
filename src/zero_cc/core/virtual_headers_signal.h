@@ -20,6 +20,12 @@
     "#define __DEFINED_sigset_t\n" \
     "#endif\n"
 
+#define ZC_SIGNAL_PTHREAD_ATTR_T \
+    "#ifndef __DEFINED_pthread_attr_t\n" \
+    "typedef union { char __size[sizeof(long) == 8 ? 56 : 36]; long __align; } pthread_attr_t;\n" \
+    "#define __DEFINED_pthread_attr_t\n" \
+    "#endif\n"
+
 #define ZC_SIGNAL_PTHREAD_T \
     "#ifndef __DEFINED_pthread_t\n" \
     "typedef unsigned long pthread_t;\n" \
@@ -69,6 +75,7 @@ static inline const char *zc_builtin_signal_h(void) {
         ZC_TIME_TIMESPEC
         ZC_SIGNAL_SIGSET_T
         ZC_SIGNAL_PTHREAD_T
+        ZC_SIGNAL_PTHREAD_ATTR_T
         "#ifndef __DEFINED_clock_t\ntypedef long clock_t;\n#define __DEFINED_clock_t\n#endif\n"
         "#define SIGHUP 1\n#define SIGQUIT 3\n#define SIGTRAP 5\n#define SIGIOT SIGABRT\n"
         "#define SIGKILL 9\n#define SIGUSR1 10\n#define SIGUSR2 12\n#define SIGPIPE 13\n"

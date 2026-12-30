@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1461: the built-in headers declare types musl has that were missing (`time_t`, `clock_t`,
+  `id_t`, pthread types and more in `sys/types.h`; `ino_t`/`off_t` in `dirent.h`; `float_t`/`double_t`),
+  and add `sys/select.h`, which `sys/types.h` and `sys/time.h` now include. `mmap` takes an `off_t`
+  offset, which is 64-bit on 32-bit targets.
 - Sprint 1454: the built-in headers gave three wrong values. `S_IRWXU` was 0755 instead of 0700,
   `labs`/`llabs` were declared to return `int`, and AArch64 `SIGSTKSZ`/`MINSIGSTKSZ` were smaller
   than musl's.

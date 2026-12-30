@@ -16,6 +16,7 @@
 #include "zero_cc/core/virtual_headers_stdlib.h"
 #include "zero_cc/core/virtual_headers_time.h"
 #include "zero_cc/core/virtual_headers_signal.h"
+#include "zero_cc/core/virtual_headers_select.h"
 #include "zero_cc/core/virtual_headers_pthread.h"
 #include "zero_cc/core/virtual_headers_math.h"
 #include "zero_cc/core/virtual_headers_unistd.h"
@@ -516,6 +517,30 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "typedef unsigned int u_int;\n"
             "typedef unsigned long u_long;\n"
             "typedef char *caddr_t;\n"
+            "#ifdef __linux__\n"
+            ZC_TYPE_TIME_T
+            ZC_TYPE_SUSECONDS_T
+            ZC_TYPE_CLOCK_T
+            ZC_TYPE_CLOCKID_T
+            ZC_TYPE_TIMER_T
+            ZC_TYPE_USECONDS_T
+            ZC_TYPE_ID_T
+            ZC_TYPE_KEY_T
+            ZC_TYPE_FSBLKCNT_T
+            ZC_TYPE_FSFILCNT_T
+            ZC_SIGNAL_PTHREAD_T
+            ZC_SIGNAL_PTHREAD_ATTR_T
+            ZC_PTHREAD_SYNC_TYPES
+            "#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE) || defined(_DEFAULT_SOURCE) || "
+            "(!defined(_POSIX_SOURCE) && !defined(_POSIX_C_SOURCE) && !defined(_XOPEN_SOURCE) && !defined(__STRICT_ANSI__))\n"
+            "typedef unsigned char u_int8_t;\ntypedef unsigned short u_int16_t;\n"
+            "typedef unsigned int u_int32_t;\ntypedef __UINT64_TYPE__ u_int64_t;\n"
+            "typedef unsigned short ushort;\ntypedef unsigned int uint;\ntypedef unsigned long ulong;\n"
+            "typedef long register_t;\ntypedef int daddr_t;\n"
+            "typedef __INT64_TYPE__ quad_t;\ntypedef __UINT64_TYPE__ u_quad_t;\n"
+            "#include <sys/select.h>\n"
+            "#endif\n"
+            "#endif\n"
             /* glibc sys/types.h pulls in sys/sysmacros.h; musl's does
              * not, and ubase mknod/stat use makedev/major/minor after
              * only sys/types.h (Sprint 780). Linux dev_t encoding,
@@ -534,6 +559,8 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
         return strdup(
             "#ifndef _SYS_MMAN_H\n#define _SYS_MMAN_H 1\n"
             "typedef __SIZE_TYPE__ size_t;\n"
+            ZC_VIRTUAL_POSIX_OFF_T
+            ZC_TYPE("mode_t", "typedef unsigned int mode_t;")
             "#define PROT_NONE 0\n#define PROT_READ 1\n#define PROT_WRITE 2\n#define PROT_EXEC 4\n"
             "#define MAP_SHARED 1\n#define MAP_PRIVATE 2\n#define MAP_FIXED 0x10\n#define MAP_ANONYMOUS 32\n#define MAP_ANON 32\n#define MAP_POPULATE 0x08000\n"
             /* Shared with linux/mman.h; either include order is valid. */
@@ -541,8 +568,8 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#ifndef MAP_FIXED_NOREPLACE\n#define MAP_FIXED_NOREPLACE 0x100000\n#endif\n"
             "#define MAP_FAILED ((void*)-1)\n"
             "#define MREMAP_MAYMOVE 1\n#define MREMAP_FIXED 2\n#define MREMAP_DONTUNMAP 4\n"
-            "void* mmap(void *addr, size_t length, int prot, int flags, int fd, long offset);\n"
-            "void *mremap(void *old_address, long old_size, long new_size, int flags);\n"
+            "void* mmap(void *addr, size_t length, int prot, int flags, int fd, off_t offset);\n"
+            "void *mremap(void *old_address, size_t old_size, size_t new_size, int flags, ...);\n"
             "int munmap(void *addr, size_t length);\nint mprotect(void *addr, size_t len, int prot);\n"
             /* Sprint 1043 (OpenSSL mem_sec.c): locking/advice surface
              * the bundled musl libc.a provides; previously excluded. */
@@ -643,6 +670,11 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
     if (strcmp(name, "pwd.h") == 0) {
         return strdup(
             "#ifndef _PWD_H\n#define _PWD_H 1\n"
+            "typedef __SIZE_TYPE__ size_t;\n"
+            "#ifdef __linux__\n"
+            ZC_VIRTUAL_LINUX_UID_T
+            ZC_VIRTUAL_LINUX_GID_T
+            "#endif\n"
             "struct passwd { char *pw_name; char *pw_passwd;"
             " unsigned int pw_uid; unsigned int pw_gid;"
             " char *pw_gecos; char *pw_dir; char *pw_shell; };\n"
@@ -718,16 +750,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
     }
     if (strcmp(name, "pthread.h") == 0) return strdup(zc_builtin_pthread_h());
     if (strcmp(name, "poll.h") == 0) return strdup(zc_builtin_poll_h());
-    if (strcmp(name, "sys/types.h") == 0) {
-        return strdup(
-            "#ifndef _SYS_TYPES_H\n#define _SYS_TYPES_H 1\n"
-            "typedef long off_t;\ntypedef int pid_t;\ntypedef unsigned int mode_t;\ntypedef long ssize_t;\n"
-            "typedef unsigned long dev_t;\ntypedef unsigned long ino_t;\n"
-            "typedef unsigned int uid_t;\ntypedef unsigned int gid_t;\n"
-            "typedef unsigned long blkdev_t;\ntypedef long blksize_t;\n"
-            "#endif\n"
-        );
-    }
+    if (strcmp(name, "sys/select.h") == 0) return strdup(zc_builtin_sys_select_h());
     if (strcmp(name, "sys/time.h") == 0) return strdup(zc_builtin_sys_time_h());
     if (strcmp(name, "signal.h") == 0) return strdup(zc_builtin_signal_h());
     if (strcmp(name, "float.h") == 0) {

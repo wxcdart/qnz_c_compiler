@@ -6,6 +6,7 @@
 static inline const char *zc_builtin_math_h(void) {
     return
         "#ifndef _MATH_H\n#define _MATH_H 1\n"
+        "typedef float float_t;\ntypedef double double_t;\n"
         "#define M_PI 3.14159265358979323846\n"
         "#define M_E 2.7182818284590452354\n"
         "#define HUGE_VAL 1e309\n"

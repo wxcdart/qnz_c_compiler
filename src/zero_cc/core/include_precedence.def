@@ -1,5 +1,6 @@
 /* Configured-first with a selected sysroot; otherwise virtual-first. */
 ZC_CONFIGURED_FIRST("math.h")
+ZC_CONFIGURED_FIRST("sys/select.h")
 ZC_CONFIGURED_FIRST("errno.h")
 ZC_CONFIGURED_FIRST("pthread.h")
 ZC_CONFIGURED_FIRST("dirent.h")

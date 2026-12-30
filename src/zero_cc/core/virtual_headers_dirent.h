@@ -1,6 +1,7 @@
 #ifndef ZERO_CC_CORE_VIRTUAL_HEADERS_DIRENT_H
 #define ZERO_CC_CORE_VIRTUAL_HEADERS_DIRENT_H
 
+#include "zero_cc/core/virtual_headers_alltypes.h"
 #include "zero_cc/core/virtual_headers_posix_types.h"
 
 /* A plain GNU dialect enables BSD unless the caller picked a feature profile. */
@@ -37,6 +38,8 @@ static inline const char *zc_builtin_dirent_h(void) {
         "#endif\n"
         "#ifdef __linux__\n"
         "typedef __SIZE_TYPE__ size_t;\n"
+        ZC_VIRTUAL_LINUX_OFF_T
+        ZC_TYPE("ino_t", "#if " ZC_VIRTUAL_LINUX_ILP32_TIME64 "\ntypedef unsigned long long ino_t;\n#else\ntypedef unsigned long ino_t;\n#endif")
         ZC_VIRTUAL_LINUX_SSIZE_T
         "typedef unsigned short reclen_t;\n"
         "struct posix_dent { __UINT64_TYPE__ d_ino; __INT64_TYPE__ d_off;"

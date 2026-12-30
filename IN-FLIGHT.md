@@ -16,7 +16,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1458 | [RV32 trampoline f32 init and ldouble/cint/cldouble matrix](in-flight/1458.md) | Walter Chang | implementing | `84c0b059` | 2026-12-31T23:09:50Z | after 1452,1453,1455,1456,1457 |
 | 1459 | [RV32 8-byte aligned aggregate and vector ABI](in-flight/1459.md) | Walter Chang | implementing | `f9e4ca5e` | 2026-12-31T23:15:06Z | after 1452,1453,1455,1456,1457,1458 |
 | 1460 | [Fix RV32 cfloat and cdouble FP-bank overflow ABI](in-flight/1460.md) | Walter Chang | implementing | `c1d126fbf91107f6c20fa48215dbaba09c3048e3` | 2026-12-31T23:20:58Z | after 1452,1453,1455,1456,1457,1458,1459 |
-| 1461 | [Missing types in the built-in headers (Joint 4)](in-flight/1461.md) | Instinct compiler lane | claimed | `0d960bfd1339929734ffc7d1ec73ac81174eea30` | 2027-01-06T18:07:44-05:00 |  |
 
 ## Parked claims
 
