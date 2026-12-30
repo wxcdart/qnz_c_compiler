@@ -118,6 +118,8 @@ static inline ZcComplexArgRoute zc_complex_arg_route(const ZeroCCCompiler *c, Zc
         return ZC_CX_ARG_RV32_REF;
     if (c->tgt.isa == ISA_RISCV64 && zc_rv_cx_quad_storage(c, part))
         return ZC_CX_ARG_RV64_QUAD_REF;
+    if (c->tgt.isa == ISA_AARCH64 && part == 16)
+        return ZC_CX_ARG_A64_HFA;
     if (nested) return ZC_CX_ARG_DEFAULT;
     if (c->tgt.isa == ISA_RISCV64) return zc_complex_rv64_arg_route(part, anonymous, fp_left);
     if (c->tgt.isa == ISA_AARCH64 && (part == 2 || part == 4 || part == 8 || part == 16))
@@ -224,8 +226,10 @@ static inline ZcHfaUse zc_hfa_call_use(const ZeroCCCompiler *c, const ZeroCCFunc
 
 static inline ZcHfaLayout zc_hfa_named_layout(const ZeroCCCompiler *c, const ZeroCCFunction *fn,
                                              const ZeroCCSym *sym) {
-    ZcHfaUse use = zc_hfa_call_use(c, fn, fn->is_variadic, true);
     const ZeroCCType *t = &sym->type;
+    bool a64_quad_cx = c->tgt.isa == ISA_AARCH64 && zero_cc_type_is_complex(t) &&
+                       t->base && t->base->size == 16 && zero_cc_type_is_floating(t->base);
+    ZcHfaUse use = a64_quad_cx ? ZC_HFA_NAMED_COMPLEX : zc_hfa_call_use(c, fn, fn->is_variadic, true);
     if (use == ZC_HFA_NO_USE || !c->sem_ctx) return (ZcHfaLayout){0};
     if (c->tgt.isa == ISA_AARCH64 && zero_cc_type_is_complex(t)) use = ZC_HFA_NAMED_COMPLEX;
     else if (use == ZC_HFA_FIXED_ARG && c->tgt.isa == ISA_AARCH64 &&

@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-30T03:23:55Z
+timestamp: 2026-12-30T22:31:02Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -260,8 +260,16 @@ or branch, rather than keeping a scratch ordering value across the IR.
   and text emission share the frame geometry. Unnamed aligned pairs
   skip odd GP and stack slots; unaligned records can straddle the
   boundary. `va_copy` copies one pointer. Nested unnamed complex uses
-  the GP stream; named placement and RV32 are unchanged. The existing
-  scalar long-double double-model residual is separate.
+  nested unnamed complex uses the GP stream; named placement and RV32 are
+  unchanged. The existing scalar long-double double-model residual is
+  separate.
+- AArch64 & RV64 nested-function trampolines (1452): `_Complex float`
+  overflowing the FP register bank unpacks from a packed 64-bit slot
+  (RV64 GPR/stack, AArch64 stack) via 32-bit `flw`/`ldr s`; RV64
+  `_Complex long double` uses 1 GPR/stack hidden pointer and preserves
+  `a0` (`sret`); AArch64 `_Complex long double` uses `ZC_HFA_NAMED_COMPLEX`
+  with 16B-aligned stack overflow and `x11` as the `off > 256` address
+  scratch in `aarch64_tramp.c`.
 - RV32: objects marked ilp32d for GCC interop (583, only with 584);
   named float register arguments NaN-boxed, named float/double overflow
   marshalled through integer registers and stack, mirrored in callee

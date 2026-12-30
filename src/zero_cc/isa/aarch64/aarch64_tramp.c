@@ -19,8 +19,18 @@ void tramp64_ldr_neg(ZeroCCCompiler *c, int dst, uint32_t off, bool fp) {
         arm64_emit_u32(c, (fp ? 0xFC400000u : 0xF8400000u) |
                           (((0x200u - off) & 0x1FFu) << 12) | (29u << 5) | (uint32_t)(dst & 0x1F));
     } else {
-        arm64_emit_u32(c, 0xD1000000u | ((off & 0xFFFu) << 10) | (29u << 5) | 10u); /* sub x10, x29, #off */
-        arm64_emit_u32(c, (fp ? 0xFD400000u : 0xF9400000u) | (10u << 5) | (uint32_t)(dst & 0x1F));
+        arm64_emit_u32(c, 0xD1000000u | ((off & 0xFFFu) << 10) | (29u << 5) | 11u); /* sub x11, x29, #off */
+        arm64_emit_u32(c, (fp ? 0xFD400000u : 0xF9400000u) | (11u << 5) | (uint32_t)(dst & 0x1F));
+    }
+}
+
+static void tramp64_ldr_s_neg(ZeroCCCompiler *c, int dst, uint32_t off) {
+    if (off <= 256) {
+        arm64_emit_u32(c, 0xBC400000u | (((0x200u - off) & 0x1FFu) << 12) |
+                          (29u << 5) | (uint32_t)(dst & 0x1F));
+    } else {
+        arm64_emit_u32(c, 0xD1000000u | ((off & 0xFFFu) << 10) | (29u << 5) | 11u);
+        arm64_emit_u32(c, 0xBD400000u | (11u << 5) | (uint32_t)(dst & 0x1F));
     }
 }
 
@@ -30,8 +40,8 @@ void tramp64_str_neg(ZeroCCCompiler *c, int src, uint32_t off, bool fp) {
         arm64_emit_u32(c, (fp ? 0xFC000000u : 0xF8000000u) |
                           (((0x200u - off) & 0x1FFu) << 12) | (29u << 5) | (uint32_t)(src & 0x1F));
     } else {
-        arm64_emit_u32(c, 0xD1000000u | ((off & 0xFFFu) << 10) | (29u << 5) | 10u); /* sub x10, x29, #off */
-        arm64_emit_u32(c, (fp ? 0xFD000000u : 0xF9000000u) | (10u << 5) | (uint32_t)(src & 0x1F));  /* str src, [x10] */
+        arm64_emit_u32(c, 0xD1000000u | ((off & 0xFFFu) << 10) | (29u << 5) | 11u); /* sub x11, x29, #off */
+        arm64_emit_u32(c, (fp ? 0xFD000000u : 0xF9000000u) | (11u << 5) | (uint32_t)(src & 0x1F));  /* str src, [x11] */
     }
 }
 
@@ -49,6 +59,7 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
 
     /* ---- build the final unit list: captures + user params ---- */
     ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
+    memset(u, 0, sizeof(u));
 
     /* ---- pass 1: entry geometry of the USER call's units ----
      * The user call marshals the user params exactly like zerocc's own
@@ -64,6 +75,8 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
     bool ue_isfp[ZERO_CC_TRAMP_MAX_UNITS];
     int  ue_reg[ZERO_CC_TRAMP_MAX_UNITS];   /* reg slot 0..7, or -1 */
     int  ue_stk[ZERO_CC_TRAMP_MAX_UNITS];   /* shared stack idx, or -1 */
+    bool ue_f32[ZERO_CC_TRAMP_MAX_UNITS] = {0};
+    bool ue_hi4[ZERO_CC_TRAMP_MAX_UNITS] = {0};
     int ue_n = 0, e_gpr = 0, e_fp = 0, e_shared = 0;
     ZcA64TrampHfa hfa[ZERO_CC_TRAMP_MAX_UNITS];
     if (U > ZERO_CC_TRAMP_MAX_UNITS) return;
@@ -76,6 +89,32 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
         a64_tramp_entry_pair(&e_gpr, &e_shared, t);
         if (isfp && t->is_complex && t->tag == TYPE_DOUBLE && !t->is_long_double && e_fp == 7)
             e_fp = 8; /* AAPCS64 C.2/C.3: 2-lane HFA never splits across d7 and stack. */
+        if (isfp && zc_tramp_is_f32_cx(t) && e_fp + 2 > 8 &&
+            ue_n + 2 <= ZERO_CC_TRAMP_MAX_UNITS) {
+            e_fp = 8;
+            int stk = e_shared++;
+            for (int w = 0; w < 2; w++) {
+                ue_isfp[ue_n] = true;
+                ue_reg[ue_n] = -1;
+                ue_stk[ue_n] = stk;
+                ue_f32[ue_n] = true;
+                ue_hi4[ue_n] = (w == 1);
+                ue_n++;
+            }
+            continue;
+        }
+        if (isfp && zc_tramp_is_quad_cx(t) && e_fp + 2 > 8 &&
+            ue_n + 4 <= ZERO_CC_TRAMP_MAX_UNITS) {
+            e_fp = 8;
+            e_shared += e_shared & 1;
+            for (int w = 0; w < 4; w++) {
+                ue_isfp[ue_n] = false;
+                ue_reg[ue_n] = -1;
+                ue_stk[ue_n] = e_shared++;
+                ue_n++;
+            }
+            continue;
+        }
         for (int w = 0; w < slots; w++) {
             int sidx = (isfp ? e_fp : e_gpr) + w;
             ue_isfp[ue_n] = isfp;
@@ -164,9 +203,32 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
             a64_tramp_even(u, &n, &gpr_run, &decl_stack_run, t);
             if (gpr_run == 7 && a64_tramp_pair(t)) gpr_run = 8;
         }
+        if (isfp && zc_tramp_is_quad_cx(t) && fp_run + 2 > 8) {
+            fp_run = 8;
+            if ((decl_stack_run & 1) && n < ZERO_CC_TRAMP_MAX_UNITS)
+                u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++, .src = 6};
+            if (ue_isfp[j]) {
+                for (int h = 0; h < 2; h++, j++) {
+                    int base = entry_fp_off + 16 * ue_reg[j];
+                    for (int w = 0; w < 2; w++) {
+                        if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
+                        u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++,
+                                                   .src = 2, .src_off = base - 8 * w};
+                    }
+                }
+            } else {
+                for (int w = 0; w < 4; w++, j++) {
+                    if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
+                    u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++,
+                                               .src = 3, .src_off = entry_st_off + 8 * ue_stk[j]};
+                }
+            }
+            continue;
+        }
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;
+            u[n].f32 = ue_f32[j];
             u[n].fin_slot = isfp ? (fp_run < 8 ? fp_run++ : -1)
                                  : (gpr_run < 8 ? gpr_run++ : -1);
             u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
@@ -191,6 +253,7 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
                 u[n].src = 3;                           /* shared entry stack */
                 u[n].src_off = entry_st_off + 8 * ue_stk[j];
             }
+            if (ue_hi4[j]) u[n].src_off -= 4;
             n++;
             j++;
         }
@@ -263,8 +326,8 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
         if (!big_struct) continue;
         int words = (int)((t->size + 7) / 8);
         for (int w = 0; w < words; w++) {
-            arm64_emit_u32(c, 0xF9400000u | ((((32u * (uint32_t)ci) + 8u * (uint32_t)w) / 8u) << 10) | (9u << 5) | 11u); /* ldr x11, [x9, #32ci+8w] */
-            tramp64_str_neg(c, 11, entry_st_off + 8 * entry_stack_n + 32 * (int)ci + 8 * w, false);
+            arm64_emit_u32(c, 0xF9400000u | ((((32u * (uint32_t)ci) + 8u * (uint32_t)w) / 8u) << 10) | (9u << 5) | 10u); /* ldr x10, [x9, #32ci+8w] */
+            tramp64_str_neg(c, 10, entry_st_off + 8 * entry_stack_n + 32 * (int)ci + 8 * w, false);
         }
     }
 
@@ -281,7 +344,8 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
                 tramp64_q_neg(c, a->fin_slot, (uint32_t)a->src_off, true);
                 break;
             case 3:  /* entry stack save (FP stack unit) */
-                tramp64_ldr_neg(c, a->fin_slot, (uint32_t)a->src_off, true);
+                if (a->f32) tramp64_ldr_s_neg(c, a->fin_slot, (uint32_t)a->src_off);
+                else tramp64_ldr_neg(c, a->fin_slot, (uint32_t)a->src_off, true);
                 break;
             default: break;
             }
@@ -317,7 +381,8 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
                     break;
                 case 2:
                 case 3:
-                    tramp64_ldr_neg(c, 9, (uint32_t)a->src_off, true);
+                    if (a->f32) tramp64_ldr_s_neg(c, 9, (uint32_t)a->src_off);
+                    else tramp64_ldr_neg(c, 9, (uint32_t)a->src_off, true);
                     break;
                 default: break;
                 }
@@ -328,6 +393,7 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
                     arm64_emit_u32(c, 0xF9400000u | (((uint32_t)a->src_off / 8u) << 10) | (9u << 5) | 10u); /* ldr x10, [x9, #off] */
                     break;
                 case 1:
+                case 2:
                 case 3:
                     tramp64_ldr_neg(c, 10, (uint32_t)a->src_off, false);
                     break;

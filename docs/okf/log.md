@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-30T22:06:16Z
+timestamp: 2026-12-30T22:31:02Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-30 — Updated `isa-backends.md`
+- Sprint 1452: Fix AArch64 and RV64 cfloat/cldouble nested trampolines
 
 ## 2026-12-30 — Updated `frontend-and-types.md`
 - **Sprint 1461** — missing POSIX types in the built-in headers, one guarded fragment per type, virtual `sys/select.h`

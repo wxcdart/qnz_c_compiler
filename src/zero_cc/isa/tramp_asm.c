@@ -106,6 +106,8 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
     bool ue_isfp[ZERO_CC_TRAMP_MAX_UNITS];
     int ue_reg[ZERO_CC_TRAMP_MAX_UNITS];
     int ue_stk[ZERO_CC_TRAMP_MAX_UNITS];
+    bool ue_f32[ZERO_CC_TRAMP_MAX_UNITS] = {0};
+    bool ue_hi4[ZERO_CC_TRAMP_MAX_UNITS] = {0};
     int ue_n = 0, e_gpr = has_sret ? 1 : 0, e_fp = 0, e_shared = 0;
     int ue_img[ZERO_CC_TRAMP_MAX_UNITS] = {0};
     int ue_cnt[ZERO_CC_TRAMP_MAX_UNITS] = {0}; /* x86 record/vector entry units */
@@ -156,10 +158,50 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
             }
             continue;
         }
+        if (c->tgt.isa == ISA_RISCV64 && isfp && zc_tramp_is_f32_cx(t) && e_fp + 2 > 8 &&
+            ue_n + 2 <= ZERO_CC_TRAMP_MAX_UNITS) {
+            int reg = e_gpr < 8 ? e_gpr++ : -1;
+            int stk = reg < 0 ? e_shared++ : -1;
+            for (int w = 0; w < 2; w++) {
+                ue_isfp[ue_n] = false;
+                ue_reg[ue_n] = reg;
+                ue_stk[ue_n] = stk;
+                ue_f32[ue_n] = true;
+                ue_hi4[ue_n] = (w == 1);
+                ue_n++;
+            }
+            continue;
+        }
         if (c->tgt.isa == ISA_AARCH64) {
             a64_tramp_entry_pair(&e_gpr, &e_shared, t);
             if (isfp && t->is_complex && t->tag == TYPE_DOUBLE && !t->is_long_double && e_fp == 7)
                 e_fp = 8;
+            if (isfp && zc_tramp_is_f32_cx(t) && e_fp + 2 > 8 &&
+                ue_n + 2 <= ZERO_CC_TRAMP_MAX_UNITS) {
+                e_fp = 8;
+                int stk = e_shared++;
+                for (int w = 0; w < 2; w++) {
+                    ue_isfp[ue_n] = true;
+                    ue_reg[ue_n] = -1;
+                    ue_stk[ue_n] = stk;
+                    ue_f32[ue_n] = true;
+                    ue_hi4[ue_n] = (w == 1);
+                    ue_n++;
+                }
+                continue;
+            }
+            if (isfp && zc_tramp_is_quad_cx(t) && e_fp + 2 > 8 &&
+                ue_n + 4 <= ZERO_CC_TRAMP_MAX_UNITS) {
+                e_fp = 8;
+                e_shared += e_shared & 1;
+                for (int w = 0; w < 4; w++) {
+                    ue_isfp[ue_n] = false;
+                    ue_reg[ue_n] = -1;
+                    ue_stk[ue_n] = e_shared++;
+                    ue_n++;
+                }
+                continue;
+            }
         }
         if (c->tgt.isa == ISA_RISCV64 && !isfp && t->size == 16 && t->align == 16 && e_gpr >= 8)
             e_shared += e_shared & 1; /* 16-byte stack slot */
@@ -209,7 +251,7 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
         }
         const ZeroCCType *t = &nf->nested_capture_types[ci];
         int slots = tramp_asm_slots(c, t);
-        bool isfp = zero_cc_tramp_unit_is_fp(t);
+        bool isfp = zero_cc_tramp_unit_is_fp_isa(t, c->tgt.isa);
         bool big_struct = !is_x86 &&
             (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
             !zero_cc_type_is_vector(t) && t->size > (size_t)(is_32 ? 8 : 16);
@@ -303,9 +345,32 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
                                           .src = 3, .src_off = p->entry_st_off};
         bool final_mem = memory_words || zc_tramp_record_spills(c, nf, t, gpr_run, fp_run);
         if (final_mem && is_x86 && t->align > 8) decl_stack_run = (decl_stack_run + 1) & ~1;
+        if (c->tgt.isa == ISA_AARCH64 && isfp && zc_tramp_is_quad_cx(t) && fp_run + 2 > 8) {
+            fp_run = 8;
+            if ((decl_stack_run & 1) && n < ZERO_CC_TRAMP_MAX_UNITS)
+                p->u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++, .src = 6};
+            if (ue_isfp[j]) {
+                for (int h = 0; h < 2; h++, j++) {
+                    int base = p->entry_fp_off + p->fp_stride * ue_reg[j];
+                    for (int w = 0; w < 2; w++) {
+                        if (n >= ZERO_CC_TRAMP_MAX_UNITS) return false;
+                        p->u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++,
+                                                      .src = 2, .src_off = base - 8 * w};
+                    }
+                }
+            } else {
+                for (int w = 0; w < 4; w++, j++) {
+                    if (n >= ZERO_CC_TRAMP_MAX_UNITS) return false;
+                    p->u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++,
+                                                  .src = 3, .src_off = p->entry_st_off + p->word * ue_stk[j]};
+                }
+            }
+            continue;
+        }
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS || (!h->lanes && j >= ue_n)) return false;
             p->u[n].is_fp = isfp;
+            p->u[n].f32 = ue_f32[j];
             p->u[n].fin_slot = final_mem ? -1 : isfp ? (fp_run < 8 ? fp_run++ : -1)
                                     : (gpr_run < p->gpr_cap ? gpr_run++ : -1);
             p->u[n].fin_stack = p->u[n].fin_slot < 0 ? decl_stack_run++ : -1;
@@ -337,6 +402,7 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
                 p->u[n].src_off = p->entry_st_off + p->word * ue_stk[j];
                 if (is_x86) p->u[n].src_off = -p->u[n].src_off;
             }
+            if (ue_hi4[j]) p->u[n].src_off -= 4;
             n++;
             j++;
         }
@@ -496,7 +562,7 @@ static void tramp_asm_emit_aarch64(ZeroCCCompiler *c,
     for (int i = 0; i < p->n; i++) {
         const ZeroCCTrampUnit *a = &p->u[i];
         if (a->fin_slot < 0) continue;
-        snprintf(reg, sizeof(reg), "%c%d", !a->is_fp ? 'x' : a->src == 2 ? 'q' : 'd', a->fin_slot);
+        snprintf(reg, sizeof(reg), "%c%d", !a->is_fp ? 'x' : a->f32 ? 's' : a->src == 2 ? 'q' : 'd', a->fin_slot);
         if (a->src == 0) {
             fprintf(out, "\tldr\t%s, [x9, #%d]\n", reg, a->src_off);
         } else if (a->src == 5) {
@@ -510,7 +576,7 @@ static void tramp_asm_emit_aarch64(ZeroCCCompiler *c,
         for (int i = 0; i < p->n; i++) {
             const ZeroCCTrampUnit *a = &p->u[i];
             if (a->fin_stack != idx) continue;
-            const char *tmp = a->is_fp ? "d9" : "x10";
+            const char *tmp = a->is_fp ? (a->f32 ? "s9" : "d9") : "x10";
             if (a->src == 0) {
                 fprintf(out, "\tldr\t%s, [x9, #%d]\n", tmp, a->src_off);
             } else if (a->src == 5) {
@@ -518,7 +584,7 @@ static void tramp_asm_emit_aarch64(ZeroCCCompiler *c,
             } else if (a->src != 6) { /* 6: alignment pad */
                 tramp_asm_a64_frame(out, true, tmp, a->src_off);
             }
-            fprintf(out, "\tstr\t%s, [sp, #-8]!\n", tmp);
+            fprintf(out, "\tstr\t%s, [sp, #-8]!\n", a->is_fp ? "d9" : "x10");
         }
     fprintf(out, "\tbl\t%s\n", zero_cc_fn_emit_symbol(nf));
     fprintf(out, "\tmov\tsp, x29\n");
@@ -577,7 +643,7 @@ static void tramp_asm_emit_riscv(ZeroCCCompiler *c,
             if (a->src == 0)
                 fprintf(out, "\tfld\tfa%d, %d(t0)\n", a->fin_slot, a->src_off);
             else
-                fprintf(out, "\tfld\tfa%d, %d(s0)\n", a->fin_slot, -a->src_off);
+                fprintf(out, "\t%s\tfa%d, %d(s0)\n", a->f32 ? "flw" : "fld", a->fin_slot, -a->src_off);
         } else if (a->src == 0) {
             fprintf(out, "\t%s\ta%d, %d(t0)\n", lw, a->fin_slot, a->src_off);
         } else if (a->src == 5) {
@@ -595,7 +661,7 @@ static void tramp_asm_emit_riscv(ZeroCCCompiler *c,
                 if (a->src == 0)
                     fprintf(out, "\tfld\tft8, %d(t0)\n", a->src_off);
                 else
-                    fprintf(out, "\tfld\tft8, %d(s0)\n", -a->src_off);
+                    fprintf(out, "\t%s\tft8, %d(s0)\n", a->f32 ? "flw" : "fld", -a->src_off);
                 fprintf(out, "\taddi\tsp, sp, -8\n");
                 fprintf(out, "\tfsd\tft8, 0(sp)\n");
             } else {

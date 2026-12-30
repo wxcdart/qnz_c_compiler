@@ -67,6 +67,7 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
     bool has_sret = zc_tramp_ilp32_sret(c, nf);
     ZcRvTrampImage img = {0};
     ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
+    memset(u, 0, sizeof(u));
     int n = 0, entry_stack_n = 0, fin_stack_n = 0, copy_words = 0;
     if (is_32) {
         ZeroCCTrampPlan32 p;
@@ -86,12 +87,14 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
     bool ue_isfp[ZERO_CC_TRAMP_MAX_UNITS];
     int  ue_reg[ZERO_CC_TRAMP_MAX_UNITS];
     int  ue_stk[ZERO_CC_TRAMP_MAX_UNITS];
+    bool ue_f32[ZERO_CC_TRAMP_MAX_UNITS] = {0};
+    bool ue_hi4[ZERO_CC_TRAMP_MAX_UNITS] = {0};
     int ue_n = 0, e_gpr = has_sret, e_fp = 0, e_shared = 0;
     int ue_img[ZERO_CC_TRAMP_MAX_UNITS] = {0};
     for (size_t ui = 0; ui < U && ue_n < ZERO_CC_TRAMP_MAX_UNITS; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
         int slots = zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
-        bool isfp = zero_cc_tramp_unit_is_fp(t);
+        bool isfp = zero_cc_tramp_unit_is_fp_isa(t, c->tgt.isa);
         int top = zc_rv_tramp_record(c, t, entry_gpr_off, entry_fp_off, &e_gpr, &e_fp, &img);
         if (top) {
             for (int w = 0; w < slots && ue_n < ZERO_CC_TRAMP_MAX_UNITS; w++) {
@@ -114,6 +117,21 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
                 ue_isfp[ue_n] = false;
                 if (e_gpr < 8) { ue_reg[ue_n] = e_gpr++; ue_stk[ue_n] = -1; }
                 else           { ue_reg[ue_n] = -1;      ue_stk[ue_n] = e_shared++; }
+                ue_n++;
+            }
+            continue;
+        }
+        if (!is_32 && isfp && zc_tramp_is_f32_cx(t) && e_fp + 2 > 8 &&
+            ue_n + 2 <= ZERO_CC_TRAMP_MAX_UNITS) {
+            /* LP64D: packed 2-float aggregate falls back to 1 GPR/stack word without consuming fa7. */
+            int reg = e_gpr < 8 ? e_gpr++ : -1;
+            int stk = reg < 0 ? e_shared++ : -1;
+            for (int w = 0; w < 2; w++) {
+                ue_isfp[ue_n] = false;
+                ue_reg[ue_n] = reg;
+                ue_stk[ue_n] = stk;
+                ue_f32[ue_n] = true;
+                ue_hi4[ue_n] = (w == 1);
                 ue_n++;
             }
             continue;
@@ -152,7 +170,7 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
         }
         const ZeroCCType *t = &nf->nested_capture_types[ci];
         int slots = zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
-        bool isfp = zero_cc_tramp_unit_is_fp(t);
+        bool isfp = zero_cc_tramp_unit_is_fp_isa(t, c->tgt.isa);
         bool big_struct = (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) &&
                           !zero_cc_type_is_vector(t) && t->size > (size_t)(is_32 ? 8 : 16);
         int words = (int)((t->size + (size_t)(gpr_sz - 1)) / (size_t)gpr_sz);
@@ -192,7 +210,7 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
     for (size_t ui = 0; ui < U; ui++) {
         const ZeroCCType *t = &nf->param_types[C + ui];
         int slots = zero_cc_tramp_unit_slots_isa(t, c->tgt.isa);
-        bool isfp = zero_cc_tramp_unit_is_fp(t);
+        bool isfp = zero_cc_tramp_unit_is_fp_isa(t, c->tgt.isa);
         if (!is_32 && !isfp && t->size == 16 && t->align == 16 && gpr_run >= 8 &&
             (decl_stack_run & 1) && n < ZERO_CC_TRAMP_MAX_UNITS) /* unused pad word */
             u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++,
@@ -200,6 +218,7 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;
+            u[n].f32 = ue_f32[j];
             u[n].fin_slot = isfp ? (fp_run < 8 ? fp_run++ : -1)
                                  : (gpr_run < 8 ? gpr_run++ : -1);
             u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
@@ -221,6 +240,7 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
                 u[n].src = 3;
                 u[n].src_off = entry_st_off + gpr_sz * ue_stk[j];
             }
+            if (ue_hi4[j]) u[n].src_off -= 4;
             n++;
             j++;
         }
@@ -317,7 +337,7 @@ tramp_frame:;
             case 1:  /* entry GPR save */
             case 2:  /* entry FP save */
             case 3:  /* entry stack save */
-                riscv_emit_u32(c, rv64_I(dst, RV64_S0, 3, -a->src_off, 0x07));
+                riscv_emit_u32(c, rv64_I(dst, RV64_S0, a->f32 ? 2 : 3, -a->src_off, 0x07));
                 break;
             default: break;
             }
@@ -354,7 +374,7 @@ tramp_frame:;
                 case 1:
                 case 2:
                 case 3:
-                    riscv_emit_u32(c, rv64_I(28, RV64_S0, 3, -a->src_off, 0x07));
+                    riscv_emit_u32(c, rv64_I(28, RV64_S0, a->f32 ? 2 : 3, -a->src_off, 0x07));
                     break;
                 default: break;
                 }

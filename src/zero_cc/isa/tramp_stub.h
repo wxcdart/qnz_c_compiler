@@ -51,11 +51,25 @@ static inline bool zero_cc_tramp_unit_is_fp(const ZeroCCType *t) {
     return (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE);
 }
 
+static inline bool zc_tramp_is_quad_cx(const ZeroCCType *t) {
+    return t && t->is_complex && t->tag == TYPE_DOUBLE &&
+           ((t->base && t->base->size == 16) || t->size == 32);
+}
+
+static inline bool zc_tramp_is_f32_cx(const ZeroCCType *t) {
+    return t && t->is_complex && t->tag == TYPE_FLOAT;
+}
+
+static inline bool zero_cc_tramp_unit_is_fp_isa(const ZeroCCType *t, ZeroCCISA isa) {
+    if (isa == ISA_RISCV64 && zc_tramp_is_quad_cx(t)) return false;
+    return zero_cc_tramp_unit_is_fp(t);
+}
+
 /* A user parameter of a nested function: scalar float/double, or on x86-64
  * a one-word float/double record, which also arrives in an XMM register. */
 static inline bool zc_tramp_param_is_fp(const ZeroCCCompiler *c, const ZeroCCFunction *nf,
                                         const ZeroCCType *t) {
-    return zero_cc_tramp_unit_is_fp(t) || zc_sysv_sse8(c, t, nf->is_ms_abi);
+    return zero_cc_tramp_unit_is_fp_isa(t, c->tgt.isa) || zc_sysv_sse8(c, t, nf->is_ms_abi);
 }
 
 /* Stack words of a parameter that is MEMORY class at 16 bytes or less, else 0. */
@@ -85,6 +99,7 @@ static inline bool zc_tramp_record_spills(const ZeroCCCompiler *c, const ZeroCCF
 
 /* Number of ABI units this type occupies in the argument stream. */
 static inline int zero_cc_tramp_unit_slots_isa(const ZeroCCType *t, ZeroCCISA isa) {
+    if (isa == ISA_RISCV64 && zc_tramp_is_quad_cx(t)) return 1;
     if (zero_cc_tramp_unit_is_fp(t)) return t->is_complex ? 2 : 1;
     if ((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && t->is_vla_struct)
         return 2; /* (hidden pointer, total size) GPR pair */
@@ -143,6 +158,7 @@ typedef struct {
     bool is_fp;      /* FP stream vs GPR stream */
     bool word;       /* Sprint 750: 4-byte AArch32 group word; fin_slot
                       * is an S lane when is_fp, else a GPR */
+    bool f32;        /* 32-bit float unpacked from a 64-bit slot */
     int  fin_slot;   /* final register slot (0..cap-1), -1 = final stack */
     int  fin_stack;  /* final stack unit index, -1 = final register */
     int  src;        /* one of the TRAMP_UNIT_SRC_* values above */
@@ -427,7 +443,8 @@ static inline bool zc_tramp_fixed_scalar(const ZeroCCFunction *nf) {
 
 static inline bool zc_tramp_ilp32_sret(const ZeroCCCompiler *c,
                                       const ZeroCCFunction *nf) {
-    return (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32) &&
+    return (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32 ||
+            c->tgt.isa == ISA_RISCV64) &&
            zero_cc_abi_type_uses_sret_var(c, &nf->return_type,
                                           nf->is_ms_abi, nf->is_variadic);
 }
