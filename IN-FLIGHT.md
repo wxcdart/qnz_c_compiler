@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1448 | [signal.h must coexist with glibc sys/wait.h](in-flight/1448.md) | Instinct compiler lane | claimed | `9e958e5d82ed64cee016a6c4e1204e02dbcc4511` | 2027-01-06T16:50:45-05:00 |  |
+| 1449 | [Preserve VREG_0/VREG_2 before stack-slot LEA in integer complex return capture (Joint 11)](in-flight/1449.md) | Develop | claimed | `fafc1fc4d8f1112782b4087bb0f479a8587a6182` | 2027-01-06T16:58:00-05:00 |  |
 
 ## Parked claims
 
