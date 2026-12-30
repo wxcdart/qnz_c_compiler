@@ -192,6 +192,7 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
          * whose address clobbers the return reg (Sprint 567/569, test 68). */
         if (zero_cc_type_is_vector(&cur_fn->return_type) || zero_cc_type_is_vector(&callee_fn->return_type) ||
             zero_cc_type_is_complex(&cur_fn->return_type) || zero_cc_type_is_complex(&callee_fn->return_type) ||
+            zc_zt_is_quad(c, &cur_fn->return_type) || zc_zt_is_quad(c, &callee_fn->return_type) ||
             cur_fn->return_type.tag == TYPE_STRUCT || cur_fn->return_type.tag == TYPE_UNION ||
             callee_fn->return_type.tag == TYPE_STRUCT || callee_fn->return_type.tag == TYPE_UNION) return false;
         /* Return types compatibility */

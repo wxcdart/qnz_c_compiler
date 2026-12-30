@@ -115,6 +115,18 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
             }
             continue;
         }
+        if (isfp && zc_tramp_is_quad_scalar(t) && e_fp >= 8 &&
+            ue_n + 2 <= ZERO_CC_TRAMP_MAX_UNITS) {
+            e_shared += e_shared & 1;
+            for (int w = 0; w < 2; w++) {
+                ue_isfp[ue_n] = false;
+                ue_reg[ue_n] = -1;
+                ue_stk[ue_n] = e_shared++;
+                ue_n++;
+            }
+            e_fp++;
+            continue;
+        }
         for (int w = 0; w < slots; w++) {
             int sidx = (isfp ? e_fp : e_gpr) + w;
             ue_isfp[ue_n] = isfp;
@@ -223,6 +235,26 @@ void zero_cc_aarch64_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf
                                                .src = 3, .src_off = entry_st_off + 8 * ue_stk[j]};
                 }
             }
+            continue;
+        }
+        if (isfp && zc_tramp_is_quad_scalar(t) && fp_run >= 8) {
+            if ((decl_stack_run & 1) && n < ZERO_CC_TRAMP_MAX_UNITS)
+                u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++, .src = 6};
+            if (ue_isfp[j]) {
+                int base = entry_fp_off + 16 * ue_reg[j++];
+                for (int w = 0; w < 2; w++) {
+                    if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
+                    u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++,
+                                               .src = 2, .src_off = base - 8 * w};
+                }
+            } else {
+                for (int w = 0; w < 2; w++, j++) {
+                    if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
+                    u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++,
+                                               .src = 3, .src_off = entry_st_off + 8 * ue_stk[j]};
+                }
+            }
+            fp_run++;
             continue;
         }
         for (int w = 0; w < slots; w++) {

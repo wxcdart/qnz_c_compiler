@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-30T22:46:47Z
+timestamp: 2026-12-30T23:04:48Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-30 — Updated `isa-backends.md`
+- Sprint 1457: Fix AArch64 and RV64 typedef long double parameter and trampoline ABI
 
 ## 2026-12-30 — Updated `isa-backends.md`
 - Sprint 1456: Fix AArch32 unaligned VFP load/store for packed structs

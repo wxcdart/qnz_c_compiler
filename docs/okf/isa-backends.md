@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-30T22:46:47Z
+timestamp: 2026-12-30T23:04:48Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -286,6 +286,12 @@ or branch, rather than keeping a scratch ordering value across the IR.
   (`OP_VLOADSD`/`OP_VSTORESD`/`OP_VLOADSS`/`OP_VSTORESS` and non-4B-aligned
   frame offsets) through a stack slot using `lr` + saved `r0`, clearing
   packed-struct `SIGBUS` across both raw and text paths.
+- AArch64 & RV64 scalar `long double` (1457): `zero_cc_declarator_stack.h`
+  preserves `is_long_double` from `typedef long double` on all binary128
+  targets; `zc_tramp_is_quad_scalar` routes RV64 scalar `long double`
+  through 2 GPR/stack units and AArch64 spilled `long double` through
+  16B-aligned stack slots; `zc_try_lower_tail_call` refuses sibling TCO
+  on `zc_zt_is_quad` returns.
 - RV32: objects marked ilp32d for GCC interop (583, only with 584);
   named float register arguments NaN-boxed, named float/double overflow
   marshalled through integer registers and stack, mirrored in callee

@@ -202,6 +202,18 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
                 }
                 continue;
             }
+            if (isfp && zc_tramp_is_quad_scalar(t) && e_fp >= 8 &&
+                ue_n + 2 <= ZERO_CC_TRAMP_MAX_UNITS) {
+                e_shared += e_shared & 1;
+                for (int w = 0; w < 2; w++) {
+                    ue_isfp[ue_n] = false;
+                    ue_reg[ue_n] = -1;
+                    ue_stk[ue_n] = e_shared++;
+                    ue_n++;
+                }
+                e_fp++;
+                continue;
+            }
         }
         if (c->tgt.isa == ISA_RISCV64 && !isfp && t->size == 16 && t->align == 16 && e_gpr >= 8)
             e_shared += e_shared & 1; /* 16-byte stack slot */
@@ -365,6 +377,26 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
                                                   .src = 3, .src_off = p->entry_st_off + p->word * ue_stk[j]};
                 }
             }
+            continue;
+        }
+        if (c->tgt.isa == ISA_AARCH64 && isfp && zc_tramp_is_quad_scalar(t) && fp_run >= 8) {
+            if ((decl_stack_run & 1) && n < ZERO_CC_TRAMP_MAX_UNITS)
+                p->u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++, .src = 6};
+            if (ue_isfp[j]) {
+                int base = p->entry_fp_off + p->fp_stride * ue_reg[j++];
+                for (int w = 0; w < 2; w++) {
+                    if (n >= ZERO_CC_TRAMP_MAX_UNITS) return false;
+                    p->u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++,
+                                                  .src = 2, .src_off = base - 8 * w};
+                }
+            } else {
+                for (int w = 0; w < 2; w++, j++) {
+                    if (n >= ZERO_CC_TRAMP_MAX_UNITS) return false;
+                    p->u[n++] = (ZeroCCTrampUnit){.fin_slot = -1, .fin_stack = decl_stack_run++,
+                                                  .src = 3, .src_off = p->entry_st_off + p->word * ue_stk[j]};
+                }
+            }
+            fp_run++;
             continue;
         }
         for (int w = 0; w < slots; w++) {
