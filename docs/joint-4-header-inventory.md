@@ -953,3 +953,10 @@ Declared the 76 remaining musl `pthread.h` functions, split into
 `src/zero_cc/core/virtual_headers_pthread.h` with musl-compatible
 `pthread_*_t` layouts (LP64 and ILP32) and AArch32 `__*_time64`
 redirects. The unresolved ledger dropped from 270 to 118 name/mode checks.
+
+## Sprint 1446: math.h long double
+
+Declared the 59 remaining musl `long double` `math.h` functions and split
+`math.h` into `src/zero_cc/core/virtual_headers_math.h`. The default virtual
+unresolved ledger dropped from 118 to 0 name/mode checks (1,560 present,
+46 exact exclusions, 0 unresolved).

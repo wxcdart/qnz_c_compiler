@@ -10,6 +10,11 @@
   alignment 8. Unsupported alignment (not a power of two up to
   16 MiB) now fails the link naming the section or symbol instead
   of silently capping.
+- Sprint 1446: Joint 4 `math.h` long double musl parity (59 unresolved names).
+  Split `math.h` into `src/zero_cc/core/virtual_headers_math.h` and cleared
+  `tools/verify/header_default_unresolved.json` to 0 unresolved names (1,560
+  present, 46 exact exclusions, 0 unresolved).
+
 - Sprint 1445: Joint 4 `pthread.h` musl parity (76 unresolved names). Split
   `pthread.h` into `src/zero_cc/core/virtual_headers_pthread.h` with
   musl-sized `pthread_*_t` layouts (LP64 and ILP32) and AArch32 `__*_time64`
