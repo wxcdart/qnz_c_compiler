@@ -10,6 +10,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1418 | [RVV coverage probe gaps, bugs-first under QEMU](in-flight/1418.md) | Develop | claimed | `eef45224` | 2027-01-05T21:57:00-05:00 | 1 |
 | 1419 | [Win64 COFF unwind tables for -c and multi-file emission](in-flight/1419.md) | Develop | claimed | `eef45224` | 2027-01-05T21:57:00-05:00 | 2 after 1418 |
+| 1420 | [Claims check fail-closed in landing lease land path](in-flight/1420.md) | Develop | claimed | `5459fbf6` | 2027-01-05T22:20:00-05:00 | 3 after 1418,1419 |
 
 ## Parked claims
 
