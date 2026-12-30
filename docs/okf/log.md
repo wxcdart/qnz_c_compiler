@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-30 — Updated `build-and-verification.md`
+- **Sprint 1447** — hosted ABI matrix toolchain setup keeps its x86-64 musl out of `build/`
+
+## 2026-12-30 — Updated `build-and-verification.md`
 - **Sprint 1438** — ABI matrix (`make test-abi-matrix`) runs in the Heavy workflow with pinned cross toolchains
 
 ## 2026-12-30 — Updated `own-linker.md`

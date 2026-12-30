@@ -27,9 +27,10 @@ fetch armv7-eabihf 9b7e25a74e87dac1e05d399444295e254a3073a056101e3197a859490e570
 fetch riscv64-lp64d 5807565bd7af28d6be94d3e1a7da9f40d9a1875c741191a62c4c8024fd9467df
 fetch riscv32-ilp32d 716cdf72fbac22707547691c656c50f8c0011d5251668d0aa1bb72ec48083192
 
-# x86-64 and win64 rows: the repo's own musl, built by the pinned host gcc.
-make -C "$REPO" -j"$(nproc)" musl HOST_GCC="$ROOT/boot/x86-64/bin/x86_64-linux-gcc"
-ln -sf "$REPO/build/bin/musl-gcc" "$ROOT/bin/musl-gcc-x86_64"
+# x86-64 and win64 rows: the repo's own musl, built by the pinned host gcc into
+# its own BUILD_DIR, so the later ZeroCC build does not pick up build/bin/musl-gcc.
+make -C "$REPO" -j"$(nproc)" musl BUILD_DIR="$ROOT/musl-host" HOST_GCC="$ROOT/boot/x86-64/bin/x86_64-linux-gcc"
+ln -sf "$ROOT/musl-host/bin/musl-gcc" "$ROOT/bin/musl-gcc-x86_64"
 
 cross() { # arch compiler host extra-flags
     bash "$REPO/tools/toolchain/setup_musl_cross.sh" --arch "$1" --ccbin "$2" --host "$3" \
