@@ -10,6 +10,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1452 | [AArch64 and RV64 cfloat/cldouble nested trampolines](in-flight/1452.md) | Walter Chang | implementing | `a840e03c` | 2026-12-31T22:26:18Z |  |
 | 1453 | [AArch32 cint and v2sf/v2si variadic ABI](in-flight/1453.md) | Walter Chang | implementing | `060e6808` | 2026-12-31T22:33:50Z | after 1452 |
+| 1455 | [AArch32 HVA vector struct ABI](in-flight/1455.md) | Walter Chang | implementing | `89e71691` | 2026-12-31T22:40:53Z | after 1452,1453 |
 
 ## Parked claims
 
