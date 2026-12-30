@@ -5,10 +5,18 @@
 #include "zero_cc/core/virtual_headers_time.h"
 
 /* Owns the virtual signal.h and poll.h payloads (Sprint 1444). Feature
- * guards follow musl features.h; ARM time64 symbol names follow its __REDIR. */
+ * guards follow musl features.h; ARM time64 symbol names follow its __REDIR.
+ * On a glibc host, headers that are not virtual (sys/wait.h, sys/select.h,
+ * ucontext.h) pull glibc's bits/types after these, so the shared types use
+ * glibc's include guards, in both orders (Sprint 1448). */
 #define ZC_SIGNAL_SIGSET_T \
     "#ifndef __DEFINED_sigset_t\n" \
-    "typedef struct __sigset_t { unsigned long __bits[128/sizeof(long)]; } sigset_t;\n" \
+    "#ifndef ____sigset_t_defined\n#define ____sigset_t_defined\n" \
+    "typedef struct { unsigned long __val[128/sizeof(long)]; } __sigset_t;\n" \
+    "#endif\n" \
+    "#ifndef __sigset_t_defined\n#define __sigset_t_defined 1\n" \
+    "typedef __sigset_t sigset_t;\n" \
+    "#endif\n" \
     "#define __DEFINED_sigset_t\n" \
     "#endif\n"
 
@@ -78,9 +86,15 @@ static inline const char *zc_builtin_signal_h(void) {
         "#define SI_ASYNCNL (-60)\n#define SI_TKILL (-6)\n#define SI_SIGIO (-5)\n"
         "#define SI_ASYNCIO (-4)\n#define SI_MESGQ (-3)\n#define SI_TIMER (-2)\n"
         "#define SI_QUEUE (-1)\n#define SI_USER 0\n#define SI_KERNEL 128\n"
+        "#ifndef __stack_t_defined\n#define __stack_t_defined 1\n"
         "struct sigaltstack { void *ss_sp; int ss_flags; size_t ss_size; };\n"
         "typedef struct sigaltstack stack_t;\n"
+        "#endif\n"
+        "#ifndef ____sigval_t_defined\n#define ____sigval_t_defined\n"
         "union sigval { int sival_int; void *sival_ptr; };\n"
+        "typedef union sigval __sigval_t;\n"
+        "#endif\n"
+        "#ifndef __siginfo_t_defined\n#define __siginfo_t_defined 1\n"
         "typedef struct {\n"
         "  int si_signo, si_errno, si_code;\n"
         "  union {\n"
@@ -126,6 +140,7 @@ static inline const char *zc_builtin_signal_h(void) {
         "#define si_call_addr __si_fields.__sigsys.si_call_addr\n"
         "#define si_syscall __si_fields.__sigsys.si_syscall\n"
         "#define si_arch    __si_fields.__sigsys.si_arch\n"
+        "#endif\n"
         "struct sigaction {\n"
         "  union { void (*sa_handler)(int); void (*sa_sigaction)(int, siginfo_t *, void *); } __sa_handler;\n"
         "  sigset_t sa_mask;\n"

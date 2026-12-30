@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-30 — Updated `frontend-and-types.md`
+- **Sprint 1448** — built-in `signal.h` / `pthread.h` types share glibc include guards; `<sys/wait.h>` compiles again
+
 ## 2026-12-30 — Updated `build-and-verification.md`
 - **Sprint 1447** — hosted ABI matrix toolchain setup keeps its x86-64 musl out of `build/`
 
