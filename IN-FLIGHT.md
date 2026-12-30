@@ -12,6 +12,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1443 | [Own-linker NOLOAD, section routing, startup arrays (Joint 8)](in-flight/1443.md) | Develop | claimed | `fb6e6880` | 2027-01-06T15:22:07-05:00 | 2 after 1441,1442 |
 | 1437 | [AArch32 variadic vectors and doubleword padding for unnamed expression arguments (Joint 11)](in-flight/1437.md) | Instinct compiler lane | claimed | `daf69e05c126c5ee8dc31c073caf8e14aa481ebf` | 2027-01-06T14:10:09-05:00 |  |
 | 1438 | [Run the ABI matrix in hosted CI (Joint 11 slice H)](in-flight/1438.md) | Instinct compiler lane | claimed | `48e38e3a06da113d411fbacf086c8e4db4947bd2` | 2027-01-06T14:14:18-05:00 |  |
+| 1444 | [signal.h and poll.h parity with musl (Joint 4)](in-flight/1444.md) | Develop | claimed | `d227dccfcc45775a6bf7745a579dbc012ac52dbe` | 2027-01-06T15:25:00-05:00 |  |
 
 ## Parked claims
 
