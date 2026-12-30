@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1463: the own-linker's ARM GOT is sized from live `R_ARM_GOT_BREL` demand. More than 256
+  distinct targets previously got offset 0 written silently, and every ARM link reserved an
+  unconditional 1 KiB GOT even with no GOT use, breaking tight-RAM links.
+
 - Sprint 1462: `mmap` and `lseek` in zero_rt work in static 32-bit (AArch32, RV32) programs.
   `mmap` took a 64-bit length where callers pass `size_t`, so it always failed, and `lseek` took a
   `long` offset against the 64-bit `off_t` the headers declare. `munmap` and `mprotect` take

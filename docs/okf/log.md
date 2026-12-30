@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-30 — Updated `own-linker.md`
+- **Sprint 1463** — ARM GOT sized from live `R_ARM_GOT_BREL` demand: no 256-slot cap
+  (excess targets silently got offset 0), no unconditional 1 KiB reserve.
+
 ## 2026-12-30 — Updated `zero-rt.md`
 - **Sprint 1462** — 32-bit `mmap` and `lseek` match the `size_t` and `off_t` the headers declare
 

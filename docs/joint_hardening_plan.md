@@ -446,6 +446,18 @@ the fix is reserve-before-layout, not unfreezing.
 **Done when** — met at 938/940. Reopen only on a new instance, which
 gets its own bugs-first sprint plus a fixture.
 
+**Reopened instances.** The 2026-12-30 linker-layout probe found new
+instances before the freeze or in emit-ordering assumptions, none
+tripping the 938 guard: alignment above page size discarded
+(1442), `(NOLOAD)`/section-routing/startup-array silent loss and a
+`.text (NOLOAD)` segfault (1443), ARM GOT capped at 256 slots with an
+unconditional 1 KiB reserve (1463, sized from live `R_ARM_GOT_BREL`
+demand), and a script-validation family — explicit VMA without
+MEMORY, overlapping/outside-region placement, unknown `AT>` region,
+custom sections, script order, `*(COMMON)`, `SUBALIGN`, and reversed
+section order producing non-ELF output at rc0 — addressed by the
+fail-loudly validation slice that follows 1463.
+
 ## Joint 9 — Declaration and type identity
 
 **Evidence.** Fresh probe 2026-12-23 at `acd7bca5` (gcc-15 oracle,

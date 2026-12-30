@@ -1322,6 +1322,88 @@ def case_strip_bss_preservation():
         check("strip_bss_preservation", ok, detail)
 
 
+def _arm_got_object(path, count):
+    """Synthesize an ELF32 ARM object: _start plus `count` data symbols,
+    each referenced by one R_ARM_GOT_BREL relocation in .text."""
+    def strs(names):
+        blob, off = b"\0", {}
+        for n in names:
+            off[n] = len(blob)
+            blob += n.encode() + b"\0"
+        return blob, off
+    symnames = ["_start"] + [f"v{i}" for i in range(count)]
+    strtab, soff = strs(symnames)
+    shnames = [".text", ".data", ".rel.text", ".symtab", ".strtab", ".shstrtab"]
+    shstrtab, shoff = strs(shnames)
+    text = struct.pack("<II", 0xE3A00000, 0xE12FFF1E) + b"\0\0\0\0" * count
+    data = b"".join(struct.pack("<I", i) for i in range(count))
+    rel = b"".join(struct.pack("<II", 8 + 4 * i, ((2 + i) << 8) | 26)
+                   for i in range(count))
+    syms = [struct.pack("<IIIBBH", 0, 0, 0, 0, 0, 0),
+            struct.pack("<IIIBBH", soff["_start"], 0, 8, 0x12, 0, 1)]
+    syms += [struct.pack("<IIIBBH", soff[f"v{i}"], 4 * i, 4, 0x11, 0, 2)
+             for i in range(count)]
+    secs = [(".text", 1, 0x6, text, 4, 0, 0, 0),
+            (".data", 1, 0x3, data, 4, 0, 0, 0),
+            (".rel.text", 9, 0, rel, 4, 4, 1, 8),
+            (".symtab", 2, 0, b"".join(syms), 4, 5, 1, 16),
+            (".strtab", 3, 0, strtab, 1, 0, 0, 0),
+            (".shstrtab", 3, 0, shstrtab, 1, 0, 0, 0)]
+    off, blobs, placed = 52, [], []
+    for name, typ, flags, blob, al, link, info, ent in secs:
+        pad = (-off) % al
+        blobs.append(b"\0" * pad)
+        off += pad
+        placed.append((name, typ, flags, len(blob), al, link, info, ent, off))
+        blobs.append(blob)
+        off += len(blob)
+    eh = struct.pack("<16sHHIIIIIHHHHHH",
+                     b"\x7fELF\x01\x01\x01" + b"\0" * 9,
+                     1, 40, 1, 0, 0, off, 0x05000000, 52, 0, 0, 40, 7, 6)
+    sh = [struct.pack("<IIIIIIIIII", *([0] * 10))]
+    for name, typ, flags, size, al, link, info, ent, o in placed:
+        sh.append(struct.pack("<IIIIIIIIII", shoff[name], typ, flags, 0, o,
+                              size, link, info, al, ent))
+    with open(path, "wb") as f:
+        f.write(eh + b"".join(blobs) + b"".join(sh))
+
+
+def case_arm32_got_demand():
+    """Sprint 1463: GOT sized from live R_ARM_GOT_BREL demand -- 300
+    distinct targets all get slots (old 256 cap wrote offset 0), and a
+    link with no GOT use reserves no 1 KiB."""
+    with tempfile.TemporaryDirectory(prefix="zc-arm32-got-") as work:
+        for count in (300, 0):
+            label = f"arm32_got_demand_{count}"
+            obj, exe = os.path.join(work, "got.o"), os.path.join(work, "app")
+            _arm_got_object(obj, count)
+            rc, _, err = zc(["--target", "aarch32", "--zerocc-link",
+                             "--no-zerocc-rt", obj, "-o", exe])
+            if rc:
+                check(label, False, f"link failed: {err.strip()}")
+                continue
+            with open(exe, "rb") as f:
+                img = f.read()
+            e_shoff, = struct.unpack_from("<I", img, 32)
+            secs = [struct.unpack_from("<IIIIII", img, e_shoff + 40 * i)
+                    for i in range(6)]
+            text_off, data_addr, data_off, data_size = (
+                secs[1][4], secs[2][3], secs[2][4], secs[2][5])
+            if count == 0:
+                check(label, data_size < 1024,
+                      f".data size {data_size} still reserves a GOT")
+                continue
+            slots = struct.unpack_from(f"<{count}I", img, text_off + 8)
+            vals = [struct.unpack_from("<I", img, data_off + s)[0]
+                    for s in slots]
+            ok = (all(s != 0 for s in slots) and
+                  all(v == data_addr + 4 * i for i, v in enumerate(vals)) and
+                  data_size == 8 * count)
+            check(label, ok,
+                  f"zero slots={sum(s == 0 for s in slots)} "
+                  f"data_size={data_size}")
+
+
 def case_arm32_abs32_addend():
     name = "arm32_abs32_addend"
     assembler = shutil.which("arm-linux-gnueabihf-as") or shutil.which("arm-linux-as")
@@ -1521,6 +1603,8 @@ def main(argv=None):
     case_riscv32_run("rv32_data", ["a64_data.c"])
     case_riscv32_run("rv32_ar", ["hi_main.c", "hi_impl.c"], archives_of=(1,))
 
+    print("-- ARM32 GOT demand sizing (Sprint 1463) --")
+    case_arm32_got_demand()
     print("-- ARM32 ABS32 addends (QEMU) --")
     case_arm32_abs32_addend()
     print("-- Hosted ARM32 float ABI attributes (QEMU) --")

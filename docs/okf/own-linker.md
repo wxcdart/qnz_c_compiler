@@ -441,13 +441,21 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
       - **Mach-O (`macho_writer.c`)**: Roots seeded from `_main`/`main`/`_start` (or exported symbols for dylibs); worklist BFS traverses symbol-index and section-ordinal relocations across objects; dead sections are stripped from `__text`, `__cstring`, `__data`, `__bss` and suppressed from pulling unused external symbols into `__stubs`.
 
 13. **ARM synthesized GOT reservation (Sprint 920)**:
-    - The 256-entry GOT for `R_ARM_GOT_BREL` is reserved at the end of
+    - The GOT for `R_ARM_GOT_BREL` is reserved at the end of
       `.data` in `layout_sections` before VMA/LMA allocation, shared by the
       script and non-script paths, with the section content zero-extended
       to cover it. Reserving by cursor bump alone segfaulted `emit_exec`
       (`memcpy` from NULL) when no input contributed `.data`, over-read the
       heap when one did, and on the script path placed `_sbss` before
       `_edata` because region accounting ran before the reservation.
+
+    - Sprint 1463 sizes the reservation from live `R_ARM_GOT_BREL`
+      demand (one slot per relocation, an upper bound on distinct
+      targets): the fixed 256-entry table silently wrote offset 0 for
+      targets past the cap, and the unconditional 1 KiB reserve broke
+      tight-RAM links with no GOT use. Regression:
+      `arm32_got_demand_{300,0}` in `tools/verify/linker_tests.py`
+      (synthesized ARM object, no cross tools needed).
 
 14. **External SHN_COMMON allocation (Sprint 928)**:
     - Commons from external `-fcommon` objects merge by max size and max

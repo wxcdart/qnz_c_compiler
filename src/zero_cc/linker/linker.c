@@ -151,7 +151,8 @@ typedef struct ZcLink {
     /* ARM (EM_ARM) synthesized .got at the end of .data for R_ARM_GOT_BREL. */
     uint32_t arm_got_off;
     uint32_t arm_got_count;
-    uint32_t arm_got_vals[256];
+    uint32_t arm_got_cap; /* slots reserved from live GOT_BREL demand (1463) */
+    uint32_t *arm_got_vals;
     /* Static-PIE (ET_DYN) link: sections are laid out from base 0, every
      * R_X86_64_64 becomes an R_X86_64_RELATIVE entry in .rela.dyn, and the
      * linker-generated _start stub applies them at startup (musl 1.2.6 has
@@ -846,6 +847,7 @@ int linker_reserve_thunks_x86_64(ZcLink *L, char *err, size_t errsz) {
 #include "zero_cc/linker/linker_place.h"
 
 #include "zero_cc/linker/linker_init_array.h"
+#include "zero_cc/linker/linker_arm_got.h"
 
 /* Index of a named script region, or -1 (aliases resolved). */
 static int script_region_idx(const ZcLinkScript *sc, const char *name) {
@@ -1013,16 +1015,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         }
     }
 
-    /* ARM GOT reserve before VMA allocation, zero-extended (920). */
-    if (L->machine == 40 /* EM_ARM */) {
-        uint64_t got_off = (L->outsec[2].cursor + 3) & ~3ULL;
-        if (outsec_zero_extend(&L->outsec[2], got_off + 256 * 4) != 0) {
-            snprintf(err, errsz, "out of memory");
-            return -1;
-        }
-        L->arm_got_off = (uint32_t)got_off;
-        L->arm_got_count = 0;
-    }
+    if (arm_got_reserve(L, err, errsz) != 0) return -1;
 
     /* Script section attributes on canonical outputs (1443): NOLOAD
      * flips the output to SHT_NOBITS with its full reserved extent
@@ -1542,24 +1535,6 @@ int linker_precollect_riscv_pcrel(ZcLink *L, ZcRiscvPcrel **tab_out, size_t *cnt
     *tab_out = pcrel_tab;
     *cnt_out = pcrel_cnt;
     *cap_out = pcrel_cap;
-    return 0;
-}
-
-uint32_t linker_arm_got_slot(ZcLink *L, uint32_t target) {
-    for (uint32_t i = 0; i < L->arm_got_count; i++) {
-        if (L->arm_got_vals[i] == target) return L->arm_got_off + i * 4;
-    }
-    if (L->arm_got_count < 256 && L->outsec[2].content) {
-        uint32_t idx = L->arm_got_count++;
-        L->arm_got_vals[idx] = target;
-        uint32_t off = L->arm_got_off + idx * 4;
-        uint8_t *p = L->outsec[2].content + off;
-        p[0] = (uint8_t)target;
-        p[1] = (uint8_t)(target >> 8);
-        p[2] = (uint8_t)(target >> 16);
-        p[3] = (uint8_t)(target >> 24);
-        return off;
-    }
     return 0;
 }
 
@@ -2797,6 +2772,7 @@ done:
     free(L->sym_hash);
     free(L->map);
     free(L->rela_dyn);
+    free(L->arm_got_vals);
     free(L);
     return rc;
 }
