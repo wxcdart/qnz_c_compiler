@@ -6,7 +6,11 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1463 | [Joint 8 ARM GOT sized from actual demand](in-flight/1463.md) | Develop | claimed | `b6db70d9f34c415732d335b4c3f48c9410b55196` | 2027-01-06T18:55:20-05:00 |  |
+| 1464 | [Joint 8 linker script validation fails loudly](in-flight/1464.md) | Develop | claimed | `b6db70d9f34c415732d335b4c3f48c9410b55196` | 2027-01-06T18:55:20-05:00 | after 1463 |
+| 1465 | [Joint 4 virtual headers vs musl differential probe](in-flight/1465.md) | Develop | claimed | `b6db70d9f34c415732d335b4c3f48c9410b55196` | 2027-01-06T18:55:20-05:00 | after 1464 |
 
 ## Parked claims
 
