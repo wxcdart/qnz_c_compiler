@@ -370,6 +370,10 @@ aligned attribute on the record type does not count.
 RV64 stack alignment (1421): a 16-byte value with 16-byte alignment passed
 wholly on the stack starts an even slot (caller, callee entry and both nested
 stub emitters); variadic vector pairs align like aligned records.
+AAPCS32 C.5 (1422): a record splits between r0-r3 and the stack only while no
+argument is on the stack; a VFP overflow closes the split. Open: nested
+functions through pointers with VFP overflow plus a record, and records over
+8 bytes, which still pass by reference.
 RV64 LP64D records (1292, `ir/lowering/rv64_fp_record.h`): one or two FP leaves,
 or one FP and one integer leaf, use FA (and one A) register for named arguments
 and returns when both banks have room, else the integer convention. Unions and

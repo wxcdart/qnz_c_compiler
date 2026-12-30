@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1422: on AArch32, a record of 5 to 8 bytes no longer splits between r3 and the
+  stack once an earlier argument is on the stack (a ninth double, for example), matching
+  GCC. 24 known-wrong ABI matrix row directions are cleared.
 - Sprint 1421: on RV64, `__int128`, 16-byte vectors and 16-byte-aligned records passed
   wholly on the stack now start on a 16-byte slot, as GCC does, including through
   nested-function pointers. 24 known-wrong ABI matrix row directions are cleared.

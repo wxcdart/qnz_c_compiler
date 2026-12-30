@@ -130,6 +130,12 @@ static inline Abi32A32Words abi32_a32_place_words(int gpr, int stack,
     int room = 4 - r.core_first;
     if (room < 0) room = 0;
     r.core_words = (int)words < room ? (int)words : room;
+    /* C.5: no split once an argument is on the stack (VFP overflow). */
+    if (r.core_words > 0 && r.core_words < (int)words && stack > 0) {
+        r.core_first = 4;
+        r.core_words = 0;
+        if (align8) stack = abi32_a32_even_word(stack);
+    }
     r.stack_first = stack;
     return r;
 }

@@ -2173,6 +2173,14 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         zc_a32_align8_composite_pad(c, eff_param_count > 0 && param_idx >= 1 && param_idx <= eff_param_count
             ? eff_params[param_idx - 1].align : arg_struct_sym ? arg_struct_sym->type.align : 0,
             gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count, a32_unit8);
+    /* AAPCS32 C.5: no r3/stack split after a VFP overflow; r3 stays unused. */
+    if (c->tgt.isa == ISA_AARCH32 && arg_is_struct_u && !big_struct_ptr_conv && arg_struct_sz > 4 &&
+        arg_struct_sz <= 8 && *gp_stream == 3 && *stack_arg_count > 0) {
+        int dummy = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, dummy, 0);
+        lower_call_cx_word_slot(c, dummy, gp_regs_avail, gp_stream, int_arg_idx,
+                                int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+    }
     if (arg_is_vec_xmm) {
         c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
         c->loc.stack_frame += (int32_t)arg_struct_sz;
