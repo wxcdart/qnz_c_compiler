@@ -930,3 +930,11 @@ signatures on every target and runs the calls on x86-64, or elsewhere with
 Found while testing: the built-in `llabs`/`imaxabs` lowering was wrong for
 64-bit values on AArch32 (fixed in Sprint 1348). Not fixed: virtual `intmax_t`/`int64_t` are
 `long long` on LP64 where musl uses `long`.
+
+## Sprint 1434: time.h and sys/time.h
+
+Declared the 22 `time.h` and 7 `sys/time.h` names left in the unresolved
+ledger. `struct timeval` was two `long`s, 8 bytes on ILP32 where musl has 16,
+so musl's `gettimeofday` wrote past it on riscv32. The ledger went from 384 to
+326 name/mode checks. Strict `-std=c11` still exposes `gmtime_r`,
+`localtime_r`, `clock_gettime` and `nanosleep`, as before.

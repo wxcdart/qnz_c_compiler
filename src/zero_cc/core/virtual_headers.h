@@ -14,6 +14,7 @@
 #include "zero_cc/core/virtual_headers_stdatomic.h"
 #include "zero_cc/core/virtual_headers_stdio.h"
 #include "zero_cc/core/virtual_headers_stdlib.h"
+#include "zero_cc/core/virtual_headers_time.h"
 #include "zero_cc/core/virtual_headers_unistd.h"
 
 /* Freestanding C99 math.h (double + float families; the `long double`
@@ -529,54 +530,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#endif\n"
         );
     }
-    if (strcmp(name, "time.h") == 0) {
-        return strdup(
-            "#ifndef _TIME_H\n#define _TIME_H 1\n"
-            "#if " ZC_VIRTUAL_LINUX_LP64_STAT "\n"
-            ZC_VIRTUAL_LP64_TIMESPEC
-            "#elif " ZC_VIRTUAL_LINUX_ILP32_TIME64 "\n"
-            ZC_VIRTUAL_ILP32_TIMESPEC
-            "#else\n"
-            "typedef long time_t;\n"
-            "#endif\n"
-            "#ifdef __linux__\n"
-            "#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE) || defined(_DEFAULT_SOURCE) || defined(_ALL_SOURCE) || (!defined(_POSIX_SOURCE) && !defined(_POSIX_C_SOURCE) && !defined(_XOPEN_SOURCE) && !defined(__STRICT_ANSI__))\n"
-            "#define __tm_gmtoff tm_gmtoff\n#define __tm_zone tm_zone\n"
-            "#endif\n"
-            "struct tm { int tm_sec; int tm_min; int tm_hour; int tm_mday; int tm_mon; int tm_year;\n"
-            "  int tm_wday; int tm_yday; int tm_isdst; long __tm_gmtoff; const char *__tm_zone; };\n"
-            "#else\n"
-            "struct tm { int tm_sec; int tm_min; int tm_hour; int tm_mday; int tm_mon; int tm_year; int tm_wday; int tm_yday; int tm_isdst; };\n"
-            "#endif\n"
-            "#if " ZC_VIRTUAL_LINUX_ARM_TIME64 "\n"
-            "time_t time(time_t *t) __asm__(\"__time64\");\n"
-            "double difftime(time_t stop, time_t start) __asm__(\"__difftime64\");\n"
-            "struct tm *gmtime(const time_t *t) __asm__(\"__gmtime64\");\n"
-            "struct tm *localtime(const time_t *t) __asm__(\"__localtime64\");\n"
-            "char *ctime(const time_t *t) __asm__(\"__ctime64\");\n"
-            "#define CLOCK_REALTIME 0\n#define CLOCK_MONOTONIC 1\n"
-            "int clock_gettime(int clk_id, struct timespec *tp) __asm__(\"__clock_gettime64\");\n"
-            "int nanosleep(const struct timespec *rq, struct timespec *rm) __asm__(\"__nanosleep_time64\");\n"
-            "struct tm *gmtime_r(const time_t *t, struct tm *buf) __asm__(\"__gmtime64_r\");\n"
-            "struct tm *localtime_r(const time_t *t, struct tm *buf) __asm__(\"__localtime64_r\");\n"
-            "#else\n"
-            "time_t time(time_t *t);\n"
-            "double difftime(time_t stop, time_t start);\n"
-            "struct tm *gmtime(const time_t *t);\n"
-            "struct tm *localtime(const time_t *t);\n"
-            "char *ctime(const time_t *t);\n"
-            "#if !(" ZC_VIRTUAL_LINUX_LP64_STAT ") && !(" ZC_VIRTUAL_LINUX_ILP32_TIME64 ")\n"
-            "struct timespec { long tv_sec; long tv_nsec; };\n"
-            "#endif\n"
-            "#define CLOCK_REALTIME 0\n#define CLOCK_MONOTONIC 1\n"
-            "int clock_gettime(int clk_id, struct timespec *tp);\n"
-            "int nanosleep(const struct timespec *rq, struct timespec *rm);\n"
-            "struct tm *gmtime_r(const time_t *t, struct tm *buf);\n"
-            "struct tm *localtime_r(const time_t *t, struct tm *buf);\n"
-            "#endif\n"
-            "#endif\n"
-        );
-    }
+    if (strcmp(name, "time.h") == 0) return strdup(zc_builtin_time_h());
     if (strcmp(name, "unistd.h") == 0) return strdup(zc_builtin_unistd_h());
     if (strcmp(name, "fcntl.h") == 0) return strdup(zc_builtin_fcntl_h());
     if (strcmp(name, "sys/types.h") == 0) {
@@ -875,15 +829,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#endif\n"
         );
     }
-    if (strcmp(name, "sys/time.h") == 0) {
-        return strdup(
-            "#ifndef _SYS_TIME_H\n#define _SYS_TIME_H 1\n"
-            "struct timeval { long tv_sec; long tv_usec; };\n"
-            "int gettimeofday(struct timeval *tv, void *tz);\n"
-            "int utimes(const char *file, const struct timeval *tv);\n"
-            "#endif\n"
-        );
-    }
+    if (strcmp(name, "sys/time.h") == 0) return strdup(zc_builtin_sys_time_h());
     if (strcmp(name, "signal.h") == 0) {
         return strdup(
             "#ifndef _SIGNAL_H\n#define _SIGNAL_H 1\n"

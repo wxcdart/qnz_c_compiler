@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1434: the built-in `time.h` and `sys/time.h` declare the 29 musl names they lacked.
+  On 32-bit RISC-V and ARM, `struct timeval` was 8 bytes where musl's is 16, so
+  `gettimeofday` on RISC-V wrote past the struct; it now matches musl.
 - Sprint 1433: the virtual Linux `unistd.h` declares the 45 remaining musl functions (for
   example `sleep`, `fork`, `setuid` and `gethostname`) under musl's feature guards.
 - Sprint 1432: at `-O3`, a partially unrolled loop no longer computes a wrong trip count from

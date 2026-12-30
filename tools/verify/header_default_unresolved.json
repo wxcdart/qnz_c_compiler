@@ -169,38 +169,5 @@
     "sigtimedwait",
     "sigwait",
     "sigwaitinfo"
-  ],
-  "sys/time.h": [
-    "adjtime",
-    "futimes",
-    "futimesat",
-    "getitimer",
-    "lutimes",
-    "setitimer",
-    "settimeofday"
-  ],
-  "time.h": [
-    "asctime",
-    "asctime_r",
-    "clock",
-    "clock_getcpuclockid",
-    "clock_getres",
-    "clock_nanosleep",
-    "clock_settime",
-    "ctime_r",
-    "getdate",
-    "mktime",
-    "stime",
-    "strftime",
-    "strftime_l",
-    "strptime",
-    "timegm",
-    "timer_create",
-    "timer_delete",
-    "timer_getoverrun",
-    "timer_gettime",
-    "timer_settime",
-    "timespec_get",
-    "tzset"
   ]
 }

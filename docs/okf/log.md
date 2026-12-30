@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-30 — Updated `frontend-and-types.md`
+- **Sprint 1434** — virtual `time.h` / `sys/time.h` musl parity; 16-byte ILP32 `struct timeval`, AArch32 time64 names
+
+## 2026-12-30 — Updated `frontend-and-types.md`
 - Sprint 1430: _Complex _Float128 objects/values on x86-64; parameter/return residual diagnosed
 
 ## 2026-12-30 — Updated `optimization-passes.md`
