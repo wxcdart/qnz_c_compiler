@@ -74,6 +74,7 @@
 #define RT_SYS_OPEN        5
 #define RT_SYS_CLOSE       6
 #define RT_SYS_LSEEK       19
+#define RT_SYS_LLSEEK      140  /* _llseek */
 #define RT_SYS_GETPID      20
 #define RT_SYS_ACCESS      33
 #define RT_SYS_BRK         45
@@ -117,6 +118,7 @@
 #define RT_SYS_MMAP        222
 #define RT_SYS_MPROTECT    226
 #if __riscv_xlen == 32
+#define RT_SYS_LLSEEK       62
 #define RT_SYS_STATX        291
 #define RT_SYS_CLOCK_NANOSLEEP_TIME64 407
 #endif
@@ -190,9 +192,9 @@ long      zeroc_rt_clone(int (*fn)(void *), void *child_stack, unsigned long fla
                          void *arg, int *ptid, void *tls, int *ctid);
 int       zeroc_rt_futex_wait(int *uaddr, int val, const void *timeout);
 int       zeroc_rt_futex_wake(int *uaddr, int count);
-void     *zeroc_rt_mmap(void *addr, size_t length, int prot, int flags, int fd, long offset);
-int       zeroc_rt_munmap(void *addr, uint64_t length);
-int       zeroc_rt_mprotect(void *addr, uint64_t length, int prot);
+void     *zeroc_rt_mmap(void *addr, size_t length, int prot, int flags, int fd, int64_t offset);
+int       zeroc_rt_munmap(void *addr, size_t length);
+int       zeroc_rt_mprotect(void *addr, size_t length, int prot);
 int       zeroc_rt_sched_yield(void);
 int       zeroc_rt_gettid(void);
 void      zeroc_rt_exit(int status);        /* does not return */

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1462: `mmap` and `lseek` in zero_rt work in static 32-bit (AArch32, RV32) programs.
+  `mmap` took a 64-bit length where callers pass `size_t`, so it always failed, and `lseek` took a
+  `long` offset against the 64-bit `off_t` the headers declare. `munmap` and `mprotect` take
+  `size_t` too.
 - Sprint 1461: the built-in headers declare types musl has that were missing (`time_t`, `clock_t`,
   `id_t`, pthread types and more in `sys/types.h`; `ino_t`/`off_t` in `dirent.h`; `float_t`/`double_t`),
   and add `sys/select.h`, which `sys/types.h` and `sys/time.h` now include. `mmap` takes an `off_t`

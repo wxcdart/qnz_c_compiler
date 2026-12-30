@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-25T06:33:22Z
+timestamp: 2026-12-30T23:41:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -38,6 +38,8 @@ Sprint 925: package-neon CI stages the native sysroot with `make sysroot-x86_64 
 
 Sprint 909 separates the existing hashed lock pool and the new wide atomic entry points into `atomic.o`; pulling wide atomics no longer pulls the numeric helpers in `complex.o`. Every relevant JIT, full and slim runtime has the same lock-pool design, and all accesses to one object must use the same runtime instance. Both endpoints of a wide operation use sequentially consistent fences, and acquire/release on the shared bucket serializes all byte copies. Failed compare-exchange writes every observed byte to `expected`; success leaves `expected` untouched. Weak compare-exchange may be implemented as strong. These widths are never lock-free. The installed x86-64 native and AArch64 companion tests run GNU and C11 struct/vector cases with four contending threads, using no toolchain on `PATH`. Hosted interoperability with a separate libatomic lock pool, independent DSO instances, or other native runtimes is not supported.
 
+
+Sprint 1462: the public `mmap`, `munmap`, `mprotect` and `lseek` in `linux/os.c` use `size_t` lengths and 64-bit `off_t` offsets, as the built-in headers declare them. On AArch32 and RV32, `mmap` passes a page offset to `mmap2` and rejects unaligned offsets, and `lseek` uses `_llseek`. `test/isa_qemu/242_rt_mmap_offset.c` covers all of them.
 
 ## Layout (`zero_rt/`)
 

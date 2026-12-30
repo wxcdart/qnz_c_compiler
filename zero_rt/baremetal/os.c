@@ -116,17 +116,17 @@ int zeroc_rt_futex_wake(int *uaddr, int count) {
     return 0;
 }
 
-void *zeroc_rt_mmap(void *addr, size_t length, int prot, int flags, int fd, long offset) {
+void *zeroc_rt_mmap(void *addr, size_t length, int prot, int flags, int fd, int64_t offset) {
     (void)addr; (void)length; (void)prot; (void)flags; (void)fd; (void)offset;
     return (void *)-1;
 }
 
-int zeroc_rt_munmap(void *addr, uint64_t length) {
+int zeroc_rt_munmap(void *addr, size_t length) {
     (void)addr; (void)length;
     return -1;
 }
 
-int zeroc_rt_mprotect(void *addr, uint64_t length, int prot) {
+int zeroc_rt_mprotect(void *addr, size_t length, int prot) {
     (void)addr; (void)length; (void)prot;
     return 0;
 }

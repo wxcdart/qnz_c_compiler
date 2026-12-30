@@ -51,16 +51,12 @@ int main(void) {
 #else
     (void)zero;
 #endif
-#if __SIZEOF_POINTER__ == 8 /* zero_rt mmap takes a 64-bit length on ILP32 */
     p = mmap(0, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (p == MAP_FAILED)
         return 4;
     p[0] = 1;
     if (munmap(p, 4096) != 0)
         return 5;
-#else
-    (void)p;
-#endif
     if (sizeof(t) != 8 || sizeof(u64) != 8 || sizeof(q) != 8 || sizeof(u8) != 1)
         return 6;
     (void)c; (void)cid; (void)tid; (void)us; (void)sus; (void)id; (void)key;

@@ -146,8 +146,12 @@ int zeroc_rt_futex_wake(int *uaddr, int count) {
     return (int)ret;
 }
 
-void *zeroc_rt_mmap(void *addr, size_t length, int prot, int flags, int fd, long offset) {
-#if RT_TARGET_AARCH32
+void *zeroc_rt_mmap(void *addr, size_t length, int prot, int flags, int fd, int64_t offset) {
+#if RT_TARGET_AARCH32 || (RT_TARGET_RISCV && __riscv_xlen == 32)
+    /* mmap2 takes the offset in 4096-byte units, held in one register. */
+    if (offset < 0 || (offset & 4095) != 0 || (offset >> 12) > (int64_t)UINT32_MAX) {
+        return RT_MAP_FAILED;
+    }
     long ret = __zerocc_syscall(RT_SYS_MMAP, (long)addr, (long)length,
                                 (long)prot, (long)flags, (long)fd, (long)(offset >> 12));
 #else
@@ -160,11 +164,11 @@ void *zeroc_rt_mmap(void *addr, size_t length, int prot, int flags, int fd, long
     return (void *)ret;
 }
 
-int zeroc_rt_munmap(void *addr, uint64_t length) {
+int zeroc_rt_munmap(void *addr, size_t length) {
     return (int)__zerocc_syscall(RT_SYS_MUNMAP, (long)addr, (long)length, 0, 0, 0, 0);
 }
 
-int zeroc_rt_mprotect(void *addr, uint64_t length, int prot) {
+int zeroc_rt_mprotect(void *addr, size_t length, int prot) {
     return (int)__zerocc_syscall(RT_SYS_MPROTECT, (long)addr, (long)length, (long)prot, 0, 0, 0);
 }
 
@@ -227,8 +231,16 @@ int close(int fd) {
     return (int)__zerocc_syscall(RT_SYS_CLOSE, (long)fd, 0, 0, 0, 0, 0);
 }
 
-long lseek(int fd, long offset, int whence) {
-    return __zerocc_syscall(RT_SYS_LSEEK, (long)fd, offset, (long)whence, 0, 0, 0);
+/* off_t is 64-bit on every target, so this is not long on ILP32. */
+int64_t lseek(int fd, int64_t offset, int whence) {
+#if RT_TARGET_AARCH32 || (RT_TARGET_RISCV && __riscv_xlen == 32)
+    int64_t result = -1;
+    long ret = __zerocc_syscall(RT_SYS_LLSEEK, (long)fd, (long)(offset >> 32),
+                                (long)offset, (long)&result, (long)whence, 0);
+    return ret < 0 ? (int64_t)ret : result;
+#else
+    return __zerocc_syscall(RT_SYS_LSEEK, (long)fd, (long)offset, (long)whence, 0, 0, 0);
+#endif
 }
 
 int open(const char *pathname, int flags, ...) {
@@ -340,15 +352,15 @@ int stat(const char *pathname, void *buf) {
 }
 #endif
 
-void *mmap(void *addr, uint64_t length, int prot, int flags, int fd, int64_t offset) {
+void *mmap(void *addr, size_t length, int prot, int flags, int fd, int64_t offset) {
     return zeroc_rt_mmap(addr, length, prot, flags, fd, offset);
 }
 
-int munmap(void *addr, uint64_t length) {
+int munmap(void *addr, size_t length) {
     return zeroc_rt_munmap(addr, length);
 }
 
-int mprotect(void *addr, uint64_t length, int prot) {
+int mprotect(void *addr, size_t length, int prot) {
     return zeroc_rt_mprotect(addr, length, prot);
 }
 
