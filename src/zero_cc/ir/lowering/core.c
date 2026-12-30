@@ -996,6 +996,11 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     if ((int_idx & 1) && int_idx < BE(c)->conv->int_arg_reg_count) int_idx++;
                     if (int_idx >= BE(c)->conv->int_arg_reg_count && (stack_idx & 1)) stack_idx++;
                 }
+                if (c->tgt.isa == ISA_RISCV32 &&
+                    (zero_cc_type_is_struct_or_union(&sym->type) || zero_cc_type_is_vector(&sym->type)) &&
+                    zc_a32_dword_aligned(&sym->type) && sym->type.size > 4 && sym->type.size <= 8 &&
+                    int_idx >= BE(c)->conv->int_arg_reg_count && (stack_idx & 1))
+                    stack_idx++;
                 /* AAPCS32 C.5: no r3/stack split after a VFP overflow. */
                 if (c->tgt.isa == ISA_AARCH32 &&
                     (zero_cc_type_is_struct_or_union(&sym->type) || zero_cc_type_is_complex(&sym->type)) &&

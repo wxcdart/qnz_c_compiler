@@ -384,6 +384,31 @@ static inline void zc_a32_align8_composite_pad(ZeroCCCompiler *c, size_t arg_ali
     }
 }
 
+/* RV32 ILP32D: 8-byte aligned aggregates/vectors align on the stack when
+ * named (no GP register skip), and align in both GP registers and stack
+ * when unnamed variadic. */
+static inline void zc_rv32_align8_composite_pad(ZeroCCCompiler *c,
+        bool is_struct_u, bool is_vec8, bool unnamed,
+        const ZeroCCType *pad_type, const TypeInfo *pad_ti,
+        int gp_regs_avail, int *gp_stream, int *int_arg_idx,
+        int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos,
+        int *stack_arg_count) {
+    if (c->tgt.isa != ISA_RISCV32 || (!is_struct_u && !is_vec8)) return;
+    bool pad_dword = is_vec8 || (pad_type ? zc_a32_dword_aligned(pad_type)
+                                          : pad_ti && zc_a32_dword_aligned_ti(c, pad_ti));
+    if (!pad_dword) return;
+    if (unnamed) {
+        zc_a32_align8_composite_pad(c, 8, gp_regs_avail, gp_stream, int_arg_idx,
+                                    int_spill_offsets, int_spill_stack_pos,
+                                    stack_arg_count, NULL);
+    } else if (*gp_stream >= gp_regs_avail && (*stack_arg_count & 1)) {
+        int dummy = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, dummy, 0);
+        lower_call_cx_word_slot(c, dummy, gp_regs_avail, gp_stream, int_arg_idx,
+                                int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+    }
+}
+
 /* Sprint 472: place an 8-byte spill slot as an even-aligned GP register pair (or 8-byte-aligned stack
  * slot) - the AAPCS32/ILP32 convention for a variadic 8-byte argument on a 32-bit target. Mirrors the
  * scalar double var-arg path below. */

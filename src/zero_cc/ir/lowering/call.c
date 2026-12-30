@@ -2223,6 +2223,8 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         zc_a32_align8_composite_pad(c, pad_dword ? 8 : 4,
             gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count, a32_unit8);
     }
+    if (c->tgt.isa == ISA_RISCV32 && !big_struct_ptr_conv && arg_struct_sz > 4 && arg_struct_sz <= 8)
+        zc_rv32_align8_composite_pad(c, arg_is_struct_u, vec_ty && type_is_vector(vec_ty) && !ilp32_vec8, is_callee_variadic && param_idx > named_params, eff_param_count > 0 && param_idx >= 1 && param_idx <= eff_param_count ? &eff_params[param_idx - 1] : arg_struct_sym ? &arg_struct_sym->type : NULL, arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL, gp_regs_avail, gp_stream, int_arg_idx, int_spill_offsets, int_spill_stack_pos, stack_arg_count);
     /* AAPCS32 C.5: no r3/stack split after a VFP overflow; r3 stays unused. */
     if (c->tgt.isa == ISA_AARCH32 && arg_is_struct_u && !big_struct_ptr_conv && arg_struct_sz > 4 &&
         arg_struct_sz <= 8 && *gp_stream == 3 && *stack_arg_count > 0) {

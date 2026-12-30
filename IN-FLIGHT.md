@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1459 | [RV32 8-byte aligned aggregate and vector ABI](in-flight/1459.md) | Walter Chang | implementing | `f9e4ca5e` | 2026-12-31T23:15:06Z | after 1452,1453,1455,1456,1457,1458 |
 | 1460 | [Fix RV32 cfloat and cdouble FP-bank overflow ABI](in-flight/1460.md) | Walter Chang | implementing | `c1d126fbf91107f6c20fa48215dbaba09c3048e3` | 2026-12-31T23:20:58Z | after 1452,1453,1455,1456,1457,1458,1459 |
 | 1462 | [zero_rt mmap on 32-bit targets](in-flight/1462.md) | Instinct compiler lane | claimed | `ce7de9a409e72cc476a8b3738e4f3cb899589295` | 2027-01-06T18:38:56-05:00 |  |
 
