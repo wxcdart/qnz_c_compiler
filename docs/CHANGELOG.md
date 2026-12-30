@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1425: on RV32 (ilp32d), records with `float` or `double` fields are passed and returned
+  in FP registers as GCC does. 468 known-wrong ABI matrix row directions are cleared.
 - Sprint 1424: on AArch32, records of one to four short vectors are passed in VFP registers as
   GCC does, and records over 8 bytes with a `long double` member pass by value. 232 known-wrong
   ABI matrix row directions are cleared.

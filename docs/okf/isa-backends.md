@@ -123,7 +123,7 @@ two-FP-leaf structs (`struct{float,float}`, `struct{double,double}`)
 pass and return in fa0/fa1, beating the >2*XLEN by-reference rule,
 with the integer/by-ref fallback when fewer than two fa registers
 remain. Mixed-leaf and single-leaf FP structs on RV32 keep the
-integer convention (named residual). __int128 rows stay
+integer convention (named residual, closed by 1425). __int128 rows stay
 expected-value oracles (167/168); GCC rejects __int128 on ILP32.
 
 Sprint 996 extraction (narrowed scope): AArch32 composite word
@@ -370,6 +370,12 @@ aligned attribute on the record type does not count.
 RV64 stack alignment (1421): a 16-byte value with 16-byte alignment passed
 wholly on the stack starts an even slot (caller, callee entry and both nested
 stub emitters); variadic vector pairs align like aligned records.
+ILP32D FP records (1425): RV32 shares the LP64D record classifier with XLEN 4,
+so one or two FP fields, or one FP and one integer field, pass and return in FP
+registers, named variadic arguments included. A nested function takes them the
+same way when its stub can forward every parameter, and returns them in FP
+registers so calls through pointers agree. Open: RV64 nested functions still
+return such records in integer registers when called through a pointer.
 AAPCS32 short-vector aggregates (1424): one to four 8- or 16-byte vectors of one
 size are VFP objects (arguments); binary64 `long double` members no longer force
 records over 8 bytes by reference. Open: vector-aggregate returns and variadic

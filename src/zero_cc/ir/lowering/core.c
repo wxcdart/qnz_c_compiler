@@ -580,7 +580,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         uint32_t a32_group_used = 0;
         bool a32_vfp_on = false, a32_double_window = false;
         bool public_args = !fn->is_nested || fn->has_variadic_chain;
-        bool rv32_fixed_nested = c->tgt.isa == ISA_RISCV32 && zc_tramp_fixed_scalar(fn);
+        bool rv32_fixed_nested = c->tgt.isa == ISA_RISCV32 && fn->is_nested && zc_rv32_nested_forwards(fn);
         zc_a32_param_vfp(c, fn, a32_vfp, &a32_vfp_on, &a32_double_window);
 
         /* Struct returns that use hidden sret pointer:
@@ -683,7 +683,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             }
             if (!cap_byref && a32_group_mode &&
                 zc_a32_group_save_composite(c, sym, &int_idx, &stack_idx)) continue; /* 825 */
-            ZcHfaLayout hfa = zc_hfa_named_layout(c, fn, sym);
+            ZcHfaLayout hfa = cap_byref ? (ZcHfaLayout){0} : zc_hfa_named_layout(c, fn, sym);
             if (zc_fp_record_save_named(c, hfa, sym, &hfa_stack, &xmm_idx, &stack_idx, &int_idx)) continue;
             bool a32_base_fp = c->tgt.isa == ISA_AARCH32 && fn->is_variadic && public_args &&
                                !cap_byref && zc_a32_base_fp_scalar(&sym->type);

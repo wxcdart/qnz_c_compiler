@@ -3,6 +3,8 @@
 #ifndef ZERO_CC_IR_HFA_RETURN_H
 #define ZERO_CC_IR_HFA_RETURN_H
 
+#include "zero_cc/ir/lowering/rv64_fp_record.h"
+#include "zero_cc/types/type_info.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include "zero_cc/types/types.h"
@@ -88,6 +90,12 @@ static inline bool zc_rv32_fp_pair_type(const ZeroCCType *t, unsigned *elem_out)
     if (!zc_a32_hfa_return_type(t, &elem, &leaves) || leaves != 2) return false;
     if (elem_out) *elem_out = elem;
     return true;
+}
+
+/* ILP32D: a record with FP fields that returns in registers. */
+static inline bool zc_rv32_fp_return_type(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    if (!c->sem_ctx || t->tag != TYPE_STRUCT || t->size > 16) return false;
+    return zc_rv64_fp_record(zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, *t), 4).n != 0;
 }
 
 #endif

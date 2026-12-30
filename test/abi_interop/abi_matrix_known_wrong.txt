@@ -79,16 +79,7 @@ aarch64 zz cfloat: nest-D7
 aarch64 zz cint: ret-L7
 aarch64 zz cldouble: nest nest-D7
 aarch64 zz ldouble: cbret
-riscv32 gz Arr: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest
-riscv32 gz Cplx: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest
-riscv32 gz D1: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
-riscv32 gz DC: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
-riscv32 gz DI: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
-riscv32 gz FD: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest ret ret-L7
-riscv32 gz FI: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
-riscv32 gz ID: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
-riscv32 gz IF: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
-riscv32 gz Packed: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
+riscv32 gz D1: va va-D7 va-L5 va-L7
 riscv32 gz UnionD: fixed-L6 fixed-L8 fixed-L9 va va-D7 va-L5 va-L7
 riscv32 gz Vec2f: fixed-L6 fixed-L8 fixed-L9 va va-D7 va-L5 va-L7
 riscv32 gz Vec2i: fixed-L6 fixed-L8 fixed-L9 va va-D7 va-L5 va-L7
@@ -97,19 +88,7 @@ riscv32 gz cfloat: fixed-D7 fixed-F7 ind-D7 nest-D7
 riscv32 gz ldouble: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7
 riscv32 gz v2sf: fixed-L6 fixed-L8 fixed-L9
 riscv32 gz v2si: fixed-L6 fixed-L8 fixed-L9
-riscv32 zg Arr: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest
-riscv32 zg Cplx: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest
-riscv32 zg D1: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7
-riscv32 zg D2: nest
-riscv32 zg DC: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
-riscv32 zg DI: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
-riscv32 zg F1: nest nest-D7
-riscv32 zg F2: nest
-riscv32 zg FD: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest ret ret-L7
-riscv32 zg FI: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
-riscv32 zg ID: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
-riscv32 zg IF: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
-riscv32 zg Packed: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7
+riscv32 zg D1: va va-D7 va-L5 va-L7
 riscv32 zg UnionD: fixed-L6 fixed-L8 fixed-L9 va va-D7 va-L5 va-L7
 riscv32 zg Vec2f: fixed-L6 fixed-L8 fixed-L9 va va-D7 va-L5 va-L7
 riscv32 zg Vec2i: fixed-L6 fixed-L8 fixed-L9 va va-D7 va-L5 va-L7
@@ -120,9 +99,6 @@ riscv32 zg cldouble: nest nest-D7
 riscv32 zg ldouble: cb fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7
 riscv32 zg v2sf: fixed-L6 fixed-L8 fixed-L9
 riscv32 zg v2si: fixed-L6 fixed-L8 fixed-L9
-riscv32 zz D2: nest
-riscv32 zz F1: nest nest-D7
-riscv32 zz F2: nest
 riscv32 zz cdouble: nest-D7
 riscv32 zz cfloat: nest-D7
 riscv32 zz cint: ret-L7

@@ -1,4 +1,4 @@
-/* RV64 LP64D ABI placement and results for records with FP members. */
+/* RISC-V LP64D / ILP32D ABI placement and results for records with FP members. */
 #ifndef ZERO_CC_IR_LOWERING_RV64_F32_PAIR_H
 #define ZERO_CC_IR_LOWERING_RV64_F32_PAIR_H
 
@@ -133,6 +133,8 @@ static inline int zc_rv64_read_record(ZeroCCCompiler *c, ZcHfaLayout l) {
         else ir_emit_vstoress_raw(c, (uint32_t)lane, fp++ ? VREG_F1 : VREG_F0);
     }
     c->expr.is_float = 0;
+    /* ILP32 keeps records over one word in address form. */
+    if (c->tgt.isa == ISA_RISCV32 && l.lane_bytes > 4) return addr;
     if (l.lane_bytes > 8) {
         ir_emit_load(c, VREG_0, BE(c)->fp_reg, -off);
         ir_emit_load(c, VREG_2, BE(c)->fp_reg, -off + 8);

@@ -1,5 +1,5 @@
-/* RV64 LP64D: which records travel in FP registers (psABI hardware
- * floating-point calling convention). Shape only; callers check that the
+/* RISC-V LP64D / ILP32D: which records travel in FP registers (psABI hardware
+ * floating-point calling convention). Integer leaves are at most XLEN wide. Shape only; callers check that the
  * registers are still free and fall back to the integer convention. */
 #ifndef ZERO_CC_IR_LOWERING_RV64_FP_RECORD_H
 #define ZERO_CC_IR_LOWERING_RV64_FP_RECORD_H
@@ -29,7 +29,8 @@ static inline bool zc_rv64_add_leaf(ZcRv64FpRec *r, size_t off, size_t size, boo
 
 /* Flatten nested structs and arrays. Unions, pointers and wider scalars make
  * the record ineligible, as GCC does. */
-static inline bool zc_rv64_flatten(const TypeInfo *t, size_t base, ZcRv64FpRec *r, unsigned depth) {
+static inline bool zc_rv64_flatten(const TypeInfo *t, size_t base, ZcRv64FpRec *r, unsigned depth,
+                                  size_t xlen) {
     if (!t || !depth) return false;
     size_t size = type_size(t);
     switch (t->kind) {
@@ -39,14 +40,14 @@ static inline bool zc_rv64_flatten(const TypeInfo *t, size_t base, ZcRv64FpRec *
                (size == 4 || size == 8) && zc_rv64_add_leaf(r, base, size, true);
     case TYPE_KIND_BOOL: case TYPE_KIND_CHAR: case TYPE_KIND_SHORT:
     case TYPE_KIND_INT: case TYPE_KIND_LONG: case TYPE_KIND_ENUM:
-        return size <= 8 && zc_rv64_add_leaf(r, base, size, false);
+        return size <= xlen && zc_rv64_add_leaf(r, base, size, false);
     case TYPE_KIND_COMPLEX:
     case TYPE_KIND_ARRAY: {
         if (t->details.array.is_vla || !t->details.array.base) return false;
         const TypeInfo *el = t->details.array.base;
         if (t->details.array.count > 2) return false;
         for (size_t i = 0; i < t->details.array.count; ++i)
-            if (!zc_rv64_flatten(el, base + i * type_size(el), r, depth - 1)) return false;
+            if (!zc_rv64_flatten(el, base + i * type_size(el), r, depth - 1, xlen)) return false;
         return true;
     }
     case TYPE_KIND_STRUCT:
@@ -59,9 +60,9 @@ static inline bool zc_rv64_flatten(const TypeInfo *t, size_t base, ZcRv64FpRec *
                 size_t room = f->offset < size ? size - f->offset : 0;
                 size_t unit = f->type ? type_size(f->type) : 0;
                 if (!f->bit_width) continue;
-                if (!room || !unit || !zc_rv64_add_leaf(r, at, unit < room ? unit : room, false))
+                if (!room || !unit || unit > xlen || !zc_rv64_add_leaf(r, at, unit < room ? unit : room, false))
                     return false;
-            } else if (!zc_rv64_flatten(f->type, base + f->offset, r, depth - 1)) {
+            } else if (!zc_rv64_flatten(f->type, base + f->offset, r, depth - 1, xlen)) {
                 return false;
             }
         }
@@ -71,10 +72,10 @@ static inline bool zc_rv64_flatten(const TypeInfo *t, size_t base, ZcRv64FpRec *
     }
 }
 
-static inline ZcRv64FpRec zc_rv64_fp_record(const TypeInfo *t) {
+static inline ZcRv64FpRec zc_rv64_fp_record(const TypeInfo *t, size_t xlen) {
     ZcRv64FpRec r = {0};
     if (!t || t->kind != TYPE_KIND_STRUCT || type_size(t) > 16 ||
-        !zc_rv64_flatten(t, 0, &r, 16) || !r.nfp) return (ZcRv64FpRec){0};
+        !zc_rv64_flatten(t, 0, &r, 16, xlen) || !r.nfp) return (ZcRv64FpRec){0};
     return r;
 }
 

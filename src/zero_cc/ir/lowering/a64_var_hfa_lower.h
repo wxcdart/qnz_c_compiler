@@ -69,54 +69,6 @@ static inline bool zc_a64_call_var_hfa(ZeroCCCompiler *c, int src, ZcA64VarHfa h
     return true;
 }
 
-/* Classification is complete: marshal its RV32 lanes, or return to
- * the ordinary integer path when the available FP window is too small. */
-static inline int zc_rv32_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg,
-                                         ZeroCCASTNode *node, ZcHfaLayout layout,
-                                         int *fp_idx, int *fp_stream,
-                                       int fp_limit, int32_t *fp_off, uint8_t *fp_pos,
-                                       int int_idx) {
-    unsigned elem = layout.lane_bytes, lanes = layout.lanes;
-    if (!zc_rv32_fp_record_fits(layout, *fp_stream, fp_limit)) return 0;
-    if (*fp_idx + int_idx + (int)lanes >= IR_CALL_MAX_ARGS) {
-        diag_report_error_at_token(c, "RV32 FP record exceeds call argument capacity");
-        return -1;
-    }
-    int addr = TEMP_NONE;
-    if (node->tag == NODE_IDENT) {
-        ZeroCCSym *sym = zero_cc_find_local(c, node->s.str);
-        if (sym && sym->type.tag == TYPE_STRUCT) addr = zc_sym_addr(c, sym, 0);
-    }
-    if (addr == TEMP_NONE) {
-        addr = lower_expr(c, arena, arg);
-        /* Compound literal lowering fills its backing object but
-         * returns only the first word; load the lanes from backing. */
-        ZeroCCSym *backing = node->tag == NODE_COMPOUND_LIT
-            ? lowering_local_sym(c, node, node->s.str) : NULL;
-        if (backing) addr = zc_sym_addr(c, backing, 0);
-        else if (!ast_expr_is_struct_addr(c, arena, arg)) addr = zc_spill_word_addr(c, addr);
-    }
-    for (unsigned i = 0; i < lanes; ++i) {
-        int lane = i ? zc_a32_hfa_lane_addr(c, addr, i, elem) : addr;
-        c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
-        int32_t slot = c->loc.stack_frame;
-        if (elem == 4) {
-            int bits = zc_alloc_temp(c);
-            ir_emit_load_32(c, bits, lane);
-            ir_emit_store(c, bits, BE(c)->fp_reg, -slot);
-            fp_off[*fp_idx] = slot | (ZC_FPSLOT_F32 << 24);
-        } else {
-            int val = zc_alloc_temp(c);
-            ir_emit_vloadsd(c, (uint32_t)val, (uint32_t)lane);
-            ir_emit_fstore(c, (uint32_t)val, TEMP_NONE, -slot);
-            fp_off[*fp_idx] = slot | (ZC_FPSLOT_F64 << 24);
-        }
-        fp_pos[(*fp_idx)++] = 255;
-    }
-    *fp_stream += (int)lanes;
-    return 1;
-}
-
 /* 0: not an HFA argument, 1: lowered, -1: diagnosed. */
 static inline int zc_try_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg,
                                      ZeroCCASTNode *node, ZcHfaLayout layout,
@@ -124,10 +76,7 @@ static inline int zc_try_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena
                                      int32_t *fp_off, uint8_t *fp_pos, int *int_idx,
                                      int32_t *int_off, uint8_t *int_pos, int *stack_count,
                                      int gp_limit, int *gp_stream) {
-    if (layout.route == ZC_HFA_RV32)
-        return zc_rv32_call_fp_record(c, arena, arg, node, layout, fp_idx, fp_stream,
-                                      fp_limit, fp_off, fp_pos, *int_idx);
-    if (layout.route == ZC_HFA_RV64)
+    if (layout.route == ZC_HFA_RV)
         return zc_rv64_call_fp_record(c, arena, arg, layout, layout.lane_bytes, fp_idx, fp_stream,
                                       fp_limit, fp_off, fp_pos, gp_limit, gp_stream,
                                       int_idx, int_off, int_pos);
@@ -179,17 +128,7 @@ static inline bool zc_a64_hfa_named_cursor(ZeroCCCompiler *c, ZcHfaLayout layout
 static inline bool zc_fp_record_save_named(ZeroCCCompiler *c, ZcHfaLayout layout, const ZeroCCSym *sym,
                                         ZcA64IncomingHfas *pending, int *fp_idx, int *stack_idx,
                                         int *int_idx) {
-    if (layout.route == ZC_HFA_RV32) {
-        /* RV32 named FP records keep integer placement when not
-         * enough fa registers remain. */
-        if (!zc_rv32_fp_record_fits(layout, *fp_idx, BE(c)->conv->fp_arg_reg_count)) return false;
-        for (unsigned i = 0; i < layout.lanes; ++i)
-            ir_emit_param_save_fp(c, (*fp_idx)++,
-                                  sym->stack_offset - (int)(i * layout.lane_bytes),
-                                  layout.lane_bytes == 4);
-        return true;
-    }
-    if (layout.route == ZC_HFA_RV64) {
+    if (layout.route == ZC_HFA_RV) {
         if (!zc_rv64_fp_record_fits(&layout.rv, *fp_idx, *int_idx, BE(c)->conv->fp_arg_reg_count,
                                     BE(c)->conv->int_arg_reg_count)) return false;
         for (unsigned i = 0; i < layout.rv.n; ++i) {
@@ -266,7 +205,7 @@ static inline void zc_a64_hfa_reload_named(ZeroCCCompiler *c, const ZcA64Incomin
 /* Keep the ordinary one- or two-word record form inside lowering.
  * Only the ABI boundary places the two lanes in FP registers. */
 static inline int zc_read_fp_pair(ZeroCCCompiler *c, ZcHfaLayout layout) {
-    if (layout.route == ZC_HFA_RV64) return zc_rv64_read_record(c, layout);
+    if (layout.route == ZC_HFA_RV) return zc_rv64_read_record(c, layout);
     if (c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
         c->loc.stack_frame = BE(c)->callee_save_frame_reserve;
     int bytes = 2 * (int)layout.lane_bytes;
@@ -293,7 +232,7 @@ static inline int zc_read_fp_pair(ZeroCCCompiler *c, ZcHfaLayout layout) {
 static inline bool zc_return_fp_pair(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                      ASTRef ref, ZcHfaLayout layout) {
     if (!layout.lanes) return false;
-    if (layout.route == ZC_HFA_RV64) {
+    if (layout.route == ZC_HFA_RV) {
         zc_rv64_return_record(c, arena, ref, layout);
         c->expr.is_float = 0;
         ir_emit_jmp(c, c->lowering.epilogue_label);

@@ -77,7 +77,7 @@ static inline bool zc_abi_call_result_is_object(ZeroCCCompiler *c, ZeroCCASTAren
                 cti->details.pointer.base->details.function.is_variadic)
                 cal_variadic = true;
         }
-        if (st && ((c->tgt.isa == ISA_RISCV32 && zc_rv32_fp_pair_type(st, NULL)) || (!cal_variadic && zc_a32_hfa_return(c, st, NULL, NULL)))) return true; /* 830/1022 */
+        if (st && ((c->tgt.isa == ISA_RISCV32 && st->size > 4 && zc_rv32_fp_return_type(c, st)) || (!cal_variadic && zc_a32_hfa_return(c, st, NULL, NULL)))) return true; /* 830/1022 */
     }
     return false;
 }

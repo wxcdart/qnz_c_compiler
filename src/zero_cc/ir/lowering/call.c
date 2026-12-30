@@ -2674,8 +2674,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
             int ms_slot = callee_uses_sret ? 1 : 0;
 
-            bool rv32_fixed_nested = c->tgt.isa == ISA_RISCV32 &&
-                                     zc_tramp_fixed_scalar(callee_fn);
+            bool rv32_fixed_nested = c->tgt.isa == ISA_RISCV32 && callee_fn &&
+                                     callee_fn->is_nested && zc_rv32_nested_forwards(callee_fn);
             bool is_callee_variadic = (callee_fn && callee_fn->is_variadic) ||
                 (name && (strcmp(name, "printf") == 0 || strcmp(name, "sprintf") == 0 ||
                           strcmp(name, "snprintf") == 0 || strcmp(name, "fprintf") == 0));

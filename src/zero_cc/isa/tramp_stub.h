@@ -33,6 +33,7 @@
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/ir/lowering/sysv_eightbyte.h"
 #include "zero_cc/ir/lowering/sysv_place.h"
+#include "zero_cc/isa/rv32_tramp_record.h"
 
 /* Hard cap on the total units (sret + captures + user params) a stub
  * can re-marshal; AArch32 VFP-group stubs count 4-byte words (Sprint
@@ -525,6 +526,28 @@ static inline ZcA32GroupPlace zc_tramp_rv32_scalar_place(const ZeroCCType *t,
     ZcA32GroupPlace pl = {-1, -1, -1, 1, 0};
     if (zc_tramp_plain_fp(t) && cur->fp < ABI32_RV32_FP_REGS) {
         pl.lane = cur->fp++;
+    } else if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
+        /* Integer convention: one or two words, or a pointer above 8. */
+        pl.words = t->size > 4 && t->size <= 8 ? 2 : 1;
+        if (pl.words == 2 && t->align == 8) {
+            Abi32Rv32Pair pair = abi32_rv32_take_named_scalar_pair(&cur->gp, &cur->stack);
+            pl.gpr = pair.gpr;
+            pl.gpr_words = pair.gpr_words;
+            pl.stack = pair.stack;
+            return pl;
+        }
+        int words = pl.words;
+        for (int w = 0; w < words; w++) {
+            Abi32Rv32Word word = abi32_rv32_take_named_word(&cur->gp, &cur->stack,
+                                                            ABI32_RV32_CORE_REGS);
+            if (word.gpr >= 0) {
+                if (pl.gpr < 0) pl.gpr = word.gpr;
+                pl.gpr_words++;
+            } else if (pl.stack < 0) {
+                pl.stack = word.stack;
+            }
+        }
+        pl.words = words;
     } else if (t->tag != TYPE_PTR && t->size == 8) {
         Abi32Rv32Pair pair = abi32_rv32_take_named_scalar_pair(&cur->gp, &cur->stack);
         pl.gpr = pair.gpr;
@@ -547,7 +570,8 @@ static inline ZcA32GroupPlace zc_tramp_rv32_scalar_place(const ZeroCCType *t,
 
 static inline bool zc_tramp_rv32_build(const ZeroCCFunction *nf, bool has_sret,
         int entry_gpr_off, int entry_fp_off, int entry_st_off, ZeroCCTrampPlan32 *p) {
-    if (!zc_tramp_fixed_scalar(nf)) return false;
+    if (!nf || !nf->is_nested || !nf->nested_captured_count || !zc_rv32_nested_forwards(nf))
+        return false;
     ZcTrampRv32Cursor en = {.gp = has_sret}, fin = {.gp = has_sret};
     p->n = 0;
     if (has_sret && !zc_tramp_plan32_push(p, false, 0, -1, 1, entry_gpr_off))
@@ -559,8 +583,23 @@ static inline bool zc_tramp_rv32_build(const ZeroCCFunction *nf, bool has_sret,
             return false;
     }
     for (size_t i = nf->nested_captured_count; i < nf->param_count; i++) {
-        ZcA32GroupPlace in = zc_tramp_rv32_scalar_place(&nf->param_types[i], &en);
-        ZcA32GroupPlace out = zc_tramp_rv32_scalar_place(&nf->param_types[i], &fin);
+        const ZeroCCType *t = &nf->param_types[i];
+        ZcRv64FpRec rec = zc_rv32_tramp_fp_record(t);
+        if (zc_rv64_fp_record_fits(&rec, en.fp, en.gp, ABI32_RV32_FP_REGS, ABI32_RV32_CORE_REGS)) {
+            if (!zc_rv64_fp_record_fits(&rec, fin.fp, fin.gp, ABI32_RV32_FP_REGS,
+                                        ABI32_RV32_CORE_REGS))
+                return false;
+            for (unsigned l = 0; l < rec.n; l++) {
+                bool fp = rec.leaf[l].fp;
+                if (!zc_tramp_plan32_push(p, fp, fp ? fin.fp++ : fin.gp++, -1, fp ? 2 : 1,
+                                          fp ? entry_fp_off + 16 * en.fp++
+                                             : entry_gpr_off + 4 * en.gp++))
+                    return false;
+            }
+            continue;
+        }
+        ZcA32GroupPlace in = zc_tramp_rv32_scalar_place(t, &en);
+        ZcA32GroupPlace out = zc_tramp_rv32_scalar_place(t, &fin);
         for (int w = 0; w < out.words; w++) {
             int src, off;
             if (in.lane >= 0) {
@@ -608,7 +647,7 @@ static inline int zero_cc_tramp_total_units_isa(const ZeroCCCompiler *c,
     if (isa == ISA_AARCH32 && zc_tramp_a32_uses_word_plan(nf))
         return zero_cc_tramp_a32_group_build(nf, sret, 4, 24, 88, &p)
                ? p.n : ZERO_CC_TRAMP_MAX_UNITS + 1;
-    if (isa == ISA_RISCV32 && zc_tramp_fixed_scalar(nf)) {
+    if (isa == ISA_RISCV32 && nf->nested_captured_count && zc_rv32_nested_forwards(nf)) {
         int fp_off = zero_cc_riscv_tramp_fp_save_offset(4);
         return zc_tramp_rv32_build(nf, sret, 4, fp_off, fp_off + 8 * 16, &p)
                ? p.n : ZERO_CC_TRAMP_MAX_UNITS + 1;
