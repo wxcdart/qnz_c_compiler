@@ -109,6 +109,11 @@ typedef struct ZeroCCType {
      * (element size times the product of the constant dims), so
      * `sizeof name` = vla_dim * size, evaluated at runtime. */
     size_t vla_dim;
+    /* Sprint 1440: TU-arena ASTRef of the same captured bound (an ident
+     * naming the hidden capture local), for consumers that build
+     * TU-arena dimension expressions (VLA struct member capture clones
+     * from the TU arena). 0 when the bound has no TU-arena form. */
+    size_t vla_dim_tu;
     ZeroCCStructMember *members;     /* For STRUCT/UNION (heap; NULL when none) */
     size_t members_cap;              /* capacity of the heap members array */
     bool is_atomic;                       /* For _Atomic */

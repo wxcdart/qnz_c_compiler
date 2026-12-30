@@ -813,7 +813,7 @@ static inline void zc_adopt_vm_typedef(ZeroCCASTArena *arena, const ZeroCCType *
  * where the typedef is declared.  Store each in a hidden local and let the
  * type refer to that local; the declaration joins the statement list. */
 static inline ASTRef zc_capture_vm_dim(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef dim,
-                                       ASTRef *head, ASTRef *tail) {
+                                       ASTRef *head, ASTRef *tail, ASTRef *tu_use) {
     char name[64];
     snprintf(name, sizeof(name), "__zc_vm_%zu", c->anon_struct_seq++);
     ZeroCCType type = zero_cc_type_int64();
@@ -833,6 +833,24 @@ static inline ASTRef zc_capture_vm_dim(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     ZeroCCASTNode *ident = zero_cc_ast_get(arena, use);
     ident->s.str = zero_cc_intern_string(c, name);
     ident->s_len = strlen(ident->s.str);
+    /* Sprint 1440: also name the capture local from the TU arena, so a
+     * struct member of this typedef can build its TU-arena dimension
+     * product (the struct capture clones from the TU arena). */
+    *tu_use = AST_NULL;
+    if (!c->tu_ast_arena) {
+        ZeroCCASTArena *a = (ZeroCCASTArena *)malloc(sizeof(ZeroCCASTArena));
+        if (a) {
+            zero_cc_ast_arena_init(a, 1024);
+            c->tu_ast_arena = a;
+        }
+    }
+    if (c->tu_ast_arena) {
+        ZeroCCASTArena *tua = (ZeroCCASTArena *)c->tu_ast_arena;
+        *tu_use = zero_cc_ast_alloc_node(tua, NODE_IDENT);
+        ZeroCCASTNode *tu_ident = zero_cc_ast_get(tua, *tu_use);
+        tu_ident->s.str = zero_cc_intern_string(c, name);
+        tu_ident->s_len = strlen(tu_ident->s.str);
+    }
     return use;
 }
 
@@ -1280,20 +1298,27 @@ static inline ASTRef zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTAre
                 int64_t t_dims[8];
                 bool t_vla[8];
                 size_t t_vla_expr[8]; /* ASTRef of the runtime dimension */
+                size_t t_vla_expr_tu[8]; /* TU-arena form (Sprint 1440) */
                 int t_dim_count = 0;
                 while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
                     c->lex.token_pos++;
                     int64_t td = 0;
                     bool td_vla = false;
                     size_t td_expr = 0;
+                    size_t td_expr_tu = 0;
                     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type != TK_RBRACKET) {
                         if (zc_typedef_dim_is_const(c, c->lex.token_pos)) {
                             td = zero_cc_eval_const_expr(c);
                         } else {
                             td_expr = parse_expr_ast_internal(c, arena);
                             if (arena != c->tu_ast_arena) {
+                                ASTRef tu_use = AST_NULL;
                                 td_expr = zc_capture_vm_dim(c, arena, (ASTRef)td_expr,
-                                                            &captured, &captured_tail);
+                                                            &captured, &captured_tail,
+                                                            &tu_use);
+                                td_expr_tu = tu_use;
+                            } else {
+                                td_expr_tu = td_expr;
                             }
                             td_vla = true;
                         }
@@ -1314,6 +1339,7 @@ static inline ASTRef zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTAre
                         t_dims[t_dim_count] = td;
                         t_vla[t_dim_count] = td_vla;
                         t_vla_expr[t_dim_count] = td_expr;
+                        t_vla_expr_tu[t_dim_count] = td_expr_tu;
                         t_dim_count++;
                     }
                 }
@@ -1327,8 +1353,9 @@ static inline ASTRef zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTAre
                         tt2 = zero_cc_type_array(&elem, 0);
                         tt2.is_vla = true;
                         tt2.vla_dim = t_vla_expr[d];
+                        tt2.vla_dim_tu = t_vla_expr_tu[d];
                         tt2.size = elem.size > 0 ? elem.size : 1;
-                        tt2.align = 8;
+                        tt2.align = elem.align > 0 ? elem.align : 1;
                     } else {
                         tt2 = zero_cc_type_array(&tt2, (ssize_t)t_dims[d]);
                     }

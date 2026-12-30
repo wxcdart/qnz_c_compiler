@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Sprint 1440: a struct member whose type is a variably-modified typedef
+  (`typedef int T[n]; struct S { int a; T b[n]; };`) is now laid out as a
+  VLA member with the element alignment, so `offsetof`, `sizeof` and
+  `_Alignof` match GCC (c-torture pr41935 aborted at every -O level).
+  `offsetof` and member stores after a VLA member use the runtime offset,
+  and `sizeof(s.b)` for a VLA member is the runtime size. A variably
+  modified union member is diagnosed instead of silently mis-sized.
 - Sprint 1439: the partial-link GNU property fixtures in the linker gate are hermetic under
   the Bootlin assembler, which injects a USED-property note into every object by default;
   the fixtures now suppress it so the hand-written property values are exact. The own

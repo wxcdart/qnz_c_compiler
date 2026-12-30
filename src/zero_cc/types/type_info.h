@@ -492,7 +492,7 @@ static inline ZeroCCType typeinfo_to_zero_cc_type(const TypeInfo *ti) {
                 /* Element size as the static factor (runtime sizeof walks
                  * the chain), matching zero_cc_chunk_apply. */
                 t.size = base_t.size > 0 ? base_t.size : 1;
-                t.align = 8;
+                t.align = base_t.align > 0 ? base_t.align : 1;
             }
             break;
         }

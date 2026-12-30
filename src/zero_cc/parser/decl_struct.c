@@ -12,6 +12,7 @@
 #include "zero_cc/parser/const_eval.h"
 #include "zero_cc/parser/decl_enum.h"
 #include "zero_cc/parser/decl_member_ptr.h"
+#include "zero_cc/parser/decl_layout.h"
 #include "zero_cc/parser/type_parser.h"
 #include "zero_cc/parser/ast_expr.h"
 #include "zero_cc/parser/zero_cc_declarator_stack.h"
@@ -309,6 +310,7 @@ static void zc_member_unwrap_typedef_array(ZeroCCStructMember *m,
     if (el.is_decimal) m->is_decimal = true;
 }
 
+
 /* Each group forms one function, so only its innermost star is a
  * function pointer. Other stars in that group are plain pointer layers. */
 static void zc_member_finish_fnptr(ZeroCCCompiler *c, ZeroCCStructMember *m, size_t ptr_start,
@@ -448,86 +450,6 @@ bool zero_cc_consume_packed_attr_at(ZeroCCCompiler *c, size_t *pos) {
 
 bool zero_cc_consume_packed_attr(ZeroCCCompiler *c) {
     return zero_cc_consume_packed_attr_at(c, &c->lex.token_pos);
-}
-
-/* Sprint 450: GCC bit-field layout.  Fields pack at the next free bit;
- * a field whose declared type is wider than its predecessors does NOT
- * start a new aligned allocation unit (`struct { unsigned a:3;
- * unsigned long long c:40; }` is 8 bytes with c at bit 8).  The one
- * placement constraint is the straddle rule: a field may not cross a
- * boundary of its declared type's size, so a field that would straddle
- * moves to the next such boundary.  Under __attribute__((packed)) or
- * any #pragma pack in effect the straddle rule is dropped and fields
- * pack bit-by-bit.  A zero-width field aligns the bit position to its
- * declared type's boundary in all modes.  An explicit aligned(N)
- * larger than the declared type aligns the field's container.
- *
- * The member records the container start (bit position rounded down
- * to the declared type's size) as its byte offset and the position
- * within the container as bit_offset, so bit_offset + bit_width never
- * exceeds the declared type's width outside packed layout. */
-static void zc_bitfield_place(size_t *bit_pos, size_t type_size,
-                              unsigned bit_width, bool packed_layout,
-                              size_t member_align,
-                              size_t *out_offset, uint8_t *out_bit_offset) {
-    size_t unit_bits = type_size * 8;
-    if (member_align > type_size && member_align > 0)
-        *bit_pos = (*bit_pos + member_align * 8 - 1) & ~(member_align * 8 - 1);
-    if (bit_width == 0) {
-        if (unit_bits > 0)
-            *bit_pos = (*bit_pos + unit_bits - 1) & ~(unit_bits - 1);
-        *out_offset = *bit_pos / 8;
-        *out_bit_offset = 0;
-        return;
-    }
-    if (!packed_layout && unit_bits > 0 &&
-        (*bit_pos % unit_bits) + bit_width > unit_bits)
-        *bit_pos = (*bit_pos + unit_bits - 1) & ~(unit_bits - 1);
-    size_t container = unit_bits ? (*bit_pos - (*bit_pos % unit_bits)) : *bit_pos;
-    *out_offset = container / 8;
-    *out_bit_offset = (uint8_t)(*bit_pos - container);
-    *bit_pos += bit_width;
-}
-
-/* Sprint 450: __attribute__((packed)) after the closing brace is only
- * known once the body has been laid out with natural rules, so the
- * member offsets are recomputed with packed rules (bit-fields pack
- * bit-by-bit, other members at the next byte).  Anonymous groups move
- * as an opaque block (their inner layout is not redone) and unnamed
- * zero-width fields, which leave no member record, cannot be
- * replayed.  Returns the end bit position. */
-static size_t zc_relayout_packed(ZeroCCType *st) {
-    size_t bit_pos = 0;
-    for (size_t i = 0; i < st->member_count; i++) {
-        ZeroCCStructMember *m = &st->members[i];
-        if (m->anon_depth > 0 && m->anon_lens[m->anon_depth - 1] > 1) {
-            size_t glen = m->anon_lens[m->anon_depth - 1];
-            if (i + glen > st->member_count) glen = st->member_count - i;
-            size_t span = 0;
-            for (size_t k = 0; k < glen; k++) {
-                size_t end = st->members[i + k].offset + st->members[i + k].size;
-                if (end > span) span = end;
-            }
-            size_t new_off = (bit_pos + 7) / 8;
-            size_t delta = new_off - m->offset;
-            for (size_t k = 0; k < glen; k++) st->members[i + k].offset += delta;
-            bit_pos = (new_off + (span - m->offset + delta)) * 8;
-            i += glen - 1;
-            continue;
-        }
-        if (m->is_bitfield) {
-            size_t off;
-            uint8_t boff;
-            zc_bitfield_place(&bit_pos, m->size, m->bit_width, true, 0,
-                              &off, &boff);
-            m->offset = off;
-            m->bit_offset = boff;
-        } else {
-            m->offset = (bit_pos + 7) / 8;
-            bit_pos = (m->offset + m->size) * 8;
-        }
-    }
-    return bit_pos;
 }
 
 /* Keep the large declarator scratch out of the recursive body frame.
@@ -1793,6 +1715,19 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             if (c->default_pack > 0 && effective_align > (size_t)c->default_pack) effective_align = (size_t)c->default_pack;
             if (effective_align > st.align) st.align = effective_align;
 
+            /* Sprint 1440: variably-modified typedef member folds into
+             * the VLA-member model (parser/vla_struct.h). */
+            size_t vm_elem_size = 0;
+            if (!is_ptr && !is_bitfield && mt == TK_IDENT && ctd &&
+                zc_member_fold_vm_typedef(c, zc_ensure_tu_ast_arena(c), ctd, is_union,
+                                          member_vla, (ASTRef)member_vla_expr,
+                                          base_size, elem_count,
+                                          &vm_elem_size, (ASTRef *)&member_vla_expr) &&
+                !is_union) {
+                member_vla = true;
+                is_flexible = false;
+            }
+
             if (is_union) {
                 if (struct_member_room(c, &st) && mname[0] != '\0') {
                     ZeroCCStructMember *m = &st.members[st.member_count++];
@@ -1965,7 +1900,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         if (member_vla) {
                             m->is_vla = true;
                             m->vla_dim = member_vla_expr;
-                            m->vla_elem_size = base_size * (elem_count / 2);
+                            m->vla_elem_size = vm_elem_size ? vm_elem_size
+                                               : base_size * (elem_count / 2);
                         }
                         m->is_signed = !is_unsigned;
                         m->is_const = is_ptr ? ((member_ptr_quals & ZC_MEMBER_CONST) != 0) : member_is_const;
@@ -2185,6 +2121,19 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                 if (c->default_pack > 0 && c_effective_align > (size_t)c->default_pack) c_effective_align = (size_t)c->default_pack;
                 if (c_effective_align > st.align) st.align = c_effective_align;
 
+                /* Sprint 1440: comma declarator of a variably-modified
+                 * typedef (`T b, c;`) folds like the first declarator. */
+                size_t c_vm_elem_size = 0;
+                if (!c_is_ptr && !c_is_bitfield && mt == TK_IDENT && ctd &&
+                    zc_member_fold_vm_typedef(c, zc_ensure_tu_ast_arena(c), ctd, is_union,
+                                              c_member_vla, (ASTRef)c_member_vla_expr,
+                                              c_base_size, c_elem_count,
+                                              &c_vm_elem_size, (ASTRef *)&c_member_vla_expr) &&
+                    !is_union) {
+                    c_member_vla = true;
+                    c_is_flexible = false;
+                }
+
                 if (is_union) {
                     if (struct_member_room(c, &st) && c_mname[0] != '\0') {
                         ZeroCCStructMember *m = &st.members[st.member_count++];
@@ -2365,7 +2314,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         if (c_member_vla) {
                             m->is_vla = true;
                             m->vla_dim = c_member_vla_expr;
-                            m->vla_elem_size = c_base_size * (c_elem_count / 2);
+                            m->vla_elem_size = c_vm_elem_size ? c_vm_elem_size
+                                               : c_base_size * (c_elem_count / 2);
                         }
                         m->is_signed = !is_unsigned;
                         m->is_const = c_is_ptr ? ((c_member_ptr_quals & ZC_MEMBER_CONST) != 0) : member_is_const;

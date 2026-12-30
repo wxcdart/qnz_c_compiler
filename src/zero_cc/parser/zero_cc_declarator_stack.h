@@ -956,7 +956,7 @@ static inline void zero_cc_parse_param_list(
                         ptype.is_vla = true;
                         ptype.vla_dim = (size_t)param_dim_exprs[i];
                         ptype.size = ptype.base->size > 0 ? ptype.base->size : 1;
-                        ptype.align = 8;
+                        ptype.align = ptype.base->align > 0 ? ptype.base->align : 1;
                     } else {
                         ptype = zero_cc_type_array(&ptype, param_dims[i]);
                     }
@@ -1489,7 +1489,10 @@ static inline ZeroCCType zero_cc_chunk_apply(const ZeroCCDeclaratorChunk *chunk,
              * which broke the static-factor division for non-8-byte
              * elements. */
             arr.size = target.size > 0 ? target.size : 1;
-            arr.align = 8;
+            /* Array alignment is the element alignment (Sprint 1440:
+             * a hardcoded 8 made _Alignof(T) and VM-typedef member
+             * offsets wrong for narrower elements). */
+            arr.align = target.align > 0 ? target.align : 1;
         } else {
             arr = zero_cc_type_array(&target, (ssize_t)chunk->array_len);
         }

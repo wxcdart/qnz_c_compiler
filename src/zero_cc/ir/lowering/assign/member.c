@@ -421,7 +421,27 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                     else
                         ir_emit_load(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
                     int addr_temp = ptr_temp;
-                    if (member_offset != 0) {
+                    /* Sprint 1440: a member after a VLA member sits at
+                     * a runtime offset; the static member_offset is the
+                     * 2-element placeholder layout (the read and lvalue
+                     * paths already use the dynamic re-layout). */
+                    int dyn_off_temp = TEMP_NONE;
+                    if (sym->is_vla_struct && innermost && innermost->member_name) {
+                        const ZeroCCType *st = zc_find_vla_struct(&sym->type);
+                        if (!st && sym->type.struct_name[0])
+                            st = zero_cc_find_struct(c, sym->type.struct_name);
+                        if (st) {
+                            ASTRef off_ast = zc_vla_struct_member_offset_ast(
+                                arena, (ZeroCCASTArena *)c->tu_ast_arena, st,
+                                st->struct_name, innermost->member_name);
+                            if (off_ast != AST_NULL)
+                                dyn_off_temp = lower_expr(c, arena, off_ast);
+                        }
+                    }
+                    if (dyn_off_temp != TEMP_NONE) {
+                        addr_temp = zc_alloc_temp(c);
+                        ir_emit_add(c, addr_temp, ptr_temp, dyn_off_temp);
+                    } else if (member_offset != 0) {
                         int off_temp = zc_alloc_temp(c);
                         ir_emit_mov_imm(c, off_temp, member_offset);
                         addr_temp = zc_alloc_temp(c);

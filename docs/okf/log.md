@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-30T19:25:26Z
+timestamp: 2026-12-30T19:38:57Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-30 — Updated `frontend-and-types.md`
+- Sprint 1440 — variably-modified typedef struct members, offsetof after VLA members
 
 ## 2026-12-30 — Updated `build-and-verification.md`
 - Sprint 1439 — hermetic GNU property partial-link fixtures under Bootlin assembler

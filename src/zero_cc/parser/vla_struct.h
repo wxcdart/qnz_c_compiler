@@ -38,6 +38,7 @@
 
 #include "zero_cc/types/types.h"
 #include "zero_cc/parser/parser.h"
+#include "zero_cc/semantic/diagnostics.h"
 
 /* Follow the (constant) array chain of a declared object type and return
  * the struct/union type carrying VLA members, or NULL. Stops at pointer
@@ -315,6 +316,77 @@ static inline ASTRef zc_vla_struct_member_offset_ast(ZeroCCASTArena *arena, Zero
         cval += (int64_t)m->size;
     }
     return AST_NULL;
+}
+
+/* Sprint 1440: a member whose specifier type is a variably-modified
+ * typedef (`typedef int T[n]; struct S { int a; T b[n]; };`, c-torture
+ * pr41935) is itself a VLA member. The typedef type's `size` is only
+ * the static factor (element size times constant dims), so laying the
+ * member out from base_size alone made it one element at the wrong
+ * alignment. Collect the chain's runtime bounds; the member's runtime
+ * dimension is their product (times any runtime declarator bound) and
+ * its vla_elem_size is the static factor times the constant declarator
+ * dims. Bounds were captured at the typedef declaration (Sprint 1067),
+ * so re-evaluating the product at the struct definition reads the
+ * captured values, not the current dimension variables. */
+static inline bool zc_member_vm_typedef_dims(const ZeroCCType *td, ASTRef *dims, int *ndims) {
+    *ndims = 0;
+    if (!td || td->tag != TYPE_ARRAY) return false;
+    bool vm = false;
+    for (const ZeroCCType *t = td; t && t->tag == TYPE_ARRAY; t = t->base) {
+        if (!t->is_vla) continue;
+        if (!t->vla_dim_tu) return false;
+        vm = true;
+        if (*ndims < 8) dims[(*ndims)++] = (ASTRef)t->vla_dim_tu;
+    }
+    return vm;
+}
+
+static inline ASTRef zc_member_vm_dim_product(ZeroCCASTArena *tua, const ASTRef *dims,
+                                       int ndims, ASTRef extra) {
+    ASTRef prod = AST_NULL;
+    for (int i = 0; i < ndims; i++) {
+        if (prod == AST_NULL) { prod = dims[i]; continue; }
+        ASTRef bin = zero_cc_ast_alloc_node(tua, NODE_BINOP);
+        ZeroCCASTNode *bn = zero_cc_ast_get(tua, bin);
+        bn->left = prod;
+        bn->right = dims[i];
+        bn->aux.op = (uint32_t)TK_STAR;
+        prod = bin;
+    }
+    if (extra != AST_NULL) {
+        if (prod == AST_NULL) return extra;
+        ASTRef bin = zero_cc_ast_alloc_node(tua, NODE_BINOP);
+        ZeroCCASTNode *bn = zero_cc_ast_get(tua, bin);
+        bn->left = prod;
+        bn->right = extra;
+        bn->aux.op = (uint32_t)TK_STAR;
+        prod = bin;
+    }
+    return prod;
+}
+
+/* Fold a VM typedef member into the VLA-member model: combined runtime
+ * dimension in *out_expr, static-factor element size in *out_elem.
+ * Returns false when td is not variably modified; a union member is
+ * diagnosed (same as a runtime declarator bound in a union). */
+static inline bool zc_member_fold_vm_typedef(ZeroCCCompiler *c, ZeroCCASTArena *tua,
+                                             const ZeroCCType *td, bool is_union,
+                                             bool decl_vla, ASTRef decl_expr,
+                                             size_t base_size, size_t elem_count,
+                                             size_t *out_elem, ASTRef *out_expr) {
+    ASTRef dims[8];
+    int ndims = 0;
+    if (!zc_member_vm_typedef_dims(td, dims, &ndims)) return false;
+    if (is_union) {
+        diag_report_error_at_token(c,
+            "union member with variably-modified type is not supported");
+        return true;
+    }
+    *out_elem = base_size * (elem_count / (decl_vla ? 2 : 1));
+    *out_expr = zc_member_vm_dim_product(tua, dims, ndims,
+                                         decl_vla ? decl_expr : AST_NULL);
+    return true;
 }
 
 #endif /* ZERO_CC_PARSER_VLA_STRUCT_H */
