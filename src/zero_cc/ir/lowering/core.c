@@ -681,8 +681,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             if (!cap_byref && a32_group_mode && zc_a32_group_save_param(c, sym, &a32_group_used, &stack_idx, &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt)) {
                 xmm_idx += (int)zc_a32_vfp_shape(&sym->type).units; continue; /* 744 */
             }
-            if (!cap_byref && a32_group_mode &&
-                zc_a32_group_save_composite(c, sym, &int_idx, &stack_idx)) continue; /* 825 */
+            if (!cap_byref && (a32_group_mode || fn->is_variadic) && /* 825, 1436 */
+                zc_a32_group_save_composite(c, sym, &int_idx, &stack_idx, fn->is_variadic)) continue;
             ZcHfaLayout hfa = cap_byref ? (ZcHfaLayout){0} : zc_hfa_named_layout(c, fn, sym);
             if (zc_fp_record_save_named(c, hfa, sym, &hfa_stack, &xmm_idx, &stack_idx, &int_idx)) continue;
             bool a32_base_fp = c->tgt.isa == ISA_AARCH32 && fn->is_variadic && public_args &&

@@ -1945,10 +1945,10 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         }
         if (big_src_addr == TEMP_NONE && arg_pair_spills) big_src_addr = zc_call_pair_object(c, *temp);
         if (big_src_addr != TEMP_NONE && !big_mem_arg) big_struct_ptr_conv = true;
-        /* Sprint 1435: AAPCS32 passes an unnamed composite by value in the
-         * word stream, read back in place by va_arg. */
+        /* Sprints 1435/1436: a variadic callee takes composites by value in
+         * the word stream, named or unnamed. */
         TypeInfo *va_ti = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;
-        if (big_struct_ptr_conv && is_callee_variadic && param_idx > named_params &&
+        if (big_struct_ptr_conv && is_callee_variadic &&
             zc_a32_variadic_by_value(c, va_ti)) {
             unsigned words = (unsigned)((arg_struct_sz + 3) / 4);
             int slot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) +

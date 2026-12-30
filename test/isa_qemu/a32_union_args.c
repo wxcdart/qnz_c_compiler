@@ -31,6 +31,17 @@ static int unnamed(int n, ...) {
     return r;
 }
 
+/* Sprint 1436: named records of a variadic function follow the same rules. */
+static int named_va(U u, Al s, Ud d, D2 f, ...) {
+    va_list ap;
+    va_start(ap, f);
+    U v = va_arg(ap, U);
+    int y = va_arg(ap, int);
+    va_end(ap);
+    return u.i[0] + u.i[3] * 10 + s.a * 100 + s.b * 1000 + d.i[2] * 3 +
+           (int)(f.a * 5 + f.b * 9) + v.i[3] * 17 + y;
+}
+
 int main(void) {
     U u = {{0, 0}};
     Al s = {2, 3};
@@ -47,6 +58,8 @@ int main(void) {
     int (*q)(int, U, Al, Ud) = nested;
     printf("%d %d %d\n", named(1, u, s, d, 8), p(2, u, s, d, 9), q(3, u, s, d));
     printf("%d %d\n", unnamed(1, u, s, d, f, 7), unnamed(3, u, s, d, f, 1, u, s, d, f, 2, u, s, d, f, 3));
+    int (*volatile r)(U, Al, Ud, D2, ...) = named_va;
+    printf("%d %d\n", named_va(u, s, d, f, u, 6), r(u, s, d, f, u, 9));
     printf("%d %d %d\n", u.i[0], s.a, d.i[2]);
     return 0;
 }

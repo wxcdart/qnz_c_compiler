@@ -205,6 +205,12 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                             if (gp_idx < gp_regs) gp_idx++; else stack_named++;
                         }
                     }
+                } else if (fn->is_variadic && !cap_byref && zc_a32_variadic_record(c, &ps->type)) {
+                    unsigned words = (unsigned)((ps->type.size + 3) / 4);
+                    Abi32A32Words place = abi32_a32_place_words(gp_idx, stack_named, words,
+                                                                zc_a32_dword_aligned(&ps->type));
+                    gp_idx = place.core_first + place.core_words;
+                    stack_named = place.stack_first + (int)words - place.core_words;
                 } else if (phidden) {
                     if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                         /* Sprint 158 (System V): a >16B named struct param is a MEMORY argument - it
@@ -250,7 +256,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                         else { if (gp_idx < gp_regs) gp_idx++; else stack_named++; }
                     }
                 } else if (pword2 && c->tgt.isa == ISA_AARCH32 && fn->is_variadic &&
-                           !fn->is_nested && ps->type.size == 8 && ps->type.align == 8 &&
+                           !fn->is_nested && ps->type.size == 8 && zc_a32_dword_aligned(&ps->type) &&
                            !ps->type.is_vla_struct && zc_a32_vfp_shape(&ps->type).kind == A32_VFP_NONE) {
                     (void)abi32_a32_take_base_pair(abi32_a32_base_unit8_rule(), &gp_idx, &stack_named, NULL);
                 } else if (pword2) {

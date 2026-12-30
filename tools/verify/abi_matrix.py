@@ -28,7 +28,7 @@ DIRECTIONS = ("zg", "gz", "zz")
 # pointer declared ms_abi. It has no variadic rows: ZeroCC does not support
 # __builtin_ms_va_start, and GCC's ms va_arg misreads by-reference records.
 BASE = {"win64": "x86_64"}
-UNSUPPORTED = {"win64": {"va"}}
+UNSUPPORTED = {"win64": {"va", "vn"}}
 BATCH = 4
 
 
@@ -116,6 +116,7 @@ GROUPS = {
     "fixed": FIXED,
     "ret": ["ret", "ret-L7"],
     "va": ["va", "va-L5", "va-L7", "va-D7"],
+    "vn": ["vn", "vn-L5", "vn-D7"],
     "ind": ["ind", "ind-D7"],
     "cb": ["cb", "cbret"],
     "nest": ["nest", "nest-D7"],
@@ -186,6 +187,12 @@ def row(name, pos, index):
             T, fn, pre, T, name, chk)
         decl = "ABI %s f_%s(%sint s);\n" % (T, fn, pre)
         return d, decl, "ck_%s(f_%s(%s40),40)" % (name, fn, call)
+    if kind == "vn":
+        # Named arguments of a variadic function follow the variadic rules.
+        d = ("int f_%s(%s,...){ va_list ap; va_start(ap,w); int q=va_arg(ap,int); va_end(ap); "
+             "return (q!=11)%s }\n" % (fn, sig, "|" + body[len("return "):]))
+        decl = "int f_%s(%s,...);\n" % (fn, sig)
+        return d, decl, "f_%s(%s%s,11)" % (fn, call, values)
     if kind == "va":
         d = ("int f_%s(%sint n,...){ va_list ap; va_start(ap,n); %s a=va_arg(ap,%s); "
              "long z=va_arg(ap,long); %s b=va_arg(ap,%s); double y=va_arg(ap,double); "

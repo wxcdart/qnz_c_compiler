@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-30 — Updated `isa-backends.md`
+- **Sprint 1436** — AArch32 named composites in variadic signatures by value; matrix `vn` positions
+
+## 2026-12-30 — Updated `isa-backends.md`
 - **Sprint 1435** — AArch32 composites by value: unions, over-aligned and unnamed records; member-based argument alignment; matrix 1174 to 682
 
 ## 2026-12-30 — Updated `frontend-and-types.md`
