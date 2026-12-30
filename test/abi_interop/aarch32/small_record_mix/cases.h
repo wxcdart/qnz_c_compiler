@@ -1,0 +1,20 @@
+/* Sprint 1431: records of up to 8 bytes mixed with larger records and FP. */
+struct FI{float a;int b;};
+struct CD{char a;double b;};
+struct C1{char a;};
+struct F5{float a;float b;float c;float d;float e;};
+struct S3{char a;char b;char c;};
+struct D2{double a;double b;};
+struct I2{int a;int b;};
+struct L1{long long a;};
+struct F2{float a;float b;};
+struct I4{int a;int b;int c;int d;};
+struct SI{short a;int b;};
+struct D1{double a;};
+int f0(long, struct FI, struct CD);
+int f1(struct C1, double, struct F5);
+int f2(float, struct S3, float, struct D2);
+int f3(struct I2, double, struct CD, float);
+int f4(double, double, double, double, double, double, double, struct FI, struct CD, float);
+int f5(int, struct L1, struct F2, struct I4, double);
+int f6(struct SI, long long, float, struct D1, struct CD);

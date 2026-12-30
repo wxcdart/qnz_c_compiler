@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1431: on AArch32, a record of 8 bytes or less no longer changes how the other
+  arguments of the same function are passed. Calls mixing such records with larger records or
+  floating-point values now match GCC.
 - Sprint 1428: on AArch32, `goto` through the address of a far label no longer hangs; AArch64
   now reports a label address beyond ADR range instead of truncating it. Functions with a static
   `&&label` table are no longer cloned for constant arguments, which crashed at -O2.

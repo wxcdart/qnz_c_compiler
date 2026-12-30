@@ -279,6 +279,11 @@ static inline bool zc_a32_vfp_supported_param(const ZeroCCType *t, A32VfpShape s
         (zero_cc_type_is_integer(t) && t->size == 16))
         return true;
     if (zc_a32_composite_competitor(t)) return true; /* Sprint 825 */
+    /* Sprint 1431: records of up to 8 bytes are ordinary core words; rejecting
+     * them dropped the whole signature out of group mode. */
+    if ((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && !t->is_vla_struct &&
+        t->size <= 8 && t->align <= 8 && shape.kind == A32_VFP_NONE)
+        return true;
     return shape.kind != A32_VFP_NONE ||
            (!t->is_half && !t->is_bf16 && !t->is_decimal && !t->is_long_double && !t->is_float128 &&
             (zero_cc_type_is_pointer(t) || (zero_cc_type_is_integer(t) && t->size <= 8)));

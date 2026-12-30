@@ -10,7 +10,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1429 | [Splat-path follow-ups, float/double mixed widths reductions x86 vectorizer](in-flight/1429.md) | Develop | claimed | `e3de764462f4c67cc15715124dec26ddaadd52bd` | 2027-01-06T07:50:00-05:00 | 1 |
 | 1430 | [Full _Complex _Float128 on x86-64, complex side only](in-flight/1430.md) | Develop | claimed | `e3de764462f4c67cc15715124dec26ddaadd52bd` | 2027-01-06T07:50:00-05:00 | 2 after 1429 |
-| 1431 | [AArch32 records of 8 bytes or less keep VFP group placement (Joint 11)](in-flight/1431.md) | Instinct compiler lane | claimed | `5d389f4afe4929c3408d5e9c55f1345519239856` | 2027-01-06T08:42:57-05:00 |  |
 | 1432 | [flag DCE keeps compares read by passes that build COND_SET by hand](in-flight/1432.md) | Instinct compiler lane | claimed | `56cded7490784f1a0738e90085133303288e0364` | 2027-01-06T09:09:14-05:00 |  |
 
 ## Parked claims

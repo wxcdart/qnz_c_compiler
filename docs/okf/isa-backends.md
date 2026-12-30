@@ -382,6 +382,10 @@ list before the AArch32 and RISC-V return classifiers read it.
 AArch32 nested stubs (1427): signatures with record parameters use the word
 planner; the unit list staged stack words through d7 and lost the last FP
 argument. Align-8 records take an even core pair there.
+Small records (1431): a struct or union of up to 8 bytes with no VFP shape is
+an ordinary core-word argument inside a VFP group signature. It used to reject the
+group, so larger records went by reference. Fixture:
+`test/abi_interop/aarch32/small_record_mix/run.sh` (not wired into CI).
 Label addresses (1428): AArch32 `&&label` and `setjmp` resume addresses use
 MOVW/MOVT plus ADD from PC (any distance). AArch64 keeps ADR and errors past
 1 MiB. Constant-argument cloning skips functions whose static data holds
