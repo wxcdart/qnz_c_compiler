@@ -8,6 +8,8 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1439 | [Hermetic GNU property partial-link fixtures under Bootlin assembler](in-flight/1439.md) | Develop | claimed | `47b3202092a2024c4a027bf3b1c918a2939a1e1a` | 2027-01-06T14:24:08-05:00 | 1 |
+| 1440 | [Variably-modified typedef struct members and offsetof after VLA members](in-flight/1440.md) | Develop | claimed | `47b3202092a2024c4a027bf3b1c918a2939a1e1a` | 2027-01-06T14:24:08-05:00 | 2 after 1439 |
 | 1437 | [AArch32 variadic vectors and doubleword padding for unnamed expression arguments (Joint 11)](in-flight/1437.md) | Instinct compiler lane | claimed | `daf69e05c126c5ee8dc31c073caf8e14aa481ebf` | 2027-01-06T14:10:09-05:00 |  |
 | 1438 | [Run the ABI matrix in hosted CI (Joint 11 slice H)](in-flight/1438.md) | Instinct compiler lane | claimed | `48e38e3a06da113d411fbacf086c8e4db4947bd2` | 2027-01-06T14:14:18-05:00 |  |
 
