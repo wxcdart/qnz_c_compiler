@@ -48,6 +48,7 @@ void __zc_pgo_set_file(const char *path);
 void __zc_pgo_dump(void);
 
 #include "zero_cc/driver/driver_opts.h"
+#include "zero_cc/driver/driver_mode_table.h"
 #include "zero_cc/driver/driver_sysroot.h"
 #include "zero_cc/driver/driver_asm.h"
 #include "zero_cc/dwarf/dwarf.h"
@@ -849,7 +850,9 @@ static void pipeline_resolve_target(CompileOptions *opts, ZcLinkPipeline *pipe) 
     /* Task 7.3: with a bundled sysroot the runtime archive is the sysroot's
      * slim libzerort.a (compiler-support members only): the full zero_rt.a
      * also defines malloc/free/stdio, which collide with the musl libc.a. */
-    if (opts->sysroot_path[0] && !opts->baremetal) {
+    if (opts->sysroot_path[0] &&
+        zc_driver_mode_select(opts)->runtime == ZC_RUNTIME_OWN_LINK &&
+        !opts->baremetal) {
         rt_path[0] = '\0';
         char rtp[1100];
         snprintf(rtp, sizeof rtp, "%s/lib/libzerort.a", opts->sysroot_path);
@@ -902,6 +905,52 @@ static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
                 "ZC_TEXT_AOT\n");
         for (int i = 0; i < obj_count; i++) unlink(obj_paths[i]);
         return 1;
+    }
+    /* Joint 5 slice 2 (Sprint 1475): features the mode table says this
+     * mode cannot run are diagnosed by name before linking, instead of
+     * surfacing as a generic linker section error. */
+    {
+        const ZcDriverModeRow *row = zc_driver_mode_select(opts);
+        static const char *const known[] = {
+            ".text", ".rodata", ".data", ".bss", ".init_array",
+            ".fini_array", ".preinit_array", ".eh_frame", ".note",
+            ".comment", ".debug", ".zc.", ".gnu.", ".sdata", ".sbss",
+            ".isr_vector", ".vectors", ".noinit", NULL
+        };
+        for (int i = 0; i < obj_count; i++) {
+            ZcElfObj obj;
+            char err[256];
+            if (zc_elf_obj_load(obj_paths[i], &obj, err, sizeof err) != 0)
+                continue; /* linker reports malformed inputs */
+            const char *bad = NULL;
+            for (int si = 1; si < obj.shnum && !bad; si++) {
+                const ZcSection *sec = &obj.secs[si];
+                if (!sec->name || !sec->size) continue;
+                if (!row->tls && (strcmp(sec->name, ".tdata") == 0 ||
+                                  strcmp(sec->name, ".tbss") == 0))
+                    bad = "_Thread_local (TLS)";
+                else if (!row->custom_sections && (sec->flags & 0x2) &&
+                         sec->type == 1) { /* SHF_ALLOC + SHT_PROGBITS */
+                    bool ok = false;
+                    for (int k = 0; known[k]; k++)
+                        if (strncmp(sec->name, known[k], strlen(known[k])) == 0)
+                            ok = true;
+                    if (!ok) bad = "custom";
+                }
+                if (bad) {
+                    char feature[160];
+                    snprintf(feature, sizeof feature, "%s section '%s'",
+                             bad, sec->name);
+                    zc_driver_mode_unsupported(row, feature);
+                }
+            }
+            zc_elf_obj_free(&obj);
+            if (bad) {
+                for (int j = 0; j < obj_count; j++)
+                    if (obj_temp[j]) unlink(obj_paths[j]);
+                return 1;
+            }
+        }
     }
     if (opts->verbose) {
         printf("Linking with ZeroCC's own linker...\n");

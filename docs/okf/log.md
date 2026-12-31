@@ -25,6 +25,9 @@ status: active
 - Sprint 1479: Joint 6 & Joint 10 inventory (IR symbol binding/visibility and PIC address-materialization sites).
 
 ## 2026-12-31 — Updated `build-and-verification.md`
+- Sprint 1475 Joint 5 slice 2: declarative driver mode table
+
+## 2026-12-31 — Updated `build-and-verification.md`
 - Sprint 1474 Joint 5 slice 1: ctor priority + destructor emission, matrix 0 silent
 
 ## 2026-12-30 — Updated `isa-backends.md`

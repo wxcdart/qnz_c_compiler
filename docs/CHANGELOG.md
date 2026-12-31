@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Sprint 1475: Joint 5 slice 2. Driver mode selection and per-mode
+  feature support now live in one declarative table
+  (`src/zero_cc/driver/driver_mode_table.h`: runtime archive,
+  init/fini, TLS, custom sections per mode), consumed by `src/main.c`
+  dispatch and `driver/link_pipeline.c`. Unsupported features in
+  own-linker modes diagnose by mode name (e.g. `_Thread_local (TLS)
+  section '.tdata' is not supported in zerocc_link mode`) instead of a
+  generic linker section error. No other behavior change; mode matrix
+  still 0 silent cells.
+
 - Sprint 1477: on RISC-V, structs with `_Float16` members, and `_Float16` arguments that are
   variadic or follow eight FP arguments, now pass as GCC does.
 

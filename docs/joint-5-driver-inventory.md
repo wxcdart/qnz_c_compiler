@@ -25,11 +25,13 @@ diagnoses.
 | Partial link | `-r` | `ZC_ARGS_PARTIAL_LINK` | own partial linker |
 
 Option parsing is one table-less chain in `driver/driver_opts.h`
-(`CompileOptions`); mode *selection* is re-derived in `src/main.c`
-(dispatch + toolchain probing + sysroot forcing) and again inside
-`driver/link_pipeline.c` (archive/sysroot/section decisions). That
-re-derivation is the joint: a feature supported in one mode is silent
-in another unless every site remembers it.
+(`CompileOptions`). Since Sprint 1475 (slice 2), mode *selection* and
+per-mode feature support are one declarative table,
+`driver/driver_mode_table.h` (one row per mode: runtime archive,
+init/fini, TLS, custom sections), consumed by `src/main.c` dispatch
+and `driver/link_pipeline.c` (runtime-archive choice and
+unsupported-feature diagnostics naming the mode). Toolchain probing
+may still upgrade AOT to own-link/static before dispatch.
 
 ## Matrix results (2026-12-30, -O2; ctor row updated Sprint 1474)
 
@@ -79,8 +81,6 @@ in another unless every site remembers it.
 ## Next slices (in order)
 
 1. ~~Ctor priority + destructor emission~~ — done Sprint 1474.
-2. Mode table extraction: one declarative row per mode (runtime
-   archives, init/fini, TLS, sections) consumed by dispatch and
-   link pipeline; unsupported = diagnostic from the table.
+2. ~~Mode table extraction~~ — done Sprint 1475.
 3. Wire `driver_mode_matrix.py` into CI heavy tier once slice 1 lands
    (known-silent ratchet already in the script).

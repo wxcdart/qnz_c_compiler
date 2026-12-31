@@ -45,6 +45,7 @@ void __zc_pgo_set_file(const char *path);
 void __zc_pgo_dump(void);
 
 #include "zero_cc/driver/driver_opts.h"
+#include "zero_cc/driver/driver_mode_table.h"
 #include "zero_cc/isa/x86/x86_tramp_pool.h"
 #include "zero_cc/driver/response_args.h"
 #include "zero_cc/driver/driver_sysroot.h"
@@ -2194,18 +2195,25 @@ int main(int argc, char **argv) {
         !opts.run_pe && !opts.run_macho)
         opts.output_file = "a.out";
 
-    /* Determine mode: -E -> preprocess only, -c -> object file,
-     * -S -> assembly, -o without -c -> executable, else JIT */
-    if (opts.sanitize_leak && !opts.zerocc_link && !opts.emit_object &&
-        !opts.emit_asm && !opts.emit_preproc) {
+    /* Joint 5 slice 2 (Sprint 1475): mode selection is the declarative
+     * table in driver/driver_mode_table.h, read here for dispatch and
+     * in link_pipeline.c for runtime/diagnostic decisions. */
+    const ZcDriverModeRow *mode_row = zc_driver_mode_select(&opts);
+    if (opts.verbose)
+        fprintf(stderr, "zerocc: driver mode %s (%s)\n",
+                mode_row->name, mode_row->spelling);
+    if (opts.sanitize_leak && mode_row->runtime != ZC_RUNTIME_OWN_LINK &&
+        mode_row->mode != ZC_MODE_OBJECT && mode_row->mode != ZC_MODE_TEXT &&
+        mode_row->mode != ZC_MODE_PREPROC) {
         fprintf(stderr,
                 "zerocc: note: -fsanitize=leak is freestanding-only "
                 "(--zerocc-link): the host allocator cannot be inspected, "
                 "so the atexit leak report is disabled for this build\n");
     }
-    if (opts.emit_zir) rc = zc_zir_emit_canonical(&opts); else if (opts.emit_preproc) {
+    if (mode_row->mode == ZC_MODE_ZIR) rc = zc_zir_emit_canonical(&opts);
+    else if (mode_row->mode == ZC_MODE_PREPROC) {
         rc = compile_preprocess(&opts);
-    } else if (opts.emit_object || opts.emit_asm) {
+    } else if (mode_row->mode == ZC_MODE_OBJECT || mode_row->mode == ZC_MODE_TEXT) {
         /* When ZC_TEXT_AOT=1 is set for cross targets, route -c through the text
          * assembler escape hatch. Default is direct raw binary object generation. */
         if (opts.emit_object && getenv("ZC_TEXT_AOT") && parse_target_arch(opts.target_arch) != ISA_X86_64) {
@@ -2247,7 +2255,7 @@ int main(int argc, char **argv) {
     } else if (opts.run_mode && opts.input_count == 1 &&
                zero_cc_is_foreign_binary(opts.input_files[0])) {
         rc = zero_cc_run_foreign_file(opts.input_files[0], opts.jit_argc, opts.jit_argv);
-    } else if (opts.output_file || opts.is_pe || opts.is_macho) {
+    } else if (mode_row->links_executable || opts.output_file) {
         /* Generate executable via system linker or PE/Mach-O writer */
         rc = compile_and_link(&opts);
     } else {

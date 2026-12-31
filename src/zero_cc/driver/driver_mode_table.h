@@ -1,0 +1,108 @@
+/* Joint 5 slice 2 (Sprint 1475): one declarative row per driver mode.
+ * Mode selection and per-mode feature support used to be re-derived in
+ * src/main.c dispatch, toolchain probing, and driver/link_pipeline.c;
+ * a feature supported in one mode was silent in another unless every
+ * site remembered it.  Consumers read this table instead: dispatch in
+ * main.c, runtime-archive and unsupported-feature diagnostics in
+ * link_pipeline.c.  An unsupported feature is a diagnostic naming the
+ * mode from the table, never silence.  Inventory and probe:
+ * docs/joint-5-driver-inventory.md, tools/verify/driver_mode_matrix.py.
+ * Include after driver_opts.h (CompileOptions). */
+#ifndef ZERO_CC_DRIVER_MODE_TABLE_H
+#define ZERO_CC_DRIVER_MODE_TABLE_H
+
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef enum {
+    ZC_MODE_JIT,
+    ZC_MODE_AOT,
+    ZC_MODE_RAW_AOT,
+    ZC_MODE_TEXT,
+    ZC_MODE_OBJECT,
+    ZC_MODE_OWN_LINK,
+    ZC_MODE_OWN_PIE,
+    ZC_MODE_STATIC,
+    ZC_MODE_PIE,
+    ZC_MODE_LTO,
+    ZC_MODE_SHARED,
+    ZC_MODE_PE,
+    ZC_MODE_MACHO,
+    ZC_MODE_BAREMETAL,
+    ZC_MODE_PREPROC,
+    ZC_MODE_ZIR,
+    ZC_MODE_COUNT
+} ZcDriverMode;
+
+typedef enum {
+    ZC_RUNTIME_IN_PROCESS, /* zero_rt helpers linked into zerocc (JIT) */
+    ZC_RUNTIME_ZERO_RT,    /* zero_rt.a auto-linked / fallback archive */
+    ZC_RUNTIME_OWN_LINK,   /* zero_rt.a, or sysroot libzerort.a slim */
+    ZC_RUNTIME_USER_LINK,  /* helpers left for the user's link (diag) */
+    ZC_RUNTIME_NONE        /* no link step */
+} ZcDriverRuntime;
+
+typedef struct {
+    ZcDriverMode mode;
+    const char *name;     /* matrix column name */
+    const char *spelling; /* how the user asks for it */
+    ZcDriverRuntime runtime;
+    bool init_fini;       /* ctor/dtor startup arrays run (Sprint 1474) */
+    bool tls;             /* _Thread_local objects link and run */
+    bool custom_sections; /* section("...") objects link and run */
+    bool links_executable;
+} ZcDriverModeRow;
+
+static const ZcDriverModeRow zc_driver_modes[ZC_MODE_COUNT] = {
+    {ZC_MODE_JIT, "jit", "--run", ZC_RUNTIME_IN_PROCESS, true, true, true, false},
+    {ZC_MODE_AOT, "aot", "-o", ZC_RUNTIME_ZERO_RT, true, true, true, true},
+    {ZC_MODE_RAW_AOT, "raw_aot", "ZC_RAW_AOT=1 -o", ZC_RUNTIME_ZERO_RT, true, true, true, true},
+    {ZC_MODE_TEXT, "text", "-S", ZC_RUNTIME_USER_LINK, true, true, true, false},
+    {ZC_MODE_OBJECT, "object", "-c", ZC_RUNTIME_USER_LINK, true, true, true, false},
+    {ZC_MODE_OWN_LINK, "zerocc_link", "--zerocc-link", ZC_RUNTIME_OWN_LINK, true, false, false, true},
+    {ZC_MODE_OWN_PIE, "zerocc_pie", "--zerocc-link-pie", ZC_RUNTIME_OWN_LINK, true, false, false, true},
+    {ZC_MODE_STATIC, "static", "-static", ZC_RUNTIME_OWN_LINK, true, false, false, true},
+    {ZC_MODE_PIE, "pie", "-fPIE -pie", ZC_RUNTIME_ZERO_RT, true, true, true, true},
+    {ZC_MODE_LTO, "lto", "-flto", ZC_RUNTIME_ZERO_RT, true, true, true, true},
+    {ZC_MODE_SHARED, "shared", "-shared", ZC_RUNTIME_NONE, false, false, false, false},
+    {ZC_MODE_PE, "pe", "--pe", ZC_RUNTIME_ZERO_RT, false, false, false, true},
+    {ZC_MODE_MACHO, "macho", "--macho", ZC_RUNTIME_ZERO_RT, false, false, false, true},
+    {ZC_MODE_BAREMETAL, "baremetal", "--baremetal/-T", ZC_RUNTIME_OWN_LINK, true, false, true, true},
+    {ZC_MODE_PREPROC, "preproc", "-E", ZC_RUNTIME_NONE, false, false, false, false},
+    {ZC_MODE_ZIR, "zir", "--emit-zir", ZC_RUNTIME_NONE, false, false, false, false},
+};
+
+/* The one mode-selection decision, in dispatch order.  Toolchain
+ * probing in main.c may still upgrade AOT to OWN_LINK/STATIC (no
+ * system linker, -static) before dispatch; callers that run after
+ * probing see the upgraded row. */
+static inline const ZcDriverModeRow *zc_driver_mode_select(const CompileOptions *opts) {
+    ZcDriverMode mode;
+    if (opts->emit_zir) mode = ZC_MODE_ZIR;
+    else if (opts->emit_preproc) mode = ZC_MODE_PREPROC;
+    else if (opts->emit_asm) mode = ZC_MODE_TEXT;
+    else if (opts->emit_object) mode = ZC_MODE_OBJECT;
+    else if (opts->is_pe) mode = ZC_MODE_PE;
+    else if (opts->is_macho) mode = ZC_MODE_MACHO;
+    else if (opts->run_mode) mode = ZC_MODE_JIT;
+    else if (opts->is_shared) mode = ZC_MODE_SHARED;
+    else if (opts->baremetal) mode = ZC_MODE_BAREMETAL;
+    else if (opts->zerocc_link_pie) mode = ZC_MODE_OWN_PIE;
+    else if (opts->force_static) mode = ZC_MODE_STATIC;
+    else if (opts->zerocc_link) mode = ZC_MODE_OWN_LINK;
+    else if (opts->lto) mode = ZC_MODE_LTO;
+    else if (opts->pic_flag) mode = ZC_MODE_PIE;
+    else if (getenv("ZC_RAW_AOT")) mode = ZC_MODE_RAW_AOT;
+    else mode = ZC_MODE_AOT;
+    return &zc_driver_modes[mode];
+}
+
+/* Unsupported feature in this mode: loud, naming the mode. */
+static inline void zc_driver_mode_unsupported(const ZcDriverModeRow *row,
+                                              const char *feature) {
+    fprintf(stderr, "zerocc: error: %s is not supported in %s mode (%s)\n",
+            feature, row->name, row->spelling);
+}
+#endif

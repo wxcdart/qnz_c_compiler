@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1475 | [Joint 5 slice 2 declarative driver mode table](in-flight/1475.md) | Develop | claimed | `0b78dc0e` | 2027-01-06T22:10:00-05:00 | 2 after 1474 |
 | 1476 | [Joint 5 slice 3 driver mode matrix in CI heavy tier](in-flight/1476.md) | Develop | claimed | `0b78dc0e` | 2027-01-06T22:10:00-05:00 | 3 after 1475 |
 | 1478 | [_Float16 through nested functions and returned call results](in-flight/1478.md) | Instinct compiler lane | claimed | `4fb3cc748d0c0c4c2b2c6286c8690aa4c0334aa2` | 2027-01-06T22:49:58-05:00 |  |
 
