@@ -1685,18 +1685,11 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             } else if (comp->tgt.isa == ISA_AARCH64 && r->text_patch_offset >= 4) {
                 uint16_t hi_sec = text_idx; uint64_t hi_off = r->text_patch_offset - 4;
                 resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, r->text_patch_offset - 4, &hi_sec, &hi_off);
-                /* AArch64: adrp at (patch_offset - 4) gets R_AARCH64_ADR_PREL_PG_HI21 (275),
-                 * add at patch_offset gets R_AARCH64_ADD_ABS_LO12_NC (277). */
-                elf_writer_add_relocation(&elf_ctx, hi_sec,
-                                          hi_off,
-                                          symbol_idx,
-                                          275 /* R_AARCH64_ADR_PREL_PG_HI21 */,
-                                          0);
-                elf_writer_add_relocation(&elf_ctx, cur_sec,
-                                          cur_off,
-                                          symbol_idx,
-                                          277 /* R_AARCH64_ADD_ABS_LO12_NC */,
-                                          0);
+                bool a64_got = (r->addr_mat_kind == ZC_ADDR_GOT_PCREL);
+                elf_writer_add_relocation(&elf_ctx, hi_sec, hi_off, symbol_idx,
+                                          a64_got ? 311 /* R_AARCH64_ADR_GOT_PAGE */ : 275 /* R_AARCH64_ADR_PREL_PG_HI21 */, 0);
+                elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx,
+                                          a64_got ? 312 /* R_AARCH64_LD64_GOT_LO12_NC */ : 277 /* R_AARCH64_ADD_ABS_LO12_NC */, 0);
             } else if (comp->tgt.isa == ISA_AARCH32 && r->text_patch_offset >= 4) {
                 uint16_t hi_sec = text_idx; uint64_t hi_off = r->text_patch_offset - 4;
                 resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, r->text_patch_offset - 4, &hi_sec, &hi_off);

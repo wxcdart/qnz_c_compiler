@@ -1149,8 +1149,10 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
         else if (opts->link_pie) abi_flags = "-pie";
     } else if (target_isa == ISA_AARCH64) {
         linker = "aarch64-linux-gnu-gcc";
-        abi_flags = "-mabi=lp64 -march=armv8-a";
-        static_flag = "-static";
+        abi_flags = opts->is_shared ? "-mabi=lp64 -march=armv8-a -shared -Wl,-z,text"
+                  : opts->link_pie  ? "-mabi=lp64 -march=armv8-a -pie"
+                                    : "-mabi=lp64 -march=armv8-a";
+        static_flag = opts->is_shared ? "" : "-static";
     } else if (target_isa == ISA_RISCV64) {
         linker = "riscv64-linux-gnu-gcc";
         /* Sprint 693: assembling/linking inputs that use RVV or the
@@ -1215,7 +1217,8 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
          * (threads, __int128 math, zero_san __zerocsan_report, ...).  It
          * never shadows musl (listed after libc.a). */
         char rt_arg[2100] = "";
-        if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0) {
+        if (!opts->no_zerocc_rt && (!opts->is_shared || target_isa == ISA_X86_64) &&
+            rt_path[0] && access(rt_path, R_OK) == 0) {
             snprintf(rt_arg, sizeof(rt_arg), " %s", rt_path);
         }
         snprintf(cmd, sizeof(cmd),
@@ -1230,7 +1233,8 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
                  output, lib_args, gc_args);
     } else {
         char rt_arg[2100] = "";
-        if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0) {
+        if (!opts->no_zerocc_rt && (!opts->is_shared || target_isa == ISA_X86_64) &&
+            rt_path[0] && access(rt_path, R_OK) == 0) {
             snprintf(rt_arg, sizeof(rt_arg), " %s", rt_path);
         }
         char pgo_arg[1024] = "";

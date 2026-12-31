@@ -27,6 +27,7 @@ Verifies x86-64 ELF PIC-lite (-fPIC/-fPIE/-shared/-pie) end-to-end:
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -536,7 +537,7 @@ def parse_text_relocs(obj_path):
         if not in_text:
             continue
         parts = line.split()
-        if len(parts) >= 5 and parts[2].startswith("R_X86_64_"):
+        if len(parts) >= 5 and parts[2].startswith("R_"):
             relocs.append((parts[2], parts[4]))
     return relocs
 
@@ -751,18 +752,18 @@ def main():
                r_w.returncode == 0 and "warning:" not in r_w.stderr,
                f"rc={r_w.returncode} err={r_w.stderr!r}")
 
-        # Non-x86-64 ELF still warns on -fPIC and refuses -shared
-        r_a64_w = run([zerocc, "--target", "aarch64", "-fPIC", "-c", str(probe_c),
-                       "-o", str(td_path / "a64_w.o")])
-        record("aarch64-fpic-still-warns",
-               r_a64_w.returncode == 0 and "has no effect: ELF output is not position-independent yet" in r_a64_w.stderr,
-               f"rc={r_a64_w.returncode} err={r_a64_w.stderr!r}")
+        # Non-PIC ELF target (aarch32) still warns on -fPIC and refuses -shared
+        r_a32_w = run([zerocc, "--target", "aarch32", "-fPIC", "-c", str(probe_c),
+                       "-o", str(td_path / "a32_w.o")])
+        record("aarch32-fpic-still-warns",
+               r_a32_w.returncode == 0 and "has no effect: ELF output is not position-independent yet" in r_a32_w.stderr,
+               f"rc={r_a32_w.returncode} err={r_a32_w.stderr!r}")
 
-        r_a64_s = run([zerocc, "--target", "aarch64", "-shared", str(probe_c),
-                       "-o", str(td_path / "a64.so")])
-        record("aarch64-shared-still-refused",
-               r_a64_s.returncode != 0 and "-shared is not supported" in r_a64_s.stderr,
-               f"rc={r_a64_s.returncode} err={r_a64_s.stderr!r}")
+        r_a32_s = run([zerocc, "--target", "aarch32", "-shared", str(probe_c),
+                       "-o", str(td_path / "a32.so")])
+        record("aarch32-shared-still-refused",
+               r_a32_s.returncode != 0 and "-shared is not supported" in r_a32_s.stderr,
+               f"rc={r_a32_s.returncode} err={r_a32_s.stderr!r}")
 
         r_ss = run([zerocc, "-shared", "-static", str(probe_c), "-o", str(td_path / "bad1.so")])
         record("shared-static-refused",
@@ -1053,6 +1054,66 @@ def main():
         else:
             record("ld-preload-interposition-setup", False,
                    f"pre={r_pre.stderr!r} ref={r_ir1.stderr!r} lk={r_ir2.stderr!r}")
+
+        # ---- 8. Stage 3c: AArch64 PIC-lite (ADRP+:got:) & QEMU dynlink.c .so gate ----
+        a64_cc = shutil.which("aarch64-linux-gnu-gcc")
+        a64_musl = shutil.which("musl-gcc-aarch64")
+        a64_qemu = shutil.which("qemu-aarch64-static")
+        if a64_cc:
+            for opt in (0, 2):
+                oflag = f"-O{opt}"
+                a64_raw_o = td_path / f"a64_raw_O{opt}.o"
+                a64_asm_s = td_path / f"a64_asm_O{opt}.s"
+                a64_asm_o = td_path / f"a64_asm_O{opt}.o"
+                r1 = run([zerocc, "--target", "aarch64", "-fPIC", oflag, "-c", str(probe_c), "-o", str(a64_raw_o)])
+                r2 = run([zerocc, "--target", "aarch64", "-fPIC", oflag, "-S", str(probe_c), "-o", str(a64_asm_s)])
+                r3 = run([a64_cc, "-c", str(a64_asm_s), "-o", str(a64_asm_o)]) if r2.returncode == 0 else None
+                if r1.returncode != 0 or r2.returncode != 0 or not r3 or r3.returncode != 0:
+                    record(f"aarch64-pic-reloc-contract {oflag}", False,
+                           f"raw={r1.stderr!r} asm={r2.stderr!r} as={r3.stderr if r3 else None!r}")
+                    continue
+                rr = parse_text_relocs(a64_raw_o)
+                ar = parse_text_relocs(a64_asm_o)
+                rr_m = {}
+                for rt, sym in rr:
+                    rr_m.setdefault(sym, set()).add(rt)
+                ar_m = {}
+                for rt, sym in ar:
+                    ar_m.setdefault(sym, set()).add(rt)
+                got_set = {"R_AARCH64_ADR_GOT_PAGE", "R_AARCH64_LD64_GOT_LO12_NC"}
+                pc_set = {"R_AARCH64_ADR_PREL_PG_HI21", "R_AARCH64_ADD_ABS_LO12_NC"}
+                errs = []
+                if any(rt == "R_AARCH64_ABS64" for rt, _ in rr + ar):
+                    errs.append("forbidden R_AARCH64_ABS64 in .text")
+                if not pc_set.issubset(rr_m.get("loc_var", set())):
+                    errs.append(f"raw loc_var={rr_m.get('loc_var')}")
+                if not pc_set.issubset(rr_m.get("hid_var", set())) or not pc_set.issubset(ar_m.get("hid_var", set())):
+                    errs.append(f"hid_var raw={rr_m.get('hid_var')} asm={ar_m.get('hid_var')}")
+                for sym in ("def_var", "prot_var", "weak_var", "ext_var", "def_fn", "ext_fn"):
+                    if not got_set.issubset(rr_m.get(sym, set())):
+                        errs.append(f"raw {sym}={rr_m.get(sym)}")
+                    if not got_set.issubset(ar_m.get(sym, set())):
+                        errs.append(f"asm {sym}={ar_m.get(sym)}")
+                record(f"aarch64-pic-reloc-contract {oflag}", not errs, "; ".join(errs))
+
+            if a64_musl and a64_qemu:
+                a64_runner = td_path / "a64_zc_dl_runner"
+                r_ar = run([a64_musl, "-static", "-O2", f"-I{REPO}",
+                            str(td_path / "zc_dl_runner.c"), str(DYNLINK_C), "-o", str(a64_runner)])
+                for opt in (0, 2):
+                    oflag = f"-O{opt}"
+                    a64_so = td_path / f"libdl_a64_O{opt}.so"
+                    r_so = run([zerocc, "--target", "aarch64", "-shared", "-fPIC", oflag,
+                                str(dl_so_c), "-o", str(a64_so)])
+                    if r_so.returncode != 0 or r_ar.returncode != 0:
+                        record(f"aarch64-shared-qemu-dynlink {oflag}", False,
+                               f"so={r_so.stdout}{r_so.stderr} runner={r_ar.stderr}")
+                        continue
+                    ok_elf, msg_elf = check_elf_dyn_no_textrel(a64_so)
+                    r_q = run([a64_qemu, str(a64_runner), str(a64_so)]) if ok_elf else None
+                    ok_q = bool(ok_elf and r_q and r_q.returncode == 0 and "zc-dlopen PASS 150 dlopen-ok" in r_q.stdout)
+                    record(f"aarch64-shared-qemu-dynlink {oflag}", ok_q,
+                           f"elf={msg_elf} qemu={(r_q.returncode, r_q.stdout, r_q.stderr) if r_q else None}")
 
     total = passed + failed
     print(f"\npic_stage1_diff: {passed}/{total} passed, {failed} failed")

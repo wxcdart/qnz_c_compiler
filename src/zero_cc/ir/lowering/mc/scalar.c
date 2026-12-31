@@ -627,12 +627,7 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                     zero_cc_emit_u32(&c->out.text_section, auipc);
                     zero_cc_emit_u32(&c->out.text_section, addi);
                 } else if (c->tgt.isa == ISA_AARCH64) {
-                    /* AArch64: adrp dst, 0; add dst, dst, 0 */
-                    int r = phys_dst & 0x1F;
-                    uint32_t adrp = 0x90000000u | (uint32_t)r;
-                    uint32_t add  = 0x91000000u | ((uint32_t)r << 5) | (uint32_t)r;
-                    zero_cc_emit_u32(&c->out.text_section, adrp);
-                    zero_cc_emit_u32(&c->out.text_section, add);
+                    zc_a64_emit_mov_global_raw(c, phys_dst, symbol_name, &addr_cls);
                 } else if (c->tgt.isa == ISA_AARCH32) {
                     /* AArch32: movw dst, #0; movt dst, #0 */
                     uint32_t r = (uint32_t)(phys_dst & 0xF);

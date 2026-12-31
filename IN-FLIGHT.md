@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1516 | [Joint 10.3c AArch64 PIC-lite (ADRP+:got:) and -shared support with QEMU .so gate](in-flight/1516.md) | Walter Chang | claimed | `888a6aff` | 2027-01-07T12:22:00-05:00 | after 1514,1515,1518 |
 | 1517 | [Joint 10.3d RISC-V 64/32 PIC-lite (GOT_HI20) and -shared support with QEMU .so gate](in-flight/1517.md) | Walter Chang | claimed | `888a6aff` | 2027-01-07T12:22:00-05:00 | after 1514,1515,1516,1518 |
 | 1519 | [Dual-license repository under Apache-2.0 OR MIT](in-flight/1519.md) | Walter Chang | claimed | `ed7e6bec` | 2027-01-07T13:05:00-05:00 | after 1514,1515,1516,1517,1518 |
 | 1520 | [Joint 10.4a own-linker x86-64 ET_DYN shared library core (W^X segments, .dynsym/.gnu.hash/.got/.dynamic/.rela.dyn)](in-flight/1520.md) | Walter Chang | claimed | `ed7e6bec` | 2027-01-07T13:05:00-05:00 | after 1514,1515,1516,1517,1518,1519 |

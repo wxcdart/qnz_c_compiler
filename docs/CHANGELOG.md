@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Sprint 1516: Joint 10.3c AArch64 PIC-lite (`ADRP + :got:`) and `-shared` support with QEMU
+  `.so` gate (`make test-pic`). Extended `zc_classify_addr_mat()` and added
+  `zc_a64_emit_mov_global_{raw,asm}()` in `src/zero_cc/ir/addr_mat.h` (`mc/scalar.c`,
+  `asm_emitter.c`, `src/main.c`) emitting `R_AARCH64_ADR_PREL_PG_HI21`/`ADD_ABS_LO12_NC` for
+  local/hidden symbols and `R_AARCH64_ADR_GOT_PAGE` (`311`) / `R_AARCH64_LD64_GOT_LO12_NC`
+  (`312`) for exported/weak/undefined symbols; enabled AArch64 ELF `-fPIC`/`-fPIE`/`-shared`
+  in `driver_opts.h` and `link_pipeline.c` (`aarch64-linux-gnu-gcc -shared -Wl,-z,text`);
+  and extended `tools/verify/pic_stage1_diff.py` with AArch64 raw-vs-text relocation parity
+  and `qemu-aarch64-static` + `zero_rt/dlfcn/dynlink.c` execution checks (45/45 PASS).
+
 - Sprint 1515: Joint 10.3b x86-64 General-Dynamic TLS (`R_X86_64_TLSGD` + `__tls_get_addr`)
   and `dlopen` multi-thread `pthread` gate (`make test-pic`). Added `-ftls-model=global-dynamic`
   (`ZC_TLS_MODEL_GLOBAL_DYNAMIC`, `ZC_ADDR_TLS_GD`) emitting the canonical 16-byte relaxable

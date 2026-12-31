@@ -128,7 +128,7 @@ static inline ZcAddrMatClass zc_classify_addr_mat(const ZeroCCCompiler *c,
                                                   bool is_call) {
     if (is_call) return ZC_ADDR_PLT32;
     if (!c || c->jit.mode) return ZC_ADDR_ABS64;
-    if (c->tgt.isa == ISA_X86_64 && c->opts.pic_mode) {
+    if ((c->tgt.isa == ISA_X86_64 || c->tgt.isa == ISA_AARCH64) && c->opts.pic_mode) {
         return zc_symbol_uses_pcrel_pic(c, symbol_name)
             ? ZC_ADDR_RIP_REL
             : ZC_ADDR_GOT_PCREL;
@@ -169,6 +169,35 @@ static inline void zc_x86_emit_mov_global_asm(const ZeroCCCompiler *c, FILE *out
         fprintf(out, "\tmovq\t%s@GOTPCREL(%%rip),%%%s\n", symbol_name, dst_name);
     } else {
         fprintf(out, "\tleaq\t%s(%%rip),%%%s\n", symbol_name, dst_name);
+    }
+}
+
+/* Raw AArch64 OP_MOV_GLOBAL emission using zc_classify_addr_mat(). */
+static inline void zc_a64_emit_mov_global_raw(ZeroCCCompiler *c, int phys_dst,
+                                              const char *symbol_name,
+                                              ZcAddrMatClass *out_cls) {
+    ZcAddrMatClass cls = zc_classify_addr_mat(c, symbol_name, false);
+    if (out_cls) *out_cls = cls;
+    uint32_t r = (uint32_t)(phys_dst & 0x1F);
+    uint32_t adrp = 0x90000000u | r;
+    uint32_t lo = (cls == ZC_ADDR_GOT_PCREL)
+        ? (0xF9400000u | (r << 5) | r) /* ldr xR, [xR, #0] (LD64_GOT_LO12_NC) */
+        : (0x91000000u | (r << 5) | r); /* add xR, xR, #0 (ADD_ABS_LO12_NC) */
+    zero_cc_emit_u32(&c->out.text_section, adrp);
+    zero_cc_emit_u32(&c->out.text_section, lo);
+}
+
+/* Text AArch64 OP_MOV_GLOBAL emission using zc_classify_addr_mat(). */
+static inline void zc_a64_emit_mov_global_asm(const ZeroCCCompiler *c, FILE *out,
+                                              const char *dst_name,
+                                              const char *symbol_name) {
+    ZcAddrMatClass cls = zc_classify_addr_mat(c, symbol_name, false);
+    if (cls == ZC_ADDR_GOT_PCREL) {
+        fprintf(out, "\tadrp\t%s, :got:%s\n", dst_name, symbol_name);
+        fprintf(out, "\tldr\t%s, [%s, :got_lo12:%s]\n", dst_name, dst_name, symbol_name);
+    } else {
+        fprintf(out, "\tadrp\t%s, %s\n", dst_name, symbol_name);
+        fprintf(out, "\tadd\t%s, %s, :lo12:%s\n", dst_name, dst_name, symbol_name);
     }
 }
 

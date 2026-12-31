@@ -955,8 +955,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             }
             const char *dst_name = BE(c)->core.get_hw_reg_name(phys_dst);
             if (c->tgt.isa == ISA_AARCH64) {
-                fprintf(out, "\tadrp\t%s, %s\n", dst_name, symbol_name);
-                fprintf(out, "\tadd\t%s, %s, :lo12:%s\n", dst_name, dst_name, symbol_name);
+                zc_a64_emit_mov_global_asm(c, out, dst_name, symbol_name);
             } else if (c->tgt.isa == ISA_AARCH32) {
                 fprintf(out, "\tmovw\t%s, #:lower16:%s\n", dst_name, symbol_name);
                 fprintf(out, "\tmovt\t%s, #:upper16:%s\n", dst_name, symbol_name);

@@ -1135,16 +1135,17 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         return -1;
     }
 
-    /* Joint 10 Stage 1: x86-64 ELF supports PIC-lite (-fPIC/-fPIE/-shared).
-     * Non-x86-64 ELF targets still refuse -shared and warn on -fPIC/-fPIE
-     * until Stage 3 extends PIC-lite to AArch64/RISC-V/AArch32. */
-    bool x86_64_elf = !opts->is_pe && !opts->is_macho &&
+    /* Joint 10 Stage 1/3c: x86-64 and AArch64 ELF support PIC-lite
+     * (-fPIC/-fPIE/-shared). Other ELF targets still refuse -shared and warn. */
+    bool pic_elf_supported = !opts->is_pe && !opts->is_macho &&
                       (!opts->target_arch || strcmp(opts->target_arch, "x86_64") == 0 ||
                        strcmp(opts->target_arch, "x86-64") == 0 ||
-                       strcmp(opts->target_arch, "amd64") == 0);
+                       strcmp(opts->target_arch, "amd64") == 0 ||
+                       strcmp(opts->target_arch, "aarch64") == 0 ||
+                       strcmp(opts->target_arch, "arm64") == 0);
     if (opts->is_shared && !opts->is_pe && !opts->is_macho &&
         !opts->emit_object && !opts->emit_asm && !opts->emit_preproc) {
-        if (!x86_64_elf) {
+        if (!pic_elf_supported) {
             fprintf(stderr, "zerocc: error: -shared is not supported for %s ELF targets yet "
                             "(no position-independent code); build a static library instead\n",
                     opts->target_arch ? opts->target_arch : "this");
@@ -1161,7 +1162,7 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
     }
     if (opts->pic_flag && !opts->inhibit_warnings && !opts->is_pe && !opts->is_macho &&
-        !opts->emit_preproc && !x86_64_elf) {
+        !opts->emit_preproc && !pic_elf_supported) {
         fprintf(stderr, "zerocc: warning: %s has no effect: ELF output is not "
                         "position-independent yet\n", opts->pic_flag);
     }
