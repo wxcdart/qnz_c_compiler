@@ -71,10 +71,24 @@ typedef enum {
     ZC_ZIR_DECL_FUNC
 } ZcZirDeclKind;
 
+typedef enum {
+    ZC_ZIR_BIND_DEFAULT = 0, /* STB_GLOBAL */
+    ZC_ZIR_BIND_PRIVATE = 1, /* STB_LOCAL */
+    ZC_ZIR_BIND_WEAK    = 2  /* STB_WEAK */
+} ZcZirBinding;
+
+typedef enum {
+    ZC_ZIR_VIS_DEFAULT   = 0, /* STV_DEFAULT */
+    ZC_ZIR_VIS_HIDDEN    = 1, /* STV_HIDDEN */
+    ZC_ZIR_VIS_PROTECTED = 2  /* STV_PROTECTED */
+} ZcZirVisibility;
+
 typedef struct {
     ZcZirDeclKind kind;
     const char *name;      /* symbol name (identifier, no @ sigil) */
-    bool is_private;
+    bool is_private;       /* legacy alias for ZC_ZIR_BIND_PRIVATE */
+    ZcZirBinding binding;  /* DEFAULT / PRIVATE / WEAK (Joint 6.1) */
+    ZcZirVisibility visibility; /* DEFAULT / HIDDEN / PROTECTED (Joint 6.1) */
     /* global */
     ZcZirType type;        /* global type / extern+func return type */
     bool has_init;
@@ -91,6 +105,12 @@ typedef struct {
     const Instr *body;
     size_t body_count;
 } ZcZirDecl;
+
+static inline ZcZirBinding zc_zir_decl_binding(const ZcZirDecl *d) {
+    if (!d) return ZC_ZIR_BIND_DEFAULT;
+    if (d->binding != ZC_ZIR_BIND_DEFAULT) return d->binding;
+    return d->is_private ? ZC_ZIR_BIND_PRIVATE : ZC_ZIR_BIND_DEFAULT;
+}
 
 typedef struct {
     const char *name;        /* module name, or NULL */

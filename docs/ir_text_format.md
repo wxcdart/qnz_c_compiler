@@ -110,7 +110,8 @@ module   := header decl*
 header   := "zir" MAJOR "." MINOR
 decl     := "module" STRING
           | "target" IDENT              ; optional constraint, section 9
-          | global | rodata | extern | func
+          | qual* (global | rodata | extern | func)
+qual     := "private" | "weak" | "hidden" | "protected"
 global   := "global" "@"IDENT ":" type ("=" literal)? ("align" INT)?
 rodata   := "rodata" "@"IDENT ":" "bytes" "=" STRING ("align" INT)?
 extern   := "extern" "@"IDENT ":" "fn" "(" params? ")" "->" type
@@ -129,11 +130,16 @@ type     := "void" | "i8" | "i16" | "i32" | "i64" | "f32" | "f64" | "ptr"
   128-bit values. `ptr` is an opaque address carried in an integer temp.
   `f32` values are carried in FP temps rounded to binary32 precision
   (the internal scalar-FP model holds doubles).
-- Linkage: definitions are externally visible unless prefixed `private`
-  (`private func`, `private global`, `private rodata`); the loader maps
-  this to symbol binding. Duplicate symbol definitions are an error,
-  and `private extern` is rejected (an extern is by definition
-  external). A `ptr` global initializer must be `0`: address constants
+- Linkage & visibility (Joint 6.1, Sprint 1505): declarations accept
+  at most one binding qualifier (`private` -> `STB_LOCAL`, `weak` ->
+  `STB_WEAK`, omitted -> `STB_GLOBAL`) and at most one visibility
+  qualifier (`hidden` -> `STV_HIDDEN`, `protected` -> `STV_PROTECTED`,
+  omitted -> `STV_DEFAULT`). Canonical print order is binding before
+  visibility (e.g. `weak hidden func @f(...)`). Duplicate or conflicting
+  qualifiers (`private weak`, `hidden protected`), `private extern`,
+  non-default visibility on `private` declarations, and qualifiers on
+  `module`/`target` are rejected. Duplicate symbol definitions are an
+  error. A `ptr` global initializer must be `0`: address constants
   are not relocatable in v1. A global `align` below its type size is
   rejected.
 

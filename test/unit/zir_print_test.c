@@ -340,6 +340,82 @@ int main(void) {
     Instr missing[] = {mk(OP_ADD, 20, TEMP_NONE, 16)};
     refusal("missing temp refused", missing, 1);
 
+    /* Sprint 1505 (Joint 6.1): symbol binding and visibility printing & refusals. */
+    {
+        ZcZirDecl qdecls[5];
+        memset(qdecls, 0, sizeof qdecls);
+        qdecls[0].kind = ZC_ZIR_DECL_EXTERN;
+        qdecls[0].name = "ext_w";
+        qdecls[0].binding = ZC_ZIR_BIND_WEAK;
+        qdecls[0].visibility = ZC_ZIR_VIS_PROTECTED;
+        qdecls[0].type = ZC_ZIR_VOID;
+        qdecls[1].kind = ZC_ZIR_DECL_GLOBAL;
+        qdecls[1].name = "g_wh";
+        qdecls[1].binding = ZC_ZIR_BIND_WEAK;
+        qdecls[1].visibility = ZC_ZIR_VIS_HIDDEN;
+        qdecls[1].type = ZC_ZIR_I64;
+        qdecls[1].has_init = true;
+        qdecls[1].init_i64 = 7;
+        qdecls[2].kind = ZC_ZIR_DECL_RODATA;
+        qdecls[2].name = "r_p";
+        qdecls[2].visibility = ZC_ZIR_VIS_PROTECTED;
+        qdecls[2].bytes = msg_bytes;
+        qdecls[2].byte_count = 2;
+        qdecls[3].kind = ZC_ZIR_DECL_FUNC;
+        qdecls[3].name = "f_h";
+        qdecls[3].visibility = ZC_ZIR_VIS_HIDDEN;
+        qdecls[3].type = ZC_ZIR_VOID;
+        qdecls[3].body = noop_body;
+        qdecls[3].body_count = 1;
+        qdecls[4].kind = ZC_ZIR_DECL_FUNC;
+        qdecls[4].name = "f_wh";
+        qdecls[4].binding = ZC_ZIR_BIND_WEAK;
+        qdecls[4].visibility = ZC_ZIR_VIS_HIDDEN;
+        qdecls[4].type = ZC_ZIR_VOID;
+        qdecls[4].body = noop_body;
+        qdecls[4].body_count = 1;
+        ZcZirModule qm = {0};
+        qm.decls = qdecls;
+        qm.decl_count = 5;
+        char qbuf[4096];
+        char qerr[256] = "";
+        bool qok = print_to_string(&qm, qbuf, sizeof qbuf, qerr);
+        const char *qwant =
+            "zir 1.0\n"
+            "\nweak protected extern @ext_w : fn() -> void\n"
+            "\nweak hidden global @g_wh : i64 = 7\n"
+            "\nprotected rodata @r_p : bytes = \"hi\"\n"
+            "\nhidden func @f_h() -> void {\n  RET\n}\n"
+            "\nweak hidden func @f_wh() -> void {\n  RET\n}\n";
+        check("binding/visibility canonical print", qok && strcmp(qbuf, qwant) == 0);
+        if (!qok || strcmp(qbuf, qwant) != 0)
+            printf("  got:\n%s  err: %s\n", qbuf, qerr);
+
+        ZcZirDecl bad_decl = {0};
+        ZcZirModule bm = {0};
+        bm.decls = &bad_decl;
+        bm.decl_count = 1;
+        bad_decl.kind = ZC_ZIR_DECL_FUNC;
+        bad_decl.name = "bad_pw";
+        bad_decl.is_private = true;
+        bad_decl.binding = ZC_ZIR_BIND_WEAK;
+        bad_decl.type = ZC_ZIR_VOID;
+        bad_decl.body = noop_body;
+        bad_decl.body_count = 1;
+        check("private+weak refused", !print_to_string(&bm, qbuf, sizeof qbuf, qerr));
+
+        bad_decl.is_private = false;
+        bad_decl.binding = ZC_ZIR_BIND_PRIVATE;
+        bad_decl.visibility = ZC_ZIR_VIS_HIDDEN;
+        check("private+hidden refused", !print_to_string(&bm, qbuf, sizeof qbuf, qerr));
+
+        bad_decl.kind = ZC_ZIR_DECL_EXTERN;
+        bad_decl.visibility = ZC_ZIR_VIS_DEFAULT;
+        bad_decl.body = NULL;
+        bad_decl.body_count = 0;
+        check("private extern refused", !print_to_string(&bm, qbuf, sizeof qbuf, qerr));
+    }
+
     printf("%s (%d failures)\n", failures ? "FAIL" : "PASS", failures);
     return failures ? 1 : 0;
 }

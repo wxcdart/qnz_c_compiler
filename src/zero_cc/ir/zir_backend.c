@@ -170,11 +170,36 @@ static bool zir_register_decls(ZirBackend *b) {
                 zero_cc_emit_u8(&c->out.data_section,
                                    (uint8_t)(bits >> (8 * k)));
             }
+            if (d->is_private && d->binding == ZC_ZIR_BIND_WEAK) {
+                return zir_fail_name(b, "global cannot be both private and weak", d->name);
+            }
+            ZcZirBinding bind = zc_zir_decl_binding(d);
+            if (bind == ZC_ZIR_BIND_PRIVATE && d->visibility != ZC_ZIR_VIS_DEFAULT) {
+                return zir_fail_name(b, "private global cannot have non-default visibility", d->name);
+            }
+            uint8_t sym_vis = d->visibility == ZC_ZIR_VIS_HIDDEN ? ZC_SYM_VIS_HIDDEN
+                            : d->visibility == ZC_ZIR_VIS_PROTECTED ? ZC_SYM_VIS_PROTECTED
+                            : ZC_SYM_VIS_DEFAULT;
             if (add_global_var(c, d->name, type, off, size,
-                               d->is_private, d->has_init) < 0) {
+                               bind == ZC_ZIR_BIND_PRIVATE, d->has_init) < 0) {
                 return zir_fail(b, "out of memory registering global");
             }
+            ZeroCCGlobalVar *gv = find_global_var(c, d->name);
+            if (gv) {
+                gv->is_weak = (bind == ZC_ZIR_BIND_WEAK) ? 1 : 0;
+                gv->visibility = sym_vis;
+            }
         } else if (d->kind == ZC_ZIR_DECL_RODATA) {
+            if (d->is_private && d->binding == ZC_ZIR_BIND_WEAK) {
+                return zir_fail_name(b, "rodata cannot be both private and weak", d->name);
+            }
+            ZcZirBinding bind = zc_zir_decl_binding(d);
+            if (bind == ZC_ZIR_BIND_PRIVATE && d->visibility != ZC_ZIR_VIS_DEFAULT) {
+                return zir_fail_name(b, "private rodata cannot have non-default visibility", d->name);
+            }
+            uint8_t sym_vis = d->visibility == ZC_ZIR_VIS_HIDDEN ? ZC_SYM_VIS_HIDDEN
+                            : d->visibility == ZC_ZIR_VIS_PROTECTED ? ZC_SYM_VIS_PROTECTED
+                            : ZC_SYM_VIS_DEFAULT;
             size_t align = d->align ? d->align : 1;
             size_t off = zir_pad_section(&c->out.rodata_section, align);
             zero_cc_buf_put_bytes(&c->out.rodata_section, d->bytes,
@@ -186,18 +211,32 @@ static bool zir_register_decls(ZirBackend *b) {
             type.align = align;
             type.is_const = true;
             if (add_global_var(c, d->name, type, off, d->byte_count,
-                               d->is_private, true) < 0) {
+                               bind == ZC_ZIR_BIND_PRIVATE, true) < 0) {
                 return zir_fail(b, "out of memory registering rodata");
             }
             ZeroCCGlobalVar *gv = find_global_var(c, d->name);
-            if (gv) gv->is_rodata = true;
+            if (gv) {
+                gv->is_rodata = true;
+                gv->is_weak = (bind == ZC_ZIR_BIND_WEAK) ? 1 : 0;
+                gv->visibility = sym_vis;
+            }
         } else {
             if (!zir_type_valid(d->type)) {
                 return zir_fail_name(b, "function has invalid return type", d->name);
             }
-            if (d->kind == ZC_ZIR_DECL_EXTERN && d->is_private) {
+            if (d->is_private && d->binding == ZC_ZIR_BIND_WEAK) {
+                return zir_fail_name(b, "function cannot be both private and weak", d->name);
+            }
+            ZcZirBinding bind = zc_zir_decl_binding(d);
+            if (d->kind == ZC_ZIR_DECL_EXTERN && bind == ZC_ZIR_BIND_PRIVATE) {
                 return zir_fail_name(b, "extern cannot be private", d->name);
             }
+            if (bind == ZC_ZIR_BIND_PRIVATE && d->visibility != ZC_ZIR_VIS_DEFAULT) {
+                return zir_fail_name(b, "private function cannot have non-default visibility", d->name);
+            }
+            uint8_t sym_vis = d->visibility == ZC_ZIR_VIS_HIDDEN ? ZC_SYM_VIS_HIDDEN
+                            : d->visibility == ZC_ZIR_VIS_PROTECTED ? ZC_SYM_VIS_PROTECTED
+                            : ZC_SYM_VIS_DEFAULT;
             for (size_t pp = 0; pp < d->param_count; pp++) {
                 if (!zir_type_valid(d->params[pp].type) ||
                     d->params[pp].type == ZC_ZIR_VOID) {
@@ -226,7 +265,9 @@ static bool zir_register_decls(ZirBackend *b) {
             fn->ret_struct_sz = fn->return_type.size;
             fn->param_count = d->param_count;
             fn->has_prototype = true;
-            fn->is_static = d->is_private;
+            fn->is_static = (bind == ZC_ZIR_BIND_PRIVATE);
+            fn->is_weak = (bind == ZC_ZIR_BIND_WEAK) ? 1 : 0;
+            fn->visibility = sym_vis;
             if (d->kind == ZC_ZIR_DECL_EXTERN) {
                 fn->is_prototype = true;
                 fn->is_external = true;

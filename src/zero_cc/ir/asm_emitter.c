@@ -3,6 +3,7 @@
 #include "zero_cc/ir/asm_emitter.h"
 #include <stdio.h>
 #include <string.h>
+#include "zero_cc/ir/asm_sym_vis.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/ir/lowering/lp64_field_disp.h"
@@ -81,9 +82,10 @@ void emit_function_label_asm(ZeroCCCompiler *c) {
          * target it) and __asm-labeled functions under their label;
          * printing the plain name left both undefined in the -S twin
          * (Sprint 569). */
-        if (!c->syms.functions[func_idx].is_static) {
-            fprintf(out, "\t.globl %s\n", zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]));
-        }
+        zc_emit_asm_sym_binding_vis(out, zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]),
+                                    c->syms.functions[func_idx].is_static,
+                                    c->syms.functions[func_idx].is_weak,
+                                    c->syms.functions[func_idx].visibility);
         if (c->tgt.isa == ISA_AARCH32) {
             if (c->tgt.is_thumb) fprintf(out, "\t.thumb_func\n");
             else fprintf(out, "\t.type %s, %%function\n", zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]));

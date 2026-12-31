@@ -4,7 +4,7 @@ title: Textual IR Format (zir) & Hosted Registry
 description: M1 producer-facing textual IR spec, hosted 68-op registry, loader frame-synthesis contract, and reserved ownership metadata.
 resource: middleend/ir-text-format
 tags: [ir, textual-ir, hosted, m1, python-frontend]
-timestamp: 2026-12-31T04:00:38Z
+timestamp: 2026-12-31T14:15:36Z
 generated: develop-agent
 verified: engineering-lead
 status: active
@@ -33,7 +33,7 @@ through the shared backend tail extracted from C lowering
 64-bit targets only; `-E`/LTO/PE/Mach-O/sanitizers reject `.zir`; Sprint 702: single-input host x86-64 `--run` executes `.zir` in the JIT (multi-input/LTO/cross-target JIT refused)
 with a diagnostic. Rodata blobs are `is_rodata` globals whose symbol
 lands in `.rodata`. Fixtures `test/driver/fib.zir`/`mixed.zir` execute
-under `make test-driver`. Normative spec: `docs/ir_text_format.md`. Symbol binding/visibility gap inventory (Joint 6): `docs/joint-6-10-ir-pic-inventory.md`.
+under `make test-driver`. Normative spec: `docs/ir_text_format.md`. Joint 6.1 symbol binding & visibility (Sprint 1505; unblocks Joint 10 Stage 1): `ZcZirDecl` carries `ZcZirBinding` (`DEFAULT`/`PRIVATE`/`WEAK`, preserving `is_private`) and `ZcZirVisibility` (`DEFAULT`/`HIDDEN`/`PROTECTED`); printer/loader/backend enforce valid qualifier combinations (`private` conflicts with `weak`, `extern`, and non-default visibility) and propagate `STB_WEAK`/`STV_HIDDEN`/`STV_PROTECTED` to both `elf_writer` (`-c`) and text asm (`-S`). Inventory: `docs/joint-6-10-ir-pic-inventory.md`.
 Round-trip/parity acceptance (Sprint 639): `zerocc --emit-zir`
 canonicalizes producer text through loader+printer (C input rejected);
 `make test-zir-parity` (`tools/verify/zir_parity.py`) checks canonical

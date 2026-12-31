@@ -241,6 +241,12 @@ bool elf_writer_add_symbol(ElfWriterCtx* ctx, const char* name,
     return true;
 }
 
+void elf_writer_set_last_symbol_visibility(ElfWriterCtx* ctx,
+                                           ElfSymbolVisibility visibility) {
+    if (!ctx || ctx->symbol_count <= 0) return;
+    ctx->symbols[ctx->symbol_count - 1].other = (uint8_t)(visibility & 0x3u);
+}
+
 bool elf_writer_add_relocation(ElfWriterCtx* ctx, uint16_t section_idx,
                                uint64_t offset, uint16_t symbol_idx,
                                uint32_t rel_type, int64_t addend) {

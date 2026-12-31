@@ -373,6 +373,22 @@ bool elf_writer_add_symbol(ElfWriterCtx* ctx, const char* name,
                            uint16_t section_idx, uint64_t value, uint64_t size);
 
 /**
+ * @brief Set ELF visibility (st_other) on the most recently added symbol
+ */
+void elf_writer_set_last_symbol_visibility(ElfWriterCtx* ctx,
+                                           ElfSymbolVisibility visibility);
+
+static inline bool elf_writer_add_symbol_vis(ElfWriterCtx* ctx, const char* name,
+                                             ElfSymbolBinding binding, ElfSymbolType type,
+                                             uint16_t section_idx, uint64_t value,
+                                             uint64_t size, ElfSymbolVisibility vis) {
+    if (!elf_writer_add_symbol(ctx, name, binding, type, section_idx, value, size))
+        return false;
+    if (binding != ELF_STB_LOCAL) elf_writer_set_last_symbol_visibility(ctx, vis);
+    return true;
+}
+
+/**
  * @brief Add a relocation entry
  * @param ctx Writer context
  * @param section_idx Section containing the relocation

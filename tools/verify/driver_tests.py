@@ -3317,6 +3317,109 @@ def main():
                   "zero_rt.a" in p.stderr,
                   f"rc={p.returncode} err={p.stderr!r}")
 
+    # Sprint 1505 (Joint 6.1): ELF symbol binding & visibility parity across
+    # C attributes, ZIR declarations, raw -c ELF, and -S text asm.
+    readelf = shutil.which("readelf")
+    host_cc = shutil.which("gcc") or shutil.which("cc")
+    if readelf and host_cc:
+        def sym_bind_vis(obj_path):
+            out = subprocess.check_output([readelf, "-Ws", str(obj_path)], text=True)
+            info = {}
+            for line in out.splitlines():
+                parts = line.split()
+                if len(parts) >= 8 and parts[0].endswith(":"):
+                    info[parts[7]] = (parts[4], parts[5])
+            return info
+
+        with tempfile.TemporaryDirectory(prefix="zerocc-symvis-") as tmp:
+            c_src = Path(tmp) / "vis.c"
+            c_src.write_text(
+                "__attribute__((visibility(\"hidden\"))) int fn_hid(void) { return 1; }\n"
+                "__attribute__((visibility(\"protected\"))) int fn_prot(void) { return 2; }\n"
+                "__attribute__((weak, visibility(\"hidden\"))) int fn_wh(void) { return 3; }\n"
+                "int fn_proto_hid(void) __attribute__((visibility(\"hidden\")));\n"
+                "int fn_proto_hid(void) { return 4; }\n"
+                "__attribute__((visibility(\"hidden\"))) int g_hid = 10;\n"
+                "__attribute__((weak, visibility(\"protected\"))) int g_wp = 20;\n"
+                "static int g_loc = 5;\n"
+                "int use_loc(void) { return g_loc; }\n")
+            obj_raw = Path(tmp) / "vis_raw.o"
+            asm_s = Path(tmp) / "vis.s"
+            obj_txt = Path(tmp) / "vis_txt.o"
+            rc1, _, e1 = run_zerocc(["-O2", "-c", str(c_src), "-o", str(obj_raw)])
+            rc2, _, e2 = run_zerocc(["-O2", "-S", str(c_src), "-o", str(asm_s)])
+            rc3 = subprocess.run([host_cc, "-c", str(asm_s), "-o", str(obj_txt)],
+                                 capture_output=True, text=True).returncode if rc2 == 0 else 1
+            want_c = {
+                "fn_hid": ("GLOBAL", "HIDDEN"),
+                "fn_prot": ("GLOBAL", "PROTECTED"),
+                "fn_wh": ("WEAK", "HIDDEN"),
+                "fn_proto_hid": ("GLOBAL", "HIDDEN"),
+                "g_hid": ("GLOBAL", "HIDDEN"),
+                "g_wp": ("WEAK", "PROTECTED"),
+                "g_loc": ("LOCAL", "DEFAULT"),
+            }
+            for tag, rc_ok, objp, errmsg in (
+                ("c-raw", rc1 == 0, obj_raw, e1),
+                ("c-asm", rc2 == 0 and rc3 == 0, obj_txt, e2),
+            ):
+                if rc_ok:
+                    got = sym_bind_vis(objp)
+                    mism = {k: (got.get(k), v) for k, v in want_c.items() if got.get(k) != v}
+                    check(f"sym-bind-vis-{tag}", not mism, f"mism={mism}")
+                else:
+                    check(f"sym-bind-vis-{tag}", False, f"compile failed: {errmsg!r}")
+
+            bad_src = Path(tmp) / "bad_vis.c"
+            bad_src.write_text("__attribute__((visibility(\"bogus\"))) int bad(void) { return 0; }\n")
+            rc_b, _, err_b = run_zerocc(["-c", str(bad_src), "-o", str(Path(tmp) / "bad.o")])
+            check("sym-vis-unknown-diagnosed", rc_b != 0 and "unknown visibility" in err_b,
+                  f"rc={rc_b} err={err_b!r}")
+
+            z_src = Path(tmp) / "vis.zir"
+            z_src.write_text(
+                "zir 1.0\n"
+                "weak protected extern @ext_wp : fn() -> i64\n"
+                "hidden global @zg_hid : i64 = 7\n"
+                "weak hidden global @zg_wh : i64 = 8\n"
+                "hidden func @zf_hid() -> i64 {\n"
+                "  %t16 = MOV_IMM 1\n"
+                "  RET %t16\n"
+                "}\n"
+                "weak protected func @zf_wp() -> i64 {\n"
+                "  %t16 = CALL @ext_wp()\n"
+                "  RET %t16\n"
+                "}\n")
+            z_raw = Path(tmp) / "z_raw.o"
+            z_asm = Path(tmp) / "z.s"
+            z_txt = Path(tmp) / "z_txt.o"
+            z_emit = Path(tmp) / "z_canon.zir"
+            zr1, _, ze1 = run_zerocc(["-c", str(z_src), "-o", str(z_raw)])
+            zr2, _, ze2 = run_zerocc(["-S", str(z_src), "-o", str(z_asm)])
+            zr3 = subprocess.run([host_cc, "-c", str(z_asm), "-o", str(z_txt)],
+                                 capture_output=True, text=True).returncode if zr2 == 0 else 1
+            zr4, _, ze4 = run_zerocc(["--emit-zir", str(z_src), "-o", str(z_emit)])
+            check("zir-bind-vis-emit-roundtrip",
+                  zr4 == 0 and "weak protected extern @ext_wp" in z_emit.read_text() and
+                  "weak hidden global @zg_wh" in z_emit.read_text(),
+                  f"rc={zr4} err={ze4!r}")
+            want_z = {
+                "zg_hid": ("GLOBAL", "HIDDEN"),
+                "zg_wh": ("WEAK", "HIDDEN"),
+                "zf_hid": ("GLOBAL", "HIDDEN"),
+                "zf_wp": ("WEAK", "PROTECTED"),
+            }
+            for tag, rc_ok, objp, errmsg in (
+                ("zir-raw", zr1 == 0, z_raw, ze1),
+                ("zir-asm", zr2 == 0 and zr3 == 0, z_txt, ze2),
+            ):
+                if rc_ok:
+                    got = sym_bind_vis(objp)
+                    mism = {k: (got.get(k), v) for k, v in want_z.items() if got.get(k) != v}
+                    check(f"sym-bind-vis-{tag}", not mism, f"mism={mism}")
+                else:
+                    check(f"sym-bind-vis-{tag}", False, f"compile failed: {errmsg!r}")
+
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} driver tests passed")
     if failed:

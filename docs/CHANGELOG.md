@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Sprint 1505: Joint 6.1 symbol binding and visibility (unblocks Joint 10 Stage 1).
+  Added `ZcSymVisibility` across `ZeroCCFunction`/`ZeroCCGlobalVar`, preprocessor
+  `__attribute__((visibility("...")))` lowering (diagnosing unknown visibility strings),
+  and prototype-to-definition inheritance; extended ZIR 1.0 (`ZcZirDecl`, printer,
+  loader, backend) with `weak`/`hidden`/`protected` qualifiers and invalid-combination
+  rejection; added `elf_writer_set_last_symbol_visibility` and fixed text asm emitters
+  (`asm_emitter.c`, `driver_asm.h`) to emit `.weak` and `.hidden`/`.protected`/`.internal`
+  with raw-ELF parity.
+
 - Sprint 1503: on AArch32, a function with a `_Float16` (or half struct) parameter could overwrite
   its own later integer arguments while unpacking it, so they arrived with wrong values.
 - Sprint 1502: vector alignment now matches GCC: at most 8 bytes on AArch32 and 16 on AArch64 and

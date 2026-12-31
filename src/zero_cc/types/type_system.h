@@ -380,6 +380,16 @@ typedef struct {
     struct { size_t code_end; uint32_t stack_offset; uint8_t reg; } saves[7], xmm_saves[10];
 } ZeroCCSehPrologue;
 
+/* ELF symbol visibility (Joint 6.1, Sprint 1505). Numeric values match
+ * ElfSymbolVisibility (STV_DEFAULT=0, STV_INTERNAL=1, STV_HIDDEN=2,
+ * STV_PROTECTED=3) across frontend, ZIR, ELF writer, and text asm. */
+typedef enum {
+    ZC_SYM_VIS_DEFAULT   = 0,
+    ZC_SYM_VIS_INTERNAL  = 1,
+    ZC_SYM_VIS_HIDDEN    = 2,
+    ZC_SYM_VIS_PROTECTED = 3
+} ZcSymVisibility;
+
 typedef struct ZeroCCFunction {
     char name[128];
     size_t text_offset;                   /* Byte offset in text_section */
@@ -510,6 +520,7 @@ typedef struct ZeroCCFunction {
     /* GNU __attribute__((weak)): emit the symbol with STB_WEAK binding so a
      * strong definition in another TU wins at link time (Unity setup stubs). */
     int is_weak;
+    uint8_t visibility;                      /* ZcSymVisibility (ELF STV_*) */
     char alias_target[128]; /* GNU alias("tgt"): symbol synonym (1486) */
 
     /* DWARF debug information */

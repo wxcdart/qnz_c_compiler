@@ -7,6 +7,7 @@
 #include <stddef.h>
 
 #include "zero_cc/driver/elf_constructors.h"
+#include "zero_cc/ir/asm_sym_vis.h"
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/global_vars.h"
 
@@ -114,9 +115,8 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                     fprintf(comp->asm_st.out, "\t.section\t.data.%s,\"aw\",@progbits\n", gv->name);
                 }
             }
-            if (!gv->is_static) {
-                fprintf(comp->asm_st.out, "\t.globl\t%s\n", gv->name);
-            }
+            zc_emit_asm_sym_binding_vis(comp->asm_st.out, gv->name,
+                                        gv->is_static, gv->is_weak, gv->visibility);
             fprintf(comp->asm_st.out, "%s:\n", gv->name);
 
             /* Emit bytes / relocations */
@@ -262,9 +262,8 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             } else if (comp->opts.data_sections) {
                 fprintf(comp->asm_st.out, "\t.section\t.bss.%s,\"aw\",@nobits\n", gv->name);
             }
-            if (!gv->is_static) {
-                fprintf(comp->asm_st.out, "\t.globl\t%s\n", gv->name);
-            }
+            zc_emit_asm_sym_binding_vis(comp->asm_st.out, gv->name,
+                                        gv->is_static, gv->is_weak, gv->visibility);
             fprintf(comp->asm_st.out, "%s:\n", gv->name);
             fprintf(comp->asm_st.out, "\t.zero\t%zu\n", gv->size + (comp->opts.sanitize_address ? 32 : 0));
         }
@@ -293,9 +292,8 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
             int tp2 = 0;
             while ((1u << tp2) < talign) tp2++;
             fprintf(comp->asm_st.out, "\t.p2align\t%d\n", tp2);
-            if (!gv->is_static) {
-                fprintf(comp->asm_st.out, "\t.globl\t%s\n", gv->name);
-            }
+            zc_emit_asm_sym_binding_vis(comp->asm_st.out, gv->name,
+                                        gv->is_static, gv->is_weak, gv->visibility);
             fprintf(comp->asm_st.out, "%s:\n", gv->name);
             for (size_t b = 0; b < gv->size && emitted + b < tdata_len; b++) {
                 fprintf(comp->asm_st.out, "\t.byte\t0x%02x\n", tdata[emitted + b]);
@@ -318,9 +316,8 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
                 int tp2 = 0;
                 while ((1u << tp2) < talign) tp2++;
                 fprintf(comp->asm_st.out, "\t.p2align\t%d\n", tp2);
-                if (!gv->is_static) {
-                    fprintf(comp->asm_st.out, "\t.globl\t%s\n", gv->name);
-                }
+                zc_emit_asm_sym_binding_vis(comp->asm_st.out, gv->name,
+                                            gv->is_static, gv->is_weak, gv->visibility);
                 fprintf(comp->asm_st.out, "%s:\n", gv->name);
                 fprintf(comp->asm_st.out, "\t.space\t%zu\n", gv->size);
                 tbss_off += gv->size;
@@ -333,8 +330,9 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
     for (size_t i = 0; i < comp->syms.function_count; i++) {
         ZeroCCFunction *fn = &comp->syms.functions[i];
         if (!fn->alias_target[0]) continue;
-        fprintf(comp->asm_st.out, "\t.%s\t%s\n\t.set\t%s, %s\n",
-                fn->is_weak ? "weak" : "globl", fn->name,
+        zc_emit_asm_sym_binding_vis(comp->asm_st.out, fn->name,
+                                    fn->is_static, fn->is_weak, fn->visibility);
+        fprintf(comp->asm_st.out, "\t.set\t%s, %s\n",
                 fn->name, fn->alias_target);
     }
     fprintf(comp->asm_st.out, "\t.text\n");

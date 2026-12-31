@@ -63,6 +63,6 @@ Under Stage 0, `-fPIC`/`-fPIE` only set `disable_fib_loop` (`driver_opts.h:107-1
 
 ## Part 3 — Sequenced Sprint Plan
 
-1. **Joint 6.1**: Carry symbol binding (`default`/`private`/`weak`) and visibility (`default`/`hidden`/`protected`) in IR/ZIR, `ir_verify.c`, `elf_writer.c`, and `__attribute__((visibility(...)))` parsing.
+1. ~~**Joint 6.1**~~ (**Landed Sprint 1505**): Carry symbol binding (`default`/`private`/`weak`) and visibility (`default`/`hidden`/`protected`) in `ZeroCCFunction`/`ZeroCCGlobalVar`, ZIR (`ZcZirDecl`, `zir_print.c`, `zir_load.c`, `zir_backend.c`), `elf_writer.c` (`elf_writer_set_last_symbol_visibility`), text asm (`asm_emitter.c`, `driver_asm.h`), and `__attribute__((visibility(...)))` parsing (diagnosing unknown visibility strings). Joint 10 Stage 1 is now unblocked.
 2. **Joint 10.1a**: Implement `ZcAddrMatClass` consumed by optimizer + x86-64 raw (`mc/scalar.c`) and text (`asm_emitter.c`) emitters + `elf_writer` `GOTPCREL`/`PC32` relocs.
 3. **Joint 10.1b**: Driver `-shared` forwarding + Stage 1 gates (`readelf` no `DT_TEXTREL`, `emitter_diff.py`, `dlopen` smoke via `zero_rt/dlfcn/dynlink.c`, differential vs `gcc -fPIC -fno-semantic-interposition`).

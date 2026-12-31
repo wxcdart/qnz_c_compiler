@@ -272,6 +272,36 @@ int main(void) {
                "  RET %p !loc(\"meta.py\", 12, 4)\n"
                "}\n",
                NULL);
+    round_trip("binding and visibility qualifiers round-trip",
+               "zir 1.0\n"
+               "\nweak protected extern @ext_fn : fn(i64) -> i64\n"
+               "\nhidden global @g_hid : i64 = 11\n"
+               "\nweak hidden global @g_wh : i64 = 22\n"
+               "\nprotected rodata @r_prot : bytes = \"ok\"\n"
+               "\nhidden func @f_hid() -> i64 {\n"
+               "  %t16 = MOV_IMM 1\n"
+               "  RET %t16\n"
+               "}\n"
+               "\nweak protected func @f_wp() -> i64 {\n"
+               "  %t16 = MOV_IMM 2\n"
+               "  RET %t16\n"
+               "}\n",
+               "zir 1.0\n"
+               "\nweak protected extern @ext_fn : fn(i64) -> i64\n"
+               "\nhidden global @g_hid : i64 = 11\n"
+               "\nweak hidden global @g_wh : i64 = 22\n"
+               "\nprotected rodata @r_prot : bytes = \"ok\"\n"
+               "\nhidden func @f_hid() -> i64 {\n"
+               "  %t16 = MOV_IMM 1\n"
+               "  RET %t16\n"
+               "}\n"
+               "\nweak protected func @f_wp() -> i64 {\n"
+               "  %t16 = MOV_IMM 2\n"
+               "  RET %t16\n"
+               "}\n");
+    round_trip("reversed visibility+binding canonicalizes",
+               "zir 1.0\nhidden weak func @rev() -> void {\n  RET\n}\n",
+               "zir 1.0\n\nweak hidden func @rev() -> void {\n  RET\n}\n");
 
     negative("missing header",
              "func @f() -> void {\n  RET\n}\n");
@@ -380,6 +410,20 @@ int main(void) {
              "  %t1048577 = MOV_IMM 1\n  RET %t1048577\n}\n");
     negative("unknown target",
              "zir 1.0\ntarget sparc\nfunc @f() -> void {\n  RET\n}\n");
+    negative("private weak conflict",
+             "zir 1.0\nprivate weak func @f() -> void {\n  RET\n}\n");
+    negative("weak private conflict",
+             "zir 1.0\nweak private func @f() -> void {\n  RET\n}\n");
+    negative("private hidden conflict",
+             "zir 1.0\nprivate hidden func @f() -> void {\n  RET\n}\n");
+    negative("private protected conflict",
+             "zir 1.0\nprivate protected global @g : i64\n");
+    negative("duplicate visibility conflict",
+             "zir 1.0\nhidden protected func @f() -> void {\n  RET\n}\n");
+    negative("qualifier on module",
+             "zir 1.0\nhidden module \"m\"\n");
+    negative("qualifier on target",
+             "zir 1.0\nweak target x86_64\n");
 
     mutation_fuzz();
 

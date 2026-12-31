@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T11:51:11Z
+timestamp: 2026-12-31T14:15:36Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `ir-text-format.md`
+- Sprint 1505 (Joint 6.1): symbol binding (private/weak) and visibility (hidden/protected) across C attributes, ZIR, ELF writer, and text asm.
 
 ## 2026-12-31 — Updated `isa-backends.md`
 - **Sprint 1503** — AArch32 half parameter unpacking order.

@@ -424,7 +424,7 @@ static bool partial_merge_symbol(PartialLink *link, PartialInput *in, size_t j, 
         return partial_error(path, "too many output symbols", NULL);
     if (!elf_writer_add_symbol(w, section_symbol ? "" : s->name, s->bind, s->type, idx, value, s->size))
         return partial_error(path, "cannot add output symbol", w->error_msg);
-    w->symbols[w->symbol_count - 1].other = s->other;
+    elf_writer_set_last_symbol_visibility(w, (ElfSymbolVisibility)s->other);
     if (section_symbol) {
         w->symbols[w->symbol_count - 1].name_offset = 0;
         *section_symbol = (uint16_t)w->symbol_count;

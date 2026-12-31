@@ -412,7 +412,29 @@ static bool zir_print_params(ZirPrinter *p, bool with_names) {
 static bool zir_print_decl(ZirPrinter *p) {
     const ZcZirDecl *d = p->decl;
     if (!zir_is_ident(d->name)) return zir_fail(p, "invalid symbol name");
-    if (d->is_private) fputs("private ", p->out);
+    if (d->is_private && d->binding == ZC_ZIR_BIND_WEAK) {
+        return zir_fail(p, "declaration cannot be both private and weak");
+    }
+    ZcZirBinding bind = zc_zir_decl_binding(d);
+    if (bind != ZC_ZIR_BIND_DEFAULT && bind != ZC_ZIR_BIND_PRIVATE &&
+        bind != ZC_ZIR_BIND_WEAK) {
+        return zir_fail(p, "invalid symbol binding");
+    }
+    if (d->visibility != ZC_ZIR_VIS_DEFAULT &&
+        d->visibility != ZC_ZIR_VIS_HIDDEN &&
+        d->visibility != ZC_ZIR_VIS_PROTECTED) {
+        return zir_fail(p, "invalid symbol visibility");
+    }
+    if (bind == ZC_ZIR_BIND_PRIVATE && d->kind == ZC_ZIR_DECL_EXTERN) {
+        return zir_fail(p, "extern declaration cannot be private");
+    }
+    if (bind == ZC_ZIR_BIND_PRIVATE && d->visibility != ZC_ZIR_VIS_DEFAULT) {
+        return zir_fail(p, "private declaration cannot have non-default visibility");
+    }
+    if (bind == ZC_ZIR_BIND_PRIVATE) fputs("private ", p->out);
+    else if (bind == ZC_ZIR_BIND_WEAK) fputs("weak ", p->out);
+    if (d->visibility == ZC_ZIR_VIS_HIDDEN) fputs("hidden ", p->out);
+    else if (d->visibility == ZC_ZIR_VIS_PROTECTED) fputs("protected ", p->out);
     switch (d->kind) {
         case ZC_ZIR_DECL_GLOBAL: {
             const char *type = zir_type_name(d->type);

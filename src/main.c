@@ -1451,9 +1451,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                     if (comp->tgt.isa == ISA_AARCH32 && comp->tgt.is_thumb && !fn->is_prototype && !fn->is_external) {
                         fn_val |= 1;
                     }
-                    elf_writer_add_symbol(&elf_ctx, fn_sym,
-                                          binding, sym_type,
-                                          nti, fn_val, fn_size);
+                    elf_writer_add_symbol_vis(&elf_ctx, fn_sym, binding, sym_type,
+                                              nti, fn_val, fn_size, (ElfSymbolVisibility)fn->visibility);
                     continue;
                 }
             }
@@ -1476,11 +1475,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             if (comp->tgt.isa == ISA_AARCH32 && comp->tgt.is_thumb && !fn->is_prototype && !fn->is_external) {
                 fn_val |= 1;
             }
-            elf_writer_add_symbol(&elf_ctx, fn_sym,
-                                  binding, sym_type,
-                                  section_idx,
-                                  fn_val,
-                                  fn_size);
+            elf_writer_add_symbol_vis(&elf_ctx, fn_sym, binding, sym_type,
+                                      section_idx, fn_val, fn_size, (ElfSymbolVisibility)fn->visibility);
         }
     }
 
@@ -1495,12 +1491,11 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
              * the target's symbol at lowering time). */
             if (gv->alias_target[0]) continue;
             int binding = gv->is_static ? ELF_STB_LOCAL : (gv->is_weak ? ELF_STB_WEAK : ELF_STB_GLOBAL);
+            ElfSymbolVisibility gvis = (ElfSymbolVisibility)gv->visibility;
             if (gv->is_tls && gv->is_extern) {
                 /* Sprint 975: extern TLS declaration: undefined STT_TLS
                  * symbol; TPOFF32 relocs resolve against the defining TU. */
-                elf_writer_add_symbol(&elf_ctx, gv->name,
-                                      binding, ELF_STT_TLS,
-                                      SHN_UNDEF, 0, 0);
+                elf_writer_add_symbol_vis(&elf_ctx, gv->name, binding, ELF_STT_TLS, SHN_UNDEF, 0, 0, gvis);
                 continue;
             }
             if (gv->is_tls) {
@@ -1508,28 +1503,19 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                  * in-block offset (data_offset was patched by finalize). */
                 size_t tdata_len = comp->out.tls_data_section.length;
                 if (gv->data_offset < tdata_len) {
-                    elf_writer_add_symbol(&elf_ctx, gv->name,
-                                          binding, ELF_STT_TLS,
-                                          tdata_idx,
-                                          gv->data_offset,
-                                          gv->size);
+                    elf_writer_add_symbol_vis(&elf_ctx, gv->name, binding, ELF_STT_TLS,
+                                              tdata_idx, gv->data_offset, gv->size, gvis);
                 } else {
-                    elf_writer_add_symbol(&elf_ctx, gv->name,
-                                          binding, ELF_STT_TLS,
-                                          tbss_idx,
-                                          gv->data_offset - tdata_len,
-                                          gv->size);
+                    elf_writer_add_symbol_vis(&elf_ctx, gv->name, binding, ELF_STT_TLS,
+                                              tbss_idx, gv->data_offset - tdata_len, gv->size, gvis);
                 }
                 continue;
             }
             if (gv->is_rodata) {
                 /* Sprint 636: zir rodata blob; data_offset is the
                  * .rodata offset of the blob. */
-                elf_writer_add_symbol(&elf_ctx, gv->name,
-                                      binding, ELF_STT_OBJECT,
-                                      rodata_idx,
-                                      gv->data_offset,
-                                      gv->size);
+                elf_writer_add_symbol_vis(&elf_ctx, gv->name, binding, ELF_STT_OBJECT,
+                                          rodata_idx, gv->data_offset, gv->size, gvis);
                 continue;
             }
             if (gv->section[0]) {
@@ -1538,25 +1524,14 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                  * total size), fall through to .data/.bss where the bytes are. */
                 uint16_t nsi = elf_writer_section_index(&elf_ctx, gv->section);
                 if (nsi != 0) {
-                    elf_writer_add_symbol(&elf_ctx, gv->name,
-                                          binding, ELF_STT_OBJECT,
-                                          nsi, gv->named_sec_off, gv->size);
+                    elf_writer_add_symbol_vis(&elf_ctx, gv->name, binding, ELF_STT_OBJECT,
+                                              nsi, gv->named_sec_off, gv->size, gvis);
                     continue;
                 }
             }
-            if (gv->is_bss) {
-                elf_writer_add_symbol(&elf_ctx, gv->name,
-                                      binding, ELF_STT_OBJECT,
-                                      bss_section_idx,
-                                      gv->data_offset,
-                                      gv->size);
-            } else {
-                elf_writer_add_symbol(&elf_ctx, gv->name,
-                                      binding, ELF_STT_OBJECT,
-                                      data_section_idx,
-                                      gv->data_offset,
-                                      gv->size);
-            }
+            elf_writer_add_symbol_vis(&elf_ctx, gv->name, binding, ELF_STT_OBJECT,
+                                      gv->is_bss ? bss_section_idx : data_section_idx,
+                                      gv->data_offset, gv->size, gvis);
         }
     }
 

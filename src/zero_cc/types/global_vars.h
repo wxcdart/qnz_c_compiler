@@ -27,6 +27,7 @@ struct ZeroCCGlobalVar {
     char section[64];         /* __attribute__((section("name"))): named ELF section (AOT -c); empty = default */
     size_t named_sec_off;    /* offset of this object within its named section (AOT -c emission) */
     int is_weak;              /* GNU __attribute__((weak)): STB_WEAK binding at AOT -c */
+    uint8_t visibility;       /* ZcSymVisibility (ELF STV_*) */
     bool is_dllimport;        /* Windows PE/COFF __declspec(dllimport) */
     bool is_dllexport;        /* Windows PE/COFF __declspec(dllexport) */
     /* LTO (Link-Time Optimization, -flto) state */
@@ -146,6 +147,7 @@ static inline int add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType
             c->syms.global_vars[existing].section[sizeof(c->syms.global_vars[existing].section) - 1] = '\0';
         }
         if (c->pend.weak) c->syms.global_vars[existing].is_weak = 1;
+        if (c->pend.visibility_set) c->syms.global_vars[existing].visibility = c->pend.visibility;
         if (c->pend.dllimport) c->syms.global_vars[existing].is_dllimport = true;
         if (c->pend.dllexport) c->syms.global_vars[existing].is_dllexport = true;
         return (int)existing;
@@ -176,6 +178,7 @@ static inline int add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType
         gv->section[sizeof(gv->section) - 1] = '\0';
     }
     gv->is_weak = c->pend.weak;
+    gv->visibility = c->pend.visibility;
     gv->is_dllimport = c->pend.dllimport ? true : false;
     gv->is_dllexport = c->pend.dllexport ? true : false;
     zero_cc_gname_hash_insert(c, name, c->syms.global_var_count - 1, c->syms.global_var_count);

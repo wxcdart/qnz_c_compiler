@@ -27,6 +27,7 @@
 #include "zero_cc/semantic/visitor.h"
 #include "zero_cc/parser/zero_cc_declarator_stack.h"
 #include "zero_cc/parser/definitions.h"
+#include "zero_cc/jit/decl_visibility.h"
 #include "zero_cc/ir/ir_emitter.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/isa/x86/x86_win64_seh.h"
@@ -1052,11 +1053,9 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             fn->is_destructor = destructor;
             fn->destructor_priority = dtor_prio;
             fn->is_interrupt = c->pend.interrupt;
-            fn->is_weak = c->pend.weak;
             if (alias_tgt)
                 snprintf(fn->alias_target, sizeof(fn->alias_target), "%s", alias_tgt);
-            fn->is_dllimport = (c->pend.dllimport != 0);
-            fn->is_dllexport = (c->pend.dllexport != 0);
+            zc_fn_apply_link_attrs(fn, c, ctor_prev);
             if (c->pend.ms_abi == 1) fn->is_ms_abi = true;
             else if (c->pend.ms_abi == 2) fn->is_ms_abi = false;
             else fn->is_ms_abi = c->is_win64_abi;
@@ -1139,16 +1138,12 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         if (c->pend.section[0]) {
             snprintf(fn->section, sizeof(fn->section), "%s", c->pend.section);
         }
-        /* GNU __attribute__((weak)): STB_WEAK at AOT -c so a strong
-         * definition in another TU wins at link time (Unity setup stubs). */
-        fn->is_weak = c->pend.weak;
         fn->is_constructor = constructor;
         fn->constructor_priority = ctor_prio;
         fn->is_destructor = destructor;
         fn->destructor_priority = dtor_prio;
         fn->is_interrupt = c->pend.interrupt;
-        fn->is_dllimport = (c->pend.dllimport != 0);
-        fn->is_dllexport = (c->pend.dllexport != 0);
+        zc_fn_apply_link_attrs(fn, c, ctor_prev);
         if (c->pend.ms_abi == 1) fn->is_ms_abi = true;
         else if (c->pend.ms_abi == 2) fn->is_ms_abi = false;
         else fn->is_ms_abi = c->is_win64_abi;

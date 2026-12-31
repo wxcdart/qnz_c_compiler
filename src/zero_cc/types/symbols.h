@@ -59,6 +59,10 @@ typedef struct ZeroCCPendingAttrs {
      * ELF symbol (AOT -c), so a later strong definition in another TU wins
      * at link time (Unity test-framework setup stubs). */
     int weak;
+    /* GNU __attribute__((visibility("default"|"hidden"|"protected"|"internal")))
+     * (Joint 6.1, Sprint 1505). */
+    uint8_t visibility;
+    bool visibility_set;
 
     /* C23 constexpr: set by the file-scope loop when a `constexpr` keyword
      * is found on a function declaration.  Consumed by zero_cc_compile_function

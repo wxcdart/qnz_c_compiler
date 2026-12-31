@@ -17,6 +17,7 @@
 #include "zero_cc/core/cpp_expr.h"
 #include "zero_cc/core/preprocessor_rescan.h"
 #include "zero_cc/core/preprocessor_constructor.h"
+#include "zero_cc/core/preprocessor_visibility.h"
 #include "zero_cc/core/preprocessor_va_opt.h"
 #include "zero_cc/core/virtual_headers.h"
 #include "zero_cc/lexer/scan.h"
@@ -1607,6 +1608,7 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                                     zero_cc_buf_puts(out, marker);
                                     vec_marker_done = true;
                                 }
+                                zc_cpp_emit_visibility_attr(cpp, it, il, out, &vec_marker_done);
                             }
                             /* Scan the top level of the attribute list for a
                              * vector_size(N) / __vector_size__(N) element
@@ -1750,19 +1752,8 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                                     if (q == start) q++;
                                 }
                             }
-                            /* Preserve cleanup independently of the legacy marker. */
-                            if (cleanup_arg) {
-                                char cleanup_text[512];
-                                if (cleanup_len >= sizeof(cleanup_text)) cleanup_len = sizeof(cleanup_text) - 1;
-                                memcpy(cleanup_text, cleanup_arg, cleanup_len);
-                                cleanup_text[cleanup_len] = '\0';
-                                size_t saved_line = cpp->line_num;
-                                zero_cc_buf_puts(out, "__zc_cleanup__(");
-                                zero_cc_cpp_process_text(cpp, cleanup_text, out);
-                                cpp->line_num = saved_line;
-                                zero_cc_buf_puts(out, ")");
-                                vec_marker_done = true;
-                            }
+                            if (cleanup_arg)
+                                zc_cpp_emit_cleanup_attr(cpp, cleanup_arg, cleanup_len, out, &vec_marker_done);
                             if (!ex) continue;
                             char expr_text[512];
                             if (el > sizeof(expr_text) - 1) el = sizeof(expr_text) - 1;

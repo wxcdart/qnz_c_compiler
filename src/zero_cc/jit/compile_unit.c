@@ -27,6 +27,7 @@
 #include "zero_cc/jit/const_ptr_eval.h"
 #include "zero_cc/jit/file_scope_probe.h"
 #include "zero_cc/jit/file_scope_scalar_fp.h"
+#include "zero_cc/jit/decl_visibility.h"
 
 /* File-scope top-level decl helpers -> compile.c */
 
@@ -397,8 +398,7 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
                     fn->is_external = true;
                     fn->is_prototype = true;
                     fn->is_object = true; /* extern variable, not a function */
-                    fn->is_dllimport = (c->pend.dllimport != 0);
-                    fn->is_dllexport = (c->pend.dllexport != 0);
+                    zc_fn_apply_link_attrs(fn, c, NULL);
                 }
                 zero_cc_ast_arena_free(&darena);
                 zc_extern_later_declarators(c, shared_ctx_p, base_ext_type);
@@ -456,8 +456,7 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
                         fn->is_external = true;
                         fn->is_prototype = true;
                         fn->is_object = false;
-                        fn->is_dllimport = (c->pend.dllimport != 0);
-                        fn->is_dllexport = (c->pend.dllexport != 0);
+                        zc_fn_apply_link_attrs(fn, c, NULL);
                     }
                     TypeInfo *ret_ti = zero_cc_type_to_typeinfo(
                         shared_ctx_p->perm_arena, ext_decl_type);
@@ -474,8 +473,7 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
                     fn->is_external = true;
                     fn->is_prototype = true;
                     fn->is_object = true; /* extern variable, not a function */
-                    fn->is_dllimport = (c->pend.dllimport != 0);
-                    fn->is_dllexport = (c->pend.dllexport != 0);
+                    zc_fn_apply_link_attrs(fn, c, NULL);
                 }
                 /* Sprint 975: extern _Thread_local must lower via
                  * OP_TLS_LEA, not an absolute template address. */
@@ -2330,7 +2328,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
          * Sprint 108, places the function) in the named section for AOT -c
          * output.  Both object and function section routing are supported. */
         c->pend.section[0] = '\0';
-        c->pend.weak = 0;
+        c->pend.weak = 0; c->pend.visibility = ZC_SYM_VIS_DEFAULT; c->pend.visibility_set = false;
         c->pend.alias_target[0] = '\0';
         c->pend.constructor = false;
         c->pend.constructor_priority = -1;
@@ -2355,6 +2353,8 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                 if (c->lex.tokens[p].type == TK_IDENT) {
                     const char *id = c->lex.tokens[p].allocated_str ? c->lex.tokens[p].allocated_str : c->lex.tokens[p].str_val;
                     bool is_alias_m = id && strcmp(id, "__zc_alias__") == 0;
+                    if (id && strcmp(id, "__zc_visibility__") == 0 && zc_consume_visibility_marker(c, p, &dend))
+                        continue;
                     if (id && (is_alias_m || strcmp(id, "__zc_section__") == 0) &&
                         c->lex.tokens[p + 1].type == TK_LPAREN &&
                         c->lex.tokens[p + 2].type == TK_STRING &&

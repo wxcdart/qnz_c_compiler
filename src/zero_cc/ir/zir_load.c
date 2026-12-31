@@ -1135,12 +1135,43 @@ static bool zir_parse_func_body(ZirParser *p, ZirDeclImpl *decl) {
 static bool zir_parse_decl(ZirParser *p) {
     zir_skip_blank(p);
     if (zir_peek(p) == -1) return true; /* caller checks EOF */
-    bool is_private = zir_consume_word(p, "private");
+    ZcZirBinding binding = ZC_ZIR_BIND_DEFAULT;
+    ZcZirVisibility visibility = ZC_ZIR_VIS_DEFAULT;
+    bool has_binding = false;
+    bool has_visibility = false;
+    for (;;) {
+        if (zir_consume_word(p, "private")) {
+            if (has_binding) return zir_fail(p, "duplicate or conflicting binding qualifier 'private'");
+            binding = ZC_ZIR_BIND_PRIVATE;
+            has_binding = true;
+        } else if (zir_consume_word(p, "weak")) {
+            if (has_binding) return zir_fail(p, "duplicate or conflicting binding qualifier 'weak'");
+            binding = ZC_ZIR_BIND_WEAK;
+            has_binding = true;
+        } else if (zir_consume_word(p, "hidden")) {
+            if (has_visibility) return zir_fail(p, "duplicate or conflicting visibility qualifier 'hidden'");
+            visibility = ZC_ZIR_VIS_HIDDEN;
+            has_visibility = true;
+        } else if (zir_consume_word(p, "protected")) {
+            if (has_visibility) return zir_fail(p, "duplicate or conflicting visibility qualifier 'protected'");
+            visibility = ZC_ZIR_VIS_PROTECTED;
+            has_visibility = true;
+        } else {
+            break;
+        }
+    }
+    bool is_private = (binding == ZC_ZIR_BIND_PRIVATE);
+    bool has_qual = has_binding || has_visibility;
+    if (is_private && visibility != ZC_ZIR_VIS_DEFAULT) {
+        return zir_fail(p, "private declaration cannot have hidden/protected visibility");
+    }
     ZirDeclImpl decl;
     memset(&decl, 0, sizeof decl);
     decl.v.is_private = is_private;
+    decl.v.binding = binding;
+    decl.v.visibility = visibility;
 
-    if (!is_private && zir_consume_word(p, "module")) {
+    if (!has_qual && zir_consume_word(p, "module")) {
         if (p->impl->decl_count > 0 || p->impl->module_name)
             return zir_fail(p, "module declaration must appear once, before declarations");
         uint8_t *name = NULL;
@@ -1151,7 +1182,7 @@ static bool zir_parse_decl(ZirParser *p) {
         if (!p->impl->module_name) return false;
         return zir_expect_eol(p, "module declaration");
     }
-    if (!is_private && zir_consume_word(p, "target")) {
+    if (!has_qual && zir_consume_word(p, "target")) {
         if (p->impl->decl_count > 0 || p->impl->target)
             return zir_fail(p, "target declaration must appear once, before declarations");
         char *target = zir_parse_ident(p);
