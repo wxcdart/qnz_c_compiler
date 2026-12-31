@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1486: Joint 5 residual 5. Weak function alias
+  (`__attribute__((weak, alias("impl")))`) now works in JIT, AOT,
+  raw, text, object, own-linker, PIE, and LTO modes (was a uniform
+  parse error); alias on a definition diagnoses. Matrix weak_alias
+  row is ok in every non-shared mode.
+
 - Sprint 1485: Joint 5 residual 4. Text (`-S`) and object (`-c`)
   output referencing `zc_*` runtime helpers now prints a compile-time
   note naming the helpers and the remedy (link `libzerort.a`/

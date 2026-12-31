@@ -78,8 +78,8 @@ may still upgrade AOT to own-link/static before dispatch.
    Sprint 1485 adds a compile-time note naming helpers + archive
    remedy, verified to resolve);
    own-linker modes reject `.tdata` (TLS) and custom sections by name;
-   `-shared` rejects ELF outright (Joint 10); weak `alias` is a parse
-   error in every mode (uniform, not mode-dependent).
+   `-shared` rejects ELF outright (Joint 10); weak `alias` was a parse
+   error in every mode (implemented Sprint 1486).
 3. **Stale plan evidence:** the Joint 5 evidence paragraph's
    `__int128` helpers undefined in plain AOT/`--zerocc-link`/`-S` no
    longer reproduces for AOT/own-linker when zero_rt.a is built

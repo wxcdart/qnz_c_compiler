@@ -1813,6 +1813,7 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                             }
                             zero_cc_buf_free(&expr_buf);
                             if (vec_marker_done) zero_cc_buf_puts(out, " ");
+                            if (ex_marker == 3 && strstr(it, "weak")) zero_cc_buf_puts(out, "__zc_weak__ "); /* 1486 */
                             zero_cc_buf_puts(out, marker);
                             vec_marker_done = true;
                         }

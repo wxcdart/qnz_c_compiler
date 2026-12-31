@@ -85,6 +85,7 @@ typedef struct ZeroCCPendingAttrs {
      * consumed by the specifier parsers, applied and cleared by the next
      * zero_cc_parse_struct_body call. */
     bool struct_packed;
+    char alias_target[128]; /* GNU alias("tgt") on this declaration (1486) */
 } ZeroCCPendingAttrs;
 
 /* Sprint 385: diagnostics state, grouped out of ZeroCCCompiler. */

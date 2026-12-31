@@ -959,9 +959,9 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
     }
 
     size_t fn_align = 0;
+    const char *alias_tgt = c->pend.alias_target[0] ? c->pend.alias_target : NULL;
     {
         size_t probe = 0;
-        const char *alias_tgt = NULL;
         while (c->lex.token_pos < c->lex.token_count &&
                c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
                c->lex.tokens[c->lex.token_pos].str_val[0] != '\0') {
@@ -1052,6 +1052,9 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             fn->is_destructor = destructor;
             fn->destructor_priority = dtor_prio;
             fn->is_interrupt = c->pend.interrupt;
+            fn->is_weak = c->pend.weak;
+            if (alias_tgt)
+                snprintf(fn->alias_target, sizeof(fn->alias_target), "%s", alias_tgt);
             fn->is_dllimport = (c->pend.dllimport != 0);
             fn->is_dllexport = (c->pend.dllexport != 0);
             if (c->pend.ms_abi == 1) fn->is_ms_abi = true;
@@ -1088,6 +1091,11 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
     }
 
     if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
+        if (alias_tgt) {
+            diag_report_error_at_token(c,
+                "alias attribute on a function definition is not supported");
+            c->diag.had_error = 1;
+        }
         zc_reject_complex_x86_f128(c, &fn_ret_type);
         /* Sprint 1430 residual: _Complex _Float128 objects/values are
          * supported on x86-64, but parameter/return placement is the

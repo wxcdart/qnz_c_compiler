@@ -510,6 +510,7 @@ typedef struct ZeroCCFunction {
     /* GNU __attribute__((weak)): emit the symbol with STB_WEAK binding so a
      * strong definition in another TU wins at link time (Unity setup stubs). */
     int is_weak;
+    char alias_target[128]; /* GNU alias("tgt"): symbol synonym (1486) */
 
     /* DWARF debug information */
     uint32_t line;                           /* Declaration line */

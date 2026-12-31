@@ -1421,6 +1421,10 @@ static inline int zero_cc_lto_optimize_and_lower(ZeroCCLTOContext *lto) {
         for (size_t ri = 0; ri < tu->out.reloc_count; ri++) {
             zc_lto_demand_mark_sym(&dc, t, tu->out.relocs[ri].target_symbol);
         }
+        /* Sprint 1486: function alias targets are roots. */
+        for (size_t fi = 0; fi < tu->syms.function_count; fi++)
+            if (tu->syms.functions[fi].alias_target[0])
+                zc_lto_demand_mark_sym(&dc, t, tu->syms.functions[fi].alias_target);
     }
 
     while (dc.q_head < dc.q_tail) {

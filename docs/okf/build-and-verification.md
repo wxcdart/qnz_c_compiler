@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-31T05:07:32Z
+timestamp: 2026-12-31T05:18:41Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -52,6 +52,7 @@ Build mechanics worth knowing:
   destructors run in GNU priority order in every ELF mode from the one
   decision site in `driver/elf_constructors.h`
   (`.init_array.NNNNN`/`.fini_array.NNNNN`; JIT runs the same order).
+  Sprint 1486: weak function alias all non-shared modes.
   Sprint 1485: text/object zc_* helper note with remedy.
   Sprint 1484: own-linker custom sections + x86-64 TLS (zerocc-link).
   Sprint 1483: zero_rt `_exit`/`_Exit` (no atexit/fini).

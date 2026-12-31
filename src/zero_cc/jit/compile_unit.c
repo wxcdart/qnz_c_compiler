@@ -184,6 +184,9 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
         }
     }
 
+    for (size_t fi = 0; fi < c->syms.function_count; fi++) /* 1486 alias roots */
+        if (c->syms.functions[fi].alias_target[0]) zero_cc_ipo_mark_sym(&ctx, c->syms.functions[fi].alias_target);
+
     /* 2. Seed root global variables */
     for (size_t gi = 0; gi < c->syms.global_var_count; gi++) {
         ZeroCCGlobalVar *gv = &c->syms.global_vars[gi];
@@ -482,8 +485,8 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
                  * entry in the global table (no storage of its own) so
                  * the lowering's find_global_var resolves b -> a and
                  * emits the target's symbol (c-torture alias-3/4). */
-                const char *alias_tgt = NULL;
-                while (zero_cc_parse_alias_attr(c, &c->lex.token_pos, &alias_tgt)) {
+                const char *alias_tgt = c->pend.alias_target[0] ? c->pend.alias_target : NULL;
+                while (alias_tgt || zero_cc_parse_alias_attr(c, &c->lex.token_pos, &alias_tgt)) {
                     size_t avsz = ext_decl_type.size > 0 ? ext_decl_type.size : 8;
                     int gi = add_global_var(c, ext_name, ext_decl_type, 0, avsz, false, false);
                     if (gi >= 0) {
@@ -492,6 +495,7 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
                         ZeroCCGlobalVar *tg = find_global_var(c, alias_tgt);
                         if (tg) agv->data_offset = tg->data_offset;
                     }
+                    alias_tgt = NULL;
                 }
                 /* GNU asm label after an extern declarator:
                  * `extern const T *name __asm__("prefix" "name");`
@@ -2327,6 +2331,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
          * output.  Both object and function section routing are supported. */
         c->pend.section[0] = '\0';
         c->pend.weak = 0;
+        c->pend.alias_target[0] = '\0';
         c->pend.constructor = false;
         c->pend.constructor_priority = -1;
         c->pend.destructor = false;
@@ -2349,20 +2354,18 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                 if (scan_brace > 0) { p++; continue; }
                 if (c->lex.tokens[p].type == TK_IDENT) {
                     const char *id = c->lex.tokens[p].allocated_str ? c->lex.tokens[p].allocated_str : c->lex.tokens[p].str_val;
-                    if (id && strcmp(id, "__zc_section__") == 0 &&
+                    bool is_alias_m = id && strcmp(id, "__zc_alias__") == 0;
+                    if (id && (is_alias_m || strcmp(id, "__zc_section__") == 0) &&
                         c->lex.tokens[p + 1].type == TK_LPAREN &&
                         c->lex.tokens[p + 2].type == TK_STRING &&
                         c->lex.tokens[p + 3].type == TK_RPAREN) {
                         const char *sv = c->lex.tokens[p + 2].allocated_str ? c->lex.tokens[p + 2].allocated_str : c->lex.tokens[p + 2].str_val;
-                        if (!c->pend.section[0]) {
-                            strncpy(c->pend.section, sv, sizeof(c->pend.section) - 1);
-                            c->pend.section[sizeof(c->pend.section) - 1] = '\0';
-                        }
-                        size_t after = p + 4;
-                        memmove(&c->lex.tokens[p], &c->lex.tokens[after], (c->lex.token_count - after) * sizeof(c->lex.tokens[0]));
-                        c->lex.token_count -= 4;
-                        dend -= 4;
-                        continue; /* p now holds the token formerly at p+4 */
+                        char *dst = is_alias_m ? c->pend.alias_target : c->pend.section;
+                        size_t cap = is_alias_m ? sizeof(c->pend.alias_target) : sizeof(c->pend.section);
+                        if (!dst[0] && sv) { strncpy(dst, sv, cap - 1); dst[cap - 1] = '\0'; }
+                        memmove(&c->lex.tokens[p], &c->lex.tokens[p + 4], (c->lex.token_count - p - 4) * sizeof(c->lex.tokens[0]));
+                        c->lex.token_count -= 4; dend -= 4;
+                        continue;
                     }
                 }
                 p++;

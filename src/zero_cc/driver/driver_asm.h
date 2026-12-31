@@ -329,6 +329,14 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
     }
 
     zc_elf_asm_constructors(comp);
+    /* Sprint 1486: function alias synonyms in text mode. */
+    for (size_t i = 0; i < comp->syms.function_count; i++) {
+        ZeroCCFunction *fn = &comp->syms.functions[i];
+        if (!fn->alias_target[0]) continue;
+        fprintf(comp->asm_st.out, "\t.%s\t%s\n\t.set\t%s, %s\n",
+                fn->is_weak ? "weak" : "globl", fn->name,
+                fn->name, fn->alias_target);
+    }
     fprintf(comp->asm_st.out, "\t.text\n");
     fclose(comp->asm_st.out);
     comp->asm_st.out = NULL;

@@ -98,6 +98,8 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
             ZeroCCFunction *target_fn = zero_cc_find_function_by_symbol(c, sym);
             if ((!target_fn || target_fn->is_prototype) && alias)
                 target_fn = zero_cc_find_function_by_symbol(c, alias);
+            if (target_fn && target_fn->alias_target[0])
+                target_fn = zero_cc_find_function_by_symbol(c, target_fn->alias_target);
             if (target_fn && !target_fn->is_prototype) {
                 void *addr = (void *)((uintptr_t)mem + target_fn->text_offset);
                 memcpy(c->out.text_section.data + c->out.relocs[i].text_patch_offset, &addr, 8);
@@ -123,6 +125,8 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
             ZeroCCFunction *target_fn = zero_cc_find_function_by_symbol(c, sym);
             if ((!target_fn || target_fn->is_prototype) && alias)
                 target_fn = zero_cc_find_function_by_symbol(c, alias);
+            if (target_fn && target_fn->alias_target[0])
+                target_fn = zero_cc_find_function_by_symbol(c, target_fn->alias_target);
             if (target_fn && !target_fn->is_prototype) {
                 int32_t rel = (int32_t)(target_fn->text_offset - (c->out.relocs[i].text_patch_offset + 4));
                 memcpy(c->out.text_section.data + c->out.relocs[i].text_patch_offset, &rel, 4);

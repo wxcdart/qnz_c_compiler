@@ -1424,7 +1424,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                         break;
                     }
                 }
-                if (!prot_ref) continue;
+                if (!prot_ref && !fn->alias_target[0]) continue;
             }
             if (fn->is_external) {
                 bool referenced = false;
@@ -1462,6 +1462,17 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                 section_idx = text_idx;  // Compiled functions go in .text
             }
             uint64_t fn_val = fn->text_offset;
+            if (fn->alias_target[0]) {
+                /* Sprint 1486: alias symbol synonyms the target in .text. */
+                for (size_t k = 0; k < comp->syms.function_count; k++) {
+                    ZeroCCFunction *tf = &comp->syms.functions[k];
+                    if (!tf->is_prototype && !tf->is_external &&
+                        strcmp(tf->name, fn->alias_target) == 0) {
+                        section_idx = text_idx; fn_val = tf->text_offset;
+                        sym_type = ELF_STT_FUNC; break;
+                    }
+                }
+            }
             if (comp->tgt.isa == ISA_AARCH32 && comp->tgt.is_thumb && !fn->is_prototype && !fn->is_external) {
                 fn_val |= 1;
             }

@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1486 | [weak alias support or uniform diagnosis](in-flight/1486.md) | Develop | claimed | `8c6e9f35` | 2027-01-06T23:20:00-05:00 | 5 after 1485 |
 | 1487 | [type-tag diagnostic leak on _Atomic __int128 JIT](in-flight/1487.md) | Develop | claimed | `8c6e9f35` | 2027-01-06T23:20:00-05:00 | 6 after 1486 |
 | 1478 | [_Float16 through nested functions and returned call results](in-flight/1478.md) | Instinct compiler lane | claimed | `4fb3cc748d0c0c4c2b2c6286c8690aa4c0334aa2` | 2027-01-06T22:49:58-05:00 |  |
 | 1491 | [Enforce alias-guard soundness in opt_vectorize and opt_loop_fusion](in-flight/1491.md) | Walter Chang | claimed | `6bc533cc923d181ebcd8d86becf1e54dbb6885dc` | 2026-12-31T09:04:37Z |  |
