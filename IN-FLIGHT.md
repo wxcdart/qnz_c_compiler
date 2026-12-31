@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1468 | [x86-64 packed records of 8 bytes or less are MEMORY class](in-flight/1468.md) | Instinct compiler lane | claimed | `1be555d0c26d5f603393a56a1a5de5d1e37dfa0d` | 2027-01-06T19:50:19-05:00 |  |
-| 1469 | [Joint 5 driver link-mode inventory and silent-cell probe](in-flight/1469.md) | Develop | claimed | `f37d4eed6719f1dc3832e0d6ad275292459325a2` | 2027-01-06T19:56:00-05:00 |  |
 
 ## Parked claims
 

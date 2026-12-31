@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-30 — Updated `build-and-verification.md`
+- **Sprint 1469** — Joint 5 driver/link-mode inventory + mode-matrix probe;
+  ctor priority/destructor silent in every mode.
+
 ## 2026-12-30 — Updated `frontend-and-types.md`
 - **Sprint 1467** — sizeof of a VM member through typeof/arrow/deref/array-element/nested
   spellings reads the captured dimension (was placeholder 0).

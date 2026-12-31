@@ -44,6 +44,10 @@ Build mechanics worth knowing:
   the driver suite before any compiler build, with no `build` directory,
   then verifies `build/bin/zerocc` is up to date and an ordinary build
   leaves the executable untouched; later checks reuse that build.
+- Joint 5 mode matrix (Sprint 1469): `tools/verify/driver_mode_matrix.py`
+  builds feature probes in every driver mode and fails on a new silent
+  cell (rc 0, wrong answer); inventory in
+  `docs/joint-5-driver-inventory.md`. Needs `make all` first (zero_rt.a).
 - A link with no `-o` defaults to `a.out` (Sprint 712), link-mode only
   (Sprint 762): `-c`/`-S` derive one output name per input,
   `-E`/`--emit-zir` write to stdout, `--run`/`--run-pe`/`--run-macho`

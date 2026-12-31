@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1469: Joint 5 driver/link-mode inventory and mode-matrix probe
+  (`docs/joint-5-driver-inventory.md`, `tools/verify/driver_mode_matrix.py`).
+  Prioritized constructors and destructors are silently ignored in every
+  mode; other probed cells either work or diagnose.
+
 - Sprint 1467: `sizeof` of a variably-modified struct member through
   `typeof`, arrow, deref, array-element, and nested-member spellings
   (`sizeof(typeof(s.b))`, `sizeof(p->b)`) returned the placeholder 0;

@@ -352,6 +352,12 @@ PIC/shared codegen is **Joint 10** (split out in Sprint 1187): this
 joint keeps the shared/PIE mode rows and the silent-ignore diagnostic;
 binding classification and the PIC-lite stages live there.
 
+**Inventory landed Sprint 1469** (`docs/joint-5-driver-inventory.md`,
+probe `tools/verify/driver_mode_matrix.py`): prioritized constructors
+and destructors are silently ignored in every mode (next slice);
+text/object `zc_*` helpers, own-linker TLS/custom sections, and
+`-shared` all diagnose loudly.
+
 ## Joint 6 — IR contracts, incrementally
 
 **Evidence.** Type-tag strict failures recur (868's CVTSI2SD tagging; earlier
