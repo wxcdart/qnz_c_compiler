@@ -452,6 +452,69 @@ int *p_def(void) { return &def_var; }
 int *p_ext(void) { return &ext_var; }
 """
 
+TLS_GD_DLOPEN_SO_SRC = r"""
+struct Pair { int a; int b; };
+static _Thread_local int gd_scalar = 100;
+static _Thread_local struct Pair gd_pair = {3, 7};
+_Thread_local int gd_exported = 11;
+
+int gd_work(int tid, int a, int b, int c, int d) {
+    /* Keep caller-saved args live across GD __tls_get_addr calls */
+    int s1 = a * 2 + b;
+    gd_scalar += tid;
+    int s2 = c * 3 + d;
+    gd_pair.a += s1;
+    gd_pair.b += s2;
+    gd_exported += tid * 5;
+    return gd_scalar + gd_pair.a + gd_pair.b + gd_exported + s1 + s2;
+}
+"""
+
+TLS_GD_DLOPEN_RUNNER = r"""
+#include <dlfcn.h>
+#include <pthread.h>
+#include <stdio.h>
+
+typedef int (*gd_fn_t)(int, int, int, int, int);
+struct Arg { gd_fn_t fn; int tid; int out; };
+
+static void *worker(void *p) {
+    struct Arg *a = (struct Arg *)p;
+    int acc = 0;
+    for (int i = 1; i <= 3; i++) {
+        acc += a->fn(a->tid, i, i + 1, i + 2, i + 3);
+    }
+    a->out = acc;
+    return NULL;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2) return 1;
+    void *h = dlopen(argv[1], RTLD_NOW);
+    if (!h) {
+        fprintf(stderr, "dlopen failed: %s\n", dlerror());
+        return 2;
+    }
+    gd_fn_t fn = (gd_fn_t)dlsym(h, "gd_work");
+    if (!fn) {
+        fprintf(stderr, "dlsym failed: %s\n", dlerror());
+        return 3;
+    }
+    pthread_t th[4];
+    struct Arg args[4];
+    for (int i = 0; i < 4; i++) {
+        args[i].fn = fn;
+        args[i].tid = i + 1;
+        args[i].out = 0;
+        if (pthread_create(&th[i], NULL, worker, &args[i]) != 0) return 4;
+    }
+    for (int i = 0; i < 4; i++) pthread_join(th[i], NULL);
+    dlclose(h);
+    printf("gd=%d,%d,%d,%d\n", args[0].out, args[1].out, args[2].out, args[3].out);
+    return 0;
+}
+"""
+
 
 def run(cmd, cwd=None, timeout=60):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
@@ -741,9 +804,55 @@ def main():
             record("tls-ie-gottpoff-reloc-contract", False,
                    f"compile failed: {[r.stderr if r else None for r in (r_tp1, r_tp2, r_tp3, r_tle, r_tie)]}")
 
-        r_gd = run([zerocc, "-ftls-model=global-dynamic", "-c", str(tls_reloc_c), "-o", str(td_path / "gd.o")])
-        record("tls-model-gd-refused", r_gd.returncode != 0 and "not supported" in r_gd.stderr,
-               f"rc={r_gd.returncode} err={r_gd.stderr!r}")
+        r_ld = run([zerocc, "-ftls-model=local-dynamic", "-c", str(tls_reloc_c), "-o", str(td_path / "ld.o")])
+        record("tls-model-ld-refused", r_ld.returncode != 0 and "not supported" in r_ld.stderr,
+               f"rc={r_ld.returncode} err={r_ld.stderr!r}")
+
+        # Stage 3b: General-Dynamic TLS (R_X86_64_TLSGD + R_X86_64_PLT32 __tls_get_addr)
+        t_gd_raw = td_path / "tls_gd_raw.o"
+        t_gd_s = td_path / "tls_gd_asm.s"
+        t_gd_asm = td_path / "tls_gd_asm.o"
+        r_g1 = run([zerocc, "-fPIC", "-ftls-model=global-dynamic", "-O2", "-c", str(tls_reloc_c), "-o", str(t_gd_raw)])
+        r_g2 = run([zerocc, "-fPIC", "-ftls-model=global-dynamic", "-O2", "-S", str(tls_reloc_c), "-o", str(t_gd_s)])
+        r_g3 = run(["gcc", "-c", str(t_gd_s), "-o", str(t_gd_asm)]) if r_g2.returncode == 0 else None
+        if r_g1.returncode == 0 and r_g2.returncode == 0 and r_g3 and r_g3.returncode == 0:
+            raw_gd = parse_text_relocs(t_gd_raw)
+            asm_gd = parse_text_relocs(t_gd_asm)
+            ok_gd_r = (raw_gd == asm_gd and len(raw_gd) == 6 and
+                       all(raw_gd[k][0] == "R_X86_64_TLSGD" and
+                           raw_gd[k + 1] == ("R_X86_64_PLT32", "__tls_get_addr")
+                           for k in (0, 2, 4)))
+            record("tls-gd-reloc-contract", ok_gd_r, f"raw={raw_gd} asm={asm_gd}")
+        else:
+            record("tls-gd-reloc-contract", False,
+                   f"raw={r_g1.stderr!r} asm={r_g2.stderr!r} as={r_g3.stderr if r_g3 else None!r}")
+
+        gd_so_c = td_path / "gd_dl_lib.c"
+        gd_so_c.write_text(TLS_GD_DLOPEN_SO_SRC)
+        gd_run_c = td_path / "gd_dl_runner.c"
+        gd_run_c.write_text(TLS_GD_DLOPEN_RUNNER)
+        gd_runner = td_path / "gd_dl_runner"
+        gd_ref_so = td_path / "libgdref.so"
+        r_grc = run(["gcc", "-O2", "-pthread", str(gd_run_c), "-ldl", "-o", str(gd_runner)])
+        r_grs = run(["gcc", "-shared", "-fPIC", "-ftls-model=global-dynamic", "-O2",
+                     str(gd_so_c), "-o", str(gd_ref_so)])
+        r_grr = run([str(gd_runner), str(gd_ref_so)]) if r_grc.returncode == 0 and r_grs.returncode == 0 else None
+        if r_grr and r_grr.returncode == 0:
+            for opt in (0, 2, 3):
+                oflag = f"-O{opt}"
+                zc_gd_so = td_path / f"libgdzc_O{opt}.so"
+                r_zs = run([zerocc, "-shared", "-fPIC", "-ftls-model=global-dynamic",
+                            oflag, str(gd_so_c), "-o", str(zc_gd_so)])
+                if r_zs.returncode != 0:
+                    record(f"tls-gd-dlopen-pthread {oflag}", False, r_zs.stdout + r_zs.stderr)
+                    continue
+                ok_elf, msg_elf = check_elf_dyn_no_textrel(zc_gd_so)
+                r_zr = run([str(gd_runner), str(zc_gd_so)]) if ok_elf else None
+                ok_gd = bool(ok_elf and r_zr and r_zr.returncode == 0 and r_zr.stdout == r_grr.stdout)
+                record(f"tls-gd-dlopen-pthread {oflag}", ok_gd,
+                       f"elf={msg_elf} got={(r_zr.returncode, r_zr.stdout, r_zr.stderr) if r_zr else None} want={r_grr.stdout!r}")
+        else:
+            record("tls-gd-dlopen-pthread-ref", False, f"rc={r_grc.stderr!r} so={r_grs.stderr!r}")
 
         tls_so_c = td_path / "tls_lib.c"
         tls_so_c.write_text(TLS_SO_SRC)

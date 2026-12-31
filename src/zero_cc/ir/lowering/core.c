@@ -2039,8 +2039,8 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
              * fixed-register operands; in a red-zone leaf frame those
              * pushes overwrite frame slots (atomic complex param
              * snapshot read its own imag half as real at -O1). */
-            ((ir_buf[i].op == OP_ATOMIC_CMPXCHG ||
-              ir_buf[i].op == OP_ATOMIC_CMPXCHG_BOOL) && ir_buf[i].imm == 16)) {
+            ((ir_buf[i].op == OP_ATOMIC_CMPXCHG || ir_buf[i].op == OP_ATOMIC_CMPXCHG_BOOL) && ir_buf[i].imm == 16) ||
+            (ir_buf[i].op == OP_TLS_LEA && c->tgt.isa == ISA_X86_64 && !c->jit.mode && c->opts.tls_model == 3)) {
             is_leaf = false;
             break;
         }

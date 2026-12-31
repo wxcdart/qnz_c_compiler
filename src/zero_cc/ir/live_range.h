@@ -949,6 +949,12 @@ static void live_range_scan_ir(LiveRangeAnalyzer *lra, const Instr *instrs, size
              * emit shifts inline, so the barrier is aarch32-only. */
             live_range_record_call(lra, i);
         }
+        if (c && c->tgt.isa == ISA_X86_64 && !c->jit.mode &&
+            instr->op == OP_TLS_LEA && c->opts.tls_model == 3) {
+            /* Joint 10 Stage 3b (Sprint 1515): General-Dynamic TLS lowers to
+             * `call __tls_get_addr@PLT` (ZC_TLS_MODEL_GLOBAL_DYNAMIC == 3). */
+            live_range_record_call(lra, i);
+        }
 
         if (instr->op == OP_CALL || instr->op == OP_SYSCALL || instr->op == OP_CLONE) {
             live_range_record_call(lra, i);

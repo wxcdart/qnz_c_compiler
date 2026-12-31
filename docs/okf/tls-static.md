@@ -4,7 +4,7 @@ title: Static TLS (_Thread_local) Support
 description: x86-64 local-exec thread-local storage in ZeroCC ELF output, the JIT single-slot fallback, declaration and IR paths, and verified fixture coverage.
 resource: backend/tls-static
 tags: [tls, thread-local, tdata, tbss, tpoff, x86-64, elf, jit, aot, abi]
-timestamp: 2026-12-31T16:58:13Z
+timestamp: 2026-12-31T17:28:51Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -67,8 +67,15 @@ and the GNU assembly path (`src/zero_cc/ir/asm_emitter.c`) delegate to
   `FLAGS_NONE`) and emitting `R_X86_64_GOTTPOFF` (type `0x16`, addend `-4`).
   GNU `ld` resolves this into `.got` (`R_X86_64_TPOFF64`) in `-shared`
   libraries with zero `DT_TEXTREL` and relaxes it in PIE executables.
-  `-ftls-model=global-dynamic` / `local-dynamic` are diagnosed loudly until
-  Stage 3b.
+- **General-Dynamic (`-ftls-model=global-dynamic`, Sprint 1515)**: emits the
+  canonical 16-byte relaxable sequence (`data16 leaq var@tlsgd(%rip), %rdi;
+  .value 0x6666; rex64; call __tls_get_addr@PLT` + `movq %rax, %dst`) with
+  ordered `R_X86_64_TLSGD` (type `0x13`, addend `-4`) immediately followed by
+  `R_X86_64_PLT32` (`__tls_get_addr`, addend `-4`). `live_range.h` records a
+  call barrier so caller-saved values survive `__tls_get_addr`, and `core.c`
+  marks the function non-leaf for 16-byte stack alignment. Verified for
+  `dlopen`-loaded `.so` under multi-thread `pthread` in `make test-pic`.
+  `-ftls-model=local-dynamic` remains diagnosed loudly.
 
 ## ELF output
 

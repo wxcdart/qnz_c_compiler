@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Sprint 1515: Joint 10.3b x86-64 General-Dynamic TLS (`R_X86_64_TLSGD` + `__tls_get_addr`)
+  and `dlopen` multi-thread `pthread` gate (`make test-pic`). Added `-ftls-model=global-dynamic`
+  (`ZC_TLS_MODEL_GLOBAL_DYNAMIC`, `ZC_ADDR_TLS_GD`) emitting the canonical 16-byte relaxable
+  `data16 leaq sym@tlsgd(%rip), %rdi; .value 0x6666; rex64; call __tls_get_addr@PLT` sequence
+  with ordered `R_X86_64_TLSGD` (`0x13`, `-4`) + `R_X86_64_PLT32` (`__tls_get_addr`, `-4`) in
+  raw and text emitters (`addr_mat.h`, `mc/scalar.c`, `asm_emitter.c`, `src/main.c`), added
+  caller-saved call barrier in `live_range.h` and non-leaf 16B stack alignment in `core.c`,
+  and extended `tools/verify/pic_stage1_diff.py` with GD relocation parity + `dlopen` 4-thread
+  `pthread` differential checks vs `gcc -shared -fPIC -ftls-model=global-dynamic` (41/41 PASS).
+
 - Sprint 1514: Joint 10.3a `ZcPicMode`, `-fsemantic-interposition` preemption boundary,
   `-fPIE` copy-reloc avoidance, and `LD_PRELOAD` interposition gate (`make test-pic`).
   Upgraded `ZeroCCOptionsState.pic_mode` to `ZcPicMode` (`NONE`/`PIE`/`SHLIB_NO_INTERPOSE`/

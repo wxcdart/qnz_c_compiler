@@ -921,9 +921,11 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                 opts->tls_model = 1;
             } else if (strcmp(m, "initial-exec") == 0) {
                 opts->tls_model = 2;
-            } else if (strcmp(m, "global-dynamic") == 0 || strcmp(m, "local-dynamic") == 0) {
+            } else if (strcmp(m, "global-dynamic") == 0) {
+                opts->tls_model = 3;
+            } else if (strcmp(m, "local-dynamic") == 0) {
                 fprintf(stderr, "zerocc: error: -ftls-model=%s is not supported yet "
-                                "(use initial-exec or local-exec)\n", m);
+                                "(use global-dynamic, initial-exec, or local-exec)\n", m);
                 return -1;
             } else {
                 fprintf(stderr, "zerocc: error: unknown TLS model '%s' in %s\n", m, arg);

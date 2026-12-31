@@ -680,6 +680,18 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 } else {
                     zero_cc_reloc_overflow_note(c);
                 }
+                if (cls == ZC_ADDR_TLS_GD) {
+                    /* Paired __tls_get_addr PLT32 immediately follows TLSGD at +8. */
+                    if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
+                        ZeroCCReloc *cr = &c->out.relocs[c->out.reloc_count++];
+                        memset(cr, 0, sizeof(*cr));
+                        cr->text_patch_offset = patch_off + 8;
+                        snprintf(cr->target_symbol, sizeof(cr->target_symbol), "__tls_get_addr");
+                        cr->is_call = true;
+                    } else {
+                        zero_cc_reloc_overflow_note(c);
+                    }
+                }
                 break;
             }
 

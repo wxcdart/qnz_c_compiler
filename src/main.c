@@ -441,18 +441,11 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
     return out;
 }
 
-static uint8_t zc_compute_pic_mode(const CompileOptions *opts) {
-    if (opts->is_pe || opts->is_macho) return ZC_PIC_NONE;
-    bool is_pic_shlib = opts->is_shared ||
-        (opts->pic_flag && (strcmp(opts->pic_flag, "-fPIC") == 0 ||
-                            strcmp(opts->pic_flag, "-fpic") == 0));
-    if (is_pic_shlib) {
-        return (opts->semantic_interposition > 0)
-            ? (uint8_t)ZC_PIC_SHLIB_INTERPOSE
-            : (uint8_t)ZC_PIC_SHLIB_NO_INTERPOSE;
-    }
-    if (opts->pic_flag) return (uint8_t)ZC_PIC_PIE;
-    return (uint8_t)ZC_PIC_NONE;
+static uint8_t zc_compute_pic_mode(const CompileOptions *o) {
+    if (o->is_pe || o->is_macho) return ZC_PIC_NONE;
+    if (o->is_shared || (o->pic_flag && (o->pic_flag[4] == 'C' || o->pic_flag[4] == 'c')))
+        return (uint8_t)(o->semantic_interposition > 0 ? ZC_PIC_SHLIB_INTERPOSE : ZC_PIC_SHLIB_NO_INTERPOSE);
+    return (uint8_t)(o->pic_flag ? ZC_PIC_PIE : ZC_PIC_NONE);
 }
 
 /* Compile one translation unit for JIT execution. Returns the compiler on
@@ -1658,15 +1651,9 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                       reloc_type_call,
                                       addend_call);
         } else if (r->is_tls) {
-            /* x86-64 TLS: local-exec emits R_X86_64_TPOFF32 (addend 0);
-             * initial-exec (PIC/-shared) emits R_X86_64_GOTTPOFF (addend -4). */
-            bool is_ie = (r->addr_mat_kind == ZC_ADDR_TLS_GOTTPOFF);
-            elf_writer_add_relocation(&elf_ctx, cur_sec,
-                                      cur_off,
-                                      symbol_idx,
-                                      is_ie ? 0x16 /* R_X86_64_GOTTPOFF */
-                                            : 0x17 /* R_X86_64_TPOFF32 */,
-                                      is_ie ? -4 : 0);
+            int tls_rt = 0; int64_t tls_add = 0;
+            zc_x86_tls_elf_reloc(r->addr_mat_kind, &tls_rt, &tls_add);
+            elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx, tls_rt, tls_add);
         } else if (symbol_idx > 0) {
             if ((comp->tgt.isa == ISA_RISCV64 || comp->tgt.isa == ISA_RISCV32) &&
                 r->text_patch_offset >= 4) {

@@ -34,13 +34,15 @@ typedef enum {
     ZC_ADDR_RIP_REL      = 1,
     ZC_ADDR_GOT_PCREL    = 2,
     ZC_ADDR_PLT32        = 3,
-    ZC_ADDR_TLS_GOTTPOFF = 4
+    ZC_ADDR_TLS_GOTTPOFF = 4,
+    ZC_ADDR_TLS_GD       = 5
 } ZcAddrMatClass;
 
 typedef enum {
-    ZC_TLS_MODEL_AUTO         = 0,
-    ZC_TLS_MODEL_LOCAL_EXEC   = 1,
-    ZC_TLS_MODEL_INITIAL_EXEC = 2
+    ZC_TLS_MODEL_AUTO           = 0,
+    ZC_TLS_MODEL_LOCAL_EXEC     = 1,
+    ZC_TLS_MODEL_INITIAL_EXEC   = 2,
+    ZC_TLS_MODEL_GLOBAL_DYNAMIC = 3
 } ZcTlsModel;
 
 static inline bool zc_func_binds_locally(const ZeroCCCompiler *c,
@@ -174,17 +176,38 @@ static inline void zc_x86_emit_mov_global_asm(const ZeroCCCompiler *c, FILE *out
  * both raw and text x86-64 OP_TLS_LEA emitters. */
 static inline ZcTlsModel zc_classify_tls_model(const ZeroCCCompiler *c) {
     if (!c || c->jit.mode || c->tgt.isa != ISA_X86_64) return ZC_TLS_MODEL_LOCAL_EXEC;
+    if (c->opts.tls_model == ZC_TLS_MODEL_GLOBAL_DYNAMIC) return ZC_TLS_MODEL_GLOBAL_DYNAMIC;
     if (c->opts.tls_model == ZC_TLS_MODEL_INITIAL_EXEC) return ZC_TLS_MODEL_INITIAL_EXEC;
     if (c->opts.tls_model == ZC_TLS_MODEL_LOCAL_EXEC) return ZC_TLS_MODEL_LOCAL_EXEC;
     return c->opts.pic_mode ? ZC_TLS_MODEL_INITIAL_EXEC : ZC_TLS_MODEL_LOCAL_EXEC;
 }
 
-/* Raw x86-64 OP_TLS_LEA emission (LE TPOFF32 or IE GOTTPOFF).
- * Both sequences preserve EFLAGS (OP_TLS_LEA is FLAGS_NONE).
- * Stores the relocation patch offset in *out_patch_off and kind in *out_cls. */
+/* Raw x86-64 OP_TLS_LEA emission (LE TPOFF32, IE GOTTPOFF, or GD TLSGD).
+ * LE and IE preserve EFLAGS; GD emits the canonical 16-byte relaxable
+ * __tls_get_addr call sequence (caller-saved regs & leaf status handled by
+ * live_range.h and core.c). Stores the symbol relocation patch offset in
+ * *out_patch_off (for GD, the paired __tls_get_addr PLT32 lives at +8) and
+ * the relocation class in *out_cls. */
 static inline void zc_x86_emit_tls_lea_raw(ZeroCCCompiler *c, int phys_dst,
                                            size_t *out_patch_off,
                                            ZcAddrMatClass *out_cls) {
+    ZcTlsModel model = zc_classify_tls_model(c);
+    if (model == ZC_TLS_MODEL_GLOBAL_DYNAMIC) {
+        static const uint8_t gd_seq[16] = {
+            0x66, 0x48, 0x8D, 0x3D, 0x00, 0x00, 0x00, 0x00,
+            0x66, 0x66, 0x48, 0xE8, 0x00, 0x00, 0x00, 0x00
+        };
+        for (size_t i = 0; i < sizeof(gd_seq); i++)
+            zero_cc_emit_u8(&c->out.text_section, gd_seq[i]);
+        size_t end_off = BE(c)->core.get_code_offset(c);
+        if (out_patch_off) *out_patch_off = end_off - 12;
+        if (out_cls) *out_cls = ZC_ADDR_TLS_GD;
+        if (phys_dst != 0 && BE(c)->core.emit_mov_reg) {
+            BE(c)->core.emit_mov_reg(c, phys_dst, 0);
+        }
+        return;
+    }
+
     int d = phys_dst & 7;
     int r_bit = (phys_dst >> 3) & 1;
     /* movq %fs:0, dst */
@@ -195,7 +218,7 @@ static inline void zc_x86_emit_tls_lea_raw(ZeroCCCompiler *c, int phys_dst,
     zero_cc_emit_u8(&c->out.text_section, 0x25);
     zero_cc_emit_u32(&c->out.text_section, 0);
 
-    if (zc_classify_tls_model(c) == ZC_TLS_MODEL_INITIAL_EXEC) {
+    if (model == ZC_TLS_MODEL_INITIAL_EXEC) {
         /* Initial-Exec (R_X86_64_GOTTPOFF, -4), preserving flags:
          *   movq sym@gottpoff(%rip), %tmp   (tmp = r11 unless dst==r11 -> r10)
          *   leaq (%tmp,%dst,1), %dst */
@@ -231,13 +254,35 @@ static inline void zc_x86_emit_tls_lea_asm(const ZeroCCCompiler *c, FILE *out,
                                            int phys_dst,
                                            const char *dst_name,
                                            const char *symbol_name) {
+    ZcTlsModel model = zc_classify_tls_model(c);
+    if (model == ZC_TLS_MODEL_GLOBAL_DYNAMIC) {
+        fprintf(out, "\tdata16\tleaq\t%s@tlsgd(%%rip),%%rdi\n", symbol_name);
+        fprintf(out, "\t.value\t0x6666\n\trex64\n\tcall\t__tls_get_addr@PLT\n");
+        if (phys_dst != 0) fprintf(out, "\tmovq\t%%rax,%%%s\n", dst_name);
+        return;
+    }
     fprintf(out, "\tmovq\t%%fs:0,%%%s\n", dst_name);
-    if (zc_classify_tls_model(c) == ZC_TLS_MODEL_INITIAL_EXEC) {
+    if (model == ZC_TLS_MODEL_INITIAL_EXEC) {
         const char *tmp_name = (phys_dst == 11) ? "r10" : "r11";
         fprintf(out, "\tmovq\t%s@gottpoff(%%rip),%%%s\n", symbol_name, tmp_name);
         fprintf(out, "\tleaq\t(%%%s,%%%s,1),%%%s\n", tmp_name, dst_name, dst_name);
     } else {
         fprintf(out, "\tleaq\t%s@tpoff(%%%s),%%%s\n", symbol_name, dst_name, dst_name);
+    }
+}
+
+/* Map ZcAddrMatClass for an x86-64 TLS relocation to ELF type + addend. */
+static inline void zc_x86_tls_elf_reloc(uint8_t addr_mat_kind,
+                                        int *out_type, int64_t *out_addend) {
+    if (addr_mat_kind == ZC_ADDR_TLS_GOTTPOFF) {
+        *out_type = 0x16; /* R_X86_64_GOTTPOFF */
+        *out_addend = -4;
+    } else if (addr_mat_kind == ZC_ADDR_TLS_GD) {
+        *out_type = 0x13; /* R_X86_64_TLSGD */
+        *out_addend = -4;
+    } else {
+        *out_type = 0x17; /* R_X86_64_TPOFF32 */
+        *out_addend = 0;
     }
 }
 

@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T23:05:00Z
+timestamp: 2026-12-31T23:05:01Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `tls-static.md`
+- Sprint 1515: Joint 10.3b x86-64 General-Dynamic TLS (R_X86_64_TLSGD + __tls_get_addr), call barrier & non-leaf 16B alignment, dlopen pthread gate (41/41).
 
 ## 2026-12-31 — Updated `global-data-relocs.md`
 - Sprint 1514: Joint 10.3a ZcPicMode, -fsemantic-interposition preemption boundary, -fPIE copy-reloc avoidance, and LD_PRELOAD interposition gate (37/37).
