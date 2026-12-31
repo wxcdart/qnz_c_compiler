@@ -56,7 +56,8 @@ typedef enum {
     ZC_V_WIDTH_RANGE,        /* arithmetic op carries a width outside 0,1,2,4,9,10,12 (not INTERNAL mode) */
     ZC_V_COND_RANGE,         /* COND_SET condition outside 0..5, or cond set on another hosted op */
     ZC_V_IMM_RANGE,          /* hosted immediate/encoding field out of range (HOSTED_V1 only) */
-    ZC_V_SYMBOL              /* hosted symbol immediate is not a valid symbol name (HOSTED_V1 only) */
+    ZC_V_SYMBOL,             /* hosted symbol immediate is not a valid symbol name (HOSTED_V1 only) */
+    ZC_V_FLAGS_RANGE         /* flags_out/flags_in carries an invalid flag-register sentinel (not INTERNAL mode) */
 } ZcIrCheck;
 
 typedef enum { ZC_VSLOT_NONE = 0, ZC_VSLOT_DEST, ZC_VSLOT_SRC1, ZC_VSLOT_SRC2 } ZcIrSlot;

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Sprint 1506: Joint 6.2 IR contract ratchet. Separated `REG_FLAGS` (`1`) from
+  `FLAGS_NONE` (`0xFF`) in `ir.h`, fixing latent flag-sentinel collisions in
+  `opt_flag_dce` (`opt_dce.c` now checks flag readers before branch breaks and
+  eliminates dead `CMP` across intervening `FLAGS_NONE` ops), `opt_adce.c`,
+  `opt_gvn.c`, and RISC-V flag live-range extension (`live_range.h`); added
+  `ZC_V_FLAGS_RANGE` to `ir_verify.c`; cleared the last stale `TEMP_NONE`
+  comment; and ratcheted `tools/verify/ir_contract_check.py`.
+
 - Sprint 1505: Joint 6.1 symbol binding and visibility (unblocks Joint 10 Stage 1).
   Added `ZcSymVisibility` across `ZeroCCFunction`/`ZeroCCGlobalVar`, preprocessor
   `__attribute__((visibility("...")))` lowering (diagnosing unknown visibility strings),

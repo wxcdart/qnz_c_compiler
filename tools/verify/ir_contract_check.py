@@ -19,6 +19,7 @@ REPO = find_repo_root()
 IR_H = REPO / "src/zero_cc/ir/ir.h"
 IR_C = REPO / "src/zero_cc/ir/ir.c"
 VERIFY_C = REPO / "src/zero_cc/ir/ir_verify.c"
+ZIR_H = REPO / "src/zero_cc/ir/zir_print.h"
 
 # Ratchet baseline: exact current facts. Update only with the change
 # that moves a fact, and say in the commit which class it belongs to.
@@ -29,15 +30,17 @@ BASELINE = {
     "instr_field_count": 16,
     "temp_field_bits": 32,
     "temp_tag_cap": 65535,
-    "reg_flags_value": 255,
-    "flags_none_value": 255,  # REG_FLAGS == 0xFF: set/none indistinguishable
+    "reg_flags_value": 1,
+    "flags_none_value": 255,
+    "reg_flags_distinct_from_none": True,  # Sprint 1506 (Joint 6.2): REG_FLAGS != FLAGS_NONE
+    "zir_symbol_qualifiers": True,         # Sprint 1505 (Joint 6.1): ZcZirBinding + ZcZirVisibility
     "pseudo_ops": ["OP_ASM_ARG", "OP_ASM_LABEL", "OP_CALL_ARG",
                    "OP_CALL_FPSLOT", "OP_CALL_RANGE"],
     "verifier_adjacency_refs": 5,  # pseudo ops named in ir_verify.c
-    # cleanup (stale claims; Sprint 746 owns the ir.h comment fixes)
+    # cleanup (stale claims; Sprint 746 & Sprint 1506 cleared all stale comments)
     "stale_opcode_comment": None,
     "stale_instr_bytes_comment": None,
-    "stale_temp_none_comments": 1,
+    "stale_temp_none_comments": 0,
     "duplicate_macro_defs": [],
 }
 
@@ -45,10 +48,11 @@ FIELD_BYTES = {"uint8_t": 1, "int8_t": 1, "uint16_t": 2, "int16_t": 2,
                "uint32_t": 4, "int32_t": 4, "uint64_t": 8, "int64_t": 8}
 
 
-def facts(ir_h=IR_H, ir_c=IR_C, verify_c=VERIFY_C):
+def facts(ir_h=IR_H, ir_c=IR_C, verify_c=VERIFY_C, zir_h=ZIR_H):
     h = ir_h.read_text()
     c = ir_c.read_text()
     v = verify_c.read_text()
+    z = zir_h.read_text() if zir_h.exists() else ""
     enum = re.search(r"typedef enum \{(.*?)\n\} Opcode;", h, re.S)
     body_enum = re.sub(r"/\*.*?\*/", "", enum.group(1), flags=re.S) if enum else ""
     ops = re.findall(r"\b(OP_[A-Z0-9_]+)\b", body_enum)
@@ -61,14 +65,19 @@ def facts(ir_h=IR_H, ir_c=IR_C, verify_c=VERIFY_C):
     def grab(pat, text, cast=int):
         m = re.search(pat, text)
         return cast(m.group(1)) if m else None
+    reg_flags = grab(r"#define\s+REG_FLAGS\s+(\d+)", h)
+    flags_none_raw = grab(r"#define\s+FLAGS_NONE\s+(0x[0-9A-Fa-f]+|\d+)", h, str)
+    flags_none = int(flags_none_raw, 0) if flags_none_raw else 0xFF
     return {
         "opcode_count": len(ops),
         "instr_packed_bytes": sum(FIELD_BYTES[t] for t, _ in fields),
         "instr_field_count": len(fields),
         "temp_field_bits": 8 * FIELD_BYTES[dict((n, t) for t, n in fields)["temp_dest"]],
         "temp_tag_cap": grab(r"ids >= (\d+) have no tag", h),
-        "reg_flags_value": grab(r"#define REG_FLAGS (\d+)", h),
-        "flags_none_value": 0xFF,
+        "reg_flags_value": reg_flags,
+        "flags_none_value": flags_none,
+        "reg_flags_distinct_from_none": (reg_flags is not None and reg_flags != 0 and reg_flags != flags_none),
+        "zir_symbol_qualifiers": ("ZcZirBinding" in z and "ZcZirVisibility" in z),
         "pseudo_ops": pseudo,
         "verifier_adjacency_refs": sum(1 for o in pseudo if o in v),
         "stale_opcode_comment": grab(r"Opcode definitions - (\d+) opcodes", h),

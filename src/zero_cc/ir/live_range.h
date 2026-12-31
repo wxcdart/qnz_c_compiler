@@ -303,15 +303,23 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
             for (size_t i = 0; i < instr_count; i++) flag_end[i] = i;
             for (size_t i = 0; i < instr_count; i++) {
                 Instr *ins = ir_get(c, i);
-                if (!ins || ins->flags_out != REG_FLAGS) continue;
+                if (!ins) continue;
+                bool is_flag_def = (ins->flags_out == REG_FLAGS || ins->op == OP_CMP ||
+                                    ins->op == OP_CMP_ZERO || ins->op == OP_CMP64);
+                if (!is_flag_def) continue;
                 for (size_t j = i + 1; j < instr_count; j++) {
                     Instr *nxt = ir_get(c, j);
                     if (!nxt) break;
-                    if (nxt->flags_in == REG_FLAGS) { flag_end[i] = j; break; }
-                    if (nxt->flags_out == REG_FLAGS) { flag_end[i] = j - 1; break; }
+                    if (nxt->flags_in == REG_FLAGS || nxt->op == OP_COND_SET || nxt->op == OP_JCOND) {
+                        flag_end[i] = j; break;
+                    }
+                    if (nxt->flags_out == REG_FLAGS || nxt->op == OP_CMP ||
+                        nxt->op == OP_CMP_ZERO || nxt->op == OP_CMP64) {
+                        flag_end[i] = j - 1; break;
+                    }
                     if (nxt->op == OP_LABEL || nxt->op == OP_JMP || nxt->op == OP_JMP_LABEL ||
                         nxt->op == OP_JE || nxt->op == OP_JNE || nxt->op == OP_JL ||
-                        nxt->op == OP_JLE || nxt->op == OP_JG || nxt->op == OP_JCOND ||
+                        nxt->op == OP_JLE || nxt->op == OP_JG ||
                         nxt->op == OP_CALL || nxt->op == OP_CALL_INDIRECT ||
                         nxt->op == OP_SETJMP || nxt->op == OP_LONGJMP ||
                         nxt->op == OP_RET || nxt->op == OP_EPILOGUE) {
@@ -321,7 +329,10 @@ static void live_range_compute(LiveRangeAnalyzer *lra, RegAllocator *ra, ZeroCCC
             }
             for (size_t i = 0; i < instr_count; i++) {
                 Instr *ins = ir_get(c, i);
-                if (!ins || ins->flags_out != REG_FLAGS) continue;
+                if (!ins) continue;
+                bool is_flag_def = (ins->flags_out == REG_FLAGS || ins->op == OP_CMP ||
+                                    ins->op == OP_CMP_ZERO || ins->op == OP_CMP64);
+                if (!is_flag_def) continue;
                 int operands[2] = { (int)ins->temp_src1, (int)ins->temp_src2 };
                 for (int k = 0; k < 2; k++) {
                     int t = operands[k];

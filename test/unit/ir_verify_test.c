@@ -4,6 +4,8 @@
 #include <string.h>
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_verify.h"
+#include "zero_cc/opt/opt_dce.h"
+#include "zero_cc/types/types.h"
 
 #define NTEMPS 64
 
@@ -373,6 +375,58 @@ int main(void) {
         marks[2] = 1;
         r = zc_ir_verify(ai, 7, &at, &l);
         vcheck("indirect jump: a marked label (static table) is a target again", r == 1 && l.items[0].check_id == ZC_V_TEMP_READ_BEFORE_WRITE);
+    }
+
+    /* Sprint 1506 (Joint 6.2): REG_FLAGS != FLAGS_NONE, verifier flags range,
+     * and flag_dce killing dead CMP across intervening FLAGS_NONE ops while
+     * keeping live CMP before COND_SET / JCOND. */
+    {
+        vcheck("REG_FLAGS is distinct from FLAGS_NONE and zero",
+               REG_FLAGS != FLAGS_NONE && REG_FLAGS != 0 && REG_FLAGS != 0xFE);
+        ZcIrDiag items[8];
+        ZcIrDiagList l = { items, 8, 0, 0, 0, 0, 0, 0 };
+        ZcIrVerifyOpts aot = { NTEMPS, ZC_VMODE_AOT_FULL, 0, 0, 0, 0, NULL };
+        ZcIrVerifyOpts hv1 = { NTEMPS, ZC_VMODE_HOSTED_V1, 0, 0, 0, 0, NULL };
+        Instr badf[] = { mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0),
+                         mk(OP_RET, TEMP_NONE, TEMP_NONE, TEMP_NONE, 0) };
+        badf[0].flags_out = 42;
+        vcheck("flags: invalid sentinel rejected in AOT_FULL",
+               zc_ir_verify(badf, 2, &aot, &l) == 1 && l.items[0].check_id == ZC_V_FLAGS_RANGE);
+        badf[0].flags_out = 0xFE;
+        vcheck("flags: legacy 0xFE allowed in AOT_FULL",
+               zc_ir_verify(badf, 2, &aot, &l) == 0);
+        vcheck("flags: legacy 0xFE rejected in HOSTED_V1",
+               zc_ir_verify(badf, 2, &hv1, &l) == 1 && l.items[0].check_id == ZC_V_FLAGS_RANGE);
+        badf[0].flags_out = REG_FLAGS;
+        vcheck("flags: REG_FLAGS accepted in HOSTED_V1",
+               zc_ir_verify(badf, 2, &hv1, &l) == 0);
+
+        ZeroCCCompiler *cc = (ZeroCCCompiler *)calloc(1, sizeof(*cc));
+        vcheck("alloc compiler for flag_dce test", cc != NULL);
+        if (cc) {
+            ir_arena_init(&cc->ir.arena, 32);
+            ir_emit(cc, mk(OP_MOV_IMM, 20, TEMP_NONE, TEMP_NONE, 0));
+            Instr cmp_dead = mk(OP_CMP_ZERO, TEMP_NONE, 20, TEMP_NONE, 0);
+            cmp_dead.flags_out = REG_FLAGS;
+            ir_emit(cc, cmp_dead);
+            ir_emit(cc, mk(OP_ADD, 21, 20, 20, 0));
+            Instr cmp_live = mk(OP_CMP_ZERO, TEMP_NONE, 21, TEMP_NONE, 0);
+            cmp_live.flags_out = REG_FLAGS;
+            ir_emit(cc, cmp_live);
+            ir_emit(cc, mk(OP_ADD, 22, 21, 21, 0));
+            Instr jc = mk(OP_JCOND, TEMP_NONE, TEMP_NONE, TEMP_NONE, 1);
+            jc.flags_in = REG_FLAGS;
+            ir_emit(cc, jc);
+            ir_emit(cc, mk(OP_LABEL, TEMP_NONE, TEMP_NONE, TEMP_NONE, 1));
+            ir_emit(cc, mk(OP_RET, TEMP_NONE, TEMP_NONE, TEMP_NONE, 0));
+            opt_flag_dce(cc);
+            vcheck("flag_dce kills dead CMP before intervening FLAGS_NONE op",
+                   ir_get(cc, 1)->op == OP_DEAD);
+            vcheck("flag_dce preserves live CMP reaching JCOND across FLAGS_NONE op",
+                   ir_get(cc, 3)->op == OP_CMP_ZERO);
+            ir_arena_free(&cc->ir.arena);
+            free(cc);
+        }
     }
 
     if (failures) {

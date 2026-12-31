@@ -19,8 +19,10 @@ typedef struct ZeroCCCompiler ZeroCCCompiler;
 #define IR_CALL_MAX_ARGS 256
 #define IR_CALL_MAX_SITES 1024
 
-/* Special register constants */
-#define REG_FLAGS 255  /* Special flag register for explicit flag dependency tracking (uint8 flags fields) */
+/* Special register constants (Joint 6.2, Sprint 1506: REG_FLAGS is distinct
+ * from FLAGS_NONE (0xFF), zero-init (0), and legacy FP-cmp sentinel (0xFE)). */
+#define REG_FLAGS  1     /* Special flag register for explicit flag dependency tracking (uint8 flags fields) */
+#define FLAGS_NONE 0xFF  /* Sentinel: instruction neither sets nor reads CPU flags */
 
 /* Sprint 155: No-temp sentinel for the 32-bit Instr temp fields, decoupled
  * from the 16-bit user temp range (0..65535) and the VREG_TAG_BIT physical
@@ -871,8 +873,8 @@ typedef struct __attribute__((packed)) {
     uint32_t temp_src1;   /* Source temp 1 (TEMP_NONE if none) */
     uint32_t temp_src2;   /* Source temp 2 (TEMP_NONE if none) */
     uint8_t  cond;        /* Condition code for OP_COND_SET (0-5) */
-    uint8_t  flags_out;   /* Flags output register (REG_FLAGS or 0xFF) */
-    uint8_t  flags_in;    /* Flags input register (REG_FLAGS or 0xFF) */
+    uint8_t  flags_out;   /* Flags output register (REG_FLAGS or FLAGS_NONE) */
+    uint8_t  flags_in;    /* Flags input register (REG_FLAGS or FLAGS_NONE) */
     uint8_t  alias_group; /* Alias group for restrict pointer tracking (0 = unconstrained) */
     uint8_t  width;       /* C99 result width: 0=none, 1/2/4=sign-extend, 8+1/2/4=zero-extend */
     uint8_t  call_fp_regs;   /* OP_CALL: FP register arg count for %al (0..8) */
@@ -897,7 +899,7 @@ static inline bool ir_is_pair_jcond(const Instr *in) {
 /* Get instruction buffer (for live range analysis) */
 const Instr *ir_get_buffer(const ZeroCCCompiler *c);
 
-/* Allocate the next function-local temp id, skipping the TEMP_NONE (0xFFFF)
+/* Allocate the next function-local temp id, skipping the TEMP_NONE (0x7FFFFFFF)
  * sentinel so a churned 32-bit id space (Sprint 151) can never collide with
  * the "no temp" marker. Use this instead of c->ir.next_temp_id++ when the id
  * may reach/exceed the old 16-bit space. (Defined in ir.c - ir.h is also

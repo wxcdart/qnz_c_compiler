@@ -383,16 +383,21 @@ boundary. `!drop` remains counted-only/reserved; if it gains semantics, the
 **Gate.** Existing contract/ratchet checks plus type-tag strict in CI; a
 ratchet count that only moves down.
 
-**Minimal unblocking slice (named Sprint 1296, still unassigned).** See
+**Minimal unblocking slice (landed Sprint 1505) & broader ratchet (Sprint 1506).** See
 [the Joint 6 & Joint 10 inventory](joint-6-10-ir-pic-inventory.md) for the
-current symbol-attribute table and slice design. This
-joint is the silent bottleneck: unassigned since Sprint 918, yet Joint 10
-stage 1 cannot start until symbol binding/visibility is carried in IR.
-That slice alone — binding/visibility on the symbol record, verifier
-checks, printer/loader round-trip — is claimable without the typed-IR
-redesign and should be taken ahead of the rest of this joint when Joint
-10 stage 1 is wanted. Until it is claimed, Joint 10 stage 1 is blocked
-by assignment, not by design.
+symbol-attribute table and slice design. Sprint 1505 landed symbol binding
+(`default`/`private`/`weak`) and visibility (`default`/`hidden`/`protected`)
+across `ZeroCCFunction`/`ZeroCCGlobalVar`, `__attribute__((visibility(...)))`
+parsing (diagnosing unknown values), ZIR (`ZcZirDecl`, printer, loader,
+backend), `elf_writer` (`STV_HIDDEN`/`STV_PROTECTED`), and text asm
+(`.weak`/`.hidden`/`.protected`), **unblocking Joint 10 stage 1**. Sprint
+1506 landed the next measured Sprint 747 contract ratchet step: separated
+`REG_FLAGS` (`1`) from `FLAGS_NONE` (`0xFF`) across `ir.h`, `opt_dce.c`
+(`opt_flag_dce`), `opt_adce.c`, `opt_gvn.c`, and RISC-V `live_range.h`;
+added `ZC_V_FLAGS_RANGE` to `ir_verify.c`; cleared the last stale
+`TEMP_NONE (0xFFFF)` comment; and ratcheted `tools/verify/ir_contract_check.py`
+(`reg_flags_value: 255 -> 1`, `stale_temp_none_comments: 1 -> 0`,
+`reg_flags_distinct_from_none: True`, `zir_symbol_qualifiers: True`).
 
 ## Joint 7 — Nested-function contexts
 
@@ -1090,11 +1095,11 @@ not a claim that the next action has already been verified.
 | Bitfield precision/conversion | Instinct compiler lane, 906 at `ab8bc9d0`; Develop, 933 at `3c32a4a2` | Keep the direct mixed-width comparison and its controls in the precision/conversion regression set; do not infer coverage from 933 alone. |
 | 4. Virtual headers | Active front: cohorts through 1434 landed (`unistd.h`, `time.h`/`sys/time.h`); coverage ledger live; plan reviewed at `e4ff3c59` | Continue cohorts to parity or explicit exclusion; split `virtual_headers.h` per family on touch; generated declaration tables. |
 | 5. Driver and link modes | 1075 landed (ELF `-shared` rejection); plan reviewed at `2fc20490` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8; PIC classification is Joint 10. |
-| 6. IR contracts | Next slice unassigned; plan reviewed at `4f45dfa6` | Binding/visibility slice is queued ahead of Joint 10 stage 1 (Walter, 2026-12-27); otherwise continue the ratchet one measured change at a time. |
+| 6. IR contracts | Sprints 1505–1506 landed (binding/visibility slice + `REG_FLAGS`/`FLAGS_NONE` separation & `ir_contract_check.py` ratchet) | Joint 10 stage 1 is now unblocked; continue the remaining Joint 6 ratchet one measured change at a time (e.g., `TypeRef` unification, `temp_tag_cap`). |
 | 7. Nested-function contexts | Next slice unassigned; plan reviewed at `4f45dfa6` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
 | 9. Declaration and type identity | Queue landed 2026-12-27/28 (1066–1073 + 1075, other lane after unparking) | Extraction/corpus follow-through only; reopen on a new instance of the class. |
-| 10. PIC / address-materialization classification | Design recorded Sprint 1152 (in Joint 5), split out Sprint 1187; no implementation claimed | Queued before Joint 13 (Walter, 2026-12-27): stage 0 landed (1075, 1358); next the Joint 6 binding/visibility slice, then stage 1. Stages 2–3 per Joint 10; stage 4 separable, reopens Joint 8. |
+| 10. PIC / address-materialization classification | Design recorded Sprint 1152 (in Joint 5), split out Sprint 1187; Joint 6.1 prerequisite landed Sprint 1505 | Queued before Joint 13 (Walter, 2026-12-27): stage 0 landed (1075, 1358) and Joint 6.1 unblocking slice landed (1505); next stage 1 (`ZcAddrMatClass` + x86-64 raw/text emitters + `GOTPCREL`/`PC32` relocs). Stages 2–3 per Joint 10; stage 4 separable, reopens Joint 8. |
 | 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, Slice A 1288, B 1298, C 1299 canonical view, Slice D closed 2026-12-27 (x86-64 ratchet 0; 122 parked Win64 rows), Slices E–G through 1436 (AArch64 1413–1416, RV64 1421, RV32 1425, AArch32 1422–1424/1427/1431/1435–1436) | Continue E–H per-target adoption and old-copy deletion; bugs as ratchet rows through the interface. |
 | 12. Aggregate value representation | Added Sprint 1296; unassigned | Inventory producers/consumers of address-form vs word-form; corpus before extraction. |
 | 13. Raw/text emitter decision parity | Added Sprint 1296; unassigned | Inventory decisions both emitters make; shared decision layer, not an MCInst rewrite. |

@@ -14,6 +14,11 @@ def main():
         h.write_text(chk.IR_H.read_text() + "\n#define TEMP_NONE 0\n")
         assert chk.facts(ir_h=h)["duplicate_macro_defs"] == ["TEMP_NONE"]
         assert chk.facts(ir_h=h) != chk.BASELINE
+        # Colliding REG_FLAGS with FLAGS_NONE is caught by the contract ratchet.
+        h2 = Path(d) / "ir_collide.h"
+        h2.write_text(chk.IR_H.read_text().replace("#define REG_FLAGS  1", "#define REG_FLAGS 255"))
+        assert chk.facts(ir_h=h2)["reg_flags_distinct_from_none"] is False
+        assert chk.facts(ir_h=h2) != chk.BASELINE
     print("test_ir_contract_check: ok")
     return 0
 

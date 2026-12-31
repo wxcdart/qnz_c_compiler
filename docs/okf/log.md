@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T14:15:36Z
+timestamp: 2026-12-31T14:17:44Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `ir-and-regalloc.md`
+- Sprint 1506 (Joint 6.2): separate REG_FLAGS (1) from FLAGS_NONE (0xFF), fix flag_dce/ADCE/live_range/GVN flag checks, add ZC_V_FLAGS_RANGE, and ratchet ir_contract_check.py.
 
 ## 2026-12-31 — Updated `ir-text-format.md`
 - Sprint 1505 (Joint 6.1): symbol binding (private/weak) and visibility (hidden/protected) across C attributes, ZIR, ELF writer, and text asm.

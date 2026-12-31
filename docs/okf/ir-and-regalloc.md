@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-22T14:57:32Z
+timestamp: 2026-12-31T14:17:44Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -32,7 +32,7 @@ struct (Sprint 747 ratchet baseline; current layout in `ir.h`):
 | `op` | `uint16_t` | One of 545 opcodes (below); `OP__COUNT` sentinel excluded |
 | `temp_dest`, `temp_src1`, `temp_src2` | `uint32_t` | Virtual register IDs; `TEMP_NONE` (`0x7FFFFFFF`) when unused. For `OP_CALL`/`OP_SYSCALL`/`OP_CLONE`/`OP_ASM`, `temp_dest` is an argument/operand **count**, not a temp (see call stream) |
 | `cond` | `uint8_t` | Condition code for `OP_COND_SET`; reused as class/kind tag by pseudo-ops |
-| `flags_out`, `flags_in` | `uint8_t` | Flags dependency registers (`REG_FLAGS` = 255, or `0xFF` none) |
+| `flags_out`, `flags_in` | `uint8_t` | Flags dependency registers (`REG_FLAGS` = 1, `FLAGS_NONE` = 0xFF, or 0; Sprint 1506 separated `REG_FLAGS` from `0xFF`) |
 | `alias_group` | `uint8_t` | Restrict-pointer alias tracking (0 = unconstrained); call flags `ZC_CALL_FLAG_SIBLING`/`ZC_CALL_FLAG_MS_ABI` ride here on `OP_CALL` |
 | `width` | `uint8_t` | C99 narrow-int width mark (below); reused as check metadata by `OP_OVF_TRAP`, stack position by `OP_CALL_ARG`, goto-label count by `OP_ASM` |
 | `call_fp_regs` | `uint8_t` | `OP_CALL`: FP register-arg count for `%al` (0..8) |
@@ -108,7 +108,9 @@ renumbering by liveness compacts IDs to peak-live density (below).
   HOSTED_V1 the verifier checks operand shape against the signature table
   (opcode id in range, required operand present, NONE slot unset), the
   call-argument stream (below), width range (`ZC_V_WIDTH_RANGE`: arithmetic
-  width in 0,1,2,4,9,10,12), and SVE operand roles (PTRUE/PFALSE/WHILELT/
+  width in 0,1,2,4,9,10,12), flag-register sentinel range (`ZC_V_FLAGS_RANGE`,
+  Sprint 1506: `flags_out`/`flags_in` in `{0, REG_FLAGS, FLAGS_NONE}`, plus
+  legacy `0xFE` in AOT_FULL only), and SVE operand roles (PTRUE/PFALSE/WHILELT/
   ST1 define no temp, other `OP_SVE_*` define `temp_dest`; predicates are
   not temps, so there is no predicate ordering check — Sprint 312).
   An indirect jump reaches only address-taken labels (`OP_LEA_LABEL`

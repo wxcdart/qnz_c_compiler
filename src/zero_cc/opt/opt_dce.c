@@ -54,22 +54,31 @@ void opt_flag_dce(ZeroCCCompiler *c) {
             Instr *next = ir_get(c, j);
             if (!next) continue;
 
+            // Check if this instruction reads flags BEFORE stopping at branches
+            // (OP_JCOND is both a control-flow instruction and a flag reader).
+            /* Sprint 1432 / 1506: COND_SET, JCOND, and CMOV_GT read flags even
+             * if a pass omitted flags_in; REG_FLAGS is distinct from FLAGS_NONE. */
+            if (next->flags_in == REG_FLAGS || next->op == OP_COND_SET ||
+                next->op == OP_JCOND || next->op == OP_X86_CMOV_GT) {
+                flags_used = true;
+                break;
+            }
+
+            // Stop if flags are overwritten before any reader
+            if (next->flags_out == REG_FLAGS || next->op == OP_CMP ||
+                next->op == OP_CMP_ZERO || next->op == OP_CMP128 ||
+                next->op == OP_CMP64) {
+                break;
+            }
+
             // Stop at control flow boundary
-            if (next->op == OP_JMP || next->op == OP_JCOND ||
+            if (next->op == OP_JMP ||
                 next->op == OP_JE || next->op == OP_JNE ||
                 next->op == OP_JL || next->op == OP_JLE ||
                 next->op == OP_JG || next->op == OP_RET ||
                 next->op == OP_LABEL || next->op == OP_CALL ||
                 next->op == OP_SYSCALL || next->op == OP_CLONE || next->op == OP_JMP_INDIRECT ||
                 next->op == OP_SETJMP || next->op == OP_LONGJMP) {
-                break;
-            }
-
-            // Check if this instruction reads flags
-            /* Sprint 1432: COND_SET always reads flags, whether or not the
-             * pass that built it filled in flags_in. */
-            if (next->flags_in == REG_FLAGS || next->op == OP_COND_SET) {
-                flags_used = true;
                 break;
             }
         }

@@ -18,7 +18,9 @@ static uint8_t code[16];
 
 static void emit(Opcode op, uint32_t d, uint32_t a, int64_t imm, uint16_t label) {
     Instr x = {.op = op, .temp_dest = d, .temp_src1 = a, .temp_src2 = TEMP_NONE,
-               .flags_in = REG_FLAGS, .flags_out = REG_FLAGS, .cond = CC_GE,
+               .flags_in = (op == OP_JCOND || op == OP_COND_SET) ? REG_FLAGS : FLAGS_NONE,
+               .flags_out = (op == OP_CMP || op == OP_CMP_ZERO) ? REG_FLAGS : FLAGS_NONE,
+               .cond = CC_GE,
                .imm64 = imm, .label_idx = label};
     ir_arena_emit(&c.ir.arena, x);
 }

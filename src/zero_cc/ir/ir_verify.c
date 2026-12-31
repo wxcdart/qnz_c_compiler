@@ -94,6 +94,11 @@ static int width_is_arith(uint16_t op) {
     }
 }
 static int width_ok(uint8_t w) { return w == 0 || w == 1 || w == 2 || w == 4 || w == 9 || w == 10 || w == 12; }
+static int flags_field_ok(uint8_t f, int hosted) {
+    if (f == 0 || f == REG_FLAGS || f == FLAGS_NONE) return 1;
+    if (!hosted && f == 0xFE) return 1;
+    return 0;
+}
 
 static int hosted_width_op(uint16_t op) {
     return width_is_arith(op) || op == OP_CMP || op == OP_CMP_ZERO;
@@ -224,6 +229,12 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
             if (width_is_arith(in->op) && !width_ok(in->width))
                 REPORT(i, ZC_V_WIDTH_RANGE, ZC_VSLOT_NONE, "%s: width %u is not 0, 1, 2, 4, 9, 10 or 12",
                        ir_opcode_name((Opcode)in->op), (unsigned)in->width);
+            if (!flags_field_ok(in->flags_out, opts->mode == ZC_VMODE_HOSTED_V1) ||
+                !flags_field_ok(in->flags_in, opts->mode == ZC_VMODE_HOSTED_V1))
+                REPORT(i, ZC_V_FLAGS_RANGE, ZC_VSLOT_NONE,
+                       "%s: invalid flags_out=%u or flags_in=%u",
+                       ir_opcode_name((Opcode)in->op),
+                       (unsigned)in->flags_out, (unsigned)in->flags_in);
             if (opts->mode == ZC_VMODE_HOSTED_V1) {
                 const char *name = ir_opcode_name((Opcode)in->op);
                 if (in->op == OP_COND_SET && in->cond > CC_NE)
