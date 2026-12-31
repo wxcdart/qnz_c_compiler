@@ -33,6 +33,8 @@ static inline bool zc_rv64_flatten(const TypeInfo *t, size_t base, ZcRv64FpRec *
                                   size_t xlen) {
     if (!t || !depth) return false;
     size_t size = type_size(t);
+    /* _Float16 and __bf16 are floating members, stored as 16-bit units. */
+    if ((t->is_half || t->is_bf16) && size == 2) return zc_rv64_add_leaf(r, base, size, true);
     switch (t->kind) {
     case TYPE_KIND_FLOAT:
     case TYPE_KIND_DOUBLE:

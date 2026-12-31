@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1477: on RISC-V, structs with `_Float16` members, and `_Float16` arguments that are
+  variadic or follow eight FP arguments, now pass as GCC does.
+
 - Sprint 1473: on AArch64, structs made only of `_Float16` members now pass and return in FP
   registers, as GCC does.
 

@@ -1029,7 +1029,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                  * argument rides the shared caller-stack stream as an
                  * 8-byte slot whose low 2 bytes hold the bits - the
                  * deferred 8-byte FP-stack copy captures them. */
-                if (c->tgt.isa == ISA_AARCH32 && fn->is_variadic) {
+                if ((c->tgt.isa == ISA_AARCH32 && fn->is_variadic) ||
+                    ((c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) &&
+                     xmm_idx >= BE(c)->conv->fp_arg_reg_count)) {
                     /* AAPCS base PCS: in a variadic function every named
                      * parameter, _Float16/__bf16 included, arrives in the
                      * core register/stack word stream, not an S lane (the
@@ -1041,7 +1043,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         ir_emit_param_save_int(c, int_idx, sym->stack_offset);
                         int_idx++;
                     } else {
-                        int32_t caller_off = zc_target_caller_arg_offset(c) + 4 * stack_idx;
+                        int32_t caller_off = zc_target_caller_arg_offset(c) +
+                                             zc_target_slot_size(c) * stack_idx;
                         ir_emit_load(c, VREG_0, BE(c)->fp_reg, caller_off);
                         ir_emit_store(c, VREG_0, BE(c)->fp_reg, -sym->stack_offset);
                         stack_idx++;

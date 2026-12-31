@@ -11,7 +11,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1474 | [Joint 5 slice 1 constructor priority and destructor emission](in-flight/1474.md) | Develop | claimed | `0b78dc0e` | 2027-01-06T22:10:00-05:00 | 1 |
 | 1475 | [Joint 5 slice 2 declarative driver mode table](in-flight/1475.md) | Develop | claimed | `0b78dc0e` | 2027-01-06T22:10:00-05:00 | 2 after 1474 |
 | 1476 | [Joint 5 slice 3 driver mode matrix in CI heavy tier](in-flight/1476.md) | Develop | claimed | `0b78dc0e` | 2027-01-06T22:10:00-05:00 | 3 after 1475 |
-| 1477 | [RISC-V _Float16 record members and stack/variadic halves](in-flight/1477.md) | Instinct compiler lane | claimed | `82e477a2370d483f0c94a3dec6b5f6dda72e04ea` | 2027-01-06T22:16:20-05:00 |  |
 
 ## Parked claims
 

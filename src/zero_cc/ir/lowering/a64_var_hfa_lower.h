@@ -135,7 +135,7 @@ static inline bool zc_fp_record_save_named(ZeroCCCompiler *c, ZcHfaLayout layout
             ZcRv64Leaf leaf = layout.rv.leaf[i];
             int32_t dst = sym->stack_offset - leaf.off;
             if (leaf.fp) {
-                ir_emit_param_save_fp(c, (*fp_idx)++, dst, leaf.size == 4);
+                ir_emit_param_save_fp(c, (*fp_idx)++, dst, leaf.size == 2 ? 5 : leaf.size == 4);
                 continue;
             }
             /* Save the whole register aside; copy only the member's bytes

@@ -13,6 +13,10 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-30 — Updated `isa-backends.md`
+- **Sprint 1477** — RISC-V half record members use FP registers; unnamed and
+  overflow halves use the integer convention; matrix gains `f16`.
+
+## 2026-12-30 — Updated `isa-backends.md`
 - **Sprint 1473** — AArch64 half HFAs are passed and returned in `h0..h3`.
 
 ## 2026-12-30 — Updated `isa-backends.md`

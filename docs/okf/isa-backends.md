@@ -44,6 +44,8 @@ Sprint 1472: the ABI leaf view reports `_Float16` and `__bf16` record members as
 
 Sprint 1473: AArch64 half HFAs use the FP stream for fixed arguments and results (`zc_a64_hfa_classify`); a 2-byte result lane moves through a frame word (`zc_a64_half_lane`). Matrix types `H2` and `H3` are clean on AArch64. The 1472 note about AArch64 is closed for these shapes.
 
+Sprint 1477: `zc_rv64_fp_record` counts `_Float16`/`__bf16` members as FP leaves. A half in an FP register is NaN-boxed (`zc_rv_box_half` sets bits 31:16, `flw` boxes the rest) because GCC callees move it with `fmv.s`. An unnamed half, or one past the FP registers, uses the integer convention in caller and callee. Open: `f16` through a nested function or a callback result (`cbret`, `nest`) is in the ratchet.
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler

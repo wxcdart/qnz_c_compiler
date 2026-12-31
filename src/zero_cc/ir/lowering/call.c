@@ -3038,9 +3038,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     c->expr.is_float = 0;
                 } else if (c->expr.is_float && zc_target_traits(c)->vararg_floats_in_gpr &&
                            (is_var_arg || a32_named_fp) &&
-                           !(c->tgt.isa == ISA_AARCH32 && (arg_is_half_fp || arg_is_bf16_fp))) {
+                           !(c->tgt.isa != ISA_X86_64 && c->tgt.isa != ISA_AARCH64 && (arg_is_half_fp || arg_is_bf16_fp))) {
                     /* In RISC-V psABI and ARM AAPCS, variadic FP arguments are passed in integer registers/stack.
-                     * (AArch32 _Float16/__bf16 is NOT widened: it takes one core word via the half branch below.) */
+                     * (AArch32 and RISC-V _Float16/__bf16 are NOT widened: they take one core word via the half branch below.) */
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;
                     int32_t slot = c->loc.stack_frame;
@@ -3176,8 +3176,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         temp = hbits;
                         c->expr.is_float = 0;
                     }
-                    if (c->tgt.isa == ISA_AARCH32 &&
-                        (is_callee_variadic || abi_sig_variadic)) {
+                    if (zc_half_in_core_words(c, is_callee_variadic || abi_sig_variadic, is_var_arg, fp_stream >= fp_regs_avail)) {
                         /* AAPCS base PCS: in a variadic call every
                          * argument, _Float16/__bf16 included, travels in
                          * the core register/stack word stream - the VFP
@@ -3197,8 +3196,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         fp_stream++;
                         c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                         c->loc.stack_frame += 8;
-                        fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame;
-                        ir_emit_store(c, temp, BE(c)->fp_reg, -fp_spill_offsets[fp_arg_idx]);
+                        zc_rv_box_half(c, temp);
+                        ir_emit_store(c, temp, BE(c)->fp_reg, -c->loc.stack_frame);
+                        fp_spill_offsets[fp_arg_idx] = c->loc.stack_frame | zc_half_slot_kind(c);
                         fp_arg_idx++;
                     }
                 } else if (arg_is_f128 && zc_rv32_scalar_quad(c)) {

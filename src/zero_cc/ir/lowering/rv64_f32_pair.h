@@ -78,7 +78,13 @@ static inline int zc_rv64_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *aren
             (*gp_stream)++;
             continue;
         }
-        if (leaf.size == 4) {
+        if (leaf.size == 2) {
+            int bits = zc_alloc_temp(c);
+            ir_emit_load_16(c, bits, lane);
+            zc_rv_box_half(c, bits);
+            ir_emit_store(c, bits, BE(c)->fp_reg, -slot);
+            fp_off[*fp_idx] = slot | (ZC_FPSLOT_F32 << 24);
+        } else if (leaf.size == 4) {
             int bits = zc_alloc_temp(c);
             ir_emit_load_32(c, bits, lane);
             ir_emit_store(c, bits, BE(c)->fp_reg, -slot);
@@ -108,8 +114,10 @@ static inline void zc_rv64_return_record(ZeroCCCompiler *c, ZeroCCASTArena *aren
             zc_rv64_load_int(c, word, lane, leaf.size);
         } else if (leaf.size == 8) {
             ir_emit_vloadsd(c, fp++ ? VREG_F1 : VREG_F0, (uint32_t)lane);
-        } else {
+        } else if (leaf.size == 4) {
             ir_emit_vloadss_raw(c, fp++ ? VREG_F1 : VREG_F0, (uint32_t)lane);
+        } else {
+            zc_half_lane(c, fp++ ? VREG_F1 : VREG_F0, (uint32_t)lane, true);
         }
     }
     if (word != TEMP_NONE) ir_emit_mov_reg(c, VREG_0, word);
@@ -130,7 +138,8 @@ static inline int zc_rv64_read_record(ZeroCCCompiler *c, ZcHfaLayout l) {
         int lane = zc_rv64_at(c, addr, leaf.off);
         if (!leaf.fp) zc_rv64_store_int(c, word, lane, leaf.size);
         else if (leaf.size == 8) ir_emit_vstoresd(c, (uint32_t)lane, fp++ ? VREG_F1 : VREG_F0);
-        else ir_emit_vstoress_raw(c, (uint32_t)lane, fp++ ? VREG_F1 : VREG_F0);
+        else if (leaf.size == 4) ir_emit_vstoress_raw(c, (uint32_t)lane, fp++ ? VREG_F1 : VREG_F0);
+        else zc_half_lane(c, fp++ ? VREG_F1 : VREG_F0, (uint32_t)lane, false);
     }
     c->expr.is_float = 0;
     /* ILP32 keeps records over one word in address form. */
