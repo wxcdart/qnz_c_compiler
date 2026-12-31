@@ -444,7 +444,7 @@ static inline bool ir_opcode_is_evex_vec(Opcode op) {
 #define IR_OPF_MEM_WRITE_EXT   0x00000008u /* VSTORESS_RAW, STORE128, strided/scatter/SVE/RVV stores */
 #define IR_OPF_STORE64         0x00000010u /* OP_STORE64 */
 #define IR_OPF_MOV_MEM         0x00000020u /* OP_MOV_MEM */
-#define IR_OPF_KWRITE          0x00000040u /* state writes: OP_KMOVW_TO_K1, OP_RVV_VSETVLI (vtype/vl) */
+#define IR_OPF_KWRITE          0x00000040u /* state writes: OP_KMOVW_TO_K1, OP_RVV_VSETVLI (vtype/vl), SVE P registers */
 #define IR_OPF_MEM_READ        0x00000080u /* LOAD_BYTE/16/32, LOAD64, LOAD128, DEREF, FLOAD */
 #define IR_OPF_CALL            0x00000100u /* CALL, CALL_INDIRECT, SYSCALL, CLONE */
 #define IR_OPF_CALL_ARG        0x00000200u /* OP_CALL_ARG */
@@ -505,7 +505,12 @@ static inline uint32_t ir_op_flags(Opcode op) {
 
         case OP_STORE64: return IR_OPF_STORE64;
         case OP_MOV_MEM: return IR_OPF_MOV_MEM;
-        case OP_KMOVW_TO_K1: case OP_RVV_VSETVLI: return IR_OPF_KWRITE;
+        case OP_KMOVW_TO_K1: case OP_RVV_VSETVLI:
+        /* These write an SVE P register that no temp records; without the
+         * flag ADCE deleted them and consumers read a stale predicate. */
+        case OP_SVE_PTRUE: case OP_SVE_PFALSE: case OP_SVE_WHILELT:
+        case OP_SVE_PLOAD: case OP_SVE_CMP:
+            return IR_OPF_KWRITE;
 
         case OP_LOAD_BYTE: case OP_LOAD_16: case OP_LOAD_32:
         case OP_LOAD64: case OP_LOAD128: case OP_DEREF: case OP_FLOAD:
@@ -650,11 +655,11 @@ static inline uint32_t ir_op_flags(Opcode op) {
 
         case OP_V512_SUBPD_ROUND: case OP_V512_MULPD_ROUND: case OP_V512_DIVPD_ROUND: case OP_V512_ADDPS_BCAST: case OP_V512_SUBPS_BCAST: case OP_V512_MULPS_BCAST:
 
-        case OP_V512_DIVPS_BCAST: case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST: case OP_SVE_PTRUE:
+        case OP_V512_DIVPS_BCAST: case OP_V512_ADDPD_BCAST: case OP_V512_SUBPD_BCAST: case OP_V512_MULPD_BCAST: case OP_V512_DIVPD_BCAST:
 
-        case OP_SVE_PFALSE: case OP_SVE_WHILELT: case OP_SVE_CNT: case OP_SVE_LD1: case OP_SVE_LD1_WIDEN: case OP_SVE_ADD: case OP_SVE_SUB:
+        case OP_SVE_CNT: case OP_SVE_LD1: case OP_SVE_LD1_WIDEN: case OP_SVE_ADD: case OP_SVE_SUB:
 
-        case OP_SVE_MUL: case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_SHIFT: case OP_SVE_MINMAX: case OP_SVE_MLA: case OP_SVE_UNARY: case OP_SVE_MULH: case OP_SVE_REV: case OP_SVE_DUP: case OP_SVE_CMP:
+        case OP_SVE_MUL: case OP_SVE_DIV: case OP_SVE_AND: case OP_SVE_ORR: case OP_SVE_EOR: case OP_SVE_BIC: case OP_SVE_SEL: case OP_SVE_SHIFT: case OP_SVE_MINMAX: case OP_SVE_MLA: case OP_SVE_UNARY: case OP_SVE_MULH: case OP_SVE_REV: case OP_SVE_DUP:
 
         case OP_SVE_ADDV: case OP_SVE_QADD: case OP_SVE_QSUB: case OP_RVV_VLE: case OP_RVV_VLE_WIDEN: case OP_RVV_VADD:
 
@@ -690,7 +695,7 @@ static inline uint32_t ir_op_flags(Opcode op) {
 
         case OP_RVV_VREDMIN: case OP_RVV_VREDMAX: case OP_SVE_SMINV: case OP_SVE_SMAXV: case OP_SVE_UMAXV: case OP_SVE_UMINV: case OP_SVE_FMINV: case OP_SVE_FMAXV:
 
-        case OP_SVE_PLOAD: case OP_V128_MASK_ADDPS: case OP_V128_MASK_SUBPS: case OP_V128_MASK_MULPS: case OP_V128_MASK_DIVPS: case OP_V128_MASK_ADDPD:
+        case OP_V128_MASK_ADDPS: case OP_V128_MASK_SUBPS: case OP_V128_MASK_MULPS: case OP_V128_MASK_DIVPS: case OP_V128_MASK_ADDPD:
 
         case OP_V128_MASK_SUBPD: case OP_V128_MASK_MULPD: case OP_V128_MASK_DIVPD: case OP_V256_MASK_ADDPS: case OP_V256_MASK_SUBPS: case OP_V256_MASK_MULPS:
 

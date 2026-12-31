@@ -4,7 +4,7 @@ title: Optimization Passes & Safety Invariants
 description: Active IR optimization pipeline (Constant Folding, CopyProp, CSE, GVN, DCE, Mem2Reg, LICM, Auto-Vectorization, and SLP) and their correctness invariants.
 resource: middleend/optimization-passes
 tags: [optimizations, mem2reg, licm, vectorization, slp, gvn, cse, dce]
-timestamp: 2026-12-31T11:51:11Z
+timestamp: 2026-12-31T19:17:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -52,6 +52,8 @@ Table order is run order; priority is metadata, not monotonic (extend_elide 53 r
 **IR-op properties are declared once** in `src/zero_cc/ir/ir.h` (`ir_op_flags()` / `ir_op_has_flags()`): each opcode carries a bitmask (basic/extended memory writes, memory reads, calls, atomics, barriers, traps, control flow, stack/frame ops, flag writes), and DCE, ADCE, LICM, loop deletion, loop unrolling and mem2reg compose the exact mask they need (`opt_mem2reg.c`'s `instr_invalidates_slots` includes `IR_OPF_VL_MASK_STORE`; `src/zero_cc/simd/slp/opt_slp.c`'s `is_bb_boundary` includes `OP_V128_MASK_STORE`/`OP_V256_MASK_STORE`). Per-pass switch lists previously let a missing entry miscompile only at `-O2` (DCE deleting AVX-512VL mask stores).
 
 **Shared proof primitives.** Deletion/fold proofs use reaching-use counting, not forward scans (Sprints 523/529): `zero_cc_ir_temp_counts` (whole-function, packed pseudo-op fields excluded) and `cfg_temp_reaching_use_count` (reads reachable without passing another definition; temp ids recycle, so totals alone are too strict). Consumers handle the join-use channel (Sprint 528) by adjacency, substitution shape, or `cfg_temp_def_observes_use`. `OP_CALL_INDIRECT` packs its argument count in `temp_dest` like `OP_CALL` and is not a definition/kill; the third operand temp in `imm64` (`OP_ATOMIC_CMPXCHG`, `OP_ATOMIC_CMPXCHG_BOOL`, `OP_V128_SELECT`) counts as a read. `OP_OVF_TRAP` reads `temp_dest`, does not define it or stop the reaching-use count (Sprint 548), and is a DCE side-effect root (Sprint 549). Each `src/zero_cc/opt/` file's `PASS:` header (REQUIRES/PRESERVES/REFUSES/ASSUMES) is the per-pass contract of record.
+
+Sprint 1525: `OP_SVE_PTRUE`, `PFALSE`, `WHILELT`, `PLOAD` and `CMP` carry `IR_OPF_KWRITE`. They write an SVE P register that no temp records, so ADCE deleted them and `-msve -O2` code read a stale predicate (`make test-sve-qemu`).
 
 ## ADCE and non-returning paths
 
