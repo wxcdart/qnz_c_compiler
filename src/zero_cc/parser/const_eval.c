@@ -346,6 +346,10 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos, bool has_paren,
             return 0;
         }
     }
+    /* A zero-size record would return 0 with the operand consumed; leave it
+     * to the type walker, which sizes or rejects it. */
+    if (!ty.size && (ty.tag == TYPE_STRUCT || ty.tag == TYPE_UNION))
+        return 0;
     *pos = cur;
     if (out_vla_local && ls && zc_type_chain_has_vla(ty)) {
         *out_vla_local = (int)(ls - c->loc.syms);
@@ -366,12 +370,26 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos, bool has_paren,
     return ty.size;
 }
 
+/* A pointer declared after `struct F;` keeps the incomplete snapshot when
+ * the definition follows in the same block; size it from the registry. */
+static void zc_type_refresh_record(ZeroCCCompiler *c, ZeroCCType *t)
+{
+    if ((t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || t->size ||
+        t->member_count || !t->struct_name[0])
+        return;
+    const ZeroCCType *st = zero_cc_find_struct(c, t->struct_name);
+    if (st && st->member_count)
+        *t = *st;
+}
+
 /* C11 6.5.3.4p1: sizeof/_Alignof shall not be applied to an incomplete
  * type.  A zero-size struct/union with no members is also how a GNU empty
  * struct looks, so the tag counts as never defined only when no `name {`
  * appears anywhere in the unit. */
-bool zc_type_is_never_defined(ZeroCCCompiler *c, const ZeroCCType *t)
+bool zc_type_is_never_defined(ZeroCCCompiler *c, ZeroCCType *type)
 {
+    zc_type_refresh_record(c, type);
+    const ZeroCCType *t = type;
     while (t && t->tag == TYPE_ARRAY)
         t = t->base;
     if (!t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || t->size ||
@@ -467,6 +485,8 @@ size_t zero_cc_sizeof_ident_align(ZeroCCCompiler *c, size_t *pos, bool has_paren
             return 0;
         }
     }
+    if (!ty.size && (ty.tag == TYPE_STRUCT || ty.tag == TYPE_UNION))
+        return 0;
     *pos = cur;
     return ty.align ? ty.align : 1;
 }

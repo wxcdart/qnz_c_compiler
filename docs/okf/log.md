@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T21:18:00Z
+timestamp: 2026-12-31T21:41:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `frontend-and-types.md`
+- Sprint 1531: sizeof through a pointer declared before a block-scope struct definition is no longer 0.
 
 ## 2026-12-31 — Updated `optimization-passes.md`
 - Sprint 1530: ADCE keeps AVX-512 opmask register writes; -O2/-O3 mask arithmetic no longer reads a stale register.
