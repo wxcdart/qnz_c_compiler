@@ -938,7 +938,7 @@ excluded).
 ## Joint 12 — Aggregate value representation in AST lowering
 
 *Added Sprint 1296 from external-critique review; verified against the
-log. Unassigned; inventory first.*
+log. Inventory landed Sprint 1480 ([joint-12-value-repr-inventory.md](joint-12-value-repr-inventory.md)).*
 
 **Evidence.** No joint owned whether a struct/union rvalue is held as an
 address or as a packed register word, and the recent log is the cost:
@@ -980,8 +980,8 @@ the contract instead of restating its thresholds.
 
 ## Joint 13 — Raw/text emitter decision parity
 
-*Added Sprint 1296 from external-critique review. Unassigned; inventory
-first. Explicitly not a full MCInst rewrite.*
+*Added Sprint 1296 from external-critique review. Explicitly not a full MCInst rewrite.
+Inventory landed Sprint 1480 ([joint-13-emitter-parity-inventory.md](joint-13-emitter-parity-inventory.md)).*
 
 **Evidence.** The text emitter (`ir/asm_emitter.c`, 3,353 lines) is a
 second implementation beside the raw machine-code emitters, and

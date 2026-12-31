@@ -4,7 +4,7 @@ title: ZeroCC Compilation Pipeline & Two-Pass Architecture
 description: End-to-end compilation pipeline from C source through AST arena, semantic analysis, two-pass IR, optimization passes, and JIT/AOT code generation.
 resource: architecture/pipeline
 tags: [architecture, pipeline, ast, ir, jit, aot]
-timestamp: 2026-12-30T02:54:16Z
+timestamp: 2026-12-31T04:11:16Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -21,7 +21,7 @@ C99/C11/C23 through one pipeline: **JIT** (`--run`) and **AOT** (`-S`, `-c`, `-o
 | 1 | Lexer/preprocessor | `src/zero_cc/lexer/`, `core/` | `#include/#embed/#define/#if` (`cpp_expr.h`), virtual headers, `#pragma pack`/diagnostic (`pragma_state.c`). Expansion+dispatch `preprocessor.c` (`preprocessor_va_opt.h` for C23 `__VA_OPT__`); include/embed/dependency (`-MMD/-MF/-MT`)/pragma/`#if` eval/`#define` capture `preprocessor_directives.c` |
 | 2 | Parser/AST arena | `src/zero_cc/parser/` | `ZeroCCASTArena` indexed by `ASTRef` (`uint32_t`) |
 | 3 | Semantic analysis | `src/zero_cc/semantic/` | annotates `TypeInfo *` |
-| 4 | AST→IR lowering | `src/zero_cc/ir/lowering/**/*.c` | linear `Instr` buffer (`IRArena`) |
+| 4 | AST→IR lowering | `src/zero_cc/ir/lowering/**/*.c` | linear `Instr` buffer (`IRArena`); aggregate value-representation inventory (Joint 12): `docs/joint-12-value-repr-inventory.md` |
 | 5 | Optimization | `src/zero_cc/opt/opt_*.c` | via `opt_pass.c`, before regalloc |
 | 6 | Live intervals/regalloc | `ir/live_range.h`, `ir/regalloc.h` | linear scan; ranges extend across backedges |
 | 7 | Backend emission | `ir/lowering/mc/mc.c`, `ir/asm_emitter.c`, `isa/` | JIT machine code or AOT asm/ELF |

@@ -4,13 +4,19 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T04:00:38Z
+timestamp: 2026-12-31T04:11:16Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `isa-backends.md`
+- Sprint 1480: Joint 13 raw/text emitter decision-parity inventory (docs/joint-13-emitter-parity-inventory.md).
+
+## 2026-12-31 — Updated `architecture-pipeline.md`
+- Sprint 1480: Joint 12 aggregate value-representation inventory (docs/joint-12-value-repr-inventory.md).
 
 ## 2026-12-31 — Updated `global-data-relocs.md`
 - Sprint 1479: Linked Joint 6 & Joint 10 PIC/address-materialization inventory.
