@@ -452,6 +452,10 @@ jobs:
           ln -s "$PWD/build/bin/musl-gcc" "$RUNNER_TEMP/musl-bin/musl-gcc-x86_64"
           echo "$RUNNER_TEMP/musl-bin" >> "$GITHUB_PATH"
           echo "ZC_RV32_MUSL=$RUNNER_TEMP/musl-prefix/riscv32" >> "$GITHUB_ENV"
+          echo "ZC_AARCH32_MUSL=$RUNNER_TEMP/musl-prefix/aarch32" >> "$GITHUB_ENV"
+
+      - name: AArch32 default link uses musl (1518)
+        run: python3 tools/verify/aarch32_musl_default_link.py
 
       - name: AArch32 fixed integer-pair split-TU interop
         run: sh test/abi_interop/aarch32/capturing_i64_tail/run.sh

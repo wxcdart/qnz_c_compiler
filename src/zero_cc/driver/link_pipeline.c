@@ -53,6 +53,7 @@ void __zc_pgo_dump(void);
 #include "zero_cc/driver/driver_asm.h"
 #include "zero_cc/dwarf/dwarf.h"
 #include "zero_cc/driver/link_pipeline.h"
+#include "zero_cc/driver/driver_arm_musl.h"
 
 /*
  * RV32 system-linker musl-cross prefix (Sprint 157, plan item #10):
@@ -1276,9 +1277,16 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
             }
         }
         const char *defsym_arg = opts->is_shared ? "" : " -Wl,--defsym=link_error=0";
-        snprintf(cmd, sizeof(cmd),
-                 "%s %s %s%s -o %s %s%s -lc -lm%s%s%s 2>&1",
-                 linker, abi_flags, static_flag, defsym_arg, output, all_objs, pgo_arg, rt_arg, lib_args, gc_args);
+        if (target_isa != ISA_AARCH32 || opts->is_shared) {
+            snprintf(cmd, sizeof(cmd),
+                     "%s %s %s%s -o %s %s%s -lc -lm%s%s%s 2>&1",
+                     linker, abi_flags, static_flag, defsym_arg, output, all_objs, pgo_arg, rt_arg,
+                     lib_args, gc_args);
+        } else if (!zc_arm_musl_link_cmd(cmd, sizeof cmd, linker, abi_flags, output, all_objs,
+                                         pgo_arg, rt_arg, lib_args, gc_args)) {
+            for (int i = 0; i < obj_count; i++) unlink(obj_paths[i]);
+            return 1;
+        }
     }
 
     if (opts->verbose) {

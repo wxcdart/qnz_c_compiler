@@ -296,6 +296,41 @@ bool elf_writer_add_relocation(ElfWriterCtx* ctx, uint16_t section_idx,
         }
     }
 
+    /* ARM MOVW/MOVT halves (43/44, Thumb 47/48): a REL consumer reads each
+     * half's addend from its own instruction, and MOVT holds only the low
+     * 16 bits of the offset, so a section-symbol addend loses the carry once
+     * S + A crosses a 64 KB boundary.  Point both halves at a local label on
+     * the exact target and leave no addend anywhere. */
+    if (ctx->machine == ELF_MACHINE_ARM && addend != 0 &&
+        (rel_type == 43 || rel_type == 44 || rel_type == 47 || rel_type == 48) &&
+        symbol_idx >= 1 && symbol_idx <= ctx->symbol_count &&
+        section_idx >= 1 && section_idx <= (uint16_t)ctx->section_count) {
+        uint16_t target_sec = ctx->symbols[symbol_idx - 1].section_idx;
+        uint64_t target = ctx->symbols[symbol_idx - 1].value + (uint64_t)addend;
+        ElfWriterSection *sec = &ctx->sections[section_idx - 1];
+        char label[32];
+        snprintf(label, sizeof label, ".Larm_mov_%d", ctx->relocation_count);
+        if (!elf_writer_add_symbol(ctx, label, ELF_STB_LOCAL, ELF_STT_NOTYPE,
+                                   target_sec, target, 0)) {
+            return false;
+        }
+        symbol_idx = (uint16_t)ctx->symbol_count;
+        addend = 0;
+        if (sec->data && offset + 4 <= sec->size) {
+            uint8_t *site = sec->data + offset;
+            if (rel_type >= 47) {  /* Thumb-2: imm4, i, imm3, imm8 */
+                site[0] &= 0xF0u;
+                site[1] &= 0xFBu;
+                site[2] = 0;
+                site[3] &= 0x8Fu;
+            } else {               /* A32: imm4, imm12 */
+                site[0] = 0;
+                site[1] &= 0xF0u;
+                site[2] &= 0xF0u;
+            }
+        }
+    }
+
     ctx->reloc_offsets[ctx->relocation_count] = offset;
     ctx->reloc_symbol_indices[ctx->relocation_count] = symbol_idx;
     ctx->reloc_types[ctx->relocation_count] = rel_type;

@@ -272,6 +272,7 @@ jobs:
           ln -s "$PWD/build/bin/musl-gcc" "$RUNNER_TEMP/musl-bin/musl-gcc-x86_64"
           echo "$RUNNER_TEMP/musl-bin" >> "$GITHUB_PATH"
           echo "ZC_RV32_MUSL=$RUNNER_TEMP/musl-prefix/riscv32" >> "$GITHUB_ENV"
+          echo "ZC_AARCH32_MUSL=$RUNNER_TEMP/musl-prefix/aarch32" >> "$GITHUB_ENV"
 
       - name: Derive rotating seed
         env:
@@ -495,6 +496,7 @@ jobs:
           ln -s "$PWD/build/bin/musl-gcc" "$RUNNER_TEMP/musl-bin/musl-gcc-x86_64"
           echo "$RUNNER_TEMP/musl-bin" >> "$GITHUB_PATH"
           echo "ZC_RV32_MUSL=$RUNNER_TEMP/musl-prefix/riscv32" >> "$GITHUB_ENV"
+          echo "ZC_AARCH32_MUSL=$RUNNER_TEMP/musl-prefix/aarch32" >> "$GITHUB_ENV"
       - name: Virtual and bundled header coverage
         run: make test-header-coverage
       - name: IR verifier mutation fuzz

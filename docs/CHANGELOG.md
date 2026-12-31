@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Sprint 1518: the AArch32 default (system-linker) link now produces a static musl executable,
+  matching the built-in headers (with glibc, `stat`, `pread` and `ftello` returned wrong values).
+  The musl prefix comes from `ZC_AARCH32_MUSL`, the bundled sysroot or
+  `third_party/vendor/musl-cross/aarch32`; without one the link fails with a named error.
+  Glibc-built libraries passed with `-l` no longer mix with it. `-shared` is unchanged.
+  Also fixed: ARM and Thumb objects could address the wrong `.rodata` bytes once the address
+  crossed a 64 KB boundary (`MOVW`/`MOVT` lost the carry).
+
 - Sprint 1523: Joint 12.1 aggregate representation differential corpus
   (`test/jit/joint12_repr_corpus.c` + `tools/verify/joint12_repr_diff.py`):
   record/union values through every producer form in the Joint 12 inventory

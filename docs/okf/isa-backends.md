@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-31T04:19:05Z
+timestamp: 2026-12-31T18:05:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -71,6 +71,8 @@ Sprint 1511: musl constants live in `virtual_headers_constants.h` (generated fro
 Sprint 1508: `make all` builds every `test/**` fixture with the host compiler against `include/`, so `include/stdatomic.h` and `include/threads.h` must mirror the built-in headers.
 
 Sprint 1507: built-in prototypes follow musl (fixture `260_musl_prototypes`), and `threads.h` declares no `pthread_*` names.
+
+Sprint 1518: the AArch32 system-linker link (not `-shared`) is static musl via `driver_arm_musl.h` (`ZC_AARCH32_MUSL`, bundled sysroot, vendor prefix); there is no glibc fallback. ARM/Thumb `MOVW`/`MOVT` address pairs must not carry a section addend: `jit/elf_writer.c` retargets them to a local label with addend 0, or the `MOVT` half loses the carry past 64 KB.
 
 ## Cross-target rules (intro-level)
 
