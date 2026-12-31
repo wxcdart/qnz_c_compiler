@@ -21,7 +21,8 @@ static inline bool zc_rv32_nested_forwards(const ZeroCCFunction *nf) {
     for (size_t i = nf->nested_captured_count; i < nf->param_count; i++) {
         const ZeroCCType *t = &nf->param_types[i];
         if (t->is_complex || t->is_decimal || t->is_float128) return false;
-        if (t->tag == TYPE_PTR) continue;
+        /* Vectors: one pointer word above 8 bytes, else one or two words. */
+        if (t->tag == TYPE_PTR || zero_cc_type_is_vector(t)) continue;
         if ((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && !t->is_vla_struct) continue;
         if ((t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE) && !t->is_long_double &&
             (t->size == 4 || t->size == 8)) continue;

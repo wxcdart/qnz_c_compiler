@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1466: two wrong results fixed. On RV32, a capturing nested function called through a pointer
+  lost half of an 8-byte vector argument passed on the stack. On AArch64, `va_arg` in a nested
+  variadic function read the wrong values when it captured a `_Complex long double` or a floating
+  record.
+
 - Sprint 1464: linker scripts are honored or diagnosed, never silently ignored. Overlapping
   VMA/LMA extents, outside-region and unaligned explicit addresses, unknown `AT>` regions on
   NOBITS sections, custom (non-canonical) script sections, explicit addresses without MEMORY,
@@ -9,7 +14,6 @@
   (previously non-ELF output at rc0, or a linker segfault) are now link errors. `SUBALIGN`,
   script section order, input-pattern order, `*(COMMON)` in `.bss`, explicit-LMA region cursor
   advance, and `AT > REGION` with whitespace are now honored.
-
 - Sprint 1463: the own-linker's ARM GOT is sized from live `R_ARM_GOT_BREL` demand. More than 256
   distinct targets previously got offset 0 written silently, and every ARM link reserved an
   unconditional 1 KiB GOT even with no GOT use, breaking tight-RAM links.

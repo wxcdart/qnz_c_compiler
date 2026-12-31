@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1466 | [Fix two QEMU differential mismatches on main](in-flight/1466.md) | Instinct compiler lane | claimed | `69afaf6a1f2a72b5213cff70dea5831430ebb326` | 2027-01-06T19:14:45-05:00 |  |
 | 1467 | [VM typedef member residuals sizeof typeof and arrow](in-flight/1467.md) | Develop | claimed | `35655b3ebd4af63443cdb146cad1ca6d2b45c5fc` | 2027-01-06T19:34:38-05:00 |  |
 
 ## Parked claims

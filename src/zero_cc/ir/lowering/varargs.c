@@ -100,7 +100,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                                  fn->nested_capture_byref && fn->nested_capture_byref[p];
                 bool goto_pair = fn->is_nested && p >= fn->nested_captured_count &&
                                  p < fn->nested_captured_count + 2 * (size_t)fn->goto_pair_count;
-                if (c->tgt.isa == ISA_AARCH64 &&
+                /* A by-reference capture is a pointer, even when the captured object is an HFA. */
+                if (c->tgt.isa == ISA_AARCH64 && !cap_byref && !goto_pair &&
                     zc_a64_hfa_named_cursor(c, zc_hfa_named_layout(c, fn, ps), &fp_idx, &stack_named)) continue;
                 if (zc_isa_is_riscv(c) && !cap_byref && !goto_pair) {
                     ZcHfaLayout hfa = zc_hfa_named_layout(c, fn, ps);
