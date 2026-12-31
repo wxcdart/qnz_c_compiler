@@ -1022,6 +1022,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
 
 int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                  const char *output_path, const char *lto_prep_source) {
+    zc_note_helper_refs(comp, opts);
     if (opts->verbose) {
         printf("Writing object file: %s\n", output_path);
     }

@@ -74,7 +74,9 @@ may still upgrade AOT to own-link/static before dispatch.
    modes; x86-64 TLS runs in `--zerocc-link` (local-exec block+TCB);
    TLS own-PIE/static/other-ISA still diagnoses by mode.
 2. **Loud, acceptable shape:** text/object modes leave `zc_*` helper
-   references for the user's link (undefined-reference at gcc link);
+   references for the user's link (undefined-reference at gcc link;
+   Sprint 1485 adds a compile-time note naming helpers + archive
+   remedy, verified to resolve);
    own-linker modes reject `.tdata` (TLS) and custom sections by name;
    `-shared` rejects ELF outright (Joint 10); weak `alias` is a parse
    error in every mode (uniform, not mode-dependent).

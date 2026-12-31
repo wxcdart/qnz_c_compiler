@@ -105,4 +105,30 @@ static inline void zc_driver_mode_unsupported(const ZcDriverModeRow *row,
     fprintf(stderr, "zerocc: error: %s is not supported in %s mode (%s)\n",
             feature, row->name, row->spelling);
 }
+/* Sprint 1485 (Joint 5): text/object output referencing zc_* runtime
+ * helpers (__int128, overflow, soft-float) leaves them undefined for
+ * the user's link; name them and the remedy at compile time instead
+ * of a bare undefined-reference at link time. */
+static inline void zc_note_helper_refs(ZeroCCCompiler *comp, CompileOptions *opts) {
+    if (!opts->emit_asm && !opts->emit_object) return;
+    bool any = false;
+    for (size_t i = 0; i < comp->syms.function_count; i++) {
+        ZeroCCFunction *f = &comp->syms.functions[i];
+        if (!f->name[0] || strncmp(f->name, "zc_", 3) != 0) continue;
+        if (!f->is_prototype && !f->is_external) continue;
+        if (!any) {
+            fprintf(stderr, "zerocc: note: %s output references ZeroCC "
+                            "runtime helper(s):",
+                    opts->emit_asm ? "text" : "object");
+            any = true;
+        }
+        fprintf(stderr, " %s", f->name);
+    }
+    if (any)
+        fprintf(stderr, "\nzerocc: note: link the helper archive "
+                        "(libzerort.a from the sysroot, or zero_rt.a) "
+                        "with your link, or use a driver mode that "
+                        "links it (--zerocc-link, -o)\n");
+}
+
 #endif

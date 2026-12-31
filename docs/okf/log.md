@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T04:53:30Z
+timestamp: 2026-12-31T05:07:32Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `build-and-verification.md`
+- Sprint 1485 text/object zc helper note
 
 ## 2026-12-31 — Updated `optimization-passes.md`
 - Sprint 1490: Joint 14 strict IEEE-754 FP reduction gating in vec_analyze.c, test/jit/opt_vec_fp_strict.c, and tools/verify/opt_contracts_diff.py.

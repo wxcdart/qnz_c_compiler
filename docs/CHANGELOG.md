@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Sprint 1485: Joint 5 residual 4. Text (`-S`) and object (`-c`)
+  output referencing `zc_*` runtime helpers now prints a compile-time
+  note naming the helpers and the remedy (link `libzerort.a`/
+  `zero_rt.a`, or use a driver mode that links it), instead of only a
+  bare undefined reference at the user's link. Verified the named
+  archive resolves the reference.
+
 - Sprint 1484: Joint 5 residual 3. Own linker now places custom alloc
   sections by flags (orphan placement into .text/.rodata/.data/.bss)
   and supports x86-64 local-exec TLS in `--zerocc-link` mode
