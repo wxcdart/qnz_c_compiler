@@ -8,6 +8,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1474 | [Joint 5 slice 1 constructor priority and destructor emission](in-flight/1474.md) | Develop | claimed | `0b78dc0e` | 2027-01-06T22:10:00-05:00 | 1 |
 | 1473 | [AArch64 half-precision HFAs are passed in integer registers](in-flight/1473.md) | Instinct compiler lane | claimed | `18b4e76ab45ac0b26c18b91badafa5e1dd147360` | 2027-01-06T21:46:44-05:00 |  |
 
 ## Parked claims
