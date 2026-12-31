@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Sprint 1521: Joint 10.4b own-linker x86-64 eager-binding `.plt` / `.got.plt` / `.rela.plt`
+  (`R_X86_64_JUMP_SLOT`, `DF_BIND_NOW`) and undefined external imports. Added `zcs_plt_intern()`
+  and 16-byte `endbr64; jmpq *slot(%rip)` `.plt` stubs + `.got.plt` + `.rela.plt` +
+  `DT_PLTGOT`/`DT_JMPREL`/`DT_PLTRELSZ`/`DT_PLTREL` emission in `src/zero_cc/linker/linker_shared.c`
+  (split internal ELF/hash helpers into `src/zero_cc/linker/linker_shared_internal.h` to stay
+  well under SIZ001), resolving undefined external calls via `.plt` and external data/func-ptr
+  imports via `.got` (`R_X86_64_GLOB_DAT`) and `.rela.dyn` (`R_X86_64_64`). Extended
+  `tools/verify/pic_stage1_diff.py` with direct host-`gcc` linking against an own-linked `.so`
+  calling back into host symbols, host globals, and libc `strlen`/`malloc`/`snprintf`/`free`
+  at `-O0`/`-O2` (56/56 PASS).
+
 - Sprint 1520: Joint 10.4a own-linker x86-64 `ET_DYN` shared-library core (`zero_cc_link_shared()`).
   Added `src/zero_cc/linker/linker_shared.{h,c}` (re-exported from `linker.h`, built in `Makefile`):
   links x86-64 PIC objects and static PIC archives (`zero_rt_pic.a`) into a W^X ELF64 `ET_DYN`

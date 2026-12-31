@@ -1349,6 +1349,79 @@ def main():
                    bool(r_npl and r_npl.returncode != 0 and "-fPIC" in r_npl.stderr),
                    f"rc={r_npl.returncode if r_npl else None} err={r_npl.stderr if r_npl else None!r}")
 
+            # ---- 11. Stage 4b: Own-linker .plt/.rela.plt (JUMP_SLOT) & external imports ----
+            imp_lib_c = td_path / "own_imp_lib.c"
+            imp_lib_c.write_text(
+                '#include <stddef.h>\n'
+                'extern int host_global;\n'
+                'extern int host_callback(int x);\n'
+                'extern size_t strlen(const char *s);\n'
+                'extern void *malloc(size_t n);\n'
+                'extern void free(void *p);\n'
+                'extern int snprintf(char *buf, size_t n, const char *fmt, ...);\n'
+                'int *host_ptr = &host_global;\n'
+                'int own_imp_run(const char *s, int x, char *out, size_t outsz) {\n'
+                '    int (*fp)(int) = host_callback;\n'
+                '    int a = host_callback(x);\n'
+                '    int b = fp(x + 1);\n'
+                '    int len = (int)strlen(s);\n'
+                '    char *tmp = (char *)malloc(64);\n'
+                '    if (!tmp) return -1;\n'
+                '    snprintf(tmp, 64, "%s:%d:%d", s, a, b);\n'
+                '    int tlen = (int)strlen(tmp);\n'
+                '    snprintf(out, outsz, "%s", tmp);\n'
+                '    free(tmp);\n'
+                '    *host_ptr += 5;\n'
+                '    return a + b + len + tlen + host_global;\n'
+                '}\n'
+            )
+            imp_host_c = td_path / "own_imp_host.c"
+            imp_host_c.write_text(
+                '#include <stdio.h>\n'
+                '#include <string.h>\n'
+                'int host_global = 100;\n'
+                'int host_callback(int x) { return x * 3 + 1; }\n'
+                'extern int own_imp_run(const char *s, int x, char *out, size_t outsz);\n'
+                'int main(void) {\n'
+                '    char buf[64] = {0};\n'
+                '    int r = own_imp_run("hello", 7, buf, sizeof(buf));\n'
+                '    printf("OWN-PLT-PASS r=%d g=%d buf=%s\\n", r, host_global, buf);\n'
+                '    return (r == 168 && host_global == 105 && strcmp(buf, "hello:22:25") == 0) ? 0 : 1;\n'
+                '}\n'
+            )
+            for opt in (0, 2):
+                oflag = f"-O{opt}"
+                imp_o = td_path / f"own_imp_O{opt}.o"
+                imp_so = td_path / f"libown_imp_O{opt}.so"
+                imp_exe = td_path / f"own_imp_host_O{opt}"
+                r_c = run([zerocc, "-c", "-fPIC", oflag, str(imp_lib_c), "-o", str(imp_o)])
+                r_l = run([str(own_cli), "--allow-undef", "--soname", f"libown_imp_O{opt}.so",
+                           str(imp_o), "-o", str(imp_so)]) if r_c.returncode == 0 else None
+                if r_c.returncode != 0 or not r_l or r_l.returncode != 0:
+                    record(f"own-linker-plt-imports {oflag}", False,
+                           f"cc={r_c.stderr!r} lk={r_l.stderr if r_l else None!r}")
+                    continue
+                ok_elf, msg_elf = check_elf_dyn_no_textrel(imp_so)
+                rd_d = run(["readelf", "-W", "-d", str(imp_so)]).stdout
+                rd_r = run(["readelf", "-W", "-r", str(imp_so)]).stdout
+                errs = []
+                if not ok_elf:
+                    errs.append(msg_elf)
+                for tok in ("PLTGOT", "JMPREL", "PLTRELSZ", "PLTREL", "BIND_NOW"):
+                    if tok not in rd_d:
+                        errs.append(f"missing {tok} in .dynamic")
+                for tok in ("R_X86_64_JUMP_SLOT", "R_X86_64_GLOB_DAT", "R_X86_64_64"):
+                    if tok not in rd_r:
+                        errs.append(f"missing {tok} in relocs")
+                # Host gcc links directly against our own-linked .so and executes callbacks + libc!
+                r_h = run(["gcc", "-O2", "-Wl,--export-dynamic", str(imp_host_c),
+                           f"-L{td_path}", f"-lown_imp_O{opt}",
+                           f"-Wl,-rpath,{td_path}", "-o", str(imp_exe)]) if not errs else None
+                r_run = run([str(imp_exe)]) if r_h and r_h.returncode == 0 else None
+                if not r_h or r_h.returncode != 0 or not r_run or r_run.returncode != 0:
+                    errs.append(f"host_link={r_h.stderr if r_h else None!r} run={(r_run.returncode, r_run.stdout, r_run.stderr) if r_run else None}")
+                record(f"own-linker-plt-imports {oflag}", not errs, "; ".join(errs))
+
     total = passed + failed
     print(f"\npic_stage1_diff: {passed}/{total} passed, {failed} failed")
     return 1 if failed else 0

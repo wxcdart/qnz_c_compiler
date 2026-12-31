@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T23:05:04Z
+timestamp: 2026-12-31T23:05:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `own-linker.md`
+- Sprint 1521: Joint 10.4b own-linker x86-64 eager .plt/.got.plt/.rela.plt (R_X86_64_JUMP_SLOT, DF_BIND_NOW) and undefined external imports (56/56 PASS)
 
 ## 2026-12-31 — Updated `own-linker.md`
 - Sprint 1520: Joint 10.4a own-linker x86-64 ET_DYN shared-library core (W^X segments, .dynsym/.gnu.hash/.got/.dynamic/.rela.dyn, glibc+dynlink gate 54/54 PASS)

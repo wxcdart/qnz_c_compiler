@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-31T18:11:44Z
+timestamp: 2026-12-31T18:15:45Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -97,7 +97,7 @@ Sprint 818 coalesces input spellings that refer to the same physical archive and
 | `macho_writer.{h,c}` | macOS Mach-O 64-bit native output writer (Sprint 251 & 255): standalone executables (`MH_EXECUTE`), dynamic link libraries (`MH_DYLIB` / `.dylib`, `-shared`) with `LC_ID_DYLIB`, relocatable objects (`MH_OBJECT` / `.o`, `-c`), `__PAGEZERO`/`__TEXT`/`__DATA`/`__LINKEDIT` segments, dynamic loader commands (`LC_LOAD_DYLINKER`, `LC_LOAD_DYLIB`), `LC_MAIN` entry point, and multi-TU object linker (`zero_cc_macho_link_objects`). |
 | `macho_reader.{h,c}` | macOS Mach-O 64-bit object reader (Sprint 255): validates `MH_MAGIC_64` (`0xfeedfacf`), parses `LC_SEGMENT_64` section tables (`__text`, `__cstring`, `__data`, `__bss`), section relocation records (`ZeroCCMachORelocation`), and `LC_SYMTAB` symbol tables (`ZeroCCNlist64`). |
 | `linker.{h,c}` | `zero_cc_link_exec(out, objects, archives, err)`: the static `ET_EXEC` / static-PIE pipeline below. |
-| `linker_shared.{h,c}` | Joint 10 Stage 4 (Sprint 1520+): `zero_cc_link_shared()` x86-64 ELF64 `ET_DYN` shared-library builder — strict W^X RX (`PT_LOAD` #0) + RW (`PT_LOAD` #1) segments, `PT_DYNAMIC`, `PT_GNU_STACK`, `.dynsym`/`.dynstr` (unhashed undefs before bucket-sorted exported defs), `.gnu.hash` + SysV `.hash`, `.got` (`R_X86_64_GLOB_DAT`), `.rela.dyn` (`R_X86_64_RELATIVE` sorted first with exact `DT_RELACOUNT`, plus `R_X86_64_64`), `.init_array`/`.fini_array` priority sorting, `DT_SONAME`, `DF_BIND_NOW`, and strict rejection of non-PIC read-only absolute relocations (zero `DT_TEXTREL`). Gated in `make test-pic` under both glibc `dlopen` and `zero_rt/dlfcn/dynlink.c`. |
+| `linker_shared.{h,c}` | Joint 10 Stage 4 (Sprints 1520–1521): `zero_cc_link_shared()` x86-64 ELF64 `ET_DYN` shared-library builder (`linker_shared_internal.h` for ELF/hash helpers) — strict W^X RX (`PT_LOAD` #0) + RW (`PT_LOAD` #1) segments, `PT_DYNAMIC`, `PT_GNU_STACK`, `.dynsym`/`.dynstr` (unhashed undefs before bucket-sorted exported defs), `.gnu.hash` + SysV `.hash`, `.got` (`R_X86_64_GLOB_DAT`), `.rela.dyn` (`R_X86_64_RELATIVE` sorted first with exact `DT_RELACOUNT`, plus `R_X86_64_64`), eager-binding (`DF_BIND_NOW`) `.plt` (`endbr64; jmpq *slot(%rip)`) + `.got.plt` + `.rela.plt` (`R_X86_64_JUMP_SLOT` / `DT_PLTGOT`/`DT_JMPREL`/`DT_PLTRELSZ`/`DT_PLTREL`) for undefined external calls (Sprint 1521), `.init_array`/`.fini_array` priority sorting, `DT_SONAME`, and strict rejection of non-PIC read-only absolute relocations (zero `DT_TEXTREL`). Gated in `make test-pic` (56/56 PASS) under glibc `dlopen`, `zero_rt/dlfcn/dynlink.c`, and direct host-executable linking with host/libc callbacks. |
 
 Sprint 900: single-translation-unit `-fseh` records machine prologue
 instruction ends and the actual GPR and XMM save slots before writing
