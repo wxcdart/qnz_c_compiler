@@ -441,6 +441,20 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
     return out;
 }
 
+static uint8_t zc_compute_pic_mode(const CompileOptions *opts) {
+    if (opts->is_pe || opts->is_macho) return ZC_PIC_NONE;
+    bool is_pic_shlib = opts->is_shared ||
+        (opts->pic_flag && (strcmp(opts->pic_flag, "-fPIC") == 0 ||
+                            strcmp(opts->pic_flag, "-fpic") == 0));
+    if (is_pic_shlib) {
+        return (opts->semantic_interposition > 0)
+            ? (uint8_t)ZC_PIC_SHLIB_INTERPOSE
+            : (uint8_t)ZC_PIC_SHLIB_NO_INTERPOSE;
+    }
+    if (opts->pic_flag) return (uint8_t)ZC_PIC_PIE;
+    return (uint8_t)ZC_PIC_NONE;
+}
+
 /* Compile one translation unit for JIT execution. Returns the compiler on
  * success (caller owns it), NULL on failure (diagnostics already printed). */
 ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_index) {
@@ -478,7 +492,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->tgt.hosted_linux = !opts->baremetal && !opts->is_pe && !opts->is_macho;
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
-    comp->opts.pic_mode = !opts->is_pe && !opts->is_macho && (opts->pic_flag != NULL || opts->is_shared);
+    comp->opts.pic_mode = zc_compute_pic_mode(opts);
     comp->opts.tls_model = (uint8_t)opts->tls_model;
     comp->opts.default_visibility = (uint8_t)opts->default_visibility;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
@@ -570,7 +584,7 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->tgt.hosted_linux = !opts->baremetal && !opts->is_pe && !opts->is_macho;
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
-    comp->opts.pic_mode = !opts->is_pe && !opts->is_macho && (opts->pic_flag != NULL || opts->is_shared);
+    comp->opts.pic_mode = zc_compute_pic_mode(opts);
     comp->opts.tls_model = (uint8_t)opts->tls_model;
     comp->opts.default_visibility = (uint8_t)opts->default_visibility;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
@@ -901,7 +915,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->tgt.hosted_linux = !opts->baremetal && !opts->is_pe && !opts->is_macho;
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
-    comp->opts.pic_mode = !opts->is_pe && !opts->is_macho && (opts->pic_flag != NULL || opts->is_shared);
+    comp->opts.pic_mode = zc_compute_pic_mode(opts);
     comp->opts.tls_model = (uint8_t)opts->tls_model;
     comp->opts.default_visibility = (uint8_t)opts->default_visibility;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;

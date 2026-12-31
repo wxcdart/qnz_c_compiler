@@ -23,6 +23,13 @@
  *   - direct calls stay PLT32.
  *   - JIT and non-PIC raw AOT stay ABS64 (movabs). */
 typedef enum {
+    ZC_PIC_NONE               = 0,
+    ZC_PIC_PIE                = 1, /* -fPIE/-fpie executable: own defs PC32, undefs GOT */
+    ZC_PIC_SHLIB_NO_INTERPOSE = 2, /* -fPIC/-shared Stage 1 default (-fno-semantic-interposition) */
+    ZC_PIC_SHLIB_INTERPOSE    = 3  /* -fPIC/-shared -fsemantic-interposition (Stage 3 full PIC) */
+} ZcPicMode;
+
+typedef enum {
     ZC_ADDR_ABS64        = 0,
     ZC_ADDR_RIP_REL      = 1,
     ZC_ADDR_GOT_PCREL    = 2,
@@ -46,9 +53,9 @@ static inline bool zc_func_binds_locally(const ZeroCCCompiler *c,
         fn->visibility == ZC_SYM_VIS_PROTECTED) {
         return true;
     }
-    /* Stage 1 PIC-lite (-fno-semantic-interposition): strong TU-defined
-     * functions bind locally; undefined prototypes/externs do not. */
-    (void)c;
+    /* Stage 3 (-fsemantic-interposition): exported STV_DEFAULT definitions
+     * in a shared library may be interposed at runtime (e.g. LD_PRELOAD). */
+    if (c && c->opts.pic_mode == ZC_PIC_SHLIB_INTERPOSE) return false;
     return !fn->is_prototype && !fn->is_external && !fn->is_object;
 }
 
@@ -62,7 +69,7 @@ static inline bool zc_global_binds_locally(const ZeroCCCompiler *c,
         gv->visibility == ZC_SYM_VIS_PROTECTED) {
         return true;
     }
-    (void)c;
+    if (c && c->opts.pic_mode == ZC_PIC_SHLIB_INTERPOSE) return false;
     return !gv->is_extern;
 }
 
@@ -84,28 +91,32 @@ static inline bool zc_symbol_binds_locally(const ZeroCCCompiler *c,
     return false;
 }
 
-/* ELF -shared relocation legality on x86-64 (matches gcc -fPIC
- * -fno-semantic-interposition): GNU ld accepts R_X86_64_PC32 in a shared
- * object only for STB_LOCAL or STV_HIDDEN/STV_INTERNAL symbols; exported
- * STV_DEFAULT/STV_PROTECTED/STB_WEAK/undefined symbols require
- * R_X86_64_REX_GOTPCRELX (which ld relaxes to LEA in executables or
- * -Bsymbolic links without DT_TEXTREL). */
+/* ELF relocation legality under PIC/PIE:
+ * - In -fPIE executables (ZC_PIC_PIE), strong TU-defined symbols bind to the
+ *   executable and use PC32 directly, while undefined externals stay GOT so
+ *   no copy relocations are needed in .bss.
+ * - In -fPIC/-shared objects (ZC_PIC_SHLIB_*), GNU ld accepts PC32 only for
+ *   STB_LOCAL or STV_HIDDEN/STV_INTERNAL symbols; exported STV_DEFAULT,
+ *   STV_PROTECTED, STB_WEAK, and undefined symbols use GOT-indirect loads. */
 static inline bool zc_symbol_uses_pcrel_pic(const ZeroCCCompiler *c,
                                             const char *symbol_name) {
     if (!c || !symbol_name || !symbol_name[0]) return false;
+    bool is_pie = (c->opts.pic_mode == ZC_PIC_PIE);
     const ZeroCCGlobalVar *gv = find_global_var(c, symbol_name);
     if (gv) {
         if (gv->is_static) return true;
         if (gv->is_weak) return false;
-        return gv->visibility == ZC_SYM_VIS_HIDDEN ||
-               gv->visibility == ZC_SYM_VIS_INTERNAL;
+        if (gv->visibility == ZC_SYM_VIS_HIDDEN ||
+            gv->visibility == ZC_SYM_VIS_INTERNAL) return true;
+        return is_pie && !gv->is_extern;
     }
     const ZeroCCFunction *fn = zero_cc_find_function_by_symbol((ZeroCCCompiler *)c, symbol_name);
     if (fn) {
         if (fn->is_static) return true;
         if (fn->is_weak) return false;
-        return fn->visibility == ZC_SYM_VIS_HIDDEN ||
-               fn->visibility == ZC_SYM_VIS_INTERNAL;
+        if (fn->visibility == ZC_SYM_VIS_HIDDEN ||
+            fn->visibility == ZC_SYM_VIS_INTERNAL) return true;
+        return is_pie && !fn->is_prototype && !fn->is_external && !fn->is_object;
     }
     return false;
 }

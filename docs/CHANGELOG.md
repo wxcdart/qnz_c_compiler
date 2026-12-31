@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Sprint 1514: Joint 10.3a `ZcPicMode`, `-fsemantic-interposition` preemption boundary,
+  `-fPIE` copy-reloc avoidance, and `LD_PRELOAD` interposition gate (`make test-pic`).
+  Upgraded `ZeroCCOptionsState.pic_mode` to `ZcPicMode` (`NONE`/`PIE`/`SHLIB_NO_INTERPOSE`/
+  `SHLIB_INTERPOSE`); under `-fPIC`/`-shared` + `-fsemantic-interposition`, `zc_func_binds_locally()`
+  and `zc_global_binds_locally()` return `false` for `STV_DEFAULT` definitions, enforced in
+  `inline_candidate.h` and `call.c` (`lower_call_try_inline`, `lower_call_specialize`, LTO
+  const-return folding). Under `-fPIE`, strong TU-defined symbols emit `R_X86_64_PC32` while
+  undefined externals stay `R_X86_64_REX_GOTPCRELX`. Extended `tools/verify/pic_stage1_diff.py`
+  with `-fPIE` relocation and `LD_PRELOAD` interposition differential checks vs
+  `gcc -shared -fPIC -fsemantic-interposition` (37/37 PASS).
+
 - Sprint 1532: Joint 6 ratchet — opcode payload schema in `ZcOpSig` and
   AOT_FULL call-payload containment. Each of the 545 signature rows now
   carries a payload mask naming which packed `Instr` payload fields the

@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T22:45:10Z
+timestamp: 2026-12-31T23:05:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `global-data-relocs.md`
+- Sprint 1514: Joint 10.3a ZcPicMode, -fsemantic-interposition preemption boundary, -fPIE copy-reloc avoidance, and LD_PRELOAD interposition gate (37/37).
 
 ## 2026-12-31 — Updated `ir-and-regalloc.md`
 - Sprint 1532: Joint 6 ratchet — ZcOpSig payload mask (cond/width/alias/call/imm64 bits), OP_CALL alone declares the call payload, AOT_FULL ZC_V_PAYLOAD containment; ir_contract_check payload rows (undeclared 545 -> 544).

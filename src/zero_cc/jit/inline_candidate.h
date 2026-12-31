@@ -120,7 +120,7 @@ static void zc_record_inline_candidate(ZeroCCCompiler *c, SemContext *ctx, ZeroC
          zero_cc_ast_has_call(arena, body, "__builtin_va_arg_pack_len"));
     bool ret_is_128_scalar = (fn_ret_type->tag == TYPE_INT128 ||
                               fn_ret_type->tag == TYPE_UINT128);
-    if (c->tu_ast_arena && (fn_inline || fn_static || (c->lto_mode && zc_func_binds_locally(c, fn))) &&
+    if (c->tu_ast_arena && zc_func_binds_locally(c, fn) && (fn_inline || fn_static || c->lto_mode) &&
         (!fn->is_variadic || uses_va_arg_pack) &&
         !fn->returns_struct && (fn->ret_struct_sz <= 8 || ret_is_128_scalar)) {
         ZeroCCASTArena *tu_arena = (ZeroCCASTArena *)c->tu_ast_arena;

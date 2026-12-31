@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "zero_cc/ir/addr_mat.h"
 #include "zero_cc/ir/lowering/a64_pair.h"
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/sysv_call.h"
@@ -283,7 +284,7 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
     bool same_tu_inline = (!c->lto_mode || !callee_fn || callee_fn->owner_tu == c->tu_index);
     /* Sprint 813: nested variadic param_types lead with hidden capture/goto
      * params; inliner argument mapping would shift every user argument. */
-    if (callee_fn && !callee_fn->has_tramp_pool_children && callee_fn->can_inline && callee_fn->inline_body != AST_NULL &&
+    if (callee_fn && !callee_fn->has_tramp_pool_children && callee_fn->can_inline && callee_fn->inline_body != AST_NULL && zc_func_binds_locally(c, callee_fn) &&
         !(callee_fn->is_nested && callee_fn->is_variadic &&
           (callee_fn->nested_captured_count > 0 || callee_fn->goto_pair_count > 0)) &&
         (same_tu_inline || callee_fn->lto_can_cross_inline) &&
@@ -632,7 +633,7 @@ static void lower_call_specialize(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
      * Extended in Sprint 267 to support:
      *   - Static functions and non-static global functions under -flto
      *   - Cross-TU functions under -flto (cloned in owning callee TU) */
-    bool can_specialize = callee_fn && (callee_fn->is_static || c->lto_mode) &&
+    bool can_specialize = callee_fn && zc_func_binds_locally(c, callee_fn) && (callee_fn->is_static || c->lto_mode) &&
                           callee_fn->lto_body != AST_NULL &&
                           !callee_fn->is_variadic && !callee_fn->is_clone &&
                           (c->opts.opt_level >= OPT_LEVEL_O2 || c->lto_mode) &&
@@ -2508,7 +2509,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
 
             /* Pure LTO constant-return call folding */
-            if (callee_fn && callee_fn->lto_is_const_ret && c->lto_mode &&
+            if (callee_fn && callee_fn->lto_is_const_ret && c->lto_mode && zc_func_binds_locally(c, callee_fn) &&
                 zc_lto_is_scalar_int_type(c, &callee_fn->return_type) &&
                 zero_cc_lto_args_are_pure(arena, node->right)) {
                 int const_ret_temp = zc_alloc_temp(c);

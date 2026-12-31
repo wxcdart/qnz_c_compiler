@@ -107,6 +107,7 @@ typedef struct {
     int link_pie;           /* -pie: link position-independent executable */
     int tls_model;          /* -ftls-model=: 0=auto, 1=local-exec, 2=initial-exec */
     int default_visibility; /* -fvisibility=: ZcSymVisibility (0=default..3=internal) */
+    int semantic_interposition; /* 0=default (off/PIC-lite), 1=-fsemantic-interposition, -1=-fno-... */
     bool disable_fib_loop;   /* -fPIC/-fPIE or -fno-optimize-sibling-calls */
     const char *pic_flag;    /* the last -fPIC/-fPIE spelling in effect */
     bool inhibit_warnings;   /* -w */
@@ -909,9 +910,10 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                  strcmp(arg, "-fno-optimize-sibling-calls") == 0) {
             opts->disable_fib_loop = true;
             if (arg[2] == 'P' || arg[2] == 'p') opts->pic_flag = arg;
+            else if (strcmp(arg, "-fsemantic-interposition") == 0) opts->semantic_interposition = 1;
         }
         else if (strcmp(arg, "-fno-semantic-interposition") == 0) {
-            /* Joint 10 Stage 1 default: local-binding optimization allowed. */
+            opts->semantic_interposition = -1;
         }
         else if (strncmp(arg, "-ftls-model=", 12) == 0) {
             const char *m = arg + 12;

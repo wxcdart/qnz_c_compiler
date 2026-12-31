@@ -399,6 +399,59 @@ int main(void) {
 }
 """
 
+INTERPOSE_TARGET_SRC = r"""
+int interposable_var = 5;
+
+int interposable_fn(int x) {
+    return x + 10;
+}
+
+static int local_fn(int x) {
+    return x + 1;
+}
+
+__attribute__((visibility("hidden")))
+int hidden_fn(int x) {
+    return x + 2;
+}
+
+int call_entry(int x) {
+    return interposable_fn(x) + interposable_var + local_fn(x) + hidden_fn(x);
+}
+"""
+
+INTERPOSE_PRELOAD_SRC = r"""
+int interposable_var = 700;
+
+int interposable_fn(int x) {
+    return x * 100;
+}
+
+int local_fn(int x) {
+    return -999 - x;
+}
+
+int hidden_fn(int x) {
+    return -888 - x;
+}
+"""
+
+INTERPOSE_HARNESS_SRC = r"""
+#include <stdio.h>
+extern int call_entry(int x);
+int main(void) {
+    printf("interpose=%d\n", call_entry(4));
+    return 0;
+}
+"""
+
+PIE_COPY_RELOC_SRC = r"""
+extern int ext_var;
+int def_var = 7;
+int *p_def(void) { return &def_var; }
+int *p_ext(void) { return &ext_var; }
+"""
+
 
 def run(cmd, cwd=None, timeout=60):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
@@ -829,6 +882,68 @@ def main():
             record("shared-int128-malloc-errno-policy", ok_pol,
                    f"elf={msg_elf} leaked={leaked} lk={r_pz2.stderr!r} "
                    f"got={r_pz3.stdout if r_pz3 else None!r} want={r_pr3.stdout!r}")
+
+        # ---- 7. Stage 3a: -fsemantic-interposition (LD_PRELOAD) & -fPIE copy-reloc avoidance ----
+        pie_cr_c = td_path / "pie_cr.c"
+        pie_cr_c.write_text(PIE_COPY_RELOC_SRC)
+        pie_cr_o = td_path / "pie_cr.o"
+        r_pcr = run([zerocc, "-fPIE", "-O2", "-c", str(pie_cr_c), "-o", str(pie_cr_o)])
+        if r_pcr.returncode == 0:
+            pcr_map = {}
+            for rt, sym in parse_text_relocs(pie_cr_o):
+                pcr_map.setdefault(sym, set()).add(rt)
+            ok_pcr = (pcr_map.get("def_var") == {"R_X86_64_PC32"} and
+                      pcr_map.get("ext_var") == {"R_X86_64_REX_GOTPCRELX"})
+            record("fpie-own-pc32-ext-got-no-copyreloc", ok_pcr, f"relocs={pcr_map}")
+        else:
+            record("fpie-own-pc32-ext-got-no-copyreloc", False, r_pcr.stderr)
+
+        ip_tgt_c = td_path / "ip_target.c"
+        ip_tgt_c.write_text(INTERPOSE_TARGET_SRC)
+        ip_pre_c = td_path / "ip_preload.c"
+        ip_pre_c.write_text(INTERPOSE_PRELOAD_SRC)
+        ip_har_c = td_path / "ip_harness.c"
+        ip_har_c.write_text(INTERPOSE_HARNESS_SRC)
+
+        pre_so = td_path / "libpreload.so"
+        r_pre = run(["gcc", "-shared", "-fPIC", "-O2", str(ip_pre_c), "-o", str(pre_so)])
+        ref_ip_so = td_path / "libipref.so"
+        ref_ip_exe = td_path / "ip_ref_exe"
+        r_ir1 = run(["gcc", "-shared", "-fPIC", "-fsemantic-interposition", "-O2",
+                     str(ip_tgt_c), "-o", str(ref_ip_so)])
+        r_ir2 = run(["gcc", str(ip_har_c), "-L" + str(td_path), "-lipref",
+                     "-Wl,-rpath," + str(td_path), "-o", str(ref_ip_exe)])
+        if r_pre.returncode == 0 and r_ir1.returncode == 0 and r_ir2.returncode == 0:
+            env_pre = dict(os.environ)
+            env_pre["LD_PRELOAD"] = str(pre_so)
+            r_ir_base = run([str(ref_ip_exe)])
+            r_ir_pre = subprocess.run([str(ref_ip_exe)], env=env_pre, capture_output=True, text=True, timeout=30)
+            for opt in (0, 2, 3):
+                oflag = f"-O{opt}"
+                zc_ip_so = td_path / f"libipzc_O{opt}.so"
+                zc_ip_exe = td_path / f"ip_zc_O{opt}"
+                r_iz1 = run([zerocc, "-shared", "-fPIC", "-fsemantic-interposition",
+                             oflag, str(ip_tgt_c), "-o", str(zc_ip_so)])
+                if r_iz1.returncode != 0:
+                    record(f"ld-preload-interposition {oflag}", False, r_iz1.stdout + r_iz1.stderr)
+                    continue
+                ok_elf, msg_elf = check_elf_dyn_no_textrel(zc_ip_so)
+                r_iz2 = run(["gcc", str(ip_har_c), "-L" + str(td_path), f"-lipzc_O{opt}",
+                             "-Wl,-rpath," + str(td_path), "-o", str(zc_ip_exe)])
+                if not ok_elf or r_iz2.returncode != 0:
+                    record(f"ld-preload-interposition {oflag}", False, f"elf={msg_elf} lk={r_iz2.stderr!r}")
+                    continue
+                r_zb = run([str(zc_ip_exe)])
+                r_zp = subprocess.run([str(zc_ip_exe)], env=env_pre, capture_output=True, text=True, timeout=30)
+                ok_ip = (r_zb.returncode == 0 and r_zb.stdout == r_ir_base.stdout and
+                         r_zp.returncode == 0 and r_zp.stdout == r_ir_pre.stdout and
+                         r_zp.stdout != r_zb.stdout)
+                record(f"ld-preload-interposition {oflag}", ok_ip,
+                       f"base={r_zb.stdout!r} want_base={r_ir_base.stdout!r} "
+                       f"pre={r_zp.stdout!r} want_pre={r_ir_pre.stdout!r}")
+        else:
+            record("ld-preload-interposition-setup", False,
+                   f"pre={r_pre.stderr!r} ref={r_ir1.stderr!r} lk={r_ir2.stderr!r}")
 
     total = passed + failed
     print(f"\npic_stage1_diff: {passed}/{total} passed, {failed} failed")
