@@ -3,6 +3,7 @@
 #include "zero_cc/ir/asm_emitter.h"
 #include <stdio.h>
 #include <string.h>
+#include "zero_cc/ir/addr_mat.h"
 #include "zero_cc/ir/asm_sym_vis.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_emit_inline.h"
@@ -962,7 +963,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 fprintf(out, "\tlla\t%s, %s\n", dst_name, symbol_name);
             } else {
-                fprintf(out, "\tleaq\t%s(%%rip),%%%s\n", symbol_name, dst_name);
+                zc_x86_emit_mov_global_asm(c, out, dst_name, symbol_name);
             }
             return;
         }

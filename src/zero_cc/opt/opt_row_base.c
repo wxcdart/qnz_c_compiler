@@ -5,6 +5,7 @@
 #include "zero_cc/opt/opt_row_base.h"
 
 #include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/addr_mat.h"
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/opt/cfg.h"
 #include "zero_cc/opt/opt_pass.h"
@@ -25,7 +26,7 @@ static bool row_constituents(const ZeroCCType *t) {
 static bool row_static_stride(ZeroCCCompiler *c, const Instr *addr, int64_t stride) {
     if (stride <= 8 || !addr->imm64) return false;
     const ZeroCCGlobalVar *g = find_global_var(c, (const char *)(intptr_t)addr->imm64);
-    if (!g || !g->is_static || g->is_weak || g->is_tls || g->alias_target[0] ||
+    if (!g || !g->is_static || !zc_global_binds_locally(c, g) || g->is_tls || g->alias_target[0] ||
         g->section[0] || g->type.tag != TYPE_ARRAY || !g->type.array_len)
         return false;
     const ZeroCCType *row = g->type.base;

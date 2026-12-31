@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Sprint 1509: Joint 10.1a PIC-lite address-materialization classifier and x86-64 emitters.
+  Added `src/zero_cc/ir/addr_mat.h` (`ZcAddrMatClass`: `ZC_ADDR_ABS64`/`RIP_REL`/`GOT_PCREL`/`PLT32`,
+  `zc_symbol_binds_locally`, `zc_global_binds_locally`, `zc_func_binds_locally`,
+  `zc_symbol_uses_pcrel_pic`) as the single classification function consumed by the optimizer
+  (`opt_row_base.c`, `opt_loop_idiom.c`, `matmul_nest.h`, `inline_candidate.h`) and both x86-64
+  emitters (`mc/scalar.c` raw + `asm_emitter.c` text). Under x86-64 ELF `-fPIC`/`-fPIE`/`-shared`,
+  `STB_LOCAL` and `STV_HIDDEN`/`STV_INTERNAL` symbols emit `leaq sym(%rip)` (`R_X86_64_PC32`, `-4`),
+  exported/weak/undefined globals and function addresses emit `movq sym@GOTPCREL(%rip)`
+  (`R_X86_64_REX_GOTPCRELX`, `-4`), and calls stay `R_X86_64_PLT32`, matching
+  `gcc -fPIC -fno-semantic-interposition` with zero `DT_TEXTREL`.
+
 - Sprint 1508: the repo's `include/stdatomic.h` and `include/threads.h` now match the built-in
   headers, so the 1504 and 1507 fixtures build with the host compiler under `make all`.
   `include/stdatomic.h` `atomic_flag` now works when built by GCC.

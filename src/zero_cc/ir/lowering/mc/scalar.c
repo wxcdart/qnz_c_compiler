@@ -1,4 +1,5 @@
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/addr_mat.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/ir/sve_pred_emit.h"
 #include "zero_cc/dwarf/dwarf.h"
@@ -616,6 +617,8 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
             case OP_MOV_GLOBAL: {
                 /* Global variable load with relocation */
                 const char *symbol_name = (const char *)(intptr_t)instr->imm64;
+                ZcAddrMatClass addr_cls = ZC_ADDR_ABS64;
+                size_t reloc_field = zc_target_text_sym_reloc_field(c);
                 if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                     /* RISC-V: auipc dst, 0; addi dst, dst, 0 */
                     int r = phys_dst & 0x1F;
@@ -635,19 +638,17 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                     uint32_t r = (uint32_t)(phys_dst & 0xF);
                     arm32_emit_u32(c, 0xE3000000u | (r << 12));
                     arm32_emit_u32(c, 0xE3400000u | (r << 12));
+                } else if (c->tgt.isa == ISA_X86_64) {
+                    reloc_field = zc_x86_emit_mov_global_raw(c, phys_dst, symbol_name, &addr_cls);
                 } else if (BE(c)->core.emit_mov_imm) {
                     BE(c)->core.emit_mov_imm(c, phys_dst, 0);
                 }
-                /* Store symbol name for relocation patching. x86-64 movabs is
-                 * 10 bytes (8-byte reloc field at the end); RISC-V emits an
-                 * auipc+addi pair; AArch64 emits an adrp+add pair; AArch32 emits
-                 * a movw+movt pair (4-byte reloc field at the end). */
-                size_t reloc_field = zc_target_text_sym_reloc_field(c);
                 if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
                     ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
+                    memset(r, 0, sizeof(*r));
                     r->text_patch_offset = BE(c)->core.get_code_offset(c) - reloc_field;
                     snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", symbol_name);
-                    r->is_call = false;
+                    r->addr_mat_kind = (uint8_t)addr_cls;
                 } else {
                     zero_cc_reloc_overflow_note(c);
                 }

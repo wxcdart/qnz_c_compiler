@@ -267,6 +267,7 @@ typedef struct ZeroCCOptionsState {
      *  1 = always omit when the frame is static. */
     int omit_frame_pointer;
     bool disable_fib_loop; /* Keep recursive calls for PIC/shared or explicit no-sibling-call builds. */
+    bool pic_mode;         /* Joint 10 Stage 1: PIC-lite (-fPIC/-fPIE/-shared) on ELF x86-64. */
     bool lto_requested;  /* Driver selected -flto even for the ordinary machine-code half of Fat-LTO. */
 
     /* Standard dialect (from -std=): drives __STDC_VERSION__ and dialect-gated

@@ -22,6 +22,7 @@
 #include "zero_cc/opt/opt_profile.h"
 #include "zero_cc/opt/opt_pgo.h"
 #include "zero_cc/ir/ir_arena.h"
+#include "zero_cc/ir/addr_mat.h"
 #include "zero_cc/ir/zir_backend.h"
 #include "zero_cc/jit/elf_writer.h"
 #include "zero_cc/driver/elf_constructors.h"
@@ -477,6 +478,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->tgt.hosted_linux = !opts->baremetal && !opts->is_pe && !opts->is_macho;
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
+    comp->opts.pic_mode = !opts->is_pe && !opts->is_macho && (opts->pic_flag != NULL || opts->is_shared);
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
     comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {
@@ -566,6 +568,7 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->tgt.hosted_linux = !opts->baremetal && !opts->is_pe && !opts->is_macho;
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
+    comp->opts.pic_mode = !opts->is_pe && !opts->is_macho && (opts->pic_flag != NULL || opts->is_shared);
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
     comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {
@@ -894,6 +897,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->tgt.hosted_linux = !opts->baremetal && !opts->is_pe && !opts->is_macho;
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
+    comp->opts.pic_mode = !opts->is_pe && !opts->is_macho && (opts->pic_flag != NULL || opts->is_shared);
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
     comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {
@@ -1700,13 +1704,13 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                           symbol_idx,
                                           comp->tgt.is_thumb ? 48 /* R_ARM_THM_MOVT_ABS */ : 44 /* R_ARM_MOVT_ABS */,
                                           0);
+            } else if (comp->tgt.isa == ISA_X86_64 && r->addr_mat_kind == ZC_ADDR_RIP_REL) {
+                elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx, 2 /* R_X86_64_PC32 */, -4);
+            } else if (comp->tgt.isa == ISA_X86_64 && r->addr_mat_kind == ZC_ADDR_GOT_PCREL) {
+                elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx, 42 /* R_X86_64_REX_GOTPCRELX */, -4);
             } else {
                 int reloc_type_abs64 = (comp->tgt.isa == ISA_X86_64) ? 1 /* R_X86_64_64 */ : reloc_type_rodata;
-                elf_writer_add_relocation(&elf_ctx, cur_sec,
-                                          cur_off,
-                                          symbol_idx,
-                                          reloc_type_abs64,
-                                          0);
+                elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx, reloc_type_abs64, 0);
             }
         }
     }

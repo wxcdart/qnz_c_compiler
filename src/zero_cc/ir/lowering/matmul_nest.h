@@ -2,6 +2,7 @@
 #define ZERO_CC_MATMUL_NEST_H
 
 #include "zero_cc/ir/lowering/internal.h"
+#include "zero_cc/ir/addr_mat.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 
 /* A complete no-argument leaf, not a rewrite of individual instructions.
@@ -88,8 +89,8 @@ static const ZeroCCGlobalVar *matmul_matrix(ZeroCCCompiler *c, ZeroCCASTArena *a
     const ZeroCCGlobalVar *g = find_global_var(c, base->s.str);
     size_t row_bytes = (size_t)col->extent * ZC_MATMUL_DOUBLE_BYTES;
     size_t bytes = (size_t)row->extent * row_bytes;
-    if (!g || !g->is_static || g->is_tls || g->is_rodata || g->alias_target[0] || g->section[0] ||
-        g->is_weak || g->is_dllimport || g->is_dllexport || g->size != bytes ||
+    if (!g || !g->is_static || !zc_global_binds_locally(c, g) || g->is_tls || g->is_rodata || g->alias_target[0] || g->section[0] ||
+        g->is_dllimport || g->is_dllexport || g->size != bytes ||
         !matmul_plain_type(&g->type, TYPE_ARRAY, bytes) || g->type.array_len != (size_t)row->extent)
         return NULL;
     const ZeroCCType *rt = g->type.base;

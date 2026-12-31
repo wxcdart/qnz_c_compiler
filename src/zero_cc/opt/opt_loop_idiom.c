@@ -9,6 +9,7 @@
 #include <string.h>
 #include "zero_cc/opt/opt_loop.h"
 #include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/addr_mat.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/isa/aarch64/aarch64_internal.h"
@@ -77,7 +78,7 @@ static bool idiom_counter_ref(ZeroCCCompiler *c, int h, int pos, uint32_t t, uin
  * pointer (even one with a different temp id) cannot prove non-overlap. */
 static ZeroCCGlobalVar *idiom_array_named(ZeroCCCompiler *c, const char *name, int width) {
     ZeroCCGlobalVar *gv = find_global_var(c, name);
-    if (!gv || !gv->is_static || gv->is_weak || gv->is_tls || gv->alias_target[0] ||
+    if (!gv || !gv->is_static || !zc_global_binds_locally(c, gv) || gv->is_tls || gv->alias_target[0] ||
         gv->section[0] || gv->type.tag != TYPE_ARRAY || !gv->type.base ||
         (gv->type.is_const || gv->type.is_volatile || gv->type.is_atomic) ||
         (gv->type.base->is_volatile || gv->type.base->is_atomic) ||
