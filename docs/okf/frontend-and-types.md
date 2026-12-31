@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-30T20:36:18Z
+timestamp: 2026-12-31T04:19:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -13,7 +13,7 @@ status: active
 # Frontend, Type System & Semantic Analysis
 
 Frontend rules: types, declarators, conversions, layout, initializers,
-diagnostics. Object storage/relocations:
+diagnostics (Joint 9 declarator/dual-type inventory: `docs/joint-9-declaration-inventory.md`). Object storage/relocations:
 [global-data-relocs.md](./global-data-relocs.md); argument/return
 placement: [abi-sysv-x86_64.md](./abi-sysv-x86_64.md),
 [isa-backends.md](./isa-backends.md).

@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-31T04:11:16Z
+timestamp: 2026-12-31T04:19:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -16,7 +16,7 @@ ZeroCC abstracts target code generation behind `ZeroCCISABackend`
 (`src/zero_cc/isa/isa_backend.h`; registry `backend_registry.c`), four
 architecture families / five targets. Every emitter exists as a raw
 machine-code (MC/JIT/`-c`) twin and a GNU text-asm (`-S`) twin; a fix to
-one checks the other (Joint 13 decision-parity inventory: `docs/joint-13-emitter-parity-inventory.md`). ABI detail: [abi-sysv-x86_64](./abi-sysv-x86_64.md);
+one checks the other (Joint 13 decision-parity inventory: `docs/joint-13-emitter-parity-inventory.md`; Joint 7 nested-context inventory: `docs/joint-7-nested-context-inventory.md`). ABI detail: [abi-sysv-x86_64](./abi-sysv-x86_64.md);
 IR/regalloc contract the backends consume:
 [ir-and-regalloc](./ir-and-regalloc.md).
 

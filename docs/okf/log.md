@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T04:14:26Z
+timestamp: 2026-12-31T04:19:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -14,6 +14,12 @@ status: active
 
 ## 2026-12-31 — Updated `build-and-verification.md`
 - Sprint 1476 Joint 5 slice 3: driver mode matrix in CI heavy tier
+
+## 2026-12-31 — Updated `isa-backends.md`
+- Sprint 1481: Joint 7 nested-function contexts and trampoline inventory (docs/joint-7-nested-context-inventory.md).
+
+## 2026-12-31 — Updated `frontend-and-types.md`
+- Sprint 1481: Joint 9 declaration, type-identity, and dual-type inventory (docs/joint-9-declaration-inventory.md).
 
 ## 2026-12-31 — Updated `isa-backends.md`
 - Sprint 1480: Joint 13 raw/text emitter decision-parity inventory (docs/joint-13-emitter-parity-inventory.md).

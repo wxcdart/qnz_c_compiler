@@ -409,7 +409,9 @@ foreign GCC caller, capacity exhaustion trap) per ISA as each lands.
 
 **Next slice also consumes** `docs/ms_abi_nested_functions.md` (decided
 2026-12-27): the x86-64 static chain for capturing `ms_abi` nested functions
-is designed once, with this joint's next slice, not before it. Until then the
+is designed once, with this joint's next slice, not before it. See
+[joint-7-nested-context-inventory.md](joint-7-nested-context-inventory.md)
+(Sprint 1481) for the current site and mode coverage map. Until then the
 122 win64 matrix rows stay marked known-wrong.
 
 ## Joint 8 — Own-linker layout ordering (closed with contract)
@@ -531,7 +533,8 @@ tag identity, C23 `auto` deduction, grouped typedef lists, leading
 compound-literal `sizeof` — plus adjacent 1075 (`_BitInt` diagnostic,
 ELF `-shared` rejection). What remains is extraction/corpus
 follow-through (one declarator loop; declaration-shape differential
-corpus), not the bug queue. The dual type representation (Joint 11,
+corpus; see [joint-9-declaration-inventory.md](joint-9-declaration-inventory.md),
+Sprint 1481), not the bug queue. The dual type representation (Joint 11,
 canonical type view) sits under this joint too: type-identity
 comparisons must read the canonical view, not whichever of
 `ZeroCCType`/`TypeInfo` a site happens to hold.
