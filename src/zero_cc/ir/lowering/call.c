@@ -2820,8 +2820,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * the argument's own type; named _Float32 parameters are
                  * plain float parameters and need nothing special. */
                 bool arg_is_f32_va = false;
-                if (!callee_is_ms_abi &&
-                    !(callee_fn && callee_fn->is_nested)) {
+                if (!callee_is_ms_abi) {
                     if (eff_param_count > 0 && param_idx < eff_param_count) {
                         arg_is_half_fp = zc_half_fp_abi(c, &eff_params[param_idx]);
                         arg_is_bf16_fp = zc_bf16_fp_abi(c, &eff_params[param_idx]);
@@ -3648,8 +3647,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
 
             if (call_ret_type.is_half && call_ret_type.size == 2 &&
-                zc_isa_has_half_fp_abi(c) && !callee_is_ms_abi &&
-                !(callee_fn && callee_fn->is_nested)) {
+                zc_isa_has_half_fp_abi(c) && !callee_is_ms_abi) {
                 /* _Float16 return (FP-register ABI): the binary16
                  * bits arrive in the low 16 bits of the FP return
                  * register (VREG_F0).
@@ -3669,8 +3667,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
 
             if (call_ret_type.is_bf16 && call_ret_type.size == 2 &&
-                zc_isa_has_half_fp_abi(c) && !callee_is_ms_abi &&
-                !(callee_fn && callee_fn->is_nested)) {
+                zc_isa_has_half_fp_abi(c) && !callee_is_ms_abi) {
                 /* __bf16 return (FP-register ABI): the bfloat16 bits
                  * arrive in the low 16 bits of VREG_F0, exactly like
                  * _Float16 above. */

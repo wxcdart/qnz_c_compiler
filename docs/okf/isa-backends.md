@@ -46,6 +46,8 @@ Sprint 1473: AArch64 half HFAs use the FP stream for fixed arguments and results
 
 Sprint 1477: `zc_rv64_fp_record` counts `_Float16`/`__bf16` members as FP leaves. A half in an FP register is NaN-boxed (`zc_rv_box_half` sets bits 31:16, `flw` boxes the rest) because GCC callees move it with `fmv.s`. An unnamed half, or one past the FP registers, uses the integer convention in caller and callee. Open: `f16` through a nested function or a callback result (`cbret`, `nest`) is in the ratchet.
 
+Sprint 1478: half and bf16 returns are excluded from sibling tail calls, because the conversion after the call overwrote the FP return register. Nested functions use the FP ABI for halves in caller, prologue and return, as their pointer callers already did. `zc_load_half_result` NaN-boxes the result on RISC-V. Open: `nest-D7` in the ratchet.
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler

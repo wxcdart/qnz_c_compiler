@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1478: at `-O1` and above on AArch64 and RISC-V, `return f();` in a `_Float16` function no
+  longer returns zero. `_Float16` arguments and results of nested functions match GCC.
+
 - Sprint 1491: Joint 14 follow-up. `opt_vectorize` now guards every
   unknown-alias (`rel == 0`) load/store and multi-store WAW pair with
   a runtime overlap check to the scalar fallback clone (supporting

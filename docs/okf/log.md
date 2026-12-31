@@ -70,6 +70,10 @@ status: active
 - Sprint 1474 Joint 5 slice 1: ctor priority + destructor emission, matrix 0 silent
 
 ## 2026-12-30 — Updated `isa-backends.md`
+- **Sprint 1478** — a returned `_Float16` call result is no longer lost at
+  `-O1`+; nested functions use the FP ABI for halves.
+
+## 2026-12-30 — Updated `isa-backends.md`
 - **Sprint 1477** — RISC-V half record members use FP registers; unnamed and
   overflow halves use the integer convention; matrix gains `f16`.
 

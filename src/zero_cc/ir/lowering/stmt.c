@@ -195,6 +195,10 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
             zc_zt_is_quad(c, &cur_fn->return_type) || zc_zt_is_quad(c, &callee_fn->return_type) ||
             cur_fn->return_type.tag == TYPE_STRUCT || cur_fn->return_type.tag == TYPE_UNION ||
             callee_fn->return_type.tag == TYPE_STRUCT || callee_fn->return_type.tag == TYPE_UNION) return false;
+        /* A half result is converted after the call, which overwrites the FP
+         * return register before the epilogue (Sprint 1478). */
+        if (cur_fn->return_type.is_half || cur_fn->return_type.is_bf16 ||
+            callee_fn->return_type.is_half || callee_fn->return_type.is_bf16) return false;
         /* Return types compatibility */
         if (cur_fn->return_type.tag == TYPE_VOID) {
             /* Allowed: callee result discarded or void */
@@ -1727,7 +1731,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     zc_emit_cvtd2h(c, (uint32_t)hb, (uint32_t)res);
                 }
                 if (zc_half_fp_abi(c, &cur_fn2->return_type) &&
-                    !cur_fn2->is_ms_abi && !cur_fn2->is_nested &&
+                    !cur_fn2->is_ms_abi &&
                     !(c->tgt.isa == ISA_AARCH32 && cur_fn2->is_variadic)) {
                     /* No GPR->XMM move in the IR: round-trip the bits
                      * through a frame slot into xmm0 (the same trick
@@ -1738,7 +1742,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ir_emit_store(c, hb, BE(c)->fp_reg, -hb_off);
                     int haddr = zc_alloc_temp(c);
                     ir_emit_lea(c, haddr, BE(c)->fp_reg, -hb_off);
-                    ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)haddr);
+                    zc_load_half_result(c, hb, haddr);
                 } else {
                     ir_emit_mov_reg(c, VREG_0, hb);
                 }
@@ -1771,7 +1775,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     zc_emit_cvtd2bf(c, (uint32_t)hb, (uint32_t)res);
                 }
                 if (zc_bf16_fp_abi(c, &cur_fn2->return_type) &&
-                    !cur_fn2->is_ms_abi && !cur_fn2->is_nested &&
+                    !cur_fn2->is_ms_abi &&
                     !(c->tgt.isa == ISA_AARCH32 && cur_fn2->is_variadic)) {
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;
