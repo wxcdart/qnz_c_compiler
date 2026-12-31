@@ -63,8 +63,8 @@ typedef _Atomic size_t         atomic_size_t;
 typedef _Atomic ptrdiff_t      atomic_ptrdiff_t;
 
 /* C11 7.17.6: atomic flags */
-typedef _Atomic int atomic_flag;
-#define ATOMIC_FLAG_INIT 0
+typedef struct { _Atomic unsigned char __val; } atomic_flag;
+#define ATOMIC_FLAG_INIT {0}
 
 /* ---- C11 7.17.1: initializers ---- */
 #define ATOMIC_VAR_INIT(val) (val)
@@ -130,7 +130,12 @@ typedef _Atomic int atomic_flag;
 #define atomic_xor_fetch_explicit(obj, arg, order) __atomic_xor_fetch(obj, arg, order)
 
 /* ---- C11 7.17.6: atomic flags ---- */
-#define atomic_flag_test_and_set(obj)      __atomic_test_and_set(obj)
-#define atomic_flag_clear(obj)             __atomic_clear(obj)
+#ifdef __ZEROCC__
+#define atomic_flag_test_and_set(obj)      __atomic_test_and_set((unsigned char *)&(obj)->__val)
+#define atomic_flag_clear(obj)             __atomic_clear((unsigned char *)&(obj)->__val)
+#else
+#define atomic_flag_test_and_set(obj)      __atomic_test_and_set((unsigned char *)&(obj)->__val, __ATOMIC_SEQ_CST)
+#define atomic_flag_clear(obj)             __atomic_clear((unsigned char *)&(obj)->__val, __ATOMIC_SEQ_CST)
+#endif
 
 #endif /* _ZERO_CC_STDATOMIC_H */

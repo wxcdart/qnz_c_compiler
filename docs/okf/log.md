@@ -19,6 +19,9 @@ status: active
 - Sprint 1505 (Joint 6.1): symbol binding (private/weak) and visibility (hidden/protected) across C attributes, ZIR, ELF writer, and text asm.
 
 ## 2026-12-31 — Updated `isa-backends.md`
+- **Sprint 1508** — repo include headers mirror the built-in ones.
+
+## 2026-12-31 — Updated `isa-backends.md`
 - **Sprint 1507** — built-in prototypes match musl.
 
 ## 2026-12-31 — Updated `isa-backends.md`
@@ -474,6 +477,3 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 ## 2026-12-26 — Updated `abi-sysv-x86_64.md`
 - Sprint 1302: `__int128` argument placement.
 - Sprint 1301: a 9-16B record argument never splits between registers and stack.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1300: x86-64 record return query over the ABI view.

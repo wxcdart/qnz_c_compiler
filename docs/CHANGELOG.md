@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1508: the repo's `include/stdatomic.h` and `include/threads.h` now match the built-in
+  headers, so the 1504 and 1507 fixtures build with the host compiler under `make all`.
+  `include/stdatomic.h` `atomic_flag` now works when built by GCC.
+
 - Sprint 1507: built-in header prototypes now match musl for `qsort`, `setvbuf`, `readlink`,
   `chmod`, `mkdir`, `getopt`, `sbrk`, `ioctl`, `getpwnam_r`, `getpwuid_r`, `thrd_sleep` and
   `cnd_timedwait`, so repeating a standard declaration no longer conflicts. `unistd.h` declares
