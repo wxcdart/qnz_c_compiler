@@ -146,8 +146,8 @@ static const char *zc_sys_linker_name(ZeroCCISA isa) {
     switch (isa) {
     case ISA_AARCH64: return "aarch64-linux-gnu-gcc";
     case ISA_AARCH32: return "arm-linux-gnueabihf-gcc";
-    case ISA_RISCV64:
-    case ISA_RISCV32: return "riscv64-linux-gnu-gcc";
+    case ISA_RISCV64: return "riscv64-linux-gnu-gcc";
+    case ISA_RISCV32: return "riscv32-linux-gnu-gcc";
     default:          return "gcc";
     }
 }

@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1533 | [machine-code emitter passes a by-value struct over 256 bytes that is the only stack argument](in-flight/1533.md) | Instinct compiler lane | claimed | `320d71a7dcf1b99f9a33875f4a2ae9f2ad1c012c` | 2027-01-07T17:45:28-05:00 |  |
-| 1534 | [Restore RV32 executable own-linker fallback (scope riscv64-linux-gnu-gcc probe to RV32 -shared only)](in-flight/1534.md) | Walter Chang | claimed | `4b0fdd6b` | 2027-01-07T18:18:00-05:00 |  |
 
 ## Parked claims
 

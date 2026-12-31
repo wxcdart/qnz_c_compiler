@@ -2103,7 +2103,7 @@ int main(int argc, char **argv) {
         !opts.emit_object && !opts.emit_asm && !opts.emit_preproc && !opts.run_mode &&
         opts.output_file) {
         ZeroCCISA probe_isa = parse_target_arch(opts.target_arch);
-        const char *sys_ld = zc_sys_linker_name(probe_isa);
+        const char *sys_ld = (probe_isa == ISA_RISCV32 && opts.is_shared) ? "riscv64-linux-gnu-gcc" : zc_sys_linker_name(probe_isa);
         char probed_sr[1024];
         if (opts.force_static) {
             opts.zerocc_link = 1;

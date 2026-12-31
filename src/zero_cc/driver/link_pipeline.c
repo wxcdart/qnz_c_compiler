@@ -1277,7 +1277,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
 
     if (target_isa == ISA_RISCV32 && opts->is_shared) {
         snprintf(cmd, sizeof(cmd),
-                 "riscv64-linux-gnu-gcc -march=rv32gc -mabi=ilp32 -shared -Wl,-z,text -nostdlib "
+                 "riscv64-linux-gnu-gcc -march=rv32gc -mabi=ilp32d -shared -Wl,-z,text -nostdlib "
                  "%s -o %s%s%s 2>&1",
                  all_objs, output, lib_args, gc_args);
     } else if (target_isa == ISA_RISCV32) {

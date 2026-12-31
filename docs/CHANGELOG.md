@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Sprint 1534: Restored RV32 executable own-linker fallback regressed in Sprint 1517.
+  Reverted `zc_sys_linker_name(ISA_RISCV32)` in `src/zero_cc/driver/driver_sysroot.h` back
+  to `riscv32-linux-gnu-gcc` and scoped the `riscv64-linux-gnu-gcc` PATH probe in
+  `src/main.c` strictly to `ISA_RISCV32 && opts.is_shared` (using `-mabi=ilp32d` in
+  `src/zero_cc/driver/link_pipeline.c` to match `ZC_EF_RISCV_FLOAT_ABI_DOUBLE`), fixing
+  `ilp32_fuzz.py` RV32 double-float vs soft-float link failures while keeping RV32 `-shared`
+  passing in `make test-pic`.
+
 - Sprint 1522: Joint 10.4c own-linker `ET_DYN` input reader (`DT_SONAME` -> `DT_NEEDED`),
   `-shared --zerocc-link` driver wiring, and empty-`PATH` hermetic `.so` gate. Added
   `zc_elf_dyn_inspect()` in `src/zero_cc/linker/elf_reader.{h,c}` reading `.dynamic`
