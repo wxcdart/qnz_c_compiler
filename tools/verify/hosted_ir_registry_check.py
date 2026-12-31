@@ -99,7 +99,7 @@ def check(repo):
                 continue
             covered.add(pair[1])
         row = sig.get(op)
-        if row is None or len(row) != 8:
+        if row is None or len(row) != 9:
             problems.append("%s: no signature row" % op)
             continue
         slot_sig = dict(zip(("dest", "src1", "src2", "label", "imm"), row[:5]))

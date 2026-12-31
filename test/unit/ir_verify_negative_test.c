@@ -35,6 +35,8 @@ static Instr mk(uint16_t op, uint32_t d, uint32_t s1, uint32_t s2, uint16_t lbl)
 #define IMM(d)    mk(OP_MOV_IMM, d, T, T, 0)
 #define ADD(d,a,b) mk(OP_ADD, d, a, b, 0)
 static Instr addw(uint32_t d, uint32_t a, uint32_t b, uint8_t w) { Instr in = mk(OP_ADD, d, a, b, 0); in.width = w; return in; }
+/* Sprint 1532: stamp the call payload (call_fp_regs/call_ret_size) on an instr. */
+static Instr callp(Instr in, uint8_t fp, uint8_t ret) { in.call_fp_regs = fp; in.call_ret_size = ret; return in; }
 #define RET()     mk(OP_RET, T, T, T, 0)
 
 #define INT ZC_VMODE_INTERNAL
@@ -126,6 +128,16 @@ int main(void) {
     { "ok: ADD width 4", AOT, 3, { IMM(20), addw(21, 20, 20, 4), RET() }, 0, ZC_V_NONE },
     { "ok: ADD width 12", AOT, 3, { IMM(20), addw(21, 20, 20, 12), RET() }, 0, ZC_V_NONE },
     { "ok: ADD width 3 in INTERNAL mode is not checked", INT, 2, { IMM(20), addw(21, 20, 20, 3) }, 0, ZC_V_NONE },
+    /* Sprint 1532: call-payload containment (ZC_V_PAYLOAD, AOT_FULL only).
+     * OP_CALL alone declares ZC_SIG_PAYLOAD_CALL; OP_CALL_INDIRECT has no
+     * producer and must not carry the fields either. */
+    { "ADD with call_fp_regs", AOT, 2, { IMM(20), callp(ADD(21, 20, 20), 2, 0) }, 1, ZC_V_PAYLOAD },
+    { "ADD with call_ret_size", AOT, 2, { IMM(20), callp(ADD(21, 20, 20), 0, 16) }, 1, ZC_V_PAYLOAD },
+    { "CALL_INDIRECT with call payload", AOT, 3, { IMM(20), callp(mk(OP_CALL_INDIRECT, 1, 20, T, 0), 1, 16), RET() }, 1, ZC_V_PAYLOAD },
+    { "CALL_ARG with call payload", AOT, 4, { IMM(20), mk(OP_CALL, 3, 20, 20, 0), callp(mk(OP_CALL_ARG, T, 20, T, 0), 3, 0), RET() }, 1, ZC_V_PAYLOAD },
+    { "ok: CALL with call payload", AOT, 2, { callp(mk(OP_CALL, 0, T, T, 0), 2, 16), RET() }, 0, ZC_V_NONE },
+    { "ok: ADD call payload in INTERNAL mode is not checked", INT, 3, { IMM(20), callp(ADD(21, 20, 20), 2, 16), RET() }, 0, ZC_V_NONE },
+    { "CALL call payload in HOSTED_V1 stays ZC_V_IMM_RANGE", HOS, 2, { callp(mk(OP_CALL, 0, T, T, 0), 2, 0), RET() }, 1, ZC_V_IMM_RANGE },
     /* limits */
     { "more instructions than max_instrs", INT, 4, { IMM(20), IMM(21), IMM(22), IMM(23) }, -1, ZC_V_LIMIT, 3 },
     { "a temp above max_temps", INT, 2, { IMM(20), ADD(21, 20, 20) }, -1, ZC_V_LIMIT, 0, 10 },

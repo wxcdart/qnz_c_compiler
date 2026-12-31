@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+- Sprint 1532: Joint 6 ratchet — opcode payload schema in `ZcOpSig` and
+  AOT_FULL call-payload containment. Each of the 545 signature rows now
+  carries a payload mask naming which packed `Instr` payload fields the
+  opcode may carry (cond/width/alias/call/imm64 bits declared as
+  vocabulary); only the call bit is populated this slice: `OP_CALL` alone
+  declares `ZC_SIG_PAYLOAD_CALL`, and the verifier rejects a set
+  `call_fp_regs`/`call_ret_size` on any other opcode in AOT_FULL
+  (`ZC_V_PAYLOAD`, `OP_CALL_INDIRECT` included — it has no producer and
+  its emitter ignores both fields). HOSTED_V1 keeps its stricter
+  both-must-be-0 rule and INTERNAL is unchanged, so no producer or
+  emitter behavior moves. `ir_contract_check.py` baseline gains
+  `payload_schema_bits: 5`, `payload_call_ops: [OP_CALL]`,
+  `payload_enforced_aot_full: True`, `payload_undeclared_ops: 545 -> 544`
+  (20 contracts; the undeclared count only moves down as later slices
+  populate the remaining bits). No opcode, `Instr` layout (39B/16
+  fields), textual IR, or ABI change.
+
 - Sprint 1527: Joint 6 ratchet — the per-temp type tag is now the named
   `ZcTypeRef` boundary type and its table grows with temp ids instead of
   stopping at the old 65535 cap, so churned functions keep frontend type

@@ -19,6 +19,8 @@ REPO = find_repo_root()
 IR_H = REPO / "src/zero_cc/ir/ir.h"
 IR_C = REPO / "src/zero_cc/ir/ir.c"
 VERIFY_C = REPO / "src/zero_cc/ir/ir_verify.c"
+VERIFY_H = REPO / "src/zero_cc/ir/ir_verify.h"
+SIG_H = REPO / "src/zero_cc/ir/ir_opcode_sig.h"
 ZIR_H = REPO / "src/zero_cc/ir/zir_print.h"
 
 # Ratchet baseline: exact current facts. Update only with the change
@@ -37,6 +39,16 @@ BASELINE = {
     "zir_symbol_qualifiers": True,         # Sprint 1505 (Joint 6.1): ZcZirBinding + ZcZirVisibility
     "pseudo_ops": ["OP_ASM_ARG", "OP_ASM_LABEL", "OP_CALL_ARG",
                    "OP_CALL_FPSLOT", "OP_CALL_RANGE"],
+    # Sprint 1532 (Joint 6): payload mask on ZcOpSig. Before: 545 rows,
+    # 0 payload declarations, call payload contained only by HOSTED_V1's
+    # both-must-be-0 rule. After: OP_CALL alone declares the call payload
+    # and AOT_FULL enforces containment (ZC_V_PAYLOAD); the undeclared
+    # count only moves down as later slices populate cond/width/alias/
+    # imm64 bits.
+    "payload_schema_bits": 5,
+    "payload_call_ops": ["OP_CALL"],
+    "payload_enforced_aot_full": True,
+    "payload_undeclared_ops": 544,
     "verifier_adjacency_refs": 5,  # pseudo ops named in ir_verify.c
     # cleanup (stale claims; Sprint 746 & Sprint 1506 cleared all stale comments)
     "stale_opcode_comment": None,
@@ -49,11 +61,17 @@ FIELD_BYTES = {"uint8_t": 1, "int8_t": 1, "uint16_t": 2, "int16_t": 2,
                "uint32_t": 4, "int32_t": 4, "uint64_t": 8, "int64_t": 8}
 
 
-def facts(ir_h=IR_H, ir_c=IR_C, verify_c=VERIFY_C, zir_h=ZIR_H):
+def facts(ir_h=IR_H, ir_c=IR_C, verify_c=VERIFY_C, zir_h=ZIR_H,
+          verify_h=VERIFY_H, sig_h=SIG_H):
     h = ir_h.read_text()
     c = ir_c.read_text()
     v = verify_c.read_text()
     z = zir_h.read_text() if zir_h.exists() else ""
+    vh = verify_h.read_text() if verify_h.exists() else ""
+    sig = sig_h.read_text() if sig_h.exists() else ""
+    sig_rows = re.findall(r"case (OP_[A-Z0-9_]+): return \(ZcOpSig\)\{([^}]*)\};", sig)
+    payload_declared = [op for op, body in sig_rows
+                        if len(body.split(",")) == 9 and "ZC_SIG_PAYLOAD_" in body.split(",")[8]]
     enum = re.search(r"typedef enum \{(.*?)\n\} Opcode;", h, re.S)
     body_enum = re.sub(r"/\*.*?\*/", "", enum.group(1), flags=re.S) if enum else ""
     ops = re.findall(r"\b(OP_[A-Z0-9_]+)\b", body_enum)
@@ -82,6 +100,12 @@ def facts(ir_h=IR_H, ir_c=IR_C, verify_c=VERIFY_C, zir_h=ZIR_H):
         "reg_flags_distinct_from_none": (reg_flags is not None and reg_flags != 0 and reg_flags != flags_none),
         "zir_symbol_qualifiers": ("ZcZirBinding" in z and "ZcZirVisibility" in z),
         "pseudo_ops": pseudo,
+        "payload_schema_bits": len(re.findall(r"#define\s+ZC_SIG_PAYLOAD_\w+", sig)),
+        "payload_call_ops": sorted(op for op, body in sig_rows
+                                   if len(body.split(",")) == 9
+                                   and "ZC_SIG_PAYLOAD_CALL" in body.split(",")[8]),
+        "payload_enforced_aot_full": ("ZC_V_PAYLOAD" in vh and "ZC_V_PAYLOAD" in v),
+        "payload_undeclared_ops": len(sig_rows) - len(payload_declared),
         "verifier_adjacency_refs": sum(1 for o in pseudo if o in v),
         "stale_opcode_comment": grab(r"Opcode definitions - (\d+) opcodes", h),
         "stale_instr_bytes_comment": grab(r"Instruction structure - (\d+) bytes", h),

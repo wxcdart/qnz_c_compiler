@@ -19,6 +19,17 @@ def main():
         h2.write_text(chk.IR_H.read_text().replace("#define REG_FLAGS  1", "#define REG_FLAGS 255"))
         assert chk.facts(ir_h=h2)["reg_flags_distinct_from_none"] is False
         assert chk.facts(ir_h=h2) != chk.BASELINE
+        # Sprint 1532: dropping OP_CALL's payload declaration, or the
+        # AOT_FULL enforcement, moves the ratchet.
+        sg = Path(d) / "ir_opcode_sig.h"
+        sg.write_text(chk.SIG_H.read_text().replace(", ZC_SIG_PAYLOAD_CALL};", ", 0};"))
+        assert chk.facts(sig_h=sg)["payload_call_ops"] == []
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 545
+        assert chk.facts(sig_h=sg) != chk.BASELINE
+        vc = Path(d) / "ir_verify.c"
+        vc.write_text(chk.VERIFY_C.read_text().replace("ZC_V_PAYLOAD", "ZC_V_IMM_RANGE"))
+        assert chk.facts(verify_c=vc)["payload_enforced_aot_full"] is False
+        assert chk.facts(verify_c=vc) != chk.BASELINE
     print("test_ir_contract_check: ok")
     return 0
 

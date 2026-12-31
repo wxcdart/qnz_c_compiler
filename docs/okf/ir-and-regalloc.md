@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-31T14:17:44Z
+timestamp: 2026-12-31T22:45:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -110,7 +110,14 @@ renumbering by liveness compacts IDs to peak-live density (below).
   call-argument stream (below), width range (`ZC_V_WIDTH_RANGE`: arithmetic
   width in 0,1,2,4,9,10,12), flag-register sentinel range (`ZC_V_FLAGS_RANGE`,
   Sprint 1506: `flags_out`/`flags_in` in `{0, REG_FLAGS, FLAGS_NONE}`, plus
-  legacy `0xFE` in AOT_FULL only), and SVE operand roles (PTRUE/PFALSE/WHILELT/
+  legacy `0xFE` in AOT_FULL only), call-payload containment
+  (`ZC_V_PAYLOAD`, Sprint 1532: `ZcOpSig` carries a payload mask naming
+  which packed `Instr` payload fields an opcode may carry —
+  cond/width/alias/call/imm64 bits declared, only the call bit populated:
+  `OP_CALL` alone declares `ZC_SIG_PAYLOAD_CALL`, so in AOT_FULL a set
+  `call_fp_regs`/`call_ret_size` anywhere else, `OP_CALL_INDIRECT`
+  included, is rejected; HOSTED_V1 keeps its stricter both-must-be-0
+  rule, INTERNAL is unchecked), and SVE operand roles (PTRUE/PFALSE/WHILELT/
   ST1 define no temp, other `OP_SVE_*` define `temp_dest`; predicates are
   not temps, so there is no predicate ordering check — Sprint 312).
   An indirect jump reaches only address-taken labels (`OP_LEA_LABEL`
@@ -119,8 +126,8 @@ renumbering by liveness compacts IDs to peak-live density (below).
   (Sprint 413). Unreachable blocks are counted warnings, not errors.
   NULL options are rejected (-1); `ZC_OPT_SKIP` prints a warning; both
   verify gates count ir-verify-note fallbacks (0 as of Sprint 431).
-  Gates: 60-case negative suite `test/unit/ir_verify_negative_test.c`
-  (54 reject with a named check, 6 accept), mutation fuzz
+  Gates: negative suite `test/unit/ir_verify_negative_test.c`
+  (reject cases name their check; accept cases pin the unchecked modes), mutation fuzz
   `tools/verify/ir_verify_fuzz.sh` (200000 inputs as of Sprint 415, no
   crash/sanitizer report/nondeterminism), corpus gate
   `make test-verify-ir-corpus` (c-torture compile+execute at -O2,
@@ -149,7 +156,12 @@ renumbering by liveness compacts IDs to peak-live density (below).
   (`temp_tag_cap: 65535 -> None`, `temp_type_ref: True`); `REG_FLAGS`
   separated from the flags-none value 255 in Sprint 1506; five
   pseudo-instructions `OP_CALL_ARG`/`OP_CALL_FPSLOT`/`OP_CALL_RANGE`/
-  `OP_ASM_ARG`/`OP_ASM_LABEL` with verifier adjacency checks. Cleanup
+  `OP_ASM_ARG`/`OP_ASM_LABEL` with verifier adjacency checks; payload
+  schema since Sprint 1532 (`payload_schema_bits: 5`,
+  `payload_call_ops: [OP_CALL]`, `payload_enforced_aot_full: True`,
+  `payload_undeclared_ops: 545 -> 544`, moving only down as later slices
+  populate the cond/width/alias/imm64 bits; 20 contracts at baseline).
+  Cleanup
   items tracked separately (stale 51-opcode/32-byte/`TEMP_NONE (0xFFFF)`
   comments, duplicate `REG_FLAGS`). Any drift fails until the baseline
   moves with the change. Schema/payload separation from the packed

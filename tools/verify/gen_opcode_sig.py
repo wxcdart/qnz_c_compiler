@@ -39,8 +39,9 @@ def main():
         if dest != "ZC_SIG_REQ": cls = "ZC_SIGC_NONE"
         else: cls = "ZC_SIGC_VEC" if sd else ("ZC_SIGC_FP" if fl else "ZC_SIGC_INT")
         rev = "ZC_SIG_UNREVIEWED" if cnt == 0 else ("ZC_SIG_CORPUS" if cnt >= 3 else "ZC_SIG_DRAFT")
-        rows.append("        case OP_%s: return (ZcOpSig){%s, %s, %s, %s, %s, %s, %s, ZC_SIG_MODES_INTERNAL};" %
-                    (n, dest, src1, src2, label, imm, cls, rev))
+        rows.append("        case OP_%s: return (ZcOpSig){%s, %s, %s, %s, %s, %s, %s, ZC_SIG_MODES_INTERNAL, %s};" %
+                    (n, dest, src1, src2, label, imm, cls, rev,
+                     "ZC_SIG_PAYLOAD_CALL" if n == "CALL" else "0"))
     hdr = '''#ifndef ZERO_CC_IR_OPCODE_SIG_H
 #define ZERO_CC_IR_OPCODE_SIG_H
 
@@ -61,12 +62,18 @@ typedef enum { ZC_SIGC_NONE = 0, ZC_SIGC_INT, ZC_SIGC_FP, ZC_SIGC_VEC } ZcSigCla
 typedef enum { ZC_SIG_UNREVIEWED = 0, ZC_SIG_DRAFT, ZC_SIG_CORPUS, ZC_SIG_HAND } ZcSigReview;
 #define ZC_SIG_MODES_INTERNAL 0x3u   /* INTERNAL | AOT_FULL; HOSTED_V1 is bit 0x4, unused so far */
 #define ZC_SIG_MODE_HOSTED_V1 0x4u
+#define ZC_SIG_PAYLOAD_COND  0x01u
+#define ZC_SIG_PAYLOAD_WIDTH 0x02u
+#define ZC_SIG_PAYLOAD_ALIAS 0x04u
+#define ZC_SIG_PAYLOAD_CALL  0x08u
+#define ZC_SIG_PAYLOAD_IMM64 0x10u
 
 typedef struct {
     uint8_t dest, src1, src2, label, imm;
     uint8_t dest_class;
     uint8_t review;
     uint8_t modes;
+    uint8_t payload;
 } ZcOpSig;
 
 static inline ZcOpSig ir_opcode_sig(Opcode op) {

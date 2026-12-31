@@ -10,7 +10,8 @@ switch:
   * no `default:` (so -Wswitch flags a new opcode that has no row)
   * OP__COUNT is the last enumerator
 Stage 3 (Sprint 407): ir_opcode_sig.h has exactly one signature row per opcode
-(`case OP_X: return (ZcOpSig){...};`, no default, eight fields), and the rows
+(`case OP_X: return (ZcOpSig){...};`, no default, nine fields since
+Sprint 1532 added the payload mask), and the rows
 agree with ir_opcode_class.h and the review rules:
   * an opcode flagged IR_OPF_JMP or IR_OPF_CBRANCH (except the indirect and
     label-address jumps) has a label slot of REQ or OPT
@@ -54,8 +55,8 @@ def sig_problems(real, ir_h):
     for c, body in rows:
         seen[c] = seen.get(c, 0) + 1
         fields[c] = [x.strip() for x in body.split(",")]
-        if len(fields[c]) != 8:
-            out.append("sig row %s has %d fields, want 8" % (c, len(fields[c])))
+        if len(fields[c]) != 9:
+            out.append("sig row %s has %d fields, want 9" % (c, len(fields[c])))
     for c, k in seen.items():
         if k > 1: out.append("duplicate sig row %s" % c)
         if c not in real: out.append("sig row for non-opcode %s" % c)
@@ -71,19 +72,25 @@ def sig_problems(real, ir_h):
         jumps -= {"OP_JMP_INDIRECT", "OP_JMP_LABEL"}
     for j in sorted(jumps):
         r = fields.get(j)
-        if r and len(r) == 8 and r[3] not in ("ZC_SIG_REQ", "ZC_SIG_OPT"):
+        if r and len(r) == 9 and r[3] not in ("ZC_SIG_REQ", "ZC_SIG_OPT"):
             out.append("jump %s has label slot %s, want REQ or OPT" % (j, r[3]))
     hl = ir_h.parent.parent.parent.parent / "tools/verify/hosted_v1_ops.txt"
     if hl.exists():
         want = {"OP_" + l.strip() for l in hl.read_text().splitlines() if l.strip() and not l.startswith("#")}
-        have = {c for c, r in fields.items() if len(r) == 8 and "ZC_SIG_MODE_HOSTED_V1" in r[7]}
+        have = {c for c, r in fields.items() if len(r) == 9 and "ZC_SIG_MODE_HOSTED_V1" in r[7]}
         for c in sorted(want - have): out.append("%s is in hosted_v1_ops.txt but its row has no HOSTED_V1 bit" % c)
         for c in sorted(have - want): out.append("%s has the HOSTED_V1 bit but is not in hosted_v1_ops.txt" % c)
     else:
         out.append("tools/verify/hosted_v1_ops.txt is missing")
+    payload_bits = {"ZC_SIG_PAYLOAD_COND", "ZC_SIG_PAYLOAD_WIDTH",
+                    "ZC_SIG_PAYLOAD_ALIAS", "ZC_SIG_PAYLOAD_CALL",
+                    "ZC_SIG_PAYLOAD_IMM64"}
     for c, r in fields.items():
-        if len(r) != 8:
+        if len(r) != 9:
             continue
+        for tok in (t.strip() for t in r[8].split("|")):
+            if tok != "0" and tok not in payload_bits:
+                out.append("sig row %s payload %r is not 0 or a ZC_SIG_PAYLOAD_* bit" % (c, tok))
         if r[6] == "ZC_SIG_UNREVIEWED" and r[7] != "ZC_SIG_MODES_INTERNAL":
             out.append("unreviewed row %s sets modes %s, want only ZC_SIG_MODES_INTERNAL" % (c, r[7]))
         if r[6] in ("ZC_SIG_UNREVIEWED", "ZC_SIG_DRAFT"):

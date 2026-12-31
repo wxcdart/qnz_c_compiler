@@ -235,6 +235,21 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
                        "%s: invalid flags_out=%u or flags_in=%u",
                        ir_opcode_name((Opcode)in->op),
                        (unsigned)in->flags_out, (unsigned)in->flags_in);
+            /* Sprint 1532 (Joint 6): call-payload containment in AOT_FULL.
+             * Every producer of call_fp_regs/call_ret_size anchors on OP_CALL
+             * (the only row declaring ZC_SIG_PAYLOAD_CALL); OP_CALL_INDIRECT
+             * has no producer and its emitter ignores both fields, so a set
+             * field anywhere else is payload escaping its schema. HOSTED_V1
+             * keeps its stricter both-must-be-0 rule below (ZC_V_IMM_RANGE),
+             * so this check is AOT_FULL-only and never double-reports. */
+            if (opts->mode == ZC_VMODE_AOT_FULL &&
+                (in->call_fp_regs != 0 || in->call_ret_size != 0) &&
+                !(sg.payload & ZC_SIG_PAYLOAD_CALL))
+                REPORT(i, ZC_V_PAYLOAD, ZC_VSLOT_NONE,
+                       "%s: call payload (call_fp_regs=%u, call_ret_size=%u) "
+                       "is only declared on OP_CALL",
+                       ir_opcode_name((Opcode)in->op),
+                       (unsigned)in->call_fp_regs, (unsigned)in->call_ret_size);
             if (opts->mode == ZC_VMODE_HOSTED_V1) {
                 const char *name = ir_opcode_name((Opcode)in->op);
                 if (in->op == OP_COND_SET && in->cond > CC_NE)

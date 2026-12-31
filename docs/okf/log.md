@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T21:41:00Z
+timestamp: 2026-12-31T22:45:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `ir-and-regalloc.md`
+- Sprint 1532: Joint 6 ratchet — ZcOpSig payload mask (cond/width/alias/call/imm64 bits), OP_CALL alone declares the call payload, AOT_FULL ZC_V_PAYLOAD containment; ir_contract_check payload rows (undeclared 545 -> 544).
 
 ## 2026-12-31 — Updated `frontend-and-types.md`
 - Sprint 1531: sizeof through a pointer declared before a block-scope struct definition is no longer 0.

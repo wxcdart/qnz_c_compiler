@@ -57,14 +57,18 @@ typedef enum {
     ZC_V_COND_RANGE,         /* COND_SET condition outside 0..5, or cond set on another hosted op */
     ZC_V_IMM_RANGE,          /* hosted immediate/encoding field out of range (HOSTED_V1 only) */
     ZC_V_SYMBOL,             /* hosted symbol immediate is not a valid symbol name (HOSTED_V1 only) */
-    ZC_V_FLAGS_RANGE         /* flags_out/flags_in carries an invalid flag-register sentinel (not INTERNAL mode) */
+    ZC_V_FLAGS_RANGE,        /* flags_out/flags_in carries an invalid flag-register sentinel (not INTERNAL mode) */
+    ZC_V_PAYLOAD             /* call payload on an opcode whose signature declares none (AOT_FULL only; Sprint 1532) */
 } ZcIrCheck;
 
 typedef enum { ZC_VSLOT_NONE = 0, ZC_VSLOT_DEST, ZC_VSLOT_SRC1, ZC_VSLOT_SRC2 } ZcIrSlot;
 
 /* INTERNAL keeps today's relaxed rules (what -fverify-ir runs). AOT_FULL and
  * HOSTED_V1 also check operand shape against ir_opcode_sig.h (Sprint 408): an
- * opcode below OP__COUNT, REQ operands present, NONE operands TEMP_NONE. The
+ * opcode below OP__COUNT, REQ operands present, NONE operands TEMP_NONE.
+ * AOT_FULL additionally enforces call-payload containment (Sprint 1532): only
+ * an opcode whose signature payload mask carries ZC_SIG_PAYLOAD_CALL (OP_CALL)
+ * may set call_fp_regs/call_ret_size. The
  * HOSTED_V1 additionally checks producer payload encodings (cond/width
  * placement, call-stream fields, symbol immediates, alias-group
  * containment); operand class, call-signature and RET-class checks need
