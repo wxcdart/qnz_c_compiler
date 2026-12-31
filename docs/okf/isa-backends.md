@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-31T18:05:00Z
+timestamp: 2026-12-31T23:04:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1294,6 +1294,15 @@ In variadic functions a plain 8- or 16-byte vector, named or not, takes one SIMD
 register the same way (Sprint 1415).
 Nested-function stubs treat a plain vector as a one-member aggregate, reading it from the
 SIMD register and handing the nested function its internal GPR image (Sprint 1416).
+
+## Large by-value argument as the only argument (Sprint 1533)
+
+The x86-64 machine-code emitter (`mc/call.c`) pushes a by-value record over
+256 bytes (more than 32 chunks) as a stack range that has no `OP_CALL_ARG` of
+its own. The range count must therefore raise `n_stack` whether or not the call
+has other arguments; before 1533 a lone large record was never pushed and the
+callee read garbage at every `-O` level (`-S` output was correct). Guard:
+`test/jit/abi_large_struct_only_stack_arg.c`.
 
 ## Related concepts
 

@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T23:05:06Z
+timestamp: 2026-12-31T23:04:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `isa-backends.md`
+- Sprint 1533: the x86-64 machine-code emitter now pushes a by-value record over 256 bytes when it is the only argument.
 
 ## 2026-12-31 — Updated `own-linker.md`
 - Sprint 1522: Joint 10.4c ET_DYN input reader (DT_SONAME -> DT_NEEDED), -shared --zerocc-link driver wiring, and empty-PATH hermetic .so gate (test-pic 58/58, test-sysroot 28/28)

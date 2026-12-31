@@ -322,11 +322,13 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
                 if (pos + 1 > n_stack) n_stack = pos + 1;
             }
         }
-        if (range_count > 0 && range_pos + range_count > n_stack)
-            n_stack = range_pos + range_count;
     } else {
         n_stack = (arg_count > int_arg_count) ? arg_count - int_arg_count : 0;
     }
+    /* A range argument has no OP_CALL_ARG of its own: when it is the only
+     * argument, total_arg_count is 0 and its pushes still have to happen. */
+    if (range_count > 0 && range_pos + range_count > n_stack)
+        n_stack = range_pos + range_count;
     int slot_sz = zc_target_slot_size(c);
     int stack_bytes = n_stack * slot_sz;
     /* Pad the outgoing area so its base keeps the frame's alignment:
