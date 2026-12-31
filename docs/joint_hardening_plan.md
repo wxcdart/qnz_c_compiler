@@ -602,18 +602,34 @@ Staged, each stage gated before the next is claimed:
   `dlopen` smoke, `-fPIE -pie`, and driver flag contracts; plus
   `driver_mode_matrix.py` 0 silent cells with 9/13 `shared` rows `ok`
   and the 4 Stage-2 TLS/`zero_rt` rows `diag`).
-- **Stage 2:** TLS initial-exec for `.so` use; zero_rt as a `.so`,
-  hidden-by-default with an explicit export list; errno/malloc
-  interposition policy decided. Unlocks a dynamic-musl userland and
-  Python-extension-shaped libraries.
-- **Stage 3 (only if needed):** full PIC — the classification gains a
-  preemptible-defined → GOT outcome, the optimizer honors the preemption
-  boundary (no const-prop/inlining across it), TLS GD, copy-reloc
-  avoidance. Gate: LD_PRELOAD interposition differential against gcc.
-  Stages 1–2 are not discarded; same function, one more row.
-- **Stage 4 (separable, only for no-host-ld):** own-linker ET_DYN
-  synthesis (.dynsym/GNU hash/PT_DYNAMIC/.got/.plt, dynamic relocation
-  conversion) — reopens Joint 8 territory.
+- **Stage 2 (~2 sprints, x86-64):** Initial-Exec TLS (`R_X86_64_GOTTPOFF`
+  for `OP_TLS_LEA` under `pic_mode`, closing `tls_scalar`/`tls_struct` in
+  `shared` mode); PIC `zero_rt` (`zero_rt_pic.a` / `libzero_rt.so`,
+  hidden-by-default with an explicit `zc_*` export list, closing
+  `int128_helpers`/`overflow128`); errno/malloc interposition policy
+  decided. Unlocks a dynamic-musl userland and Python-extension-shaped
+  libraries (13/13 `shared` rows `ok` in `driver_mode_matrix.py`).
+- **Stage 3 (only if needed, ~4–5 sprints):** full PIC —
+  10.3a: `ZcPicMode` enum (`NONE`/`PIE`/`SHLIB_NO_INTERPOSE`/`SHLIB_INTERPOSE`),
+  preemption-aware `zc_*_binds_locally()` + optimizer/inline/const-prop
+  audit + copy-reloc avoidance (`-fPIE` vs `-fPIC`), gated by `LD_PRELOAD`
+  interposition differential against `gcc -shared -fPIC -fsemantic-interposition`;
+  10.3b: General-Dynamic TLS (`R_X86_64_TLSGD` 16-byte relaxable sequence
+  + `__tls_get_addr` call-clobber modeling before regalloc), gated by
+  multi-threaded `pthread` + `dlopen` `.so` TLS differential;
+  10.3c–d: cross-ISA PIC (`aarch64` `ADRP+:got:`, `riscv64`/`riscv32`
+  `AUIPC+:got_pcrel_hi:`, `aarch32` `GOT_PREL`) + QEMU `.so` gates.
+  Stages 1–2 are not discarded; same `addr_mat.h` classifier, one more row.
+- **Stage 4 (separable, only for no-host-ld, ~3–4 sprints):** own-linker
+  `ET_DYN` synthesis in `src/zero_cc/linker/` — 10.4a: strict RX/RW
+  `PT_LOAD` segments, `.dynsym`/`.dynstr`, `.gnu.hash`, `PT_DYNAMIC`,
+  `.got` (`GLOB_DAT`/`RELATIVE`), `.init_array`/`.fini_array`; 10.4b:
+  eager-binding (`DF_BIND_NOW`) `.plt`/`.rela.plt` (`JUMP_SLOT`) for
+  undefined imports; 10.4c: `ET_DYN` input reader (`DT_NEEDED`/`DT_SONAME`)
+  + driver `-shared --zerocc-link` + empty-`PATH` sysroot `.so` gate;
+  10.4d (optional): cross-ISA `ET_DYN`. Reopens Joint 8 territory. See
+  [joint-6-10-ir-pic-inventory.md](joint-6-10-ir-pic-inventory.md) Part 4
+  for the slice-by-slice breakdown.
 
 Invariants from stage 1: binding/visibility is carried in IR (a Joint 6
 row), and the optimizer queries the classification function even when the

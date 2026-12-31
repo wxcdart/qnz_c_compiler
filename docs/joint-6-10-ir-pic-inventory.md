@@ -66,3 +66,56 @@ Under Stage 0, `-fPIC`/`-fPIE` only set `disable_fib_loop` (`driver_opts.h:107-1
 1. ~~**Joint 6.1**~~ (**Landed Sprint 1505**): Carry symbol binding (`default`/`private`/`weak`) and visibility (`default`/`hidden`/`protected`) in `ZeroCCFunction`/`ZeroCCGlobalVar`, ZIR (`ZcZirDecl`, `zir_print.c`, `zir_load.c`, `zir_backend.c`), `elf_writer.c` (`elf_writer_set_last_symbol_visibility`), text asm (`asm_emitter.c`, `driver_asm.h`), and `__attribute__((visibility(...)))` parsing (diagnosing unknown visibility strings). Joint 10 Stage 1 is now unblocked.
 2. ~~**Joint 10.1a**~~ (**Landed Sprint 1509**): Implemented `src/zero_cc/ir/addr_mat.h` (`ZcAddrMatClass`: `ZC_ADDR_ABS64`/`RIP_REL`/`GOT_PCREL`/`PLT32`, `zc_symbol_binds_locally`/`zc_global_binds_locally`/`zc_func_binds_locally`, `zc_symbol_uses_pcrel_pic`) consumed by optimizer (`opt_row_base.c`, `opt_loop_idiom.c`, `matmul_nest.h`, `inline_candidate.h`) and both x86-64 emitters (`mc/scalar.c` raw, `asm_emitter.c` text) + `src/main.c` `R_X86_64_PC32`/`R_X86_64_REX_GOTPCRELX` emission (`STB_LOCAL`/`STV_HIDDEN`/`STV_INTERNAL` -> `PC32`, exported/weak/undefined -> `REX_GOTPCRELX`, matching `gcc -fPIC -fno-semantic-interposition` with zero `DT_TEXTREL`).
 3. ~~**Joint 10.1b**~~ (**Landed Sprint 1510**): Enabled x86-64 ELF `-shared` (`-shared -Wl,-z,text`, omitting non-PIC `zero_rt.a`) and `-pie` forwarding in `driver_opts.h`/`link_pipeline.c`, accepted `-fno-semantic-interposition`, silenced the Stage 0 `-fPIC`/`-fPIE` warning on x86-64 ELF (kept for non-x86-64 ELF), updated `ZC_MODE_SHARED` in `driver_mode_table.h`, switched `x86_tramp_data_address` to `zc_x86_emit_mov_global_raw` under `pic_mode`, and added `make test-pic` (`tools/verify/pic_stage1_diff.py`, 22/22 checks: `readelf` zero `TEXTREL`/zero `R_X86_64_64` in `.text`, raw vs text parity, differential `.so` vs `gcc -shared -fPIC -fno-semantic-interposition`, system + `zero_rt/dlfcn/dynlink.c` `dlopen` smoke, `-fPIE -pie`, and driver flag contracts).
+
+---
+
+## Part 4 — Stages 2, 3, and 4 Scope & Slice Breakdown
+
+### Stage 2 — Initial-Exec TLS + PIC `zero_rt` (~2 sprints, x86-64)
+
+Closes the 4 remaining `diag` rows in `driver_mode_matrix.py` (`shared` column: `tls_scalar`, `tls_struct`, `int128_helpers`, `overflow128`) and unlocks Python-extension-shaped `.so` libraries and dynamic-musl userlands:
+
+1. **Joint 10.2a — Initial-Exec TLS (`R_X86_64_GOTTPOFF`)**:
+   - Under `pic_mode` (or `-ftls-model=initial-exec`), lower `OP_TLS_LEA` in `mc/scalar.c` and `asm_emitter.c` to `movq %fs:0, %dst; addq sym@gottpoff(%rip), %dst` (`R_X86_64_GOTTPOFF`, type 22, addend `-4` in `src/main.c`).
+   - Update `ZC_MODE_SHARED.tls = true` in `driver_mode_table.h`; gate with multi-thread `pthread` + `.so` TLS differential vs `gcc -shared -fPIC -ftls-model=initial-exec`.
+2. **Joint 10.2b — PIC `zero_rt` + errno/malloc policy**:
+   - Build PIC `zero_rt` helper objects (`zero_rt_pic.a` / `libzero_rt.so`, hidden-by-default with an explicit export list for `zc_*` helpers) so `-shared` can resolve `__int128`/overflow/soft-float/complex helpers without `DT_TEXTREL`.
+   - Decide & enforce errno/malloc interposition policy for dynamic builds (never shadow host libc `malloc`/`errno` when linked into a glibc/musl process).
+   - Gate: `driver_mode_matrix.py` `shared` column reaches **13/13 `ok`**, zero `DT_TEXTREL`.
+
+### Stage 3 — Full PIC (Semantic Interposition + Dynamic TLS + Cross-ISA) (~4–5 sprints)
+
+Only needed for glibc-ecosystem `LD_PRELOAD` interposition, `dlopen`-loaded DSOs with `_Thread_local`, and non-x86-64 PIC:
+
+1. **Joint 10.3a — Preemption-aware classifier & optimizer boundary (x86-64)**:
+   - Upgrade `ZeroCCOptionsState.pic_mode` from `bool` to `ZcPicMode` (`ZC_PIC_NONE`, `ZC_PIC_PIE`, `ZC_PIC_SHLIB_NO_INTERPOSE`, `ZC_PIC_SHLIB_INTERPOSE` under `-fPIC -fsemantic-interposition`).
+   - In `addr_mat.h`, under `ZC_PIC_SHLIB_INTERPOSE`, `zc_func_binds_locally()` / `zc_global_binds_locally()` return `false` for `STB_GLOBAL STV_DEFAULT` definitions; audit `inline_candidate.h`, `opt_row_base.c`, `opt_loop_idiom.c`, `opt_sccp.c`, `opt_gvn.c`, `opt_alias.c`, `opt_escape.c`, and `compile_unit.c` IPA so no pass inlines, clones, or const-folds across a preemption boundary.
+   - Verify direct calls (`x86_64_ctl.c` / `x86_64_asm_call.c`) preserve symbol-indexed `R_X86_64_PLT32` so `ld -shared` routes preemptible calls through `.plt`. Split `-fPIE` (defined `STV_DEFAULT` may relax to `PC32`, undefined stays `REX_GOTPCRELX` to avoid copy relocations) from `-fPIC`.
+   - Gate: `LD_PRELOAD` interposition differential vs `gcc -shared -fPIC -fsemantic-interposition` (interpose both functions and globals; verify inlining/const-prop does not bypass interposer).
+2. **Joint 10.3b — General-Dynamic TLS (`R_X86_64_TLSGD` + `__tls_get_addr`)**:
+   - Emit the exact 16-byte relaxable GD sequence (`66 48 8d 3d <TLSGD> 66 66 48 e8 <PLT32 __tls_get_addr>`) in raw (`mc/scalar.c`, `src/main.c` type 19) and text (`asm_emitter.c`) so GNU `ld` GD→IE→LE relaxation stays valid.
+   - Model `__tls_get_addr` caller-saved register clobbers before register allocation (lower GD TLS as a call-like IR op/pseudo-call rather than hiding a call inside `OP_TLS_LEA` MC emission).
+   - Gate: multi-threaded `pthread` + `dlopen` `.so` defining `_Thread_local` diffed vs `gcc -shared -fPIC`.
+3. **Joint 10.3c — AArch64 PIC-lite + `-shared`**:
+   - Extend `addr_mat.h` for AArch64 (`ADRP + ADD :lo12:` for local/hidden; `ADRP :got:` + `LDR :got_lo12:` / `R_AARCH64_ADR_GOT_PAGE` + `LD64_GOT_LO12_NC` for GOT; `BL` `CALL26`).
+   - Lift `aarch64` `-shared`/`-fPIC` guard in `driver_opts.h`; gate under QEMU via `pic_stage1_diff` + `dlfcn_isa_diff` on ZeroCC-built `aarch64` `.so`.
+4. **Joint 10.3d — RISC-V 64/32 (+ AArch32) PIC-lite + `-shared`**:
+   - RISC-V `AUIPC + ADDI` / `AUIPC + LD/LW` (`R_RISCV_GOT_HI20` + `PCREL_LO12_I`, `CALL_PLT`); AArch32 `R_ARM_GOT_PREL` / `GOT_BREL`.
+   - Gate under QEMU via cross `.so` + `dynlink.c` differential.
+
+### Stage 4 — Own-Linker `ET_DYN` Synthesis (No-Host-`ld` `.so`, reopens Joint 8) (~3–4 sprints)
+
+Separable; needed only for hermetic/no-toolchain `zerocc -shared --zerocc-link` without host `gcc`/`ld`:
+
+1. **Joint 10.4a — `ET_DYN` dynamic tables, W^X segments & `.got` (x86-64)**:
+   - Extend `src/zero_cc/linker/linker.c` beyond `--zerocc-link-pie`: strict RX + RW `PT_LOAD` separation (replacing static-PIE's RWX `PF_R|PF_W|PF_X`), `.dynsym`/`.dynstr` (unhashed undefs before hashed exported defs), `.gnu.hash` (+ optional SysV `.hash`), `PT_DYNAMIC` (`.dynamic` with `DT_GNU_HASH`/`DT_STRTAB`/`DT_SYMTAB`/`DT_RELA*`/`DT_INIT_ARRAY*`/`DT_FINI_ARRAY*`/`DT_FLAGS=DF_BIND_NOW`), real `.got` slots (`R_X86_64_GLOB_DAT` instead of relaxing all `GOTPCRELX` to `LEA`), and `R_X86_64_RELATIVE` for internal `.data`/`.init_array` pointers.
+   - Gate: `readelf -d/-l/-s/-r` structural audit + `dlopen` via both glibc `ld.so` and `zero_rt/dlfcn/dynlink.c` on a self-contained `.so`.
+2. **Joint 10.4b — `.plt` / `.rela.plt` (`JUMP_SLOT`) & undefined external imports**:
+   - Emit eager-binding (`DF_BIND_NOW`) `.plt` stubs (`jmp *slot(%rip)`) + `R_X86_64_JUMP_SLOT` entries in `.rela.plt` for undefined/preemptible `R_X86_64_PLT32` calls, and `R_X86_64_64` in `.rela.dyn` for external data pointers.
+   - Gate: host `gcc` executable links & invokes a ZeroCC-own-linked `.so` that calls back into host symbols and libc.
+3. **Joint 10.4c — `ET_DYN` input reader & driver wiring**:
+   - Teach `src/zero_cc/linker/elf_reader.c` to read `ET_DYN` `.dynsym`/`.dynstr`/`DT_SONAME` for `-l<name>.so` inputs and emit `DT_NEEDED`/`DT_SONAME`.
+   - Lift the `-shared --zerocc-link` refusal in `driver_opts.h`, wire `-Wl,-soname,...` in `link_pipeline.c`, and update `driver_mode_table.h`.
+   - Gate: `pic_stage1_diff.py --own-linker` + `sysroot_gate.py` building a `.so` with empty `PATH`.
+4. **Joint 10.4d (optional) — Cross-ISA own-linker `ET_DYN` (`aarch64`/`riscv64`)**:
+   - Gate: `dlfcn_isa_diff.py` loading own-linked cross `.so` under QEMU.
