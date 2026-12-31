@@ -1385,48 +1385,13 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             }
             c->lex.token_pos = pos;
             size_t sz = ty.size;
-            /* Sprint 1440: `sizeof(s.b)` where b is a VLA member: the
-             * member's static size is 0 (placeholder layout); the
-             * runtime size is the captured dimension times the element
-             * size. Operand shape: ident '.' member. */
-            if (!is_type_operand && !sz_paren_done) {
-                size_t at = operand_pos;
-                if (at < pos && c->lex.tokens[at].type == TK_LPAREN) at++;
-                if (at + 2 < pos && c->lex.tokens[at].type == TK_IDENT &&
-                    c->lex.tokens[at + 1].type == TK_DOT &&
-                    c->lex.tokens[at + 2].type == TK_IDENT &&
-                    (at + 3 == pos || (at + 4 == pos &&
-                                       c->lex.tokens[at + 3].type == TK_RPAREN))) {
-                    ZeroCCSym *sym = zero_cc_find_local(c, c->lex.tokens[at].str_val);
-                    const ZeroCCType *st = sym ? zc_find_vla_struct(&sym->type) : NULL;
-                    if (!st && sym && sym->type.struct_name[0])
-                        st = zero_cc_find_struct(c, sym->type.struct_name);
-                    if (st && st->is_vla_struct && st->members) {
-                        uint32_t vla_idx = 0;
-                        for (size_t mi = 0; mi < st->member_count; mi++) {
-                            const ZeroCCStructMember *m = &st->members[mi];
-                            if (m->is_vla &&
-                                strcmp(m->name, c->lex.tokens[at + 2].str_val) == 0) {
-                                ASTRef dim = zero_cc_ast_alloc_node(arena, NODE_VLA_DIM_SLOT);
-                                ZeroCCASTNode *dn = zero_cc_ast_get(arena, dim);
-                                dn->s.str = st->struct_name;
-                                dn->s_len = strlen(dn->s.str);
-                                dn->desig_idx = vla_idx;
-                                dn->left = (ASTRef)m->vla_dim;
-                                ASTRef total = dim;
-                                if (m->vla_elem_size > 1) {
-                                    ASTRef factor = zero_cc_ast_alloc_node(arena, NODE_INT);
-                                    zero_cc_ast_get(arena, factor)->int_val =
-                                        (int64_t)m->vla_elem_size;
-                                    total = zc_offsetof_binop(arena, dim, factor,
-                                                              (uint32_t)TK_STAR);
-                                }
-                                return zc_sizeof_as_size_t(c, arena, total, size_type);
-                            }
-                            if (m->is_vla) vla_idx++;
-                        }
-                    }
-                }
+            /* Sprint 1440/1467: sizeof of a VLA member (direct, arrow,
+             * deref, array element, or through typeof) is its captured
+             * runtime size, not the static placeholder 0. */
+            if (!sz_paren_done) {
+                ASTRef member_size = zc_sizeof_vla_member_ast(c, arena, operand_pos, pos);
+                if (member_size != AST_NULL)
+                    return zc_sizeof_as_size_t(c, arena, member_size, size_type);
             }
             /* `sizeof (*p)[i]`, `sizeof *(p + 1)`: an expression over a
              * variably modified object may name a row, whose size is only

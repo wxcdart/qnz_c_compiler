@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1467: `sizeof` of a variably-modified struct member through
+  `typeof`, arrow, deref, array-element, and nested-member spellings
+  (`sizeof(typeof(s.b))`, `sizeof(p->b)`) returned the placeholder 0;
+  it now reads the dimension captured at the struct definition.
+
 - Sprint 1466: two wrong results fixed. On RV32, a capturing nested function called through a pointer
   lost half of an 8-byte vector argument passed on the stack. On AArch64, `va_arg` in a nested
   variadic function read the wrong values when it captured a `_Complex long double` or a floating

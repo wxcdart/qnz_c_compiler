@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-30 — Updated `frontend-and-types.md`
+- **Sprint 1467** — sizeof of a VM member through typeof/arrow/deref/array-element/nested
+  spellings reads the captured dimension (was placeholder 0).
+
 ## 2026-12-30 — Updated `isa-backends.md`
 - **Sprint 1466** — RV32 nested stubs forward vectors through the plan; AArch64 `va_start` counts a captured HFA as one pointer
 

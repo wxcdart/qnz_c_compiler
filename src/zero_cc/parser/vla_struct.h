@@ -318,6 +318,119 @@ static inline ASTRef zc_vla_struct_member_offset_ast(ZeroCCASTArena *arena, Zero
     return AST_NULL;
 }
 
+/* Sprint 1467: runtime size of a VLA member named by a sizeof operand.
+ * The member's static size is 0 (placeholder layout); its runtime size
+ * is the dimension captured at the struct definition (NODE_VLA_DIM_SLOT,
+ * as in zc_vla_struct_size_ast) times the element size. Operand shapes:
+ * a member chain (ident ('.'|'->') member ...), (*ident) '.' chain, or
+ * ident '[' index ']' '.' chain, each optionally wrapped in parens
+ * and/or typeof/typeof_unqual. Returns AST_NULL for any other shape. */
+static inline ASTRef zc_sizeof_vla_member_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                              size_t operand_pos, size_t pos) {
+    size_t at = operand_pos, end = pos;
+    for (;;) {
+        if (at < end && c->lex.tokens[at].type == TK_LPAREN &&
+            end > at + 1 && c->lex.tokens[end - 1].type == TK_RPAREN) {
+            at++; end--; continue;
+        }
+        if (at + 1 < end &&
+            (c->lex.tokens[at].type == TK_TYPEOF ||
+             c->lex.tokens[at].type == TK_TYPEOF_UNQUAL) &&
+            c->lex.tokens[at + 1].type == TK_LPAREN &&
+            c->lex.tokens[end - 1].type == TK_RPAREN) {
+            at += 2; end--; continue;
+        }
+        break;
+    }
+    const char *ident = NULL;
+    const char *chain[8];
+    int nchain = 0;
+    size_t scan = at;
+    if (scan + 3 < end && c->lex.tokens[scan].type == TK_LPAREN &&
+        c->lex.tokens[scan + 1].type == TK_STAR &&
+        c->lex.tokens[scan + 2].type == TK_IDENT &&
+        c->lex.tokens[scan + 3].type == TK_RPAREN) {
+        ident = c->lex.tokens[scan + 2].str_val;
+        scan += 4;
+    } else if (scan < end && c->lex.tokens[scan].type == TK_IDENT) {
+        ident = c->lex.tokens[scan].str_val;
+        scan++;
+        if (scan < end && c->lex.tokens[scan].type == TK_LBRACKET) {
+            int depth = 0;
+            while (scan < end) {
+                if (c->lex.tokens[scan].type == TK_LBRACKET) depth++;
+                else if (c->lex.tokens[scan].type == TK_RBRACKET && --depth == 0) {
+                    scan++;
+                    break;
+                }
+                scan++;
+            }
+            if (depth != 0) return AST_NULL;
+        }
+    }
+    if (!ident) return AST_NULL;
+    while (scan + 1 < end &&
+           (c->lex.tokens[scan].type == TK_DOT ||
+            c->lex.tokens[scan].type == TK_ARROW) &&
+           c->lex.tokens[scan + 1].type == TK_IDENT && nchain < 8) {
+        chain[nchain++] = c->lex.tokens[scan + 1].str_val;
+        scan += 2;
+    }
+    if (nchain == 0 || scan != end) return AST_NULL;
+    ZeroCCSym *sym = zero_cc_find_local(c, ident);
+    if (!sym) return AST_NULL;
+    const ZeroCCType *st = NULL;
+    if (sym->type.tag == TYPE_PTR) {
+        const ZeroCCType *pointee = sym->type.base;
+        if (pointee && pointee->struct_name[0])
+            st = zero_cc_find_struct(c, pointee->struct_name);
+        if (!st) st = pointee;
+    } else {
+        st = zc_find_vla_struct(&sym->type);
+        if (!st) {
+            const ZeroCCType *t = &sym->type;
+            while (t && t->tag == TYPE_ARRAY) t = t->base;
+            if (t && t->struct_name[0]) st = zero_cc_find_struct(c, t->struct_name);
+            if (!st) st = t;
+        }
+    }
+    /* Walk intermediate struct members to the struct owning the last. */
+    for (int ci = 0; ci + 1 < nchain; ci++) {
+        if (!st || !st->members) return AST_NULL;
+        const ZeroCCStructMember *m = NULL;
+        for (size_t mi = 0; mi < st->member_count; mi++)
+            if (strcmp(st->members[mi].name, chain[ci]) == 0) { m = &st->members[mi]; break; }
+        if (!m || !m->base) return AST_NULL;
+        const ZeroCCType *next = m->base;
+        while (next && next->tag == TYPE_ARRAY) next = next->base;
+        if (next && next->struct_name[0]) {
+            const ZeroCCType *reg = zero_cc_find_struct(c, next->struct_name);
+            if (reg) next = reg;
+        }
+        st = next;
+    }
+    if (!st || !st->is_vla_struct || !st->members) return AST_NULL;
+    uint32_t vla_idx = 0;
+    for (size_t mi = 0; mi < st->member_count; mi++) {
+        const ZeroCCStructMember *m = &st->members[mi];
+        if (m->is_vla && strcmp(m->name, chain[nchain - 1]) == 0) {
+            ASTRef dim = zero_cc_ast_alloc_node(arena, NODE_VLA_DIM_SLOT);
+            ZeroCCASTNode *dn = zero_cc_ast_get(arena, dim);
+            dn->s.str = st->struct_name;
+            dn->s_len = strlen(dn->s.str);
+            dn->desig_idx = vla_idx;
+            dn->left = (ASTRef)m->vla_dim;
+            if (m->vla_elem_size > 1)
+                return zc_vla_size_binop(arena, dim,
+                                         zc_vla_size_const(arena, (int64_t)m->vla_elem_size),
+                                         TK_STAR);
+            return dim;
+        }
+        if (m->is_vla) vla_idx++;
+    }
+    return AST_NULL;
+}
+
 /* Sprint 1440: a member whose specifier type is a variably-modified
  * typedef (`typedef int T[n]; struct S { int a; T b[n]; };`, c-torture
  * pr41935) is itself a VLA member. The typedef type's `size` is only

@@ -10,6 +10,8 @@
  * declarators, nested VM typedefs, capture timing (bound evaluated at
  * the typedef, not the struct definition), offsetof and member
  * store/read after a plain or VM VLA member, and sizeof(s.b).
+ * Sprint 1467: sizeof through typeof, arrow, deref, array element,
+ * and a nested struct member returned the placeholder 0.
  *
  * Compiled with zerocc (AOT O0-O3 + JIT) and host gcc (gnu17);
  * expected exit code 0. */
@@ -80,6 +82,39 @@ static int nested_typedef(int n)
     return sizeof(struct S) == 4 + 5 * (size_t)n * sizeof(int) ? 0 : 1;
 }
 
+
+static int sizeof_member_shapes(int n)
+{
+    typedef int T[n];
+    struct S { int a; T b[n]; int c; };
+    struct O { struct S inner; };
+    struct P { int a; int b[n]; };
+    struct S s;
+    struct S *p = &s;
+    struct S arr[2];
+    struct O o;
+    struct P q;
+    struct P *qp = &q;
+    size_t want = (size_t)n * n * sizeof(int);
+    if (sizeof(s.b) != want) return 1;
+    if (sizeof(typeof(s.b)) != want) return 2;
+    if (sizeof(p->b) != want) return 3;
+    if (sizeof(typeof(p->b)) != want) return 4;
+    if (sizeof((*p).b) != want) return 5;
+    if (sizeof(arr[0].b) != want) return 6;
+    if (sizeof(typeof(arr[0].b)) != want) return 7;
+    if (sizeof(o.inner.b) != want) return 8;
+    if (sizeof(typeof(o.inner.b)) != want) return 9;
+    if (sizeof(q.b) != (size_t)n * sizeof(int)) return 10;
+    if (sizeof(typeof(q.b)) != (size_t)n * sizeof(int)) return 11;
+    if (sizeof(qp->b) != (size_t)n * sizeof(int)) return 12;
+    /* Capture timing: bound read at the struct definition, not here. */
+    n = 100;
+    if (sizeof(typeof(s.b)) != want) return 13;
+    if (sizeof(p->b) != want) return 14;
+    return 0;
+}
+
 int main(void)
 {
     if (pr41935_shape(5, 2, 3) != 56) return 10;
@@ -90,6 +125,8 @@ int main(void)
     if (after_vla_member(5) != 0) return 40;
     if (after_vla_member(3) != 0) return 41;
     if (nested_typedef(5) != 0) return 50;
+    if (sizeof_member_shapes(5) != 0) return 60;
+    if (sizeof_member_shapes(3) != 0) return 61;
     printf("vla_typedef_member_offsetof ok\n");
     return 0;
 }
