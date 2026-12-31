@@ -101,7 +101,7 @@ static inline const char *zc_builtin_stdio_h(void) {
         "int fsetpos(FILE *stream, const fpos_t *position);\n"
         "char* fgets(char *s, int size, FILE *stream);\n"
         "int fileno(FILE *stream);\n"
-        "int setvbuf(FILE *stream, void *buf, int mode, size_t size);\n"
+        "int setvbuf(FILE *stream, char *buf, int mode, size_t size);\n"
         "void setbuf(FILE *stream, char *buf);\n"
         "void setlinebuf(FILE *stream);\n"
         "#define _IOFBF 0\n#define _IOLBF 1\n#define _IONBF 2\n"

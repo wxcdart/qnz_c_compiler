@@ -58,7 +58,7 @@ static inline const char *zc_builtin_stdlib_h(void) {
         "void qsort_r(void *base, size_t count, size_t size, int (*compar)(const void *, const void *, void *), void *context);\n"
         "#endif\n"
         "char* realpath(const char *path, char *resolved_path);\n"
-        "void* qsort(void *base, size_t nmemb, size_t size, int (*compar)(const void *, const void *));\n"
+        "void qsort(void *base, size_t nmemb, size_t size, int (*compar)(const void *, const void *));\n"
         "void* bsearch(const void *key, const void *base, size_t nmemb, size_t size, int (*compar)(const void *, const void *));\n"
         "int atoi(const char *nptr);\nint abs(int j);\nlong labs(long j);\nlong long llabs(long long j);\n"
         "#ifndef __linux__\nchar *tmpnam(char *s);\n#endif\n"

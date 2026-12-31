@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1507: built-in header prototypes now match musl for `qsort`, `setvbuf`, `readlink`,
+  `chmod`, `mkdir`, `getopt`, `sbrk`, `ioctl`, `getpwnam_r`, `getpwuid_r`, `thrd_sleep` and
+  `cnd_timedwait`, so repeating a standard declaration no longer conflicts. `unistd.h` declares
+  `intptr_t`. `threads.h` no longer declares `pthread_*` functions; include `pthread.h` for them.
+  This also fixes `-static` builds that include both headers.
+
 - Sprint 1504: built-in header record layouts now match musl: `jmp_buf`, `struct sched_param`,
   `atomic_flag` (one byte), and on 32-bit targets `pthread_cond_t` and `mtx_t`. Added
   `struct winsize`, `struct sigevent`, `struct file_handle`, `struct f_owner_ex`, `cpu_set_t`,
