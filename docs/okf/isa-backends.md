@@ -64,6 +64,8 @@ Sprint 1502: vector alignment is capped like GCC, 8 on AArch32 and 16 on AArch64
 
 Sprint 1503: AArch32 half parameters are unpacked by a deferred copy (`ZC_FPSTACK_HALF`) after every argument register is saved.
 
+Sprint 1504: built-in header records follow musl layouts (fixtures `259_musl_*`). Host glibc headers that define `struct sigevent` are honoured through `__sigevent_t_defined`; `struct statx` is omitted because the kernel's `linux/stat.h` would redefine it. Known: `-static` with both `pthread.h` and `threads.h` fails to parse (predates this sprint).
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler

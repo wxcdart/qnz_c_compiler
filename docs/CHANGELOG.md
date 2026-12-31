@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1504: built-in header record layouts now match musl: `jmp_buf`, `struct sched_param`,
+  `atomic_flag` (one byte), and on 32-bit targets `pthread_cond_t` and `mtx_t`. Added
+  `struct winsize`, `struct sigevent`, `struct file_handle`, `struct f_owner_ex`, `cpu_set_t`,
+  and the `tss_t` and `sigjmp_buf` types. Old ZeroCC objects that share these records need a rebuild.
+  `sigsetjmp`, the `tss_*` functions, `struct statx` and `ucontext_t`/`mcontext_t` are still not provided as musl does.
+
 - Sprint 1506: Joint 6.2 IR contract ratchet. Separated `REG_FLAGS` (`1`) from
   `FLAGS_NONE` (`0xFF`) in `ir.h`, fixing latent flag-sentinel collisions in
   `opt_flag_dce` (`opt_dce.c` now checks flag readers before branch breaks and

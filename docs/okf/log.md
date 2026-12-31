@@ -19,6 +19,9 @@ status: active
 - Sprint 1505 (Joint 6.1): symbol binding (private/weak) and visibility (hidden/protected) across C attributes, ZIR, ELF writer, and text asm.
 
 ## 2026-12-31 — Updated `isa-backends.md`
+- **Sprint 1504** — built-in header record layouts match musl.
+
+## 2026-12-31 — Updated `isa-backends.md`
 - **Sprint 1503** — AArch32 half parameter unpacking order.
 
 ## 2026-12-31 — Updated `build-and-verification.md`
@@ -474,9 +477,3 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1299: one canonical type view for ABI placement (Joint 11 slice C).
-
-## 2026-12-25 — Updated `build-and-verification.md`
-- Sprint 1298: Joint 11 ABI matrix gate and known-wrong ratchet.
-
-## 2026-12-25 — Updated `isa-backends.md`
-- Sprint 1297: callee-saved FP registers on AArch32 and RISC-V.

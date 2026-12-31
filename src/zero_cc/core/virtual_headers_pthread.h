@@ -9,7 +9,7 @@
     "#ifndef __DEFINED_pthread_sync_types\n#define __DEFINED_pthread_sync_types\n" \
     "typedef union { char __size[sizeof(long) == 8 ? 40 : 24]; long __align; } pthread_mutex_t;\n" \
     "typedef union { char __size[4]; int __align; } pthread_mutexattr_t;\n" \
-    "typedef union { char __size[48]; long long __align; } pthread_cond_t;\n" \
+    "typedef union { char __size[48]; void *__align; } pthread_cond_t;\n" \
     "typedef union { char __size[4]; int __align; } pthread_condattr_t;\n" \
     "typedef union { char __size[sizeof(long) == 8 ? 56 : 32]; long __align; } pthread_rwlock_t;\n" \
     "typedef union { char __size[8]; int __align; } pthread_rwlockattr_t;\n" \
@@ -34,9 +34,23 @@ static inline const char *zc_builtin_pthread_h(void) {
         ZC_PTHREAD_SYNC_TYPES
         "#ifndef __DEFINED_struct_sched_param\n"
         "#ifndef _BITS_TYPES_STRUCT_SCHED_PARAM\n#define _BITS_TYPES_STRUCT_SCHED_PARAM 1\n"
-        "struct sched_param { int sched_priority; int __reserved1; long __reserved2[4]; };\n"
+        "#if defined(__arm__)\n"
+        "struct sched_param { int sched_priority; int __reserved1; long __reserved2[4]; int __reserved3; };\n"
+        "#else\n"
+        "struct sched_param { int sched_priority; int __reserved1;"
+        " struct { __INT64_TYPE__ __reserved1; long __reserved2; } __reserved2[2]; int __reserved3; };\n"
+        "#endif\n"
         "#endif\n"
         "#define __DEFINED_struct_sched_param\n#endif\n"
+        "#if defined(_GNU_SOURCE) && !defined(__DEFINED_cpu_set_t)\n#define __DEFINED_cpu_set_t\n"
+        "typedef struct cpu_set_t { unsigned long __bits[128 / sizeof(long)]; } cpu_set_t;\n"
+        "#define __ZC_CPU_W(i) ((i) / (8 * sizeof(long)))\n"
+        "#define __ZC_CPU_B(i) (1UL << ((i) % (8 * sizeof(long))))\n"
+        "#define CPU_ZERO(s) __builtin_memset((s), 0, sizeof(cpu_set_t))\n"
+        "#define CPU_SET(i, s) ((s)->__bits[__ZC_CPU_W(i)] |= __ZC_CPU_B(i))\n"
+        "#define CPU_CLR(i, s) ((s)->__bits[__ZC_CPU_W(i)] &= ~__ZC_CPU_B(i))\n"
+        "#define CPU_ISSET(i, s) (((s)->__bits[__ZC_CPU_W(i)] & __ZC_CPU_B(i)) != 0)\n"
+        "#endif\n"
         "#define PTHREAD_CREATE_JOINABLE 0\n#define PTHREAD_CREATE_DETACHED 1\n"
         "#define PTHREAD_MUTEX_NORMAL 0\n#define PTHREAD_MUTEX_DEFAULT 0\n"
         "#define PTHREAD_MUTEX_RECURSIVE 1\n#define PTHREAD_MUTEX_ERRORCHECK 2\n"

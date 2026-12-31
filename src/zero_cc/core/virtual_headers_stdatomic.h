@@ -56,8 +56,8 @@ static inline const char *zc_builtin_stdatomic_h(void) {
         "typedef _Atomic ptrdiff_t      atomic_ptrdiff_t;\n"
         "\n"
         "/* C11 7.17.6: atomic flags */\n"
-        "typedef _Atomic int atomic_flag;\n"
-        "#define ATOMIC_FLAG_INIT 0\n"
+        "typedef struct { _Atomic unsigned char __val; } atomic_flag;\n"
+        "#define ATOMIC_FLAG_INIT {0}\n"
         "\n"
         "/* ---- C11 7.17.1: initializers ---- */\n"
         "#define ATOMIC_VAR_INIT(val) (val)\n"
@@ -119,8 +119,8 @@ static inline const char *zc_builtin_stdatomic_h(void) {
         "#define atomic_xor_fetch_explicit(obj, arg, order) __atomic_xor_fetch(obj, arg, order)\n"
         "\n"
         "/* ---- C11 7.17.6: atomic flags ---- */\n"
-        "#define atomic_flag_test_and_set(obj)      __atomic_test_and_set(obj)\n"
-        "#define atomic_flag_clear(obj)             __atomic_clear(obj)\n"
+        "#define atomic_flag_test_and_set(obj)      __atomic_test_and_set((unsigned char *)&(obj)->__val)\n"
+        "#define atomic_flag_clear(obj)             __atomic_clear((unsigned char *)&(obj)->__val)\n"
         "\n"
         "#endif /* _ZERO_CC_STDATOMIC_H */\n";
 }

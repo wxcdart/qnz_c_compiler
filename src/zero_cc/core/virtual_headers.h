@@ -474,7 +474,20 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
              * __builtin_setjmp buffer convention (OP_SETJMP stores FP, PC,
              * and SP in the first 3 words across all target ISAs).
              * An array so `setjmp(env)` decays to the buffer's address. */
-            "typedef unsigned long long jmp_buf[5];\n"
+            /* The array is musl's full jmp_buf size, so records holding one
+             * lay out alike and libc sigsetjmp has room. */
+            "#if defined(__x86_64__)\n"
+            "typedef unsigned long long jmp_buf[25];\n"
+            "#elif defined(__aarch64__)\n"
+            "typedef unsigned long long jmp_buf[39];\n"
+            "#elif defined(__arm__)\n"
+            "typedef unsigned long long jmp_buf[49];\n"
+            "#elif defined(__riscv) && __riscv_xlen == 64\n"
+            "typedef unsigned long long jmp_buf[43];\n"
+            "#else\n"
+            "typedef unsigned long long jmp_buf[36];\n"
+            "#endif\n"
+            "typedef jmp_buf sigjmp_buf;\n"
             "#define setjmp(env) __builtin_setjmp(env)\n"
             "#define _setjmp(env) __builtin_setjmp(env)\n"
             "#define longjmp(env, val) __builtin_longjmp(env, val)\n"
@@ -626,6 +639,8 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
     if (strcmp(name, "sys/ioctl.h") == 0) {
         return strdup(
             "#ifndef _SYS_IOCTL_H\n#define _SYS_IOCTL_H 1\n"
+            "struct winsize { unsigned short ws_row, ws_col, ws_xpixel, ws_ypixel; };\n"
+            "#define TIOCGWINSZ 0x5413\n#define TIOCSWINSZ 0x5414\n"
             "int ioctl(int fd, unsigned long request, ...);\n"
             "#endif\n"
         );
@@ -786,7 +801,7 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "#ifndef _ZERO_CC_THREADS_H\n#define _ZERO_CC_THREADS_H\n\n"
             "typedef unsigned long thrd_t;\n"
             "typedef union {\n"
-            "    char __size[40];\n"
+            "    char __size[sizeof(long) == 8 ? 40 : 24];\n"
             "    long __align;\n"
             "} mtx_t;\n"
             "typedef union {\n"
@@ -794,6 +809,8 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
             "    long __align;\n"
             "} cnd_t;\n"
             "typedef int once_flag;\n"
+            "typedef unsigned int tss_t;\n"
+            "typedef void (*tss_dtor_t)(void *);\n"
             "#define ONCE_FLAG_INIT 0\n"
             "enum {\n"
             "    thrd_success  = 0,\n"
