@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+- Sprint 1501: Joint 14 closure. Wired `make test-opt-contracts`
+  (`tools/verify/opt_contracts_diff.py`) into `Makefile`,
+  `tools/verify/gate_select.py` (`src/zero_cc/opt/*`,
+  `src/zero_cc/simd/*`), and per-push CI (`.github/workflows/ci.yml`),
+  closing Joint 14 per the Sprint 1296 closure rule.
+
+- Sprint 1500: Joint 14 phase-2 optimizer contract hardening.
+  `opt_slp.c` now enforces barrier-free spans, load/store alias safety
+  for interleaved groups, complete BB boundaries, and load-only
+  broadcast operands; `opt_gvn.c` fixes `opt_gvn_pre` stale-index
+  overwrites after `ir_insert_at` and critical-edge hoisting, matches
+  `width`/`imm64`/`flags_out`, excludes `OP_OVF_TRAP`, validates local
+  hash entries on redefinition, and invalidates stack slots and pending
+  loads on `restrict`/non-scalar-int/`OP_MOV_MEM` stores;
+  `opt_loop_delete.c` rejects multi-exit loops, vector/volatile loads,
+  and overlapping stack slots; `opt_loop_unswitch.c` verifies pure
+  preheader compare sequences and atomics/fences/traps;
+  `opt_branchless.c` rejects volatile/atomic and non-integer/pointer
+  slots (`test/jit/opt_passes_contract_safety.c`).
+
 - Sprint 1499: Win64 (`ms_abi`) 32-byte vectors now cross calls like GCC. They were returned
   without the hidden pointer, and a function with stack parameters that needed a 32-byte aligned
   local (`_Alignas(32)` too) realigned its frame and read those parameters from the wrong place.

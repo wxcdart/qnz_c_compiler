@@ -155,6 +155,12 @@ jobs:
       - name: Differential fuzz (40 seeds; full 120+ nightly, Sprint 984)
         run: python3 tools/fuzz/fuzz_diff.py --seeds 40
 
+      - name: Joint 14 optimizer memory/trap, alias & strict-FP gate
+        # Preserve the system gcc shim for AOT linking; gcc-15 remains on PATH as reference.
+        run: |
+          export PATH="$HOME/bin-sys:$PATH"
+          make test-opt-contracts
+
       - name: Optimizer c-torture sample and runperf size gate
         # Preserve the system gcc shim for AOT linking; gcc-15 remains the
         # differential reference for c-torture on PATH.

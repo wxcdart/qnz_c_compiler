@@ -42,8 +42,9 @@ CATCHING = (
     ("src/zero_cc/core/preprocessor*", ["make test-preproc"]),
     ("src/zero_cc/isa/*", ["make test-isa-qemu"]),
     ("test/isa_qemu/*", ["make test-isa-qemu"]),
-    ("src/zero_cc/opt/*", ["make test-opt"]),
-    ("src/zero_cc/simd/*", ["make test-opt"]),
+    ("src/zero_cc/opt/*", ["make test-opt", "make test-opt-contracts"]),
+    ("src/zero_cc/simd/*", ["make test-opt", "make test-opt-contracts"]),
+    ("tools/verify/opt_contracts_diff.py", ["make test-opt-contracts"]),
 )
 
 

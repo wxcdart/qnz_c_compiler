@@ -57,6 +57,12 @@ joints instead:
 Each joint's done criteria already imply the rest: one funnel, old copies
 gone, interop checks passing.
 
+**Formal verification and validation (V&V) is a cross-cutting assurance layer, not a joint or neighborhood (Sprint 1501).** Like readability, formal V&V is not one duplicated decision path and would become a grab-bag if treated as a joint. It strengthens Step 3 ("mechanical invariant / differential gate") across existing joints without requiring a CompCert-style mechanized compiler rewrite:
+
+1. **SMT translation validation on ZIR (Alive2-style) — attaches to Joints 6 & 14.** Dump canonical IR before and after each pass via `--emit-zir` and prove refinement (`pre_IR ⊑ post_IR`: preserved defined behavior, traps, memory writes, width marks, strict IEEE-754) with an SMT solver across arbitrary inputs rather than hand-picked examples.
+2. **Executable ZIR reference semantics & property fuzzing — attaches to Joints 6 & 14.** A small reference interpreter for ZIR (`interpret(pre) == interpret(post) == native_exec`) paired with UB-free C and ZIR differential fuzzing (`fuzz_diff.py`, Csmith/YARPGen-style generators).
+3. **Solver-checked placement tables & encoder/decoder verification — attaches to Joints 11 & 13.** Mechanically check ABI placement tables for non-overlap, alignment, and caller/callee/`va_arg` symmetry, and verify raw instruction encoders against independent ISA specifications and disassemblers (extending `avx512_diff.py` and `riscv_enc_check.py`).
+
 **Closure rule (Sprint 1296).** A joint closes only when its mechanical
 invariant or single-consumer contract is enforced — a guard that fails
 loudly (Joint 8's freeze), one classifier every boundary consumes, old
@@ -1042,9 +1048,11 @@ speculative load or store on a path that did not access the address in the
 original program; (2) standard `-O0..-O3` preserves IEEE-754 associativity,
 NaN, and signed-zero semantics unless an explicit fast-math flag opts in.
 
-**Gate.** Standalone differential probe gate (`tools/verify/opt_contracts_diff.py`)
-diffing optimizer-contract and strict-FP cases against `gcc-15 -O2` across
-ZeroCC `-O0..-O3` (AOT and JIT), plus `make test-opt` and `make test-simd`.
+**Gate.** `make test-opt-contracts` (`tools/verify/opt_contracts_diff.py`, wired
+into `Makefile`, `tools/verify/gate_select.py`, and `.github/workflows/ci.yml`
+in Sprint 1501) diffing optimizer-contract, alias-soundness, and strict-FP cases
+against `gcc-15 -O2` across ZeroCC `-O0..-O3` (AOT and JIT), plus `make test-opt`
+and `make test-simd`.
 
 ## Sequencing
 
@@ -1090,7 +1098,7 @@ not a claim that the next action has already been verified.
 | 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, Slice A 1288, B 1298, C 1299 canonical view, Slice D closed 2026-12-27 (x86-64 ratchet 0; 122 parked Win64 rows), Slices E–G through 1436 (AArch64 1413–1416, RV64 1421, RV32 1425, AArch32 1422–1424/1427/1431/1435–1436) | Continue E–H per-target adoption and old-copy deletion; bugs as ratchet rows through the interface. |
 | 12. Aggregate value representation | Added Sprint 1296; unassigned | Inventory producers/consumers of address-form vs word-form; corpus before extraction. |
 | 13. Raw/text emitter decision parity | Added Sprint 1296; unassigned | Inventory decisions both emitters make; shared decision layer, not an MCInst rewrite. |
-| 14. Optimizer memory/trap & strict-FP contracts | Landed Sprints 1488–1490 (`docs/joint-14-optimizer-contracts-inventory.md`, `tools/verify/opt_contracts_diff.py`) | Closed for the probed classes (`opt_licm_store_hoist` must-execute/non-zero-trip safety; strict IEEE-754 FP reduction gating); reopen on a new optimizer/FP contract violation or when adding an explicit `-ffast-math` opt-in. |
+| 14. Optimizer memory/trap, alias & strict-FP contracts | Complete through Sprint 1501 (`docs/joint-14-optimizer-contracts-inventory.md`, `make test-opt-contracts` wired into `gate_select.py` and per-push CI) | Closed: `opt_licm_store_hoist` must-execute/0-trip safety (1489), strict IEEE-754 FP reduction refusal (1490), `opt_vectorize` universal runtime alias guards/refusal and `opt_loop_fusion` dependence hardening (1491), `opt_slp`/`opt_gvn`/`opt_loop_delete`/`opt_loop_unswitch`/`opt_branchless` contract hardening (1500), and CI closure (1501). Reopen only on a new optimizer/FP contract violation or explicit `-ffast-math` opt-in. |
 | Win64 native unwind harness | Landed Sprint 917 (2026-12-28) | Native CI evidence for six single-TU DLL frame shapes; wider SEH claims stay structural (see `docs/windows.md`). Live claim status is in `in-flight/` + `IN-FLIGHT.md`, not restated in prose. |
 | Windows neighborhood | Plan recorded Sprint 1324 (`docs/windows.md`), refined Sprint 1326 (Stage 1a/1b split, LLP64/`chkstk`/`.reloc`/`__imp_*`): MinGW-w64 + UCRT, executable-first; Win64 COFF unwind tables for `-c`/multi-file landed in Sprint 1419 | A neighborhood, not a joint: PE layout (Joint 8 analogue), `ms_abi` rows (Joint 11), DLL classification after Joint 10, headers (Joint 4), SEH/unwind. Native Windows CI execution is the evidence bar. |
 
@@ -1173,6 +1181,9 @@ not a claim that the next action has already been verified.
 - No merging per-ISA ABI rules that genuinely differ into one flag-soup rule.
 - No behavior change smuggled into an extraction slice; if extraction exposes
   a bug, the bug is its own sprint.
+- No full CompCert-style mechanized rewrite of the compiler in Coq/Lean;
+  formal V&V attaches incrementally via SMT translation validation on ZIR,
+  executable IR semantics, and solver-checked ABI/encoding tables (above).
 - Windows is a target neighborhood with its own plan
   ([windows.md](./windows.md), Sprint 1324: MinGW-w64 + UCRT,
   executable-first; 900 landed single-TU PE SEH/unwind, 917 landed

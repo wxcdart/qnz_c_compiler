@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1501 | [Wire test-opt-contracts into Makefile, gate_select, and CI to close Joint 14](in-flight/1501.md) | Walter Chang | claimed | `956a13d99362e77aeafc165b2686ca7da45649e3` | 2026-12-31T15:46:23Z | after 1500 |
 | 1502 | [AArch32 vector alignment matches GCC](in-flight/1502.md) | Instinct compiler lane | claimed | `4adc9b8b669c5b62753cdf07633e5e7d424a541a` | 2027-01-07T07:06:11-05:00 |  |
 
 ## Parked claims

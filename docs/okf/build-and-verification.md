@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-31T05:27:20Z
+timestamp: 2026-12-31T11:51:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -374,6 +374,7 @@ ratchets for the load-bearing gates follow the tables.
 | Gate | What it proves |
 |---|---|
 | `make test-opt` | Every standalone test at -O0..-O3 via zerocc itself, JIT + AOT, vs -O0 baseline. **Required after any optimizer/LICM/mem2reg/DCE/CSE/copy-prop/regalloc change**; -O1 alone is insufficient |
+| `make test-opt-contracts` | Joint 14 differential optimizer memory/trap, alias & strict-FP gate (`tools/verify/opt_contracts_diff.py`, Sprints 1490/1501): runs targeted contract corpus vs `gcc -O2` across ZeroCC `-O0..-O3` (AOT + JIT); auto-selected by `gate_select.py` for `src/zero_cc/opt/*` and `src/zero_cc/simd/*` and run in per-push CI |
 | `make test-san` | `-fsanitize=undefined` flag-ON soundness: `san_ok_*` never false-trap (flag on and off), `san_trap_*` SIGILL (rc 132) at every level/mode, cross-ISA qemu smoke. Required after `OP_OVF_TRAP`/extend changes; see [sanitizer roadmap](./sanitizer-roadmap.md) |
 | `make test-verify-ir` (+ corpus/mutation) | IR verifier scan, strict AOT corpus (`verify_ir_scan.py --mode aot`, incl. `test/isa_qemu/89_fib_one_edge.c`, `90_scalar_reduce.c` at O0/O2/O3 — Sprint 665; custom glob keeps its own selection); `--jobs` parallel, 180 s/compile timeout (Sprint 528) |
 | `type_tag_verifier.py --ci --jobs 4` | Strict full-corpus type-tag gate (Sprint 534, §5) |

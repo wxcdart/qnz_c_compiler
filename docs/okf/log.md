@@ -4,13 +4,19 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T05:27:20Z
+timestamp: 2026-12-31T11:51:11Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `build-and-verification.md`
+- Sprint 1501: wire make test-opt-contracts into Makefile, gate_select.py, and per-push CI to close Joint 14.
+
+## 2026-12-31 — Updated `optimization-passes.md`
+- Sprint 1500: harden SLP aliasing/barriers/broadcast, GVN/PRE index/width/flags/restrict safety, loop_delete multi-exit/slot overlap, loop_unswitch preheader seq, and branchless volatile/type guards.
 
 ## 2026-12-31 — Updated `isa-backends.md`
 - **Sprint 1499** — Win64 32-byte vector return and stack parameters.

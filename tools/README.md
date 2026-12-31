@@ -26,6 +26,7 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | [`test_runner.py`](./verify/test_runner.py) | Main test suite runner invoked by `make test` | `python3 tools/verify/test_runner.py` |
 | [`test_wrapper.py`](./verify/test_wrapper.py) | Single-test execution wrapper used by `make test-single` | `python3 tools/verify/test_wrapper.py jit/basic` |
 | [`opt_sweep.py`](./verify/opt_sweep.py) | Optimizer regression sweep: `-O0..-O3` x JIT + AOT via zerocc itself | `python3 tools/verify/opt_sweep.py` |
+| [`opt_contracts_diff.py`](./verify/opt_contracts_diff.py) | Joint 14 optimizer memory/trap, alias & strict-FP differential gate vs `gcc -O2` (`-O0..-O3` AOT + JIT) | `make test-opt-contracts` |
 | [`perf_budget.py`](./verify/perf_budget.py) | Compile-performance budget gate (Sprint 178): ratcheted compile-time budgets over an increasing-size corpus (bench, churn, cJSON, deflate.c, sqlite3.c, c-torture sample) — wall per `-O` level + per-pass via `--profile-opts` | `python3 tools/verify/perf_budget.py` / `make test-perf` |
 | [`quickjs_smoke.py`](./verify/quickjs_smoke.py) | Pinned QuickJS-NG 0.16.2 x86-64 `-O0`/`-O2` bundled-sysroot smoke gate (Sprint 696) | `python3 tools/verify/quickjs_smoke.py` / `make test-quickjs-smoke` |
 | [`bearssl_smoke.py`](./verify/bearssl_smoke.py) | Vendored + pinned upstream BearSSL 0.6 x86-64 `-O0`/`-O2`/`-O3` smoke gate (Sprint 709) | `python3 tools/verify/bearssl_smoke.py` / `make test-bearssl-smoke` |

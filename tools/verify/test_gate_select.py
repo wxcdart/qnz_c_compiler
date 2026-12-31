@@ -188,9 +188,13 @@ def main():
     if "python3 tools/verify/diag_battery.py" not in gates:
         print(f"FAIL catching touch parser: {gates}")
         bad += 1
+    _, gates = select(["src/zero_cc/opt/opt_gvn.c"])
+    if "make test-opt-contracts" not in gates:
+        print(f"FAIL catching opt contracts: {gates}")
+        bad += 1
     with tempfile.TemporaryDirectory(prefix="gate-select-") as path:
         rebase_cases = check_rebase(Path(path))
-    total = len(CASES) + 7 + rebase_cases
+    total = len(CASES) + 8 + rebase_cases
     print(f"gate_select fixture: {total - bad}/{total} passed")
     return 1 if bad else 0
 

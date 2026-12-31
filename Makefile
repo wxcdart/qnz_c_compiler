@@ -259,7 +259,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	test-project-diff test-project-runs test-quickjs-smoke test-bearssl-smoke test-bzip2-smoke test-xz-smoke test-zstd-smoke test-libffi-smoke test-ncurses-smoke test-readline-smoke test-libuuid-smoke test-expat-smoke test-libmpdec-smoke test-libxml2-smoke test-lua-smoke \
 	test-project-diff test-project-runs test-quickjs-smoke test-bearssl-smoke test-bzip2-smoke test-xz-smoke test-zstd-smoke test-libffi-smoke test-ncurses-smoke test-readline-smoke test-libuuid-smoke test-expat-smoke test-libmpdec-smoke test-lua-smoke test-suckless-smoke test-nginx-smoke \
 	test-isa-qemu test-neon-qemu test-neon-qemu-gnu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-avx512-sde test-opcode-table test-dlfcn-isa test-driver test-zir-parity test-zir-python test-linker sysroot sysroot-cross sysroot-aarch64 test-sysroot test-no-toolchain release-tarball test-release-neon test-release-math doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
-	test-c23 test-asm test-opt test-san test-preproc test-fuzz test-fuzz-avx512 test-perf \
+	test-c23 test-asm test-opt test-opt-contracts test-san test-preproc test-fuzz test-fuzz-avx512 test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
 	valgrind test-valgrind
@@ -636,6 +636,11 @@ test: all
 # never exercises zerocc's optimization passes).
 test-opt: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
 	@python3 tools/verify/opt_sweep.py
+
+# Joint 14 optimizer memory/trap, alias & strict-FP differential gate (Sprint 1490/1501):
+# runs targeted contract corpus against gcc -O2 across zerocc -O0..-O3 (AOT + JIT).
+test-opt-contracts: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
+	@python3 tools/verify/opt_contracts_diff.py
 
 # Machine-code emitter (JIT) vs text emitter (-S, linked by host gcc) behavior
 # diff over test/jit/*.c at -O0..-O3, x86-64 only. Known differences are in
