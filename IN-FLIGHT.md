@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1467 | [VM typedef member residuals sizeof typeof and arrow](in-flight/1467.md) | Develop | claimed | `35655b3ebd4af63443cdb146cad1ca6d2b45c5fc` | 2027-01-06T19:34:38-05:00 |  |
+| 1468 | [x86-64 packed records of 8 bytes or less are MEMORY class](in-flight/1468.md) | Instinct compiler lane | claimed | `1be555d0c26d5f603393a56a1a5de5d1e37dfa0d` | 2027-01-06T19:50:19-05:00 |  |
 
 ## Parked claims
 
