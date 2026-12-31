@@ -1080,6 +1080,10 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
      * arms stay scalar (unmapped arm would read the zero vector). */
     vc.allow_const_splat = true; /* Sprint 646: scalable splats materialize in-loop */
     vc.allow_runtime_splat = runtime_splat_ok;
+    /* Sprint 1490 (Joint 14): strict IEEE-754 forbids FP reduction reassociation. */
+    if (vinfo->is_reduction && vinfo->is_reduction_fp) {
+        ZC_VEC_REFUSE("analysis: strict IEEE-754 forbids FP reduction reassociation"); return;
+    }
     /* Sprint 1429: exactly one reduction operand is a load-fed chain. */
     if (vinfo->is_reduction && chains_ok && vinfo->red_arith_idx >= 0) {
         const Instr *ra = ir_get(c, vinfo->red_arith_idx);

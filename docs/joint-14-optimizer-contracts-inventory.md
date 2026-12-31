@@ -37,6 +37,6 @@ two silent/crashing `-O2`/`-O3` bug classes (both pass at `-O0`/`-O1` and on
 
 ## Sequenced Slices
 
-1. **Sprint 1488**: Inventory and plan docs (`docs/joint-14-optimizer-contracts-inventory.md`, `docs/joint_hardening_plan.md`, OKF).
-2. **Sprint 1489**: Fix `opt_licm_store_hoist` must-execute & non-zero-trip safety (`src/zero_cc/opt/opt_loop.c`, `test/jit/opt_licm_store_hoist_safety.c`).
-3. **Sprint 1490**: Gate non-associative FP reductions in `src/zero_cc/simd/vectorize/vec_analyze.c`, add `test/jit/opt_vec_fp_strict.c`, and land `tools/verify/opt_contracts_diff.py`.
+1. **Sprint 1488**: Inventory and plan docs (`docs/joint-14-optimizer-contracts-inventory.md`, `docs/joint_hardening_plan.md`, OKF) — done.
+2. **Sprint 1489**: Fix `opt_licm_store_hoist` must-execute & non-zero-trip safety (`src/zero_cc/opt/opt_loop.c`, `test/jit/opt_licm_store_hoist_safety.c`) — done.
+3. **Sprint 1490**: Gate non-associative FP reductions in `src/zero_cc/simd/vectorize/vec_analyze.c`, add `test/jit/opt_vec_fp_strict.c`, and land `tools/verify/opt_contracts_diff.py` — done.
