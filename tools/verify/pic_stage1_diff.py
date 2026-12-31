@@ -770,8 +770,8 @@ def main():
                r_ss.returncode != 0 and "-shared and -static cannot be used together" in r_ss.stderr,
                f"rc={r_ss.returncode} err={r_ss.stderr!r}")
 
-        r_zl = run([zerocc, "-shared", "--zerocc-link", str(probe_c), "-o", str(td_path / "bad2.so")])
-        record("shared-zerocc-link-refused",
+        r_zl = run([zerocc, "--target", "aarch64", "-shared", "--zerocc-link", str(probe_c), "-o", str(td_path / "bad2.so")])
+        record("aarch64-shared-zerocc-link-refused",
                r_zl.returncode != 0 and "--zerocc-link" in r_zl.stderr,
                f"rc={r_zl.returncode} err={r_zl.stderr!r}")
 
@@ -1207,7 +1207,7 @@ def main():
             '        else if (strlen(argv[i]) > 2 && strcmp(argv[i] + strlen(argv[i]) - 2, ".a") == 0) ars[nar++] = argv[i];\n'
             '        else objs[nobj++] = argv[i];\n'
             '    }\n'
-            '    ZcSharedLinkOpts opts = { soname, NULL, 0, allow_undef != 0 };\n'
+            '    ZcSharedLinkOpts opts = { .soname = soname, .allow_undefined = (allow_undef != 0) };\n'
             '    char err[512] = {0};\n'
             '    if (zero_cc_link_shared(out, objs, nobj, ars, nar, &opts, err, sizeof(err)) != 0) {\n'
             '        fprintf(stderr, "link_shared error: %s\\n", err);\n'
@@ -1421,6 +1421,115 @@ def main():
                 if not r_h or r_h.returncode != 0 or not r_run or r_run.returncode != 0:
                     errs.append(f"host_link={r_h.stderr if r_h else None!r} run={(r_run.returncode, r_run.stdout, r_run.stderr) if r_run else None}")
                 record(f"own-linker-plt-imports {oflag}", not errs, "; ".join(errs))
+
+        # ---- 12. Stage 4c: zerocc -shared --zerocc-link driver, ET_DYN DT_NEEDED & empty-PATH ----
+        dep_c = td_path / "s4c_dep.c"
+        dep_c.write_text(
+            'int dep_bias = 30;\n'
+            'int dep_mul(int x) { return x * 4 + dep_bias; }\n'
+        )
+        top_c = td_path / "s4c_top.c"
+        top_c.write_text(
+            'extern int dep_bias;\n'
+            'extern int dep_mul(int x);\n'
+            'int top_compute(int x) {\n'
+            '    unsigned __int128 a = ((unsigned __int128)1 << 70) + (unsigned)x;\n'
+            '    unsigned __int128 q = a / 1000000007ULL;\n'
+            '    int ok = (a - q * 1000000007ULL) < 1000000007ULL ? 1 : 0;\n'
+            '    return dep_mul(x) + dep_bias + ok;\n'
+            '}\n'
+        )
+        libdep_so = td_path / "libdep.so"
+        libdep_so1 = td_path / "libdep.so.1"
+        libtop_so = td_path / "libtop.so"
+        r_d1 = run([zerocc, "-shared", "--zerocc-link", "-Wl,-soname,libdep.so.1", "-O2",
+                    str(dep_c), "-o", str(libdep_so)])
+        if r_d1.returncode == 0:
+            libdep_so1.symlink_to(libdep_so.name)
+        r_d2 = run([zerocc, "-shared", "--zerocc-link", "-Wl,-soname,libtop.so.1", "-O2",
+                    str(top_c), f"-L{td_path}", "-ldep", "-o", str(libtop_so)]) if r_d1.returncode == 0 else None
+        if r_d1.returncode != 0 or not r_d2 or r_d2.returncode != 0:
+            record("own-linker-driver-shared-dt-needed", False,
+                   f"dep={r_d1.stdout}{r_d1.stderr} top={(r_d2.stdout + r_d2.stderr) if r_d2 else None}")
+        else:
+            ok_elf, msg_elf = check_elf_dyn_no_textrel(libtop_so)
+            rd_d = run(["readelf", "-W", "-d", str(libtop_so)]).stdout
+            errs = []
+            if not ok_elf:
+                errs.append(msg_elf)
+            if "libtop.so.1" not in rd_d or "libdep.so.1" not in rd_d or "NEEDED" not in rd_d:
+                errs.append(f"missing SONAME/NEEDED in .dynamic: {rd_d}")
+            # Run under glibc dlopen and zero_rt/dlfcn/dynlink.c with LD_LIBRARY_PATH
+            s4c_dl_c = td_path / "s4c_dl_host.c"
+            s4c_dl_c.write_text(
+                '#include <dlfcn.h>\n#include <stdio.h>\n'
+                'int main(int argc, char **argv) {\n'
+                '    void *h = dlopen(argv[1], RTLD_NOW);\n'
+                '    if (!h) { fprintf(stderr, "dlopen: %s\\n", dlerror()); return 1; }\n'
+                '    int (*fn)(int) = (int(*)(int))dlsym(h, "top_compute");\n'
+                '    if (!fn) return 2;\n'
+                '    int r = fn(5);\n'
+                '    dlclose(h);\n'
+                '    printf("S4C-PASS %d\\n", r);\n'
+                '    return (r == 81) ? 0 : 3;\n'
+                '}\n'
+            )
+            s4c_dl = td_path / "s4c_dl_host"
+            r_hc = run(["gcc", "-O2", str(s4c_dl_c), "-ldl", "-o", str(s4c_dl)])
+            env_ld = dict(os.environ)
+            env_ld["LD_LIBRARY_PATH"] = str(td_path)
+            r_hr = subprocess.run([str(s4c_dl), str(libtop_so)], env=env_ld, capture_output=True, text=True, timeout=30) if r_hc.returncode == 0 else None
+            if not r_hr or r_hr.returncode != 0 or "S4C-PASS 81" not in r_hr.stdout:
+                errs.append(f"glibc dt_needed={None if not r_hr else (r_hr.returncode, r_hr.stdout, r_hr.stderr)}")
+            # Also test zero_rt/dlfcn/dynlink.c recursive DT_NEEDED loading!
+            s4c_zc_c = td_path / "s4c_zc_host.c"
+            s4c_zc_c.write_text(
+                '#include <stdio.h>\n#include "zero_rt/dlfcn/dynlink.h"\n'
+                'int main(int argc, char **argv) {\n'
+                '    void *h = zc_dlopen(argv[1], 2);\n'
+                '    if (!h) { fprintf(stderr, "zc_dlopen: %s\\n", zc_dlerror_msg()); return 1; }\n'
+                '    int (*fn)(int) = (int(*)(int))zc_dlsym(h, "top_compute");\n'
+                '    if (!fn) return 2;\n'
+                '    int r = fn(5);\n'
+                '    zc_dlclose(h);\n'
+                '    printf("S4C-ZC-PASS %d\\n", r);\n'
+                '    return (r == 81) ? 0 : 3;\n'
+                '}\n'
+            )
+            s4c_zc = td_path / "s4c_zc_host"
+            r_zc = run(["gcc", "-O2", "-U_FORTIFY_SOURCE", f"-I{REPO}",
+                        str(s4c_zc_c), str(DYNLINK_C), "-o", str(s4c_zc)])
+            r_zr = subprocess.run([str(s4c_zc), str(libtop_so)], env=env_ld, capture_output=True, text=True, timeout=30) if r_zc.returncode == 0 else None
+            if not r_zr or r_zr.returncode != 0 or "S4C-ZC-PASS 81" not in r_zr.stdout:
+                errs.append(f"dynlink dt_needed={None if not r_zr else (r_zr.returncode, r_zr.stdout, r_zr.stderr)}")
+            record("own-linker-driver-shared-dt-needed", not errs, "; ".join(errs))
+
+        # Empty-PATH hermetic x86-64 -shared build (zero host gcc/ld on PATH)
+        herm_so = td_path / "libhermetic.so"
+        env_empty = {"PATH": "", "HOME": os.environ.get("HOME", "/tmp")}
+        r_hm = subprocess.run([zerocc, "-shared", "-O2", str(dep_c), "-o", str(herm_so)],
+                              env=env_empty, capture_output=True, text=True, timeout=30)
+        if r_hm.returncode != 0:
+            record("hermetic-empty-path-shared", False, r_hm.stdout + r_hm.stderr)
+        else:
+            ok_elf, msg_elf = check_elf_dyn_no_textrel(herm_so)
+            hm_dl_c = td_path / "hm_dl.c"
+            hm_dl_c.write_text(
+                '#include <dlfcn.h>\n#include <stdio.h>\n'
+                'int main(int argc, char **argv) {\n'
+                '    void *h = dlopen(argv[1], RTLD_NOW);\n'
+                '    if (!h) { fprintf(stderr, "%s\\n", dlerror()); return 1; }\n'
+                '    int (*fn)(int) = (int(*)(int))dlsym(h, "dep_mul");\n'
+                '    int r = fn ? fn(7) : -1; dlclose(h);\n'
+                '    return (r == 58) ? 0 : 2;\n'
+                '}\n'
+            )
+            hm_dl = td_path / "hm_dl"
+            r_h1 = run(["gcc", "-O2", str(hm_dl_c), "-ldl", "-o", str(hm_dl)])
+            r_h2 = run([str(hm_dl), str(herm_so)]) if r_h1.returncode == 0 else None
+            record("hermetic-empty-path-shared",
+                   bool(ok_elf and r_h2 and r_h2.returncode == 0),
+                   f"elf={msg_elf} run={(r_h2.returncode, r_h2.stderr) if r_h2 else None}")
 
     total = passed + failed
     print(f"\npic_stage1_diff: {passed}/{total} passed, {failed} failed")

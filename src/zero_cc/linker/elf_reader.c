@@ -591,3 +591,92 @@ const ZcSymbol *zc_elf_find_symbol(ZcElfObj *o, const char *name) {
     }
     return NULL;
 }
+
+/* Joint 10.4c (Sprint 1522): read ELF64-LE ET_DYN .dynamic (DT_SONAME) and .dynsym. */
+int zc_elf_dyn_inspect(const char *path, ZcElfDynInfo *out, char *err, size_t errsz) {
+    memset(out, 0, sizeof(*out));
+    FILE *f = fopen(path, "rb");
+    if (!f) { snprintf(err, errsz, "cannot open %s", path); return -1; }
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); snprintf(err, errsz, "cannot seek %s", path); return -1; }
+    long sz = ftell(f);
+    if (sz < 64) { fclose(f); snprintf(err, errsz, "%s: too small for ELF64 ET_DYN", path); return -1; }
+    rewind(f);
+    uint8_t *buf = (uint8_t *)malloc((size_t)sz);
+    if (!buf) { fclose(f); snprintf(err, errsz, "out of memory"); return -1; }
+    if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) {
+        fclose(f); free(buf); snprintf(err, errsz, "short read on %s", path); return -1;
+    }
+    fclose(f);
+    size_t len = (size_t)sz;
+    if (memcmp(buf, "\x7f""ELF", 4) != 0 || buf[4] != 2 || buf[5] != 1) {
+        free(buf); snprintf(err, errsz, "%s: not an ELF64 little-endian file", path); return -1;
+    }
+    if (le16(buf + 16) != 3 /* ET_DYN */) {
+        free(buf); snprintf(err, errsz, "%s: not an ET_DYN shared library", path); return -1;
+    }
+    out->machine = le16(buf + 18);
+    uint64_t shoff = le64(buf + 40);
+    uint16_t shent = le16(buf + 58);
+    uint16_t shnum = le16(buf + 60);
+    if (shent < 64 || shoff + (uint64_t)shnum * shent > len) {
+        free(buf); snprintf(err, errsz, "%s: invalid section header table", path); return -1;
+    }
+    const char *soname = NULL;
+    for (uint16_t i = 0; i < shnum; i++) {
+        const uint8_t *sh = buf + shoff + (uint64_t)i * shent;
+        uint32_t stype = le32(sh + 4);
+        uint64_t soff = le64(sh + 24);
+        uint64_t ssz = le64(sh + 32);
+        uint32_t slink = le32(sh + 40);
+        if (soff + ssz > len || slink >= shnum) continue;
+        const uint8_t *strsh = buf + shoff + (uint64_t)slink * shent;
+        uint64_t stroff = le64(strsh + 24);
+        uint64_t strsz = le64(strsh + 32);
+        if (stroff + strsz > len) continue;
+        const char *strtab = (const char *)(buf + stroff);
+        if (stype == 6 /* SHT_DYNAMIC */) {
+            for (uint64_t o = 0; o + 16 <= ssz; o += 16) {
+                uint64_t tag = le64(buf + soff + o);
+                uint64_t val = le64(buf + soff + o + 8);
+                if (tag == 0) break;
+                if (tag == 14 /* DT_SONAME */ && val < strsz) {
+                    soname = strtab + val;
+                }
+            }
+        } else if (stype == 11 /* SHT_DYNSYM */) {
+            size_t cap = 0;
+            for (uint64_t o = 24; o + 24 <= ssz; o += 24) {
+                uint32_t nm = le32(buf + soff + o);
+                uint16_t shndx = le16(buf + soff + o + 6);
+                if (shndx == 0 || nm == 0 || nm >= strsz) continue;
+                const char *s = strtab + nm;
+                if (!s[0]) continue;
+                if (out->sym_count >= cap) {
+                    size_t nc = cap ? cap * 2 : 32;
+                    char **ns = (char **)realloc(out->syms, nc * sizeof(char *));
+                    if (!ns) { free(buf); zc_elf_dyn_free(out); snprintf(err, errsz, "out of memory"); return -1; }
+                    out->syms = ns; cap = nc;
+                }
+                out->syms[out->sym_count] = strdup(s);
+                if (!out->syms[out->sym_count]) { free(buf); zc_elf_dyn_free(out); snprintf(err, errsz, "out of memory"); return -1; }
+                out->sym_count++;
+            }
+        }
+    }
+    if (!soname || !soname[0]) {
+        const char *slash = strrchr(path, '/');
+        soname = slash ? (slash + 1) : path;
+    }
+    out->soname = strdup(soname);
+    free(buf);
+    if (!out->soname) { zc_elf_dyn_free(out); snprintf(err, errsz, "out of memory"); return -1; }
+    return 0;
+}
+
+void zc_elf_dyn_free(ZcElfDynInfo *d) {
+    if (!d) return;
+    free(d->soname);
+    for (size_t i = 0; i < d->sym_count; i++) free(d->syms[i]);
+    free(d->syms);
+    memset(d, 0, sizeof(*d));
+}

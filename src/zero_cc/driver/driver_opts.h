@@ -104,6 +104,7 @@ typedef struct {
     int is_macho;           /* --macho / -mmacho / macOS Mach-O 64-bit output */
     int is_fat;             /* --fat / --macho-fat / --universal: package Mach-O slices into universal binary (Sprint 270) */
     int is_shared;          /* -shared: emit dynamic library (.so / .dll / .dylib) */
+    const char *soname;     /* -Wl,-soname,<name> (Joint 10.4c) */
     int link_pie;           /* -pie: link position-independent executable */
     int tls_model;          /* -ftls-model=: 0=auto, 1=local-exec, 2=initial-exec */
     int default_visibility; /* -fvisibility=: ZcSymVisibility (0=default..3=internal) */
@@ -901,6 +902,12 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         else if (strcmp(arg, "-Wno-sve-fallback") == 0) {
             opts->no_sve_fallback_warn = 1;
         }
+        else if (strncmp(arg, "-Wl,-soname,", 12) == 0 || strncmp(arg, "-Wl,-soname=", 12) == 0) {
+            opts->soname = arg + 12;
+        }
+        else if (strncmp(arg, "-Wl,--soname=", 13) == 0 || strncmp(arg, "-Wl,--soname,", 13) == 0) {
+            opts->soname = arg + 13;
+        }
         else if (arg[0] == '-' && arg[1] == 'W' && arg[2]) {
             if (opts->verbose) fprintf(stderr, "zerocc: note: ignoring '%s' (warning controls not implemented yet)\n", arg);
         }
@@ -1137,14 +1144,15 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
 
     /* Joint 10 Stage 1/3c/3d: x86-64, AArch64, and RISC-V 64/32 ELF support
      * PIC-lite (-fPIC/-fPIE/-shared). AArch32 still refuses -shared and warns. */
-    bool pic_elf_supported = !opts->is_pe && !opts->is_macho &&
+    bool x86_64_elf = !opts->is_pe && !opts->is_macho &&
                       (!opts->target_arch || strcmp(opts->target_arch, "x86_64") == 0 ||
                        strcmp(opts->target_arch, "x86-64") == 0 ||
-                       strcmp(opts->target_arch, "amd64") == 0 ||
-                       strcmp(opts->target_arch, "aarch64") == 0 ||
+                       strcmp(opts->target_arch, "amd64") == 0);
+    bool pic_elf_supported = x86_64_elf || (!opts->is_pe && !opts->is_macho && opts->target_arch &&
+                      (strcmp(opts->target_arch, "aarch64") == 0 ||
                        strcmp(opts->target_arch, "arm64") == 0 ||
                        strcmp(opts->target_arch, "riscv64") == 0 ||
-                       strcmp(opts->target_arch, "riscv32") == 0);
+                       strcmp(opts->target_arch, "riscv32") == 0));
     if (opts->is_shared && !opts->is_pe && !opts->is_macho &&
         !opts->emit_object && !opts->emit_asm && !opts->emit_preproc) {
         if (!pic_elf_supported) {
@@ -1157,11 +1165,12 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             fprintf(stderr, "zerocc: error: -shared and -static cannot be used together\n");
             return -1;
         }
-        if (opts->zerocc_link) {
-            fprintf(stderr, "zerocc: error: -shared is not supported with --zerocc-link yet "
-                            "(use the system linker)\n");
+        if (opts->zerocc_link && !x86_64_elf) {
+            fprintf(stderr, "zerocc: error: -shared with --zerocc-link currently supports "
+                            "x86-64 ELF only (use the system linker)\n");
             return -1;
         }
+        if (!opts->pic_flag) opts->pic_flag = "-fPIC";
     }
     if (opts->pic_flag && !opts->inhibit_warnings && !opts->is_pe && !opts->is_macho &&
         !opts->emit_preproc && !pic_elf_supported) {

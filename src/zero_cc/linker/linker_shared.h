@@ -19,8 +19,10 @@ extern "C" {
 
 typedef struct {
     const char        *soname;           /* DT_SONAME (-Wl,-soname,<name>), optional */
-    const char *const *needed_libs;      /* DT_NEEDED library names, optional */
+    const char *const *needed_libs;      /* explicit DT_NEEDED library names, optional */
     int                needed_lib_count;
+    const char *const *shared_libs;      /* input ET_DYN .so paths (read DT_SONAME -> DT_NEEDED) */
+    int                shared_lib_count;
     bool               allow_undefined;  /* allow unresolved external symbols (10.4b+) */
 } ZcSharedLinkOpts;
 

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Sprint 1522: Joint 10.4c own-linker `ET_DYN` input reader (`DT_SONAME` -> `DT_NEEDED`),
+  `-shared --zerocc-link` driver wiring, and empty-`PATH` hermetic `.so` gate. Added
+  `zc_elf_dyn_inspect()` in `src/zero_cc/linker/elf_reader.{h,c}` reading `.dynamic`
+  (`DT_SONAME`) and `.dynsym` from input `.so` files; extended `ZcSharedLinkOpts` and
+  `zero_cc_link_shared()` (`linker_shared.{h,c}`) to emit deduplicated `DT_NEEDED` entries;
+  parsed `-Wl,-soname,<name>` and lifted the x86-64 ELF `-shared --zerocc-link` refusal in
+  `driver_opts.h`; wired `pipeline_link_zerocc()` in `link_pipeline.c` (resolving `-l` `.so`/`.a`
+  and auto-linking `zero_rt_pic.a`); enabled automatic empty-`PATH` own-linker fallback for
+  x86-64 `-shared` in `src/main.c`; and gated multi-`.so` `DT_NEEDED` chaining + empty-`PATH`
+  hermetic `.so` builds in `make test-pic` (58/58 PASS) and `make test-sysroot` (28/28 PASS).
+
 - Sprint 1521: Joint 10.4b own-linker x86-64 eager-binding `.plt` / `.got.plt` / `.rela.plt`
   (`R_X86_64_JUMP_SLOT`, `DF_BIND_NOW`) and undefined external imports. Added `zcs_plt_intern()`
   and 16-byte `endbr64; jmpq *slot(%rip)` `.plt` stubs + `.got.plt` + `.rela.plt` +

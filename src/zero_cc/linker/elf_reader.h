@@ -116,4 +116,16 @@ ZcSection *zc_elf_find_section(ZcElfObj *o, const char *name);
 const ZcSection *zc_elf_symtab(ZcElfObj *o);
 const ZcSymbol *zc_elf_find_symbol(ZcElfObj *o, const char *name);
 
+/* Joint 10.4c (Sprint 1522): minimal ELF64-LE ET_DYN inspector for -l<name>.so
+ * inputs. Extracts DT_SONAME (falling back to basename) and exported .dynsym names. */
+typedef struct {
+    char    *soname;     /* DT_SONAME or basename(path) */
+    uint16_t machine;    /* e_machine (EM_X86_64=62, ...) */
+    char   **syms;       /* defined exported symbol names */
+    size_t   sym_count;
+} ZcElfDynInfo;
+
+int zc_elf_dyn_inspect(const char *path, ZcElfDynInfo *out, char *err, size_t errsz);
+void zc_elf_dyn_free(ZcElfDynInfo *d);
+
 #endif /* ZERO_CC_LINKER_ELF_READER_H */

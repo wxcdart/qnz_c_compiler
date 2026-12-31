@@ -98,19 +98,17 @@ Closed all 4 remaining `diag` rows in `driver_mode_matrix.py` (`shared` column i
    - Extended `addr_mat.h` (`zc_rv_emit_mov_global_{raw,asm}`) and `mc/scalar.c`, `asm_emitter.c`, `isa/riscv/riscv64.c`, `src/main.c` for RV64 and RV32 (`AUIPC + ADDI` `R_RISCV_PCREL_HI20`/`LO12_I` for local/hidden; `AUIPC + LD/LW` `R_RISCV_GOT_HI20` (`20`) + `R_RISCV_PCREL_LO12_I` (`24`) for GOT; `auipc ra, 0; jalr ra, 0(ra)` + `R_RISCV_CALL_PLT` (`19`) for PIC external/exported calls).
    - Enabled `riscv64` and `riscv32` `-shared`/`-fPIC`/`-fPIE` in `driver_opts.h`, `driver_sysroot.h` (`riscv64-linux-gnu-gcc` multi-arch probe for RV32), and `link_pipeline.c` (`-shared -Wl,-z,text`); AArch32 retains Stage 0 warning/refusal. Gated in `make test-pic` (51/51 PASS) via RV64/RV32 reloc parity, RV32 zero-`TEXTREL` `.so` build, and `qemu-riscv64-static` + `zero_rt/dlfcn/dynlink.c` execution checks.
 
-### Stage 4 — Own-Linker `ET_DYN` Synthesis (No-Host-`ld` `.so`, reopens Joint 8) (~3–4 sprints)
+### Stage 4 — Own-Linker `ET_DYN` Synthesis (Hermetic No-Host-`ld` `.so`, **Landed Sprints 1520–1522**)
 
-Separable; needed only for hermetic/no-toolchain `zerocc -shared --zerocc-link` without host `gcc`/`ld`:
-
-1. **Joint 10.4a — `ET_DYN` dynamic tables, W^X segments & `.got` (x86-64)**:
-   - Extend `src/zero_cc/linker/linker.c` beyond `--zerocc-link-pie`: strict RX + RW `PT_LOAD` separation (replacing static-PIE's RWX `PF_R|PF_W|PF_X`), `.dynsym`/`.dynstr` (unhashed undefs before hashed exported defs), `.gnu.hash` (+ optional SysV `.hash`), `PT_DYNAMIC` (`.dynamic` with `DT_GNU_HASH`/`DT_STRTAB`/`DT_SYMTAB`/`DT_RELA*`/`DT_INIT_ARRAY*`/`DT_FINI_ARRAY*`/`DT_FLAGS=DF_BIND_NOW`), real `.got` slots (`R_X86_64_GLOB_DAT` instead of relaxing all `GOTPCRELX` to `LEA`), and `R_X86_64_RELATIVE` for internal `.data`/`.init_array` pointers.
-   - Gate: `readelf -d/-l/-s/-r` structural audit + `dlopen` via both glibc `ld.so` and `zero_rt/dlfcn/dynlink.c` on a self-contained `.so`.
-2. **Joint 10.4b — `.plt` / `.rela.plt` (`JUMP_SLOT`) & undefined external imports**:
-   - Emit eager-binding (`DF_BIND_NOW`) `.plt` stubs (`jmp *slot(%rip)`) + `R_X86_64_JUMP_SLOT` entries in `.rela.plt` for undefined/preemptible `R_X86_64_PLT32` calls, and `R_X86_64_64` in `.rela.dyn` for external data pointers.
-   - Gate: host `gcc` executable links & invokes a ZeroCC-own-linked `.so` that calls back into host symbols and libc.
-3. **Joint 10.4c — `ET_DYN` input reader & driver wiring**:
-   - Teach `src/zero_cc/linker/elf_reader.c` to read `ET_DYN` `.dynsym`/`.dynstr`/`DT_SONAME` for `-l<name>.so` inputs and emit `DT_NEEDED`/`DT_SONAME`.
-   - Lift the `-shared --zerocc-link` refusal in `driver_opts.h`, wire `-Wl,-soname,...` in `link_pipeline.c`, and update `driver_mode_table.h`.
-   - Gate: `pic_stage1_diff.py --own-linker` + `sysroot_gate.py` building a `.so` with empty `PATH`.
+1. ~~**Joint 10.4a — `ET_DYN` dynamic tables, W^X segments & `.got` (x86-64)**~~ (**Landed Sprint 1520**):
+   - Added `src/zero_cc/linker/linker_shared.{h,c}` (`zero_cc_link_shared()`): strict RX + RW `PT_LOAD` separation (`PF_R|PF_X` + `PF_R|PF_W`, `PT_GNU_STACK`), `.dynsym`/`.dynstr` (unhashed undefs before bucket-sorted exported defs, respecting `STV_HIDDEN`/`STV_INTERNAL`), `.gnu.hash` + SysV `.hash`, `PT_DYNAMIC` (`DT_GNU_HASH`/`DT_HASH`/`DT_STRTAB`/`DT_SYMTAB`/`DT_RELA*`/`DT_RELACOUNT`/`DT_INIT_ARRAY*`/`DT_FINI_ARRAY*`/`DT_SONAME`/`DT_FLAGS=DF_BIND_NOW`), `.got` (`R_X86_64_GLOB_DAT`), and `.rela.dyn` (`R_X86_64_RELATIVE` + `R_X86_64_64`), strictly rejecting non-PIC absolute relocs in read-only sections.
+   - Gated in `make test-pic` via `readelf` structural audit + live execution under both glibc `dlopen` and `zero_rt/dlfcn/dynlink.c`.
+2. ~~**Joint 10.4b — `.plt` / `.rela.plt` (`JUMP_SLOT`) & undefined external imports**~~ (**Landed Sprint 1521**):
+   - Added eager-binding (`DF_BIND_NOW`) 16-byte `endbr64; jmpq *slot(%rip)` `.plt` stubs + `.got.plt` + `.rela.plt` (`R_X86_64_JUMP_SLOT`, `DT_PLTGOT`/`DT_JMPREL`/`DT_PLTRELSZ`/`DT_PLTREL`) in `linker_shared.c` (with internal ELF/hash helpers split to `linker_shared_internal.h`) for undefined external calls, alongside `.got` `R_X86_64_GLOB_DAT` and `.rela.dyn` `R_X86_64_64` for external data/func-ptr imports.
+   - Gated in `make test-pic` by host `gcc` linking directly against an own-linked `.so` that calls back into host symbols, host globals, and libc `strlen`/`malloc`/`snprintf`/`free`.
+3. ~~**Joint 10.4c — `ET_DYN` input reader & driver wiring**~~ (**Landed Sprint 1522**):
+   - Added `zc_elf_dyn_inspect()` in `src/zero_cc/linker/elf_reader.{h,c}` reading `ET_DYN` `.dynamic` (`DT_SONAME`) and `.dynsym` for `-l<name>.so` and positional `.so` inputs, emitting deduplicated `DT_NEEDED` entries.
+   - Lifted the x86-64 ELF `-shared --zerocc-link` refusal in `driver_opts.h`, parsed `-Wl,-soname,<name>`, wired `pipeline_link_zerocc()` in `link_pipeline.c` (auto-linking `zero_rt_pic.a` and resolving `-l` `.so`/`.a`), and enabled empty-`PATH` own-linker fallback for x86-64 `-shared` in `src/main.c`.
+   - Gated in `make test-pic` (58/58 PASS, multi-`.so` `DT_NEEDED` chain + empty-`PATH` hermetic `.so`) and `make test-sysroot` (28/28 PASS, empty-`PATH` x86-64 `-shared`).
 4. **Joint 10.4d (optional) — Cross-ISA own-linker `ET_DYN` (`aarch64`/`riscv64`)**:
    - Gate: `dlfcn_isa_diff.py` loading own-linked cross `.so` under QEMU.

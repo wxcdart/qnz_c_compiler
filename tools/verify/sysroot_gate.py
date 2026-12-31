@@ -188,9 +188,20 @@ def main():
               and r.stdout.startswith("hello 42-musl 141.42 errno=2 argc=1 strlen=7\n"),
               e + kind)
 
-        rc, o, e = sh([Z, "-shared", src("multi_b.c"), "-o", os.path.join(work, "libm.so")],
+        # Joint 10.4c (Sprint 1522): x86-64 -shared with empty PATH uses ZeroCC's
+        # own linker to emit a hermetic ET_DYN .so (zero host gcc/ld required).
+        libm_so = os.path.join(work, "libm.so")
+        rc, o, e = sh([Z, "-shared", src("multi_b.c"), "-o", libm_so],
                       env=env, cwd=work)
-        check("-shared without system linker: clear error, non-zero exit",
+        rd_h = subprocess.run(["readelf", "-h", libm_so], capture_output=True, text=True).stdout if rc == 0 else ""
+        rd_d = subprocess.run(["readelf", "-d", libm_so], capture_output=True, text=True).stdout if rc == 0 else ""
+        check("x86-64 -shared without system linker: hermetic own-linker ET_DYN .so",
+              rc == 0 and "DYN (Shared object file)" in rd_h and "TEXTREL" not in rd_d and "GNU_HASH" in rd_d,
+              e + rd_h + rd_d)
+
+        rc, o, e = sh([Z, "--target", "aarch64", "-shared", src("multi_b.c"), "-o", os.path.join(work, "libm_a64.so")],
+                      env=env, cwd=work)
+        check("non-x86-64 -shared without system linker: clear error, non-zero exit",
               rc != 0 and "-shared requires a system linker" in e, e)
 
         # 6. riscv32: headers always come from the sysroot; the link needs the

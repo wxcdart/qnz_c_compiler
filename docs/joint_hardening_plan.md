@@ -632,16 +632,20 @@ Staged, each stage gated before the next is claimed:
   `auipc+jalr` `R_RISCV_CALL_PLT`) + `-shared` + `qemu-riscv64-static` + `dynlink.c` gate
   (AArch32 retains Stage 0 warning/refusal). Gate: `make test-pic` (**51/51 PASS**).
   Stages 1–2 were preserved intact; same `addr_mat.h` classifier, one more row.
-- **Stage 4 (separable, only for no-host-ld, ~3–4 sprints):** own-linker
-  `ET_DYN` synthesis in `src/zero_cc/linker/` — 10.4a: strict RX/RW
-  `PT_LOAD` segments, `.dynsym`/`.dynstr`, `.gnu.hash`, `PT_DYNAMIC`,
-  `.got` (`GLOB_DAT`/`RELATIVE`), `.init_array`/`.fini_array`; 10.4b:
-  eager-binding (`DF_BIND_NOW`) `.plt`/`.rela.plt` (`JUMP_SLOT`) for
-  undefined imports; 10.4c: `ET_DYN` input reader (`DT_NEEDED`/`DT_SONAME`)
-  + driver `-shared --zerocc-link` + empty-`PATH` sysroot `.so` gate;
-  10.4d (optional): cross-ISA `ET_DYN`. Reopens Joint 8 territory. See
-  [joint-6-10-ir-pic-inventory.md](joint-6-10-ir-pic-inventory.md) Part 4
-  for the slice-by-slice breakdown.
+- **Stage 4 (landed 1520–1522, x86-64 hermetic own-linker `ET_DYN`):**
+  10.4a (Sprint 1520): `src/zero_cc/linker/linker_shared.{h,c}` (`zero_cc_link_shared`)
+  emitting strict W^X RX/RW `PT_LOAD` segments, `PT_DYNAMIC`, `PT_GNU_STACK`,
+  `.dynsym`/`.dynstr`, `.gnu.hash` + SysV `.hash`, `.got` (`R_X86_64_GLOB_DAT`),
+  `.rela.dyn` (`R_X86_64_RELATIVE` + `R_X86_64_64`), and `.init_array`/`.fini_array`;
+  10.4b (Sprint 1521): eager-binding (`DF_BIND_NOW`) `.plt` (`endbr64; jmpq *slot(%rip)`)
+  + `.got.plt` + `.rela.plt` (`R_X86_64_JUMP_SLOT`) for undefined external imports
+  (gated by direct host-`gcc` executable link with host callbacks and libc);
+  10.4c (Sprint 1522): `zc_elf_dyn_inspect()` in `elf_reader.{h,c}` (`DT_SONAME` ->
+  `DT_NEEDED`), `-Wl,-soname,<name>` + x86-64 `-shared --zerocc-link` driver wiring
+  (`driver_opts.h`, `link_pipeline.c`, `src/main.c` empty-`PATH` automatic own-linker
+  fallback), gated by `make test-pic` (**58/58 PASS**) and `make test-sysroot` (**28/28 PASS**).
+  10.4d (optional): cross-ISA own-linker `ET_DYN` (`aarch64`/`riscv64`). See
+  [joint-6-10-ir-pic-inventory.md](joint-6-10-ir-pic-inventory.md) Part 4.
 
 Invariants from stage 1: binding/visibility is carried in IR (a Joint 6
 row), and the optimizer queries the classification function even when the
@@ -1140,7 +1144,7 @@ not a claim that the next action has already been verified.
 | 7. Nested-function contexts | Next slice unassigned; plan reviewed at `4f45dfa6` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
 | 9. Declaration and type identity | Queue landed 2026-12-27/28 (1066–1073 + 1075, other lane after unparking) | Extraction/corpus follow-through only; reopen on a new instance of the class. |
-| 10. PIC / address-materialization classification | Stages 0–3 landed (Stage 0: 1075, 1358; Stage 1: 1509–1510; Stage 2: 1512–1513; Stage 3: 1514–1517); `make test-pic` 51/51 PASS, `driver_mode_matrix.py` `shared` 13/13 `ok` | Stages 1–3 complete (`addr_mat.h` classifier, x86-64 PIC/PIE/IE+GD TLS/`-fsemantic-interposition`/`-fvisibility`/`zero_rt_pic.a`, AArch64 + RV64/RV32 PIC-lite & `-shared`). Stage 4 (own-linker `ET_DYN`, reopens Joint 8) and AArch32 PIC remain optional/separable. |
+| 10. PIC / address-materialization classification | Stages 0–4 landed (Stage 0: 1075, 1358; Stage 1: 1509–1510; Stage 2: 1512–1513; Stage 3: 1514–1517; Stage 4: 1520–1522); `make test-pic` 58/58 PASS, `make test-sysroot` 28/28 PASS, `driver_mode_matrix.py` `shared` 13/13 `ok` | Complete for x86-64 (full PIC, IE/GD TLS, `-fsemantic-interposition`, `-fvisibility`, `zero_rt_pic.a`, and hermetic own-linker `ET_DYN` `-shared --zerocc-link` with empty-`PATH` fallback) + AArch64 & RV64/RV32 PIC-lite & `-shared`. Optional follow-ups: 10.4d cross-ISA own-linker `ET_DYN` and AArch32 PIC. |
 | 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, Slice A 1288, B 1298, C 1299 canonical view, Slice D closed 2026-12-27 (x86-64 ratchet 0; 122 parked Win64 rows), Slices E–G through 1436 (AArch64 1413–1416, RV64 1421, RV32 1425, AArch32 1422–1424/1427/1431/1435–1436) | Continue E–H per-target adoption and old-copy deletion; bugs as ratchet rows through the interface. |
 | 12. Aggregate value representation | Added Sprint 1296; unassigned | Inventory producers/consumers of address-form vs word-form; corpus before extraction. |
 | 13. Raw/text emitter decision parity | Added Sprint 1296; unassigned | Inventory decisions both emitters make; shared decision layer, not an MCInst rewrite. |

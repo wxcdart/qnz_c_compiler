@@ -143,6 +143,8 @@ typedef struct {
     int obj_count;
     const char *arch_paths[64];
     int arch_count;
+    const char *shared_paths[64];
+    int shared_count;
     CompileOptions obj_opts;
     char default_link_dep_file[512];
     char rt_path[2048];
@@ -615,6 +617,10 @@ static int pipeline_compile_inputs(CompileOptions *opts, ZcLinkPipeline *pipe) {
                 continue;
             }
 
+            if (len >= 3 && (strcmp(in + len - 3, ".so") == 0 || strstr(in, ".so.") != NULL)) {
+                if (pipe->shared_count < 64) pipe->shared_paths[pipe->shared_count++] = in;
+                continue;
+            }
             if (len >= 2 && strcmp(in + len - 2, ".o") == 0) {
                 ZcElfObj oobj;
                 char o_err[256];
@@ -736,6 +742,10 @@ static int pipeline_compile_inputs(CompileOptions *opts, ZcLinkPipeline *pipe) {
                     /* System linker: pass the archive through in the link cmd. */
                     if (arch_count < 64) arch_paths[arch_count++] = in;
                 }
+                continue;
+            }
+            if (len >= 3 && (strcmp(in + len - 3, ".so") == 0 || strstr(in, ".so.") != NULL)) {
+                if (pipe->shared_count < 64) pipe->shared_paths[pipe->shared_count++] = in;
                 continue;
             }
             if (len >= 2 && strcmp(in + len - 2, ".o") == 0) {
@@ -964,6 +974,60 @@ static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
         printf("Linking with ZeroCC's own linker...\n");
     }
     char link_err[1024];
+    if (opts->is_shared) {
+        if (target_isa != ISA_X86_64) {
+            fprintf(stderr, "Error: -shared with --zerocc-link supports x86-64 ELF only\n");
+            for (int i = 0; i < obj_count; i++) if (obj_temp[i]) unlink(obj_paths[i]);
+            return 1;
+        }
+        const char *objs_ref[ZERO_CC_MAX_INPUTS];
+        for (int i = 0; i < obj_count; i++) objs_ref[i] = obj_paths[i];
+        static char resolved_so[32][1024];
+        static char resolved_ar[32][1024];
+        int n_rso = 0, n_rar = 0;
+        const char *shared_in[96];
+        int shared_in_count = 0;
+        for (int i = 0; i < pipe->shared_count && shared_in_count < 96; i++) {
+            shared_in[shared_in_count++] = pipe->shared_paths[i];
+        }
+        for (int li = 0; li < opts->lib_count; li++) {
+            const char *lflag = opts->libs[li];
+            const char *lname = (strncmp(lflag, "-l", 2) == 0) ? (lflag + 2) : lflag;
+            if (!lname || !lname[0]) continue;
+            for (int pi = 0; pi < opts->lib_path_count; pi++) {
+                char cand[1024];
+                snprintf(cand, sizeof(cand), "%s/lib%s.so", opts->lib_paths[pi], lname);
+                if (access(cand, R_OK) == 0 && n_rso < 32 && shared_in_count < 96) {
+                    snprintf(resolved_so[n_rso], sizeof(resolved_so[0]), "%s", cand);
+                    shared_in[shared_in_count++] = resolved_so[n_rso++];
+                    break;
+                }
+                snprintf(cand, sizeof(cand), "%s/lib%s.a", opts->lib_paths[pi], lname);
+                if (access(cand, R_OK) == 0 && n_rar < 32 && arch_count < 64) {
+                    snprintf(resolved_ar[n_rar], sizeof(resolved_ar[0]), "%s", cand);
+                    arch_paths[arch_count++] = resolved_ar[n_rar++];
+                    break;
+                }
+            }
+        }
+        if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0 && arch_count < 64) {
+            arch_paths[arch_count++] = rt_path;
+        }
+        ZcSharedLinkOpts sopts = {0};
+        sopts.soname = opts->soname;
+        sopts.shared_libs = shared_in;
+        sopts.shared_lib_count = shared_in_count;
+        sopts.allow_undefined = true;
+        int lr = zero_cc_link_shared(output, objs_ref, obj_count,
+                                     arch_paths, arch_count,
+                                     &sopts, link_err, sizeof(link_err));
+        for (int i = 0; i < obj_count; i++) if (obj_temp[i]) unlink(obj_paths[i]);
+        if (lr != 0) {
+            fprintf(stderr, "Error: own-linker -shared failed: %s\n", link_err);
+            return 1;
+        }
+        return 0;
+    }
     const char *objs_ref[ZERO_CC_MAX_INPUTS + 4];
     int ref_count = 0;
     char sys_crt1[1100];
@@ -1129,6 +1193,10 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
         strncat(all_objs, " ", sizeof(all_objs) - strlen(all_objs) - 1);
         strncat(all_objs, arch_paths[i], sizeof(all_objs) - strlen(all_objs) - 1);
     }
+    for (int i = 0; i < pipe->shared_count; i++) {
+        strncat(all_objs, " ", sizeof(all_objs) - strlen(all_objs) - 1);
+        strncat(all_objs, pipe->shared_paths[i], sizeof(all_objs) - strlen(all_objs) - 1);
+    }
 
     if (opts->verbose) {
         printf("Linking with system linker...\n");
@@ -1195,6 +1263,11 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
         char e_buf[256];
         snprintf(e_buf, sizeof(e_buf), " -Wl,-e,%s", opts->entry_symbol);
         strncat(gc_args, e_buf, sizeof(gc_args) - strlen(gc_args) - 1);
+    }
+    if (opts->soname) {
+        char s_buf[256];
+        snprintf(s_buf, sizeof(s_buf), " -Wl,-soname,%s", opts->soname);
+        strncat(gc_args, s_buf, sizeof(gc_args) - strlen(gc_args) - 1);
     }
     for (int i = 0; i < opts->undefined_sym_count; i++) {
         char u_buf[256];

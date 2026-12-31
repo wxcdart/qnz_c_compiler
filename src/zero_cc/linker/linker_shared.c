@@ -448,16 +448,66 @@ static int zcs_build_dynsym_and_hashes(ZcsLink *L, const ZcSharedLinkOpts *opts,
     if (opts && opts->soname && opts->soname[0]) {
         L->soname_off = zcs_strtab_add(&L->dynstr, opts->soname);
     }
-    if (opts && opts->needed_lib_count > 0 && opts->needed_libs) {
-        L->needed_offs = calloc((size_t)opts->needed_lib_count, sizeof(uint32_t));
-        if (!L->needed_offs) {
+    int total_needed = (opts && opts->needed_lib_count > 0 ? opts->needed_lib_count : 0) +
+                       (opts && opts->shared_lib_count > 0 ? opts->shared_lib_count : 0);
+    if (total_needed > 0) {
+        L->needed_offs = calloc((size_t)total_needed, sizeof(uint32_t));
+        const char **seen = calloc((size_t)total_needed, sizeof(const char *));
+        char **owned_names = calloc((size_t)total_needed, sizeof(char *));
+        int owned_n = 0;
+        if (!L->needed_offs || !seen || !owned_names) {
+            free(seen); free(owned_names);
             snprintf(err, errsz, "out of memory");
             return -1;
         }
-        L->needed_count = opts->needed_lib_count;
-        for (int i = 0; i < opts->needed_lib_count; i++) {
-            L->needed_offs[i] = zcs_strtab_add(&L->dynstr, opts->needed_libs[i]);
+        if (opts && opts->needed_lib_count > 0 && opts->needed_libs) {
+            for (int i = 0; i < opts->needed_lib_count; i++) {
+                const char *nm = opts->needed_libs[i];
+                if (!nm || !nm[0]) continue;
+                bool dup = false;
+                for (int j = 0; j < L->needed_count; j++) {
+                    if (strcmp(seen[j], nm) == 0) { dup = true; break; }
+                }
+                if (!dup) {
+                    seen[L->needed_count] = nm;
+                    L->needed_offs[L->needed_count++] = zcs_strtab_add(&L->dynstr, nm);
+                }
+            }
         }
+        if (opts && opts->shared_lib_count > 0 && opts->shared_libs) {
+            for (int i = 0; i < opts->shared_lib_count; i++) {
+                ZcElfDynInfo di;
+                if (zc_elf_dyn_inspect(opts->shared_libs[i], &di, err, errsz) != 0) {
+                    for (int k = 0; k < owned_n; k++) free(owned_names[k]);
+                    free(seen); free(owned_names);
+                    return -1;
+                }
+                if (di.machine != ZCS_EM_X86_64) {
+                    snprintf(err, errsz, "%s: incompatible ELF machine %u for x86-64 shared library",
+                             opts->shared_libs[i], (unsigned)di.machine);
+                    zc_elf_dyn_free(&di);
+                    for (int k = 0; k < owned_n; k++) free(owned_names[k]);
+                    free(seen); free(owned_names);
+                    return -1;
+                }
+                bool dup = false;
+                for (int j = 0; j < L->needed_count; j++) {
+                    if (strcmp(seen[j], di.soname) == 0) { dup = true; break; }
+                }
+                if (!dup) {
+                    char *cp = strdup(di.soname);
+                    if (cp) {
+                        owned_names[owned_n++] = cp;
+                        seen[L->needed_count] = cp;
+                        L->needed_offs[L->needed_count++] = zcs_strtab_add(&L->dynstr, cp);
+                    }
+                }
+                zc_elf_dyn_free(&di);
+            }
+        }
+        for (int k = 0; k < owned_n; k++) free(owned_names[k]);
+        free(seen);
+        free(owned_names);
     }
 
     /* 3. Build .gnu.hash */
