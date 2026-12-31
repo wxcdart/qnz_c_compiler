@@ -848,6 +848,7 @@ int linker_reserve_thunks_x86_64(ZcLink *L, char *err, size_t errsz) {
 
 #include "zero_cc/linker/linker_init_array.h"
 #include "zero_cc/linker/linker_arm_got.h"
+#include "zero_cc/linker/linker_script_validate.h"
 
 /* Index of a named script region, or -1 (aliases resolved). */
 static int script_region_idx(const ZcLinkScript *sc, const char *name) {
@@ -901,6 +902,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         L->outsec[i].nobits = (i == 3);
         L->outsec[i].max_align = (i == 0) ? 16 : ((i == 2) ? ZC_PAGE : 8);
     }
+    if (script_validate_structural(L, err, errsz) != 0) return -1;
 
     /* If no input defines _start (a CRT object), reserve a 16-byte stub at
      * the front of .text:
@@ -966,17 +968,29 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         p[2] = 0x00; p[3] = 0xbf;
     }
 
-    /* Pass 2: Lay out all other sections */
-    for (int oi = 0; oi < L->obj_count; oi++) {
-        for (int si = 0; si < L->objs[oi]->shnum; si++) {
-            const ZcSection *ins = &L->objs[oi]->secs[si];
-            if (is_startup_array(ins)) continue;
-            if (have_isr_vector && (strncmp(ins->name, ".isr_vector", 11) == 0 ||
-                                    strncmp(ins->name, ".vectors", 8) == 0)) {
-                continue;
+    /* Pass 2: lay out all other sections, honoring script input
+     * pattern order within each output section (1464): rank passes
+     * over the inputs, unmatched patterns last, object order within
+     * a rank. Without a script every rank is 0 (single pass). */
+    for (int rank = 0; rank <= 99; rank++) {
+        if (rank > 0 && rank < 99 && !L->has_script) continue;
+        for (int oi = 0; oi < L->obj_count; oi++) {
+            for (int si = 0; si < L->objs[oi]->shnum; si++) {
+                const ZcSection *ins = &L->objs[oi]->secs[si];
+                if (is_startup_array(ins)) continue;
+                if (have_isr_vector &&
+                    (strncmp(ins->name, ".isr_vector", 11) == 0 ||
+                     strncmp(ins->name, ".vectors", 8) == 0)) {
+                    continue;
+                }
+                int out = outsec_for_section(L, ins);
+                int r = out < 0 ? 0 : script_pattern_rank(L, out, ins->name);
+                if (r != rank) continue;
+                if (place_input_section(L, oi, si, err, errsz) != 0)
+                    return -1;
             }
-            if (place_input_section(L, oi, si, err, errsz) != 0) return -1;
         }
+        if (!L->has_script) break;
     }
 
     if (place_startup_arrays(L, err, errsz) != 0) return -1;
@@ -987,33 +1001,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         if (lops->reserve_thunks(L, err, errsz) != 0) return -1;
     }
 
-    /* Commons at end of .data before VMA allocation (928). */
-    for (size_t i = 0; i < L->sym_count; i++) {
-        ZcLinkSym *ls = &L->syms[i];
-        if (!ls->is_common) continue;
-        if (L->gc_sections && !ls->is_referenced) continue;
-        uint64_t al = ls->common_align;
-        if (al < 8) al = 8;
-        if (!is_power_of_two_64(al) || al > ZC_MAX_ALIGN) {
-            snprintf(err, errsz,
-                     "common symbol `%s' alignment %llu is unsupported "
-                     "(not a power of two up to %llu)",
-                     ls->name, (unsigned long long)ls->common_align,
-                     (unsigned long long)ZC_MAX_ALIGN);
-            return -1;
-        }
-        ZcOutSec *d = &L->outsec[2];
-        if (al > d->max_align) d->max_align = al;
-        if (outsec_zero_extend(d, align_up(d->cursor, al)) != 0) {
-            snprintf(err, errsz, "out of memory");
-            return -1;
-        }
-        ls->sec_off = d->cursor;
-        if (outsec_zero_extend(d, d->cursor + ls->size) != 0) {
-            snprintf(err, errsz, "out of memory");
-            return -1;
-        }
-    }
+    if (script_allocate_commons(L, err, errsz) != 0) return -1;
 
     if (arm_got_reserve(L, err, errsz) != 0) return -1;
 
@@ -1101,7 +1089,12 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             if (!ram_reg && script_copy.region_count > 1) ram_reg = &script_copy.regions[1];
         }
 
-        for (int i = 0; i < 4; i++) {
+        int order[4];
+        script_alloc_order(L, order);
+        int vidx_of[4] = {-1, -1, -1, -1};
+        int lidx_of[4] = {-1, -1, -1, -1};
+        for (int oi2 = 0; oi2 < 4; oi2++) {
+            int i = order[oi2];
             const ZcScriptSection *ss = zc_script_find_section(&script_copy, L->outsec[i].name);
 
             const char *vreg_name = NULL;
@@ -1128,12 +1121,24 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
 
             int vidx = script_region_idx(&script_copy, vreg_name);
             int lidx = script_region_idx(&script_copy, lreg_name);
+            if (ss && ss->has_lma_region)
+                lidx = script_region_idx(&script_copy, ss->lma_region);
+            vidx_of[i] = vidx;
+            lidx_of[i] = lidx;
 
-            /* Unknown script region: error, not silent VMA 0 (935). */
+            /* Unknown script region: error, not silent VMA 0 (935);
+             * no nobits exemption for AT> (1464). */
             if (ss && ((ss->has_vma_region && vidx < 0) ||
-                       (ss->has_lma_region && !L->outsec[i].nobits && lidx < 0))) {
+                       (ss->has_lma_region && lidx < 0))) {
                 snprintf(err, errsz, "section %s assigned to unknown memory region %s",
                          L->outsec[i].name, vidx < 0 && ss->has_vma_region ? ss->vma_region : ss->lma_region);
+                return -1;
+            }
+            if (ss && ss->has_explicit_lma && L->outsec[i].nobits) {
+                snprintf(err, errsz,
+                         "section %s is NOBITS/NOLOAD but has an explicit "
+                         "load address AT(...) (refusing to ignore it)",
+                         L->outsec[i].name);
                 return -1;
             }
 
@@ -1164,6 +1169,9 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
                 L->outsec[i].lma = 0;
             } else if (ss && ss->has_explicit_lma) {
                 L->outsec[i].lma = ss->explicit_lma;
+                script_advance_lma_cursor(&script_copy, reg_curr,
+                                          ss->explicit_lma,
+                                          L->outsec[i].cursor);
             } else if (lidx == vidx && vidx >= 0) {
                 L->outsec[i].lma = L->outsec[i].vma;
             } else if (lidx >= 0) {
@@ -1183,6 +1191,9 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
                 return -1;
             }
         }
+        if (script_validate_extents(L, &script_copy, vidx_of, lidx_of,
+                                    err, errsz) != 0)
+            return -1;
     } else {
         for (int i = 0; i < 4; i++) outsec_derive_and_freeze(&L->outsec[i]);
         const TargetLinkerOps *lops = zero_cc_get_linker_ops(L->machine);
@@ -1206,7 +1217,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             ls->vma = L->outsec[out].vma + ls->sec_off;
         } else if (ls->is_common) {
             if (L->gc_sections && !ls->is_referenced) continue;
-            ZcOutSec *d = &L->outsec[2];
+            ZcOutSec *d = &L->outsec[script_common_out(L)];
             if (d->vma == 0) {
                 /* No .data input at all: give the section a vma. */
                 d->vma = (L->has_script && L->script.has_ram)

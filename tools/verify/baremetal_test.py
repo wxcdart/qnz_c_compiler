@@ -228,8 +228,11 @@ SECTIONS {
         _stext = .;
         KEEP(*(.isr_vector))
         *(.text*)
-        *(.rodata*)
         _etext = .;
+    } > ROM
+
+    .rodata : ALIGN(8) {
+        *(.rodata*)
     } > ROM
 
     .data : ALIGN(8) {
@@ -241,14 +244,11 @@ SECTIONS {
     .bss (NOLOAD) : ALIGN(8) {
         _sbss = .;
         *(.bss*)
-        _ebss = .;
-    } > RAM
-
-    .noinit (NOLOAD) : ALIGN(8) {
         _snoinit = .;
         *(.noinit*)
         _enoinit = .;
-    } > CCMRAM
+        _ebss = .;
+    } > RAM
 
     _sidata = LOADADDR(.data);
     _stack_top = ORIGIN(RAM) + LENGTH(RAM);
@@ -916,7 +916,7 @@ MEMORY {
 SECTIONS {
     .text : { *(.text*) } > FLASH
     .rodata : { *(.rodata*) } > FLASH
-    .data : { *(.data*) } > RAM AT > FLASH
+    .data : { *(.data*) } > RAM
     .bss  : { *(.bss*) } > RAM
 }
 """)
@@ -1259,6 +1259,57 @@ def test_unsupported_script_constructs():
         assert res.returncode == 0, f"canonical script rejected: {res.stderr}"
         print("ok   unsupported linker-script constructs diagnosed")
 
+def test_script_validation_1464():
+    # Sprint 1464: script constructs honored or diagnosed -- overlap,
+    # outside-region, unknown AT> on nobits, custom sections, explicit
+    # address without MEMORY, reversed order, parser crashes.
+    mem = ("MEMORY { ROM (rx) : ORIGIN = 0x08000000, LENGTH = 256K\n"
+           "         RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 64K }\n"
+           "ENTRY(Reset_Handler)\n")
+    cases = [
+        ("overlap_vma", mem + "SECTIONS { .text 0x08000000 : { *(.text*) } > ROM\n"
+         " .rodata 0x08000000 : { *(.rodata*) } > ROM }", "overlap"),
+        ("overlap_lma", mem + "SECTIONS { .text : { *(.text*) } > ROM\n"
+         " .data : AT(0x08000000) { *(.data*) } > RAM AT > ROM }", "load image"),
+        ("outside_region", mem + "SECTIONS { .text 0x07fff000 : { *(.text*) } > ROM }",
+         "outside its memory region"),
+        ("unknown_at_bss", mem + "SECTIONS { .text : { *(.text*) } > ROM\n"
+         " .bss (NOLOAD) : { *(.bss*) } > RAM AT> NOPE }", "unknown memory region NOPE"),
+        ("custom_section", mem + "SECTIONS { .text : { *(.text*) } > ROM\n"
+         " .mydata 0x20001000 : { *(.data*) } > RAM }", "unsupported"),
+        ("explicit_no_memory", "SECTIONS { .text 0x08001000 : { *(.text*) } }",
+         "no MEMORY"),
+        ("reversed_rx", mem + "SECTIONS { .text 0x08001000 : { *(.text*) } > ROM\n"
+         " .rodata 0x08000000 : { *(.rodata*) } > ROM }", "reversed RX"),
+        ("at_symbol_expr", mem + "SECTIONS { .text : { *(.text*) } > ROM\n"
+         " .data : AT(_sidata) { *(.data*) } > RAM }", "invalid AT expression"),
+        ("origin_unknown", mem + "SECTIONS { .text ORIGIN(NOPE) : { *(.text*) } > ROM }",
+         "invalid address expression"),
+        ("duplicate_section", mem + "SECTIONS { .text : { *(.text*) } > ROM\n"
+         " .text : { *(.text*) } > ROM }", "duplicate section"),
+        ("subalign_nonpow2", mem + "SECTIONS { .text : SUBALIGN(3) { *(.text*) } > ROM }",
+         "SUBALIGN 3"),
+        ("common_in_text", mem + "SECTIONS { .text : { *(.text*) *(COMMON) } > ROM }",
+         "*(COMMON)"),
+    ]
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp = Path(tmpdir)
+        c_path = tmp / "main.c"
+        c_path.write_text(
+            '__attribute__((section(".rodata"))) const int ro = 7;\n'
+            "int my_data = 42; int my_bss;\n"
+            "void Reset_Handler(void) { my_bss = my_data + ro; }\n")
+        for name, script, needle in cases:
+            ld_path = tmp / f"{name}.ld"
+            ld_path.write_text(script + "\n")
+            res = subprocess.run([str(ZEROCC), str(c_path), "-T", str(ld_path),
+                                  "-o", str(tmp / f"{name}.elf")],
+                                 capture_output=True, text=True, timeout=30)
+            assert res.returncode != 0, f"{name}: expected link failure"
+            assert needle in res.stderr, \
+                f"{name}: expected {needle!r} in stderr, got: {res.stderr}"
+        print("ok   script validation diagnostics (1464)")
+
 
 def main():
     print("=== ZeroCC Baremetal CPU Scope Verification ===")
@@ -1277,6 +1328,7 @@ def main():
     test_noload_canonical_sections()
     test_overlay_diagnostic_no_hang()
     test_unsupported_script_constructs()
+    test_script_validation_1464()
 
     for isa in ("x86-64", "aarch64", "aarch32", "thumb", "riscv32", "riscv64"):
         test_baremetal_pipeline(isa)

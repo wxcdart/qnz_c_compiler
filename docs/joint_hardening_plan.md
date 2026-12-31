@@ -456,7 +456,11 @@ demand), and a script-validation family — explicit VMA without
 MEMORY, overlapping/outside-region placement, unknown `AT>` region,
 custom sections, script order, `*(COMMON)`, `SUBALIGN`, and reversed
 section order producing non-ELF output at rc0 — addressed by the
-fail-loudly validation slice that follows 1463.
+fail-loudly validation slice (1464: extent overlap/containment/
+alignment checks, custom-section and no-MEMORY diagnostics, parser
+duplicate/cap/unknown-region errors, reversed order diagnosed
+instead of non-ELF rc0; SUBALIGN, script/pattern order, and
+`*(COMMON)` in `.bss` honored).
 
 ## Joint 9 — Declaration and type identity
 

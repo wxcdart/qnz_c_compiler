@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Sprint 1464: linker scripts are honored or diagnosed, never silently ignored. Overlapping
+  VMA/LMA extents, outside-region and unaligned explicit addresses, unknown `AT>` regions on
+  NOBITS sections, custom (non-canonical) script sections, explicit addresses without MEMORY,
+  duplicate sections/regions, unknown `ORIGIN()`/`LENGTH()` regions, and reversed section order
+  (previously non-ELF output at rc0, or a linker segfault) are now link errors. `SUBALIGN`,
+  script section order, input-pattern order, `*(COMMON)` in `.bss`, explicit-LMA region cursor
+  advance, and `AT > REGION` with whitespace are now honored.
+
 - Sprint 1463: the own-linker's ARM GOT is sized from live `R_ARM_GOT_BREL` demand. More than 256
   distinct targets previously got offset 0 written silently, and every ARM link reserved an
   unconditional 1 KiB GOT even with no GOT use, breaking tight-RAM links.

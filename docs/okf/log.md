@@ -13,6 +13,10 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-30 — Updated `own-linker.md`
+- **Sprint 1464** — linker-script validation: honored or diagnosed (overlap, containment,
+  custom sections, reversed order, parser crashes); SUBALIGN/pattern order/COMMON-in-.bss honored.
+
+## 2026-12-30 — Updated `own-linker.md`
 - **Sprint 1463** — ARM GOT sized from live `R_ARM_GOT_BREL` demand: no 256-slot cap
   (excess targets silently got offset 0), no unconditional 1 KiB reserve.
 

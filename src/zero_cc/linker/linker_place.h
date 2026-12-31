@@ -45,6 +45,13 @@ static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errs
         return -1;
     }
     uint64_t al = ins->addralign;
+    /* Script SUBALIGN overrides input alignment (1464, validated
+     * power-of-two in the structural pass). */
+    if (L->has_script) {
+        const ZcScriptSection *ss =
+            zc_script_find_section(&L->script, L->outsec[out].name);
+        if (ss && ss->subalign) al = ss->subalign;
+    }
     if (al < 8) al = 8;
     if (!is_power_of_two_64(al) || al > ZC_MAX_ALIGN) {
         snprintf(err, errsz,

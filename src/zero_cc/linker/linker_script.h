@@ -50,6 +50,11 @@ typedef struct {
     bool     has_explicit_lma;
     char     keep_patterns[8][64];
     int      keep_count;
+    /* Input patterns in script order (1464): validation needs the
+     * containing section for each pattern, incl. *(COMMON). */
+    char     patterns[16][64];
+    int      pattern_count;
+    bool     has_common;
 } ZcScriptSection;
 
 typedef struct {
@@ -191,7 +196,8 @@ static inline const char *zc_parse_term(const char *p, const ZcLinkScript *scrip
         if (*p != ')') return NULL;
         p++;
         const ZcMemoryRegion *mr = zc_script_find_region(script, regname);
-        *val = mr ? mr->origin : 0;
+        if (!mr) return NULL; /* unknown region: error, not 0 (1464) */
+        *val = mr->origin;
         return p;
     }
 
@@ -211,7 +217,8 @@ static inline const char *zc_parse_term(const char *p, const ZcLinkScript *scrip
         if (*p != ')') return NULL;
         p++;
         const ZcMemoryRegion *mr = zc_script_find_region(script, regname);
-        *val = mr ? mr->length : 0;
+        if (!mr) return NULL;
+        *val = mr->length;
         return p;
     }
 
@@ -626,7 +633,19 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                     is_ram = true;
                 }
 
-                if (script->region_count < ZC_SCRIPT_MAX_REGIONS) {
+                if (zc_script_find_region(script, rname)) {
+                    snprintf(err, errsz,
+                             "duplicate memory region '%s' in linker script",
+                             rname);
+                    return -1;
+                }
+                if (script->region_count >= ZC_SCRIPT_MAX_REGIONS) {
+                    snprintf(err, errsz,
+                             "too many memory regions in linker script "
+                             "(max %d)", ZC_SCRIPT_MAX_REGIONS);
+                    return -1;
+                }
+                {
                     ZcMemoryRegion *mr = &script->regions[script->region_count++];
                     snprintf(mr->name, sizeof(mr->name), "%s", rname);
                     mr->origin = origin;
@@ -807,6 +826,12 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                 if (isdigit((unsigned char)*p) || strncasecmp(p, "ORIGIN", 6) == 0) {
                     uint64_t vma_val = 0;
                     const char *np = zc_parse_expr(p, script, &vma_val);
+                    if (!np) {
+                        snprintf(err, errsz,
+                                 "invalid address expression for "
+                                 "section '%s'", sec.name);
+                        return -1;
+                    }
                     if (np) {
                         sec.explicit_vma = vma_val;
                         sec.has_explicit_vma = true;
@@ -851,7 +876,13 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                             p = zc_skip_ws_and_comments(p + 1);
                             uint64_t al = 0;
                             p = zc_parse_expr(p, script, &al);
-                            if (p && *p == ')') p++;
+                            if (!p) {
+                                snprintf(err, errsz,
+                                         "invalid ALIGN expression for "
+                                         "section '%s'", sec.name);
+                                return -1;
+                            }
+                            if (*p == ')') p++;
                             sec.align = al;
                         }
                         continue;
@@ -862,7 +893,13 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                             p = zc_skip_ws_and_comments(p + 1);
                             uint64_t sal = 0;
                             p = zc_parse_expr(p, script, &sal);
-                            if (p && *p == ')') p++;
+                            if (!p) {
+                                snprintf(err, errsz,
+                                         "invalid SUBALIGN expression for "
+                                         "section '%s'", sec.name);
+                                return -1;
+                            }
+                            if (*p == ')') p++;
                             sec.subalign = sal;
                         }
                         continue;
@@ -873,7 +910,13 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                             p = zc_skip_ws_and_comments(p + 1);
                             uint64_t lma_val = 0;
                             p = zc_parse_expr(p, script, &lma_val);
-                            if (p && *p == ')') p++;
+                            if (!p) {
+                                snprintf(err, errsz,
+                                         "invalid AT expression for "
+                                         "section '%s'", sec.name);
+                                return -1;
+                            }
+                            if (*p == ')') p++;
                             sec.explicit_lma = lma_val;
                             sec.has_explicit_lma = true;
                         }
@@ -1125,6 +1168,13 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                                                      "honored)", pat);
                                             return -1;
                                         }
+                                        if (strcmp(pat, "COMMON") == 0)
+                                            sec.has_common = true;
+                                        if (sec.pattern_count < 16) {
+                                            snprintf(sec.patterns[sec.pattern_count],
+                                                     64, "%s", pat);
+                                            sec.pattern_count++;
+                                        }
                                     }
                                     i = j;
                                 }
@@ -1174,8 +1224,11 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                     p = zc_skip_ws_and_comments(p);
                 }
 
-                if (strncasecmp(p, "AT>", 3) == 0) {
-                    p = zc_skip_ws_and_comments(p + 3);
+                if (strncasecmp(p, "AT>", 3) == 0 ||
+                    (strncasecmp(p, "AT", 2) == 0 &&
+                     *zc_skip_ws_and_comments(p + 2) == '>')) {
+                    p = zc_skip_ws_and_comments(p + 2);
+                    if (*p == '>') p = zc_skip_ws_and_comments(p + 1);
                     char rname[32];
                     size_t rnlen = 0;
                     while (*p && (isalnum((unsigned char)*p) || *p == '_') && rnlen + 1 < sizeof(rname)) {
@@ -1199,9 +1252,19 @@ static inline int zero_cc_parse_linker_script(const char *content, ZcLinkScript 
                 if (*p == ',') p = zc_skip_ws_and_comments(p + 1);
                 if (*p == ';') p++;
 
-                if (script->section_count < ZC_SCRIPT_MAX_SECTIONS) {
-                    script->sections[script->section_count++] = sec;
+                if (zc_script_find_section(script, sec.name)) {
+                    snprintf(err, errsz,
+                             "duplicate section '%s' in linker script",
+                             sec.name);
+                    return -1;
                 }
+                if (script->section_count >= ZC_SCRIPT_MAX_SECTIONS) {
+                    snprintf(err, errsz,
+                             "too many sections in linker script (max %d)",
+                             ZC_SCRIPT_MAX_SECTIONS);
+                    return -1;
+                }
+                script->sections[script->section_count++] = sec;
             }
             if (*p == '}') p = zc_skip_ws_and_comments(p + 1);
             continue;
