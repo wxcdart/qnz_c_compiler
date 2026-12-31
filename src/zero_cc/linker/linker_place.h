@@ -35,6 +35,14 @@ static int place_input_section(ZcLink *L, int oi, int si, char *err, size_t errs
                  L->objs[oi]->path, ins->name, ins->type);
         return -1;
     }
+    if (place_section_droppable(ins)) return 0;
+    if (is_tls_section(ins) && (L->machine != 62 || L->pie || L->baremetal)) {
+        snprintf(err, errsz,
+                 "%s: TLS section `%s' is only supported in x86-64 "
+                 "own-linker/static mode (not PIE/baremetal/other ISA)",
+                 L->objs[oi]->path, ins->name);
+        return -1;
+    }
     int out = outsec_for_section(L, ins);
     if (out < 0) {
         if (place_section_droppable(ins)) return 0;

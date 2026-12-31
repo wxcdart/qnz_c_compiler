@@ -70,6 +70,9 @@ may still upgrade AOT to own-link/static before dispatch.
    Mach-O ctor/dtor, PE DLL destructors, and PE multi-object ctor/dtor
    diagnose by mode. Mach-O writable-data execution segfaults in the
    foreign loader even without constructors (pre-existing).
+   Sprint 1484: custom sections orphan-place by flags in own-linker
+   modes; x86-64 TLS runs in `--zerocc-link` (local-exec block+TCB);
+   TLS own-PIE/static/other-ISA still diagnoses by mode.
 2. **Loud, acceptable shape:** text/object modes leave `zc_*` helper
    references for the user's link (undefined-reference at gcc link);
    own-linker modes reject `.tdata` (TLS) and custom sections by name;

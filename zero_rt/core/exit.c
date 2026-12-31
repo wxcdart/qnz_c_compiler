@@ -20,6 +20,9 @@ extern RtAtexitFn __init_array_start[] __attribute__((weak));
 extern RtAtexitFn __init_array_end[] __attribute__((weak));
 extern RtAtexitFn __fini_array_start[] __attribute__((weak));
 extern RtAtexitFn __fini_array_end[] __attribute__((weak));
+/* Sprint 1484: own-linker local-exec TLS thread pointer, weak-undefined
+ * when the program has no TLS block. */
+extern void *__zc_tls_tp; /* own-linker TLS TP slot, 0 = no TLS */
 #endif
 
 #define RT_MAX_ATEXIT 32
@@ -101,10 +104,21 @@ static uintptr_t g_x86_tls_block[8];
 static void rt_entry_setup(void) {
 #if !RT_TARGET_AARCH64 && !RT_TARGET_AARCH32 && !RT_TARGET_RISCV
     /* On x86-64, stack protector checks load canary from %fs:40.
-     * Set up FS segment base to point to g_x86_tls_block so %fs:40 (index 5)
-     * contains __stack_chk_guard. */
-    g_x86_tls_block[5] = __stack_chk_guard;
-    zeroc_rt_arch_prctl(RT_ARCH_SET_FS, (unsigned long)g_x86_tls_block);
+     * Sprint 1484: when the own linker placed a local-exec TLS block,
+     * __zc_tls_tp is its TP; FS points there (TLS vars at negative
+     * offsets, canary at TP+40).  Otherwise use the private block. */
+#ifndef __BAREMETAL__
+    if (__zc_tls_tp) {
+        char *tp = (char *)__zc_tls_tp;
+        *(uintptr_t *)tp = (uintptr_t)tp; /* TCB self-pointer: %fs:0 */
+        *(uintptr_t *)(tp + 40) = __stack_chk_guard;
+        zeroc_rt_arch_prctl(RT_ARCH_SET_FS, (unsigned long)tp);
+    } else
+#endif
+    {
+        g_x86_tls_block[5] = __stack_chk_guard;
+        zeroc_rt_arch_prctl(RT_ARCH_SET_FS, (unsigned long)g_x86_tls_block);
+    }
 #endif
 }
 

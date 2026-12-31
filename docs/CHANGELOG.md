@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Sprint 1484: Joint 5 residual 3. Own linker now places custom alloc
+  sections by flags (orphan placement into .text/.rodata/.data/.bss)
+  and supports x86-64 local-exec TLS in `--zerocc-link` mode
+  (.tdata/.tbss block + TCB, TPOFF32, zero_rt FS setup). TLS in
+  own-PIE, `-static` (musl sysroot owns TP), baremetal, and other ISAs
+  still diagnoses by mode.
+
 - Sprint 1483: zero_rt now provides `_exit` and `_Exit` (immediate
   termination: no atexit handlers, no `.fini_array` destructors, no
   flush), so own-linker/static programs using them link and behave

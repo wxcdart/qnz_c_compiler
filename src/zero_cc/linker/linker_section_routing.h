@@ -25,6 +25,7 @@ static int outsec_for_name(const char *name) {
     if (strncmp(name, ".noinit", 7) == 0) return 3;
     if (strncmp(name, ".sdata", 6) == 0) return 2;
     if (strncmp(name, ".sbss", 5) == 0) return 3;
+    if (strcmp(name, ".tdata") == 0 || strcmp(name, ".tbss") == 0) return 2;
     return -1;
 }
 
@@ -70,16 +71,21 @@ static bool is_startup_array(const ZcSection *sec) {
     return startup_array_kind(sec, NULL) >= 0;
 }
 
+/* Sprint 1484 (Joint 5): custom alloc sections route by flags like
+ * GNU ld orphan placement (.mysec PROGBITS+WRITE -> .data), instead
+ * of being rejected; contents and addressability are preserved. */
 static int outsec_for_section(const ZcLink *L, const ZcSection *sec) {
+    (void)L;
     int out = outsec_for_name(sec->name);
     if (out >= 0) return out;
-    if (L && L->has_script) {
-        if (sec->type == SHT_NOBITS) return 3;
-        if (sec->flags & SHF_EXECINSTR) return 0;
-        if (sec->flags & SHF_WRITE) return 2;
-        return 1;
-    }
-    return -1;
+    if (sec->type == SHT_NOBITS) return 3;
+    if (sec->flags & SHF_EXECINSTR) return 0;
+    if (sec->flags & SHF_WRITE) return 2;
+    return 1;
+}
+
+static bool is_tls_section(const ZcSection *sec) {
+    return (sec->flags & 0x400) != 0; /* SHF_TLS */
 }
 
 #endif

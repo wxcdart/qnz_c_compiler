@@ -127,6 +127,7 @@ typedef struct ZcLink {
 
     ZcOutSec outsec[4]; /* .text .rodata .data .bss */
     uint64_t startup_off[3][2]; /* preinit/init/fini bounds, offsets in .data */
+    uint64_t tls_tp_off, tls_slot_off; /* TLS TP/slot offsets in .data */
     ZcInsecMap *map;
     size_t map_count, map_cap;
 
@@ -968,6 +969,8 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         p[2] = 0x00; p[3] = 0xbf;
     }
 
+    if (place_tls_sections(L, err, errsz) != 0) return -1;
+
     /* Pass 2: lay out all other sections, honoring script input
      * pattern order within each output section (1464): rank passes
      * over the inputs, unmatched patterns last, object order within
@@ -977,7 +980,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
         for (int oi = 0; oi < L->obj_count; oi++) {
             for (int si = 0; si < L->objs[oi]->shnum; si++) {
                 const ZcSection *ins = &L->objs[oi]->secs[si];
-                if (is_startup_array(ins)) continue;
+                if (is_startup_array(ins) || is_tls_section(ins)) continue;
                 if (have_isr_vector &&
                     (strncmp(ins->name, ".isr_vector", 11) == 0 ||
                      strncmp(ins->name, ".vectors", 8) == 0)) {
@@ -1289,7 +1292,7 @@ static int layout_sections(ZcLink *L, char *err, size_t errsz) {
             ls->obj = 0; /* mark as defined */
         }
     }
-    define_startup_array_symbols(L);
+    define_startup_array_symbols(L); define_tls_symbol(L);
 
     /* RISC-V global pointer symbol (__global_pointer$ = .data + 0x800). */
     {
@@ -1504,7 +1507,7 @@ int linker_precollect_riscv_pcrel(ZcLink *L, ZcRiscvPcrel **tab_out, size_t *cnt
                 } else if (sym->type == ZC_STT_SECTION) {
                     if (sym->shndx >= o->shnum) continue;
                     const char *secname = o->secs[sym->shndx].name;
-                    int sout = outsec_for_name(secname);
+                    int sout = outsec_for_section(L, &o->secs[sym->shndx]);
                     if (sout < 0) continue;
                     uint64_t s_off = 0;
                     for (size_t m = 0; m < L->map_count; m++) {
@@ -1517,7 +1520,7 @@ int linker_precollect_riscv_pcrel(ZcLink *L, ZcRiscvPcrel **tab_out, size_t *cnt
                 } else {
                     if (sym->shndx >= o->shnum) continue;
                     const char *secname = o->secs[sym->shndx].name;
-                    int sout = outsec_for_name(secname);
+                    int sout = outsec_for_section(L, &o->secs[sym->shndx]);
                     if (sout < 0) continue;
                     uint64_t s_off = 0;
                     for (size_t m = 0; m < L->map_count; m++) {
@@ -1569,6 +1572,7 @@ static int apply_relocations(ZcLink *L, char *err, size_t errsz) {
             if (rs->info >= o->shnum) continue;
             if (L->gc_sections && L->sec_live[oi] && !L->sec_live[oi][rs->info]) continue;
             const ZcSection *ins = &o->secs[rs->info];
+            if (place_section_droppable(ins)) continue;
             int out = outsec_for_section(L, ins);
             if (out < 0) continue;
             ZcOutSec *os = &L->outsec[out];
@@ -1625,7 +1629,7 @@ static int apply_relocations(ZcLink *L, char *err, size_t errsz) {
                         return -1;
                     }
                     const char *secname = o->secs[sym->shndx].name;
-                    int sout = outsec_for_name(secname);
+                    int sout = outsec_for_section(L, &o->secs[sym->shndx]);
                     if (sout < 0) {
                         snprintf(err, errsz,
                                  "no output section for `%s'", secname);
@@ -1658,7 +1662,7 @@ static int apply_relocations(ZcLink *L, char *err, size_t errsz) {
                             return -1;
                         }
                         const char *secname = o->secs[sym->shndx].name;
-                        int sout = outsec_for_name(secname);
+                        int sout = outsec_for_section(L, &o->secs[sym->shndx]);
                         if (sout < 0) {
                             snprintf(err, errsz, "no output section for `%s'",
                                      secname);
@@ -1856,6 +1860,20 @@ static int apply_relocations(ZcLink *L, char *err, size_t errsz) {
                     }
                     for (int b = 0; b < 4; b++)
                         site[b] = (uint8_t)((uint32_t)(int32_t)(S + A) >> (8 * b));
+                    break;
+                case 23: /* R_X86_64_TPOFF32: S + A - TP (local-exec) */
+                    if (!L->tls_tp_off) {
+                        snprintf(err, errsz,
+                                 "TPOFF32 to `%s' in %s without a TLS block",
+                                 sym->name, o->path);
+                        return -1;
+                    }
+                    {
+                        int64_t v = S + A - (int64_t)(L->outsec[2].vma +
+                                                       L->tls_tp_off);
+                        for (int b = 0; b < 4; b++)
+                            site[b] = (uint8_t)((uint32_t)(int32_t)v >> (8 * b));
+                    }
                     break;
                 case 8:  /* R_X86_64_RELATIVE */
                     for (int b = 0; b < 8; b++)

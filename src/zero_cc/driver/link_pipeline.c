@@ -926,8 +926,9 @@ static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
             for (int si = 1; si < obj.shnum && !bad; si++) {
                 const ZcSection *sec = &obj.secs[si];
                 if (!sec->name || !sec->size) continue;
-                if (!row->tls && (strcmp(sec->name, ".tdata") == 0 ||
-                                  strcmp(sec->name, ".tbss") == 0))
+                if ((!row->tls || target_isa != ISA_X86_64) &&
+                    (strcmp(sec->name, ".tdata") == 0 ||
+                     strcmp(sec->name, ".tbss") == 0))
                     bad = "_Thread_local (TLS)";
                 else if (!row->custom_sections && (sec->flags & 0x2) &&
                          sec->type == 1) { /* SHF_ALLOC + SHT_PROGBITS */

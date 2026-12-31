@@ -77,6 +77,65 @@ static int place_startup_arrays(ZcLink *L, char *err, size_t errsz) {
     return 0;
 }
 
+/* Sprint 1484 (Joint 5): x86-64 local-exec TLS in the own linker.
+ * .tdata then .tbss placed contiguously at the front of .data, then a
+ * 64-byte TCB; TP (FS base, set by zero_rt from __zc_tls_tp) points at
+ * the TCB, TLS variables at negative TPOFF32 offsets, stack canary at
+ * TP+40 as in glibc.  Other machines / PIE diagnose in place_input. */
+static int place_tls_sections(ZcLink *L, char *err, size_t errsz) {
+    if (L->baremetal || L->machine != 62) return 0; /* x86-64 only */
+    /* __zc_tls_tp pointer slot at the front of .data (0 = no TLS);
+     * a slot, not an absolute symbol, so PIE RELATIVE relocation of
+     * its address still loads 0. */
+    L->tls_slot_off = align_up(L->outsec[2].cursor, 8);
+    if (outsec_zero_extend(&L->outsec[2], L->tls_slot_off + 8) != 0) {
+        snprintf(err, errsz, "out of memory staging TLS slot");
+        return -1;
+    }
+    bool any = false;
+    for (int oi = 0; oi < L->obj_count && !any; oi++)
+        for (int si = 1; si < L->objs[oi]->shnum; si++) {
+            const ZcSection *ins = &L->objs[oi]->secs[si];
+            if (is_tls_section(ins) && ins->size && (ins->flags & SHF_ALLOC) &&
+                !(L->gc_sections && L->sec_live[oi] && !L->sec_live[oi][si]))
+                any = true;
+        }
+    if (!any) return 0;
+    /* align TLS block start to 16 for TP-relative alignment */
+    if (outsec_zero_extend(&L->outsec[2],
+                           align_up(L->outsec[2].cursor, 16)) != 0) {
+        snprintf(err, errsz, "out of memory staging TLS block");
+        return -1;
+    }
+    for (int pass = 0; pass < 2; pass++) /* .tdata (PROGBITS), then .tbss */
+        for (int oi = 0; oi < L->obj_count; oi++)
+            for (int si = 1; si < L->objs[oi]->shnum; si++) {
+                const ZcSection *ins = &L->objs[oi]->secs[si];
+                if (!is_tls_section(ins)) continue;
+                if ((ins->type == SHT_NOBITS) != (pass == 1)) continue;
+                if (place_input_section(L, oi, si, err, errsz) != 0)
+                    return -1;
+            }
+    uint64_t tp = align_up(L->outsec[2].cursor, 16);
+    if (outsec_zero_extend(&L->outsec[2], tp + 64) != 0) {
+        snprintf(err, errsz, "out of memory staging TLS block");
+        return -1;
+    }
+    L->tls_tp_off = tp;
+    return 0;
+}
+
+static void define_tls_symbol(ZcLink *L) {
+    ZcLinkSym *s = sym_find(L, "__zc_tls_tp");
+    if (!s || s->obj >= 0 || L->baremetal) return;
+    s->vma = L->outsec[2].vma + L->tls_slot_off;
+    s->obj = 0;
+    if (L->tls_tp_off && L->outsec[2].content) {
+        uint64_t tp = L->outsec[2].vma + L->tls_tp_off;
+        memcpy(L->outsec[2].content + L->tls_slot_off, &tp, 8);
+    }
+}
+
 static void define_startup_array_symbols(ZcLink *L) {
     static const char *const names[3][2] = {
         {"__preinit_array_start", "__preinit_array_end"},
