@@ -17,6 +17,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1521 | [Joint 10.4b own-linker x86-64 .plt/.rela.plt (R_X86_64_JUMP_SLOT) and undefined external imports](in-flight/1521.md) | Walter Chang | claimed | `ed7e6bec` | 2027-01-07T13:05:00-05:00 | after 1514,1515,1516,1517,1518,1519,1520 |
 | 1522 | [Joint 10.4c own-linker ET_DYN input reader (DT_NEEDED/DT_SONAME), -shared --zerocc-link driver wiring, and hermetic .so gate](in-flight/1522.md) | Walter Chang | claimed | `ed7e6bec` | 2027-01-07T13:05:00-05:00 | after 1514,1515,1516,1517,1518,1519,1520,1521 |
 | 1527 | [Joint 6 ratchet temp TypeRef unification and unbounded temp-tag table](in-flight/1527.md) | Develop | claimed | `5397b65596fbef8c0b78f6c33c6551e30b136ab6` | 2027-01-07T14:44:51-05:00 |  |
+| 1529 | [sizeof and _Alignof reject never-defined struct or union types](in-flight/1529.md) | Instinct compiler lane | claimed | `bca005576906d6b08de2223d41ab2e6c13d6e630` | 2027-01-07T15:34:27-05:00 |  |
 
 ## Parked claims
 
