@@ -650,6 +650,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     }
                 } else {
                     int32_t caller_off = 16 + slot * 8;
+                    stack_idx = slot - 3; /* incoming stack args bar _Alignas realign */
                     if (is_pass_by_ref_struct) {
                         c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                         c->loc.stack_frame += 8;

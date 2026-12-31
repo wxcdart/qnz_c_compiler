@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-31 — Updated `isa-backends.md`
+- **Sprint 1499** — Win64 32-byte vector return and stack parameters.
+
 ## 2026-12-31 — Updated `build-and-verification.md`
 - **Sprint 1498** — Joint 5 probe: helper note scoped to exact runtime helpers (1485 header-coverage breakage), unimplemented `-f`/`-m` warn, `-m32` diagnosed.
 
@@ -475,6 +478,3 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-25 — Updated `isa-backends.md`
 - Sprint 1290: AArch64 even-register rule for 16-byte-aligned arguments.
-
-## 2026-12-25 — Updated `isa-backends.md`
-- Sprint 1289: two-word records at the last argument register and in nested-function stubs.

@@ -58,6 +58,8 @@ Sprint 1496: `_Complex _Float16` is one XMM eightbyte on SysV x86-64, an h0/h1 H
 
 Sprint 1497: a vector over 16 bytes is MEMORY on SysV x86-64 (stubs pad it to a 32-byte stack slot, `zc_tramp_memory_words`), a hidden pointer on AArch64 (`va_arg` too) and RISC-V, and a by-value composite on AArch32 (`zc_a32_composite_competitor`).
 
+Sprint 1499: Win64 returns a vector over 16 bytes by hidden pointer (`zero_cc_abi_type_uses_sret_fn`), and `ms_abi` stack parameters count as `incoming_stack_args`, which turns off the `_Alignas` frame realign.
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler

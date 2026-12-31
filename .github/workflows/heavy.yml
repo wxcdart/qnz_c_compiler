@@ -74,8 +74,12 @@ jobs:
       - name: Set up the matrix reference compilers
         run: bash tools/toolchain/setup_abi_matrix_cross.sh "$RUNNER_TEMP/abi-cross"
 
+      # The matrix links ZeroCC objects against these runtimes when present; without
+      # them every AArch32 batch with a half-conversion helper fails to link.
       - name: Build ZeroCC
-        run: make -j"$(nproc)" build/bin/zerocc
+        run: |
+          make -j"$(nproc)" build/bin/zerocc build/lib/zero_rt_aarch64.a \
+            build/lib/zero_rt_aarch32.a build/lib/zero_rt_riscv64.a build/lib/zero_rt_riscv32.a
 
       - name: ABI matrix
         run: |
