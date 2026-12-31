@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1494: GNU vectors smaller than 16 bytes are now aligned to their size, as GCC does, on
+  every target. Records holding them changed size or layout before (`{V2f; float}` was 12 bytes,
+  not 16). On AArch32, record arrays, unions and packed records of floats or doubles are passed and
+  returned in VFP registers like GCC.
+
 - Sprint 1493: a nested function called through a pointer now receives `_Float16` arguments that
   go past the FP argument registers. They arrived as zero or garbage.
 

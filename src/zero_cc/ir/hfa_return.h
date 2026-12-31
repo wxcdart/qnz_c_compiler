@@ -72,6 +72,47 @@ static inline bool zc_a32_hfa_return_type(const ZeroCCType *t, unsigned *elem_ou
     return true;
 }
 
+/* Sprint 1494: the AAPCS32 homogeneous-aggregate count as GCC computes it:
+ * struct members add, union members take the widest, arrays of records
+ * multiply, and packing does not matter. Zero when not homogeneous. */
+static inline unsigned zc_a32_homogeneous_leaves(const ZeroCCType *t, unsigned *elem) {
+    if (!t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || !t->members ||
+        t->is_vla_struct) return 0;
+    unsigned total = 0;
+    for (size_t i = 0; i < t->member_count; i++) {
+        const ZeroCCStructMember *m = &t->members[i];
+        const ZeroCCType *b = m->base;
+        while (m->tag == TYPE_ARRAY && b && b->tag == TYPE_ARRAY) b = b->base;
+        unsigned e = 0, n = 0;
+        if (m->is_half && m->size == 2 && !m->is_complex && !m->is_bitfield) {
+            e = 2;
+            n = 1;
+        } else if (b && (b->tag == TYPE_STRUCT || b->tag == TYPE_UNION) && !m->is_complex &&
+                   (m->tag == TYPE_STRUCT || m->tag == TYPE_UNION || m->tag == TYPE_ARRAY)) {
+            unsigned one = zc_a32_homogeneous_leaves(b, &e);
+            if (!one || b->size != (size_t)e * one || !m->size || m->size % b->size) return 0;
+            n = (unsigned)(m->size / b->size) * one;
+        } else n = zc_a32_hfa_member_leaves(m, &e);
+        if (!n || n > 4) return 0;
+        if (!*elem) *elem = e;
+        if (e != *elem) return 0;
+        total = t->tag == TYPE_UNION ? (n > total ? n : total) : total + n;
+        if (total > 4) return 0;
+    }
+    return total;
+}
+
+/* The float/double form returned in s0-s3 / d0-d3. Half HFAs stay excluded
+ * (see zc_a32_hfa_ret_leaves). */
+static inline bool zc_a32_vfp_return_type(const ZeroCCType *t, unsigned *elem_out,
+                                          unsigned *leaves_out) {
+    unsigned elem = 0, leaves = zc_a32_homogeneous_leaves(t, &elem);
+    if (!leaves || elem == 2 || t->size != (size_t)elem * leaves) return false;
+    if (elem_out) *elem_out = elem;
+    if (leaves_out) *leaves_out = leaves;
+    return true;
+}
+
 static inline bool zc_a32_hva_return_type(const ZeroCCType *t, unsigned *elem_out, unsigned *leaves_out) {
     if (!t || t->tag != TYPE_STRUCT || !t->members || t->is_vla_struct ||
         t->member_count < 1 || t->member_count > 4 || t->align == 1 || t->size > 32)

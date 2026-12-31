@@ -375,9 +375,10 @@ static inline size_t zero_cc_abi_agg_ref_threshold(const ZeroCCCompiler *c, bool
 
 static inline bool zc_a32_hfa_return(const ZeroCCCompiler *c, const ZeroCCType *t,
                                      unsigned *elem_out, unsigned *leaves_out) {
-    if (!c || c->tgt.isa != ISA_AARCH32 || !t || t->tag != TYPE_STRUCT) return false;
+    if (!c || c->tgt.isa != ISA_AARCH32 || !t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION))
+        return false;
     unsigned elem = 0, leaves = 0;
-    if (!zc_a32_hfa_return_type(t, &elem, &leaves) &&
+    if (!zc_a32_vfp_return_type(t, &elem, &leaves) &&
         !zc_a32_hva_return_type(t, &elem, &leaves)) return false;
     if (elem_out) *elem_out = elem;
     if (leaves_out) *leaves_out = leaves;

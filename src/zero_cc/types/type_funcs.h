@@ -369,8 +369,10 @@ static inline ZeroCCType zero_cc_type_vector(const ZeroCCType *elem, size_t n_by
     /* GNU: a vector's alignment is its size (power-of-two sizes), so
      * __m256 is 32-aligned and __m512 is 64-aligned like gcc.  Non-power-
      * of-two or wider-than-64 sizes keep 16. */
-    if (n_bytes >= 16)
-        t.align = (n_bytes <= 64 && (n_bytes & (n_bytes - 1)) == 0) ? n_bytes : 16;
+    if (n_bytes >= 2 && n_bytes <= 64 && (n_bytes & (n_bytes - 1)) == 0)
+        t.align = n_bytes; /* Sprint 1494: sizes below 16 too */
+    else if (n_bytes >= 16)
+        t.align = 16;
     else
         t.align = (elem && elem->align) ? elem->align : 1;
     if (elem) {

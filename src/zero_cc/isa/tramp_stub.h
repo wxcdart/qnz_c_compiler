@@ -186,31 +186,6 @@ typedef struct {
     unsigned elem_bytes; /* OBJECT element size: 2 (half HFA), 4 or 8 */
 } A32VfpShape;
 
-/* Sprint 825: flatten an HFA candidate: homogeneous float/double/half
- * leaves, nested structs included, at most four (AAPCS32 HFA rule).
- * Returns leaf count, or 0 when not homogeneous; *elem gets leaf bytes. */
-static inline unsigned zc_a32_hfa_leaves(const ZeroCCType *t, unsigned *elem) {
-    if (!t || t->tag != TYPE_STRUCT || !t->members || t->is_vla_struct) return 0;
-    unsigned total = 0;
-    for (size_t i = 0; i < t->member_count; i++) {
-        const ZeroCCStructMember *m = &t->members[i];
-        unsigned e = 0, n = 0;
-        if (m->is_half && m->size == 2 && !m->is_complex && !m->is_bitfield) {
-            e = 2;
-            n = 1;
-        } else if (m->tag == TYPE_STRUCT && m->base && !m->is_complex) {
-            n = zc_a32_hfa_leaves(m->base, &e);
-            if (!n || m->size != (size_t)e * n) return 0;
-        } else n = zc_a32_hfa_member_leaves(m, &e);
-        if (!n) return 0;
-        if (!*elem) *elem = e;
-        if (e != *elem) return 0;
-        total += n;
-        if (total > 4) return 0;
-    }
-    return total;
-}
-
 static inline A32VfpShape zc_a32_vfp_shape(const ZeroCCType *t);
 /* AAPCS32 takes a composite's argument alignment from its members, not from an
  * aligned attribute on the type itself (Sprint 1435, matches GCC). */
@@ -270,18 +245,19 @@ static inline A32VfpShape zc_a32_vfp_shape(const ZeroCCType *t) {
         unsigned w = t->tag == TYPE_FLOAT ? 1 : 2;
         return (A32VfpShape){A32_VFP_SCALAR, 1, w, w, 4 * w};
     }
-    if (t->tag == TYPE_STRUCT) {
-        /* Sprint 825: nested HFA ({F2,F2}) and half HFA ({_Float16 x4})
-         * are VFP objects like flat float/double HFAs. */
-        unsigned elem = 0, leaves = zc_a32_hfa_leaves(t, &elem);
-        if (leaves && t->size == (size_t)elem * leaves && t->align == elem) {
+    if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
+        /* Sprint 825/1494: homogeneous float, double and half aggregates
+         * (nested, unions, record arrays, packed) are VFP objects. */
+        unsigned elem = 0, leaves = zc_a32_homogeneous_leaves(t, &elem);
+        if (leaves && t->size == (size_t)elem * leaves) {
             unsigned w = elem == 8 ? 2 : 1;
             return (A32VfpShape){A32_VFP_OBJECT, leaves, w, w, elem};
         }
         /* AAPCS32 homogeneous short-vector aggregate: one to four 8- or
          * 16-byte vectors of one size travel like the vectors themselves. */
         size_t one = 0;
-        if (t->members && !t->is_vla_struct && t->member_count >= 1 && t->member_count <= 4) {
+        if (t->tag == TYPE_STRUCT && t->members && !t->is_vla_struct && t->member_count >= 1 &&
+            t->member_count <= 4) {
             for (size_t i = 0; i < t->member_count; i++) {
                 const ZeroCCStructMember *m = &t->members[i];
                 /* A typedef'd vector member keeps its vector type in base. */

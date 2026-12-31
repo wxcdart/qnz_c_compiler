@@ -115,6 +115,14 @@ TYPES = dict([
     record("Vec2f", "V2f v;", ".v[0]:f .v[1]:f"),
     record("Vec2i", "V2i v;", ".v[0]:i .v[1]:i"),
     record("Vec2x2", "V2f a; V2i b;", ".a[0]:f .a[1]:f .b[0]:i .b[1]:i"),
+    # Sprint 1494: AAPCS32 homogeneous aggregates and 8-byte vector alignment.
+    record("NestD", "struct { double x, y; } p[2];", ".p[0].x:f .p[0].y:f .p[1].x:f .p[1].y:f"),
+    record("PackFF", "float a; float b;", ".a:f .b:f", " __attribute__((packed))"),
+    record("UnionF3", "union { float a[3]; struct { float x, y, z; } s; } u;",
+           ".u.s.x:f .u.s.y:f .u.s.z:f"),
+    record("UnionHfa", "union { float f; struct { float a, b; } s; } u; float g;",
+           ".u.s.a:f .u.s.b:f .g:f"),
+    record("Vec3f", "V2f a; float b;", ".a[0]:f .a[1]:f .b:f"),
     ("UnionD", ("union { double d; long long l; }", [(".l", "i")])),
     # A vector that shares a union changes class by what shares it (Sprint 1314).
     ("UnionVF", ("union { V4f v; float f[4]; }", [(".f[%d]" % i, "f") for i in range(4)])),

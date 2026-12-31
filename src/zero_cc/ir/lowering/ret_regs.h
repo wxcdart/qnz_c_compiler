@@ -148,6 +148,17 @@ static inline void zc_emit_ret_regs_from(ZeroCCCompiler *c, const ZeroCCType *t,
             c->syms.functions[c->lowering.current_func_idx].is_variadic;
         ZcHfaLayout hfa = cur_variadic ? (ZcHfaLayout){0} : zc_hfa_a32_result(c, t);
         if (hfa.lanes) {
+            if (t->align < hfa.lane_bytes) { /* Sprint 1494: VLDR needs word alignment */
+                c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + (int32_t)((size + 7) & ~(size_t)7);
+                int copy = zc_alloc_temp(c);
+                ir_emit_lea(c, copy, BE(c)->fp_reg, -c->loc.stack_frame);
+                for (unsigned w = 0; w < size / 4; w++) {
+                    int word = zc_alloc_temp(c);
+                    ir_emit_load_32(c, word, zc_a32_hfa_lane_addr(c, addr, w, 4));
+                    ir_emit_store_32(c, word, zc_a32_hfa_lane_addr(c, copy, w, 4));
+                }
+                addr = copy;
+            }
             zc_a32_hfa_load_lanes(c, hfa.lane_bytes, hfa.lanes, addr);
             return;
         }
