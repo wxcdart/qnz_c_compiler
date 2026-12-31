@@ -16,6 +16,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1520 | [Joint 10.4a own-linker x86-64 ET_DYN shared library core (W^X segments, .dynsym/.gnu.hash/.got/.dynamic/.rela.dyn)](in-flight/1520.md) | Walter Chang | claimed | `ed7e6bec` | 2027-01-07T13:05:00-05:00 | after 1514,1515,1516,1517,1518,1519 |
 | 1521 | [Joint 10.4b own-linker x86-64 .plt/.rela.plt (R_X86_64_JUMP_SLOT) and undefined external imports](in-flight/1521.md) | Walter Chang | claimed | `ed7e6bec` | 2027-01-07T13:05:00-05:00 | after 1514,1515,1516,1517,1518,1519,1520 |
 | 1522 | [Joint 10.4c own-linker ET_DYN input reader (DT_NEEDED/DT_SONAME), -shared --zerocc-link driver wiring, and hermetic .so gate](in-flight/1522.md) | Walter Chang | claimed | `ed7e6bec` | 2027-01-07T13:05:00-05:00 | after 1514,1515,1516,1517,1518,1519,1520,1521 |
+| 1532 | [Joint 6 opcode payload schema in ZcOpSig, AOT_FULL call-payload containment ratchet](in-flight/1532.md) | Develop | claimed | `5d5610d3` | 2027-01-07T17:18:37-05:00 |  |
 
 ## Parked claims
 
