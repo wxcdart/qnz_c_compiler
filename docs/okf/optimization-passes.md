@@ -55,6 +55,8 @@ Table order is run order; priority is metadata, not monotonic (extend_elide 53 r
 
 Sprint 1525: `OP_SVE_PTRUE`, `PFALSE`, `WHILELT`, `PLOAD` and `CMP` carry `IR_OPF_KWRITE`. They write an SVE P register that no temp records, so ADCE deleted them and `-msve -O2` code read a stale predicate (`make test-sve-qemu`).
 
+Sprint 1530: the x86 opmask writers (`OP_KMOVW_TO_K`, `KMOVW_KK`, `KANDW`, `KORW`, `KXORW`, `KNOTW`) carry `IR_OPF_KWRITE` for the same reason; `-O2` read a stale k register (`test/jit/avx512_adce_opmask_write_test.c`, `make test-avx512`).
+
 ## ADCE and non-returning paths
 
 Sprint 827 refuses ADCE before it uses post-dominators when a reachable block has no path to a modeled CFG exit. The reverse graph describes only blocks that can reach an exit, so applying ADCE's control-dependence algorithm to a partial graph can remove the branch into a live non-returning region. Unreachable blocks do not trigger the guard.

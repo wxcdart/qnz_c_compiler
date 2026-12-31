@@ -510,6 +510,10 @@ static inline uint32_t ir_op_flags(Opcode op) {
          * flag ADCE deleted them and consumers read a stale predicate. */
         case OP_SVE_PTRUE: case OP_SVE_PFALSE: case OP_SVE_WHILELT:
         case OP_SVE_PLOAD: case OP_SVE_CMP:
+        /* Same for x86 opmask registers: the k register is named by the
+         * instruction, not by a temp. */
+        case OP_KMOVW_TO_K: case OP_KMOVW_KK: case OP_KANDW: case OP_KORW:
+        case OP_KXORW: case OP_KNOTW:
             return IR_OPF_KWRITE;
 
         case OP_LOAD_BYTE: case OP_LOAD_16: case OP_LOAD_32:
@@ -605,9 +609,9 @@ static inline uint32_t ir_op_flags(Opcode op) {
 
         case OP_V512_MULPS: case OP_V512_DIVPS: case OP_V512_ADDPD: case OP_V512_SUBPD: case OP_V512_MULPD: case OP_V512_DIVPD:
 
-        case OP_V512_ANDPS: case OP_V512_VORPS: case OP_V512_VXORPS: case OP_KMOVW_FROM_K1: case OP_KMOVW_TO_K: case OP_KMOVW_FROM_K:
+        case OP_V512_ANDPS: case OP_V512_VORPS: case OP_V512_VXORPS: case OP_KMOVW_FROM_K1: case OP_KMOVW_FROM_K:
 
-        case OP_KMOVW_KK: case OP_KANDW: case OP_KORW: case OP_KXORW: case OP_KNOTW: case OP_KORTESTW:
+        case OP_KORTESTW:
 
         case OP_V512_BLENDPS: case OP_V512_BLENDPD: case OP_V512_MASK_LOAD: case OP_V512_MASK_ADDPS: case OP_V512_MASK_SUBPS: case OP_V512_MASK_MULPS:
 

@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T20:35:00Z
+timestamp: 2026-12-31T21:18:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `optimization-passes.md`
+- Sprint 1530: ADCE keeps AVX-512 opmask register writes; -O2/-O3 mask arithmetic no longer reads a stale register.
 
 ## 2026-12-31 — Updated `ir-and-regalloc.md`
 - Sprint 1527: Joint 6 ratchet — temp `ZcTypeRef` boundary type and growable temp-tag table (65535 cap removed, `ir_contract_check.py` baseline moved).
