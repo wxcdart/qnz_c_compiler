@@ -269,6 +269,7 @@ typedef struct ZeroCCOptionsState {
     bool disable_fib_loop; /* Keep recursive calls for PIC/shared or explicit no-sibling-call builds. */
     bool pic_mode;         /* Joint 10 Stage 1: PIC-lite (-fPIC/-fPIE/-shared) on ELF x86-64. */
     uint8_t tls_model;     /* Joint 10 Stage 2: 0=auto (IE under pic_mode, else LE), 1=LE, 2=IE. */
+    uint8_t default_visibility; /* Joint 10 Stage 2: -fvisibility=default|hidden|protected|internal. */
     bool lto_requested;  /* Driver selected -flto even for the ordinary machine-code half of Fat-LTO. */
 
     /* Standard dialect (from -std=): drives __STDC_VERSION__ and dialect-gated

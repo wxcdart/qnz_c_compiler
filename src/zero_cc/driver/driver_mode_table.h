@@ -66,7 +66,7 @@ static const ZcDriverModeRow zc_driver_modes[ZC_MODE_COUNT] = {
     {ZC_MODE_STATIC, "static", "-static", ZC_RUNTIME_OWN_LINK, true, false, true, true},
     {ZC_MODE_PIE, "pie", "-fPIE -pie", ZC_RUNTIME_ZERO_RT, true, true, true, true},
     {ZC_MODE_LTO, "lto", "-flto", ZC_RUNTIME_ZERO_RT, true, true, true, true},
-    {ZC_MODE_SHARED, "shared", "-shared", ZC_RUNTIME_USER_LINK, true, true, true, false},
+    {ZC_MODE_SHARED, "shared", "-shared", ZC_RUNTIME_ZERO_RT, true, true, true, false},
     {ZC_MODE_PE, "pe", "--pe", ZC_RUNTIME_ZERO_RT, true, false, false, true},
     {ZC_MODE_MACHO, "macho", "--macho", ZC_RUNTIME_ZERO_RT, false, false, false, true},
     {ZC_MODE_BAREMETAL, "baremetal", "--baremetal/-T", ZC_RUNTIME_OWN_LINK, true, false, true, true},

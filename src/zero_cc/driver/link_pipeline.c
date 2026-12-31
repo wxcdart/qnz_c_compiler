@@ -791,7 +791,13 @@ static void pipeline_resolve_target(CompileOptions *opts, ZcLinkPipeline *pipe) 
      * fallback archive after -lc -lm for the host/cross linker. */
     const char *rt_filename = "zero_rt.a";
     const char *env_var = "ZERO_RT_A";
-    if (opts->baremetal) {
+    if (opts->is_shared && target_isa == ISA_X86_64) {
+        /* Joint 10 Stage 2: shared libraries link ONLY the PIC hidden-visibility
+         * compiler-support subset (zero_rt_pic.a), never full zero_rt.a (which
+         * also defines malloc/errno/stdio and would collide with host libc). */
+        rt_filename = "zero_rt_pic.a";
+        env_var = "ZERO_RT_PIC_A";
+    } else if (opts->baremetal) {
         rt_filename = "zero_rt_baremetal.a";
         env_var = "ZERO_RT_BAREMETAL_A";
         if (target_isa == ISA_RISCV32) {
@@ -1208,7 +1214,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
          * (threads, __int128 math, zero_san __zerocsan_report, ...).  It
          * never shadows musl (listed after libc.a). */
         char rt_arg[2100] = "";
-        if (!opts->no_zerocc_rt && !opts->is_shared && rt_path[0] && access(rt_path, R_OK) == 0) {
+        if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0) {
             snprintf(rt_arg, sizeof(rt_arg), " %s", rt_path);
         }
         snprintf(cmd, sizeof(cmd),
@@ -1223,7 +1229,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
                  output, lib_args, gc_args);
     } else {
         char rt_arg[2100] = "";
-        if (!opts->no_zerocc_rt && !opts->is_shared && rt_path[0] && access(rt_path, R_OK) == 0) {
+        if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0) {
             snprintf(rt_arg, sizeof(rt_arg), " %s", rt_path);
         }
         char pgo_arg[1024] = "";

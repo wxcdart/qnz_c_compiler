@@ -2165,5 +2165,9 @@ void zero_cc_register_extern_tls(ZeroCCCompiler *c, const char *name, ZeroCCType
     size_t vsz = type.size ? type.size : 8;
     if (add_global_var(c, name, type, 0, vsz, false, false) < 0) return;
     gv = find_global_var(c, name);
-    if (gv) { gv->is_tls = true; gv->is_extern = true; }
+    if (gv) {
+        gv->is_tls = true;
+        gv->is_extern = true;
+        if (!gv->visibility_explicit) gv->visibility = ZC_SYM_VIS_DEFAULT;
+    }
 }

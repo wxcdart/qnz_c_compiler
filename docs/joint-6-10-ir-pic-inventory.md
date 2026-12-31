@@ -71,17 +71,16 @@ Under Stage 0, `-fPIC`/`-fPIE` only set `disable_fib_loop` (`driver_opts.h:107-1
 
 ## Part 4 — Stages 2, 3, and 4 Scope & Slice Breakdown
 
-### Stage 2 — Initial-Exec TLS + PIC `zero_rt` (~2 sprints, x86-64)
+### Stage 2 — Initial-Exec TLS + PIC `zero_rt` (**Landed Sprints 1512–1513**)
 
-Closes the 4 remaining `diag` rows in `driver_mode_matrix.py` (`shared` column: `tls_scalar`, `tls_struct`, `int128_helpers`, `overflow128`) and unlocks Python-extension-shaped `.so` libraries and dynamic-musl userlands:
+Closed all 4 remaining `diag` rows in `driver_mode_matrix.py` (`shared` column is now **13/13 `ok`**, **0 silent cells**):
 
-1. **Joint 10.2a — Initial-Exec TLS (`R_X86_64_GOTTPOFF`)**:
-   - Under `pic_mode` (or `-ftls-model=initial-exec`), lower `OP_TLS_LEA` in `mc/scalar.c` and `asm_emitter.c` to `movq %fs:0, %dst; addq sym@gottpoff(%rip), %dst` (`R_X86_64_GOTTPOFF`, type 22, addend `-4` in `src/main.c`).
-   - Update `ZC_MODE_SHARED.tls = true` in `driver_mode_table.h`; gate with multi-thread `pthread` + `.so` TLS differential vs `gcc -shared -fPIC -ftls-model=initial-exec`.
-2. **Joint 10.2b — PIC `zero_rt` + errno/malloc policy**:
-   - Build PIC `zero_rt` helper objects (`zero_rt_pic.a` / `libzero_rt.so`, hidden-by-default with an explicit export list for `zc_*` helpers) so `-shared` can resolve `__int128`/overflow/soft-float/complex helpers without `DT_TEXTREL`.
-   - Decide & enforce errno/malloc interposition policy for dynamic builds (never shadow host libc `malloc`/`errno` when linked into a glibc/musl process).
-   - Gate: `driver_mode_matrix.py` `shared` column reaches **13/13 `ok`**, zero `DT_TEXTREL`.
+1. ~~**Joint 10.2a — Initial-Exec TLS (`R_X86_64_GOTTPOFF`)**~~ (**Landed Sprint 1512**):
+   - Added `ZcTlsModel` / `zc_classify_tls_model()` / `zc_x86_emit_tls_lea_{raw,asm}()` in `src/zero_cc/ir/addr_mat.h` (`mc/scalar.c` + `asm_emitter.c`), emitting flag-preserving `movq %fs:0, %dst; movq sym@gottpoff(%rip), %r11; leaq (%r11,%dst,1), %dst` (`R_X86_64_GOTTPOFF`, type `0x16`, addend `-4` in `src/main.c`), added `-ftls-model=local-exec|initial-exec` in `driver_opts.h`, and set `ZC_MODE_SHARED.tls = true`.
+2. ~~**Joint 10.2b — `-fvisibility=hidden`, PIC `zero_rt_pic.a` / `libzero_rt.so`, & errno/malloc policy**~~ (**Landed Sprint 1513**):
+   - Added `-fvisibility=default|hidden|protected|internal` (`driver_opts.h`, `decl_visibility.h`, `global_vars.h`, `type_system.h` with explicit-visibility prototype inheritance).
+   - Built `build/lib/zero_rt_pic.a` (6 compiler-support modules `int128`/`soft_float`/`soft_quad`/`soft_decimal`/`complex`/`atomic` compiled with `-fPIC -fvisibility=hidden`, strictly excluding `heap`/`errno`/`stdio`/`exit`/`string`/`os`/`thread`) and `build/lib/libzero_rt.so` (zero `DT_TEXTREL`, zero libc-overlapping symbols).
+   - Routed x86-64 ELF `-shared` links in `link_pipeline.c` to `zero_rt_pic.a` (never full `zero_rt.a`) and updated `ZC_MODE_SHARED` to `ZC_RUNTIME_ZERO_RT` (`driver_mode_matrix.py` `shared` column: **13/13 `ok`**). Extended `make test-pic` (`tools/verify/pic_stage1_diff.py`) with IE TLS `pthread` `.so`, `-fvisibility=hidden`, `zero_rt_pic.a`/`libzero_rt.so`, and `__int128` + host `malloc`/`errno` policy checks.
 
 ### Stage 3 — Full PIC (Semantic Interposition + Dynamic TLS + Cross-ISA) (~4–5 sprints)
 

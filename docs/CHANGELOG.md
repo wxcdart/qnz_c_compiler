@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- Sprint 1513: Joint 10.2b `-fvisibility=hidden`, PIC `zero_rt_pic.a` / `libzero_rt.so`,
+  errno/malloc interposition policy, and Stage 2 differential gates (`make test-pic`).
+  Added `-fvisibility=default|hidden|protected|internal` (`driver_opts.h`, `decl_visibility.h`,
+  `global_vars.h`, `type_system.h`, preserving explicit prototype visibility overrides),
+  built `build/lib/zero_rt_pic.a` (6 compiler-support modules `int128`/`soft_float`/`soft_quad`/
+  `soft_decimal`/`complex`/`atomic` compiled with `-fPIC -fvisibility=hidden`, strictly
+  excluding `heap`/`errno`/`stdio`/`exit`/`string`/`os`/`thread`) and `build/lib/libzero_rt.so`
+  (zero `DT_TEXTREL`, zero libc symbols), wired x86-64 ELF `-shared` links in `link_pipeline.c`
+  to `zero_rt_pic.a` (`ZC_MODE_SHARED` -> `ZC_RUNTIME_ZERO_RT`, bringing `driver_mode_matrix.py`
+  `shared` column to 13/13 `ok` with 0 silent cells), and extended `tools/verify/pic_stage1_diff.py`
+  with multi-thread `pthread` IE TLS `.so`, `-fvisibility=hidden`, `zero_rt_pic.a`/`libzero_rt.so`
+  policy, and `__int128` + host `malloc`/`errno` `.so` differential checks.
+
 - Sprint 1512: Joint 10.2a x86-64 Initial-Exec TLS (`R_X86_64_GOTTPOFF`) for `-fPIC`/`-fPIE`/`-shared`.
   Added `ZcTlsModel` / `zc_classify_tls_model()` / `zc_x86_emit_tls_lea_{raw,asm}()` in
   `src/zero_cc/ir/addr_mat.h` (consumed by `mc/scalar.c` and `asm_emitter.c`), preserving `EFLAGS`

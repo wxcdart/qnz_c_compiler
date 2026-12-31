@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T16:58:13Z
+timestamp: 2026-12-31T17:02:06Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `zero-rt.md`
+- Sprint 1513: Joint 10.2b -fvisibility=hidden, PIC zero_rt_pic.a / libzero_rt.so, errno/malloc policy, driver_mode_matrix shared 13/13 ok, make test-pic 33/33.
 
 ## 2026-12-31 — Updated `tls-static.md`
 - Sprint 1512: Joint 10.2a x86-64 Initial-Exec TLS (R_X86_64_GOTTPOFF) via addr_mat.h for -fPIC/-shared, -ftls-model=local-exec|initial-exec, ZC_MODE_SHARED.tls=true.

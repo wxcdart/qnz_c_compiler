@@ -66,9 +66,21 @@ static inline bool zc_consume_visibility_marker(ZeroCCCompiler *c,
 static inline void zc_fn_apply_link_attrs(ZeroCCFunction *fn,
                                           const ZeroCCCompiler *c,
                                           const ZeroCCFunction *prev) {
+    bool is_tu_def = (!fn->is_prototype && !fn->is_external) || fn->alias_target[0] != '\0';
     fn->is_weak = c->pend.weak || (prev && prev->is_weak);
-    fn->visibility = c->pend.visibility_set ? c->pend.visibility
-                     : (prev ? prev->visibility : (uint8_t)ZC_SYM_VIS_DEFAULT);
+    if (c->pend.visibility_set) {
+        fn->visibility = c->pend.visibility;
+        fn->visibility_explicit = true;
+    } else if (prev && prev->visibility_explicit) {
+        fn->visibility = prev->visibility;
+        fn->visibility_explicit = true;
+    } else if (is_tu_def && !fn->is_static) {
+        fn->visibility = c->opts.default_visibility;
+        fn->visibility_explicit = false;
+    } else {
+        fn->visibility = prev ? prev->visibility : (uint8_t)ZC_SYM_VIS_DEFAULT;
+        fn->visibility_explicit = false;
+    }
     fn->is_dllimport = (c->pend.dllimport != 0);
     fn->is_dllexport = (c->pend.dllexport != 0);
 }

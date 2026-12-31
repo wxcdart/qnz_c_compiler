@@ -521,6 +521,7 @@ typedef struct ZeroCCFunction {
      * strong definition in another TU wins at link time (Unity setup stubs). */
     int is_weak;
     uint8_t visibility;                      /* ZcSymVisibility (ELF STV_*) */
+    bool visibility_explicit;                /* true when set via __attribute__((visibility(...))) */
     char alias_target[128]; /* GNU alias("tgt"): symbol synonym (1486) */
 
     /* DWARF debug information */

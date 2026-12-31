@@ -480,6 +480,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
     comp->opts.pic_mode = !opts->is_pe && !opts->is_macho && (opts->pic_flag != NULL || opts->is_shared);
     comp->opts.tls_model = (uint8_t)opts->tls_model;
+    comp->opts.default_visibility = (uint8_t)opts->default_visibility;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
     comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {
@@ -571,6 +572,7 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
     comp->opts.pic_mode = !opts->is_pe && !opts->is_macho && (opts->pic_flag != NULL || opts->is_shared);
     comp->opts.tls_model = (uint8_t)opts->tls_model;
+    comp->opts.default_visibility = (uint8_t)opts->default_visibility;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
     comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {
@@ -901,6 +903,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
     comp->opts.pic_mode = !opts->is_pe && !opts->is_macho && (opts->pic_flag != NULL || opts->is_shared);
     comp->opts.tls_model = (uint8_t)opts->tls_model;
+    comp->opts.default_visibility = (uint8_t)opts->default_visibility;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
     comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {

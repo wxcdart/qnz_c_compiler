@@ -273,6 +273,132 @@ int main(void) {
 }
 """
 
+TLS_RELOC_SRC = r"""
+extern _Thread_local int ext_tls;
+static _Thread_local int loc_tls = 7;
+_Thread_local int exp_tls = 13;
+
+int *p_loc_tls(void) { return &loc_tls; }
+int *p_exp_tls(void) { return &exp_tls; }
+int *p_ext_tls(void) { return &ext_tls; }
+"""
+
+TLS_SO_SRC = r"""
+struct Pair { int a; int b; };
+extern _Thread_local int host_tls_seed;
+static _Thread_local int t_scalar = 40;
+static _Thread_local struct Pair t_pair = {10, 20};
+_Thread_local int t_exported = 3;
+
+int tls_step(int tid, int rounds) {
+    t_scalar += tid;
+    t_pair.a += tid * 2;
+    t_pair.b += rounds;
+    t_exported += host_tls_seed;
+    return t_scalar + t_pair.a + t_pair.b + t_exported;
+}
+"""
+
+TLS_HARNESS_SRC = r"""
+#include <pthread.h>
+#include <stdio.h>
+
+_Thread_local int host_tls_seed = 5;
+extern _Thread_local int t_exported;
+extern int tls_step(int tid, int rounds);
+
+struct Arg { int tid; int out; };
+
+static void *worker(void *p) {
+    struct Arg *a = (struct Arg *)p;
+    host_tls_seed = 5 + a->tid;
+    int acc = 0;
+    for (int i = 0; i < 4; i++) {
+        acc += tls_step(a->tid, i + 1);
+    }
+    a->out = acc + t_exported;
+    return NULL;
+}
+
+int main(void) {
+    pthread_t th[4];
+    struct Arg args[4];
+    for (int i = 0; i < 4; i++) {
+        args[i].tid = i + 1;
+        args[i].out = 0;
+        if (pthread_create(&th[i], NULL, worker, &args[i]) != 0) return 1;
+    }
+    for (int i = 0; i < 4; i++) {
+        pthread_join(th[i], NULL);
+    }
+    printf("tls=%d,%d,%d,%d\n", args[0].out, args[1].out, args[2].out, args[3].out);
+    return 0;
+}
+"""
+
+VIS_HIDDEN_SO_SRC = r"""
+int internal_fn(int x) { return x + 10; }
+int internal_var = 99;
+
+__attribute__((visibility("default")))
+int proto_exported(int x);
+
+int proto_exported(int x) {
+    return internal_fn(x) + internal_var;
+}
+
+__attribute__((visibility("default")))
+int direct_exported(int x) {
+    return proto_exported(x) * 2;
+}
+"""
+
+HELPER_POLICY_SO_SRC = r"""
+#include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
+
+int helper_policy_probe(long long a_hi, long long b, int **out_ptr, int *out_errno) {
+    volatile __int128 x = ((__int128)a_hi << 64) + 12345;
+    volatile __int128 y = (__int128)b;
+    __int128 q = x / y;
+    __int128 r = x % y;
+    __int128 prod = 0;
+    int ov = __builtin_mul_overflow((__int128)1 << 70, (__int128)1 << 70, &prod);
+    int *buf = (int *)malloc(sizeof(int) * 4);
+    if (!buf) return -1;
+    buf[0] = (int)(q & 0xffff);
+    buf[1] = (int)(r & 0xffff);
+    buf[2] = ov;
+    buf[3] = 42;
+    *out_ptr = buf;
+    errno = 0;
+    int fd = open("/nonexistent_zerocc_pic_stage2_path", O_RDONLY);
+    *out_errno = (fd < 0) ? errno : 0;
+    return buf[0] + buf[1] + buf[2] * 1000 + buf[3];
+}
+"""
+
+HELPER_POLICY_HARNESS_SRC = r"""
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+extern int helper_policy_probe(long long a_hi, long long b, int **out_ptr, int *out_errno);
+
+int main(void) {
+    int *p = NULL;
+    int err = 0;
+    int v = helper_policy_probe(7, 13, &p, &err);
+    int ok_p = (p != NULL && p[3] == 42);
+    int host_err = errno;
+    free(p);
+    printf("v=%d ok_p=%d err_enoent=%d host_matches=%d\n",
+           v, ok_p, err == ENOENT, host_err == err);
+    return 0;
+}
+"""
+
 
 def run(cmd, cwd=None, timeout=60):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
@@ -531,6 +657,178 @@ def main():
         record("shared-zerocc-link-refused",
                r_zl.returncode != 0 and "--zerocc-link" in r_zl.stderr,
                f"rc={r_zl.returncode} err={r_zl.stderr!r}")
+
+        # ---- 5. Stage 2a: Initial-Exec TLS (R_X86_64_GOTTPOFF) & pthread .so diff ----
+        tls_reloc_c = td_path / "tls_reloc.c"
+        tls_reloc_c.write_text(TLS_RELOC_SRC)
+        t_raw_pic = td_path / "tls_pic_raw.o"
+        t_asm_pic_s = td_path / "tls_pic_asm.s"
+        t_asm_pic = td_path / "tls_pic_asm.o"
+        t_raw_le = td_path / "tls_le_raw.o"
+        t_raw_ie = td_path / "tls_ie_raw.o"
+
+        r_tp1 = run([zerocc, "-fPIC", "-O2", "-c", str(tls_reloc_c), "-o", str(t_raw_pic)])
+        r_tp2 = run([zerocc, "-fPIC", "-O2", "-S", str(tls_reloc_c), "-o", str(t_asm_pic_s)])
+        r_tp3 = run(["gcc", "-c", str(t_asm_pic_s), "-o", str(t_asm_pic)]) if r_tp2.returncode == 0 else None
+        r_tle = run([zerocc, "-O2", "-c", str(tls_reloc_c), "-o", str(t_raw_le)])
+        r_tie = run([zerocc, "-ftls-model=initial-exec", "-O2", "-c", str(tls_reloc_c), "-o", str(t_raw_ie)])
+
+        if all(r and r.returncode == 0 for r in (r_tp1, r_tp2, r_tp3, r_tle, r_tie)):
+            pic_raw_r = {rt for rt, _ in parse_text_relocs(t_raw_pic)}
+            pic_asm_r = {rt for rt, _ in parse_text_relocs(t_asm_pic)}
+            le_raw_r = {rt for rt, _ in parse_text_relocs(t_raw_le)}
+            ie_raw_r = {rt for rt, _ in parse_text_relocs(t_raw_ie)}
+            ok_tls_r = (pic_raw_r == {"R_X86_64_GOTTPOFF"} and
+                        pic_asm_r == {"R_X86_64_GOTTPOFF"} and
+                        le_raw_r == {"R_X86_64_TPOFF32"} and
+                        ie_raw_r == {"R_X86_64_GOTTPOFF"})
+            record("tls-ie-gottpoff-reloc-contract", ok_tls_r,
+                   f"pic_raw={pic_raw_r} pic_asm={pic_asm_r} le={le_raw_r} ie={ie_raw_r}")
+        else:
+            record("tls-ie-gottpoff-reloc-contract", False,
+                   f"compile failed: {[r.stderr if r else None for r in (r_tp1, r_tp2, r_tp3, r_tle, r_tie)]}")
+
+        r_gd = run([zerocc, "-ftls-model=global-dynamic", "-c", str(tls_reloc_c), "-o", str(td_path / "gd.o")])
+        record("tls-model-gd-refused", r_gd.returncode != 0 and "not supported" in r_gd.stderr,
+               f"rc={r_gd.returncode} err={r_gd.stderr!r}")
+
+        tls_so_c = td_path / "tls_lib.c"
+        tls_so_c.write_text(TLS_SO_SRC)
+        tls_h_c = td_path / "tls_harness.c"
+        tls_h_c.write_text(TLS_HARNESS_SRC)
+        tls_ref_so = td_path / "libtlsref.so"
+        tls_ref_exe = td_path / "tls_ref_exe"
+        r_tr1 = run(["gcc", "-shared", "-fPIC", "-ftls-model=initial-exec", "-O2",
+                     str(tls_so_c), "-o", str(tls_ref_so)])
+        r_tr2 = run(["gcc", "-pthread", str(tls_h_c), "-L" + str(td_path), "-ltlsref",
+                     "-Wl,-rpath," + str(td_path), "-o", str(tls_ref_exe)])
+        r_tr3 = run([str(tls_ref_exe)]) if r_tr1.returncode == 0 and r_tr2.returncode == 0 else None
+        if not r_tr3 or r_tr3.returncode != 0:
+            record("tls-pthread-shared-ref", False, f"so={r_tr1.stderr!r} exe={r_tr2.stderr!r}")
+        else:
+            tls_ref_out = r_tr3.stdout
+            for opt in args.opt_levels:
+                oflag = f"-O{opt}"
+                zc_tso = td_path / f"libtlszc_O{opt}.so"
+                zc_texe = td_path / f"tls_zc_O{opt}"
+                r_ts = run([zerocc, "-shared", "-fPIC", oflag, str(tls_so_c), "-o", str(zc_tso)])
+                if r_ts.returncode != 0:
+                    record(f"tls-pthread-shared {oflag}", False, r_ts.stdout + r_ts.stderr)
+                    continue
+                ok_elf, msg_elf = check_elf_dyn_no_textrel(zc_tso)
+                if not ok_elf:
+                    record(f"tls-pthread-shared {oflag}", False, msg_elf)
+                    continue
+                r_tl = run(["gcc", "-pthread", str(tls_h_c), "-L" + str(td_path), f"-ltlszc_O{opt}",
+                            "-Wl,-rpath," + str(td_path), "-o", str(zc_texe)])
+                r_trun = run([str(zc_texe)]) if r_tl.returncode == 0 else None
+                ok = bool(r_trun and r_trun.returncode == 0 and r_trun.stdout == tls_ref_out)
+                record(f"tls-pthread-shared {oflag}", ok,
+                       f"lk={r_tl.stderr!r} run={(r_trun.returncode, r_trun.stdout) if r_trun else None} want={tls_ref_out!r}")
+
+        # ---- 6. Stage 2b: -fvisibility=hidden, zero_rt_pic.a, libzero_rt.so, errno/malloc policy ----
+        vis_c = td_path / "vis_hidden.c"
+        vis_c.write_text(VIS_HIDDEN_SO_SRC)
+        vis_so = td_path / "libvis_hidden.so"
+        r_vh = run([zerocc, "-shared", "-fPIC", "-fvisibility=hidden", "-O2", str(vis_c), "-o", str(vis_so)])
+        if r_vh.returncode != 0:
+            record("fvisibility-hidden-shared", False, r_vh.stdout + r_vh.stderr)
+        else:
+            ok_elf, msg_elf = check_elf_dyn_no_textrel(vis_so)
+            nm_out = run(["nm", "-D", "--defined-only", str(vis_so)]).stdout
+            dynsyms = {line.split()[-1] for line in nm_out.splitlines() if line.strip()}
+            ok_vis = (ok_elf and
+                      "direct_exported" in dynsyms and
+                      "proto_exported" in dynsyms and
+                      "internal_fn" not in dynsyms and
+                      "internal_var" not in dynsyms)
+            record("fvisibility-hidden-shared", ok_vis,
+                   f"elf={msg_elf} dynsyms={sorted(dynsyms)}")
+
+        r_vb = run([zerocc, "-fvisibility=bogus", "-c", str(vis_c), "-o", str(td_path / "vb.o")])
+        record("fvisibility-unknown-refused", r_vb.returncode != 0 and "unknown visibility" in r_vb.stderr,
+               f"rc={r_vb.returncode} err={r_vb.stderr!r}")
+
+        # Audit build/lib/zero_rt_pic.a and build/lib/libzero_rt.so
+        forbidden_libc = {
+            "malloc", "free", "calloc", "realloc", "printf", "fprintf",
+            "errno", "zc_errno", "exit", "_exit", "strlen", "memcpy",
+        }
+        rt_pic_a = REPO / "build" / "lib" / "zero_rt_pic.a"
+        rt_so = REPO / "build" / "lib" / "libzero_rt.so"
+        if rt_pic_a.is_file():
+            sym_r = run(["readelf", "-sW", str(rt_pic_a)])
+            non_hidden = []
+            found_forb = []
+            for line in sym_r.stdout.splitlines():
+                parts = line.split()
+                if len(parts) >= 8 and parts[4] == "GLOBAL" and parts[6] != "UND":
+                    if parts[5] != "HIDDEN":
+                        non_hidden.append((parts[7], parts[5]))
+                    if parts[7] in forbidden_libc:
+                        found_forb.append(parts[7])
+            rel_r = run(["readelf", "-rW", str(rt_pic_a)])
+            in_text = False
+            bad_abs64 = []
+            for line in rel_r.stdout.splitlines():
+                m = re.match(r"^Relocation section '([^']+)'", line)
+                if m:
+                    in_text = m.group(1) in (".rela.text", ".rela..text")
+                    continue
+                if in_text and "R_X86_64_64" in line:
+                    bad_abs64.append(line.strip())
+            record("zero_rt_pic.a-hidden-pic-policy",
+                   not non_hidden and not found_forb and not bad_abs64,
+                   f"non_hidden={non_hidden[:5]} forbidden={found_forb} abs64={bad_abs64[:5]}")
+        else:
+            record("zero_rt_pic.a-hidden-pic-policy", False, f"missing {rt_pic_a}")
+
+        if rt_so.is_file():
+            ok_elf, msg_elf = check_elf_dyn_no_textrel(rt_so)
+            nm_so = run(["nm", "-D", "--defined-only", str(rt_so)]).stdout
+            so_syms = {line.split()[-1] for line in nm_so.splitlines() if line.strip()}
+            need_syms = {"zc_sdiv128", "zc_checked_overflow128", "__addtf3",
+                         "zc_ext80_complex_product", "__zc_atomic_lock_acquire"}
+            missing = sorted(need_syms - so_syms)
+            forb_hit = sorted(forbidden_libc & so_syms)
+            record("libzero_rt.so-exports-and-policy",
+                   ok_elf and not missing and not forb_hit,
+                   f"elf={msg_elf} missing={missing} forbidden={forb_hit}")
+        else:
+            record("libzero_rt.so-exports-and-policy", False, f"missing {rt_so}")
+
+        # User .so with __int128 helpers + overflow128 + host malloc/errno policy
+        pol_so_c = td_path / "policy_lib.c"
+        pol_so_c.write_text(HELPER_POLICY_SO_SRC)
+        pol_h_c = td_path / "policy_harness.c"
+        pol_h_c.write_text(HELPER_POLICY_HARNESS_SRC)
+        pol_ref_so = td_path / "libpolref.so"
+        pol_ref_exe = td_path / "pol_ref_exe"
+        r_pr1 = run(["gcc", "-shared", "-fPIC", "-fno-semantic-interposition", "-O2",
+                     str(pol_so_c), "-o", str(pol_ref_so)])
+        r_pr2 = run(["gcc", str(pol_h_c), "-L" + str(td_path), "-lpolref",
+                     "-Wl,-rpath," + str(td_path), "-o", str(pol_ref_exe)])
+        r_pr3 = run([str(pol_ref_exe)]) if r_pr1.returncode == 0 and r_pr2.returncode == 0 else None
+
+        pol_zc_so = td_path / "libpolzc.so"
+        pol_zc_exe = td_path / "pol_zc_exe"
+        r_pz1 = run([zerocc, "-shared", "-fPIC", "-O2", str(pol_so_c), "-o", str(pol_zc_so)])
+        if r_pz1.returncode != 0 or not r_pr3 or r_pr3.returncode != 0:
+            record("shared-int128-malloc-errno-policy", False,
+                   f"zc_so={r_pz1.stdout}{r_pz1.stderr} ref={r_pr1.stderr}{r_pr2.stderr}")
+        else:
+            ok_elf, msg_elf = check_elf_dyn_no_textrel(pol_zc_so)
+            nm_p = run(["nm", "-D", "--defined-only", str(pol_zc_so)]).stdout
+            p_syms = {line.split()[-1] for line in nm_p.splitlines() if line.strip()}
+            leaked = sorted({"zc_sdiv128", "zc_smod128", "zc_checked_overflow128"} & p_syms)
+            r_pz2 = run(["gcc", str(pol_h_c), "-L" + str(td_path), "-lpolzc",
+                         "-Wl,-rpath," + str(td_path), "-o", str(pol_zc_exe)])
+            r_pz3 = run([str(pol_zc_exe)]) if r_pz2.returncode == 0 else None
+            ok_pol = (ok_elf and not leaked and r_pz3 and r_pz3.returncode == 0 and
+                      r_pz3.stdout == r_pr3.stdout and "ok_p=1 err_enoent=1 host_matches=1" in r_pz3.stdout)
+            record("shared-int128-malloc-errno-policy", ok_pol,
+                   f"elf={msg_elf} leaked={leaked} lk={r_pz2.stderr!r} "
+                   f"got={r_pz3.stdout if r_pz3 else None!r} want={r_pr3.stdout!r}")
 
     total = passed + failed
     print(f"\npic_stage1_diff: {passed}/{total} passed, {failed} failed")

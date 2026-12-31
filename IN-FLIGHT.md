@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1511 | [Missing constants in built-in headers match musl](in-flight/1511.md) | Instinct compiler lane | claimed | `cd64df1c276fd0ca27fa227d7bdcd35f6e0cd0bd` | 2027-01-07T11:14:26-05:00 |  |
-| 1513 | [Joint 10.2b -fvisibility=hidden, PIC zero_rt_pic.a / libzero_rt.so, errno/malloc policy, and Stage 2 gates](in-flight/1513.md) | Walter Chang | claimed | `41ba01b2` | 2027-01-07T11:55:00-05:00 | after 1512 |
 
 ## Parked claims
 

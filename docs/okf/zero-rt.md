@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-30T23:41:00Z
+timestamp: 2026-12-31T17:02:06Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -18,7 +18,7 @@ status: active
 | --- | --- |
 | Own linker without a sysroot | The full target `zero_rt` archive provides supported libc-like routines and helpers; the own linker supplies the hosted start stub. There is no general libm here. |
 | Own linker with a bundled or explicit musl sysroot | Musl provides startup and libc, including math in `libc.a`; `libm.a` is an empty compatibility archive in the verified packages. The sysroot's slim `libzerort.a` supplies compiler helpers, not a second allocator or stdio. |
-| System linker or host/JIT | The selected libc supplies hosted stdio, threading and other libc services. The host compiler can link its runtime helper objects, and the system-link driver may append a target `zero_rt` archive as fallback. This is not a freestanding-runtime test. |
+| System linker or host/JIT | The selected libc supplies hosted stdio, threading and other libc services. The host compiler can link its runtime helper objects, and the system-link driver may append a target `zero_rt` archive as fallback. For x86-64 ELF `-shared` links (Joint 10 Stage 2, Sprint 1513), the driver links **only** `build/lib/zero_rt_pic.a` (the 6 compiler-support modules `int128`, `soft_float`, `soft_quad`, `soft_decimal`, `complex`, `atomic`, compiled with `-fPIC -fvisibility=hidden`) and never full `zero_rt.a` — so ZeroCC-built `.so` libraries never interpose or shadow host libc `malloc`/`free`/`errno`/`stdio` and never leak `zc_*` helpers into `.dynsym`. `build/lib/libzero_rt.so` provides the same 6-module compiler-support helper set as a standalone shared library with zero `DT_TEXTREL`. This is not a freestanding-runtime test. |
 | Bare metal | The selected BSP/startup and bare-metal runtime supply the I/O and memory boundary. No Linux syscalls or musl are required by the BSP path. |
 
 Sprint 910: the full allocator rejects requests that would overlap the size field's free flag after rounding or cannot leave room for a block header. The check runs before `malloc` or nonzero `realloc` takes the heap lock. `calloc` also rejects multiplication overflow. Arena address addition and total growth are checked, and failed `realloc` does not change the original block. Bundled musl does not use this allocator. `make test-driver` verifies both runtime providers.

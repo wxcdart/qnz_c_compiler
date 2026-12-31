@@ -264,7 +264,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
 	valgrind test-valgrind
 
-all: $(TESTS) $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a $(BUILD_DIR)/lib/zero_rt_aarch64.a $(BUILD_DIR)/lib/zero_rt_aarch32.a $(BUILD_DIR)/lib/zero_rt_riscv64.a $(BUILD_DIR)/lib/zero_rt_riscv32.a $(BUILD_DIR)/lib/zero_rt_baremetal.a $(BUILD_DIR)/lib/zero_rt_baremetal_rv32.a $(BUILD_DIR)/lib/zero_rt_baremetal_arm.a $(BUILD_DIR)/lib/zero_rt_baremetal_thumb.a
+all: $(TESTS) $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a $(BUILD_DIR)/lib/zero_rt_pic.a $(BUILD_DIR)/lib/libzero_rt.so $(BUILD_DIR)/lib/zero_rt_aarch64.a $(BUILD_DIR)/lib/zero_rt_aarch32.a $(BUILD_DIR)/lib/zero_rt_riscv64.a $(BUILD_DIR)/lib/zero_rt_riscv32.a $(BUILD_DIR)/lib/zero_rt_baremetal.a $(BUILD_DIR)/lib/zero_rt_baremetal_rv32.a $(BUILD_DIR)/lib/zero_rt_baremetal_arm.a $(BUILD_DIR)/lib/zero_rt_baremetal_thumb.a
 
 # --- Vendored static-musl host toolchain ----------------------------------
 # zerocc and every test binary that links the compiler library are built and
@@ -1158,6 +1158,45 @@ $(BUILD_DIR)/obj/zero_rt/dlfcn.o: zero_rt/dlfcn/dlfcn.c zero_rt/dlfcn/dynlink.h 
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc -c $< $(ZERO_RT_CFLAGS) -o $@
 
+# Joint 10 Stage 2 (Sprint 1513): PIC compiler-support runtime for x86-64 ELF
+# shared libraries (zero_rt_pic.a: hidden-by-default static archive linked into
+# user .so files; libzero_rt.so: standalone shared helper runtime). Strictly
+# excludes libc-overlapping modules (heap/malloc, errno, stdio, exit, string,
+# os, thread) so ZeroCC-built DSOs never interpose or shadow host libc.
+ZERO_RT_PIC_SRCS = zero_rt/core/int128.c zero_rt/core/soft_float.c \
+                   zero_rt/core/soft_quad.c zero_rt/core/soft_decimal.c \
+                   zero_rt/complex/complex.c zero_rt/core/atomic.c
+ZERO_RT_PIC_OBJS = $(BUILD_DIR)/obj/zero_rt_pic/int128.o \
+                   $(BUILD_DIR)/obj/zero_rt_pic/soft_float.o \
+                   $(BUILD_DIR)/obj/zero_rt_pic/soft_quad.o \
+                   $(BUILD_DIR)/obj/zero_rt_pic/soft_decimal.o \
+                   $(BUILD_DIR)/obj/zero_rt_pic/complex.o \
+                   $(BUILD_DIR)/obj/zero_rt_pic/atomic.o
+$(BUILD_DIR)/lib/zero_rt_pic.a: $(ZERO_RT_PIC_OBJS) $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --ar rcs $@ $(ZERO_RT_PIC_OBJS)
+$(BUILD_DIR)/obj/zero_rt_pic/int128.o: zero_rt/core/int128.c $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc -c $< -fPIC -fvisibility=hidden $(ZERO_RT_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_pic/soft_float.o: zero_rt/core/soft_float.c $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc -c $< -fPIC -fvisibility=hidden $(ZERO_RT_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_pic/soft_quad.o: zero_rt/core/soft_quad.c $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc -c $< -fPIC -fvisibility=hidden $(ZERO_RT_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_pic/soft_decimal.o: zero_rt/core/soft_decimal.c $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc -c $< -fPIC -fvisibility=hidden $(ZERO_RT_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_pic/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc -c $< -fPIC -fvisibility=hidden $(ZERO_RT_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_pic/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc -c $< -fPIC -fvisibility=hidden $(ZERO_RT_CFLAGS) -o $@
+$(BUILD_DIR)/lib/libzero_rt.so: $(ZERO_RT_PIC_SRCS) zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc -shared -fPIC --no-zerocc-rt $(ZERO_RT_CFLAGS) $(ZERO_RT_PIC_SRCS) -o $@
+
 # zero_rt for AArch64
 ZERO_RT_AARCH64_OBJS = $(BUILD_DIR)/obj/zero_rt_aarch64/os.o \
                        $(BUILD_DIR)/obj/zero_rt_aarch64/heap.o $(BUILD_DIR)/obj/zero_rt_aarch64/string.o \
@@ -1728,12 +1767,14 @@ test-simd: test-vec-corpus test-avx512 test-neon-qemu test-sve-qemu test-rvv-qem
 test-dlfcn-isa:
 	@python3 tools/verify/dlfcn_isa_diff.py
 
-# Joint 10 Stage 1 PIC-lite differential gate (Sprint 1510): verifies x86-64
-# ELF -fPIC/-fPIE/-shared/-pie relocations (zero TEXTREL, zero R_X86_64_64 in
-# .text, raw vs text parity), differential shared library execution vs
-# gcc -shared -fPIC -fno-semantic-interposition, system + zero_rt dlopen smoke,
-# and driver flag contracts.
-test-pic: $(ZC_BIN)
+# Joint 10 Stage 1-2 PIC-lite differential gate (Sprints 1510, 1512-1513):
+# verifies x86-64 ELF -fPIC/-fPIE/-shared/-pie relocations (zero TEXTREL,
+# zero R_X86_64_64 in .text, raw vs text parity), Initial-Exec TLS
+# (R_X86_64_GOTTPOFF) multi-thread .so differential, -fvisibility=hidden,
+# PIC zero_rt_pic.a / libzero_rt.so policy (no malloc/errno/stdio leakage),
+# differential .so execution vs gcc -shared -fPIC -fno-semantic-interposition,
+# system + zero_rt dlopen smoke, and driver flag contracts.
+test-pic: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt_pic.a $(BUILD_DIR)/lib/libzero_rt.so
 	@python3 tools/verify/pic_stage1_diff.py
 
 # Host-side ASan/UBSan rebuild of the compiler (catches the compiler's own

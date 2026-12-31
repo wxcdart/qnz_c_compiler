@@ -106,6 +106,7 @@ typedef struct {
     int is_shared;          /* -shared: emit dynamic library (.so / .dll / .dylib) */
     int link_pie;           /* -pie: link position-independent executable */
     int tls_model;          /* -ftls-model=: 0=auto, 1=local-exec, 2=initial-exec */
+    int default_visibility; /* -fvisibility=: ZcSymVisibility (0=default..3=internal) */
     bool disable_fib_loop;   /* -fPIC/-fPIE or -fno-optimize-sibling-calls */
     const char *pic_flag;    /* the last -fPIC/-fPIE spelling in effect */
     bool inhibit_warnings;   /* -w */
@@ -924,6 +925,18 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                 return -1;
             } else {
                 fprintf(stderr, "zerocc: error: unknown TLS model '%s' in %s\n", m, arg);
+                return -1;
+            }
+        }
+        else if (strncmp(arg, "-fvisibility=", 13) == 0) {
+            const char *v = arg + 13;
+            if (strcmp(v, "default") == 0) opts->default_visibility = ZC_SYM_VIS_DEFAULT;
+            else if (strcmp(v, "hidden") == 0) opts->default_visibility = ZC_SYM_VIS_HIDDEN;
+            else if (strcmp(v, "protected") == 0) opts->default_visibility = ZC_SYM_VIS_PROTECTED;
+            else if (strcmp(v, "internal") == 0) opts->default_visibility = ZC_SYM_VIS_INTERNAL;
+            else {
+                fprintf(stderr, "zerocc: error: unknown visibility '%s' in %s "
+                                "(expected default, hidden, protected, or internal)\n", v, arg);
                 return -1;
             }
         }

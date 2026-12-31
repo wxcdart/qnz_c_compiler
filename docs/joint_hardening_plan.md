@@ -602,13 +602,22 @@ Staged, each stage gated before the next is claimed:
   `dlopen` smoke, `-fPIE -pie`, and driver flag contracts; plus
   `driver_mode_matrix.py` 0 silent cells with 9/13 `shared` rows `ok`
   and the 4 Stage-2 TLS/`zero_rt` rows `diag`).
-- **Stage 2 (~2 sprints, x86-64):** Initial-Exec TLS (`R_X86_64_GOTTPOFF`
-  for `OP_TLS_LEA` under `pic_mode`, closing `tls_scalar`/`tls_struct` in
-  `shared` mode); PIC `zero_rt` (`zero_rt_pic.a` / `libzero_rt.so`,
-  hidden-by-default with an explicit `zc_*` export list, closing
-  `int128_helpers`/`overflow128`); errno/malloc interposition policy
-  decided. Unlocks a dynamic-musl userland and Python-extension-shaped
-  libraries (13/13 `shared` rows `ok` in `driver_mode_matrix.py`).
+- **Stage 2 (landed 1512–1513, x86-64):** Initial-Exec TLS (`R_X86_64_GOTTPOFF`
+  via `zc_classify_tls_model()` / `zc_x86_emit_tls_lea_{raw,asm}()` in
+  `src/zero_cc/ir/addr_mat.h`, `-ftls-model=local-exec|initial-exec`,
+  closing `tls_scalar`/`tls_struct` in `shared` mode); `-fvisibility=default|hidden|protected|internal`
+  with prototype-to-definition explicit-visibility inheritance; PIC
+  compiler-support runtime `build/lib/zero_rt_pic.a` (6 helper modules
+  compiled `-fPIC -fvisibility=hidden`, auto-linked on x86-64 `-shared`
+  with zero `zc_*` `.dynsym` leakage) and `build/lib/libzero_rt.so`
+  (zero `DT_TEXTREL`); strict errno/malloc policy (libc-overlapping
+  `heap`/`errno`/`stdio`/`exit`/`string`/`os`/`thread` excluded from PIC
+  runtime so ZeroCC DSOs delegate directly to host libc). Gate:
+  `make test-pic` (`tools/verify/pic_stage1_diff.py`, 33/33 checks incl.
+  multi-thread `pthread` IE TLS `.so` differential, `-fvisibility=hidden`,
+  `zero_rt_pic.a`/`libzero_rt.so` policy audit, and `__int128` + host
+  `malloc`/`errno` `.so` differential) + `driver_mode_matrix.py` **13/13
+  `shared` rows `ok`**, **0 silent cells**.
 - **Stage 3 (only if needed, ~4–5 sprints):** full PIC —
   10.3a: `ZcPicMode` enum (`NONE`/`PIE`/`SHLIB_NO_INTERPOSE`/`SHLIB_INTERPOSE`),
   preemption-aware `zc_*_binds_locally()` + optimizer/inline/const-prop
