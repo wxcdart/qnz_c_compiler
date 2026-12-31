@@ -404,6 +404,7 @@ jobs:
           make -j"$(nproc)" build/bin/zerocc build/lib/zero_rt.a build/lib/zero_rt_aarch64.a
           make sysroot-aarch64 AARCH64_SYSROOT_CC="aarch64-linux-gnu-gcc-13 -static"
           make sysroot-x86_64 SYSROOT_CC="gcc -static"
+          python3 tools/verify/sysroot_header_order.py
           sh tools/toolchain/package_release.sh --arch x86_64 --version neon-ci --out-dir dist
           sh tools/toolchain/package_aarch64_sysroot.sh neon-ci dist
       - name: Installed-package NEON gate (clean consumer, no GCC)

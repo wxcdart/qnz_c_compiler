@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-31T19:23:31Z
+timestamp: 2026-12-31T20:15:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -353,7 +353,7 @@ skips them, during the parse and again during lowering;
 - Linux virtual `unistd.h` declares every musl function the coverage checker tracks, grouped by musl feature guard in `virtual_headers_unistd_posix.def` (1433).
 - Virtual `time.h` and `sys/time.h` live in `core/virtual_headers_time.h` (Sprint 1434): musl feature guards, AArch32 `__*_time64` names, and a 16-byte `struct timeval` on ILP32 time64 targets.
 - Virtual `signal.h` and `poll.h` live in `core/virtual_headers_signal.h` (Sprint 1444): musl feature guards, `sigset_t`/`siginfo_t`/`struct sigaction`/`stack_t` layouts, and AArch32 `__sigtimedwait_time64`/`__ppoll_time64` redirects. The shared types (`sigset_t`, `union sigval`, `siginfo_t`, `stack_t`, and `pthread.h`'s `sched_param`) use glibc's include guards so system headers that are not virtual (`sys/wait.h`, `sys/select.h`, `ucontext.h`) coexist on a glibc host (1448).
-- Shared public types live once in `core/virtual_headers_alltypes.h` (`ZC_TYPE`, guarded like musl's `bits/alltypes.h`); add new ones there. `sys/select.h` is built in and configured-first with a sysroot (1461).
+- Shared public types live once in `core/virtual_headers_alltypes.h` (`ZC_TYPE`, guarded like musl's `bits/alltypes.h`); add new ones there. `sys/select.h` is built in and configured-first with a sysroot (1461). The pthread object types are guarded one per name, as in musl, so the built-in `sys/types.h` mixes with a sysroot `pthread.h` in either order (1528, gate `tools/verify/sysroot_header_order.py`).
 - The header coverage gate checks function names only. Constant values, types and layouts are not gated; a Joint 4 probe against musl found wrong values (`S_IRWXU`, `labs`/`llabs` return types, AArch64 signal stack sizes; fixed in 1454).
 - Virtual `pthread.h` lives in `core/virtual_headers_pthread.h` (Sprint 1445): musl-sized `pthread_*_t` layouts on LP64 and ILP32, full musl `pthread_*` declarations, and AArch32 `__*_time64` redirects.
 - Virtual `math.h` lives in `core/virtual_headers_math.h` (Sprint 1446): adds the 59 `long double` declarations for musl parity, bringing `header_default_unresolved.json` to 0 unresolved names.

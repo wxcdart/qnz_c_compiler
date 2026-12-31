@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T19:55:00Z
+timestamp: 2026-12-31T20:15:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `frontend-and-types.md`
+- Sprint 1528: per-type pthread guards, so sys/types.h and a sysroot pthread.h mix under -static.
 
 ## 2026-12-31 — Updated `optimization-passes.md`
 - Sprint 1525: ADCE keeps SVE predicate writes; Heavy SVE execution gate fixed.
