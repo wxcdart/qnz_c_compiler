@@ -1,5 +1,4 @@
 /* Records with _Float16 members are SSE class on x86-64 and must survive
- * isa-skip: aarch32 thumb (half records crash there; separate open bug)
  * fixed arguments and returns (Sprint 1472). */
 #include <stdio.h>
 

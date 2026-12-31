@@ -34,6 +34,14 @@ static inline int zc_a32_vfp_spill(ZeroCCCompiler *c, A32VfpShape shape, int tem
     int bytes = (int)(4 * shape.words * shape.units);
     int slot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + ((bytes + 7) & ~7);
     if (shape.kind == A32_VFP_OBJECT) {
+        if (word_value && shape.elem_bytes == 2 && shape.units > 1) {
+            /* Sprint 1492: a two-half record arrives as its packed word. */
+            int packed = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+            ir_emit_store(c, temp, BE(c)->fp_reg, -packed);
+            temp = zc_alloc_temp(c);
+            ir_emit_lea(c, temp, BE(c)->fp_reg, -packed);
+            word_value = false;
+        }
         if (word_value) ir_emit_store(c, temp, BE(c)->fp_reg, -slot);
         else if (shape.elem_bytes == 2) {
             /* Sprint 825: half HFA expands packed halfwords to S lanes. */
@@ -183,7 +191,8 @@ static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, ZeroCCASTArena *aren
     /* A single-member float struct can lower to its bits in one GPR,
      * or to an address (for example, an indexed lvalue). Neither the
      * declared parameter type nor the VFP placement distinguishes them. */
-    bool word_value = shape.kind == A32_VFP_OBJECT && words == 1 &&
+    bool word_value = shape.kind == A32_VFP_OBJECT &&
+                      (words == 1 || (shape.elem_bytes == 2 && param->size <= 4)) &&
                       !ast_expr_is_struct_addr(c, arena, ref);
     int slot = zc_a32_vfp_spill(c, shape, temp, arg, word_value);
     if (lane < 0) {
@@ -192,10 +201,12 @@ static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, ZeroCCASTArena *aren
          * the expanded spill slot's low words are not that form, so
          * re-spill packed from the source address. */
         unsigned stack_words = words;
-        if (shape.elem_bytes == 2 && !word_value) {
+        if (shape.kind == A32_VFP_OBJECT && shape.elem_bytes == 2 &&
+            !(word_value && words == 1)) {
             stack_words = (shape.units * 2 + 3) / 4;
             slot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
-            zc_a32_spill_stack_words(c, temp, slot, stack_words);
+            if (word_value) ir_emit_store(c, temp, BE(c)->fp_reg, -slot);
+            else zc_a32_spill_stack_words(c, temp, slot, stack_words);
         }
         for (unsigned w = 0; w < stack_words && *ni + *nf < IR_CALL_MAX_ARGS; w++) {
             ipos[*ni] = (uint8_t)(*stack)++;

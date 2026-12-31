@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-31 — Updated `isa-backends.md`
+- **Sprint 1492** — AArch32 half records and stacked half scalars as arguments.
+
 ## 2026-12-31 — Updated `optimization-passes.md`
 - Sprint 1491: enforce runtime alias guards/refusal for all unknown-alias load/store and store/store pairs in opt_vectorize and harden opt_loop_fusion dependence/shape checks.
 
@@ -478,33 +481,3 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1280: record values of comma and statement expressions.
-
-## 2026-12-25 — Updated `own-linker.md`
-- Sprint 1279: partial linker merges GNU property notes with GNU ld -r semantics instead of rejecting ordinary GCC objects (Dec 25 nightly partial-empty-path).
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1278: record values as brace-initializer elements.
-
-## 2026-12-25 — Updated `isa-backends.md`
-- Sprint 1277: AArch64 HFA results.
-
-## 2026-12-25 — Updated `isa-backends.md`, `hermetic-toolchain-roadmap.md`
-- Sprint 1276: AArch64 fixed HFA arguments and nested-function stubs; corrected the AArch64 `long double` format.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1275: bit-field promotion in the unevaluated type walker.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1274: variable-length array row strides.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1273: wide strings into array members.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1272: signedness of enum members and bit-fields.
-
-## 2026-12-25 — Updated `build-and-verification.md`
-- Sprint 1271: vendored-dep READMEs and deliberate-update scripts for bearssl, quickjs, ryu, c-torture, gcc.dg.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1270: compound-literal and conditional pointers in static initializers.

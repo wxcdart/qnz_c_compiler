@@ -48,6 +48,8 @@ Sprint 1477: `zc_rv64_fp_record` counts `_Float16`/`__bf16` members as FP leaves
 
 Sprint 1478: half and bf16 returns are excluded from sibling tail calls, because the conversion after the call overwrote the FP return register. Nested functions use the FP ABI for halves in caller, prologue and return, as their pointer callers already did. `zc_load_half_result` NaN-boxes the result on RISC-V. Open: `nest-D7` in the ratchet.
 
+Sprint 1492: on AArch32 a two-half record argument arrives as its packed word unless the expression yields an address; the VFP copy stores the word before splitting it into S lanes. Only `A32_VFP_OBJECT` shapes re-pack from memory on the stack path; a scalar half is a value.
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler

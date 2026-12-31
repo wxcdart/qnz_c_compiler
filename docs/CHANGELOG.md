@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1492: on AArch32, passing a `_Float16` record by value no longer crashes, and a scalar
+  `_Float16` argument that goes on the stack is passed by value instead of being read as a pointer.
+
 - Sprint 1478: at `-O1` and above on AArch64 and RISC-V, `return f();` in a `_Float16` function no
   longer returns zero. `_Float16` arguments and results of nested functions match GCC.
 

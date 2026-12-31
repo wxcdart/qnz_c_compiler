@@ -1,5 +1,4 @@
-/* isa-skip: aarch32 thumb (half records crash there; separate open bug)
- * _Float16 past the FP argument registers, and beside doubles in a record
+/* _Float16 past the FP argument registers, and beside doubles in a record
  * (Sprint 1477). */
 #include <stdio.h>
 

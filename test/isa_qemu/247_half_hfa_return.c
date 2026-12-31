@@ -1,4 +1,4 @@
-/* isa-skip: aarch32 thumb (half records crash there; separate open bug)
+/* isa-skip: aarch32 thumb (GCC reference returns every lane of a half HFA in s0)
  * Half HFA arguments and results through a function pointer (Sprint 1473). */
 #include <stdio.h>
 
