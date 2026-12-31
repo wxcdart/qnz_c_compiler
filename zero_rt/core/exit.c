@@ -67,6 +67,18 @@ void exit(int code) {
     for (;;) { } /* unreachable */
 }
 
+/* Sprint 1483: _exit/_Exit terminate immediately: no atexit handlers,
+ * no .fini_array destructors, no stdio flush (zero_rt stdio is
+ * unbuffered, so nothing to flush).  Distinct from exit() above. */
+void _exit(int code) {
+    zeroc_rt_exit_group(code);
+    for (;;) { } /* unreachable */
+}
+
+void _Exit(int code) {
+    _exit(code);
+}
+
 void abort(void) {
     exit(134); /* SIGABRT status */
 }

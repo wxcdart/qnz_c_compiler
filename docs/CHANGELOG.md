@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1483: zero_rt now provides `_exit` and `_Exit` (immediate
+  termination: no atexit handlers, no `.fini_array` destructors, no
+  flush), so own-linker/static programs using them link and behave
+  correctly instead of failing with an undefined symbol.
+
 - Sprint 1482: Joint 5 residual 1. PE executables now run constructors
   (ascending priority) and destructors (exact reverse) from the CRT
   stub; PE DLL constructors run on load. Mach-O constructor/destructor,

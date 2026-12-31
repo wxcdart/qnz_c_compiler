@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1488 | [Joint 14 optimizer contracts and strict-FP inventory and plan](in-flight/1488.md) | Walter Chang | implementing | `63e14d24355dade2be1f56fdb1f3b514de9b1e18` | 2027-01-01T04:31:18Z | 1 |
-| 1483 | [zero_rt _exit and _Exit](in-flight/1483.md) | Develop | claimed | `8c6e9f35` | 2027-01-06T23:20:00-05:00 | 2 after 1482 |
 | 1489 | [Joint 14 opt_licm_store_hoist must-execute and non-zero-trip safety](in-flight/1489.md) | Walter Chang | claimed | `63e14d24355dade2be1f56fdb1f3b514de9b1e18` | 2027-01-01T04:31:18Z | 2 after 1488 |
 | 1484 | [Joint 5 own-linker TLS and custom sections](in-flight/1484.md) | Develop | claimed | `8c6e9f35` | 2027-01-06T23:20:00-05:00 | 3 after 1483 |
 | 1490 | [Joint 14 strict IEEE-754 FP reduction gating and differential probe gate](in-flight/1490.md) | Walter Chang | claimed | `63e14d24355dade2be1f56fdb1f3b514de9b1e18` | 2027-01-01T04:31:18Z | 3 after 1488,1489 |

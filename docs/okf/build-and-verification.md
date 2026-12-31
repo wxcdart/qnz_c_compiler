@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-31T04:24:23Z
+timestamp: 2026-12-31T04:35:49Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -52,6 +52,7 @@ Build mechanics worth knowing:
   destructors run in GNU priority order in every ELF mode from the one
   decision site in `driver/elf_constructors.h`
   (`.init_array.NNNNN`/`.fini_array.NNNNN`; JIT runs the same order).
+  Sprint 1483: zero_rt `_exit`/`_Exit` (no atexit/fini).
   Sprint 1482: PE startup stub runs ctor/dtor in priority order;
   Mach-O ctor/dtor diagnoses by mode.
   Sprint 1476 wired the matrix into the CI heavy tier
