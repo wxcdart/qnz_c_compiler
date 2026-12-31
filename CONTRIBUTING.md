@@ -28,15 +28,22 @@ build, verification, and landing rules where the two overlap.
   commands and smallest reproducing input, expected vs actual, and the
   GCC comparison.
 
-## License: MIT confirmation required
+## License: Apache-2.0 OR MIT confirmation required
 
-ZeroCC is MIT-licensed (see [`LICENSE`](LICENSE)), and contributions
-are accepted under the same license — inbound equals outbound. There
-is no CLA and no copyright assignment, but every pull request must
-carry an explicit confirmation in its description:
+ZeroCC is dual-licensed under **Apache-2.0 OR MIT** (see [`LICENSE`](LICENSE),
+[`LICENSE-APACHE`](LICENSE-APACHE), and [`LICENSE-MIT`](LICENSE-MIT)), and
+contributions are accepted under the same dual license — inbound equals
+outbound. There is no CLA and no copyright assignment, but every pull request
+must carry an explicit confirmation in its description:
 
 > I confirm that this contribution is my own work (or I otherwise have
-> the right to submit it), and I license it under the MIT License.
+> the right to submit it), and I license it under the Apache License,
+> Version 2.0 or the MIT License (Apache-2.0 OR MIT).
+
+Unless you explicitly state otherwise, any contribution intentionally submitted
+for inclusion in ZeroCC by you, as defined in the Apache-2.0 license, is
+dual-licensed under Apache-2.0 OR MIT without any additional terms or
+conditions.
 
 Third-party code is the exception that needs disclosure, not silence:
 
@@ -47,8 +54,8 @@ Third-party code is the exception that needs disclosure, not silence:
   without maintainer approval first. Vendored trees follow the rules
   in `docs/coding_style.md` §10 (provenance README, update script, no
   local patches).
-- A PR without the MIT confirmation, or with undisclosed third-party
-  code, will not be merged until that is resolved.
+- A PR without the Apache-2.0 OR MIT confirmation, or with undisclosed
+  third-party code, will not be merged until that is resolved.
 
 ## Sprint numbers are assigned at merge
 

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1519: Dual-licensed ZeroCC under `Apache-2.0 OR MIT` (at user's option). Added
+  `LICENSE-APACHE` (Apache License 2.0) and `LICENSE-MIT` (MIT License), updated `LICENSE`
+  with the dual-license notice and Apache-2.0 Section 5 inbound-equals-outbound contribution
+  clause, and updated `CONTRIBUTING.md` and `README.md`.
+
 - Sprint 1517: Joint 10.3d RISC-V 64/32 PIC-lite (`AUIPC + R_RISCV_GOT_HI20` + `R_RISCV_CALL_PLT`)
   and `-shared` support with QEMU `.so` gate (`make test-pic`). Added `zc_rv_emit_mov_global_{raw,asm}()`
   in `src/zero_cc/ir/addr_mat.h` (`mc/scalar.c`, `asm_emitter.c`, `src/main.c`) emitting

@@ -126,8 +126,10 @@ zero_cc/
 ├─ docs/                   # OKF knowledge graph (docs/okf/), CHANGELOG, plan, coding style, archive
 ├─ .agents/skills/         # Agent skills
 ├─ AGENTS.md               # Contributor / agent workflow & verification rules
-├─ CONTRIBUTING.md         # Outside-PR process: MIT confirmation, gates, IR/ABI signoff
-├─ LICENSE                 # MIT license
+├─ CONTRIBUTING.md         # Outside-PR process: Apache-2.0 OR MIT confirmation, gates, IR/ABI signoff
+├─ LICENSE                 # Dual-license notice (Apache-2.0 OR MIT)
+├─ LICENSE-APACHE          # Apache License, Version 2.0
+├─ LICENSE-MIT             # MIT License
 └─ Makefile                # Build system
 ```
 
@@ -278,7 +280,7 @@ ZeroCC maintains an **Open Knowledge Format (OKF v0.2)** knowledge graph in [`do
 | `docs/development_plan.md` | Project development roadmap |
 | `docs/coding_style.md` | C style & convention rules |
 | `tools/README.md` | Verification & tooling suite documentation |
-| `CONTRIBUTING.md` | Outside-PR process: MIT confirmation, sprint-at-merge, gates, IR/ABI signoff |
+| `CONTRIBUTING.md` | Outside-PR process: Apache-2.0 OR MIT confirmation, sprint-at-merge, gates, IR/ABI signoff |
 
 ## Developer Tooling & Prerequisites
 
@@ -343,10 +345,10 @@ musl-gcc -Wall -Isrc -Iinclude -fcommon your_main.c $(find src/zero_cc -name '*.
 Outside contributions come in as pull requests; see
 [CONTRIBUTING.md](CONTRIBUTING.md) for the full process. The short version:
 
-- **MIT confirmation required**: every PR states in its description that the
-  contribution is the author's to submit and is licensed under the MIT
-  License (inbound equals outbound; no CLA). Third-party code must be
-  disclosed with its source and license.
+- **Apache-2.0 OR MIT confirmation required**: every PR states in its
+  description that the contribution is the author's to submit and is
+  dual-licensed under Apache-2.0 OR MIT (inbound equals outbound; no CLA).
+  Third-party code must be disclosed with its source and license.
 - **Sprint numbers are assigned at merge** by the maintainer, who records
   the number in the landing commit, changelog, and OKF log. Outside PRs do
   not claim sprint numbers or add `in-flight/NNN.md` claim files — that
@@ -437,7 +439,7 @@ ZeroCC is fully self-hosting and reproducible:
 
 ## License
 
-ZeroCC is released under the MIT License. See the `LICENSE` file for details.
+ZeroCC is dual-licensed under either the [Apache License, Version 2.0](LICENSE-APACHE) or the [MIT License](LICENSE-MIT) (`Apache-2.0 OR MIT`), at your option. See [LICENSE](LICENSE) for details.
 
 ## Acknowledgements
 
