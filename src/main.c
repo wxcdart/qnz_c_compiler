@@ -479,6 +479,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
     comp->opts.pic_mode = !opts->is_pe && !opts->is_macho && (opts->pic_flag != NULL || opts->is_shared);
+    comp->opts.tls_model = (uint8_t)opts->tls_model;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
     comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {
@@ -569,6 +570,7 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
     comp->opts.pic_mode = !opts->is_pe && !opts->is_macho && (opts->pic_flag != NULL || opts->is_shared);
+    comp->opts.tls_model = (uint8_t)opts->tls_model;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
     comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {
@@ -898,6 +900,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->opts.omit_frame_pointer = opts->omit_frame_pointer;
     comp->opts.disable_fib_loop = opts->is_shared || opts->is_macho || opts->disable_fib_loop;
     comp->opts.pic_mode = !opts->is_pe && !opts->is_macho && (opts->pic_flag != NULL || opts->is_shared);
+    comp->opts.tls_model = (uint8_t)opts->tls_model;
     comp->opts.no_builtin_all = opts->no_builtin_all != 0;
     comp->opts.no_builtin_count = opts->no_builtin_count;
     for (int nb = 0; nb < opts->no_builtin_count; nb++) {
@@ -1638,14 +1641,15 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                       reloc_type_call,
                                       addend_call);
         } else if (r->is_tls) {
-            /* Static TLS (initial-exec, x86-64): the 32-bit displacement of
-             * lea reg, [fs+disp32] gets R_X86_64_TPOFF32 against the
-             * variable's .tdata/.tbss symbol. */
+            /* x86-64 TLS: local-exec emits R_X86_64_TPOFF32 (addend 0);
+             * initial-exec (PIC/-shared) emits R_X86_64_GOTTPOFF (addend -4). */
+            bool is_ie = (r->addr_mat_kind == ZC_ADDR_TLS_GOTTPOFF);
             elf_writer_add_relocation(&elf_ctx, cur_sec,
                                       cur_off,
                                       symbol_idx,
-                                      0x17 /* R_X86_64_TPOFF32 */,
-                                      0);
+                                      is_ie ? 0x16 /* R_X86_64_GOTTPOFF */
+                                            : 0x17 /* R_X86_64_TPOFF32 */,
+                                      is_ie ? -4 : 0);
         } else if (symbol_idx > 0) {
             if ((comp->tgt.isa == ISA_RISCV64 || comp->tgt.isa == ISA_RISCV32) &&
                 r->text_patch_offset >= 4) {

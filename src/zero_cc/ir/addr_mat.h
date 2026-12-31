@@ -23,11 +23,18 @@
  *   - direct calls stay PLT32.
  *   - JIT and non-PIC raw AOT stay ABS64 (movabs). */
 typedef enum {
-    ZC_ADDR_ABS64     = 0,
-    ZC_ADDR_RIP_REL   = 1,
-    ZC_ADDR_GOT_PCREL = 2,
-    ZC_ADDR_PLT32     = 3
+    ZC_ADDR_ABS64        = 0,
+    ZC_ADDR_RIP_REL      = 1,
+    ZC_ADDR_GOT_PCREL    = 2,
+    ZC_ADDR_PLT32        = 3,
+    ZC_ADDR_TLS_GOTTPOFF = 4
 } ZcAddrMatClass;
+
+typedef enum {
+    ZC_TLS_MODEL_AUTO         = 0,
+    ZC_TLS_MODEL_LOCAL_EXEC   = 1,
+    ZC_TLS_MODEL_INITIAL_EXEC = 2
+} ZcTlsModel;
 
 static inline bool zc_func_binds_locally(const ZeroCCCompiler *c,
                                          const ZeroCCFunction *fn) {
@@ -149,6 +156,77 @@ static inline void zc_x86_emit_mov_global_asm(const ZeroCCCompiler *c, FILE *out
         fprintf(out, "\tmovq\t%s@GOTPCREL(%%rip),%%%s\n", symbol_name, dst_name);
     } else {
         fprintf(out, "\tleaq\t%s(%%rip),%%%s\n", symbol_name, dst_name);
+    }
+}
+
+/* Joint 10 Stage 2 (Sprint 1512): TLS access model classification consumed by
+ * both raw and text x86-64 OP_TLS_LEA emitters. */
+static inline ZcTlsModel zc_classify_tls_model(const ZeroCCCompiler *c) {
+    if (!c || c->jit.mode || c->tgt.isa != ISA_X86_64) return ZC_TLS_MODEL_LOCAL_EXEC;
+    if (c->opts.tls_model == ZC_TLS_MODEL_INITIAL_EXEC) return ZC_TLS_MODEL_INITIAL_EXEC;
+    if (c->opts.tls_model == ZC_TLS_MODEL_LOCAL_EXEC) return ZC_TLS_MODEL_LOCAL_EXEC;
+    return c->opts.pic_mode ? ZC_TLS_MODEL_INITIAL_EXEC : ZC_TLS_MODEL_LOCAL_EXEC;
+}
+
+/* Raw x86-64 OP_TLS_LEA emission (LE TPOFF32 or IE GOTTPOFF).
+ * Both sequences preserve EFLAGS (OP_TLS_LEA is FLAGS_NONE).
+ * Stores the relocation patch offset in *out_patch_off and kind in *out_cls. */
+static inline void zc_x86_emit_tls_lea_raw(ZeroCCCompiler *c, int phys_dst,
+                                           size_t *out_patch_off,
+                                           ZcAddrMatClass *out_cls) {
+    int d = phys_dst & 7;
+    int r_bit = (phys_dst >> 3) & 1;
+    /* movq %fs:0, dst */
+    zero_cc_emit_u8(&c->out.text_section, 0x64);
+    zero_cc_emit_u8(&c->out.text_section, (uint8_t)(0x48u | (r_bit << 2)));
+    zero_cc_emit_u8(&c->out.text_section, 0x8B);
+    zero_cc_emit_u8(&c->out.text_section, (uint8_t)((d << 3) | 4));
+    zero_cc_emit_u8(&c->out.text_section, 0x25);
+    zero_cc_emit_u32(&c->out.text_section, 0);
+
+    if (zc_classify_tls_model(c) == ZC_TLS_MODEL_INITIAL_EXEC) {
+        /* Initial-Exec (R_X86_64_GOTTPOFF, -4), preserving flags:
+         *   movq sym@gottpoff(%rip), %tmp   (tmp = r11 unless dst==r11 -> r10)
+         *   leaq (%tmp,%dst,1), %dst */
+        int tmp = (phys_dst == 11) ? 10 : 11;
+        int tmp_d = tmp & 7;
+        zero_cc_emit_u8(&c->out.text_section, 0x4C); /* REX.W|R (tmp >= 8) */
+        zero_cc_emit_u8(&c->out.text_section, 0x8B);
+        zero_cc_emit_u8(&c->out.text_section, (uint8_t)((tmp_d << 3) | 5));
+        zero_cc_emit_u32(&c->out.text_section, 0);
+        if (out_patch_off) *out_patch_off = BE(c)->core.get_code_offset(c) - 4;
+        if (out_cls) *out_cls = ZC_ADDR_TLS_GOTTPOFF;
+        /* leaq (%tmp,%dst,1), %dst: REX.W|R(dst)|X(dst)|B(tmp=1) */
+        zero_cc_emit_u8(&c->out.text_section,
+                        (uint8_t)(0x49u | (r_bit << 2) | (r_bit << 1)));
+        zero_cc_emit_u8(&c->out.text_section, 0x8D);
+        zero_cc_emit_u8(&c->out.text_section, (uint8_t)((d << 3) | 4));
+        zero_cc_emit_u8(&c->out.text_section, (uint8_t)((d << 3) | tmp_d));
+        return;
+    }
+
+    /* Local-Exec (R_X86_64_TPOFF32, 0): leaq var@tpoff(dst), dst */
+    zero_cc_emit_u8(&c->out.text_section, (uint8_t)(0x48u | (r_bit << 2) | r_bit));
+    zero_cc_emit_u8(&c->out.text_section, 0x8D);
+    zero_cc_emit_u8(&c->out.text_section, (uint8_t)(0x80u | (d << 3) | d));
+    if (d == 4) zero_cc_emit_u8(&c->out.text_section, 0x24);
+    zero_cc_emit_u32(&c->out.text_section, 0);
+    if (out_patch_off) *out_patch_off = BE(c)->core.get_code_offset(c) - 4;
+    if (out_cls) *out_cls = ZC_ADDR_ABS64;
+}
+
+/* Text x86-64 OP_TLS_LEA emission matching zc_x86_emit_tls_lea_raw(). */
+static inline void zc_x86_emit_tls_lea_asm(const ZeroCCCompiler *c, FILE *out,
+                                           int phys_dst,
+                                           const char *dst_name,
+                                           const char *symbol_name) {
+    fprintf(out, "\tmovq\t%%fs:0,%%%s\n", dst_name);
+    if (zc_classify_tls_model(c) == ZC_TLS_MODEL_INITIAL_EXEC) {
+        const char *tmp_name = (phys_dst == 11) ? "r10" : "r11";
+        fprintf(out, "\tmovq\t%s@gottpoff(%%rip),%%%s\n", symbol_name, tmp_name);
+        fprintf(out, "\tleaq\t(%%%s,%%%s,1),%%%s\n", tmp_name, dst_name, dst_name);
+    } else {
+        fprintf(out, "\tleaq\t%s@tpoff(%%%s),%%%s\n", symbol_name, dst_name, dst_name);
     }
 }
 

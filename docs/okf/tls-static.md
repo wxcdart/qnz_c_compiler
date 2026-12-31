@@ -4,7 +4,7 @@ title: Static TLS (_Thread_local) Support
 description: x86-64 local-exec thread-local storage in ZeroCC ELF output, the JIT single-slot fallback, declaration and IR paths, and verified fixture coverage.
 resource: backend/tls-static
 tags: [tls, thread-local, tdata, tbss, tpoff, x86-64, elf, jit, aot, abi]
-timestamp: 2026-12-22T00:31:24Z
+timestamp: 2026-12-31T16:58:13Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -54,27 +54,29 @@ puts the symbol name in `Instr.imm64`. Loads and stores then use the
 ordinary width-aware operations on the resulting address.
 
 For AOT, both the machine-code path (`src/zero_cc/ir/lowering/mc/scalar.c`)
-and the GNU assembly path (`src/zero_cc/ir/asm_emitter.c`) use the thread
-pointer and a link-time displacement. For example, with `%rax` as the
-address result:
+and the GNU assembly path (`src/zero_cc/ir/asm_emitter.c`) delegate to
+`zc_classify_tls_model()` and `zc_x86_emit_tls_lea_{raw,asm}()` in
+`src/zero_cc/ir/addr_mat.h` (Joint 10 Stage 2, Sprint 1512):
 
-```asm
-movq %fs:0, %rax
-leaq var@tpoff(%rax), %rax
-```
-
-`R_X86_64_TPOFF32` applies to the `lea` instruction's 32-bit displacement.
-There is no GOT load. Initial-exec is a different model: it uses a TLS
-offset loaded through a GOT entry (`@gottpoff`/`R_X86_64_GOTTPOFF`).
+- **Local-Exec (default for non-PIC executables, or `-ftls-model=local-exec`)**:
+  uses `movq %fs:0, %dst; leaq var@tpoff(%dst), %dst` with `R_X86_64_TPOFF32`
+  (addend `0`).
+- **Initial-Exec (default under `-fPIC`/`-fPIE`/`-shared`, or
+  `-ftls-model=initial-exec`)**: uses `movq %fs:0, %dst; movq var@gottpoff(%rip), %r11; leaq (%r11,%dst,1), %dst`
+  (using `%r10` when `dst == %r11`), preserving `EFLAGS` (`OP_TLS_LEA` is
+  `FLAGS_NONE`) and emitting `R_X86_64_GOTTPOFF` (type `0x16`, addend `-4`).
+  GNU `ld` resolves this into `.got` (`R_X86_64_TPOFF64`) in `-shared`
+  libraries with zero `DT_TEXTREL` and relaxes it in PIE executables.
+  `-ftls-model=global-dynamic` / `local-dynamic` are diagnosed loudly until
+  Stage 3b.
 
 ## ELF output
 
 The direct object writer in `src/main.c` uses `SHT_PROGBITS` for `.tdata`
 and `SHT_NOBITS` for `.tbss`, both with `SHF_ALLOC | SHF_WRITE | SHF_TLS`.
-It emits a symbol for each TLS global, at a section-relative offset, and
-writes `R_X86_64_TPOFF32` for its recorded TLS relocations. On the raw path
-these symbol entries are `STT_OBJECT`; GNU `as` marks the TLS labels as
-`STT_TLS` when assembling the text path. The text writer in
+It emits an `STT_TLS` symbol for each TLS global, at a section-relative offset,
+and writes `R_X86_64_TPOFF32` (addend `0`) for Local-Exec or
+`R_X86_64_GOTTPOFF` (addend `-4`) for Initial-Exec. The text writer in
 `src/zero_cc/driver/driver_asm.h` emits `.tdata,"awT",@progbits` and,
 when needed, `.tbss,"aw",@nobits`; GNU `as` recognizes `.tbss` as a TLS
 section. Both paths keep these variables out of ordinary `.data`.

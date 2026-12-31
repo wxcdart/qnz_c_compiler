@@ -656,17 +656,9 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
             }
 
             case OP_TLS_LEA: {
-                /* Address of a _Thread_local static (initial-exec, x86-64
-                 * AOT only).  The canonical idiom (the same one GCC emits
-                 * for &tlsvar), with both halves in the destination
-                 * register so no scratch is needed:
-                 *   movq %fs:0, dst            (64 48 8B 04 25 00*4)
-                 *   leaq $var@tpoff(dst), dst  (48 8D modrm disp32)
-                 * with an R_X86_64_TPOFF32 relocation over the lea's
-                 * 32-bit displacement (S + A - G), so the register ends
-                 * up holding thread_ptr + (S - G) = the variable address.
-                 * JIT mode never reaches here (TLS vars are plain globals
-                 * there, lowered as OP_MOV_GLOBAL). */
+                /* Address of a _Thread_local static (x86-64 AOT: local-exec
+                 * TPOFF32 or initial-exec GOTTPOFF under pic_mode via
+                 * zc_x86_emit_tls_lea_raw). */
                 const char *symbol_name = (const char *)(intptr_t)instr->imm64;
                 if (c->tgt.isa != ISA_X86_64) {
                     /* Defensive: the TLS backend rejects non-x86-64 at
@@ -674,27 +666,17 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                     BE(c)->core.emit_mov_imm(c, phys_dst, 0);
                     break;
                 }
-                int d = phys_dst & 7;
-                int r_bit = (phys_dst >> 3) & 1;
-                /* movq %fs:0, dst */
-                zero_cc_emit_u8(&c->out.text_section, 0x64);                 /* FS override */
-                zero_cc_emit_u8(&c->out.text_section, 0x48 | (r_bit << 2));  /* REX.W|R */
-                zero_cc_emit_u8(&c->out.text_section, 0x8B);                 /* mov r64, r/m64 */
-                zero_cc_emit_u8(&c->out.text_section, (d << 3) | 4);         /* mod=00 reg=dst rm=101 */
-                zero_cc_emit_u8(&c->out.text_section, 0x25);                 /* SIB: disp32-only */
-                zero_cc_emit_u32(&c->out.text_section, 0);                   /* disp32 = 0 */
-                /* leaq $var@tpoff, dst: mod=10, reg=dst, rm=dst */
-                zero_cc_emit_u8(&c->out.text_section, 0x48 | (r_bit << 2) | r_bit); /* REX.W|R|B */
-                zero_cc_emit_u8(&c->out.text_section, 0x8D);                 /* lea r64, m */
-                zero_cc_emit_u8(&c->out.text_section, 0x80 | (d << 3) | d);  /* mod=10 reg=dst rm=dst */
-                if (d == 4) zero_cc_emit_u8(&c->out.text_section, 0x24);     /* SIB for rsp base */
-                zero_cc_emit_u32(&c->out.text_section, 0);                   /* disp32 <- TPOFF32 */
+                size_t patch_off = 0;
+                ZcAddrMatClass cls = ZC_ADDR_ABS64;
+                zc_x86_emit_tls_lea_raw(c, phys_dst, &patch_off, &cls);
                 if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
                     ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
-                    r->text_patch_offset = BE(c)->core.get_code_offset(c) - 4;
+                    r->text_patch_offset = patch_off;
                     snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", symbol_name);
                     r->is_call = false;
                     r->is_tls = true;
+                    r->is_abs_call = false;
+                    r->addr_mat_kind = (uint8_t)cls;
                 } else {
                     zero_cc_reloc_overflow_note(c);
                 }

@@ -986,8 +986,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 fprintf(out, "\tmovq\t$0,%%%s\n", dst_name);
                 return;
             }
-            fprintf(out, "\tmovq\t%%fs:0,%%%s\n", dst_name);
-            fprintf(out, "\tleaq\t%s@tpoff(%%%s),%%%s\n", symbol_name, dst_name, dst_name);
+            zc_x86_emit_tls_lea_asm(c, out, phys_dst, dst_name, symbol_name);
             return;
         }
 

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Sprint 1512: Joint 10.2a x86-64 Initial-Exec TLS (`R_X86_64_GOTTPOFF`) for `-fPIC`/`-fPIE`/`-shared`.
+  Added `ZcTlsModel` / `zc_classify_tls_model()` / `zc_x86_emit_tls_lea_{raw,asm}()` in
+  `src/zero_cc/ir/addr_mat.h` (consumed by `mc/scalar.c` and `asm_emitter.c`), preserving `EFLAGS`
+  via `movq %fs:0, %dst; movq sym@gottpoff(%rip), %r11; leaq (%r11,%dst,1), %dst` (`%r10` when
+  `dst == %r11`), emitted `R_X86_64_GOTTPOFF` (type `0x16`, addend `-4`) in `src/main.c`, added
+  `-ftls-model=local-exec|initial-exec` flag parsing in `driver_opts.h` (diagnosing unsupported
+  dynamic models loudly), and flipped `ZC_MODE_SHARED.tls = true` in `driver_mode_table.h`
+  (`tls_scalar` and `tls_struct` now `ok` in `driver_mode_matrix.py` `shared` mode).
+
 - Sprint 1510: Joint 10.1b driver `-shared`/`-pie` support, mode table update, and Stage 1
   PIC-lite differential gate (`make test-pic`). Enabled x86-64 ELF `-shared` forwarding
   (`-shared -Wl,-z,text`, omitting non-PIC `zero_rt.a`) and `-pie` forwarding in

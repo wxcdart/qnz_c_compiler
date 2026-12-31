@@ -105,6 +105,7 @@ typedef struct {
     int is_fat;             /* --fat / --macho-fat / --universal: package Mach-O slices into universal binary (Sprint 270) */
     int is_shared;          /* -shared: emit dynamic library (.so / .dll / .dylib) */
     int link_pie;           /* -pie: link position-independent executable */
+    int tls_model;          /* -ftls-model=: 0=auto, 1=local-exec, 2=initial-exec */
     bool disable_fib_loop;   /* -fPIC/-fPIE or -fno-optimize-sibling-calls */
     const char *pic_flag;    /* the last -fPIC/-fPIE spelling in effect */
     bool inhibit_warnings;   /* -w */
@@ -910,6 +911,21 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (strcmp(arg, "-fno-semantic-interposition") == 0) {
             /* Joint 10 Stage 1 default: local-binding optimization allowed. */
+        }
+        else if (strncmp(arg, "-ftls-model=", 12) == 0) {
+            const char *m = arg + 12;
+            if (strcmp(m, "local-exec") == 0) {
+                opts->tls_model = 1;
+            } else if (strcmp(m, "initial-exec") == 0) {
+                opts->tls_model = 2;
+            } else if (strcmp(m, "global-dynamic") == 0 || strcmp(m, "local-dynamic") == 0) {
+                fprintf(stderr, "zerocc: error: -ftls-model=%s is not supported yet "
+                                "(use initial-exec or local-exec)\n", m);
+                return -1;
+            } else {
+                fprintf(stderr, "zerocc: error: unknown TLS model '%s' in %s\n", m, arg);
+                return -1;
+            }
         }
         else if (strcmp(arg, "-fno-PIC") == 0 || strcmp(arg, "-fno-pic") == 0 ||
                  strcmp(arg, "-fno-PIE") == 0 || strcmp(arg, "-fno-pie") == 0) {
