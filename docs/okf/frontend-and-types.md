@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-31T04:19:05Z
+timestamp: 2026-12-31T18:19:51Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -72,7 +72,13 @@ shared SysV placement (`zc_sysv_place_value`, `zc_sysv_record_class`) is
 consumed by stubs, `va_start`, callee entry, call site, and `va_arg`
 (Sprints 1315–1346, Joint 11 Slice D closed 2026-12-27). The same canonical
 view is the input Joint 9 identity comparisons and the Joint 12
-representation contract read. Interning/hash-consing and deleting twin
+representation contract read. Joint 12 Slice 12.1 (Sprint 1523) landed
+the representation differential corpus
+(`test/jit/joint12_repr_corpus.c`, `tools/verify/joint12_repr_diff.py`):
+every producer form in `docs/joint-12-value-repr-inventory.md` across
+size classes and leaf mixes, diffed against GCC at -O0..-O3 AOT + JIT;
+probe clean at landing, so the `ZcRecordRepr` extraction (12.2) starts
+from a green corpus. Interning/hash-consing and deleting twin
 walkers outside the SysV classifier are not yet named slices.
 
 ## 2. Scalar types, signedness, promotion, conversion

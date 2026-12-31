@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1523: Joint 12.1 aggregate representation differential corpus
+  (`test/jit/joint12_repr_corpus.c` + `tools/verify/joint12_repr_diff.py`):
+  record/union values through every producer form in the Joint 12 inventory
+  across size classes and leaf mixes, diffed against GCC at -O0..-O3
+  AOT + JIT. Probe clean (8/8 runs match GCC); no behavior change.
+
 - Sprint 1511: built-in headers gained about 625 constants that musl defines and they lacked, mostly
   in `sys/ioctl.h`, `fcntl.h`, `signal.h`, `pthread.h`, `sys/stat.h`, `sys/mman.h` and `limits.h`,
   with per-target values. `elf.h` constants, the x86 `REG_*` names and `ATOMIC_CHAR8_T_LOCK_FREE`

@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T17:02:06Z
+timestamp: 2026-12-31T18:19:51Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `frontend-and-types.md`
+- Sprint 1523 Joint 12.1 representation differential corpus landed; probe clean vs GCC O0-O3 AOT+JIT.
 
 ## 2026-12-31 — Updated `zero-rt.md`
 - Sprint 1513: Joint 10.2b -fvisibility=hidden, PIC zero_rt_pic.a / libzero_rt.so, errno/malloc policy, driver_mode_matrix shared 13/13 ok, make test-pic 33/33.

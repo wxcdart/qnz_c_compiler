@@ -64,3 +64,31 @@ Whether a struct or union expression lowers to a **packed register word** or an
 - **Slice 12.1 (Gate first)**: Build a differential representation corpus against GCC (`-O0..-O3` + JIT) covering Sprints 1278, 1280, 1281, 1284, 1285, 1286 across size classes (`<= 4B`, `5-8B`, `9-16B`, `> 16B`), leaf mixes (int, FP, mixed), and all 11 expression forms.
 - **Slice 12.2**: Introduce `ZcRecordRepr` over `abi_view.h` and migrate `assign/*`, `expr/compound_lit.c`, `expr/ternary.c`, `lvalue.c`, and `expr/member.c`.
 - **Slice 12.3**: Migrate `stmt.c`, `call.c`, `varargs.c`, and HFA/FP-pair helpers; delete ad-hoc `zc_struct_value_max` / `>= 8` checks at consumer sites.
+
+## Slice 12.1 — Differential Corpus (Sprint 1523)
+
+Gate-first slice landed: `test/jit/joint12_repr_corpus.c` drives
+record/union values through every producer form above (assignment incl.
+chained and member-chained, comma, statement expression, ternary,
+compound literal, brace-initializer element/member, call
+argument/result incl. function-pointer results, return via
+comma/ternary/assignment, member access incl. result-inner and
+ternary-inner, deref/index, globals/externs, static locals, nested
+holders, `va_arg`, compound-literal deref/index, `_Generic`,
+nested-function capture) across size classes <=4B / 5-8B / 9-16B /
+>16B and integer / FP / mixed leaves, plus array-member, bitfield,
+packed, `long double`, `_Complex`, and `__int128` member records.
+Each form's result is `memcmp`'d against the maker value.
+`tools/verify/joint12_repr_diff.py` diffs exit code and stdout against
+GCC at -O0..-O3, AOT + JIT (8 runs); `make test` / `make test-opt`
+run the corpus as a regression.
+
+Probe result at landing: no representation disagreement found — 8/8
+differential runs match GCC, and two scratch probes beyond the corpus
+(function-pointer/va_arg/nested-holder shapes; global/extern,
+assignment-value, packed/bitfield/wide-leaf, `_Generic`, nested
+capture shapes) were clean at -O0/-O2/-O3 AOT + JIT before being
+folded into the corpus. The pairwise-agreement risk above is therefore
+currently latent, not live: Slice 12.2 (the `ZcRecordRepr` contract)
+can extract against a green corpus, and any future producer/consumer
+disagreement in these shapes fails the corpus first.
