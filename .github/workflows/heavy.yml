@@ -16,6 +16,8 @@ on:
       - 'src/zero_cc/lexer/**'
       - 'src/zero_cc/semantic/**'
       - 'src/zero_cc/core/**'
+      - 'src/zero_cc/driver/**'
+      - 'src/main.c'
       - 'include/**'
       - 'test/isa_qemu/**'
       - 'test/simd/**'
@@ -35,6 +37,8 @@ on:
       - 'src/zero_cc/lexer/**'
       - 'src/zero_cc/semantic/**'
       - 'src/zero_cc/core/**'
+      - 'src/zero_cc/driver/**'
+      - 'src/main.c'
       - 'include/**'
       - 'test/isa_qemu/**'
       - 'test/simd/**'
@@ -77,6 +81,53 @@ jobs:
         run: |
           export PATH="$RUNNER_TEMP/abi-cross/bin:$PATH"
           make test-abi-matrix
+
+  # Joint 5 slice 3 (Sprint 1476): driver/link-mode matrix. Any silent
+  # cell (rc 0, wrong answer) fails; known-silent ratchet removed in
+  # Sprint 1474 when the ctor/dtor row closed.
+  driver-matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make binutils python3 xz-utils
+
+      - name: Cache Bootlin gcc 15 toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/bootlin
+          key: bootlin-x86-64-glibc-stable-2026.08-1-${{ env.BOOTLIN_SHA256 }}
+
+      - name: Download and verify Bootlin toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/bootlin
+          curl -fsSL -o /tmp/bootlin.tar.xz "$BOOTLIN_URL"
+          echo "$BOOTLIN_SHA256  /tmp/bootlin.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/bootlin.tar.xz -C ~/bootlin --strip-components=1
+          if [ -x ~/bootlin/relocate-sdk.sh ]; then ~/bootlin/relocate-sdk.sh; fi
+
+      - name: Put gcc 15 first on PATH
+        run: |
+          mkdir -p ~/bin
+          for n in gcc gcc-15 cc; do
+            printf '#!/bin/sh\nexec "$HOME/bootlin/bin/x86_64-linux-gcc" "$@"\n' > ~/bin/$n
+            chmod +x ~/bin/$n
+          done
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          ~/bin/gcc-15 --version | head -1
+      - name: Build
+        run: |
+          make -j"$(nproc)" musl
+          make -j"$(nproc)" all ZC_DFP_CC="/usr/bin/gcc -specs $PWD/build/musl/lib/musl-gcc.specs"
+      - name: Driver mode matrix
+        # System gcc for the probe links: Bootlin-linked executables
+        # need the sysroot glibc and do not run on the runner.
+        run: PATH="/usr/local/bin:/usr/bin:/bin" python3 tools/verify/driver_mode_matrix.py
 
   simd-full:
     runs-on: ubuntu-24.04

@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-31T03:59:01Z
+timestamp: 2026-12-31T04:14:26Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -52,6 +52,8 @@ Build mechanics worth knowing:
   destructors run in GNU priority order in every ELF mode from the one
   decision site in `driver/elf_constructors.h`
   (`.init_array.NNNNN`/`.fini_array.NNNNN`; JIT runs the same order).
+  Sprint 1476 wired the matrix into the CI heavy tier
+  (`heavy.yml` `driver-matrix` job).
   Sprint 1475 extracted the mode table
   (`driver/driver_mode_table.h`, one row per mode) consumed by
   dispatch and the link pipeline; unsupported features diagnose by

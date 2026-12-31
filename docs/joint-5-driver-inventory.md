@@ -82,5 +82,5 @@ may still upgrade AOT to own-link/static before dispatch.
 
 1. ~~Ctor priority + destructor emission~~ — done Sprint 1474.
 2. ~~Mode table extraction~~ — done Sprint 1475.
-3. Wire `driver_mode_matrix.py` into CI heavy tier once slice 1 lands
-   (known-silent ratchet already in the script).
+3. ~~Wire `driver_mode_matrix.py` into CI heavy tier~~ — done
+   Sprint 1476 (heavy.yml `driver-matrix` job; any silent cell fails).

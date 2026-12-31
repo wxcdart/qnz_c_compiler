@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1476: Joint 5 slice 3. The driver/link-mode matrix
+  (`tools/verify/driver_mode_matrix.py`) now runs in the CI heavy tier
+  (`.github/workflows/heavy.yml`, path-filtered including
+  `src/zero_cc/driver/**` and `src/main.c`); any silent cell fails.
+  The known-silent ratchet was already removed in Sprint 1474.
+
 - Sprint 1475: Joint 5 slice 2. Driver mode selection and per-mode
   feature support now live in one declarative table
   (`src/zero_cc/driver/driver_mode_table.h`: runtime archive,
