@@ -75,6 +75,8 @@ TYPES = dict([
     vector("v8si", "int", 32, 8, "i"), vector("v8sf", "float", 32, 8, "f"),
     vector("v4df", "double", 32, 4, "f"),
     record("Vec8i", "V8i v;", ".v[0]:i .v[7]:i"),
+    # Vector alignment inside a record is capped per target (Sprint 1502).
+    record("CVec8i", "char c; V8i v;", ".c:i .v[0]:i .v[7]:i"),
     # _Float16 members are FP class on x86-64 (Sprint 1472).
     scalar("f16", "_Float16", "f"),
     record("H2", "_Float16 a, b;", members("ab", "f")),

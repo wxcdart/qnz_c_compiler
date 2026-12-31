@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1502: vector alignment now matches GCC: at most 8 bytes on AArch32 and 16 on AArch64 and
+  RISC-V (x86-64 still aligns to the size). Structs holding wider vectors had different sizes and
+  member offsets from GCC. Old ZeroCC objects that share such structs need a rebuild.
 - Sprint 1501: Joint 14 closure. Wired `make test-opt-contracts`
   (`tools/verify/opt_contracts_diff.py`) into `Makefile`,
   `tools/verify/gate_select.py` (`src/zero_cc/opt/*`,

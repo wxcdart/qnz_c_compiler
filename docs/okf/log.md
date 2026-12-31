@@ -19,6 +19,9 @@ status: active
 - Sprint 1500: harden SLP aliasing/barriers/broadcast, GVN/PRE index/width/flags/restrict safety, loop_delete multi-exit/slot overlap, loop_unswitch preheader seq, and branchless volatile/type guards.
 
 ## 2026-12-31 — Updated `isa-backends.md`
+- **Sprint 1502** — per-target vector alignment cap.
+
+## 2026-12-31 — Updated `isa-backends.md`
 - **Sprint 1499** — Win64 32-byte vector return and stack parameters.
 
 ## 2026-12-31 — Updated `build-and-verification.md`
@@ -473,14 +476,3 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 - Sprint 1296: hardening plan critique review — Joints 12–13 added, closure rule, Joint 11 B/C sequencing + canonical type view, Joint 6 minimal slice, Joint 9 expiry decision recorded.
 - Sprint 1295: development plan refreshed to current board (lease, Joints 9–11, PIC-lite, aports sequencing).
 - Sprint 1294: coding style guide audited and refreshed (claims, lease, gates, readability, vendored deps).
-## 2026-12-25 — Updated `build-and-verification.md`
-- Sprint 1293: gcc.dg cases are live torture tests via c-torture wrappers; README corrected.
-
-## 2026-12-25 — Updated `isa-backends.md`
-- Sprint 1292: LP64D FP-record arguments and returns.
-
-## 2026-12-25 — Updated `isa-backends.md`
-- Sprint 1291: text-assembly nested stubs mirror the raw stubs.
-
-## 2026-12-25 — Updated `isa-backends.md`
-- Sprint 1290: AArch64 even-register rule for 16-byte-aligned arguments.

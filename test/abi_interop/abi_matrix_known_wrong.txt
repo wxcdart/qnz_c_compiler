@@ -12,6 +12,7 @@ win64 zg C1: compile-nest
 win64 zg C3: compile-nest
 win64 zg CH2: compile-nest
 win64 zg CHF: compile-nest
+win64 zg CVec8i: compile-nest
 win64 zg Cplx: compile-nest
 win64 zg D1: compile-nest
 win64 zg D2: compile-nest
@@ -102,6 +103,7 @@ win64 zz C1: compile-nest
 win64 zz C3: compile-nest
 win64 zz CH2: compile-nest
 win64 zz CHF: compile-nest
+win64 zz CVec8i: compile-nest
 win64 zz Cplx: compile-nest
 win64 zz D1: compile-nest
 win64 zz D2: compile-nest

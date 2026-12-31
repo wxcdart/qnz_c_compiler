@@ -377,6 +377,7 @@ bool   type_equal(const TypeInfo *a, const TypeInfo *b);
 size_t type_size(const TypeInfo *t);
 size_t type_align(const TypeInfo *t);
 void   type_set_target_metrics(int ptr_sz, int long_sz);
+void   type_set_target_vector_align(int cap);
 int    type_get_target_ptr_size(void);
 int    type_get_target_long_size(void);
 

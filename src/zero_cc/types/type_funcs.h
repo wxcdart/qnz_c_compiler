@@ -330,6 +330,7 @@ typedef struct ZeroCCTypePoolArrNode {
 } ZeroCCTypePoolArrNode;
 void *zero_cc_type_pool_alloc_fn_params(size_t n);
 int type_get_target_ptr_size(void);
+int type_get_target_vector_align(void);
 
 static inline ZeroCCType zero_cc_type_ptr(ZeroCCType *base) {
     ZeroCCType t; memset(&t, 0, sizeof(t));
@@ -375,6 +376,9 @@ static inline ZeroCCType zero_cc_type_vector(const ZeroCCType *elem, size_t n_by
         t.align = 16;
     else
         t.align = (elem && elem->align) ? elem->align : 1;
+    /* GCC caps vector alignment: AArch32 8, AArch64/RISC-V 16 (Sprint 1502). */
+    if (t.align > (size_t)type_get_target_vector_align())
+        t.align = (size_t)type_get_target_vector_align();
     if (elem) {
         t.base = zero_cc_type_alloc_base(elem);
         t.array_len = (elem->size > 0) ? n_bytes / elem->size : 0;

@@ -60,6 +60,8 @@ Sprint 1497: a vector over 16 bytes is MEMORY on SysV x86-64 (stubs pad it to a 
 
 Sprint 1499: Win64 returns a vector over 16 bytes by hidden pointer (`zero_cc_abi_type_uses_sret_fn`), and `ms_abi` stack parameters count as `incoming_stack_args`, which turns off the `_Alignas` frame realign.
 
+Sprint 1502: vector alignment is capped like GCC, 8 on AArch32 and 16 on AArch64/RISC-V (`type_set_target_vector_align`); x86-64 aligns to the size.
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler

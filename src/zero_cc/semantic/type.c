@@ -299,11 +299,16 @@ bool type_equal(const TypeInfo *a, const TypeInfo *b) {
 
 static int s_target_ptr_size = 8;
 static int s_target_long_size = 8;
+static int s_target_vector_align = 64;
 
 void type_set_target_metrics(int ptr_sz, int long_sz) {
     s_target_ptr_size = (ptr_sz > 0) ? ptr_sz : 8;
     s_target_long_size = (long_sz > 0) ? long_sz : 8;
 }
+
+void type_set_target_vector_align(int cap) { s_target_vector_align = cap; }
+
+int type_get_target_vector_align(void) { return s_target_vector_align; }
 
 int type_get_target_ptr_size(void) {
     return s_target_ptr_size;
