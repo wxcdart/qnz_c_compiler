@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-31T00:19:19Z
+timestamp: 2026-12-31T00:54:26Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -33,6 +33,8 @@ File splits (348–380) were pure moves: 308-file output byte-identical at
 emitters changed (non-static, declared in the per-ISA `*_internal.h`).
 
 Sprint 1466: `zc_rv32_nested_forwards` accepts vector parameters, so the RV32 nested stub aligns a stacked 8-byte vector as callers do. AArch64 `va_start` treats a by-reference capture as one GP pointer even when the captured object is an HFA. Covered by `test/isa_qemu/233_*` and `243_nested_variadic_captured_hfa.c`.
+
+Sprint 1468: `zc_abi_sysv_unaligned_record` covers records of 8 bytes or less too, and `zc_sysv_save_param` reads a one-word MEMORY record from the caller stack. The ABI matrix types `PackI`, `PackS`, `PackF` and `Pack7` cover it.
 
 ## Cross-target rules (intro-level)
 

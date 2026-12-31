@@ -103,11 +103,10 @@ static inline bool zc_abi_unaligned_at(const ZeroCCType *t, size_t off) {
     return false;
 }
 
-/* SysV x86-64: a 9-16 byte record with a misaligned member is MEMORY class:
- * stack argument, hidden-pointer return. Records of at most 8 bytes are not
- * covered yet. */
+/* SysV x86-64: a record of at most 16 bytes with a misaligned member is MEMORY
+ * class: stack argument, hidden-pointer return. */
 static inline bool zc_abi_sysv_unaligned_record(const ZeroCCCompiler *c, const ZeroCCType *t) {
-    return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && t && t->size > 8 && t->size <= 16 &&
+    return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && t && t->size <= 16 &&
            zc_abi_unaligned_at(t, 0);
 }
 

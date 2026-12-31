@@ -2,7 +2,7 @@
 #define ZERO_CC_LOWERING_SYSV_PARAM_H
 
 /* Callee entry for a x86-64 SysV record or 16-byte vector parameter over 8
- * bytes (Joint 11): where it arrives comes from zc_sysv_place_value; this only
+ * bytes, or a packed record of any size (Joint 11): where it arrives comes from zc_sysv_place_value; this only
  * copies it into the frame. Include after zero_cc/ir/lowering/internal.h. */
 
 #include "zero_cc/ir/lowering/sysv_place.h"
@@ -15,7 +15,8 @@ static inline ZcSysvParam zc_sysv_save_param(ZeroCCCompiler *c, const ZeroCCType
                                              int32_t sym_off, bool ms_abi, int arg_base,
                                              int *gp, int *fp, int *stk) {
     int words = zc_sysv_value_words(c, ms_abi, t);
-    if (words < 2) return ZC_SYSV_PARAM_NONE;
+    /* One word only when MEMORY class (a packed record). */
+    if (!words || (words < 2 && !zc_abi_sysv_unaligned_record(c, t))) return ZC_SYSV_PARAM_NONE;
     ZcSysvSlot slot[2];
     int n = zc_sysv_place_value(c, ms_abi, t, gp, fp, stk, words <= 2 ? slot : NULL, 2);
     if (words <= 2 && slot[0].reg >= 0) {

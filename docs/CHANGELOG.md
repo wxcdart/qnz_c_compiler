@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1468: on x86-64, a packed record of 8 bytes or less with a misaligned member (such as
+  `struct {char; int}`) now passes and returns in memory, as GCC does. Calls between ZeroCC and GCC
+  code delivered garbage.
+
 - Sprint 1469: Joint 5 driver/link-mode inventory and mode-matrix probe
   (`docs/joint-5-driver-inventory.md`, `tools/verify/driver_mode_matrix.py`).
   Prioritized constructors and destructors are silently ignored in every
@@ -11,7 +15,6 @@
   `typeof`, arrow, deref, array-element, and nested-member spellings
   (`sizeof(typeof(s.b))`, `sizeof(p->b)`) returned the placeholder 0;
   it now reads the dimension captured at the struct definition.
-
 - Sprint 1466: two wrong results fixed. On RV32, a capturing nested function called through a pointer
   lost half of an 8-byte vector argument passed on the stack. On AArch64, `va_arg` in a nested
   variadic function read the wrong values when it captured a `_Complex long double` or a floating

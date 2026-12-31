@@ -88,6 +88,11 @@ TYPES = dict([
     record("LDI", "long double a; int b;", ".a:f .b:i"),
     record("Al16", "int a, b;", members("ab", "i"), " __attribute__((aligned(16)))"),
     record("Packed", "char a; double b;", ".a:i .b:f", " __attribute__((packed))"),
+    # Packed records with a misaligned member are MEMORY class on SysV (Sprint 1468).
+    record("PackI", "char a; int b;", ".a:i .b:i", " __attribute__((packed))"),
+    record("PackS", "char a; short b;", ".a:i .b:i", " __attribute__((packed))"),
+    record("PackF", "char a; float b;", ".a:i .b:f", " __attribute__((packed))"),
+    record("Pack7", "char a; int b; short c;", ".a:i .b:i .c:i", " __attribute__((packed))"),
     record("Bits", "int a : 9; int b : 11; int c;", members("abc", "i")),
     record("Cplx", "_Complex float z;", ".z:c"),
     record("Arr", "float a[2];", ".a[0]:f .a[1]:f"),

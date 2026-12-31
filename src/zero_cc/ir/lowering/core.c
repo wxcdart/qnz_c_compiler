@@ -695,7 +695,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
              * capture convention. */
             bool is_half_fp = !cap_byref && !fn->is_nested && (zc_half_fp_abi(c, &sym->type) || zc_bf16_fp_abi(c, &sym->type));
             bool is_multi_chunk_struct = !cap_byref && (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION ||
-                                          (sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type))) && sym->type.size > 8;
+                                          (sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&sym->type))) &&
+                                         (sym->type.size > 8 || zc_abi_sysv_unaligned_record(c, &sym->type));
             /* A 128-bit integer uses the same two GP units as a 16-byte struct chunk. */
             bool is_128_scalar = !cap_byref && (sym->type.tag == TYPE_INT128 || sym->type.tag == TYPE_UINT128);
             if (is_128_scalar || (!cap_byref && (zc_rv64_scalar_quad(c) || zc_rv32_scalar_quad(c)) && zc_zt_is_quad(c, &sym->type)))

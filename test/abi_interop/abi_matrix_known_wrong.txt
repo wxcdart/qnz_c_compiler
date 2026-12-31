@@ -29,6 +29,10 @@ win64 zg LL: compile-nest
 win64 zg LLL: compile-nest
 win64 zg LLong: compile-nest
 win64 zg Nest: compile-nest
+win64 zg Pack7: compile-nest
+win64 zg PackF: compile-nest
+win64 zg PackI: compile-nest
+win64 zg PackS: compile-nest
 win64 zg Packed: compile-nest
 win64 zg S3: compile-nest
 win64 zg UnionD: compile-nest
@@ -90,6 +94,10 @@ win64 zz LL: compile-nest
 win64 zz LLL: compile-nest
 win64 zz LLong: compile-nest
 win64 zz Nest: compile-nest
+win64 zz Pack7: compile-nest
+win64 zz PackF: compile-nest
+win64 zz PackI: compile-nest
+win64 zz PackS: compile-nest
 win64 zz Packed: compile-nest
 win64 zz S3: compile-nest
 win64 zz UnionD: compile-nest
