@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T00:54:26Z
+timestamp: 2026-12-31T03:10:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `build-and-verification.md`
+- Sprint 1474 Joint 5 slice 1: ctor priority + destructor emission, matrix 0 silent
 
 ## 2026-12-30 — Updated `isa-backends.md`
 - **Sprint 1477** — RISC-V half record members use FP registers; unnamed and

@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-30T19:25:26Z
+timestamp: 2026-12-31T03:10:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -45,9 +45,13 @@ Build mechanics worth knowing:
   then verifies `build/bin/zerocc` is up to date and an ordinary build
   leaves the executable untouched; later checks reuse that build.
 - Joint 5 mode matrix (Sprint 1469): `tools/verify/driver_mode_matrix.py`
-  builds feature probes in every driver mode and fails on a new silent
+  builds feature probes in every driver mode and fails on any silent
   cell (rc 0, wrong answer); inventory in
   `docs/joint-5-driver-inventory.md`. Needs `make all` first (zero_rt.a).
+  Sprint 1474 closed the last silent row: prioritized constructors and
+  destructors run in GNU priority order in every ELF mode from the one
+  decision site in `driver/elf_constructors.h`
+  (`.init_array.NNNNN`/`.fini_array.NNNNN`; JIT runs the same order).
 - A link with no `-o` defaults to `a.out` (Sprint 712), link-mode only
   (Sprint 762): `-c`/`-S` derive one output name per input,
   `-E`/`--emit-zir` write to stdout, `--run`/`--run-pe`/`--run-macho`

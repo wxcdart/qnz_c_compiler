@@ -70,6 +70,10 @@ typedef struct ZeroCCPendingAttrs {
     int interrupt;
     char interrupt_mode[32];
     bool constructor;
+    int constructor_priority; /* -1 = unprioritized (Sprint 1474) */
+    bool destructor;
+    int destructor_priority;
+    bool startup_bad; /* malformed ctor/dtor priority: diagnose */
 
     /* Microsoft x64 Calling Convention: 0 = default, 1 = ms_abi, 2 = sysv_abi */
     int ms_abi;

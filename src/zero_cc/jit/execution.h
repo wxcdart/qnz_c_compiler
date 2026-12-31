@@ -19,6 +19,7 @@
 #include "zero_cc/semantic/diagnostics.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/common/mmap_adapter.h"
+#include "zero_cc/driver/elf_constructors.h"
 
 static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
     if (!c || c->diag.had_error || c->out.text_section.length == 0) return -1;
@@ -309,13 +310,7 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
             __asan_poison_global_var((void *)addr, gv->size, 32);
         }
     }
-    for (size_t i = 0; i < c->syms.function_count; ++i) {
-        const ZeroCCFunction *f = &c->syms.functions[i];
-        if (f->is_constructor && !f->is_prototype && !f->is_external && !f->lto_eliminated) {
-            void (*init)(void) = (void (*)(void))((char *)mem + f->text_offset);
-            init();
-        }
-    }
+    zc_jit_run_startup(c, (char *)mem, ZC_STARTUP_CTOR);
     if (context) {
         int (*jit_main_ctx)(void *) = (int (*)(void *))((char*)mem + main_offset);
         result = jit_main_ctx(context);
@@ -336,6 +331,7 @@ static inline int zero_cc_execute_jit(ZeroCCCompiler *c, void *context) {
         }
     }
     zero_cc_jit_atexit_run();
+    zc_jit_run_startup(c, (char *)mem, ZC_STARTUP_DTOR);
     zero_mmap_free(mem, total_sz);
     return result;
 #else

@@ -20,7 +20,7 @@ FEATURES = {
 static int order;
 __attribute__((constructor(101))) static void c1(void) { order = order * 10 + 1; }
 __attribute__((constructor(102))) static void c2(void) { order = order * 10 + 2; }
-__attribute__((destructor)) static void d1(void) { if (order != 12) _exit(9); }
+__attribute__((destructor)) static void d1(void) { if (order != 12) *(volatile int *)0 = 9; }
 int probe(void) { return order; }
 """,
     "int128_helpers": r"""
@@ -203,15 +203,12 @@ def main():
             if verdict == "SILENT":
                 silent.append((name, mode, detail))
         print(f"{name:16s} " + " ".join(f"{v:>12s}" for v in row))
-    # Known silent cells (Sprint 1469 inventory): prioritized
-    # constructors and destructors are ignored in every mode.
-    known = {(n, m) for n, m, _ in silent if n == "ctor_dtor_prio"}
-    new = [(n, m, d) for n, m, d in silent if (n, m) not in known]
+    # Sprint 1474 closed the last known-silent row (ctor/dtor priority);
+    # any silent cell is now a failure.
     for name, mode, detail in silent:
-        tag = "KNOWN-SILENT" if (name, mode) in known else "SILENT"
-        print(f"{tag} {name} x {mode}: {detail}")
-    print(f"silent cells: {len(silent)} ({len(known)} known, {len(new)} new)")
-    return 1 if new else 0
+        print(f"SILENT {name} x {mode}: {detail}")
+    print(f"silent cells: {len(silent)}")
+    return 1 if silent else 0
 
 
 if __name__ == "__main__":

@@ -991,9 +991,38 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
      * definition got external linkage and collided across TUs at the
      * legacy provider link (Sprint 1043). */
     if (!fn_static && ctor_prev && ctor_prev->is_static) fn_static = true;
-    bool constructor = (c->pend.constructor || (ctor_prev && ctor_prev->is_constructor)) &&
-                       first_param_count == 0 && fn_ret_type.tag == TYPE_VOID && !is_variadic_fn;
-    if (constructor && ctor_prev) ctor_prev->is_constructor = true;
+    /* Sprint 1474 (Joint 5 slice 1): constructor/destructor, prioritized
+     * or not, from this declaration or a prior prototype.  A shape that
+     * cannot run as a startup/teardown function is diagnosed, never
+     * silently dropped. */
+    bool want_ctor = c->pend.constructor || (ctor_prev && ctor_prev->is_constructor);
+    bool want_dtor = c->pend.destructor || (ctor_prev && ctor_prev->is_destructor);
+    int ctor_prio = c->pend.constructor_priority >= 0 ? c->pend.constructor_priority
+                    : (ctor_prev ? ctor_prev->constructor_priority : -1);
+    int dtor_prio = c->pend.destructor_priority >= 0 ? c->pend.destructor_priority
+                    : (ctor_prev ? ctor_prev->destructor_priority : -1);
+    if (c->pend.startup_bad) {
+        diag_report_error_at_token(c,
+            "constructor/destructor priority must be an integer in 0..65535");
+        c->diag.had_error = 1;
+    }
+    bool startup_shape = first_param_count == 0 && fn_ret_type.tag == TYPE_VOID &&
+                         !is_variadic_fn;
+    if ((want_ctor || want_dtor) && !startup_shape) {
+        diag_report_error_at_token(c,
+            "constructor/destructor function must return void and take no arguments");
+        c->diag.had_error = 1;
+    }
+    bool constructor = want_ctor && startup_shape;
+    bool destructor = want_dtor && startup_shape;
+    if (constructor && ctor_prev) {
+        ctor_prev->is_constructor = true;
+        ctor_prev->constructor_priority = ctor_prio;
+    }
+    if (destructor && ctor_prev) {
+        ctor_prev->is_destructor = true;
+        ctor_prev->destructor_priority = dtor_prio;
+    }
 
     if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) {
         /* Function prototype declaration: record prototype, no code emit */
@@ -1019,6 +1048,9 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             fn->is_static = fn_static;
             fn->is_constexpr = c->pend.constexpr_fn;
             fn->is_constructor = constructor;
+            fn->constructor_priority = ctor_prio;
+            fn->is_destructor = destructor;
+            fn->destructor_priority = dtor_prio;
             fn->is_interrupt = c->pend.interrupt;
             fn->is_dllimport = (c->pend.dllimport != 0);
             fn->is_dllexport = (c->pend.dllexport != 0);
@@ -1103,6 +1135,9 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
          * definition in another TU wins at link time (Unity setup stubs). */
         fn->is_weak = c->pend.weak;
         fn->is_constructor = constructor;
+        fn->constructor_priority = ctor_prio;
+        fn->is_destructor = destructor;
+        fn->destructor_priority = dtor_prio;
         fn->is_interrupt = c->pend.interrupt;
         fn->is_dllimport = (c->pend.dllimport != 0);
         fn->is_dllexport = (c->pend.dllexport != 0);

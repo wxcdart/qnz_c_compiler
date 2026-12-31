@@ -8,6 +8,15 @@
 - Sprint 1473: on AArch64, structs made only of `_Float16` members now pass and return in FP
   registers, as GCC does.
 
+- Sprint 1474: Joint 5 slice 1. `__attribute__((constructor(N)))` and
+  `destructor[(N)]` now run in every ELF mode (JIT, AOT, raw, text,
+  object, own-linker, static, PIE, LTO) in GNU priority order, via
+  `.init_array.NNNNN`/`.fini_array.NNNNN` from one decision site.
+  Previously prioritized constructors and all destructors were
+  silently ignored. Malformed priorities and non-void/parameterized
+  constructor/destructor shapes are diagnosed. Driver mode matrix:
+  0 silent cells.
+
 - Sprint 1472: on x86-64, a struct or union with `_Float16` members now passes and returns in
   XMM registers, as GCC does. Calls between ZeroCC and GCC code delivered wrong values.
 

@@ -1600,10 +1600,13 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                                 while (il > 0 && (it[0] == ' ' || it[0] == '\t')) { it++; il--; }
                             }
                             if (il < 2) continue;
-                            if ((strcmp(m->name, "__attribute__") == 0 || strcmp(m->name, "__attribute") == 0) &&
-                                zc_cpp_has_default_constructor(it, il)) {
-                                zero_cc_buf_puts(out, " __zc_constructor__ ");
-                                vec_marker_done = true;
+                            if (strcmp(m->name, "__attribute__") == 0 || strcmp(m->name, "__attribute") == 0) {
+                                ZcCppStartupAttrs sa = zc_cpp_startup_attrs(it, il);
+                                char marker[128];
+                                if (zc_cpp_startup_markers(&sa, marker, sizeof marker)) {
+                                    zero_cc_buf_puts(out, marker);
+                                    vec_marker_done = true;
+                                }
                             }
                             /* Scan the top level of the attribute list for a
                              * vector_size(N) / __vector_size__(N) element

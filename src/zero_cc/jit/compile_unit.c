@@ -178,7 +178,7 @@ static void zero_cc_ipo_strip_dead_code(ZeroCCCompiler *c) {
     for (size_t fi = 0; fi < c->syms.function_count; fi++) {
         ZeroCCFunction *fn = &c->syms.functions[fi];
         if (fn->is_prototype || fn->is_external || fn->is_object || fn->lto_eliminated) continue;
-        if (!fn->is_static || fn->is_addr_taken || fn->is_constructor || fn->section[0] != '\0' ||
+        if (!fn->is_static || fn->is_addr_taken || fn->is_constructor || fn->is_destructor || fn->section[0] != '\0' ||
             (!fn->lto_defer && !fn->is_clone) || has_opaque) {
             zero_cc_ipo_push_fn(&ctx, fi);
         }
@@ -2328,6 +2328,10 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
         c->pend.section[0] = '\0';
         c->pend.weak = 0;
         c->pend.constructor = false;
+        c->pend.constructor_priority = -1;
+        c->pend.destructor = false;
+        c->pend.destructor_priority = -1;
+        c->pend.startup_bad = false;
         c->pend.constexpr_fn = 0;
         c->pend.interrupt = 0;
         c->pend.interrupt_mode[0] = '\0';
@@ -2370,14 +2374,42 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
             for (size_t i = start; i < end;) {
                 const ZeroCCToken *tok = &c->lex.tokens[i];
                 const char *id = tok->allocated_str ? tok->allocated_str : tok->str_val;
-                if (tok->type != TK_IDENT || strcmp(id, "__zc_constructor__") != 0) {
-                    ++i;
-                    continue;
+                if (tok->type != TK_IDENT || !id) { ++i; continue; }
+                bool ctor = strcmp(id, "__zc_constructor__") == 0;
+                bool dtor = strcmp(id, "__zc_destructor__") == 0;
+                bool ctor_p = strcmp(id, "__zc_constructor_prio__") == 0;
+                bool dtor_p = strcmp(id, "__zc_destructor_prio__") == 0;
+                bool bad = strcmp(id, "__zc_startup_bad__") == 0;
+                if (!ctor && !dtor && !ctor_p && !dtor_p && !bad) { ++i; continue; }
+                size_t span = 1;
+                if (ctor_p || dtor_p) {
+                    /* Marker form: __zc_constructor_prio__(101) */
+                    if (i + 3 >= end || c->lex.tokens[i + 1].type != TK_LPAREN ||
+                        c->lex.tokens[i + 3].type != TK_RPAREN) {
+                        c->pend.startup_bad = true;
+                        ++i;
+                        continue;
+                    }
+                    int prio = (int)c->lex.tokens[i + 2].num_val;
+                    if (ctor_p) {
+                        c->pend.constructor = true;
+                        c->pend.constructor_priority = prio;
+                    } else {
+                        c->pend.destructor = true;
+                        c->pend.destructor_priority = prio;
+                    }
+                    span = 4;
+                } else if (ctor) {
+                    c->pend.constructor = true;
+                } else if (dtor) {
+                    c->pend.destructor = true;
+                } else {
+                    c->pend.startup_bad = true;
                 }
-                c->pend.constructor = true;
-                memmove(&c->lex.tokens[i], &c->lex.tokens[i + 1],
-                        (--c->lex.token_count - i) * sizeof(c->lex.tokens[0]));
-                --end;
+                memmove(&c->lex.tokens[i], &c->lex.tokens[i + span],
+                        (c->lex.token_count - i - span) * sizeof(c->lex.tokens[0]));
+                c->lex.token_count -= span;
+                end -= span;
             }
         }
         /* GNU __attribute__((weak)): the preprocessor rewrites it to a bare

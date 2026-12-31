@@ -85,6 +85,7 @@ typedef enum {
     ELF_SHT_REL           = 9,  // Relocation entries (no addend)
     ELF_SHT_DYNSYM        = 11, // Dynamic symbol table
     ELF_SHT_INIT_ARRAY    = 14, // Startup function pointers
+    ELF_SHT_FINI_ARRAY    = 15, // Teardown function pointers
 } ElfSectionType;
 
 // ELF Section Flags

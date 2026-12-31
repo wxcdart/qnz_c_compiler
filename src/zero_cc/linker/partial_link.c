@@ -243,7 +243,11 @@ static bool partial_append_section(PartialLink *link, PartialInput *in, uint16_t
     const char *path = in->obj.path;
     const uint64_t align = src->addralign;
     const bool comment = strcmp(name, ".comment") == 0;
-    const bool init_array = src->type == ELF_SHT_INIT_ARRAY && strcmp(name, ".init_array") == 0;
+    const bool init_array =
+        (src->type == ELF_SHT_INIT_ARRAY &&
+         (strcmp(name, ".init_array") == 0 || strncmp(name, ".init_array.", 12) == 0)) ||
+        (src->type == ELF_SHT_FINI_ARRAY &&
+         (strcmp(name, ".fini_array") == 0 || strncmp(name, ".fini_array.", 12) == 0));
     if (src->type != ELF_SHT_PROGBITS && src->type != ELF_SHT_NOBITS && !init_array)
         return partial_error(path, "unsupported section type", name);
     if (!*name || strlen(name) >= sizeof(link->writer.sections[0].name) ||

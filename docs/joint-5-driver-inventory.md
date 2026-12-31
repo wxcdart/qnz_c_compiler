@@ -31,13 +31,13 @@ Option parsing is one table-less chain in `driver/driver_opts.h`
 re-derivation is the joint: a feature supported in one mode is silent
 in another unless every site remembers it.
 
-## Matrix results (2026-12-30, -O2)
+## Matrix results (2026-12-30, -O2; ctor row updated Sprint 1474)
 
 `ok` = right answer, `diag` = loud refusal, `SILENT` = rc 0, wrong answer.
 
 | feature | jit | aot | raw | text | object | zlink | zpie | static | pie | lto | shared |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ctor/dtor priority | SILENT | SILENT | SILENT | SILENT | SILENT | SILENT | SILENT | SILENT | SILENT | SILENT | diag |
+| ctor/dtor priority | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | diag |
 | __int128 helpers | ok | ok | ok | diag | diag | ok | ok | ok | ok | ok | diag |
 | __builtin overflow128 | ok | ok | ok | diag | diag | ok | ok | ok | ok | ok | diag |
 | _Atomic __int128 | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | diag |
@@ -52,14 +52,18 @@ in another unless every site remembers it.
 
 ## Findings
 
-1. **Silent, every mode: prioritized constructors and destructors are
-   ignored.** `__attribute__((constructor(101)))` never runs (order
-   stays 0 vs GCC 12); unprioritized constructors run (Sprint 890) and
-   unprioritized destructors do not. `driver/elf_constructors.h` states
-   the unprioritized-only scope in its header; nothing diagnoses the
-   rest. This is the next fix slice: emit `.init_array.NNNNN` /
-   `.fini_array` (own linker already places/runs them, Sprint 1443)
-   or diagnose until then.
+1. **Fixed Sprint 1474 (slice 1): prioritized constructors and
+   destructors** were ignored in every mode. Now
+   `driver/elf_constructors.h` is the one decision site: raw/object/
+   AOT/own-linker emit `.init_array.NNNNN`/`.fini_array.NNNNN`
+   (unprioritized `.init_array`/`.fini_array` last), text mode emits
+   the same sections, and the JIT runs constructors ascending priority
+   and destructors in exact reverse after atexit handlers. Malformed
+   priorities and non-void/parameterized shapes diagnose. Matrix:
+   0 silent cells; the known-silent ratchet is removed. Residuals:
+   PE/Mach-O startup sections still do not run constructors (not
+   probed here), and zero_rt has no `_exit`/`_Exit` (loud undefined
+   symbol in own-linker modes).
 2. **Loud, acceptable shape:** text/object modes leave `zc_*` helper
    references for the user's link (undefined-reference at gcc link);
    own-linker modes reject `.tdata` (TLS) and custom sections by name;
@@ -74,8 +78,7 @@ in another unless every site remembers it.
 
 ## Next slices (in order)
 
-1. Ctor priority + destructor emission (or diagnosis) — one decision
-   site consumed by JIT/raw/text/own-linker.
+1. ~~Ctor priority + destructor emission~~ — done Sprint 1474.
 2. Mode table extraction: one declarative row per mode (runtime
    archives, init/fini, TLS, sections) consumed by dispatch and
    link pipeline; unsupported = diagnostic from the table.
