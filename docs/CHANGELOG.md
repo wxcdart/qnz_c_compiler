@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1470: `va_arg` of a vector smaller than 8 bytes (such as a `char` `vector_size(4)`) no
+  longer crashes the compiled program.
+
 - Sprint 1468: on x86-64, a packed record of 8 bytes or less with a misaligned member (such as
   `struct {char; int}`) now passes and returns in memory, as GCC does. Calls between ZeroCC and GCC
   code delivered garbage.

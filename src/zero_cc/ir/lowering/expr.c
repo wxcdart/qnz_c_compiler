@@ -2,6 +2,20 @@
 
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/expr_internal.h"
+
+/* Vector expressions are address-form, but va_arg of a vector under 8 bytes
+ * reads a plain word. Give that word an object (Sprint 1470). */
+static int zc_va_arg_small_vector(ZeroCCCompiler *c, ZeroCCASTNode *node, int value) {
+    TypeInfo *t = ast_node_get_typeinfo(c, node);
+    /* RV64 va_arg already returns the slot address. */
+    if (c->tgt.isa == ISA_RISCV64 || !t || !type_is_vector(t) || type_size(t) >= 8) return value;
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    ir_emit_store(c, value, BE(c)->fp_reg, -c->loc.stack_frame);
+    int addr = zc_alloc_temp(c);
+    ir_emit_lea(c, addr, BE(c)->fp_reg, -c->loc.stack_frame);
+    c->expr.is_64 = 0;
+    return addr;
+}
 #include "zero_cc/ir/lowering/x87_ext80_complex.h"
 #include "zero_cc/ir/ir_emit_inline.h"
 #include "zero_cc/core/lto.h"
@@ -1308,7 +1322,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
             return lower_expr_va_start(c, arena, node);
 
         case NODE_VA_ARG:
-            return lower_expr_va_arg(c, arena, node);
+            return zc_va_arg_small_vector(c, node, lower_expr_va_arg(c, arena, node));
 
         case NODE_ASSIGN:
             return lower_expr_assign(c, arena, node);

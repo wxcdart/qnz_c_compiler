@@ -59,6 +59,9 @@ TYPES = dict([
     scalar("ldouble", "long double", "f"),
     scalar("cfloat", "_Complex float", "c"), scalar("cdouble", "_Complex double", "c"),
     scalar("cldouble", "_Complex long double", "c"), scalar("cint", "_Complex int", "c"),
+    # Under 8 bytes, va_arg has to give the word an object (Sprint 1470).
+    vector("v4qi", "char", 4, 4, "i"), vector("v2hi", "short", 4, 2, "i"),
+    vector("v2qi", "char", 2, 2, "i"),
     vector("v2si", "int", 8, 2, "i"), vector("v2sf", "float", 8, 2, "f"),
     vector("v4si", "int", 16, 4, "i"), vector("v4sf", "float", 16, 4, "f"),
     vector("v2df", "double", 16, 2, "f"),

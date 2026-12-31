@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-30 — Updated `isa-backends.md`
+- **Sprint 1470** — `va_arg` of a vector under 8 bytes no longer crashes;
+  matrix gains `v4qi`, `v2hi`, `v2qi`.
+
 ## 2026-12-30 — Updated `build-and-verification.md`
 - **Sprint 1469** — Joint 5 driver/link-mode inventory + mode-matrix probe;
   ctor priority/destructor silent in every mode.

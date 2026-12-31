@@ -62,8 +62,11 @@ win64 zg long: compile-nest
 win64 zg ptr: compile-nest
 win64 zg short: compile-nest
 win64 zg v2df: compile-nest
+win64 zg v2hi: compile-nest
+win64 zg v2qi: compile-nest
 win64 zg v2sf: compile-nest
 win64 zg v2si: compile-nest
+win64 zg v4qi: compile-nest
 win64 zg v4sf: compile-nest
 win64 zg v4si: compile-nest
 win64 zz Al16: compile-nest
@@ -127,7 +130,10 @@ win64 zz long: compile-nest
 win64 zz ptr: compile-nest
 win64 zz short: compile-nest
 win64 zz v2df: compile-nest
+win64 zz v2hi: compile-nest
+win64 zz v2qi: compile-nest
 win64 zz v2sf: compile-nest
 win64 zz v2si: compile-nest
+win64 zz v4qi: compile-nest
 win64 zz v4sf: compile-nest
 win64 zz v4si: compile-nest

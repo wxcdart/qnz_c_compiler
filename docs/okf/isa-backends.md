@@ -36,6 +36,8 @@ Sprint 1466: `zc_rv32_nested_forwards` accepts vector parameters, so the RV32 ne
 
 Sprint 1468: `zc_abi_sysv_unaligned_record` covers records of 8 bytes or less too, and `zc_sysv_save_param` reads a one-word MEMORY record from the caller stack. The ABI matrix types `PackI`, `PackS`, `PackF` and `Pack7` cover it.
 
+Sprint 1470: `va_arg` of a vector under 8 bytes reads the word, so `zc_va_arg_small_vector` gives it a frame slot and returns the slot's address, which is what vector values are. RV64's `va_arg` already returns an address and is left alone. Win64 nested functions with these types stay in the ratchet.
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler
