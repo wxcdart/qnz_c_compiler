@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+- Sprint 1517: Joint 10.3d RISC-V 64/32 PIC-lite (`AUIPC + R_RISCV_GOT_HI20` + `R_RISCV_CALL_PLT`)
+  and `-shared` support with QEMU `.so` gate (`make test-pic`). Added `zc_rv_emit_mov_global_{raw,asm}()`
+  in `src/zero_cc/ir/addr_mat.h` (`mc/scalar.c`, `asm_emitter.c`, `src/main.c`) emitting
+  `R_RISCV_PCREL_HI20`/`LO12_I` for local/hidden symbols and `R_RISCV_GOT_HI20` (`20`) /
+  `R_RISCV_PCREL_LO12_I` (`24`) with `ld`/`lw` for exported/weak/undefined symbols; updated
+  `riscv64_emit_call()` (`src/zero_cc/isa/riscv/riscv64.c`) to emit `auipc ra, 0; jalr ra, 0(ra)`
+  with `R_RISCV_CALL_PLT` (`19`) for PIC external/exported calls; enabled `riscv64`/`riscv32`
+  ELF `-fPIC`/`-fPIE`/`-shared` in `driver_opts.h`, `driver_sysroot.h` (`riscv64-linux-gnu-gcc`
+  multi-arch probe), and `link_pipeline.c` (`-shared -Wl,-z,text`); and extended
+  `tools/verify/pic_stage1_diff.py` with RV64/RV32 reloc parity, RV32 zero-`TEXTREL` `.so`
+  build, and `qemu-riscv64-static` + `zero_rt/dlfcn/dynlink.c` execution checks (51/51 PASS).
+
 - Sprint 1516: Joint 10.3c AArch64 PIC-lite (`ADRP + :got:`) and `-shared` support with QEMU
   `.so` gate (`make test-pic`). Extended `zc_classify_addr_mat()` and added
   `zc_a64_emit_mov_global_{raw,asm}()` in `src/zero_cc/ir/addr_mat.h` (`mc/scalar.c`,

@@ -2053,6 +2053,8 @@ def main():
         for flags in (["-fPIC"], ["-fpic"], ["-fPIE"], ["-fpie"],
                       ["-fPIC", "-fno-semantic-interposition"],
                       ["--target", "aarch64", "-fPIC"],
+                      ["--target", "riscv64", "-fPIC"],
+                      ["--target", "riscv32", "-fPIC"],
                       ["-fPIC", "-fno-PIC"], []):
             rc, _, err = run_zerocc([*flags, "-c", "compat.c", "-o", "compat.o"], cwd=dep_dir)
             said = err.count("has no effect: ELF output is not position-independent")

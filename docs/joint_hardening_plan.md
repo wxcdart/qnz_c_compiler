@@ -618,17 +618,20 @@ Staged, each stage gated before the next is claimed:
   `zero_rt_pic.a`/`libzero_rt.so` policy audit, and `__int128` + host
   `malloc`/`errno` `.so` differential) + `driver_mode_matrix.py` **13/13
   `shared` rows `ok`**, **0 silent cells**.
-- **Stage 3 (only if needed, ~4–5 sprints):** full PIC —
-  10.3a: `ZcPicMode` enum (`NONE`/`PIE`/`SHLIB_NO_INTERPOSE`/`SHLIB_INTERPOSE`),
+- **Stage 3 (landed 1514–1517):** full PIC —
+  10.3a (Sprint 1514): `ZcPicMode` enum (`NONE`/`PIE`/`SHLIB_NO_INTERPOSE`/`SHLIB_INTERPOSE`),
   preemption-aware `zc_*_binds_locally()` + optimizer/inline/const-prop
-  audit + copy-reloc avoidance (`-fPIE` vs `-fPIC`), gated by `LD_PRELOAD`
-  interposition differential against `gcc -shared -fPIC -fsemantic-interposition`;
-  10.3b: General-Dynamic TLS (`R_X86_64_TLSGD` 16-byte relaxable sequence
-  + `__tls_get_addr` call-clobber modeling before regalloc), gated by
-  multi-threaded `pthread` + `dlopen` `.so` TLS differential;
-  10.3c–d: cross-ISA PIC (`aarch64` `ADRP+:got:`, `riscv64`/`riscv32`
-  `AUIPC+:got_pcrel_hi:`, `aarch32` `GOT_PREL`) + QEMU `.so` gates.
-  Stages 1–2 are not discarded; same `addr_mat.h` classifier, one more row.
+  boundary (`inline_candidate.h`, `call.c`) + copy-reloc avoidance (`-fPIE` vs `-fPIC`),
+  gated by `LD_PRELOAD` interposition differential vs `gcc -shared -fPIC -fsemantic-interposition`;
+  10.3b (Sprint 1515): General-Dynamic TLS (`-ftls-model=global-dynamic`,
+  `R_X86_64_TLSGD` 16-byte relaxable sequence + `live_range.h` caller-saved call barrier
+  + `core.c` 16B stack alignment), gated by `dlopen` multi-thread `pthread` `.so` TLS differential;
+  10.3c (Sprint 1516): AArch64 PIC-lite (`ADRP + :got:`, `R_AARCH64_ADR_GOT_PAGE`/`LD64_GOT_LO12_NC`)
+  + `-shared` + `qemu-aarch64-static` + `zero_rt/dlfcn/dynlink.c` gate;
+  10.3d (Sprint 1517): RISC-V 64/32 PIC-lite (`AUIPC + LD/LW` `R_RISCV_GOT_HI20`/`PCREL_LO12_I`,
+  `auipc+jalr` `R_RISCV_CALL_PLT`) + `-shared` + `qemu-riscv64-static` + `dynlink.c` gate
+  (AArch32 retains Stage 0 warning/refusal). Gate: `make test-pic` (**51/51 PASS**).
+  Stages 1–2 were preserved intact; same `addr_mat.h` classifier, one more row.
 - **Stage 4 (separable, only for no-host-ld, ~3–4 sprints):** own-linker
   `ET_DYN` synthesis in `src/zero_cc/linker/` — 10.4a: strict RX/RW
   `PT_LOAD` segments, `.dynsym`/`.dynstr`, `.gnu.hash`, `PT_DYNAMIC`,
@@ -1137,7 +1140,7 @@ not a claim that the next action has already been verified.
 | 7. Nested-function contexts | Next slice unassigned; plan reviewed at `4f45dfa6` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
 | 9. Declaration and type identity | Queue landed 2026-12-27/28 (1066–1073 + 1075, other lane after unparking) | Extraction/corpus follow-through only; reopen on a new instance of the class. |
-| 10. PIC / address-materialization classification | Design recorded Sprint 1152 (in Joint 5), split out Sprint 1187; Joint 6.1 prerequisite landed Sprint 1505 | Queued before Joint 13 (Walter, 2026-12-27): stage 0 landed (1075, 1358) and Joint 6.1 unblocking slice landed (1505); next stage 1 (`ZcAddrMatClass` + x86-64 raw/text emitters + `GOTPCREL`/`PC32` relocs). Stages 2–3 per Joint 10; stage 4 separable, reopens Joint 8. |
+| 10. PIC / address-materialization classification | Stages 0–3 landed (Stage 0: 1075, 1358; Stage 1: 1509–1510; Stage 2: 1512–1513; Stage 3: 1514–1517); `make test-pic` 51/51 PASS, `driver_mode_matrix.py` `shared` 13/13 `ok` | Stages 1–3 complete (`addr_mat.h` classifier, x86-64 PIC/PIE/IE+GD TLS/`-fsemantic-interposition`/`-fvisibility`/`zero_rt_pic.a`, AArch64 + RV64/RV32 PIC-lite & `-shared`). Stage 4 (own-linker `ET_DYN`, reopens Joint 8) and AArch32 PIC remain optional/separable. |
 | 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, Slice A 1288, B 1298, C 1299 canonical view, Slice D closed 2026-12-27 (x86-64 ratchet 0; 122 parked Win64 rows), Slices E–G through 1436 (AArch64 1413–1416, RV64 1421, RV32 1425, AArch32 1422–1424/1427/1431/1435–1436) | Continue E–H per-target adoption and old-copy deletion; bugs as ratchet rows through the interface. |
 | 12. Aggregate value representation | Added Sprint 1296; unassigned | Inventory producers/consumers of address-form vs word-form; corpus before extraction. |
 | 13. Raw/text emitter decision parity | Added Sprint 1296; unassigned | Inventory decisions both emitters make; shared decision layer, not an MCInst rewrite. |

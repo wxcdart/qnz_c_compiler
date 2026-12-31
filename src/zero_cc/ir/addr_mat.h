@@ -128,7 +128,9 @@ static inline ZcAddrMatClass zc_classify_addr_mat(const ZeroCCCompiler *c,
                                                   bool is_call) {
     if (is_call) return ZC_ADDR_PLT32;
     if (!c || c->jit.mode) return ZC_ADDR_ABS64;
-    if ((c->tgt.isa == ISA_X86_64 || c->tgt.isa == ISA_AARCH64) && c->opts.pic_mode) {
+    if ((c->tgt.isa == ISA_X86_64 || c->tgt.isa == ISA_AARCH64 ||
+         c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) &&
+        c->opts.pic_mode) {
         return zc_symbol_uses_pcrel_pic(c, symbol_name)
             ? ZC_ADDR_RIP_REL
             : ZC_ADDR_GOT_PCREL;
@@ -198,6 +200,39 @@ static inline void zc_a64_emit_mov_global_asm(const ZeroCCCompiler *c, FILE *out
     } else {
         fprintf(out, "\tadrp\t%s, %s\n", dst_name, symbol_name);
         fprintf(out, "\tadd\t%s, %s, :lo12:%s\n", dst_name, dst_name, symbol_name);
+    }
+}
+
+/* Raw RISC-V (RV64/RV32) OP_MOV_GLOBAL emission using zc_classify_addr_mat(). */
+static inline void zc_rv_emit_mov_global_raw(ZeroCCCompiler *c, int phys_dst,
+                                             const char *symbol_name,
+                                             ZcAddrMatClass *out_cls) {
+    ZcAddrMatClass cls = zc_classify_addr_mat(c, symbol_name, false);
+    if (out_cls) *out_cls = cls;
+    uint32_t r = (uint32_t)(phys_dst & 0x1F);
+    uint32_t auipc = (r << 7) | 0x17u;
+    uint32_t lo;
+    if (cls == ZC_ADDR_GOT_PCREL) {
+        uint32_t funct3 = (c->tgt.isa == ISA_RISCV32) ? 2u /* lw */ : 3u /* ld */;
+        lo = (funct3 << 12) | (r << 15) | (r << 7) | 0x03u;
+    } else {
+        lo = (r << 15) | (r << 7) | 0x13u; /* addi r, r, 0 */
+    }
+    zero_cc_emit_u32(&c->out.text_section, auipc);
+    zero_cc_emit_u32(&c->out.text_section, lo);
+}
+
+/* Text RISC-V (RV64/RV32) OP_MOV_GLOBAL emission using zc_classify_addr_mat(). */
+static inline void zc_rv_emit_mov_global_asm(const ZeroCCCompiler *c, FILE *out,
+                                             const char *dst_name,
+                                             const char *symbol_name) {
+    ZcAddrMatClass cls = zc_classify_addr_mat(c, symbol_name, false);
+    if (cls == ZC_ADDR_GOT_PCREL) {
+        const char *ld = (c->tgt.isa == ISA_RISCV32) ? "lw" : "ld";
+        fprintf(out, "1:\n\tauipc\t%s, %%got_pcrel_hi(%s)\n", dst_name, symbol_name);
+        fprintf(out, "\t%s\t%s, %%pcrel_lo(1b)(%s)\n", ld, dst_name, dst_name);
+    } else {
+        fprintf(out, "\tlla\t%s, %s\n", dst_name, symbol_name);
     }
 }
 

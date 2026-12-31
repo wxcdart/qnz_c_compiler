@@ -1158,11 +1158,12 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
         /* Sprint 693: assembling/linking inputs that use RVV or the
          * Zvfhmin converts needs the matching -march, or GNU as
          * rejects vfwcvt/vfncvt in text inputs. */
-        abi_flags = (opts->has_zvfhmin && opts->has_rvv) ? "-mabi=lp64d -march=rv64gcv_zvfhmin"
+        abi_flags = opts->is_shared ? "-mabi=lp64d -march=rv64gc -shared -Wl,-z,text"
+                  : (opts->has_zvfhmin && opts->has_rvv) ? "-mabi=lp64d -march=rv64gcv_zvfhmin"
                   : opts->has_zvfhmin ? "-mabi=lp64d -march=rv64gc_zvfhmin"
                   : opts->has_rvv     ? "-mabi=lp64d -march=rv64gcv"
                                       : "-mabi=lp64d -march=rv64gc";
-        static_flag = "-static";
+        static_flag = opts->is_shared ? "" : "-static";
     } else if (target_isa == ISA_AARCH32) {
         linker = "arm-linux-gnueabihf-gcc";
         if (opts->is_thumb) {
@@ -1201,7 +1202,12 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
         strncat(gc_args, u_buf, sizeof(gc_args) - strlen(gc_args) - 1);
     }
 
-    if (target_isa == ISA_RISCV32) {
+    if (target_isa == ISA_RISCV32 && opts->is_shared) {
+        snprintf(cmd, sizeof(cmd),
+                 "riscv64-linux-gnu-gcc -march=rv32gc -mabi=ilp32 -shared -Wl,-z,text -nostdlib "
+                 "%s -o %s%s%s 2>&1",
+                 all_objs, output, lib_args, gc_args);
+    } else if (target_isa == ISA_RISCV32) {
         char musl_prefix[512];
         if (!find_rv32_musl_prefix(musl_prefix, sizeof musl_prefix)) {
             fprintf(stderr,

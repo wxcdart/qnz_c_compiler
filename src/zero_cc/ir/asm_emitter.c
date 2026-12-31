@@ -960,7 +960,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 fprintf(out, "\tmovw\t%s, #:lower16:%s\n", dst_name, symbol_name);
                 fprintf(out, "\tmovt\t%s, #:upper16:%s\n", dst_name, symbol_name);
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
-                fprintf(out, "\tlla\t%s, %s\n", dst_name, symbol_name);
+                zc_rv_emit_mov_global_asm(c, out, dst_name, symbol_name);
             } else {
                 zc_x86_emit_mov_global_asm(c, out, dst_name, symbol_name);
             }

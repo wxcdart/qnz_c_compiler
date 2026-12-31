@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T23:05:02Z
+timestamp: 2026-12-31T23:05:03Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `global-data-relocs.md`
+- Sprint 1517: Joint 10.3d RISC-V 64/32 PIC-lite (AUIPC + R_RISCV_GOT_HI20 + R_RISCV_CALL_PLT) and -shared with QEMU .so gate (51/51 PASS)
 
 ## 2026-12-31 — Updated `global-data-relocs.md`
 - Sprint 1516: Joint 10.3c AArch64 PIC-lite (ADRP+:got:) and -shared support with qemu-aarch64-static dynlink.c gate (45/45).

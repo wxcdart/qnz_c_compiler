@@ -1645,11 +1645,9 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, r->text_patch_offset, &cur_sec, &cur_off);
 
         if (r->is_call) {
-            elf_writer_add_relocation(&elf_ctx, cur_sec,
-                                      cur_off,
-                                      symbol_idx,
-                                      reloc_type_call,
-                                      addend_call);
+            int call_rt = ((comp->tgt.isa == ISA_RISCV64 || comp->tgt.isa == ISA_RISCV32) &&
+                           r->addr_mat_kind == ZC_ADDR_PLT32) ? 19 /* R_RISCV_CALL_PLT */ : reloc_type_call;
+            elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx, call_rt, addend_call);
         } else if (r->is_tls) {
             int tls_rt = 0; int64_t tls_add = 0;
             zc_x86_tls_elf_reloc(r->addr_mat_kind, &tls_rt, &tls_add);
@@ -1672,16 +1670,9 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                       0);
                 int label_sym_idx = elf_ctx.symbol_count;
 
-                elf_writer_add_relocation(&elf_ctx, hi_sec,
-                                          hi_off,
-                                          symbol_idx,
-                                          reloc_type_hi20,
-                                          0);
-                elf_writer_add_relocation(&elf_ctx, cur_sec,
-                                          cur_off,
-                                          label_sym_idx,
-                                          reloc_type_rodata, /* R_RISCV_PCREL_LO12_I (24) */
-                                          0);
+                int rv_hi_rt = (r->addr_mat_kind == ZC_ADDR_GOT_PCREL) ? 20 /* R_RISCV_GOT_HI20 */ : reloc_type_hi20;
+                elf_writer_add_relocation(&elf_ctx, hi_sec, hi_off, symbol_idx, rv_hi_rt, 0);
+                elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, label_sym_idx, reloc_type_rodata, 0);
             } else if (comp->tgt.isa == ISA_AARCH64 && r->text_patch_offset >= 4) {
                 uint16_t hi_sec = text_idx; uint64_t hi_off = r->text_patch_offset - 4;
                 resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, r->text_patch_offset - 4, &hi_sec, &hi_off);

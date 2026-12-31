@@ -620,12 +620,7 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 ZcAddrMatClass addr_cls = ZC_ADDR_ABS64;
                 size_t reloc_field = zc_target_text_sym_reloc_field(c);
                 if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
-                    /* RISC-V: auipc dst, 0; addi dst, dst, 0 */
-                    int r = phys_dst & 0x1F;
-                    uint32_t auipc = (uint32_t)(((uint32_t)r << 7) | 0x17u);
-                    uint32_t addi  = (uint32_t)(((uint32_t)r << 15) | ((uint32_t)r << 7) | 0x13u);
-                    zero_cc_emit_u32(&c->out.text_section, auipc);
-                    zero_cc_emit_u32(&c->out.text_section, addi);
+                    zc_rv_emit_mov_global_raw(c, phys_dst, symbol_name, &addr_cls);
                 } else if (c->tgt.isa == ISA_AARCH64) {
                     zc_a64_emit_mov_global_raw(c, phys_dst, symbol_name, &addr_cls);
                 } else if (c->tgt.isa == ISA_AARCH32) {

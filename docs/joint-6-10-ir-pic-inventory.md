@@ -82,25 +82,21 @@ Closed all 4 remaining `diag` rows in `driver_mode_matrix.py` (`shared` column i
    - Built `build/lib/zero_rt_pic.a` (6 compiler-support modules `int128`/`soft_float`/`soft_quad`/`soft_decimal`/`complex`/`atomic` compiled with `-fPIC -fvisibility=hidden`, strictly excluding `heap`/`errno`/`stdio`/`exit`/`string`/`os`/`thread`) and `build/lib/libzero_rt.so` (zero `DT_TEXTREL`, zero libc-overlapping symbols).
    - Routed x86-64 ELF `-shared` links in `link_pipeline.c` to `zero_rt_pic.a` (never full `zero_rt.a`) and updated `ZC_MODE_SHARED` to `ZC_RUNTIME_ZERO_RT` (`driver_mode_matrix.py` `shared` column: **13/13 `ok`**). Extended `make test-pic` (`tools/verify/pic_stage1_diff.py`) with IE TLS `pthread` `.so`, `-fvisibility=hidden`, `zero_rt_pic.a`/`libzero_rt.so`, and `__int128` + host `malloc`/`errno` policy checks.
 
-### Stage 3 — Full PIC (Semantic Interposition + Dynamic TLS + Cross-ISA) (~4–5 sprints)
+### Stage 3 — Full PIC (Semantic Interposition + Dynamic TLS + Cross-ISA) (**Landed Sprints 1514–1517**)
 
-Only needed for glibc-ecosystem `LD_PRELOAD` interposition, `dlopen`-loaded DSOs with `_Thread_local`, and non-x86-64 PIC:
-
-1. **Joint 10.3a — Preemption-aware classifier & optimizer boundary (x86-64)**:
-   - Upgrade `ZeroCCOptionsState.pic_mode` from `bool` to `ZcPicMode` (`ZC_PIC_NONE`, `ZC_PIC_PIE`, `ZC_PIC_SHLIB_NO_INTERPOSE`, `ZC_PIC_SHLIB_INTERPOSE` under `-fPIC -fsemantic-interposition`).
-   - In `addr_mat.h`, under `ZC_PIC_SHLIB_INTERPOSE`, `zc_func_binds_locally()` / `zc_global_binds_locally()` return `false` for `STB_GLOBAL STV_DEFAULT` definitions; audit `inline_candidate.h`, `opt_row_base.c`, `opt_loop_idiom.c`, `opt_sccp.c`, `opt_gvn.c`, `opt_alias.c`, `opt_escape.c`, and `compile_unit.c` IPA so no pass inlines, clones, or const-folds across a preemption boundary.
-   - Verify direct calls (`x86_64_ctl.c` / `x86_64_asm_call.c`) preserve symbol-indexed `R_X86_64_PLT32` so `ld -shared` routes preemptible calls through `.plt`. Split `-fPIE` (defined `STV_DEFAULT` may relax to `PC32`, undefined stays `REX_GOTPCRELX` to avoid copy relocations) from `-fPIC`.
-   - Gate: `LD_PRELOAD` interposition differential vs `gcc -shared -fPIC -fsemantic-interposition` (interpose both functions and globals; verify inlining/const-prop does not bypass interposer).
-2. **Joint 10.3b — General-Dynamic TLS (`R_X86_64_TLSGD` + `__tls_get_addr`)**:
-   - Emit the exact 16-byte relaxable GD sequence (`66 48 8d 3d <TLSGD> 66 66 48 e8 <PLT32 __tls_get_addr>`) in raw (`mc/scalar.c`, `src/main.c` type 19) and text (`asm_emitter.c`) so GNU `ld` GD→IE→LE relaxation stays valid.
-   - Model `__tls_get_addr` caller-saved register clobbers before register allocation (lower GD TLS as a call-like IR op/pseudo-call rather than hiding a call inside `OP_TLS_LEA` MC emission).
-   - Gate: multi-threaded `pthread` + `dlopen` `.so` defining `_Thread_local` diffed vs `gcc -shared -fPIC`.
-3. **Joint 10.3c — AArch64 PIC-lite + `-shared`**:
-   - Extend `addr_mat.h` for AArch64 (`ADRP + ADD :lo12:` for local/hidden; `ADRP :got:` + `LDR :got_lo12:` / `R_AARCH64_ADR_GOT_PAGE` + `LD64_GOT_LO12_NC` for GOT; `BL` `CALL26`).
-   - Lift `aarch64` `-shared`/`-fPIC` guard in `driver_opts.h`; gate under QEMU via `pic_stage1_diff` + `dlfcn_isa_diff` on ZeroCC-built `aarch64` `.so`.
-4. **Joint 10.3d — RISC-V 64/32 (+ AArch32) PIC-lite + `-shared`**:
-   - RISC-V `AUIPC + ADDI` / `AUIPC + LD/LW` (`R_RISCV_GOT_HI20` + `PCREL_LO12_I`, `CALL_PLT`); AArch32 `R_ARM_GOT_PREL` / `GOT_BREL`.
-   - Gate under QEMU via cross `.so` + `dynlink.c` differential.
+1. ~~**Joint 10.3a — Preemption-aware classifier & optimizer boundary (x86-64)**~~ (**Landed Sprint 1514**):
+   - Upgraded `ZeroCCOptionsState.pic_mode` from `bool` to `ZcPicMode` (`ZC_PIC_NONE`, `ZC_PIC_PIE`, `ZC_PIC_SHLIB_NO_INTERPOSE`, `ZC_PIC_SHLIB_INTERPOSE` under `-fPIC -fsemantic-interposition`).
+   - Under `ZC_PIC_SHLIB_INTERPOSE`, `zc_func_binds_locally()` / `zc_global_binds_locally()` return `false` for `STB_GLOBAL STV_DEFAULT` definitions; enforced across `inline_candidate.h`, `call.c` (`lower_call_try_inline`, `lower_call_specialize`, LTO const-return folding), and optimizer passes.
+   - Split `-fPIE` (`ZC_PIC_PIE`: strong TU-defined symbols emit `R_X86_64_PC32`, undefined externals stay `R_X86_64_REX_GOTPCRELX` avoiding copy relocations) from `-fPIC`. Gated in `make test-pic` via `-fPIE` reloc checks and `LD_PRELOAD` interposition differential vs `gcc -shared -fPIC -fsemantic-interposition`.
+2. ~~**Joint 10.3b — General-Dynamic TLS (`R_X86_64_TLSGD` + `__tls_get_addr`)**~~ (**Landed Sprint 1515**):
+   - Added `-ftls-model=global-dynamic` (`ZC_TLS_MODEL_GLOBAL_DYNAMIC`, `ZC_ADDR_TLS_GD`) emitting the canonical 16-byte relaxable `data16 leaq sym@tlsgd(%rip), %rdi; .value 0x6666; rex64; call __tls_get_addr@PLT` sequence with ordered `R_X86_64_TLSGD` (`0x13`, `-4`) + `R_X86_64_PLT32` (`__tls_get_addr`, `-4`) in raw (`mc/scalar.c`, `src/main.c`) and text (`asm_emitter.c`).
+   - Modeled `__tls_get_addr` caller-saved call barrier in `live_range.h` and non-leaf 16B stack alignment in `core.c`. Gated in `make test-pic` via GD reloc parity + `dlopen` 4-thread `pthread` differential vs `gcc -shared -fPIC -ftls-model=global-dynamic`.
+3. ~~**Joint 10.3c — AArch64 PIC-lite + `-shared`**~~ (**Landed Sprint 1516**):
+   - Extended `addr_mat.h` (`zc_classify_addr_mat`, `zc_a64_emit_mov_global_{raw,asm}`) for AArch64 (`ADRP + ADD :lo12:` for local/hidden; `ADRP :got:` + `LDR :got_lo12:` / `R_AARCH64_ADR_GOT_PAGE` + `LD64_GOT_LO12_NC` for GOT; `BL` `CALL26`).
+   - Enabled AArch64 `-shared`/`-fPIC`/`-fPIE` in `driver_opts.h` and `link_pipeline.c` (`aarch64-linux-gnu-gcc -shared -Wl,-z,text`); gated in `make test-pic` via raw-vs-text reloc parity + `qemu-aarch64-static` + `zero_rt/dlfcn/dynlink.c` execution checks.
+4. ~~**Joint 10.3d — RISC-V 64/32 PIC-lite + `-shared`**~~ (**Landed Sprint 1517**):
+   - Extended `addr_mat.h` (`zc_rv_emit_mov_global_{raw,asm}`) and `mc/scalar.c`, `asm_emitter.c`, `isa/riscv/riscv64.c`, `src/main.c` for RV64 and RV32 (`AUIPC + ADDI` `R_RISCV_PCREL_HI20`/`LO12_I` for local/hidden; `AUIPC + LD/LW` `R_RISCV_GOT_HI20` (`20`) + `R_RISCV_PCREL_LO12_I` (`24`) for GOT; `auipc ra, 0; jalr ra, 0(ra)` + `R_RISCV_CALL_PLT` (`19`) for PIC external/exported calls).
+   - Enabled `riscv64` and `riscv32` `-shared`/`-fPIC`/`-fPIE` in `driver_opts.h`, `driver_sysroot.h` (`riscv64-linux-gnu-gcc` multi-arch probe for RV32), and `link_pipeline.c` (`-shared -Wl,-z,text`); AArch32 retains Stage 0 warning/refusal. Gated in `make test-pic` (51/51 PASS) via RV64/RV32 reloc parity, RV32 zero-`TEXTREL` `.so` build, and `qemu-riscv64-static` + `zero_rt/dlfcn/dynlink.c` execution checks.
 
 ### Stage 4 — Own-Linker `ET_DYN` Synthesis (No-Host-`ld` `.so`, reopens Joint 8) (~3–4 sprints)
 

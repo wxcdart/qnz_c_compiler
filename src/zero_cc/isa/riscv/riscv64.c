@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/ir/addr_mat.h"
 #include "zero_cc/isa/tramp_stub.h"
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/ir/asm_emitter.h"
@@ -523,31 +524,24 @@ static size_t riscv64_emit_jge(ZeroCCCompiler *c, const char *label) {
 }
 
 void riscv64_emit_call(ZeroCCCompiler *c, const char *func_name) {
-    /* jal ra, offset.
-     * For internal (defined) functions: patch the jal directly at codegen time.
-     * For external/prototype functions: emit R_RISCV_CALL_PLT relocation for linker.
-     * NESTED functions are emitted AFTER their enclosing function (deferred),
-     * so their text_offset is still 0 here - early-patching would bake in a
-     * jump to text offset 0 (the first function) and infinite-recurse into
-     * the enclosing scope. Route them through the relocation path: the .o
-     * carries R_RISCV_JAL against the mangled symbol, which the linker
-     * resolves once all text offsets are final. */
+    /* Internal non-nested calls patch jal directly; deferred nested/external
+     * calls emit R_RISCV_JAL, or auipc+jalr + R_RISCV_CALL_PLT under PIC. */
     ZeroCCFunction *fn = func_name ? zero_cc_find_function_by_symbol(c, func_name) : NULL;
     size_t pos = me_get_offset(c);
-
-    if (fn && !fn->is_prototype && !fn->is_nested && (!fn->lto_defer || fn->lto_lowered) &&
+    bool rv_plt_call = c->opts.pic_mode && func_name && !zc_symbol_uses_pcrel_pic(c, func_name);
+    if (!rv_plt_call && fn && !fn->is_prototype && !fn->is_nested && (!fn->lto_defer || fn->lto_lowered) &&
         !(fn->is_clone && !fn->lto_lowered)) {
-        /* Internal function: compute relative offset and emit jal with correct displacement */
-        int32_t rel = (int32_t)(fn->text_offset - pos);
-        riscv_emit_u32(c, rv64_J(1 /* ra */, rel));
+        riscv_emit_u32(c, rv64_J(1 /* ra */, (int32_t)(fn->text_offset - pos)));
     } else {
-        /* External or prototype function: emit jal with 0 offset + relocation */
-        riscv_emit_u32(c, rv64_J(1 /* ra */, 0));
+        if (rv_plt_call) { riscv_emit_u32(c, 0x00000097u); riscv_emit_u32(c, 0x000080E7u); }
+        else riscv_emit_u32(c, rv64_J(1 /* ra */, 0));
         if (func_name && c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
             ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
+            memset(r, 0, sizeof(*r));
             r->text_patch_offset = pos;
             snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", func_name);
             r->is_call = true;
+            r->addr_mat_kind = rv_plt_call ? (uint8_t)ZC_ADDR_PLT32 : 0;
         } else if (func_name) {
             zero_cc_reloc_overflow_note(c);
         }

@@ -1115,6 +1115,80 @@ def main():
                     record(f"aarch64-shared-qemu-dynlink {oflag}", ok_q,
                            f"elf={msg_elf} qemu={(r_q.returncode, r_q.stdout, r_q.stderr) if r_q else None}")
 
+        # ---- 9. Stage 3d: RISC-V 64/32 PIC-lite (GOT_HI20 + CALL_PLT) & QEMU dynlink.c .so gate ----
+        rv_cc = shutil.which("riscv64-linux-gnu-gcc")
+        rv_musl = shutil.which("musl-gcc-riscv64")
+        rv_qemu = shutil.which("qemu-riscv64-static")
+        if rv_cc:
+            for rv_tgt, as_flags, opts_list in (
+                ("riscv64", ["-march=rv64gc", "-mabi=lp64d"], (0, 2)),
+                ("riscv32", ["-march=rv32gc", "-mabi=ilp32"], (2,)),
+            ):
+                for opt in opts_list:
+                    oflag = f"-O{opt}"
+                    rv_raw_o = td_path / f"{rv_tgt}_raw_O{opt}.o"
+                    rv_asm_s = td_path / f"{rv_tgt}_asm_O{opt}.s"
+                    rv_asm_o = td_path / f"{rv_tgt}_asm_O{opt}.o"
+                    r1 = run([zerocc, "--target", rv_tgt, "-fPIC", oflag, "-c", str(probe_c), "-o", str(rv_raw_o)])
+                    r2 = run([zerocc, "--target", rv_tgt, "-fPIC", oflag, "-S", str(probe_c), "-o", str(rv_asm_s)])
+                    r3 = run([rv_cc, *as_flags, "-c", str(rv_asm_s), "-o", str(rv_asm_o)]) if r2.returncode == 0 else None
+                    if r1.returncode != 0 or r2.returncode != 0 or not r3 or r3.returncode != 0:
+                        record(f"{rv_tgt}-pic-reloc-contract {oflag}", False,
+                               f"raw={r1.stderr!r} asm={r2.stderr!r} as={r3.stderr if r3 else None!r}")
+                        continue
+                    rr = parse_text_relocs(rv_raw_o)
+                    ar = parse_text_relocs(rv_asm_o)
+                    rr_m = {}
+                    for rt, sym in rr:
+                        rr_m.setdefault(sym, set()).add(rt)
+                    ar_m = {}
+                    for rt, sym in ar:
+                        ar_m.setdefault(sym, set()).add(rt)
+                    errs = []
+                    if "R_RISCV_PCREL_HI20" not in rr_m.get("loc_var", set()):
+                        errs.append(f"raw loc_var={rr_m.get('loc_var')}")
+                    if "R_RISCV_PCREL_HI20" not in rr_m.get("hid_var", set()) or \
+                       "R_RISCV_PCREL_HI20" not in ar_m.get("hid_var", set()):
+                        errs.append(f"hid_var raw={rr_m.get('hid_var')} asm={ar_m.get('hid_var')}")
+                    for sym in ("def_var", "prot_var", "weak_var", "ext_var", "def_fn", "ext_fn"):
+                        if "R_RISCV_GOT_HI20" not in rr_m.get(sym, set()):
+                            errs.append(f"raw {sym}={rr_m.get(sym)}")
+                        if "R_RISCV_GOT_HI20" not in ar_m.get(sym, set()):
+                            errs.append(f"asm {sym}={ar_m.get(sym)}")
+                    if "R_RISCV_CALL_PLT" not in rr_m.get("ext_fn", set()) or \
+                       "R_RISCV_CALL_PLT" not in ar_m.get("ext_fn", set()):
+                        errs.append(f"ext_fn call raw={rr_m.get('ext_fn')} asm={ar_m.get('ext_fn')}")
+                    record(f"{rv_tgt}-pic-reloc-contract {oflag}", not errs, "; ".join(errs))
+
+            # RV32 -shared builds clean ET_DYN with zero DT_TEXTREL
+            rv32_so = td_path / "libdl_rv32.so"
+            r_rv32 = run([zerocc, "--target", "riscv32", "-shared", "-fPIC", "-O2",
+                          str(dl_so_c), "-o", str(rv32_so)])
+            if r_rv32.returncode == 0:
+                ok_elf, msg_elf = check_elf_dyn_no_textrel(rv32_so)
+                record("riscv32-shared-build-no-textrel", ok_elf, msg_elf)
+            else:
+                record("riscv32-shared-build-no-textrel", False, r_rv32.stdout + r_rv32.stderr)
+
+            if rv_musl and rv_qemu:
+                rv_runner = td_path / "rv64_zc_dl_runner"
+                r_rr = run([rv_musl, "-static", "-O2", f"-I{REPO}",
+                            str(td_path / "zc_dl_runner.c"), str(DYNLINK_C), "-o", str(rv_runner)])
+                for opt in (0, 2):
+                    oflag = f"-O{opt}"
+                    rv_so = td_path / f"libdl_rv64_O{opt}.so"
+                    r_so = run([zerocc, "--target", "riscv64", "-shared", "-fPIC", oflag,
+                                str(dl_so_c), "-o", str(rv_so)])
+                    if r_so.returncode != 0 or r_rr.returncode != 0:
+                        record(f"riscv64-shared-qemu-dynlink {oflag}", False,
+                               f"so={r_so.stdout}{r_so.stderr} runner={r_rr.stderr}")
+                        continue
+                    ok_elf, msg_elf = check_elf_dyn_no_textrel(rv_so)
+                    r_q = run([rv_qemu, str(rv_runner), str(rv_so)]) if ok_elf else None
+                    ok_q = bool(ok_elf and r_q and r_q.returncode == 0 and "zc-dlopen PASS 150 dlopen-ok" in r_q.stdout)
+                    record(f"riscv64-shared-qemu-dynlink {oflag}", ok_q,
+                           f"elf={msg_elf} qemu={(r_q.returncode, r_q.stdout, r_q.stderr) if r_q else None}")
+
     total = passed + failed
     print(f"\npic_stage1_diff: {passed}/{total} passed, {failed} failed")
     return 1 if failed else 0
