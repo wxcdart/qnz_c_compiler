@@ -19,6 +19,7 @@
 #include "zero_cc/core/virtual_headers_select.h"
 #include "zero_cc/core/virtual_headers_pthread.h"
 #include "zero_cc/core/virtual_headers_math.h"
+#include "zero_cc/core/virtual_headers_constants.h"
 #include "zero_cc/core/virtual_headers_unistd.h"
 
 /* Freestanding C99 math.h (double + float families; the `long double`
@@ -26,7 +27,7 @@
  * so calling libm's 16-byte long-double entry points would be an ABI
  * mismatch). Replaces the system glibc math.h in clean runs, whose
  * __MATH_PRECNAME/__MATH_TGAMAC macro machinery is unparseable. */
-static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDialect dialect) {
+static inline char* zc_virtual_header_body(const char *name, ZeroCCStdDialect dialect) {
     if (!name) return NULL;
     if (strcmp(name, "stddef.h") == 0) {
         if (dialect == ZC_STD_C23 || dialect == ZC_STD_GNU23) {
@@ -6236,6 +6237,21 @@ static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDi
         return buf;
     }
     return NULL;
+}
+
+/* A built-in header is its declarations followed by its musl constants. */
+static inline char* zero_cc_cpp_get_virtual_header(const char *name, ZeroCCStdDialect dialect) {
+    char *body = zc_virtual_header_body(name, dialect);
+    if (!body) return NULL;
+    const char *constants = zc_virtual_constants(name);
+    size_t n = strlen(body), m = strlen(constants);
+    char *full = (char *)realloc(body, n + m + 1);
+    if (!full) {
+        free(body);
+        return NULL;
+    }
+    memcpy(full + n, constants, m + 1);
+    return full;
 }
 
 #endif /* ZERO_CC_CORE_VIRTUAL_HEADERS_H */

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1511: built-in headers gained about 625 constants that musl defines and they lacked, mostly
+  in `sys/ioctl.h`, `fcntl.h`, `signal.h`, `pthread.h`, `sys/stat.h`, `sys/mman.h` and `limits.h`,
+  with per-target values. `elf.h` constants, the x86 `REG_*` names and `ATOMIC_CHAR8_T_LOCK_FREE`
+  are still missing, and `BUFSIZ` stays 8192 (musl: 1024).
+
 - Sprint 1513: Joint 10.2b `-fvisibility=hidden`, PIC `zero_rt_pic.a` / `libzero_rt.so`,
   errno/malloc interposition policy, and Stage 2 differential gates (`make test-pic`).
   Added `-fvisibility=default|hidden|protected|internal` (`driver_opts.h`, `decl_visibility.h`,

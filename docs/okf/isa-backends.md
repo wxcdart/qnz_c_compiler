@@ -66,6 +66,8 @@ Sprint 1503: AArch32 half parameters are unpacked by a deferred copy (`ZC_FPSTAC
 
 Sprint 1504: built-in header records follow musl layouts (fixtures `259_musl_*`). Host glibc headers that define `struct sigevent` are honoured through `__sigevent_t_defined`; `struct statx` is omitted because the kernel's `linux/stat.h` would redefine it.
 
+Sprint 1511: musl constants live in `virtual_headers_constants.h` (generated from musl 1.2.6 preprocessor expansions, per target) and are appended after each built-in header body. Fixtures `261_musl_*` compare every value with musl GCC.
+
 Sprint 1508: `make all` builds every `test/**` fixture with the host compiler against `include/`, so `include/stdatomic.h` and `include/threads.h` must mirror the built-in headers.
 
 Sprint 1507: built-in prototypes follow musl (fixture `260_musl_prototypes`), and `threads.h` declares no `pthread_*` names.

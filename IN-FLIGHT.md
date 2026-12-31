@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1511 | [Missing constants in built-in headers match musl](in-flight/1511.md) | Instinct compiler lane | claimed | `cd64df1c276fd0ca27fa227d7bdcd35f6e0cd0bd` | 2027-01-07T11:14:26-05:00 |  |
 | 1514 | [Joint 10.3a ZcPicMode, -fsemantic-interposition preemption boundary, -fPIE copy-reloc avoidance, and LD_PRELOAD gate](in-flight/1514.md) | Walter Chang | claimed | `888a6aff` | 2027-01-07T12:22:00-05:00 |  |
 | 1515 | [Joint 10.3b x86-64 General-Dynamic TLS (R_X86_64_TLSGD + __tls_get_addr) and dlopen pthread gate](in-flight/1515.md) | Walter Chang | claimed | `888a6aff` | 2027-01-07T12:22:00-05:00 | after 1514 |
 | 1516 | [Joint 10.3c AArch64 PIC-lite (ADRP+:got:) and -shared support with QEMU .so gate](in-flight/1516.md) | Walter Chang | claimed | `888a6aff` | 2027-01-07T12:22:00-05:00 | after 1514,1515 |
