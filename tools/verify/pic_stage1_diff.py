@@ -1189,6 +1189,166 @@ def main():
                     record(f"riscv64-shared-qemu-dynlink {oflag}", ok_q,
                            f"elf={msg_elf} qemu={(r_q.returncode, r_q.stdout, r_q.stderr) if r_q else None}")
 
+        # ---- 10. Stage 4a: Own-linker x86-64 ET_DYN shared library core ----
+        own_cli_c = td_path / "own_link_shared_cli.c"
+        own_cli_c.write_text(
+            '#include <stdio.h>\n'
+            '#include <string.h>\n'
+            '#include "zero_cc/linker/linker_shared.h"\n'
+            'int main(int argc, char **argv) {\n'
+            '    const char *out = NULL, *soname = NULL;\n'
+            '    const char *objs[64]; int nobj = 0;\n'
+            '    const char *ars[16];  int nar = 0;\n'
+            '    int allow_undef = 0;\n'
+            '    for (int i = 1; i < argc; i++) {\n'
+            '        if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) out = argv[++i];\n'
+            '        else if (strcmp(argv[i], "--soname") == 0 && i + 1 < argc) soname = argv[++i];\n'
+            '        else if (strcmp(argv[i], "--allow-undef") == 0) allow_undef = 1;\n'
+            '        else if (strlen(argv[i]) > 2 && strcmp(argv[i] + strlen(argv[i]) - 2, ".a") == 0) ars[nar++] = argv[i];\n'
+            '        else objs[nobj++] = argv[i];\n'
+            '    }\n'
+            '    ZcSharedLinkOpts opts = { soname, NULL, 0, allow_undef != 0 };\n'
+            '    char err[512] = {0};\n'
+            '    if (zero_cc_link_shared(out, objs, nobj, ars, nar, &opts, err, sizeof(err)) != 0) {\n'
+            '        fprintf(stderr, "link_shared error: %s\\n", err);\n'
+            '        return 1;\n'
+            '    }\n'
+            '    return 0;\n'
+            '}\n'
+        )
+        own_cli = td_path / "own_link_shared_cli"
+        r_cli = run([
+            "gcc", "-O2", f"-I{REPO}/src", f"-I{REPO}/include",
+            str(own_cli_c),
+            str(REPO / "src/zero_cc/linker/linker_shared.c"),
+            str(REPO / "src/zero_cc/linker/elf_reader.c"),
+            str(REPO / "src/zero_cc/linker/ar_reader.c"),
+            "-o", str(own_cli),
+        ])
+        if r_cli.returncode != 0:
+            record("own-linker-et-dyn-harness-build", False, r_cli.stderr)
+        else:
+            own_lib_c = td_path / "own_et_dyn_lib.c"
+            own_lib_c.write_text(
+                'int exported_val = 40;\n'
+                'static int static_secret = 7;\n'
+                '__attribute__((visibility("hidden"))) int hidden_val = 5;\n'
+                'int bss_arr[8];\n'
+                'int ctor_ran = 0;\n'
+                'int *dtor_slot = 0;\n'
+                'static const char *tag_str = "own-et-dyn-ok";\n'
+                'static int add_local(int x) { return x + static_secret + hidden_val; }\n'
+                'int (*fn_table[2])(int) = { add_local, 0 };\n'
+                '__attribute__((constructor)) static void on_load(void) { ctor_ran = 123; bss_arr[3] = 9; }\n'
+                '__attribute__((destructor)) static void on_unload(void) { if (dtor_slot) *dtor_slot = 777; }\n'
+                'int compute(int x) {\n'
+                '    unsigned __int128 a = ((unsigned __int128)1 << 70) + (unsigned)x;\n'
+                '    unsigned __int128 q = a / 1000000007ULL;\n'
+                '    int rem = (int)(a - q * 1000000007ULL);\n'
+                '    return exported_val + fn_table[0](x) + bss_arr[3] + (rem >= 0 ? 1 : 0);\n'
+                '}\n'
+                'const char *get_tag(void) { return tag_str; }\n'
+            )
+            own_dl_c = td_path / "own_et_dyn_host.c"
+            own_dl_c.write_text(
+                '#include <dlfcn.h>\n'
+                '#include <stdio.h>\n'
+                '#include <string.h>\n'
+                'int main(int argc, char **argv) {\n'
+                '    void *h = dlopen(argv[1], RTLD_NOW);\n'
+                '    if (!h) { fprintf(stderr, "dlopen: %s\\n", dlerror()); return 1; }\n'
+                '    int *ctor = (int *)dlsym(h, "ctor_ran");\n'
+                '    int **dslot = (int **)dlsym(h, "dtor_slot");\n'
+                '    int (*comp)(int) = (int (*)(int))dlsym(h, "compute");\n'
+                '    const char *(*gtag)(void) = (const char *(*)(void))dlsym(h, "get_tag");\n'
+                '    void *hid = dlsym(h, "hidden_val");\n'
+                '    if (!ctor || !dslot || !comp || !gtag) { fprintf(stderr, "dlsym fail\\n"); return 2; }\n'
+                '    if (hid != NULL) { fprintf(stderr, "hidden leaked!\\n"); return 3; }\n'
+                '    int dtor_flag = 0;\n'
+                '    *dslot = &dtor_flag;\n'
+                '    int r = comp(10);\n'
+                '    const char *t = gtag();\n'
+                '    int tag_ok = (t && strcmp(t, "own-et-dyn-ok") == 0);\n'
+                '    int cv = *ctor;\n'
+                '    dlclose(h);\n'
+                '    if (cv != 123 || r != 72 || !tag_ok || dtor_flag != 777) {\n'
+                '        fprintf(stderr, "mismatch cv=%d r=%d tag_ok=%d dtor=%d\\n", cv, r, tag_ok, dtor_flag);\n'
+                '        return 4;\n'
+                '    }\n'
+                '    printf("OWN-GLIBC-PASS %d %d own-et-dyn-ok %d\\n", cv, r, dtor_flag);\n'
+                '    return 0;\n'
+                '}\n'
+            )
+            own_dl_bin = td_path / "own_et_dyn_host"
+            r_oh = run(["gcc", "-O2", str(own_dl_c), "-ldl", "-o", str(own_dl_bin)])
+            for opt in (0, 2):
+                oflag = f"-O{opt}"
+                lib_o = td_path / f"own_et_dyn_O{opt}.o"
+                lib_so = td_path / f"libown_et_dyn_O{opt}.so"
+                r_c = run([zerocc, "-c", "-fPIC", oflag, str(own_lib_c), "-o", str(lib_o)])
+                r_l = run([str(own_cli), "--soname", "libown_et_dyn.so.1",
+                           str(lib_o), str(REPO / "build/lib/zero_rt_pic.a"),
+                           "-o", str(lib_so)]) if r_c.returncode == 0 else None
+                if r_c.returncode != 0 or not r_l or r_l.returncode != 0:
+                    record(f"own-linker-et-dyn-core {oflag}", False,
+                           f"cc={r_c.stderr!r} lk={r_l.stderr if r_l else None!r}")
+                    continue
+                ok_elf, msg_elf = check_elf_dyn_no_textrel(lib_so)
+                rd_l = run(["readelf", "-W", "-l", str(lib_so)]).stdout
+                rd_d = run(["readelf", "-W", "-d", str(lib_so)]).stdout
+                rd_r = run(["readelf", "-W", "-r", str(lib_so)]).stdout
+                errs = []
+                if not ok_elf:
+                    errs.append(msg_elf)
+                if "RWE" in rd_l:
+                    errs.append("PT_LOAD must be W^X (found RWE)")
+                for tok in ("GNU_HASH", "STRTAB", "SYMTAB", "RELA", "INIT_ARRAY", "FINI_ARRAY", "BIND_NOW", "libown_et_dyn.so.1"):
+                    if tok not in rd_d:
+                        errs.append(f"missing {tok} in .dynamic")
+                if "R_X86_64_GLOB_DAT" not in rd_r or "R_X86_64_RELATIVE" not in rd_r:
+                    errs.append("expected GLOB_DAT and RELATIVE in .rela.dyn")
+                r_g = run([str(own_dl_bin), str(lib_so)]) if r_oh.returncode == 0 and not errs else None
+                if not r_g or r_g.returncode != 0 or "OWN-GLIBC-PASS 123 72 own-et-dyn-ok 777" not in r_g.stdout:
+                    errs.append(f"glibc dlopen={None if not r_g else (r_g.returncode, r_g.stdout, r_g.stderr)}")
+                # Also load the same own-linked .so via zero_rt/dlfcn/dynlink.c!
+                own_z_c = td_path / "own_zc_dl_runner.c"
+                if not own_z_c.exists():
+                    own_z_c.write_text(
+                        '#include <stdio.h>\n#include <string.h>\n#include "zero_rt/dlfcn/dynlink.h"\n'
+                        'int main(int argc, char **argv) {\n'
+                        '    void *h = zc_dlopen(argv[1], 2);\n'
+                        '    if (!h) { fprintf(stderr, "zc_dlopen: %s\\n", zc_dlerror_msg()); return 1; }\n'
+                        '    int *ctor = (int *)zc_dlsym(h, "ctor_ran");\n'
+                        '    int (*comp)(int) = (int (*)(int))zc_dlsym(h, "compute");\n'
+                        '    const char *(*gtag)(void) = (const char *(*)(void))zc_dlsym(h, "get_tag");\n'
+                        '    if (!ctor || !comp || !gtag) return 2;\n'
+                        '    int r = comp(10);\n'
+                        '    const char *t = gtag();\n'
+                        '    int tag_ok = (t && strcmp(t, "own-et-dyn-ok") == 0);\n'
+                        '    int cv = *ctor;\n'
+                        '    zc_dlclose(h);\n'
+                        '    printf("OWN-ZCDL-PASS %d %d %s\\n", cv, r, tag_ok ? "own-et-dyn-ok" : "bad");\n'
+                        '    return (cv == 123 && r == 72 && tag_ok) ? 0 : 3;\n'
+                        '}\n'
+                    )
+                own_z_bin = td_path / "own_zc_dl_runner"
+                if not own_z_bin.exists():
+                    run(["gcc", "-O2", "-U_FORTIFY_SOURCE", f"-I{REPO}",
+                         str(own_z_c), str(DYNLINK_C), "-o", str(own_z_bin)])
+                r_z = run([str(own_z_bin), str(lib_so)]) if own_z_bin.exists() and not errs else None
+                if not r_z or r_z.returncode != 0 or "OWN-ZCDL-PASS 123 72 own-et-dyn-ok" not in r_z.stdout:
+                    errs.append(f"dynlink={None if not r_z else (r_z.returncode, r_z.stdout, r_z.stderr)}")
+                record(f"own-linker-et-dyn-core {oflag}", not errs, "; ".join(errs))
+
+            # Negative check: non-PIC object (R_X86_64_64 in .text) must be rejected (zero DT_TEXTREL)
+            nonpic_o = td_path / "own_nonpic.o"
+            r_np = run([zerocc, "-c", "-O0", str(own_lib_c), "-o", str(nonpic_o)])
+            r_npl = run([str(own_cli), str(nonpic_o), str(REPO / "build/lib/zero_rt_pic.a"),
+                         "-o", str(td_path / "should_fail.so")]) if r_np.returncode == 0 else None
+            record("own-linker-et-dyn-rejects-nonpic",
+                   bool(r_npl and r_npl.returncode != 0 and "-fPIC" in r_npl.stderr),
+                   f"rc={r_npl.returncode if r_npl else None} err={r_npl.stderr if r_npl else None!r}")
+
     total = passed + failed
     print(f"\npic_stage1_diff: {passed}/{total} passed, {failed} failed")
     return 1 if failed else 0

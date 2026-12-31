@@ -30,6 +30,7 @@
  */
 #include <stddef.h>
 #include <stdbool.h>
+#include "zero_cc/linker/linker_shared.h"
 
 #ifdef __cplusplus
 extern "C" {

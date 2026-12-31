@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Sprint 1520: Joint 10.4a own-linker x86-64 `ET_DYN` shared-library core (`zero_cc_link_shared()`).
+  Added `src/zero_cc/linker/linker_shared.{h,c}` (re-exported from `linker.h`, built in `Makefile`):
+  links x86-64 PIC objects and static PIC archives (`zero_rt_pic.a`) into a W^X ELF64 `ET_DYN`
+  shared library with strict RX + RW `PT_LOAD` separation, `PT_DYNAMIC`, `PT_GNU_STACK`,
+  `.dynsym`/`.dynstr` (respecting `STV_HIDDEN`/`STV_INTERNAL` suppression), `.gnu.hash` + SysV
+  `.hash`, `.got` (`R_X86_64_GLOB_DAT`), `.rela.dyn` (`R_X86_64_RELATIVE` with `DT_RELACOUNT` +
+  `R_X86_64_64`), priority-sorted `.init_array`/`.fini_array`, `DT_SONAME`, `DF_BIND_NOW`, and
+  strict non-PIC rejection (zero `DT_TEXTREL`). Extended `tools/verify/pic_stage1_diff.py` with
+  structural `readelf` checks and live execution under both glibc `dlopen` and
+  `zero_rt/dlfcn/dynlink.c` (54/54 PASS).
+
 - Sprint 1519: Dual-licensed ZeroCC under `Apache-2.0 OR MIT` (at user's option). Added
   `LICENSE-APACHE` (Apache License 2.0) and `LICENSE-MIT` (MIT License), updated `LICENSE`
   with the dual-license notice and Apache-2.0 Section 5 inbound-equals-outbound contribution
