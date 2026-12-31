@@ -8,6 +8,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1482 | [Joint 5 PE/Mach-O constructor/destructor startup](in-flight/1482.md) | Develop | claimed | `8c6e9f35` | 2027-01-06T23:20:00-05:00 | 1 |
 | 1478 | [_Float16 through nested functions and returned call results](in-flight/1478.md) | Instinct compiler lane | claimed | `4fb3cc748d0c0c4c2b2c6286c8690aa4c0334aa2` | 2027-01-06T22:49:58-05:00 |  |
 
 ## Parked claims
