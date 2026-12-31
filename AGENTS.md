@@ -51,6 +51,7 @@ Before scanning the 80+ historical files in `docs/`, **always consult the Open K
   # sub-gates; see docs/okf/build-and-verification.md#shared-pass-tickets-opt-in.
   make test-opt            # optimizer sweep: -O0..-O3, JIT + AOT, via zerocc itself
   make test-opt-contracts  # Joint 14 optimizer memory/trap, alias & strict-FP differential gate vs gcc -O2 (tools/verify/opt_contracts_diff.py)
+  make test-pic            # Joint 10 Stage 1 x86-64 ELF PIC-lite (-fPIC/-fPIE/-shared/-pie) differential gate (tools/verify/pic_stage1_diff.py)
   make test-san            # zero_san flag-ON soundness sweep: test/san san_ok_*/san_trap_* at -O0..-O3 in JIT + AOT + cross-ISA qemu smoke
   make test-torture        # GCC c-torture conformance gate (ratcheted against test/torture/baseline.json; MANDATORY gcc-15 reference — the gate hard-fails without it, TORTURE_GCC overrides)
   make test-c23            # C23 differential conformance gate: feature-tagged C23 cases (std_version, true/false, constexpr, nullptr, designator sizing, #warning, c23_misc) at -O0..-O3 in JIT + AOT, diffed against a reference gcc (C23_GCC override, else gcc-15/14/gcc) with the matching -std flag (tools/c23/test_c23.py)
@@ -100,7 +101,7 @@ ZeroCC's tools live in `tools/` organized by concern:
 
 | Subpackage | Purpose |
 | :--- | :--- |
-| `tools/verify/` | Regression gates (san_sweep, opt_sweep, opt_contracts_diff, perf_budget, torture_run, diag_battery, test_runner, driver_tests, zir_parity, linker_tests, lto_tests, pgo_tests, baremetal_test, project_diff/runs, abi_interop, asm_diff, cfg_verifier, loop_unroll_verifier, style_check, check_claims, emitter_diff, sret_verifier, type_tag_verifier, isa_qemu_diff, isa128_diff, dlfcn_isa_diff, regress_exec_diff, extension_verifier, self_host_audit, self_host_cycle) |
+| `tools/verify/` | Regression gates (san_sweep, opt_sweep, opt_contracts_diff, pic_stage1_diff, perf_budget, torture_run, diag_battery, test_runner, driver_tests, zir_parity, linker_tests, lto_tests, pgo_tests, baremetal_test, project_diff/runs, abi_interop, asm_diff, cfg_verifier, loop_unroll_verifier, style_check, check_claims, emitter_diff, sret_verifier, type_tag_verifier, isa_qemu_diff, isa128_diff, dlfcn_isa_diff, regress_exec_diff, extension_verifier, self_host_audit, self_host_cycle) |
 | `tools/analysis/` | Codegen inspection & debugging (pytrace, pymemcheck, elf_verify, elf_min, riscv_enc_check, reloc_pair_check, vtable_check, cross_isa_comparator, struct_abi_verifier, struct_return_verifier, struct_asm_analyzer, prologue_epilogue_verifier, simd_regression_suite, literal_verifier, qemu_test_runner) |
 | `tools/okf/` | Knowledge graph tooling (okf.py) |
 | `tools/toolchain/` | Toolchain setup (setup_musl_cross.sh, musl_host_toolchain.sh, embed_symtab.py, build_stage1.py, setup_dev_env.sh) |

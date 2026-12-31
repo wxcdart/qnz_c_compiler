@@ -192,9 +192,13 @@ def main():
     if "make test-opt-contracts" not in gates:
         print(f"FAIL catching opt contracts: {gates}")
         bad += 1
+    _, gates = select(["src/zero_cc/ir/addr_mat.h"])
+    if "make test-pic" not in gates:
+        print(f"FAIL catching pic stage1: {gates}")
+        bad += 1
     with tempfile.TemporaryDirectory(prefix="gate-select-") as path:
         rebase_cases = check_rebase(Path(path))
-    total = len(CASES) + 8 + rebase_cases
+    total = len(CASES) + 9 + rebase_cases
     print(f"gate_select fixture: {total - bad}/{total} passed")
     return 1 if bad else 0
 

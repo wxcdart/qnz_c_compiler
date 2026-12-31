@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- Sprint 1510: Joint 10.1b driver `-shared`/`-pie` support, mode table update, and Stage 1
+  PIC-lite differential gate (`make test-pic`). Enabled x86-64 ELF `-shared` forwarding
+  (`-shared -Wl,-z,text`, omitting non-PIC `zero_rt.a`) and `-pie` forwarding in
+  `driver_opts.h` / `link_pipeline.c`, accepted `-fno-semantic-interposition`, silenced the
+  Stage 0 `-fPIC`/`-fPIE` warning on x86-64 ELF while keeping it for non-x86-64 ELF targets,
+  refused `-shared -static` and `-shared --zerocc-link` loudly, updated `ZC_MODE_SHARED` in
+  `driver_mode_table.h`, updated `x86_tramp_data_address` in `x86_64_int128_atomic.c` to emit
+  PIC-lite RIP-relative loads under `pic_mode`, and added `tools/verify/pic_stage1_diff.py`
+  (`make test-pic`, wired into `gate_select.py`) verifying zero `DT_TEXTREL` / zero
+  `R_X86_64_64` in `.text`, raw-vs-text parity at `-O0..-O3`, differential `.so` execution
+  vs `gcc -shared -fPIC -fno-semantic-interposition`, system + `zero_rt/dlfcn/dynlink.c`
+  `dlopen` smoke, `-fPIE -pie`, and driver flag contracts.
+
 - Sprint 1509: Joint 10.1a PIC-lite address-materialization classifier and x86-64 emitters.
   Added `src/zero_cc/ir/addr_mat.h` (`ZcAddrMatClass`: `ZC_ADDR_ABS64`/`RIP_REL`/`GOT_PCREL`/`PLT32`,
   `zc_symbol_binds_locally`, `zc_global_binds_locally`, `zc_func_binds_locally`,

@@ -1137,7 +1137,10 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
     const char *linker = "gcc";
     const char *abi_flags = "-no-pie";
     const char *static_flag = "";   /* cross targets need a static binary to run under QEMU */
-    if (target_isa == ISA_AARCH64) {
+    if (target_isa == ISA_X86_64) {
+        if (opts->is_shared) abi_flags = "-shared -Wl,-z,text";
+        else if (opts->link_pie) abi_flags = "-pie";
+    } else if (target_isa == ISA_AARCH64) {
         linker = "aarch64-linux-gnu-gcc";
         abi_flags = "-mabi=lp64 -march=armv8-a";
         static_flag = "-static";
@@ -1205,7 +1208,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
          * (threads, __int128 math, zero_san __zerocsan_report, ...).  It
          * never shadows musl (listed after libc.a). */
         char rt_arg[2100] = "";
-        if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0) {
+        if (!opts->no_zerocc_rt && !opts->is_shared && rt_path[0] && access(rt_path, R_OK) == 0) {
             snprintf(rt_arg, sizeof(rt_arg), " %s", rt_path);
         }
         snprintf(cmd, sizeof(cmd),
@@ -1220,7 +1223,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
                  output, lib_args, gc_args);
     } else {
         char rt_arg[2100] = "";
-        if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0) {
+        if (!opts->no_zerocc_rt && !opts->is_shared && rt_path[0] && access(rt_path, R_OK) == 0) {
             snprintf(rt_arg, sizeof(rt_arg), " %s", rt_path);
         }
         char pgo_arg[1024] = "";
@@ -1266,9 +1269,10 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
                 }
             }
         }
+        const char *defsym_arg = opts->is_shared ? "" : " -Wl,--defsym=link_error=0";
         snprintf(cmd, sizeof(cmd),
-                 "%s %s %s -Wl,--defsym=link_error=0 -o %s %s%s -lc -lm%s%s%s 2>&1",
-                 linker, abi_flags, static_flag, output, all_objs, pgo_arg, rt_arg, lib_args, gc_args);
+                 "%s %s %s%s -o %s %s%s -lc -lm%s%s%s 2>&1",
+                 linker, abi_flags, static_flag, defsym_arg, output, all_objs, pgo_arg, rt_arg, lib_args, gc_args);
     }
 
     if (opts->verbose) {
@@ -1289,7 +1293,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
     }
 
     if (opts->verbose) {
-        printf("Executable created: %s\n", output);
+        printf("%s created: %s\n", opts->is_shared ? "Shared library" : "Executable", output);
     }
 
     return 0;

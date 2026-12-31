@@ -45,6 +45,8 @@ CATCHING = (
     ("src/zero_cc/opt/*", ["make test-opt", "make test-opt-contracts"]),
     ("src/zero_cc/simd/*", ["make test-opt", "make test-opt-contracts"]),
     ("tools/verify/opt_contracts_diff.py", ["make test-opt-contracts"]),
+    ("src/zero_cc/ir/addr_mat.h", ["make test-pic"]),
+    ("tools/verify/pic_stage1_diff.py", ["make test-pic"]),
 )
 
 

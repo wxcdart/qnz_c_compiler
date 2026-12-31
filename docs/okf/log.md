@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T16:10:37Z
+timestamp: 2026-12-31T16:18:27Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `global-data-relocs.md`
+- Sprint 1510: Joint 10.1b x86-64 ELF -shared/-pie driver support, x86_tramp_data_address PIC-lite, ZC_MODE_SHARED update, and make test-pic differential gate (pic_stage1_diff.py).
 
 ## 2026-12-31 — Updated `global-data-relocs.md`
 - Sprint 1509 (Joint 10.1a): ZcAddrMatClass classifier (addr_mat.h), optimizer queries, and x86-64 PIC-lite raw/text emitters (PC32 + REX_GOTPCRELX, zero DT_TEXTREL).

@@ -258,7 +258,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	test-project-diff test-project-runs test-quickjs-smoke test-bearssl-smoke test-bzip2-smoke test-xz-smoke test-zstd-smoke test-libffi-smoke test-ncurses-smoke test-readline-smoke test-libuuid-smoke test-expat-smoke test-libmpdec-smoke test-libxml2-smoke test-libuv-smoke test-lz4-smoke test-jansson-smoke test-cares-smoke test-lua-smoke \
 	test-project-diff test-project-runs test-quickjs-smoke test-bearssl-smoke test-bzip2-smoke test-xz-smoke test-zstd-smoke test-libffi-smoke test-ncurses-smoke test-readline-smoke test-libuuid-smoke test-expat-smoke test-libmpdec-smoke test-libxml2-smoke test-lua-smoke \
 	test-project-diff test-project-runs test-quickjs-smoke test-bearssl-smoke test-bzip2-smoke test-xz-smoke test-zstd-smoke test-libffi-smoke test-ncurses-smoke test-readline-smoke test-libuuid-smoke test-expat-smoke test-libmpdec-smoke test-lua-smoke test-suckless-smoke test-nginx-smoke \
-	test-isa-qemu test-neon-qemu test-neon-qemu-gnu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-avx512-sde test-opcode-table test-dlfcn-isa test-driver test-zir-parity test-zir-python test-linker sysroot sysroot-cross sysroot-aarch64 test-sysroot test-no-toolchain release-tarball test-release-neon test-release-math doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
+	test-isa-qemu test-neon-qemu test-neon-qemu-gnu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-avx512-sde test-opcode-table test-dlfcn-isa test-pic test-driver test-zir-parity test-zir-python test-linker sysroot sysroot-cross sysroot-aarch64 test-sysroot test-no-toolchain release-tarball test-release-neon test-release-math doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
 	test-c23 test-asm test-opt test-opt-contracts test-san test-preproc test-fuzz test-fuzz-avx512 test-perf \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
@@ -1727,6 +1727,14 @@ test-simd: test-vec-corpus test-avx512 test-neon-qemu test-sve-qemu test-rvv-qem
 # architecture rejection.
 test-dlfcn-isa:
 	@python3 tools/verify/dlfcn_isa_diff.py
+
+# Joint 10 Stage 1 PIC-lite differential gate (Sprint 1510): verifies x86-64
+# ELF -fPIC/-fPIE/-shared/-pie relocations (zero TEXTREL, zero R_X86_64_64 in
+# .text, raw vs text parity), differential shared library execution vs
+# gcc -shared -fPIC -fno-semantic-interposition, system + zero_rt dlopen smoke,
+# and driver flag contracts.
+test-pic: $(ZC_BIN)
+	@python3 tools/verify/pic_stage1_diff.py
 
 # Host-side ASan/UBSan rebuild of the compiler (catches the compiler's own
 # memory bugs).  Built in a dedicated tree (build_asan) so it cannot clobber

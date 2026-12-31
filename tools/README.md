@@ -86,6 +86,7 @@ All tools are **stdlib-only** (see [`tools/requirements.txt`](./requirements.txt
 | [`isa128_diff.py`](./verify/isa128_diff.py) | Cross-ISA `__int128` differential gate (raw + `-S` paths) | `python3 tools/verify/isa128_diff.py --isa aarch64` |
 | [`avx512_diff.py`](./verify/avx512_diff.py) | AVX-512 EVEX encoding differential gate (raw vs `-S`+GNU as via objdump; hw exec diff when available) | `python3 tools/verify/avx512_diff.py` |
 | [`dlfcn_isa_diff.py`](./verify/dlfcn_isa_diff.py) | Cross-ISA dynamic loader differential gate across all 4 ISAs | `python3 tools/verify/dlfcn_isa_diff.py` / `make test-dlfcn-isa` |
+| [`pic_stage1_diff.py`](./verify/pic_stage1_diff.py) | Joint 10 Stage 1 x86-64 ELF PIC-lite (`-fPIC`/`-fPIE`/`-shared`/`-pie`) reloc, differential `.so`, and `dlopen` gate | `python3 tools/verify/pic_stage1_diff.py` / `make test-pic` |
 | [`licm_test_suite.py`](./verify/licm_test_suite.py) / [`licm_verifier.py`](./verify/licm_verifier.py) | LICM hoisting & safety verification | `python3 tools/verify/licm_test_suite.py` |
 
 ### `tools/analysis/` — Codegen Inspection

@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1510 | [Joint 10.1b driver -shared forwarding, mode table update, and Stage 1 PIC-lite gates](in-flight/1510.md) | Walter Chang | claimed | `f30ad608` | 2027-01-07T11:10:00-05:00 | after 1509 |
 | 1511 | [Missing constants in built-in headers match musl](in-flight/1511.md) | Instinct compiler lane | claimed | `cd64df1c276fd0ca27fa227d7bdcd35f6e0cd0bd` | 2027-01-07T11:14:26-05:00 |  |
 
 ## Parked claims

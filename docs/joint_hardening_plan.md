@@ -581,14 +581,27 @@ Staged, each stage gated before the next is claimed:
   and keep compiling (maintainer's choice) until stage 1 —
   stop the silent-ignore (Joint 5's bug class; the diagnostic row
   lives in the mode table, the code model lives here).
-- **Stage 1:** one address-materialization classification function consumed
-  by the optimizer and both emitters: RIP-relative for
-  local/hidden/defined-no-interposition, GOT (`GOTPCREL`) for undefined
-  globals, calls stay PLT32. The driver forwards `-shared` to host `ld`;
-  `-fPIC` implies `-fno-semantic-interposition` semantics, documented.
-  Gates: `readelf` shows no TEXTREL, emitter-diff on the probe shapes,
-  dlopen smoke via zero_rt `dynlink.c`, differential against
-  `gcc -fPIC -fno-semantic-interposition`.
+- **Stage 1 (landed 1509–1510):** one address-materialization and
+  local-binding classifier (`src/zero_cc/ir/addr_mat.h`: `ZcAddrMatClass`,
+  `zc_symbol_binds_locally`, `zc_symbol_uses_pcrel_pic`) consumed by the
+  optimizer and both x86-64 emitters (`mc/scalar.c`, `asm_emitter.c`, and
+  nested-fn `x86_tramp_data_address`): RIP-relative (`R_X86_64_PC32`) for
+  `STB_LOCAL`/`STV_HIDDEN`/`STV_INTERNAL`, GOT (`R_X86_64_REX_GOTPCRELX`)
+  for exported/weak/undefined globals and function addresses (matching
+  `gcc -fPIC -fno-semantic-interposition` so GNU `ld -shared -z text`
+  succeeds with zero `DT_TEXTREL`), calls stay `R_X86_64_PLT32`. The
+  driver forwards x86-64 ELF `-shared` (`-shared -Wl,-z,text`, omitting
+  non-PIC `zero_rt.a`) and `-pie` to host `ld`, accepts
+  `-fno-semantic-interposition`, silences the Stage 0 `-fPIC`/`-fPIE`
+  warning on x86-64 ELF (keeping it for non-x86-64 ELF), and updates
+  `ZC_MODE_SHARED` in `driver_mode_table.h`. Gate: `make test-pic`
+  (`tools/verify/pic_stage1_diff.py`, 22/22 checks — `readelf` zero
+  `TEXTREL` / zero `R_X86_64_64` in `.text`, raw vs text parity across
+  `-O0..-O3`, differential `.so` vs `gcc -shared -fPIC
+  -fno-semantic-interposition`, system + `zero_rt/dlfcn/dynlink.c`
+  `dlopen` smoke, `-fPIE -pie`, and driver flag contracts; plus
+  `driver_mode_matrix.py` 0 silent cells with 9/13 `shared` rows `ok`
+  and the 4 Stage-2 TLS/`zero_rt` rows `diag`).
 - **Stage 2:** TLS initial-exec for `.so` use; zero_rt as a `.so`,
   hidden-by-default with an explicit export list; errno/malloc
   interposition policy decided. Unlocks a dynamic-musl userland and

@@ -104,6 +104,7 @@ typedef struct {
     int is_macho;           /* --macho / -mmacho / macOS Mach-O 64-bit output */
     int is_fat;             /* --fat / --macho-fat / --universal: package Mach-O slices into universal binary (Sprint 270) */
     int is_shared;          /* -shared: emit dynamic library (.so / .dll / .dylib) */
+    int link_pie;           /* -pie: link position-independent executable */
     bool disable_fib_loop;   /* -fPIC/-fPIE or -fno-optimize-sibling-calls */
     const char *pic_flag;    /* the last -fPIC/-fPIE spelling in effect */
     bool inhibit_warnings;   /* -w */
@@ -907,6 +908,9 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             opts->disable_fib_loop = true;
             if (arg[2] == 'P' || arg[2] == 'p') opts->pic_flag = arg;
         }
+        else if (strcmp(arg, "-fno-semantic-interposition") == 0) {
+            /* Joint 10 Stage 1 default: local-binding optimization allowed. */
+        }
         else if (strcmp(arg, "-fno-PIC") == 0 || strcmp(arg, "-fno-pic") == 0 ||
                  strcmp(arg, "-fno-PIE") == 0 || strcmp(arg, "-fno-pie") == 0) {
             opts->pic_flag = NULL;
@@ -969,8 +973,13 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             printf("11.0.0\n");
             return 0;
         }
+        else if (strcmp(arg, "-pie") == 0) {
+            opts->link_pie = 1;
+        }
+        else if (strcmp(arg, "-no-pie") == 0 || strcmp(arg, "-nopie") == 0) {
+            opts->link_pie = 0;
+        }
         else if (strcmp(arg, "-pthread") == 0 || strcmp(arg, "-pipe") == 0 ||
-                 strcmp(arg, "-pie") == 0 || strcmp(arg, "-no-pie") == 0 ||
                  strcmp(arg, "-rdynamic") == 0 ||
                  strncmp(arg, "-Wl,", 4) == 0 ||
                  strncmp(arg, "--specs=", 8) == 0 || strncmp(arg, "-specs=", 7) == 0) {
@@ -1093,17 +1102,33 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         return -1;
     }
 
-    /* Joint 10 stage 0: an ELF `-shared` link used to produce an ordinary
-     * executable.  Refuse it until there is a PIC code model. */
+    /* Joint 10 Stage 1: x86-64 ELF supports PIC-lite (-fPIC/-fPIE/-shared).
+     * Non-x86-64 ELF targets still refuse -shared and warn on -fPIC/-fPIE
+     * until Stage 3 extends PIC-lite to AArch64/RISC-V/AArch32. */
+    bool x86_64_elf = !opts->is_pe && !opts->is_macho &&
+                      (!opts->target_arch || strcmp(opts->target_arch, "x86_64") == 0 ||
+                       strcmp(opts->target_arch, "x86-64") == 0 ||
+                       strcmp(opts->target_arch, "amd64") == 0);
     if (opts->is_shared && !opts->is_pe && !opts->is_macho &&
         !opts->emit_object && !opts->emit_asm && !opts->emit_preproc) {
-        fprintf(stderr, "zerocc: error: -shared is not supported for ELF targets yet "
-                        "(no position-independent code); build a static library instead\n");
-        return -1;
+        if (!x86_64_elf) {
+            fprintf(stderr, "zerocc: error: -shared is not supported for %s ELF targets yet "
+                            "(no position-independent code); build a static library instead\n",
+                    opts->target_arch ? opts->target_arch : "this");
+            return -1;
+        }
+        if (opts->force_static) {
+            fprintf(stderr, "zerocc: error: -shared and -static cannot be used together\n");
+            return -1;
+        }
+        if (opts->zerocc_link) {
+            fprintf(stderr, "zerocc: error: -shared is not supported with --zerocc-link yet "
+                            "(use the system linker)\n");
+            return -1;
+        }
     }
-    /* Joint 10 stage 0: say so instead of silently ignoring the request. */
     if (opts->pic_flag && !opts->inhibit_warnings && !opts->is_pe && !opts->is_macho &&
-        !opts->emit_preproc) {
+        !opts->emit_preproc && !x86_64_elf) {
         fprintf(stderr, "zerocc: warning: %s has no effect: ELF output is not "
                         "position-independent yet\n", opts->pic_flag);
     }

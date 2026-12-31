@@ -2048,14 +2048,23 @@ def main():
         ok = rc == 2
         check("compat-flags-accepted", ok, f"rc={rc} err={err!r}")
 
-        # 11a. -fPIC/-fPIE have no code model on ELF: warn once, keep compiling
-        for flags, want in ((["-fPIC"], "-fPIC"), (["-fpic"], "-fpic"), (["-fPIE"], "-fPIE"),
-                            (["-fpie"], "-fpie"), (["-fPIC", "-fno-PIC"], None),
-                            (["-fPIC", "-w"], None), ([], None)):
+        # 11a. Joint 10 Stage 1: x86-64 ELF -fPIC/-fPIE are live (no warning);
+        # non-x86-64 ELF targets still warn once and keep compiling.
+        for flags in (["-fPIC"], ["-fpic"], ["-fPIE"], ["-fpie"],
+                      ["-fPIC", "-fno-semantic-interposition"],
+                      ["-fPIC", "-fno-PIC"], []):
             rc, _, err = run_zerocc([*flags, "-c", "compat.c", "-o", "compat.o"], cwd=dep_dir)
             said = err.count("has no effect: ELF output is not position-independent")
+            ok = rc == 0 and said == 0 and "warning:" not in err
+            check(f"pic-x86-64-live{''.join(flags) or '-none'}", ok, f"rc={rc} err={err!r}")
+        for flags, want in ((["--target", "aarch64", "-fPIC"], "-fPIC"),
+                            (["--target", "aarch64", "-fPIE"], "-fPIE"),
+                            (["--target", "aarch64", "-fPIC", "-fno-PIC"], None),
+                            (["--target", "aarch64", "-fPIC", "-w"], None)):
+            rc, _, err = run_zerocc([*flags, "-c", "compat.c", "-o", "compat_a64.o"], cwd=dep_dir)
+            said = err.count("has no effect: ELF output is not position-independent")
             ok = rc == 0 and said == (1 if want else 0) and (not want or f"warning: {want} " in err)
-            check(f"pic-warning{''.join(flags) or '-none'}", ok, f"rc={rc} err={err!r}")
+            check(f"pic-warning-a64{''.join(flags[2:]) or '-none'}", ok, f"rc={rc} err={err!r}")
 
         # 11b. -L<dir> -l<name> own-linker archive resolution
         lib_dir = Path(dep_dir) / "libtest"

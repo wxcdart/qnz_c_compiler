@@ -4,6 +4,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "zero_cc/ir/addr_mat.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/x86/x86_tramp_pool.h"
 #include "zero_cc/isa/tramp_stub.h"
@@ -526,15 +527,25 @@ static void tramp_push_mem(ZeroCCCompiler *c, int base, int32_t off) {
 
 /* Load the link-time data address, never modify the resulting code. */
 static void x86_tramp_data_address(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
-    x86_rex(c, 1, 0, 0, 1);
-    me_emit_u8(c, 0xBA);                 /* movabs r10, imm64 */
-    size_t ctx_patch = me_get_offset(c);
-    me_emit_u64(c, 0);
+    ZcAddrMatClass cls = ZC_ADDR_ABS64;
+    size_t ctx_patch;
+    if (c->opts.pic_mode) {
+        size_t reloc_sz = zc_x86_emit_mov_global_raw(c, 10, nf->tramp_ctx_name, &cls);
+        ctx_patch = me_get_offset(c) - reloc_sz;
+    } else {
+        x86_rex(c, 1, 0, 0, 1);
+        me_emit_u8(c, 0xBA);                 /* movabs r10, imm64 */
+        ctx_patch = me_get_offset(c);
+        me_emit_u64(c, 0);
+    }
     if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
         ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = ctx_patch;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", nf->tramp_ctx_name);
         r->is_call = false;
+        r->is_tls = false;
+        r->is_abs_call = false;
+        r->addr_mat_kind = (uint8_t)cls;
     } else {
         zero_cc_reloc_overflow_note(c);
     }
