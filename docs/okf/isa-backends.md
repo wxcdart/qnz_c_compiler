@@ -42,6 +42,8 @@ Sprint 1471: every integer `_Complex` parameter on a 32-bit target uses 4-byte w
 
 Sprint 1472: the ABI leaf view reports `_Float16` and `__bf16` record members as FP leaves, so SysV x86-64 gives such eightbytes SSE class. Matrix types `H2`, `H3`, `FH`, `DH` and `LH` cover it. Open: the same shapes on AArch64, RISC-V and Win64 are in the ratchet, and AArch32 crashes on them.
 
+Sprint 1473: AArch64 half HFAs use the FP stream for fixed arguments and results (`zc_a64_hfa_classify`); a 2-byte result lane moves through a frame word (`zc_a64_half_lane`). Matrix types `H2` and `H3` are clean on AArch64. The 1472 note about AArch64 is closed for these shapes.
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler

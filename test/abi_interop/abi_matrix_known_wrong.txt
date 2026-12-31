@@ -1,10 +1,6 @@
 # Known-wrong ABI matrix rows (Joint 11). This list may only shrink.
 # <target> <direction> <type>: <boundary>...
 # zg: ZeroCC calls GCC. gz: GCC calls ZeroCC. zz: ZeroCC only.
-aarch64 gz H2: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
-aarch64 gz H3: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
-aarch64 zg H2: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
-aarch64 zg H3: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
 riscv32 gz DH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
 riscv32 gz FH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
 riscv32 gz H2: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest ret ret-L7 vn vn-L5

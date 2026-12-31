@@ -17,6 +17,23 @@ static inline ZcA64VarHfa zc_a64_hfa_ret(const ZeroCCCompiler *c, const ZeroCCTy
                                ZC_A64_HFA_FIXED_ARGUMENT);
 }
 
+/* A 2-byte lane goes through a 4-byte frame word: the S-register moves must
+ * not read or write past the object (Sprint 1473). */
+static inline void zc_a64_half_lane(ZeroCCCompiler *c, uint32_t v, uint32_t addr, bool into_regs) {
+    c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
+    int word = zc_alloc_temp(c), bits = zc_alloc_temp(c);
+    ir_emit_lea(c, word, BE(c)->fp_reg, -c->loc.stack_frame);
+    if (into_regs) {
+        ir_emit_load_16(c, bits, addr);
+        ir_emit_store_32(c, bits, word);
+        ir_emit_vloadss_raw(c, v, word);
+    } else {
+        ir_emit_vstoress_raw(c, word, v);
+        ir_emit_load_16(c, bits, word);
+        ir_emit_store_16(c, bits, addr);
+    }
+}
+
 /* Move the lanes between v0.. and the object at `addr`. */
 static inline void zc_a64_hfa_ret_lanes(ZeroCCCompiler *c, ZcA64VarHfa hfa,
                                         int addr, bool into_regs) {
@@ -27,8 +44,10 @@ static inline void zc_a64_hfa_ret_lanes(ZeroCCCompiler *c, ZcA64VarHfa hfa,
             if (into_regs) ir_emit_vload(c, v, a); else ir_emit_vstore(c, a, v);
         } else if (hfa.lane_bytes == 8) {
             if (into_regs) ir_emit_vloadsd(c, v, a); else ir_emit_vstoresd(c, a, v);
-        } else {
+        } else if (hfa.lane_bytes == 4) {
             if (into_regs) ir_emit_vloadss_raw(c, v, a); else ir_emit_vstoress_raw(c, a, v);
+        } else {
+            zc_a64_half_lane(c, v, a, into_regs);
         }
     }
 }

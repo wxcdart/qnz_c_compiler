@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-30 — Updated `isa-backends.md`
+- **Sprint 1473** — AArch64 half HFAs are passed and returned in `h0..h3`.
+
+## 2026-12-30 — Updated `isa-backends.md`
 - **Sprint 1472** — x86-64 records with `_Float16` members are SSE class;
   matrix gains `H2`, `H3`, `FH`, `DH`, `LH`.
 

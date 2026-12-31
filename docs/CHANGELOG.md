@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1473: on AArch64, structs made only of `_Float16` members now pass and return in FP
+  registers, as GCC does.
+
 - Sprint 1472: on x86-64, a struct or union with `_Float16` members now passes and returns in
   XMM registers, as GCC does. Calls between ZeroCC and GCC code delivered wrong values.
 

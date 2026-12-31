@@ -88,7 +88,7 @@ static inline bool zc_a64_var_hfa_leaves(const TypeInfo *type, unsigned *width,
 }
 
 /* Keep the existing binary32 paths and only add the ordinary binary64
- * struct pair to fixed signatures. Half returns remain excluded.
+ * struct pair to fixed signatures.
  * Complex object lanes are described here, but their conversion belongs
  * to complex lowering, not the ordinary outgoing record path. */
 static inline ZcA64VarHfa zc_a64_hfa_classify(const TypeInfo *type, ZcA64HfaUse use) {
@@ -111,8 +111,6 @@ static inline ZcA64VarHfa zc_a64_hfa_classify(const TypeInfo *type, ZcA64HfaUse 
     ZcA64VarHfa hfa = {0};
     if (!zc_a64_var_hfa_leaves(type, &hfa.lane_bytes, &hfa.lanes, 24)) return (ZcA64VarHfa){0};
     hfa.lane_bytes &= 0xffu;
-    /* Half-precision records keep their former integer placement. */
-    if (use == ZC_A64_HFA_FIXED_ARGUMENT && hfa.lane_bytes == 2) return (ZcA64VarHfa){0};
     if (use == ZC_A64_HFA_FIXED_PAIR) {
         if (hfa.lanes != 2 || (hfa.lane_bytes != 4 && hfa.lane_bytes != 8)) return (ZcA64VarHfa){0};
         if (hfa.lane_bytes == 8 && !zc_flat_fp_struct(type, TYPE_KIND_DOUBLE, 8, 2))
