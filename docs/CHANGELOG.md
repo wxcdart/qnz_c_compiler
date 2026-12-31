@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1493: a nested function called through a pointer now receives `_Float16` arguments that
+  go past the FP argument registers. They arrived as zero or garbage.
+
 - Sprint 1492: on AArch32, passing a `_Float16` record by value no longer crashes, and a scalar
   `_Float16` argument that goes on the stack is passed by value instead of being read as a pointer.
 

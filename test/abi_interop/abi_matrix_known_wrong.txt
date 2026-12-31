@@ -1,12 +1,6 @@
 # Known-wrong ABI matrix rows (Joint 11). This list may only shrink.
 # <target> <direction> <type>: <boundary>...
 # zg: ZeroCC calls GCC. gz: GCC calls ZeroCC. zz: ZeroCC only.
-aarch64 zg f16: nest-D7
-aarch64 zz f16: nest-D7
-riscv32 zg f16: nest-D7
-riscv32 zz f16: nest-D7
-riscv64 zg f16: nest-D7
-riscv64 zz f16: nest-D7
 win64 zg Al16: compile-nest
 win64 zg Arr: compile-nest
 win64 zg Bits: compile-nest
@@ -159,5 +153,3 @@ win64 zz v2si: compile-nest
 win64 zz v4qi: compile-nest
 win64 zz v4sf: compile-nest
 win64 zz v4si: compile-nest
-x86_64 zg f16: nest-D7
-x86_64 zz f16: nest-D7

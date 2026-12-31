@@ -103,7 +103,9 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
             }
             continue;
         }
-        if (!is_32 && isfp && slots == 1 && e_fp >= 8 && e_gpr < 8 && ue_n < ZERO_CC_TRAMP_MAX_UNITS) {
+        bool half = t->is_half || t->is_bf16;
+        if ((!is_32 || half) && isfp && slots == 1 && e_fp >= 8 && e_gpr < 8 &&
+            ue_n < ZERO_CC_TRAMP_MAX_UNITS) {
             /* LP64D: a named float past fa7 arrives in a GPR. */
             ue_isfp[ue_n] = false;
             ue_stk[ue_n] = -1;
@@ -258,6 +260,9 @@ void zero_cc_riscv_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) 
             }
             continue;
         }
+        /* Sprint 1493: a half past fa7 keeps the integer convention, which
+         * the nested callee reads; wider FP values go to its stack stream. */
+        if ((t->is_half || t->is_bf16) && isfp && fp_run >= 8) isfp = false;
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;

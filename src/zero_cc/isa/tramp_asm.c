@@ -141,8 +141,10 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
             }
             continue;
         }
-        if (c->tgt.isa == ISA_RISCV64 && isfp && slots == 1 && e_fp >= 8 && e_gpr < 8 &&
-            ue_n < ZERO_CC_TRAMP_MAX_UNITS) { /* named float past fa7: a GPR */
+        bool half = t->is_half || t->is_bf16;
+        if ((c->tgt.isa == ISA_RISCV64 || (c->tgt.isa == ISA_RISCV32 && half)) && isfp &&
+            slots == 1 && e_fp >= 8 && e_gpr < 8 &&
+            ue_n < ZERO_CC_TRAMP_MAX_UNITS) { /* named float or half past fa7: a GPR */
             ue_isfp[ue_n] = false;
             ue_stk[ue_n] = -1;
             ue_reg[ue_n++] = e_gpr++;
@@ -467,6 +469,9 @@ static bool tramp_asm_build(ZeroCCCompiler *c, const ZeroCCFunction *nf,
             }
             continue;
         }
+        /* Sprint 1493: a half past fa7 keeps the integer convention. */
+        if ((c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) &&
+            (t->is_half || t->is_bf16) && isfp && fp_run >= 8) isfp = false;
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS || (!h->lanes && j >= ue_n)) return false;
             p->u[n].is_fp = isfp;

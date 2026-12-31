@@ -48,6 +48,8 @@ static inline int zero_cc_riscv_tramp_fp_save_offset(int gpr_size) {
 }
 
 static inline bool zero_cc_tramp_unit_is_fp(const ZeroCCType *t) {
+    /* Sprint 1493: scalar halves use the FP stream (Sprint 1478). */
+    if ((t->is_half || t->is_bf16) && t->size == 2 && !t->is_complex) return true;
     return (t->tag == TYPE_FLOAT || t->tag == TYPE_DOUBLE);
 }
 
@@ -604,7 +606,8 @@ typedef struct {
 static inline ZcA32GroupPlace zc_tramp_rv32_scalar_place(const ZeroCCType *t,
                                                          ZcTrampRv32Cursor *cur) {
     ZcA32GroupPlace pl = {-1, -1, -1, 1, 0};
-    if (zc_tramp_plain_fp(t) && cur->fp < ABI32_RV32_FP_REGS) {
+    bool half = (t->is_half || t->is_bf16) && t->size == 2 && !t->is_complex;
+    if ((zc_tramp_plain_fp(t) || half) && cur->fp < ABI32_RV32_FP_REGS) {
         pl.lane = cur->fp++;
     } else if (t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) {
         /* Integer convention: one or two words, or a pointer above 8. */

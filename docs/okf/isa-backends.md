@@ -50,6 +50,8 @@ Sprint 1478: half and bf16 returns are excluded from sibling tail calls, because
 
 Sprint 1492: on AArch32 a two-half record argument arrives as its packed word unless the expression yields an address; the VFP copy stores the word before splitting it into S lanes. Only `A32_VFP_OBJECT` shapes re-pack from memory on the stack path; a scalar half is a value.
 
+Sprint 1493: the trampoline planners classify a scalar half as an FP argument (`zero_cc_tramp_unit_is_fp`, `zc_tramp_rv32_scalar_place`); past fa7 a RISC-V half stays in the integer convention, which the nested callee reads. This clears `nest-D7` for `f16`.
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler
