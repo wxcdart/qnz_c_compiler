@@ -54,6 +54,8 @@ Sprint 1493: the trampoline planners classify a scalar half as an FP argument (`
 
 Sprint 1494: `zc_a32_homogeneous_leaves` is the one AAPCS32 homogeneous-aggregate count (struct members add, union members take the widest, record arrays multiply, packing ignored). Half results stay out of VFP return (GCC returns only one lane). A packed homogeneous result is copied to an aligned slot before VLDR. Power-of-two vectors below 16 bytes align to their size.\n\nSprint 1495: a 16-byte integer complex has 8-byte alignment (no even register pair in va_arg) and is never split between the last argument register and the stack on SysV x86-64 or AAPCS64 (`zc_cx_int_pair_spills`). ILP32 record alignment for variadic pairs follows the members, not an `aligned` attribute on the record type.
 
+Sprint 1496: `_Complex _Float16` is one XMM eightbyte on SysV x86-64, an h0/h1 HFA on AArch64, two NaN-boxed FP registers (or one packed word) on RISC-V, and a core word on AArch32 (`cx_half_abi.h`). AArch64 nested functions take it as one word, which the trampoline rebuilds from h registers.
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler

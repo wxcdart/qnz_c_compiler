@@ -26,8 +26,8 @@ typedef bool (*ZcAbiLeafFn)(void *ctx, ZcAbiLeafKind kind);
 #define ZC_ABI_VIEW_MAX_DEPTH 16
 
 static inline bool zc_abi_complex_is_float(const ZeroCCType *base) {
-    return base && (base->tag == TYPE_FLOAT || base->tag == TYPE_DOUBLE) &&
-           !base->is_long_double && !base->is_float128 && !base->is_decimal;
+    return base && (base->is_half || ((base->tag == TYPE_FLOAT || base->tag == TYPE_DOUBLE) &&
+           !base->is_long_double && !base->is_float128 && !base->is_decimal));
 }
 
 static inline ZcAbiLeafKind zc_abi_vector_leaf(size_t size) {
@@ -62,7 +62,8 @@ static inline bool zc_abi_view_zt_member(const ZeroCCStructMember *mm, size_t of
         /* A scalar complex member has no base: its tag is the element type and
          * its size is both parts, so anything wider than two doubles is out. */
         bool narrow = mm->base ? zc_abi_complex_is_float(mm->base)
-            : (mm->tag == TYPE_FLOAT || mm->tag == TYPE_DOUBLE) && mm->size <= 16;
+            : ((mm->tag == TYPE_FLOAT || mm->tag == TYPE_DOUBLE) && mm->size <= 16) ||
+              (mm->is_half && mm->size == 4);
         return fn(ctx, narrow ? ZC_ABI_LEAF_FLOAT : ZC_ABI_LEAF_OTHER);
     }
     /* _Float16 and __bf16 members are stored as 16-bit units (1472). */
@@ -114,8 +115,8 @@ static inline bool zc_abi_view_ti(const TypeInfo *t, size_t off, size_t lo, size
     if ((t->is_half || t->is_bf16) && sz == 2) return fn(ctx, ZC_ABI_LEAF_FLOAT);
     if (t->kind == TYPE_KIND_COMPLEX && t->details.array.base) {
         const TypeInfo *base = t->details.array.base;
-        bool narrow = (base->kind == TYPE_KIND_FLOAT || base->kind == TYPE_KIND_DOUBLE) &&
-                      !base->is_long_double && !base->is_float128 && !base->is_decimal;
+        bool narrow = base->is_half || ((base->kind == TYPE_KIND_FLOAT || base->kind == TYPE_KIND_DOUBLE) &&
+                      !base->is_long_double && !base->is_float128 && !base->is_decimal);
         return fn(ctx, narrow ? ZC_ABI_LEAF_FLOAT : ZC_ABI_LEAF_OTHER);
     }
     if (t->kind == TYPE_KIND_FLOAT || t->kind == TYPE_KIND_DOUBLE) {

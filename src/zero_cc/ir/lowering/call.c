@@ -10,6 +10,7 @@
 #include "zero_cc/ir/lowering/abi_call_arg.h"
 #include "zero_cc/ir/lowering/call_conv.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
+#include "zero_cc/ir/lowering/cx_half_abi.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/a64_hfa_ret.h"
 #include "zero_cc/ir/lowering/call_fp_slots.h"
@@ -1057,7 +1058,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
         bool cx_nested = (*callee_fn) && (*callee_fn)->is_nested;
         /* The RV64 native variadic cursor sees only GP words, including
          * for nested calls. Named complex parameters retain their route. */
-        bool legacy_nested = cx_nested && !(c->tgt.isa == ISA_RISCV64 && is_var_arg);
+        bool legacy_nested = cx_nested && !(c->tgt.isa == ISA_RISCV64 && is_var_arg) && (cesz != 2 || c->tgt.isa == ISA_AARCH64);
         int fp_left = fp_regs_avail - *fp_stream;
         ZcComplexArgRoute route = zc_complex_arg_route(c, layout, legacy_nested, is_var_arg, fp_left);
         if (layout.floating && !is_var_arg && zc_rv32_va_named_cx_ref(c, cesz, variadic, fp_left))
@@ -1086,15 +1087,21 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 i_val = zc_alloc_temp(c);
                 ir_emit_fmov_imm(c, (uint32_t)i_val, (int64_t)zc_rodata_double_offset(c, 0.0));
             } else {
-                /* Read both halves out of the argument object
-                 * (read_esz = the argument's own element
-                 * width; no OOB read on mixed-width calls). */
+                /* Read both halves at the argument's own element
+                 * width (no OOB read on mixed-width calls). */
                 r_val = zc_cx_load_fp_part(c, (*temp), read_esz, arg_half);
                 int o2 = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, o2, (int)read_esz);
                 int la = zc_alloc_temp(c);
                 ir_emit_add(c, la, (*temp), o2);
                 i_val = zc_cx_load_fp_part(c, la, read_esz, arg_half);
+            }
+            if (cesz == 2 && route != ZC_CX_ARG_A64_HFA) {
+                int obj = zc_cx_half_object(c, r_val, i_val, arg_half);
+                zc_cx_half_call_obj(c, obj, is_var_arg, fp_arg_idx, fp_stream, fp_regs_avail,
+                    fp_spill_offsets, fp_spill_stack_pos, gp_regs_avail, gp_stream, int_arg_idx,
+                    int_spill_offsets, int_spill_stack_pos, stack_arg_count);
+                c->expr.is_float = 0; return true;
             }
             if (cesz == 16 && x87_ext) { /* SysV MEMORY class: 32B stack object, 80-bit parts */
                 int32_t half_slot[2]; for (int half = 0; half < 2; half++) {
@@ -1111,18 +1118,12 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                     int_spill_offsets[(*int_arg_idx)] = arg_slot - ch * 8; (*int_arg_idx)++; }
                 c->expr.is_float = 0; return true; }
             if (route == ZC_CX_ARG_A64_HFA) {
-                /* Sprint 974: AAPCS64 floating _Complex is a two-lane
-                 * HFA (s/d/q pair, whole object on the stack past the
-                 * FP window). Marshal the raw object when the widths
-                 * match so quad parts cross bit-exact; otherwise build
-                 * the formal-width object from the model parts. */
+                /* Sprint 974: AAPCS64 floating _Complex is a two-lane HFA. Marshal the
+                 * raw object when the widths match so quad parts cross bit-exact. */
                 int src = (*temp);
                 if (!arg_is_cx || read_esz != cesz || cesz == 16 || cesz == 2) {
-                    /* Sprint 985: cesz 16 internal object is double
-                     * payloads, ABI object is binary128; cesz 2
-                     * (_Float16) parts must be half bits in h regs,
-                     * not double-model spill slots. Build the ABI
-                     * object from the model parts. */
+                    /* Sprint 985: quad objects hold binary128 and half parts
+                     * go in h registers, so build those from the model parts. */
                     int half_kind = cesz == 2 ? (param_is_cx && cx_formal->base ? zc_cx_elem_half_zt(cx_formal->base) : arg_half) : 0;
                     c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + (int32_t)csz;
                     src = zc_alloc_temp(c);
@@ -1136,9 +1137,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                     if (cesz == 16) zc_cx_double_to_quad(c, sa, i_val);
                     else zc_cx_store_fp_part(c, sa, i_val, cesz, half_kind);
                 }
-                /* Sprint 985: stack_slots/alignment were zero, so a
-                 * complex HFA past the FP window recorded no outgoing
-                 * stack slots and the next stack arg overwrote it. */
+                /* Sprint 985: an HFA past the FP window needs its stack slots. */
                 ZcA64VarHfa hfa = { .lane_bytes = (uint8_t)cesz, .lanes = 2,
                                     .stack_slots = (unsigned)((csz + 7) / 8),
                                     .stack_alignment_slots = cesz == 16 ? 2 : 1 };
@@ -1155,10 +1154,8 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 c->expr.is_float = 0; return true;
             }
             if (route == ZC_CX_ARG_RV64_QUAD_REF) {
-                /* Sprint 974: psABI _Complex long double / _Float128
-                 * (> 2*XLEN) is by reference: one GP/stack slot
-                 * pointing at a caller copy whose parts are true
-                 * binary128, named and anonymous alike. */
+                /* Sprint 974: psABI _Complex long double / _Float128 is by
+                 * reference: a slot pointing at a binary128 caller copy. */
                 c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 32;
                 int copy_addr = zc_alloc_temp(c);
                 ir_emit_lea(c, copy_addr, BE(c)->fp_reg, -c->loc.stack_frame);
@@ -1173,11 +1170,8 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 c->expr.is_float = 0; return true;
             }
             if (route == ZC_CX_ARG_RV64_GP) {
-                /* Sprint 974: psABI anonymous variadic floating
-                 * _Complex rides the GP stream (float packed into one
-                 * word, double as two words), and a named _Complex
-                 * that does not wholly fit the remaining fa registers
-                 * falls back to the GP stream whole, never split. */
+                /* Sprint 974: an anonymous or non-fitting floating _Complex
+                 * goes whole in the GP stream, never split. */
                 if (zc_complex_rv64_gp_words(cesz) == 1) {
                     c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
                     int32_t slot = c->loc.stack_frame;

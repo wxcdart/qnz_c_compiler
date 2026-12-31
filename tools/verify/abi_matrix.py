@@ -24,7 +24,9 @@ RATCHET = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
 ILP32 = {"aarch32", "riscv32"}
 # Types ZeroCC rejects with a diagnostic on 32-bit targets.
 ILP32_MISSING = {"int128", "cllong"}
-CC_FLAGS = {"riscv32": ["-march=rv32gc", "-mabi=ilp32d"]}
+CC_FLAGS = {"riscv32": ["-march=rv32gc", "-mabi=ilp32d"],
+            # Without it GCC has no _Float16 on ARM and the half rows are not judged.
+            "aarch32": ["-mfp16-format=ieee"]}
 DIRECTIONS = ("zg", "gz", "zz")
 # "win64" is the x86-64 toolchain with every boundary function and function
 # pointer declared ms_abi. It has no variadic rows: ZeroCC does not support
@@ -117,6 +119,10 @@ TYPES = dict([
     record("Vec2f", "V2f v;", ".v[0]:f .v[1]:f"),
     record("Vec2i", "V2i v;", ".v[0]:i .v[1]:i"),
     record("Vec2x2", "V2f a; V2i b;", ".a[0]:f .a[1]:f .b[0]:i .b[1]:i"),
+    # Sprint 1496: _Complex _Float16 travels in FP registers except on AArch32.
+    scalar("chalf", "_Complex _Float16", "c"),
+    record("CH2", "_Complex _Float16 a, b;", ".a:c .b:c"),
+    record("CHF", "_Complex _Float16 z; float f;", ".z:c .f:f"),
     # Sprint 1495: a 16-byte integer complex is never split before the stack,
     # and an aligned attribute on a record does not move ILP32 variadics.
     scalar("cllong", "_Complex long long", "c"),

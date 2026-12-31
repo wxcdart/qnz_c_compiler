@@ -1,12 +1,17 @@
 # Known-wrong ABI matrix rows (Joint 11). This list may only shrink.
 # <target> <direction> <type>: <boundary>...
 # zg: ZeroCC calls GCC. gz: GCC calls ZeroCC. zz: ZeroCC only.
+aarch32 gz f16: cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 va va-D7 va-L5 va-L7 vn vn-D7 vn-L5
+aarch32 zg f16: cb nest nest-D7 ret ret-L7
+aarch32 zz f16: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 va va-D7 va-L5 va-L7 vn vn-D7 vn-L5
 win64 zg Al16: compile-nest
 win64 zg Al8c: compile-nest
 win64 zg Arr: compile-nest
 win64 zg Bits: compile-nest
 win64 zg C1: compile-nest
 win64 zg C3: compile-nest
+win64 zg CH2: compile-nest
+win64 zg CHF: compile-nest
 win64 zg Cplx: compile-nest
 win64 zg D1: compile-nest
 win64 zg D2: compile-nest
@@ -61,6 +66,7 @@ win64 zg bool: compile-nest
 win64 zg cchar: compile-nest
 win64 zg cdouble: compile-nest
 win64 zg cfloat: compile-nest
+win64 zg chalf: compile-nest
 win64 zg char: compile-nest
 win64 zg cint: compile-nest
 win64 zg cldouble: compile-nest
@@ -90,6 +96,8 @@ win64 zz Arr: compile-nest
 win64 zz Bits: compile-nest
 win64 zz C1: compile-nest
 win64 zz C3: compile-nest
+win64 zz CH2: compile-nest
+win64 zz CHF: compile-nest
 win64 zz Cplx: compile-nest
 win64 zz D1: compile-nest
 win64 zz D2: compile-nest
@@ -144,6 +152,7 @@ win64 zz bool: compile-nest
 win64 zz cchar: compile-nest
 win64 zz cdouble: compile-nest
 win64 zz cfloat: compile-nest
+win64 zz chalf: compile-nest
 win64 zz char: compile-nest
 win64 zz cint: compile-nest
 win64 zz cldouble: compile-nest

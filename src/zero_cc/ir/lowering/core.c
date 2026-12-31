@@ -17,6 +17,7 @@
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
+#include "zero_cc/ir/lowering/cx_half_abi.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/a64_hfa_ret.h"
 #include "zero_cc/ir/lowering/x87_ld_convert.h"
@@ -927,9 +928,12 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
             } else if (is_fp && c->tgt.isa == ISA_AARCH32 && fn->is_variadic && public_args &&
                        zc_a32_save_var_cx_param(c, sym, &int_idx, &stack_idx)) {
+            } else if (!cap_byref && zero_cc_type_is_complex(&sym->type) && sym->type.base &&
+                       zc_cx_half_is_fp(c, sym->type.base->is_half) &&
+                       zc_cx_half_param(c, sym->stack_offset, &xmm_idx, &stack_idx,
+                           &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt)) {
             } else if (is_fp && zero_cc_type_is_complex(&sym->type)) {
-                /* C99 complex: psABI _Complex float in ONE FP register;
-                 * _Complex double (RV32 _Complex float) in TWO FP slots. */
+                /* psABI: _Complex float takes ONE FP register, wider parts two. */
                 int32_t esz = sym->type.base ? (int32_t)sym->type.base->size : 8; if (esz != 4 && esz != 8 && esz != 16) esz = 8; /* LD stride 16 */
                 ZcComplexLayout layout = zc_complex_layout(c, (size_t)esz, sym->type.size, true);
                 bool is_flt = (layout.part_bytes == 4);
@@ -1022,13 +1026,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 if (cx_resume >= 0) int_idx = cx_resume;
             } else if (is_half_fp) {
-                /* _Float16 parameter (x86-64, gcc xmm ABI): the binary16
-                 * bits arrive in the low 16 bits of the next XMM register.
-                 * cond 5 saves just those 2 bytes into the parameter's
-                 * frame slot (the body's storage form). Past XMM7 the
-                 * argument rides the shared caller-stack stream as an
-                 * 8-byte slot whose low 2 bytes hold the bits - the
-                 * deferred 8-byte FP-stack copy captures them. */
+                /* _Float16: the bits arrive in the next XMM register (cond 5 saves
+                 * 2 bytes) or an 8-byte slot of the shared FP stack stream. */
                 if ((c->tgt.isa == ISA_AARCH32 && fn->is_variadic) ||
                     ((c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) &&
                      xmm_idx >= BE(c)->conv->fp_arg_reg_count)) {

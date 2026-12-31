@@ -49,6 +49,7 @@ typedef enum {
     ZC_CX_RET_A32_SPAIR,
     ZC_CX_RET_A64_QUAD,
     ZC_CX_RET_RV_QUAD_SRET,
+    ZC_CX_RET_HALF,
 } ZcComplexReturnKind;
 
 typedef struct {
@@ -60,6 +61,11 @@ typedef struct {
     ZcComplexReturnKind result;
 } ZcComplexLayout;
 
+/* _Float16 complex parts travel in FP registers, except on AArch32 and Win64. */
+static inline bool zc_cx_half_is_fp(const ZeroCCCompiler *c, bool is_half) {
+    return is_half && c->tgt.isa != ISA_AARCH32 && !c->is_win64_abi;
+}
+
 static inline ZcComplexLayout zc_complex_layout(const ZeroCCCompiler *c, size_t part,
                                                 size_t object, bool floating) {
     ZcComplexLayout l = { .part_bytes = part, .object_bytes = object ? object : 2 * part,
@@ -70,6 +76,8 @@ static inline ZcComplexLayout zc_complex_layout(const ZeroCCCompiler *c, size_t 
         return l;
     }
     l.fp_units = part == 4 && zc_target_complex_float_in_single_fp_reg(c) ? 1 : 2;
+    if (part == 2 && c->tgt.isa == ISA_X86_64) l.fp_units = 1;
+    if (part == 2 && c->tgt.isa != ISA_AARCH32) l.result = ZC_CX_RET_HALF;
     if (part == 4 && c->tgt.isa == ISA_X86_64) l.result = ZC_CX_RET_PACKED_F32;
     if (part == 4 && c->tgt.isa == ISA_AARCH32) l.result = ZC_CX_RET_A32_SPAIR;
     if (part == 16 && c->tgt.isa == ISA_AARCH64) l.result = ZC_CX_RET_A64_QUAD;
@@ -84,7 +92,8 @@ static inline ZcComplexLayout zc_complex_result_layout(const ZeroCCCompiler *c,
                                                        const ZeroCCType *type,
                                                        bool recognize_ld_marker) {
     const ZeroCCType *el = type->base;
-    bool fp = zero_cc_type_is_floating(el) || (el && recognize_ld_marker && el->is_long_double);
+    bool fp = zero_cc_type_is_floating(el) || (el && recognize_ld_marker && el->is_long_double) ||
+              zc_cx_half_is_fp(c, el && el->is_half);
     size_t part = el && el->size ? el->size : (fp ? 8 : 4);
     return zc_complex_layout(c, part, type->size, fp);
 }
@@ -92,7 +101,7 @@ static inline ZcComplexLayout zc_complex_result_layout(const ZeroCCCompiler *c,
 static inline ZcComplexArgRoute zc_complex_rv64_arg_route(size_t part, bool anonymous,
                                                          int fp_left) {
     if (part == 16) return ZC_CX_ARG_RV64_QUAD_REF;
-    if (part == 4 || part == 8)
+    if (part == 2 || part == 4 || part == 8)
         return anonymous || fp_left < 2 ? ZC_CX_ARG_RV64_GP : ZC_CX_ARG_RV64_FP;
     return ZC_CX_ARG_DEFAULT;
 }
@@ -120,6 +129,8 @@ static inline ZcComplexArgRoute zc_complex_arg_route(const ZeroCCCompiler *c, Zc
         return ZC_CX_ARG_RV64_QUAD_REF;
     if (c->tgt.isa == ISA_AARCH64 && part == 16)
         return ZC_CX_ARG_A64_HFA;
+    if (part == 2 && (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32))
+        return zc_complex_rv64_arg_route(part, anonymous, fp_left);
     if (nested) return ZC_CX_ARG_DEFAULT;
     if (c->tgt.isa == ISA_RISCV64) return zc_complex_rv64_arg_route(part, anonymous, fp_left);
     if (c->tgt.isa == ISA_AARCH64 && (part == 2 || part == 4 || part == 8 || part == 16))
@@ -140,8 +151,10 @@ static inline ZcComplexLayout zc_complex_call_layout(const ZeroCCCompiler *c,
                                                      const TypeInfo *actual_elem) {
     size_t part = zc_complex_call_part(formal_elem, actual_elem);
     bool fp = formal_elem ? (zero_cc_type_is_floating(formal_elem) ||
+               zc_cx_half_is_fp(c, formal_elem->is_half) ||
                (c->tgt.isa == ISA_AARCH64 && (formal_elem->is_half || formal_elem->is_bf16))) :
-              actual_elem ? type_is_floating(actual_elem) : true;
+              actual_elem ? type_is_floating(actual_elem) ||
+                            zc_cx_half_is_fp(c, actual_elem->is_half) : true;
     if (fp && part != 2 && part != 4 && part != 8 && part != 16) part = 8;
     if (!fp && part != 1 && part != 2 && part != 4 && part != 8) part = 4;
     return zc_complex_layout(c, part, 0, fp);

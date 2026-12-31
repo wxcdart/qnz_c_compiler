@@ -11,6 +11,7 @@
 #include "zero_cc/ir/lowering/abi_call_arg.h"
 #include "zero_cc/ir/lowering/abi_place.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
+#include "zero_cc/ir/lowering/cx_half_abi.h"
 #include "zero_cc/ir/lowering/a64_var_hfa_lower.h"
 #include "zero_cc/ir/lowering/x87_ext80_complex.h"
 #include "zero_cc/core/lto.h"
@@ -1849,7 +1850,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
         bool ret_cx_type = (cur_fn2 && zero_cc_type_is_complex(&cur_fn2->return_type));
         if (ret_cx_type) {
             ZcComplexLayout layout = zc_complex_result_layout(c, &cur_fn2->return_type, true);
-            bool ret_cx_is_fp = layout.floating;
+            bool ret_cx_is_fp = layout.floating && !(layout.result == ZC_CX_RET_HALF && cur_fn2->is_ms_abi);
             size_t ret_esz = layout.part_bytes, ret_csz = layout.object_bytes;
             /* Sprint 834: AArch32 _Complex float returns in s0/s1;
              * a variadic AArch32 floating _Complex return is sret. */
@@ -2007,7 +2008,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             if (ret_cx_is_fp) {
                 int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)ret_esz);
                 int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
-                if (layout.result == ZC_CX_RET_PACKED_F32) {
+                if (layout.result == ZC_CX_RET_HALF) {
+                    zc_cx_half_ret_regs(c, caddr, true);
+                } else if (layout.result == ZC_CX_RET_PACKED_F32) {
                     /* psABI: a _Complex float return is ONE register - real
                      * in the low 32 bits, imaginary in the HIGH 32 bits.
                      * The stack object already holds that exact 8-byte bit

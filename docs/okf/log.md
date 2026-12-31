@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-31 — Updated `isa-backends.md`
+- **Sprint 1496** — `_Complex _Float16` argument and return placement.
+
+## 2026-12-31 — Updated `isa-backends.md`
 - **Sprint 1495** — 16-byte integer complex placement; ILP32 aligned records.
 
 ## 2026-12-31 — Updated `isa-backends.md`
@@ -478,6 +481,3 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1284: grouped record values in elided brace lists.
-
-## 2026-12-25 — Updated `isa-backends.md`
-- Sprint 1283: nested functions with quad values.

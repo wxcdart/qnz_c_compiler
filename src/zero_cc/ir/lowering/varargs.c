@@ -187,7 +187,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                      * named value's second half. x86-64 _Complex long double is the stack case above. */
                     const ZeroCCType *el = ps->type.base;
                     ZcComplexLayout layout = zc_complex_layout(c, el->size, ps->type.size,
-                                                                 zero_cc_type_is_floating(el) || el->is_long_double);
+                                                                 zero_cc_type_is_floating(el) || el->is_long_double ||
+                                                                 zc_cx_half_is_fp(c, el->is_half));
                     ZcComplexArgRoute route = zc_complex_arg_route(c, layout, fn->is_nested, false, fp_regs - fp_idx);
                     if (route == ZC_CX_ARG_RV64_FP || route == ZC_CX_ARG_RV64_GP ||
                         route == ZC_CX_ARG_RV64_QUAD_REF) {
@@ -484,7 +485,8 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         if (t_t && t_t->kind == TYPE_KIND_COMPLEX) {
             TypeInfo *el = t_t->details.array.base;
             ZcComplexLayout layout = zc_complex_layout(c, el ? type_size(el) : 8, 0,
-                                                         el ? type_is_floating(el) : true);
+                                                         !el || type_is_floating(el) ||
+                                                         (c->tgt.isa == ISA_X86_64 && zc_cx_half_is_fp(c, el->is_half)));
             size_t el_sz = layout.part_bytes;
             bool el_fp = layout.floating;
             ZeroCCFunction *va_fn = zero_cc_get_current_fn(c);

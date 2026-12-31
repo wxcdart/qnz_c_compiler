@@ -6,6 +6,7 @@
 #include "zero_cc/ir/lowering/rv64_va_arg_lower.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/x87_ext80_complex.h"
+#include "zero_cc/ir/lowering/cx_half_abi.h"
 
 /* Sprint 400: complex return: materialize the {real, imag} pair into an aligned stack object and hand back its address. Stores the result temp in *out_temp and returns true when the call returns a _Complex value. */
 bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_x87_long_double_abi, bool callee_uses_sret, int *out_temp) {
@@ -87,7 +88,9 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
                 Instr *li = (Instr*)&ir_get_buffer(c)[call_ir_idx];
                 li->call_ret_size = (uint8_t)(csz & 0xFF);
             }
-            if (layout.result == ZC_CX_RET_PACKED_F32) {
+            if (layout.result == ZC_CX_RET_HALF) {
+                zc_cx_half_ret_regs(c, caddr, false);
+            } else if (layout.result == ZC_CX_RET_PACKED_F32) {
                 /* x86 ABI: real low32 / imag high32 = object layout. */
                 ir_emit_vstoresd(c, (uint32_t)caddr, (uint32_t)VREG_F0);
             } else if (cesz == 4) {

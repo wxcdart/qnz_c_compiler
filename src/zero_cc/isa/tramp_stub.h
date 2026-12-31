@@ -73,11 +73,19 @@ static inline bool zero_cc_tramp_unit_is_fp_isa(const ZeroCCType *t, ZeroCCISA i
     return zero_cc_tramp_unit_is_fp(t);
 }
 
+/* x86-64 SysV: a _Complex _Float16 is one XMM eightbyte. */
+static inline bool zc_tramp_x86_cx_half(const ZeroCCCompiler *c, const ZeroCCFunction *nf,
+                                        const ZeroCCType *t) {
+    return c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && !nf->is_ms_abi && t->is_complex &&
+           t->base && t->base->is_half;
+}
+
 /* A user parameter of a nested function: scalar float/double, or on x86-64
  * a one-word float/double record, which also arrives in an XMM register. */
 static inline bool zc_tramp_param_is_fp(const ZeroCCCompiler *c, const ZeroCCFunction *nf,
                                         const ZeroCCType *t) {
-    return zero_cc_tramp_unit_is_fp_isa(t, c->tgt.isa) || zc_sysv_sse8(c, t, nf->is_ms_abi);
+    return zero_cc_tramp_unit_is_fp_isa(t, c->tgt.isa) || zc_sysv_sse8(c, t, nf->is_ms_abi) ||
+           zc_tramp_x86_cx_half(c, nf, t);
 }
 
 /* Stack words of a parameter that is MEMORY class at 16 bytes or less, else 0. */

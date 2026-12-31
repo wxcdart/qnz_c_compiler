@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1496: `_Complex _Float16` now crosses calls like GCC on x86-64, AArch64 and RISC-V. It
+  was passed in integer registers (x86-64, RISC-V) or returned and read by `va_arg` in the wrong
+  place (AArch64), so mixed GCC/ZeroCC code got wrong values. Records holding it follow too.
+
 - Sprint 1495: `_Complex long long` now matches GCC on 64-bit targets. `va_arg` read the wrong
   words on AArch64 and RISC-V 64, and with one argument register left the value was split between
   the register and the stack on x86-64 and AArch64. On AArch32 and RISC-V 32, a record with an
