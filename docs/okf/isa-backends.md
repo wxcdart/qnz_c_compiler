@@ -38,6 +38,8 @@ Sprint 1468: `zc_abi_sysv_unaligned_record` covers records of 8 bytes or less to
 
 Sprint 1470: `va_arg` of a vector under 8 bytes reads the word, so `zc_va_arg_small_vector` gives it a frame slot and returns the slot's address, which is what vector values are. RV64's `va_arg` already returns an address and is left alone. Win64 nested functions with these types stay in the ratchet.
 
+Sprint 1471: every integer `_Complex` parameter on a 32-bit target uses 4-byte words, including `_Complex char` and `_Complex short`. They were read at an 8-byte stack stride. Matrix types `cchar` and `cshort` cover them.
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler

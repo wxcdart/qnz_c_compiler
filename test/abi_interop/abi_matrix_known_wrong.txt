@@ -47,11 +47,13 @@ win64 zg Vec2f: compile-nest
 win64 zg Vec2i: compile-nest
 win64 zg Vec2x2: compile-nest
 win64 zg bool: compile-nest
+win64 zg cchar: compile-nest
 win64 zg cdouble: compile-nest
 win64 zg cfloat: compile-nest
 win64 zg char: compile-nest
 win64 zg cint: compile-nest
 win64 zg cldouble: compile-nest
+win64 zg cshort: compile-nest
 win64 zg double: compile-nest
 win64 zg float: compile-nest
 win64 zg int: compile-nest
@@ -115,11 +117,13 @@ win64 zz Vec2f: compile-nest
 win64 zz Vec2i: compile-nest
 win64 zz Vec2x2: compile-nest
 win64 zz bool: compile-nest
+win64 zz cchar: compile-nest
 win64 zz cdouble: compile-nest
 win64 zz cfloat: compile-nest
 win64 zz char: compile-nest
 win64 zz cint: compile-nest
 win64 zz cldouble: compile-nest
+win64 zz cshort: compile-nest
 win64 zz double: compile-nest
 win64 zz float: compile-nest
 win64 zz int: compile-nest

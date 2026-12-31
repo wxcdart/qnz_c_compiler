@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1471: on AArch32 and RV32, `_Complex char` and `_Complex short` parameters that arrive
+  on the stack (or after other stack arguments) no longer read the wrong value.
+
 - Sprint 1470: `va_arg` of a vector smaller than 8 bytes (such as a `char` `vector_size(4)`) no
   longer crashes the compiled program.
 

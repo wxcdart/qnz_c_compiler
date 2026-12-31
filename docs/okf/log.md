@@ -13,6 +13,10 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-30 — Updated `isa-backends.md`
+- **Sprint 1471** — ILP32 `_Complex char`/`short` parameters read from the
+  right register/stack word; matrix gains `cchar`, `cshort`.
+
+## 2026-12-30 — Updated `isa-backends.md`
 - **Sprint 1470** — `va_arg` of a vector under 8 bytes no longer crashes;
   matrix gains `v4qi`, `v2hi`, `v2qi`.
 

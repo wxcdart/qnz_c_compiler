@@ -988,7 +988,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                  * > 8 bytes (_Complex long, 16B) consumes 2 consecutive GPRs (real then imag). */
                 /* 32-bit targets: every 4-byte word is its own register or
                  * stack word (real half first), 4-byte stack stride. */
-                bool cx32 = zc_target_is_32bit(c) && sym->type.size > 4;
+                /* That includes _Complex char/short, under one word (1471). */
+                bool cx32 = zc_target_is_32bit(c);
                 /* Sprint 1022: AAPCS32 align-8 composite starts on an
                  * even core register (r2/r3 after an sret r0) or an
                  * even stack word; skip the dummy word. */
