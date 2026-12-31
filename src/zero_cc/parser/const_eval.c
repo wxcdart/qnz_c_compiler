@@ -366,6 +366,30 @@ size_t zero_cc_sizeof_ident_size(ZeroCCCompiler *c, size_t *pos, bool has_paren,
     return ty.size;
 }
 
+/* C11 6.5.3.4p1: sizeof/_Alignof shall not be applied to an incomplete
+ * type.  A zero-size struct/union with no members is also how a GNU empty
+ * struct looks, so the tag counts as never defined only when no `name {`
+ * appears anywhere in the unit. */
+bool zc_type_is_never_defined(ZeroCCCompiler *c, const ZeroCCType *t)
+{
+    while (t && t->tag == TYPE_ARRAY)
+        t = t->base;
+    if (!t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || t->size ||
+        t->member_count || !t->struct_name[0] ||
+        strncmp(t->struct_name, "__anon_", 7) == 0)
+        return false;
+    for (size_t i = 0; i + 1 < c->lex.token_count; i++) {
+        if (c->lex.tokens[i].type != TK_IDENT ||
+            strcmp(c->lex.tokens[i].str_val, t->struct_name) != 0)
+            continue;
+        const ZeroCCToken *next = &c->lex.tokens[i + 1];
+        if (next->type == TK_LBRACE ||
+            (next->type == TK_IDENT && strncmp(next->str_val, "__attribute", 11) == 0))
+            return false;
+    }
+    return true;
+}
+
 size_t zero_cc_sizeof_ident_align(ZeroCCCompiler *c, size_t *pos, bool has_paren) {
     if (c->lex.tokens[*pos].type != TK_IDENT) return 0;
     const char *name = c->lex.tokens[*pos].str_val;
@@ -514,6 +538,8 @@ int64_t eval_sizeof(ZeroCCCompiler *c, size_t *pos)
     if (!is_type_operand || sz_paren_done) {
         ty = zc_type_symbol_postfix(c, pos, ty);
     }
+    if (zc_type_is_never_defined(c, &ty))
+        diag_report_error_at_token(c, "'sizeof' applied to an incomplete type");
     return ty.size;
 }
 
@@ -538,6 +564,8 @@ int64_t eval_alignof(ZeroCCCompiler *c, size_t *pos)
     }
     if (ty.is_bitfield)
         diag_report_error_at_token(c, "'_Alignof' applied to a bit-field");
+    if (zc_type_is_never_defined(c, &ty))
+        diag_report_error_at_token(c, "'_Alignof' applied to an incomplete type");
     if (has_paren && c->lex.tokens[*pos].type == TK_RPAREN) (*pos)++;
     return ty.align ? ty.align : 1;
 }

@@ -1384,6 +1384,8 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 ty = zc_type_symbol_postfix(c, &pos, ty);
             }
             c->lex.token_pos = pos;
+            if (zc_type_is_never_defined(c, &ty))
+                diag_report_error_at_token(c, "'sizeof' applied to an incomplete type");
             size_t sz = ty.size;
             /* Sprint 1440/1467: sizeof of a VLA member (direct, arrow,
              * deref, array element, or through typeof) is its captured
@@ -1481,6 +1483,8 @@ ASTRef parse_unary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
             }
             if (ty.is_bitfield)
                 diag_report_error_at_token(c, "'_Alignof' applied to a bit-field");
+            if (zc_type_is_never_defined(c, &ty))
+                diag_report_error_at_token(c, "'_Alignof' applied to an incomplete type");
             if (has_paren && pos < c->lex.token_count && c->lex.tokens[pos].type == TK_RPAREN) pos++;
             c->lex.token_pos = pos;
             size_t align = ty.align ? ty.align : 1;
