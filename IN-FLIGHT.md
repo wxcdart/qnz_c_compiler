@@ -10,6 +10,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1464 | [Joint 8 linker script validation fails loudly](in-flight/1464.md) | Develop | claimed | `b6db70d9f34c415732d335b4c3f48c9410b55196` | 2027-01-06T18:55:20-05:00 | after 1463 |
 | 1465 | [Joint 4 virtual headers vs musl differential probe](in-flight/1465.md) | Develop | claimed | `b6db70d9f34c415732d335b4c3f48c9410b55196` | 2027-01-06T18:55:20-05:00 | after 1464 |
+| 1466 | [Fix two QEMU differential mismatches on main](in-flight/1466.md) | Instinct compiler lane | claimed | `69afaf6a1f2a72b5213cff70dea5831430ebb326` | 2027-01-06T19:14:45-05:00 |  |
 
 ## Parked claims
 
