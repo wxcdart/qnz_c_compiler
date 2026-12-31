@@ -13,6 +13,7 @@
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/linker/pe_unwind.h"
 #include "zero_cc/linker/pe_data_ref.h"
+#include "zero_cc/driver/elf_constructors.h"
 
 static inline uint32_t pe_align_up(uint32_t val, uint32_t align) {
     if (align == 0) return val;
@@ -359,6 +360,15 @@ static int compare_export_items(const void *a, const void *b) {
     return strcmp(ea->name, eb->name);
 }
 
+
+static size_t pe_emit_call(uint8_t *dst, size_t at, size_t stub_size,
+                           uint32_t target_off) {
+    dst[at] = 0xE8;
+    int32_t disp = (int32_t)(stub_size + target_off - (at + 5));
+    memcpy(dst + at + 1, &disp, 4);
+    return at + 5;
+}
+
 bool zero_cc_pe_write_binary_from_comp(const char *filename,
                                        ZeroCCCompiler *comp,
                                        const ZeroCCPeOptions *opts)
@@ -592,7 +602,22 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     uint32_t file_align = ZERO_CC_PE_FILE_ALIGNMENT;
     uint32_t sec_align = ZERO_CC_PE_SECTION_ALIGNMENT;
 
-    size_t stub_size = is_dll ? 16 : 32;
+    uint32_t ctor_offs[256], dtor_offs[256];
+    size_t nctor = zc_startup_offsets(comp, ZC_STARTUP_CTOR, ctor_offs, 256),
+           ndtor = zc_startup_offsets(comp, ZC_STARTUP_DTOR, dtor_offs, 256);
+    if (is_dll && ndtor > 0) {
+        fprintf(stderr, "zerocc: error: destructor is not supported in pe mode "
+                        "(--pe -shared DLL teardown)\n");
+        return false;
+    }
+    if (nctor > 256 || ndtor > 256) {
+        fprintf(stderr, "zerocc: error: too many constructors/destructors in pe mode (--pe)\n"); return false;
+    }
+    /* Stub: sub rsp,40; ctors; main; mov ebx,eax; dtors; ExitProcess. */
+    size_t stub_raw = is_dll ? (4 + 5 * nctor + 5 + 4 + 1)
+                             : (4 + 5 * nctor + 5 + 2 + 5 * ndtor + 2 + 6 + 1);
+    size_t stub_size = (stub_raw + 15) & ~(size_t)15;
+    if (stub_size < (is_dll ? 16u : 32u)) stub_size = is_dll ? 16 : 32;
     size_t thunks_size = num_imports * 8;
     size_t total_text_size = stub_size + comp->out.text_section.length + thunks_size;
 
@@ -800,30 +825,39 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
         return false;
     }
 
-    if (is_dll) {
-        if (entry_found) {
-            full_text[0] = 0xE8;
-            int32_t disp = (int32_t)(stub_size + entry_offset - 5);
-            memcpy(full_text + 1, &disp, 4);
-            full_text[5] = 0xC3;
+    {
+        size_t at = 0;
+        full_text[at++] = 0x48; full_text[at++] = 0x83; full_text[at++] = 0xEC; full_text[at++] = 0x28;
+        for (size_t i = 0; i < nctor; i++)
+            at = pe_emit_call(full_text, at, stub_size, ctor_offs[i]);
+        if (is_dll) {
+            if (entry_found) {
+                at = pe_emit_call(full_text, at, stub_size, entry_offset);
+            } else {
+                full_text[at++] = 0xB8; full_text[at++] = 0x01;
+                full_text[at++] = 0x00; full_text[at++] = 0x00;
+                full_text[at++] = 0x00; /* mov eax,1 */
+            }
+            full_text[at++] = 0x48; full_text[at++] = 0x83;
+            full_text[at++] = 0xC4; full_text[at++] = 0x28; /* add rsp,40 */
+            full_text[at++] = 0xC3;
         } else {
-            full_text[0] = 0xB8; full_text[1] = 0x01; /* mov eax, 1; ret */
-            full_text[5] = 0xC3;
+            at = pe_emit_call(full_text, at, stub_size, entry_offset);
+            full_text[at++] = 0x89; full_text[at++] = 0xC3; /* mov ebx,eax */
+            for (size_t i = 0; i < ndtor; i++)
+                at = pe_emit_call(full_text, at, stub_size, dtor_offs[i]);
+            full_text[at++] = 0x89; full_text[at++] = 0xD9; /* mov ecx,ebx */
+            full_text[at++] = 0xFF; full_text[at++] = 0x15;
+            size_t exit_idx = 0;
+            for (size_t j = 0; j < num_imports; j++) {
+                if (strcmp(imports[j].name, "ExitProcess") == 0) { exit_idx = j; break; }
+            }
+            int32_t iat_disp = (int32_t)(imports[exit_idx].iat_rva -
+                                         (text_rva + at + 4));
+            memcpy(full_text + at, &iat_disp, 4);
+            at += 4;
+            full_text[at++] = 0xC3;
         }
-    } else {
-        full_text[0] = 0x48; full_text[1] = 0x83; full_text[2] = 0xEC; full_text[3] = 0x28;
-        full_text[4] = 0xE8;
-        int32_t call_main_disp = (int32_t)(stub_size + entry_offset - 9);
-        memcpy(full_text + 5, &call_main_disp, 4);
-        full_text[9] = 0x89; full_text[10] = 0xC1;
-        full_text[11] = 0xFF; full_text[12] = 0x15;
-        size_t exit_idx = 0;
-        for (size_t j = 0; j < num_imports; j++) {
-            if (strcmp(imports[j].name, "ExitProcess") == 0) { exit_idx = j; break; }
-        }
-        int32_t iat_disp = (int32_t)(imports[exit_idx].iat_rva - (text_rva + 17));
-        memcpy(full_text + 13, &iat_disp, 4);
-        full_text[17] = 0xC3;
     }
 
     if (comp->out.text_section.data && comp->out.text_section.length > 0) {

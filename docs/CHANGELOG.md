@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Sprint 1482: Joint 5 residual 1. PE executables now run constructors
+  (ascending priority) and destructors (exact reverse) from the CRT
+  stub; PE DLL constructors run on load. Mach-O constructor/destructor,
+  PE DLL destructors, and PE multi-object constructors diagnose loudly
+  by mode instead of being silently dropped (Mach-O `__mod_init_func`
+  emission and writable-data foreign-loader execution remain open).
+
 - Sprint 1476: Joint 5 slice 3. The driver/link-mode matrix
   (`tools/verify/driver_mode_matrix.py`) now runs in the CI heavy tier
   (`.github/workflows/heavy.yml`, path-filtered including

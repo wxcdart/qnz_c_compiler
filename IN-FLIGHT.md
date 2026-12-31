@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1482 | [Joint 5 PE/Mach-O constructor/destructor startup](in-flight/1482.md) | Develop | claimed | `8c6e9f35` | 2027-01-06T23:20:00-05:00 | 1 |
 | 1488 | [Joint 14 optimizer contracts and strict-FP inventory and plan](in-flight/1488.md) | Walter Chang | implementing | `63e14d24355dade2be1f56fdb1f3b514de9b1e18` | 2027-01-01T04:31:18Z | 1 |
 | 1483 | [zero_rt _exit and _Exit](in-flight/1483.md) | Develop | claimed | `8c6e9f35` | 2027-01-06T23:20:00-05:00 | 2 after 1482 |
 | 1489 | [Joint 14 opt_licm_store_hoist must-execute and non-zero-trip safety](in-flight/1489.md) | Walter Chang | claimed | `63e14d24355dade2be1f56fdb1f3b514de9b1e18` | 2027-01-01T04:31:18Z | 2 after 1488 |

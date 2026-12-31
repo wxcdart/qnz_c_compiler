@@ -13,6 +13,7 @@
 #include "zero_cc/linker/pe_writer.h"
 #include "zero_cc/linker/pe_data_ref.h"
 #include "zero_cc/linker/pe_unwind.h"
+#include "zero_cc/driver/elf_constructors.h"
 
 static uint32_t add_coff_symbol(ZeroCCCoffSymbol *syms, uint32_t *sym_count,
                                 char *strtab, uint32_t *strtab_size,
@@ -59,7 +60,7 @@ static uint32_t pe_coff_symbol_index(ZeroCCCoffSymbol *syms, uint32_t *sym_count
 
 bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *comp) {
     if (!filename || !comp) return false;
-
+    if (zc_reject_startup(comp, "pe", "--pe multi-object link")) return false;
     /* Build the unwind table before opening the output: a function
      * without a recorded prologue fails the compile, not the file. */
     ZcPeUnwindTable unwind;

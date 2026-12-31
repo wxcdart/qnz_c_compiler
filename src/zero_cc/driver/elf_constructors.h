@@ -145,4 +145,43 @@ static inline void zc_jit_run_startup(const ZeroCCCompiler *c, char *base, int k
         }
     }
 }
+
+/* Startup text offsets in run order (ctors ascending, dtors exact
+ * reverse); returns total count, storing up to cap.  PE stub consumer. */
+static inline size_t zc_startup_offsets(const ZeroCCCompiler *c, int kind,
+                                        uint32_t *out, size_t cap) {
+    int priorities[64];
+    size_t nprio = zc_startup_priorities(c, kind, priorities, 64);
+    size_t n = 0;
+    for (size_t p = 0; p < nprio; p++) {
+        int prio = kind == ZC_STARTUP_CTOR ? priorities[p]
+                                           : priorities[nprio - 1 - p];
+        for (size_t k = 0; k < c->syms.function_count; k++) {
+            size_t i = kind == ZC_STARTUP_CTOR
+                           ? k : c->syms.function_count - 1 - k;
+            const ZeroCCFunction *fn = &c->syms.functions[i];
+            if (!zc_emits_startup(fn, kind) ||
+                zc_startup_priority(fn, kind) != prio)
+                continue;
+            if (n < cap) out[n] = (uint32_t)fn->text_offset;
+            n++;
+        }
+    }
+    return n;
+}
+
+/* Modes that cannot run startup entries diagnose by name. */
+static inline bool zc_reject_startup(const ZeroCCCompiler *c,
+                                     const char *mode, const char *spelling) {
+    for (int kind = 0; kind < 2; kind++)
+        for (size_t i = 0; i < c->syms.function_count; i++)
+            if (zc_emits_startup(&c->syms.functions[i], kind)) {
+                fprintf(stderr, "zerocc: error: %s is not supported in %s "
+                                "mode (%s)\n",
+                        kind == ZC_STARTUP_CTOR ? "constructor" : "destructor",
+                        mode, spelling);
+                return true;
+            }
+    return false;
+}
 #endif

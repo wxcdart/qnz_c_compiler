@@ -65,7 +65,11 @@ may still upgrade AOT to own-link/static before dispatch.
    0 silent cells; the known-silent ratchet is removed. Residuals:
    PE/Mach-O startup sections still do not run constructors (not
    probed here), and zero_rt has no `_exit`/`_Exit` (loud undefined
-   symbol in own-linker modes).
+   symbol in own-linker modes). Sprint 1482: PE exe/DLL constructors
+   and exe destructors run from the CRT stub in priority order;
+   Mach-O ctor/dtor, PE DLL destructors, and PE multi-object ctor/dtor
+   diagnose by mode. Mach-O writable-data execution segfaults in the
+   foreign loader even without constructors (pre-existing).
 2. **Loud, acceptable shape:** text/object modes leave `zc_*` helper
    references for the user's link (undefined-reference at gcc link);
    own-linker modes reject `.tdata` (TLS) and custom sections by name;

@@ -11,7 +11,7 @@
 #include "zero_cc.h"
 #include "zero_cc/linker/macho_reader.h"
 #include "zero_cc/types/global_vars.h"
-
+#include "zero_cc/driver/elf_constructors.h"
 #define MACHO_PAGE_SIZE 0x1000U /* 4 KB standard page alignment */
 
 static inline uint32_t macho_align_up(uint32_t val, uint32_t align) {
@@ -1279,8 +1279,7 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
                                          ZeroCCCompiler *comp,
                                          const ZeroCCMachoOptions *opts)
 {
-    if (!filename || !comp) return false;
-
+    if (!filename || !comp || zc_reject_startup(comp, "macho", "--macho")) return false;
     bool is_dylib = opts ? opts->is_dylib : false;
 
     /* 1. Extract sections from compiler */
@@ -1542,7 +1541,7 @@ bool zero_cc_macho_write_dylib_from_comp(const char *filename, ZeroCCCompiler *c
 }
 
 bool zero_cc_macho_write_obj_from_comp(const char *filename, ZeroCCCompiler *comp) {
-    if (!filename || !comp) return false;
+    if (!filename || !comp || zc_reject_startup(comp, "macho", "--macho")) return false;
 
     const uint8_t *text_data = (const uint8_t *)comp->out.text_section.data;
     size_t text_size = comp->out.text_section.length;
