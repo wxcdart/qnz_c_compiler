@@ -242,13 +242,15 @@ static void zc_va_jump_if_one_fp_left(ZeroCCCompiler *c, int saved_off, int addr
     ir_emit_jmp(c, no);
 }
 
-void zc_va_read_cx_double(ZeroCCCompiler *c, int ap_addr, int obj) {
+/* The two eightbytes of a 16-byte complex share one bank (FP for _Complex
+ * double, GP for _Complex long long) and never straddle it and the stack. */
+void zc_va_read_cx_pair(ZeroCCCompiler *c, int ap_addr, int obj, bool fp) {
     int ptr_off = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, ptr_off, 16);
+    ir_emit_mov_imm(c, ptr_off, fp ? 16 : 0);
     int addr_ptr_field = zc_alloc_temp(c);
     ir_emit_add(c, addr_ptr_field, ap_addr, ptr_off);
     int end_off = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, end_off, 24);
+    ir_emit_mov_imm(c, end_off, fp ? 24 : 8);
     int addr_end_field = zc_alloc_temp(c);
     ir_emit_add(c, addr_end_field, ap_addr, end_off);
     c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 8;
@@ -265,8 +267,8 @@ void zc_va_read_cx_double(ZeroCCCompiler *c, int ap_addr, int obj) {
     ir_emit_store_64(c, end, addr_ptr_field);
     ir_emit_label(c, read);
     int re = zc_alloc_temp(c), im = zc_alloc_temp(c);
-    zc_va_read_unit(c, ap_addr, true, re);
-    zc_va_read_unit(c, ap_addr, true, im);
+    zc_va_read_unit(c, ap_addr, fp, re);
+    zc_va_read_unit(c, ap_addr, fp, im);
     ir_emit_store_64(c, re, obj);
     int o8 = zc_alloc_temp(c);
     ir_emit_mov_imm(c, o8, 8);

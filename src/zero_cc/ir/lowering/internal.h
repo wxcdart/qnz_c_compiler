@@ -557,7 +557,7 @@ void zc_cx_double_to_quad(ZeroCCCompiler *c, int addr, int val);
 bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t call_ir_idx, bool callee_uses_x87_long_double_abi, bool callee_uses_sret, int *out_temp);
 void lower_call_cx_word_slot(ZeroCCCompiler *c, int val, int gp_regs_avail, int *gp_stream, int *int_arg_idx, int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos, int *stack_arg_count);
 void zc_va_read_unit(ZeroCCCompiler *c, int ap_addr, bool fp, int dst);
-void zc_va_read_cx_double(ZeroCCCompiler *c, int ap_addr, int obj);
+void zc_va_read_cx_pair(ZeroCCCompiler *c, int ap_addr, int obj, bool fp);
 typedef struct {
     int32_t dst_off;
     unsigned bytes;

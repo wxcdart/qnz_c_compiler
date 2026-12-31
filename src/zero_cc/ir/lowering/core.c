@@ -983,12 +983,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                                     * two core words; save both lanes. */
                                    (c->tgt.isa == ISA_RISCV32 && zero_cc_type_is_vector(&sym->type) &&
                                     sym->type.size > 4 && sym->type.size <= 8))) {
-                /* Integer complex parameter:
-                 * <= 8 bytes (_Complex char/short/int) fits in 1 GPR.
-                 * > 8 bytes (_Complex long, 16B) consumes 2 consecutive GPRs (real then imag). */
-                /* 32-bit targets: every 4-byte word is its own register or
-                 * stack word (real half first), 4-byte stack stride. */
-                /* That includes _Complex char/short, under one word (1471). */
+                /* Integer complex parameter: <= 8 bytes fits one GPR, 16 bytes takes
+                 * two (real then imag). On 32-bit targets, char/short included (1471),
+                 * every 4-byte word is its own register or stack word, real first. */
                 bool cx32 = zc_target_is_32bit(c);
                 /* Sprint 1022: AAPCS32 align-8 composite starts on an
                  * even core register (r2/r3 after an sret r0) or an
@@ -1000,7 +997,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 }
                 if (c->tgt.isa == ISA_RISCV32 &&
                     (zero_cc_type_is_struct_or_union(&sym->type) || zero_cc_type_is_vector(&sym->type)) &&
-                    zc_a32_dword_aligned(&sym->type) && sym->type.size > 4 && sym->type.size <= 8 &&
+                    zc_rv32_dword_aligned(&sym->type) && sym->type.size > 4 && sym->type.size <= 8 &&
                     int_idx >= BE(c)->conv->int_arg_reg_count && (stack_idx & 1))
                     stack_idx++;
                 /* AAPCS32 C.5: no r3/stack split after a VFP overflow. */
@@ -1009,6 +1006,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                     sym->type.size > 4 && int_idx == 3 && stack_idx > 0) int_idx = 4;
                 int cx_chunk = cx32 ? 4 : 8;
                 int num_chunks = (int)((sym->type.size + (size_t)cx_chunk - 1) / (size_t)cx_chunk);
+                int cx_resume = zc_cx_int_pair_reserve(c, sym->type.size, is_ms_fn, &int_idx,
+                                                       BE(c)->conv->int_arg_reg_count);
                 for (int ch = 0; ch < num_chunks; ch++) {
                     int32_t chunk_off = sym->stack_offset - ch * cx_chunk;
                     if (int_idx < BE(c)->conv->int_arg_reg_count) {
@@ -1021,6 +1020,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         stack_idx++;
                     }
                 }
+                if (cx_resume >= 0) int_idx = cx_resume;
             } else if (is_half_fp) {
                 /* _Float16 parameter (x86-64, gcc xmm ABI): the binary16
                  * bits arrive in the low 16 bits of the next XMM register.

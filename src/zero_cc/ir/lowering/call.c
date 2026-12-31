@@ -1379,6 +1379,9 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 }
             } else {
                 /* 16B integer complex: 2 GPRs (real then imag) */
+                int cx_kept = *gp_stream;
+                bool cx_whole = zc_cx_int_pair_spills(c, 16, *callee_fn && (*callee_fn)->is_ms_abi, *gp_stream, gp_regs_avail);
+                if (cx_whole) *gp_stream = gp_regs_avail;
                 int val0 = zc_alloc_temp(c);
                 ir_emit_deref(c, val0, (*temp));
                 int_spill_stack_pos[(*int_arg_idx)] = ((*gp_stream) < gp_regs_avail) ? 255 : (uint8_t)((*stack_arg_count)++);
@@ -1391,7 +1394,6 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                     int_spill_offsets[(*int_arg_idx)] = slot0;
                     (*int_arg_idx)++;
                 }
-
                 int o2 = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, o2, (int)cesz);
                 int a2 = zc_alloc_temp(c);
@@ -1408,6 +1410,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                     int_spill_offsets[(*int_arg_idx)] = slot1;
                     (*int_arg_idx)++;
                 }
+                if (cx_whole && c->tgt.isa == ISA_X86_64) *gp_stream = cx_kept;
             }
         }
         return true;

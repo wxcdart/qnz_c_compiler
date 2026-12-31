@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-31 — Updated `isa-backends.md`
+- **Sprint 1495** — 16-byte integer complex placement; ILP32 aligned records.
+
+## 2026-12-31 — Updated `isa-backends.md`
 - **Sprint 1494** — AArch32 homogeneous aggregates; small vector alignment.
 
 ## 2026-12-31 — Updated `isa-backends.md`
@@ -478,6 +481,3 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-25 — Updated `isa-backends.md`
 - Sprint 1283: nested functions with quad values.
-
-## 2026-12-25 — Updated `isa-backends.md`
-- Sprint 1282: x86-64 one-word FP records use XMM registers (also `abi-sysv-x86_64.md`).

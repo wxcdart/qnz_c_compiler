@@ -52,7 +52,9 @@ Sprint 1492: on AArch32 a two-half record argument arrives as its packed word un
 
 Sprint 1493: the trampoline planners classify a scalar half as an FP argument (`zero_cc_tramp_unit_is_fp`, `zc_tramp_rv32_scalar_place`); past fa7 a RISC-V half stays in the integer convention, which the nested callee reads. This clears `nest-D7` for `f16`.
 
-Sprint 1494: `zc_a32_homogeneous_leaves` is the one AAPCS32 homogeneous-aggregate count (struct members add, union members take the widest, record arrays multiply, packing ignored). Half results stay out of VFP return (GCC returns only one lane). A packed homogeneous result is copied to an aligned slot before VLDR. Power-of-two vectors below 16 bytes align to their size.\n\n## Cross-target rules (intro-level)
+Sprint 1494: `zc_a32_homogeneous_leaves` is the one AAPCS32 homogeneous-aggregate count (struct members add, union members take the widest, record arrays multiply, packing ignored). Half results stay out of VFP return (GCC returns only one lane). A packed homogeneous result is copied to an aligned slot before VLDR. Power-of-two vectors below 16 bytes align to their size.\n\nSprint 1495: a 16-byte integer complex has 8-byte alignment (no even register pair in va_arg) and is never split between the last argument register and the stack on SysV x86-64 or AAPCS64 (`zc_cx_int_pair_spills`). ILP32 record alignment for variadic pairs follows the members, not an `aligned` attribute on the record type.
+
+## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler
   memory clobber, no hardware fence; both twins emit `pause`.

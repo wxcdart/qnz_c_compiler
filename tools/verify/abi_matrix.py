@@ -22,6 +22,8 @@ from isa_qemu_diff import ISAS, ZEROC, qemu_env
 RATCHET = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
                        "test", "abi_interop", "abi_matrix_known_wrong.txt")
 ILP32 = {"aarch32", "riscv32"}
+# Types ZeroCC rejects with a diagnostic on 32-bit targets.
+ILP32_MISSING = {"int128", "cllong"}
 CC_FLAGS = {"riscv32": ["-march=rv32gc", "-mabi=ilp32d"]}
 DIRECTIONS = ("zg", "gz", "zz")
 # "win64" is the x86-64 toolchain with every boundary function and function
@@ -115,6 +117,10 @@ TYPES = dict([
     record("Vec2f", "V2f v;", ".v[0]:f .v[1]:f"),
     record("Vec2i", "V2i v;", ".v[0]:i .v[1]:i"),
     record("Vec2x2", "V2f a; V2i b;", ".a[0]:f .a[1]:f .b[0]:i .b[1]:i"),
+    # Sprint 1495: a 16-byte integer complex is never split before the stack,
+    # and an aligned attribute on a record does not move ILP32 variadics.
+    scalar("cllong", "_Complex long long", "c"),
+    record("Al8c", "char a;", ".a:i", " __attribute__((aligned(8)))"),
     # Sprint 1494: AAPCS32 homogeneous aggregates and 8-byte vector alignment.
     record("NestD", "struct { double x, y; } p[2];", ".p[0].x:f .p[0].y:f .p[1].x:f .p[1].y:f"),
     record("PackFF", "float a; float b;", ".a:f .b:f", " __attribute__((packed))"),
@@ -408,7 +414,7 @@ def run_matrix(targets, levels, types=None, update=False, jobs=None):
     names = types or list(TYPES)
     tasks = []
     for target in targets:
-        usable = [n for n in names if not (n == "int128" and target in ILP32)]
+        usable = [n for n in names if not (n in ILP32_MISSING and target in ILP32)]
         for start in range(0, len(usable), BATCH):
             rows = rows_for(usable[start:start + BATCH], GROUPS, target)
             tasks += [(target, opt, rows) for opt in levels]
@@ -423,7 +429,7 @@ def run_matrix(targets, levels, types=None, update=False, jobs=None):
     # A row GCC itself gets wrong cannot judge ZeroCC.
     skipped = {(t, n, p) for t, n, p in control}
     found = {k for k in found if (k[0], k[2], k[3]) not in skipped}
-    total = sum(len(rows_for([n for n in names if not (n == "int128" and t in ILP32)],
+    total = sum(len(rows_for([n for n in names if not (n in ILP32_MISSING and t in ILP32)],
                              GROUPS, t)) for t in targets)
     for target, name, pos in sorted(skipped):
         print("  [control] %s %s %s: GCC-only build fails, row not judged" % (target, name, pos))

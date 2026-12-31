@@ -351,7 +351,8 @@ static inline const Abi32A32PairRule *zc_a32_unnamed_unit8_rule(ZeroCCCompiler *
 static inline bool zc_a32_dword_aligned_ti(ZeroCCCompiler *c, const TypeInfo *type) {
     if (!type_is_struct_or_union(type) || !type->details.record.tag) return type_align(type) >= 8;
     const ZeroCCType *record = zero_cc_find_struct(c, type->details.record.tag);
-    return record ? zc_a32_dword_aligned(record) : type_align(type) >= 8;
+    if (!record) return type_align(type) >= 8;
+    return c->tgt.isa == ISA_RISCV32 ? zc_rv32_dword_aligned(record) : zc_a32_dword_aligned(record);
 }
 
 
@@ -405,7 +406,7 @@ static inline void zc_rv32_align8_composite_pad(ZeroCCCompiler *c,
         int32_t *int_spill_offsets, uint8_t *int_spill_stack_pos,
         int *stack_arg_count) {
     if (c->tgt.isa != ISA_RISCV32 || (!is_struct_u && !is_vec8)) return;
-    bool pad_dword = is_vec8 || (pad_type ? zc_a32_dword_aligned(pad_type)
+    bool pad_dword = is_vec8 || (pad_type ? zc_rv32_dword_aligned(pad_type)
                                           : pad_ti && zc_a32_dword_aligned_ti(c, pad_ti));
     if (!pad_dword) return;
     if (unnamed) {

@@ -200,6 +200,9 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                         for (unsigned sl = 0; sl < layout.fp_units; sl++) {
                             if (fp_idx < fp_regs) fp_idx++; else stack_named++;
                         }
+                    } else if (zc_cx_int_pair_spills(c, ps->type.size, fn->is_ms_abi, gp_idx, gp_regs)) {
+                        stack_named += 2;
+                        if (c->tgt.isa == ISA_AARCH64) gp_idx = gp_regs;
                     } else {
                         int slots = ps->type.size > 8 ? 2 : 1;
                         for (int sl = 0; sl < slots; sl++) {
@@ -626,9 +629,9 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                          * A separate store at +el_sz would overwrite imag. */
                         zc_va_read_unit(c, ap_addr, false, rv);
                         ir_emit_store_64(c, rv, obj);
-                    } else if (el_fp && el_sz == 8 && csz == 16 &&
+                    } else if (el_sz == 8 && csz == 16 &&
                                c->tgt.isa == ISA_X86_64 && !c->is_win64_abi) {
-                        zc_va_read_cx_double(c, ap_addr, obj);
+                        zc_va_read_cx_pair(c, ap_addr, obj, el_fp);
                     } else {
                         int iv = zc_alloc_temp(c);
                         zc_va_read_unit(c, ap_addr, el_fp, rv);

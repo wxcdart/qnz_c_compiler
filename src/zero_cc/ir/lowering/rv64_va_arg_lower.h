@@ -49,7 +49,8 @@ static inline int zc_lower_rv64_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     bool vector = t && type_is_vector(t);
     bool model_double = t && (t->is_long_double || t->is_float128);
     int span = vla ? 16 : !indirect && !model_double && bytes > 8 ? 16 : 8;
-    bool align_pair = !indirect && !model_double && t && type_align(t) > 8;
+    bool align_pair = !indirect && !model_double && t &&
+        type_align(t->kind == TYPE_KIND_COMPLEX ? t->details.array.base : t) > 8;
     int slot = zc_rv64_va_take(c, ap, span, align_pair);
     int result = zc_alloc_temp(c);
     if (indirect) {

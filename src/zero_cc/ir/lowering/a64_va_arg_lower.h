@@ -96,7 +96,7 @@ static inline int zc_lower_a64_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     /* A record's padding rule follows its natural alignment, not an
      * aligned attribute on the record type. */
     bool aligned = !indirect && t && (record ? span > 8 && zc_a64_even_arg(c, NULL, t)
-                                             : type_align(t) > 8);
+                                             : type_align(complex ? t->details.array.base : t) > 8);
     int slot = zc_va_a64_slot(c, ap, fp, fp ? 1 : (span > 8 ? 2 : 1),
                              span ? span : 8, aligned, TEMP_NONE);
     int result = zc_alloc_temp(c);

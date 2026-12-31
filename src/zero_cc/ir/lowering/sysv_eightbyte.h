@@ -138,6 +138,25 @@ static inline bool zc_sysv_cx_spills(const ZeroCCCompiler *c, size_t part, bool 
            fp_used == fp_regs - 1;
 }
 
+/* Sprint 1495: a 16-byte integer complex is never split between the last
+ * argument register and the stack (SysV x86-64, AAPCS64 C.13). Returns true
+ * when it goes wholly to the stack; SysV leaves the register free. */
+static inline bool zc_cx_int_pair_spills(const ZeroCCCompiler *c, size_t bytes, bool ms_abi,
+                                         int gp_used, int gp_regs) {
+    return bytes == 16 && gp_used == gp_regs - 1 &&
+           (c->tgt.isa == ISA_AARCH64 || zc_sysv_record_needs_fit(c, bytes, ms_abi));
+}
+
+/* For such a parameter, moves *gp past the registers so both words go to the
+ * stack. Returns the cursor to restore afterwards, or -1 if nothing moved. */
+static inline int zc_cx_int_pair_reserve(const ZeroCCCompiler *c, size_t bytes, bool ms_abi,
+                                         int *gp, int gp_regs) {
+    if (!zc_cx_int_pair_spills(c, bytes, ms_abi, *gp, gp_regs)) return -1;
+    int resume = c->tgt.isa == ISA_X86_64 ? *gp : gp_regs;
+    *gp = gp_regs;
+    return resume;
+}
+
 /* Decoupled ABI query: check if an 8B unit of a struct/union is an FP/SSE class unit */
 static inline bool zc_abi_unit_is_fp(ZeroCCCompiler *c, const TypeInfo *t, int u) {
     if (!zc_target_traits(c)->struct_units_split_fp) return false;

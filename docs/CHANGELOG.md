@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1495: `_Complex long long` now matches GCC on 64-bit targets. `va_arg` read the wrong
+  words on AArch64 and RISC-V 64, and with one argument register left the value was split between
+  the register and the stack on x86-64 and AArch64. On AArch32 and RISC-V 32, a record with an
+  `aligned(8)` attribute is no longer moved to an even slot when passed variadically.
+
 - Sprint 1494: GNU vectors smaller than 16 bytes are now aligned to their size, as GCC does, on
   every target. Records holding them changed size or layout before (`{V2f; float}` was 12 bytes,
   not 16). On AArch32, record arrays, unions and packed records of floats or doubles are passed and

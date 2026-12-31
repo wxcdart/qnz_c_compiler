@@ -204,6 +204,13 @@ static inline bool zc_a32_dword_aligned(const ZeroCCType *t) {
     return (widest >= 8 && t->align >= 8) || (has_vec8 && t->align != 1);
 }
 
+/* The RISC-V psABI, unlike AAPCS32, does count an aligned attribute on the
+ * record itself (Sprint 1495, matches GCC). */
+static inline bool zc_rv32_dword_aligned(const ZeroCCType *t) {
+    return zc_a32_dword_aligned(t) ||
+           ((t->tag == TYPE_STRUCT || t->tag == TYPE_UNION) && t->align >= 8);
+}
+
 /* Sprint 825: non-HFA composite competitor (F5, MixDF): AAPCS32 passes
  * it by value in core registers/stack words, not zerocc's hidden
  * pointer for >8B aggregates. */
