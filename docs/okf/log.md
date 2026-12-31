@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-31 — Updated `build-and-verification.md`
+- **Sprint 1498** — Joint 5 probe: helper note scoped to exact runtime helpers (1485 header-coverage breakage), unimplemented `-f`/`-m` warn, `-m32` diagnosed.
+
 ## 2026-12-31 — Updated `isa-backends.md`
 - **Sprint 1496** — `_Complex _Float16` argument and return placement.
 

@@ -55,6 +55,9 @@ Build mechanics worth knowing:
   Sprint 1487: atomic is_128 flag clear (type-tag stderr leak).
   Sprint 1486: weak function alias all non-shared modes.
   Sprint 1485: text/object zc_* helper note with remedy.
+  Sprint 1498: note scoped to exact runtime helpers (1485 broke
+  header coverage on user zc_* prototypes); unimplemented -f/-m warn,
+  -m32 errors.
   Sprint 1484: own-linker custom sections + x86-64 TLS (zerocc-link).
   Sprint 1483: zero_rt `_exit`/`_Exit` (no atexit/fini).
   Sprint 1482: PE startup stub runs ctor/dtor in priority order;

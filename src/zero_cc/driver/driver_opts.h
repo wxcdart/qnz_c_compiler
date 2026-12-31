@@ -911,11 +911,22 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                  strcmp(arg, "-fno-PIE") == 0 || strcmp(arg, "-fno-pie") == 0) {
             opts->pic_flag = NULL;
         }
+        else if (strcmp(arg, "-m32") == 0) {
+            /* Sprint 1498 (Joint 5 probe): -m32 was silently ignored,
+             * producing a 64-bit binary for a 32-bit request. */
+            fprintf(stderr, "zerocc: error: -m32 is not supported; "
+                            "use --target aarch32/riscv32 for 32-bit targets\n");
+            return -1;
+        }
         else if (arg[0] == '-' && arg[1] == 'f' && arg[2]) {
-            if (opts->verbose) fprintf(stderr, "zerocc: note: ignoring '%s' (flag not implemented yet)\n", arg);
+            /* Joint 5: unimplemented -f flags warn, never silently
+             * ignore (compat: still compile, like the -fPIC warning). */
+            fprintf(stderr, "zerocc: warning: ignoring '%s' "
+                            "(flag not implemented yet)\n", arg);
         }
         else if (arg[0] == '-' && arg[1] == 'm' && arg[2]) {
-            if (opts->verbose) fprintf(stderr, "zerocc: note: ignoring '%s' (machine tuning not implemented yet)\n", arg);
+            fprintf(stderr, "zerocc: warning: ignoring '%s' "
+                            "(machine tuning not implemented yet)\n", arg);
         }
         else if (strncmp(arg, "-std=", 5) == 0 || strncmp(arg, "--std=", 6) == 0) {
             const char *v = strncmp(arg, "--std=", 6) == 0 ? arg + 6 : arg + 5;

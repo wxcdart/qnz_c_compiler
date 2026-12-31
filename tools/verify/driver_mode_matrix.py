@@ -85,6 +85,10 @@ __attribute__((weak, alias("impl"))) int probe(void);
 __attribute__((visibility("hidden"))) int hidden_fn(void) { return 42; }
 int probe(void) { return hidden_fn(); }
 """,
+    "user_zc_proto": r"""
+void zc_header_stop(void);
+int probe(void) { return 42; }
+""",
     "section_used": r"""
 __attribute__((section(".mysec"), used)) static int val = 42;
 int probe(void) { return val; }
@@ -94,7 +98,7 @@ EXPECTED = {
     "ctor_dtor_prio": 12, "int128_helpers": 1027, "overflow128": 52,
     "atomic128": 83, "tls_scalar": 42, "tls_struct": 42, "nested_fn": 42,
     "complex128": 42, "setjmp": 42, "weak_alias": 42, "visibility": 42,
-    "section_used": 42,
+    "section_used": 42, "user_zc_proto": 42,
 }
 HEADER = "#include <stdio.h>\n#include <stdlib.h>\n#include <unistd.h>\n"
 MAIN = '\nint main(void) { printf("%d\\n", probe()); return 0; }\n'
@@ -158,6 +162,8 @@ def cell(zerocc, mode, name, src, opt, td):
     elif mode == "text":
         asm = os.path.join(td, "probe.s")
         rc, out = run([zerocc, "-S", opt, lib_src, "-o", asm], env)
+        if name == "user_zc_proto" and rc == 0 and "note:" in out:
+            return "SILENT", [f"stderr: {out}"]
         if rc == 0:
             rc, out = run(["gcc", asm, harness, "-o", exe], env)
         if rc == 0:
@@ -165,6 +171,8 @@ def cell(zerocc, mode, name, src, opt, td):
     elif mode == "object":
         obj = os.path.join(td, "probe.o")
         rc, out = run([zerocc, "-c", opt, lib_src, "-o", obj], env)
+        if name == "user_zc_proto" and rc == 0 and "note:" in out:
+            return "SILENT", [f"stderr: {out}"]
         if rc == 0:
             rc, out = run(["gcc", obj, harness, "-o", exe], env)
         if rc == 0:

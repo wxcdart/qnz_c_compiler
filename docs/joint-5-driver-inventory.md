@@ -93,3 +93,14 @@ may still upgrade AOT to own-link/static before dispatch.
 2. ~~Mode table extraction~~ — done Sprint 1475.
 3. ~~Wire `driver_mode_matrix.py` into CI heavy tier~~ — done
    Sprint 1476 (heavy.yml `driver-matrix` job; any silent cell fails).
+
+## Bug probe (Sprint 1498)
+
+Execution-probed 14 further features (weak/common/ifunc/retain/cleanup/
+strong alias/naked/TLS model/protected visibility/custom rodata section/
+alignment/packed/transparent union) across all 11 modes: no silent
+cells (ifunc diagnoses everywhere). Flag probe found the silent class:
+unimplemented `-f`/`-m` flags were ignored with only a verbose note,
+and `-m32` silently produced a 64-bit binary. Now `-f`/`-m` warn and
+`-m32` errors. Sprint 1485's helper note also fired on any user `zc_*`
+prototype, breaking header coverage; it now matches exact helper names.

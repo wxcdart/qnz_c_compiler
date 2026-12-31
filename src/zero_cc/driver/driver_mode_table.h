@@ -108,13 +108,29 @@ static inline void zc_driver_mode_unsupported(const ZcDriverModeRow *row,
 /* Sprint 1485 (Joint 5): text/object output referencing zc_* runtime
  * helpers (__int128, overflow, soft-float) leaves them undefined for
  * the user's link; name them and the remedy at compile time instead
- * of a bare undefined-reference at link time. */
+ * of a bare undefined-reference at link time. Sprint 1498: match the
+ * exact helper names lowering emits, not every user zc_* prototype
+ * (a declared-but-uncalled zc_header_stop broke header coverage). */
+static inline bool zc_is_runtime_helper(const char *name) {
+    static const char *const helpers[] = {
+        "zc_a32_extend_f16_bits", "zc_a32_trunc_f16_bits",
+        "zc_checked_overflow128", "zc_divmod128_w32",
+        "zc_ext80_complex_product", "zc_fp_bits_to_i128",
+        "zc_i128_to_fp_bits", "zc_sar128_v", "zc_sar64", "zc_sdiv128",
+        "zc_sdiv64", "zc_shl128_v", "zc_shl64", "zc_shr128_v", "zc_shr64",
+        "zc_smod128", "zc_smod64", "zc_udiv128", "zc_udiv64",
+        "zc_umod128", "zc_umod64",
+    };
+    for (size_t i = 0; i < sizeof(helpers) / sizeof(helpers[0]); i++)
+        if (strcmp(name, helpers[i]) == 0) return true;
+    return false;
+}
 static inline void zc_note_helper_refs(ZeroCCCompiler *comp, CompileOptions *opts) {
     if (!opts->emit_asm && !opts->emit_object) return;
     bool any = false;
     for (size_t i = 0; i < comp->syms.function_count; i++) {
         ZeroCCFunction *f = &comp->syms.functions[i];
-        if (!f->name[0] || strncmp(f->name, "zc_", 3) != 0) continue;
+        if (!zc_is_runtime_helper(f->name)) continue;
         if (!f->is_prototype && !f->is_external) continue;
         if (!any) {
             fprintf(stderr, "zerocc: note: %s output references ZeroCC "

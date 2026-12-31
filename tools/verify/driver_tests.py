@@ -1585,6 +1585,16 @@ def main():
         check("response-file-error", rc == 1 and "Unknown option" in err and
               "LeakSanitizer" not in err, f"rc={rc} err={err!r}")
 
+        # Sprint 1498 (Joint 5 probe): unimplemented -f/-m warn, -m32 errors.
+        rc, _, err = run_zerocc(["-fnonexistent-flag-xyz", "-c", "response.c",
+                                 "-o", "response.o"], cwd=tmp)
+        check("unknown-f-flag-warns", rc == 0 and "warning: ignoring" in err,
+              f"rc={rc} err={err!r}")
+        rc, _, err = run_zerocc(["-m32", "-c", "response.c",
+                                 "-o", "response.o"], cwd=tmp)
+        check("m32-diagnosed", rc != 0 and "-m32 is not supported" in err,
+              f"rc={rc} err={err!r}")
+
         # -- multi-TU execution ------------------------------------------------
         expect_program("hello2", [src("hello_main.c"), src("hello_impl.c")],
                        expect_out="result=42")

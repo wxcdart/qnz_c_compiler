@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1498: Joint 5 bug probe. The Sprint 1485 helper note no longer fires for a user's own
+  `zc_*` prototype (it broke `make test-header-coverage` on `zc_header_stop`); only the exact
+  runtime helpers lowering emits are named. Unimplemented `-f`/`-m` flags now warn instead of
+  being silently ignored, and `-m32` is an error instead of silently producing a 64-bit binary.
+
 - Sprint 1496: `_Complex _Float16` now crosses calls like GCC on x86-64, AArch64 and RISC-V. It
   was passed in integer registers (x86-64, RISC-V) or returned and read by `va_arg` in the wrong
   place (AArch64), so mixed GCC/ZeroCC code got wrong values. Records holding it follow too.
