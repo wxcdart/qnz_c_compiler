@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-31 — Updated `optimization-passes.md`
+- Sprint 1488: Joint 14 optimizer memory/trap & strict-FP contract inventory and plan (docs/joint-14-optimizer-contracts-inventory.md).
+
 ## 2026-12-31 — Updated `build-and-verification.md`
 - Sprint 1483 zero_rt _exit/_Exit
 

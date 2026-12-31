@@ -1018,6 +1018,34 @@ decision layer and both emitters consume it, the duplicated copies are
 deleted, and the diff gate covers the decision — not when the two
 outputs happen to match on the current corpus.
 
+## Joint 14 — Optimizer Memory/Trap & Strict-FP Contracts
+
+*Added Sprint 1488 from the 2026-12-30 differential probe
+([joint-14-optimizer-contracts-inventory.md](joint-14-optimizer-contracts-inventory.md)).*
+
+**Evidence.** Differential probing against `gcc-15 -O2` across `-O0..-O3`
+(AOT and JIT) confirmed two `-O2`/`-O3` miscompile classes:
+1. `opt_licm_store_hoist` (`src/zero_cc/opt/opt_loop.c:1033`) speculatively
+   emits a preheader load and exit store-back without proving non-zero trip
+   count or unconditional execution in the loop body, causing `SIGSEGV` on
+   0-trip loops (`for (int i = 0; i < n; i++) *p = 99;` with `NULL, 0`) and
+   conditional stores (`if (flag) *p = 99;` with `NULL, 4, 0`).
+2. `opt_vectorize` (`src/zero_cc/simd/vectorize/vec_analyze.c`,
+   `vec_transform.c`) vectorizes floating-point sum reductions at default
+   `-O2`/`-O3` without `-ffast-math`, reassociating IEEE-754 additions
+   (`16.0` vs `30.0` on `{1e8f, -1e8f, 1.0f, ...}`) and seeding vector
+   accumulators with `+0.0f` (`OP_VXORPS`), silently dropping `-0.0f` sign
+   bits.
+
+**Target.** Explicit optimizer safety contracts: (1) no pass introduces a
+speculative load or store on a path that did not access the address in the
+original program; (2) standard `-O0..-O3` preserves IEEE-754 associativity,
+NaN, and signed-zero semantics unless an explicit fast-math flag opts in.
+
+**Gate.** Standalone differential probe gate (`tools/verify/opt_contracts_diff.py`)
+diffing optimizer-contract and strict-FP cases against `gcc-15 -O2` across
+ZeroCC `-O0..-O3` (AOT and JIT), plus `make test-opt` and `make test-simd`.
+
 ## Sequencing
 
 | Order | Work | Why there |
@@ -1062,6 +1090,7 @@ not a claim that the next action has already been verified.
 | 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, Slice A 1288, B 1298, C 1299 canonical view, Slice D closed 2026-12-27 (x86-64 ratchet 0; 122 parked Win64 rows), Slices E–G through 1436 (AArch64 1413–1416, RV64 1421, RV32 1425, AArch32 1422–1424/1427/1431/1435–1436) | Continue E–H per-target adoption and old-copy deletion; bugs as ratchet rows through the interface. |
 | 12. Aggregate value representation | Added Sprint 1296; unassigned | Inventory producers/consumers of address-form vs word-form; corpus before extraction. |
 | 13. Raw/text emitter decision parity | Added Sprint 1296; unassigned | Inventory decisions both emitters make; shared decision layer, not an MCInst rewrite. |
+| 14. Optimizer memory/trap & strict-FP contracts | Added Sprint 1488 (`docs/joint-14-optimizer-contracts-inventory.md`) | Fix `opt_licm_store_hoist` must-execute/non-zero-trip safety, gate FP vector reductions under strict IEEE-754, and wire `tools/verify/opt_contracts_diff.py`. |
 | Win64 native unwind harness | Landed Sprint 917 (2026-12-28) | Native CI evidence for six single-TU DLL frame shapes; wider SEH claims stay structural (see `docs/windows.md`). Live claim status is in `in-flight/` + `IN-FLIGHT.md`, not restated in prose. |
 | Windows neighborhood | Plan recorded Sprint 1324 (`docs/windows.md`), refined Sprint 1326 (Stage 1a/1b split, LLP64/`chkstk`/`.reloc`/`__imp_*`): MinGW-w64 + UCRT, executable-first; Win64 COFF unwind tables for `-c`/multi-file landed in Sprint 1419 | A neighborhood, not a joint: PE layout (Joint 8 analogue), `ms_abi` rows (Joint 11), DLL classification after Joint 10, headers (Joint 4), SEH/unwind. Native Windows CI execution is the evidence bar. |
 
@@ -1130,9 +1159,10 @@ not a claim that the next action has already been verified.
   are closed (1403–1405: fail-closed tested base, cache bound to build
   flags/compiler bytes, one claim parser); the prose-drift lint (1390)
   keeps plan docs from restating claim status.
-- Optimizer contracts and FP semantics remain unowned seams (no joint
-  yet): the 1408 LICM store-hoist miscompile is the optimizer-contract
-  evidence class; probe before naming a joint.
+- Optimizer contracts and FP semantics: probed 2026-12-30 and named
+  **Joint 14** ([joint-14-optimizer-contracts-inventory.md](joint-14-optimizer-contracts-inventory.md))
+  after confirming `opt_licm_store_hoist` speculative `SIGSEGV` and
+  default `-O2`/`-O3` FP reduction reassociation / signed-zero loss.
 
 ## Non-goals
 
