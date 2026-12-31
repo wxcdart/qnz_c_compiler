@@ -125,6 +125,39 @@ static inline int zero_cc_global_vars_reserve(ZeroCCCompiler *c, size_t extra) {
     return 0;
 }
 
+/* Joint 6.1 remainder (Sprint 1526): visibility declaration merging.
+ * An explicit attribute beats an implicit/-fvisibility default in either
+ * declaration order; conflicting explicit values keep the first and warn,
+ * matching GCC. Extern objects register in the function table
+ * (is_object), so a definition must consult those entries too. */
+static inline void zc_vis_conflict_warn(const char *name) {
+    fprintf(stderr,
+            "warning: redeclaration of '%s' with different visibility "
+            "(old visibility preserved)\n", name);
+}
+
+/* First explicit visibility among function-table entries for name, or -1. */
+static inline int zc_vis_fn_explicit(const ZeroCCCompiler *c, const char *name) {
+    for (size_t i = 0; i < c->syms.function_count; i++) {
+        const ZeroCCFunction *fn = &c->syms.functions[i];
+        if (fn->visibility_explicit && !fn->is_static &&
+            strcmp(fn->name, name) == 0)
+            return fn->visibility;
+    }
+    return -1;
+}
+
+static inline void zc_vis_fn_apply_all(ZeroCCCompiler *c, const char *name,
+                                       uint8_t vis) {
+    for (size_t i = 0; i < c->syms.function_count; i++) {
+        ZeroCCFunction *fn = &c->syms.functions[i];
+        if (!fn->is_static && strcmp(fn->name, name) == 0) {
+            fn->visibility = vis;
+            fn->visibility_explicit = true;
+        }
+    }
+}
+
 /* Add global variable, return index or -1 on allocation failure */
 static inline int add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType type, size_t offset, size_t size, bool is_static, bool has_init) {
     zc_reject_complex_x86_f128(c, &type);
@@ -148,11 +181,26 @@ static inline int add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType
             c->syms.global_vars[existing].section[sizeof(c->syms.global_vars[existing].section) - 1] = '\0';
         }
         if (c->pend.weak) c->syms.global_vars[existing].is_weak = 1;
-        if (c->pend.visibility_set) {
-            c->syms.global_vars[existing].visibility = c->pend.visibility;
-            c->syms.global_vars[existing].visibility_explicit = true;
+        if (c->pend.visibility_set && !is_static) {
+            ZeroCCGlobalVar *egv = &c->syms.global_vars[existing];
+            int prior = egv->visibility_explicit ? egv->visibility
+                                                 : zc_vis_fn_explicit(c, name);
+            if (prior >= 0 && prior != c->pend.visibility) {
+                zc_vis_conflict_warn(name);
+                egv->visibility = (uint8_t)prior;
+            } else {
+                egv->visibility = c->pend.visibility;
+                zc_vis_fn_apply_all(c, name, c->pend.visibility);
+            }
+            egv->visibility_explicit = true;
         } else if (!c->syms.global_vars[existing].visibility_explicit && !is_static) {
-            c->syms.global_vars[existing].visibility = c->opts.default_visibility;
+            int prior = zc_vis_fn_explicit(c, name);
+            if (prior >= 0) {
+                c->syms.global_vars[existing].visibility = (uint8_t)prior;
+                c->syms.global_vars[existing].visibility_explicit = true;
+            } else {
+                c->syms.global_vars[existing].visibility = c->opts.default_visibility;
+            }
         }
         if (c->pend.dllimport) c->syms.global_vars[existing].is_dllimport = true;
         if (c->pend.dllexport) c->syms.global_vars[existing].is_dllexport = true;
@@ -184,9 +232,26 @@ static inline int add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType
         gv->section[sizeof(gv->section) - 1] = '\0';
     }
     gv->is_weak = c->pend.weak;
-    gv->visibility = c->pend.visibility_set ? c->pend.visibility
-                     : (is_static ? (uint8_t)ZC_SYM_VIS_DEFAULT : c->opts.default_visibility);
-    gv->visibility_explicit = c->pend.visibility_set;
+    {
+        int prior = is_static ? -1 : zc_vis_fn_explicit(c, name);
+        if (c->pend.visibility_set && !is_static) {
+            if (prior >= 0 && prior != c->pend.visibility) {
+                zc_vis_conflict_warn(name);
+                gv->visibility = (uint8_t)prior;
+            } else {
+                gv->visibility = c->pend.visibility;
+                zc_vis_fn_apply_all(c, name, c->pend.visibility);
+            }
+            gv->visibility_explicit = true;
+        } else if (prior >= 0) {
+            gv->visibility = (uint8_t)prior;
+            gv->visibility_explicit = true;
+        } else {
+            gv->visibility = is_static ? (uint8_t)ZC_SYM_VIS_DEFAULT
+                                       : c->opts.default_visibility;
+            gv->visibility_explicit = false;
+        }
+    }
     gv->is_dllimport = c->pend.dllimport ? true : false;
     gv->is_dllexport = c->pend.dllexport ? true : false;
     zero_cc_gname_hash_insert(c, name, c->syms.global_var_count - 1, c->syms.global_var_count);

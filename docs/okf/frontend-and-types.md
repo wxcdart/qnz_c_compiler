@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-31T18:19:51Z
+timestamp: 2026-12-31T19:23:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -296,6 +296,8 @@ skips them, during the parse and again during lowering;
 - Function-type parameters (`int f(int)`, `int (*f(int))(int)`) are parsed as whole declarators and adjusted to function pointers (1354). Open: the old-style (K&R) declaration list still rejects `int f(int);`.
 - `vla_dim` is an AST reference stored in a type, which `zero_cc_ast_clone` cannot follow. Code that clones a function body must rehome the local types (`zc_rehome_vla_dims`, compile.c, 1353).
 - VLA stack reclaim: lowering zeroes a saved-SP slot per VLA at function entry; every `vla_alloc` emitter saves SP there the first time and restores it on re-entry (x86-64 earlier, other ISAs 1349). Thumb GNU text (`-S`) is covered since 1371; direct Thumb object output (`-c`) is not usable for hosted programs.
+
+- Visibility (1505, remainder 1526): `__attribute__((visibility(...)))`, `[[gnu::visibility(...)]]` (leading or after the declarator name), `-fvisibility=`, and `#pragma GCC visibility push/pop` (also `_Pragma`) set `ZcSymVisibility` on functions/globals; explicit beats implicit in either declaration order (extern-object entries live in the function table, so definitions consult them), conflicting explicit values keep the first and warn. ELF `st_other` and text `.hidden`/`.protected`/`.internal` agree, including undefined symbols and declarations after the definition.
 
 ## 11. Preprocessor and virtual headers
 

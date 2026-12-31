@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T19:02:00Z
+timestamp: 2026-12-31T19:23:31Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `frontend-and-types.md`
+- Sprint 1526: Joint 6.1 remainder visibility declaration merging, pragma push/pop, gnu::visibility, text undefined directives.
 
 ## 2026-12-31 — Updated `zero-rt.md`
 - Sprint 1524: zero_rt ftruncate and truncate on the Linux targets.

@@ -82,8 +82,14 @@ static int impl(void) { return 42; }
 __attribute__((weak, alias("impl"))) int probe(void);
 """,
     "visibility": r"""
-__attribute__((visibility("hidden"))) int hidden_fn(void) { return 42; }
-int probe(void) { return hidden_fn(); }
+__attribute__((visibility("hidden"))) int hidden_fn(void) { return 20; }
+extern __attribute__((visibility("protected"))) int vis_var;
+int vis_var = 20;
+#pragma GCC visibility push(hidden)
+int pragma_fn(void) { return 1; }
+#pragma GCC visibility pop
+[[gnu::visibility("hidden")]] int gnu_fn(void) { return 1; }
+int probe(void) { return hidden_fn() + vis_var + pragma_fn() + gnu_fn(); }
 """,
     "user_zc_proto": r"""
 void zc_header_stop(void);

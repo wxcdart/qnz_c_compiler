@@ -60,6 +60,55 @@ static inline void zc_cpp_emit_visibility_attr(ZeroCCPreprocessor *cpp,
     }
 }
 
+/* Sprint 1526: #pragma GCC visibility push(name)/pop. Emit a marker the
+ * file-scope loop consumes to adjust the default visibility; returns true
+ * when the pragma was a visibility pragma. The name is passed through
+ * unchecked so the compiler diagnoses unknown values like the attribute. */
+static inline bool zc_cpp_emit_vis_pragma(const char *text, size_t len,
+                                          ZeroCCBuffer *out) {
+    char buf[256];
+    if (len >= sizeof(buf)) len = sizeof(buf) - 1;
+    memcpy(buf, text, len);
+    buf[len] = '\0';
+    const char *q = buf;
+    const char *words[3] = {"GCC", "visibility", NULL};
+    for (int i = 0; words[i]; i++) {
+        while (*q == ' ' || *q == '\t') q++;
+        size_t n = strlen(words[i]);
+        if (strncmp(q, words[i], n) != 0 ||
+            isalnum((unsigned char)q[n]) || q[n] == '_')
+            return false;
+        q += n;
+    }
+    while (*q == ' ' || *q == '\t') q++;
+    if (strncmp(q, "pop", 3) == 0 &&
+        !isalnum((unsigned char)q[3]) && q[3] != '_') {
+        zero_cc_buf_puts(out, "__zc_vis_pop__\n");
+        return true;
+    }
+    if (strncmp(q, "push", 4) != 0 ||
+        isalnum((unsigned char)q[4]) || q[4] == '_')
+        return false;
+    q += 4;
+    while (*q == ' ' || *q == '\t') q++;
+    if (*q != '(') return false;
+    q++;
+    while (*q == ' ' || *q == '\t') q++;
+    const char *start = q;
+    while (isalnum((unsigned char)*q) || *q == '_') q++;
+    if (q == start) return false;
+    zero_cc_buf_puts(out, "__zc_vis_push__(\"");
+    for (const char *r = start; r < q; r++) zero_cc_buf_putc(out, *r);
+    zero_cc_buf_puts(out, "\")\n");
+    return true;
+}
+
+static inline bool zc_cpp_vis_pragma_compile(ZeroCCPreprocessor *cpp,
+                                             const char *text, size_t len,
+                                             ZeroCCBuffer *out) {
+    return !cpp->preproc_only && zc_cpp_emit_vis_pragma(text, len, out);
+}
+
 static inline void zc_cpp_emit_cleanup_attr(ZeroCCPreprocessor *cpp,
                                             const char *arg, size_t alen,
                                             ZeroCCBuffer *out,

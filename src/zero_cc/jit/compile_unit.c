@@ -2300,6 +2300,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
     // Save the global scope pointer (root of scope chain)
     // Register standard library functions if any
 
+    ZcVisPragma vis_pragma = zc_vis_pragma_init(c); /* Sprint 1526 */
     size_t file_scope_prev_pos = (size_t)-1; /* sentinel: first iteration always has "progress" */
     /* Multi-error recovery (dev-plan §11): do not stop at the first error.
      * Continue parsing/compiling subsequent top-level declarations until the
@@ -2317,30 +2318,23 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
             c->lex.token_pos++;
         }
         file_scope_prev_pos = c->lex.token_pos;
-        /* C23 6.7.1 / C11 6.7: leading attribute tokens `[[ ... ]]` may
-         * precede any file-scope declaration (e.g. `[[nodiscard]] int f(void);`).
-         * Known and unknown attributes alike are accepted and ignored. */
-        skip_c23_attributes(c);
+        if (zc_consume_vis_pragma_markers(c, &vis_pragma)) break;
         /* GNU __attribute__((section("name"))): the preprocessor rewrites it to
          * `__zc_section__("name")`.  Consume the marker here (before dispatch) so
          * the declaration parses normally, and record the section name so
          * add_global_var places the object (or the function registration,
          * Sprint 108, places the function) in the named section for AOT -c
          * output.  Both object and function section routing are supported. */
-        c->pend.section[0] = '\0';
-        c->pend.weak = 0; c->pend.visibility = ZC_SYM_VIS_DEFAULT; c->pend.visibility_set = false;
-        c->pend.alias_target[0] = '\0';
-        c->pend.constructor = false;
-        c->pend.constructor_priority = -1;
-        c->pend.destructor = false;
-        c->pend.destructor_priority = -1;
-        c->pend.startup_bad = false;
-        c->pend.constexpr_fn = 0;
-        c->pend.interrupt = 0;
-        c->pend.interrupt_mode[0] = '\0';
-        c->pend.ms_abi = 0;
-        c->pend.dllimport = 0;
-        c->pend.dllexport = 0;
+        zc_reset_pend_attrs(c);
+        {
+            size_t gend = zero_cc_find_decl_header_end(c, c->lex.token_pos);
+            zc_extract_gnu_visibility(c, c->lex.token_pos, &gend);
+        }
+        /* C23 6.7.1 / C11 6.7: leading attribute tokens `[[ ... ]]` may
+         * precede any file-scope declaration (e.g. `[[nodiscard]] int f(void);`).
+         * Known and unknown attributes alike are accepted and ignored
+         * (gnu::visibility was extracted above, Sprint 1526). */
+        skip_c23_attributes(c);
         {
             size_t dstart = c->lex.token_pos;
             size_t dend = zero_cc_find_decl_header_end(c, dstart);
@@ -2817,6 +2811,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
             c->lex.token_pos++;
         }
     }
+    zc_vis_pragma_restore(c, &vis_pragma);
     /* Sprint 228: Interprocedural Dead Function & Global Data Stripping (IPO) */
     zero_cc_ipo_strip_dead_code(c);
     /* Finalize the static TLS block (.tdata/.tbss layout + per-variable

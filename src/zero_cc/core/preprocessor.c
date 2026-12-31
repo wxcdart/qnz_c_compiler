@@ -863,6 +863,11 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                     {
                         const char *eol = p;
                         while (*eol && *eol != '\n') eol++;
+                        if (zc_cpp_vis_pragma_compile(cpp, p, (size_t)(eol - p), out)) {
+                            p = eol;
+                            if (*p == '\n') { zero_cc_buf_putc(out, *p++); at_line_start = true; cpp->line_num++; }
+                            continue;
+                        }
                         bool handled = zero_cc_cpp_handle_pragma(cpp, p, (size_t)(eol - p));
                         if (handled && !cpp->preproc_only) {
                             p = eol;
@@ -1288,6 +1293,10 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                                 /* Forward other pragmas (e.g. pack) to the tokenizer as a #pragma line */
                                 const char *close = end + 1;
                                 while (*close && isspace((unsigned char)*close)) close++;
+                                if (*close == ')' &&
+                                    zc_cpp_vis_pragma_compile(cpp, pragma_text, strlen(pragma_text), out)) {
+                                    p = close + 1; free(temp); free(processed); continue;
+                                }
                                 if (*close == ')' && zero_cc_cpp_handle_pragma(cpp, pragma_text, strlen(pragma_text))) {
                                     p = close + 1;
                                     free(temp);

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Sprint 1526: Joint 6.1 remainder — visibility declaration merging now matches GCC:
+  an extern variable's visibility is inherited by its definition, a visibility
+  declaration after the definition applies, and conflicting explicit values keep
+  the first with a warning. `#pragma GCC visibility push/pop` (and `_Pragma`) and
+  `[[gnu::visibility(...)]]` are honored instead of silently ignored, and text
+  `-S` output carries `.hidden`/`.protected`/`.internal` for undefined symbols
+  and post-definition declarations.
+
 - Sprint 1518: the AArch32 default (system-linker) link now produces a static musl executable,
   matching the built-in headers (with glibc, `stat`, `pread` and `ftello` returned wrong values).
   The musl prefix comes from `ZC_AARCH32_MUSL`, the bundled sysroot or

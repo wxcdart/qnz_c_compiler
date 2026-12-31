@@ -335,6 +335,48 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
         fprintf(comp->asm_st.out, "\t.set\t%s, %s\n",
                 fn->name, fn->alias_target);
     }
+    /* Sprint 1526: undefined symbols with non-default visibility need
+     * their directive in text mode too, or assembling the -S output
+     * silently re-exports them (raw -c already carries st_other). */
+    for (size_t i = 0; i < comp->syms.function_count; i++) {
+        ZeroCCFunction *fn = &comp->syms.functions[i];
+        if (!fn->name[0] || fn->is_static || fn->alias_target[0]) continue;
+        if (fn->visibility == ZC_SYM_VIS_DEFAULT && !fn->is_weak) continue;
+        bool defined = false, seen = false;
+        for (size_t j = 0; j < comp->syms.function_count; j++) {
+            ZeroCCFunction *o = &comp->syms.functions[j];
+            if (strcmp(o->name, fn->name) != 0) continue;
+            if (!o->is_prototype && !o->is_external) defined = true;
+            if (j < i && o->visibility == fn->visibility &&
+                o->is_weak == fn->is_weak) seen = true;
+        }
+        for (size_t j = 0; j < comp->syms.global_var_count && !defined; j++) {
+            ZeroCCGlobalVar *gv = &comp->syms.global_vars[j];
+            if (strcmp(gv->name, fn->name) == 0 && !gv->is_extern &&
+                !gv->alias_target[0]) defined = true;
+        }
+        if (seen) continue;
+        /* Defined functions too: a visibility declaration after the
+         * definition reaches this post-pass but not the already-emitted
+         * function text; a duplicate directive is valid assembler. */
+        (void)defined;
+        zc_emit_asm_sym_binding_vis(comp->asm_st.out, fn->name,
+                                    false, fn->is_weak, fn->visibility);
+    }
+    for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+        ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
+        if (!gv->name[0] || !gv->is_extern || gv->is_static ||
+            gv->alias_target[0]) continue;
+        if (gv->visibility == ZC_SYM_VIS_DEFAULT && !gv->is_weak) continue;
+        bool in_fn_table = false;
+        for (size_t j = 0; j < comp->syms.function_count; j++) {
+            if (strcmp(comp->syms.functions[j].name, gv->name) == 0)
+                in_fn_table = true;
+        }
+        if (in_fn_table) continue;
+        zc_emit_asm_sym_binding_vis(comp->asm_st.out, gv->name,
+                                    false, gv->is_weak, gv->visibility);
+    }
     fprintf(comp->asm_st.out, "\t.text\n");
     fclose(comp->asm_st.out);
     comp->asm_st.out = NULL;
