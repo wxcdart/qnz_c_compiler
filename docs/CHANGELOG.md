@@ -11,6 +11,10 @@
   (`test/jit/opt_vec_alias_overlap.c`). `opt_loop_fusion` now requires
   exact `+1` induction step, matching init/condition/bound, pure
   inter-loop setup, and proven alias disjointness across WAW/WAR/RAW.
+- Sprint 1487: Joint 5 residual 6. Atomic builtin lowering now clears
+  the stale `is_128` expression flag, fixing the type-tag diagnostic
+  leak to stderr on `_Atomic __int128` JIT (correct result, dirty
+  stderr). Matrix asserts empty stderr for that cell.
 
 - Sprint 1486: Joint 5 residual 5. Weak function alias
   (`__attribute__((weak, alias("impl")))`) now works in JIT, AOT,

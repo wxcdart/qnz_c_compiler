@@ -969,6 +969,9 @@ bool zc_lower_builtin_syscall(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                     kind != ZC_AT_CAS_BOOL && kind != ZC_AT_CAS_BOOL_SYNC && kind != ZC_AT_TEST_AND_SET)
                     lower_extend_narrow(c, res_temp, zc_base);
                 c->expr.is_float = zc_fp_result ? 1 : 0;
+                /* Sprint 1487: result temp is <=64-bit; clear stale
+                 * is_128 from argument lowering (type-tag leak). */
+                c->expr.is_128 = 0;
                 *out_temp = res_temp;
                 return true;
             }

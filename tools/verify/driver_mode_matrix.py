@@ -120,6 +120,12 @@ def cell(zerocc, mode, name, src, opt, td):
     env = dict(os.environ)
     if mode == "jit":
         rc, out = run([zerocc, "--run", opt, exe_src], env)
+        if name == "atomic128" and rc == 0:
+            # Sprint 1487: stderr must be empty (type-tag leak).
+            p = subprocess.run([zerocc, "--run", opt, exe_src],
+                               capture_output=True, text=True, timeout=60, env=env)
+            if p.stderr.strip():
+                return "SILENT", [f"stderr: {p.stderr.strip()}"]
     elif mode == "aot":
         rc, out = run([zerocc, opt, exe_src, "-o", exe], env)
         if rc == 0:
