@@ -4,13 +4,19 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T03:10:05Z
+timestamp: 2026-12-31T04:00:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `global-data-relocs.md`
+- Sprint 1479: Linked Joint 6 & Joint 10 PIC/address-materialization inventory.
+
+## 2026-12-31 — Updated `ir-text-format.md`
+- Sprint 1479: Joint 6 & Joint 10 inventory (IR symbol binding/visibility and PIC address-materialization sites).
 
 ## 2026-12-31 — Updated `build-and-verification.md`
 - Sprint 1474 Joint 5 slice 1: ctor priority + destructor emission, matrix 0 silent

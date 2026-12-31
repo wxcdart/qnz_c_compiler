@@ -4,7 +4,7 @@ title: Global Variables, Data Section & Pointer Relocations
 description: File-scope variable initializers (scalars, IEEE-754 floats, aggregate/designated init, char arrays from string literals), block-scope static locals (unsized arrays, pointer-to-string initializers, per-call stack mirror), the ZeroCCDataReloc mechanism, JIT data-page patching, and AOT .rela.<sec> emission.
 resource: backend/global-data-relocs
 tags: [globals, data-section, relocations, jit, aot, elf, initialization]
-timestamp: 2026-12-23T17:52:59Z
+timestamp: 2026-12-31T04:00:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -12,7 +12,7 @@ status: active
 
 # Global Variables, Data Section & Pointer Relocations
 
-ZeroCC supports file-scope variable declarations in both JIT (`--run`) and AOT (`-o`, `-c`) modes. The global variable mini-parser lives in `src/zero_cc/jit/compile_unit.h` (`zero_cc_compile_c99` top-level loop) and is entered for any declaration that is not a function definition or a struct/enum/typedef definition.
+ZeroCC supports file-scope variable declarations in both JIT (`--run`) and AOT (`-o`, `-c`) modes. See `docs/joint-6-10-ir-pic-inventory.md` for the Joint 10 PIC/address-materialization site inventory. The global variable mini-parser lives in `src/zero_cc/jit/compile_unit.h` (`zero_cc_compile_c99` top-level loop) and is entered for any declaration that is not a function definition or a struct/enum/typedef definition.
 
 ## Supported Initializers (file scope)
 

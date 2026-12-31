@@ -377,7 +377,9 @@ boundary. `!drop` remains counted-only/reserved; if it gains semantics, the
 **Gate.** Existing contract/ratchet checks plus type-tag strict in CI; a
 ratchet count that only moves down.
 
-**Minimal unblocking slice (named Sprint 1296, still unassigned).** This
+**Minimal unblocking slice (named Sprint 1296, still unassigned).** See
+[the Joint 6 & Joint 10 inventory](joint-6-10-ir-pic-inventory.md) for the
+current symbol-attribute table and slice design. This
 joint is the silent bottleneck: unassigned since Sprint 918, yet Joint 10
 stage 1 cannot start until symbol binding/visibility is carried in IR.
 That slice alone — binding/visibility on the symbol record, verifier
@@ -620,7 +622,8 @@ interfaces between them are named here so none re-derives another's:
   must also synthesize dynamic sections.
 
 **Dependency.** Stage 1 requires symbol binding/visibility carried in
-IR — a Joint 6 row. That prerequisite is explicit in Sequencing below:
+IR — a Joint 6 row (see [the Joint 6 & Joint 10 inventory](joint-6-10-ir-pic-inventory.md)
+for the current address-materialization sites and Stage 1 interface). That prerequisite is explicit in Sequencing below:
 Joint 6's binding/visibility slice gates Joint 10 stage 1, not the
 whole of Joint 6 and not stage 0.
 
