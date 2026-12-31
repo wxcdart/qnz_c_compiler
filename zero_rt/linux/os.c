@@ -243,6 +243,26 @@ int64_t lseek(int fd, int64_t offset, int whence) {
 #endif
 }
 
+/* length is off_t (64-bit). 32-bit kernels take it as two registers, and ARM
+ * EABI wants the pair to start on an even one. */
+static int linux_truncate(long nr, long target, int64_t length) {
+#if RT_TARGET_AARCH32
+    return (int)__zerocc_syscall(nr, target, 0, (long)length, (long)(length >> 32), 0, 0);
+#elif RT_TARGET_RISCV && __riscv_xlen == 32
+    return (int)__zerocc_syscall(nr, target, (long)length, (long)(length >> 32), 0, 0, 0);
+#else
+    return (int)__zerocc_syscall(nr, target, (long)length, 0, 0, 0, 0);
+#endif
+}
+
+int ftruncate(int fd, int64_t length) {
+    return linux_truncate(RT_SYS_FTRUNCATE, (long)fd, length);
+}
+
+int truncate(const char *path, int64_t length) {
+    return linux_truncate(RT_SYS_TRUNCATE, (long)path, length);
+}
+
 int open(const char *pathname, int flags, ...) {
     long mode = 0;
 #if RT_TARGET_AARCH64 || RT_TARGET_RISCV

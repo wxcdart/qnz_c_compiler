@@ -49,6 +49,8 @@
 #define RT_SYS_OPENAT      56
 #define RT_SYS_CLOSE       57
 #define RT_SYS_LSEEK       62
+#define RT_SYS_TRUNCATE    45
+#define RT_SYS_FTRUNCATE   46
 #define RT_SYS_READ        63
 #define RT_SYS_WRITE       64
 #define RT_SYS_READLINKAT  78
@@ -74,6 +76,8 @@
 #define RT_SYS_OPEN        5
 #define RT_SYS_CLOSE       6
 #define RT_SYS_LSEEK       19
+#define RT_SYS_TRUNCATE    193  /* truncate64 */
+#define RT_SYS_FTRUNCATE   194  /* ftruncate64 */
 #define RT_SYS_LLSEEK      140  /* _llseek */
 #define RT_SYS_GETPID      20
 #define RT_SYS_ACCESS      33
@@ -101,6 +105,8 @@
 #define RT_SYS_OPENAT      56
 #define RT_SYS_CLOSE       57
 #define RT_SYS_LSEEK       62
+#define RT_SYS_TRUNCATE    45
+#define RT_SYS_FTRUNCATE   46
 #define RT_SYS_READ        63
 #define RT_SYS_WRITE       64
 #define RT_SYS_READLINKAT  78
@@ -133,6 +139,8 @@
 #define RT_SYS_STAT        4
 #define RT_SYS_FSTAT       5
 #define RT_SYS_LSEEK       8
+#define RT_SYS_TRUNCATE    76
+#define RT_SYS_FTRUNCATE   77
 #define RT_SYS_MMAP        9
 #define RT_SYS_MPROTECT    10
 #define RT_SYS_MUNMAP      11

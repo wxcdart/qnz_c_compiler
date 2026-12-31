@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-31T17:02:06Z
+timestamp: 2026-12-31T19:02:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -40,6 +40,8 @@ Sprint 909 separates the existing hashed lock pool and the new wide atomic entry
 
 
 Sprint 1462: the public `mmap`, `munmap`, `mprotect` and `lseek` in `linux/os.c` use `size_t` lengths and 64-bit `off_t` offsets, as the built-in headers declare them. On AArch32 and RV32, `mmap` passes a page offset to `mmap2` and rejects unaligned offsets, and `lseek` uses `_llseek`. `test/isa_qemu/242_rt_mmap_offset.c` covers all of them.
+
+Sprint 1524: `linux/os.c` also provides `ftruncate` and `truncate` (`ftruncate64`/`truncate64` on ARM with an even register pair, a plain lo/hi pair on RV32). Like the other calls here they return the raw `-errno`. Gate: `tools/verify/zero_rt_truncate.py`.
 
 ## Layout (`zero_rt/`)
 

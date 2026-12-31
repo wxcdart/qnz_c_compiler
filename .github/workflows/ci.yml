@@ -457,6 +457,9 @@ jobs:
       - name: AArch32 default link uses musl (1518)
         run: python3 tools/verify/aarch32_musl_default_link.py
 
+      - name: zero_rt ftruncate and truncate (1524)
+        run: python3 tools/verify/zero_rt_truncate.py
+
       - name: AArch32 fixed integer-pair split-TU interop
         run: sh test/abi_interop/aarch32/capturing_i64_tail/run.sh
 
