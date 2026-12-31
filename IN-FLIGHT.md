@@ -6,7 +6,10 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1509 | [Joint 10.1a ZcAddrMatClass classifier, optimizer queries, and x86-64 PIC-lite raw/text emitters](in-flight/1509.md) | Walter Chang | claimed | `f30ad608` | 2027-01-07T11:10:00-05:00 |  |
+| 1510 | [Joint 10.1b driver -shared forwarding, mode table update, and Stage 1 PIC-lite gates](in-flight/1510.md) | Walter Chang | claimed | `f30ad608` | 2027-01-07T11:10:00-05:00 | after 1509 |
 
 ## Parked claims
 
