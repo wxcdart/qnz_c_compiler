@@ -1068,6 +1068,7 @@ void opt_licm_store_hoist(ZeroCCCompiler *c) {
 
         /* Find all pointer stores in the loop */
         int store_count = 0;
+        int first_store_idx = -1;
         Opcode store_op = OP_NOP;
         uint32_t cand_addr = TEMP_NONE;
 
@@ -1079,6 +1080,7 @@ void opt_licm_store_hoist(ZeroCCCompiler *c) {
                 if (cand_addr == TEMP_NONE) {
                     cand_addr = ins->temp_src2;
                     store_op = ins->op;
+                    first_store_idx = i;
                 }
                 /* Verify all pointer stores in this loop target the same invariant address */
                 if (ins->temp_src2 != cand_addr || ins->op != store_op) {
@@ -1173,10 +1175,13 @@ void opt_licm_store_hoist(ZeroCCCompiler *c) {
             if (!safe) continue;
         }
 
-        /* Find all loop exit blocks */
+        /* Find all loop exit blocks; also check must-execute safety (Sprint 1489):
+         * speculative preheader load + exit commit traps on NULL/read-only memory
+         * when an interior branch can skip the store or a 0-trip exit precedes it. */
         int exit_labels[8];
         int exit_positions[8];
         int exit_count = 0;
+        bool has_interior_branch = false, has_exit_before_store = false;
 
         for (int i = start; i <= end; i++) {
             Instr *ins = ir_get(c, i);
@@ -1194,6 +1199,7 @@ void opt_licm_store_hoist(ZeroCCCompiler *c) {
                     }
                 }
                 if (pos >= 0 && (pos < start || pos > end)) {
+                    if (i < first_store_idx) has_exit_before_store = true;
                     bool dup = false;
                     for (int e = 0; e < exit_count; e++) {
                         if (exit_labels[e] == lbl) { dup = true; break; }
@@ -1203,10 +1209,14 @@ void opt_licm_store_hoist(ZeroCCCompiler *c) {
                         exit_positions[exit_count] = pos;
                         exit_count++;
                     }
+                } else if (pos > start && pos <= end) {
+                    has_interior_branch = true;
                 }
             }
         }
-        if (exit_count == 0) continue;
+        Instr *adef = addr_def_idx >= 0 ? ir_get(c, addr_def_idx) : NULL;
+        bool direct_local = adef && adef->op == OP_LEA;
+        if (exit_count == 0 || has_interior_branch || (has_exit_before_store && !direct_local)) continue;
 
         /* Entry/exit placement safety (Sprint 301, c-torture 991016-1):
          * the accumulator load is emitted just before the header's first

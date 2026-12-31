@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-31 — Updated `optimization-passes.md`
+- Sprint 1489: Joint 14 opt_licm_store_hoist must-execute and non-zero-trip trap safety (test/jit/opt_licm_store_hoist_safety.c).
+
+## 2026-12-31 — Updated `optimization-passes.md`
 - Sprint 1488: Joint 14 optimizer memory/trap & strict-FP contract inventory and plan (docs/joint-14-optimizer-contracts-inventory.md).
 
 ## 2026-12-31 — Updated `build-and-verification.md`
