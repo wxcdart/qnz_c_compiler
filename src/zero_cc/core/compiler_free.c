@@ -81,10 +81,9 @@ void zero_cc_compiler_free(ZeroCCCompiler *c) {
     c->asm_st.operand_count = 0;
     c->asm_st.operand_cap = 0;
 
-    /* Per-temp type-tag table (Sprint 118: lazy 64 KiB, indexed by temp id) */
-    free(c->ir.type_tags);
-    c->ir.type_tags = NULL;
-    c->ir.type_tags_hi = 0;
+    /* Per-temp TypeRef table (Sprint 118; growable since Sprint 1527 -
+     * capacity header precedes the tag bytes, so release via its owner) */
+    zc_temp_tags_free(c);
 
     /* PGO Profile */
     if (c->opts.pgo_profile) {

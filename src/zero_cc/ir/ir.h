@@ -993,7 +993,15 @@ static inline void ir_mark_last_unsigned(ZeroCCCompiler *c, uint8_t u) {
  * Keyed by temp id (not instruction index) so optimizer passes that insert,
  * remove, or move instructions never need to remap the table - each temp
  * id is allocated exactly once per function and its value type is fixed at
- * allocation. */
+ * allocation.
+ *
+ * Sprint 1527 (Joint 6 ratchet): the packed tag is the temp's TypeRef -
+ * one named boundary type for the class+width verdict, instead of a bare
+ * uint8_t re-derived at each reader - and the table grows with temp ids.
+ * There is no 65535 cap: a churned function whose lowering allocates past
+ * the old 16-bit budget keeps tags for renumber pooling and codegen
+ * readers (the compacted ids renumber produces still fit the budget). */
+typedef uint8_t ZcTypeRef;
 enum {
     ZC_TAGCLS_NONE   = 0, /* no claim: untyped temp (address, flag, fixed vreg,
                              or the node carried no TypeInfo) */
@@ -1018,36 +1026,41 @@ enum { /* width bits (tag >> 4) & 0x7 */
     ZC_TAGW_16 = 4,
 };
 
-#define ZC_TAG_NONE   0u
-#define ZC_TAG_INT(w)  ((uint8_t)(ZC_TAGCLS_INT  | ((w) << 4)))
-#define ZC_TAG_UINT(w) ((uint8_t)(ZC_TAGCLS_UINT | ((w) << 4)))
-#define ZC_TAG_FLOAT(w) ((uint8_t)(ZC_TAGCLS_FLOAT | ((w) << 4)))
-#define ZC_TAG_INT128  ((uint8_t)(ZC_TAGCLS_INT128  | (ZC_TAGW_16 << 4)))
-#define ZC_TAG_UINT128 ((uint8_t)(ZC_TAGCLS_UINT128| (ZC_TAGW_16 << 4)))
-#define ZC_TAG_PTR     (uint8_t)(ZC_TAGCLS_PTR)
+#define ZC_TAG_NONE   ((ZcTypeRef)0u)
+#define ZC_TAG_INT(w)  ((ZcTypeRef)(ZC_TAGCLS_INT  | ((w) << 4)))
+#define ZC_TAG_UINT(w) ((ZcTypeRef)(ZC_TAGCLS_UINT | ((w) << 4)))
+#define ZC_TAG_FLOAT(w) ((ZcTypeRef)(ZC_TAGCLS_FLOAT | ((w) << 4)))
+#define ZC_TAG_INT128  ((ZcTypeRef)(ZC_TAGCLS_INT128  | (ZC_TAGW_16 << 4)))
+#define ZC_TAG_UINT128 ((ZcTypeRef)(ZC_TAGCLS_UINT128| (ZC_TAGW_16 << 4)))
+#define ZC_TAG_PTR     ((ZcTypeRef)(ZC_TAGCLS_PTR))
 /* Address-form aggregate tags: the width bits carry the ELEMENT size so the
  * tag records the element width the frontend resolved (Sprint 120, slice 3 -
  * these were ZC_TAG_PTR, indistinguishable from a plain pointer, so the
  * verifier could not check the Sprint 115l complex-esz / 113 vector-lane
  * bug class). */
-#define ZC_TAG_COMPLEX(w) ((uint8_t)(ZC_TAGCLS_COMPLEX| ((w) << 4)))
-#define ZC_TAG_VECTOR(w)  ((uint8_t)(ZC_TAGCLS_VECTOR | ((w) << 4)))
+#define ZC_TAG_COMPLEX(w) ((ZcTypeRef)(ZC_TAGCLS_COMPLEX| ((w) << 4)))
+#define ZC_TAG_VECTOR(w)  ((ZcTypeRef)(ZC_TAGCLS_VECTOR | ((w) << 4)))
 
-static inline uint8_t zc_tag_class(uint8_t tag) { return (uint8_t)(tag & 0xFu); }
-static inline uint8_t zc_tag_width_code(uint8_t tag) { return (uint8_t)((tag >> 4) & 0x7u); }
+static inline uint8_t zc_tag_class(ZcTypeRef tag) { return (uint8_t)(tag & 0xFu); }
+static inline uint8_t zc_tag_width_code(ZcTypeRef tag) { return (uint8_t)((tag >> 4) & 0x7u); }
 /* Bytes for the width code (0 = not a byte-width class). */
-static inline int zc_tag_width_bytes(uint8_t tag) {
+static inline int zc_tag_width_bytes(ZcTypeRef tag) {
     static const int zc_tag_wb[8] = {1, 2, 4, 8, 16, 0, 0, 0};
     return zc_tag_wb[(tag >> 4) & 0x7u];
 }
 
-/* Read the tag for temp id (0 for untagged). ids >= 65535 have no tag. */
-uint8_t zc_temp_tag(const ZeroCCCompiler *c, uint32_t id);
-/* Stamp temp id with a tag (no-op for id >= 65535; keeps the high-water
- * mark for the -dump-ir table). */
-void zc_temp_tag_set(ZeroCCCompiler *c, uint32_t id, uint8_t tag);
-/* Reset the table for the next function (called from ir_reset). */
+/* Read the TypeRef for temp id (ZC_TAG_NONE for untagged). Any temp id
+ * the allocator can produce may carry a tag; the table grows on stamp. */
+ZcTypeRef zc_temp_tag(const ZeroCCCompiler *c, uint32_t id);
+/* Stamp temp id with a TypeRef (grows the table as needed; keeps the
+ * high-water mark for the -dump-ir table). Allocation failure leaves the
+ * temp untagged - the table is advisory, never fatal. */
+void zc_temp_tag_set(ZeroCCCompiler *c, uint32_t id, ZcTypeRef tag);
+/* Reset the table for the next function (called from ir_reset). Capacity
+ * is retained for reuse. */
 void zc_temp_tags_reset(ZeroCCCompiler *c);
+/* Release the table (compiler teardown). */
+void zc_temp_tags_free(ZeroCCCompiler *c);
 
 /* ------------------------------------------------------------------
  * Sprint 119 (type-system hardening #1, slice 2): codegen-side tag
@@ -1230,7 +1243,7 @@ static inline int zc_tag_extend(const ZeroCCCompiler *c, const Instr *instr,
                                 int *w_out, int *sign_out) {
     if (!instr || instr->temp_dest == TEMP_NONE || instr->width != 0) return 0;
     if (!zc_op_can_define_narrow_int(instr->op)) return 0;
-    uint8_t tag = zc_temp_tag(c, instr->temp_dest);
+    ZcTypeRef tag = zc_temp_tag(c, instr->temp_dest);
     uint8_t cls = zc_tag_class(tag);
     if (cls != ZC_TAGCLS_INT && cls != ZC_TAGCLS_UINT) return 0;
     int w = zc_tag_width_bytes(tag);
@@ -1254,7 +1267,7 @@ static inline int zc_div_is_unsigned(const ZeroCCCompiler *c, const Instr *instr
     if (instr->cond != 0 || instr->width != 0) {
         return (instr->cond != 0 || instr->width > 8) ? 1 : 0;
     }
-    uint8_t tag = zc_temp_tag(c, instr->temp_dest);
+    ZcTypeRef tag = zc_temp_tag(c, instr->temp_dest);
     if (zc_tag_width_bytes(tag) < 4) return 0;
     uint8_t cls = zc_tag_class(tag);
     if (cls == ZC_TAGCLS_UINT) return 1;
@@ -1271,7 +1284,7 @@ static inline int zc_div_is_unsigned(const ZeroCCCompiler *c, const Instr *instr
  * lvalue's tag says 8), and the field is the check width by
  * construction - agreement (I2) is what makes the tag a safe source. */
 static inline int zc_ovf_trap_width(const ZeroCCCompiler *c, const Instr *instr) {
-    uint8_t tag = zc_temp_tag(c, instr->temp_dest);
+    ZcTypeRef tag = zc_temp_tag(c, instr->temp_dest);
     if (zc_tag_class(tag) == ZC_TAGCLS_INT) {
         int w = zc_tag_width_bytes(tag);
         if ((w == 4 || w == 8) && w == (int)instr->width) return w;
@@ -1300,7 +1313,7 @@ static inline int zc_next_canonicalizes(const ZeroCCCompiler *c, const Instr *nx
         case OP_ZEXT32: w = 4; sign = 0; break;
         default: return 0;
     }
-    uint8_t tag = zc_temp_tag(c, temp);
+    ZcTypeRef tag = zc_temp_tag(c, temp);
     return zc_tag_width_bytes(tag) == w &&
            ((sign && zc_tag_class(tag) == ZC_TAGCLS_INT) ||
             (!sign && zc_tag_class(tag) == ZC_TAGCLS_UINT));

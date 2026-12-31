@@ -29,7 +29,8 @@ BASELINE = {
     "instr_packed_bytes": 39,
     "instr_field_count": 16,
     "temp_field_bits": 32,
-    "temp_tag_cap": 65535,
+    "temp_tag_cap": None,  # Sprint 1527 (Joint 6): table grows, no cap
+    "temp_type_ref": True,  # Sprint 1527 (Joint 6): ZcTypeRef API boundary
     "reg_flags_value": 1,
     "flags_none_value": 255,
     "reg_flags_distinct_from_none": True,  # Sprint 1506 (Joint 6.2): REG_FLAGS != FLAGS_NONE
@@ -74,6 +75,8 @@ def facts(ir_h=IR_H, ir_c=IR_C, verify_c=VERIFY_C, zir_h=ZIR_H):
         "instr_field_count": len(fields),
         "temp_field_bits": 8 * FIELD_BYTES[dict((n, t) for t, n in fields)["temp_dest"]],
         "temp_tag_cap": grab(r"ids >= (\d+) have no tag", h),
+        "temp_type_ref": ("typedef uint8_t ZcTypeRef;" in h
+                          and "ZcTypeRef zc_temp_tag" in h),
         "reg_flags_value": reg_flags,
         "flags_none_value": flags_none,
         "reg_flags_distinct_from_none": (reg_flags is not None and reg_flags != 0 and reg_flags != flags_none),

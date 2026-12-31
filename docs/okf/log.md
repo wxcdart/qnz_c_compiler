@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-31 — Updated `ir-and-regalloc.md`
+- Sprint 1527: Joint 6 ratchet — temp `ZcTypeRef` boundary type and growable temp-tag table (65535 cap removed, `ir_contract_check.py` baseline moved).
+
 ## 2026-12-31 — Updated `frontend-and-types.md`
 - Sprint 1528: per-type pthread guards, so sys/types.h and a sysroot pthread.h mix under -static.
 

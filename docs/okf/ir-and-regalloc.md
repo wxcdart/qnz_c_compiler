@@ -144,8 +144,10 @@ renumbering by liveness compacts IDs to peak-live density (below).
 - **Contract ratchet (Sprint 747, labeled as-of).**
   `tools/verify/ir_contract_check.py` quantifies structural contracts
   separately from cleanup items: 538 opcodes as of Sprint 747 (545
-  current); 39-byte packed `Instr`, 16 fields; 32-bit temp ids vs the
-  65535 temp-tag cap; `REG_FLAGS` equals the flags-none value 255; five
+  current); 39-byte packed `Instr`, 16 fields; 32-bit temp ids with an
+  unbounded (growable) temp TypeRef table since Sprint 1527
+  (`temp_tag_cap: 65535 -> None`, `temp_type_ref: True`); `REG_FLAGS`
+  separated from the flags-none value 255 in Sprint 1506; five
   pseudo-instructions `OP_CALL_ARG`/`OP_CALL_FPSLOT`/`OP_CALL_RANGE`/
   `OP_ASM_ARG`/`OP_ASM_LABEL` with verifier adjacency checks. Cleanup
   items tracked separately (stale 51-opcode/32-byte/`TEMP_NONE (0xFFFF)`
@@ -326,11 +328,17 @@ take an explicit `ZeroCCCompiler *c` and access the arena directly; the
 legacy `__thread` compiler global is eliminated. IR generation and
 optimization are thread-reentrant.
 
-## Per-temp value-type tags (Sprints 118–120, 754)
+## Per-temp value-type tags (Sprints 118–120, 754, 1527)
 
-Explicit per-temp tags (`temp_type_tags[65536]`, indexed by temp ID
-0..65534, cleared per function in `ir_reset()`) replace reliance on
-side-channels (width marks, producer flags, `OP_OVF_TRAP` metadata):
+Explicit per-temp tags (indexed by temp ID, cleared per function in
+`ir_reset()`) replace reliance on side-channels (width marks, producer
+flags, `OP_OVF_TRAP` metadata). Sprint 1527 (Joint 6 ratchet) named the
+packed tag `ZcTypeRef` at the IR API boundary and made the table
+growable: capacity lives in a header word before the tag bytes
+(`zc_temp_tags_free` releases it), reads never pass the high-water mark
+so a previous function's tags cannot resurrect, and churned ids past
+the old 65535 cap keep their tag for renumber pooling and codegen
+readers. Renumber remaps through the API, not direct table writes.
 
 - **Encoding:** class in low 4 bits (`ZC_TAGCLS_NONE/INT/UINT/FLOAT/
   INT128/UINT128/PTR`, plus `COMPLEX`/`VECTOR` since Sprint 120); width

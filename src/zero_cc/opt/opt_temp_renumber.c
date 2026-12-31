@@ -108,7 +108,7 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
     size_t *r_start = (size_t *)malloc(max_id * sizeof(size_t));
     size_t *r_end = (size_t *)malloc(max_id * sizeof(size_t));
     int8_t *r_class = (int8_t *)malloc(max_id);
-    uint8_t *r_tag = (uint8_t *)malloc(max_id);
+    ZcTypeRef *r_tag = (ZcTypeRef *)malloc(max_id);
     int32_t *head_start = (int32_t *)malloc(n * sizeof(int32_t));
     int32_t *head_end = (int32_t *)malloc(n * sizeof(int32_t));
     int32_t *next_start = (int32_t *)malloc(max_id * sizeof(int32_t));
@@ -154,11 +154,11 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
         }
     }
 
-    /* Tag per old temp from the advisory table (high ids were never
-     * tagged - tag 0 = unknown, which every consumer handles
-     * conservatively). */
+    /* TypeRef per old temp from the advisory table. Sprint 1527: the
+     * table grows with churned ids, so high ids keep their tag for
+     * pooling instead of collapsing into the unknown pool. */
     for (uint32_t t = VREG_USER_START; t < max_id; t++)
-        r_tag[t] = (t < 65536 && c->ir.type_tags) ? c->ir.type_tags[t] : 0;
+        r_tag[t] = zc_temp_tag(c, t);
 
     /* Bucket referenced ids by extended-range start / end. */
     memset(head_start, 0xFF, n * sizeof(int32_t));  /* -1 sentinels */
@@ -356,21 +356,17 @@ int opt_temp_renumber(ZeroCCCompiler *c, const char *fn_name) {
         }
     }
 
-    /* Remap the type-tag table. Pooling by (class, tag) guarantees every
-     * new id has exactly one tag (its pool's), so the remap is exact. */
+    /* Remap the TypeRef table through its API. Pooling by (class, tag)
+     * guarantees every new id has exactly one tag (its pool's), so the
+     * remap is exact. Reset first so no pre-compaction tag survives at a
+     * recycled id; capacity is retained for optimizer-phase stamps. */
     if (c->ir.type_tags) {
-        uint8_t *merged = (uint8_t *)calloc(1, 65536);
-        if (merged) {
-            for (uint32_t k = 0; k < id_count; k++) {
-                uint32_t t = ids[k];
-                uint32_t ni = new_id[t];
-                if (ni < TR_ID_LIMIT) merged[ni] = r_tag[t];
-            }
-            memcpy(c->ir.type_tags, merged, 65536);
-            uint32_t hi = next_fresh < 65536 ? next_fresh : 65536;
-            memset(c->ir.type_tags + hi, 0, 65536 - hi);
-            c->ir.type_tags_hi = hi;
-            free(merged);
+        zc_temp_tags_reset(c);
+        for (uint32_t k = 0; k < id_count; k++) {
+            uint32_t t = ids[k];
+            uint32_t ni = new_id[t];
+            if (ni < TR_ID_LIMIT && r_tag[t] != ZC_TAG_NONE)
+                zc_temp_tag_set(c, ni, r_tag[t]);
         }
     }
 

@@ -105,27 +105,71 @@ void zero_cc_ir_temp_counts_free(ZeroCCIRTempCounts *counts) {
     counts->size = 0;
 }
 
-/* Sprint 118: per-temp type-tag table (lazy 64 KiB; indexed by temp id). */
-uint8_t zc_temp_tag(const ZeroCCCompiler *c, uint32_t id) {
-    if (!c || !c->ir.type_tags || id >= 65536) return 0;
+/* Sprint 118: per-temp TypeRef table (indexed by temp id).
+ * Sprint 1527: the table grows past the old 64 KiB cap. Capacity lives in
+ * a header word before the tag bytes so the compiler state needs no new
+ * field; c->ir.type_tags always points at the first tag byte, and only
+ * zc_temp_tags_free may release the allocation. Invariant:
+ * type_tags_hi <= capacity, and bytes at or past type_tags_hi are never
+ * read (stale tags from a previous function cannot resurrect). */
+#define ZC_TEMP_TAGS_MIN_CAP 65536u
+
+typedef struct {
+    uint32_t cap;
+    uint32_t reserved;
+} ZcTempTagsHeader;
+
+static uint32_t zc_temp_tags_capacity(const ZeroCCCompiler *c) {
+    if (!c || !c->ir.type_tags) return 0;
+    const ZcTempTagsHeader *hdr =
+        (const ZcTempTagsHeader *)(c->ir.type_tags - sizeof(ZcTempTagsHeader));
+    return hdr->cap;
+}
+
+ZcTypeRef zc_temp_tag(const ZeroCCCompiler *c, uint32_t id) {
+    if (!c || !c->ir.type_tags || id >= c->ir.type_tags_hi) return ZC_TAG_NONE;
     return c->ir.type_tags[id];
 }
 
-void zc_temp_tag_set(ZeroCCCompiler *c, uint32_t id, uint8_t tag) {
-    if (!c || id >= 65536) return;
-    if (!c->ir.type_tags) {
-        c->ir.type_tags = (uint8_t *)calloc(1, 65536);
-        if (!c->ir.type_tags) return;  /* table is advisory; never fatal */
-        c->ir.type_tags_hi = 0;
+void zc_temp_tag_set(ZeroCCCompiler *c, uint32_t id, ZcTypeRef tag) {
+    if (!c || id == UINT32_MAX) return;
+    uint32_t cap = zc_temp_tags_capacity(c);
+    if (id >= cap) {
+        uint32_t want = cap ? cap : ZC_TEMP_TAGS_MIN_CAP;
+        while (want <= id) {
+            if (want > UINT32_MAX / 2u) return;  /* advisory; never fatal */
+            want *= 2u;
+        }
+        ZcTempTagsHeader *hdr = (ZcTempTagsHeader *)realloc(
+            c->ir.type_tags ? (void *)(c->ir.type_tags - sizeof(ZcTempTagsHeader))
+                            : NULL,
+            sizeof(ZcTempTagsHeader) + (size_t)want);
+        if (!hdr) return;  /* table is advisory; never fatal */
+        hdr->cap = want;
+        hdr->reserved = 0;
+        c->ir.type_tags = (uint8_t *)(hdr + 1);
+        if (want > cap) memset(c->ir.type_tags + cap, 0, want - cap);
     }
+    /* Zero any gap past the high-water mark: retained capacity may hold a
+     * previous function's tags there. */
+    if (id >= c->ir.type_tags_hi)
+        memset(c->ir.type_tags + c->ir.type_tags_hi, 0,
+               id - c->ir.type_tags_hi);
     c->ir.type_tags[id] = tag;
     if (id + 1 > c->ir.type_tags_hi) c->ir.type_tags_hi = id + 1;
 }
 
 void zc_temp_tags_reset(ZeroCCCompiler *c) {
     if (!c || !c->ir.type_tags) return;
-    uint32_t hi = c->ir.type_tags_hi < 65536 ? c->ir.type_tags_hi : 65536;
-    memset(c->ir.type_tags, 0, hi);
+    memset(c->ir.type_tags, 0, c->ir.type_tags_hi);
+    c->ir.type_tags_hi = 0;
+}
+
+void zc_temp_tags_free(ZeroCCCompiler *c) {
+    if (!c) return;
+    if (c->ir.type_tags)
+        free(c->ir.type_tags - sizeof(ZcTempTagsHeader));
+    c->ir.type_tags = NULL;
     c->ir.type_tags_hi = 0;
 }
 
@@ -335,7 +379,7 @@ void ir_clear(ZeroCCCompiler *c) {
 void ir_dump_producer_tag_ids(const ZeroCCCompiler *c, const char *name, FILE *f) {
     if (!getenv("ZC_DUMP_TYPE_TAG_PROVENANCE")) return;
     fprintf(f, "# producer temp IDs for '%s':", name);
-    for (uint32_t id = VREG_USER_START; id < c->ir.type_tags_hi && id < 65536u; id++) {
+    for (uint32_t id = VREG_USER_START; id < c->ir.type_tags_hi; id++) {
         if (zc_temp_tag(c, id)) fprintf(f, " %u", (unsigned)id);
     }
     fputc('\n', f);
@@ -949,8 +993,8 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
      * Only tagged temps are listed; NONE (0) is omitted. */
     if (c->ir.type_tags && c->ir.type_tags_hi > 0) {
         fprintf(f, "# temp tags:");
-        for (uint32_t id = 0; id < c->ir.type_tags_hi && id < 65536; id++) {
-            uint8_t tag = c->ir.type_tags[id];
+        for (uint32_t id = 0; id < c->ir.type_tags_hi; id++) {
+            ZcTypeRef tag = c->ir.type_tags[id];
             if (tag == 0) continue;
             const char *cls = zc_tag_class(tag) == ZC_TAGCLS_INT ? "int" :
                               zc_tag_class(tag) == ZC_TAGCLS_UINT ? "uint" :

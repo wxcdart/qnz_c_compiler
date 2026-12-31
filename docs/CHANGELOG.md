@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Sprint 1527: Joint 6 ratchet — the per-temp type tag is now the named
+  `ZcTypeRef` boundary type and its table grows with temp ids instead of
+  stopping at the old 65535 cap, so churned functions keep frontend type
+  verdicts for renumber pooling and codegen readers past the 16-bit
+  budget. `ir_contract_check.py` baseline: `temp_tag_cap: 65535 -> None`,
+  `temp_type_ref: True`. No opcode, `Instr` layout, ZIR, or ABI change.
+
 - Sprint 1526: Joint 6.1 remainder — visibility declaration merging now matches GCC:
   an extern variable's visibility is inherited by its definition, a visibility
   declaration after the definition applies, and conflicting explicit values keep
