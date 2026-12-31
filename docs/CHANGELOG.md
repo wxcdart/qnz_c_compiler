@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1497: 32-byte vectors (`vector_size(32)` and larger) now cross calls like GCC on x86-64,
+  AArch64, RISC-V 64 and AArch32. Returns were right, but arguments and `va_arg` read the wrong
+  place, so mixed GCC/ZeroCC code got wrong values. Records holding one follow too.
+  Win64 32-byte vectors are still wrong (recorded in the ABI matrix ratchet).
 - Sprint 1498: Joint 5 bug probe. The Sprint 1485 helper note no longer fires for a user's own
   `zc_*` prototype (it broke `make test-header-coverage` on `zc_header_stop`); only the exact
   runtime helpers lowering emits are named. Unimplemented `-f`/`-m` flags now warn instead of

@@ -70,6 +70,11 @@ TYPES = dict([
     vector("v2si", "int", 8, 2, "i"), vector("v2sf", "float", 8, 2, "f"),
     vector("v4si", "int", 16, 4, "i"), vector("v4sf", "float", 16, 4, "f"),
     vector("v2df", "double", 16, 2, "f"),
+    # 32-byte vectors: memory on SysV, a hidden pointer on AArch64/RISC-V, a
+    # by-value composite on AArch32 (Sprint 1497).
+    vector("v8si", "int", 32, 8, "i"), vector("v8sf", "float", 32, 8, "f"),
+    vector("v4df", "double", 32, 4, "f"),
+    record("Vec8i", "V8i v;", ".v[0]:i .v[7]:i"),
     # _Float16 members are FP class on x86-64 (Sprint 1472).
     scalar("f16", "_Float16", "f"),
     record("H2", "_Float16 a, b;", members("ab", "f")),
@@ -270,7 +275,7 @@ def rows_for(names, groups, target):
 def generate(work, rows, target):
     names = list(dict.fromkeys(name for name, _ in rows))
     abi = "__attribute__((ms_abi))" if target == "win64" else ""
-    head = "#define ABI %s\n" % abi + "#include <stdarg.h>\ntypedef float __attribute__((vector_size(16))) V4f;\ntypedef float __attribute__((vector_size(8))) V2f;\ntypedef int __attribute__((vector_size(8))) V2i;\n" + "".join(
+    head = "#define ABI %s\n" % abi + "#include <stdarg.h>\ntypedef float __attribute__((vector_size(16))) V4f;\ntypedef float __attribute__((vector_size(8))) V2f;\ntypedef int __attribute__((vector_size(8))) V2i;\ntypedef int __attribute__((vector_size(32))) V8i;\n" + "".join(
         "typedef %s T_%s;\n" % (TYPES[n][0], n) for n in names) + "".join(map(helpers, names))
     provider, main, calls = [], [], []
     for index, (name, pos) in enumerate(rows):

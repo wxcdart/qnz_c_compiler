@@ -774,7 +774,8 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         zc_sysv_record_spills(false, false, false, int_idx,
                                               BE(c)->conv->int_arg_reg_count, xmm_idx,
                                               BE(c)->conv->fp_arg_reg_count))) &&
-                (zc_target_is_32bit(c) || !zc_abi_vector_class(c, &sym->type))) {
+                (zc_target_is_32bit(c) || !zc_abi_vector_class(c, &sym->type) ||
+                 (sym->type.size > 16 && c->tgt.isa != ISA_X86_64))) {
                 if (zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                     /* Sprint 158 (x86-64): a >16B struct/union parameter is
                      * a System V MEMORY argument - the caller placed the
@@ -855,9 +856,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 ir_emit_param_save_fp(c, xmm_idx, sym->stack_offset, 2);
                 xmm_idx++;
             } else if (is_multi_chunk_struct && zc_abi_vector_class(c, &sym->type) &&
-                       (sym->type.size == 16 ||
-                        (sym->type.size == 32 && c->tgt.has_avx) ||
-                        (sym->type.size == 64 && c->tgt.has_avx512f)) &&
+                       sym->type.size >= 16 &&
                        zc_target_traits(c)->pass_large_struct_by_value_on_stack) {
                 /* SysV x86-64: a vector parameter that did not take one of
                  * the register paths above (past the SSE register window,

@@ -651,8 +651,9 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
         bool entry_mem = memory_words ||
             zc_tramp_record_spills(c, nf, t, ugpr + (has_sret ? 1 : 0), uxmm);
         bool final_mem = memory_words || zc_tramp_record_spills(c, nf, t, gpr_run, xmm_run);
-        if (entry_mem && t->align > 8) entry_stack_n = (entry_stack_n + 1) & ~1;
-        if (final_mem && t->align > 8) decl_stack_run = (decl_stack_run + 1) & ~1;
+        int pad = memory_words && t->size > 16 && zero_cc_type_is_vector(t) ? 3 : 1;
+        if (entry_mem && t->align > 8) entry_stack_n = (entry_stack_n + pad) & ~pad;
+        if (final_mem && t->align > 8) decl_stack_run = (decl_stack_run + pad) & ~pad;
         for (int w = 0; w < slots; w++) {
             if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
             u[n].is_fp = isfp;

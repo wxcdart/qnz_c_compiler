@@ -93,6 +93,9 @@ static inline int zc_tramp_memory_words(const ZeroCCCompiler *c, const ZeroCCFun
                                         const ZeroCCType *t, bool ext80) {
     int words = zc_x87_tramp_stack_words(t, ext80);
     if (!words && !nf->is_ms_abi && zc_abi_sysv_unaligned_record(c, t)) return 2;
+    if (!words && !nf->is_ms_abi && c->tgt.isa == ISA_X86_64 && t->size > 16 &&
+        t->tag == TYPE_USER_0 && zero_cc_type_is_vector(t))
+        return (int)(t->size / 8); /* SysV without AVX: wholly in memory */
     return words;
 }
 
@@ -223,6 +226,7 @@ static inline bool zc_rv32_dword_aligned(const ZeroCCType *t) {
  * it by value in core registers/stack words, not zerocc's hidden
  * pointer for >8B aggregates. */
 static inline bool zc_a32_composite_competitor(const ZeroCCType *t) {
+    if (t && t->tag == TYPE_USER_0 && zero_cc_type_is_vector(t) && t->size > 16) return true;
     if (!t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || !t->members ||
         t->is_vla_struct || t->size <= 8 || zc_a32_vfp_shape(t).kind != A32_VFP_NONE)
         return false;

@@ -1869,6 +1869,9 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
                            (ati->kind == TYPE_KIND_STRUCT ||
                             ati->kind == TYPE_KIND_UNION));
     }
+    /* Past 16 bytes, outside SysV, a vector travels like a record its size. */
+    if (arg_struct_sz > 16 && c->tgt.isa != ISA_X86_64 && vec_ty && type_is_vector(vec_ty))
+        arg_is_struct_u = true;
     /* AAPCS64 C.10-C.13: even start when 16-aligned; never split at x7. */
     /* A vector record (Sprint 1312) is placed and copied like its vector. */
     if (arg_is_struct_u && arg_struct_sz == 16 && !callee_is_ms_abi &&
@@ -2003,7 +2006,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
              * take this path: an un-enabled width (e.g. __m512
              * under `#pragma GCC target` without -mavx512f)
              * keeps the legacy chunk convention both sides use. */
-            if ((width_in_reg || unnamed_wide_vec) && !reg_path) {
+            if ((width_in_reg || arg_struct_sz > 16) && !reg_path) {
                 big_mem_arg = true;
                 big_mem_chunks = (int)((arg_struct_sz + 7) / 8);
                 if (big_mem_chunks > ABI_MAX_INLINE_MEM_CHUNKS) {

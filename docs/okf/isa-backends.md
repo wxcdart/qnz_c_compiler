@@ -56,6 +56,8 @@ Sprint 1494: `zc_a32_homogeneous_leaves` is the one AAPCS32 homogeneous-aggregat
 
 Sprint 1496: `_Complex _Float16` is one XMM eightbyte on SysV x86-64, an h0/h1 HFA on AArch64, two NaN-boxed FP registers (or one packed word) on RISC-V, and a core word on AArch32 (`cx_half_abi.h`). AArch64 nested functions take it as one word, which the trampoline rebuilds from h registers.
 
+Sprint 1497: a vector over 16 bytes is MEMORY on SysV x86-64 (stubs pad it to a 32-byte stack slot, `zc_tramp_memory_words`), a hidden pointer on AArch64 (`va_arg` too) and RISC-V, and a by-value composite on AArch32 (`zc_a32_composite_competitor`).
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler

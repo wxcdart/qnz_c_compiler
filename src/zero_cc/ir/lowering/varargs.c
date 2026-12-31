@@ -85,7 +85,8 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
                     zc_a32_base_fp_scalar(&ps->type)) pfp = false; /* use core-word accounting */
                 /* Aggregates above the reference threshold take ONE hidden-pointer slot (psABI; 9-16B on
                  * the 32-bit targets, >16B elsewhere), not one slot per chunk. */
-                bool phidden = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION) &&
+                bool phidden = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION ||
+                                (zero_cc_type_is_vector(&ps->type) && ps->type.size > 16)) &&
                                ps->type.size > zero_cc_abi_agg_ref_threshold(c, false);
                 bool pmulti = (ps->type.tag == TYPE_STRUCT || ps->type.tag == TYPE_UNION ||
                                (c->tgt.isa == ISA_AARCH64 && (ps->type.tag == TYPE_INT128 || ps->type.tag == TYPE_UINT128))) &&

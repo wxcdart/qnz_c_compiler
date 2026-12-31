@@ -77,7 +77,8 @@ static inline int zc_lower_a64_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     bool decimal32 = t && t->is_decimal && t->dec_width == 32 && zc_dec_active(c);
     bool scalar_fp = t && (t->kind == TYPE_KIND_FLOAT || t->kind == TYPE_KIND_DOUBLE);
     bool fp = scalar_fp || half || quad || decimal32;
-    bool indirect = record && (bytes > 16 || t->details.record.is_vla_struct);
+    bool indirect = (record && (bytes > 16 || t->details.record.is_vla_struct)) ||
+                    (t && type_is_vector(t) && bytes > 16);
     if (vector16) {
         /* The existing variadic short-vector extension uses two GP
          * words, even when only one register remains. */
@@ -102,7 +103,7 @@ static inline int zc_lower_a64_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     int result = zc_alloc_temp(c);
     if (indirect) {
         ir_emit_deref(c, result, slot);
-        if (t->details.record.is_vla_struct)
+        if (record && t->details.record.is_vla_struct)
             (void)zc_va_a64_slot(c, ap, false, 1, 8, false, TEMP_NONE);
     } else if (quad || complex) {
         return slot;
