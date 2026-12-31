@@ -41,6 +41,7 @@
 #include "zero_cc/opt/opt_loop.h"
 #include "zero_cc/opt/opt_profile.h"
 #include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/ir_opcode_class.h"
 #include "zero_cc/ir/ir_arena.h"
 #include "zero_cc/ir/ir_emitter.h"
 #include "zero_cc/types/symbols.h"
@@ -62,10 +63,10 @@ static inline bool is_terminal_or_branch(uint16_t op) {
 
 /* Check if instruction has moving side effects */
 static inline bool has_side_effects(uint16_t op) {
-    return (op == OP_CALL || op == OP_CALL_INDIRECT || op == OP_SYSCALL ||
-            op == OP_CLONE || op == OP_ASM || op == OP_SETJMP ||
-            op == OP_LONGJMP || op == OP_NONLOCAL_GOTO || op == OP_RET ||
-            op == OP_EPILOGUE);
+    return ir_op_has_flags(op,
+        IR_OPF_CALL | IR_OPF_ASM | IR_OPF_SETJMP | IR_OPF_NLGOTO |
+        IR_OPF_RET | IR_OPF_EPILOGUE | IR_OPF_ATOMIC | IR_OPF_MFENCE |
+        IR_OPF_TRAP | IR_OPF_OVF_TRAP | IR_OPF_VLA);
 }
 
 /* Find instruction position of a label index */
@@ -178,6 +179,17 @@ static bool find_unswitch_candidate(ZeroCCCompiler *c, int start, int end, Unswi
             Instr *cmp_ins = ir_get(c, cmp_i);
             if (!is_temp_loop_invariant(c, cmp_ins->temp_src1, start, end)) continue;
             if (!is_temp_loop_invariant(c, cmp_ins->temp_src2, start, end)) continue;
+
+            /* Sprint 1500: instructions in (cmp_i, i) are hoisted to the
+             * preheader, so only flag-reading OP_COND_SET and OP_NOP are safe. */
+            bool seq_pure = true;
+            for (int k = cmp_i + 1; k < i; k++) {
+                const Instr *mid = ir_get(c, k);
+                if (!mid || mid->op == OP_NOP || mid->op == OP_COND_SET) continue;
+                seq_pure = false;
+                break;
+            }
+            if (!seq_pure) continue;
 
             best_cmp = cmp_i;
             best_br = i;

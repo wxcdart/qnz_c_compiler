@@ -97,16 +97,33 @@ static int preds_is_pair(const ZeroCCBlock *blk, int x, int y) {
 }
 
 /* Is an OP_MOV (frame load, temp_src1 == TEMP_NONE) from a slot that holds
- * an integer/pointer/struct value? Float/double locals (XMM class) and
- * unknown slots (spills, stack args) are conservatively rejected. */
+ * an ordinary non-volatile, non-atomic GPR-class integer/pointer value?
+ * Reject volatile/atomic locals (branchless select evaluates both arms) and
+ * float/double/half/bf16/decimal/complex/vector/aggregate slots. */
 static int frame_load_is_gpr(ZeroCCCompiler *c, int32_t off) {
+    int found = 0;
     for (size_t s = 0; s < c->loc.count; s++) {
-        if ((int32_t)c->loc.syms[s].stack_offset == -(int32_t)off) {
-            ZeroCCType ty = c->loc.syms[s].type;
-            return ty.tag != TYPE_FLOAT && ty.tag != TYPE_DOUBLE;
+        if ((int32_t)c->loc.syms[s].stack_offset != -(int32_t)off) continue;
+        const ZeroCCSym *sym = &c->loc.syms[s];
+        const ZeroCCType *ty = &sym->type;
+        if (sym->is_volatile || sym->is_atomic || ty->is_complex ||
+            ty->is_half || ty->is_bf16 || ty->is_decimal ||
+            ty->is_long_double || ty->is_float128)
+            return 0;
+        switch (ty->tag) {
+            case TYPE_BOOL:
+            case TYPE_INT8: case TYPE_UINT8:
+            case TYPE_INT16: case TYPE_UINT16:
+            case TYPE_INT32: case TYPE_UINT32:
+            case TYPE_INT64: case TYPE_UINT64:
+            case TYPE_ENUM: case TYPE_PTR: case TYPE_NULLPTR:
+                found = 1;
+                break;
+            default:
+                return 0;
         }
     }
-    return 0;
+    return found;
 }
 
 /* True for opcodes that provably produce a GPR-class value. */

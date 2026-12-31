@@ -13,11 +13,13 @@
  *             IR verifier work, now a safety net).
  * REFUSES:    functions with fewer than 8 instructions; blocks too small to
  *             pack; elements that are not 4 or 8 bytes; targets without the
- *             needed vector emit hooks.
- * ASSUMES:    consecutive offsets from one base do not alias other accesses
- *             in the block between the packed loads and stores.
+ *             needed vector emit hooks; groups with intervening memory writes,
+ *             atomics, barriers, or unproven load/store aliasing when loads
+ *             follow store[0]; non-load broadcast operands (Sprint 1500).
+ * ASSUMES:    ISO C99 6.5p7 strict aliasing and restrict groups hold via
+ *             zero_cc_alias_query.
  * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff,
- *             make test-verify-ir, ISA qemu gates for NEON, SVE and RVV.
+ *             make test-opt-contracts, make test-verify-ir, ISA qemu gates.
  */
 #include "zero_cc/simd/slp/opt_slp.h"
 #include <stdbool.h>
@@ -25,20 +27,24 @@
 #include <stdlib.h>
 #include <string.h>
 #include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/ir_opcode_class.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/types/symbols.h"
+#include "zero_cc/opt/opt_alias.h"
 #include "zero_cc/opt/opt_profile.h"
 
 typedef enum {
     ADDR_BASE_NONE = 0,
     ADDR_BASE_TEMP,
-    ADDR_BASE_SLOT,
-    ADDR_BASE_GLOBAL
+    ADDR_BASE_PTR_SLOT,   /* OP_MOV from stack slot holding a pointer */
+    ADDR_BASE_LOCAL_LEA,  /* OP_LEA of a stack object */
+    ADDR_BASE_GLOBAL      /* OP_MOV_GLOBAL symbol */
 } AddrBaseKind;
 
 typedef struct {
     AddrBaseKind kind;
-    int32_t id;      /* temp id, stack slot offset, or global symbol */
+    int32_t id;      /* temp id or stack slot offset */
+    const char *sym; /* global symbol name when kind == ADDR_BASE_GLOBAL */
     int64_t offset;  /* byte offset relative to base */
 } PtrAddr;
 
@@ -122,17 +128,30 @@ static bool resolve_ptr_addr_rec(ZeroCCCompiler *c, int cur_idx, uint32_t t, Ptr
     if (!def) return false;
 
     if (def->op == OP_MOV && def->temp_src1 == TEMP_NONE) {
-        out->kind = ADDR_BASE_SLOT;
-        out->id = (int32_t)def->imm64;
+        out->kind = ADDR_BASE_PTR_SLOT;
+        out->id = (int32_t)(def->imm64 ? def->imm64 : def->imm);
+        out->sym = NULL;
         out->offset = 0;
         return true;
     }
 
     if (def->op == OP_LEA) {
-        out->kind = ADDR_BASE_SLOT;
-        out->id = (int32_t)def->imm64;
+        out->kind = ADDR_BASE_LOCAL_LEA;
+        out->id = (int32_t)(def->imm64 ? def->imm64 : def->imm);
+        out->sym = NULL;
         out->offset = 0;
         return true;
+    }
+
+    if (def->op == OP_MOV_GLOBAL) {
+        const char *sym = (const char *)(intptr_t)def->imm64;
+        if (sym && (uintptr_t)sym > 0x10000) {
+            out->kind = ADDR_BASE_GLOBAL;
+            out->id = 0;
+            out->sym = sym;
+            out->offset = 0;
+            return true;
+        }
     }
 
     if (def->op == OP_MOV_REG && def->temp_src1 != TEMP_NONE) {
@@ -171,8 +190,16 @@ static bool resolve_ptr_addr(ZeroCCCompiler *c, int cur_idx, uint32_t t, PtrAddr
     if (!out) return false;
     out->kind = ADDR_BASE_NONE;
     out->id = -1;
+    out->sym = NULL;
     out->offset = 0;
     return resolve_ptr_addr_rec(c, cur_idx, t, out, 0);
+}
+
+static bool ptr_addr_same_base(const PtrAddr *a, const PtrAddr *b) {
+    if (a->kind != b->kind || a->kind == ADDR_BASE_NONE) return false;
+    if (a->kind == ADDR_BASE_GLOBAL)
+        return a->sym && b->sym && strcmp(a->sym, b->sym) == 0;
+    return a->id == b->id;
 }
 
 /* Check if instruction is a scalar store */
@@ -419,8 +446,7 @@ static void slp_free_tree(SlpTreeNode *node) {
 static uint32_t find_existing_load_vtemp(SlpTreeNode *root, const PtrAddr *addr) {
     if (!root) return TEMP_NONE;
     if (root->kind == SLP_TREE_LOAD && root->v_temp != TEMP_NONE) {
-        if (root->base_addr.kind == addr->kind &&
-            root->base_addr.id == addr->id &&
+        if (ptr_addr_same_base(&root->base_addr, addr) &&
             root->base_addr.offset == addr->offset) {
             return root->v_temp;
         }
@@ -459,8 +485,7 @@ static SlpTreeNode *slp_build_tree(
         }
         ld_addr_temps[k] = la;
         resolve_ptr_addr(c, ld_indices[k], la, &ld_addrs[k]);
-        if (k > 0 && (ld_addrs[k].kind != ld_addrs[0].kind ||
-                      ld_addrs[k].id != ld_addrs[0].id ||
+        if (k > 0 && (!ptr_addr_same_base(&ld_addrs[k], &ld_addrs[0]) ||
                       ld_addrs[k].offset != ld_addrs[0].offset + k * esz)) {
             all_loads = false;
             break;
@@ -673,24 +698,93 @@ static void slp_emit_tree(
     }
 }
 
+/* Sprint 1500: verify all killed instructions lie inside [bb_start, bb_end]
+ * and no intervening memory write/atomic/barrier sits inside (min_idx, max_idx)
+ * outside the killed set. */
+static bool slp_span_barrier_free(ZeroCCCompiler *c, int bb_start, int bb_end,
+                                  const int *kill, int nkill) {
+    int min_idx = bb_end + 1, max_idx = bb_start - 1;
+    for (int k = 0; k < nkill; k++) {
+        if (kill[k] < 0) continue;
+        if (kill[k] < bb_start || kill[k] > bb_end) return false;
+        if (kill[k] < min_idx) min_idx = kill[k];
+        if (kill[k] > max_idx) max_idx = kill[k];
+    }
+    if (min_idx > max_idx) return false;
+    for (int j = min_idx + 1; j < max_idx; j++) {
+        const Instr *ins = ir_get(c, j);
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (!ir_op_has_flags(ins->op,
+                IR_OPF_MEM_WRITE | IR_OPF_MEM_WRITE_EXT | IR_OPF_STORE64 |
+                IR_OPF_MOV_MEM | IR_OPF_ATOMIC | IR_OPF_MFENCE |
+                IR_OPF_CALL | IR_OPF_TRAP | IR_OPF_OVF_TRAP | IR_OPF_KWRITE))
+            continue;
+        bool in_kill = false;
+        for (int k = 0; k < nkill; k++) {
+            if (kill[k] == j) { in_kill = true; break; }
+        }
+        if (!in_kill) return false;
+    }
+    return true;
+}
+
+/* Sprint 1500: check whether a contiguous load group (ld0, ld_indices[0..w-1])
+ * may alias a contiguous store group (st0, store0_idx). Safe if all loads precede
+ * store0_idx, or bases are proven disjoint, or same base with non-forward-overlap. */
+static bool slp_load_store_alias_safe(ZeroCCCompiler *c, const SlpStore *st0,
+                                      const PtrAddr *ld0, const int *ld_indices,
+                                      uint32_t ld0_addr_temp, int width, int esz) {
+    bool any_load_after_st0 = false;
+    for (int k = 0; k < width; k++) {
+        if (ld_indices[k] > st0->instr_idx) { any_load_after_st0 = true; break; }
+    }
+    if (!any_load_after_st0) return true;
+
+    if (ptr_addr_same_base(ld0, &st0->addr)) {
+        int64_t span = (int64_t)width * (int64_t)esz;
+        /* Forward overlap (store starts ahead of load inside [ld0, ld0+span))
+         * has loop-carried RAW dependence that SIMD chunking breaks. */
+        if (st0->addr.offset > ld0->offset && st0->addr.offset < ld0->offset + span)
+            return false;
+        return true;
+    }
+    if (ld0->kind == ADDR_BASE_GLOBAL && st0->addr.kind == ADDR_BASE_GLOBAL &&
+        ld0->sym && st0->addr.sym && strcmp(ld0->sym, st0->addr.sym) != 0)
+        return true;
+    if ((ld0->kind == ADDR_BASE_GLOBAL && st0->addr.kind == ADDR_BASE_LOCAL_LEA) ||
+        (ld0->kind == ADDR_BASE_LOCAL_LEA && st0->addr.kind == ADDR_BASE_GLOBAL))
+        return true;
+
+    const Instr *st_ins = ir_get(c, st0->instr_idx);
+    const Instr *ld_ins = ir_get(c, ld_indices[0]);
+    if (st_ins && ld_ins &&
+        zero_cc_alias_query(c, st_ins->op, st0->addr_temp, st_ins->alias_group,
+                            ld_ins->op, ld0_addr_temp, ld_ins->alias_group) == ALIAS_NO)
+        return true;
+    return false;
+}
+
+static bool slp_tree_alias_safe(ZeroCCCompiler *c, const SlpTreeNode *node,
+                                const SlpStore *st0, int width, int esz) {
+    if (!node) return true;
+    if (node->kind == SLP_TREE_LOAD) {
+        return slp_load_store_alias_safe(c, st0, &node->base_addr, node->def_indices,
+                                         node->load_addr_temp, width, esz);
+    }
+    return slp_tree_alias_safe(c, node->left, st0, width, esz) &&
+           slp_tree_alias_safe(c, node->right, st0, width, esz);
+}
+
 /* Check if instruction is a basic block boundary */
 static bool is_bb_boundary(const Instr *ins) {
     if (!ins) return false;
+    if (ir_op_has_flags(ins->op,
+            IR_OPF_LABEL | IR_OPF_JMP | IR_OPF_CBRANCH | IR_OPF_RET |
+            IR_OPF_PROLOGUE | IR_OPF_EPILOGUE | IR_OPF_CALL | IR_OPF_ASM |
+            IR_OPF_SETJMP | IR_OPF_NLGOTO | IR_OPF_ATOMIC | IR_OPF_MFENCE |
+            IR_OPF_TRAP | IR_OPF_OVF_TRAP | IR_OPF_VLA | IR_OPF_KWRITE))
+        return true;
     switch (ins->op) {
-        case OP_LABEL:
-        case OP_JMP:
-        case OP_JE:
-        case OP_JNE:
-        case OP_JL:
-        case OP_JLE:
-        case OP_JG:
-        case OP_JCOND:
-        case OP_RET:
-        case OP_CALL:
-        case OP_CALL_INDIRECT:
-        case OP_ASM:
-        case OP_SETJMP:
-        case OP_LONGJMP:
         case OP_RVV_VSE:
         case OP_RVV_VSSE:
         case OP_SVE_ST1:
@@ -751,8 +845,7 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
             if (stores[i + k].vectorized ||
                 stores[i + k].elem_size != esz ||
                 stores[i + k].is_float != stores[i].is_float ||
-                stores[i + k].addr.kind != stores[i].addr.kind ||
-                stores[i + k].addr.id != stores[i].addr.id ||
+                !ptr_addr_same_base(&stores[i + k].addr, &stores[i].addr) ||
                 stores[i + k].addr.offset != stores[i].addr.offset + k * esz) {
                 contiguous = false;
                 break;
@@ -773,7 +866,9 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
             int kills[1050];
             int nkill = slp_tree_collect_kills(root, width, kills, 0, 1032);
             for (int k = 0; k < width && nkill >= 0; k++) kills[nkill++] = stores[i + k].instr_idx;
-            if (nkill < 0 || slp_kill_set_has_live_temps(c, kills, nkill)) {
+            if (nkill < 0 || !slp_span_barrier_free(c, start, end, kills, nkill) ||
+                !slp_tree_alias_safe(c, root, &stores[i], width, esz) ||
+                slp_kill_set_has_live_temps(c, kills, nkill)) {
                 slp_free_tree(root);
                 continue;
             }
@@ -823,6 +918,7 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
         /* Pattern A: All defs are contiguous scalar LOADS (Vector Copy / Struct Assign) */
         bool is_pure_copy = true;
         PtrAddr src_addrs[4];
+        uint32_t src_addr_temps[4] = {0, 0, 0, 0};
         for (int k = 0; k < width; k++) {
             const Instr *d_ins = ir_get(c, def_idx[k]);
             uint32_t la = 0, ld = 0; int le = 0; bool lf = false;
@@ -830,9 +926,9 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
                 is_pure_copy = false;
                 break;
             }
+            src_addr_temps[k] = la;
             resolve_ptr_addr(c, def_idx[k], la, &src_addrs[k]);
-            if (k > 0 && (src_addrs[k].kind != src_addrs[0].kind ||
-                          src_addrs[k].id != src_addrs[0].id ||
+            if (k > 0 && (!ptr_addr_same_base(&src_addrs[k], &src_addrs[0]) ||
                           src_addrs[k].offset != src_addrs[0].offset + k * esz)) {
                 is_pure_copy = false;
                 break;
@@ -847,7 +943,10 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
                 kills[nkill++] = inter_idx[k];
                 kills[nkill++] = stores[i + k].instr_idx;
             }
-            if (slp_kill_set_has_live_temps(c, kills, nkill)) continue;
+            if (!slp_span_barrier_free(c, start, end, kills, nkill) ||
+                !slp_load_store_alias_safe(c, &stores[i], &src_addrs[0], def_idx,
+                                           src_addr_temps[0], width, esz) ||
+                slp_kill_set_has_live_temps(c, kills, nkill)) continue;
             /* Vectorize memory copy! */
             int v_tmp = zc_alloc_temp(c);
             Instr *load0 = ir_get(c, def_idx[0]);
@@ -921,6 +1020,7 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
         int s1_load_idx[4] = {-1, -1, -1, -1};
         int s1_inter[4] = {-1, -1, -1, -1};
         PtrAddr s1_addrs[4];
+        uint32_t s1_addr_temps[4] = {0, 0, 0, 0};
         bool s1_contiguous = true;
         for (int k = 0; k < width; k++) {
             s1_load_idx[k] = find_underlying_load(c, def_idx[k], src1_temps[k], &s1_inter[k]);
@@ -931,9 +1031,9 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
                 s1_contiguous = false;
                 break;
             }
+            s1_addr_temps[k] = la;
             resolve_ptr_addr(c, s1_load_idx[k], la, &s1_addrs[k]);
-            if (k > 0 && (s1_addrs[k].kind != s1_addrs[0].kind ||
-                          s1_addrs[k].id != s1_addrs[0].id ||
+            if (k > 0 && (!ptr_addr_same_base(&s1_addrs[k], &s1_addrs[0]) ||
                           s1_addrs[k].offset != s1_addrs[0].offset + k * esz)) {
                 s1_contiguous = false;
                 break;
@@ -944,6 +1044,7 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
         int s2_load_idx[4] = {-1, -1, -1, -1};
         int s2_inter[4] = {-1, -1, -1, -1};
         PtrAddr s2_addrs[4];
+        uint32_t s2_addr_temps[4] = {0, 0, 0, 0};
         bool s2_contiguous = true;
         for (int k = 0; k < width; k++) {
             s2_load_idx[k] = find_underlying_load(c, def_idx[k], src2_temps[k], &s2_inter[k]);
@@ -954,24 +1055,36 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
                 s2_contiguous = false;
                 break;
             }
+            s2_addr_temps[k] = la;
             resolve_ptr_addr(c, s2_load_idx[k], la, &s2_addrs[k]);
-            if (k > 0 && (s2_addrs[k].kind != s2_addrs[0].kind ||
-                          s2_addrs[k].id != s2_addrs[0].id ||
+            if (k > 0 && (!ptr_addr_same_base(&s2_addrs[k], &s2_addrs[0]) ||
                           s2_addrs[k].offset != s2_addrs[0].offset + k * esz)) {
                 s2_contiguous = false;
                 break;
             }
         }
 
-        /* Check for broadcast scalar on operand 2 (e.g. constant multiplier or scalar add) */
+        /* Check for broadcast scalar on operand 2: only valid when defined by a
+         * matching-width SLP memory load in this block (OP_V128_LOAD_STRIDED
+         * dereferences the load's address temp). */
         bool s2_broadcast = false;
+        int s2_bcast_def = -1;
+        uint32_t s2_bcast_addr = TEMP_NONE;
         if (!s2_contiguous) {
             bool all_same_temp = true;
             for (int k = 1; k < width; k++) {
                 if (src2_temps[k] != src2_temps[0]) { all_same_temp = false; break; }
             }
             if (all_same_temp && src2_temps[0] != TEMP_NONE) {
-                s2_broadcast = true;
+                int def_s2 = find_last_def_before(c, def_idx[0], src2_temps[0]);
+                uint32_t ba = 0, bd = 0; int be = 0; bool bf = false;
+                if (def_s2 >= start && def_s2 <= end &&
+                    is_slp_load(ir_get(c, def_s2), &ba, &bd, &be, &bf) &&
+                    be == esz && bf == stores[i].is_float) {
+                    s2_broadcast = true;
+                    s2_bcast_def = def_s2;
+                    s2_bcast_addr = ba;
+                }
             }
         }
 
@@ -986,7 +1099,13 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
                 kills[nkill++] = s2_inter[k];
                 kills[nkill++] = stores[i + k].instr_idx;
             }
-            if (slp_kill_set_has_live_temps(c, kills, nkill)) continue;
+            if (!slp_span_barrier_free(c, start, end, kills, nkill) ||
+                !slp_load_store_alias_safe(c, &stores[i], &s1_addrs[0], s1_load_idx,
+                                           s1_addr_temps[0], width, esz) ||
+                (s2_contiguous &&
+                 !slp_load_store_alias_safe(c, &stores[i], &s2_addrs[0], s2_load_idx,
+                                            s2_addr_temps[0], width, esz)) ||
+                slp_kill_set_has_live_temps(c, kills, nkill)) continue;
             /* Vectorize binary arithmetic! */
             int v_in1 = zc_alloc_temp(c);
             int v_in2 = zc_alloc_temp(c);
@@ -1017,9 +1136,9 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
                 ld2->imm = 0;
                 ld2->imm64 = 0;
             } else {
-                /* Broadcast scalar: strided load with stride 0 */
-                int def_s2 = find_last_def_before(c, def_idx[0], src2_temps[0]);
-                uint32_t b_addr = (def_s2 >= 0) ? ir_get(c, def_s2)->temp_src1 : src2_temps[0];
+                /* Broadcast scalar: strided load with stride 0 from validated memory load */
+                (void)s2_bcast_def;
+                uint32_t b_addr = s2_bcast_addr;
                 /* Insert broadcast before arith */
                 Instr bcast = {
                     .op = OP_V128_LOAD_STRIDED,

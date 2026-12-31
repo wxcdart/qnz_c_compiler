@@ -21,6 +21,7 @@
 #include "zero_cc/opt/opt_profile.h"
 #include "zero_cc/opt/opt_alias.h"
 #include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/ir_opcode_class.h"
 #include "zero_cc/types/symbols.h"
 #include "zero_cc/common/hash_table.h"
 #include "zero_cc/opt/cfg.h"
@@ -45,7 +46,10 @@ typedef struct {
     uint32_t src1;
     uint32_t src2;
     int16_t imm;
+    int64_t imm64;
+    uint8_t width;
     uint32_t result_temp;
+    uint8_t valid;
 } ValueEntry;
 
 static ValueEntry g_values[4096];
@@ -138,34 +142,54 @@ static int is_commutative(uint16_t op) {
     return (op == OP_ADD || op == OP_MUL || op == OP_AND || op == OP_OR || op == OP_XOR);
 }
 
-/**
- * Compute hash key for an instruction
- */
+static int gvn_is_safe_pure_at(ZeroCCCompiler *c, size_t idx, const Instr *in) {
+    if (!in || !is_cross_block_pure_op(in->op)) return 0;
+    if (in->flags_out != 0xFF) return 0;
+    if (idx + 1 < ir_get_count(c)) {
+        const Instr *next = ir_get(c, idx + 1);
+        if (next && next->op == OP_OVF_TRAP) return 0;
+    }
+    return 1;
+}
+
 static uint32_t gvn_key(Instr *instr) {
     uint32_t key = instr->op;
     key = key * 31 + instr->temp_src1;
     key = key * 31 + instr->temp_src2;
     key = key * 31 + (uint32_t)(instr->imm & 0xFFFF);
+    key = key * 31 + (uint32_t)(instr->imm64 & 0xFFFFFFFFULL);
+    key = key * 31 + (uint32_t)((uint64_t)instr->imm64 >> 32);
+    key = key * 31 + instr->width;
     return key;
 }
 
-/**
- * Find existing value with same computation
- */
 static int gvn_find(Instr *instr) {
     if (!g_value_map) return -1;
     uint32_t key = gvn_key(instr);
     uint32_t val_num;
 
-    if (ht32_get(g_value_map, key, &val_num)) {
-        return (int)val_num;
+    if (ht32_get(g_value_map, key, &val_num) && (int)val_num < g_value_count) {
+        const ValueEntry *e = &g_values[val_num];
+        if (e->valid && e->op == instr->op && e->src1 == instr->temp_src1 &&
+            e->src2 == instr->temp_src2 && e->imm == instr->imm &&
+            e->imm64 == instr->imm64 && e->width == instr->width) {
+            return (int)val_num;
+        }
     }
     return -1;
 }
 
-/**
- * Add a new value to the table
- */
+static void gvn_invalidate_temp(uint32_t t) {
+    if (t == TEMP_NONE || t >= 65536) return;
+    g_temp_has_value[t] = 0;
+    for (int k = 0; k < g_value_count; k++) {
+        if (g_values[k].valid &&
+            (g_values[k].result_temp == t || g_values[k].src1 == t || g_values[k].src2 == t)) {
+            g_values[k].valid = 0;
+        }
+    }
+}
+
 static void gvn_add(Instr *instr, int val_num) {
     if (!g_value_map) return;
     uint32_t key = gvn_key(instr);
@@ -174,7 +198,10 @@ static void gvn_add(Instr *instr, int val_num) {
     g_values[val_num].src1 = instr->temp_src1;
     g_values[val_num].src2 = instr->temp_src2;
     g_values[val_num].imm = instr->imm;
+    g_values[val_num].imm64 = instr->imm64;
+    g_values[val_num].width = instr->width;
     g_values[val_num].result_temp = instr->temp_dest;
+    g_values[val_num].valid = 1;
 
     ht32_put(g_value_map, key, (uint32_t)val_num);
 }
@@ -279,26 +306,20 @@ static void opt_restrict_memory_forward(ZeroCCCompiler *c) {
         Instr *in = ir_get(c, i);
         if (!in) continue;
 
-        switch (in->op) {
-            case OP_LABEL: case OP_JMP: case OP_JMP_LABEL: case OP_JMP_INDIRECT: case OP_JE: case OP_JNE:
-            case OP_JL: case OP_JLE: case OP_JG: case OP_JCOND:
-            case OP_CALL: case OP_CALL_INDIRECT: case OP_SYSCALL: case OP_CLONE:
-            case OP_DIV64: case OP_MOD64: case OP_UDIV64: case OP_UMOD64:
-            case OP_SETJMP: case OP_LONGJMP:
-            case OP_RET: case OP_EPILOGUE:
-            case OP_VLA_ALLOC: case OP_PUSH: case OP_POP:
-            case OP_PARAM_SAVE_INT: case OP_PARAM_SAVE_FP: case OP_VARIADIC_SPILL:
-            case OP_CALLEE_SAVE_STORES: case OP_CALLEE_SAVE_LOADS:
-            case OP_ATOMIC_XADD: case OP_ATOMIC_OR: case OP_ATOMIC_AND: case OP_ATOMIC_XOR:
-            case OP_ATOMIC_CMPXCHG: case OP_ATOMIC_CMPXCHG_BOOL:
-            case OP_ATOMIC_XCHG: case OP_MFENCE: case OP_TRAP:
-            case OP_ASM: case OP_AARCH64_LOOP_IDIOM:
-            case OP_FSTORE: case OP_FLD_M64REAL: case OP_FLD_M80REAL: case OP_FSTP_M64REAL: case OP_FSTP_M80REAL: case OP_FSTP_M32REAL: case OP_X87_BIN_POP: case OP_X87_CMP_POP2: case OP_VOLATILE_LOAD128:
-            case OP_VSTORE: case OP_V256_STORE: case OP_V512_STORE: case OP_V512_MASK_STORE: case OP_V128_MASK_STORE: case OP_V256_MASK_STORE: case OP_VSTORESS: case OP_VSTORESD:
-                mf_reset();
-                continue;
-            default:
-                break;
+        if ((ir_op_has_flags(in->op, IR_OPF_MEM_WRITE) &&
+             in->op != OP_STORE_BYTE && in->op != OP_STORE_16 &&
+             in->op != OP_STORE_32 && in->op != OP_STORE_64) ||
+            ir_op_has_flags(in->op,
+                IR_OPF_STORE64 | IR_OPF_ATOMIC |
+                IR_OPF_MFENCE | IR_OPF_TRAP | IR_OPF_OVF_TRAP |
+                IR_OPF_CALL | IR_OPF_ASM | IR_OPF_SETJMP | IR_OPF_NLGOTO |
+                IR_OPF_VLA | IR_OPF_PUSH_POP | IR_OPF_PARAM_SAVE |
+                IR_OPF_CALLEE_SAVE | IR_OPF_RET | IR_OPF_EPILOGUE |
+                IR_OPF_LABEL | IR_OPF_JMP | IR_OPF_CBRANCH) ||
+            in->op == OP_DIV64 || in->op == OP_MOD64 ||
+            in->op == OP_UDIV64 || in->op == OP_UMOD64) {
+            mf_reset();
+            continue;
         }
 
         if (zc_temp_is_user(in->temp_dest) && in->temp_dest < 65536) {
@@ -324,6 +345,7 @@ static void opt_restrict_memory_forward(ZeroCCCompiler *c) {
 
         if (in->op == OP_MOV_MEM) {
             mf_invalidate_slots_near(in->imm);
+            g_mf_n = 0;
             continue;
         }
 
@@ -383,6 +405,7 @@ static void opt_restrict_memory_forward(ZeroCCCompiler *c) {
                 g_slot_n = 0;
             } else {
                 mf_remove_if_group(in->alias_group);
+                g_slot_n = 0; /* A restrict pointer may point to a local stack variable. */
             }
             if (in->op == OP_STORE_64 &&
                 zc_temp_is_user(in->temp_src1) && in->temp_src1 < 65536 &&
@@ -411,12 +434,17 @@ static void opt_gvn_local_bb(ZeroCCCompiler *c) {
 
         opt_profile_count_gvn_instruction();
 
-        if (instr->op == OP_LABEL || instr->op == OP_SETJMP || instr->op == OP_LONGJMP) {
+        if (instr->op == OP_LABEL || instr->op == OP_SETJMP || instr->op == OP_LONGJMP ||
+            instr->op == OP_ASM || instr->op == OP_CALL || instr->op == OP_CALL_INDIRECT) {
             gvn_reset_block();
             continue;
         }
 
-        if (!instr_is_numberable(instr)) {
+        if (!instr_is_numberable(instr) || instr->flags_out != 0xFF ||
+            (i + 1 < count && ir_get(c, i + 1)->op == OP_OVF_TRAP)) {
+            if (zc_temp_is_user(instr->temp_dest) && instr->temp_dest < 65536) {
+                gvn_invalidate_temp(instr->temp_dest);
+            }
             continue;
         }
 
@@ -427,19 +455,23 @@ static void opt_gvn_local_bb(ZeroCCCompiler *c) {
         }
 
         int existing = gvn_find(instr);
+        uint32_t dest_t = instr->temp_dest;
 
         if (existing >= 0 && g_temp_has_value[g_values[existing].result_temp]) {
-            replace_with_gvn_copy(c, i, g_values[existing].result_temp);
+            uint32_t existing_res = g_values[existing].result_temp;
+            gvn_invalidate_temp(dest_t);
+            replace_with_gvn_copy(c, i, existing_res);
             opt_profile_count_gvn_eliminated();
 
-            g_temp_has_value[instr->temp_dest] = 1;
-            g_temp_value_num[instr->temp_dest] = (uint16_t)existing;
+            g_temp_has_value[dest_t] = 1;
+            g_temp_value_num[dest_t] = (uint16_t)existing;
         } else {
+            gvn_invalidate_temp(dest_t);
             if (g_value_count < 4096) {
                 int val_num = g_value_count++;
                 gvn_add(instr, val_num);
-                g_temp_has_value[instr->temp_dest] = 1;
-                g_temp_value_num[instr->temp_dest] = (uint16_t)val_num;
+                g_temp_has_value[dest_t] = 1;
+                g_temp_value_num[dest_t] = (uint16_t)val_num;
             }
         }
     }
@@ -557,7 +589,7 @@ static int opt_gvn_diamond_hoist(ZeroCCCompiler *c) {
         /* Scan instructions in b1 */
         for (size_t i = cfg->blocks[b1].start; i < cfg->blocks[b1].end; i++) {
             Instr *in1 = ir_get(c, i);
-            if (!in1 || !is_cross_block_pure_op(in1->op)) continue;
+            if (!gvn_is_safe_pure_at(c, i, in1)) continue;
             if (!zc_temp_is_user(in1->temp_dest) || in1->temp_dest >= 65536) continue;
             if (g_temp_defs[in1->temp_dest].def_count != 1) continue;
 
@@ -569,7 +601,9 @@ static int opt_gvn_diamond_hoist(ZeroCCCompiler *c) {
             int found_b2 = -1;
             for (size_t j = cfg->blocks[b2].start; j < cfg->blocks[b2].end; j++) {
                 Instr *in2 = ir_get(c, j);
-                if (!in2 || in2->op != in1->op || in2->imm != in1->imm) continue;
+                if (!gvn_is_safe_pure_at(c, j, in2)) continue;
+                if (in2->op != in1->op || in2->imm != in1->imm ||
+                    in2->imm64 != in1->imm64 || in2->width != in1->width) continue;
                 if (!zc_temp_is_user(in2->temp_dest) || in2->temp_dest >= 65536) continue;
                 if (g_temp_defs[in2->temp_dest].def_count != 1) continue;
 
@@ -627,6 +661,8 @@ typedef struct {
     uint32_t src1;
     uint32_t src2;
     int16_t imm;
+    int64_t imm64;
+    uint8_t width;
     uint32_t result_temp;
     int block_idx;
     int instr_idx;
@@ -649,7 +685,7 @@ static void opt_gvn_dom_tree(ZeroCCCompiler *c) {
     for (int b = 0; b < num_blocks; b++) {
         for (size_t i = cfg->blocks[b].start; i < cfg->blocks[b].end; i++) {
             Instr *in = ir_get(c, i);
-            if (!in || !is_cross_block_pure_op(in->op)) continue;
+            if (!gvn_is_safe_pure_at(c, i, in)) continue;
             if (!zc_temp_is_user(in->temp_dest) || in->temp_dest >= 65536) continue;
             if (g_temp_defs[in->temp_dest].def_count != 1) continue;
 
@@ -672,7 +708,8 @@ static void opt_gvn_dom_tree(ZeroCCCompiler *c) {
             int found = -1;
             for (int k = 0; k < g_dom_entry_count; k++) {
                 DomValueEntry *e = &g_dom_entries[k];
-                if (e->op == in->op && e->src1 == s1 && e->src2 == s2 && e->imm == in->imm) {
+                if (e->op == in->op && e->src1 == s1 && e->src2 == s2 &&
+                    e->imm == in->imm && e->imm64 == in->imm64 && e->width == in->width) {
                     if (e->block_idx == b) {
                         if (e->instr_idx < (int)i) { found = k; break; }
                     } else if (cfg_block_dominates(cfg, e->block_idx, b)) {
@@ -691,6 +728,8 @@ static void opt_gvn_dom_tree(ZeroCCCompiler *c) {
                 e->src1 = s1;
                 e->src2 = s2;
                 e->imm = in->imm;
+                e->imm64 = in->imm64;
+                e->width = in->width;
                 e->result_temp = in->temp_dest;
                 e->block_idx = b;
                 e->instr_idx = (int)i;
@@ -716,11 +755,13 @@ static void opt_gvn_pre(ZeroCCCompiler *c) {
         if (cfg->blocks[m].pred_count != 2) continue;
         int p1 = cfg->blocks[m].preds[0];
         int p2 = cfg->blocks[m].preds[1];
-        if (p1 < 0 || p2 < 0 || p1 >= num_blocks || p2 >= num_blocks) continue;
+        if (p1 < 0 || p2 < 0 || p1 >= num_blocks || p2 >= num_blocks || p1 == p2) continue;
+        /* Refuse critical edges: predecessor must flow exclusively to merge m. */
+        if (cfg->blocks[p1].succ_count != 1 || cfg->blocks[p2].succ_count != 1) continue;
 
         for (size_t i = cfg->blocks[m].start; i < cfg->blocks[m].end; i++) {
             Instr *in = ir_get(c, i);
-            if (!in || !is_cross_block_pure_op(in->op)) continue;
+            if (!gvn_is_safe_pure_at(c, i, in)) continue;
             if (!zc_temp_is_user(in->temp_dest) || in->temp_dest >= 65536) continue;
             if (g_temp_defs[in->temp_dest].def_count != 1) continue;
 
@@ -742,7 +783,8 @@ static void opt_gvn_pre(ZeroCCCompiler *c) {
             uint32_t res_p1 = TEMP_NONE;
             for (int k = 0; k < g_dom_entry_count; k++) {
                 DomValueEntry *e = &g_dom_entries[k];
-                if (e->op == in->op && e->src1 == s1 && e->src2 == s2 && e->imm == in->imm) {
+                if (e->op == in->op && e->src1 == s1 && e->src2 == s2 &&
+                    e->imm == in->imm && e->imm64 == in->imm64 && e->width == in->width) {
                     if (e->block_idx == p1 || cfg_block_dominates(cfg, e->block_idx, p1)) {
                         res_p1 = e->result_temp;
                         break;
@@ -754,7 +796,8 @@ static void opt_gvn_pre(ZeroCCCompiler *c) {
             uint32_t res_p2 = TEMP_NONE;
             for (int k = 0; k < g_dom_entry_count; k++) {
                 DomValueEntry *e = &g_dom_entries[k];
-                if (e->op == in->op && e->src1 == s1 && e->src2 == s2 && e->imm == in->imm) {
+                if (e->op == in->op && e->src1 == s1 && e->src2 == s2 &&
+                    e->imm == in->imm && e->imm64 == in->imm64 && e->width == in->width) {
                     if (e->block_idx == p2 || cfg_block_dominates(cfg, e->block_idx, p2)) {
                         res_p2 = e->result_temp;
                         break;
@@ -762,63 +805,57 @@ static void opt_gvn_pre(ZeroCCCompiler *c) {
                 }
             }
 
+            int p_have = -1, p_miss = -1;
+            uint32_t res_have = TEMP_NONE;
             if (res_p1 != TEMP_NONE && res_p2 == TEMP_NONE) {
-                int ins_pos2 = find_safe_branch_insert_pos(cfg, c, p2);
-                if (ins_pos2 >= (int)cfg->blocks[p2].start &&
-                    operand_available_at(in->temp_src1, p2, ins_pos2, cfg) &&
-                    operand_available_at(in->temp_src2, p2, ins_pos2, cfg)) {
-                    uint32_t t_common = (uint32_t)zc_alloc_temp(c);
-                    Instr comp_instr = *in;
-                    comp_instr.temp_dest = t_common;
-                    ir_insert_at(c, (size_t)ins_pos2, comp_instr);
-
-                    int ins_pos1 = find_safe_branch_insert_pos(cfg, c, p1);
-                    if (ins_pos1 >= (int)cfg->blocks[p1].start) {
-                        Instr mov_instr = {
-                            .op = OP_MOV_REG,
-                            .temp_dest = t_common,
-                            .temp_src1 = res_p1,
-                            .temp_src2 = TEMP_NONE,
-                            .imm = 0,
-                            .imm64 = 0,
-                            .label_idx = 0
-                        };
-                        ir_insert_at(c, (size_t)ins_pos1, mov_instr);
-                        replace_with_gvn_copy(c, (int)i, t_common);
-                        opt_profile_count_gvn_eliminated();
-                        cfg_invalidate(c);
-                        return;
-                    }
-                }
+                p_have = p1; p_miss = p2; res_have = res_p1;
             } else if (res_p2 != TEMP_NONE && res_p1 == TEMP_NONE) {
-                int ins_pos1 = find_safe_branch_insert_pos(cfg, c, p1);
-                if (ins_pos1 >= (int)cfg->blocks[p1].start &&
-                    operand_available_at(in->temp_src1, p1, ins_pos1, cfg) &&
-                    operand_available_at(in->temp_src2, p1, ins_pos1, cfg)) {
-                    uint32_t t_common = (uint32_t)zc_alloc_temp(c);
-                    Instr comp_instr = *in;
-                    comp_instr.temp_dest = t_common;
-                    ir_insert_at(c, (size_t)ins_pos1, comp_instr);
-
-                    int ins_pos2 = find_safe_branch_insert_pos(cfg, c, p2);
-                    if (ins_pos2 >= (int)cfg->blocks[p2].start) {
-                        Instr mov_instr = {
-                            .op = OP_MOV_REG,
-                            .temp_dest = t_common,
-                            .temp_src1 = res_p2,
-                            .temp_src2 = TEMP_NONE,
-                            .imm = 0,
-                            .imm64 = 0,
-                            .label_idx = 0
-                        };
-                        ir_insert_at(c, (size_t)ins_pos2, mov_instr);
-                        replace_with_gvn_copy(c, (int)i, t_common);
-                        opt_profile_count_gvn_eliminated();
-                        cfg_invalidate(c);
-                        return;
-                    }
-                }
+                p_have = p2; p_miss = p1; res_have = res_p2;
+            } else {
+                continue;
             }
+
+            int ins_miss = find_safe_branch_insert_pos(cfg, c, p_miss);
+            int ins_have = find_safe_branch_insert_pos(cfg, c, p_have);
+            if (ins_miss < (int)cfg->blocks[p_miss].start ||
+                ins_have < (int)cfg->blocks[p_have].start ||
+                ins_miss == ins_have) continue;
+            if (!operand_available_at(in->temp_src1, p_miss, ins_miss, cfg) ||
+                !operand_available_at(in->temp_src2, p_miss, ins_miss, cfg)) continue;
+
+            uint32_t t_common = (uint32_t)zc_alloc_temp(c);
+            Instr comp_instr = *in;
+            comp_instr.temp_dest = t_common;
+            Instr mov_instr = {
+                .op = OP_MOV_REG,
+                .temp_dest = t_common,
+                .temp_src1 = res_have,
+                .temp_src2 = TEMP_NONE,
+                .flags_out = 0xFF,
+                .flags_in = 0xFF,
+                .imm = 0,
+                .imm64 = 0,
+                .label_idx = 0
+            };
+
+            /* Insert at the higher index first so the lower index stays valid,
+             * then adjust target index i for every insertion at or before i. */
+            int target_i = (int)i;
+            if (ins_miss > ins_have) {
+                ir_insert_at(c, (size_t)ins_miss, comp_instr);
+                if (ins_miss <= target_i) target_i++;
+                ir_insert_at(c, (size_t)ins_have, mov_instr);
+                if (ins_have <= target_i) target_i++;
+            } else {
+                ir_insert_at(c, (size_t)ins_have, mov_instr);
+                if (ins_have <= target_i) target_i++;
+                ir_insert_at(c, (size_t)ins_miss, comp_instr);
+                if (ins_miss <= target_i) target_i++;
+            }
+            replace_with_gvn_copy(c, target_i, t_common);
+            opt_profile_count_gvn_eliminated();
+            cfg_invalidate(c);
+            return;
         }
     }
 }

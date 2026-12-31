@@ -21,6 +21,7 @@
 #include "zero_cc/types/symbols.h"
 #include "zero_cc/opt/cfg.h"
 #include "zero_cc/ir/ir.h"
+#include "zero_cc/ir/ir_opcode_class.h"
 #include "zero_cc/types/vregs.h"
 
 /* Helper: find instruction index of a label */
@@ -37,11 +38,24 @@ static int loop_delete_find_label_pos(ZeroCCCompiler *c, uint16_t label_idx) {
 
 /* Check if an opcode has unremovable external side effects */
 static bool loop_delete_has_external_side_effect(uint16_t op) {
-    return ir_op_has_flags(op,
-        IR_OPF_CALL | IR_OPF_ASM | IR_OPF_VLA | IR_OPF_PROLOGUE |
-        IR_OPF_EPILOGUE | IR_OPF_RET | IR_OPF_SETJMP | IR_OPF_NLGOTO |
-        IR_OPF_TRAP | IR_OPF_OVF_TRAP | IR_OPF_MFENCE | IR_OPF_ATOMIC |
-        IR_OPF_MEM_WRITE | IR_OPF_KWRITE | IR_OPF_PUSH_POP | IR_OPF_MEM_READ);
+    if (ir_op_has_flags(op,
+            IR_OPF_CALL | IR_OPF_ASM | IR_OPF_VLA | IR_OPF_PROLOGUE |
+            IR_OPF_EPILOGUE | IR_OPF_RET | IR_OPF_SETJMP | IR_OPF_NLGOTO |
+            IR_OPF_TRAP | IR_OPF_OVF_TRAP | IR_OPF_MFENCE | IR_OPF_ATOMIC |
+            IR_OPF_MEM_WRITE | IR_OPF_MEM_WRITE_EXT | IR_OPF_STORE64 |
+            IR_OPF_KWRITE | IR_OPF_PUSH_POP | IR_OPF_MEM_READ))
+        return true;
+    switch (op) {
+        case OP_VLOAD: case OP_VLOADSS: case OP_VLOADSD: case OP_VLOADSS_RAW:
+        case OP_V256_LOAD: case OP_V512_LOAD: case OP_VOLATILE_LOAD128:
+        case OP_FLD_M64REAL: case OP_FLD_M80REAL:
+        case OP_FSTP_M64REAL: case OP_FSTP_M80REAL: case OP_FSTP_M32REAL:
+        case OP_X87_BIN_POP: case OP_X87_CMP_POP2:
+        case OP_JMP_INDIRECT: case OP_JMP_LABEL:
+            return true;
+        default:
+            return false;
+    }
 }
 
 /* Check if a loop is single-entry and clean */
@@ -83,17 +97,19 @@ static bool loop_delete_check_escaping_slots(ZeroCCCompiler *c, int start, int e
     for (int i = start; i < end; i++) {
         Instr *ins = ir_get(c, i);
         if (!ins || ins->op != OP_MOV_MEM) continue;
-        int64_t slot = ins->imm64;
+        int64_t slot = ins->imm64 ? ins->imm64 : ins->imm;
 
         for (int j = 0; j < count; j++) {
             if (j >= start && j < end) continue;
             Instr *other = ir_get(c, j);
-            if (!other) continue;
-            if (other->op == OP_MOV && other->temp_src1 == TEMP_NONE && other->imm64 == slot) {
-                return false; /* stack load outside loop reads this slot */
-            }
-            if (other->op == OP_LEA && other->imm64 == slot) {
-                return false; /* address of slot taken outside loop */
+            if (!other || other->op == OP_NOP || other->op == OP_DEAD) continue;
+            if ((other->op == OP_MOV && other->temp_src1 == TEMP_NONE) || other->op == OP_LEA) {
+                int64_t oslot = other->imm64 ? other->imm64 : other->imm;
+                int64_t diff = oslot - slot;
+                if (diff < 0) diff = -diff;
+                if (diff < 8) {
+                    return false; /* stack load or address-take outside loop overlaps this slot */
+                }
             }
         }
     }
@@ -148,6 +164,24 @@ bool opt_loop_delete(ZeroCCCompiler *c) {
         }
 
         if (!found_exit) continue;
+
+        /* Sprint 1500: refuse multi-exit loops (any jump inside [start, end)
+         * targeting an outside label other than exit_label). */
+        bool extra_exit = false;
+        for (int i = start; i < end; i++) {
+            Instr *ins = ir_get(c, i);
+            if (!ins) continue;
+            if (ins->op == OP_JMP || ins->op == OP_JE || ins->op == OP_JNE ||
+                ins->op == OP_JL || ins->op == OP_JLE || ins->op == OP_JG ||
+                ins->op == OP_JCOND) {
+                int pos = loop_delete_find_label_pos(c, ins->label_idx);
+                if ((pos < start || pos >= end) && ins->label_idx != exit_label) {
+                    extra_exit = true;
+                    break;
+                }
+            }
+        }
+        if (extra_exit) continue;
 
         /* Check for external side effects */
         bool side_effect = false;

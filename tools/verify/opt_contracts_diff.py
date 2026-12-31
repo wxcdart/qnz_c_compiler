@@ -227,6 +227,46 @@ int main(void) {
     return 0;
 }
 """,
+    "slp_intervening_store_and_gvn_pre_loop_delete": r"""
+#include <stdio.h>
+#include <stdint.h>
+struct Vec4i { int x, y, z, w; };
+__attribute__((noinline)) static void slp_byte(struct Vec4i *dst, struct Vec4i *a,
+                                               const struct Vec4i *b, unsigned char *p) {
+    dst->x = a->x + b->x;
+    *p = 0x7f;
+    dst->y = a->y + b->y;
+    dst->z = a->z + b->z;
+    dst->w = a->w + b->w;
+}
+__attribute__((noinline)) static long pre_merge(long cond, long a, long b) {
+    long u = a + 1, v = b + 2, x = 0;
+    if (cond) x = u * v; else x = 7;
+    long k1 = x + 100, k2 = k1 * 3, y = u * v;
+    return k2 * 10 + y;
+}
+__attribute__((noinline)) static int ldel_multi(int n) {
+    for (int i = 0; i < n; i++) if (i == 5) goto hit;
+    return 11;
+hit:
+    return 22;
+}
+__attribute__((noinline)) static int unsw_zero(int *p, int n) {
+    int s = 0;
+    for (int i = 0; i < n; i++) s += (*p > 0) ? i : -i;
+    return s;
+}
+int main(void) {
+    struct Vec4i a = {1,2,3,4}, b = {10,20,30,40}, d = {0};
+    slp_byte(&d, &a, &b, (unsigned char *)&a.z);
+    printf("%d %d %d %d | %ld %ld | %d %d | %d\n",
+        d.x, d.y, d.z, d.w,
+        pre_merge(1, 3, 4), pre_merge(0, 3, 4),
+        ldel_multi(3), ldel_multi(10),
+        unsw_zero((int *)0, 0));
+    return 0;
+}
+""",
 }
 
 
