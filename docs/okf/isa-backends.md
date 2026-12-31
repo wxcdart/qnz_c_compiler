@@ -62,6 +62,8 @@ Sprint 1499: Win64 returns a vector over 16 bytes by hidden pointer (`zero_cc_ab
 
 Sprint 1502: vector alignment is capped like GCC, 8 on AArch32 and 16 on AArch64/RISC-V (`type_set_target_vector_align`); x86-64 aligns to the size.
 
+Sprint 1503: AArch32 half parameters are unpacked by a deferred copy (`ZC_FPSTACK_HALF`) after every argument register is saved.
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler

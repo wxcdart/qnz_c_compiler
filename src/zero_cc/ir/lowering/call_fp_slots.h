@@ -248,7 +248,8 @@ static inline void zc_call_spill_a64_short_or_quad(ZeroCCCompiler *c, int addr, 
 }
 
 /* Deferred copies run after incoming argument registers have been saved. */
-enum { ZC_FPSTACK_DOUBLE, ZC_FPSTACK_FLOAT, ZC_FPSTACK_WORD, ZC_FPSTACK_VEC128 };
+enum { ZC_FPSTACK_DOUBLE, ZC_FPSTACK_FLOAT, ZC_FPSTACK_WORD, ZC_FPSTACK_VEC128,
+       ZC_FPSTACK_HALF };
 static inline void zc_a64_save_short_vector(ZeroCCCompiler *c, size_t bytes, int32_t off,
         int *fp_idx, int *stack_idx, int *count, int32_t *src, int32_t *dst,
         uint8_t *mode) {
@@ -276,6 +277,13 @@ static inline void zc_reload_fpstack_params(ZeroCCCompiler *c, int count,
         int ca = zc_alloc_temp(c);
         ir_emit_lea(c, ca, BE(c)->fp_reg, src[i]);
         int value = zc_alloc_temp(c);
+        if (mode[i] == ZC_FPSTACK_HALF) {
+            ir_emit_load_16(c, value, ca);
+            int to = zc_alloc_temp(c);
+            ir_emit_lea(c, to, BE(c)->fp_reg, -dst[i]);
+            ir_emit_store_16(c, value, to);
+            continue;
+        }
         if (mode[i] == ZC_FPSTACK_FLOAT) ir_emit_vloadss(c, value, ca);
         else if (mode[i] == ZC_FPSTACK_VEC128) ir_emit_vload(c, value, ca);
         else ir_emit_vloadsd(c, value, ca);

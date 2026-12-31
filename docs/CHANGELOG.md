@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1503: on AArch32, a function with a `_Float16` (or half struct) parameter could overwrite
+  its own later integer arguments while unpacking it, so they arrived with wrong values.
 - Sprint 1502: vector alignment now matches GCC: at most 8 bytes on AArch32 and 16 on AArch64 and
   RISC-V (x86-64 still aligns to the size). Structs holding wider vectors had different sizes and
   member offsets from GCC. Old ZeroCC objects that share such structs need a rebuild.

@@ -245,14 +245,12 @@ static inline bool zc_a32_group_save_param(ZeroCCCompiler *c, const ZeroCCSym *s
         int scratch = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 16;
         for (unsigned u = 0; u < shape.units; u++)
             ir_emit_param_save_fp(c, lane + (int)u, scratch - (int)(4 * u), 6);
-        for (unsigned u = 0; u < shape.units; u++) {
-            int addr = zc_alloc_temp(c), tmp = zc_alloc_temp(c);
-            ir_emit_lea(c, addr, BE(c)->fp_reg, -(scratch - (int)(4 * u)));
-            ir_emit_load_16(c, tmp, addr);
-            int dst_addr = zc_alloc_temp(c);
-            ir_emit_lea(c, dst_addr, BE(c)->fp_reg,
-                        -(sym->stack_offset - (int)(2 * u)));
-            ir_emit_store_16(c, tmp, dst_addr);
+        /* Unpack after every argument register is saved: the copy needs
+         * scratch registers that can still hold later integer arguments. */
+        for (unsigned u = 0; u < shape.units && *count < ZERO_CC_MAX_PARAMS; u++) {
+            src[*count] = -(scratch - (int)(4 * u));
+            dst[*count] = sym->stack_offset - (int)(2 * u);
+            mode[(*count)++] = ZC_FPSTACK_HALF;
         }
     } else {
         for (unsigned u = 0; u < shape.units; u++) {
