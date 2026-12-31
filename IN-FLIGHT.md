@@ -13,6 +13,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1484 | [Joint 5 own-linker TLS and custom sections](in-flight/1484.md) | Develop | claimed | `8c6e9f35` | 2027-01-06T23:20:00-05:00 | 3 after 1483 |
 | 1485 | [Joint 5 text/object zc helper references](in-flight/1485.md) | Develop | claimed | `8c6e9f35` | 2027-01-06T23:20:00-05:00 | 4 after 1484 |
 | 1486 | [weak alias support or uniform diagnosis](in-flight/1486.md) | Develop | claimed | `8c6e9f35` | 2027-01-06T23:20:00-05:00 | 5 after 1485 |
+| 1487 | [type-tag diagnostic leak on _Atomic __int128 JIT](in-flight/1487.md) | Develop | claimed | `8c6e9f35` | 2027-01-06T23:20:00-05:00 | 6 after 1486 |
 | 1478 | [_Float16 through nested functions and returned call results](in-flight/1478.md) | Instinct compiler lane | claimed | `4fb3cc748d0c0c4c2b2c6286c8690aa4c0334aa2` | 2027-01-06T22:49:58-05:00 |  |
 
 ## Parked claims
