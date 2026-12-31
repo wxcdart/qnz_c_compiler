@@ -181,6 +181,52 @@ int main(void) {
     return 0;
 }
 """,
+    "vec_unknown_alias_overlap_int_and_fp": r"""
+#include <stdio.h>
+__attribute__((noinline)) static void scale_i(int *dst, const int *src, int n) {
+    for (int i = 0; i < n; i++) dst[i] = src[i] * 2;
+}
+__attribute__((noinline)) static void add_f(float *dst, const float *a, const float *b, int n) {
+    for (int i = 0; i < n; i++) dst[i] = a[i] + b[i];
+}
+__attribute__((noinline)) static void scale_f16(float *dst, const float *src) {
+    for (int i = 0; i < 16; i++) dst[i] = src[i] * 2.0f;
+}
+__attribute__((noinline)) static void two_st(int *p, int *q, int n) {
+    for (int i = 0; i < n; i++) { p[i] = 1; q[i] = 2; }
+}
+int main(void) {
+    int a[20]; for (int i = 0; i < 20; i++) a[i] = 1;
+    scale_i(a + 1, a, 16);
+    float x[20], y[20]; for (int i = 0; i < 20; i++) { x[i] = 1.0f; y[i] = 1.0f; }
+    add_f(x + 1, x, y, 16);
+    float z[20]; for (int i = 0; i < 20; i++) z[i] = 1.0f;
+    scale_f16(z + 1, z);
+    int w[20] = {0};
+    two_st(w, w + 1, 16);
+    printf("%d %d %.1f %.1f %.1f %d %d\n", a[5], a[16], x[5], x[16], z[16], w[1], w[16]);
+    return 0;
+}
+""",
+    "loop_fusion_raw_and_alias_safety": r"""
+#include <stdio.h>
+__attribute__((noinline)) static void raw_shift(int *a, int *b, int n) {
+    for (int i = 0; i < n; i++) a[i] = i + 1;
+    for (int i = 0; i < n; i++) b[i] = a[i + 1];
+}
+__attribute__((noinline)) static void alias_pair(int *a, int *b, int n) {
+    for (int i = 0; i < n; i++) a[i] = i * 2 + 1;
+    for (int i = 0; i < n; i++) b[i] = a[i] + 10;
+}
+int main(void) {
+    int a[20], b[20]; for (int i = 0; i < 20; i++) { a[i] = 100 + i; b[i] = 0; }
+    raw_shift(a, b, 16);
+    int u[20] = {0};
+    alias_pair(u, u + 1, 16);
+    printf("%d %d %d %d %d\n", b[0], b[14], b[15], u[1], u[16]);
+    return 0;
+}
+""",
 }
 
 

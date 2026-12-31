@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Sprint 1491: Joint 14 follow-up. `opt_vectorize` now guards every
+  unknown-alias (`rel == 0`) load/store and multi-store WAW pair with
+  a runtime overlap check to the scalar fallback clone (supporting
+  multi-load and constant-trip loops up to 4 pairs) or refuses
+  vectorization when a sound guard cannot be emitted, fixing silent
+  `-O2`/`-O3` miscompiles on overlapping non-`restrict` pointer loops
+  (`test/jit/opt_vec_alias_overlap.c`). `opt_loop_fusion` now requires
+  exact `+1` induction step, matching init/condition/bound, pure
+  inter-loop setup, and proven alias disjointness across WAW/WAR/RAW.
+
 - Sprint 1486: Joint 5 residual 5. Weak function alias
   (`__attribute__((weak, alias("impl")))`) now works in JIT, AOT,
   raw, text, object, own-linker, PIE, and LTO modes (was a uniform

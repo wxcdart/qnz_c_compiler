@@ -67,61 +67,6 @@ static bool match_ubmax_diamond(ZeroCCCompiler *c, int start, int end,
     return true;
 }
 
-/* Sprint 1410 alias guard: trace an indexed address to the invariant
- * base value usable before the loop: a pre-loop temp (kind 0) or a
- * private slot load (kind 3, id = slot offset), plus a constant byte
- * offset. Anything else (global, stack array, computed row base)
- * refuses; disjoint/identical pairs never reach here. */
-static bool vec_guard_base(ZeroCCCompiler *c, int start, int end, int pos,
-                           const uint8_t *skip_mask, uint32_t addr,
-                           int loop_var, int32_t counter_slot, int depth,
-                           int *kind_out, int64_t *id_out, int64_t *off_out) {
-    if (depth > 8 || addr == TEMP_NONE) return false;
-    int def = find_def_backward_in_loop(c, start, pos, skip_mask, addr);
-    if (def < 0) {
-        *kind_out = 0; *id_out = (int64_t)addr; *off_out = 0;
-        return true;
-    }
-    const Instr *d = ir_get(c, def);
-    if (!d) return false;
-    if (d->op == OP_MOV_REG && d->temp_src1 != TEMP_NONE)
-        return vec_guard_base(c, start, end, def, skip_mask, d->temp_src1,
-                              loop_var, counter_slot, depth + 1,
-                              kind_out, id_out, off_out);
-    if (d->op == OP_MOV && d->temp_src1 == TEMP_NONE && d->imm < 0) {
-        *kind_out = 3; *id_out = d->imm; *off_out = 0;
-        return true;
-    }
-    if (d->op == OP_PARAM_LOAD) {
-        *kind_out = 0; *id_out = (int64_t)addr; *off_out = 0;
-        return true;
-    }
-    if (d->op == OP_ADD || d->op == OP_ADD_IMM) {
-        uint32_t ops[2] = { (d->temp_src1 != TEMP_NONE) ? d->temp_src1 : d->temp_dest,
-                            d->temp_src2 };
-        int64_t off = 0;
-        uint32_t inv = TEMP_NONE;
-        for (int oi = 0; oi < 2; oi++) {
-            if (ops[oi] == TEMP_NONE) continue;
-            int64_t cv = 0;
-            if (resolve_const(c, def, ops[oi], &cv)) { off += cv; continue; }
-            int sc = 0;
-            int cls = classify_addr_temp(c, start, end, def, skip_mask, ops[oi],
-                                         loop_var, counter_slot, 0, &sc, NULL, NULL);
-            if (cls == 1 || cls == 2) continue; /* indexed part */
-            if (cls != 0 || inv != TEMP_NONE) return false;
-            inv = ops[oi];
-        }
-        if (inv == TEMP_NONE) return false;
-        if (!vec_guard_base(c, start, end, def, skip_mask, inv,
-                            loop_var, counter_slot, depth + 1,
-                            kind_out, id_out, off_out)) return false;
-        *off_out += off;
-        return true;
-    }
-    return false;
-}
-
 /**
  * Analyze a single loop for vectorization opportunities
  */
@@ -147,10 +92,7 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
     vinfo->rt_init = 0; vinfo->rt_le = false; vinfo->bound_inclusive = false;
     vinfo->rt_rotated = false; vinfo->has_runtime_splat = false;
     vinfo->alias_guard = false;
-    vinfo->guard_load_kind = vinfo->guard_store_kind = -1;
-    vinfo->guard_load_id = vinfo->guard_store_id = 0;
-    vinfo->guard_load_off = vinfo->guard_store_off = 0;
-    vinfo->guard_load_esz = vinfo->guard_store_esz = 0;
+    vinfo->alias_guard_count = 0;
 
     int start = loop->header_idx;
     int end = loop->exit_idx;
@@ -517,7 +459,10 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                 }
                 if (!nested && known_zero_init && !c1 && cs->cond == CC_LT && !cm->cond)
                     byte_idiom_trip = trip;
-                if (trip > 0) vinfo->known_trip = trip;
+                if (trip > 0) {
+                    vinfo->known_trip = trip;
+                    vinfo->rt_init = init;
+                }
                 bool is_red = false;
                 int red_arr_load = -1, red_ld = -1, red_st = -1, red_ar = -1;
                 int32_t r_slot = 0x7fffffff;
@@ -1217,72 +1162,20 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
                     strides_ok = false;
                     break;
                 }
-                /* Sprint 1410/1429: runtime-bound single pair with
-                 * unknown relation gets a runtime alias guard to the
-                 * scalar clone (shifted overlap breaks chunks). */
-                if (rel == 0 && (vinfo->has_runtime_splat || mixed_width) &&
-                    vinfo->rt_bound &&
-                    !vinfo->is_scalable && !vinfo->has_strided_access &&
-                    !vinfo->has_indexed_access) {
-                    int lk = -1, sk2 = -1;
-                    int64_t lid = 0, sid = 0, loff = 0, soff = 0;
-                    /* Guard reads bound at header entry: trace a
-                     * temp-only bound to its slot load for reload;
-                     * header writes make the temp stale there. */
-                    if (vinfo->bound_slot == 0x7fffffff) {
-                        uint32_t bt = vinfo->rt_bound_temp; int bpos = vinfo->cmp_instr_idx;
-                        for (int depth = 0; depth < 4; depth++) {
-                            /* Direct scan: find_def skips extensions. */
-                            int bd = -1; const Instr *bi = NULL;
-                            for (int k = bpos - 1; k >= 0; k--) {
-                                const Instr *ins = ir_get(c, k);
-                                if (ins && ins->temp_dest == bt && ins->op != OP_NOP && ins->op != OP_DEAD) {
-                                    bd = k; bi = ins; break;
-                                }
-                            }
-                            if (!bi) break;
-                            if (bi->op == OP_MOV && bi->temp_src1 == TEMP_NONE && bi->imm < 0) {
-                                vinfo->bound_slot = bi->imm; break;
-                            }
-                            if (bd < start) break;
-                            if ((bi->op == OP_SEXT32 || bi->op == OP_ZEXT32 || bi->op == OP_MOV_REG) &&
-                                bi->temp_src1 != TEMP_NONE && bi->temp_src1 != bt) {
-                                bt = bi->temp_src1; bpos = bd; continue;
-                            }
-                            break;
-                        }
-                    }
-                    bool bound_hdr_write = false;
-                    if (vinfo->bound_slot == 0x7fffffff) {
-                        for (int k = start; k <= vinfo->cmp_instr_idx; k++) {
-                            const Instr *ins = ir_get(c, k);
-                            if (ins && ins->temp_dest == vinfo->rt_bound_temp && ins->op != OP_NOP && ins->op != OP_DEAD)
-                                bound_hdr_write = true;
-                        }
-                    }
-                    /* Sprint 1429: slot-traced bound admits header-test
-                     * FP/mixed; plain int splats keep 1410 rotated-only
-                     * admission (neighbor/volatile/ms_abi stay scalar). */
-                    bool base_ok = sl_load_n == 1 && sl_store_n == 1 &&
-                        !bound_hdr_write &&
-                        (mixed_width || has_fp ||
-                         vinfo->bound_slot == 0x7fffffff) &&
-                        vec_guard_base(c, start, end, sl_load_poss[li], skip_mask,
-                                       sl_load_addrs[li], loop_var, counter_slot, 0,
-                                       &lk, &lid, &loff) &&
-                        vec_guard_base(c, start, end, sl_store_pos[si], skip_mask,
-                                       sl_store_addr[si], loop_var, counter_slot, 0,
-                                       &sk2, &sid, &soff);
-                    if (!base_ok) {
-                        ZC_VEC_REFUSE("analysis: alias guard base unproven");
+                /* Sprint 1410/1429/1491: ANY unknown-relation (rel == 0)
+                 * load/store pair MUST either receive a sound runtime alias
+                 * guard to the scalar fallback clone or be refused. */
+                if (rel == 0) {
+                    bool st_before_ld = (sl_store_pos[si] < sl_load_poss[li]);
+                    if (!vec_record_alias_guard_pair(
+                            c, vinfo, start, end, skip_mask, loop_var, counter_slot,
+                            sl_load_poss[li], sl_load_addrs[li], sl_load_esz[li],
+                            sl_store_pos[si], sl_store_addr[si], sl_store_esz[si],
+                            st_before_ld, mixed_width, has_fp)) {
+                        ZC_VEC_REFUSE("analysis: unknown load/store aliasing without sound guard");
                         strides_ok = false;
                         break;
                     }
-                    vinfo->alias_guard = true;
-                    vinfo->guard_load_kind = lk; vinfo->guard_load_id = lid;
-                    vinfo->guard_load_off = loff; vinfo->guard_store_kind = sk2;
-                    vinfo->guard_store_id = sid; vinfo->guard_store_off = soff;
-                    vinfo->guard_load_esz = sl_load_esz[li]; vinfo->guard_store_esz = sl_store_esz[si];
                 }
             }
         }
@@ -1295,6 +1188,40 @@ void analyze_loop_for_vectorization_full(VectorizationStateFull *state, LoopInfo
             !vinfo->has_general_divmod &&
             match_ubmax_diamond(c, start, end, skip_mask, &diamonds[0], loop_var, counter_slot)) {
             vinfo->is_avx512bw_ubmax = true;
+        }
+    }
+    /* Sprint 1491: multi-store loops (with or without loads) must also prove
+     * store-store pairs disjoint or runtime-guard against WAW overlap. */
+    if (strides_ok && chains_ok && !vinfo->is_reduction && sl_store_n > 1) {
+        for (int s1 = 0; s1 < sl_store_n && strides_ok; s1++) {
+            VecBaseId sb1 = vec_base_identity(c, start, end, sl_store_pos[s1], skip_mask,
+                                              sl_store_addr[s1], loop_var, counter_slot);
+            for (int s2 = s1 + 1; s2 < sl_store_n; s2++) {
+                int rel;
+                if (sl_store_group[s1] && sl_store_group[s2] &&
+                    sl_store_group[s1] != sl_store_group[s2]) {
+                    rel = 1;
+                } else {
+                    VecBaseId sb2 = vec_base_identity(c, start, end, sl_store_pos[s2],
+                                                      skip_mask, sl_store_addr[s2],
+                                                      loop_var, counter_slot);
+                    rel = vec_base_relation(sb1, sb2);
+                }
+                if (rel == 3 || (rel == 2 && sl_store_esz[s1] != sl_store_esz[s2])) {
+                    ZC_VEC_REFUSE("analysis: shifted or mixed-width store-store aliasing");
+                    strides_ok = false;
+                    break;
+                }
+                if (rel == 0 && !vec_record_alias_guard_pair(
+                        c, vinfo, start, end, skip_mask, loop_var, counter_slot,
+                        sl_store_pos[s1], sl_store_addr[s1], sl_store_esz[s1],
+                        sl_store_pos[s2], sl_store_addr[s2], sl_store_esz[s2],
+                        true, mixed_width, has_fp)) {
+                    ZC_VEC_REFUSE("analysis: unknown store-store aliasing without sound guard");
+                    strides_ok = false;
+                    break;
+                }
+            }
         }
     }
     int64_t fill_constant;

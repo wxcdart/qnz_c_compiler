@@ -11,8 +11,9 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
     }
 
     VectorizationInfo *vinfo = &state->loops[loop_idx];
-    if (!vinfo->is_vectorizable || vinfo->inc_instr_idx < 0) {
-        ZC_VEC_REFUSE("transform: loop not marked vectorizable");
+    if (!vinfo->is_vectorizable || vinfo->inc_instr_idx < 0 ||
+        (vinfo->alias_guard && (!vinfo->needs_peel || vinfo->is_scalable || vinfo->alias_guard_count <= 0))) {
+        ZC_VEC_REFUSE("transform: loop not marked vectorizable or unguarded");
         return false;
     }
 

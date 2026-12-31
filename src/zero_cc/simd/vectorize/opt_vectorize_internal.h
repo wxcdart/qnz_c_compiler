@@ -245,7 +245,13 @@ void vec_insert_cmp_guard(ZeroCCCompiler *c, int pos,
                           const VectorizationInfo *vinfo, uint32_t bound_t,
                           int target_label);
 
-/* Sprint 1410 alias guard: returns instruction count inserted at pos. */
+/* Sprint 1410/1491 alias guard analysis and insertion (vec_alias.c, vec_ops.c). */
+bool vec_record_alias_guard_pair(ZeroCCCompiler *c, VectorizationInfo *vinfo,
+                                 int start, int end, const uint8_t *skip_mask,
+                                 int loop_var, int32_t counter_slot,
+                                 int pos1, uint32_t addr1, int esz1,
+                                 int pos2, uint32_t addr2, int esz2,
+                                 bool full_overlap, bool mixed_width, bool has_fp);
 int vec_insert_alias_guard(ZeroCCCompiler *c, int pos,
                            const VectorizationInfo *vinfo, int target_label);
 

@@ -1216,158 +1216,224 @@ void vec_insert_cmp_guard(ZeroCCCompiler *c, int pos,
     for (int q = 0; q < 3; q++) ir_insert_at(c, (size_t)(pos + q), guard[q]);
 }
 
-/* Sprint 1410 runtime alias guard for the runtime-splat scale loop:
- * a forward chunk breaks sequential semantics only when the store
- * base sits ahead of the load base inside the accessed range
- * (0 < dst - src < trip * elem_size; identical bases and dst behind
- * src are chunk-safe). Jump to the scalar clone in that case:
- * (dst - src - 1) unsigned < (trip * elem_size - 1). Sprint 1429
- * mixed widths: chunk stores can overwrite later narrow loads even
- * with dst behind src, so any load/store range overlap goes scalar:
- * (dst - src + trip * store_esz - 1) unsigned <
- * (trip * (load_esz + store_esz) - 1). */
-int vec_insert_alias_guard(ZeroCCCompiler *c, int pos,
-                           const VectorizationInfo *vinfo, int target_label) {
-    Instr seq[40];
-    int n = 0;
-    uint32_t base_t[2];
-    int kinds[2] = { vinfo->guard_load_kind, vinfo->guard_store_kind };
-    int64_t ids[2] = { vinfo->guard_load_id, vinfo->guard_store_id };
-    int64_t offs[2] = { vinfo->guard_load_off, vinfo->guard_store_off };
-    for (int q = 0; q < 2; q++) {
-        if (kinds[q] == 3) {
-            int t = zc_alloc_temp(c);
-            seq[n++] = (Instr){.op = OP_MOV, .temp_dest = (uint32_t)t,
-                .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
-                .flags_out = 0xFF, .flags_in = 0xFF,
-                .imm = (int16_t)ids[q], .imm64 = ids[q], .label_idx = 0};
-            base_t[q] = (uint32_t)t;
-        } else {
-            base_t[q] = (uint32_t)ids[q];
-        }
-        if (offs[q] != 0) {
-            int ct = zc_alloc_temp(c);
-            int t = zc_alloc_temp(c);
-            seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)ct,
-                .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
-                .flags_out = 0xFF, .flags_in = 0xFF,
-                .imm = (int16_t)offs[q], .imm64 = offs[q], .label_idx = 0};
-            seq[n++] = (Instr){.op = OP_ADD, .temp_dest = (uint32_t)t,
-                .temp_src1 = base_t[q], .temp_src2 = (uint32_t)ct,
-                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
-            base_t[q] = (uint32_t)t;
-        }
-    }
-    int diff_t = zc_alloc_temp(c);
-    int one_t = zc_alloc_temp(c);
-    int diff1_t = zc_alloc_temp(c);
-    seq[n++] = (Instr){.op = OP_SUB, .temp_dest = (uint32_t)diff_t,
-        .temp_src1 = base_t[1], .temp_src2 = base_t[0],
-        .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
-    seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)one_t,
-        .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
-        .flags_out = 0xFF, .flags_in = 0xFF,
-        .imm = 1, .imm64 = 1, .label_idx = 0};
-    seq[n++] = (Instr){.op = OP_SUB, .temp_dest = (uint32_t)diff1_t,
-        .temp_src1 = (uint32_t)diff_t, .temp_src2 = (uint32_t)one_t,
-        .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
-    /* range - 1 = ((bound - init + (le ? 1 : 0)) << log2(esz)) - 1.
-     * The bound temp may be a header slot load (non-rotated form), so
-     * reload it from its slot when analysis recorded one. */
-    uint32_t cur = vinfo->rt_bound_temp;
-    if (vinfo->bound_slot < 0) {
+static int vec_emit_guard_base(ZeroCCCompiler *c, Instr *seq, int n,
+                               int kind, int64_t id, int64_t off,
+                               uint32_t *out_base) {
+    uint32_t base_t;
+    if (kind == 3) {
         int t = zc_alloc_temp(c);
         seq[n++] = (Instr){.op = OP_MOV, .temp_dest = (uint32_t)t,
             .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
             .flags_out = 0xFF, .flags_in = 0xFF,
-            .imm = (int16_t)vinfo->bound_slot, .imm64 = vinfo->bound_slot,
-            .label_idx = 0};
-        cur = (uint32_t)t;
+            .imm = (int16_t)id, .imm64 = id, .label_idx = 0};
+        base_t = (uint32_t)t;
+    } else {
+        base_t = (uint32_t)id;
     }
-    if (zc_tag_width_bytes(zc_temp_tag(c, vinfo->rt_bound_temp)) == 4) {
-        /* Slot reload / pre-extension temp may carry garbage high
-         * bits; the bound is a 32-bit int. */
-        seq[n++] = (Instr){.op = OP_SEXT32, .temp_dest = cur,
-            .temp_src1 = cur, .temp_src2 = TEMP_NONE,
-            .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
-    }
-    int64_t delta = (vinfo->rt_le ? 1 : 0) - vinfo->rt_init;
-    if (delta != 0) {
+    if (off != 0) {
         int ct = zc_alloc_temp(c);
         int t = zc_alloc_temp(c);
         seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)ct,
             .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
             .flags_out = 0xFF, .flags_in = 0xFF,
-            .imm = (int16_t)delta, .imm64 = delta, .label_idx = 0};
+            .imm = (int16_t)off, .imm64 = off, .label_idx = 0};
         seq[n++] = (Instr){.op = OP_ADD, .temp_dest = (uint32_t)t,
-            .temp_src1 = cur, .temp_src2 = (uint32_t)ct,
+            .temp_src1 = base_t, .temp_src2 = (uint32_t)ct,
             .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
-        cur = (uint32_t)t;
+        base_t = (uint32_t)t;
     }
-    int lesz = vinfo->guard_load_esz, sesz = vinfo->guard_store_esz;
-    uint32_t lhs_t = (uint32_t)diff1_t;
-    uint32_t range1_t;
-    if (lesz > 0 && sesz > 0 && lesz != sesz) {
-        uint32_t ranges[2];
-        int eszs[2] = { lesz, sesz };
-        for (int q = 0; q < 2; q++) {
-            int sh = (eszs[q] == 8) ? 3 : (eszs[q] == 4) ? 2 : (eszs[q] == 2) ? 1 : 0;
-            if (sh == 0) { ranges[q] = cur; continue; }
-            int ct = zc_alloc_temp(c), t = zc_alloc_temp(c);
-            seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)ct,
+    *out_base = base_t;
+    return n;
+}
+
+/* Sprint 1410/1429/1491 runtime alias guard:
+ * Emits one overlap check per recorded unknown-alias pair ahead of the vector
+ * loop, jumping to target_label (the scalar fallback clone) if any pair
+ * overlaps unsafely.
+ * - Same-width load-before-store forward loop: chunking breaks sequential
+ *   semantics iff 0 < dst - src < trip * esz, checked as
+ *   (dst - src - 1) unsigned < (trip * esz - 1).
+ * - Mixed-width, store-before-load, or store-store: any byte-range overlap
+ *   goes scalar:
+ *   (dst - src + trip * sesz - 1) unsigned < (trip * (lesz + sesz) - 1). */
+int vec_insert_alias_guard(ZeroCCCompiler *c, int pos,
+                           const VectorizationInfo *vinfo, int target_label) {
+    if (!c || !vinfo || vinfo->alias_guard_count <= 0) return 0;
+
+    int total = 0;
+    Instr hdr[16];
+    int hn = 0;
+    int one_t = zc_alloc_temp(c);
+    hdr[hn++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)one_t,
+        .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+        .flags_out = 0xFF, .flags_in = 0xFF,
+        .imm = 1, .imm64 = 1, .label_idx = 0};
+
+    uint32_t trip_t = TEMP_NONE;
+    if (vinfo->rt_bound) {
+        uint32_t cur = vinfo->rt_bound_temp;
+        bool fresh = false;
+        if (vinfo->bound_slot < 0) {
+            int t = zc_alloc_temp(c);
+            hdr[hn++] = (Instr){.op = OP_MOV, .temp_dest = (uint32_t)t,
                 .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                 .flags_out = 0xFF, .flags_in = 0xFF,
-                .imm = (int16_t)sh, .imm64 = sh, .label_idx = 0};
-            seq[n++] = (Instr){.op = OP_SHL, .temp_dest = (uint32_t)t,
-                .temp_src1 = cur, .temp_src2 = (uint32_t)ct,
-                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
-            ranges[q] = (uint32_t)t;
+                .imm = (int16_t)vinfo->bound_slot, .imm64 = vinfo->bound_slot,
+                .label_idx = 0};
+            cur = (uint32_t)t;
+            fresh = true;
         }
-        int lt = zc_alloc_temp(c), rt = zc_alloc_temp(c), r1 = zc_alloc_temp(c);
-        seq[n++] = (Instr){.op = OP_ADD, .temp_dest = (uint32_t)lt,
-            .temp_src1 = (uint32_t)diff_t, .temp_src2 = ranges[1],
-            .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
-        seq[n++] = (Instr){.op = OP_SUB, .temp_dest = (uint32_t)rt,
-            .temp_src1 = (uint32_t)lt, .temp_src2 = (uint32_t)one_t,
-            .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
-        lhs_t = (uint32_t)rt;
-        seq[n++] = (Instr){.op = OP_ADD, .temp_dest = (uint32_t)r1,
-            .temp_src1 = ranges[0], .temp_src2 = ranges[1],
-            .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
-        range1_t = (uint32_t)zc_alloc_temp(c);
-        seq[n++] = (Instr){.op = OP_SUB, .temp_dest = range1_t,
-            .temp_src1 = (uint32_t)r1, .temp_src2 = (uint32_t)one_t,
-            .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
-    } else {
-        int shift = (vinfo->elem_size == 8) ? 3 : (vinfo->elem_size == 4) ? 2 : (vinfo->elem_size == 2) ? 1 : 0;
-        if (shift != 0) {
+        uint8_t btag = zc_temp_tag(c, vinfo->rt_bound_temp);
+        if (zc_tag_width_bytes(btag) == 4) {
+            /* Slot reload / pre-extension temp may carry garbage high bits. */
+            uint32_t dst = fresh ? cur : (uint32_t)zc_alloc_temp(c);
+            hdr[hn++] = (Instr){.op = (zc_tag_class(btag) == ZC_TAGCLS_UINT) ? OP_ZEXT32 : OP_SEXT32,
+                .temp_dest = dst, .temp_src1 = cur, .temp_src2 = TEMP_NONE,
+                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+            cur = dst;
+        }
+        int64_t delta = (vinfo->rt_le ? 1 : 0) - vinfo->rt_init;
+        if (delta != 0) {
             int ct = zc_alloc_temp(c);
             int t = zc_alloc_temp(c);
-            seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)ct,
+            hdr[hn++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)ct,
                 .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
                 .flags_out = 0xFF, .flags_in = 0xFF,
-                .imm = (int16_t)shift, .imm64 = shift, .label_idx = 0};
-            seq[n++] = (Instr){.op = OP_SHL, .temp_dest = (uint32_t)t,
+                .imm = (int16_t)delta, .imm64 = delta, .label_idx = 0};
+            hdr[hn++] = (Instr){.op = OP_ADD, .temp_dest = (uint32_t)t,
                 .temp_src1 = cur, .temp_src2 = (uint32_t)ct,
                 .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
             cur = (uint32_t)t;
         }
-        range1_t = (uint32_t)zc_alloc_temp(c);
-        seq[n++] = (Instr){.op = OP_SUB, .temp_dest = range1_t,
-            .temp_src1 = cur, .temp_src2 = (uint32_t)one_t,
-            .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+        trip_t = cur;
     }
-    int flag_t = zc_alloc_temp(c);
-    seq[n++] = (Instr){.op = OP_CMP, .temp_dest = TEMP_NONE,
-        .temp_src1 = lhs_t, .temp_src2 = range1_t,
-        .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
-    seq[n++] = (Instr){.op = OP_COND_SET, .temp_dest = (uint32_t)flag_t,
-        .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
-        .cond = CC_FLT_LT, .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
-    seq[n++] = (Instr){.op = OP_JNE, .temp_dest = TEMP_NONE,
-        .temp_src1 = (uint32_t)flag_t, .temp_src2 = TEMP_NONE,
-        .cond = (uint8_t)flag_t, .flags_out = 0xFF, .flags_in = 0xFF,
-        .label_idx = (uint16_t)target_label};
-    for (int q = 0; q < n; q++) ir_insert_at(c, (size_t)(pos + q), seq[q]);
-    return n;
+    for (int q = 0; q < hn; q++) ir_insert_at(c, (size_t)(pos + total + q), hdr[q]);
+    total += hn;
+
+    for (int p = 0; p < vinfo->alias_guard_count; p++) {
+        const VecAliasGuardPair *g = &vinfo->alias_guards[p];
+        Instr seq[32];
+        int n = 0;
+        uint32_t load_base = TEMP_NONE, store_base = TEMP_NONE;
+        n = vec_emit_guard_base(c, seq, n, g->load_kind, g->load_id, g->load_off, &load_base);
+        n = vec_emit_guard_base(c, seq, n, g->store_kind, g->store_id, g->store_off, &store_base);
+
+        int diff_t = zc_alloc_temp(c);
+        seq[n++] = (Instr){.op = OP_SUB, .temp_dest = (uint32_t)diff_t,
+            .temp_src1 = store_base, .temp_src2 = load_base,
+            .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+
+        int lesz = g->load_esz > 0 ? g->load_esz : vinfo->elem_size;
+        int sesz = g->store_esz > 0 ? g->store_esz : vinfo->elem_size;
+        bool full = g->full_overlap || (lesz != sesz);
+        uint32_t lhs_t, rhs_t;
+
+        if (!vinfo->rt_bound) {
+            int64_t lrange = vinfo->known_trip * (int64_t)lesz;
+            int64_t srange = vinfo->known_trip * (int64_t)sesz;
+            if (full) {
+                int64_t srm1 = srange - 1;
+                if (srm1 != 0) {
+                    int ct = zc_alloc_temp(c), lt = zc_alloc_temp(c);
+                    seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)ct,
+                        .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                        .flags_out = 0xFF, .flags_in = 0xFF,
+                        .imm = (int16_t)srm1, .imm64 = srm1, .label_idx = 0};
+                    seq[n++] = (Instr){.op = OP_ADD, .temp_dest = (uint32_t)lt,
+                        .temp_src1 = (uint32_t)diff_t, .temp_src2 = (uint32_t)ct,
+                        .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+                    lhs_t = (uint32_t)lt;
+                } else {
+                    lhs_t = (uint32_t)diff_t;
+                }
+                int64_t tot1 = lrange + srange - 1;
+                rhs_t = (uint32_t)zc_alloc_temp(c);
+                seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = rhs_t,
+                    .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                    .flags_out = 0xFF, .flags_in = 0xFF,
+                    .imm = (int16_t)tot1, .imm64 = tot1, .label_idx = 0};
+            } else {
+                int diff1_t = zc_alloc_temp(c);
+                seq[n++] = (Instr){.op = OP_SUB, .temp_dest = (uint32_t)diff1_t,
+                    .temp_src1 = (uint32_t)diff_t, .temp_src2 = (uint32_t)one_t,
+                    .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+                lhs_t = (uint32_t)diff1_t;
+                int64_t r1 = lrange - 1;
+                rhs_t = (uint32_t)zc_alloc_temp(c);
+                seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = rhs_t,
+                    .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                    .flags_out = 0xFF, .flags_in = 0xFF,
+                    .imm = (int16_t)r1, .imm64 = r1, .label_idx = 0};
+            }
+        } else if (full) {
+            uint32_t ranges[2];
+            int eszs[2] = { lesz, sesz };
+            for (int q = 0; q < 2; q++) {
+                int sh = (eszs[q] == 8) ? 3 : (eszs[q] == 4) ? 2 : (eszs[q] == 2) ? 1 : 0;
+                if (sh == 0) { ranges[q] = trip_t; continue; }
+                int ct = zc_alloc_temp(c), t = zc_alloc_temp(c);
+                seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)ct,
+                    .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                    .flags_out = 0xFF, .flags_in = 0xFF,
+                    .imm = (int16_t)sh, .imm64 = sh, .label_idx = 0};
+                seq[n++] = (Instr){.op = OP_SHL, .temp_dest = (uint32_t)t,
+                    .temp_src1 = trip_t, .temp_src2 = (uint32_t)ct,
+                    .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+                ranges[q] = (uint32_t)t;
+            }
+            int lt = zc_alloc_temp(c), rt = zc_alloc_temp(c), r1 = zc_alloc_temp(c);
+            seq[n++] = (Instr){.op = OP_ADD, .temp_dest = (uint32_t)lt,
+                .temp_src1 = (uint32_t)diff_t, .temp_src2 = ranges[1],
+                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+            seq[n++] = (Instr){.op = OP_SUB, .temp_dest = (uint32_t)rt,
+                .temp_src1 = (uint32_t)lt, .temp_src2 = (uint32_t)one_t,
+                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+            lhs_t = (uint32_t)rt;
+            seq[n++] = (Instr){.op = OP_ADD, .temp_dest = (uint32_t)r1,
+                .temp_src1 = ranges[0], .temp_src2 = ranges[1],
+                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+            rhs_t = (uint32_t)zc_alloc_temp(c);
+            seq[n++] = (Instr){.op = OP_SUB, .temp_dest = rhs_t,
+                .temp_src1 = (uint32_t)r1, .temp_src2 = (uint32_t)one_t,
+                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+        } else {
+            int diff1_t = zc_alloc_temp(c);
+            seq[n++] = (Instr){.op = OP_SUB, .temp_dest = (uint32_t)diff1_t,
+                .temp_src1 = (uint32_t)diff_t, .temp_src2 = (uint32_t)one_t,
+                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+            lhs_t = (uint32_t)diff1_t;
+            uint32_t range_t = trip_t;
+            int shift = (lesz == 8) ? 3 : (lesz == 4) ? 2 : (lesz == 2) ? 1 : 0;
+            if (shift != 0) {
+                int ct = zc_alloc_temp(c), t = zc_alloc_temp(c);
+                seq[n++] = (Instr){.op = OP_MOV_IMM, .temp_dest = (uint32_t)ct,
+                    .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+                    .flags_out = 0xFF, .flags_in = 0xFF,
+                    .imm = (int16_t)shift, .imm64 = shift, .label_idx = 0};
+                seq[n++] = (Instr){.op = OP_SHL, .temp_dest = (uint32_t)t,
+                    .temp_src1 = trip_t, .temp_src2 = (uint32_t)ct,
+                    .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+                range_t = (uint32_t)t;
+            }
+            rhs_t = (uint32_t)zc_alloc_temp(c);
+            seq[n++] = (Instr){.op = OP_SUB, .temp_dest = rhs_t,
+                .temp_src1 = range_t, .temp_src2 = (uint32_t)one_t,
+                .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+        }
+
+        int flag_t = zc_alloc_temp(c);
+        seq[n++] = (Instr){.op = OP_CMP, .temp_dest = TEMP_NONE,
+            .temp_src1 = lhs_t, .temp_src2 = rhs_t,
+            .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+        seq[n++] = (Instr){.op = OP_COND_SET, .temp_dest = (uint32_t)flag_t,
+            .temp_src1 = TEMP_NONE, .temp_src2 = TEMP_NONE,
+            .cond = CC_FLT_LT, .flags_out = 0xFF, .flags_in = 0xFF, .label_idx = 0};
+        seq[n++] = (Instr){.op = OP_JNE, .temp_dest = TEMP_NONE,
+            .temp_src1 = (uint32_t)flag_t, .temp_src2 = TEMP_NONE,
+            .cond = (uint8_t)flag_t, .flags_out = 0xFF, .flags_in = 0xFF,
+            .label_idx = (uint16_t)target_label};
+        for (int q = 0; q < n; q++) ir_insert_at(c, (size_t)(pos + total + q), seq[q]);
+        total += n;
+    }
+    return total;
 }

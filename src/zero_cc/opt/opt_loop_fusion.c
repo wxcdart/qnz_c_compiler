@@ -3,41 +3,44 @@
  * loop. Runs at -O3, before loop_collapse.
  * REQUIRES:   cfg_build() succeeds with at least 2 loops (first 32 examined);
  *             each loop has a header label, a backedge JMP, an exit test
- *             jump whose exit label lies outside it, and a unit-step induction
- *             counter; the two loops have equal bounds (same constant or same
- *             bound temp) and equal constant inits when both are known; loop 1
- *             exits before loop 2 starts.
+ *             jump whose exit label lies outside it, an exact unit-step (+1)
+ *             induction counter compared directly against the loop bound,
+ *             identical comparison/branch condition, equal bounds (same
+ *             constant or same invariant bound temp), and equal constant
+ *             initial values; loop 1 exits before loop 2 starts.
  * PRESERVES:  rebuilds the IR into a new arena: loop 2's body is spliced into
  *             loop 1 with its counter renamed to loop 1's counter; loop 2's
  *             header, test, step, backedge and loop 1's old exit label are
  *             emitted as OP_NOP. Only one pair is fused per call.
- * REFUSES:    functions with setjmp; pairs where loop 2 stores to an address
- *             loop 1 stores to (WAW) or loads from (WAR); x87 80-bit stores
- *             in either loop; pairs with a jump, label, call or store between the
- *             loops. Pure setup between the loops is hoisted before loop 1.
- * ASSUMES:    two accesses conflict only if they use the same address temp
- *             (no alias analysis), so non-identical aliasing pointers are
- *             not detected.
- * GATES:      make test, opt_sweep.py (JIT and AOT), make test-emitter-diff.
+ * REFUSES:    functions with setjmp; pairs where any memory access in loop 1
+ *             and loop 2 may alias across WAW, WAR, or RAW (must be proven
+ *             disjoint via TBAA, restrict groups, or distinct global/stack
+ *             origins); any call, asm, atomic, fence, trap, div/mod, volatile,
+ *             stack-slot access, or x87 op; non-pure setup between loops;
+ *             cross-loop temp interference; live-out l2 counter.
+ * ASSUMES:    ISO C99 6.5p7 strict aliasing and restrict groups hold via
+ *             zero_cc_alias_query.
+ * GATES:      make test-driver, make test-opt, opt_contracts_diff.py.
  */
 /*
- * Loop Fusion / Jamming Optimization Pass (Sprint 215)
+ * Loop Fusion / Jamming Optimization Pass (Sprint 215, hardened Sprint 1491)
  *
- * Merges adjacent loops with identical iteration spaces and compatible data
- * dependencies into a single loop, eliminating redundant loop index increments,
- * comparisons, and branch overhead, and enabling downstream passes (GVN store-to-load
- * forwarding, SLP, and SIMD auto-vectorization) to co-optimize the combined loop body.
+ * Merges adjacent loops with identical iteration spaces and provably disjoint
+ * memory/temp dependencies into a single loop.
  */
 
 #include "zero_cc/opt/opt_loop_fusion.h"
 #include <stdlib.h>
 #include <string.h>
 #include "zero_cc/opt/cfg.h"
+#include "zero_cc/opt/opt_alias.h"
 #include "zero_cc/opt/opt_profile.h"
 #include "zero_cc/ir/ir.h"
 #include "zero_cc/ir/ir_emitter.h"
+#include "zero_cc/ir/ir_opcode_class.h"
 
 #define MAX_FUSIBLE_LOOPS 32
+#define MAX_FUSION_MEM_OPS 32
 
 typedef struct {
     int header_label;
@@ -51,22 +54,103 @@ typedef struct {
     int exit_idx;        /* position of exit label in IR */
     uint32_t var_temp;   /* induction variable virtual register */
     uint32_t bound_temp; /* loop bound virtual register */
-    int64_t bound_const; /* constant bound if bound_temp == TEMP_NONE */
+    int64_t bound_const; /* constant bound if has_const_bound */
     int64_t init_const;  /* constant initial induction value */
+    Opcode test_op;      /* exit branch opcode */
+    int cmp_cond;        /* OP_COND_SET cond if used, else -1 */
+    bool var_is_src1;    /* true if var_temp is OP_CMP temp_src1 */
     bool has_const_bound;
     bool has_const_init;
 } FusibleLoopInfo;
 
-/* Check if instruction is a branch or terminal */
 static inline bool is_terminal_or_branch(Opcode op) {
-    return (op == OP_LABEL || op == OP_JMP || op == OP_JE || op == OP_JNE ||
+    return (op == OP_LABEL || op == OP_JMP || op == OP_JMP_INDIRECT ||
+            op == OP_JMP_LABEL || op == OP_JE || op == OP_JNE ||
             op == OP_JL || op == OP_JLE || op == OP_JG || op == OP_JCOND ||
             op == OP_RET || op == OP_EPILOGUE || op == OP_CALL ||
             op == OP_CALL_INDIRECT || op == OP_SYSCALL || op == OP_CLONE ||
-            op == OP_ASM || op == OP_SETJMP || op == OP_LONGJMP);
+            op == OP_ASM || op == OP_SETJMP || op == OP_LONGJMP ||
+            op == OP_NONLOCAL_GOTO);
 }
 
-/* Find label position in IR */
+static bool fusion_is_load_op(Opcode op) {
+    switch (op) {
+        case OP_LOAD_BYTE: case OP_LOAD_16: case OP_LOAD_32:
+        case OP_LOAD64: case OP_DEREF: case OP_FLOAD:
+        case OP_VLOAD: case OP_VLOADSS: case OP_VLOADSD:
+        case OP_VLOADSS_RAW: case OP_V256_LOAD: case OP_V512_LOAD:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool fusion_is_store_op(Opcode op) {
+    switch (op) {
+        case OP_STORE_BYTE: case OP_STORE_16: case OP_STORE_32:
+        case OP_STORE_64: case OP_FSTORE: case OP_VSTORE:
+        case OP_VSTORESS: case OP_VSTORESD: case OP_VSTORESS_RAW:
+        case OP_V256_STORE: case OP_V512_STORE:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static uint32_t fusion_mem_addr(const Instr *ins) {
+    if (!ins) return TEMP_NONE;
+    switch (ins->op) {
+        case OP_STORE_BYTE: case OP_STORE_16:
+        case OP_STORE_32: case OP_STORE_64:
+            return ins->temp_src2;
+        default:
+            return ins->temp_src1;
+    }
+}
+
+static bool fusion_is_unsafe_op(const Instr *ins) {
+    if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) return false;
+    if (is_terminal_or_branch(ins->op)) return true;
+    uint32_t f = ir_op_flags(ins->op);
+    if (f & (IR_OPF_CALL | IR_OPF_CALL_ARG | IR_OPF_ATOMIC | IR_OPF_MFENCE |
+             IR_OPF_TRAP | IR_OPF_OVF_TRAP | IR_OPF_SETJMP | IR_OPF_NLGOTO |
+             IR_OPF_ASM | IR_OPF_ASM_PAYLOAD | IR_OPF_VLA | IR_OPF_PUSH_POP |
+             IR_OPF_STACK_ALIGN | IR_OPF_PROLOGUE | IR_OPF_EPILOGUE |
+             IR_OPF_RET | IR_OPF_KWRITE | IR_OPF_STORE64 | IR_OPF_MOV_MEM |
+             IR_OPF_PARAM_SAVE | IR_OPF_CALLEE_SAVE))
+        return true;
+    if ((f & IR_OPF_MEM_WRITE_EXT) && !fusion_is_store_op(ins->op)) return true;
+    if (ins->op == OP_MOV && ins->temp_src1 == TEMP_NONE && ins->imm < 0) return true;
+    switch (ins->op) {
+        case OP_DIV: case OP_MOD: case OP_DIV64: case OP_MOD64:
+        case OP_UDIV64: case OP_UMOD64:
+        case OP_LOAD128: case OP_STORE128: case OP_VOLATILE_LOAD128:
+        case OP_FLD_M64REAL: case OP_FLD_M80REAL:
+        case OP_FSTP_M64REAL: case OP_FSTP_M80REAL: case OP_FSTP_M32REAL:
+        case OP_X87_BIN_POP: case OP_X87_CMP_POP2:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool fusion_resolve_const_before(ZeroCCCompiler *c, int from, uint32_t t, int64_t *out) {
+    if (t == TEMP_NONE) return false;
+    for (int i = from - 1; i >= 0; i--) {
+        const Instr *ins = ir_get(c, i);
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (ins->temp_dest == t) {
+            if (ins->op == OP_MOV_IMM) {
+                *out = ins->imm64 ? ins->imm64 : ins->imm;
+                return true;
+            }
+            return false;
+        }
+        if (is_terminal_or_branch(ins->op)) return false;
+    }
+    return false;
+}
+
 static int find_label_pos(ZeroCCCompiler *c, int label_idx) {
     size_t count = ir_get_count(c);
     for (size_t i = 0; i < count; i++) {
@@ -78,9 +162,58 @@ static int find_label_pos(ZeroCCCompiler *c, int label_idx) {
     return -1;
 }
 
-/* Analyze a loop candidate to check if it has standard for/while structure */
+/* Trace an address temp back to a single base carrier (global symbol or stack LEA).
+ * kind: 0 = unknown, 1 = global symbol, 2 = stack LEA. */
+static int fusion_trace_base(ZeroCCCompiler *c, int pos, uint32_t addr,
+                             int depth, const char **sym_out) {
+    if (depth > 8 || addr == TEMP_NONE) return 0;
+    const Instr *d = NULL;
+    int def = -1;
+    for (int i = pos - 1; i >= 0; i--) {
+        const Instr *ins = ir_get(c, i);
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (ins->temp_dest == addr) { d = ins; def = i; break; }
+    }
+    if (!d) return 0;
+    if (d->op == OP_MOV_GLOBAL) {
+        const char *sym = (const char *)(intptr_t)d->imm64;
+        if (sym && (uintptr_t)sym > 0x10000) { *sym_out = sym; return 1; }
+        return 0;
+    }
+    if (d->op == OP_LEA) return 2;
+    if (d->op == OP_MOV_REG && d->temp_src1 != TEMP_NONE)
+        return fusion_trace_base(c, def, d->temp_src1, depth + 1, sym_out);
+    if (d->op == OP_ADD || d->op == OP_ADD_IMM) {
+        const char *s1 = NULL, *s2 = NULL;
+        int k1 = (d->temp_src1 != TEMP_NONE)
+            ? fusion_trace_base(c, def, d->temp_src1, depth + 1, &s1) : 0;
+        int k2 = (d->temp_src2 != TEMP_NONE)
+            ? fusion_trace_base(c, def, d->temp_src2, depth + 1, &s2) : 0;
+        if (k1 != 0 && k2 != 0) return 0;
+        if (k1 != 0) { *sym_out = s1; return k1; }
+        if (k2 != 0) { *sym_out = s2; return k2; }
+    }
+    return 0;
+}
+
+static bool fusion_mem_disjoint(ZeroCCCompiler *c, int pos1, const Instr *i1,
+                                int pos2, const Instr *i2) {
+    uint32_t a1 = fusion_mem_addr(i1);
+    uint32_t a2 = fusion_mem_addr(i2);
+    if (zero_cc_alias_query(c, i1->op, a1, i1->alias_group,
+                            i2->op, a2, i2->alias_group) == ALIAS_NO)
+        return true;
+    const char *s1 = NULL, *s2 = NULL;
+    int k1 = fusion_trace_base(c, pos1, a1, 0, &s1);
+    int k2 = fusion_trace_base(c, pos2, a2, 0, &s2);
+    if (k1 == 1 && k2 == 1 && s1 && s2 && strcmp(s1, s2) != 0) return true;
+    if ((k1 == 1 && k2 == 2) || (k1 == 2 && k2 == 1)) return true;
+    return false;
+}
+
 static bool analyze_fusible_loop(ZeroCCCompiler *c, int start, int end, FusibleLoopInfo *info) {
     if (end - start < 4) return false;
+    memset(info, 0, sizeof(*info));
 
     Instr *hdr = ir_get(c, start);
     if (!hdr || hdr->op != OP_LABEL) return false;
@@ -92,7 +225,6 @@ static bool analyze_fusible_loop(ZeroCCCompiler *c, int start, int end, FusibleL
     info->start_idx = start;
     info->backedge_idx = end;
 
-    /* Locate exit test jump in header region */
     int test_idx = -1;
     int exit_label = -1;
     for (int i = start + 1; i <= start + 8 && i < end; i++) {
@@ -102,40 +234,50 @@ static bool analyze_fusible_loop(ZeroCCCompiler *c, int start, int end, FusibleL
             ins->op == OP_JLE || ins->op == OP_JG || ins->op == OP_JCOND) {
             test_idx = i;
             exit_label = (int)ins->label_idx;
+            info->test_op = ins->op;
             break;
         }
     }
     if (test_idx < 0 || exit_label < 0) return false;
 
     int exit_pos = find_label_pos(c, exit_label);
-    if (exit_pos < end) return false; /* exit must be outside loop */
+    if (exit_pos < end) return false;
 
     info->test_idx = test_idx;
     info->exit_label = exit_label;
     info->exit_idx = exit_pos;
 
-    /* Identify induction increment right before backedge */
+    /* Identify an exact +1 induction increment right before the backedge. */
     int step_idx = -1;
     uint32_t var_temp = TEMP_NONE;
     for (int i = end - 1; i > test_idx; i--) {
         Instr *ins = ir_get(c, i);
-        if (!ins || ins->op == OP_NOP) continue;
-        if ((ins->op == OP_ADD || ins->op == OP_ADD_IMM) && ins->temp_dest != TEMP_NONE) {
-            /* Check if adding constant 1 */
-            if (ins->op == OP_ADD_IMM && (ins->imm == 1 || ins->imm64 == 1)) {
-                step_idx = i;
-                var_temp = ins->temp_dest;
-                break;
-            } else if (ins->op == OP_ADD) {
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (ins->op == OP_INC && ins->temp_dest != TEMP_NONE) {
+            step_idx = i;
+            var_temp = ins->temp_dest;
+            break;
+        }
+        if (ins->op == OP_ADD_IMM && ins->temp_dest != TEMP_NONE &&
+            ins->temp_src1 == ins->temp_dest &&
+            ((ins->imm64 == 1) || (ins->imm64 == 0 && ins->imm == 1))) {
+            step_idx = i;
+            var_temp = ins->temp_dest;
+            break;
+        }
+        if (ins->op == OP_ADD && ins->temp_dest != TEMP_NONE) {
+            uint32_t other = TEMP_NONE;
+            if (ins->temp_src1 == ins->temp_dest) other = ins->temp_src2;
+            else if (ins->temp_src2 == ins->temp_dest) other = ins->temp_src1;
+            int64_t step_v = 0;
+            if (other != TEMP_NONE && fusion_resolve_const_before(c, i, other, &step_v) &&
+                step_v == 1) {
                 step_idx = i;
                 var_temp = ins->temp_dest;
                 break;
             }
         }
-        /* If we hit other complex instructions, stop searching for step */
-        if (ins->op == OP_STORE_32 || ins->op == OP_STORE_64 || ins->op == OP_LOAD_32 || ins->op == OP_LOAD64 || ins->op == OP_DEREF) {
-            break;
-        }
+        break; /* Step must be the last non-NOP instruction before the backedge. */
     }
     if (step_idx < 0 || var_temp == TEMP_NONE) return false;
 
@@ -145,11 +287,15 @@ static bool analyze_fusible_loop(ZeroCCCompiler *c, int start, int end, FusibleL
     info->body_end_idx = step_idx - 1;
     if (info->body_end_idx < info->body_start_idx) return false;
 
-    /* Find comparison instruction before test_idx */
     int cmp_idx = -1;
-    for (int i = test_idx - 1; i >= start; i--) {
+    info->cmp_cond = -1;
+    for (int i = test_idx - 1; i > start; i--) {
         Instr *ins = ir_get(c, i);
-        if (!ins) continue;
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (ins->op == OP_COND_SET && info->cmp_cond < 0) {
+            info->cmp_cond = (int)ins->cond;
+            continue;
+        }
         if (ins->op == OP_CMP) {
             cmp_idx = i;
             break;
@@ -160,130 +306,145 @@ static bool analyze_fusible_loop(ZeroCCCompiler *c, int start, int end, FusibleL
     Instr *cmp_ins = ir_get(c, cmp_idx);
     uint32_t op1 = cmp_ins->temp_src1;
     uint32_t op2 = cmp_ins->temp_src2;
-
-    info->has_const_bound = false;
-    info->bound_const = 0;
-    info->bound_temp = TEMP_NONE;
-
-    if (op1 == var_temp) {
+    if (op1 == var_temp && op2 != TEMP_NONE && op2 != var_temp) {
         info->bound_temp = op2;
-    } else if (op2 == var_temp) {
+        info->var_is_src1 = true;
+    } else if (op2 == var_temp && op1 != TEMP_NONE && op1 != var_temp) {
         info->bound_temp = op1;
+        info->var_is_src1 = false;
     } else {
-        /* Check if one operand traces back to var_temp through SEXT/MOV */
-        info->bound_temp = op2;
+        return false;
     }
 
-    /* Check if bound_temp is a constant definition before loop */
-    for (int i = 0; i < start; i++) {
-        Instr *ins = ir_get(c, i);
-        if (ins && ins->temp_dest == info->bound_temp && ins->op == OP_MOV_IMM) {
-            info->has_const_bound = true;
-            info->bound_const = ins->imm64 ? ins->imm64 : ins->imm;
-            break;
-        }
-    }
+    info->has_const_bound = fusion_resolve_const_before(c, start, info->bound_temp, &info->bound_const);
+    info->has_const_init = fusion_resolve_const_before(c, start, var_temp, &info->init_const);
+    if (!info->has_const_init) return false;
 
-    /* Check if induction variable is initialized to a constant before loop */
-    info->has_const_init = false;
-    info->init_const = 0;
-    for (int i = start - 1; i >= 0 && i >= start - 16; i--) {
-        Instr *ins = ir_get(c, i);
-        if (!ins) continue;
-        if (ins->temp_dest == var_temp && ins->op == OP_MOV_IMM) {
-            info->has_const_init = true;
-            info->init_const = ins->imm64 ? ins->imm64 : ins->imm;
-            break;
-        }
-    }
-
-    /* Verify body instructions purity */
+    /* Verify body purity and invariance of var_temp / bound_temp inside the body. */
     for (int i = info->body_start_idx; i <= info->body_end_idx; i++) {
         Instr *ins = ir_get(c, i);
-        if (!ins || ins->op == OP_NOP) continue;
-        if (is_terminal_or_branch(ins->op)) return false;
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (fusion_is_unsafe_op(ins)) return false;
+        if (ins->temp_dest == var_temp || ins->temp_dest == info->bound_temp) return false;
     }
 
     return true;
 }
 
-/* Check if two loops have compatible data dependencies */
 static bool check_fusion_safety(ZeroCCCompiler *c, FusibleLoopInfo *l1, FusibleLoopInfo *l2) {
-    /* Check bounds match */
+    /* Must have identical iteration-space shape: init, comparison, bound. */
+    if (!l1->has_const_init || !l2->has_const_init || l1->init_const != l2->init_const)
+        return false;
+    if (l1->test_op != l2->test_op || l1->cmp_cond != l2->cmp_cond ||
+        l1->var_is_src1 != l2->var_is_src1)
+        return false;
     if (l1->has_const_bound && l2->has_const_bound) {
         if (l1->bound_const != l2->bound_const) return false;
-    } else if (l1->bound_temp != l2->bound_temp) {
+    } else if (!l1->has_const_bound && !l2->has_const_bound) {
+        if (l1->bound_temp != l2->bound_temp) return false;
+    } else {
         return false;
     }
 
-    /* Check induction initial value matches */
-    if (l1->has_const_init && l2->has_const_init) {
-        if (l1->init_const != l2->init_const) return false;
+    /* Loop 1's exit label must only be targeted by Loop 1's exit branch. */
+    size_t count = ir_get_count(c);
+    for (size_t i = 0; i < count; i++) {
+        const Instr *ins = ir_get(c, i);
+        if (!ins || (int)i == l1->test_idx) continue;
+        if ((ins->op == OP_JMP || ins->op == OP_JE || ins->op == OP_JNE ||
+             ins->op == OP_JL || ins->op == OP_JLE || ins->op == OP_JG ||
+             ins->op == OP_JCOND) && (int)ins->label_idx == l1->exit_label)
+            return false;
     }
 
-    /* Between L1 exit and L2 start, only allow pure setup/induction initialization */
+    /* Between L1 exit and L2 start, allow only pure constant/address setup
+     * (never loads, stores, calls, traps, or uses of temps defined in L1). */
     for (int i = l1->exit_idx + 1; i < l2->start_idx; i++) {
         Instr *ins = ir_get(c, i);
-        if (!ins || ins->op == OP_NOP) continue;
-        if (is_terminal_or_branch(ins->op)) return false;
-        if (ins->op == OP_STORE_BYTE || ins->op == OP_STORE_16 ||
-            ins->op == OP_STORE_32 || ins->op == OP_STORE_64 ||
-            ins->op == OP_FSTORE || ins->op == OP_FLD_M64REAL ||
-            ins->op == OP_FSTP_M64REAL || ins->op == OP_FSTP_M80REAL || ins->op == OP_FSTP_M32REAL || ins->op == OP_X87_BIN_POP || ins->op == OP_X87_CMP_POP2 || ins->op == OP_VOLATILE_LOAD128 ||
-            ins->op == OP_VSTORE ||
-            ins->op == OP_VSTORESS || ins->op == OP_VSTORESD ||
-            ins->op == OP_MOV_MEM) {
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (ins->op != OP_MOV_IMM && ins->op != OP_FMOV_IMM &&
+            ins->op != OP_MOV_GLOBAL && ins->op != OP_LEA && ins->op != OP_LEA_RIP)
             return false;
-        }
+        if (ins->temp_dest == l1->var_temp || ins->temp_dest == l1->bound_temp)
+            return false;
     }
 
-    /* Collect store target addresses in Loop 1 */
-    uint32_t l1_store_addrs[32];
-    int l1_store_count = 0;
+    /* l2->var_temp is eliminated by fusion, so it must not be read after L2. */
+    for (size_t i = (size_t)l2->backedge_idx + 1; i < count; i++) {
+        const Instr *ins = ir_get(c, i);
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (ins->temp_src1 == l2->var_temp || ins->temp_src2 == l2->var_temp)
+            return false;
+        if (ins->temp_dest == l2->var_temp) break;
+    }
+
+    /* Reject cross-loop temp interference (any temp written by one body and
+     * read or written by the other). */
     for (int i = l1->body_start_idx; i <= l1->body_end_idx; i++) {
-        Instr *ins = ir_get(c, i);
-        if (!ins) continue;
-        if (ins->op == OP_FLD_M64REAL || ins->op == OP_FSTP_M64REAL ||
-            ins->op == OP_FSTP_M80REAL || ins->op == OP_FSTP_M32REAL || ins->op == OP_X87_BIN_POP || ins->op == OP_X87_CMP_POP2 || ins->op == OP_VOLATILE_LOAD128) return false;
-        if (ins->op == OP_STORE_32 || ins->op == OP_STORE_64 ||
-            ins->op == OP_FSTORE || ins->op == OP_VSTORESS ||
-            ins->op == OP_VSTORESD) {
-            if (l1_store_count < 32) {
-                l1_store_addrs[l1_store_count++] = ins->temp_src2;
-            }
+        const Instr *i1 = ir_get(c, i);
+        if (!i1 || i1->op == OP_NOP || i1->op == OP_DEAD) continue;
+        for (int j = l2->body_start_idx; j <= l2->body_end_idx; j++) {
+            const Instr *i2 = ir_get(c, j);
+            if (!i2 || i2->op == OP_NOP || i2->op == OP_DEAD) continue;
+            if (i1->temp_dest != TEMP_NONE &&
+                (i2->temp_dest == i1->temp_dest || i2->temp_src1 == i1->temp_dest ||
+                 i2->temp_src2 == i1->temp_dest))
+                return false;
+            if (i2->temp_dest != TEMP_NONE &&
+                (i1->temp_src1 == i2->temp_dest || i1->temp_src2 == i2->temp_dest))
+                return false;
         }
     }
 
-    /* Check Loop 2 stores: Loop 2 must not store to memory read or written by Loop 1 */
+    /* Collect all loads and stores in Loop 1 and Loop 2. */
+    int l1_loads[MAX_FUSION_MEM_OPS], l1_load_n = 0;
+    int l1_stores[MAX_FUSION_MEM_OPS], l1_store_n = 0;
+    int l2_loads[MAX_FUSION_MEM_OPS], l2_load_n = 0;
+    int l2_stores[MAX_FUSION_MEM_OPS], l2_store_n = 0;
+
+    for (int i = l1->body_start_idx; i <= l1->body_end_idx; i++) {
+        const Instr *ins = ir_get(c, i);
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (fusion_is_load_op(ins->op)) {
+            if (l1_load_n >= MAX_FUSION_MEM_OPS) return false;
+            l1_loads[l1_load_n++] = i;
+        } else if (fusion_is_store_op(ins->op)) {
+            if (l1_store_n >= MAX_FUSION_MEM_OPS) return false;
+            l1_stores[l1_store_n++] = i;
+        }
+    }
     for (int i = l2->body_start_idx; i <= l2->body_end_idx; i++) {
-        Instr *ins = ir_get(c, i);
-        if (!ins) continue;
-        if (ins->op == OP_FLD_M64REAL || ins->op == OP_FSTP_M64REAL ||
-            ins->op == OP_FSTP_M80REAL || ins->op == OP_FSTP_M32REAL || ins->op == OP_X87_BIN_POP || ins->op == OP_X87_CMP_POP2 || ins->op == OP_VOLATILE_LOAD128) return false;
-        if (ins->op == OP_STORE_32 || ins->op == OP_STORE_64 ||
-            ins->op == OP_FSTORE || ins->op == OP_VSTORESS ||
-            ins->op == OP_VSTORESD) {
-            uint32_t l2_store_addr = ins->temp_src2;
+        const Instr *ins = ir_get(c, i);
+        if (!ins || ins->op == OP_NOP || ins->op == OP_DEAD) continue;
+        if (fusion_is_load_op(ins->op)) {
+            if (l2_load_n >= MAX_FUSION_MEM_OPS) return false;
+            l2_loads[l2_load_n++] = i;
+        } else if (fusion_is_store_op(ins->op)) {
+            if (l2_store_n >= MAX_FUSION_MEM_OPS) return false;
+            l2_stores[l2_store_n++] = i;
+        }
+    }
 
-            /* Check WAW conflicts with Loop 1 stores */
-            for (int k = 0; k < l1_store_count; k++) {
-                if (l1_store_addrs[k] == l2_store_addr) {
-                    return false; /* WAW conflict */
-                }
-            }
-
-            /* Verify against all loads in Loop 1 (anti-dependency WAR) */
-            for (int j = l1->body_start_idx; j <= l1->body_end_idx; j++) {
-                Instr *l1_ins = ir_get(c, j);
-                if (!l1_ins) continue;
-                if (l1_ins->op == OP_LOAD_32 || l1_ins->op == OP_LOAD64 ||
-                    l1_ins->op == OP_DEREF || l1_ins->op == OP_FLOAD ||
-                    l1_ins->op == OP_VLOADSS || l1_ins->op == OP_VLOADSD) {
-                    if (l1_ins->temp_src1 == l2_store_addr) {
-                        return false; /* Anti-dependency detected */
-                    }
-                }
-            }
+    /* Require proven disjointness for all WAW (S1,S2), WAR (L1,S2), and RAW (S1,L2). */
+    for (int s1 = 0; s1 < l1_store_n; s1++) {
+        const Instr *is1 = ir_get(c, l1_stores[s1]);
+        for (int s2 = 0; s2 < l2_store_n; s2++) {
+            if (!fusion_mem_disjoint(c, l1_stores[s1], is1,
+                                     l2_stores[s2], ir_get(c, l2_stores[s2])))
+                return false;
+        }
+        for (int r2 = 0; r2 < l2_load_n; r2++) {
+            if (!fusion_mem_disjoint(c, l1_stores[s1], is1,
+                                     l2_loads[r2], ir_get(c, l2_loads[r2])))
+                return false;
+        }
+    }
+    for (int r1 = 0; r1 < l1_load_n; r1++) {
+        const Instr *ir1 = ir_get(c, l1_loads[r1]);
+        for (int s2 = 0; s2 < l2_store_n; s2++) {
+            if (!fusion_mem_disjoint(c, l1_loads[r1], ir1,
+                                     l2_stores[s2], ir_get(c, l2_stores[s2])))
+                return false;
         }
     }
 
@@ -438,7 +599,6 @@ void opt_loop_fusion(ZeroCCCompiler *c) {
 
         if (l1->exit_idx <= l2->start_idx && check_fusion_safety(c, l1, l2)) {
             if (fuse_loops(c, l1, l2)) {
-                /* Loop fused successfully! Re-run pass pipeline will pick up combined body */
                 break;
             }
         }

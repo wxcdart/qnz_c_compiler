@@ -22,6 +22,16 @@ typedef struct ZeroCCCompiler ZeroCCCompiler;
  * - RISC-V RVV: configurable (default 4x float32)
  */
 
+#define VEC_MAX_ALIAS_GUARDS 4
+
+typedef struct {
+    int load_kind, store_kind;   /* VecBaseId kind: 0 = pre-loop temp, 3 = stack slot */
+    int64_t load_id, store_id;   /* temp id (kind 0) or slot offset (kind 3) */
+    int64_t load_off, store_off; /* constant byte offset in base */
+    int load_esz, store_esz;     /* access element sizes in bytes */
+    bool full_overlap;           /* true: full interval overlap check (mixed, store-before-load, store-store) */
+} VecAliasGuardPair;
+
 /**
  * Vectorization info for a loop
  */
@@ -81,11 +91,9 @@ typedef struct {
     int narrow_esz;            /* Sprint 619: narrow element size when has_mixed_width */
     bool has_general_divmod;   /* Sprint 657: magic-division div/mod, pinned to 128 bits */
     bool has_runtime_splat;    /* Sprint 1410: invariant runtime scalar splat, pinned to 128 bits */
-    bool alias_guard;          /* Sprint 1410: runtime overlap guard to scalar clone */
-    int guard_load_kind, guard_store_kind;   /* VecBaseId kind of load/store base */
-    int64_t guard_load_id, guard_store_id;   /* slot (kind 3) or temp (kind 0) */
-    int64_t guard_load_off, guard_store_off; /* constant byte offset in base */
-    int guard_load_esz, guard_store_esz;     /* Sprint 1429: mixed-width access sizes */
+    bool alias_guard;          /* Sprint 1410/1491: runtime overlap guard to scalar clone */
+    int alias_guard_count;     /* number of runtime-guarded pointer pairs */
+    VecAliasGuardPair alias_guards[VEC_MAX_ALIAS_GUARDS];
     int cond_diamond_count;    /* Number of detected conditional diamonds */
     int64_t known_trip;        /* Sprint 624: constant trip count, 0 if runtime */
 } VectorizationInfo;

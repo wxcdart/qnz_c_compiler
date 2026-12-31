@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-31 — Updated `optimization-passes.md`
+- Sprint 1491: enforce runtime alias guards/refusal for all unknown-alias load/store and store/store pairs in opt_vectorize and harden opt_loop_fusion dependence/shape checks.
+
 ## 2026-12-31 — Updated `build-and-verification.md`
 - Sprint 1486 weak function alias
 
