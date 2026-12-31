@@ -13,6 +13,10 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2026-12-30 — Updated `isa-backends.md`
+- **Sprint 1472** — x86-64 records with `_Float16` members are SSE class;
+  matrix gains `H2`, `H3`, `FH`, `DH`, `LH`.
+
+## 2026-12-30 — Updated `isa-backends.md`
 - **Sprint 1471** — ILP32 `_Complex char`/`short` parameters read from the
   right register/stack word; matrix gains `cchar`, `cshort`.
 
@@ -436,90 +440,3 @@ Older entries are in the [2026 archive](../okf-archive/log-2026.md).
 
 ## 2026-12-25 — Updated `frontend-and-types.md`
 - Sprint 1270: compound-literal and conditional pointers in static initializers.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1269: file-scope elided-brace addresses.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1268: elided-brace aggregate initializers.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1267: unsized array lengths from initializers.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1266: non-constant static initializers are diagnosed.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1265: cross-target spelled complex binary128 member layout.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1264: C23 `auto` with `static` and at file scope.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1263: x86-64 rejects `_Complex _Float128` storage and values.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1262: suffix complex under pointer type names.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1261: long double complex narrowing conversions.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1260: qualifiers inside complex specifiers.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1259: real value returned from complex functions.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1257: member spellings of complex types.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1258: removed the 1255 specifier rewrite.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1256: constexpr initializer constancy.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1255: one order for complex specifiers.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1254: auto pointer and constexpr auto typed at declaration.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1253: C23 auto locals typed at declaration.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1252: `__auto_type` sources and call-result members.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1251: declarations keep typeof and typedef qualifiers.
-
-## 2026-12-25 — Updated `zero-rt.md`
-- Sprint 1249: AArch32 `__aeabi_l2d` and int64 conversion rounding.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1250: ILP32 64-bit increment and decrement carry.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1245: aggregate member declarator lists.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1244: complex pointer types and member list sizing.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1243: member lookup keeps the declared type for compile-time type selection.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1242: Match Linux struct tm to musl.
-
-## 2026-12-25 — Updated `zero-rt.md`
-- Sprint 1241: Translate AArch32 stat and sleep time64 entries.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1241: Match AArch32 time64 stat and existing redirects.
-
-## 2026-12-25 — Updated `zero-rt.md`
-- Sprint 1240: Bridge RV32 statx and time64 sleep.
-
-## 2026-12-25 — Updated `frontend-and-types.md`
-- Sprint 1240: Share RV32 time64 stat types.

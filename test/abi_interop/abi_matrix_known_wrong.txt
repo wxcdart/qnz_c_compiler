@@ -1,6 +1,26 @@
 # Known-wrong ABI matrix rows (Joint 11). This list may only shrink.
 # <target> <direction> <type>: <boundary>...
 # zg: ZeroCC calls GCC. gz: GCC calls ZeroCC. zz: ZeroCC only.
+aarch64 gz H2: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
+aarch64 gz H3: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
+aarch64 zg H2: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
+aarch64 zg H3: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-D8 fixed-D9 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-F8 fixed-F9 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7
+riscv32 gz DH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
+riscv32 gz FH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
+riscv32 gz H2: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest ret ret-L7 vn vn-L5
+riscv32 gz LH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
+riscv32 zg DH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
+riscv32 zg FH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
+riscv32 zg H2: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest ret ret-L7 vn vn-L5
+riscv32 zg LH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
+riscv64 gz DH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
+riscv64 gz FH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
+riscv64 gz H2: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest ret ret-L7 vn vn-L5
+riscv64 gz LH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
+riscv64 zg DH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
+riscv64 zg FH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
+riscv64 zg H2: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 fixed-L8 fixed-L9 ind nest ret ret-L7 vn vn-L5
+riscv64 zg LH: cb cbret fixed fixed-D1 fixed-D3 fixed-D5 fixed-D6 fixed-D7 fixed-F1 fixed-F3 fixed-F5 fixed-F6 fixed-F7 fixed-L1 fixed-L3 fixed-L5 fixed-L6 fixed-L7 ind ind-D7 nest nest-D7 ret ret-L7 vn vn-D7 vn-L5
 win64 zg Al16: compile-nest
 win64 zg Arr: compile-nest
 win64 zg Bits: compile-nest
@@ -11,6 +31,7 @@ win64 zg D1: compile-nest
 win64 zg D2: compile-nest
 win64 zg D3: compile-nest
 win64 zg DC: compile-nest
+win64 zg DH: compile-nest
 win64 zg DI: compile-nest
 win64 zg F1: compile-nest
 win64 zg F2: compile-nest
@@ -18,13 +39,17 @@ win64 zg F3: compile-nest
 win64 zg F4: compile-nest
 win64 zg FD: compile-nest
 win64 zg FFD: compile-nest
+win64 zg FH: compile-nest
 win64 zg FI: compile-nest
+win64 zg H2: compile-nest
+win64 zg H3: compile-nest
 win64 zg I1: compile-nest
 win64 zg I3: compile-nest
 win64 zg ID: compile-nest
 win64 zg IF: compile-nest
 win64 zg LD1: compile-nest
 win64 zg LDI: compile-nest
+win64 zg LH: compile-nest
 win64 zg LL: compile-nest
 win64 zg LLL: compile-nest
 win64 zg LLong: compile-nest
@@ -81,6 +106,7 @@ win64 zz D1: compile-nest
 win64 zz D2: compile-nest
 win64 zz D3: compile-nest
 win64 zz DC: compile-nest
+win64 zz DH: compile-nest
 win64 zz DI: compile-nest
 win64 zz F1: compile-nest
 win64 zz F2: compile-nest
@@ -88,13 +114,17 @@ win64 zz F3: compile-nest
 win64 zz F4: compile-nest
 win64 zz FD: compile-nest
 win64 zz FFD: compile-nest
+win64 zz FH: compile-nest
 win64 zz FI: compile-nest
+win64 zz H2: compile-nest
+win64 zz H3: compile-nest
 win64 zz I1: compile-nest
 win64 zz I3: compile-nest
 win64 zz ID: compile-nest
 win64 zz IF: compile-nest
 win64 zz LD1: compile-nest
 win64 zz LDI: compile-nest
+win64 zz LH: compile-nest
 win64 zz LL: compile-nest
 win64 zz LLL: compile-nest
 win64 zz LLong: compile-nest

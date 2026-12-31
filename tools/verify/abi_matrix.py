@@ -66,6 +66,12 @@ TYPES = dict([
     vector("v2si", "int", 8, 2, "i"), vector("v2sf", "float", 8, 2, "f"),
     vector("v4si", "int", 16, 4, "i"), vector("v4sf", "float", 16, 4, "f"),
     vector("v2df", "double", 16, 2, "f"),
+    # _Float16 members are FP class on x86-64 (Sprint 1472).
+    record("H2", "_Float16 a, b;", members("ab", "f")),
+    record("H3", "_Float16 a, b, c;", members("abc", "f")),
+    record("FH", "float a; _Float16 b;", ".a:f .b:f"),
+    record("DH", "double a; _Float16 b;", ".a:f .b:f"),
+    record("LH", "long a; _Float16 b;", ".a:i .b:f"),
     record("D1", "double a;", ".a:f"),
     record("D2", "double a, b;", members("ab", "f")),
     record("D3", "double a, b, c;", members("abc", "f")),

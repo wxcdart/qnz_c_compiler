@@ -65,6 +65,8 @@ static inline bool zc_abi_view_zt_member(const ZeroCCStructMember *mm, size_t of
             : (mm->tag == TYPE_FLOAT || mm->tag == TYPE_DOUBLE) && mm->size <= 16;
         return fn(ctx, narrow ? ZC_ABI_LEAF_FLOAT : ZC_ABI_LEAF_OTHER);
     }
+    /* _Float16 and __bf16 members are stored as 16-bit units (1472). */
+    if ((mm->is_half || mm->is_bf16) && mm->tag == TYPE_UINT16) return fn(ctx, ZC_ABI_LEAF_FLOAT);
     if (mm->tag == TYPE_FLOAT || mm->tag == TYPE_DOUBLE) {
         bool narrow = (!mm->base || (!mm->base->is_long_double && !mm->base->is_float128)) &&
                       mm->size <= 8;
@@ -109,6 +111,7 @@ static inline bool zc_abi_view_ti(const TypeInfo *t, size_t off, size_t lo, size
     size_t sz = type_size(t);
     if (sz == 0 || off >= hi || off + sz <= lo) return true;
     if (type_is_vector(t)) return fn(ctx, zc_abi_vector_leaf(sz));
+    if ((t->is_half || t->is_bf16) && sz == 2) return fn(ctx, ZC_ABI_LEAF_FLOAT);
     if (t->kind == TYPE_KIND_COMPLEX && t->details.array.base) {
         const TypeInfo *base = t->details.array.base;
         bool narrow = (base->kind == TYPE_KIND_FLOAT || base->kind == TYPE_KIND_DOUBLE) &&

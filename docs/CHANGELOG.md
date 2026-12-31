@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1472: on x86-64, a struct or union with `_Float16` members now passes and returns in
+  XMM registers, as GCC does. Calls between ZeroCC and GCC code delivered wrong values.
+
 - Sprint 1471: on AArch32 and RV32, `_Complex char` and `_Complex short` parameters that arrive
   on the stack (or after other stack arguments) no longer read the wrong value.
 

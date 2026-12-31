@@ -40,6 +40,8 @@ Sprint 1470: `va_arg` of a vector under 8 bytes reads the word, so `zc_va_arg_sm
 
 Sprint 1471: every integer `_Complex` parameter on a 32-bit target uses 4-byte words, including `_Complex char` and `_Complex short`. They were read at an 8-byte stack stride. Matrix types `cchar` and `cshort` cover them.
 
+Sprint 1472: the ABI leaf view reports `_Float16` and `__bf16` record members as FP leaves, so SysV x86-64 gives such eightbytes SSE class. Matrix types `H2`, `H3`, `FH`, `DH` and `LH` cover it. Open: the same shapes on AArch64, RISC-V and Win64 are in the ratchet, and AArch32 crashes on them.
+
 ## Cross-target rules (intro-level)
 
 - x86-64 `__builtin_ia32_pause()` (783): operand-free asm path, compiler
