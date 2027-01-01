@@ -1276,8 +1276,19 @@ Trampolines and `va_arg` follow.
 | 15d-2 | `ilp32` parameters, returns, variadics and nested functions | Differential run against `riscv64-linux-gnu-gcc -mabi=ilp32`, calls both ways |
 | 15d-3 | Soft `zero_rt` build, object `e_flags`, `__riscv_float_abi_soft`, link selection | Linked programs run with F/D off; mixed links with GCC soft objects |
 
-Nothing here has been prototyped. The first step of 15d-1 is a spike on one
-function to confirm the frame-slot and register-save scheme.
+**Spike (Sprint 1557).** A throwaway script rewrote ZeroCC's RV32 assembly for
+one function (arithmetic, compares, `float`/`double` and integer conversions,
+at `-O0` and `-O2`) into slots plus helper calls. It ran correctly under QEMU
+with F and D off and had no FP instruction. Not covered: the raw emitter,
+unsigned conversions, and any call that passes floating values. What it showed:
+
+- FP slots need a stable base. With `s0` kept as the frame pointer (the spike
+  disabled frame-pointer omission on RV32), the prologue can reserve the slots
+  below the frame without changing the compiler's frame layout.
+- Helpers must be built for `ilp32`. The spike used `soft_float.c` compiled by
+  GCC. ZeroCC cannot build that file for a soft target until 15d-2, because
+  the helpers take `float` and `double` parameters. 15d-1 therefore cannot
+  link a program with ZeroCC's own runtime.
 
 ## Sequencing
 

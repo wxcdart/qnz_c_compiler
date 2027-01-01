@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1557: recorded the Joint 15 slice 15d spike result in the hardening
+  plan. Docs only.
+
 - Sprint 1556: design for Joint 15 slice 15d, RV32 soft float, in the
   hardening plan. Docs only.
 
