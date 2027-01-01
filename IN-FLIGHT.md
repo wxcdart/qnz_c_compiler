@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1591 | [AES-NI and PCLMUL intrinsics](in-flight/1591.md) | Develop | implementing | `493ebc45` | 2027-01-08T13:35:00-05:00 | 1 |
+| 1592 | [ARM and Thumb soft float within a function, first slice](in-flight/1592.md) | Instinct compiler lane | claimed | `01ed8911` | 2027-01-08T13:44:30-05:00 | 2 |
 
 ## Parked claims
 
