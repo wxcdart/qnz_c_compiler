@@ -6,7 +6,9 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1600 | [ARM soft float exec test links on Ubuntu 24.04 GCC](in-flight/1600.md) | Instinct compiler lane | claimed | `3bad6fb0` | 2027-01-08T17:04:00-05:00 | 3 |
 
 ## Parked claims
 
