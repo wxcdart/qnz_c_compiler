@@ -6,7 +6,9 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1601 | [ARM soft float exec softfp half without glibc headers](in-flight/1601.md) | Instinct compiler lane | claimed | `278a6f67` | 2027-01-08T17:23:00-05:00 | 3 |
 
 ## Parked claims
 
