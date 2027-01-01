@@ -694,6 +694,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
              * as leading qualifiers; do not consume qualifiers after '*'. */
             bool st_base_atomic = zc_aggregate_post_quals(c, &inner_type, &st_base_const,
                                                           &st_base_volatile);
+            /* C11 6.7.2.1p3: a by-value member needs a complete type. */
+            if (!is_enum && inner_tag[0] && c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+                zc_tag_is_never_defined(c, inner_tag))
+                diag_report_error_at_token(c, "field '%s' has incomplete type",
+                                           c->lex.tokens[c->lex.token_pos].str_val);
 
             if (c->lex.tokens[c->lex.token_pos].type == TK_SEMI) {
                 /* Anonymous struct or union member */

@@ -405,6 +405,34 @@
       "zerocc_categories": [],
       "gcc_error_count": 1,
       "gcc_categories": []
+    },
+    "58_local_never_defined": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 1,
+      "zerocc_categories": [],
+      "gcc_error_count": 1,
+      "gcc_categories": []
+    },
+    "59_global_never_defined": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 1,
+      "zerocc_categories": [],
+      "gcc_error_count": 1,
+      "gcc_categories": []
+    },
+    "60_member_never_defined": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 1,
+      "zerocc_categories": [],
+      "gcc_error_count": 1,
+      "gcc_categories": []
+    },
+    "61_param_never_defined": {
+      "expect_rc_zero": false,
+      "zerocc_error_count": 1,
+      "zerocc_categories": [],
+      "gcc_error_count": 1,
+      "gcc_categories": []
     }
   }
 }

@@ -1239,6 +1239,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         int stack_arg_idx = 0;
 
         for (size_t p = 0; p < param_count && p < ZERO_CC_MAX_PARAMS; p++) {
+            zc_require_complete_object(c, &param_types[p], param_names[p]);
             ZeroCCSym *sym = zero_cc_add_local(c, param_names[p], param_types[p]);
             sym->is_param = true;
             sym->param_reg_idx = (int)p;

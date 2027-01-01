@@ -382,23 +382,16 @@ static void zc_type_refresh_record(ZeroCCCompiler *c, ZeroCCType *t)
         *t = *st;
 }
 
-/* C11 6.5.3.4p1: sizeof/_Alignof shall not be applied to an incomplete
- * type.  A zero-size struct/union with no members is also how a GNU empty
- * struct looks, so the tag counts as never defined only when no `name {`
- * appears anywhere in the unit. */
-bool zc_type_is_never_defined(ZeroCCCompiler *c, ZeroCCType *type)
+/* A zero-size struct/union with no members is also how a GNU empty struct
+ * looks, so a tag counts as never defined only when no `name {` appears
+ * anywhere in the unit. */
+bool zc_tag_is_never_defined(ZeroCCCompiler *c, const char *name)
 {
-    zc_type_refresh_record(c, type);
-    const ZeroCCType *t = type;
-    while (t && t->tag == TYPE_ARRAY)
-        t = t->base;
-    if (!t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || t->size ||
-        t->member_count || !t->struct_name[0] ||
-        strncmp(t->struct_name, "__anon_", 7) == 0)
+    if (!name || !name[0] || strncmp(name, "__anon_", 7) == 0)
         return false;
     for (size_t i = 0; i + 1 < c->lex.token_count; i++) {
         if (c->lex.tokens[i].type != TK_IDENT ||
-            strcmp(c->lex.tokens[i].str_val, t->struct_name) != 0)
+            strcmp(c->lex.tokens[i].str_val, name) != 0)
             continue;
         const ZeroCCToken *next = &c->lex.tokens[i + 1];
         if (next->type == TK_LBRACE ||
@@ -406,6 +399,28 @@ bool zc_type_is_never_defined(ZeroCCCompiler *c, ZeroCCType *type)
             return false;
     }
     return true;
+}
+
+/* C11 6.5.3.4p1: sizeof/_Alignof shall not be applied to an incomplete type. */
+bool zc_type_is_never_defined(ZeroCCCompiler *c, ZeroCCType *type)
+{
+    zc_type_refresh_record(c, type);
+    const ZeroCCType *t = type;
+    while (t && t->tag == TYPE_ARRAY)
+        t = t->base;
+    if (!t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) || t->size ||
+        t->member_count)
+        return false;
+    return zc_tag_is_never_defined(c, t->struct_name);
+}
+
+/* C11 6.7p7, 6.9.1p7: a defined object or parameter needs a complete type. */
+void zc_require_complete_object(ZeroCCCompiler *c, ZeroCCType *type,
+                                const char *name)
+{
+    if (zc_type_is_never_defined(c, type))
+        diag_report_error_at_token(c, "storage size of '%s' isn't known",
+                                   name ? name : "");
 }
 
 size_t zero_cc_sizeof_ident_align(ZeroCCCompiler *c, size_t *pos, bool has_paren) {

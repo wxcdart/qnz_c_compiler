@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1535: a variable, by-value parameter or `struct TAG name` member whose struct or
+  union is never defined is now an error. It used to compile.
+
+- Sprint 1533: on x86-64, a struct over 256 bytes passed by value as a call's only argument
+  was never passed; the callee read garbage at every `-O` level.
+
 - Sprint 1534: Restored RV32 executable own-linker fallback regressed in Sprint 1517.
   Reverted `zc_sys_linker_name(ISA_RISCV32)` in `src/zero_cc/driver/driver_sysroot.h` back
   to `riscv32-linux-gnu-gcc` and scoped the `riscv64-linux-gnu-gcc` PATH probe in
@@ -128,7 +134,7 @@
   The musl prefix comes from `ZC_AARCH32_MUSL`, the bundled sysroot or
   `third_party/vendor/musl-cross/aarch32`; without one the link fails with a named error.
   Glibc-built libraries passed with `-l` no longer mix with it. `-shared` is unchanged.
-  Also fixed: ARM and Thumb objects could address the wrong `.rodata` bytes once the address
+  Also fixed: Thumb objects could address the wrong `.rodata` bytes once the address
   crossed a 64 KB boundary (`MOVW`/`MOVT` lost the carry).
 
 - Sprint 1523: Joint 12.1 aggregate representation differential corpus

@@ -84,7 +84,10 @@ size_t zero_cc_sizeof_ident_align(ZeroCCCompiler *c, size_t *pos, bool has_paren
 int64_t eval_sizeof(ZeroCCCompiler *c, size_t *pos);
 int64_t eval_alignof(ZeroCCCompiler *c, size_t *pos);
 /* Also sizes a stale forward-declaration snapshot in place. */
+bool zc_tag_is_never_defined(ZeroCCCompiler *c, const char *name);
 bool zc_type_is_never_defined(ZeroCCCompiler *c, ZeroCCType *type);
+void zc_require_complete_object(ZeroCCCompiler *c, ZeroCCType *type,
+                                const char *name);
 ZCConstVal parse_conditional(ZeroCCCompiler *c, size_t *pos);
 ZCConstVal parse_logical_or(ZeroCCCompiler *c, size_t *pos);
 ZCConstVal parse_logical_and(ZeroCCCompiler *c, size_t *pos);

@@ -22,6 +22,7 @@
 #include "zero_cc/parser/decl_local.h"
 #include "zero_cc/parser/init_common.h"
 #include "zero_cc/parser/static_assert.h"
+#include "zero_cc/parser/const_eval.h"
 #include "zero_cc/parser/definitions.h"
 #include "zero_cc/parser/zero_cc_declarator_stack.h"
 #include "zero_cc/jit/const_ptr_eval.h"
@@ -1097,6 +1098,7 @@ zc_next_declarator:;
                 decl_type.array_len = (size_t)pdecl_arr_len;
                 decl_type.size = (size_t)pdecl_arr_len * (decl_type.base ? decl_type.base->size : 8);
             }
+            zc_require_complete_object(c, &decl_type, d.name);
             if (add_global_var(c, d.name, decl_type, voff, vsize, is_static, vinit) < 0) {
                 diag_report_error_at_token(c, "out of memory registering global variable");
             }
@@ -2111,6 +2113,7 @@ zc_next_declarator:;
                         if (dv == 0 && array_unsized) dv = (d == 0) ? array_len : 1; /* size inferred */
                         reg_type = zero_cc_type_array(&reg_type, (ssize_t)(dv >= 0 ? dv : 0));
                     }
+                    zc_require_complete_object(c, &reg_type, var_name);
                     if (add_global_var(c, var_name, reg_type, var_offset, size, is_static, has_initializer) < 0) {
                         diag_report_error_at_token(c, "out of memory registering global variable");
                     }
@@ -2198,6 +2201,7 @@ zc_next_declarator:;
                         if (dv == 0 && array_unsized) dv = (d == 0) ? array_len : 1; /* size inferred */
                         reg_type = zero_cc_type_array(&reg_type, (ssize_t)(dv >= 0 ? dv : 0));
                     }
+                    zc_require_complete_object(c, &reg_type, var_name);
                     if (add_global_var(c, var_name, reg_type, var_offset, size, is_static, has_initializer) < 0) {
                         diag_report_error_at_token(c, "out of memory registering global variable");
                     }
