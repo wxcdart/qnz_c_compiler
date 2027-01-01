@@ -90,6 +90,22 @@ static bool zc_cx_const_binop(ZeroCCCompiler *c, ZeroCCTokType op, ZcConstComple
 
 static bool zc_cx_const_expr(ZeroCCCompiler *c, ZcConstComplex *v, int min_prec);
 
+/* __builtin_complex(re, im): two real parts of one floating type. */
+static bool zc_cx_const_builtin(ZeroCCCompiler *c, ZcConstComplex *v) {
+    ZcConstComplex im;
+    if (c->lex.token_pos + 1 >= c->lex.token_count ||
+        c->lex.tokens[c->lex.token_pos + 1].type != TK_LPAREN) return false;
+    c->lex.token_pos += 2;
+    if (!zc_cx_const_expr(c, v, 1) || v->is_complex || c->lex.token_pos >= c->lex.token_count ||
+        c->lex.tokens[c->lex.token_pos++].type != TK_COMMA) return false;
+    if (!zc_cx_const_expr(c, &im, 1) || im.is_complex || c->lex.token_pos >= c->lex.token_count ||
+        c->lex.tokens[c->lex.token_pos++].type != TK_RPAREN) return false;
+    if (!zc_cx_const_cast(c, &im, v->elem)) return false;
+    v->im = im.re;
+    v->is_complex = true;
+    return true;
+}
+
 static bool zc_cx_const_unary(ZeroCCCompiler *c, ZcConstComplex *v) {
     if (c->lex.token_pos >= c->lex.token_count) return false;
     const ZeroCCToken *t = &c->lex.tokens[c->lex.token_pos];
@@ -200,6 +216,8 @@ static bool zc_cx_const_unary(ZeroCCCompiler *c, ZcConstComplex *v) {
         }
     } else if (t->type == TK_CHAR_LIT || t->type == TK_TRUE || t->type == TK_FALSE) {
         value.i = t->type == TK_CHAR_LIT ? t->num_val : t->type == TK_TRUE;
+    } else if (t->type == TK_IDENT && strcmp(t->str_val, "__builtin_complex") == 0) {
+        return zc_cx_const_builtin(c, v);
     } else if (t->type == TK_IDENT) {
         const ZeroCCEnumConst *ec = zero_cc_find_enum_const(c, t->str_val);
         if (ec) value.i = ec->value;

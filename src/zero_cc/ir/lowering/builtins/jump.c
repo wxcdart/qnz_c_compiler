@@ -11,6 +11,12 @@
 #include "zero_cc/semantic/diagnostics.h"
 #include "zero_cc/simd/builtins/ast_lowering_simd.h"
 #include "zero_cc/ir/lowering/builtins/sve_pred.h"
+#include "zero_cc/ir/lowering/x87_ext80_complex.h"
+
+static size_t zc_cx_elem_size(const TypeInfo *cx) {
+    return cx && cx->kind == TYPE_KIND_COMPLEX && cx->details.array.base
+        ? type_size(cx->details.array.base) : 8;
+}
 
 /* Builtin lowering (apply, setjmp and longjmp, alloca, __real and __imag): returns true when a builtin in this group was lowered. */
 bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
@@ -64,13 +70,47 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             TypeInfo *re_ti = re_n ? ast_node_get_typeinfo(c, re_n) : NULL;
             TypeInfo *im_ti = im_n ? ast_node_get_typeinfo(c, im_n) : NULL;
             if (re_n && im_n &&
-                (zc_cx_f128_el_ti(c, re_ti) || zc_cx_f128_el_ti(c, im_ti))) {
+                (zc_cx_f128_el_ti(c, re_ti) || zc_cx_f128_el_ti(c, im_ti) ||
+                 zc_rv_cx_quad_storage(c, zc_cx_elem_size(ast_node_get_typeinfo(c, node))))) {
                 int re_v = lower_expr(c, arena, node->right);
                 int re_q = zc_f128_convert_temp(c, re_v, re_ti);
                 int im_v = lower_expr(c, arena, re_n->next);
                 int im_q = zc_f128_convert_temp(c, im_v, im_ti);
                 int obj = zc_cx_f128_new_obj(c);
                 zc_cx_f128_store_parts(c, obj, re_q, im_q);
+                c->expr.is_float = 0;
+                *out_temp = obj;
+                return true;
+            }
+            TypeInfo *cx_ti = ast_node_get_typeinfo(c, node);
+            if (re_n && im_n && zc_ti_is_ext80_complex(c, cx_ti)) {
+                int re_x = zc_ext80_exp_operand(c, arena, node->right);
+                *out_temp = zc_ext80_make_complex(c, re_x,
+                    zc_ext80_exp_operand(c, arena, re_n->next));
+                return true;
+            }
+            if (re_n && im_n && cx_ti && cx_ti->kind == TYPE_KIND_COMPLEX) {
+                const TypeInfo *el = cx_ti->details.array.base;
+                size_t esz = el ? type_size(el) : 8;
+                ASTRef part[2] = { node->right, re_n->next };
+                TypeInfo *part_ti[2] = { re_ti, im_ti };
+                int val[2];
+                for (int i = 0; i < 2; i++) {
+                    val[i] = lower_expr(c, arena, part[i]);
+                    if (!c->expr.is_float && part_ti[i] && zc_ti_is_quad(c, part_ti[i]))
+                        val[i] = c->tgt.isa == ISA_AARCH64 ? zc_cx_quad_to_double(c, val[i])
+                                                           : zc_emit_f128_to_double(c, val[i]);
+                    else if (!c->expr.is_float)
+                        val[i] = zc_emit_int_to_fp(c, val[i], part_ti[i], false);
+                }
+                c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
+                c->loc.stack_frame = (c->loc.stack_frame + (int32_t)(esz * 2) + 7) & ~7;
+                int obj = zc_alloc_temp(c);
+                ir_emit_lea(c, obj, BE(c)->fp_reg, -c->loc.stack_frame);
+                int off = zc_alloc_temp(c); ir_emit_mov_imm(c, off, (int)esz);
+                int hi = zc_alloc_temp(c); ir_emit_add(c, hi, obj, off);
+                zc_cx_store_fp_part(c, obj, val[0], esz, zc_cx_elem_half_ti(el));
+                zc_cx_store_fp_part(c, hi, val[1], esz, zc_cx_elem_half_ti(el));
                 c->expr.is_float = 0;
                 *out_temp = obj;
                 return true;

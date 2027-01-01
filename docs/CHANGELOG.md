@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1566: `__builtin_complex` with `float`, `double` or `long double`
+  parts (what `CMPLX` expands to in musl) now compiles, including in static
+  initializers, instead of linking against a missing function.
 - Sprint 1565: refreshed `docs/zero-rt-plan.md` to the landed state
   (Linux/bare-metal phases done, wide-atomic parity 908/909 landed,
   PE/Mach-O writers and Win64 `ms_abi` landed, no Windows/macOS
