@@ -1714,6 +1714,18 @@ def main():
         rc, _, err = run_zerocc(soft + ["-c", "soft_int.c", "-o", "s.o"], cwd=tmp)
         flags_byte = Path(tmp, "s.o").read_bytes()[36] if rc == 0 else -1
         check("soft-int-object-abi", flags_byte & 0x6 == 0, f"rc={rc} e_flags={flags_byte}")
+        # Sprint 1582: float/double <-> long double, and frames past 2 KiB.
+        with open(os.path.join(tmp, "soft_ld.c"), "w") as fh:
+            fh.write("double ld(double d, float f) { volatile char pad[6000]; pad[0] = 1;"
+                     " long double x = (long double)d + f; return (double)x + (float)x + pad[0]; }\n"
+                     "long double w(const float *f) { return *f; }\n")
+        for level in ("-O0", "-O2"):
+            rc, _, err = run_zerocc(soft + [level, "-c", "soft_ld.c", "-o", "ld.o"], cwd=tmp)
+            check(f"soft-long-double-large-frame{level}", rc == 0, f"rc={rc} err={err!r}")
+        with open(os.path.join(tmp, "soft_huge.c"), "w") as fh:
+            fh.write("float h(float f) { volatile char pad[20000]; pad[0] = 1; return f + pad[0]; }\n")
+        rc, _, err = run_zerocc(soft + ["-c", "soft_huge.c", "-o", "h.o"], cwd=tmp)
+        check("soft-frame-limit", rc != 0 and "frame this large" in err, f"rc={rc} err={err!r}")
         with open(os.path.join(tmp, "soft_main.c"), "w") as fh:
             fh.write("volatile float v; int main(void) { v = v * 2; return 0; }\n")
         saved = os.environ.pop("ZC_RV32_MUSL", None)

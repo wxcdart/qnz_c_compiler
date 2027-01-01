@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-01T15:55:00Z
+timestamp: 2027-01-01T16:38:00Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -108,10 +108,12 @@ ZeroCC's own linker against that musl and
 `zero_rt_riscv32_soft_support.a` (atomics, `__int128`, soft float and quad
 helpers). Objects from GCC `-mabi=ilp32` link in both directions. Not covered:
 
-- programs that include musl's `<math.h>`: its comparison macros convert to
-  `long double`, which takes the refused helper path;
 - `_Float16` and `__bf16` (the soft runtime leaves those helpers out);
 - sanitizers, `-shared`, `--sysroot`, linker scripts and bare metal.
+
+Sprint 1582 added float and double conversion to and from `long double`, which
+makes musl's `<math.h>` usable, and frames up to 16 KiB (a larger frame is
+refused).
 
 No test in CI links a soft program, because CI has no soft musl. The driver
 tests cover the refusals and the object's `e_flags`.

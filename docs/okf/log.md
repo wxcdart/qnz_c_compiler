@@ -16,6 +16,9 @@ status: active
 - Sprint 1581: ARCHITECTURE.md and joint plan sequencing refreshed to landed state
 
 ## 2027-01-01 — Updated `target-model.md`
+- Sprint 1582: RV32 soft float handles `<math.h>` and frames up to 16 KiB
+
+## 2027-01-01 — Updated `target-model.md`
 - Sprint 1579: RV32 soft float links against a soft musl named by ZC_RV32_MUSL
 
 ## 2027-01-01 — Updated `frontend-and-types.md`

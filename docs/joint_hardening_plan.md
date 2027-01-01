@@ -1310,6 +1310,11 @@ integer objects, and linking with ZeroCC's linker against a soft musl named by
 mixed links with GCC `ilp32` objects both ways. Open: programs that include
 musl's `<math.h>` (long double helper arguments), and the 15d-2 refusals.
 
+**15d-4 (Sprint 1582).** float/double to and from `long double` pass raw bits
+in integer registers under soft float, so musl's `<math.h>` works, and slot
+access reaches frames up to 16 KiB. Open: floating ABI registers (`_Complex`
+returns), nested float functions, `_Float16`, `_Alignas` above 16.
+
 ## Sequencing
 
 | Order | Work | Why there |

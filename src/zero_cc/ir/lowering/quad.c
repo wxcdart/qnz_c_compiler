@@ -1,4 +1,5 @@
 /* Scalar binary128 objects, target call placement, and TFmode helpers. */
+#include "zero_cc/isa/riscv/riscv32_softfp.h"
 #include "zero_cc/ir/lowering/internal.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/x87_ext80_complex.h"
@@ -279,8 +280,54 @@ static void zc_f128_call_1q(ZeroCCCompiler *c, const char *fn, int addr) {
     zc_emit_fp_helper_slots(c, slots, 1);
 }
 
+/* RV32 soft float: float and double helper arguments and results are the
+ * raw bits in integer registers, moved through an 8-byte frame slot. */
+static int zc_soft_bits_slot(ZeroCCCompiler *c, int32_t *slot) {
+    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
+    c->loc.stack_frame += 8;
+    *slot = c->loc.stack_frame;
+    int sa = zc_alloc_temp(c);
+    ir_emit_lea(c, (uint32_t)sa, BE(c)->fp_reg, -*slot);
+    return sa;
+}
+
+/* Call fn(quad *result, bits) with the slot's low `words` words. */
+static int zc_soft_extend_call(ZeroCCCompiler *c, const char *fn, int sa, int words) {
+    int bits = zc_alloc_temp(c);
+    int lo = bits;
+    int hi = TEMP_NONE;
+    if (words == 2) {
+        ir_emit_load64(c, bits, sa, 0);
+        lo = zc_alloc_temp(c);
+        hi = zc_alloc_temp(c);
+        ir_emit_trunc64_32(c, lo, bits);
+        ir_emit_hi64(c, hi, bits);
+    } else {
+        ir_emit_deref(c, bits, sa);
+    }
+    int obj = zc_f128_new_obj(c);
+    ir_emit_call(c, fn);
+    zc_patch_fp_helper_call(c, words == 2 ? 3 : 2, obj, lo, 0, 0);
+    if (words == 2) ir_emit_call_arg(c, hi, 0, 255);
+    return obj;
+}
+
 int zc_emit_f128_to_double(ZeroCCCompiler *c, int addr) {
     zc_f128_call_1q(c, "__trunctfdf2", addr);
+    if (zc_rv32_softfp(c)) {
+        int lo = zc_alloc_temp(c);
+        ir_emit_mov_reg(c, (uint32_t)lo, VREG_0);
+        int hi = zc_alloc_temp(c);
+        ir_emit_mov_reg(c, hi, zc_scalar_i64_result_reg(1));
+        int bits = zc_alloc_temp(c);
+        ir_emit_mk64(c, bits, lo, hi);
+        int32_t slot;
+        int sa = zc_soft_bits_slot(c, &slot);
+        ir_emit_store64(c, bits, sa, 0);
+        int res = zc_alloc_temp(c);
+        ir_emit_fload(c, (uint32_t)res, TEMP_NONE, -slot);
+        return res;
+    }
     int res = zc_alloc_temp(c);
     ir_emit_fmov(c, (uint32_t)res, (uint32_t)VREG_F0);
     return res;
@@ -288,6 +335,16 @@ int zc_emit_f128_to_double(ZeroCCCompiler *c, int addr) {
 
 int zc_emit_f128_to_float(ZeroCCCompiler *c, int addr) {
     zc_f128_call_1q(c, "__trunctfsf2", addr);
+    if (zc_rv32_softfp(c)) {
+        int bits = zc_alloc_temp(c);
+        ir_emit_mov_reg(c, (uint32_t)bits, VREG_0);
+        int32_t slot;
+        int sa = zc_soft_bits_slot(c, &slot);
+        ir_emit_store(c, (uint32_t)bits, BE(c)->fp_reg, -slot);
+        int res = zc_alloc_temp(c);
+        ir_emit_vloadss(c, (uint32_t)res, (uint32_t)sa);
+        return res;
+    }
     /* The float result rides in the low 32 bits of VREG_F0 as a raw
      * ABI float pattern; capture it with the RAW store (vstoress
      * would reinterpret VREG_F0 as a model double and narrow that -
@@ -365,6 +422,12 @@ int zc_emit_f128_to_bool(ZeroCCCompiler *c, int addr) {
 
 int zc_emit_f128_from_double(ZeroCCCompiler *c, int fp_temp) {
     zc_register_fp_helper(c, "__extenddftf2");
+    if (zc_rv32_softfp(c)) {
+        int32_t slot;
+        int sa = zc_soft_bits_slot(c, &slot);
+        ir_emit_fstore(c, (uint32_t)fp_temp, TEMP_NONE, -slot);
+        return zc_soft_extend_call(c, "__extenddftf2", sa, 2);
+    }
     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
     c->loc.stack_frame += 8;
     int32_t slot = c->loc.stack_frame;
@@ -391,6 +454,15 @@ int zc_emit_f128_from_float(ZeroCCCompiler *c, int fp_temp) {
     zc_register_fp_helper(c, "__extendsftf2");
     /* The helper takes a float: the spill slot must hold the float bit
      * pattern in its low 4 bytes (high half zeroed). */
+    if (zc_rv32_softfp(c)) {
+        int32_t s;
+        int addr = zc_soft_bits_slot(c, &s);
+        int zero = zc_alloc_temp(c);
+        ir_emit_mov_imm(c, zero, 0);
+        ir_emit_store(c, (uint32_t)zero, BE(c)->fp_reg, -s);
+        ir_emit_vstoress(c, (uint32_t)addr, (uint32_t)fp_temp);
+        return zc_soft_extend_call(c, "__extendsftf2", addr, 1);
+    }
     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
     c->loc.stack_frame += 8;
     int32_t slot = c->loc.stack_frame;
