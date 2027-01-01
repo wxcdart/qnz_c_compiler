@@ -32,11 +32,22 @@ static int zc_ternary_complex_arm(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         c->expr.is_128 = 0;
         return res_addr;
     }
+    bool res_quad = res_fp && zc_rv_cx_quad_storage(c, res_esz);
+    if (res_quad && arm_cx && arm_fp && arm_esz == res_esz) {
+        zc_emit_mem_copy(c, val, res_addr, (unsigned)(2 * res_esz));
+        c->expr.is_float = 0;
+        c->expr.is_64 = 0;
+        c->expr.is_128 = 0;
+        return res_addr;
+    }
     int rh = zc_alloc_temp(c), li = zc_alloc_temp(c);
     if (arm_cx) {
         int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)arm_esz);
         int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, val, o2);
-        if (arm_fp) {
+        if (arm_fp && zc_rv_cx_quad_storage(c, arm_esz)) {
+            rh = zc_cx_load_fp_part(c, val, arm_esz, 0);
+            li = zc_cx_load_fp_part(c, a2, arm_esz, 0);
+        } else if (arm_fp) {
             if (arm_esz == 4) {
                 ir_emit_vloadss(c, rh, (uint32_t)val);
                 ir_emit_vloadss(c, li, (uint32_t)a2);
@@ -51,8 +62,9 @@ static int zc_ternary_complex_arm(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             else { ir_emit_deref(c, rh, val); ir_emit_deref(c, li, a2); }
             if (arm_el) { lower_extend_narrow(c, rh, arm_el); lower_extend_narrow(c, li, arm_el); }
         }
-    } else if (c->expr.is_float) {
+    } else if (c->expr.is_float || zc_ti_is_quad(c, arm_ti)) {
         arm_fp = true;
+        if (!c->expr.is_float) val = zc_emit_f128_to_double(c, val);
         ir_emit_fmov(c, rh, (uint32_t)val);
         ir_emit_fmov_imm(c, (uint32_t)li, (int64_t)zc_rodata_double_offset(c, 0.0));
     } else {
@@ -78,7 +90,10 @@ static int zc_ternary_complex_arm(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     }
     int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)res_esz);
     int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, res_addr, o2);
-    if (res_fp) {
+    if (res_quad) {
+        zc_cx_store_fp_part(c, res_addr, rh, res_esz, 0);
+        zc_cx_store_fp_part(c, a2, li, res_esz, 0);
+    } else if (res_fp) {
         if (res_esz == 4) {
             ir_emit_vstoress(c, (uint32_t)res_addr, (uint32_t)rh);
             ir_emit_vstoress(c, (uint32_t)a2, (uint32_t)li);

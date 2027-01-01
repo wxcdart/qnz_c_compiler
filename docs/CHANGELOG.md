@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1568: on AArch64, `_Complex long double` objects now store both
+  parts as real `long double` values. Globals written by ZeroCC were
+  unreadable by GCC-built code, static initializers were rejected and
+  `(long double _Complex){x}` read garbage. On AArch64 and RISC-V, a
+  conditional of this type returned zero, and initializing a `long double`
+  from a complex value crashed or gave zero.
 - Sprint 1567: Joint 12 Slice 12.3. The remaining aggregate
   representation consumers (`stmt.c`, `call.c`, HFA/FP-pair helpers)
   now query `zc_record_expr_is_addr` in `record_repr.h` directly, and

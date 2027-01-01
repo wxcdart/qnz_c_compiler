@@ -24,8 +24,8 @@ static bool zc_cxpart_operand_is_lvalue(ZeroCCASTNode *n) {
 bool zc_assign_quad_cxld_part(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                     ZeroCCASTNode *node, bool is_compound,
                                     ZeroCCASTNode *left_node, int *res) {
-    bool rv_quad = zc_rv32_scalar_quad(c) || zc_rv64_scalar_quad(c);
-    if ((!rv_quad && c->tgt.isa != ISA_AARCH64) || !left_node ||
+    bool rv_quad = zc_long_double_is_binary128(c);
+    if (!rv_quad || !left_node ||
         left_node->tag != NODE_CALL) return false;
     ZeroCCASTNode *cal = zero_cc_ast_get(arena, left_node->left);
     if (!cal || cal->tag != NODE_IDENT || !cal->s.str ||

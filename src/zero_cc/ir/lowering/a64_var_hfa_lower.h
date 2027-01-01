@@ -111,10 +111,6 @@ static inline int zc_try_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena
 typedef struct {
     struct { int32_t src, dst; unsigned size; } copies[ZERO_CC_MAX_PARAMS];
     unsigned count;
-    /* Sprint 985: _Complex long double params arrive as binary128
-     * q lanes; convert to internal double payloads after saves. */
-    int32_t quad_off[ZERO_CC_MAX_PARAMS];
-    unsigned quad_count;
 } ZcA64IncomingHfas;
 
 static inline bool zc_a64_hfa_named_cursor(ZeroCCCompiler *c, ZcHfaLayout layout, int *fp_idx, int *stack_idx) {
@@ -151,9 +147,6 @@ static inline bool zc_fp_record_save_named(ZeroCCCompiler *c, ZcHfaLayout layout
     }
     if (layout.route != ZC_HFA_A64) return false;
     ZcA64VarHfa hfa = zc_hfa_a64_placement(layout);
-    if (hfa.lane_bytes == 16 && zero_cc_type_is_complex(&sym->type) &&
-        pending->quad_count < ZERO_CC_MAX_PARAMS)
-        pending->quad_off[pending->quad_count++] = sym->stack_offset;
     int first = *fp_idx;
     if (zc_a64_var_hfa_take_fp(hfa, fp_idx, BE(c)->conv->fp_arg_reg_count)) {
         int mode = hfa.lane_bytes == 16 ? 2 : hfa.lane_bytes == 2 ? 5 : hfa.lane_bytes == 4;
@@ -179,26 +172,6 @@ static inline void zc_a64_hfa_reload_named(ZeroCCCompiler *c, const ZcA64Incomin
         ir_emit_lea(c, src, BE(c)->fp_reg, pending->copies[i].src);
         ir_emit_lea(c, dst, BE(c)->fp_reg, pending->copies[i].dst);
         zc_emit_mem_copy(c, src, dst, pending->copies[i].size);
-    }
-    for (unsigned i = 0; i < pending->quad_count; ++i) {
-        int32_t off = pending->quad_off[i];
-        /* Conversion scratch slots grow from stack_frame; keep them
-         * clear of the parameter object being converted. */
-        if (c->loc.stack_frame < off + 32) c->loc.stack_frame = off + 32;
-        int addr = zc_alloc_temp(c);
-        ir_emit_lea(c, addr, BE(c)->fp_reg, -off);
-        int rv = zc_cx_quad_to_double(c, addr);
-        int o16 = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, o16, 16);
-        int addr2 = zc_alloc_temp(c);
-        ir_emit_add(c, addr2, addr, o16);
-        int iv = zc_cx_quad_to_double(c, addr2);
-        ir_emit_vstoresd(c, (uint32_t)addr, (uint32_t)rv);
-        ir_emit_vstoresd(c, (uint32_t)addr2, (uint32_t)iv);
-        int z0 = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, z0, 0);
-        ir_emit_store(c, z0, BE(c)->fp_reg, -(off - 8));
-        ir_emit_store(c, z0, BE(c)->fp_reg, -(off - 24));
     }
 }
 
@@ -262,8 +235,7 @@ static inline bool zc_return_fp_pair(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return true;
 }
 
-static inline int zc_va_a64_hfa(ZeroCCCompiler *c, int ap, ZcA64VarHfa hfa,
-                                bool convert_complex_quad) {
+static inline int zc_va_a64_hfa(ZeroCCCompiler *c, int ap, ZcA64VarHfa hfa) {
     if (ap == TEMP_NONE) return TEMP_NONE;
     int frame_bytes = (int)(hfa.stack_slots * 8);
     int in_regs = zc_alloc_temp(c);
@@ -300,41 +272,17 @@ static inline int zc_va_a64_hfa(ZeroCCCompiler *c, int ap, ZcA64VarHfa hfa,
     ir_emit_label(c, stack_label);
     zc_emit_mem_copy(c, bank, result, zc_a64_hfa_object_bytes(hfa));
     ir_emit_label(c, end_label);
-    if (convert_complex_quad) {
-        /* Only top-level _Complex long double needs the internal double
-         * payloads. Ordinary HFAs retain their binary128 object bytes. */
-        int rv = zc_cx_quad_to_double(c, result);
-        int o16 = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, o16, 16);
-        int result2 = zc_alloc_temp(c);
-        ir_emit_add(c, result2, result, o16);
-        int iv = zc_cx_quad_to_double(c, result2);
-        ir_emit_vstoresd(c, (uint32_t)result, (uint32_t)rv);
-        ir_emit_vstoresd(c, (uint32_t)result2, (uint32_t)iv);
-        int z0 = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, z0, 0);
-        int o8 = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, o8, 8);
-        int r3 = zc_alloc_temp(c);
-        ir_emit_add(c, r3, result, o8);
-        ir_emit_store_64(c, z0, r3);
-        int o24 = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, o24, 24);
-        int r4 = zc_alloc_temp(c);
-        ir_emit_add(c, r4, result, o24);
-        ir_emit_store_64(c, z0, r4);
-    }
     return result;
 }
 
 static inline bool zc_a64_try_va_hfa(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node,
                                     const TypeInfo *type, ZcHfaLayout layout, int *out) {
+    (void)type;
     if (layout.route != ZC_HFA_A64) return false;
     ZcA64VarHfa hfa = zc_hfa_a64_placement(layout);
     int ap = zero_cc_lower_lvalue_addr(c, arena, node->left);
     c->expr.is_float = 0;
-    bool convert_complex_quad = type->kind == TYPE_KIND_COMPLEX && hfa.lane_bytes == 16;
-    *out = zc_va_a64_hfa(c, ap, hfa, convert_complex_quad);
+    *out = zc_va_a64_hfa(c, ap, hfa);
     return true;
 }
 

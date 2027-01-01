@@ -470,13 +470,14 @@ int zc_f128_convert_temp(ZeroCCCompiler *c, int t, const TypeInfo *ti) {
         c->expr.is_float = 0;
         return zc_emit_f128_copy(c, t);
     }
-    if ((zc_rv32_scalar_quad(c) || zc_rv64_scalar_quad(c)) && ti && ti->kind == TYPE_KIND_COMPLEX) {
+    if (zc_long_double_is_binary128(c) && ti && ti->kind == TYPE_KIND_COMPLEX) {
         const TypeInfo *part = ti->details.array.base;
-        if (part && zc_ti_is_quad(c, part)) {
+        /* is_float: the caller already converted to the model double. */
+        if (!c->expr.is_float && part && zc_ti_is_quad(c, part)) {
             c->expr.is_float = 0;
             return t; /* the real component is already a quad object */
         }
-        t = zc_complex_to_scalar(c, t, ti, true, false, 8, false);
+        if (!c->expr.is_float) t = zc_complex_to_scalar(c, t, ti, true, false, 8, false);
         c->expr.is_float = 1;
         ti = NULL;
     }
