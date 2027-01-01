@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-01T20:39:14Z
+timestamp: 2027-01-01T20:48:27Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2027-01-01 — Updated `host-runtime-and-portability.md`
+- Sprint 1597: Mach-O object symbols/relocations interop, own-link consumes.
 
 ## 2027-01-01 — Updated `host-runtime-and-portability.md`
 - Sprint 1596: Darwin mod_init/mod_term startup, entry envp/apple, Darwin -S text.

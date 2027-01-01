@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+- Sprint 1597: Mach-O object writer interop. Symbol values include
+  the section address; statics are local, hidden symbols private
+  extern, weak definitions/references carry `N_WEAK_DEF`/
+  `N_WEAK_REF`; symbols order locals/external/undefined. Text
+  relocations carry the address-materialization kind
+  (`X86_64_RELOC_GOT_LOAD`/`SIGNED`/`BRANCH` with the -4 addend,
+  arm64 `PAGE21`/`PAGEOFF12` and `GOT_LOAD_*` pairs, string relocs
+  against the actual `__cstring` ordinal); data pointer
+  initializers and `__mod_init_func`/`__mod_term_func` entries emit
+  unsigned relocations. The own multi-object link consumes all of
+  it, including local-symbol resolution and object constructors.
+  Tentative definitions emit as defined zero storage
+  (-fno-common semantics), not Mach-O commons.
+
 - Sprint 1596: Darwin startup, entry, and assembly text.
   Constructors/destructors emit `__mod_init_func`/`__mod_term_func`
   sections in ELF-matching priority order (dtors exact reverse)

@@ -10,6 +10,7 @@
 #include <time.h>
 #include "zero_cc.h"
 #include "zero_cc/linker/macho_reader.h"
+#include "zero_cc/linker/macho_dyld_info.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/driver/elf_constructors.h"
 #define MACHO_PAGE_SIZE 0x1000U /* 4 KB standard page alignment */
@@ -33,6 +34,8 @@ typedef struct {
     uint64_t value;
 } MachOSymbol;
 
+static bool macho_pad_to(FILE *f, uint32_t off);
+
 static bool macho_write_obj_core(const char *filename,
                                  const uint8_t *text, size_t text_size,
                                  const uint8_t *rodata, size_t rodata_size,
@@ -42,373 +45,379 @@ static bool macho_write_obj_core(const char *filename,
                                  ZeroCCCompiler *comp)
 {
     if (!filename) return false;
+    uint32_t cpu = cputype ? cputype : ZERO_CC_CPU_TYPE_X86_64;
+    bool arm64 = cpu == ZERO_CC_CPU_TYPE_ARM64;
+
+    uint32_t init_offs[256], term_offs[256];
+    uint32_t ninit = 0, nterm = 0;
+    if (comp) {
+        ninit = (uint32_t)zc_startup_offsets(comp, ZC_STARTUP_CTOR, init_offs, 256);
+        nterm = (uint32_t)zc_startup_offsets(comp, ZC_STARTUP_DTOR, term_offs, 256);
+        if (ninit > 256 || nterm > 256) {
+            fprintf(stderr, "zerocc: error: too many constructors/destructors for Mach-O\n");
+            return false;
+        }
+    }
+
+    /* Sections: __text, __cstring?, __data?, __bss?,
+     * __mod_init_func?, __mod_term_func?. */
+    typedef struct { const char *sect; const char *seg; size_t size;
+                     uint32_t align; uint32_t flags; bool zerofill; } ObjSectDef;
+    ObjSectDef defs[6];
+    uint32_t nsects = 0;
+    defs[nsects++] = (ObjSectDef){ "__text", "__TEXT", text_size, 4,
+        ZERO_CC_MACHO_S_REGULAR | ZERO_CC_MACHO_S_ATTR_SOME_INSTRUCTIONS |
+        ZERO_CC_MACHO_S_ATTR_PURE_INSTRUCTIONS, false };
+    uint8_t cstring_sect = 0, data_sect = 0, bss_sect = 0, init_sect = 0, term_sect = 0;
+    if (rodata_size) { cstring_sect = (uint8_t)(nsects + 1);
+        defs[nsects++] = (ObjSectDef){ "__cstring", "__TEXT", rodata_size, 0,
+            ZERO_CC_MACHO_S_CSTRING_LITERALS, false }; }
+    if (data_size) { data_sect = (uint8_t)(nsects + 1);
+        defs[nsects++] = (ObjSectDef){ "__data", "__DATA", data_size, 3,
+            ZERO_CC_MACHO_S_REGULAR, false }; }
+    if (bss_size) { bss_sect = (uint8_t)(nsects + 1);
+        defs[nsects++] = (ObjSectDef){ "__bss", "__DATA", bss_size, 3,
+            ZERO_CC_MACHO_S_ZEROFILL, true }; }
+    if (ninit) { init_sect = (uint8_t)(nsects + 1);
+        defs[nsects++] = (ObjSectDef){ "__mod_init_func", "__DATA", ninit * 8, 3,
+            ZERO_CC_MACHO_S_MOD_INIT_FUNC_POINTERS, false }; }
+    if (nterm) { term_sect = (uint8_t)(nsects + 1);
+        defs[nsects++] = (ObjSectDef){ "__mod_term_func", "__DATA", nterm * 8, 3,
+            ZERO_CC_MACHO_S_MOD_TERM_FUNC_POINTERS, false }; }
+
+    uint32_t seg_cmd_size = (uint32_t)sizeof(ZeroCCSegmentCommand64) +
+                            nsects * (uint32_t)sizeof(ZeroCCSection64);
+    uint32_t sizeofcmds = seg_cmd_size + (uint32_t)sizeof(ZeroCCSymtabCommand);
+    uint32_t cur_fileoff = macho_align_up((uint32_t)sizeof(ZeroCCMachHeader64) + sizeofcmds, 16);
+    uint32_t first_fileoff = cur_fileoff;
+    uint64_t cur_addr = 0;
+    ZeroCCSection64 sects[6];
+    memset(sects, 0, sizeof(sects));
+    for (uint32_t i = 0; i < nsects; i++) {
+        uint32_t align_bytes = 1u << defs[i].align;
+        cur_addr = macho_align_up64(cur_addr, align_bytes);
+        if (!defs[i].zerofill) cur_fileoff = macho_align_up(cur_fileoff, align_bytes);
+        snprintf(sects[i].sectname, sizeof(sects[i].sectname), "%s", defs[i].sect);
+        snprintf(sects[i].segname, sizeof(sects[i].segname), "%s", defs[i].seg);
+        sects[i].addr = cur_addr;
+        sects[i].size = defs[i].size;
+        sects[i].offset = defs[i].zerofill ? 0 : cur_fileoff;
+        sects[i].align = defs[i].align;
+        sects[i].flags = defs[i].flags;
+        cur_addr += defs[i].size;
+        if (!defs[i].zerofill) cur_fileoff += (uint32_t)defs[i].size;
+    }
+
+    /* Symbols: locals, then external definitions, then undefined.
+     * Values are section address + offset (ld64 convention). */
+    MachOSymbol *syms = NULL; uint32_t nsyms = 0, sym_cap = 0;
+    char *strtab = NULL; uint32_t str_len = 1, str_cap = 0;
+    bool ok = false;
+    uint8_t *text_copy = malloc(text_size ? text_size : 1);
+    uint8_t *data_copy = malloc(data_size ? data_size : 1);
+    memcpy(text_copy, text, text_size);
+    memcpy(data_copy, data, data_size);
+    ZeroCCMachORelocation *relocs[6] = {0};
+    uint32_t nrelocs[6] = {0}, reloc_cap[6] = {0};
+
+#define OBJ_PUSH_SYM(nm, tp, sc, dc, val) do { \
+        if (nsyms == sym_cap) { sym_cap = sym_cap ? sym_cap * 2 : 64; \
+            syms = realloc(syms, sym_cap * sizeof(*syms)); } \
+        MachOSymbol *ms_ = &syms[nsyms]; memset(ms_, 0, sizeof(*ms_)); \
+        snprintf(ms_->name, sizeof(ms_->name), "_%s", (nm)); \
+        ms_->type = (tp); ms_->sect = (sc); ms_->desc = (dc); ms_->value = (val); \
+        size_t need_ = str_len + strlen(ms_->name) + 1; \
+        if (need_ > str_cap) { str_cap = need_ * 2 + 64; \
+            strtab = realloc(strtab, str_cap); } \
+        ms_->str_offset = str_len; \
+        memcpy(strtab + str_len, ms_->name, strlen(ms_->name) + 1); \
+        str_len += (uint32_t)strlen(ms_->name) + 1; \
+        nsyms++; } while (0)
+#define OBJ_FIND_SYM(nm) ({ \
+        char mangled_[144]; snprintf(mangled_, sizeof(mangled_), "_%s", (nm)); \
+        int found_ = -1; \
+        for (uint32_t s_ = 0; s_ < nsyms; s_++) \
+            if (strcmp(syms[s_].name, mangled_) == 0) { found_ = (int)s_; break; } \
+        found_; })
+#define OBJ_PUSH_RELOC(secidx, addr, symnum, pcrel, len, ext, type) do { \
+        uint32_t si_ = (secidx); \
+        if (nrelocs[si_] == reloc_cap[si_]) { \
+            reloc_cap[si_] = reloc_cap[si_] ? reloc_cap[si_] * 2 : 32; \
+            relocs[si_] = realloc(relocs[si_], reloc_cap[si_] * sizeof(**relocs)); } \
+        relocs[si_][nrelocs[si_]].r_address = (int32_t)(addr); \
+        relocs[si_][nrelocs[si_]].r_info = ((uint32_t)(symnum) & 0x00FFFFFFU) | \
+            ((uint32_t)(pcrel) << 24) | ((uint32_t)(len) << 25) | \
+            ((uint32_t)(ext) << 27) | ((uint32_t)(type) << 28); \
+        nrelocs[si_]++; } while (0)
+
+    if (!comp) {
+        OBJ_PUSH_SYM("main", ZERO_CC_N_SECT | ZERO_CC_N_EXT, 1, 0, 0);
+    } else {
+        for (int pass = 0; pass < 2; pass++) {
+            for (size_t i = 0; i < comp->syms.function_count; i++) {
+                ZeroCCFunction *fn = &comp->syms.functions[i];
+                if (fn->is_prototype || fn->is_external || !fn->name[0]) continue;
+                bool local = fn->is_static;
+                if ((pass == 0) != local) continue;
+                if (OBJ_FIND_SYM(zero_cc_fn_emit_symbol(fn)) >= 0) continue;
+                uint8_t type = ZERO_CC_N_SECT;
+                if (!local) {
+                    type |= ZERO_CC_N_EXT;
+                    if (fn->visibility == 1 || fn->visibility == 2) type |= ZERO_CC_N_PEXT;
+                }
+                OBJ_PUSH_SYM(zero_cc_fn_emit_symbol(fn), type, 1,
+                             fn->is_weak ? ZERO_CC_N_WEAK_DEF : 0,
+                             sects[0].addr + fn->text_offset);
+            }
+            for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+                ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
+                if (!gv->name[0] || gv->is_extern || gv->is_tls) continue;
+                bool local = gv->is_static;
+                if ((pass == 0) != local) continue;
+                if (OBJ_FIND_SYM(gv->name) >= 0) continue;
+                uint8_t sect; uint64_t value;
+                const char *target = gv->alias_target[0] ? gv->alias_target : gv->name;
+                ZeroCCGlobalVar *tv = find_global_var(comp, target);
+                if (tv && tv->is_rodata && cstring_sect) {
+                    sect = cstring_sect; value = sects[sect - 1].addr + tv->data_offset;
+                } else if (tv && tv->is_bss && bss_sect) {
+                    sect = bss_sect; value = sects[sect - 1].addr + tv->data_offset;
+                } else if (data_sect) {
+                    sect = data_sect;
+                    value = sects[sect - 1].addr + (tv ? tv->data_offset : gv->data_offset);
+                } else continue;
+                uint8_t type = ZERO_CC_N_SECT;
+                if (!local) {
+                    type |= ZERO_CC_N_EXT;
+                    if (gv->visibility == 1 || gv->visibility == 2) type |= ZERO_CC_N_PEXT;
+                }
+                OBJ_PUSH_SYM(gv->name, type, sect,
+                             gv->is_weak ? ZERO_CC_N_WEAK_DEF : 0, value);
+            }
+        }
+        /* Undefined symbols referenced by text/data relocations. */
+        for (size_t i = 0; i < comp->out.reloc_count; i++) {
+            const char *name = comp->out.relocs[i].target_symbol;
+            if (!name[0] || strncmp(name, "__data_", 7) == 0) continue;
+            if (OBJ_FIND_SYM(name) >= 0) continue;
+            uint64_t vm; bool weak = false;
+            ZeroCCGlobalVar *gv = find_global_var(comp, name);
+            ZeroCCFunction *fn = zero_cc_find_function_by_symbol(comp, name);
+            if (gv) weak = gv->is_weak != 0;
+            if (fn) weak = fn->is_weak != 0;
+            (void)vm;
+            OBJ_PUSH_SYM(name, ZERO_CC_N_UNDF | ZERO_CC_N_EXT, 0,
+                         weak ? ZERO_CC_N_WEAK_REF : 0, 0);
+        }
+        for (size_t i = 0; i < comp->out.data_reloc_count; i++) {
+            ZeroCCDataReloc *dr = &comp->out.data_relocs[i];
+            if (dr->target_kind != 2 && dr->target_kind != 3) continue;
+            const char *name = dr->target_extern_name;
+            if (!name[0] || OBJ_FIND_SYM(name) >= 0) continue;
+            ZeroCCGlobalVar *gv = find_global_var(comp, name);
+            ZeroCCFunction *fn = zero_cc_find_function_by_symbol(comp, name);
+            bool weak = (gv && gv->is_weak) || (fn && fn->is_weak);
+            OBJ_PUSH_SYM(name, ZERO_CC_N_UNDF | ZERO_CC_N_EXT, 0,
+                         weak ? ZERO_CC_N_WEAK_REF : 0, 0);
+        }
+
+        /* Text relocations. x86-64 PC-relative addend is -4 in the
+         * field (S + A - P); arm64 pairs are PAGE21 + PAGEOFF12. */
+        for (size_t i = 0; i < comp->out.reloc_count; i++) {
+            ZeroCCReloc *r = &comp->out.relocs[i];
+            if (r->is_tls) {
+                fprintf(stderr, "zerocc: error: thread-local access to '%s' is not "
+                                "supported for Darwin yet (no thread-vars emission)\n",
+                        r->target_symbol);
+                goto done;
+            }
+            const char *name = r->target_symbol;
+            if (strncmp(name, "__data_", 7) == 0) name += 7;
+            int sym_idx = OBJ_FIND_SYM(name);
+            if (sym_idx < 0) continue;
+            size_t off = r->text_patch_offset;
+            if (r->is_call) {
+                if (arm64) {
+                    OBJ_PUSH_RELOC(0, off, sym_idx, 1, 2, 1, ZERO_CC_ARM64_RELOC_BRANCH26);
+                } else {
+                    if (off + 4 <= text_size) { int32_t a = -4; memcpy(text_copy + off, &a, 4); }
+                    OBJ_PUSH_RELOC(0, off, sym_idx, 1, 2, 1, ZERO_CC_X86_64_RELOC_BRANCH);
+                }
+            } else if (arm64) {
+                bool got = r->addr_mat_kind == 2;
+                if (off >= 4) {
+                    OBJ_PUSH_RELOC(0, off - 4, sym_idx, 1, 2, 1,
+                                   got ? ZERO_CC_ARM64_RELOC_GOT_LOAD_PAGE21
+                                       : ZERO_CC_ARM64_RELOC_PAGE21);
+                    OBJ_PUSH_RELOC(0, off, sym_idx, 1, 2, 1,
+                                   got ? ZERO_CC_ARM64_RELOC_GOT_LOAD_PAGEOFF12
+                                       : ZERO_CC_ARM64_RELOC_PAGEOFF12);
+                }
+            } else if (r->addr_mat_kind == 2) {
+                if (off + 4 <= text_size) { int32_t a = -4; memcpy(text_copy + off, &a, 4); }
+                OBJ_PUSH_RELOC(0, off, sym_idx, 1, 2, 1, ZERO_CC_X86_64_RELOC_GOT_LOAD);
+            } else if (r->addr_mat_kind == 1 || strncmp(r->target_symbol, "__data_", 7) == 0) {
+                if (off + 4 <= text_size) { int32_t a = -4; memcpy(text_copy + off, &a, 4); }
+                OBJ_PUSH_RELOC(0, off, sym_idx, 1, 2, 1, ZERO_CC_X86_64_RELOC_SIGNED);
+            } else {
+                OBJ_PUSH_RELOC(0, off, sym_idx, 0, 3, 1, ZERO_CC_X86_64_RELOC_UNSIGNED);
+            }
+        }
+        for (size_t i = 0; i < comp->out.str_reloc_count; i++) {
+            ZeroCCStringReloc *sr = &comp->out.str_relocs[i];
+            if (!cstring_sect) continue;
+            size_t off = sr->text_patch_offset;
+            if (arm64) {
+                if (off >= 4) {
+                    OBJ_PUSH_RELOC(0, off - 4, cstring_sect, 1, 2, 0,
+                                   ZERO_CC_ARM64_RELOC_PAGE21);
+                    OBJ_PUSH_RELOC(0, off, cstring_sect, 1, 2, 0,
+                                   ZERO_CC_ARM64_RELOC_PAGEOFF12);
+                }
+                /* Addend rides in the add immediate. */
+                if (off + 4 <= text_size) {
+                    uint32_t insn; memcpy(&insn, text_copy + off, 4);
+                    insn = (insn & 0xFFC003FFU) |
+                           ((uint32_t)(sr->rodata_offset & 0xFFF) << 10);
+                    memcpy(text_copy + off, &insn, 4);
+                }
+            } else {
+                if (off + 4 <= text_size) {
+                    int32_t a = (int32_t)sr->rodata_offset - 4;
+                    memcpy(text_copy + off, &a, 4);
+                }
+                OBJ_PUSH_RELOC(0, off, cstring_sect, 1, 2, 0,
+                               ZERO_CC_X86_64_RELOC_SIGNED);
+            }
+        }
+        /* Data pointer relocations: UNSIGNED, addend in place. */
+        if (data_sect) {
+            for (size_t i = 0; i < comp->out.data_reloc_count; i++) {
+                ZeroCCDataReloc *dr = &comp->out.data_relocs[i];
+                if (dr->data_patch_offset + 8 > data_size) continue;
+                int sym_idx = -1; uint32_t sect_ord = 0; int64_t addend = 0;
+                switch (dr->target_kind) {
+                case 0:
+                    sect_ord = cstring_sect;
+                    addend = (int64_t)(dr->rodata_offset + dr->target_data_offset);
+                    break;
+                case 1: {
+                    ZeroCCGlobalVar *tv = &comp->syms.global_vars[dr->target_global_idx];
+                    sym_idx = OBJ_FIND_SYM(tv->name);
+                    addend = dr->target_data_offset == (size_t)-1 ? 0 :
+                        (int64_t)dr->target_data_offset - (int64_t)tv->data_offset;
+                    break;
+                }
+                case 2:
+                    sym_idx = OBJ_FIND_SYM(dr->target_extern_name);
+                    addend = (int64_t)dr->target_data_offset;
+                    break;
+                case 3:
+                    sym_idx = OBJ_FIND_SYM(dr->target_extern_name);
+                    break;
+                case 4:
+                    sect_ord = data_sect;
+                    addend = (int64_t)dr->target_data_offset;
+                    break;
+                default:
+                    continue;
+                }
+                if (sym_idx < 0 && !sect_ord) continue;
+                memcpy(data_copy + dr->data_patch_offset, &addend, 8);
+                OBJ_PUSH_RELOC(data_sect - 1, dr->data_patch_offset,
+                               sym_idx >= 0 ? sym_idx : sect_ord, 0, 3,
+                               sym_idx >= 0 ? 1 : 0,
+                               arm64 ? ZERO_CC_ARM64_RELOC_UNSIGNED
+                                     : ZERO_CC_X86_64_RELOC_UNSIGNED);
+            }
+        }
+        /* mod_init/mod_term pointer relocations. */
+        for (int kind = 0; kind < 2; kind++) {
+            uint32_t count = kind == 0 ? ninit : nterm;
+            uint8_t sect = kind == 0 ? init_sect : term_sect;
+            uint32_t *offs = kind == 0 ? init_offs : term_offs;
+            if (!sect) continue;
+            for (uint32_t k = 0; k < count; k++) {
+                for (size_t i = 0; i < comp->syms.function_count; i++) {
+                    ZeroCCFunction *fn = &comp->syms.functions[i];
+                    if (zc_emits_startup(fn, kind) && fn->text_offset == offs[k]) {
+                        int sym_idx = OBJ_FIND_SYM(zero_cc_fn_emit_symbol(fn));
+                        if (sym_idx >= 0)
+                            OBJ_PUSH_RELOC(sect - 1, k * 8, sym_idx, 0, 3, 1,
+                                           arm64 ? ZERO_CC_ARM64_RELOC_UNSIGNED
+                                                 : ZERO_CC_X86_64_RELOC_UNSIGNED);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    for (uint32_t i = 0; i < nsects; i++) {
+        if (nrelocs[i]) {
+            cur_fileoff = macho_align_up(cur_fileoff, 8);
+            sects[i].reloff = cur_fileoff;
+            sects[i].nreloc = nrelocs[i];
+            cur_fileoff += nrelocs[i] * (uint32_t)sizeof(ZeroCCMachORelocation);
+        }
+    }
+    uint32_t symoff = macho_align_up(cur_fileoff, 8);
+    uint32_t stroff = symoff + nsyms * (uint32_t)sizeof(ZeroCCNlist64);
 
     FILE *f = fopen(filename, "wb");
-    if (!f) return false;
-
-    uint32_t target_cpu = (cputype != 0) ? cputype : ZERO_CC_CPU_TYPE_X86_64;
-    uint32_t target_sub = (target_cpu == ZERO_CC_CPU_TYPE_ARM64) ?
-                          ZERO_CC_CPU_SUBTYPE_ARM64_ALL : ZERO_CC_CPU_SUBTYPE_X86_64_ALL;
-
-    /* Build sections for MH_OBJECT:
-     * - __text in __TEXT
-     * - __cstring in __TEXT (if rodata)
-     * - __data in __DATA (if data)
-     * - __bss in __DATA (if bss)
-     */
-    uint32_t nsects = 1;
-    uint8_t data_sect = 0;
-    uint8_t bss_sect = 0;
-
-    if (rodata_size > 0) {
-        nsects++;
+    if (!f) goto done;
+    {
+        ZeroCCMachHeader64 hdr; memset(&hdr, 0, sizeof(hdr));
+        hdr.magic = ZERO_CC_MH_MAGIC_64;
+        hdr.cputype = cpu;
+        hdr.cpusubtype = arm64 ? ZERO_CC_CPU_SUBTYPE_ARM64_ALL
+                               : ZERO_CC_CPU_SUBTYPE_X86_64_ALL;
+        hdr.filetype = ZERO_CC_MH_OBJECT;
+        hdr.ncmds = 2;
+        hdr.sizeofcmds = sizeofcmds;
+        hdr.flags = ZERO_CC_MH_SUBSECTIONS_VIA_SYMBOLS;
+        fwrite(&hdr, sizeof(hdr), 1, f);
+        ZeroCCSegmentCommand64 seg; memset(&seg, 0, sizeof(seg));
+        seg.cmd = ZERO_CC_LC_SEGMENT_64;
+        seg.cmdsize = seg_cmd_size;
+        seg.vmsize = cur_addr;
+        seg.fileoff = first_fileoff;
+        seg.filesize = (sects[nsects - 1].offset ?
+                        sects[nsects - 1].offset + (uint32_t)sects[nsects - 1].size
+                        : first_fileoff) - first_fileoff;
+        seg.maxprot = ZERO_CC_VM_PROT_ALL;
+        seg.initprot = ZERO_CC_VM_PROT_ALL;
+        seg.nsects = nsects;
+        fwrite(&seg, sizeof(seg), 1, f);
+        fwrite(sects, sizeof(ZeroCCSection64), nsects, f);
+        ZeroCCSymtabCommand symcmd; memset(&symcmd, 0, sizeof(symcmd));
+        symcmd.cmd = ZERO_CC_LC_SYMTAB;
+        symcmd.cmdsize = sizeof(symcmd);
+        symcmd.symoff = symoff; symcmd.nsyms = nsyms;
+        symcmd.stroff = stroff; symcmd.strsize = str_len;
+        fwrite(&symcmd, sizeof(symcmd), 1, f);
     }
-    if (data_size > 0) {
-        nsects++;
-        data_sect = (uint8_t)nsects;
-    }
-    if (bss_size > 0) {
-        nsects++;
-        bss_sect = (uint8_t)nsects;
-    }
-
-    uint32_t seg_cmd_size = (uint32_t)(sizeof(ZeroCCSegmentCommand64) + nsects * sizeof(ZeroCCSection64));
-    uint32_t symtab_cmd_size = (uint32_t)sizeof(ZeroCCSymtabCommand);
-    uint32_t sizeofcmds = seg_cmd_size + symtab_cmd_size;
-
-    ZeroCCMachHeader64 hdr;
-    memset(&hdr, 0, sizeof(hdr));
-    hdr.magic = ZERO_CC_MH_MAGIC_64;
-    hdr.cputype = target_cpu;
-    hdr.cpusubtype = target_sub;
-    hdr.filetype = ZERO_CC_MH_OBJECT;
-    hdr.ncmds = 2;
-    hdr.sizeofcmds = sizeofcmds;
-    hdr.flags = ZERO_CC_MH_SUBSECTIONS_VIA_SYMBOLS;
-
-    uint32_t cur_fileoff = (uint32_t)sizeof(hdr) + sizeofcmds;
-    cur_fileoff = macho_align_up(cur_fileoff, 16);
-
-    uint64_t cur_vmaddr = 0;
-
-    ZeroCCSegmentCommand64 seg;
-    memset(&seg, 0, sizeof(seg));
-    seg.cmd = ZERO_CC_LC_SEGMENT_64;
-    seg.cmdsize = seg_cmd_size;
-    /* segname is empty in MH_OBJECT */
-    seg.vmaddr = 0;
-    seg.fileoff = cur_fileoff;
-    seg.maxprot = ZERO_CC_VM_PROT_ALL;
-    seg.initprot = ZERO_CC_VM_PROT_ALL;
-    seg.nsects = nsects;
-
-    ZeroCCSection64 *sects = (ZeroCCSection64 *)calloc(nsects, sizeof(ZeroCCSection64));
-    if (!sects) {
-        fclose(f);
-        return false;
-    }
-
-    uint32_t sidx = 0;
-
-    /* 1. __text */
-    snprintf(sects[sidx].sectname, sizeof(sects[sidx].sectname), "__text");
-    snprintf(sects[sidx].segname, sizeof(sects[sidx].segname), "__TEXT");
-    sects[sidx].addr = cur_vmaddr;
-    sects[sidx].size = text_size;
-    sects[sidx].offset = cur_fileoff;
-    sects[sidx].align = 4; /* 2^4 = 16 bytes */
-    sects[sidx].flags = ZERO_CC_MACHO_S_REGULAR | ZERO_CC_MACHO_S_ATTR_SOME_INSTRUCTIONS | ZERO_CC_MACHO_S_ATTR_PURE_INSTRUCTIONS;
-
-    cur_fileoff += (uint32_t)text_size;
-    cur_vmaddr += (uint64_t)text_size;
-    sidx++;
-
-    /* 2. __cstring */
-    if (rodata_size > 0) {
-        cur_fileoff = macho_align_up(cur_fileoff, 8);
-        cur_vmaddr = macho_align_up64(cur_vmaddr, 8);
-        snprintf(sects[sidx].sectname, sizeof(sects[sidx].sectname), "__cstring");
-        snprintf(sects[sidx].segname, sizeof(sects[sidx].segname), "__TEXT");
-        sects[sidx].addr = cur_vmaddr;
-        sects[sidx].size = rodata_size;
-        sects[sidx].offset = cur_fileoff;
-        sects[sidx].align = 0;
-        sects[sidx].flags = ZERO_CC_MACHO_S_CSTRING_LITERALS;
-        cur_fileoff += (uint32_t)rodata_size;
-        cur_vmaddr += (uint64_t)rodata_size;
-        sidx++;
-    }
-
-    /* 3. __data */
-    if (data_size > 0) {
-        cur_fileoff = macho_align_up(cur_fileoff, 8);
-        cur_vmaddr = macho_align_up64(cur_vmaddr, 8);
-        snprintf(sects[sidx].sectname, sizeof(sects[sidx].sectname), "__data");
-        snprintf(sects[sidx].segname, sizeof(sects[sidx].segname), "__DATA");
-        sects[sidx].addr = cur_vmaddr;
-        sects[sidx].size = data_size;
-        sects[sidx].offset = cur_fileoff;
-        sects[sidx].align = 3;
-        sects[sidx].flags = ZERO_CC_MACHO_S_REGULAR;
-        cur_fileoff += (uint32_t)data_size;
-        cur_vmaddr += (uint64_t)data_size;
-        sidx++;
-    }
-
-    /* 4. __bss */
-    if (bss_size > 0) {
-        cur_vmaddr = macho_align_up64(cur_vmaddr, 8);
-        snprintf(sects[sidx].sectname, sizeof(sects[sidx].sectname), "__bss");
-        snprintf(sects[sidx].segname, sizeof(sects[sidx].segname), "__DATA");
-        sects[sidx].addr = cur_vmaddr;
-        sects[sidx].size = bss_size;
-        sects[sidx].offset = 0;
-        sects[sidx].align = 3;
-        sects[sidx].flags = ZERO_CC_MACHO_S_ZEROFILL;
-        cur_vmaddr += (uint64_t)bss_size;
-        sidx++;
-    }
-
-    seg.vmsize = cur_vmaddr;
-    seg.filesize = cur_fileoff - seg.fileoff;
-
-    /* Build string table and symbol table */
-    char strtab[16384];
-    memset(strtab, 0, sizeof(strtab));
-    uint32_t str_len = 1; /* strtab starts with '\0' */
-
-    MachOSymbol syms[512];
-    uint32_t nsyms = 0;
-
-    if (comp) {
-        for (size_t i = 0; i < comp->syms.function_count && nsyms < 450; i++) {
-            ZeroCCFunction *fn = &comp->syms.functions[i];
-            if (!fn->is_prototype && fn->name[0] != '\0') {
-                snprintf(syms[nsyms].name, sizeof(syms[nsyms].name), "_%s", fn->name);
-                syms[nsyms].type = ZERO_CC_N_SECT | ZERO_CC_N_EXT;
-                syms[nsyms].sect = 1; /* __text */
-                syms[nsyms].desc = 0;
-                syms[nsyms].value = fn->text_offset;
-                syms[nsyms].str_offset = str_len;
-                size_t slen = strlen(syms[nsyms].name) + 1;
-                if (str_len + slen < sizeof(strtab)) {
-                    memcpy(strtab + str_len, syms[nsyms].name, slen);
-                    str_len += (uint32_t)slen;
-                    nsyms++;
-                }
-            }
-        }
-        for (size_t i = 0; i < comp->syms.global_var_count && nsyms < 450; i++) {
-            ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
-            if (gv->name[0] != '\0') {
-                uint8_t sect = 1;
-                if (gv->is_bss && bss_sect > 0) {
-                    sect = bss_sect;
-                } else if (data_sect > 0) {
-                    sect = data_sect;
-                }
-                snprintf(syms[nsyms].name, sizeof(syms[nsyms].name), "_%s", gv->name);
-                syms[nsyms].type = ZERO_CC_N_SECT | ZERO_CC_N_EXT;
-                syms[nsyms].sect = sect;
-                syms[nsyms].desc = 0;
-                syms[nsyms].value = gv->data_offset;
-                syms[nsyms].str_offset = str_len;
-                size_t slen = strlen(syms[nsyms].name) + 1;
-                if (str_len + slen < sizeof(strtab)) {
-                    memcpy(strtab + str_len, syms[nsyms].name, slen);
-                    str_len += (uint32_t)slen;
-                    nsyms++;
-                }
-            }
-        }
-        /* Add undefined symbols for unresolved relocations */
-        for (size_t i = 0; i < comp->out.reloc_count && nsyms < 450; i++) {
-            ZeroCCReloc *r = &comp->out.relocs[i];
-            if (r->target_symbol[0] != '\0') {
-                char mangled[144];
-                snprintf(mangled, sizeof(mangled), "_%s", r->target_symbol);
-                bool found = false;
-                for (uint32_t s = 0; s < nsyms; s++) {
-                    if (strcmp(syms[s].name, mangled) == 0) {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
-                    snprintf(syms[nsyms].name, sizeof(syms[nsyms].name), "%s", mangled);
-                    syms[nsyms].type = ZERO_CC_N_UNDF | ZERO_CC_N_EXT;
-                    syms[nsyms].sect = 0;
-                    syms[nsyms].desc = 0;
-                    syms[nsyms].value = 0;
-                    syms[nsyms].str_offset = str_len;
-                    size_t slen = strlen(syms[nsyms].name) + 1;
-                    if (str_len + slen < sizeof(strtab)) {
-                        memcpy(strtab + str_len, syms[nsyms].name, slen);
-                        str_len += (uint32_t)slen;
-                        nsyms++;
-                    }
-                }
-            }
-        }
-    } else {
-        /* Exported _main or default entry */
-        snprintf(syms[nsyms].name, sizeof(syms[nsyms].name), "_main");
-        syms[nsyms].type = ZERO_CC_N_SECT | ZERO_CC_N_EXT;
-        syms[nsyms].sect = 1;
-        syms[nsyms].desc = 0;
-        syms[nsyms].value = 0;
-        syms[nsyms].str_offset = str_len;
-        size_t slen = strlen(syms[nsyms].name) + 1;
-        memcpy(strtab + str_len, syms[nsyms].name, slen);
-        str_len += (uint32_t)slen;
-        nsyms++;
-    }
-
-    /* Build text section relocations */
-    ZeroCCMachORelocation *text_relocs = NULL;
-    uint32_t text_nreloc = 0;
-    size_t total_relocs = (comp ? comp->out.reloc_count + comp->out.str_reloc_count : 0);
-    if (comp && total_relocs > 0) {
-        text_relocs = (ZeroCCMachORelocation *)calloc(total_relocs + 1, sizeof(ZeroCCMachORelocation));
-        if (text_relocs) {
-            for (size_t i = 0; i < comp->out.reloc_count; i++) {
-                ZeroCCReloc *r = &comp->out.relocs[i];
-                char mangled[144];
-                snprintf(mangled, sizeof(mangled), "_%s", r->target_symbol);
-                int sym_idx = -1;
-                for (uint32_t s = 0; s < nsyms; s++) {
-                    if (strcmp(syms[s].name, mangled) == 0) {
-                        sym_idx = (int)s;
-                        break;
-                    }
-                }
-                if (sym_idx >= 0) {
-                    text_relocs[text_nreloc].r_address = (int32_t)r->text_patch_offset;
-                    uint32_t symnum = (uint32_t)sym_idx;
-                    uint32_t pcrel = 1;
-                    uint32_t len = 2; /* 4 bytes */
-                    uint32_t ext = 1;
-                    uint32_t type = (target_cpu == ZERO_CC_CPU_TYPE_ARM64) ? 2 : ZERO_CC_X86_64_RELOC_BRANCH;
-                    if (!r->is_call) {
-                        if (target_cpu == ZERO_CC_CPU_TYPE_ARM64)
-                            type = r->addr_mat_kind == 2 ? ZERO_CC_ARM64_RELOC_GOT_LOAD_PAGEOFF12
-                                                         : ZERO_CC_ARM64_RELOC_PAGEOFF12;
-                        else if (r->addr_mat_kind == 2)
-                            type = ZERO_CC_X86_64_RELOC_GOT_LOAD;
-                        else if (r->addr_mat_kind == 0 && !r->is_abs_call)
-                            type = ZERO_CC_X86_64_RELOC_UNSIGNED;
-                        else
-                            type = ZERO_CC_X86_64_RELOC_SIGNED;
-                        if (type == ZERO_CC_X86_64_RELOC_UNSIGNED) { pcrel = 0; len = 3; }
-                    }
-                    text_relocs[text_nreloc].r_info = (symnum & 0x00FFFFFFU) | (pcrel << 24) |
-                                                      (len << 25) | (ext << 27) | (type << 28);
-                    text_nreloc++;
-                }
-            }
-
-            if (rodata_size > 0 && text) {
-                uint8_t *mutable_text = (uint8_t *)text;
-                for (size_t i = 0; i < comp->out.str_reloc_count; i++) {
-                    ZeroCCStringReloc *sr = &comp->out.str_relocs[i];
-                    if (sr->text_patch_offset + 4 <= text_size) {
-                        int32_t off = (int32_t)sr->rodata_offset;
-                        memcpy(mutable_text + sr->text_patch_offset, &off, 4);
-                    }
-                    text_relocs[text_nreloc].r_address = (int32_t)sr->text_patch_offset;
-                    uint32_t symnum = 2; /* 1-based index of __cstring */
-                    uint32_t pcrel = 1;
-                    uint32_t len = 2; /* 4 bytes */
-                    uint32_t ext = 0; /* local section-relative */
-                    uint32_t type = (target_cpu == ZERO_CC_CPU_TYPE_ARM64) ? 3 : ZERO_CC_X86_64_RELOC_SIGNED;
-                    text_relocs[text_nreloc].r_info = (symnum & 0x00FFFFFFU) | (pcrel << 24) |
-                                                      (len << 25) | (ext << 27) | (type << 28);
-                    text_nreloc++;
-                }
-            }
+    for (uint32_t i = 0; i < nsects; i++) {
+        if (defs[i].zerofill || !defs[i].size) continue;
+        macho_pad_to(f, sects[i].offset);
+        if (i == 0) fwrite(text_copy, 1, text_size, f);
+        else if (cstring_sect && i == (uint32_t)cstring_sect - 1)
+            fwrite(rodata, 1, rodata_size, f);
+        else if (data_sect && i == (uint32_t)data_sect - 1)
+            fwrite(data_copy, 1, data_size, f);
+        else {
+            uint64_t zero = 0;
+            for (size_t k = 0; k < defs[i].size / 8; k++) fwrite(&zero, 8, 1, f);
         }
     }
-
-    uint32_t reloff = 0;
-    if (text_nreloc > 0) {
-        reloff = macho_align_up(cur_fileoff, 8);
-        sects[0].reloff = reloff;
-        sects[0].nreloc = text_nreloc;
-        cur_fileoff = reloff + (uint32_t)(text_nreloc * sizeof(ZeroCCMachORelocation));
+    for (uint32_t i = 0; i < nsects; i++) {
+        if (!nrelocs[i]) continue;
+        macho_pad_to(f, sects[i].reloff);
+        fwrite(relocs[i], sizeof(ZeroCCMachORelocation), nrelocs[i], f);
     }
-
-    uint32_t symoff = macho_align_up(cur_fileoff, 8);
-    uint32_t stroff = (uint32_t)(symoff + nsyms * sizeof(ZeroCCNlist64));
-
-    ZeroCCSymtabCommand symcmd;
-    memset(&symcmd, 0, sizeof(symcmd));
-    symcmd.cmd = ZERO_CC_LC_SYMTAB;
-    symcmd.cmdsize = symtab_cmd_size;
-    symcmd.symoff = symoff;
-    symcmd.nsyms = nsyms;
-    symcmd.stroff = stroff;
-    symcmd.strsize = str_len;
-
-    /* Write headers */
-    fwrite(&hdr, sizeof(hdr), 1, f);
-    fwrite(&seg, sizeof(seg), 1, f);
-    fwrite(sects, sizeof(ZeroCCSection64), nsects, f);
-    fwrite(&symcmd, sizeof(symcmd), 1, f);
-
-    /* Pad to first section offset */
-    long cur_pos = ftell(f);
-    if ((uint32_t)cur_pos < seg.fileoff) {
-        size_t pad = seg.fileoff - (uint32_t)cur_pos;
-        uint8_t zero = 0;
-        for (size_t i = 0; i < pad; i++) fwrite(&zero, 1, 1, f);
-    }
-
-    /* Write section data */
-    if (text && text_size > 0) fwrite(text, 1, text_size, f);
-    if (rodata && rodata_size > 0) {
-        cur_pos = ftell(f);
-        if ((uint32_t)cur_pos < sects[1].offset) {
-            size_t pad = sects[1].offset - (uint32_t)cur_pos;
-            uint8_t zero = 0;
-            for (size_t i = 0; i < pad; i++) fwrite(&zero, 1, 1, f);
-        }
-        fwrite(rodata, 1, rodata_size, f);
-    }
-    if (data && data_size > 0) {
-        uint32_t d_off = sects[rodata_size > 0 ? 2 : 1].offset;
-        cur_pos = ftell(f);
-        if ((uint32_t)cur_pos < d_off) {
-            size_t pad = d_off - (uint32_t)cur_pos;
-            uint8_t zero = 0;
-            for (size_t i = 0; i < pad; i++) fwrite(&zero, 1, 1, f);
-        }
-        fwrite(data, 1, data_size, f);
-    }
-
-    /* Write relocations */
-    if (text_nreloc > 0 && text_relocs) {
-        cur_pos = ftell(f);
-        if ((uint32_t)cur_pos < reloff) {
-            size_t pad = reloff - (uint32_t)cur_pos;
-            uint8_t zero = 0;
-            for (size_t i = 0; i < pad; i++) fwrite(&zero, 1, 1, f);
-        }
-        fwrite(text_relocs, sizeof(ZeroCCMachORelocation), text_nreloc, f);
-    }
-    if (text_relocs) free(text_relocs);
-
-    /* Pad to symoff */
-    cur_pos = ftell(f);
-    if ((uint32_t)cur_pos < symoff) {
-        size_t pad = symoff - (uint32_t)cur_pos;
-        uint8_t zero = 0;
-        for (size_t i = 0; i < pad; i++) fwrite(&zero, 1, 1, f);
-    }
-
-    /* Write symbol table */
+    macho_pad_to(f, symoff);
     for (uint32_t i = 0; i < nsyms; i++) {
-        ZeroCCNlist64 nl;
-        memset(&nl, 0, sizeof(nl));
+        ZeroCCNlist64 nl; memset(&nl, 0, sizeof(nl));
         nl.n_strx = syms[i].str_offset;
         nl.n_type = syms[i].type;
         nl.n_sect = syms[i].sect;
@@ -416,13 +425,15 @@ static bool macho_write_obj_core(const char *filename,
         nl.n_value = syms[i].value;
         fwrite(&nl, sizeof(nl), 1, f);
     }
-
-    /* Write string table */
-    fwrite(strtab, 1, str_len, f);
-
-    free(sects);
-    fclose(f);
-    return true;
+    if (strtab) fwrite(strtab, 1, str_len, f);
+    ok = fclose(f) == 0;
+done:
+    free(syms); free(strtab); free(text_copy); free(data_copy);
+    for (int i = 0; i < 6; i++) free(relocs[i]);
+#undef OBJ_PUSH_SYM
+#undef OBJ_FIND_SYM
+#undef OBJ_PUSH_RELOC
+    return ok;
 }
 
 bool zero_cc_macho_write_obj_arch(const char *filename,
@@ -564,59 +575,6 @@ static void macho_layout_compute(const MachoImage *img, MachoLayout *lay) {
     lay->data_filesize = lay->has_data ?
         macho_align_up((img->bss_size ? lay->bss_seg_off : dcur), MACHO_PAGE_SIZE) : 0;
     lay->data_vmsize = lay->has_data ? macho_align_up(dcur, MACHO_PAGE_SIZE) : 0;
-}
-
-/* Growable byte buffer for dyld opcode streams. */
-typedef struct { uint8_t *buf; size_t len, cap; } MachoStream;
-static void ms_put(MachoStream *s, uint8_t b) {
-    if (s->len == s->cap) { s->cap = s->cap ? s->cap * 2 : 256; s->buf = realloc(s->buf, s->cap); }
-    s->buf[s->len++] = b;
-}
-static void ms_uleb(MachoStream *s, uint64_t v) {
-    do { uint8_t b = (uint8_t)(v & 0x7F); v >>= 7; if (v) b |= 0x80; ms_put(s, b); } while (v);
-}
-static void ms_sleb(MachoStream *s, int64_t v) {
-    for (;;) {
-        uint8_t b = (uint8_t)(v & 0x7F); v >>= 7;
-        if ((v == 0 && !(b & 0x40)) || (v == -1 && (b & 0x40))) { ms_put(s, b); break; }
-        ms_put(s, (uint8_t)(b | 0x80));
-    }
-}
-
-static void macho_encode_rebase(MachoStream *s, uint32_t seg_index,
-                                const uint64_t *offs, uint32_t count) {
-    if (!count) return;
-    ms_put(s, 0x10 | 1); /* SET_TYPE_IMM REBASE_TYPE_POINTER */
-    uint32_t i = 0;
-    while (i < count) {
-        ms_put(s, (uint8_t)(0x20 | seg_index)); /* SET_SEGMENT_AND_OFFSET_ULEB */
-        ms_uleb(s, offs[i]);
-        uint32_t run = 1;
-        while (i + run < count && offs[i + run] == offs[i] + run * 8) run++;
-        uint32_t left = run;
-        while (left) {
-            uint32_t chunk = left > 15 ? 15 : left;
-            ms_put(s, (uint8_t)(0x50 | chunk)); /* DO_REBASE_IMM_TIMES */
-            left -= chunk;
-        }
-        i += run;
-    }
-    ms_put(s, 0); /* DONE */
-}
-
-static void macho_encode_bind_one(MachoStream *s, uint32_t seg_index,
-                                  uint64_t seg_off, const char *name,
-                                  int64_t addend, bool weak) {
-    ms_put(s, 0x10 | 1); /* SET_DYLIB_ORDINAL_IMM 1 (libSystem) */
-    ms_put(s, (uint8_t)(0x40 | (weak ? 1 : 0))); /* SET_SYMBOL_TRAILING_FLAGS_IMM */
-    if (name[0] != '_') ms_put(s, '_');
-    for (const char *p = name; *p; p++) ms_put(s, (uint8_t)*p);
-    ms_put(s, 0);
-    ms_put(s, 0x50 | 1); /* SET_TYPE_IMM BIND_TYPE_POINTER */
-    if (addend) { ms_put(s, 0x60); ms_sleb(s, addend); } /* SET_ADDEND_SLEB */
-    ms_put(s, (uint8_t)(0x70 | seg_index)); /* SET_SEGMENT_AND_OFFSET_ULEB */
-    ms_uleb(s, seg_off);
-    ms_put(s, 0x90); /* DO_BIND */
 }
 
 static int macho_cmp_u64(const void *a, const void *b) {
@@ -1483,7 +1441,7 @@ bool zero_cc_macho_write_dylib_from_comp(const char *filename, ZeroCCCompiler *c
 }
 
 bool zero_cc_macho_write_obj_from_comp(const char *filename, ZeroCCCompiler *comp) {
-    if (!filename || !comp || zc_reject_startup(comp, "macho", "--macho")) return false;
+    if (!filename || !comp) return false;
 
     const uint8_t *text_data = (const uint8_t *)comp->out.text_section.data;
     size_t text_size = comp->out.text_section.length;
@@ -1712,6 +1670,8 @@ bool zero_cc_macho_link_objects(const char *filename,
         char name[128];
         int sect_kind; /* 1=TEXT, 2=RODATA, 3=DATA, 4=BSS */
         uint64_t offset;
+        bool ext;
+        uint16_t desc;
     } GlobalMachoSym;
 
     GlobalMachoSym gsyms[1024];
@@ -1738,7 +1698,9 @@ bool zero_cc_macho_link_objects(const char *filename,
                 if (kind > 0 && ngsyms < 1024) {
                     snprintf(gsyms[ngsyms].name, sizeof(gsyms[ngsyms].name), "%s", sym->name);
                     gsyms[ngsyms].sect_kind = kind;
-                    gsyms[ngsyms].offset = base + sym->value;
+                    gsyms[ngsyms].offset = base + (sym->value - sec->addr);
+                    gsyms[ngsyms].ext = (sym->type & ZERO_CC_N_PEXT) == 0;
+                    gsyms[ngsyms].desc = sym->desc & ZERO_CC_N_WEAK_DEF;
                     ngsyms++;
                 }
             }
@@ -1839,8 +1801,42 @@ bool zero_cc_macho_link_objects(const char *filename,
         }
     }
 
+    uint32_t *init_offs = NULL, *term_offs = NULL;
+    uint32_t ninit = 0, nterm = 0, init_cap = 0, term_cap = 0;
+    for (size_t i = 0; i < obj_count; i++) {
+        for (size_t s = 0; s < parsed[i].section_count; s++) {
+            if (!sec_live[i][s]) continue;
+            const ZeroCCMachoSectParsed *sec = &parsed[i].sections[s];
+            int kind = strcmp(sec->sectname, "__mod_init_func") == 0 ? 0 :
+                       strcmp(sec->sectname, "__mod_term_func") == 0 ? 1 : -1;
+            if (kind < 0) continue;
+            for (size_t r = 0; r < sec->reloc_count; r++) {
+                const ZeroCCMachoRelocParsed *rel = &sec->relocs[r];
+                if (!rel->is_extern || rel->symbolnum >= parsed[i].symbol_count) continue;
+                const ZeroCCMachoSymParsed *sym = &parsed[i].symbols[rel->symbolnum];
+                uint32_t text_off = 0; bool found = false;
+                if (!sym->is_extern && sym->sect > 0 &&
+                    sym->sect <= parsed[i].section_count) {
+                    const ZeroCCMachoSectParsed *ds = &parsed[i].sections[sym->sect - 1];
+                    text_off = (uint32_t)(obj_text_off[i] + (sym->value - ds->addr));
+                    found = true;
+                } else {
+                    for (size_t g = 0; g < ngsyms; g++)
+                        if (strcmp(gsyms[g].name, sym->name) == 0 &&
+                            gsyms[g].sect_kind == 1) {
+                            text_off = (uint32_t)gsyms[g].offset; found = true; break;
+                        }
+                }
+                if (!found) continue;
+                if (kind == 0) LINK_PUSH(init_offs, ninit, init_cap, text_off);
+                else LINK_PUSH(term_offs, nterm, term_cap, text_off);
+            }
+        }
+    }
     MachoImage img; memset(&img, 0, sizeof(img));
     img.is_dylib = is_dylib; img.cpu = target_cpu;
+    img.init_offsets = init_offs; img.init_count = ninit;
+    img.term_offsets = term_offs; img.term_count = nterm;
     img.id_name = (opts && opts->dylib_name) ? opts->dylib_name : filename;
     img.text_size = text_size; img.rodata_size = rodata_size;
     img.data_size = data_size; img.bss_size = bss_size;
@@ -1881,7 +1877,25 @@ bool zero_cc_macho_link_objects(const char *filename,
                     const ZeroCCMachoSymParsed *sym = &parsed[i].symbols[rel->symbolnum];
                     name = LINK_NAME(sym->name);
                     weak = (sym->desc & ZERO_CC_N_WEAK_REF) != 0;
-                    for (size_t g = 0; g < ngsyms; g++) {
+                    if (!sym->is_extern && sym->sect > 0 &&
+                        sym->sect <= parsed[i].section_count) {
+                        const ZeroCCMachoSectParsed *ds =
+                            &parsed[i].sections[sym->sect - 1];
+                        uint64_t within = sym->value - ds->addr;
+                        if (strcmp(ds->sectname, "__text") == 0)
+                            target_vm = lay.text_vmaddr + lay.text_sec_off +
+                                        obj_text_off[i] + within;
+                        else if (strcmp(ds->sectname, "__cstring") == 0)
+                            target_vm = lay.text_vmaddr + lay.rodata_off +
+                                        obj_rodata_off[i] + within;
+                        else if (strcmp(ds->sectname, "__data") == 0)
+                            target_vm = lay.data_vmaddr + lay.data_seg_off +
+                                        obj_data_off[i] + within;
+                        else if (strcmp(ds->sectname, "__bss") == 0)
+                            target_vm = lay.data_vmaddr + lay.bss_seg_off +
+                                        obj_bss_off[i] + within;
+                    }
+                    for (size_t g = 0; !target_vm && g < ngsyms; g++) {
                         if (strcmp(gsyms[g].name, sym->name) == 0) {
                             MachoDefSym d = { gsyms[g].name, gsyms[g].sect_kind,
                                               gsyms[g].offset, 0, true };
@@ -1947,7 +1961,7 @@ bool zero_cc_macho_link_objects(const char *filename,
                         memcpy(text_buf + off, &insn, 4);
                     } else {
                         int32_t existing; memcpy(&existing, text_buf + off, 4);
-                        int32_t disp = (int32_t)(dest - (insn_vm + 4)) + existing;
+                        int32_t disp = (int32_t)(dest - insn_vm) + existing;
                         memcpy(text_buf + off, &disp, 4);
                     }
                 } else if (is_got) {
@@ -1966,7 +1980,7 @@ bool zero_cc_macho_link_objects(const char *filename,
                             lay.text_vmaddr + lay.text_sec_off + pair_off, slot, true);
                     } else {
                         int32_t existing; memcpy(&existing, text_buf + off, 4);
-                        int32_t disp = (int32_t)(slot - (insn_vm + 4)) + existing;
+                        int32_t disp = (int32_t)(slot - insn_vm) + existing;
                         memcpy(text_buf + off, &disp, 4);
                     }
                 } else if (arm64 && (rel->type == ZERO_CC_ARM64_RELOC_PAGE21 ||
@@ -1986,7 +2000,7 @@ bool zero_cc_macho_link_objects(const char *filename,
                     /* SIGNED / SIGNED_1/2/4: RIP-relative disp32. */
                     if (!target_vm) continue;
                     int32_t existing; memcpy(&existing, text_buf + off, 4);
-                    int32_t disp = (int32_t)(target_vm - (insn_vm + 4)) + existing;
+                    int32_t disp = (int32_t)(target_vm - insn_vm) + existing;
                     memcpy(text_buf + off, &disp, 4);
                 }
             }
@@ -1999,7 +2013,8 @@ bool zero_cc_macho_link_objects(const char *filename,
         defs[g].name = LINK_NAME(gsyms[g].name);
         defs[g].kind = gsyms[g].sect_kind;
         defs[g].off = gsyms[g].offset;
-        defs[g].ext = true;
+        defs[g].ext = gsyms[g].ext;
+        defs[g].desc = gsyms[g].desc;
     }
     img.text = text_buf; img.rodata = rodata_buf; img.data = data_buf;
     img.stubs = stubs; img.got = got;
@@ -2010,6 +2025,7 @@ bool zero_cc_macho_link_objects(const char *filename,
     bool ok = macho_write_image(filename, &img);
     free(defs); free(stubs); free(got); free(imports);
     free(binds); free(rebases); free(name_pool);
+    free(init_offs); free(term_offs);
 #undef LINK_PUSH
 #undef LINK_NAME
 

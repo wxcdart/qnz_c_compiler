@@ -70,7 +70,8 @@ structural claims. Active and parked claims live in
 Each row was reproduced by execution or byte inspection; none of
 these diagnosed at compile time. Rows 1, 3, and 4 were resolved by
 Sprint 1595 (row 4 now diagnoses; thread-vars remain stage 5 work)
-row 2 by Sprint 1594, and rows 5 and 6 by Sprint 1596; the
+row 2 by Sprint 1594, rows 5 and 6 by Sprint 1596, and rows
+7 and 8 by Sprint 1597; the
 table stays as the inventory record.
 
 | # | Shape | Observed | Root cause |
@@ -179,7 +180,7 @@ ELF-matching priority order, foreign-loader entry called as
 and `-S` producing Darwin assembly text only. Gate: ctor/dtor
 priority, envp, and `-S` shapes in `make test-macho`.
 
-### Stage 4 — Object interop (Sprint 1597)
+### Stage 4 — Object interop (Sprint 1597, landed)
 
 Object writer symbol values, binding/visibility/weak encoding, and
 text/data relocation kinds (`X86_64_RELOC_GOT_LOAD`,

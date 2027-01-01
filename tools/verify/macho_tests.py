@@ -941,6 +941,89 @@ def test_darwin_startup_entry_asm():
                and "\xcf\xfa" not in text, proc.stderr + text[:200])
 
 
+def parse_macho_object(data):
+    hdr = parse_macho_header(data)
+    sections = []
+    syms = []
+    for c in parse_load_commands(data, hdr["ncmds"]):
+        if c["cmd"] == LC_SEGMENT_64:
+            nsects = struct.unpack_from("<I", c["raw"], 64)[0]
+            for i in range(nsects):
+                off = 72 + i * 80
+                name = c["raw"][off:off + 16].split(b"\0")[0].decode()
+                addr, size, offset = struct.unpack_from("<QQI", c["raw"], off + 32)
+                reloff, nreloc = struct.unpack_from("<II", c["raw"], off + 56)
+                relocs = []
+                for r in range(nreloc):
+                    ra, ri = struct.unpack_from("<iI", data, reloff + r * 8)
+                    relocs.append((ra, ri & 0xFFFFFF, (ri >> 24) & 1,
+                                   (ri >> 25) & 3, (ri >> 27) & 1, ri >> 28))
+                sections.append({"name": name, "addr": addr, "size": size,
+                                 "relocs": relocs})
+        elif c["cmd"] == LC_SYMTAB:
+            symoff, nsyms, stroff, strsize = struct.unpack_from("<IIII", c["raw"], 8)
+            for i in range(nsyms):
+                strx, typ, sect, desc, val = struct.unpack_from(
+                    "<IBBHq", data, symoff + i * 16)
+                name = data[stroff + strx:].split(b"\0")[0].decode()
+                syms.append({"name": name, "type": typ, "sect": sect,
+                             "desc": desc, "value": val})
+    return sections, syms
+
+
+def test_darwin_object_writer():
+    """Sprint 1597: MH_OBJECT symbols/relocations, own-link execution."""
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / "o.c"; obj = Path(td) / "o.o"; exe = Path(td) / "o.macho"
+        src.write_text(
+            "static int helper(void){return 40;}"
+            "int x=2; int *p=&x; const char *s=\"hi\";"
+            "__attribute__((weak)) int wf(void){return 0;}"
+            "__attribute__((visibility(\"hidden\"))) int hf(void){return 0;}"
+            "static int cx; __attribute__((constructor)) static void ctor(void){cx=40;}"
+            "int main(void){return helper()+*p+(s[0]=='h'?0:1)+cx-40;}\n")
+        proc = subprocess.run([str(ZEROCC), "--target=x86_64-apple-darwin", "-c",
+                               str(src), "-o", str(obj)], capture_output=True, text=True)
+        report("object compiles", proc.returncode == 0, proc.stderr)
+        sections, syms = parse_macho_object(obj.read_bytes())
+        by_name = {s["name"]: s for s in syms}
+        data_sec = next(s for s in sections if s["name"] == "__data")
+        report("symbol value includes section address",
+               by_name["_x"]["value"] >= data_sec["addr"] and
+               by_name["_x"]["sect"] == sections.index(data_sec) + 1,
+               f"{by_name.get('_x')} vs {data_sec}")
+        report("static symbol is local",
+               by_name["_helper"]["type"] & 0x01 == 0, f"{by_name.get('_helper')}")
+        report("hidden symbol is private extern",
+               by_name["_hf"]["type"] & 0x11 == 0x11, f"{by_name.get('_hf')}")
+        report("weak definition desc",
+               by_name["_wf"]["desc"] & 0x0080 != 0, f"{by_name.get('_wf')}")
+        report("data relocations emitted",
+               len(data_sec["relocs"]) >= 2 and
+               all(r[5] == 0 and r[3] == 3 for r in data_sec["relocs"]),
+               f"{data_sec['relocs']}")
+        report("mod_init section in object",
+               any(s["name"] == "__mod_init_func" and s["relocs"] for s in sections),
+               f"{[s['name'] for s in sections]}")
+        proc = subprocess.run([str(ZEROCC), "--target=x86_64-apple-darwin",
+                               str(obj), "-o", str(exe)], capture_output=True, text=True)
+        run = subprocess.run([str(ZEROCC), "--run", str(exe)],
+                             capture_output=True, text=True) if exe.exists() else None
+        report("own-link object executes (ctor+data ptr)",
+               proc.returncode == 0 and run is not None and run.returncode == 42,
+               proc.stderr + (run.stderr if run else ""))
+        # arm64 relocation pairs.
+        src64 = Path(td) / "a.c"; obj64 = Path(td) / "a.o"
+        src64.write_text("extern int ext; int g=1; int main(void){return g+ext;}\n")
+        proc = subprocess.run([str(ZEROCC), "--target=aarch64-apple-darwin", "-c",
+                               str(src64), "-o", str(obj64)], capture_output=True, text=True)
+        sections, syms = parse_macho_object(obj64.read_bytes())
+        types = [r[5] for s in sections for r in s["relocs"]]
+        report("arm64 PAGE21/PAGEOFF12 + GOT pair relocs",
+               proc.returncode == 0 and 3 in types and 4 in types and
+               5 in types and 6 in types, f"{types} {proc.stderr}")
+
+
 def main():
     print("=== macOS Mach-O 64-bit Verification Battery ===")
     test_macho_exe_headers()
@@ -963,6 +1046,7 @@ def main():
     test_darwin_target_identity()
     test_darwin_relocations()
     test_darwin_startup_entry_asm()
+    test_darwin_object_writer()
 
     print(f"\nResult: {passed} passed, {failed} failed")
     if failed > 0:
