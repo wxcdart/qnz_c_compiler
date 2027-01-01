@@ -256,7 +256,7 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
             defines.undef[defines.count++] = 0;
         }
     }
-
+    zc_add_riscv_float_defines(&defines, opts, target_isa);
     if (opts->baremetal) {
         defines.defs[defines.count].name = strdup("__linux__");
         defines.defs[defines.count].value = NULL;

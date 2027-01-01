@@ -3,6 +3,8 @@
 
 #include <ctype.h>
 
+#include "zero_cc/core/preprocessor.h"
+
 /* Joint 15: which flag asks for a target ZeroCC cannot do hardware float on.
  * Code generation is double-precision hard float only, so such a request
  * compiles integer code and fails on the first floating-point use. */
@@ -36,6 +38,22 @@ static bool zc_note_float_flag(CompileOptions *opts, const char *arg) {
     return true;
 }
 
+/* Width of the FP registers -march names: 64 (D or G, and the default), 32
+ * (F only) or 0. */
+static __attribute__((unused)) int zc_rv_march_flen(const char *arg) {
+    if (!arg) return 64;
+    const char *m = arg + 7;
+    if (m[0] != 'r' || m[1] != 'v' || !isdigit((unsigned char)m[2]) ||
+        !isdigit((unsigned char)m[3]))
+        return 64;
+    int flen = 0;
+    for (m += 4; *m && *m != '_' && *m != '+' && !isdigit((unsigned char)*m); m++) {
+        if (*m == 'd' || *m == 'g') return 64;
+        if (*m == 'f') flen = 32;
+    }
+    return flen;
+}
+
 /* RISC-V -march without the D extension (G implies it). */
 static bool zc_rv_march_lacks_d(const char *arg) {
     if (!arg) return false;
@@ -46,6 +64,29 @@ static bool zc_rv_march_lacks_d(const char *arg) {
     for (m += 4; *m && *m != '_' && *m != '+' && !isdigit((unsigned char)*m); m++)
         if (*m == 'd' || *m == 'g') return false;
     return true;
+}
+
+/* RISC-V C API float macros: flen describes the -march hardware, the
+ * float_abi macro the convention ZeroCC emits (soft whenever no_fpu). */
+static __attribute__((unused)) void zc_add_riscv_float_defines(
+    ZeroCCDefines *d, const CompileOptions *opts, ZeroCCISA isa) {
+    if (isa != ISA_RISCV32 && isa != ISA_RISCV64) return;
+    const char *names[4];
+    const char *values[4] = {"1", "1", "1", "1"};
+    size_t n = 0;
+    int flen = zc_rv_march_flen(opts->march_arg);
+    names[n++] = opts->no_fpu ? "__riscv_float_abi_soft" : "__riscv_float_abi_double";
+    if (flen) {
+        values[n] = flen == 64 ? "64" : "32";
+        names[n++] = "__riscv_flen";
+        names[n++] = "__riscv_fdiv";
+        names[n++] = "__riscv_fsqrt";
+    }
+    for (size_t k = 0; k < n; k++) {
+        d->defs[d->count].name = strdup(names[k]);
+        d->defs[d->count].value = strdup(values[k]);
+        d->undef[d->count++] = 0;
+    }
 }
 
 /* Sets opts->no_fpu to the flag that rules out an FPU, or leaves it NULL.

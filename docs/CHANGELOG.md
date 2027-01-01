@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1577 (Joint 15, slice 15d-3): RISC-V targets predefine
+  `__riscv_float_abi_soft` or `__riscv_float_abi_double`, and `__riscv_flen`,
+  `__riscv_fdiv` and `__riscv_fsqrt` from `-march`. None were defined before.
 - Sprint 1576: the built-in `<pthread.h>` has `pthread_cleanup_push` and
   `pthread_cleanup_pop`; programs using them failed to link.
 - Sprint 1575: two gaps that stopped zstd 1.5.7 from building. A block-scope
