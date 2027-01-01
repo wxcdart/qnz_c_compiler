@@ -300,8 +300,10 @@ def main():
                         if r.returncode:
                             failures.append("%s: scan %s" % (label, r.stderr.decode()[:300]))
                             continue
+                        # +fp: Ubuntu's GCC takes its FPU from -march, and main.c
+                        # and ref.o use the hard-float ABI.
                         r = run([GCC, "-marm" if "-marm" in flags else "-mthumb",
-                                 "-march=armv7-a", "-static", "-Wl,--no-warn-mismatch",
+                                 "-march=armv7-a+fp", "-static", "-Wl,--no-warn-mismatch",
                                  path("main.c"), path("s.o"), path("ref.o"), "-o", path("p")])
                         if not r.returncode:
                             r = run([QEMU, path("p")])

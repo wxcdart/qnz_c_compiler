@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1600: fixed the hosted ILP32 job. The ARM soft float test linked with
+  `-march=armv7-a`, which Ubuntu's GCC rejects for the hard-float ABI.
 - Sprint 1599: fixed a silent miscompile on every target. `d[i] += f` and
   `*p += f`, with a `float` right side and a `double` left side in memory, left
   the value unchanged. `float` results of `=` and `op=` are now rounded to
