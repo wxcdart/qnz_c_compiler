@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1535 | [reject objects and members of never-defined struct or union types](in-flight/1535.md) | Instinct compiler lane | claimed | `21e9596910eb10e2ad7800c588fe37d6f4836170` | 2027-01-07T18:51:24-05:00 |  |
+| 1536 | [Joint 6 alias payload declaration and AOT_FULL containment](in-flight/1536.md) | Develop | claimed | `85d1b8a796983681e8fc3e6a6520f8338a90d89e` | 2027-01-07T19:03:00-05:00 | after 1535 |
 
 ## Parked claims
 
