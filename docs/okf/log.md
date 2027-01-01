@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2026-12-31 — Updated `ir-and-regalloc.md`
+- Sprint 1536: Joint 6 ratchet — alias payload declared on 17 rows (16 load/store forms + OP_CALL call flags), AOT_FULL ZC_V_PAYLOAD alias containment; ir_contract_check payload_alias_ops (undeclared 544 -> 528).
+
 ## 2026-12-31 — Updated `frontend-and-types.md`
 - Sprint 1535: objects, parameters and members of never-defined struct or union types are errors.
 

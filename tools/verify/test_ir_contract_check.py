@@ -22,9 +22,19 @@ def main():
         # Sprint 1532: dropping OP_CALL's payload declaration, or the
         # AOT_FULL enforcement, moves the ratchet.
         sg = Path(d) / "ir_opcode_sig.h"
-        sg.write_text(chk.SIG_H.read_text().replace(", ZC_SIG_PAYLOAD_CALL};", ", 0};"))
+        sg.write_text(chk.SIG_H.read_text().replace(
+            ", ZC_SIG_PAYLOAD_CALL | ZC_SIG_PAYLOAD_ALIAS};",
+            ", ZC_SIG_PAYLOAD_ALIAS};"))
         assert chk.facts(sig_h=sg)["payload_call_ops"] == []
-        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 545
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 528
+        assert chk.facts(sig_h=sg) != chk.BASELINE
+        # Sprint 1536: dropping every alias declaration moves the ratchet
+        # back to the Sprint 1532 count (OP_CALL still declares call).
+        sg.write_text(chk.SIG_H.read_text()
+                      .replace(" | ZC_SIG_PAYLOAD_ALIAS};", "};")
+                      .replace(", ZC_SIG_PAYLOAD_ALIAS};", ", 0};"))
+        assert chk.facts(sig_h=sg)["payload_alias_ops"] == []
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 544
         assert chk.facts(sig_h=sg) != chk.BASELINE
         vc = Path(d) / "ir_verify.c"
         vc.write_text(chk.VERIFY_C.read_text().replace("ZC_V_PAYLOAD", "ZC_V_IMM_RANGE"))

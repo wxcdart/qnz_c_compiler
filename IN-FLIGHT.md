@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1536 | [Joint 6 alias payload declaration and AOT_FULL containment](in-flight/1536.md) | Develop | claimed | `85d1b8a796983681e8fc3e6a6520f8338a90d89e` | 2027-01-07T19:03:00-05:00 | after 1535 |
 | 1537 | [built-in elf.h carries the full musl constant set](in-flight/1537.md) | Instinct compiler lane | claimed | `495cb2f2199383d33f6d2f16d2d039ca4dc6f2e1` | 2027-01-07T19:20:43-05:00 | after 1536 |
 
 ## Parked claims

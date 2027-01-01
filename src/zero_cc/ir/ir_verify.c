@@ -250,6 +250,22 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
                        "is only declared on OP_CALL",
                        ir_opcode_name((Opcode)in->op),
                        (unsigned)in->call_fp_regs, (unsigned)in->call_ret_size);
+            /* Sprint 1536 (Joint 6): alias-payload containment in AOT_FULL.
+             * alias_group producers are ir_emit's restrict tagging (the 16
+             * load/store forms declaring ZC_SIG_PAYLOAD_ALIAS), the zir
+             * !noalias loader (a subset of those), and OP_CALL's call flags
+             * (sibling/ms_abi/fib-lea). A set alias_group anywhere else is
+             * payload escaping its schema. HOSTED_V1 keeps its stricter
+             * hosted-memory-op rule below (ZC_V_IMM_RANGE), so this check
+             * is AOT_FULL-only and never double-reports. */
+            if (opts->mode == ZC_VMODE_AOT_FULL &&
+                in->alias_group != 0 &&
+                !(sg.payload & ZC_SIG_PAYLOAD_ALIAS))
+                REPORT(i, ZC_V_PAYLOAD, ZC_VSLOT_NONE,
+                       "%s: alias payload (alias_group=%u) is only declared "
+                       "on load/store ops and OP_CALL",
+                       ir_opcode_name((Opcode)in->op),
+                       (unsigned)in->alias_group);
             if (opts->mode == ZC_VMODE_HOSTED_V1) {
                 const char *name = ir_opcode_name((Opcode)in->op);
                 if (in->op == OP_COND_SET && in->cond > CC_NE)

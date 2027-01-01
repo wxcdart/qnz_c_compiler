@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- Sprint 1536: Joint 6 ratchet — alias payload declaration and containment.
+  `ZC_SIG_PAYLOAD_ALIAS` is now declared on the 17 opcode rows that may
+  carry `Instr.alias_group` (the 16 load/store forms `ir_emit`
+  restrict-tags — DEREF/LOAD_*/STORE_*/VLOADSS(D)/VSTORESS(D)/FLOAD/
+  FSTORE/VLOADSS_RAW/VSTORESS_RAW — plus `OP_CALL`, whose `alias_group`
+  carries sibling/ms_abi/fib-lea call flags, now
+  `ZC_SIG_PAYLOAD_CALL | ZC_SIG_PAYLOAD_ALIAS`), and AOT_FULL rejects a
+  set `alias_group` anywhere else with `ZC_V_PAYLOAD` (HOSTED_V1 keeps
+  its stricter hosted-memory-op rule, INTERNAL unchecked).
+  `ir_contract_check.py` gains `payload_alias_ops` (17 rows);
+  `payload_undeclared_ops` 544 -> 528. Negative suite gains alias
+  containment cases. No Instr layout, textual IR, or ABI change.
+
 - Sprint 1535: a variable, by-value parameter or `struct TAG name` member whose struct or
   union is never defined is now an error. It used to compile.
 

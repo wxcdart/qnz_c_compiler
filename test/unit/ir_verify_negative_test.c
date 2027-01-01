@@ -37,6 +37,8 @@ static Instr mk(uint16_t op, uint32_t d, uint32_t s1, uint32_t s2, uint16_t lbl)
 static Instr addw(uint32_t d, uint32_t a, uint32_t b, uint8_t w) { Instr in = mk(OP_ADD, d, a, b, 0); in.width = w; return in; }
 /* Sprint 1532: stamp the call payload (call_fp_regs/call_ret_size) on an instr. */
 static Instr callp(Instr in, uint8_t fp, uint8_t ret) { in.call_fp_regs = fp; in.call_ret_size = ret; return in; }
+/* Sprint 1536: stamp the alias payload (alias_group) on an instr. */
+static Instr aliasp(Instr in, uint8_t g) { in.alias_group = g; return in; }
 #define RET()     mk(OP_RET, T, T, T, 0)
 
 #define INT ZC_VMODE_INTERNAL
@@ -138,6 +140,19 @@ int main(void) {
     { "ok: CALL with call payload", AOT, 2, { callp(mk(OP_CALL, 0, T, T, 0), 2, 16), RET() }, 0, ZC_V_NONE },
     { "ok: ADD call payload in INTERNAL mode is not checked", INT, 3, { IMM(20), callp(ADD(21, 20, 20), 2, 16), RET() }, 0, ZC_V_NONE },
     { "CALL call payload in HOSTED_V1 stays ZC_V_IMM_RANGE", HOS, 2, { callp(mk(OP_CALL, 0, T, T, 0), 2, 0), RET() }, 1, ZC_V_IMM_RANGE },
+    /* Sprint 1536: alias-payload containment (ZC_V_PAYLOAD, AOT_FULL only).
+     * 17 rows declare ZC_SIG_PAYLOAD_ALIAS: the 16 load/store forms
+     * ir_emit restrict-tags plus OP_CALL (call flags in alias_group). */
+    { "ADD with alias_group", AOT, 2, { IMM(20), aliasp(ADD(21, 20, 20), 3) }, 1, ZC_V_PAYLOAD },
+    { "CALL_INDIRECT with alias_group", AOT, 3, { IMM(20), aliasp(mk(OP_CALL_INDIRECT, 1, 20, T, 0), 1), RET() }, 1, ZC_V_PAYLOAD },
+    { "CALL_ARG with alias_group", AOT, 4, { IMM(20), mk(OP_CALL, 3, 20, 20, 0), aliasp(mk(OP_CALL_ARG, T, 20, T, 0), 2), RET() }, 1, ZC_V_PAYLOAD },
+    { "ok: DEREF with alias_group", AOT, 3, { IMM(20), aliasp(mk(OP_DEREF, 21, 20, T, 0), 3), RET() }, 0, ZC_V_NONE },
+    { "ok: STORE_64 with alias_group", AOT, 3, { IMM(20), aliasp(mk(OP_STORE_64, T, 20, 20, 0), 3), RET() }, 0, ZC_V_NONE },
+    { "ok: FLOAD with alias_group", AOT, 2, { aliasp(mk(OP_FLOAD, 21, T, T, 0), 3), RET() }, 0, ZC_V_NONE },
+    { "ok: VLOADSS_RAW with alias_group", AOT, 3, { IMM(20), aliasp(mk(OP_VLOADSS_RAW, 21, 20, T, 0), 3), RET() }, 0, ZC_V_NONE },
+    { "ok: CALL with alias call flags", AOT, 2, { aliasp(mk(OP_CALL, 0, T, T, 0), 3), RET() }, 0, ZC_V_NONE },
+    { "ok: ADD alias_group in INTERNAL mode is not checked", INT, 3, { IMM(20), aliasp(ADD(21, 20, 20), 3), RET() }, 0, ZC_V_NONE },
+    { "ADD alias_group in HOSTED_V1 stays ZC_V_IMM_RANGE", HOS, 3, { IMM(20), aliasp(ADD(21, 20, 20), 3), RET() }, 1, ZC_V_IMM_RANGE },
     /* limits */
     { "more instructions than max_instrs", INT, 4, { IMM(20), IMM(21), IMM(22), IMM(23) }, -1, ZC_V_LIMIT, 3 },
     { "a temp above max_temps", INT, 2, { IMM(20), ADD(21, 20, 20) }, -1, ZC_V_LIMIT, 0, 10 },

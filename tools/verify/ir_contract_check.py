@@ -44,11 +44,19 @@ BASELINE = {
     # both-must-be-0 rule. After: OP_CALL alone declares the call payload
     # and AOT_FULL enforces containment (ZC_V_PAYLOAD); the undeclared
     # count only moves down as later slices populate cond/width/alias/
-    # imm64 bits.
+    # imm64 bits. Sprint 1536 populated the alias bit on 17 rows (the 16
+    # load/store forms ir_emit restrict-tags plus OP_CALL call flags;
+    # OP_CALL already declared, so undeclared 544 -> 528).
     "payload_schema_bits": 5,
     "payload_call_ops": ["OP_CALL"],
+    "payload_alias_ops": ["OP_CALL", "OP_DEREF", "OP_FLOAD", "OP_FSTORE",
+                          "OP_LOAD_16", "OP_LOAD_32", "OP_LOAD_BYTE",
+                          "OP_STORE_16", "OP_STORE_32", "OP_STORE_64",
+                          "OP_STORE_BYTE", "OP_VLOADSD", "OP_VLOADSS",
+                          "OP_VLOADSS_RAW", "OP_VSTORESD", "OP_VSTORESS",
+                          "OP_VSTORESS_RAW"],
     "payload_enforced_aot_full": True,
-    "payload_undeclared_ops": 544,
+    "payload_undeclared_ops": 528,
     "verifier_adjacency_refs": 5,  # pseudo ops named in ir_verify.c
     # cleanup (stale claims; Sprint 746 & Sprint 1506 cleared all stale comments)
     "stale_opcode_comment": None,
@@ -104,6 +112,9 @@ def facts(ir_h=IR_H, ir_c=IR_C, verify_c=VERIFY_C, zir_h=ZIR_H,
         "payload_call_ops": sorted(op for op, body in sig_rows
                                    if len(body.split(",")) == 9
                                    and "ZC_SIG_PAYLOAD_CALL" in body.split(",")[8]),
+        "payload_alias_ops": sorted(op for op, body in sig_rows
+                                    if len(body.split(",")) == 9
+                                    and "ZC_SIG_PAYLOAD_ALIAS" in body.split(",")[8]),
         "payload_enforced_aot_full": ("ZC_V_PAYLOAD" in vh and "ZC_V_PAYLOAD" in v),
         "payload_undeclared_ops": len(sig_rows) - len(payload_declared),
         "verifier_adjacency_refs": sum(1 for o in pseudo if o in v),
