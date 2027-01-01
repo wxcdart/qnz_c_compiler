@@ -737,8 +737,13 @@ test-linker: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
 
 # Joint 15: no FP instruction in output accepted for an FPU-less request.
 # Needs cross objdump (ARM_OBJDUMP / RV_OBJDUMP override the names).
-test-soft-float: $(ZC_BIN)
+test-soft-float: $(ZC_BIN) test-soft-float-helpers
 	@python3 tools/verify/soft_float_check.py
+
+# zero_rt soft-float helpers against the host FPU, bit for bit.
+test-soft-float-helpers: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
+	@$(ZC_BIN) -O1 -fno-builtin tools/verify/soft_float_helpers.c -o $(BUILD_DIR)/soft_float_helpers
+	@$(BUILD_DIR)/soft_float_helpers
 
 # Bundled sysroot (task 7.3): <BUILD_DIR>/sysroot/<arch>/{include,lib} next to
 # <BUILD_DIR>/bin/zerocc, so `zerocc --bundled-sysroot` resolves it from its own

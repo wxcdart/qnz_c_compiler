@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1558: fixed two zero_rt soft-float helpers. `__extendsfdf2` returned
+  subnormal floats 2^127 times too large, and single and double add/subtract
+  returned -0 for (+0) + (-0). `make test-soft-float-helpers` now compares the
+  helpers with the host FPU bit for bit.
 - Sprint 1557: recorded the Joint 15 slice 15d spike result in the hardening
   plan. Docs only.
 

@@ -242,6 +242,8 @@ float __addsf3(float a, float b) {
     if (inf_a) return a;
     if (inf_b) return b;
 
+    /* -0 only when both are -0 (round to nearest). */
+    if (((ua | ub) & 0x7FFFFFFFU) == 0) return u2f(ua & ub);
     if ((ua & 0x7FFFFFFFU) == 0) return b;
     if ((ub & 0x7FFFFFFFU) == 0) return a;
 
@@ -435,6 +437,7 @@ double __adddf3(double a, double b) {
     if (inf_a) return a;
     if (inf_b) return b;
 
+    if (((ua | ub) & 0x7FFFFFFFFFFFFFFFULL) == 0) return u2d(ua & ub);
     if ((ua & 0x7FFFFFFFFFFFFFFFULL) == 0) return b;
     if ((ub & 0x7FFFFFFFFFFFFFFFULL) == 0) return a;
 
@@ -605,7 +608,7 @@ double __extendsfdf2(float a) {
         if (frac == 0) return u2d(sign << 63);
         int shift = 0;
         while ((frac & 0x800000U) == 0) { frac <<= 1; shift++; }
-        exp = 127 - shift + 1;
+        exp = (uint32_t)(1 - shift);   /* wraps; the rebias below is modular */
         frac &= SF_FRAC_MASK;
     }
     uint64_t dexp = (uint64_t)(exp - SF_EXP_BIAS + DF_EXP_BIAS);
