@@ -629,7 +629,15 @@ $(TEST_BIN_DIR)/%: test/%.c $(ZC_CC) $(TLS_OBJ) $(LEXER_OBJ) $(PARSER_OBJ) $(EXT
 
 # Gate-result cache (tools/verify/gate_cache.py): unchanged code tree
 # hits and cites stored counts; ZC_GATE_CACHE=off bypasses.
-test: all
+# The softfp GCC halves must stay free of hosted libc headers (Ubuntu's ARM
+# libc has no softfp variant). Host only: no ARM tools needed.
+test-softfp-headers:
+	@sh tools/test_check_softfp_hosted_headers.sh
+	@d=$$(mktemp -d) && python3 tools/verify/arm_soft_float_exec.py --dump-softfp $$d && \
+	  sh tools/check_softfp_hosted_headers.sh $$d; rc=$$?; rm -rf $$d; exit $$rc
+.PHONY: test-softfp-headers
+
+test: all test-softfp-headers
 	@python3 tools/verify/gate_cache.py run --gate test -- python3 tools/verify/test_runner.py
 
 # Optimizer sweep: compile & run every test at -O0/-O1/-O2/-O3 in BOTH JIT

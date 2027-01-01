@@ -253,6 +253,26 @@ REFUSED = (
 )
 
 
+def softfp_sources():
+    """(name, lib.c, use.c) for every program GCC builds with -mfloat-abi=softfp."""
+    pairs = {"tail": ("", TAIL_LIB, TAIL_MAIN)}
+    pairs.update({"calls%d" % s: calls(s) for s in range(4)})
+    for name, (head, lib, main_source) in pairs.items():
+        lib, main_source = (t.replace("#include <stdio.h>\n", STDIO)
+                            for t in (lib, main_source))
+        yield (name, "#define N(x) x\n" + head + lib,
+               "#define N(x) x\n" + head + main_source)
+
+
+def dump_softfp(directory):
+    """Write the softfp sources for tools/check_softfp_hosted_headers.sh."""
+    for name, lib, use in softfp_sources():
+        for suffix, text in (("lib", lib), ("use", use)):
+            with open(os.path.join(directory, "%s_%s.c" % (name, suffix)), "w") as f:
+                f.write(text)
+    return 0
+
+
 def run(args, **kw):
     return subprocess.run(args, capture_output=True, timeout=120, **kw)
 
@@ -322,13 +342,9 @@ def main():
         # compared with the all-GCC output.
         soft = [GCC, "-march=armv7-a+fp", "-mfloat-abi=softfp", "-ffp-contract=off",
                 "-fno-builtin", "-w"]
-        pairs = {"tail": ("", TAIL_LIB, TAIL_MAIN)}
-        pairs.update({"calls%d" % s: calls(s) for s in range(4)})
-        for name, (head, lib, main_source) in pairs.items():
-            lib, main_source = (t.replace("#include <stdio.h>\n", STDIO)
-                                for t in (lib, main_source))
-            write("lib.c", "#define N(x) x\n" + head + lib)
-            write("use.c", "#define N(x) x\n" + head + main_source)
+        for name, lib, use in softfp_sources():
+            write("lib.c", lib)
+            write("use.c", use)
             for source, obj in (("lib.c", "glib.o"), ("use.c", "guse.o")):
                 r = run(soft + ["-O1", "-c", path(source), "-o", path(obj)])
                 if r.returncode:
@@ -378,4 +394,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--dump-softfp"]:
+        sys.exit(dump_softfp(sys.argv[2]))
     sys.exit(main())

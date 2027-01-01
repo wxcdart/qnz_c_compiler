@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1602: `make test` now rejects hosted libc includes in the softfp
+  sources of the ARM test (`tools/check_softfp_hosted_headers.sh`, with its
+  self-test).
 - Sprint 1600: fixed the hosted ILP32 job. The ARM soft float test linked with
   `-march=armv7-a`, which Ubuntu's GCC rejects for the hard-float ABI.
 - Sprint 1601: the softfp half of that test no longer includes glibc headers,
