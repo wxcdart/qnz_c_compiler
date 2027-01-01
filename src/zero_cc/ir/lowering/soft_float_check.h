@@ -51,7 +51,8 @@ static void zc_check_soft_float(ZeroCCCompiler *c, const ZeroCCFunction *fn) {
         fp = ir_opcode_sig((Opcode)buf[i].op).dest_class == ZC_SIGC_FP || buf[i].op == OP_FSTORE;
     if (fp)
         diag_report_error_at_token(c, "function '%s' needs floating-point registers, and "
-            "'%s' rules out an FPU (soft float works only for RV32 -c and -S so far)", fn->name, c->tgt.no_fpu);
+            "'%s' rules out an FPU (soft float works for RV32 -c and -S, and for linking with ZC_RV32_MUSL "
+            "naming an ilp32 musl)", fn->name, c->tgt.no_fpu);
 }
 
 #endif

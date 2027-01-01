@@ -266,7 +266,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
 	valgrind test-valgrind
 
-all: $(TESTS) $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a $(BUILD_DIR)/lib/zero_rt_pic.a $(BUILD_DIR)/lib/libzero_rt.so $(BUILD_DIR)/lib/zero_rt_aarch64.a $(BUILD_DIR)/lib/zero_rt_aarch32.a $(BUILD_DIR)/lib/zero_rt_riscv64.a $(BUILD_DIR)/lib/zero_rt_riscv32.a $(BUILD_DIR)/lib/zero_rt_baremetal.a $(BUILD_DIR)/lib/zero_rt_baremetal_rv32.a $(BUILD_DIR)/lib/zero_rt_baremetal_arm.a $(BUILD_DIR)/lib/zero_rt_baremetal_thumb.a
+all: $(TESTS) $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a $(BUILD_DIR)/lib/zero_rt_pic.a $(BUILD_DIR)/lib/libzero_rt.so $(BUILD_DIR)/lib/zero_rt_aarch64.a $(BUILD_DIR)/lib/zero_rt_aarch32.a $(BUILD_DIR)/lib/zero_rt_riscv64.a $(BUILD_DIR)/lib/zero_rt_riscv32.a $(BUILD_DIR)/lib/zero_rt_riscv32_soft_support.a $(BUILD_DIR)/lib/zero_rt_baremetal.a $(BUILD_DIR)/lib/zero_rt_baremetal_rv32.a $(BUILD_DIR)/lib/zero_rt_baremetal_arm.a $(BUILD_DIR)/lib/zero_rt_baremetal_thumb.a
 
 # --- Vendored static-musl host toolchain ----------------------------------
 # zerocc and every test binary that links the compiler library are built and
@@ -1425,6 +1425,14 @@ $(BUILD_DIR)/lib/zero_rt_riscv32.a: $(ZERO_RT_RISCV32_OBJS) $(BUILD_DIR)/bin/zer
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --ar rcs $@ $(ZERO_RT_RISCV32_OBJS)
 	$(BUILD_DIR)/bin/zerocc --ar rcs $(@:.a=_support.a) $(filter %/atomic.o %/complex.o %/int128.o %/soft_float.o %/soft_quad.o,$(ZERO_RT_RISCV32_OBJS))
+# Joint 15 (15d-3): the compiler-support subset for soft float RV32 links.
+ZERO_RT_RISCV32_SOFT_OBJS = $(addprefix $(BUILD_DIR)/obj/zero_rt_riscv32_soft/,atomic.o int128.o soft_float.o soft_quad.o)
+$(BUILD_DIR)/lib/zero_rt_riscv32_soft_support.a: $(ZERO_RT_RISCV32_SOFT_OBJS) $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --ar rcs $@ $(ZERO_RT_RISCV32_SOFT_OBJS)
+$(BUILD_DIR)/obj/zero_rt_riscv32_soft/%.o: zero_rt/core/%.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target riscv32 -march=rv32imac -mabi=ilp32 -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_riscv32/os.o: zero_rt/linux/os.c zero_rt/rt_os.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_CFLAGS) -o $@

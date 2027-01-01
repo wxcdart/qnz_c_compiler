@@ -109,14 +109,20 @@ static bool zc_sysroot_resolve(ZeroCCISA isa, const char *explicit_dir,
 
 /* ZeroCC passes RV32 floating-point values in FP registers (ilp32d), so the
  * libc it links must too: a soft-float one links and returns wrong results. */
-static bool zc_rv32_object_is_hard_double(const char *path) {
+/* The RISC-V ELF32 float ABI bits (0 soft, 2 single, 4 double), or -1. */
+static int zc_rv32_object_float_abi(const char *path) {
     unsigned char h[40];
     FILE *f = fopen(path, "rb");
-    if (!f) return false;
+    if (!f) return -1;
     size_t n = fread(h, 1, sizeof h, f);
     fclose(f);
-    return n == sizeof h && h[0] == 0x7f && h[1] == 'E' && h[2] == 'L' && h[3] == 'F' &&
-           h[4] == 1 && h[18] == 243 && h[19] == 0 && (h[36] & 0x6) == 0x4;
+    if (n != sizeof h || h[0] != 0x7f || h[1] != 'E' || h[2] != 'L' || h[3] != 'F' ||
+        h[4] != 1 || h[18] != 243 || h[19] != 0) return -1;
+    return h[36] & 0x6;
+}
+
+static bool zc_rv32_object_is_hard_double(const char *path) {
+    return zc_rv32_object_float_abi(path) == 0x4;
 }
 
 typedef enum {

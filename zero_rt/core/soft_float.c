@@ -18,6 +18,13 @@
 
 #include <stdint.h>
 
+/* ZeroCC models a float value as double, so any float in this file would call
+ * the very conversions it defines.  ilp32 passes a float exactly like a
+ * uint32_t, and everything here works on the bits. */
+#if defined(__riscv_float_abi_soft)
+#define float uint32_t
+#endif
+
 typedef union { float f; uint32_t u; } zc_sf_u;
 typedef union { double d; uint64_t u; } zc_df_u;
 
@@ -748,6 +755,9 @@ double zc_a32_extend_f16_bits(uint32_t bits) {
 }
 #endif
 
+/* ZeroCC's soft float cannot pass _Float16 or __bf16 yet (it refuses any code
+ * that would call these), so the soft runtime leaves the four entries out. */
+#if !defined(__riscv_float_abi_soft)
 /* Return-path helper: __truncdfhf2 must NOT construct its result by
  * loading a _Float16 union member in its own body - the compiler's
  * value model widens the load to double and narrows it back for the
@@ -782,6 +792,7 @@ double __extendhfdf2(_Float16 h) {
     __builtin_memcpy(&b, &h, sizeof b);
     return zc_extendhfdf2_bits(b);
 }
+#endif
 
 /* =========================================================================
  * Conversions: Double <-> BFloat16 (__bf16)
@@ -859,6 +870,7 @@ static double zc_extendbfdf2_bits(uint16_t b) {
     return u2d((sign << 63) | (dexp << 52) | ((uint64_t)frac << 45));
 }
 
+#if !defined(__riscv_float_abi_soft)
 /* Return-path helper, same layering as zc_half_from_bits above:
  * keeps the __truncdfbf2 result in bit-pattern form so the return
  * statement emits no narrowing call into this very function. */
@@ -881,6 +893,7 @@ double __extendbfdf2(__bf16 h) {
     __builtin_memcpy(&b, &h, sizeof b);
     return zc_extendbfdf2_bits(b);
 }
+#endif
 
 /* =========================================================================
  * Conversions: Int <-> Float

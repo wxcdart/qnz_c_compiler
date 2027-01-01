@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-01T07:38:00Z
+timestamp: 2027-01-01T15:55:00Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -33,7 +33,7 @@ hardware or a Cortex-M emulator.
 | x86-64, AArch64, RV64GC | `--target` | Hard float | 15a (first part landed) |
 | ARMv7-A (`aarch32`) | `--target aarch32` | A32, hard float (VFP) | 15a |
 | RV32GC (`ilp32d`) | `--target riscv32` | Hard float | 15a |
-| RV32 without F/D (`ilp32`) | `-march=rv32imac`, `-mabi=ilp32` | Integer code; partial soft float with `-c`/`-S` (1559), else an error on FP use | rest of 15d |
+| RV32 without F/D (`ilp32`) | `-march=rv32imac`, `-mabi=ilp32` | Integer code; partial soft float with `-c`/`-S` (1559) and in links against a soft musl (1579), else an error on FP use | rest of 15d |
 | RV32I without M | `-march=rv32i` | **Ignored.** Uses M instructions | 15f |
 | Cortex-M7, M4, M3 | `-mthumb`, or a triple naming `thumb`, `cortex-m`, `armv7-m`, `armv7e-m` | Thumb-2 with **double-precision VFP**, whatever the core | 15b error, 15e soft float |
 | Cortex-M0, M0+, M1 (ARMv6-M) | triple naming `armv6-m` or `cortex-m`, or `-mthumb` | **Wrong code.** VFP, `movw`/`movt`, `sdiv`; none exist on ARMv6-M | 15b error, 15g backend |
@@ -97,8 +97,24 @@ Still refused, with an error naming the reason:
 - a function using floating point whose locals leave no room for the FP slots
   below the 2 KB addressing limit (roughly 1.6 KB of locals);
 - `_Alignas` above 16 in such a function;
-- linking or running: ZeroCC's runtime is still hard float, so a program that
-  needs FP is refused unless the output is an object or assembly file.
+- linking without a soft libc: ZeroCC vendors none, so a program that needs FP
+  is refused unless `ZC_RV32_MUSL` names one (below).
+
+### Linking (Sprint 1579)
+
+Set `ZC_RV32_MUSL` to an `ilp32` (soft float) static musl prefix with
+`lib/crt1.o` and `lib/libc.a`. A soft request then compiles and links with
+ZeroCC's own linker against that musl and
+`zero_rt_riscv32_soft_support.a` (atomics, `__int128`, soft float and quad
+helpers). Objects from GCC `-mabi=ilp32` link in both directions. Not covered:
+
+- programs that include musl's `<math.h>`: its comparison macros convert to
+  `long double`, which takes the refused helper path;
+- `_Float16` and `__bf16` (the soft runtime leaves those helpers out);
+- sanitizers, `-shared`, `--sysroot`, linker scripts and bare metal.
+
+No test in CI links a soft program, because CI has no soft musl. The driver
+tests cover the refusals and the object's `e_flags`.
 
 `long double` is treated as `double` on RV32, which is not what GCC's `ilp32`
 does (16-byte quad). That predates soft float.

@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2027-01-01 — Updated `target-model.md`
+- Sprint 1579: RV32 soft float links against a soft musl named by ZC_RV32_MUSL
+
 ## 2027-01-01 — Updated `frontend-and-types.md`
 - Sprint 1571: advertised GCC version 4.7.0, and what it turns on
 

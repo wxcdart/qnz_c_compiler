@@ -1301,6 +1301,12 @@ compile, with one soft calling convention selected once. Still refused:
 `_Complex` returns, nested functions with floating signatures, and `_Float16`
 or complex-divide helper calls.
 
+**15d-3 (Sprint 1579).** Soft compiler-support archive, `e_flags` for soft
+integer objects, and linking with ZeroCC's linker against a soft musl named by
+`ZC_RV32_MUSL` (none is vendored). Checked locally with F and D off, including
+mixed links with GCC `ilp32` objects both ways. Open: programs that include
+musl's `<math.h>` (long double helper arguments), and the 15d-2 refusals.
+
 ## Sequencing
 
 | Order | Work | Why there |

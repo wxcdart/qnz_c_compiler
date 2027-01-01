@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1579 (Joint 15, slice 15d-3): RV32 soft float programs can link and
+  run, against an `ilp32` musl named by `ZC_RV32_MUSL`. Soft integer-only
+  objects now say soft float in `e_flags`.
 - Sprint 1578: fixed a miscompile on riscv32. `return (struct S){a, b};` for a
   5 to 8 byte record returned only the first word (`{5, 6}` came back as
   `{5, 5}`), at every optimization level.

@@ -1856,7 +1856,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         case ISA_RISCV64: reloc_type_data_abs = 2;   /* R_RISCV_64 */ break;
         case ISA_RISCV32: reloc_type_data_abs = 1;   /* R_RISCV_32 */ break;
         default: break;
-    } elf_ctx.soft_float = comp->out.soft_fp_used;
+    } elf_ctx.soft_float = comp->out.soft_fp_used || zc_rv32_softfp(comp);
     if (!opts->emit_asm && !zc_elf_add_constructors(comp, &elf_ctx, reloc_type_data_abs)) {
         fprintf(stderr, "zerocc: error writing ELF startup array\n");
         elf_writer_cleanup(&elf_ctx);
@@ -2052,31 +2052,7 @@ static int compile_object_cross(CompileOptions *opts) {
     return 0;
 }
 
-/* RV32 with no system linker and no sysroot: the built-in linker would see
- * only zero_rt, so most of libc would be undefined.  A hosted program links
- * the musl prefix (headers, crt1, libc, libm) the system-link path uses. */
-static bool use_rv32_musl_prefix(CompileOptions *opts, ZeroCCISA isa) {
-    static char prefix[PATH_MAX];
-    if (isa != ISA_RISCV32 || opts->is_shared || opts->sysroot_dir || opts->no_zerocc_rt ||
-        opts->linker_script) return false;
-    /* Sanitizer runtimes live in the full zero_rt, which overlaps musl. */
-    if (opts->sanitize_address || opts->sanitize_leak || opts->sanitize_overflow ||
-        opts->sanitize_report || opts->sanitize_null || opts->sanitize_bool ||
-        opts->sanitize_vla_bound || opts->sanitize_ptr_overflow) return false;
-    ZcRv32Musl found = zc_rv32_musl_prefix(prefix, sizeof prefix, false);
-    if (found == ZC_RV32_MUSL_WRONG_ABI)
-        fprintf(stderr, "zerocc: warning: not linking %s: it is not a hard-float (ilp32d) "
-                "build; rerun tools/toolchain/setup_musl_cross.sh --arch riscv32\n", prefix);
-    if (found != ZC_RV32_MUSL_OK) return false;
-    opts->use_sysroot = 1;
-    opts->rv32_musl_prefix = true;
-    opts->sysroot_dir = prefix;
-    /* The prefix's math.h keys FP_FAST_FMA off GCC's predefines. */
-    add_macro_opt(opts, 'D', "__FP_FAST_FMA=1");
-    add_macro_opt(opts, 'D', "__FP_FAST_FMAF=1");
-    if (opts->verbose) fprintf(stderr, "zerocc: using RV32 musl prefix (%s)\n", prefix);
-    return true;
-}
+#include "zero_cc/driver/rv32_prefix.h"
 
 int main(int argc, char **argv) {
     /* Check for `zerocc --ar` or `zerocc -ar` or `zerocc-ar` tool invocation */
@@ -2121,6 +2097,7 @@ int main(int argc, char **argv) {
         goto cleanup;
     }
     if (zc_resolve_float_request(&opts, parse_target_arch(opts.target_arch)) != 0) { rc = 1; goto cleanup; }
+    zc_setup_rv32_soft_link(&opts, parse_target_arch(opts.target_arch));
 
     /* Task 7.4: toolchain probing & default selection.
      * - `-static` / `--static` forces the own linker (+ bundled sysroot if available).

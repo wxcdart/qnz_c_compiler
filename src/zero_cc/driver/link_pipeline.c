@@ -848,7 +848,8 @@ static void pipeline_resolve_target(CompileOptions *opts, ZcLinkPipeline *pipe) 
         /* A bare RV32 musl prefix ships no libzerort.a; make builds the
          * same compiler-support subset next to zero_rt_riscv32.a. */
         if (opts->rv32_musl_prefix && zc_exe_dir(exe, sizeof exe))
-            snprintf(rtp, sizeof rtp, "%s/../lib/zero_rt_riscv32_support.a", exe);
+            snprintf(rtp, sizeof rtp, "%s/../lib/zero_rt_riscv32_%ssupport.a",
+                     exe, opts->no_fpu ? "soft_" : "");
         /* Keep the expected path even when missing (Sprint 979): use
          * sites access()-check before linking it, and the missing-archive
          * diagnostic needs the path to name. */

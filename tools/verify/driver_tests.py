@@ -1708,6 +1708,28 @@ def main():
                                  "-mfloat-abi=hard", "-c", "soft_fp.c", "-o", "s.o"], cwd=tmp)
         check("float-abi-last-wins", rc == 0, f"rc={rc} err={err!r}")
 
+        # Sprint 1579: soft float links only against a soft musl named by
+        # ZC_RV32_MUSL, and soft integer objects say soft in e_flags.
+        soft = ["--target", "riscv32", "-march=rv32imac", "-mabi=ilp32"]
+        rc, _, err = run_zerocc(soft + ["-c", "soft_int.c", "-o", "s.o"], cwd=tmp)
+        flags_byte = Path(tmp, "s.o").read_bytes()[36] if rc == 0 else -1
+        check("soft-int-object-abi", flags_byte & 0x6 == 0, f"rc={rc} e_flags={flags_byte}")
+        with open(os.path.join(tmp, "soft_main.c"), "w") as fh:
+            fh.write("volatile float v; int main(void) { v = v * 2; return 0; }\n")
+        saved = os.environ.pop("ZC_RV32_MUSL", None)
+        try:
+            for label, prefix in (("no-libc", None), ("hard-libc", os.path.join(
+                    ROOT, "third_party", "vendor", "musl-cross", "riscv32"))):
+                if prefix:
+                    os.environ["ZC_RV32_MUSL"] = prefix
+                rc, _, err = run_zerocc(soft + ["soft_main.c", "-o", "soft_main"], cwd=tmp)
+                check(f"soft-link-{label}-rejected", rc != 0 and "rules out an FPU" in err,
+                      f"rc={rc} err={err!r}")
+        finally:
+            os.environ.pop("ZC_RV32_MUSL", None)
+            if saved is not None:
+                os.environ["ZC_RV32_MUSL"] = saved
+
         # -- multi-TU execution ------------------------------------------------
         expect_program("hello2", [src("hello_main.c"), src("hello_impl.c")],
                        expect_out="result=42")

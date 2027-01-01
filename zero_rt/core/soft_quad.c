@@ -29,6 +29,12 @@ typedef unsigned __int128 tf_t;
 #endif
 
 typedef union { double d; uint64_t u; } zc_sq_df_u;
+/* ZeroCC models a float value as double, so any float in this file would call
+ * the very conversions it defines.  ilp32 passes a float exactly like a
+ * uint32_t, and everything here works on the bits. */
+#if defined(__riscv_float_abi_soft)
+#define float uint32_t
+#endif
 typedef union { float f; uint32_t u; } zc_sq_sf_u;
 
 static inline uint64_t sq_d2u(double d) { zc_sq_df_u x; x.d = d; return x.u; }
@@ -157,7 +163,12 @@ static double sq_trunctfdf2(tf_t a) {
 }
 
 static tf_t sq_extendsftf2(float a) {
+#if defined(__riscv_float_abi_soft)
+    extern double __extendsfdf2(float); /* a cast would convert the bits */
+    return sq_extenddftf2(__extendsfdf2(a));
+#else
     return sq_extenddftf2((double)a);
+#endif
 }
 
 static float sq_trunctfsf2(tf_t a) {
