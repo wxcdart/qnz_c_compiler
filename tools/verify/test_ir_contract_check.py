@@ -23,18 +23,26 @@ def main():
         # AOT_FULL enforcement, moves the ratchet.
         sg = Path(d) / "ir_opcode_sig.h"
         sg.write_text(chk.SIG_H.read_text().replace(
-            ", ZC_SIG_PAYLOAD_CALL | ZC_SIG_PAYLOAD_ALIAS};",
-            ", ZC_SIG_PAYLOAD_ALIAS};"))
+            " | ZC_SIG_PAYLOAD_CALL};", "};"))
         assert chk.facts(sig_h=sg)["payload_call_ops"] == []
-        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 528
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 506
         assert chk.facts(sig_h=sg) != chk.BASELINE
         # Sprint 1536: dropping every alias declaration moves the ratchet
-        # back to the Sprint 1532 count (OP_CALL still declares call).
+        # (16 load/store rows become undeclared; OP_CALL keeps WIDTH|CALL).
         sg.write_text(chk.SIG_H.read_text()
-                      .replace(" | ZC_SIG_PAYLOAD_ALIAS};", "};")
+                      .replace(" | ZC_SIG_PAYLOAD_ALIAS", "")
                       .replace(", ZC_SIG_PAYLOAD_ALIAS};", ", 0};"))
         assert chk.facts(sig_h=sg)["payload_alias_ops"] == []
-        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 544
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 522
+        assert chk.facts(sig_h=sg) != chk.BASELINE
+        # Sprint 1538: dropping every width declaration moves the ratchet
+        # back to 528 (22 width-only rows become undeclared; OP_CALL keeps
+        # ALIAS|CALL).
+        sg.write_text(chk.SIG_H.read_text()
+                      .replace("ZC_SIG_PAYLOAD_WIDTH | ", "")
+                      .replace(", ZC_SIG_PAYLOAD_WIDTH};", ", 0};"))
+        assert chk.facts(sig_h=sg)["payload_width_ops"] == []
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 528
         assert chk.facts(sig_h=sg) != chk.BASELINE
         vc = Path(d) / "ir_verify.c"
         vc.write_text(chk.VERIFY_C.read_text().replace("ZC_V_PAYLOAD", "ZC_V_IMM_RANGE"))

@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+- Sprint 1538: Joint 6 ratchet — width payload declaration and AOT_FULL
+  containment. `ZC_SIG_PAYLOAD_WIDTH` is now declared on the 23 opcode
+  rows that legitimately carry `Instr.width` (the 13 arithmetic ops,
+  `OP_CMP`/`OP_CMP_ZERO`, `OP_CALL`/`OP_CALL_ARG`/`OP_CALL_RANGE`/
+  `OP_ASM`/`OP_ASM_ARG`, `OP_OVF_TRAP`/`OP_ASAN_CHECK`, and `OP_JCOND`),
+  and AOT_FULL rejects a set `width` anywhere else with `ZC_V_PAYLOAD`
+  (HOSTED_V1 keeps its stricter `ZC_V_WIDTH_RANGE` rule, INTERNAL
+  unchecked). Cleared stale `width` on in-place rewrites to
+  `OP_MOV_REG`/`OP_MOV_IMM` in `opt_peephole`, `opt_loop_collapse`,
+  `opt_constant_fold`, `opt_sccp`, `opt_gvn`, and `opt_cse` (fixing 166
+  stale-width findings across the 1935-compile AOT_FULL scan).
+  `ir_contract_check.py` gains `payload_width_ops` (23 rows);
+  `payload_undeclared_ops` 528 -> 506 (22 contracts at baseline).
+
 - Sprint 1537: the built-in `<elf.h>` is now the vendored musl header, so constants such
   as `SHT_GNU_HASH`, `PT_GNU_STACK`, `R_X86_64_GOTPCRELX` and `AT_HWCAP` compile.
 

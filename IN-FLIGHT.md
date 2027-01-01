@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1538 | [Joint 6 width payload declaration and AOT_FULL containment](in-flight/1538.md) | walter-chang | claimed | `e4fe79627c7e90d60a152ecc6eef40866179c298` | 2027-01-07T19:53:44-05:00 | after 1537 |
 | 1539 | [Joint 6 cond payload declaration and AOT_FULL containment](in-flight/1539.md) | walter-chang | claimed | `e4fe79627c7e90d60a152ecc6eef40866179c298` | 2027-01-07T19:53:44-05:00 | after 1537,1538 |
 | 1540 | [Joint 6 imm64 payload declaration and AOT_FULL containment](in-flight/1540.md) | walter-chang | claimed | `e4fe79627c7e90d60a152ecc6eef40866179c298` | 2027-01-07T19:53:44-05:00 | after 1537,1538,1539 |
 | 1541 | [Joint 6 retire legacy 0xFE flags sentinel and refresh hardening plan](in-flight/1541.md) | walter-chang | claimed | `e4fe79627c7e90d60a152ecc6eef40866179c298` | 2027-01-07T19:53:44-05:00 | after 1537,1538,1539,1540 |

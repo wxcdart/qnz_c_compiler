@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2026-12-31T22:45:10Z
+timestamp: 2027-01-01T01:02:27Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -111,16 +111,19 @@ renumbering by liveness compacts IDs to peak-live density (below).
   width in 0,1,2,4,9,10,12), flag-register sentinel range (`ZC_V_FLAGS_RANGE`,
   Sprint 1506: `flags_out`/`flags_in` in `{0, REG_FLAGS, FLAGS_NONE}`, plus
   legacy `0xFE` in AOT_FULL only), payload containment
-  (`ZC_V_PAYLOAD`, Sprints 1532/1536: `ZcOpSig` carries a payload mask
+  (`ZC_V_PAYLOAD`, Sprints 1532/1536/1538: `ZcOpSig` carries a payload mask
   naming which packed `Instr` payload fields an opcode may carry —
-  cond/width/alias/call/imm64 bits declared, call and alias populated:
+  cond/width/alias/call/imm64 bits declared, call, alias, and width populated:
   `OP_CALL` alone declares `ZC_SIG_PAYLOAD_CALL`, so in AOT_FULL a set
   `call_fp_regs`/`call_ret_size` anywhere else, `OP_CALL_INDIRECT`
-  included, is rejected, and only the 17 rows declaring
+  included, is rejected; only the 17 rows declaring
   `ZC_SIG_PAYLOAD_ALIAS` (the 16 load/store forms `ir_emit`
   restrict-tags plus `OP_CALL`, whose `alias_group` carries call flags)
-  may set `alias_group`; HOSTED_V1 keeps its stricter producer rules,
-  INTERNAL is unchecked), and SVE operand roles (PTRUE/PFALSE/WHILELT/
+  may set `alias_group`; and only the 23 rows declaring
+  `ZC_SIG_PAYLOAD_WIDTH` (the 13 arithmetic ops, `OP_CMP`/`OP_CMP_ZERO`,
+  `OP_CALL`/`OP_CALL_ARG`/`OP_CALL_RANGE`/`OP_ASM`/`OP_ASM_ARG`,
+  `OP_OVF_TRAP`/`OP_ASAN_CHECK`, and `OP_JCOND`) may set `width`; HOSTED_V1
+  keeps its stricter producer rules, INTERNAL is unchecked), and SVE operand roles (PTRUE/PFALSE/WHILELT/
   ST1 define no temp, other `OP_SVE_*` define `temp_dest`; predicates are
   not temps, so there is no predicate ordering check — Sprint 312).
   An indirect jump reaches only address-taken labels (`OP_LEA_LABEL`
@@ -162,9 +165,10 @@ renumbering by liveness compacts IDs to peak-live density (below).
   `OP_ASM_ARG`/`OP_ASM_LABEL` with verifier adjacency checks; payload
   schema since Sprint 1532 (`payload_schema_bits: 5`,
   `payload_call_ops: [OP_CALL]`, `payload_alias_ops:` 17 rows since
-  Sprint 1536, `payload_enforced_aot_full: True`,
-  `payload_undeclared_ops: 545 -> 544 -> 528`, moving only down as later
-  slices populate the cond/width/imm64 bits; 21 contracts at baseline).
+  Sprint 1536, `payload_width_ops:` 23 rows since Sprint 1538,
+  `payload_enforced_aot_full: True`,
+  `payload_undeclared_ops: 545 -> 544 -> 528 -> 506`, moving only down as later
+  slices populate the cond/imm64 bits; 22 contracts at baseline).
   Cleanup
   items tracked separately (stale 51-opcode/32-byte/`TEMP_NONE (0xFFFF)`
   comments, duplicate `REG_FLAGS`). Any drift fails until the baseline

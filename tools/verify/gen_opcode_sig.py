@@ -39,12 +39,22 @@ def main():
         if dest != "ZC_SIG_REQ": cls = "ZC_SIGC_NONE"
         else: cls = "ZC_SIGC_VEC" if sd else ("ZC_SIGC_FP" if fl else "ZC_SIGC_INT")
         rev = "ZC_SIG_UNREVIEWED" if cnt == 0 else ("ZC_SIG_CORPUS" if cnt >= 3 else "ZC_SIG_DRAFT")
+        width_ops = {"ADD", "SUB", "MUL", "DIV", "MOD", "AND", "OR", "XOR",
+                     "SHL", "SHR", "SAR", "NEG", "NOT", "CMP", "CMP_ZERO",
+                     "CALL", "CALL_ARG", "CALL_RANGE", "ASM", "ASM_ARG",
+                     "OVF_TRAP", "ASAN_CHECK", "JCOND"}
         alias_ops = {"CALL", "DEREF", "LOAD_BYTE", "LOAD_16", "LOAD_32",
                      "STORE_BYTE", "STORE_16", "STORE_32", "STORE_64",
                      "VLOADSS", "VLOADSD", "VSTORESS", "VSTORESD",
                      "FLOAD", "FSTORE", "VLOADSS_RAW", "VSTORESS_RAW"}
-        payload = ("ZC_SIG_PAYLOAD_CALL | ZC_SIG_PAYLOAD_ALIAS" if n == "CALL"
-                   else "ZC_SIG_PAYLOAD_ALIAS" if n in alias_ops else "0")
+        bits = []
+        if n in width_ops:
+            bits.append("ZC_SIG_PAYLOAD_WIDTH")
+        if n in alias_ops:
+            bits.append("ZC_SIG_PAYLOAD_ALIAS")
+        if n == "CALL":
+            bits.append("ZC_SIG_PAYLOAD_CALL")
+        payload = " | ".join(bits) if bits else "0"
         rows.append("        case OP_%s: return (ZcOpSig){%s, %s, %s, %s, %s, %s, %s, ZC_SIG_MODES_INTERNAL, %s};" %
                     (n, dest, src1, src2, label, imm, cls, rev, payload))
     hdr = '''#ifndef ZERO_CC_IR_OPCODE_SIG_H

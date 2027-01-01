@@ -44,10 +44,16 @@ BASELINE = {
     # both-must-be-0 rule. After: OP_CALL alone declares the call payload
     # and AOT_FULL enforces containment (ZC_V_PAYLOAD); the undeclared
     # count only moves down as later slices populate cond/width/alias/
-    # imm64 bits. Sprint 1536 populated the alias bit on 17 rows (the 16
-    # load/store forms ir_emit restrict-tags plus OP_CALL call flags;
-    # OP_CALL already declared, so undeclared 544 -> 528).
+    # imm64 bits. Sprint 1536 populated the alias bit on 17 rows (undeclared
+    # 544 -> 528). Sprint 1538 populated the width bit on 23 rows (OP_CALL
+    # already declared, so undeclared 528 -> 506).
     "payload_schema_bits": 5,
+    "payload_width_ops": ["OP_ADD", "OP_AND", "OP_ASAN_CHECK", "OP_ASM",
+                          "OP_ASM_ARG", "OP_CALL", "OP_CALL_ARG",
+                          "OP_CALL_RANGE", "OP_CMP", "OP_CMP_ZERO", "OP_DIV",
+                          "OP_JCOND", "OP_MOD", "OP_MUL", "OP_NEG", "OP_NOT",
+                          "OP_OR", "OP_OVF_TRAP", "OP_SAR", "OP_SHL",
+                          "OP_SHR", "OP_SUB", "OP_XOR"],
     "payload_call_ops": ["OP_CALL"],
     "payload_alias_ops": ["OP_CALL", "OP_DEREF", "OP_FLOAD", "OP_FSTORE",
                           "OP_LOAD_16", "OP_LOAD_32", "OP_LOAD_BYTE",
@@ -56,7 +62,7 @@ BASELINE = {
                           "OP_VLOADSS_RAW", "OP_VSTORESD", "OP_VSTORESS",
                           "OP_VSTORESS_RAW"],
     "payload_enforced_aot_full": True,
-    "payload_undeclared_ops": 528,
+    "payload_undeclared_ops": 506,
     "verifier_adjacency_refs": 5,  # pseudo ops named in ir_verify.c
     # cleanup (stale claims; Sprint 746 & Sprint 1506 cleared all stale comments)
     "stale_opcode_comment": None,
@@ -109,6 +115,9 @@ def facts(ir_h=IR_H, ir_c=IR_C, verify_c=VERIFY_C, zir_h=ZIR_H,
         "zir_symbol_qualifiers": ("ZcZirBinding" in z and "ZcZirVisibility" in z),
         "pseudo_ops": pseudo,
         "payload_schema_bits": len(re.findall(r"#define\s+ZC_SIG_PAYLOAD_\w+", sig)),
+        "payload_width_ops": sorted(op for op, body in sig_rows
+                                    if len(body.split(",")) == 9
+                                    and "ZC_SIG_PAYLOAD_WIDTH" in body.split(",")[8]),
         "payload_call_ops": sorted(op for op, body in sig_rows
                                    if len(body.split(",")) == 9
                                    and "ZC_SIG_PAYLOAD_CALL" in body.split(",")[8]),

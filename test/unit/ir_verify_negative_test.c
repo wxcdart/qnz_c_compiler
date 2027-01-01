@@ -39,6 +39,8 @@ static Instr addw(uint32_t d, uint32_t a, uint32_t b, uint8_t w) { Instr in = mk
 static Instr callp(Instr in, uint8_t fp, uint8_t ret) { in.call_fp_regs = fp; in.call_ret_size = ret; return in; }
 /* Sprint 1536: stamp the alias payload (alias_group) on an instr. */
 static Instr aliasp(Instr in, uint8_t g) { in.alias_group = g; return in; }
+/* Sprint 1538: stamp the width payload (width) on an instr. */
+static Instr widthp(Instr in, uint8_t w) { in.width = w; return in; }
 #define RET()     mk(OP_RET, T, T, T, 0)
 
 #define INT ZC_VMODE_INTERNAL
@@ -153,6 +155,17 @@ int main(void) {
     { "ok: CALL with alias call flags", AOT, 2, { aliasp(mk(OP_CALL, 0, T, T, 0), 3), RET() }, 0, ZC_V_NONE },
     { "ok: ADD alias_group in INTERNAL mode is not checked", INT, 3, { IMM(20), aliasp(ADD(21, 20, 20), 3), RET() }, 0, ZC_V_NONE },
     { "ADD alias_group in HOSTED_V1 stays ZC_V_IMM_RANGE", HOS, 3, { IMM(20), aliasp(ADD(21, 20, 20), 3), RET() }, 1, ZC_V_IMM_RANGE },
+    /* Sprint 1538: width-payload containment (ZC_V_PAYLOAD, AOT_FULL only).
+     * 23 rows declare ZC_SIG_PAYLOAD_WIDTH: 13 arithmetic ops, CMP/CMP_ZERO,
+     * CALL/CALL_ARG/CALL_RANGE/ASM/ASM_ARG, OVF_TRAP/ASAN_CHECK, JCOND. */
+    { "MOV_IMM with width", AOT, 2, { widthp(IMM(20), 4), RET() }, 1, ZC_V_PAYLOAD },
+    { "LOAD_32 with width", AOT, 3, { IMM(20), widthp(mk(OP_LOAD_32, 21, 20, T, 0), 4), RET() }, 1, ZC_V_PAYLOAD },
+    { "CALL_FPSLOT with width", AOT, 3, { mk(OP_CALL, 0, T, T, 0), widthp(mk(OP_CALL_FPSLOT, T, T, T, 0), 1), RET() }, 1, ZC_V_PAYLOAD },
+    { "ok: CALL with width (arg1 is_fp)", AOT, 2, { widthp(mk(OP_CALL, 0, T, T, 0), 1), RET() }, 0, ZC_V_NONE },
+    { "ok: OVF_TRAP with width", AOT, 3, { IMM(20), widthp(mk(OP_OVF_TRAP, 20, 20, 20, 0), 4), RET() }, 0, ZC_V_NONE },
+    { "ok: JCOND with width (pair marker)", AOT, 4, { IMM(20), widthp(mk(OP_JCOND, T, 20, T, 1), 8), LAB(1), RET() }, 0, ZC_V_NONE },
+    { "ok: MOV_IMM width in INTERNAL mode is not checked", INT, 2, { widthp(IMM(20), 4), RET() }, 0, ZC_V_NONE },
+    { "MOV_IMM width in HOSTED_V1 stays ZC_V_WIDTH_RANGE", HOS, 2, { widthp(IMM(20), 4), RET() }, 1, ZC_V_WIDTH_RANGE },
     /* limits */
     { "more instructions than max_instrs", INT, 4, { IMM(20), IMM(21), IMM(22), IMM(23) }, -1, ZC_V_LIMIT, 3 },
     { "a temp above max_temps", INT, 2, { IMM(20), ADD(21, 20, 20) }, -1, ZC_V_LIMIT, 0, 10 },

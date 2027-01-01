@@ -459,6 +459,7 @@ bool opt_sccp(ZeroCCCompiler *c) {
                     ins->op = OP_MOV_IMM;
                     ins->temp_src1 = TEMP_NONE;
                     ins->temp_src2 = TEMP_NONE;
+                    ins->width = 0;
                     ins->imm = (int16_t)lv.val;
                     ins->imm64 = lv.val;
                     ir_modified = true;
