@@ -1355,6 +1355,11 @@ double of a `()` call. Both are fixed. Still open:
 - A K&R `float` parameter of a GNU nested function, called through a `()`
   pointer, still expects a float.
 
+Sprint 1604 took the riscv64 argument bug that the K&R test matrix exposed:
+32-bit unsigned arguments and results are now sign-extended at the call
+boundary. Values stay zero-extended inside a function, and a ZeroCC callee
+already handled sign-extended input.
+
 Outcomes of earlier review checks:
 
 - Blast radius of the floating `&&`/`||` miscompile fixed in Sprint 1587

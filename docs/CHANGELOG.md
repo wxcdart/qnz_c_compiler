@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1604: fixed a silent miscompile on riscv64. `uint32_t` and `unsigned`
+  arguments and return values with bit 31 set are now sign-extended to 64 bits
+  as the psABI requires, so GCC objects read them correctly.
 - Sprint 1603: fixed a silent miscompile on every target. An old-style (K&R)
   `float` parameter read the wrong value when the caller was built by GCC or
   called without a prototype. Calls through `double (*)()` pointers on ARM and

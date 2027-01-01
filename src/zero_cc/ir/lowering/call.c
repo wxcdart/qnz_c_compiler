@@ -31,6 +31,7 @@
 
 /* zero_cc_resolve_callee: what a called name means here. */
 #include "zero_cc/ir/lowering/callee_resolve.h"
+#include "zero_cc/ir/lowering/rv64_u32.h"
 
 /* Splice caller's trailing variadic argument AST list in place of __builtin_va_arg_pack() and replace
  * __builtin_va_arg_pack_len() with va_pack_len inside an inlined variadic function body. */
@@ -2999,6 +3000,16 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     }
                 }
                 bool is_var_arg = is_callee_variadic && (param_idx > named_params); /* same value lower_call_arg_complex saw */
+                {
+                    const ZeroCCType *formal_u32 = param_idx >= 1 && param_idx <= eff_param_count
+                                                       ? &eff_params[param_idx - 1] : NULL;
+                    if (zc_rv64_is_u32(c, formal_u32, arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL)) {
+                        int wide = zc_alloc_temp(c); /* temp may be a live variable */
+                        ir_emit_mov_reg(c, wide, temp);
+                        ir_emit_sext(c, wide, 4);
+                        temp = wide;
+                    }
+                }
 
                 bool a32_named_fp = zc_vfp_arg_abi(c) && zc_a32_base_pcs(c, is_callee_variadic) &&
                     !is_var_arg && (!(callee_fn && callee_fn->is_nested) || chain_call) &&

@@ -49,6 +49,7 @@
 #include "zero_cc/ir/lowering/matmul_nest.h"
 #include "zero_cc/ir/lowering/late_branch_tests.h"
 #include "zero_cc/ir/lowering/sysv_param.h"
+#include "zero_cc/ir/lowering/rv64_u32.h"
 
 static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms_fn,
                             const ISACallingConvention *orig_conv, bool struct_loop,
@@ -1568,11 +1569,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
      *
      * The mirror-out's allocator temps may be assigned to the return
      * registers, so protect VREG_0 AND VREG_2 in reserved frame slots
-     * around the block (9-16B integer struct returns live in
-     * VREG_0/VREG_2 = rax/rdx; c-torture execute/pr92618). FP results
-     * live in XMM/FP registers, which the integer-only mirror-out
-     * cannot touch. CALLEE_SAVE_LOADS runs after the restore and
-     * re-establishes all callee-saved state. */
+     * around the block (9-16B integer struct returns live in rax/rdx;
+     * c-torture execute/pr92618). The integer-only mirror-out cannot touch
+     * FP results. CALLEE_SAVE_LOADS runs after the restore. */
     if (c->lowering.static_local_rt_off != 0) {
         ir_emit_store(c, VREG_0, BE(c)->fp_reg, -c->lowering.static_local_rt_off);
         ir_emit_store(c, VREG_2, BE(c)->fp_reg, -c->lowering.static_local_rt2_off);
@@ -1593,6 +1592,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                             lowering_fn->sret_stack_offset);
     if (lowering_fn && zc_sysv_sse8(c, &lowering_fn->return_type, lowering_fn->is_ms_abi))
         zc_sse8_ret_exit(c, &lowering_fn->return_type);
+    if (lowering_fn) zc_rv64_widen_u32_result(c, &lowering_fn->return_type);
 
     if (zc_vfp_arg_abi(c) && lowering_fn && zc_a32_base_pcs(c, lowering_fn->is_variadic) &&
         !is_ms_fn && (!lowering_fn->is_nested || lowering_fn->has_variadic_chain) &&
