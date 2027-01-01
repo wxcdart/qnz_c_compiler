@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Sprint 1593: Darwin neighborhood inventory (`docs/darwin.md`),
+  probed by foreign-loader execution and structural inspection at
+  Sprint 1591. Mach-O exe/dylib/object/fat shapes exist and
+  import-only programs run in the foreign loader, but globals and
+  data pointers segfault (dropped relocations, `MH_PIE` with no
+  rebase info), the Darwin target defines `__linux__` instead of
+  `__APPLE__`, extern data and TLS have no binding story, and
+  constructors diagnose. Follow-up slices claimed as Sprints
+  1594-1597. Documentation only.
+
 - Sprint 1592: on 32-bit ARM without an FPU (`-mfloat-abi=soft`, Cortex-M3,
   M4 and other such requests), `-c` and `-S` now compile `float` and `double`
   used inside a function, as integer code plus `__aeabi` helper calls.

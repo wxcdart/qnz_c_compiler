@@ -4,7 +4,7 @@ title: Host Runtime, In-Process Dynamic Loading & Portability Architecture
 description: Architecture of ZeroCC's static-musl host toolchain, self-hosting dlfcn, the in-process dynamic loader (musl dynlink.c adaptation), freestanding/baremetal runtime model, and cross-platform portability across Linux, macOS, Windows, and BSDs.
 resource: host-runtime-and-portability
 tags: [host-runtime, dlfcn, musl, static-linking, freestanding, baremetal, portability, macos, windows, bsd]
-timestamp: 2026-12-30T03:04:32Z
+timestamp: 2027-01-01T20:11:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -506,6 +506,14 @@ Android uses the Linux kernel under the hood. Because ZeroCC binaries built with
 3. **Termux app**: You can also run the compiled binary directly inside the Termux shell environment.
 
 ### 6.2. Porting to iOS / macOS Darwin (`T4-Mac`)
+
+Darwin is a target neighborhood, not a joint: libSystem dynamic
+linking, executable-first, native macOS execution as the evidence
+bar. The Sprint 1593 inventory (probed by foreign-loader execution
+and structural inspection) found the writer structurally complete
+but silent-wrong on globals/data relocations, target macros, extern
+data, and TLS; the staged plan and joint mapping live in the
+[Darwin neighborhood plan](../darwin.md).
 
 iOS devices run Apple's XNU kernel and enforce strict platform constraints that differ from Linux/Android:
 1. **Binary Format**: iOS requires Mach-O (`MH_EXECUTE`). ZeroCC's Mach-O writer emits `MH_OBJECT`/`MH_DYLIB`/`MH_EXECUTE` and is structurally validated on Linux (see 6.4); that does not establish native macOS/iOS execution.

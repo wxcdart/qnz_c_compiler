@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-01T19:28:46Z
+timestamp: 2027-01-01T20:11:21Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -12,6 +12,8 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2027-01-01 — Updated `host-runtime-and-portability.md`
+- Sprint 1593: Darwin neighborhood inventory in docs/darwin.md; silent-wrong globals/macros/extern-data/TLS probed, slices 1594-1597 claimed.
 ## 2027-01-01 — Updated `target-model.md`
 - Sprint 1592: ARM and Thumb soft float within a function (`-c`, `-S`)
 
