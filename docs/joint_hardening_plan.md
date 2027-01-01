@@ -1254,6 +1254,48 @@ Probe:
 | Float predefines (`__SOFTFP__`, `__riscv_flen`, `__ARM_FP`) | Never defined. Open, 15d/15e |
 | Linked image | Runtime and libc are hard float. Open, 15e |
 
+## Joint 15 review before 15e: Cortex-M soft float (Sprint 1590)
+
+Read from the source and from Thumb assembly for the QEMU corpus at `-O0` and
+`-O2`. Nothing here is implemented yet.
+
+Cohesion:
+
+- Every binary VFP word, ARM and Thumb, goes through `arm32_emit_u32` as an A32
+  encoding (Thumb is translated afterwards by `aarch32_emit_as_thumb`). One
+  intercept there covers both. No site emits a Thumb VFP word directly.
+- Assembly output is a second path and uses two spellings: UAL (`vldr`, `vstr`,
+  `vmov`, `vcvt`, `vmrs`, `vpush`, `vpop`) and pre-UAL (`fstd`, `fldd`,
+  `fcpyd`, `flds`, `fsts`, `fcmpd`, `faddd`, `fsubd`, `fmuld`, `fdivd`). The
+  two paths must share one operation list, as on RV32.
+- The AAPCS32 VFP-or-base choice is one predicate, `zc_vfp_arg_abi`, asked in
+  `call.c`, `core.c` and `varargs.c`. It reads the target only. Soft has to make
+  it false for a soft request; the base convention already exists there for
+  variadic functions, but it has not been exercised for named parameters.
+
+Coupling, and where RV32's design does not carry over:
+
+- `s` registers alias `d` registers, so the slots must be 32-bit `s` words,
+  with `dN` as the pair `s2N`, `s2N+1`.
+- Compares set flags (`vcmp` then `vmrs`). The helper result has to rebuild the
+  VFP flags, including unordered (C and V set). This is the main correctness
+  risk.
+- A helper call inserted between a `cmp` and its conditional instruction
+  destroys the flags, so an expansion must save APSR. The code uses many `IT`
+  blocks; no conditional VFP move showed up in the corpus.
+- d14 and d15 are saved in the prologue by `vstr`, which soft output must drop.
+- The runtime and libc used for hosted ARM links are hard float.
+
+Gate, as far as this machine allows: no VFP in the disassembly, and Thumb
+objects run on an A-profile core under `qemu-arm`. There is no
+`qemu-system-arm` here, and a hosted Thumb binary stops with an illegal
+instruction on the `qemu-arm` M-profile CPUs, so execution on an M core waits
+for startup code and a system emulator (15h).
+
+Slices: 15e-1, values inside a function (`-c`, `-S`); 15e-2, base AAPCS
+parameters, returns, variadics and nested functions; 15e-3, soft `zero_rt`,
+`e_flags`, predefines and link selection.
+
 ## Joint 15 design, slice 15d: RV32 soft float (Sprint 1556)
 
 **What has to be covered.** Compiling the test corpus to RV32 assembly at
