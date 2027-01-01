@@ -145,8 +145,16 @@ static inline const char *zc_hide_decl_name(ZeroCCCompiler *c, size_t from, cons
  * declarator that redeclares such a name. `pos` is the `typedef` token. */
 static inline void zc_hide_block_typedef(ZeroCCCompiler *c, size_t pos) {
     int parens = 0, braces = 0;
+    size_t base = pos + 1;
+    while (base < c->lex.token_count &&
+           (c->lex.tokens[base].type == TK_CONST || c->lex.tokens[base].type == TK_VOLATILE ||
+            c->lex.tokens[base].type == TK_RESTRICT || c->lex.tokens[base].type == TK_ATOMIC))
+        base++;
     for (size_t i = pos + 1; i < c->lex.token_count; i++) {
         ZeroCCTokType t = c->lex.tokens[i].type;
+        /* `typedef size_t (*f)(...)`: a leading typedef name is the base
+         * type, not a declarator, so it must stay visible. */
+        if (i == base && t == TK_IDENT) continue;
         if (t == TK_LPAREN) parens++;
         else if (t == TK_RPAREN) parens--;
         else if (t == TK_LBRACE) braces++;

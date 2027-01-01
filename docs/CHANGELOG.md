@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1575: two gaps that stopped zstd 1.5.7 from building. A block-scope
+  `typedef size_t (*f)(size_t);` hid the name `size_t` for the rest of the
+  scope, and inline assembly accepted only `.p2align 5` (now 0 to 6).
 - Sprint 1574: on aarch32, Thumb and riscv32, a 32-bit unsigned value returned
   from a `long long` function was sign extended (`0xFFFFFFFEu` came back as
   -2), at every optimization level. Returns now widen by the returned value's

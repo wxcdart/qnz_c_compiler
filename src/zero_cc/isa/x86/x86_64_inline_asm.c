@@ -394,13 +394,14 @@ static uint8_t x86_reg_pair_opcode(const char *name) {
     return 0;
 }
 
-/* The zstd loop directive requests 32-byte alignment, no fill or skip cap. */
-static int x86_inline_p2align_5(ZeroCCCompiler *c, const char *operand) {
-    if (*operand != '5') return -1;
+/* `.p2align N`, N up to 6 (zstd aligns hot loops to 8..64 bytes).  Fill and
+ * skip operands are not handled. */
+static int x86_inline_p2align(ZeroCCCompiler *c, const char *operand) {
+    if (*operand < '0' || *operand > '6') return -1;
     const char *end = asm_skip_ws(operand + 1);
     if (*end && *end != '#') return -1;
 
-    const size_t align = 32;
+    const size_t align = (size_t)1 << (*operand - '0');
     size_t padding = (0 - c->out.text_section.length) & (align - 1);
     for (size_t i = 0; i < padding; i++) me_emit_u8(c, 0x90);
     if (c->out.text_alignment < align) c->out.text_alignment = align;
@@ -435,7 +436,7 @@ static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
     mnem[mlen] = '\0';
     stmt = asm_skip_ws(stmt);
     if (strcmp(mnem, ".p2align") == 0) {
-        return is_lock ? -1 : x86_inline_p2align_5(c, stmt);
+        return is_lock ? -1 : x86_inline_p2align(c, stmt);
     }
 
     /* Check for zero-operand instructions */
