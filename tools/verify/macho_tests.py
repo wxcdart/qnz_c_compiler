@@ -789,6 +789,119 @@ def test_darwin_target_identity():
         report("invalid -mmacosx-version-min diagnoses", proc.returncode != 0, proc.stderr)
 
 
+LC_DYLD_INFO_ONLY = 0x80000022
+
+
+def macho_sections(data):
+    hdr = parse_macho_header(data)
+    sections = []
+    for c in parse_load_commands(data, hdr["ncmds"]):
+        if c["cmd"] != LC_SEGMENT_64:
+            continue
+        segname = c["raw"][8:24].split(b"\0")[0].decode()
+        nsects = struct.unpack_from("<I", c["raw"], 64)[0]
+        for i in range(nsects):
+            off = 72 + i * 80
+            sectname = c["raw"][off:off + 16].split(b"\0")[0].decode()
+            sections.append((segname, sectname))
+    return sections
+
+
+def test_darwin_relocations():
+    """Sprint 1595: globals, GOT, data pointers, dyld-info execute."""
+    shapes = {
+        "global data/bss": "int g=40; int b; int main(void){b=2; return g+b;}",
+        "pointer initializers": 'int x=42; int *p=&x; const char *s="hi";'
+                                "int main(void){return *p + (s[0]=='h'?0:1);}",
+        "extern data (stdout)": '#include <stdio.h>\n'
+                                'int main(void){fprintf(stdout,"o%d\\n",1); return 42;}',
+        "weak undefined": "__attribute__((weak)) extern int zc_no_such_sym_1595;"
+                          "int main(void){return &zc_no_such_sym_1595 ? 1 : 42;}",
+        "atexit": "int atexit(void(*)(void)); int puts(const char*);"
+                  'static void f(void){puts("bye");}'
+                  "int main(void){atexit(f); return 42;}",
+    }
+    with tempfile.TemporaryDirectory() as td:
+        for name, src_text in shapes.items():
+            src = Path(td) / "t.c"; exe = Path(td) / "t.macho"
+            src.write_text(src_text + "\n")
+            proc = subprocess.run([str(ZEROCC), "--target=x86_64-apple-darwin",
+                                   str(src), "-o", str(exe)],
+                                  capture_output=True, text=True)
+            if proc.returncode != 0:
+                report(f"Darwin reloc {name} compiles", False, proc.stderr)
+                continue
+            run = subprocess.run([str(ZEROCC), "--run", str(exe)],
+                                 capture_output=True, text=True)
+            report(f"Darwin reloc {name} executes", run.returncode == 42,
+                   f"rc={run.returncode} out={run.stdout!r} err={run.stderr!r}")
+        # Structural: __got section + LC_DYLD_INFO_ONLY with bind stream.
+        src = Path(td) / "s.c"; exe = Path(td) / "s.macho"
+        src.write_text('#include <stdio.h>\nint g=1; int *p=&g;'
+                       'int main(void){fprintf(stdout,"%d\\n",*p); return 42;}\n')
+        proc = subprocess.run([str(ZEROCC), "--target=x86_64-apple-darwin",
+                               str(src), "-o", str(exe)], capture_output=True, text=True)
+        data = exe.read_bytes() if exe.exists() else b""
+        hdr = parse_macho_header(data) if data else None
+        cmds = parse_load_commands(data, hdr["ncmds"]) if hdr else []
+        dyld = [c for c in cmds if c["cmd"] == LC_DYLD_INFO_ONLY]
+        report("LC_DYLD_INFO_ONLY present", len(dyld) == 1)
+        if dyld:
+            fields = struct.unpack_from("<IIIIIIIIII", dyld[0]["raw"], 8)
+            report("dyld rebase+bind streams nonempty",
+                   fields[1] > 0 and fields[3] > 0, f"{fields}")
+        report("__got section present", ("__DATA", "__got") in macho_sections(data),
+               f"{macho_sections(data)}")
+        # Dylib with imports: dyld-info + got, undefined symbols in symtab.
+        lib = Path(td) / "lib.c"; dylib = Path(td) / "lib.dylib"
+        lib.write_text("extern int zc_ext_1595; int f(void){return zc_ext_1595;}\n")
+        proc = subprocess.run([str(ZEROCC), "--target=x86_64-apple-darwin", "-shared",
+                               str(lib), "-o", str(dylib)], capture_output=True, text=True)
+        data = dylib.read_bytes() if dylib.exists() else b""
+        report("dylib with extern data compiles", proc.returncode == 0, proc.stderr)
+        report("dylib __got + import symbol",
+               ("__DATA", "__got") in macho_sections(data) and b"_zc_ext_1595" in data)
+        # arm64 structural: GOT pair patching emits dyld-info.
+        exe64 = Path(td) / "a.macho"
+        proc = subprocess.run([str(ZEROCC), "--target=aarch64-apple-darwin",
+                               str(src), "-o", str(exe64)], capture_output=True, text=True)
+        data = exe64.read_bytes() if exe64.exists() else b""
+        hdr = parse_macho_header(data) if data else None
+        cmds = parse_load_commands(data, hdr["ncmds"]) if hdr else []
+        report("arm64 dyld-info + __got",
+               proc.returncode == 0 and
+               any(c["cmd"] == LC_DYLD_INFO_ONLY for c in cmds) and
+               ("__DATA", "__got") in macho_sections(data), proc.stderr)
+        # TLS diagnoses instead of segfaulting.
+        tls = Path(td) / "tls.c"
+        tls.write_text("static _Thread_local int t=40; int main(void){t+=2; return t;}\n")
+        proc = subprocess.run([str(ZEROCC), "--target=x86_64-apple-darwin",
+                               str(tls), "-o", str(Path(td) / "tls.macho")],
+                              capture_output=True, text=True)
+        report("Darwin TLS diagnoses", proc.returncode != 0 and "thread" in proc.stderr.lower(),
+               proc.stderr)
+        # Multi-object: extern data across objects through GOT.
+        m1 = Path(td) / "m1.c"; m2 = Path(td) / "m2.c"
+        m1.write_text("extern int shared; int get(void);"
+                      "int main(void){shared=1; return get()+shared;}\n")
+        m2.write_text("int shared=2; int get(void){return shared+40;}\n")
+        o1 = Path(td) / "m1.o"; o2 = Path(td) / "m2.o"; multi = Path(td) / "multi.macho"
+        ok = True
+        for src_f, obj_f in [(m1, o1), (m2, o2)]:
+            proc = subprocess.run([str(ZEROCC), "--target=x86_64-apple-darwin", "-c",
+                                   str(src_f), "-o", str(obj_f)],
+                                  capture_output=True, text=True)
+            ok = ok and proc.returncode == 0
+        proc = subprocess.run([str(ZEROCC), "--target=x86_64-apple-darwin",
+                               str(o1), str(o2), "-o", str(multi)],
+                              capture_output=True, text=True)
+        run = subprocess.run([str(ZEROCC), "--run", str(multi)],
+                             capture_output=True, text=True) if multi.exists() else None
+        report("multi-object extern data executes",
+               ok and proc.returncode == 0 and run is not None and run.returncode == 42,
+               proc.stderr + (run.stderr if run else ""))
+
+
 def main():
     print("=== macOS Mach-O 64-bit Verification Battery ===")
     test_macho_exe_headers()
@@ -809,6 +922,7 @@ def main():
     test_macho_static_archive_linking()
     test_macho_gc_sections()
     test_darwin_target_identity()
+    test_darwin_relocations()
 
     print(f"\nResult: {passed} passed, {failed} failed")
     if failed > 0:

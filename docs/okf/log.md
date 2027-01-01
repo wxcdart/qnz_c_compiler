@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-01T20:14:09Z
+timestamp: 2027-01-01T20:28:16Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2027-01-01 — Updated `host-runtime-and-portability.md`
+- Sprint 1595: Mach-O relocation/binding (Joint 10 PIC, __got, LC_DYLD_INFO_ONLY rebase/bind, loader slide/bind/atexit, TLS diagnoses).
 
 ## 2027-01-01 — Updated `host-runtime-and-portability.md`
 - Sprint 1594: Darwin target identity (__APPLE__/__MACH__, no __linux__), -arch and -mmacosx-version-min.

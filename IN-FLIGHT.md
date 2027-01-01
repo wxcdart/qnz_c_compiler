@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1598 | [ARM and Thumb soft float across calls (base AAPCS)](in-flight/1598.md) | Instinct compiler lane | claimed | `a04c686d` | 2027-01-08T15:15:00-05:00 | 3 |
-| 1595 | [Mach-O executable and dylib relocations](in-flight/1595.md) | Develop | claimed | `dcf9e785` | 2027-01-08T15:10:00-05:00 | 5 after 1592,1594 |
 | 1596 | [Mach-O startup, entry arguments, and -S output](in-flight/1596.md) | Develop | claimed | `dcf9e785` | 2027-01-08T15:10:00-05:00 | 6 after 1592,1595 |
 | 1597 | [Mach-O object writer symbols and relocations](in-flight/1597.md) | Develop | claimed | `dcf9e785` | 2027-01-08T15:10:00-05:00 | 7 after 1592,1596 |
 

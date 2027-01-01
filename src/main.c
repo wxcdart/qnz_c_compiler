@@ -456,7 +456,7 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
 }
 
 static uint8_t zc_compute_pic_mode(const CompileOptions *o) {
-    if (o->is_pe || o->is_macho) return ZC_PIC_NONE;
+    if (o->is_pe) return ZC_PIC_NONE; if (o->is_macho) return (uint8_t)(o->is_shared ? ZC_PIC_SHLIB_NO_INTERPOSE : ZC_PIC_PIE); /* Darwin: always PIC (1595) */
     if (o->is_shared || (o->pic_flag && (o->pic_flag[4] == 'C' || o->pic_flag[4] == 'c')))
         return (uint8_t)(o->semantic_interposition > 0 ? ZC_PIC_SHLIB_INTERPOSE : ZC_PIC_SHLIB_NO_INTERPOSE);
     return (uint8_t)(o->pic_flag ? ZC_PIC_PIE : ZC_PIC_NONE);
@@ -564,8 +564,8 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
         opt_profile_enable(1);
         opt_profile_reset();
     }
-    /* JIT mode: TLS variables live in the data section (see tls_backend.c) */
-    comp->jit.mode = 1;
+    /* JIT mode (TLS in data section); Mach-O file output is AOT/PIC (1595). */
+    comp->jit.mode = (opts->is_macho && !opts->run_mode) ? 0 : 1;
 
     zero_cc_compile_c99(comp);
     if (comp->diag.had_error) {

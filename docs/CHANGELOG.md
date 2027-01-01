@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- Sprint 1595: Mach-O executables and dylibs now relocate and bind.
+  Darwin routes through the Joint 10 PIC classification
+  unconditionally (defined symbols RIP-relative/adrp+add, extern and
+  weak data through a new `__got` section, calls through stubs);
+  the writer patches text and data-pointer relocations and emits
+  `LC_DYLD_INFO_ONLY` rebase/bind/weak-bind streams from one shared
+  image layout, and the foreign loader applies slide, binds imports,
+  intercepts `atexit`/`__cxa_atexit`, and refuses unresolved
+  non-weak binds. Any global access, pointer initializer, or extern
+  data (`stdout`) previously segfaulted. `_Thread_local` on Darwin
+  now diagnoses instead of segfaulting (thread-vars are later
+  stage work). Single-TU Mach-O no longer compiles in JIT mode.
+
 - Sprint 1594: the Darwin target now has an identity. Mach-O targets
   define `__APPLE__` and `__MACH__` and no longer define `__linux__`
   (before, `#ifdef __APPLE__` code silently took the Linux path);

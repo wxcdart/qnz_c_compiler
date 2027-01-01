@@ -240,6 +240,9 @@ static inline void zc_rv_emit_mov_global_asm(const ZeroCCCompiler *c, FILE *out,
  * both raw and text x86-64 OP_TLS_LEA emitters. */
 static inline ZcTlsModel zc_classify_tls_model(const ZeroCCCompiler *c) {
     if (!c || c->jit.mode || c->tgt.isa != ISA_X86_64) return ZC_TLS_MODEL_LOCAL_EXEC;
+    /* Darwin TLS is thread-vars, not ELF IE/GD: keep local-exec codegen
+     * and let the Mach-O writer diagnose until thread-vars land. */
+    if (c->tgt.is_darwin) return ZC_TLS_MODEL_LOCAL_EXEC;
     if (c->opts.tls_model == ZC_TLS_MODEL_GLOBAL_DYNAMIC) return ZC_TLS_MODEL_GLOBAL_DYNAMIC;
     if (c->opts.tls_model == ZC_TLS_MODEL_INITIAL_EXEC) return ZC_TLS_MODEL_INITIAL_EXEC;
     if (c->opts.tls_model == ZC_TLS_MODEL_LOCAL_EXEC) return ZC_TLS_MODEL_LOCAL_EXEC;

@@ -68,7 +68,9 @@ structural claims. Active and parked claims live in
 ### Confirmed silent-wrong (bugs first)
 
 Each row was reproduced by execution or byte inspection; none of
-these diagnosed at compile time.
+these diagnosed at compile time. Rows 1, 3, and 4 were resolved by
+Sprint 1595 (row 4 now diagnoses; thread-vars remain stage 5 work)
+and row 2 by Sprint 1594; the table stays as the inventory record.
 
 | # | Shape | Observed | Root cause |
 | --- | --- | --- | --- |
@@ -155,7 +157,7 @@ x86_64|arm64`, and `-mmacosx-version-min=` parsed and carried to
 the writer. Gate: macro probes for both architectures in
 `make test-macho`, driver tests for the spellings.
 
-### Stage 2 — Relocations and binding (Sprint 1595)
+### Stage 2 — Relocations and binding (Sprint 1595, landed)
 
 Mach-O routes through the Joint 10 classification unconditionally
 (Mach-O has no non-PIC mode): defined symbols RIP-relative (x86-64)

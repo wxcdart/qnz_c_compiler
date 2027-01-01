@@ -61,6 +61,7 @@ typedef struct ZeroCCCompiler ZeroCCCompiler;
 #define ZERO_CC_LC_ID_DYLIB          0x0000000DU
 #define ZERO_CC_LC_LOAD_DYLINKER     0x0000000EU
 #define ZERO_CC_LC_MAIN              0x80000028U
+#define ZERO_CC_LC_DYLD_INFO_ONLY    0x80000022U
 
 /* Section Types and Attributes */
 #define ZERO_CC_MACHO_S_REGULAR                 0x00000000U
@@ -88,12 +89,22 @@ typedef struct ZeroCCCompiler ZeroCCCompiler;
 #define ZERO_CC_N_ABS                0x02U
 #define ZERO_CC_N_SECT               0x0EU
 #define ZERO_CC_N_EXT                0x01U
+#define ZERO_CC_N_PEXT               0x10U
+#define ZERO_CC_N_WEAK_REF           0x0040U
+#define ZERO_CC_N_WEAK_DEF           0x0080U
 
 /* X86-64 Relocation Types */
 #define ZERO_CC_X86_64_RELOC_UNSIGNED 0U
 #define ZERO_CC_X86_64_RELOC_SIGNED   1U
 #define ZERO_CC_X86_64_RELOC_BRANCH   2U
 #define ZERO_CC_X86_64_RELOC_GOT_LOAD 3U
+#define ZERO_CC_X86_64_RELOC_GOT      4U
+#define ZERO_CC_ARM64_RELOC_UNSIGNED  0U
+#define ZERO_CC_ARM64_RELOC_BRANCH26  2U
+#define ZERO_CC_ARM64_RELOC_PAGE21    3U
+#define ZERO_CC_ARM64_RELOC_PAGEOFF12 4U
+#define ZERO_CC_ARM64_RELOC_GOT_LOAD_PAGE21    5U
+#define ZERO_CC_ARM64_RELOC_GOT_LOAD_PAGEOFF12 6U
 
 #pragma pack(push, 1)
 
@@ -211,6 +222,21 @@ typedef struct {
     uint16_t n_desc;
     uint64_t n_value;
 } ZeroCCNlist64;
+
+typedef struct {
+    uint32_t cmd;
+    uint32_t cmdsize;
+    uint32_t rebase_off;
+    uint32_t rebase_size;
+    uint32_t bind_off;
+    uint32_t bind_size;
+    uint32_t weak_bind_off;
+    uint32_t weak_bind_size;
+    uint32_t lazy_bind_off;
+    uint32_t lazy_bind_size;
+    uint32_t export_off;
+    uint32_t export_size;
+} ZeroCCDyldInfoCommand;
 
 typedef struct {
     int32_t  r_address;

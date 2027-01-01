@@ -614,6 +614,199 @@ int zero_cc_run_pe_file(const char *filepath, int argc, char **argv) {
     return rc;
 }
 
+/* LC_DYLD_INFO_ONLY application (Sprint 1595): rebase defined absolute
+ * pointers by the load slide, bind imported pointers via dlsym. */
+typedef struct {
+    const uint8_t *p;
+    const uint8_t *end;
+} MachoUlebReader;
+
+static uint64_t macho_read_uleb(MachoUlebReader *r) {
+    uint64_t v = 0;
+    int shift = 0;
+    while (r->p < r->end && shift < 64) {
+        uint8_t b = *r->p++;
+        v |= (uint64_t)(b & 0x7F) << shift;
+        if (!(b & 0x80)) break;
+        shift += 7;
+    }
+    return v;
+}
+
+static int64_t macho_read_sleb(MachoUlebReader *r) {
+    int64_t v = 0;
+    int shift = 0;
+    uint8_t b = 0;
+    while (r->p < r->end && shift < 64) {
+        b = *r->p++;
+        v |= (int64_t)(b & 0x7F) << shift;
+        shift += 7;
+        if (!(b & 0x80)) break;
+    }
+    if (shift < 64 && (b & 0x40)) v |= -(1LL << shift);
+    return v;
+}
+
+static void (*g_macho_atexit_fns[64])(void *);
+static void *g_macho_atexit_args[64];
+static int g_macho_atexit_count;
+static int macho_atexit(void (*fn)(void)) {
+    if (g_macho_atexit_count < 64) {
+        g_macho_atexit_fns[g_macho_atexit_count] = (void (*)(void *))fn;
+        g_macho_atexit_args[g_macho_atexit_count++] = NULL;
+    }
+    return 0;
+}
+static int macho_cxa_atexit(void (*fn)(void *), void *arg, void *dso) {
+    (void)dso;
+    if (g_macho_atexit_count < 64) {
+        g_macho_atexit_fns[g_macho_atexit_count] = fn;
+        g_macho_atexit_args[g_macho_atexit_count++] = arg;
+    }
+    return 0;
+}
+
+static void *macho_resolve_import(const char *sym_name) {
+    const char *clean = sym_name[0] == '_' ? sym_name + 1 : sym_name;
+    if (strcmp(clean, "exit") == 0) return (void *)macho_exit;
+    if (strcmp(clean, "abort") == 0) return (void *)macho_abort;
+    /* Guest handlers must run before the image is unmapped, not at host exit. */
+    if (strcmp(clean, "atexit") == 0) return (void *)macho_atexit;
+    if (strcmp(clean, "__cxa_atexit") == 0) return (void *)macho_cxa_atexit;
+    void *resolved = dlsym(RTLD_DEFAULT, clean);
+    if (!resolved && sym_name[0] == '_') resolved = dlsym(RTLD_DEFAULT, sym_name);
+    return resolved;
+}
+
+static void macho_apply_rebase(const uint8_t *stream, uint32_t size,
+                               const ZeroCCSegmentCommand64 *segs, uint32_t nsegs,
+                               uintptr_t base, uint64_t min_vm, int64_t slide) {
+    MachoUlebReader r = { stream, stream + size };
+    uint32_t seg_index = 0;
+    uint64_t seg_off = 0;
+    while (r.p < r.end) {
+        uint8_t op = *r.p++;
+        uint8_t imm = op & 0x0F;
+        switch (op & 0xF0) {
+        case 0x00: return; /* DONE */
+        case 0x10: break;  /* SET_TYPE_IMM */
+        case 0x20:         /* SET_SEGMENT_AND_OFFSET_ULEB */
+            seg_index = imm;
+            seg_off = macho_read_uleb(&r);
+            break;
+        case 0x30: seg_off += macho_read_uleb(&r); break; /* ADD_ADDR_ULEB */
+        case 0x40: seg_off += (uint64_t)imm * 8; break;   /* ADD_ADDR_IMM_SCALED */
+        case 0x50: /* DO_REBASE_IMM_TIMES */
+        case 0x60: { /* DO_REBASE_ULEB_TIMES */
+            uint64_t count = (op & 0xF0) == 0x50 ? imm : macho_read_uleb(&r);
+            for (uint64_t i = 0; i < count; i++) {
+                if (seg_index < nsegs && seg_off + 8 <= segs[seg_index].vmsize) {
+                    uint64_t *slot = (uint64_t *)(base +
+                        (segs[seg_index].vmaddr - min_vm) + seg_off);
+                    *slot = (uint64_t)((int64_t)*slot + slide);
+                }
+                seg_off += 8;
+            }
+            break;
+        }
+        case 0x70: { /* DO_REBASE_ADD_ADDR_ULEB */
+            if (seg_index < nsegs && seg_off + 8 <= segs[seg_index].vmsize) {
+                uint64_t *slot = (uint64_t *)(base +
+                    (segs[seg_index].vmaddr - min_vm) + seg_off);
+                *slot = (uint64_t)((int64_t)*slot + slide);
+            }
+            seg_off += macho_read_uleb(&r) + 8;
+            break;
+        }
+        case 0x80: { /* DO_REBASE_ULEB_TIMES_SKIPPING_ULEB */
+            uint64_t count = macho_read_uleb(&r);
+            uint64_t skip = macho_read_uleb(&r);
+            for (uint64_t i = 0; i < count; i++) {
+                if (seg_index < nsegs && seg_off + 8 <= segs[seg_index].vmsize) {
+                    uint64_t *slot = (uint64_t *)(base +
+                        (segs[seg_index].vmaddr - min_vm) + seg_off);
+                    *slot = (uint64_t)((int64_t)*slot + slide);
+                }
+                seg_off += skip + 8;
+            }
+            break;
+        }
+        default: return;
+        }
+    }
+}
+
+static int macho_apply_bind(const uint8_t *stream, uint32_t size,
+                             const ZeroCCSegmentCommand64 *segs, uint32_t nsegs,
+                             uintptr_t base, uint64_t min_vm, bool weak_stream) {
+    MachoUlebReader r = { stream, stream + size };
+    uint32_t seg_index = 0;
+    uint64_t seg_off = 0;
+    int64_t addend = 0;
+    const char *symbol = "";
+    bool weak_import = weak_stream;
+    int unresolved = 0;
+    while (r.p < r.end) {
+        uint8_t op = *r.p++;
+        uint8_t imm = op & 0x0F;
+        switch (op & 0xF0) {
+        case 0x00: return unresolved; /* DONE */
+        case 0x10: break;  /* SET_DYLIB_ORDINAL_IMM */
+        case 0x20: (void)macho_read_uleb(&r); break; /* SET_DYLIB_ORDINAL_ULEB */
+        case 0x30: break;  /* SET_DYLIB_SPECIAL_IMM */
+        case 0x40:         /* SET_SYMBOL_TRAILING_FLAGS_IMM */
+            weak_import = weak_stream || (imm & 1) != 0;
+            symbol = (const char *)r.p;
+            while (r.p < r.end && *r.p) r.p++;
+            if (r.p < r.end) r.p++;
+            break;
+        case 0x50: break;  /* SET_TYPE_IMM */
+        case 0x60: addend = macho_read_sleb(&r); break; /* SET_ADDEND_SLEB */
+        case 0x70:         /* SET_SEGMENT_AND_OFFSET_ULEB */
+            seg_index = imm;
+            seg_off = macho_read_uleb(&r);
+            break;
+        case 0x80: seg_off += macho_read_uleb(&r); break; /* ADD_ADDR_ULEB */
+        case 0x90: /* DO_BIND */
+        case 0xA0: /* DO_BIND_ADD_ADDR_ULEB */
+        case 0xB0: { /* DO_BIND_ADD_ADDR_IMM_SCALED */
+            if (seg_index < nsegs && seg_off + 8 <= segs[seg_index].vmsize) {
+                void *resolved = macho_resolve_import(symbol);
+                if (!resolved && !weak_import) {
+                    fprintf(stderr, "zerocc: foreign loader: undefined symbol '%s'\n", symbol);
+                    unresolved++;
+                }
+                uint64_t *slot = (uint64_t *)(base +
+                    (segs[seg_index].vmaddr - min_vm) + seg_off);
+                *slot = (uint64_t)(uintptr_t)resolved + (uint64_t)addend;
+            }
+            if ((op & 0xF0) == 0x90) seg_off += 8;
+            else if ((op & 0xF0) == 0xA0) seg_off += macho_read_uleb(&r) + 8;
+            else seg_off += (uint64_t)imm * 8 + 8;
+            addend = 0;
+            break;
+        }
+        case 0xC0: { /* DO_BIND_ULEB_TIMES_SKIPPING_ULEB */
+            uint64_t count = macho_read_uleb(&r);
+            uint64_t skip = macho_read_uleb(&r);
+            void *resolved = macho_resolve_import(symbol);
+            for (uint64_t i = 0; i < count; i++) {
+                if (seg_index < nsegs && seg_off + 8 <= segs[seg_index].vmsize) {
+                    uint64_t *slot = (uint64_t *)(base +
+                        (segs[seg_index].vmaddr - min_vm) + seg_off);
+                    *slot = (uint64_t)(uintptr_t)resolved + (uint64_t)addend;
+                }
+                seg_off += skip + 8;
+            }
+            addend = 0;
+            break;
+        }
+        default: return unresolved;
+        }
+    }
+    return unresolved;
+}
+
 int zero_cc_run_macho_mem(const uint8_t *macho_data, size_t macho_size, int argc, char **argv) {
     if (!macho_data || macho_size < sizeof(uint32_t)) {
         fprintf(stderr, "zerocc: foreign loader: invalid Mach-O file size\n");
@@ -685,6 +878,11 @@ int zero_cc_run_macho_mem(const uint8_t *macho_data, size_t macho_size, int argc
     bool found_entry = false;
     uint32_t symoff = 0, nsyms = 0, stroff = 0, strsize = 0;
     uint32_t indirectsymoff = 0, nindirectsyms = 0;
+    ZeroCCDyldInfoCommand dyld_info;
+    memset(&dyld_info, 0, sizeof(dyld_info));
+    bool have_dyld_info = false;
+    ZeroCCSegmentCommand64 segs[16];
+    uint32_t nsegs = 0;
 
     /* Pass 1: find VM extent, LC_MAIN, LC_SYMTAB, LC_DYSYMTAB */
     for (uint32_t i = 0; i < ncmds; i++) {
@@ -695,9 +893,15 @@ int zero_cc_run_macho_mem(const uint8_t *macho_data, size_t macho_size, int argc
 
         if (cmd == ZERO_CC_LC_SEGMENT_64) {
             const ZeroCCSegmentCommand64 *seg = (const ZeroCCSegmentCommand64 *)(macho_data + cur_off);
+            if (nsegs < 16) segs[nsegs++] = *seg;
             if (strcmp(seg->segname, "__PAGEZERO") != 0 && seg->vmsize > 0) {
                 if (seg->vmaddr < min_vm) min_vm = seg->vmaddr;
                 if (seg->vmaddr + seg->vmsize > max_vm) max_vm = seg->vmaddr + seg->vmsize;
+            }
+        } else if (cmd == ZERO_CC_LC_DYLD_INFO_ONLY) {
+            if (cmdsz >= sizeof(ZeroCCDyldInfoCommand)) {
+                memcpy(&dyld_info, macho_data + cur_off, sizeof(dyld_info));
+                have_dyld_info = true;
             }
         } else if (cmd == ZERO_CC_LC_MAIN) {
             const ZeroCCEntryPointCommand *ep = (const ZeroCCEntryPointCommand *)(macho_data + cur_off);
@@ -800,17 +1004,7 @@ int zero_cc_run_macho_mem(const uint8_t *macho_data, size_t macho_size, int argc
                                 const char *sym_name = strtab + sym->n_strx;
                                 const char *clean_name = (sym_name[0] == '_') ? sym_name + 1 : sym_name;
 
-                                void *resolved = NULL;
-                                if (strcmp(clean_name, "exit") == 0) {
-                                    resolved = (void *)macho_exit;
-                                } else if (strcmp(clean_name, "abort") == 0) {
-                                    resolved = (void *)macho_abort;
-                                } else {
-                                    resolved = dlsym(RTLD_DEFAULT, clean_name);
-                                    if (!resolved && sym_name[0] == '_') {
-                                        resolved = dlsym(RTLD_DEFAULT, sym_name);
-                                    }
-                                }
+                                void *resolved = macho_resolve_import(sym_name);
 
                                 if (resolved) {
                                     uint64_t *ptr_slot = (uint64_t *)(slot_base + p * 8);
@@ -823,6 +1017,25 @@ int zero_cc_run_macho_mem(const uint8_t *macho_data, size_t macho_size, int argc
             }
             cur_off += cmdsz;
         }
+    }
+
+    /* Pass 2c: LC_DYLD_INFO_ONLY rebase/bind (Sprint 1595). */
+    if (have_dyld_info) {
+        int64_t slide = (int64_t)base - (int64_t)min_vm;
+        if (dyld_info.rebase_size && dyld_info.rebase_off + dyld_info.rebase_size <= macho_size)
+            macho_apply_rebase(macho_data + dyld_info.rebase_off, dyld_info.rebase_size,
+                               segs, nsegs, base, min_vm, slide);
+        if (dyld_info.bind_size && dyld_info.bind_off + dyld_info.bind_size <= macho_size) {
+            if (macho_apply_bind(macho_data + dyld_info.bind_off, dyld_info.bind_size,
+                                 segs, nsegs, base, min_vm, false) > 0) {
+                munmap(mapped, total_vmsize);
+                return -1;
+            }
+        }
+        if (dyld_info.weak_bind_size &&
+            dyld_info.weak_bind_off + dyld_info.weak_bind_size <= macho_size)
+            macho_apply_bind(macho_data + dyld_info.weak_bind_off, dyld_info.weak_bind_size,
+                             segs, nsegs, base, min_vm, true);
     }
 
     /* Pass 3: set protections */
@@ -855,10 +1068,15 @@ int zero_cc_run_macho_mem(const uint8_t *macho_data, size_t macho_size, int argc
 
     int res = 0;
     g_macho_exit_code = 0;
+    g_macho_atexit_count = 0;
     if (setjmp(g_macho_exit_env) == 0) {
         res = entry_fn(argc, argv);
     } else {
         res = g_macho_exit_code;
+    }
+    while (g_macho_atexit_count > 0) {
+        int idx = --g_macho_atexit_count;
+        g_macho_atexit_fns[idx](g_macho_atexit_args[idx]);
     }
 
     munmap(mapped, total_vmsize);
