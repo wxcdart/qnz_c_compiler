@@ -83,15 +83,15 @@ void emit_function_label_asm(ZeroCCCompiler *c) {
          * target it) and __asm-labeled functions under their label;
          * printing the plain name left both undefined in the -S twin
          * (Sprint 569). */
-        zc_emit_asm_sym_binding_vis(out, zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]),
+        zc_emit_asm_sym_binding_vis_target(out, zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]),
                                     c->syms.functions[func_idx].is_static,
                                     c->syms.functions[func_idx].is_weak,
-                                    c->syms.functions[func_idx].visibility);
+                                    c->syms.functions[func_idx].visibility, c->tgt.is_darwin);
         if (c->tgt.isa == ISA_AARCH32) {
             if (c->tgt.is_thumb) fprintf(out, "\t.thumb_func\n");
             else fprintf(out, "\t.type %s, %%function\n", zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]));
         }
-        fprintf(out, "%s:\n", zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]));
+        fprintf(out, "%s%s:\n", c->tgt.is_darwin ? "_" : "", zero_cc_fn_emit_symbol(&c->syms.functions[func_idx]));
         fflush(out);
     }
 }

@@ -167,10 +167,11 @@ static inline void zc_x86_emit_mov_global_asm(const ZeroCCCompiler *c, FILE *out
                                               const char *dst_name,
                                               const char *symbol_name) {
     ZcAddrMatClass cls = zc_classify_addr_mat(c, symbol_name, false);
+    const char *pfx = c->tgt.is_darwin ? "_" : "";
     if (cls == ZC_ADDR_GOT_PCREL) {
-        fprintf(out, "\tmovq\t%s@GOTPCREL(%%rip),%%%s\n", symbol_name, dst_name);
+        fprintf(out, "\tmovq\t%s%s@GOTPCREL(%%rip),%%%s\n", pfx, symbol_name, dst_name);
     } else {
-        fprintf(out, "\tleaq\t%s(%%rip),%%%s\n", symbol_name, dst_name);
+        fprintf(out, "\tleaq\t%s%s(%%rip),%%%s\n", pfx, symbol_name, dst_name);
     }
 }
 
@@ -194,6 +195,17 @@ static inline void zc_a64_emit_mov_global_asm(const ZeroCCCompiler *c, FILE *out
                                               const char *dst_name,
                                               const char *symbol_name) {
     ZcAddrMatClass cls = zc_classify_addr_mat(c, symbol_name, false);
+    if (c->tgt.is_darwin) {
+        /* Darwin arm64: @PAGE/@PAGEOFF, GOT via @GOTPAGE/@GOTPAGEOFF. */
+        if (cls == ZC_ADDR_GOT_PCREL) {
+            fprintf(out, "\tadrp\t%s, _%s@GOTPAGE\n", dst_name, symbol_name);
+            fprintf(out, "\tldr\t%s, [%s, _%s@GOTPAGEOFF]\n", dst_name, dst_name, symbol_name);
+        } else {
+            fprintf(out, "\tadrp\t%s, _%s@PAGE\n", dst_name, symbol_name);
+            fprintf(out, "\tadd\t%s, %s, _%s@PAGEOFF\n", dst_name, dst_name, symbol_name);
+        }
+        return;
+    }
     if (cls == ZC_ADDR_GOT_PCREL) {
         fprintf(out, "\tadrp\t%s, :got:%s\n", dst_name, symbol_name);
         fprintf(out, "\tldr\t%s, [%s, :got_lo12:%s]\n", dst_name, dst_name, symbol_name);

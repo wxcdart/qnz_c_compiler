@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Sprint 1596: Darwin startup, entry, and assembly text.
+  Constructors/destructors emit `__mod_init_func`/`__mod_term_func`
+  sections in ELF-matching priority order (dtors exact reverse)
+  instead of refusing; the foreign loader runs them and calls the
+  entry as `main(argc, argv, envp, apple)` with a default
+  `argc`/`argv`. `-S` with a Darwin target now produces Darwin
+  assembly text only (leading-underscore symbols, `__TEXT`/`__DATA`
+  section directives, `@GOTPCREL`/`@PAGE` spellings) instead of a
+  binary Mach-O header followed by ELF-flavored text; the same
+  binary-header corruption is fixed for PE `-S`.
+
 - Sprint 1595: Mach-O executables and dylibs now relocate and bind.
   Darwin routes through the Joint 10 PIC classification
   unconditionally (defined symbols RIP-relative/adrp+add, extern and

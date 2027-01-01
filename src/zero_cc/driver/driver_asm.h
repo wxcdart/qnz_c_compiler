@@ -382,4 +382,113 @@ static inline void emit_asm_data_sections(ZeroCCCompiler *comp) {
     comp->asm_st.out = NULL;
 }
 
+
+/* Darwin -S data sections (Sprint 1596): __TEXT,__cstring /
+ * __DATA,__data / __DATA,__bss / __mod_init_func / __mod_term_func
+ * with leading-underscore symbols. Text emission already happened. */
+static inline void emit_asm_data_sections_darwin(ZeroCCCompiler *comp) {
+    FILE *out = comp->asm_st.out;
+    if (!out) return;
+    if (comp->out.rodata_section.length > 0) {
+        fprintf(out, "\t.section\t__TEXT,__cstring,cstring_literals\n");
+        fprintf(out, ".Lrodata:\n");
+        const uint8_t *ro = (const uint8_t *)comp->out.rodata_section.data;
+        for (size_t i = 0; i < comp->out.rodata_section.length; i++)
+            fprintf(out, "\t.byte\t0x%02x\n", ro[i]);
+    }
+    const uint8_t *data_buf = (const uint8_t *)comp->out.data_section.data;
+    size_t data_len = comp->out.data_section.length;
+    bool any_data = data_len > 0;
+    if (any_data) {
+        fprintf(out, "\t.section\t__DATA,__data\n");
+        size_t cur = 0;
+        for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+            ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
+            if (!gv->name[0] || gv->is_tls || gv->is_bss || gv->alias_target[0] ||
+                gv->lto_eliminated || gv->is_extern) continue;
+            while (cur < gv->data_offset && cur < data_len)
+                fprintf(out, "\t.byte\t0x%02x\n", data_buf[cur++]);
+            size_t align = gv->type.align ? gv->type.align : 8;
+            int p2 = 0; while ((1ULL << p2) < align) p2++;
+            fprintf(out, "\t.p2align\t%d\n", p2);
+            zc_emit_asm_sym_binding_vis_darwin(out, gv->name, gv->is_static,
+                                               gv->is_weak, gv->visibility);
+            fprintf(out, "_%s:\n", gv->name);
+            size_t end = gv->data_offset + gv->size;
+            size_t pos = gv->data_offset;
+            while (pos < end) {
+                ZeroCCDataReloc *mr = NULL;
+                for (size_t r = 0; r < comp->out.data_reloc_count; r++)
+                    if (comp->out.data_relocs[r].data_patch_offset == pos) {
+                        mr = &comp->out.data_relocs[r]; break;
+                    }
+                if (mr && pos + 8 <= end) {
+                    if (mr->target_kind == 0)
+                        fprintf(out, "\t.quad\t.Lrodata+%zu\n",
+                                mr->rodata_offset + mr->target_data_offset);
+                    else if (mr->target_kind == 1 &&
+                             mr->target_global_idx >= 0 &&
+                             mr->target_global_idx < (int)comp->syms.global_var_count)
+                        fprintf(out, "\t.quad\t_%s\n",
+                                comp->syms.global_vars[mr->target_global_idx].name);
+                    else if ((mr->target_kind == 2 || mr->target_kind == 3) &&
+                             mr->target_extern_name[0])
+                        fprintf(out, "\t.quad\t_%s\n", mr->target_extern_name);
+                    else if (mr->target_kind == 4 && mr->target_extern_name[0])
+                        fprintf(out, "\t.quad\t_%s\n", mr->target_extern_name);
+                    else
+                        fprintf(out, "\t.quad\t0\n");
+                    pos += 8;
+                } else {
+                    fprintf(out, "\t.byte\t0x%02x\n", pos < data_len ? data_buf[pos] : 0);
+                    pos++;
+                }
+            }
+            cur = end;
+        }
+        while (cur < data_len) fprintf(out, "\t.byte\t0x%02x\n", data_buf[cur++]);
+    }
+    bool any_bss = false;
+    for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+        ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
+        if (gv->name[0] && gv->is_bss && !gv->is_tls && !gv->alias_target[0] &&
+            !gv->lto_eliminated && !gv->is_extern) any_bss = true;
+    }
+    if (any_bss) {
+        fprintf(out, "\t.section\t__DATA,__bss\n");
+        for (size_t i = 0; i < comp->syms.global_var_count; i++) {
+            ZeroCCGlobalVar *gv = &comp->syms.global_vars[i];
+            if (!gv->name[0] || !gv->is_bss || gv->is_tls || gv->alias_target[0] ||
+                gv->lto_eliminated || gv->is_extern) continue;
+            size_t align = gv->type.align ? gv->type.align : 8;
+            int p2 = 0; while ((1ULL << p2) < align) p2++;
+            fprintf(out, "\t.p2align\t%d\n", p2);
+            zc_emit_asm_sym_binding_vis_darwin(out, gv->name, gv->is_static,
+                                               gv->is_weak, gv->visibility);
+            fprintf(out, "_%s:\n\t.zero\t%zu\n", gv->name, gv->size);
+        }
+    }
+    for (int kind = 0; kind < 2; kind++) {
+        uint32_t offs[256];
+        size_t n = zc_startup_offsets(comp, kind, offs, 256);
+        if (!n) continue;
+        fprintf(out, "\t.section\t__DATA,%s,mod_%s_func_pointers\n\t.p2align\t3\n",
+                kind == ZC_STARTUP_CTOR ? "__mod_init_func" : "__mod_term_func",
+                kind == ZC_STARTUP_CTOR ? "init" : "term");
+        /* Emit in run order by matching offsets back to functions. */
+        for (size_t k = 0; k < n && k < 256; k++) {
+            for (size_t i = 0; i < comp->syms.function_count; i++) {
+                ZeroCCFunction *fn = &comp->syms.functions[i];
+                if (zc_emits_startup(fn, kind) && fn->text_offset == offs[k]) {
+                    fprintf(out, "\t.quad\t_%s\n", zero_cc_fn_emit_symbol(fn));
+                    break;
+                }
+            }
+        }
+    }
+    fprintf(out, "\t.section\t__TEXT,__text\n");
+    fclose(out);
+    comp->asm_st.out = NULL;
+}
+
 #endif /* ZERO_CC_DRIVER_DRIVER_ASM_H */

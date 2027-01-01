@@ -23,4 +23,23 @@ static inline void zc_emit_asm_sym_binding_vis(FILE *out, const char *name,
     }
 }
 
+/* Darwin spelling: leading underscore, .private_extern for hidden,
+ * .weak_definition for weak definitions (Sprint 1596). */
+static inline void zc_emit_asm_sym_binding_vis_darwin(FILE *out, const char *name,
+                                                      bool is_static, int is_weak,
+                                                      uint8_t visibility) {
+    if (is_static) return;
+    if (visibility == ZC_SYM_VIS_HIDDEN || visibility == ZC_SYM_VIS_INTERNAL)
+        fprintf(out, "\t.private_extern\t_%s\n", name);
+    fprintf(out, "\t.globl\t_%s\n", name);
+    if (is_weak) fprintf(out, "\t.weak_definition\t_%s\n", name);
+}
+
+static inline void zc_emit_asm_sym_binding_vis_target(FILE *out, const char *name,
+                                                      bool is_static, int is_weak,
+                                                      uint8_t visibility, bool is_darwin) {
+    if (is_darwin) zc_emit_asm_sym_binding_vis_darwin(out, name, is_static, is_weak, visibility);
+    else zc_emit_asm_sym_binding_vis(out, name, is_static, is_weak, visibility);
+}
+
 #endif /* ZERO_CC_IR_ASM_SYM_VIS_H */

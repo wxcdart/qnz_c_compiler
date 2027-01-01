@@ -112,7 +112,6 @@ char *read_file(const char *path) {
 
     return buf;
 }
-
 /* Run the preprocessor with the CLI-provided -I include dirs and -D
  * defines (Sprint 41).  Both are optional; with neither present this
  * is exactly the old `zero_cc_preprocess(source, NULL)` behavior.
@@ -1028,7 +1027,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
             zero_cc_compiler_free(comp);
             return 1;
         }
-        if (comp->tgt.isa == ISA_AARCH32) {
+        if (opts->is_macho) fprintf(comp->asm_st.out, "\t.section\t__TEXT,__text\n"); if (comp->tgt.isa == ISA_AARCH32) {
             if (comp->tgt.is_thumb) {
                 fprintf(comp->asm_st.out, "\t.syntax\tunified\n\t.thumb\n%s", zc_a32_softfp(comp) ? "\t.fpu\tsoftvfp\n" : "");
             } else {
@@ -1072,6 +1071,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         return 1;
     }
 
+    if (opts->emit_asm && opts->is_macho) { emit_asm_data_sections_darwin(comp); return 0; } if (opts->emit_asm && opts->is_pe) { emit_asm_data_sections(comp); return 0; }
     if (opts->is_pe) {
         if (!zero_cc_pe_write_coff_obj_from_comp(output_path, comp)) {
             fprintf(stderr, "zerocc: error writing COFF object file: %s\n", output_path);

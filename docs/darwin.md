@@ -70,7 +70,8 @@ structural claims. Active and parked claims live in
 Each row was reproduced by execution or byte inspection; none of
 these diagnosed at compile time. Rows 1, 3, and 4 were resolved by
 Sprint 1595 (row 4 now diagnoses; thread-vars remain stage 5 work)
-and row 2 by Sprint 1594; the table stays as the inventory record.
+row 2 by Sprint 1594, and rows 5 and 6 by Sprint 1596; the
+table stays as the inventory record.
 
 | # | Shape | Observed | Root cause |
 | --- | --- | --- | --- |
@@ -170,7 +171,7 @@ probe shapes (globals, bss, pointer initializers, extern data,
 multi-TU, multi-object) execute in the foreign loader; structural
 checks pin the dyld-info streams.
 
-### Stage 3 — Startup and entry (Sprint 1596)
+### Stage 3 — Startup and entry (Sprint 1596, landed)
 
 `__mod_init_func`/`__mod_term_func` constructors/destructors with
 ELF-matching priority order, foreign-loader entry called as

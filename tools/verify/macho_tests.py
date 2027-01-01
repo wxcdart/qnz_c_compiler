@@ -902,6 +902,45 @@ def test_darwin_relocations():
                proc.stderr + (run.stderr if run else ""))
 
 
+def test_darwin_startup_entry_asm():
+    """Sprint 1596: mod_init/mod_term, entry args, Darwin -S."""
+    with tempfile.TemporaryDirectory() as td:
+        def build_run(name, src_text):
+            src = Path(td) / "t.c"; exe = Path(td) / "t.macho"
+            src.write_text(src_text + "\n")
+            proc = subprocess.run([str(ZEROCC), "--target=x86_64-apple-darwin",
+                                   str(src), "-o", str(exe)],
+                                  capture_output=True, text=True)
+            if proc.returncode != 0:
+                report(name, False, proc.stderr)
+                return None
+            return subprocess.run([str(ZEROCC), "--run", str(exe)],
+                                  capture_output=True, text=True)
+        run = build_run("ctor/dtor compile",
+                        "static int x;"
+                        "__attribute__((constructor(200))) static void c2(void){x+=2;}"
+                        "__attribute__((constructor(100))) static void c1(void){x+=40;}"
+                        "__attribute__((destructor)) static void d(void){x=0;}"
+                        "int main(void){return x;}")
+        report("ctor priority order executes", run is not None and run.returncode == 42,
+               f"{run.returncode if run else None}")
+        run = build_run("envp compile",
+                        "int main(int argc,char**argv,char**envp){"
+                        "return argc==1 && argv[0] && !argv[1] && envp && envp[0] ? 42 : 1;}")
+        report("entry argc/argv/envp", run is not None and run.returncode == 42,
+               f"{run.returncode if run else None}")
+        src = Path(td) / "s.c"; asm = Path(td) / "s.s"
+        src.write_text('int g=40; int printf(const char*,...);'
+                       'int main(void){printf("%d\\n",g); return g+2;}\n')
+        proc = subprocess.run([str(ZEROCC), "--target=x86_64-apple-darwin", "-S",
+                               str(src), "-o", str(asm)], capture_output=True, text=True)
+        text = asm.read_text(errors="replace") if asm.exists() else ""
+        report("Darwin -S is text with mangled symbols",
+               proc.returncode == 0 and "_main:" in text and "call\t_printf" in text
+               and "_g(%rip)" in text and "__DATA,__data" in text
+               and "\xcf\xfa" not in text, proc.stderr + text[:200])
+
+
 def main():
     print("=== macOS Mach-O 64-bit Verification Battery ===")
     test_macho_exe_headers()
@@ -923,6 +962,7 @@ def main():
     test_macho_gc_sections()
     test_darwin_target_identity()
     test_darwin_relocations()
+    test_darwin_startup_entry_asm()
 
     print(f"\nResult: {passed} passed, {failed} failed")
     if failed > 0:

@@ -497,6 +497,8 @@ typedef struct {
     const MachoImport *imports; uint32_t import_count;
     const uint64_t *rebase_offs; uint32_t rebase_count; /* __DATA-relative */
     const MachoBindEntry *binds; uint32_t bind_count;   /* data pointers */
+    const uint32_t *init_offsets; uint32_t init_count;  /* ctor text offsets, run order */
+    const uint32_t *term_offsets; uint32_t term_count;  /* dtor text offsets, run order */
     const char **extra_dylibs; uint32_t extra_count;
 } MachoImage;
 
@@ -505,7 +507,8 @@ typedef struct {
     uint32_t text_sec_off, stubs_off, rodata_off, text_filesize;
     uint32_t data_fileoff, data_filesize;
     uint64_t data_vmsize;
-    uint32_t la_seg_off, got_seg_off, data_seg_off, bss_seg_off;
+    uint32_t la_seg_off, got_seg_off, init_seg_off, term_seg_off;
+    uint32_t data_seg_off, bss_seg_off;
     uint32_t text_nsects, data_nsects, ncmds, sizeofcmds;
     uint32_t data_seg_index;
     bool has_data;
@@ -519,6 +522,7 @@ static void macho_layout_compute(const MachoImage *img, MachoLayout *lay) {
     uint32_t got_size = img->got_count * 8;
     lay->text_nsects = 1 + (stubs_size ? 1 : 0) + (img->rodata_size ? 1 : 0);
     lay->data_nsects = (la_size ? 1 : 0) + (got_size ? 1 : 0) +
+                       (img->init_count ? 1 : 0) + (img->term_count ? 1 : 0) +
                        (img->data_size ? 1 : 0) + (img->bss_size ? 1 : 0);
     lay->has_data = lay->data_nsects > 0;
     uint32_t extra_bytes = 0;
@@ -553,6 +557,8 @@ static void macho_layout_compute(const MachoImage *img, MachoLayout *lay) {
     uint32_t dcur = 0;
     if (la_size) { lay->la_seg_off = dcur; dcur = macho_align_up(dcur + la_size, 16); }
     if (got_size) { lay->got_seg_off = dcur; dcur = macho_align_up(dcur + got_size, 16); }
+    if (img->init_count) { lay->init_seg_off = dcur; dcur = macho_align_up(dcur + img->init_count * 8, 16); }
+    if (img->term_count) { lay->term_seg_off = dcur; dcur = macho_align_up(dcur + img->term_count * 8, 16); }
     if (img->data_size) { lay->data_seg_off = dcur; dcur += (uint32_t)img->data_size; }
     if (img->bss_size) { lay->bss_seg_off = dcur; dcur += (uint32_t)img->bss_size; }
     lay->data_filesize = lay->has_data ?
@@ -648,13 +654,15 @@ static bool macho_write_image(const char *filename, const MachoImage *img) {
     uint32_t stub_inst = (cpu == ZERO_CC_CPU_TYPE_ARM64) ? 12 : 6;
 
     /* Rebase set: caller data pointers + defined GOT slots. */
-    uint32_t nrebase = img->rebase_count;
+    uint32_t nrebase = img->rebase_count + img->init_count + img->term_count;
     for (uint32_t i = 0; i < img->got_count; i++) if (!img->got[i].is_bind) nrebase++;
     uint64_t *rebase = calloc(nrebase ? nrebase : 1, sizeof(uint64_t));
     uint32_t ri = 0;
     for (uint32_t i = 0; i < img->rebase_count; i++) rebase[ri++] = img->rebase_offs[i];
     for (uint32_t i = 0; i < img->got_count; i++)
         if (!img->got[i].is_bind) rebase[ri++] = lay.got_seg_off + i * 8;
+    for (uint32_t i = 0; i < img->init_count; i++) rebase[ri++] = lay.init_seg_off + i * 8;
+    for (uint32_t i = 0; i < img->term_count; i++) rebase[ri++] = lay.term_seg_off + i * 8;
     qsort(rebase, nrebase, sizeof(uint64_t), macho_cmp_u64);
     MachoStream rebase_s = {0}, bind_s = {0}, weak_s = {0};
     macho_encode_rebase(&rebase_s, lay.data_seg_index, rebase, nrebase);
@@ -698,6 +706,8 @@ static bool macho_write_image(const char *filename, const MachoImage *img) {
             ord = lay.text_nsects;
             if (img->stub_count) ord++;
             if (img->got_count) ord++;
+            if (img->init_count) ord++;
+            if (img->term_count) ord++;
             ord += (d->kind == 3) ? 1 : (img->data_size ? 2 : 1);
         }
         syms[i].n_sect = (uint8_t)ord;
@@ -843,6 +853,26 @@ static bool macho_write_image(const char *filename, const MachoImage *img) {
             sec.reserved1 = img->stub_count;
             fwrite(&sec, sizeof(sec), 1, f);
         }
+        if (img->init_count) {
+            memset(&sec, 0, sizeof(sec));
+            snprintf(sec.sectname, sizeof(sec.sectname), "__mod_init_func");
+            snprintf(sec.segname, sizeof(sec.segname), "__DATA");
+            sec.addr = lay.data_vmaddr + lay.init_seg_off;
+            sec.size = img->init_count * 8;
+            sec.offset = lay.data_fileoff + lay.init_seg_off; sec.align = 3;
+            sec.flags = ZERO_CC_MACHO_S_MOD_INIT_FUNC_POINTERS;
+            fwrite(&sec, sizeof(sec), 1, f);
+        }
+        if (img->term_count) {
+            memset(&sec, 0, sizeof(sec));
+            snprintf(sec.sectname, sizeof(sec.sectname), "__mod_term_func");
+            snprintf(sec.segname, sizeof(sec.segname), "__DATA");
+            sec.addr = lay.data_vmaddr + lay.term_seg_off;
+            sec.size = img->term_count * 8;
+            sec.offset = lay.data_fileoff + lay.term_seg_off; sec.align = 3;
+            sec.flags = ZERO_CC_MACHO_S_MOD_TERM_FUNC_POINTERS;
+            fwrite(&sec, sizeof(sec), 1, f);
+        }
         if (img->data_size) {
             memset(&sec, 0, sizeof(sec));
             snprintf(sec.sectname, sizeof(sec.sectname), "__data");
@@ -976,6 +1006,20 @@ static bool macho_write_image(const char *filename, const MachoImage *img) {
                 fwrite(&v, 8, 1, f);
             }
         }
+        if (img->init_count) {
+            macho_pad_to(f, lay.data_fileoff + lay.init_seg_off);
+            for (uint32_t i = 0; i < img->init_count; i++) {
+                uint64_t v = lay.text_vmaddr + lay.text_sec_off + img->init_offsets[i];
+                fwrite(&v, 8, 1, f);
+            }
+        }
+        if (img->term_count) {
+            macho_pad_to(f, lay.data_fileoff + lay.term_seg_off);
+            for (uint32_t i = 0; i < img->term_count; i++) {
+                uint64_t v = lay.text_vmaddr + lay.text_sec_off + img->term_offsets[i];
+                fwrite(&v, 8, 1, f);
+            }
+        }
         if (img->data_size) {
             macho_pad_to(f, lay.data_fileoff + lay.data_seg_off);
             fwrite(img->data, 1, img->data_size, f);
@@ -1103,7 +1147,7 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
                                          ZeroCCCompiler *comp,
                                          const ZeroCCMachoOptions *opts)
 {
-    if (!filename || !comp || zc_reject_startup(comp, "macho", "--macho")) return false;
+    if (!filename || !comp) return false;
     bool is_dylib = opts ? opts->is_dylib : false;
     uint32_t cpu = (opts && opts->cputype) ? opts->cputype :
                    ((comp->tgt.isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64
@@ -1215,6 +1259,15 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
     img.data_size = data_size; img.bss_size = bss_size;
     img.entry_offset = entry_offset;
     img.stub_count = nstubs; img.got_count = ngot;
+    uint32_t init_offs[256], term_offs[256];
+    img.init_count = (uint32_t)zc_startup_offsets(comp, ZC_STARTUP_CTOR, init_offs, 256);
+    img.term_count = (uint32_t)zc_startup_offsets(comp, ZC_STARTUP_DTOR, term_offs, 256);
+    if (img.init_count > 256 || img.term_count > 256) {
+        fprintf(stderr, "zerocc: error: too many constructors/destructors for Mach-O\n");
+        free(stubs); free(got); free(imports); free(binds); free(rebases);
+        return false;
+    }
+    img.init_offsets = init_offs; img.term_offsets = term_offs;
     MachoLayout lay;
     macho_layout_compute(&img, &lay);
     for (uint32_t k = 0; k < ngot; k++) {

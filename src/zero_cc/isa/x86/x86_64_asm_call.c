@@ -518,10 +518,10 @@ void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, 
                 r->is_call = true;
                 r->is_tls = false;
             }
-            fprintf(out, "\tjmp\t%s\n", func_name);
+            fprintf(out, "\tjmp\t%s%s\n", c->tgt.is_darwin ? "_" : "", func_name);
             return;
         }
-        fprintf(out, "\tcall\t%s\n", func_name);
+        fprintf(out, "\tcall\t%s%s\n", c->tgt.is_darwin ? "_" : "", func_name);
     }
 
     /* Clean up stack arguments after call */

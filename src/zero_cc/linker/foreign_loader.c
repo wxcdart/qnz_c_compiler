@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <sys/mman.h>
 #include <dlfcn.h>
+extern char **environ;
 #include "zero_cc/linker/pe_writer.h"
 #include "zero_cc/linker/macho_writer.h"
 
@@ -883,6 +884,8 @@ int zero_cc_run_macho_mem(const uint8_t *macho_data, size_t macho_size, int argc
     bool have_dyld_info = false;
     ZeroCCSegmentCommand64 segs[16];
     uint32_t nsegs = 0;
+    uint64_t init_sec_addr = 0, init_sec_size = 0;
+    uint64_t term_sec_addr = 0, term_sec_size = 0;
 
     /* Pass 1: find VM extent, LC_MAIN, LC_SYMTAB, LC_DYSYMTAB */
     for (uint32_t i = 0; i < ncmds; i++) {
@@ -894,6 +897,20 @@ int zero_cc_run_macho_mem(const uint8_t *macho_data, size_t macho_size, int argc
         if (cmd == ZERO_CC_LC_SEGMENT_64) {
             const ZeroCCSegmentCommand64 *seg = (const ZeroCCSegmentCommand64 *)(macho_data + cur_off);
             if (nsegs < 16) segs[nsegs++] = *seg;
+            {
+                const ZeroCCSection64 *secs = (const ZeroCCSection64 *)
+                    (macho_data + cur_off + sizeof(ZeroCCSegmentCommand64));
+                for (uint32_t si = 0; si < seg->nsects &&
+                     cur_off + sizeof(ZeroCCSegmentCommand64) +
+                     (si + 1) * sizeof(ZeroCCSection64) <= macho_size; si++) {
+                    uint32_t stype = secs[si].flags & 0xFF;
+                    if (stype == ZERO_CC_MACHO_S_MOD_INIT_FUNC_POINTERS) {
+                        init_sec_addr = secs[si].addr; init_sec_size = secs[si].size;
+                    } else if (stype == ZERO_CC_MACHO_S_MOD_TERM_FUNC_POINTERS) {
+                        term_sec_addr = secs[si].addr; term_sec_size = secs[si].size;
+                    }
+                }
+            }
             if (strcmp(seg->segname, "__PAGEZERO") != 0 && seg->vmsize > 0) {
                 if (seg->vmaddr < min_vm) min_vm = seg->vmaddr;
                 if (seg->vmaddr + seg->vmsize > max_vm) max_vm = seg->vmaddr + seg->vmsize;
@@ -1061,22 +1078,36 @@ int zero_cc_run_macho_mem(const uint8_t *macho_data, size_t macho_size, int argc
         cur_off += cmdsz;
     }
 
-    /* Execute entry point */
+    /* Execute entry point: dyld LC_MAIN contract is
+     * main(argc, argv, envp, apple). */
     uintptr_t entry_addr = base + entry_off;
-    typedef int (*macho_main_fn)(int, char **);
+    typedef int (*macho_main_fn)(int, char **, char **, char **);
     macho_main_fn entry_fn = (macho_main_fn)entry_addr;
+    static char *default_argv[] = { (char *)"a.out", NULL };
+    static char *apple_argv[] = { NULL };
+    if (argc <= 0 || !argv) { argc = 1; argv = default_argv; }
+    if (init_sec_addr && init_sec_size) {
+        uint64_t *fns = (uint64_t *)(base + (init_sec_addr - min_vm));
+        for (uint64_t i = 0; i < init_sec_size / 8; i++)
+            if (fns[i]) ((void (*)(void))(uintptr_t)fns[i])();
+    }
 
     int res = 0;
     g_macho_exit_code = 0;
     g_macho_atexit_count = 0;
     if (setjmp(g_macho_exit_env) == 0) {
-        res = entry_fn(argc, argv);
+        res = entry_fn(argc, argv, environ, apple_argv);
     } else {
         res = g_macho_exit_code;
     }
     while (g_macho_atexit_count > 0) {
         int idx = --g_macho_atexit_count;
         g_macho_atexit_fns[idx](g_macho_atexit_args[idx]);
+    }
+    if (term_sec_addr && term_sec_size) {
+        uint64_t *fns = (uint64_t *)(base + (term_sec_addr - min_vm));
+        for (uint64_t i = 0; i < term_sec_size / 8; i++)
+            if (fns[i]) ((void (*)(void))(uintptr_t)fns[i])();
     }
 
     munmap(mapped, total_vmsize);
