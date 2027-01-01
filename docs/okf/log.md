@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2027-01-01 — Updated `target-model.md`, `own-linker.md`
+- Sprint 1549: board triples link the bare-metal runtime and startup
+
 ## 2027-01-01 — Added `target-model.md`; updated `isa-backends.md`, `own-linker.md`, `index.md`
 - Sprint 1548: target model page (ISA profile and environment); removed Cortex-M and RV32I soft-float overclaims
 

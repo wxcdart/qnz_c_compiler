@@ -644,12 +644,18 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                 strstr(opts->target_arch, "apple")) {
                 opts->is_macho = 1;
             }
-            if (strstr(opts->target_arch, "-none-") ||
-                strstr(opts->target_arch, "-elf") ||
-                strstr(opts->target_arch, "-baremetal")) {
+            /* A board triple means what --baremetal means: bare-metal
+             * runtime and startup through the built-in linker. It used to
+             * drop the runtime (no startup; a Thumb image never reached
+             * main) and, without --baremetal, to link a Linux program.
+             * -nostdlib still leaves the runtime out. */
+            if (!strstr(opts->target_arch, "linux") &&
+                (strstr(opts->target_arch, "-none-") ||
+                 strstr(opts->target_arch, "-elf") ||
+                 strstr(opts->target_arch, "-baremetal"))) {
                 opts->board_target = true;
                 opts->baremetal = 1;
-                opts->no_zerocc_rt = 1;
+                opts->zerocc_link = 1;
             }
             if (strstr(opts->target_arch, "thumb") ||
                 strstr(opts->target_arch, "cortex-m") ||

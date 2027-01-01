@@ -770,6 +770,37 @@ def run_rv32_sim(elf_path, max_cycles=1000000):
         "uart_output": "".join(uart_tx)
     }
 
+def test_board_triples():
+    """A board triple links the bare-metal runtime, with or without --baremetal.
+
+    It used to link a Linux program, or (with --baremetal) no startup code, so
+    a Thumb reset vector was the default handler loop and main never ran.
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        src = tmp / "board.c"
+        src.write_text("int main(void) { return 0; }\n")
+        for triple in ("thumbv7m-none-eabi", "arm-none-eabi", "riscv32-unknown-elf"):
+            for extra in ([], ["--baremetal"]):
+                out = tmp / "board.elf"
+                res = subprocess.run([str(ZEROCC), f"--target={triple}", *extra, str(src),
+                                      "-o", str(out)], capture_output=True, text=True)
+                assert res.returncode == 0, f"{triple} {extra}: {res.stderr}"
+                elf = parse_elf(out)
+                syms = elf["syms"]
+                assert "__libc_start_main" not in syms, f"{triple} {extra}: Linux libc linked"
+                assert "_start" in syms and "Reset_Handler" in syms, f"{triple} {extra}: no startup"
+                if triple.startswith("thumb"):
+                    reset = syms["Reset_Handler"]["value"] | 1
+                    assert reset != (syms["Default_Handler"]["value"] | 1), \
+                        f"{triple} {extra}: reset vector is the default handler"
+                    data = out.read_bytes()
+                    text = next(p for p in elf["phdrs"] if p["type"] == 1 and p["vaddr"] == 0x08000000)
+                    vector = struct.unpack_from("<I", data, text["offset"] + 4)[0]
+                    assert vector == reset, f"reset vector 0x{vector:x} != 0x{reset:x}"
+    print("ok   board triples link bare-metal startup")
+
+
 def test_cortex_m_vector_table():
     ld_script = ROOT / "test" / "baremetal" / "flash_ram.ld"
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -1318,6 +1349,7 @@ def main():
     test_baremetal_preproc()
     test_interrupt_handlers()
     test_cortex_m_vector_table()
+    test_board_triples()
     test_baremetal_semihosting()
     test_overflow_check()
     test_extended_linker_script()

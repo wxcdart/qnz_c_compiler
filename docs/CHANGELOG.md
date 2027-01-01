@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1549: a `-none-`/`-elf`/`-baremetal` triple now builds a bare-metal
+  image with the `zero_rt` startup. Without `--baremetal` it linked a Linux
+  program; with it, no startup code, so a Thumb image never reached `main`.
+  `-nostdlib` still leaves the runtime out. AArch64 and RV64 have no
+  bare-metal runtime archive yet.
+
 - Sprint 1545: `sizeof`, `__typeof__` and `_Generic` on an undeclared
   `__builtin_` call see its real result type instead of `int`, so
   `__typeof__(__builtin_sqrt(x))` no longer truncates. On 32-bit targets

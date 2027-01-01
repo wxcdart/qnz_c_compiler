@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-01T04:05:00Z
+timestamp: 2027-01-01T04:20:00Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -22,7 +22,7 @@ is a separate flag, and "bare metal" is a boolean set by several unrelated
 options. Joint 15 (`docs/joint_hardening_plan.md`) puts both behind one shared
 table. Rows marked **planned** below do not work yet.
 
-Facts here were checked on `8820632c` by building small programs and reading the
+Facts here were checked on `8820632c`, the triple rows on Sprint 1549, by building small programs and reading the
 output, or by reading the driver. Nothing on this page was run on Cortex-M
 hardware or a Cortex-M emulator.
 
@@ -66,8 +66,14 @@ Cortex-M is always bare metal. ARMv7-A, AArch64 and RISC-V can be either.
 | `--semihosting` | yes, plus `__SEMIHOSTING__` | yes | yes |
 | `-T` script with `MEMORY` or an `ENTRY` other than `main`/`_start` | yes | yes | yes |
 | `-ffreestanding` | yes | archive only | **no**, links a Linux program |
-| triple with `-none-`, `-elf`, `-baremetal` | yes | **no** | **no**, links a Linux program |
-| that triple plus `--baremetal` | yes | **no** | yes, but no startup (see below) |
+| triple with `-none-`, `-elf`, `-baremetal` (and not `linux`) | yes | yes | yes (since 1549) |
+
+A triple such as `arm-eabi`, with none of those three strings, is still treated
+as Linux.
+
+The runtime and startup archives exist for x86-64, ARMv7-A, Thumb and RV32.
+`make` builds none for AArch64 or RV64, so a bare-metal image for those has no
+startup code and its entry point is `main`: supply your own startup.
 
 ## Flags
 
@@ -90,18 +96,14 @@ Accepted but **not what was asked** (check the output, not the exit status):
 
 - Any FPU-less request (RV32 without F/D, Cortex-M) still emits FPU instructions.
 - `-march=armv6-m` or an `armv6-m` triple still emits ARMv7 instructions.
-- `--target <arch>-none-<abi>` without `--baremetal` links a Linux program.
-- `--target <arch>-none-<abi> --baremetal` links no startup code: the entry
-  point is `main` itself. With `-mthumb` or a Thumb triple the vector table's
-  reset entry is the default handler loop, so **`main` never runs**.
+- A bare-metal AArch64 or RV64 link succeeds with no startup code.
 
-Slice 15b turns the first two into errors until code generation exists. The last
-two are environment bugs and get their own sprint under bugs-first.
+Slice 15b turns the first two into errors until code generation exists.
 
 ## Building a bare-metal image today
 
-Use `--baremetal` without a `-none-` triple, for example
-`zerocc --target aarch32 -mthumb --baremetal app.c -o app.elf`. This links the
+Use a board triple or `--baremetal`, for example
+`zerocc --target thumbv7m-none-eabi app.c -o app.elf`. This links the
 startup code, the Thumb runtime and a vector table at `0x08000000` with RAM at
 `0x20000000`. It is **not verified to run on any Cortex-M**: the code uses
 double-precision VFP, no FPU enable was found in the startup code, and the

@@ -1153,11 +1153,10 @@ table. The environment picks musl or the bare-metal `zero_rt`, startup, linker
 script and syscalls. [okf/target-model.md](okf/target-model.md) records what
 each flag does today; every slice below updates it in the same commit.
 
-**Environment bugs found while documenting (2026-12-31, probed, not fixed).**
-A `-none-`/`-elf` triple without `--baremetal` links a Linux program. With
-`--baremetal` it links no startup code, and on Thumb the reset vector is the
-default handler loop, so `main` never runs. They get their own sprint before
-15a.
+**Environment bugs found while documenting (2026-12-31).** A `-none-`/`-elf`
+triple linked a Linux program, or with `--baremetal` no startup code. Fixed in
+Sprint 1549. Still open for 15h: AArch64 and RV64 have no bare-metal runtime
+archive, and `arm-eabi` is treated as Linux.
 
 **Target.** One float model, resolved once from triple, `-march`, `-mcpu`,
 `-mabi` and `-mfloat-abi`, stored with the target, and read by ABI placement,
