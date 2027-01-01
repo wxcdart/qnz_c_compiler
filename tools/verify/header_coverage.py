@@ -34,11 +34,13 @@ VECTOR_TYPES = {
     "riscv_vector.h": ("riscv64", "vint32m1_t"),
     **{name: ("x86-64", "__m128") for name in (
         "immintrin.h", "emmintrin.h", "xmmintrin.h", "pmmintrin.h",
-        "tmmintrin.h", "smmintrin.h", "avxintrin.h", "avx2intrin.h",
+        "tmmintrin.h", "smmintrin.h", "avxintrin.h", "avx2intrin.h", "x86intrin.h",
     )},
 }
 VIRTUAL_ONLY = set(VECTOR_TYPES) | {
     "stdatomic.h", "stdbit.h", "stdckdint.h",
+    # GCC private header (Sprint 1571): musl ships none.
+    "cpuid.h",
     # Kernel UAPI header (Sprint 1043): musl ships no linux/mman.h;
     # the virtual header supplies the generic MAP_*/MLOCK_ONFAULT
     # constants OpenSSL's mem_sec.c needs.

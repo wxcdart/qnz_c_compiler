@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1573: header coverage policy lists `<cpuid.h>` and `<x86intrin.h>`,
+  which Sprint 1571 added (the hosted Heavy gate failed on the gap).
 - Sprint 1572: fixed a miscompile at `-O1` and up where optimizer rewrites
   dropped the conversion to a narrow C type: `0U ^ (short)x` sign extended
   (c-torture pr48197) and folded unsigned arithmetic did not wrap.
