@@ -1331,6 +1331,12 @@ in integer registers under soft float, so musl's `<math.h>` works, and slot
 access reaches frames up to 16 KiB. Open: floating ABI registers (`_Complex`
 returns), nested float functions, `_Float16`, `_Alignas` above 16.
 
+**15d-5 (Sprint 1589).** Removed the frame limit. The expansion and the word it
+needs both stay in `riscv32_softfp.c` (the backend copy raises the local
+floor), so generic lowering is unchanged. Open, seen while checking: a call is
+one `JAL`, and the built-in linker reports out of range instead of adding a
+veneer once `.text` passes about 1 MiB; soft code reaches that sooner.
+
 ## Sequencing
 
 | Order | Work | Why there |

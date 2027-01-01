@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-01T18:07:40Z
+timestamp: 2027-01-01T18:16:50Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2027-01-01 — Updated `target-model.md`
+- Sprint 1589: RV32 soft float has no frame-size limit
 
 ## 2027-01-01 — Updated `target-model.md`
 - Sprint 1588: ARM `-mfloat-abi=softfp` is refused on floating use

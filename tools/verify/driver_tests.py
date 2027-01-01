@@ -1735,7 +1735,7 @@ def main():
         with open(os.path.join(tmp, "soft_huge.c"), "w") as fh:
             fh.write("float h(float f) { volatile char pad[20000]; pad[0] = 1; return f + pad[0]; }\n")
         rc, _, err = run_zerocc(soft + ["-c", "soft_huge.c", "-o", "h.o"], cwd=tmp)
-        check("soft-frame-limit", rc != 0 and "frame this large" in err, f"rc={rc} err={err!r}")
+        check("soft-huge-frame", rc == 0, f"rc={rc} err={err!r}")   # Sprint 1589
         with open(os.path.join(tmp, "soft_main.c"), "w") as fh:
             fh.write("volatile float v; int main(void) { v = v * 2; return 0; }\n")
         saved = os.environ.pop("ZC_RV32_MUSL", None)

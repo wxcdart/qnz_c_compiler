@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1589: RV32 soft float compiles functions with frames of any size.
+  Before, a frame over 16 KiB was refused.
 - Sprint 1588: on 32-bit ARM, `-mfloat-abi=softfp` now stops with an error on
   floating point instead of silently emitting hard-float calls. The README
   CMake section now says CMake reports GNU 4.7.0.

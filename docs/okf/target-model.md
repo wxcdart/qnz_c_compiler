@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-01T18:07:40Z
+timestamp: 2027-01-01T18:16:50Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -115,8 +115,10 @@ helpers). Objects from GCC `-mabi=ilp32` link in both directions. Not covered:
 - sanitizers, `-shared`, `--sysroot`, linker scripts and bare metal.
 
 Sprint 1582 added float and double conversion to and from `long double`, which
-makes musl's `<math.h>` usable, and frames up to 16 KiB (a larger frame is
-refused).
+makes musl's `<math.h>` usable. Sprint 1589 removed the frame-size limit: a
+slot beyond the 12-bit offset range is reached through a borrowed register,
+whose value waits in a word reserved between the s-register save area and the
+locals.
 
 No test in CI links a soft program, because CI has no soft musl. The driver
 tests cover the refusals and the object's `e_flags`.

@@ -20,7 +20,8 @@ typedef struct { int kind, rd, rs1, rs2, off; } SfOp;
 
 enum { X0, RA, SP, S0 = 8, A0 = 10, A1, A2, A3, T5 = 30, T6 = 31 };
 enum { SF_SLOTS = 32 * 8, SF_SAVES = 16 * 4, SF_AREA = SF_SLOTS + SF_SAVES };
-enum { SF_MAX_FRAME = 16 * 1024 };   /* keeps far stores to 8 steps */
+/* Below the s0-s11 save area (96 bytes), above the first local. */
+enum { SF_PARK = 96 + 8, SF_PARK_BYTES = 16 };
 
 static const char *const xname[32] = {
     "zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2", "s0", "s1", "a0", "a1",
@@ -65,27 +66,37 @@ static void store_near(ZeroCCCompiler *c, int src, int imm, int base) {
     fprintf(o, "\tsw\t%s, %d(%s)\n", xname[src], imm, xname[base]);
 }
 /* Slots sit below the locals, so a large frame puts them out of the 12-bit
- * offset range. A load builds the address in its own destination. A store has
- * no free register: it lowers s0 for the one access (sp never moves). */
-static void lw(ZeroCCCompiler *c, int rd, int imm, int base) {
-    if (imm >= -2048) { itype(c, "lw", rd, base, imm, 2, 0x03); return; }
+ * offset range. Leaves the upper part of the address in reg and returns the
+ * rest of the offset. */
+static int far_base(ZeroCCCompiler *c, int reg, int imm, int base) {
     uint32_t hi = ((uint32_t)imm + 0x800u) >> 12;
     int lo = (int)((uint32_t)imm - (hi << 12));
     if (!c->asm_st.emit) {
-        riscv_emit_u32(c, (hi << 12) | ((uint32_t)rd << 7) | 0x37u);   /* lui rd */
-        riscv_emit_u32(c, rv64_R(rd, rd, base, 0, 0));                 /* add */
+        riscv_emit_u32(c, (hi << 12) | ((uint32_t)reg << 7) | 0x37u);   /* lui reg */
+        riscv_emit_u32(c, rv64_R(reg, reg, base, 0, 0));                /* add */
     } else {
         FILE *o = c->asm_st.out ? c->asm_st.out : stdout;
-        fprintf(o, "\tlui\t%s, 0x%x\n\tadd\t%s, %s, %s\n", xname[rd], (unsigned)(hi & 0xfffffu),
-                xname[rd], xname[rd], xname[base]);
+        fprintf(o, "\tlui\t%s, 0x%x\n\tadd\t%s, %s, %s\n", xname[reg],
+                (unsigned)(hi & 0xfffffu), xname[reg], xname[reg], xname[base]);
     }
+    return lo;
+}
+/* A load builds the address in its own destination. */
+static void lw(ZeroCCCompiler *c, int rd, int imm, int base) {
+    if (imm >= -2048) { itype(c, "lw", rd, base, imm, 2, 0x03); return; }
+    int lo = far_base(c, rd, imm, base);
     itype(c, "lw", rd, rd, lo, 2, 0x03);
 }
+/* A far store borrows t6 (t5 when storing t6) and parks its value in the
+ * spare word zc_rv32_softfp_select reserves near s0. */
 static void sw(ZeroCCCompiler *c, int src, int imm, int base) {
-    int steps = 0;
-    for (; imm < -2048; imm += 2048, steps++) addi(c, base, base, -2048);
-    store_near(c, src, imm, base);
-    for (int i = 0; i < 2 * steps; i++) addi(c, base, base, 1024);
+    if (imm >= -2048) { store_near(c, src, imm, base); return; }
+    int tmp = src == T6 ? T5 : T6;
+    int park = -SF_PARK;
+    store_near(c, tmp, park, base);
+    int lo = far_base(c, tmp, imm, base);
+    store_near(c, src, lo, tmp);
+    lw(c, tmp, park, base);
 }
 /* flip the sign bit of t5, clobbering t6 */
 static void negate_t5(ZeroCCCompiler *c) {
@@ -157,6 +168,7 @@ void zc_rv32_softfp_select(ZeroCCCompiler *c) {
     backend = *c->tgt.isa_backend;
     conv = *backend.conv;
     conv.fp_arg_reg_count = 0;
+    backend.callee_save_frame_reserve += SF_PARK_BYTES;
     backend.conv = &conv;
     c->tgt.isa_backend = &backend;
 }
@@ -389,7 +401,6 @@ void zc_rv32_softfp_begin(ZeroCCCompiler *c, bool realign) {
     int base = (c->loc.stack_frame + 7) & ~7;
     if (base < BE(c)->callee_save_frame_reserve) base = BE(c)->callee_save_frame_reserve;
     if (realign) { fail(c, "does not support _Alignas above 16 yet"); return; }
-    if (base + SF_AREA > SF_MAX_FRAME) { fail(c, "does not support a frame this large yet"); return; }
     c->lowering.soft_fp_base = base;
     c->loc.stack_frame = base + SF_AREA;
     c->out.soft_fp_used = true;
