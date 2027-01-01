@@ -6,7 +6,9 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1588 | [ARM -mfloat-abi=softfp stops instead of emitting the hard ABI; README CMake identity note](in-flight/1588.md) | Instinct compiler lane | claimed | `c00a815e` | 2027-01-08T13:07:00-05:00 |  |
 
 ## Parked claims
 
