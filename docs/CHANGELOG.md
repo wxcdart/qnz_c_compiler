@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1561: Joint 15 slice 15d-2. RV32 soft float (`-c`/`-S`) now compiles
+  floating parameters, return values and calls, following `ilp32`. `_Complex`
+  returns, floating nested functions and `_Float16` or complex-divide helper
+  calls are refused.
 - Sprint 1562: `__builtin_fabs` and `__builtin_fabsf` returned the wrong value
   on RV32, AArch32 and Thumb (the sign bit stayed set), and
   `__builtin_isunordered` answered `a != b` on RV32 and RV64.

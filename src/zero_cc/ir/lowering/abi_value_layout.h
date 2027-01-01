@@ -2,6 +2,7 @@
 #ifndef ZERO_CC_IR_LOWERING_ABI_VALUE_LAYOUT_H
 #define ZERO_CC_IR_LOWERING_ABI_VALUE_LAYOUT_H
 
+#include "zero_cc/isa/riscv/riscv32_softfp.h"
 #include "zero_cc/semantic/type.h"
 #include "zero_cc/ir/abi_classify.h"
 #include "zero_cc/ir/lowering/a64_var_hfa.h"
@@ -217,7 +218,8 @@ static inline ZcHfaLayout zc_hfa_layout_ti(const ZeroCCCompiler *c, const TypeIn
             l = (ZcHfaLayout){ .route = ZC_HFA_A64, .lane_bytes = hfa.lane_bytes, .lanes = hfa.lanes,
                                .stack_slots = hfa.stack_slots,
                                .stack_alignment_slots = hfa.stack_alignment_slots };
-    } else if (zc_isa_is_riscv(c) && (use == ZC_HFA_FIXED_ARG || use == ZC_HFA_FIXED_RETURN)) {
+    } else if (zc_isa_is_riscv(c) && !zc_rv32_softfp(c) &&
+               (use == ZC_HFA_FIXED_ARG || use == ZC_HFA_FIXED_RETURN)) {
         ZcRv64FpRec rec = zc_rv64_fp_record(type, c->tgt.isa == ISA_RISCV32 ? 4 : 8);
         if (rec.n) l = (ZcHfaLayout){ .route = ZC_HFA_RV, .lane_bytes = (unsigned)type_size(type),
                                       .lanes = rec.n, .rv = rec };

@@ -27,17 +27,26 @@ static void zc_check_soft_float(ZeroCCCompiler *c, const ZeroCCFunction *fn) {
     bool fp = zc_type_needs_fpu(&fn->return_type, 0);
     for (size_t i = 0; !fp && i < fn->param_count; i++)
         fp = zc_type_needs_fpu(&fn->param_types[i], 0);
-    if (zc_rv32_softfp(c)) {
-        /* Bodies are expanded (riscv32_softfp.c); signatures are not. */
-        if (!fp) return;
-        c->lowering.soft_fp_failed = true;   /* one diagnostic per function */
-        diag_report_error_at_token(c, "function '%s' needs floating-point registers, and "
-            "'%s' rules out an FPU (soft float cannot pass or return floating values yet)",
-            fn->name, c->tgt.no_fpu);
-        return;
-    }
     size_t count = ir_get_count(c);
     const Instr *buf = ir_get_buffer(c);
+    if (zc_rv32_softfp(c)) {   /* expanded in riscv32_softfp.c */
+        /* Helper calls that take an FP value through a spill slot get no
+         * argument at all with no FP argument registers: refuse them. */
+        /* The nested-function trampoline still moves FP argument registers. */
+        if (fp && fn->tramp_ctx_name[0]) {
+            diag_report_error_at_token(c, "function '%s': soft float cannot build a nested "
+                "function with a floating signature yet", fn->name);
+            return;
+        }
+        for (size_t i = 0; i < count; i++)
+            if (buf[i].op == OP_CALL_FPSLOT) {
+                diag_report_error_at_token(c, "function '%s' needs a floating-point helper that "
+                    "soft float cannot pass arguments to yet (_Float16 conversion or complex "
+                    "divide)", fn->name);
+                return;
+            }
+        return;
+    }
     for (size_t i = 0; !fp && i < count; i++)
         fp = ir_opcode_sig((Opcode)buf[i].op).dest_class == ZC_SIGC_FP || buf[i].op == OP_FSTORE;
     if (fp)

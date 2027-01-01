@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Joint 15 slice 15d-1: RV32 soft-float programs run with F and D off.
+"""Joint 15 slices 15d-1 and 15d-2: RV32 soft-float programs run with F and D off.
 
-ZeroCC compiles with -S and -c, GCC (ilp32) builds the helpers and a variadic
-callee and links, and QEMU runs the result on a core without F or D."""
+ZeroCC compiles with -S and -c, GCC (ilp32) builds the helpers and the other
+side of the floating calls and links, and QEMU runs the result on a core without F or D."""
 import os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -22,7 +22,19 @@ static int chk(void){ int bad=0;
 #include <stdarg.h>
 int gcc_va(int n, ...); volatile double va=1.5; volatile float vf=2.5f; volatile unsigned vu=4000000000u;
 static int mine(int n, ...){ va_list ap; va_start(ap,n); double a=va_arg(ap,double); double b=va_arg(ap,double); va_end(ap); return a==3.0 && b==2.5; }
-int main(void){ int bad=chk(); if(!mine(2, va*2, vf)) bad|=1; if(!gcc_va(2, va*2, vf)) bad|=2;
+struct fd { float f; double d; };
+double gcc_mix(float a, double b, int c, double d, float e, double f);
+struct fd gcc_pair(struct fd p, float k);
+int gcc_calls_back(void);
+double zc_mix(float a, double b, int c, double d, float e, double f){ return a+2*b+3*c+4*d+5*e+6*f; }
+struct fd zc_pair(struct fd p, float k){ struct fd r = { p.f+k, p.d*k }; return r; }
+static int calls(void){ int bad=0; double (*mp)(float,double,int,double,float,double)=zc_mix;
+  if(gcc_mix(cvb,cva,3,cvg,2.0f,cva)!=0.25+4+9+6+10+12) bad|=1;
+  if(mp(cvb,cva,3,cvg,2.0f,cva)!=0.25+4+9+6+10+12) bad|=2;
+  struct fd p={1.5f,cva}, r=gcc_pair(p,2.0f), q=zc_pair(p,2.0f);
+  if(r.f!=3.5f||r.d!=4.0) bad|=4; if(q.f!=3.5f||q.d!=4.0) bad|=8;
+  if(!gcc_calls_back()) bad|=16; return bad; }
+int main(void){ int bad=chk(); if(calls()) bad|=1; if(!mine(2, va*2, vf)) bad|=1; if(!gcc_va(2, va*2, vf)) bad|=2;
   double u=vu; if(u!=4000000000.0) bad|=4; unsigned r=(unsigned)u; if(r!=4000000000u) bad|=8;
   long long q=(long long)va; if(q!=1) bad|=16; volatile long long w=-5; if((double)w!=-5.0) bad|=32;
   double arr[40]; for(int i=0;i<40;i++) arr[i]=i*va; double s=0; for(int i=0;i<40;i++) s+=arr[i]; if(s!=1170.0) bad|=64;
@@ -32,6 +44,14 @@ int main(void){ int bad=chk(); if(!mine(2, va*2, vf)) bad|=1; if(!gcc_va(2, va*2
 CALLEE = r"""
 #include <stdarg.h>
 int gcc_va(int n, ...){ va_list ap; va_start(ap,n); double a=va_arg(ap,double); double b=va_arg(ap,double); va_end(ap); return a==3.0 && b==2.5; }
+struct fd { float f; double d; };
+double gcc_mix(float a, double b, int c, double d, float e, double f){ return a+2*b+3*c+4*d+5*e+6*f; }
+struct fd gcc_pair(struct fd p, float k){ struct fd r = { p.f+k, p.d*k }; return r; }
+double zc_mix(float, double, int, double, float, double);
+struct fd zc_pair(struct fd, float);
+static volatile float one=1.0f;
+int gcc_calls_back(void){ struct fd p={one,one+one}, r=zc_pair(p,3.0f);
+  return zc_mix(one,2*one,3,4*one,5*one,6*one)==1+4+9+16+25+36 && r.f==4.0f && r.d==6.0; }
 """
 
 START = r"""
@@ -47,8 +67,8 @@ _start:
 """
 
 REFUSED = (
-    ("double g(double); volatile double v; int a(void){ return (int)g(v); }", b"in calls"),
-    ("double a(double x){ return x; }", b"pass or return"),
+    ("double _Complex a(double _Complex z){ return z; }", b"in floating registers"),
+    ("void a(_Float16 *p, double d){ *p = (_Float16)d; }", b"floating-point helper"),
     ("int a(int x){ volatile double d[300]; d[0] = x; return (int)d[0]; }", b"frame this large"),
 )
 

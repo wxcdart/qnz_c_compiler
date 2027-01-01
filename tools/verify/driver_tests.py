@@ -1626,8 +1626,11 @@ def main():
             rc, _, err = run_zerocc(flags + ["-c", "soft_int.c", "-o", "s.o"], cwd=tmp)
             check(f"soft-{label}-int-compiles", rc == 0, f"rc={rc} err={err!r}")
             rc, _, err = run_zerocc(flags + ["-c", "soft_fp.c", "-o", "s.o"], cwd=tmp)
-            check(f"soft-{label}-fp-rejected", rc != 0 and "rules out an FPU" in err,
-                  f"rc={rc} err={err!r}")
+            if label in ("rv32imac", "ilp32"):   # Sprint 1561: soft calls compile
+                check(f"soft-{label}-fp-compiles", rc == 0, f"rc={rc} err={err!r}")
+            else:
+                check(f"soft-{label}-fp-rejected", rc != 0 and "rules out an FPU" in err,
+                      f"rc={rc} err={err!r}")
         for label, flags in (("mcpu", ["--target", "aarch32", "-mcpu=cortex-m0"]),
                              ("triple", ["--target", "thumbv6m-none-eabi"]),
                              ("m23", ["--target", "aarch32", "-mcpu=cortex-m23"])):

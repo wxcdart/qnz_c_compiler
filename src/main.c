@@ -18,6 +18,7 @@
 #endif
 
 #include "zero_cc.h"
+#include "zero_cc/isa/riscv/riscv32_softfp.h"
 #include "zero_cc/opt/opt_pass.h"
 #include "zero_cc/opt/opt_profile.h"
 #include "zero_cc/opt/opt_pgo.h"
@@ -28,7 +29,6 @@
 #include "zero_cc/driver/elf_constructors.h"
 #include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/parser/decl_struct.h"  /* zero_cc_parse_struct_body (Sprint 114: was transitive via compile.h) */
-
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/core/multi_tu.h"
 #include "zero_cc/core/lto.h"
@@ -477,7 +477,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->tu_index = tu_index;
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0;
+    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0; zc_rv32_softfp_select(comp);
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
@@ -569,7 +569,7 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
 
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0;
+    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0; zc_rv32_softfp_select(comp);
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
@@ -897,7 +897,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     /* Initialize target ISA */
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0;
+    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0; zc_rv32_softfp_select(comp);
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;

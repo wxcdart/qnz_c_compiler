@@ -1296,6 +1296,11 @@ keep their frames. A call that passes floating values is caught at the
 instruction level (an `fa` register), which covers direct, indirect and
 library calls. Open: frames near 2 KB, `_Float16`, and everything in 15d-2/3.
 
+**15d-2 (Sprint 1561).** Floating parameters, returns, calls and variadics now
+compile, with one soft calling convention selected once. Still refused:
+`_Complex` returns, nested functions with floating signatures, and `_Float16`
+or complex-divide helper calls.
+
 ## Sequencing
 
 | Order | Work | Why there |

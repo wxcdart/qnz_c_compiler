@@ -546,8 +546,8 @@ void riscv64_emit_call(ZeroCCCompiler *c, const char *func_name) {
             zero_cc_reloc_overflow_note(c);
         }
     }
+    zc_rv32_softfp_after_call(c);
 }
-
 static void riscv_emit_stack_guard_init(ZeroCCCompiler *c, int32_t slot_off) {
     /* auipc t5, 0; addi t5, t5, 0 */
     uint32_t auipc = (uint32_t)(((uint32_t)RV64_T5 << 7) | 0x17u);
@@ -614,8 +614,8 @@ static void riscv64_emit_sar(ZeroCCCompiler *c, int dst_reg, int src1, int src2)
 
 /* call [reg] - call through register */
 static void riscv64_emit_call_reg(ZeroCCCompiler *c, int reg) {
-    /* jalr ra, 0(reg) */
-    riscv_emit_u32(c, (uint32_t)(((uint32_t)(reg & 0x1F) << 15) | (1u << 7) | 0x67u));
+    riscv_emit_u32(c, (uint32_t)(((uint32_t)(reg & 0x1F) << 15) | (1u << 7) | 0x67u));  /* jalr ra, 0(reg) */
+    zc_rv32_softfp_after_call(c);
 }
 
 /* jmp [reg] - indirect jump through register */

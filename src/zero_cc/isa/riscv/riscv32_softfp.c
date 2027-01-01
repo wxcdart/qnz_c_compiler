@@ -85,7 +85,9 @@ static void clear_sign_t5(ZeroCCCompiler *c) {
 }
 static void call(ZeroCCCompiler *c, const char *helper) {
     if (!c->asm_st.emit) {
+        c->lowering.soft_fp_in_helper = true;
         riscv64_emit_call(c, helper);
+        c->lowering.soft_fp_in_helper = false;
         return;
     }
     FILE *o = c->asm_st.out ? c->asm_st.out : stdout;
@@ -120,12 +122,47 @@ static void result_pair(ZeroCCCompiler *c, int f, bool single) {
     if (single) addi(c, A1, X0, -1);         /* NaN-box a float */
     sw(c, A1, slot(c, f, 1), S0);
 }
-/* fa registers carry floating arguments and results, so touching one means
- * the hard-float calling convention. fa4 and fa5 are also backend scratches;
- * a call that reaches them as arguments has already used fa0. */
-static bool abi_reg(int f) { return f >= 10 && f <= 17 && f != 14 && f != 15; }
+/* The soft convention passes no arguments in fa registers. fa0 stands for the
+ * a0/a1 result pair; fa4 and fa5 are backend scratches; any other fa register
+ * means a hard-float rule is still in use. */
+static bool abi_reg(int f) { return f >= 11 && f <= 17 && f != 14 && f != 15; }
+
+void zc_rv32_softfp_select(ZeroCCCompiler *c) {
+    if (!zc_rv32_softfp(c)) return;
+    static ZeroCCISABackend backend;
+    static ISACallingConvention conv;
+    backend = *c->tgt.isa_backend;
+    conv = *backend.conv;
+    conv.fp_arg_reg_count = 0;
+    backend.conv = &conv;
+    c->tgt.isa_backend = &backend;
+}
+
+/* A callee returns floating values in a0/a1: keep them as fa0's slot. */
+static void capture_result(ZeroCCCompiler *c) {
+    sw(c, A0, slot(c, 10, 0), S0);
+    sw(c, A1, slot(c, 10, 1), S0);
+}
+
+void zc_rv32_softfp_after_call(ZeroCCCompiler *c) {
+    if (c->asm_st.emit || !c->lowering.soft_fp_base || c->lowering.soft_fp_in_helper) return;
+    capture_result(c);
+}
+
+static void expand_op(ZeroCCCompiler *c, const SfOp *op);
 
 static void expand(ZeroCCCompiler *c, const SfOp *op) {
+    expand_op(c, op);
+    bool writes_fp = op->kind != SF_NONE && op->kind != SF_FSW && op->kind != SF_FSD &&
+                     op->kind != SF_MVXW && !(op->kind >= SF_EQ && op->kind <= SF_LE) &&
+                     op->kind != SF_D2W && op->kind != SF_D2WU;
+    if (writes_fp && op->rd == 10 && c->lowering.soft_fp_base) {
+        lw(c, A0, slot(c, 10, 0), S0);
+        lw(c, A1, slot(c, 10, 1), S0);
+    }
+}
+
+static void expand_op(ZeroCCCompiler *c, const SfOp *op) {
     static const char *const arith[] = {"__adddf3", "__subdf3", "__muldf3", "__divdf3"};
     static const char *const compare[] = {"__eqdf2", "__ltdf2", "__ledf2"};
     int k = op->kind;
@@ -136,7 +173,7 @@ static void expand(ZeroCCCompiler *c, const SfOp *op) {
     bool rs2_fp = k == SF_FSW || k == SF_FSD || (k >= SF_ADD && k <= SF_LE);
     if (!c->lowering.soft_fp_base) { fail(c, "cannot use floating registers here"); return; }
     if ((rd_fp && abi_reg(op->rd)) || (rs1_fp && abi_reg(op->rs1)) || (rs2_fp && abi_reg(op->rs2))) {
-        fail(c, "cannot pass floating values in calls yet");
+        fail(c, "cannot pass this value in floating registers yet");
         return;
     }
     switch (k) {
@@ -319,7 +356,10 @@ void zc_rv32_softfp_begin(ZeroCCCompiler *c, bool realign) {
     if (!zc_rv32_softfp(c)) return;
     size_t count = ir_get_count(c);
     const Instr *buf = ir_get_buffer(c);
-    bool fp = false;
+    const ZeroCCFunction *fn = &c->syms.functions[c->lowering.current_func_idx];
+    bool fp = zero_cc_type_is_floating(&fn->return_type);
+    for (size_t i = 0; !fp && i < fn->param_count; i++)
+        fp = zero_cc_type_is_floating(&fn->param_types[i]);
     for (size_t i = 0; !fp && i < count; i++)
         fp = ir_opcode_sig((Opcode)buf[i].op).dest_class == ZC_SIGC_FP || buf[i].op == OP_FSTORE;
     if (!fp) return;
@@ -346,8 +386,12 @@ void zc_rv32_softfp_end(ZeroCCCompiler *c) {
     rewind(capture);
     char *line = NULL;
     size_t cap = 0;
-    while (getline(&line, &cap, capture) >= 0)
-        if (!rewrite_line(c, line)) fputs(line, out);
+    while (getline(&line, &cap, capture) >= 0) {
+        if (rewrite_line(c, line)) continue;
+        fputs(line, out);
+        if (strncmp(line, "\tcall\t", 6) == 0 || strncmp(line, "\tjalr\t", 6) == 0)
+            capture_result(c);
+    }
     free(line);
     fclose(capture);
 }

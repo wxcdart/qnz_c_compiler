@@ -62,6 +62,7 @@ typedef struct {
                                           so mem2reg is skipped for the whole function */
     int32_t soft_fp_base;              /* RV32 soft float: FP slots start below s0 - base */
     bool soft_fp_failed;
+    bool soft_fp_in_helper;
     FILE *soft_fp_out;                 /* real -S stream while a function is captured */
     int32_t frame_delta;               /* Displacement delta added to FP-relative offsets when
                                           addressing frame slots from SP (0 when the frame

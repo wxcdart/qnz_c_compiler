@@ -4,6 +4,7 @@
 #ifndef ZERO_CC_IR_LOWERING_RET_REGS_H
 #define ZERO_CC_IR_LOWERING_RET_REGS_H
 
+#include "zero_cc/isa/riscv/riscv32_softfp.h"
 #include "zero_cc/ir/lowering/sysv_eightbyte.h"
 #include "zero_cc/ir/lowering/abi_value_layout.h"
 #include "zero_cc/ir/lowering/abi32.h"
@@ -249,7 +250,7 @@ static inline void zc_ilp32_vec8_ret_store(ZeroCCCompiler *c, bool ret_variadic,
 }
 
 static inline bool zc_rv32_f32_record_result(const ZeroCCCompiler *c, const ZeroCCType *t) {
-    return c->tgt.isa == ISA_RISCV32 && zc_rv32_f32_record_type(t);
+    return c->tgt.isa == ISA_RISCV32 && !zc_rv32_softfp(c) && zc_rv32_f32_record_type(t);
 }
 
 /* Keep the compiler's internal one-word struct representation.
@@ -269,7 +270,7 @@ static inline int zc_rv32_read_f32_record(ZeroCCCompiler *c) {
  * registers (fa0/fa1), unlike AArch32 S lanes packed in d registers. */
 static inline bool zc_rv32_fp_pair(const ZeroCCCompiler *c, const ZeroCCType *t,
                                    unsigned *elem_out) {
-    if (!c || c->tgt.isa != ISA_RISCV32 || !zc_rv32_fp_pair_type(t, elem_out)) return false;
+    if (!c || c->tgt.isa != ISA_RISCV32 || zc_rv32_softfp(c) || !zc_rv32_fp_pair_type(t, elem_out)) return false;
     Abi32Ret r = zc_abi32_ret(c, false, ABI32_RCLS_HFA, (uint32_t)t->size,
                               elem_out ? *elem_out : 0, 2);
     return r.kind == ABI32_RET_FP && r.fp_lanes == 2 && !r.packed;

@@ -79,22 +79,29 @@ the guarantee covers your own objects (`-c`, `-S`), not a linked image.
 `-march=rv32i` is not rejected for lacking M. `make test-soft-float` scans the
 outputs.
 
-## RV32 soft float, first slice (Sprint 1559)
+## RV32 soft float (Sprints 1559 and 1561)
 
-With `-c` or `-S`, an RV32 request without F/D now accepts `float` and `double`
-inside a function: arithmetic, comparisons, conversions, locals, globals,
-memory, and variadic arguments. Each FP instruction becomes integer code plus
-a call to a libgcc-named helper. The object says soft float in `e_flags`.
+With `-c` or `-S`, an RV32 request without F/D accepts `float` and `double`:
+arithmetic, comparisons, conversions, locals, globals, memory, variadic
+arguments and, since 1561, parameters, return values and calls. Each FP
+instruction becomes integer code plus a call to a libgcc-named helper. Calls
+follow the `ilp32` convention (no FP argument registers, no FP record rules).
+The object says soft float in `e_flags`.
 
 Still refused, with an error naming the reason:
 
-- a floating parameter or return value, and any call that passes one;
-- `_Float16` and other types the expansion does not know;
+- returning a `_Complex` value;
+- a nested function with a floating signature (its trampoline);
+- `_Float16` conversions and complex divide, whose helpers take FP values the
+  expansion cannot pass yet, and other types the expansion does not know;
 - a function using floating point whose locals leave no room for the FP slots
   below the 2 KB addressing limit (roughly 1.6 KB of locals);
 - `_Alignas` above 16 in such a function;
 - linking or running: ZeroCC's runtime is still hard float, so a program that
   needs FP is refused unless the output is an object or assembly file.
+
+`long double` is treated as `double` on RV32, which is not what GCC's `ilp32`
+does (16-byte quad). That predates soft float.
 
 To use the output, link it with `ilp32` soft-float helpers and libraries, for
 example GCC's. Inline assembly that names FP instructions is not meant to work

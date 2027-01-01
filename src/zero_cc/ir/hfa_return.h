@@ -154,6 +154,7 @@ static inline bool zc_rv32_fp_pair_type(const ZeroCCType *t, unsigned *elem_out)
 
 /* ILP32D: a record with FP fields that returns in registers. */
 static inline bool zc_rv32_fp_return_type(const ZeroCCCompiler *c, const ZeroCCType *t) {
+    if (c->tgt.no_fpu && c->tgt.soft_float_ok) return false;
     if (!c->sem_ctx || t->tag != TYPE_STRUCT || t->size > 16) return false;
     return zc_rv64_fp_record(zero_cc_type_to_typeinfo(c->sem_ctx->perm_arena, *t), 4).n != 0;
 }

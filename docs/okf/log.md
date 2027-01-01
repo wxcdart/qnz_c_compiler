@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2027-01-01 — Updated `target-model.md`
+- Sprint 1561: RV32 soft float across calls
+
+## 2027-01-01 — Updated `target-model.md`
 - Sprint 1559: RV32 soft float inside a function for -c and -S
 
 ## 2027-01-01 — Updated `target-model.md`
