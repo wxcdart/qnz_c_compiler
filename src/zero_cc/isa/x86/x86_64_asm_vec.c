@@ -198,6 +198,28 @@ void x86_emit_sse2_pair_asm(ZeroCCCompiler *c, int dst, int a, int b, int kind, 
             BE(c)->core.get_vec_reg_name(dst));
 }
 
+/* Sprint 1591: text twin of x86_emit_crypto128. */
+void x86_emit_crypto128_asm(ZeroCCCompiler *c, int dst, int a, int b, int imm, FILE *out) {
+    static const char *const mnemonic[ZC_CRYPTO128_COUNT] = {
+        [ZC_CRYPTO_AESENC] = "aesenc", [ZC_CRYPTO_AESENCLAST] = "aesenclast",
+        [ZC_CRYPTO_AESDEC] = "aesdec", [ZC_CRYPTO_AESDECLAST] = "aesdeclast",
+        [ZC_CRYPTO_AESIMC] = "aesimc",
+        [ZC_CRYPTO_AESKEYGENASSIST] = "aeskeygenassist",
+        [ZC_CRYPTO_PCLMULQDQ] = "pclmulqdq",
+    };
+    int kind = imm & 0xf;
+    if (kind <= 0 || kind >= ZC_CRYPTO128_COUNT) return;
+    if (dst == b && dst != a) { x86_emit_vmovaps_asm(c, 13, b, out); b = 13; }
+    if (dst != a) x86_emit_vmovaps_asm(c, dst, a, out);
+    if (kind == ZC_CRYPTO_AESKEYGENASSIST || kind == ZC_CRYPTO_PCLMULQDQ) {
+        fprintf(out, "\t%s\t$%d,%%%s,%%%s\n", mnemonic[kind], (imm >> 4) & 0xff,
+                BE(c)->core.get_vec_reg_name(b), BE(c)->core.get_vec_reg_name(dst));
+    } else {
+        fprintf(out, "\t%s\t%%%s,%%%s\n", mnemonic[kind],
+                BE(c)->core.get_vec_reg_name(b), BE(c)->core.get_vec_reg_name(dst));
+    }
+}
+
 /* Vector packed 16-bit int add - paddw */
 void x86_emit_vpaddw_asm(ZeroCCCompiler *c, int dst, int src1, int src2, FILE *out) {
     if (dst == src2 && dst != src1) {

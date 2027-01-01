@@ -174,6 +174,32 @@ void x86_emit_sse2_pair(ZeroCCCompiler *c, int dst, int a, int b, int kind) {
     x86_modrm(c, 3, dst & 7, b & 7);
 }
 
+/* Sprint 1591: AES-NI / PCLMULQDQ (66 0F 38/3A xx /r [ib]).
+ * imm = ZcCrypto128Op | imm8<<4. Destructive destination like the
+ * SSE2 pair ops; xmm13 is the emitter-only scratch for dst == b. */
+void x86_emit_crypto128(ZeroCCCompiler *c, int dst, int a, int b, int imm) {
+    static const struct { uint8_t escape; uint8_t opcode; } enc[ZC_CRYPTO128_COUNT] = {
+        [ZC_CRYPTO_AESENC] = {0x38, 0xdc},
+        [ZC_CRYPTO_AESENCLAST] = {0x38, 0xdd},
+        [ZC_CRYPTO_AESDEC] = {0x38, 0xde},
+        [ZC_CRYPTO_AESDECLAST] = {0x38, 0xdf},
+        [ZC_CRYPTO_AESIMC] = {0x38, 0xdb},
+        [ZC_CRYPTO_AESKEYGENASSIST] = {0x3a, 0xdf},
+        [ZC_CRYPTO_PCLMULQDQ] = {0x3a, 0x44},
+    };
+    int kind = imm & 0xf;
+    if (kind <= 0 || kind >= ZC_CRYPTO128_COUNT) return;
+    if (dst == b && dst != a) { x86_emit_vmovaps(c, 13, b); b = 13; }
+    if (dst != a) x86_emit_vmovaps(c, dst, a);
+    me_emit_u8(c, 0x66);
+    x86_rex(c, 0, (dst >> 3) & 1, 0, (b >> 3) & 1);
+    me_emit_u8(c, 0x0f);
+    me_emit_u8(c, enc[kind].escape);
+    me_emit_u8(c, enc[kind].opcode);
+    x86_modrm(c, 3, dst & 7, b & 7);
+    if (enc[kind].escape == 0x3a) me_emit_u8(c, (uint8_t)((imm >> 4) & 0xff));
+}
+
 void x86_emit_vpaddw(ZeroCCCompiler *c, int dst, int src1, int src2) {
     /* paddw xmm_dest, xmm_src - packed 16-bit int add (66 0F FD /r) */
     if (dst == src2 && dst != src1) {

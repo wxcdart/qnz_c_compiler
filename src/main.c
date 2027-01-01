@@ -282,6 +282,16 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         defines.undef[defines.count++] = 0;
     }
 
+    if (opts->has_aes && target_isa == ISA_X86_64) {
+        defines.defs[defines.count].name = strdup("__AES__");
+        defines.defs[defines.count].value = strdup("1");
+        defines.undef[defines.count++] = 0;
+    }
+    if (opts->has_pclmul && target_isa == ISA_X86_64) {
+        defines.defs[defines.count].name = strdup("__PCLMUL__");
+        defines.defs[defines.count].value = strdup("1");
+        defines.undef[defines.count++] = 0;
+    }
     if (opts->has_avx) {
         defines.defs[defines.count].name = strdup("__AVX__");
         defines.defs[defines.count].value = strdup("1");
@@ -512,6 +522,8 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->opts.function_sections = opts->function_sections;
     comp->opts.data_sections = opts->data_sections;
     comp->tgt.has_avx = opts->has_avx != 0;
+    comp->tgt.has_aes = opts->has_aes != 0;
+    comp->tgt.has_pclmul = opts->has_pclmul != 0;
     comp->tgt.has_avx2 = opts->has_avx2 != 0;
     comp->tgt.has_avx512f = opts->has_avx512f != 0;
     comp->tgt.has_avx512bw = opts->has_avx512bw != 0;
@@ -606,6 +618,8 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
     comp->opts.function_sections = opts->function_sections;
     comp->opts.data_sections = opts->data_sections;
     comp->tgt.has_avx = opts->has_avx != 0;
+    comp->tgt.has_aes = opts->has_aes != 0;
+    comp->tgt.has_pclmul = opts->has_pclmul != 0;
     comp->tgt.has_avx2 = opts->has_avx2 != 0;
     comp->tgt.has_avx512f = opts->has_avx512f != 0;
     comp->tgt.has_avx512bw = opts->has_avx512bw != 0;
@@ -938,6 +952,8 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->opts.function_sections = opts->function_sections;
     comp->opts.data_sections = opts->data_sections;
     comp->tgt.has_avx = opts->has_avx != 0;
+    comp->tgt.has_aes = opts->has_aes != 0;
+    comp->tgt.has_pclmul = opts->has_pclmul != 0;
     comp->tgt.has_avx2 = opts->has_avx2 != 0;
     comp->tgt.has_avx512f = opts->has_avx512f != 0;
     comp->tgt.has_avx512bw = opts->has_avx512bw != 0;

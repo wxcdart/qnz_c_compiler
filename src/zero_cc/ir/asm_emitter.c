@@ -1426,8 +1426,11 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             }
             return;
 
-        case OP_X86_SSE2_PAIR:
-            x86_emit_sse2_pair_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, out);
+        case OP_X86_SSE2_PAIR: case OP_X86_CRYPTO128:
+            if (instr->op == OP_X86_SSE2_PAIR)
+                x86_emit_sse2_pair_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, out);
+            else
+                x86_emit_crypto128_asm(c, phys_dst, phys_src1, phys_src2, (int)instr->imm, out);
             return;
 
         case OP_VPSUBB:

@@ -826,6 +826,7 @@ typedef enum {
     OP_X87_BIN_POP,   /* ST1 = ST1 op ST0 and pop, imm64 is ZcX87BinOp. */
     OP_X87_CMP_POP2,  /* Compare ST0 with ST1, set flags, then pop both. */
     OP_VOLATILE_LOAD128, /* observable 16-byte object read into a GPR pair */
+    OP_X86_CRYPTO128,  /* Sprint 1591: AES-NI/PCLMUL 128-bit op; imm = ZcCrypto128Op | imm8<<4. */
     OP__COUNT          /* sentinel: number of opcodes (not an opcode) */
 } Opcode;
 
@@ -840,6 +841,21 @@ typedef enum {
     ZC_SSE2_PACKUS_W,
     ZC_SSE2_PAIR_COUNT
 } ZcSse2PairOp;
+
+/* Sprint 1591: OP_X86_CRYPTO128 sub-operations. The imm8 forms
+ * (AESKEYGENASSIST, PCLMULQDQ) carry their immediate in imm >> 4
+ * (imm is int16_t, so the kind takes the low 4 bits);
+ * the unary forms (AESIMC, AESKEYGENASSIST) pass src2 == src1. */
+typedef enum {
+    ZC_CRYPTO_AESENC = 1,
+    ZC_CRYPTO_AESENCLAST,
+    ZC_CRYPTO_AESDEC,
+    ZC_CRYPTO_AESDECLAST,
+    ZC_CRYPTO_AESIMC,
+    ZC_CRYPTO_AESKEYGENASSIST,
+    ZC_CRYPTO_PCLMULQDQ,
+    ZC_CRYPTO128_COUNT
+} ZcCrypto128Op;
 
 #define OP_SVE_UADDV OP_SVE_ADDV
 
@@ -1129,7 +1145,7 @@ static inline int zc_op_can_define_narrow_int(uint16_t op) {
         case OP_VCMPSD: case OP_VAND: case OP_VOR: case OP_VXOR: case OP_VSHUF: case OP_VANDN:
         case OP_VORPS: case OP_VSUBPS: case OP_VMULPS: case OP_VADDPS: case OP_VDIVPS: case OP_VSUBPD:
         case OP_VMULPD: case OP_VADDPD: case OP_VDIVPD: case OP_VMOVAPS: case OP_VMOVAPD: case OP_VANDPS:
-        case OP_VXORPS: case OP_VSHUFPS: case OP_VPADDB: case OP_VPSUBB: case OP_X86_SSE2_PAIR: case OP_VPADDW: case OP_VPSUBW:
+        case OP_VXORPS: case OP_VSHUFPS: case OP_VPADDB: case OP_VPSUBB: case OP_X86_SSE2_PAIR: case OP_X86_CRYPTO128: case OP_VPADDW: case OP_VPSUBW:
         case OP_VPMULLW: case OP_VPADDD: case OP_VPSUBD: case OP_VPMULLD: case OP_V256_LOAD: case OP_V256_STORE:
         case OP_V256_ADDPS: case OP_V256_SUBPS: case OP_V256_MULPS: case OP_V256_DIVPS: case OP_V256_ADDPD: case OP_V256_SUBPD:
         case OP_V256_MULPD: case OP_V256_DIVPD: case OP_V256_ANDPS: case OP_V256_VORPS: case OP_V256_VXORPS: case OP_V256_ZEROUPPER:

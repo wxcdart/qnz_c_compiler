@@ -210,6 +210,76 @@ bool zc_simd_lower_generic(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         return false;
     }
 
+    /* Sprint 1591: AES-NI / PCLMULQDQ. Binary forms take two vector
+     * args; aesimc takes one; the imm8 forms take the immediate as a
+     * third arg that must be a compile-time constant (the virtual
+     * header exposes those two as macros so the constant reaches
+     * here). x86-64 only: other targets and non-constant immediates
+     * are diagnosed, never scalarized or silently truncated. The
+     * -maes/-mpclmul flags gate the __AES__/__PCLMUL__ macros, not
+     * the intrinsic itself, matching the other immintrin forms and
+     * the BearSSL #pragma GCC target path. */
+    static const struct {
+        const char *name; ZcCrypto128Op op; uint8_t arity; /* 1, 2, or 2+imm8 */
+    } crypto128[] = {
+        {"aesenc_si128", ZC_CRYPTO_AESENC, 2},
+        {"aesenclast_si128", ZC_CRYPTO_AESENCLAST, 2},
+        {"aesdec_si128", ZC_CRYPTO_AESDEC, 2},
+        {"aesdeclast_si128", ZC_CRYPTO_AESDECLAST, 2},
+        {"aesimc_si128", ZC_CRYPTO_AESIMC, 1},
+        {"aeskeygenassist_si128", ZC_CRYPTO_AESKEYGENASSIST, 3},
+        {"clmulepi64_si128", ZC_CRYPTO_PCLMULQDQ, 4},
+    };
+    for (size_t i = 0; i < sizeof(crypto128) / sizeof(crypto128[0]); i++) {
+        if (strcmp(suf, crypto128[i].name) != 0) continue;
+        if (!arg0_ref) return false;
+        int imm8 = 0;
+        ASTRef imm_ref = crypto128[i].arity == 3 ? arg1_ref : arg2_ref;
+        if (crypto128[i].arity >= 3) {
+            int64_t v = 0;
+            if (!imm_ref || !zc_ast_const_eval(c, arena, imm_ref, &v)) {
+                if (!c->diag.had_error) {
+                    c->diag.had_error = 1;
+                    snprintf(c->diag.error_msg, sizeof(c->diag.error_msg),
+                             "the immediate argument of '_mm_%s' must be a "
+                             "compile-time constant", crypto128[i].name);
+                }
+                int z = zc_simd_alloc_res128(c, NULL);
+                c->expr.is_float = 0;
+                *out_temp = z;
+                return true;
+            }
+            imm8 = (int)(v & 0xff);
+        }
+        if (c->tgt.isa != ISA_X86_64 || !zc_simd_has_hw128(c)) {
+            if (!c->diag.had_error) {
+                c->diag.had_error = 1;
+                snprintf(c->diag.error_msg, sizeof(c->diag.error_msg),
+                         "'_mm_%s' requires an x86-64 target with SSE2",
+                         crypto128[i].name);
+            }
+            int z = zc_simd_alloc_res128(c, NULL);
+            c->expr.is_float = 0;
+            *out_temp = z;
+            return true;
+        }
+        int a = lower_expr(c, arena, arg0_ref);
+        int b = (crypto128[i].arity == 2 || crypto128[i].arity == 4)
+                    ? lower_expr(c, arena, arg1_ref) : a;
+        int out = zc_simd_alloc_res128(c, NULL);
+        int va = zc_alloc_temp(c), vb = zc_alloc_temp(c), vr = zc_alloc_temp(c);
+        zc_simd_emit_vload(c, va, a);
+        zc_simd_emit_vload(c, vb, b);
+        ir_emit(c, (Instr){.op = OP_X86_CRYPTO128, .temp_dest = (uint32_t)vr,
+                           .temp_src1 = (uint32_t)va, .temp_src2 = (uint32_t)vb,
+                           .imm = (int32_t)(crypto128[i].op | (imm8 << 4)),
+                           .flags_out = 0xFF, .flags_in = 0xFF});
+        zc_simd_emit_vstore(c, out, vr);
+        c->expr.is_float = 0;
+        *out_temp = out;
+        return true;
+    }
+
     static const struct { const char *name; ZcSse2PairOp op; } sse2_pair[] = {
         {"cmplt_epi16", ZC_SSE2_CMPLT_W}, {"unpacklo_epi8", ZC_SSE2_UNPACKLO_B},
         {"min_epi16", ZC_SSE2_MIN_W}, {"packus_epi16", ZC_SSE2_PACKUS_W},

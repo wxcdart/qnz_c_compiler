@@ -27,7 +27,7 @@ ZIR_H = REPO / "src/zero_cc/ir/zir_print.h"
 # that moves a fact, and say in the commit which class it belongs to.
 BASELINE = {
     # structural
-    "opcode_count": 545,
+    "opcode_count": 546,  # Sprint 1591: OP_X86_CRYPTO128
     "instr_packed_bytes": 39,
     "instr_field_count": 16,
     "temp_field_bits": 32,
@@ -51,6 +51,8 @@ BASELINE = {
     # declared, so undeclared 506 -> 343). Sprint 1540 populated the
     # imm64 bit on 97 rows (45 already declared, so undeclared 343 ->
     # 291; all 5 payload bits now closed so 0 = no payload allowed).
+    # Sprint 1591 added OP_X86_CRYPTO128 with payload 0 (its kind/imm8
+    # ride in imm, like OP_X86_SSE2_PAIR), so undeclared 291 -> 292.
     "payload_schema_bits": 5,
     "payload_cond_ops": ["OP_ASM", "OP_ASM_ARG", "OP_CALL", "OP_CALL_ARG",
                          "OP_CALL_FPSLOT", "OP_COND_SET", "OP_DIV",
@@ -172,7 +174,7 @@ BASELINE = {
                           "OP_VLOADSS_RAW", "OP_VSTORESD", "OP_VSTORESS",
                           "OP_VSTORESS_RAW"],
     "payload_enforced_aot_full": True,
-    "payload_undeclared_ops": 291,
+    "payload_undeclared_ops": 292,
     "verifier_adjacency_refs": 5,  # pseudo ops named in ir_verify.c
     # cleanup (stale claims; Sprint 746 & Sprint 1506 cleared all stale comments)
     "stale_opcode_comment": None,

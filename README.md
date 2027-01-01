@@ -1,6 +1,6 @@
 # zero_cc — Standalone Embeddable C99/C11/C23 Compiler
 
-ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) using a two-pass architecture: source lowers to a flat, <!-- zc-ir-count:intro:start -->545-opcode<!-- zc-ir-count:intro:end --> IR, which is optimized, register-allocated, and emitted to any of five target configurations (`x86-64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`). It compiles to machine code for a JIT (`--run`, the default) or to assembly, ELF objects, and — via ZeroCC's own linker — directly-executable freestanding or baremetal binaries linked against its own `zero_rt` runtime, with no host libc involved.
+ZeroCC is a lightweight, embeddable C99/C11/C23 compiler (with GNU extensions) using a two-pass architecture: source lowers to a flat, <!-- zc-ir-count:intro:start -->546-opcode<!-- zc-ir-count:intro:end --> IR, which is optimized, register-allocated, and emitted to any of five target configurations (`x86-64`, `aarch64`, `aarch32`, `riscv64`, `riscv32`). It compiles to machine code for a JIT (`--run`, the default) or to assembly, ELF objects, and — via ZeroCC's own linker — directly-executable freestanding or baremetal binaries linked against its own `zero_rt` runtime, with no host libc involved.
 
 **Developing ZeroCC?** Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -201,7 +201,7 @@ pinned TAP transcript and lags the board-recorded counts below it:
 | Own linker and archiver (`make test-linker`) | strict own-linker 90/90 on Sprint 940; baremetal gate PASS (935–938) |
 | Native regression and driver | 583/583 native and 566/566 driver on Sprint 940 (board-recorded) |
 | Five-ISA raw differential | strict five-ISA 725/725 on Sprint 939 (board-recorded) |
-| IR opcode registry (`make test-opcode-table`) | <!-- zc-ir-count:registry:start -->545 frozen opcode names and operand signatures; 68 hosted (59 producer, 9 loader-internal)<!-- zc-ir-count:registry:end --> |
+| IR opcode registry (`make test-opcode-table`) | <!-- zc-ir-count:registry:start -->546 frozen opcode names and operand signatures; 68 hosted (59 producer, 9 loader-internal)<!-- zc-ir-count:registry:end --> |
 
 See [the workflow definitions](.github/workflows/) for the hosted gates.
 Main push CI skips `.md`-only changes; PR CI, nightly and release triggers

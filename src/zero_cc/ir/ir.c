@@ -875,6 +875,11 @@ void ir_dump(const ZeroCCCompiler *c, FILE *f) {
                 fprintf(f, "X86_SSE2_PAIR xmm%u, xmm%u, xmm%u, op=%d", instr->temp_dest,
                         instr->temp_src1, instr->temp_src2, (int)instr->imm);
                 break;
+            case OP_X86_CRYPTO128:
+                fprintf(f, "X86_CRYPTO128 xmm%u, xmm%u, xmm%u, op=%d, imm8=%d",
+                        instr->temp_dest, instr->temp_src1, instr->temp_src2,
+                        (int)(instr->imm & 0xf), (int)((instr->imm >> 4) & 0xff));
+                break;
             case OP_VPSUBB: fprintf(f, "VPSUBB xmm%u, xmm%u, xmm%u", instr->temp_dest, instr->temp_src1, instr->temp_src2);
                             break;
             case OP_VPADDW: fprintf(f, "VPADDW xmm%u, xmm%u, xmm%u", instr->temp_dest, instr->temp_src1, instr->temp_src2);

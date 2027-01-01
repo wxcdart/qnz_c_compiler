@@ -91,6 +91,8 @@ typedef struct {
     int profile_use;        /* -fprofile-use[=path] */
     const char *profile_use_path;
     int has_avx;            /* -mavx: enable 256-bit AVX vectors */
+    int has_aes;            /* -maes: define __AES__ (Sprint 1591) */
+    int has_pclmul;         /* -mpclmul: define __PCLMUL__ (Sprint 1591) */
     int has_avx2;           /* -mavx2: enable AVX2 instructions */
     int has_avx512f;        /* -mavx512f: enable 512-bit AVX-512 foundation */
     int has_avx512bw;       /* -mavx512bw: enable AVX-512 byte and word instructions */
@@ -481,6 +483,18 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         }
         else if (strcmp(arg, "-fno-profile-use") == 0) {
             opts->profile_use = 0;
+        }
+        else if (strcmp(arg, "-maes") == 0) {
+            opts->has_aes = 1;
+        }
+        else if (strcmp(arg, "-mno-aes") == 0) {
+            opts->has_aes = 0;
+        }
+        else if (strcmp(arg, "-mpclmul") == 0 || strcmp(arg, "-mpclmulqdq") == 0) {
+            opts->has_pclmul = 1;
+        }
+        else if (strcmp(arg, "-mno-pclmul") == 0 || strcmp(arg, "-mno-pclmulqdq") == 0) {
+            opts->has_pclmul = 0;
         }
         else if (strcmp(arg, "-mavx") == 0) {
             opts->has_avx = 1;

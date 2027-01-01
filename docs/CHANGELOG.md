@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Sprint 1591: AES-NI and PCLMULQDQ intrinsics (`_mm_aesenc_si128`,
+  `_mm_aesenclast_si128`, `_mm_aesdec_si128`, `_mm_aesdeclast_si128`,
+  `_mm_aesimc_si128`, `_mm_aeskeygenassist_si128`,
+  `_mm_clmulepi64_si128`) via one generic `OP_X86_CRYPTO128` opcode
+  (546 opcodes), raw and text emitters. `-maes`/`-mpclmul` define
+  `__AES__`/`__PCLMUL__`; the imm8 forms are header macros and a
+  non-constant immediate is a compile error. This clears the known
+  blocker for advertising GCC 4.8+; the version itself is unchanged.
+
 - Sprint 1590: design review for Cortex-M soft float (15e) added to the joint
   hardening plan. No behavior change.
 - Sprint 1589: RV32 soft float compiles functions with frames of any size.

@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2027-01-01T05:16:26Z
+timestamp: 2027-01-01T18:48:25Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -29,7 +29,7 @@ struct (Sprint 747 ratchet baseline; current layout in `ir.h`):
 
 | Field | Type | Meaning |
 |---|---|---|
-| `op` | `uint16_t` | One of 545 opcodes (below); `OP__COUNT` sentinel excluded |
+| `op` | `uint16_t` | One of 546 opcodes (below); `OP__COUNT` sentinel excluded |
 | `temp_dest`, `temp_src1`, `temp_src2` | `uint32_t` | Virtual register IDs; `TEMP_NONE` (`0x7FFFFFFF`) when unused. For `OP_CALL`/`OP_SYSCALL`/`OP_CLONE`/`OP_ASM`, `temp_dest` is an argument/operand **count**, not a temp (see call stream) |
 | `cond` | `uint8_t` | Condition code for `OP_COND_SET`; reused as class/kind tag by pseudo-ops |
 | `flags_out`, `flags_in` | `uint8_t` | Flags dependency registers (`REG_FLAGS` = 1, `FLAGS_NONE` = 0xFF, or 0; Sprint 1506 separated `REG_FLAGS` from `0xFF`) |
@@ -159,7 +159,7 @@ renumbering by liveness compacts IDs to peak-live density (below).
   trust boundary; see [IR Text Format](./ir-text-format.md).
 - **Contract ratchet (Sprint 747, labeled as-of).**
   `tools/verify/ir_contract_check.py` quantifies structural contracts
-  separately from cleanup items: 538 opcodes as of Sprint 747 (545
+  separately from cleanup items: 538 opcodes as of Sprint 747 (546
   current); 39-byte packed `Instr`, 16 fields; 32-bit temp ids with an
   unbounded (growable) temp TypeRef table since Sprint 1527
   (`temp_tag_cap: 65535 -> None`, `temp_type_ref: True`); `REG_FLAGS`
@@ -173,8 +173,9 @@ renumbering by liveness compacts IDs to peak-live density (below).
   `payload_cond_ops:` 172 rows since Sprint 1539,
   `payload_imm64_ops:` 97 rows since Sprint 1540,
   `payload_enforced_aot_full: True`,
-  `payload_undeclared_ops: 545 -> 544 -> 528 -> 506 -> 343 -> 291`, closing
-  all 5 payload bits across all 545 opcodes so `0` forbids every packed
+  `payload_undeclared_ops: 545 -> 544 -> 528 -> 506 -> 343 -> 291 -> 292`
+  (Sprint 1591 added payload-0 `OP_X86_CRYPTO128`), closing
+  all 5 payload bits across all 546 opcodes so `0` forbids every packed
   payload field in AOT_FULL; 25 contracts at baseline; Sprint 1552 pinned
   the Sprint 1539 `binop.c` unsigned-mark reorder with
   `test/jit/bitfield_unsigned_divmod.c`).
@@ -185,7 +186,7 @@ renumbering by liveness compacts IDs to peak-live density (below).
   `Instr` remains structural future work, not a comment cleanup.
 - **Gate.** `make test-opcode-table` runs the README IR-count check,
   contract ratchet, and backend-matrix check with unit tests;
-  `opcode_table_check.py` reports 545 opcodes, one name row each, all in
+  `opcode_table_check.py` reports 546 opcodes, one name row each, all in
   the frozen baseline, all with a signature row.
 
 ## In-stream payloads: call stream and inline asm
@@ -766,7 +767,9 @@ this path:
   `_mm_unpacklo_epi8`, `_mm_min_epi16`, `_mm_packus_epi16` use packed
   `OP_X86_SSE2_PAIR` forms where hardware lowering is available, with
   the scalar lane path preserving ordering, masks, and saturation
-  otherwise (Sprints 808, 851).
+  otherwise (Sprints 808, 851). AES-NI/PCLMULQDQ wrappers lower to the
+  generic `OP_X86_CRYPTO128` (imm = kind | imm8<<4, Sprint 1591),
+  x86-64 only, diagnosed elsewhere rather than scalarized.
 
 ## Other lowering invariants recorded here
 
@@ -876,7 +879,7 @@ re-measured before being relied on.
 | 491, 492 | Post-regalloc `OP_JCOND` fusion; immediate-form ALU/CMP |
 | 560, 565 | Verifier signature table fully reviewed (510 rows as of 560), CI AOT_FULL scan; narrow indexed store from wide RHS |
 | 715 | ILP32 64-bit local-struct member assignment: SROA exclusion + multiword member store |
-| 747 | IR contract ratchet (538 opcodes as of 747; 545 current) |
+| 747 | IR contract ratchet (538 opcodes as of 747; 546 current) |
 | 754 | Report-only scalar-FP tag-retention coverage |
 | 801, 808, 851 | SSE2 avg byte; SSE2 word/byte compatibility; packed `OP_X86_SSE2_PAIR` |
 | 895 | Pair register-stealing respects pair callee-saved mask across calls |
@@ -885,7 +888,7 @@ re-measured before being relied on.
 ## Stale / contradicted claims (flagged, not silently rewritten)
 
 Headline numbers verified against the tree (`make test-opcode-table`
-components: 545 opcodes, 39-byte/16-field `Instr`, hosted 68 = 59 + 9).
+components: 546 opcodes, 39-byte/16-field `Instr`, hosted 68 = 59 + 9).
 Older statements below contradicted the tree or each other; they are
 recorded for an owner decision, not quietly replaced:
 

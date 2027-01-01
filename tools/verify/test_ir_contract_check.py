@@ -25,7 +25,7 @@ def main():
         sg.write_text(chk.SIG_H.read_text().replace(
             " | ZC_SIG_PAYLOAD_CALL", ""))
         assert chk.facts(sig_h=sg)["payload_call_ops"] == []
-        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 291
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 292
         assert chk.facts(sig_h=sg) != chk.BASELINE
         # Sprint 1536: dropping every alias declaration moves the ratchet
         # (7 alias-only rows become undeclared; the other 10 also carry
@@ -35,7 +35,7 @@ def main():
                       .replace("ZC_SIG_PAYLOAD_ALIAS | ", "")
                       .replace(", ZC_SIG_PAYLOAD_ALIAS};", ", 0};"))
         assert chk.facts(sig_h=sg)["payload_alias_ops"] == []
-        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 298
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 299
         assert chk.facts(sig_h=sg) != chk.BASELINE
         # Sprint 1538: dropping every width declaration moves the ratchet
         # (5 width-only rows become undeclared).
@@ -44,7 +44,7 @@ def main():
                       .replace(" | ZC_SIG_PAYLOAD_WIDTH", "")
                       .replace(", ZC_SIG_PAYLOAD_WIDTH};", ", 0};"))
         assert chk.facts(sig_h=sg)["payload_width_ops"] == []
-        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 296
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 297
         assert chk.facts(sig_h=sg) != chk.BASELINE
         # Sprint 1539: dropping every cond declaration moves the ratchet
         # (140 cond-only rows become undeclared).
@@ -52,15 +52,16 @@ def main():
                       .replace("ZC_SIG_PAYLOAD_COND | ", "")
                       .replace(", ZC_SIG_PAYLOAD_COND};", ", 0};"))
         assert chk.facts(sig_h=sg)["payload_cond_ops"] == []
-        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 431
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 432
         assert chk.facts(sig_h=sg) != chk.BASELINE
         # Sprint 1540: dropping every imm64 declaration moves the ratchet
-        # back to 343 (52 imm64-only rows become undeclared).
+        # back to 344 (52 imm64-only rows become undeclared; Sprint 1591
+        # shifted every derived count here by one).
         sg.write_text(chk.SIG_H.read_text()
                       .replace(" | ZC_SIG_PAYLOAD_IMM64", "")
                       .replace(", ZC_SIG_PAYLOAD_IMM64};", ", 0};"))
         assert chk.facts(sig_h=sg)["payload_imm64_ops"] == []
-        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 343
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 344
         assert chk.facts(sig_h=sg) != chk.BASELINE
         vc = Path(d) / "ir_verify.c"
         vc.write_text(chk.VERIFY_C.read_text().replace("ZC_V_PAYLOAD", "ZC_V_IMM_RANGE"))

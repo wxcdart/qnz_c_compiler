@@ -313,6 +313,8 @@ typedef struct ZeroCCTargetState {
     /* Backend pointers */
     const ZeroCCTLSBackend *tls_backend;  /* TLS variable handling */
     bool has_avx;                          /* -mavx: enable 256-bit AVX vectors */
+    bool has_aes;                          /* -maes: __AES__ defined (Sprint 1591) */
+    bool has_pclmul;                       /* -mpclmul: __PCLMUL__ defined (Sprint 1591) */
     bool has_avx2;                         /* -mavx2: enable AVX2 vector integer ops */
     bool has_avx512f;                      /* -mavx512f: enable 512-bit AVX-512 foundation */
     bool has_avx512bw;                     /* -mavx512bw: enable AVX-512 byte and word instructions */
