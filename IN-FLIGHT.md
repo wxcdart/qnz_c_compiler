@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1553 | [Joint 12 Slice 12.2 aggregate value representation contract](in-flight/1553.md) | walter-chang | claimed | `b43639d9` | 2027-01-08T05:25:58Z | after 1551 |
+| 1554 | [Joint 15 slice 15b, FPU-less requests fail clearly instead of emitting FP](in-flight/1554.md) | Instinct compiler lane | claimed | `82d4d1d4220d13130cc23f1566287c32cea130c3` | 2027-01-08T00:36:11-05:00 | after 1551,1553 |
 
 ## Parked claims
 
