@@ -109,18 +109,14 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     int curr_val = zc_alloc_temp(c);
                     if (elem_size == 4) ir_emit_vloadss(c, (uint32_t)curr_val, (uint32_t)addr_temp);
                     else ir_emit_vloadsd(c, (uint32_t)curr_val, (uint32_t)addr_temp);
+                    /* The scalar FP model holds float and double alike as a double,
+                     * so a floating RHS is used as it is; converting it again
+                     * reads the wrong bits. Only an integer RHS needs converting. */
                     int rhs_f = right_temp;
                     ZeroCCASTNode *rhs_node = (node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL;
                     const TypeInfo *rhs_ti = rhs_node ? ast_node_get_typeinfo(c, rhs_node) : NULL;
-                    int rhs_w = (rhs_ti && rhs_ti->kind == TYPE_KIND_FLOAT) ? 4 :
-                                (rhs_ti && rhs_ti->kind == TYPE_KIND_DOUBLE) ? 8 : 0; /* 0 = int */
-                    if (elem_size == 4) {
-                        if (rhs_w == 8) { int t = zc_alloc_temp(c); ir_emit_cvtsd2ss(c, (uint32_t)t, (uint32_t)right_temp); rhs_f = t; }
-                        else if (rhs_w == 0) rhs_f = zc_emit_int_to_fp(c, right_temp, rhs_ti, true); /* u64/jam aware; double-width FP model */
-                    } else {
-                        if (rhs_w == 4) { int t = zc_alloc_temp(c); ir_emit_cvtss2sd(c, (uint32_t)t, (uint32_t)right_temp); rhs_f = t; }
-                        else if (rhs_w == 0) rhs_f = zc_emit_int_to_fp(c, right_temp, rhs_ti, false);
-                    }
+                    if (!(rhs_ti && type_is_floating(rhs_ti)))
+                        rhs_f = zc_emit_int_to_fp(c, right_temp, rhs_ti, elem_size == 4);
                     int op_res = zc_alloc_temp(c);
                     switch (node->aux.op) {
                         case TK_ADD_ASSIGN: ir_emit_fadd(c, op_res, curr_val, rhs_f); break;
@@ -129,7 +125,7 @@ bool zc_assign_index_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         case TK_DIV_ASSIGN: ir_emit_fdiv(c, op_res, curr_val, rhs_f); break;
                         default: ir_emit_mov_reg(c, op_res, rhs_f); break; /* bit/shift/mod invalid */
                     }
-                    right_temp = op_res;
+                    right_temp = lower_round_float_result(c, op_res, elem_ti);
                     right_is_float = 1;
                 } else {
                     int curr_val = zc_alloc_temp(c);

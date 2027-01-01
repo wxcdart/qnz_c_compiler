@@ -140,7 +140,7 @@ void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
             case TK_DIV_ASSIGN: ir_emit_fdiv(c, (uint32_t)op_res, (uint32_t)lhs_val, (uint32_t)float_rhs); break;
             default: op_res = float_rhs; break;
         }
-        *right_temp = op_res;
+        *right_temp = lower_round_float_result(c, op_res, member_ti);
         c->expr.is_float = 1;
     } else {
         int curr_val = zc_alloc_temp(c);
@@ -335,6 +335,7 @@ int lower_expr_assign(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         int right_is_128 = rval.is_128; /* Sprint 113 wide bit-field RMW */
         int right_unsigned = 0;
         zero_cc_expr_int_info(c, arena, node->right, &right_unsigned);
+        if (!is_compound) right_temp = zc_assign_round_plain(c, arena, node, left_node, right_temp, right_is_float);
         if (zc_assign_ptr_compound_scale(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, &guard_res)) return guard_res;
         if (zc_assign_member_store(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, rval.is_64, right_unsigned, &guard_res)) return guard_res;
         if (zc_assign_index_store(c, arena, node, is_compound, left_node, &right_temp, &right_is_float, right_is_128, &guard_res)) return guard_res;

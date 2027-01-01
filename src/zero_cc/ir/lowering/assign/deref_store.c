@@ -65,6 +65,7 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             } else {
                 right_temp = lower_expr(c, arena, node->right);
             }
+            if (!is_compound) right_temp = zc_assign_round_plain(c, arena, node, left_node, right_temp, c->expr.is_float);
             if (p_size == 4 && !target_ti) {
                 TypeInfo *rhs_ti = (rhs_node) ? ast_node_get_typeinfo(c, rhs_node) : NULL;
                 if (rhs_ti && type_size(rhs_ti) > 0) p_size = type_size(rhs_ti);
@@ -232,18 +233,14 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     int curr_val = zc_alloc_temp(c);
                     if (p_size == 4) ir_emit_vloadss(c, (uint32_t)curr_val, (uint32_t)ptr_temp);
                     else ir_emit_vloadsd(c, (uint32_t)curr_val, (uint32_t)ptr_temp);
+                    /* The scalar FP model holds float and double alike as a double,
+                     * so a floating RHS is used as it is; converting it again
+                     * reads the wrong bits. Only an integer RHS needs converting. */
                     int rhs_f = right_temp;
                     ZeroCCASTNode *rhs_node_u = (node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL;
                     const TypeInfo *rhs_ti_u = rhs_node_u ? ast_node_get_typeinfo(c, rhs_node_u) : NULL;
-                    int rhs_w = (rhs_ti_u && rhs_ti_u->kind == TYPE_KIND_FLOAT) ? 4 :
-                                (rhs_ti_u && rhs_ti_u->kind == TYPE_KIND_DOUBLE) ? 8 : 0; /* 0 = int */
-                    if (p_size == 4) {
-                        if (rhs_w == 8) { int t = zc_alloc_temp(c); ir_emit_cvtsd2ss(c, (uint32_t)t, (uint32_t)right_temp); rhs_f = t; }
-                        else if (rhs_w == 0) rhs_f = zc_emit_int_to_fp(c, right_temp, rhs_ti_u, true); /* u64/jam aware; double-width FP model */
-                    } else {
-                        if (rhs_w == 4) { int t = zc_alloc_temp(c); ir_emit_cvtss2sd(c, (uint32_t)t, (uint32_t)right_temp); rhs_f = t; }
-                        else if (rhs_w == 0) rhs_f = zc_emit_int_to_fp(c, right_temp, rhs_ti_u, false);
-                    }
+                    if (!(rhs_ti_u && type_is_floating(rhs_ti_u)))
+                        rhs_f = zc_emit_int_to_fp(c, right_temp, rhs_ti_u, p_size == 4);
                     int op_res = zc_alloc_temp(c);
                     switch (node->aux.op) {
                         case TK_ADD_ASSIGN: ir_emit_fadd(c, op_res, curr_val, rhs_f); break;
@@ -252,7 +249,7 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         case TK_DIV_ASSIGN: ir_emit_fdiv(c, op_res, curr_val, rhs_f); break;
                         default: ir_emit_mov_reg(c, op_res, rhs_f); break; /* bit/shift/mod invalid */
                     }
-                    final_val = op_res;
+                    final_val = lower_round_float_result(c, op_res, target_ti);
                     c->expr.is_float = 1;
                 } else {
                     int curr_val = zc_alloc_temp(c);

@@ -103,7 +103,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                             case TK_DIV_ASSIGN: ir_emit_fdiv(c, (uint32_t)op_res, (uint32_t)lhs_val, (uint32_t)float_rhs); break;
                             default: op_res = float_rhs; break;
                         }
-                        right_temp = op_res;
+                        right_temp = lower_round_float_result(c, op_res, member_ti);
                         c->expr.is_float = 1;
                     } else {
                         int curr_val = zc_alloc_temp(c);
@@ -366,7 +366,7 @@ bool zc_assign_member_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
                                     case TK_DIV_ASSIGN: ir_emit_fdiv(c, (uint32_t)op_res, (uint32_t)curr_val, (uint32_t)float_rhs); break;
                                     default: op_res = float_rhs; break;
                                 }
-                                right_temp = op_res;
+                                right_temp = lower_round_float_result(c, op_res, mc_ti);
                                 c->expr.is_float = 1;
                             } else {
                                 ir_emit_load(c, curr_val, BE(c)->fp_reg, slot_off);

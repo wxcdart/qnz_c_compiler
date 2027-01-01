@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1599: fixed a silent miscompile on every target. `d[i] += f` and
+  `*p += f`, with a `float` right side and a `double` left side in memory, left
+  the value unchanged. `float` results of `=` and `op=` are now rounded to
+  single precision, including struct members kept in registers.
 - Sprint 1598: ARM and Thumb soft float now passes and returns `float`,
   `double` and records holding them across calls under the base AAPCS,
   including variadic functions and function pointers, with `-c` and `-S`.

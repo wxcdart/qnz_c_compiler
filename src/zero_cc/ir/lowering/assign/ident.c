@@ -103,6 +103,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         case TK_DIV_ASSIGN: ir_emit_fdiv(c, (uint32_t)op_res, (uint32_t)lhs_temp, (uint32_t)float_temp); break;
                         default: op_res = float_temp; break;
                     }
+                    op_res = lower_round_float_result(c, op_res, ast_node_get_typeinfo(c, left_node));
                     if (sym->is_capture_mirror) {
                         /* By-reference capture: FP store through the
                          * pointer; LD also zeroes the slot's top half. */
@@ -475,7 +476,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                             case TK_DIV_ASSIGN: ir_emit_fdiv(c, op_res, curr_val, right_temp); break;
                             default: ir_emit_fmov(c, op_res, right_temp); break; /* bit-ops are invalid on floats */
                         }
-                        final_val = op_res;
+                        final_val = lower_round_float_result(c, op_res, ast_node_get_typeinfo(c, left_node));
                     }
                     if (gv_is_float) ir_emit_vstoress(c, (uint32_t)gaddr_temp, (uint32_t)final_val);
                     else ir_emit_vstoresd(c, (uint32_t)gaddr_temp, (uint32_t)final_val);

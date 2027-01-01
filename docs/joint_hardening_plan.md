@@ -1328,6 +1328,18 @@ Found after the landing, not fixed here:
   translation unit fails to link once a callee is more than 1 MB away: an `-O0`
   soft-float build with about 830 KB of text stopped at `__netf2`.
 
+Sprint 1599 took the first of these. The lost update was not about struct
+parameters: `d[i] += f` and `*p += f` converted a float right side a second time
+(the scalar FP model already holds it as a double), on every ISA. Still open,
+found by the same matrix and present before the fix:
+
+- `_Atomic double += long double` gives garbage on x86-64.
+- ARM: `op=` on a variable captured by a nested function is wrong when the right
+  side is a captured 64-bit or computed value.
+- ARM `-O2`: a very large translation unit of float `op=` tests crashes part way
+  through.
+- riscv64 has the same `jal`-only reach limit as RV32.
+
 Order of the next claims, one bug each: compound assignment to an array member
 of a by-value struct parameter, K&R `float` parameters, then function-like
 `-D` macros.

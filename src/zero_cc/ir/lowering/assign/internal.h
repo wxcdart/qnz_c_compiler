@@ -27,6 +27,18 @@ void member_apply_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                            int *right_temp, size_t m_size, bool is_flt, bool rhs_is_flt,
                            const TypeInfo *member_ti);
 
+/* `f = d` with a float lvalue and a wider floating RHS: the stored value and
+ * the value of the expression are both rounded to float (C99 6.5.16). */
+static inline int zc_assign_round_plain(ZeroCCCompiler *c, ZeroCCASTArena *arena,
+                                        const ZeroCCASTNode *node, const ZeroCCASTNode *left,
+                                        int temp, bool rhs_is_float) {
+    if (!rhs_is_float || temp == TEMP_NONE || !left) return temp;
+    const ZeroCCASTNode *rn = zero_cc_ast_get(arena, node->right);
+    const TypeInfo *rti = rn ? ast_node_get_typeinfo(c, (ZeroCCASTNode *)rn) : NULL;
+    if (!rti || !type_is_floating(rti) || type_size(rti) != 8) return temp;
+    return lower_round_float_result(c, temp, ast_node_get_typeinfo(c, (ZeroCCASTNode *)left));
+}
+
 /* True for real floating RHS arithmetic on a narrow integer object. */
 static inline bool zc_is_int_fp_compound(int op, const TypeInfo *ti) {
     return ti && type_is_integer(ti) && type_size(ti) <= 8 &&

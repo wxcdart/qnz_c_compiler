@@ -788,6 +788,12 @@ int zc_emit_global_fp_compound(ZeroCCCompiler *c, int op, bool is_f32, int gaddr
         case TK_DIV_ASSIGN: ir_emit_fdiv(c, (uint32_t)res, (uint32_t)curr, (uint32_t)rhs); break;
         default:            ir_emit_fmov(c, (uint32_t)res, (uint32_t)rhs); break;
     }
+    if (is_f32) { /* a float result is rounded before it is used again */
+        int ss = zc_alloc_temp(c);
+        ir_emit_cvtsd2ss(c, (uint32_t)ss, (uint32_t)res);
+        res = zc_alloc_temp(c);
+        ir_emit_cvtss2sd(c, (uint32_t)res, (uint32_t)ss);
+    }
     return res;
 }
 
