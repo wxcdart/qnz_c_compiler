@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1578: fixed a miscompile on riscv32. `return (struct S){a, b};` for a
+  5 to 8 byte record returned only the first word (`{5, 6}` came back as
+  `{5, 5}`), at every optimization level.
 - Sprint 1577 (Joint 15, slice 15d-3): RISC-V targets predefine
   `__riscv_float_abi_soft` or `__riscv_float_abi_double`, and `__riscv_flen`,
   `__riscv_fdiv` and `__riscv_fsqrt` from `-march`. None were defined before.

@@ -49,9 +49,12 @@ static inline ZcRecordRepr zc_record_compound_lit_repr(ZeroCCCompiler *c,
         return (ZcRecordRepr){ZC_REPR_ADDR, size};
     if (ti && zc_sysv_record_units_ti(c, ti).sse)
         return (ZcRecordRepr){ZC_REPR_ADDR, size};
-    if (size <= 8)
+    size_t word = zc_record_word_max(c);
+    if (size <= word)
         return (ZcRecordRepr){ZC_REPR_WORD, size};
-    if (size <= 16)
+    /* A 5..8 byte literal does not fit one ILP32 register: RV32 returns
+     * such records in a0/a1, and a WORD here returned only a0. */
+    if (size <= 2 * word && !zc_target_is_32bit(c))
         return (ZcRecordRepr){ZC_REPR_REG_PAIR, size};
     return (ZcRecordRepr){ZC_REPR_ADDR, size};
 }
