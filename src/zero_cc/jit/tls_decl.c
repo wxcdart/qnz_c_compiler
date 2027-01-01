@@ -286,6 +286,12 @@ void zero_cc_decl_thread_local(ZeroCCCompiler *c, SemContext *shared_ctx, Arena 
             "unsupported _Thread_local type (integral or pointer scalars up to 8 bytes only)");
         return;
     }
+    ZeroCCGlobalVar *prior = find_global_var(c, var_name);
+    if (!has_init && prior && prior->is_tls && prior->has_initializer &&
+        prior->owner_tu == c->tu_index) {   /* tentative after the definition */
+        if (more_declarators) continue;
+        return;
+    }
     int off = c->tgt.tls_backend ? c->tgt.tls_backend->declare(c, var_name, &vtype, init_val, has_init) : -1;
     if (off < 0) {
         c->diag.had_error = 1;

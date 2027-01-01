@@ -1595,6 +1595,23 @@ def main():
         check("m32-diagnosed", rc != 0 and "-m32 is not supported" in err,
               f"rc={rc} err={err!r}")
 
+        # Sprint 1560: a redeclaration keeps an initialized file-scope value.
+        with open(os.path.join(tmp, "redecl.c"), "w") as fh:
+            fh.write("int x = 1; int x; int a[2] = {3, 4}; int a[2];\n"
+                     "__thread int t = 7; __thread int t;\n"
+                     "int main(void) { extern int x; return !(x == 1 && a[1] == 4 && t == 7); }\n")
+        rc, _, err = run_zerocc(["redecl.c", "-o", "redecl"], cwd=tmp)
+        got = subprocess.run([os.path.join(tmp, "redecl")]).returncode if rc == 0 else -1
+        check("redeclaration-keeps-value", got == 0, f"rc={rc} run={got} err={err!r}")
+        for label, text in (("int", "int x = 2; int x = 1;\n"),
+                            ("static", "static int x = 2; static int x = 1;\n"),
+                            ("extern", "extern int x = 1; int x = 2;\n")):
+            with open(os.path.join(tmp, "redef.c"), "w") as fh:
+                fh.write(text)
+            rc, _, err = run_zerocc(["-c", "redef.c", "-o", "redef.o"], cwd=tmp)
+            check(f"redefinition-{label}-rejected", rc != 0 and "redefinition of 'x'" in err,
+                  f"rc={rc} err={err!r}")
+
         # Sprint 1554: FPU-less requests fail on FP instead of emitting it.
         for name, text in (("soft_int.c", "int f(int x) { return x * 3; }\n"),
                            ("soft_fp.c", "float f(float x) { return x * 2; }\n")):

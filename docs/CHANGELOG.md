@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1560: a file-scope redeclaration after an initialized definition
+  (`int x = 1; int x;`) no longer resets the variable to zero, and two
+  initializers for one object are now an error.
 - Sprint 1559: Joint 15 slice 15d-1. `zerocc -c`/`-S` for RV32 without F/D now
   compiles `float` and `double` used inside a function into integer code and
   helper calls. Floating parameters, returns, calls and linking stay refused.

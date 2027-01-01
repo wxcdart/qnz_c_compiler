@@ -169,13 +169,21 @@ static inline int add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType
      * (c-torture execute/20000403-1). */
     size_t existing = zero_cc_gname_hash_find(c, name);
     if (existing != (size_t)-1) {
-        c->syms.global_vars[existing].type = type;
-        c->syms.global_vars[existing].data_offset = offset;
-        c->syms.global_vars[existing].size = size;
-        c->syms.global_vars[existing].is_static = is_static;
-        c->syms.global_vars[existing].has_initializer = has_init;
-        c->syms.global_vars[existing].is_extern = false; /* definition supersedes extern decl */
-        c->syms.global_vars[existing].is_bss = (!has_init && size >= ZERO_CC_BSS_THRESHOLD);
+        ZeroCCGlobalVar *prev = &c->syms.global_vars[existing];
+        bool same_tu = prev->owner_tu == c->tu_index;
+        if (prev->has_initializer && has_init && same_tu)
+            diag_report_error_at_token(c, "redefinition of '%s'", name);
+        /* A tentative or extern redeclaration after an initialized definition
+         * (C11 6.9.2) keeps that definition's storage and value. */
+        if (!prev->has_initializer || has_init || !(same_tu || (!prev->is_static && !is_static))) {
+            prev->type = type;
+            prev->data_offset = offset;
+            prev->size = size;
+            prev->is_static = is_static;
+            prev->has_initializer = has_init;
+            prev->is_extern = false; /* definition supersedes extern decl */
+            prev->is_bss = (!has_init && size >= ZERO_CC_BSS_THRESHOLD);
+        }
         if (c->pend.section[0]) {
             strncpy(c->syms.global_vars[existing].section, c->pend.section, sizeof(c->syms.global_vars[existing].section) - 1);
             c->syms.global_vars[existing].section[sizeof(c->syms.global_vars[existing].section) - 1] = '\0';
