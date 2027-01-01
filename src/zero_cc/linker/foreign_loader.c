@@ -176,6 +176,52 @@ __attribute__((ms_abi)) static void win_Sleep(uint32_t dwMilliseconds) {
     (void)dwMilliseconds;
 }
 
+/* Sprint 1585: the command line the entry stub parses into argc/argv,
+ * built from the --run-pe arguments with Windows quoting. Each call
+ * returns a fresh writable copy (the stub parses in place). */
+static char *g_pe_cmdline;
+
+__attribute__((ms_abi)) static char *win_GetCommandLineA(void) {
+    const char *src = g_pe_cmdline ? g_pe_cmdline : "";
+    size_t len = strlen(src) + 1;
+    char *copy = (char *)malloc(len);
+    if (copy) memcpy(copy, src, len);
+    return copy;
+}
+
+static void pe_set_cmdline(int argc, char **argv) {
+    free(g_pe_cmdline);
+    g_pe_cmdline = NULL;
+    size_t cap = 64, len = 0;
+    char *buf = (char *)malloc(cap);
+    if (!buf) return;
+    for (int i = 0; i < argc; i++) {
+        const char *arg = argv[i] ? argv[i] : "";
+        bool quote = !arg[0] || strpbrk(arg, " \t\"") != NULL;
+        size_t need = strlen(arg) * 2 + 4;
+        while (len + need > cap) { cap *= 2; buf = (char *)realloc(buf, cap); if (!buf) return; }
+        if (i) buf[len++] = ' ';
+        if (quote) buf[len++] = '"';
+        for (const char *p = arg; *p; p++) {
+            if (*p == '\\') {
+                size_t run = 0;
+                while (p[run] == '\\') run++;
+                size_t emit = (p[run] == '"' || (quote && p[run] == '\0')) ? run * 2 : run;
+                for (size_t k = 0; k < emit; k++) buf[len++] = '\\';
+                p += run - 1;
+            } else if (*p == '"') {
+                buf[len++] = '\\';
+                buf[len++] = '"';
+            } else {
+                buf[len++] = *p;
+            }
+        }
+        if (quote) buf[len++] = '"';
+    }
+    buf[len] = '\0';
+    g_pe_cmdline = buf;
+}
+
 static void *resolve_pe_symbol(const char *dll, const char *name) {
     (void)dll;
     if (!name) return NULL;
@@ -184,6 +230,7 @@ static void *resolve_pe_symbol(const char *dll, const char *name) {
     if (strcmp(name, "SetLastError") == 0) return (void *)win_SetLastError;
     if (strcmp(name, "GetStdHandle") == 0) return (void *)win_GetStdHandle;
     if (strcmp(name, "Sleep") == 0) return (void *)win_Sleep;
+    if (strcmp(name, "GetCommandLineA") == 0) return (void *)win_GetCommandLineA;
     if (strcmp(name, "exit") == 0) return (void *)win_exit;
     if (strcmp(name, "abort") == 0) return (void *)win_abort;
     if (strcmp(name, "printf") == 0) return (void *)win_printf;
@@ -245,8 +292,12 @@ ZeroCCForeignFormat zero_cc_detect_foreign_format(const uint8_t *data, size_t si
 }
 
 int zero_cc_run_pe_mem(const uint8_t *pe_data, size_t pe_size, int argc, char **argv) {
+#ifdef HAS_MS_ABI
+    pe_set_cmdline(argc, argv);
+#else
     (void)argc;
     (void)argv;
+#endif
 #ifndef HAS_MS_ABI
     (void)pe_data;
     (void)pe_size;

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1585: PE executables now pass real `argc`/`argv` to `main`. The
+  entry stub parses `GetCommandLineA` with Windows quoting rules (both
+  the single-TU and multi-object link paths); before, the argument
+  registers held garbage. `--run-pe` supplies the command line from its
+  `--` arguments.
 - Sprint 1584: `__builtin_ms_va_start`, `__builtin_ms_va_end`,
   `__builtin_ms_va_copy` and `__builtin_ms_va_list` work in `ms_abi`
   variadic functions. Before, they were undefined references in the JIT

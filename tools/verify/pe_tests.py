@@ -999,6 +999,52 @@ int main(void) {
                dm2.stdout[:300])
 
 
+def test_pe_entry_argc_argv():
+    """Entry stub parses GetCommandLineA into argc/argv (Sprint 1585)."""
+    main_src = """
+int printf(const char *, ...);
+int main(int argc, char **argv) {
+    printf("argc=%d", argc);
+    for (int i = 0; i < argc; i++) printf(" [%s]", argv[i]);
+    printf(" null=%d\n", argv[argc] == 0);
+    return argc;
+}
+"""
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / "args.c"; exe = Path(td) / "args.exe"
+        src.write_text(main_src)
+        proc = subprocess.run([str(ZEROCC), "--target=x86_64-w64-mingw32", str(src), "-o", str(exe)],
+                              capture_output=True, text=True)
+        report("argc/argv PE compilation", proc.returncode == 0, proc.stderr)
+        if proc.returncode != 0:
+            return
+        dump = subprocess.run(["objdump", "-p", str(exe)], capture_output=True, text=True)
+        report("Entry stub imports GetCommandLineA", "GetCommandLineA" in dump.stdout,
+               dump.stdout[:300])
+        run = subprocess.run([str(ZEROCC), "--run-pe", str(exe), "--", "hello", "two words",
+                              'quote"inside', "back\\slash", "", "end"],
+                             capture_output=True, text=True)
+        report("argc/argv via foreign loader (quotes, empty arg)",
+               run.returncode == 7 and "argc=7" in run.stdout and "[hello]" in run.stdout
+               and "[two words]" in run.stdout and '[quote"inside]' in run.stdout
+               and "[]" in run.stdout and "null=1" in run.stdout,
+               f"rc={run.returncode} out={run.stdout!r} err={run.stderr}")
+        # Multi-TU link path has its own entry stub.
+        src2 = Path(td) / "helper.c"; exe2 = Path(td) / "args_multi.exe"
+        src.write_text("int helper(int, char **);\n"
+                       "int main(int argc, char **argv) { return helper(argc, argv); }\n")
+        src2.write_text(main_src.replace("int main", "int helper"))
+        proc = subprocess.run([str(ZEROCC), "--target=x86_64-w64-mingw32", str(src), str(src2),
+                               "-o", str(exe2)], capture_output=True, text=True)
+        report("argc/argv multi-TU PE compilation", proc.returncode == 0, proc.stderr)
+        if proc.returncode == 0:
+            run = subprocess.run([str(ZEROCC), "--run-pe", str(exe2), "--", "one", "two 2"],
+                                 capture_output=True, text=True)
+            report("argc/argv multi-TU via foreign loader",
+                   run.returncode == 3 and "argc=3" in run.stdout and "[two 2]" in run.stdout,
+                   f"rc={run.returncode} out={run.stdout!r} err={run.stderr}")
+
+
 def main():
     if not ZEROCC.exists():
         print(f"Error: {ZEROCC} not found. Run make first.", file=sys.stderr)
@@ -1027,6 +1073,7 @@ def main():
     test_pe_static_archive_linking()
     test_pe_gc_sections()
     test_pe_llp64_data_model()
+    test_pe_entry_argc_argv()
 
     total = passed + failed
     print(f"\nResults: {passed}/{total} passed, {failed} failed.")

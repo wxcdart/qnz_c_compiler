@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2027-01-01 — Updated `host-runtime-and-portability.md`
+- Sprint 1585: PE entry stub parses GetCommandLineA into argc/argv
+
 ## 2027-01-01 — Updated `abi-sysv-x86_64.md`
 - Sprint 1584: __builtin_ms_va_start/end/copy and __builtin_ms_va_list supported
 

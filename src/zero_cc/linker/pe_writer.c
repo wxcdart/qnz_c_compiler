@@ -13,6 +13,7 @@
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/linker/pe_unwind.h"
 #include "zero_cc/linker/pe_data_ref.h"
+#include "zero_cc/linker/pe_entry_stub.h"
 #include "zero_cc/driver/elf_constructors.h"
 
 static inline uint32_t pe_align_up(uint32_t val, uint32_t align) {
@@ -319,31 +320,18 @@ static const char *pe_get_dll_basename(const char *path) {
 }
 
 static const char *pe_classify_symbol_dll(const char *sym) {
+    static const char *const kernel32[] = {
+        "ExitProcess", "GetCommandLineA", "GetCommandLineW", "GetModuleHandleA",
+        "GetModuleHandleW", "GetProcAddress", "LoadLibraryA", "LoadLibraryW",
+        "VirtualAlloc", "VirtualFree", "Sleep", "GetLastError", "SetLastError",
+        "GetStdHandle", "CreateFileA", "CloseHandle", "ReadFile", "WriteFile",
+    };
     if (!sym) return "msvcrt.dll";
     if (strncmp(sym, "__imp_", 6) == 0) sym += 6;
-    if (strcmp(sym, "ExitProcess") == 0 ||
-        strcmp(sym, "GetModuleHandleA") == 0 ||
-        strcmp(sym, "GetModuleHandleW") == 0 ||
-        strcmp(sym, "GetProcAddress") == 0 ||
-        strcmp(sym, "LoadLibraryA") == 0 ||
-        strcmp(sym, "LoadLibraryW") == 0 ||
-        strcmp(sym, "VirtualAlloc") == 0 ||
-        strcmp(sym, "VirtualFree") == 0 ||
-        strcmp(sym, "Sleep") == 0 ||
-        strcmp(sym, "GetLastError") == 0 ||
-        strcmp(sym, "SetLastError") == 0 ||
-        strcmp(sym, "GetStdHandle") == 0 ||
-        strcmp(sym, "CreateFileA") == 0 ||
-        strcmp(sym, "CloseHandle") == 0 ||
-        strcmp(sym, "ReadFile") == 0 ||
-        strcmp(sym, "WriteFile") == 0) {
-        return "KERNEL32.dll";
-    }
-    if (strncmp(sym, "MessageBox", 10) == 0 ||
-        strncmp(sym, "DefWindowProc", 13) == 0 ||
-        strncmp(sym, "PostQuit", 8) == 0) {
-        return "USER32.dll";
-    }
+    for (size_t i = 0; i < sizeof(kernel32) / sizeof(kernel32[0]); i++)
+        if (strcmp(sym, kernel32[i]) == 0) return "KERNEL32.dll";
+    if (strncmp(sym, "MessageBox", 10) == 0 || strncmp(sym, "DefWindowProc", 13) == 0 ||
+        strncmp(sym, "PostQuit", 8) == 0) return "USER32.dll";
     return "msvcrt.dll";
 }
 
@@ -427,6 +415,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     /* 3. Entry point detection */
     uint32_t entry_offset = 0;
     bool entry_found = false;
+    bool entry_is_main = false;
     if (is_dll) {
         for (size_t i = 0; i < comp->syms.function_count; i++) {
             ZeroCCFunction *f = &comp->syms.functions[i];
@@ -450,7 +439,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
                 ZeroCCFunction *f = &comp->syms.functions[i];
                 if (strcmp(f->name, "main") == 0) {
                     entry_offset = (uint32_t)f->text_offset;
-                    entry_found = true;
+                    entry_found = entry_is_main = true;
                     break;
                 }
             }
@@ -460,7 +449,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
             ZeroCCFunction *f = &comp->syms.functions[i];
             if (strcmp(f->name, "main") == 0) {
                 entry_offset = (uint32_t)f->text_offset;
-                entry_found = true;
+                entry_found = entry_is_main = true;
                 break;
             }
         }
@@ -492,6 +481,10 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
         snprintf(imports[num_imports].name, sizeof(imports[num_imports].name), "ExitProcess");
         imports[num_imports].dll = "KERNEL32.dll";
         num_imports++;
+        if (entry_is_main) {
+            snprintf(imports[num_imports].name, sizeof(imports[num_imports].name), "GetCommandLineA");
+            imports[num_imports++].dll = "KERNEL32.dll";
+        }
     }
 
     for (size_t i = 0; i < comp->out.reloc_count; i++) {
@@ -613,8 +606,10 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
     if (nctor > 256 || ndtor > 256) {
         fprintf(stderr, "zerocc: error: too many constructors/destructors in pe mode (--pe)\n"); return false;
     }
-    /* Stub: sub rsp,40; ctors; main; mov ebx,eax; dtors; ExitProcess. */
+    /* Stub: ctors; main(argc,argv); dtors; ExitProcess. An exe main
+     * first parses GetCommandLineA (Sprint 1585, pe_entry_stub.h). */
     size_t stub_raw = is_dll ? (4 + 5 * nctor + 5 + 4 + 1)
+                    : entry_is_main ? (PE_ARGV_STUB_RESERVE + 5 * (nctor + ndtor) + 32)
                              : (4 + 5 * nctor + 5 + 2 + 5 * ndtor + 2 + 6 + 1);
     size_t stub_size = (stub_raw + 15) & ~(size_t)15;
     if (stub_size < (is_dll ? 16u : 32u)) stub_size = is_dll ? 16 : 32;
@@ -827,9 +822,14 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
 
     {
         size_t at = 0;
-        full_text[at++] = 0x48; full_text[at++] = 0x83; full_text[at++] = 0xEC; full_text[at++] = 0x28;
+        if (!is_dll && entry_is_main) {
+            uint32_t getcmd_iat = 0;
+            for (size_t j = 0; j < num_imports; j++) if (strcmp(imports[j].name, "GetCommandLineA") == 0) getcmd_iat = imports[j].iat_rva;
+            at = pe_emit_argv_parse(full_text, 0, text_rva, getcmd_iat);
+        } else { full_text[at++] = 0x48; full_text[at++] = 0x83; full_text[at++] = 0xEC; full_text[at++] = 0x28; }
         for (size_t i = 0; i < nctor; i++)
             at = pe_emit_call(full_text, at, stub_size, ctor_offs[i]);
+        if (!is_dll && entry_is_main) at = pe_emit_argv_regs(full_text, at);
         if (is_dll) {
             if (entry_found) {
                 at = pe_emit_call(full_text, at, stub_size, entry_offset);
@@ -858,6 +858,7 @@ bool zero_cc_pe_write_binary_from_comp(const char *filename,
             at += 4;
             full_text[at++] = 0xC3;
         }
+        while (at < stub_size) full_text[at++] = 0x90;
     }
 
     if (comp->out.text_section.data && comp->out.text_section.length > 0) {
@@ -1356,7 +1357,7 @@ bool zero_cc_pe_link_objects(const char *filename,
     /* Merge input .pdata/.xdata unwind tables unless refused
      * (-fno-seh/-fno-unwind-tables at link time drops them). */
     bool want_seh = (opts && opts->emit_seh);
-    size_t stub_size = is_dll ? 16 : 32;
+    size_t stub_size = is_dll ? 16 : PE_ARGV_STUB_RESERVE + 32;
 
     if (want_seh) {
         for (size_t i = 0; i < obj_count; i++) {
@@ -1607,6 +1608,8 @@ bool zero_cc_pe_link_objects(const char *filename,
         strncpy(imports[num_imports].name, "ExitProcess", sizeof(imports[0].name) - 1);
         strncpy(imports[num_imports].dll, "KERNEL32.dll", sizeof(imports[0].dll) - 1);
         num_imports++;
+        strncpy(imports[num_imports].name, "GetCommandLineA", sizeof(imports[0].name) - 1);
+        strncpy(imports[num_imports++].dll, "KERNEL32.dll", sizeof(imports[0].dll) - 1);
     }
 
     for (size_t i = 0; i < obj_count; i++) {
@@ -1863,32 +1866,28 @@ bool zero_cc_pe_link_objects(const char *filename,
         merged_text[4] = 0x00; merged_text[5] = 0xC3;
         for (size_t p = 6; p < stub_size; p++) merged_text[p] = 0x90;
     } else {
-        uint32_t main_rva = text_rva + 32;
+        uint32_t main_rva = text_rva + (uint32_t)stub_size;
+        bool entry_is_main = false;
         for (size_t s = 0; s < sym_count; s++) {
-            if (strcmp(syms[s].name, "main") == 0 ||
-                strcmp(syms[s].name, "_main") == 0 ||
+            if (strcmp(syms[s].name, "main") == 0 || strcmp(syms[s].name, "_main") == 0 ||
                 strcmp(syms[s].name, "WinMain") == 0) {
                 main_rva = syms[s].rva;
+                entry_is_main = strcmp(syms[s].name, "WinMain") != 0;
                 break;
             }
         }
-        uint32_t exit_iat_rva = idata_rva;
+        uint32_t exit_iat_rva = idata_rva, getcmd_iat_rva = idata_rva;
         for (size_t m = 0; m < num_imports; m++) {
-            if (strcmp(imports[m].name, "ExitProcess") == 0) {
-                exit_iat_rva = imports[m].iat_rva;
-                break;
-            }
+            if (strcmp(imports[m].name, "ExitProcess") == 0) exit_iat_rva = imports[m].iat_rva;
+            if (strcmp(imports[m].name, "GetCommandLineA") == 0) getcmd_iat_rva = imports[m].iat_rva;
         }
-        merged_text[0] = 0x48; merged_text[1] = 0x83; merged_text[2] = 0xEC; merged_text[3] = 0x28;
-        merged_text[4] = 0xE8;
-        int32_t call_main_disp = (int32_t)(main_rva - (text_rva + 9));
-        memcpy(merged_text + 5, &call_main_disp, 4);
-        merged_text[9] = 0x89; merged_text[10] = 0xC1;
-        merged_text[11] = 0xFF; merged_text[12] = 0x15;
-        int32_t iat_disp = (int32_t)(exit_iat_rva - (text_rva + 17));
-        memcpy(merged_text + 13, &iat_disp, 4);
-        merged_text[17] = 0xC3;
-        for (size_t p = 18; p < stub_size; p++) merged_text[p] = 0x90;
+        size_t at = 0;
+        if (entry_is_main) {
+            at = pe_emit_argv_parse(merged_text, 0, text_rva, getcmd_iat_rva);
+            at = pe_emit_argv_regs(merged_text, at);
+        } else { merged_text[at++] = 0x48; merged_text[at++] = 0x83; merged_text[at++] = 0xEC; merged_text[at++] = 0x28; }
+        at = pe_emit_entry_tail(merged_text, at, text_rva, main_rva, exit_iat_rva);
+        for (size_t p = at; p < stub_size; p++) merged_text[p] = 0x90;
     }
 
     /* Apply Relocations */

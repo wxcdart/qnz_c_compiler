@@ -60,6 +60,11 @@ Guidance that informs this plan. It adds no queued work.
   on Linux, which keeps LP64) has 4-byte `long`, 2-byte unsigned `wchar_t`
   with UTF-16 wide literals, `_WIN32`/`_WIN64`/`__MINGW32__`/`__MINGW64__`
   predefined, and no `__linux__`/`__LP64__`.
+- **Entry `argc`/`argv` landed Sprint 1585:** both PE link paths parse
+  `GetCommandLineA` in the entry stub (Windows quoting, page-probed argv
+  array) and pass `argc`/`argv` to `main`; `--run-pe` builds the command
+  line from its `--` arguments. Stack probing for large frames is inline
+  in the prologue (no `__chkstk` helper call).
 - **Run on real Windows from the start,** even for hello world. Structural
   checks do not show that a program starts.
 - **Aim for complete SEH unwind data,** on by default. Go has emitted it on
