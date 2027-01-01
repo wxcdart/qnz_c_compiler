@@ -4,7 +4,7 @@ title: ZeroCC Compilation Pipeline & Two-Pass Architecture
 description: End-to-end compilation pipeline from C source through AST arena, semantic analysis, two-pass IR, optimization passes, and JIT/AOT code generation.
 resource: architecture/pipeline
 tags: [architecture, pipeline, ast, ir, jit, aot]
-timestamp: 2026-12-31T04:11:16Z
+timestamp: 2027-01-01T16:30:07Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -97,7 +97,10 @@ native unwind execution proven in CI for the Sprint 917 harness shapes,
 wider execution unproven), with its seams as rows
 in Joints 4/8/10/11. ABI placement reads the canonical type view
 (`ir/lowering/abi_view.h`, Sprint 1299) over both type representations;
-Joint 11 Slice D closed 2026-12-27, Slice E (AArch64) underway through Sprint 1415 (Slices F–H remain); the Joint 9 queue landed 2026-12-27/28 and Joint 10 is queued before Joint 13.
+Joint 11 per-target adoption state is in the joint-hardening plan, not
+restated here; the Joint 9 queue landed 2026-12-27/28, Joint 10 PIC
+classification is complete through own-linker `ET_DYN`, and Joint 12's
+record representation is decided in `ir/lowering/record_repr.h`.
 
 ## Related Concepts
 - Return to [Root Index](./index.md)

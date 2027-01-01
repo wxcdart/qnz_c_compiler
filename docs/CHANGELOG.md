@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1581: refreshed `docs/ARCHITECTURE.md` (last touched Sprint 1417)
+  and the joint-hardening plan's sequencing/track tables to landed state:
+  driver mode table and matrix gate, binding/visibility in IR, `ZcTypeRef`,
+  the completed opcode payload schema, `record_repr.h`, PIC-lite/TLS and
+  own-linker `ET_DYN`, the Joint 15 float-model pointer, and the missing
+  gate-map entries. Documentation only.
 - Sprint 1580: an `__int128` used as a truth value now tests all 128 bits.
   `if`, `!`, loops and `_Bool` conversion looked at the low half only on 64-bit
   targets; on ILP32 they tested the object's address. Also fixes ILP32

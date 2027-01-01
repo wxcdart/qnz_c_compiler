@@ -14,7 +14,7 @@ Shared IR -> optimization -> register allocation and late lowering
     `-> target assembly text (-S)
 ```
 
-C lowering and ZIR loading are separate inputs to the shared backend. The [ZIR format](./ir_text_format.md) is versioned; the [generated Python builder](../python/zerocc_zir.py) uses the producer registry. `--emit-zir` canonicalizes ZIR input; it does not translate C to ZIR. Raw and assembly emitters are separate implementations of the same target operations (their shared-decision gap is Joint 13). ABI placement reads one canonical type view (`ir/lowering/abi_view.h`, Sprint 1299) adapting both `ZeroCCType` and `TypeInfo`; boundaries consume shared placement queries instead of re-deriving them (Joint 11, Slice D closed 2026-12-27; Slice E AArch64 adoption underway through Sprint 1415, Slices F–H remain). The AOT driver chooses the own or system linker as appropriate; object writing and linking are different stages. See [own linker](./okf/own-linker.md) and [runtime paths](./okf/zero-rt.md).
+C lowering and ZIR loading are separate inputs to the shared backend. The [ZIR format](./ir_text_format.md) is versioned; the [generated Python builder](../python/zerocc_zir.py) uses the producer registry. `--emit-zir` canonicalizes ZIR input; it does not translate C to ZIR. Raw and assembly emitters are separate implementations of the same target operations (their shared-decision gap is Joint 13). ABI placement reads one canonical type view (`ir/lowering/abi_view.h`, Sprint 1299) adapting both `ZeroCCType` and `TypeInfo`; boundaries consume shared placement queries instead of re-deriving them (Joint 11; per-target adoption state is in the [joint-hardening plan](./joint_hardening_plan.md), not restated here). Whether a record rvalue is address-form or a packed word is decided in one place, `ir/lowering/record_repr.h` (`zc_record_expr_is_addr()`, Joint 12); producers and consumers ask it instead of restating thresholds. The driver resolves each invocation through one mode table (`driver/driver_mode_table.h`, Joint 5): unknown `-f`/`-m` flags warn and `-m32` is an error naming `--target`, rather than being silently ignored. Address materialization for PIC is classified once (`ZcAddrMatClass`, Joint 10) and consumed by the optimizer and both emitters: defined symbols bind locally, undefined symbols go through the GOT, calls through the PLT, with Initial-Exec and Global-Dynamic TLS, a hidden-by-default PIC `zero_rt` shared library, and own-linker `ET_DYN` output. Object writing and linking are different stages; the AOT driver chooses the own or system linker as appropriate. See [own linker](./okf/own-linker.md) and [runtime paths](./okf/zero-rt.md).
 
 ## 2. Directory map (src/zero_cc)
 
@@ -45,7 +45,10 @@ unproven), and its internal seams — PE layout,
 headers, SEH/unwind — are rows in the joint-hardening plan
 (Joints 4/8/10/11), not a Windows joint. AArch32 hosted `-mthumb` code generation works (Sprint 1407). The Joint 9 declaration/type
 identity queue landed 2026-12-27/28 (Sprints 1066–1073, 1075); Joint 10
-PIC classification is queued before Joint 13 emitter parity. The joints themselves are the
+PIC classification is complete through own-linker `ET_DYN`, Joint 12's
+record-representation slices have landed, and Joint 13 (emitter parity),
+Joint 14 (optimizer contracts) and Joint 15 (one float model per target)
+are recorded in the plan. The joints themselves are the
 decisions re-derived across neighborhood boundaries; see the
 [joint-hardening plan](./joint_hardening_plan.md).
 
@@ -67,6 +70,8 @@ Exact-pattern lowering is not a new pass. The landed scalar and matrix kernels u
 - Preserve width and signedness at arithmetic and call boundaries. For example, hosted ZIR canonicalizes `i8`/`i16`/`i32` signature values by sign extension; this is not a rule that every integer intermediate or every C conversion sign-extends.
 - x86-64's scratch registers include `r10`/`r11`; a spilled operand may already be loaded into `r10`. Treat `OP_LONGJMP` conservatively in control-flow cleanup (ADCE skips such functions).
 - Optional backend groups (`simd128`, `simd256`, `avx512`, `sve`, `rvv`, `int128`) are nullable. Guard both the group and the operation.
+- Symbol binding and visibility are carried in IR (Joint 6), including the visibility attribute, `#pragma GCC visibility` and `-fvisibility`; emitters read them from IR instead of re-deriving them from declarations. The packed per-temp type tag is the named `ZcTypeRef` boundary type, and the temp-tag table grows past the old 65535 cap.
+- Each opcode row declares which packed `Instr` payload fields it may carry (`ZcOpSig` payload mask: call, alias, width, cond, imm64); the verifier rejects a set payload field on an opcode that does not declare it, so payload `0` forbids every packed field. `tools/verify/ir_contract_check.py` ratchets these contracts; counts only move down.
 
 See [IR and register allocation](./okf/ir-and-regalloc.md) and the [ZIR frame contract](./ir_text_format.md#4-function-model-and-frame-synthesis).
 
@@ -74,7 +79,7 @@ See [IR and register allocation](./okf/ir-and-regalloc.md) and the [ZIR frame co
 
 Eligibility is target- and shape-specific. The compiler has fixed-width paths (x86 SIMD, NEON and RVV shapes) and scalable SVE/RVV paths; SVE is not merely a fixed 128-bit fallback. Use the [vectorizer notes](./okf/optimization-passes.md) and `ZC_VEC_DEBUG=1` for particular loops instead of a flat supported/unsupported list.
 
-Sprint 680 shipped unit-stride scalable integer mixed-width loads/stores: 8/16-bit inputs widen into 32-bit lanes and results narrow on store, in both raw and text paths. Runtime integer scalar splats and rotated runtime-bound loops are admitted (Sprint 1410); float scalars, mixed widths and reductions still refuse. Scalable FP mixes, mixed div/mod and mixed indexed or reduction shapes are outside that change. The 693 RISC-V FP mix is a separate active claim, not part of the shipped 680 behavior. Closed four-column x86 SSE2 (681) and alignment-safe NEON (682) matmul are dedicated lowering paths, not blanket vectorizer support.
+Sprint 680 shipped unit-stride scalable integer mixed-width loads/stores: 8/16-bit inputs widen into 32-bit lanes and results narrow on store, in both raw and text paths. Runtime scalar splats — integer and float, including mixed widths — and rotated runtime-bound loops are admitted, as are runtime-bound reductions and dot products on the scalable paths. Scalable FP mixes beyond the landed shapes, and mixed div/mod, remain outside. The 693 RISC-V FP mix landed behind the Zvfhmin opt-in. Closed four-column x86 SSE2 (681) and alignment-safe NEON (682) matmul are dedicated lowering paths, not blanket vectorizer support.
 
 ## 6. Backends
 
@@ -82,7 +87,7 @@ The [backend registry](../src/zero_cc/isa/backend_registry.c) binds a target to 
 
 ## 7. Numeric model
 
-The common scalar float path represents `float` computations in double-width temps and rounds at float-typed boundaries. Wider and narrower formats have separate lowering, helper and ABI paths; the generic float rule is not proof of `long double`, binary16 or decimal ABI support. See [front end and types](./okf/frontend-and-types.md) and [runtime helpers](./okf/zero-rt.md).
+The common scalar float path represents `float` computations in double-width temps and rounds at float-typed boundaries. Wider and narrower formats have separate lowering, helper and ABI paths; the generic float rule is not proof of `long double`, binary16 or decimal ABI support. Each target has one float model, hard or soft (Joint 15): RV32 soft float compiles inside functions, across calls, and links against a soft musl named by `ZC_RV32_MUSL`; live slice status is in the plan and claim files, not restated here. `__builtin_complex` lowers for `float`, `double` and `long double`. See [front end and types](./okf/frontend-and-types.md) and [runtime helpers](./okf/zero-rt.md).
 
 ## 8. Gate map
 
@@ -101,6 +106,8 @@ Gate selection fails closed without tested-base evidence after a rebase (Sprint 
 The installed-package `package-neon` gate tests both shipped musl artifacts in an offline consumer. Its Python runner also stages the required fixtures; do not maintain a second fixture list in the container wrapper. See [offline installed-package CI](./okf/own-linker.md#offline-installed-package-ci-consumer).
 
 `make test-abi-matrix` runs the Joint 11 type-by-boundary matrix against its known-wrong ratchet (Sprint 1298). `make test-header-coverage` checks native bundled declarations and default virtual declarations in GNU11/GNU23. The default unresolved ledger is a ratchet, not an exclusion list. See [the Joint 4 inventory](./joint-4-header-inventory.md) for the strict check.
+
+`make test-pic` is the Joint 10 PIC differential gate; `tools/verify/driver_mode_matrix.py` runs the Joint 5 mode-by-feature matrix and fails on a new silent cell; `tools/verify/joint12_repr_diff.py` diffs the Joint 12 record-representation corpus against GCC; `make test-opt-contracts` is the Joint 14 optimizer memory/trap, alias and strict-FP differential gate; `make test-soft-float` and `make test-soft-float-helpers` cover the Joint 15 soft-float paths.
 
 ## 9. Debugging
 

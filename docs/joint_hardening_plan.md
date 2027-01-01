@@ -925,7 +925,7 @@ The one-register cursor reads and the MEMORY-class reads are unchanged.
 `zc_sysv_place_value`; the call site and `va_arg` read the shared record
 class. The call site still emits its general register units inline.
 
-**Slice E underway (AArch64, Sprints 1413/1415).** Records of 8/16-byte
+**Slice E (AArch64, Sprints 1413/1415).** Records of 8/16-byte
 vectors are homogeneous aggregates passed and returned in SIMD
 registers, including through nested-function pointers (1413, 270
 known-wrong row directions cleared); variadic and named-in-variadic
@@ -1006,7 +1006,10 @@ excluded).
 ## Joint 12 — Aggregate value representation in AST lowering
 
 *Added Sprint 1296 from external-critique review; verified against the
-log. Inventory landed Sprint 1480 ([joint-12-value-repr-inventory.md](joint-12-value-repr-inventory.md)).*
+log. Inventory landed Sprint 1480 ([joint-12-value-repr-inventory.md](joint-12-value-repr-inventory.md));
+Slices 12.1–12.3 landed Sprints 1523, 1553 and 1567 — `record_repr.h`
+is now the one representation decision site and the old aliases are
+deleted. The evidence below is the pre-extraction state.*
 
 **Evidence.** No joint owned whether a struct/union rvalue is held as an
 address or as a packed register word, and the recent log is the cost:
@@ -1316,10 +1319,10 @@ musl's `<math.h>` (long double helper arguments), and the 15d-2 refusals.
 | 1 | Joint 1 ILP32 placement, Joint 2 classification | Joint 1 closed through 1045 plus follow-ups 1047–1049; Joint 2 landed through 1051. |
 | 2 | Joint 3 initializer evaluator | Complete at `eae74ea3` (456/456 standalone probe). |
 | 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table, Joint 10 stage 0 | Joint 9 queue landed 2026-12-27/28 (1066–1073, 1075); Joint 5 kills the silent-ignore class; Joint 10 stage 0 landed (ELF `-shared` rejected, 1075; `-fPIC`/`-fPIE` warning, 1358). |
-| 4 | Joint 4 header coverage, Joint 6 ratchet steps, Joint 7 smoke → ISAs → default-on | Joint 4 is the active front (cohorts through 1434 landed: `unistd.h`, `time.h`/`sys/time.h`); Joint 6's minimal binding/visibility slice is the named unblocking slice for Joint 10 stage 1; Joint 7 moves at smoke pace. |
-| 5 | Joint 10 PIC-lite stages 1–3 | **Depends on Joint 6:** stage 1 requires symbol binding/visibility carried in IR (a Joint 6 slice) before the classification function can be consumed by optimizer + both emitters. Stage 4 (own-linker ET_DYN) is separable and reopens Joint 8 only if claimed. |
+| 4 | Joint 4 header coverage, Joint 7 smoke → ISAs → default-on | Joint 4 cohorts continue to parity or explicit exclusion; Joint 6's ratchet completed through Sprint 1541 (binding/visibility in IR was the slice that unblocked Joint 10 stage 1); Joint 7 moves at smoke pace. |
+| 5 | Joint 10 PIC-lite stages 1–4 | Landed: the Joint 6 binding/visibility prerequisite, stages 1–3, and stage 4 own-linker `ET_DYN` (Sprints 1505–1522). Optional follow-ups are recorded in the track table below. |
 | Next | Joint 11 Slices E–H | Walter's order of 2026-12-25: ahead of the remaining bug queue. Slices A (1288), B (1298), C (1299), and D (x86-64 SysV + Win64, closed 2026-12-27 through Sprint 1346; x86-64 ratchet 0, Win64 ratchet 122 parked `compile-nest` rows) landed; Slices E–G (AArch64, RV64, AArch32, RV32) landed through 1436. Point fixes go through the interface as ratchet rows. |
-| Then | Joint 12 aggregate representation; Joint 6 binding/visibility and Joint 10 stage 1; then Joint 13 emitter decision parity | Added Sprint 1296, unassigned, inventory first. Joint 12's contract and Joint 9's comparisons read Joint 11's canonical type view; Joint 13 consumes Joint 10's classification. Walter put Joint 10 ahead of Joint 13 on 2026-12-27. |
+| Then | Joint 13 emitter decision parity | Joints 12 and 13 added Sprint 1296; Joint 12's slices 12.1–12.3 landed (corpus, `record_repr.h` extraction, consumer migration) and Joint 10's classification, which Joint 13 consumes, is complete. Joint 13's inventory landed Sprint 1480; its extraction slices are unassigned. Walter put Joint 10 ahead of Joint 13 on 2026-12-27. |
 | Joint 15 | Target model slices 15a–15h (float model, ARMv6-M, environment) | Added Sprint 1546 at Walter's request (2026-12-31): 15a extraction first, cohesion/coupling review before the bug probe. |
 
 Bugs-first still overrides this order outside Joint 11: a confirmed silent
@@ -1350,8 +1353,8 @@ not a claim that the next action has already been verified.
 | 9. Declaration and type identity | Queue landed 2026-12-27/28 (1066–1073 + 1075, other lane after unparking) | Extraction/corpus follow-through only; reopen on a new instance of the class. |
 | 10. PIC / address-materialization classification | Stages 0–4 landed (Stage 0: 1075, 1358; Stage 1: 1509–1510; Stage 2: 1512–1513; Stage 3: 1514–1517; Stage 4: 1520–1522); `make test-pic` 58/58 PASS, `make test-sysroot` 28/28 PASS, `driver_mode_matrix.py` `shared` 13/13 `ok` | Complete for x86-64 (full PIC, IE/GD TLS, `-fsemantic-interposition`, `-fvisibility`, `zero_rt_pic.a`, and hermetic own-linker `ET_DYN` `-shared --zerocc-link` with empty-`PATH` fallback) + AArch64 & RV64/RV32 PIC-lite & `-shared`. Optional follow-ups: 10.4d cross-ISA own-linker `ET_DYN` and AArch32 PIC. |
 | 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, Slice A 1288, B 1298, C 1299 canonical view, Slice D closed 2026-12-27 (x86-64 ratchet 0; 122 parked Win64 rows), Slices E–G through 1436 (AArch64 1413–1416, RV64 1421, RV32 1425, AArch32 1422–1424/1427/1431/1435–1436) | Continue E–H per-target adoption and old-copy deletion; bugs as ratchet rows through the interface. |
-| 12. Aggregate value representation | Added Sprint 1296; unassigned | Inventory producers/consumers of address-form vs word-form; corpus before extraction. |
-| 13. Raw/text emitter decision parity | Added Sprint 1296; unassigned | Inventory decisions both emitters make; shared decision layer, not an MCInst rewrite. |
+| 12. Aggregate value representation | Inventory Sprint 1480; Slice 12.1 corpus Sprint 1523, 12.2 `record_repr.h` extraction Sprint 1553, 12.3 consumer migration Sprint 1567 (aliases deleted) | Slices 12.1–12.3 landed; `record_repr.h` is the one representation decision site. Dual-type unification beyond the canonical view (interning, twin walkers) remains unowned, not a named slice. |
+| 13. Raw/text emitter decision parity | Added Sprint 1296; inventory Sprint 1480; extraction unassigned | Shared decision layer over the inventory's decision table, not an MCInst rewrite; consumes Joint 10's classification. |
 | 14. Optimizer memory/trap, alias & strict-FP contracts | Complete through Sprint 1501 (`docs/joint-14-optimizer-contracts-inventory.md`, `make test-opt-contracts` wired into `gate_select.py` and per-push CI) | Closed: `opt_licm_store_hoist` must-execute/0-trip safety (1489), strict IEEE-754 FP reduction refusal (1490), `opt_vectorize` universal runtime alias guards/refusal and `opt_loop_fusion` dependence hardening (1491), `opt_slp`/`opt_gvn`/`opt_loop_delete`/`opt_loop_unswitch`/`opt_branchless` contract hardening (1500), and CI closure (1501). Reopen only on a new optimizer/FP contract violation or explicit `-ffast-math` opt-in. |
 | Win64 native unwind harness | Landed Sprint 917 (2026-12-28) | Native CI evidence for six single-TU DLL frame shapes; wider SEH claims stay structural (see `docs/windows.md`). Live claim status is in `in-flight/` + `IN-FLIGHT.md`, not restated in prose. |
 | Windows neighborhood | Plan recorded Sprint 1324 (`docs/windows.md`), refined Sprint 1326 (Stage 1a/1b split, LLP64/`chkstk`/`.reloc`/`__imp_*`): MinGW-w64 + UCRT, executable-first; Win64 COFF unwind tables for `-c`/multi-file landed in Sprint 1419 | A neighborhood, not a joint: PE layout (Joint 8 analogue), `ms_abi` rows (Joint 11), DLL classification after Joint 10, headers (Joint 4), SEH/unwind. Native Windows CI execution is the evidence bar. |
