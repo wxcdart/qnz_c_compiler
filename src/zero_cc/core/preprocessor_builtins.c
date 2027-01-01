@@ -1,6 +1,8 @@
 /* Predefined C dialect, platform, and compatibility macros. */
 #include "zero_cc/core/preprocessor.h"
 #include "zero_cc/core/utils.h"
+#include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/isa/target_traits.h"
 
 void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_version,
                                        ZcCppLongDoubleModel model) {
@@ -284,4 +286,39 @@ void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_
     zero_cc_cpp_define_obj(cpp, "__UINT16_TYPE__", "unsigned short");
     zero_cc_cpp_define_obj(cpp, "__UINT32_TYPE__", "unsigned int");
     zero_cc_cpp_define_obj(cpp, "__UINT64_TYPE__", "unsigned long");
+}
+
+/* GCC's x86-64 values. __STDC_IEC_60559_DFP__ stays undefined: it also
+ * promises library support (conversions, formatting) we do not have. */
+void zero_cc_cpp_define_decimal_macros(ZeroCCPreprocessor *cpp, const ZeroCCDefines *defines) {
+    if (defines ? defines->no_dfp
+                : !zero_cc_get_target_traits(zero_cc_get_native_backend()->isa)->has_dfp)
+        return;
+    static const char *const limits[][2] = {
+        {"__DECIMAL_BID_FORMAT__", "1"},
+        {"__DEC_EVAL_METHOD__", "2"},
+        {"__DEC32_MANT_DIG__", "7"},
+        {"__DEC32_MIN_EXP__", "(-94)"},
+        {"__DEC32_MAX_EXP__", "97"},
+        {"__DEC32_MIN__", "1E-95DF"},
+        {"__DEC32_MAX__", "9.999999E96DF"},
+        {"__DEC32_EPSILON__", "1E-6DF"},
+        {"__DEC32_SUBNORMAL_MIN__", "0.000001E-95DF"},
+        {"__DEC64_MANT_DIG__", "16"},
+        {"__DEC64_MIN_EXP__", "(-382)"},
+        {"__DEC64_MAX_EXP__", "385"},
+        {"__DEC64_MIN__", "1E-383DD"},
+        {"__DEC64_MAX__", "9.999999999999999E384DD"},
+        {"__DEC64_EPSILON__", "1E-15DD"},
+        {"__DEC64_SUBNORMAL_MIN__", "0.000000000000001E-383DD"},
+        {"__DEC128_MANT_DIG__", "34"},
+        {"__DEC128_MIN_EXP__", "(-6142)"},
+        {"__DEC128_MAX_EXP__", "6145"},
+        {"__DEC128_MIN__", "1E-6143DL"},
+        {"__DEC128_MAX__", "9.999999999999999999999999999999999E6144DL"},
+        {"__DEC128_EPSILON__", "1E-33DL"},
+        {"__DEC128_SUBNORMAL_MIN__", "0.000000000000000000000000000000001E-6143DL"},
+    };
+    for (size_t i = 0; i < sizeof limits / sizeof limits[0]; i++)
+        zero_cc_cpp_define_obj(cpp, limits[i][0], limits[i][1]);
 }

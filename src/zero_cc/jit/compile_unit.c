@@ -2295,6 +2295,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
         diag_set_file(&c->diag.buf, c->lex.tokens[0].filename);
     }
     zc_reject_bitint(c); /* needs the buffer above */
+    zc_reject_decimal_for_target(c);
     SemContext shared_ctx;
     if (!sem_context_init(&shared_ctx, perm, tmp, &shared_diags, NULL, c)) {
         zero_cc_type_pool_free();

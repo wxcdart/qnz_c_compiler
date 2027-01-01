@@ -114,6 +114,7 @@ struct TargetTraits {
     bool      complex_float_in_single_fp_reg; /* Sprint 974: true only on x86-64 (SysV packed xmm); AAPCS64/psABI use two FP regs */
     bool      plain_char_unsigned; /* plain char is unsigned (AAPCS/AAPCS64/RISC-V psABI); signed on x86-64 SysV */
     bool      wchar_unsigned;      /* wchar_t is unsigned int (AAPCS/AAPCS64); int on x86-64/RISC-V */
+    bool      has_dfp;             /* _Decimal32/64/128 (BID) is implemented: x86-64 only */
     TargetRegDesc regs;
 };
 
@@ -208,6 +209,7 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                 .complex_float_in_single_fp_reg = true,
                 .plain_char_unsigned = false,
                 .wchar_unsigned = false,
+                .has_dfp = true,
                 .regs = {
                     .allocatable_gpr_mask = (1u<<0)|(1u<<1)|(1u<<2)|(1u<<3)|(1u<<6)|(1u<<7)|(1u<<8)|(1u<<9)|(1u<<12)|(1u<<13)|(1u<<14)|(1u<<15),
                     .callee_saved_gpr_mask = (1u<<3)|(1u<<12)|(1u<<13)|(1u<<14)|(1u<<15),

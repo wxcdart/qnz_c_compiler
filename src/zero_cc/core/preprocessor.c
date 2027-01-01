@@ -2180,8 +2180,7 @@ static void cpp_dump_macros(ZeroCCPreprocessor *cpp, ZeroCCBuffer *out) {
     }
 }
 
-/* Full-control entry point with dependency generation support
- * (-MMD/-MF/-MT) and -include force-includes. */
+/* Full-control entry point: dependency output and -include force-includes. */
 char* zero_cc_preprocess_ext4(const char *source, ZeroCCIncludeDirs *inc_dirs,
                                             ZeroCCDefines *defines, const char *main_file,
                                             char *err_out, size_t err_cap,
@@ -2209,6 +2208,7 @@ char* zero_cc_preprocess_ext4(const char *source, ZeroCCIncludeDirs *inc_dirs,
     if (model == ZC_CPP_LDOUBLE_NATIVE && zero_cc_get_native_backend()->isa == ISA_X86_64)
         model = ZC_CPP_LDOUBLE_EXT80;
     zero_cc_cpp_define_builtin_macros(cpp, std_version, model);
+    zero_cc_cpp_define_decimal_macros(cpp, defines);
     if (dep_target && dep_target[0]) {
         cpp->dep_target = strdup(dep_target);
     }

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1569: `_Decimal32/64/128` are now rejected on AArch64, ARM32, Thumb
+  and RISC-V with "decimal floating point is not supported for this target".
+  Before, they were computed in binary floating point without saying so, and
+  storing a `_Decimal128` struct member on 32-bit targets crashed the compiler.
+  x86-64 now predefines the `__DEC32_*`, `__DEC64_*`, `__DEC128_*` and
+  `__DEC_EVAL_METHOD__` macros with GCC's values.
 - Sprint 1568: on AArch64, `_Complex long double` objects now store both
   parts as real `long double` values. Globals written by ZeroCC were
   unreadable by GCC-built code, static initializers were rejected and

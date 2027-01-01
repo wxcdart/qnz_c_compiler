@@ -96,6 +96,40 @@ static inline void zc_reject_bitint(ZeroCCCompiler *c) {
     c->lex.token_pos = 0;
 }
 
+/* Decimal floating point is implemented for x86-64 only.  Reject the type
+ * names and `df`/`dd`/`dl` literals elsewhere rather than computing them in
+ * binary floating point.  One diagnostic per translation unit. */
+static inline void zc_reject_decimal_for_target(ZeroCCCompiler *c) {
+    if (zc_target_traits(c)->has_dfp) return;
+    const ZeroCCToken *t = c->lex.tokens;
+    for (size_t i = 0; i < c->lex.token_count; i++) {
+        bool literal = (t[i].type == TK_NUM || t[i].type == TK_FLOAT) && t[i].dec_width;
+        bool name = t[i].type == TK_IDENT &&
+                    (strcmp(t[i].str_val, "_Decimal32") == 0 ||
+                     strcmp(t[i].str_val, "_Decimal64") == 0 ||
+                     strcmp(t[i].str_val, "_Decimal128") == 0);
+        if (!literal && !name) continue;
+        c->lex.token_pos = i;
+        static const char *const arch[] = {[ISA_AARCH64] = "AArch64",
+            [ISA_AARCH32] = "ARM", [ISA_RISCV64] = "RISC-V 64",
+            [ISA_RISCV32] = "RISC-V 32"};
+        const char *where = (size_t)c->tgt.isa < sizeof(arch) / sizeof(arch[0])
+                                ? arch[c->tgt.isa] : NULL;
+        diag_report_error_at_token(c, "decimal floating point is not supported "
+                                      "for this target (%s)",
+                                   where ? where : "non-x86-64");
+        c->lex.token_pos = 0;
+        /* Lowering has no decimal support to fall back on: compile an
+         * empty unit so this is the only diagnostic. */
+        ZeroCCToken *all = c->lex.tokens;
+        size_t last = c->lex.token_count - 1;
+        for (size_t k = 0; k < last; k++) zero_cc_token_free(&all[k]);
+        all[0] = all[last];
+        c->lex.token_count = 1;
+        return;
+    }
+}
+
 /* `char s[] = ("ab");` initializes the array from the literal (a GNU
  * allowance), but the initializer routes recognize a bare string token.
  * Drop parentheses that enclose only string literals where they stand as

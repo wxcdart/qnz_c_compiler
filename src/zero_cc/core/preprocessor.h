@@ -58,6 +58,7 @@ typedef struct {
     int undef[128]; /* 1 = -U entry (name only, undefine), 0 = -D entry */
     size_t count;
     ZcCppLongDoubleModel long_double_model;
+    bool no_dfp; /* the target has no decimal floating point */
 } ZeroCCDefines;
 
 /* Preprocessor lifecycle and configuration */
@@ -73,6 +74,8 @@ void zero_cc_cpp_define_func2(ZeroCCPreprocessor *cpp, const char *name, const c
 void zero_cc_cpp_define_func3(ZeroCCPreprocessor *cpp, const char *name, const char *p1, const char *p2, const char *p3, const char *value);
 void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_version,
                                        ZcCppLongDoubleModel model);
+/* The __DEC* limits, for targets with decimal floating point. */
+void zero_cc_cpp_define_decimal_macros(ZeroCCPreprocessor *cpp, const ZeroCCDefines *defines);
 void zero_cc_cpp_undef(ZeroCCPreprocessor *cpp, const char *name);
 void zero_cc_cpp_restore_macro(ZeroCCPreprocessor *cpp, const ZeroCCMacro *src);
 void zero_cc_cpp_push_macro(ZeroCCPreprocessor *cpp, const char *name);

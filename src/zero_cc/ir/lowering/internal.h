@@ -581,7 +581,7 @@ void lower_asm_stmt(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
  * helper call against zero_rt's soft_decimal. Defined in
  * lowering/expr.c. */
 static inline bool zc_dec_active(ZeroCCCompiler *c) {
-    return c && c->tgt.isa == ISA_X86_64;
+    return c && zc_target_traits(c)->has_dfp;
 }
 /* 32/64/128 for a decimal TypeInfo / ZeroCCType, else 0. */
 int zc_dec_width_ti(const TypeInfo *ti);

@@ -1556,6 +1556,53 @@ def check_platform_sysroot(scratch):
               and "int from_linux;" in proc.stdout, proc.stderr)
 
 
+def check_decimal_targets(scratch):
+    """Decimal floating types compile on x86-64 and are rejected elsewhere
+    with one diagnostic (Sprint 1569)."""
+    sources = {
+        "type": "_Decimal64 g;\n",
+        "literal": "int main(void) { return (int)1.5dl; }\n",
+        "member": "typedef _Decimal128 d128;\n"
+                  "struct S { d128 v; } s;\n"
+                  "void f(void) { s.v = 2.5dl; }\n",
+    }
+    for name, text in sources.items():
+        src_path = scratch / f"decimal_{name}.c"
+        src_path.write_text(text)
+        for target in ("x86-64", "aarch64", "aarch32", "thumb", "riscv64",
+                       "riscv32"):
+            rc, out, err = run_zerocc(
+                ["--target", target, "-c", str(src_path), "-o",
+                 str(scratch / "decimal.o")])
+            log = out + err
+            if target == "x86-64":
+                ok = rc == 0
+            else:
+                ok = (rc != 0 and "internal error" not in log and
+                      "decimal floating point is not supported" in log)
+            check(f"decimal-{name}-{target}", ok, log)
+    # The __DEC* limits follow the target, __STDC_IEC_60559_DFP__ is never
+    # defined, and a skipped block is not rejected.
+    skipped = scratch / "decimal_skipped.c"
+    skipped.write_text(
+        "#if defined(__STDC_IEC_60559_DFP__)\n#error library claim\n#endif\n"
+        "#if defined(__x86_64__)\n"
+        "#if __DEC32_MANT_DIG__ != 7 || __DEC64_MANT_DIG__ != 16 || "
+        "__DEC128_MANT_DIG__ != 34 || __DEC_EVAL_METHOD__ != 2\n"
+        "#error decimal limits\n#endif\n"
+        "_Decimal128 m = __DEC128_MAX__;\n"
+        "#elif defined(__DEC32_MANT_DIG__) || defined(__DEC64_MANT_DIG__) || "
+        "defined(__DEC128_MANT_DIG__) || defined(__DEC_EVAL_METHOD__)\n"
+        "#error decimal macro\n#endif\n"
+        "#if 0\n_Decimal64 g;\n#endif\nint x;\n")
+    for target in ("x86-64", "aarch64", "aarch32", "thumb", "riscv64",
+                   "riscv32"):
+        rc, out, err = run_zerocc(
+            ["--target", target, "-c", str(skipped), "-o",
+             str(scratch / "decimal.o")])
+        check(f"decimal-skipped-{target}", rc == 0, out + err)
+
+
 def main():
     if not os.path.exists(BIN):
         print(f"error: {BIN} not found - run `make` first", file=sys.stderr)
@@ -1995,6 +2042,7 @@ def main():
 
         check_header_precedence(scratch)
         check_platform_sysroot(scratch)
+        check_decimal_targets(scratch)
 
         # -- -E preprocess-only ------------------------------------------------
         # 7. -E to stdout: includes expanded, no #include lines remain

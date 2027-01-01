@@ -131,8 +131,8 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         defines.defs[defines.count].value = strdup("1");
         defines.undef[defines.count++] = 0;
     }
-
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
+    defines.no_dfp = !zero_cc_get_target_traits(target_isa)->has_dfp;
     defines.long_double_model = target_isa == ISA_X86_64 && !opts->is_win64_abi && !opts->is_pe
         ? ZC_CPP_LDOUBLE_EXT80 : ZC_CPP_LDOUBLE_LEGACY;
     bool hosted_quad = target_isa == ISA_AARCH64 || target_isa == ISA_RISCV64 || target_isa == ISA_RISCV32;
