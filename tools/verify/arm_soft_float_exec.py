@@ -233,6 +233,14 @@ int main(){ printf("%g %g %g %g %g %g\n",t1(1.5,2.5f),t2(1.25f),t3(0.5),t4(g,2.0
 """
 
 
+# The softfp GCC half must not include glibc headers: Ubuntu's armhf libc has
+# no gnu/stubs-soft.h, so any of them fails there with -mfloat-abi=softfp.
+STDIO = """typedef struct _IO_FILE FILE; extern FILE *stdout;
+int printf(const char *, ...); int setvbuf(FILE *, char *, int, unsigned);
+#define _IONBF 2
+"""
+
+
 REFUSED = (
     "_Complex double f(_Complex double z){ return z; }",
     "void k(_Complex float); _Complex float z; int f(void){ k(z); return 0; }",
@@ -317,6 +325,8 @@ def main():
         pairs = {"tail": ("", TAIL_LIB, TAIL_MAIN)}
         pairs.update({"calls%d" % s: calls(s) for s in range(4)})
         for name, (head, lib, main_source) in pairs.items():
+            lib, main_source = (t.replace("#include <stdio.h>\n", STDIO)
+                                for t in (lib, main_source))
             write("lib.c", "#define N(x) x\n" + head + lib)
             write("use.c", "#define N(x) x\n" + head + main_source)
             for source, obj in (("lib.c", "glib.o"), ("use.c", "guse.o")):
