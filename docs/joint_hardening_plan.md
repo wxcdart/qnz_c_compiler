@@ -1113,6 +1113,68 @@ in Sprint 1501) diffing optimizer-contract, alias-soundness, and strict-FP cases
 against `gcc-15 -O2` across ZeroCC `-O0..-O3` (AOT and JIT), plus `make test-opt`
 and `make test-simd`.
 
+## Joint 15 — One float model per target (hard or soft)
+
+*Added Sprint 1546 at Walter's request (2026-12-31): real soft-float code
+generation for FPU-less targets (Cortex-M, RV32I).*
+
+**Evidence.** On `9741b8b4`, `-mthumb -march=cortex-m0` and
+`thumbv7m-none-eabi` emit VFP instructions (an int-only function saves
+`d14`/`d15`; double division emits `fdivd`). `--target riscv32 -march=rv32i`
+or `rv32imac`, with or without `-ffreestanding`, emits `fmul.d`/`fdiv.d`;
+under QEMU with F/D off the program dies with an illegal instruction.
+`-mabi=ilp32` and `-mfloat-abi=soft` only warn. No working soft-float target
+exists. The same probes show two integer gaps: `rv32i` output uses `M`
+instructions, and `cortex-m0` output uses `movw`/`movt`/`sdiv`, which ARMv6-M
+lacks.
+
+**Root.** "This target has FP registers" is never decided; each path assumes it.
+
+**Inventory (2026-12-31, search-based; slice 15a completes it site by site).**
+
+| Area | Sites | Today |
+|---|---|---|
+| Request | `driver/driver_opts.h` (`-march` parsed for V/SVE only; `-mabi`, `-mfloat-abi`, `-mfpu` ignored; triples set thumb/baremetal only) | No float input reaches the compiler |
+| Predefines | `main.c` (`__ARM_*`, `__riscv*`) | No `__SOFTFP__`, `__ARM_FP` or `__riscv_flen` |
+| Per-ISA table | `isa/target_traits.h`, `isa/*/*.c` register traits (`num_fp_regs`, FP argument registers, `vararg_floats_in_gpr`) | Fixed per ISA; the natural home for the shared model |
+| ABI placement | `ir/lowering/abi32.{c,h}`, `call.c`, `core.c`, `varargs.c`, `abi_value_layout.h`, `ret_regs.h`, `half_abi.h`, `cx_half_abi.h`, `complex_abi.c`, `a32_vfp_groups.h`, `a32_vfp_call_slots.h`, `a32_param_save.h`, `call_fp_slots.h`, `mc/call.c` | `ISA_AARCH32`/`ISA_RISCV32` tests imply VFP / ilp32d |
+| Register allocation and frames | `ir/regalloc.h` FP pool; `aarch32_frame.h`, `aarch32_internal.h` d14/d15 save area | FP pool always on; d14/d15 saved unconditionally |
+| Lowering of FP values | `cast.c`, `unop.c`, `binop.c`, `builtins/fpconst.c` (and builtins that reach libm) | FP opcodes, no libcalls except `_Float16` helpers |
+| Emitters | `aarch32_asm.c`, `aarch32_fp64.c`, `aarch32.c`; `riscv_asm.c`, `riscv_asm_vec.c`; `ir/asm_emitter.c`, `isa/tramp_asm.c`, `ir/lowering/mc/fp.c` | Emit VFP / F / D directly |
+| Vectorizer | `simd/vectorize`, `simd/slp` | Must stay off for soft targets |
+| Object and link | `jit/elf_writer.c` (float-ABI flags), `linker_reloc.h` default flags, `linker/elf_reader.c` checks | Always hard-float |
+| Runtime selection | `driver/link_pipeline.c` (zero_rt archive by ISA and thumb only; ARM system link hard-codes `-mfloat-abi=hard`; RV32 needs an ilp32d musl); `Makefile` zero_rt builds | No soft multilib |
+| Runtime | `zero_rt/core/soft_float.c` (incl. `__aeabi_*`), `soft_quad.c`, `soft_decimal.c` | Routines exist; plain `float`/`double` math never calls them. ARM `__aeabi_*` float names are mostly missing, and `zero_rt_baremetal_thumb.a` lacks `soft_float.o` |
+
+**Target.** One float model, resolved once from triple, `-march`, `-mcpu`,
+`-mabi` and `-mfloat-abi`, stored with the target, and read by ABI placement,
+lowering, register allocation, emitters, the object writer and zero_rt
+selection. Soft targets pass `float` like `int` and `double` like `long long`,
+and call zero_rt for arithmetic, compares and conversions.
+
+**Slices.**
+
+| Slice | Work | Gate |
+|---|---|---|
+| 15a | Complete the inventory; move today's decisions behind the shared table. No behavior change | Assembly and object output byte-identical on the test corpus for all targets, before and after; `test-isa-qemu`; ABI interop |
+| 15b | Detect FPU-less requests; float use is a clear error until codegen exists; no FP saves in int-only functions; correct `isa-backends.md` | Driver tests; no FP instruction in accepted soft-target output |
+| 15c | Cohesion and coupling review of the model and its consumers, then the bug probe | Review record in this document; probe rows become gate cases |
+| 15d | RV32 `ilp32` soft float, soft zero_rt and objects | QEMU with F/D off; GCC `ilp32` comparison; mixed links both ways |
+| 15e | Cortex-M3/M4/M7 soft float (soft is the default, as in `arm-none-eabi-gcc`) | No VFP in disassembly; execution under a system emulator |
+| 15f | `sqrt`/`fma` and other builtins, complex, RV32I without `M` | Extends the 15d/15e gates |
+
+**Out of scope until Walter decides otherwise.** Cortex-M0 (ARMv6-M needs its
+own integer instruction selection; it stays a clear error) and single-precision
+hardware float on Cortex-M4.
+
+Bugs-first applies: a silent wrong result found in 15a or 15c gets its own
+sprint. The inventory already turned up two, fixed ahead of 15a: x86-64 math
+builtins returning wrong values (Sprint 1544) and builtin result types lost in
+`sizeof`/`__typeof__`/`_Generic` (Sprint 1545).
+
+15a is not started. Unexamined: RV64 without F/D and AArch64
+`-mgeneral-regs-only`.
+
 ## Sequencing
 
 | Order | Work | Why there |
@@ -1126,6 +1188,7 @@ and `make test-simd`.
 | 5 | Joint 10 PIC-lite stages 1–3 | **Depends on Joint 6:** stage 1 requires symbol binding/visibility carried in IR (a Joint 6 slice) before the classification function can be consumed by optimizer + both emitters. Stage 4 (own-linker ET_DYN) is separable and reopens Joint 8 only if claimed. |
 | Next | Joint 11 Slices E–H | Walter's order of 2026-12-25: ahead of the remaining bug queue. Slices A (1288), B (1298), C (1299), and D (x86-64 SysV + Win64, closed 2026-12-27 through Sprint 1346; x86-64 ratchet 0, Win64 ratchet 122 parked `compile-nest` rows) landed; Slices E–G (AArch64, RV64, AArch32, RV32) landed through 1436. Point fixes go through the interface as ratchet rows. |
 | Then | Joint 12 aggregate representation; Joint 6 binding/visibility and Joint 10 stage 1; then Joint 13 emitter decision parity | Added Sprint 1296, unassigned, inventory first. Joint 12's contract and Joint 9's comparisons read Joint 11's canonical type view; Joint 13 consumes Joint 10's classification. Walter put Joint 10 ahead of Joint 13 on 2026-12-27. |
+| Joint 15 | Float model slices 15a–15f (hard or soft per target) | Added Sprint 1546 at Walter's request (2026-12-31): 15a extraction first, cohesion/coupling review before the bug probe. |
 
 Bugs-first still overrides this order outside Joint 11: a confirmed silent
 wrong result found during any inventory gets its own sprint ahead of the
