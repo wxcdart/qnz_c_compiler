@@ -1322,6 +1322,29 @@ Found while probing, present in hard-float builds too and not fixed here:
 - Random mixed-record signatures miscompile in hard-float ARM calls, for
   example `F1 f(char, F1)` at `-O2` for Cortex-M3.
 
+Found after the landing, not fixed here:
+
+- RV32 calls to external functions use `jal` (`R_RISCV_JAL`) only. A large
+  translation unit fails to link once a callee is more than 1 MB away: an `-O0`
+  soft-float build with about 830 KB of text stopped at `__netf2`.
+
+Order of the next claims, one bug each: compound assignment to an array member
+of a by-value struct parameter, K&R `float` parameters, then function-like
+`-D` macros.
+
+Outcomes of earlier review checks:
+
+- Blast radius of the floating `&&`/`||` miscompile fixed in Sprint 1587
+  (traced to Sprint 482, Dec 10): an instrumented pre-fix compiler logged no
+  affected operand in Lua 5.4.9 (34 of 34 files, objects identical),
+  `sqlite3.c` and `shell.c` (identical), 1644 of 1732 repository test files, or
+  the `zero_rt` archives. Several other smoke libraries were only partly
+  covered, and the smoke scripts were not rerun.
+- `long double` and Sprint 1580: truthiness of binary128 `long double` on
+  64-bit targets was not affected. Sprint 1580 did fix riscv64 `long double`
+  add and subtract (164 of 6000 targeted cases were off by one ulp before it,
+  none after).
+
 ## Joint 15 design, slice 15d: RV32 soft float (Sprint 1556)
 
 **What has to be covered.** Compiling the test corpus to RV32 assembly at
