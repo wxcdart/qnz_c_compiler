@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-01T18:48:25Z
+timestamp: 2027-01-01T19:28:46Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2027-01-01 — Updated `target-model.md`
+- Sprint 1592: ARM and Thumb soft float within a function (`-c`, `-S`)
 
 ## 2027-01-01 — Updated `ir-and-regalloc.md`
 - Sprint 1591: OP_X86_CRYPTO128 added (546 opcodes, payload_undeclared 291 -> 292).

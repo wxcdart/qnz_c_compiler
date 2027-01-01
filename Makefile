@@ -230,6 +230,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/isa/riscv/riscv64_tramp.o \
 	src/zero_cc/isa/riscv/riscv64_fp.o \
 	src/zero_cc/isa/riscv/riscv32_softfp.o \
+	src/zero_cc/isa/aarch32/aarch32_soft_float.o \
 	src/zero_cc/isa/riscv/riscv64_syscall_trap.o \
 	src/zero_cc/isa/riscv/riscv32.o \
 	src/zero_cc/isa/riscv/riscv_asm_vec.o \
@@ -741,6 +742,7 @@ test-linker: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
 test-soft-float: $(ZC_BIN) test-soft-float-helpers
 	@python3 tools/verify/soft_float_check.py
 	@python3 tools/verify/soft_float_exec.py
+	@python3 tools/verify/arm_soft_float_exec.py
 
 # zero_rt soft-float helpers against the host FPU, bit for bit.
 test-soft-float-helpers: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
@@ -1921,3 +1923,47 @@ list-tests:
 	@echo ""
 	@echo "ABI Tests:"
 	@ls test/abi/*.c | sed 's|test/abi/||; s|\.c$$||' | sed 's|^|  - test-|'
+
+# Sprint 1592: negative VFP scan for soft-float Thumb objects.
+ARM_PREFIX              ?= arm-none-eabi-
+ARM_AS                  ?= $(ARM_PREFIX)as
+ARM_OBJDUMP             ?= $(ARM_PREFIX)objdump
+ARM_READELF             ?= $(ARM_PREFIX)readelf
+ARM_ASFLAGS             ?=
+CHECK_THUMB_SOFTFP      ?= tools/check_thumb_softfp.sh
+TEST_CHECK_THUMB_SOFTFP ?= tools/test_check_thumb_softfp.sh
+CHECK_SOFTFP_STAMP      ?= build/.check_thumb_softfp.ok
+REQUIRE_SOFT_EFLAG      ?= 0
+SOFTFP_CHECK_FLAGS      ?=
+SOFTFP_SRC_DIR          ?= test/15e-1
+SOFTFP_OBJ_DIR          ?= build/15e-1
+SOFTFP_OBJS             ?=
+
+.PHONY: test-check-thumb-softfp check-thumb-softfp
+
+# Host self-test (wire into your existing test target: test: test-check-thumb-softfp)
+test-check-thumb-softfp:
+	@AS="$(ARM_AS)" OBJDUMP="$(ARM_OBJDUMP)" READELF="$(ARM_READELF)" \
+	  CHECK="$(CHECK_THUMB_SOFTFP)" $(TEST_CHECK_THUMB_SOFTFP)
+
+# Stamp: run self-test once before assembling, and re-run if either script changes
+$(CHECK_SOFTFP_STAMP): $(CHECK_THUMB_SOFTFP) $(TEST_CHECK_THUMB_SOFTFP)
+	@mkdir -p $(@D)
+	@AS="$(ARM_AS)" OBJDUMP="$(ARM_OBJDUMP)" READELF="$(ARM_READELF)" \
+	  CHECK="$(CHECK_THUMB_SOFTFP)" $(TEST_CHECK_THUMB_SOFTFP)
+	@touch $@
+
+# Assemble 15e-1 Thumb soft-float objects and scan each one immediately
+$(SOFTFP_OBJ_DIR)/%.o: $(SOFTFP_SRC_DIR)/%.s | $(CHECK_SOFTFP_STAMP)
+	@mkdir -p $(@D)
+	$(ARM_AS) $(ARM_ASFLAGS) $< -o $@
+	@OBJDUMP="$(ARM_OBJDUMP)" READELF="$(ARM_READELF)" \
+	  REQUIRE_SOFT_EFLAG="$(REQUIRE_SOFT_EFLAG)" \
+	  $(CHECK_THUMB_SOFTFP) $(SOFTFP_CHECK_FLAGS) $@ || { rm -f $@; exit 1; }
+
+# Standalone scan for direct -c or prebuilt objects
+check-thumb-softfp: $(SOFTFP_OBJS)
+	@test -n "$(SOFTFP_OBJS)" || { echo "error: set SOFTFP_OBJS" >&2; exit 2; }
+	@OBJDUMP="$(ARM_OBJDUMP)" READELF="$(ARM_READELF)" \
+	  REQUIRE_SOFT_EFLAG="$(REQUIRE_SOFT_EFLAG)" \
+	  $(CHECK_THUMB_SOFTFP) $(SOFTFP_CHECK_FLAGS) $(SOFTFP_OBJS)

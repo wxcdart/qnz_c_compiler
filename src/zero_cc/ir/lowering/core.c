@@ -2013,7 +2013,7 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
     }
     if (c->tgt.isa == ISA_AARCH32 && c->loc.stack_frame < BE(c)->callee_save_frame_reserve)
         c->loc.stack_frame = BE(c)->callee_save_frame_reserve; /* d14/d15 save slots */
-    zc_rv32_softfp_begin(c, align_realign);
+    zc_rv32_softfp_begin(c, align_realign); zc_a32_softfp_begin(c, align_realign);
     size_t total_frame_size = (size_t)((c->loc.stack_frame + 15) & ~15);
     if (align_realign) {
         size_t N = max_local_align;
@@ -2415,7 +2415,7 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
         BE(c)->core.emit_stack_guard_check(c, c->lowering.canary_stack_off);
     }
     BE(c)->core.emit_leave(c);
-    BE(c)->core.emit_ret(c); zc_rv32_softfp_end(c);
+    BE(c)->core.emit_ret(c); zc_rv32_softfp_end(c); zc_a32_softfp_end(c);
     regalloc_destroy(&c->regalloc);
 
     /* Debug: Dump IR if requested */

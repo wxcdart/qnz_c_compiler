@@ -1296,6 +1296,12 @@ Slices: 15e-1, values inside a function (`-c`, `-S`); 15e-2, base AAPCS
 parameters, returns, variadics and nested functions; 15e-3, soft `zero_rt`,
 `e_flags`, predefines and link selection.
 
+15e-1 landed in Sprint 1592: the intercept is `isa/aarch32/aarch32_soft_float.c`,
+shared by the word sink and an assembly rewriter. The slots are 32 `s` words
+plus an emulated FPSCR at the bottom of the frame. The d14/d15 prologue save is
+already tied to hard float. Helper calls save APSR, align `sp` and rebuild NZCV
+from `__aeabi_*cmp*` results. Floating call boundaries are refused until 15e-2.
+
 ## Joint 15 design, slice 15d: RV32 soft float (Sprint 1556)
 
 **What has to be covered.** Compiling the test corpus to RV32 assembly at

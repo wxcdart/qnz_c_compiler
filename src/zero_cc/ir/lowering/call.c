@@ -17,6 +17,7 @@
 #include "zero_cc/ir/lowering/call_fp_slots.h"
 #include "zero_cc/ir/lowering/a32_vfp_groups.h"
 #include "zero_cc/ir/lowering/x87_ext80_complex.h"
+#include "zero_cc/ir/lowering/a32_soft_call.h"
 #include "zero_cc/core/lto.h"
 #include "zero_cc/parser/vla_struct.h"
 #include "zero_cc/isa/isa_backend.h"
@@ -3508,6 +3509,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * execute/builtins/{strstr,memops}-asm.c). Unknown callees
              * (function pointers by other names) keep the raw name. */
             const char *emit_name = callee_fn ? zero_cc_fn_emit_symbol(callee_fn) : name;
+            zc_a32_softfp_check_call(c, arena, node, &call_ret_type, fp_arg_idx);
             ir_emit_call(c, is_indirect_call ? NULL : emit_name);
             size_t call_ir_idx = ir_get_count(c) > 0 ? ir_get_count(c) - 1 : 0;
 

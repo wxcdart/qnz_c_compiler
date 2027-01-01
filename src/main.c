@@ -18,6 +18,7 @@
 #endif
 
 #include "zero_cc.h"
+#include "zero_cc/isa/aarch32/aarch32_soft_float.h"
 #include "zero_cc/isa/riscv/riscv32_softfp.h"
 #include "zero_cc/opt/opt_pass.h"
 #include "zero_cc/opt/opt_profile.h"
@@ -1029,9 +1030,9 @@ int compile_object_single(CompileOptions *opts, const char *input,
         }
         if (comp->tgt.isa == ISA_AARCH32) {
             if (comp->tgt.is_thumb) {
-                fprintf(comp->asm_st.out, "\t.syntax\tunified\n\t.thumb\n");
+                fprintf(comp->asm_st.out, "\t.syntax\tunified\n\t.thumb\n%s", zc_a32_softfp(comp) ? "\t.fpu\tsoftvfp\n" : "");
             } else {
-                fprintf(comp->asm_st.out, "\t.arch\tarmv7ve\n\t.fpu\tvfpv3-d16\n");
+                fprintf(comp->asm_st.out, "\t.arch\tarmv7ve\n\t.fpu\t%s\n", zc_a32_softfp(comp) ? "softvfp" : "vfpv3-d16");
             }
         }
         if (opts->verbose) {
@@ -1878,7 +1879,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         case ISA_RISCV64: reloc_type_data_abs = 2;   /* R_RISCV_64 */ break;
         case ISA_RISCV32: reloc_type_data_abs = 1;   /* R_RISCV_32 */ break;
         default: break;
-    } elf_ctx.soft_float = comp->out.soft_fp_used || zc_rv32_softfp(comp);
+    } elf_ctx.soft_float = comp->out.soft_fp_used || zc_rv32_softfp(comp) || zc_a32_softfp(comp);
     if (!opts->emit_asm && !zc_elf_add_constructors(comp, &elf_ctx, reloc_type_data_abs)) {
         fprintf(stderr, "zerocc: error writing ELF startup array\n");
         elf_writer_cleanup(&elf_ctx);

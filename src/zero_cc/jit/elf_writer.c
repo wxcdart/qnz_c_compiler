@@ -471,6 +471,8 @@ static bool elf_writer_write_to_buffer_32(ElfWriterCtx* ctx, uint8_t* buffer,
     /* ilp32d and lp64d: a soft-float mark makes GNU ld reject mixed links
        with hard-float GCC objects. */
     ehdr->e_flags = ctx->soft_float ? 0 : elf_target_flags(ctx->machine, false);
+    if (ctx->soft_float && ctx->machine == ELF_MACHINE_ARM)   /* EF_ARM_ABI_FLOAT_SOFT */
+        ehdr->e_flags = elf_target_flags(ctx->machine, false) | 0x200u;
     ehdr->e_ehsize = sizeof(Elf32Header);
     ehdr->e_phentsize = 0;
     ehdr->e_phnum = 0;

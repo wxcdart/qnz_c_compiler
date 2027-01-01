@@ -413,7 +413,7 @@ void zc_rv32_softfp_begin(ZeroCCCompiler *c, bool realign) {
 }
 
 void zc_rv32_softfp_end(ZeroCCCompiler *c) {
-    if (!c->lowering.soft_fp_base || !c->asm_st.emit) return;
+    if (!zc_rv32_softfp(c) || !c->lowering.soft_fp_base || !c->asm_st.emit) return;
     FILE *capture = c->asm_st.out;
     c->asm_st.out = c->lowering.soft_fp_out;
     FILE *out = c->asm_st.out ? c->asm_st.out : stdout;

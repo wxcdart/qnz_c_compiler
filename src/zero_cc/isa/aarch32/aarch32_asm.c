@@ -355,8 +355,12 @@ static void aarch32_emit_not64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo,
     fprintf(out, "\tmvn\t%s, %s\n", aarch32_get_hw_reg_name(dhi), aarch32_get_hw_reg_name(shi));
 }
 static void aarch32_emit_neg64_asm(ZeroCCCompiler *c, int dlo, int dhi, int slo, int shi, FILE *out) {
-    (void)c;
     fprintf(out, "\trsbs\t%s, %s, #0\n", aarch32_get_hw_reg_name(dlo), aarch32_get_hw_reg_name(slo));
+    if (c->tgt.is_thumb) {   /* no RSC in Thumb-2: ~hi + C, as the object path does */
+        fprintf(out, "\tmvn\t%s, %s\n", aarch32_get_hw_reg_name(dhi), aarch32_get_hw_reg_name(shi));
+        fprintf(out, "\tadc\t%s, %s, #0\n", aarch32_get_hw_reg_name(dhi), aarch32_get_hw_reg_name(dhi));
+        return;
+    }
     fprintf(out, "\trsc\t%s, %s, #0\n", aarch32_get_hw_reg_name(dhi), aarch32_get_hw_reg_name(shi));
 }
 static void aarch32_emit_cmp64_asm(ZeroCCCompiler *c, int a_lo, int a_hi, int b_lo, int b_hi, FILE *out) {
@@ -599,9 +603,8 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
         int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, indirect_temp);
         if (sp >= 0) {
             int32_t off = spill_base_offset + (sp + 1) * 8;
-            fprintf(out, "\tldr\tr12, [%s, #%d]\n",
-                    BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
-                    (int)zero_cc_frame_disp(c, -off));
+            aarch32_emit_load_asm(c, 12, zero_cc_frame_base_reg(c),
+                                  zero_cc_frame_disp(c, -off), out);
         } else {
             int r_callee = regalloc_get_reg_for_temp(&c->regalloc, indirect_temp);
             fprintf(out, "\tmov\tr12, %s\n", BE(c)->core.get_hw_reg_name(r_callee));
@@ -1020,9 +1023,8 @@ static void aarch32_emit_syscall_asm(ZeroCCCompiler *c, int arg_count, const int
             int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[a]);
             if (sp >= 0) {
                 int32_t off = spill_base_offset + (sp + 1) * 8;
-                fprintf(out, "\tldr\tr12, [%s, #%d]\n",
-                        BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
-                        (int)zero_cc_frame_disp_at(c, -off, save_bytes + alloc_bytes));
+                aarch32_emit_load_asm(c, 12, zero_cc_frame_base_reg(c),
+                                      zero_cc_frame_disp_at(c, -off, save_bytes + alloc_bytes), out);
                 fprintf(out, "\tstr\tr12, [sp, #%d]\n", a * 4);
             } else {
                 int r = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[a]);
@@ -1053,9 +1055,9 @@ static void aarch32_emit_clone_asm(ZeroCCCompiler *c, int arg_count, const int *
         int sp = regalloc_get_spill_slot_for_temp(&c->regalloc, arg_temps[a]);
         if (sp >= 0) {
             int32_t off = c->regalloc.spill_base_offset + (sp + 1) * 8;
-            fprintf(out, "\tldr\tr12, [%s, #%d]\n\tstr\tr12, [sp, #%d]\n",
-                    BE(c)->core.get_hw_reg_name(zero_cc_frame_base_reg(c)),
-                    (int)zero_cc_frame_disp_at(c, -off, 32), a * 4);
+            aarch32_emit_load_asm(c, 12, zero_cc_frame_base_reg(c),
+                                  zero_cc_frame_disp_at(c, -off, 32), out);
+            fprintf(out, "\tstr\tr12, [sp, #%d]\n", a * 4);
         } else {
             int r = regalloc_get_reg_for_temp(&c->regalloc, arg_temps[a]);
             fprintf(out, "\tstr\t%s, [sp, #%d]\n", aarch32_get_hw_reg_name(r), a * 4);

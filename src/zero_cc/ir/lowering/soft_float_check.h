@@ -3,6 +3,7 @@
 
 #include "zero_cc/ir/ir_opcode_sig.h"
 #include "zero_cc/isa/riscv/riscv32_softfp.h"
+#include "zero_cc/isa/aarch32/aarch32_soft_float.h"
 
 /* Joint 15 slice 15b: with no FPU requested, a function that needs one is an
  * error unless RV32 soft float (15d-1) can expand it. */
@@ -22,7 +23,21 @@ static bool zc_type_needs_fpu(const ZeroCCType *t, int depth) {
     return false;
 }
 
-static void zc_check_soft_float(ZeroCCCompiler *c, const ZeroCCFunction *fn) {
+/* AArch32 VFP passes _Float16 and __bf16 in s registers too, also as members. */
+static bool zc_a32_value_needs_fpu(const ZeroCCType *t, int depth) {
+    if (!t || depth > 16 || t->tag == TYPE_PTR) return false;
+    if (t->is_half || t->is_bf16 || zc_type_needs_fpu(t, 0)) return true;
+    if (t->tag == TYPE_ARRAY) return zc_a32_value_needs_fpu(t->base, depth + 1);
+    if (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) return false;
+    for (size_t i = 0; i < t->member_count; i++) {
+        const ZeroCCStructMember *m = &t->members[i];
+        if (m->tag != TYPE_PTR && m->base && zc_a32_value_needs_fpu(m->base, depth + 1))
+            return true;
+    }
+    return false;
+}
+
+static __attribute__((unused)) void zc_check_soft_float(ZeroCCCompiler *c, const ZeroCCFunction *fn) {
     if (!c->tgt.no_fpu || !fn) return;
     bool fp = zc_type_needs_fpu(&fn->return_type, 0);
     for (size_t i = 0; !fp && i < fn->param_count; i++)
@@ -43,6 +58,24 @@ static void zc_check_soft_float(ZeroCCCompiler *c, const ZeroCCFunction *fn) {
                 diag_report_error_at_token(c, "function '%s' needs a floating-point helper that "
                     "soft float cannot pass arguments to yet (_Float16 conversion or complex "
                     "divide)", fn->name);
+                return;
+            }
+        return;
+    }
+    if (zc_a32_softfp(c)) {   /* expanded in aarch32_soft_float.c */
+        /* 15e-1: values inside a function only; calls are checked in call.c. */
+        bool sig = zc_a32_value_needs_fpu(&fn->return_type, 0);
+        for (size_t i = 0; !sig && i < fn->param_count; i++)
+            sig = zc_a32_value_needs_fpu(&fn->param_types[i], 0);
+        if (sig) {
+            diag_report_error_at_token(c, "function '%s': soft float cannot pass or return "
+                "floating values yet ('%s' rules out an FPU)", fn->name, c->tgt.no_fpu);
+            return;
+        }
+        for (size_t i = 0; i < count; i++)
+            if (buf[i].op == OP_CALL_FPSLOT) {
+                diag_report_error_at_token(c, "function '%s': soft float cannot pass floating "
+                    "values to a call yet", fn->name);
                 return;
             }
         return;

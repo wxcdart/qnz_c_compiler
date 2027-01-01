@@ -135,6 +135,10 @@ static __attribute__((unused)) int zc_resolve_float_request(CompileOptions *opts
         else if (zc_names_any(opts->mcpu_arg, nofpu)) opts->no_fpu = opts->mcpu_arg;
         else if (zc_names_any(opts->march_arg, nofpu)) opts->no_fpu = opts->march_arg;
         else if (zc_names_any(t, nofpu)) opts->no_fpu = t;
+        /* Soft float is base AAPCS only: neither hard nor softfp. */
+        opts->soft_float_ok = opts->no_fpu && (opts->emit_object || opts->emit_asm) &&
+                              !(f && (strcmp(f, "-mfloat-abi=hard") == 0 ||
+                                      strcmp(f, "-mfloat-abi=softfp") == 0));
     } else if (isa == ISA_RISCV32 || isa == ISA_RISCV64) {
         const char *a = opts->mabi_arg;
         if (zc_rv_march_lacks_d(opts->march_arg)) opts->no_fpu = opts->march_arg;

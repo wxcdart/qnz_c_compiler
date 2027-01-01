@@ -11,6 +11,7 @@
 #include "zero_cc/ir/machine_emitter.h"
 #include "zero_cc/ir/asm_emitter.h"
 #include "zero_cc/types/vregs.h"
+#include "zero_cc/isa/aarch32/aarch32_soft_float.h"
 
 /* Frame-top save area: r4-r10 in the first 32 bytes, then d14 and d15. */
 #define ZC_A32_FP_SAVE_SLOT 48
@@ -22,6 +23,7 @@
 void aarch32_emit_as_thumb(ZeroCCCompiler *c, uint32_t insn);
 
 static inline void arm32_emit_u32(ZeroCCCompiler *c, uint32_t insn) {
+    if (c->tgt.no_fpu && zc_a32_softfp_insn(c, insn)) return;
     if (c->tgt.is_thumb) {
         aarch32_emit_as_thumb(c, insn);
         return;

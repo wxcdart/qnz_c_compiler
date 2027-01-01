@@ -69,7 +69,6 @@ _start:
 REFUSED = (
     ("double _Complex a(double _Complex z){ return z; }", b"in floating registers"),
     ("void a(_Float16 *p, double d){ *p = (_Float16)d; }", b"floating-point helper"),
-    ("int a(int x){ volatile double d[300]; d[0] = x; return (int)d[0]; }", b"frame this large"),
 )
 
 

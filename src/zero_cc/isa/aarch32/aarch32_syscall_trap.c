@@ -1016,6 +1016,8 @@ static bool a32t_insn(ZeroCCCompiler *c, uint32_t w) {
     uint32_t rn = (w >> 16) & 15u, rd = (w >> 12) & 15u, rm = w & 15u;
     if (w == 0xF57FF05Fu) { a32t_pair(c, 0xF3BFu, 0x8F5Fu); return true; } /* dmb */
     if ((w >> 28) == 0xFu) return false;
+    if ((w & 0x0FFF0FFFu) == 0x010F0000u) { a32t_pair(c, 0xF3EFu, 0x8000u | (rd << 8)); return true; } /* mrs apsr */
+    if ((w & 0x0FFFFFF0u) == 0x0128F000u) { a32t_pair(c, 0xF380u | rm, 0x8800u); return true; } /* msr APSR_nzcvq */
     /* VFP (coprocessor 10/11): same bits, stored as two halfwords. */
     if (((w >> 9) & 7u) == 5u && ((w >> 24) & 15u) >= 0xCu && ((w >> 24) & 15u) <= 0xEu) {
         a32t_pair(c, (w >> 16) | 0xE000u, w & 0xFFFFu);
