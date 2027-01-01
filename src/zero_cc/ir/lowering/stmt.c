@@ -1367,7 +1367,7 @@ void lower_stmt_decl(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                         } else {
                             /* Integer or small struct assignment: use IR store */
                             bool rhs_is_struct_addr = (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
-                                                      ast_expr_is_struct_addr(c, arena, node->left);
+                                                      zc_record_expr_is_addr(c, arena, node->left);
                             if (rhs_is_struct_addr) {
                                 if (zc_target_is_32bit(c) && sym->type.size > 4) zc_copy_object_words32(c, result_temp, sym->stack_offset, sym->type.size);
                                 else if (sym->type.size <= 8) {
@@ -1577,7 +1577,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             }
             res = zc_inline_ret_to_fp(c, arena, node->left, res);
             if (res != TEMP_NONE && !c->lowering.inlining.return_is_variadic && c->lowering.inlining.return_type.size <= 4 &&
-                zc_hfa_a32_result(c, &c->lowering.inlining.return_type).lanes && !ast_expr_is_struct_addr(c, arena, node->left)) {
+                zc_hfa_a32_result(c, &c->lowering.inlining.return_type).lanes && !zc_record_expr_is_addr(c, arena, node->left)) {
                 /* Sprint 830: inlined HFA result is address-form for the
                  * caller; a single-word value spills to a slot. */
                 res = zc_spill_word_addr(c, res);
@@ -2535,7 +2535,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
              * pointer, and `*p` of those arrives as the value, not an address.
              * So does a 9-16 byte record from a System V call (rax, rdx):
              * materialize it before anything else can clobber rdx. */
-            bool by_value = cur_fn->is_ms_abi && !ast_expr_is_struct_addr(c, arena, node->left);
+            bool by_value = cur_fn->is_ms_abi && !zc_record_expr_is_addr(c, arena, node->left);
             int src = by_value && ret_bytes <= 8 ? zc_spill_word_addr(c, result_temp)
                       : by_value && ret_bytes <= 16 && ret_expr->tag == NODE_CALL
                             ? zc_call_pair_object(c, result_temp) : result_temp;
@@ -2562,7 +2562,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             if ((fn_ret_s.tag == TYPE_STRUCT || fn_ret_s.tag == TYPE_UNION) && fn_ret_s.size > 0) {
                 if (cur_fn && !cur_fn->is_variadic && !cur_fn->is_nested &&
                     zc_rv32_f32_record_result(c, &fn_ret_s)) {
-                    int src = ast_expr_is_struct_addr(c, arena, node->left) ?
+                    int src = zc_record_expr_is_addr(c, arena, node->left) ?
                               result_temp : zc_spill_word_addr(c, result_temp);
                     ir_emit_vloadss_raw(c, (uint32_t)VREG_F0, (uint32_t)src);
                     ir_emit_jmp(c, c->lowering.epilogue_label);
@@ -2584,7 +2584,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     /* Sprint 830: load lanes from object address; single-word value spills first. */
                     int src = result_temp;
                     if (ret_expr->tag == NODE_UNOP && (ret_expr->aux.op == '*' || ret_expr->aux.op == TK_STAR)) src = lower_expr(c, arena, ret_expr->left);
-                    else if (!ast_expr_is_struct_addr(c, arena, node->left) && fn_ret_s.size <= 4) src = zc_spill_word_addr(c, result_temp);
+                    else if (!zc_record_expr_is_addr(c, arena, node->left) && fn_ret_s.size <= 4) src = zc_spill_word_addr(c, result_temp);
                     zc_emit_ret_regs_from(c, &fn_ret_s, src);
                     ir_emit_jmp(c, c->lowering.epilogue_label);
                     return;
@@ -2609,7 +2609,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     ir_emit_jmp(c, c->lowering.epilogue_label);
                     return;
                 }
-                if (ast_expr_is_struct_addr(c, arena, node->left)) {
+                if (zc_record_expr_is_addr(c, arena, node->left)) {
                     if (fn_ret_s.size <= (zc_target_is_32bit(c) ? 4 : 8)) {
                         ir_emit_deref(c, VREG_0, result_temp);
                     } else if (fn_ret_s.size <= 16) {

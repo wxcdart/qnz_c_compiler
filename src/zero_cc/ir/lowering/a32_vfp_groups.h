@@ -193,7 +193,7 @@ static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, ZeroCCASTArena *aren
      * declared parameter type nor the VFP placement distinguishes them. */
     bool word_value = shape.kind == A32_VFP_OBJECT &&
                       (words == 1 || (shape.elem_bytes == 2 && param->size <= 4)) &&
-                      !ast_expr_is_struct_addr(c, arena, ref);
+                      !zc_record_expr_is_addr(c, arena, ref);
     int slot = zc_a32_vfp_spill(c, shape, temp, arg, word_value);
     if (lane < 0) {
         *stack = zc_a32_vfp_stack_word(*stack, shape);

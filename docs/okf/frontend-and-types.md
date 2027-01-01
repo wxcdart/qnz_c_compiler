@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2027-01-01T05:39:44Z
+timestamp: 2027-01-01T10:15:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -83,7 +83,11 @@ probe clean at landing. Joint 12 Slice 12.2 (Sprint 1553) extracted
 single lowering contract for aggregate expression representation and
 migrated `assign/*`, `expr/compound_lit.c`, `expr/ternary.c`,
 `expr/member.c`, `expr/stmt_expr.c`, `expr.c`, and `lvalue.c` to query it
-(see `docs/joint-12-value-repr-inventory.md`). Interning/hash-consing and
+(see `docs/joint-12-value-repr-inventory.md`). Slice 12.3 (Sprint 1567)
+migrated the remaining consumers (`stmt.c`, `call.c`, the
+AArch32/AArch64/RISC-V HFA/FP-pair helpers) and retired the
+`ast_expr_is_struct_addr` / `zc_struct_value_max` compatibility aliases,
+so `record_repr.h` is the only representation decision site. Interning/hash-consing and
 deleting twin walkers outside the SysV classifier are not yet named slices.
 
 ## 2. Scalar types, signedness, promotion, conversion

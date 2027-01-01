@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-01T10:10:33Z
+timestamp: 2027-01-01T10:15:10Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2027-01-01 — Updated `frontend-and-types.md`
+- Sprint 1567: Joint 12 Slice 12.3 remaining record-representation consumers migrated; compatibility aliases retired
 
 ## 2027-01-01 — Updated `zero-rt.md`
 - Sprint 1565: zero-rt-plan.md refreshed to landed state; plan pointer from zero-rt.md

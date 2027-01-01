@@ -419,7 +419,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     /* The assignment expression's value is its destination:
                      * a struct/union local of size > 8 reports the local's
                      * address (consistent with the NODE_ASSIGN classification
-                     * in ast_expr_is_struct_addr, which chained copies depend
+                     * in zc_record_expr_is_addr, which chained copies depend
                      * on - returning right_temp there was a VALUE (or a
                      * source address) that consumers dereferenced as the
                      * destination (c-torture compile/pr71109, 9-16B case)).

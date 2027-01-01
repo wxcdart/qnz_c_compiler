@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1567: Joint 12 Slice 12.3. The remaining aggregate
+  representation consumers (`stmt.c`, `call.c`, HFA/FP-pair helpers)
+  now query `zc_record_expr_is_addr` in `record_repr.h` directly, and
+  the `ast_expr_is_struct_addr` / `zc_struct_value_max` compatibility
+  aliases are deleted. Pure refactor; generated code unchanged.
 - Sprint 1566: `__builtin_complex` with `float`, `double` or `long double`
   parts (what `CMPLX` expands to in musl) now compiles, including in static
   initializers, instead of linking against a missing function.

@@ -831,7 +831,7 @@ static bool lower_call_small_struct_ret(ZeroCCCompiler *c, ZeroCCASTNode *node, 
              * SSE class (both units FP): XMM0+XMM1; SSEup: the single FP unit in XMM0 and the integral
              * unit in RAX (System V: the integer half of a return is always RAX). Materialize into a stack
              * object and hand back its ADDRESS (address form, like the >16B sret buffer -
-             * ast_expr_is_struct_addr recognizes the class) so every consumer (assign/arg/return/member)
+             * zc_record_expr_is_addr recognizes the class) so every consumer (assign/arg/return/member)
              * copies from memory. The pre-158 all-GPR-pair model broke gcc interop (test/abi_interop
              * s03_struct16). */
             c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
@@ -1482,7 +1482,7 @@ static bool lower_call_arg_ms_abi(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTR
                 is_struct = true;
                 /* A record that fits a register may arrive as its value (a
                  * call result, say): `temp` is then not an address. */
-                if (ast_expr_is_struct_addr(c, arena, arg))
+                if (zc_record_expr_is_addr(c, arena, arg))
                     src_addr = temp;
                 else if (arg_struct_sz == 3 || (arg_struct_sz >= 5 && arg_struct_sz <= 7))
                     src_addr = zc_spill_word_addr(c, temp);
@@ -1842,7 +1842,7 @@ static void lower_call_arg_by_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, AS
         }
     }
     bool is_mem_struct = (arg_struct_sz > 0 &&
-                          (ast_expr_is_struct_addr(c, arena, arg) ||
+                          (zc_record_expr_is_addr(c, arena, arg) ||
                            ast_expr_is_vector_addr(c, arena, arg)));
     int mem_struct_addr = is_mem_struct ? (*temp) : (int)TEMP_NONE;
     TypeInfo *vec_ty = arg_node ? ast_node_get_typeinfo(c, arg_node) : NULL;

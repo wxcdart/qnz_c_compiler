@@ -41,7 +41,7 @@ static inline int zc_rv64_record_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, 
     ZeroCCSym *backing = node && node->tag == NODE_COMPOUND_LIT
         ? lowering_local_sym(c, node, node->s.str) : NULL;
     if (backing) return zc_sym_addr(c, backing, 0);
-    if (ast_expr_is_struct_addr(c, arena, ref)) return v;
+    if (zc_record_expr_is_addr(c, arena, ref)) return v;
     if (bytes <= 8) return zc_spill_word_addr(c, v);
     int32_t off = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 16;
     ir_emit_store(c, v, BE(c)->fp_reg, -off);

@@ -611,13 +611,6 @@ void zc_copy_object_words32(ZeroCCCompiler *c, int src, int32_t stack_offset, si
 #include "zero_cc/ir/lowering/abi_call_result.h"
 #include "zero_cc/ir/lowering/record_repr.h"
 
-/* Compatibility aliases for Slice 12.3 callers (stmt.c, call.c, target ABI
- * helpers); retired once Slice 12.3 migrates them to record_repr.h. */
-static inline size_t zc_struct_value_max(ZeroCCCompiler *c) { return zc_record_word_max(c); }
-static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
-    return zc_record_expr_is_addr(c, arena, ref);
-}
-
 /* Copy n bytes from src (address temp) to dst (address temp) with a real
  * IR loop of 8-byte chunks. A straight-line unroll would emit 4+ insns per
  * chunk - a 128KB by-value struct argument (c-torture execute/pr23135) is

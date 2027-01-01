@@ -113,3 +113,20 @@ disagreement in these shapes fails the corpus first.
   `zc_boxed_record_size` (zero remaining callers). `ast_expr_is_struct_addr`
   and `zc_struct_value_max` remain as thin compatibility aliases for Slice 12.3
   (`stmt.c`, `call.c`, `varargs.c`, and target ABI helpers).
+
+## Slice 12.3 — Remaining Consumers & Alias Retirement (Sprint 1567)
+
+- **Migrated**: `stmt.c` (return paths), `call.c` (outgoing struct
+  arguments), `a32_vfp_groups.h`, `a64_var_hfa_lower.h`, and
+  `rv64_f32_pair.h` now call `zc_record_expr_is_addr()` directly;
+  comment references in `varargs.c`, `abi_call_result.h`, and
+  `assign/ident.c` updated to match.
+- **Retired from `internal.h`**: the `ast_expr_is_struct_addr` and
+  `zc_struct_value_max` compatibility aliases. Every lowering
+  producer and consumer now asks `record_repr.h`; no representation
+  threshold is re-derived at a consumer site. ABI placement size
+  checks in `stmt.c`/`call.c` (register counts, sret, HFA lanes) are
+  Joint 11 classification, not representation, and stay.
+- Behavior-preserving: the alias forwarded to the same function, so
+  generated code is unchanged; the Slice 12.1 corpus and differential
+  gate cover the migrated paths.

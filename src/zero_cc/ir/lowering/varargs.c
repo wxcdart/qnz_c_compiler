@@ -985,7 +985,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                      * value - never in the register streams. va_arg
                      * returns the slot ADDRESS (address-form; the consumer
                      * copies the value from it, see
-                     * ast_expr_is_struct_addr) and advances the overflow
+                     * zc_record_expr_is_addr) and advances the overflow
                      * pointer by ceil(size/8). The pre-158 hidden-pointer
                      * convention was zerocc-internal (psABI ISAs still use
                      * it). c-torture stdarg-3 / pr92904. */
@@ -1046,7 +1046,7 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
                  * holds the hidden POINTER to the caller's copy. The
                  * va_arg value for a >16B struct is that hidden pointer
                  * (an address the consumers copy from; see
-                 * ast_expr_is_struct_addr) - one dereference of the slot. */
+                 * zc_record_expr_is_addr) - one dereference of the slot. */
                 ir_emit_deref(c, result_temp, hp);
                 int hn8 = zc_alloc_temp(c);
                 ir_emit_mov_imm(c, hn8, -8);

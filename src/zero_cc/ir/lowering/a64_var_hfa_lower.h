@@ -89,7 +89,7 @@ static inline int zc_try_call_fp_record(ZeroCCCompiler *c, ZeroCCASTArena *arena
     }
     if (src == TEMP_NONE) {
         int val = lower_expr(c, arena, arg);
-        if (ast_expr_is_struct_addr(c, arena, arg) || ast_expr_is_vector_addr(c, arena, arg)) src = val;
+        if (zc_record_expr_is_addr(c, arena, arg) || ast_expr_is_vector_addr(c, arena, arg)) src = val;
         else {
             unsigned bytes = zc_a64_hfa_object_bytes(hfa);
             c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + (int32_t)(8 * hfa.stack_slots);
@@ -239,7 +239,7 @@ static inline bool zc_return_fp_pair(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         return true;
     }
     int v = lower_expr(c, arena, ref);
-    if (!ast_expr_is_struct_addr(c, arena, ref)) {
+    if (!zc_record_expr_is_addr(c, arena, ref)) {
         if (layout.lane_bytes == 4) v = zc_spill_word_addr(c, v);
         else {
             int32_t off = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + 16;

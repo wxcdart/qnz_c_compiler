@@ -36,7 +36,7 @@ static inline bool zc_abi_call_is_ms(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 
 /* Return placement, caller side (Joint 11): does this call's struct or union
  * result reach its consumers as the address of an object, not as a word in a
- * register? ast_expr_is_struct_addr asks here so it holds no threshold of its
+ * register? zc_record_expr_is_addr asks here so it holds no threshold of its
  * own. `ti` is the call expression's type. Included by
  * zero_cc/ir/lowering/internal.h. */
 static inline bool zc_abi_call_result_is_object(ZeroCCCompiler *c, ZeroCCASTArena *arena,
