@@ -12,6 +12,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1539 | [Joint 6 cond payload declaration and AOT_FULL containment](in-flight/1539.md) | walter-chang | claimed | `e4fe79627c7e90d60a152ecc6eef40866179c298` | 2027-01-07T19:53:44-05:00 | after 1537,1538 |
 | 1540 | [Joint 6 imm64 payload declaration and AOT_FULL containment](in-flight/1540.md) | walter-chang | claimed | `e4fe79627c7e90d60a152ecc6eef40866179c298` | 2027-01-07T19:53:44-05:00 | after 1537,1538,1539 |
 | 1541 | [Joint 6 retire legacy 0xFE flags sentinel and refresh hardening plan](in-flight/1541.md) | walter-chang | claimed | `e4fe79627c7e90d60a152ecc6eef40866179c298` | 2027-01-07T19:53:44-05:00 | after 1537,1538,1539,1540 |
+| 1542 | [built-in setjmp.h provides sigsetjmp and siglongjmp with the signal mask restored](in-flight/1542.md) | Instinct compiler lane | claimed | `1220939e903052cce48c878c515dad7655a89d2d` | 2027-01-07T20:14:14-05:00 | after 1538,1539,1540,1541 |
 
 ## Parked claims
 
