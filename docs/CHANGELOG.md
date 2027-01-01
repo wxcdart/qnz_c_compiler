@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1556: design for Joint 15 slice 15d, RV32 soft float, in the
+  hardening plan. Docs only.
+
 - Sprint 1555: Joint 15 slice 15c review and probe. Cortex-M requests without
   `-mthumb` emitted ARM-mode code; they now build Thumb. `+nofp`,
   single-precision FPUs and Cortex-M4/M33 no longer get double-precision VFP,

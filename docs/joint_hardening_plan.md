@@ -1235,6 +1235,50 @@ Probe:
 | Float predefines (`__SOFTFP__`, `__riscv_flen`, `__ARM_FP`) | Never defined. Open, 15d/15e |
 | Linked image | Runtime and libc are hard float. Open, 15e |
 
+## Joint 15 design, slice 15d: RV32 soft float (Sprint 1556)
+
+**What has to be covered.** Compiling the test corpus to RV32 assembly at
+`-O0` and `-O2` (3,364 compiles) shows a small set of FP instructions: loads
+and stores (`flw`, `fld`, `fsw`, `fsd`), moves and sign operations (`fmv.d`,
+`fmv.x.w`, `fabs.d`, `fneg.d`), arithmetic (`fadd.d`, `fsub.d`, `fmul.d`,
+`fdiv.d`), compares (`feq.d`, `flt.d`, `fle.d`) and conversions (`fcvt.d.s`,
+`fcvt.s.d`, `fcvt.d.w`, `fcvt.w.d`). `zero_rt/core/soft_float.c` already has
+the matching helper routines.
+
+**Choice: expand at emission, keep the IR.** For a soft request the RV32
+emitters replace each FP instruction with integer code and a helper call. FP
+registers become 8-byte slots in the current frame. Register allocation and
+lowering stay as they are.
+
+- Raw output has one instruction sink (`riscv_emit_u32`); assembly output is
+  rewritten per instruction. Both must go through one shared list of
+  operations, so they cannot drift.
+- An expansion saves and restores every caller-saved integer register except
+  its result, so it is invisible to the allocator. This is slow and correct;
+  speed is not a goal of 15d.
+- Fixed-offset branches over FP instructions break when code grows. The RV64
+  unsigned conversion has one (`riscv64_fp.c`). Every RV32 path needs an audit
+  before 15d-1 lands.
+- Rejected: a legalization pass in lowering that turns `double` into integer
+  pairs. It touches every consumer listed in the inventory, and RV32 has no
+  64-bit registers to hold the values.
+
+**ABI.** `ilp32` passes `float` and `double` like integers. The existing path
+for named floats past the `fa` registers already does that, so a soft request
+sets the FP argument register count to zero and returns values in `a0`/`a1`.
+Trampolines and `va_arg` follow.
+
+**Slices.**
+
+| Slice | Work | Gate |
+|---|---|---|
+| 15d-1 | Expansion in both emitters for values inside a function; floating parameters, returns and calls stay refused | `qemu-riscv32 -cpu rv32,f=false,d=false,zfa=false` runs; no FP instruction in output |
+| 15d-2 | `ilp32` parameters, returns, variadics and nested functions | Differential run against `riscv64-linux-gnu-gcc -mabi=ilp32`, calls both ways |
+| 15d-3 | Soft `zero_rt` build, object `e_flags`, `__riscv_float_abi_soft`, link selection | Linked programs run with F/D off; mixed links with GCC soft objects |
+
+Nothing here has been prototyped. The first step of 15d-1 is a spike on one
+function to confirm the frame-slot and register-save scheme.
+
 ## Sequencing
 
 | Order | Work | Why there |
