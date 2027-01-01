@@ -43,6 +43,8 @@ static Instr aliasp(Instr in, uint8_t g) { in.alias_group = g; return in; }
 static Instr widthp(Instr in, uint8_t w) { in.width = w; return in; }
 /* Sprint 1539: stamp the cond payload (cond) on an instr. */
 static Instr condp(Instr in, uint8_t cc) { in.cond = cc; return in; }
+/* Sprint 1540: stamp the imm64 payload (imm64) on an instr. */
+static Instr imm64p(Instr in, int64_t v) { in.imm64 = v; return in; }
 #define RET()     mk(OP_RET, T, T, T, 0)
 
 #define INT ZC_VMODE_INTERNAL
@@ -178,6 +180,16 @@ int main(void) {
     { "ok: SVE_ADD with predicate cond", AOT, 3, { IMM(20), condp(mk(OP_SVE_ADD, 21, 20, 20, 0), 1), RET() }, 0, ZC_V_NONE },
     { "ok: ADD cond in INTERNAL mode is not checked", INT, 3, { IMM(20), condp(ADD(21, 20, 20), 1), RET() }, 0, ZC_V_NONE },
     { "ADD cond in HOSTED_V1 stays ZC_V_COND_RANGE", HOS, 3, { IMM(20), condp(ADD(21, 20, 20), 1), RET() }, 1, ZC_V_COND_RANGE },
+    /* Sprint 1540: imm64-payload containment (ZC_V_PAYLOAD, AOT_FULL only).
+     * 97 rows declare ZC_SIG_PAYLOAD_IMM64; all 5 payload bits are now
+     * closed so payload == 0 forbids every packed payload field in AOT_FULL. */
+    { "MOV_REG with imm64", AOT, 3, { IMM(20), imm64p(mk(OP_MOV_REG, 21, 20, T, 0), 42), RET() }, 1, ZC_V_PAYLOAD },
+    { "MUL with imm64", AOT, 3, { IMM(20), imm64p(mk(OP_MUL, 21, 20, 20, 0), 8), RET() }, 1, ZC_V_PAYLOAD },
+    { "RET with imm64", AOT, 1, { imm64p(RET(), 1) }, 1, ZC_V_PAYLOAD },
+    { "ok: MOV_IMM with imm64", AOT, 2, { imm64p(IMM(20), 123456789LL), RET() }, 0, ZC_V_NONE },
+    { "ok: ADD with folded imm64", AOT, 3, { IMM(20), imm64p(ADD(21, 20, 20), 8), RET() }, 0, ZC_V_NONE },
+    { "ok: V128_SELECT with mask temp in imm64", AOT, 3, { IMM(20), imm64p(mk(OP_V128_SELECT, 21, 20, 20, 0), 20), RET() }, 0, ZC_V_NONE },
+    { "ok: MOV_REG imm64 in INTERNAL mode is not checked", INT, 3, { IMM(20), imm64p(mk(OP_MOV_REG, 21, 20, T, 0), 42), RET() }, 0, ZC_V_NONE },
     /* limits */
     { "more instructions than max_instrs", INT, 4, { IMM(20), IMM(21), IMM(22), IMM(23) }, -1, ZC_V_LIMIT, 3 },
     { "a temp above max_temps", INT, 2, { IMM(20), ADD(21, 20, 20) }, -1, ZC_V_LIMIT, 0, 10 },

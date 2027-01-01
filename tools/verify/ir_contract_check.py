@@ -47,7 +47,9 @@ BASELINE = {
     # imm64 bits. Sprint 1536 populated the alias bit on 17 rows (undeclared
     # 544 -> 528). Sprint 1538 populated the width bit on 23 rows (undeclared
     # 528 -> 506). Sprint 1539 populated the cond bit on 172 rows (9 already
-    # declared, so undeclared 506 -> 343).
+    # declared, so undeclared 506 -> 343). Sprint 1540 populated the
+    # imm64 bit on 97 rows (45 already declared, so undeclared 343 ->
+    # 291; all 5 payload bits now closed so 0 = no payload allowed).
     "payload_schema_bits": 5,
     "payload_cond_ops": ["OP_ASM", "OP_ASM_ARG", "OP_CALL", "OP_CALL_ARG",
                          "OP_CALL_FPSLOT", "OP_COND_SET", "OP_DIV",
@@ -127,6 +129,41 @@ BASELINE = {
                           "OP_OR", "OP_OVF_TRAP", "OP_SAR", "OP_SHL",
                           "OP_SHR", "OP_SUB", "OP_XOR"],
     "payload_call_ops": ["OP_CALL"],
+    "payload_imm64_ops": ["OP_AARCH64_LOOP_IDIOM", "OP_ADD", "OP_ADD_IMM",
+                          "OP_AND", "OP_ASAN_CHECK", "OP_ASM", "OP_ASM_ARG",
+                          "OP_ASM_LABEL", "OP_ATOMIC_CMPXCHG",
+                          "OP_ATOMIC_CMPXCHG_BOOL", "OP_CALL",
+                          "OP_CALLEE_SAVE_LOADS", "OP_CALLEE_SAVE_STORES",
+                          "OP_CALL_FPSLOT", "OP_CALL_RANGE", "OP_CMP",
+                          "OP_DEREF", "OP_FLD_M64REAL", "OP_FLD_M80REAL",
+                          "OP_FLOAD", "OP_FMOV_IMM", "OP_FSTORE",
+                          "OP_FSTP_M32REAL", "OP_FSTP_M64REAL",
+                          "OP_FSTP_M80REAL", "OP_JCOND", "OP_LEA",
+                          "OP_LEA_LABEL", "OP_LEA_RIP", "OP_LOAD_32",
+                          "OP_MOV", "OP_MOV128_IMM", "OP_MOV64_IMM",
+                          "OP_MOV_GLOBAL", "OP_MOV_IMM", "OP_MOV_MEM",
+                          "OP_NONLOCAL_GOTO", "OP_OR", "OP_PARAM_SAVE_FP",
+                          "OP_PARAM_SAVE_INT", "OP_PROLOGUE", "OP_RVV_VADD",
+                          "OP_RVV_VCMP", "OP_RVV_VDIV", "OP_RVV_VFMV_V_F",
+                          "OP_RVV_VLE_WIDEN", "OP_RVV_VMUL",
+                          "OP_RVV_VREDSUM", "OP_RVV_VREM", "OP_RVV_VSETVLI",
+                          "OP_RVV_VSE_NARROW", "OP_RVV_VSUB", "OP_SAR",
+                          "OP_SEXT32", "OP_SHL", "OP_SHR", "OP_STORE_32",
+                          "OP_STORE_64", "OP_SUB", "OP_SUB_IMM",
+                          "OP_SVE_ADD", "OP_SVE_ADDV", "OP_SVE_AND",
+                          "OP_SVE_BIC", "OP_SVE_CMP", "OP_SVE_CNT",
+                          "OP_SVE_DIV", "OP_SVE_DUP", "OP_SVE_EOR",
+                          "OP_SVE_LD1_WIDEN", "OP_SVE_MINMAX", "OP_SVE_MLA",
+                          "OP_SVE_MUL", "OP_SVE_MULH", "OP_SVE_ORR",
+                          "OP_SVE_PTRUE", "OP_SVE_SHIFT",
+                          "OP_SVE_ST1_NARROW", "OP_SVE_SUB", "OP_SVE_UNARY",
+                          "OP_SVE_WHILELT", "OP_TLS_LEA", "OP_V128_CMP",
+                          "OP_V128_HADD", "OP_V128_HMAX", "OP_V128_HMIN",
+                          "OP_V128_LOAD_STRIDED", "OP_V128_LOAD_WIDEN",
+                          "OP_V128_SELECT", "OP_V128_STORE_NARROW",
+                          "OP_V128_STORE_STRIDED", "OP_VARIADIC_SPILL",
+                          "OP_VLOAD", "OP_VLOADSD", "OP_VSTORE",
+                          "OP_X87_BIN_POP", "OP_XOR"],
     "payload_alias_ops": ["OP_CALL", "OP_DEREF", "OP_FLOAD", "OP_FSTORE",
                           "OP_LOAD_16", "OP_LOAD_32", "OP_LOAD_BYTE",
                           "OP_STORE_16", "OP_STORE_32", "OP_STORE_64",
@@ -134,7 +171,7 @@ BASELINE = {
                           "OP_VLOADSS_RAW", "OP_VSTORESD", "OP_VSTORESS",
                           "OP_VSTORESS_RAW"],
     "payload_enforced_aot_full": True,
-    "payload_undeclared_ops": 343,
+    "payload_undeclared_ops": 291,
     "verifier_adjacency_refs": 5,  # pseudo ops named in ir_verify.c
     # cleanup (stale claims; Sprint 746 & Sprint 1506 cleared all stale comments)
     "stale_opcode_comment": None,
@@ -199,6 +236,9 @@ def facts(ir_h=IR_H, ir_c=IR_C, verify_c=VERIFY_C, zir_h=ZIR_H,
         "payload_alias_ops": sorted(op for op, body in sig_rows
                                     if len(body.split(",")) == 9
                                     and "ZC_SIG_PAYLOAD_ALIAS" in body.split(",")[8]),
+        "payload_imm64_ops": sorted(op for op, body in sig_rows
+                                    if len(body.split(",")) == 9
+                                    and "ZC_SIG_PAYLOAD_IMM64" in body.split(",")[8]),
         "payload_enforced_aot_full": ("ZC_V_PAYLOAD" in vh and "ZC_V_PAYLOAD" in v),
         "payload_undeclared_ops": len(sig_rows) - len(payload_declared),
         "verifier_adjacency_refs": sum(1 for o in pseudo if o in v),

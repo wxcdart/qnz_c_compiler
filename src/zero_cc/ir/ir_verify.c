@@ -296,6 +296,19 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
                        "opcode",
                        ir_opcode_name((Opcode)in->op),
                        (unsigned)in->cond);
+            /* Sprint 1540 (Joint 6): imm64-payload containment in AOT_FULL.
+             * Closes all five payload-mask bits (cond/width/alias/call/imm64):
+             * an opcode row with payload == 0 may not carry any non-zero
+             * packed payload field in AOT_FULL. HOSTED_V1 keeps its stricter
+             * producer rules below, and INTERNAL stays unchecked. */
+            if (opts->mode == ZC_VMODE_AOT_FULL &&
+                in->imm64 != 0 &&
+                !(sg.payload & ZC_SIG_PAYLOAD_IMM64))
+                REPORT(i, ZC_V_PAYLOAD, ZC_VSLOT_NONE,
+                       "%s: imm64 payload (imm64=%lld) is not declared on "
+                       "this opcode",
+                       ir_opcode_name((Opcode)in->op),
+                       (long long)in->imm64);
             if (opts->mode == ZC_VMODE_HOSTED_V1) {
                 const char *name = ir_opcode_name((Opcode)in->op);
                 if (in->op == OP_COND_SET && in->cond > CC_NE)

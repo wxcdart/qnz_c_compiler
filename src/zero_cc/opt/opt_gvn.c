@@ -219,6 +219,7 @@ static void replace_with_gvn_copy(ZeroCCCompiler *c, int instr_idx, uint32_t src
     instr->cond = 0;
     instr->width = 0;
     instr->imm = 0;
+    instr->imm64 = 0;
     instr->label_idx = 0;
 }
 

@@ -950,12 +950,18 @@ static bool try_collapse_pair(ZeroCCCompiler *c, NestedLoopCandidate *out, Neste
         m_ins->op = OP_MOV_REG;
         m_ins->temp_src1 = i_temp;
         m_ins->temp_src2 = TEMP_NONE;
+        m_ins->cond = 0;
         m_ins->width = 0;
+        m_ins->imm = 0;
+        m_ins->imm64 = 0;
 
         a_ins->op = OP_MOV_REG;
         a_ins->temp_src1 = matches[a].add_src_temp;
         a_ins->temp_src2 = TEMP_NONE;
+        a_ins->cond = 0;
         a_ins->width = 0;
+        a_ins->imm = 0;
+        a_ins->imm64 = 0;
     }
 
     /* 3. NOP out inner loop initialization */

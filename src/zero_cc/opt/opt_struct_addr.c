@@ -216,6 +216,10 @@ static void struct_addr_share(ZeroCCCompiler *c, const StructAddrChain *p, uint3
     add->op = OP_MOV_REG;
     add->temp_src1 = saved;
     add->temp_src2 = TEMP_NONE;
+    add->cond = 0;
+    add->width = 0;
+    add->imm = 0;
+    add->imm64 = 0;
     ir_get(c, p->load)->op = ir_get(c, p->extend)->op = OP_DEAD;
     ir_get(c, p->stride)->op = ir_get(c, p->mul)->op = OP_DEAD;
 }

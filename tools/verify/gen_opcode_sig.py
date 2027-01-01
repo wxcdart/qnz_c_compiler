@@ -50,6 +50,8 @@ def main():
             bits.append("ZC_SIG_PAYLOAD_ALIAS")
         if op_name in _IR_BASE["payload_call_ops"]:
             bits.append("ZC_SIG_PAYLOAD_CALL")
+        if op_name in _IR_BASE["payload_imm64_ops"]:
+            bits.append("ZC_SIG_PAYLOAD_IMM64")
         payload = " | ".join(bits) if bits else "0"
         rows.append("        case OP_%s: return (ZcOpSig){%s, %s, %s, %s, %s, %s, %s, ZC_SIG_MODES_INTERNAL, %s};" %
                     (n, dest, src1, src2, label, imm, cls, rev, payload))

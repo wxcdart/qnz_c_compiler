@@ -167,6 +167,7 @@ static void replace_with_cse_copy(ZeroCCCompiler *c, int instr_idx, int src_temp
     instr->cond = 0;
     instr->width = 0;
     instr->imm = 0;
+    instr->imm64 = 0;
     instr->label_idx = 0;
 }
 

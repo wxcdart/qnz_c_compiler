@@ -250,6 +250,7 @@ static void ext_transfer(ExtCtx *x, size_t idx, uint8_t *state, int rewrite) {
              * incoming value only when already canonical at this use. */
             in->op = OP_MOV_REG;
             in->width = 0;
+            in->imm64 = 0;
         }
         if (bytes && in->temp_src1 == in->temp_dest) {
             /* On a 32-bit target a 32-bit in-place extend is the

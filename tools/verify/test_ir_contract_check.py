@@ -23,35 +23,44 @@ def main():
         # AOT_FULL enforcement, moves the ratchet.
         sg = Path(d) / "ir_opcode_sig.h"
         sg.write_text(chk.SIG_H.read_text().replace(
-            " | ZC_SIG_PAYLOAD_CALL};", "};"))
+            " | ZC_SIG_PAYLOAD_CALL", ""))
         assert chk.facts(sig_h=sg)["payload_call_ops"] == []
-        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 343
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 291
         assert chk.facts(sig_h=sg) != chk.BASELINE
         # Sprint 1536: dropping every alias declaration moves the ratchet
-        # (14 alias-only rows become undeclared; OP_CALL and VLOADSS_RAW/
-        # VSTORESS_RAW still carry COND/WIDTH/CALL).
+        # (7 alias-only rows become undeclared; the other 10 also carry
+        # COND/WIDTH/CALL/IMM64).
         sg.write_text(chk.SIG_H.read_text()
                       .replace(" | ZC_SIG_PAYLOAD_ALIAS", "")
+                      .replace("ZC_SIG_PAYLOAD_ALIAS | ", "")
                       .replace(", ZC_SIG_PAYLOAD_ALIAS};", ", 0};"))
         assert chk.facts(sig_h=sg)["payload_alias_ops"] == []
-        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 357
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 298
         assert chk.facts(sig_h=sg) != chk.BASELINE
         # Sprint 1538: dropping every width declaration moves the ratchet
-        # (16 width-only rows become undeclared; 7 rows also carry COND/CALL).
+        # (5 width-only rows become undeclared).
         sg.write_text(chk.SIG_H.read_text()
                       .replace("ZC_SIG_PAYLOAD_WIDTH | ", "")
                       .replace(" | ZC_SIG_PAYLOAD_WIDTH", "")
                       .replace(", ZC_SIG_PAYLOAD_WIDTH};", ", 0};"))
         assert chk.facts(sig_h=sg)["payload_width_ops"] == []
-        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 359
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 296
         assert chk.facts(sig_h=sg) != chk.BASELINE
         # Sprint 1539: dropping every cond declaration moves the ratchet
-        # back to 506 (163 cond-only rows become undeclared).
+        # (140 cond-only rows become undeclared).
         sg.write_text(chk.SIG_H.read_text()
                       .replace("ZC_SIG_PAYLOAD_COND | ", "")
                       .replace(", ZC_SIG_PAYLOAD_COND};", ", 0};"))
         assert chk.facts(sig_h=sg)["payload_cond_ops"] == []
-        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 506
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 431
+        assert chk.facts(sig_h=sg) != chk.BASELINE
+        # Sprint 1540: dropping every imm64 declaration moves the ratchet
+        # back to 343 (52 imm64-only rows become undeclared).
+        sg.write_text(chk.SIG_H.read_text()
+                      .replace(" | ZC_SIG_PAYLOAD_IMM64", "")
+                      .replace(", ZC_SIG_PAYLOAD_IMM64};", ", 0};"))
+        assert chk.facts(sig_h=sg)["payload_imm64_ops"] == []
+        assert chk.facts(sig_h=sg)["payload_undeclared_ops"] == 343
         assert chk.facts(sig_h=sg) != chk.BASELINE
         vc = Path(d) / "ir_verify.c"
         vc.write_text(chk.VERIFY_C.read_text().replace("ZC_V_PAYLOAD", "ZC_V_IMM_RANGE"))

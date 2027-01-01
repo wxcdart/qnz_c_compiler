@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+- Sprint 1540: Joint 6 ratchet — imm64 payload declaration and AOT_FULL
+  containment (closing all 5 payload-mask bits). `ZC_SIG_PAYLOAD_IMM64`
+  is now declared on the 97 opcode rows that legitimately carry
+  `Instr.imm64` (immediates, frame/symbol/TLS/control offsets,
+  imm-fold/row-base/scalar-loop-disp/matmul-nest/loop-idiom ops,
+  call/asm/cmpxchg/asan/x87 ops, and V128/SVE/RVV ops), and AOT_FULL
+  rejects a set `imm64` anywhere else with `ZC_V_PAYLOAD` (all 5 payload
+  bits are now populated and enforced so a `0` payload mask forbids every
+  packed payload field; HOSTED_V1 keeps its stricter producer rules,
+  INTERNAL unchecked). Cleared stale `imm64` on in-place `OP_MOV_REG`
+  rewrites in `opt_gvn`, `opt_cse`, `opt_struct_addr`, `opt_extend`, and
+  `opt_loop_collapse`. `ir_contract_check.py` gains `payload_imm64_ops`
+  (97 rows); `payload_undeclared_ops` 343 -> 291 (24 contracts at
+  baseline).
+
 - Sprint 1539: Joint 6 ratchet — cond payload declaration and AOT_FULL
   containment. `ZC_SIG_PAYLOAD_COND` is now declared on the 172 opcode
   rows that legitimately carry `Instr.cond` (condition-code/branch ops,
