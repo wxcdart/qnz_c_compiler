@@ -1118,12 +1118,12 @@ static inline ASTRef zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTAre
         ttype = zc_long_double_is_double(c) ? zero_cc_type_double()
                                             : zero_cc_type_long_double();
     } else if (t == TK_LONG) {
-        if (is_long_long || !zc_target_is_32bit(c)) {
+        if (is_long_long || !zc_long_is_32(c)) {
             ttype = is_unsigned ? zero_cc_type_uint64() : zero_cc_type_int64();
         } else {
             ttype = is_unsigned ? zero_cc_type_uint32() : zero_cc_type_int();
         }
-        ttype.long_rank = zc_target_is_32bit(c) ? !is_long_long : is_long_long;
+        ttype.long_rank = zc_long_is_32(c) ? !is_long_long : is_long_long;
     } else if (is_unsigned) {
         ttype.is_plain_char = false;
         if (ttype.tag == TYPE_INT8) ttype.tag = TYPE_UINT8;

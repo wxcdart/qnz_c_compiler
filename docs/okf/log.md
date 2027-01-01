@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2027-01-01 — Updated `frontend-and-types.md`, `host-runtime-and-portability.md`
+- Sprint 1583: Windows PE target is LLP64 (4-byte long, 2-byte wchar_t, _WIN32)
+
 ## 2027-01-01 — Updated `architecture-pipeline.md`
 - Sprint 1581: ARCHITECTURE.md and joint plan sequencing refreshed to landed state
 

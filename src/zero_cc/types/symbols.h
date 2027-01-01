@@ -307,6 +307,7 @@ typedef struct ZeroCCTargetState {
     const ZeroCCISABackend *isa_backend;  /* ISA-specific codegen backend */
     bool is_thumb;                        /* ARM Thumb / Thumb-2 mode (Sprint 275) */
     bool hosted_linux;                    /* Driver-selected hosted ELF Unix target */
+    bool is_windows;                      /* PE/MinGW target: LLP64, 2-byte wchar_t (Sprint 1583) */
     const char *no_fpu;                   /* flag ruling out an FPU, or NULL (Joint 15) */
     bool soft_float_ok;                   /* -c/-S: soft float may be expanded, nothing links */
     /* Backend pointers */
@@ -664,6 +665,13 @@ static inline bool zc_vfp_arg_abi(const ZeroCCCompiler *c) {
 
 static inline bool zc_target_is_32bit(const ZeroCCCompiler *c) {
     return zc_target_traits(c)->is_32bit;
+}
+
+/* `long` is 4 bytes on the ILP32 targets and on Windows x86-64 (LLP64:
+ * 8-byte pointers, 4-byte long). Sites deciding the width/rank of `long`
+ * ask this, not the pointer width; -mabi=ms on a Linux target keeps LP64. */
+static inline bool zc_long_is_32(const ZeroCCCompiler *c) {
+    return zc_target_is_32bit(c) || (c && c->tgt.is_windows);
 }
 
 /* Sprint 432: reject a 16-byte integer _Complex (_Complex long long) on the

@@ -147,12 +147,12 @@ static inline int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_name
         } else if (p_has_short) {
             pt = zero_cc_type_int16();
         } else if (p_longs > 0) {
-            if (p_longs >= 2 || !zc_target_is_32bit(c)) {
+            if (p_longs >= 2 || !zc_long_is_32(c)) {
                 pt = zero_cc_type_int64();
             } else {
                 pt = zero_cc_type_int();
             }
-            pt.long_rank = zc_target_is_32bit(c) ? p_longs == 1 : p_longs >= 2;
+            pt.long_rank = zc_long_is_32(c) ? p_longs == 1 : p_longs >= 2;
         } else {
             pt = zero_cc_type_int();
         }

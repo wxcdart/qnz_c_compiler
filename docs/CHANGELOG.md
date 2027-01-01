@@ -5,6 +5,11 @@
 - Sprint 1582 (Joint 15, slice 15d-4): RV32 soft float now compiles programs
   that include `<math.h>` (float/double and `long double` conversions work) and
   functions with frames up to 16 KiB instead of about 1.6 KiB.
+- Sprint 1583: the Windows PE target is now LLP64. `long` is 4 bytes,
+  `wchar_t` is 2-byte unsigned with UTF-16 wide literals, and `_WIN32`,
+  `_WIN64`, `__MINGW32__` and `__MINGW64__` are predefined (no `__linux__`
+  or `__LP64__`). Before, it used Linux LP64 sizes and macros. `-mabi=ms`
+  on the Linux target keeps LP64.
 - Sprint 1581: refreshed `docs/ARCHITECTURE.md` (last touched Sprint 1417)
   and the joint-hardening plan's sequencing/track tables to landed state:
   driver mode table and matrix gate, binding/visibility in IR, `ZcTypeRef`,

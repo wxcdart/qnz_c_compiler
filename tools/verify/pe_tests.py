@@ -942,6 +942,63 @@ def test_pe_gc_sections():
                f"rc={p_run.returncode}, err={p_run.stderr}")
 
 
+def test_pe_llp64_data_model():
+    """Windows target is LLP64: 4-byte long, 2-byte wchar_t, _WIN32 (Sprint 1583)."""
+    src_text = """
+#include <stddef.h>
+#include <wchar.h>
+struct S { char c; long l; void *p; wchar_t w; long long ll; };
+int main(void) {
+    int bad = 0;
+    if (sizeof(long) != 4) bad |= 1;
+    if (sizeof(unsigned long) != 4) bad |= 2;
+    if (sizeof(wchar_t) != 2) bad |= 4;
+    if (sizeof(void *) != 8 || sizeof(size_t) != 8 || sizeof(ptrdiff_t) != 8) bad |= 8;
+    if (sizeof(struct S) != 32 || offsetof(struct S, l) != 4 || offsetof(struct S, p) != 8) bad |= 16;
+    if (sizeof(L"abc") != 8 || sizeof(L'x') != 2) bad |= 32;
+    if (sizeof(1L) != 4 || sizeof(0xFFFFFFFFUL) != 4) bad |= 64;
+    if (sizeof(2147483648L) != 8) bad |= 128;
+    wchar_t ws[] = L"hi";
+    if (ws[0] != 'h' || ws[1] != 'i' || ws[2] != 0) bad |= 256;
+#ifndef _WIN32
+    bad |= 512;
+#endif
+#ifndef _WIN64
+    bad |= 1024;
+#endif
+#ifdef __linux__
+    bad |= 2048;
+#endif
+#ifdef __LP64__
+    bad |= 4096;
+#endif
+    return bad == 0 ? 42 : 1;
+}
+"""
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / "llp64.c"; exe = Path(td) / "llp64.exe"
+        src.write_text(src_text)
+        proc = subprocess.run([str(ZEROCC), "--target=x86_64-w64-mingw32", str(src), "-o", str(exe)],
+                              capture_output=True, text=True)
+        report("LLP64 PE compilation", proc.returncode == 0, proc.stderr)
+        if proc.returncode == 0:
+            run = subprocess.run([str(ZEROCC), "--run-pe", str(exe)], capture_output=True, text=True)
+            report("LLP64 sizes/macros/layout via foreign loader", run.returncode == 42,
+                   f"rc={run.returncode}, err={run.stderr}")
+        dm = subprocess.run([str(ZEROCC), "--target=x86_64-w64-mingw32", "-E", "-dM", str(src)],
+                            capture_output=True, text=True)
+        report("LLP64 predefined macros",
+               "#define _WIN32 1" in dm.stdout and "#define __SIZEOF_LONG__ 4" in dm.stdout
+               and "#define __SIZEOF_WCHAR_T__ 2" in dm.stdout and "__LP64__" not in dm.stdout,
+               dm.stdout[:300])
+        # -mabi=ms on the Linux target keeps LP64.
+        dm2 = subprocess.run([str(ZEROCC), "-mabi=ms", "-E", "-dM", str(src)],
+                             capture_output=True, text=True)
+        report("-mabi=ms keeps LP64 macros",
+               "#define __SIZEOF_LONG__ 8" in dm2.stdout and "_WIN32" not in dm2.stdout,
+               dm2.stdout[:300])
+
+
 def main():
     if not ZEROCC.exists():
         print(f"Error: {ZEROCC} not found. Run make first.", file=sys.stderr)
@@ -969,6 +1026,7 @@ def main():
            (proc.stdout + proc.stderr).strip())
     test_pe_static_archive_linking()
     test_pe_gc_sections()
+    test_pe_llp64_data_model()
 
     total = passed + failed
     print(f"\nResults: {passed}/{total} passed, {failed} failed.")

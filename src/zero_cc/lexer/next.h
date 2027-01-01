@@ -122,12 +122,13 @@ static inline int zero_cc_lexer_next(ZeroCCLexer *lx, ZeroCCToken *out) {
     /* Prefixed character / string literals: L'...', L"...", u8"...", u"...", U"..." */
     if ((s[0] == 'L' || s[0] == 'u' || s[0] == 'U') && (s[1] == '\'' || s[1] == '"')) {
         int is_char = (s[1] == '\'');
-        out->is_utf16 = !is_char && s[0] == 'u';
+        out->is_utf16 = !is_char && (s[0] == 'u' || (s[0] == 'L' && lx->wide_is_utf16));
         out->is_wide = !out->is_utf16;
         s++; offset++; col++;
         lx->cur = s; lx->line = line; lx->col = col; lx->offset = offset;
         int ret = is_char ? zero_cc_scan_char(lx, out) : zero_cc_scan_string(lx, out);
         if (is_char && s[-1] != 'L') zc_char_literal_prefix(out, s[-1]);
+        else if (is_char && lx->wide_is_utf16) zc_char_literal_prefix(out, 'u'); /* L'x' is wchar_t */
         if (!is_char) out->int_suffix = s[-1] == 'U'; /* char32_t elements are unsigned */
         out->src = s - 1;
         out->len++;

@@ -1540,7 +1540,7 @@ static uint8_t zc_literal_tag(ZeroCCCompiler *c, uint8_t suf, int64_t val, bool 
     uint8_t tag = (uint8_t)zc_type_integer_literal(c, suf, val).tag;
     if (suf & 1) return tag;
     if (val < 0) return TYPE_UINT64;
-    bool narrow_long = !(suf & 4) && (!(suf & 2) || zc_target_is_32bit(c));
+    bool narrow_long = !(suf & 4) && (!(suf & 2) || zc_long_is_32(c));
     if (narrow_long && val > INT32_MAX && val <= (int64_t)UINT32_MAX)
         return nondec ? TYPE_UINT32 : TYPE_INT64;
     return tag;

@@ -355,7 +355,7 @@ static inline uint16_t zc_decimal_width_suffix(ZeroCCCompiler *c, const ZeroCCTo
     if (tok->int_nondecimal || (tok->int_suffix & (16 | 8 | 4 | 1)) ||
         tok->num_val <= INT32_MAX || tok->num_val > (int64_t)UINT32_MAX)
         return 0;
-    return zc_target_is_32bit(c) ? 4 : 2;
+    return zc_long_is_32(c) ? 4 : 2;
 }
 
 static inline ZeroCCType zc_type_integer_literal(ZeroCCCompiler *c, uint8_t suf, int64_t v) {
@@ -363,9 +363,9 @@ static inline ZeroCCType zc_type_integer_literal(ZeroCCCompiler *c, uint8_t suf,
     ZeroCCType elem;
     if (suf & (16 | 4)) {
         elem = uns ? zero_cc_type_uint64() : zero_cc_type_int64();
-        elem.long_rank = (suf & 4) && !zc_target_is_32bit(c);
+        elem.long_rank = (suf & 4) && !zc_long_is_32(c);
     } else if (suf & 2) {
-        if (zc_target_is_32bit(c)) {
+        if (zc_long_is_32(c)) {
             elem = uns || (v > INT32_MAX && v <= (int64_t)UINT32_MAX) ? zero_cc_type_uint32() : zero_cc_type_int();
             elem.long_rank = true;
         } else elem = uns ? zero_cc_type_uint64() : zero_cc_type_int64();
@@ -537,7 +537,7 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
         (*pos)++;
         ZeroCCType elem = zc_type_integer_literal(c, suf, v);
         /* An unsuffixed decimal constant past INT_MAX is signed (64-bit). */
-        if (!nondec && !(suf & (16 | 4 | 1)) && (!(suf & 2) || zc_target_is_32bit(c)) && v > INT32_MAX && v <= (int64_t)UINT32_MAX)
+        if (!nondec && !(suf & (16 | 4 | 1)) && (!(suf & 2) || zc_long_is_32(c)) && v > INT32_MAX && v <= (int64_t)UINT32_MAX)
             elem = zero_cc_type_int64();
         return suf & 8 ? zero_cc_type_complex(&elem) : elem;
     }

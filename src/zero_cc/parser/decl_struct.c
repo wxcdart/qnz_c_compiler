@@ -1431,7 +1431,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
             else if (mt == TK_INT || mt == TK_FLOAT_KW) { base_align = 4; base_size = 4; }
             else if (member_is_long_double) { base_align = zc_long_double_is_double(c) ? 8 : 16; base_size = base_align; }
             else if (mt == TK_LONG) {
-                if (member_is_long_long || !zc_target_is_32bit(c)) {
+                if (member_is_long_long || !zc_long_is_32(c)) {
                     base_align = 8; base_size = 8;
                 } else {
                     base_align = 4; base_size = 4;
@@ -1773,11 +1773,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     else if (mt == TK_LONG || mt == TK_VOID) {
                         if (mt == TK_VOID) m->tag = TYPE_INT64;
                         else if (member_is_long_double) m->tag = TYPE_DOUBLE;
-                        else if (member_is_long_long || !zc_target_is_32bit(c)) {
+                        else if (member_is_long_long || !zc_long_is_32(c)) {
                             m->tag = is_unsigned ? TYPE_UINT64 : TYPE_INT64;
                         } else {
                             m->tag = is_unsigned ? TYPE_UINT32 : TYPE_INT32;
-                        } if (mt == TK_LONG) m->long_rank = zc_target_is_32bit(c) ? !member_is_long_long : member_is_long_long;
+                        } if (mt == TK_LONG) m->long_rank = zc_long_is_32(c) ? !member_is_long_long : member_is_long_long;
                     }
                     else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
                     else if (mt == TK_IDENT && member_is_long_double) m->tag = TYPE_DOUBLE;
@@ -1935,11 +1935,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         else if (mt == TK_LONG || mt == TK_VOID) {
                         if (mt == TK_VOID) m->tag = TYPE_INT64;
                         else if (member_is_long_double) m->tag = TYPE_DOUBLE;
-                        else if (member_is_long_long || !zc_target_is_32bit(c)) {
+                        else if (member_is_long_long || !zc_long_is_32(c)) {
                             m->tag = is_unsigned ? TYPE_UINT64 : TYPE_INT64;
                         } else {
                             m->tag = is_unsigned ? TYPE_UINT32 : TYPE_INT32;
-                        } if (mt == TK_LONG) m->long_rank = zc_target_is_32bit(c) ? !member_is_long_long : member_is_long_long;
+                        } if (mt == TK_LONG) m->long_rank = zc_long_is_32(c) ? !member_is_long_long : member_is_long_long;
                     }
                         else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
                         else if (mt == TK_IDENT && member_is_long_double) m->tag = TYPE_DOUBLE;
@@ -2177,11 +2177,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         else if (mt == TK_LONG || mt == TK_VOID) {
                         if (mt == TK_VOID) m->tag = TYPE_INT64;
                         else if (member_is_long_double) m->tag = TYPE_DOUBLE;
-                        else if (member_is_long_long || !zc_target_is_32bit(c)) {
+                        else if (member_is_long_long || !zc_long_is_32(c)) {
                             m->tag = is_unsigned ? TYPE_UINT64 : TYPE_INT64;
                         } else {
                             m->tag = is_unsigned ? TYPE_UINT32 : TYPE_INT32;
-                        } if (mt == TK_LONG) m->long_rank = zc_target_is_32bit(c) ? !member_is_long_long : member_is_long_long;
+                        } if (mt == TK_LONG) m->long_rank = zc_long_is_32(c) ? !member_is_long_long : member_is_long_long;
                     }
                         else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
                         else if (mt == TK_IDENT && member_is_long_double) m->tag = TYPE_DOUBLE;
@@ -2349,11 +2349,11 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         else if (mt == TK_LONG || mt == TK_VOID) {
                         if (mt == TK_VOID) m->tag = TYPE_INT64;
                         else if (member_is_long_double) m->tag = TYPE_DOUBLE;
-                        else if (member_is_long_long || !zc_target_is_32bit(c)) {
+                        else if (member_is_long_long || !zc_long_is_32(c)) {
                             m->tag = is_unsigned ? TYPE_UINT64 : TYPE_INT64;
                         } else {
                             m->tag = is_unsigned ? TYPE_UINT32 : TYPE_INT32;
-                        } if (mt == TK_LONG) m->long_rank = zc_target_is_32bit(c) ? !member_is_long_long : member_is_long_long;
+                        } if (mt == TK_LONG) m->long_rank = zc_long_is_32(c) ? !member_is_long_long : member_is_long_long;
                     }
                         else if (mt == TK_IDENT && member_is_float128) { m->tag = TYPE_DOUBLE; m->is_float128 = true; }
                         else if (mt == TK_IDENT && member_is_long_double) m->tag = TYPE_DOUBLE;

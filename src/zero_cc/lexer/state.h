@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 /* Lexer state */
 typedef struct {
@@ -14,6 +15,7 @@ typedef struct {
     size_t      col;      /* 1-based */
     size_t      offset;   /* byte offset from src start */
     char        err_msg[256]; /* specific error message if ret == -1 */
+    bool        wide_is_utf16; /* Windows: L"..." elements are 2-byte wchar_t */
 } ZeroCCLexer;
 
 #endif /* ZERO_CC_LEXER_STATE_H */

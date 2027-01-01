@@ -56,8 +56,10 @@ Guidance that informs this plan. It adds no queued work.
   [`__chkstk`](https://learn.microsoft.com/en-us/cpp/build/prolog-and-epilog)
   (`___chkstk_ms` in libgcc).
 - **LLP64 is the first correctness bar:** `long` 4 bytes, `wchar_t` 2, and
-  `_WIN32` defined. At Sprint 1329 the `x86_64-w64-mingw32` target had
-  `long` 8, `wchar_t` 4 and no `_WIN32`.
+  `_WIN32` defined. Landed Sprint 1583: the PE/MinGW target (not `-mabi=ms`
+  on Linux, which keeps LP64) has 4-byte `long`, 2-byte unsigned `wchar_t`
+  with UTF-16 wide literals, `_WIN32`/`_WIN64`/`__MINGW32__`/`__MINGW64__`
+  predefined, and no `__linux__`/`__LP64__`.
 - **Run on real Windows from the start,** even for hello world. Structural
   checks do not show that a program starts.
 - **Aim for complete SEH unwind data,** on by default. Go has emitted it on

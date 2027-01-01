@@ -187,6 +187,7 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
 
     ZeroCCLexer lx;
     zero_cc_lexer_init(&lx, src);
+    lx.wide_is_utf16 = c->tgt.is_windows;
 
     size_t cap = 1024;
     c->lex.tokens = (ZeroCCToken *)malloc(cap * sizeof(ZeroCCToken));
@@ -240,6 +241,8 @@ static inline void zero_cc_tokenize_c99(const char *src, ZeroCCCompiler *c) {
             tok->num_val -= UINT8_MAX + 1;
         if (tok->type == TK_STRING && tok->is_wide && zc_target_traits(c)->wchar_unsigned)
             tok->int_suffix = 1;
+        if (tok->type == TK_STRING && tok->is_utf16 && c->tgt.is_windows)
+            tok->int_suffix = 0; /* wchar_t units; type_walker keys width 2 */
         /* L'x' has wchar_t's type: int, or unsigned int (suffix 1, as U'x'). */
         if (tok->type == TK_CHAR_LIT && tok->is_wide && !tok->int_suffix) {
             if (zc_target_traits(c)->wchar_unsigned) {

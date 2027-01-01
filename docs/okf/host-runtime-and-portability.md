@@ -525,7 +525,7 @@ and joint mapping live in the [Windows neighborhood plan](../windows.md)
 2. **Native `.exe` cross-compilation (`T3-Win`) status**:
    - **PE/COFF Executable Writer**: implemented (DOS stub, PE header, section headers, import tables, DLL export tables) and structurally validated.
    - **Win64 Calling Convention**: implemented (`rcx, rdx, r8, r9`, 32-byte shadow space, no red zone), with SEH unwind emission landed in Sprint 900. Sprint 917 runs ZeroCC DLL frames through the real Windows unwinder in CI (`test/abi_interop/win64_unwind/`, pinned WinLibs GCC, no MSVC/MASM); PE images, COFF `-c` objects (`.pdata`/`.xdata` sections with `ADDR32NB` relocations) and multi-file links carry `.pdata` by default (Sprints 1360, 1419), refused by `-fno-seh`/`-fno-unwind-tables`; the `-c`/multi-file tables are structural evidence only, not native runs. Windows support otherwise stays structural-only, matching the README support matrix. The neighborhood plan is [windows.md](../windows.md) (Sprint 1324): MinGW-w64 + UCRT, executable-first, DLLs after Joint 10 classification.
-   PE imports still route to `KERNEL32.dll`/`msvcrt.dll`; UCRT routing is planned work, not current state.
+   PE imports still route to `KERNEL32.dll`/`msvcrt.dll`; UCRT routing is planned work, not current state. The PE target data model is LLP64 since Sprint 1583 (4-byte `long`, 2-byte unsigned `wchar_t`, `_WIN32` predefined; `-mabi=ms` on Linux keeps LP64).
    - **Win32 OS Boundary**: route `zero_rt` operations to `WriteFile`, `ReadFile`, `VirtualAlloc`, and `ExitProcess` — no freestanding Win32 `zero_rt` OS layer yet.
    - **Win32 Dynamic Loading**: Completed in Phase 6 (`zero_rt/dlfcn/dlfcn_win32.h`) translating `dlopen()` to `LoadLibraryA()` and `dlsym()` to `GetProcAddress()`.
 

@@ -411,12 +411,12 @@ static inline ZeroCCType zc_parse_basic_type_spec(ZeroCCCompiler *c, size_t *pos
     } else if (has_short) {
         res = is_unsigned ? zero_cc_type_uint16() : zero_cc_type_int16();
     } else if (has_long) {
-        if (has_long == 1 && zc_target_is_32bit(c)) {
+        if (has_long == 1 && zc_long_is_32(c)) {
             res = is_unsigned ? zero_cc_type_uint32() : zero_cc_type_int();
             res.long_rank = true;
         } else {
             res = is_unsigned ? zero_cc_type_uint64() : zero_cc_type_int64();
-            res.long_rank = has_long >= 2 && !zc_target_is_32bit(c);
+            res.long_rank = has_long >= 2 && !zc_long_is_32(c);
         }
     } else {
         res = is_unsigned ? zero_cc_type_uint32() : zero_cc_type_int();
@@ -1002,7 +1002,7 @@ static inline ZeroCCType zc_parse_type_name_with_array(ZeroCCCompiler *c, size_t
                 (*pos)++;
                 ty = zc_long_double_is_double(c) ? zero_cc_type_double() : zero_cc_type_long_double();
             } else {
-                if (n_long == 1 && zc_target_is_32bit(c)) {
+                if (n_long == 1 && zc_long_is_32(c)) {
                     ty = is_unsigned ? zero_cc_type_uint32() : zero_cc_type_int();
                 } else {
                     ty = is_unsigned ? zero_cc_type_uint64() : zero_cc_type_int64();
@@ -1330,7 +1330,7 @@ static inline ZeroCCType zero_cc_parse_type_name(ZeroCCCompiler *c) {
                 ty = zero_cc_type_int64();
                 c->lex.token_pos += 2;
             } else {
-                ty = zc_target_is_32bit(c) ? zero_cc_type_int() : zero_cc_type_int64();
+                ty = zc_long_is_32(c) ? zero_cc_type_int() : zero_cc_type_int64();
                 c->lex.token_pos++;
             }
         } else if (strcmp(name, "__int128") == 0 || strcmp(name, "__int128_t") == 0 ||

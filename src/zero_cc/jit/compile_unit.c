@@ -2257,7 +2257,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
     }
     c->opts.ext80_long_double = c->tgt.isa == ISA_X86_64 && !c->is_win64_abi;
     int ptr_sz = zc_target_ptr_size(c);
-    type_set_target_metrics(ptr_sz, ptr_sz); type_set_target_vector_align(c->tgt.isa == ISA_AARCH32 ? 8 : c->tgt.isa == ISA_X86_64 ? 64 : 16);
+    type_set_target_metrics(ptr_sz, c->tgt.is_windows ? 4 : ptr_sz); type_set_target_vector_align(c->tgt.isa == ISA_AARCH32 ? 8 : c->tgt.isa == ISA_X86_64 ? 64 : 16);
 
     (void)zero_cc_init_standard_types(c);
     c->thread_local_count = 0;
