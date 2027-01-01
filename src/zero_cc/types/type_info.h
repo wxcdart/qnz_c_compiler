@@ -173,6 +173,8 @@ static inline TypeInfo *zero_cc_type_to_typeinfo(Arena *perm, ZeroCCType t) {
                     }
                 }
                 TypeInfo *fn_ti = type_function(perm, ret_ti, fn_params, fn_pcount, fn_variadic);
+                if (fn_ti) fn_ti->details.function.empty_parens = !t.base->fn_has_prototype &&
+                    t.base->fn_param_count == 0 && !t.base->fn_is_variadic;
                 if (fn_ti) fn_ti->details.function.is_ms_abi = t.base->fn_is_ms_abi || t.fn_is_ms_abi;
                 if (fn_params) free(fn_params);
                 ti = type_pointer_to(perm, fn_ti);
@@ -457,7 +459,10 @@ static inline ZeroCCType typeinfo_to_zero_cc_type(const TypeInfo *ti) {
                  * declarator-stack path (zero_cc_chunk_apply FUNCTION
                  * chunk) and the reverse conversion in
                  * zero_cc_type_to_typeinfo above. */
-                if (t.base && ti->details.pointer.base->details.function.param_cnt > 0) {
+                if (t.base && ti->details.pointer.base->details.function.param_cnt == 0) {
+                    t.base->fn_is_variadic = ti->details.pointer.base->details.function.is_variadic &&
+                                             !ti->details.pointer.base->details.function.empty_parens;
+                } else if (t.base) {
                     const TypeInfo *pfn = ti->details.pointer.base;
                     size_t pc = pfn->details.function.param_cnt;
                     /* Pool-resident (freed with the type pool at end of
@@ -597,6 +602,12 @@ static inline void zero_cc_reattach_struct_members(ZeroCCCompiler *c, ZeroCCType
             t->member_count = st->member_count;
         }
     }
+}
+
+/* Whether a callee signature takes a `...` tail at the ABI level. An
+ * old-style `()` pointee passes its promoted arguments as named ones. */
+static inline bool zc_sig_abi_variadic(const TypeInfo *f) {
+    return f && f->details.function.is_variadic && !f->details.function.empty_parens;
 }
 
 /* The parameter types a call marshals arguments against (single source of

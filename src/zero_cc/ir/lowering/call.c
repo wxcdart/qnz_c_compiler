@@ -2674,7 +2674,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
             const TypeInfo *vsig /* Sprint 830: variadic HFA return is sret */ = zc_call_pointee_typeinfo(c, zero_cc_ast_get(arena, node->left));
             if (c->tgt.isa == ISA_AARCH32 && call_ret_type.tag == TYPE_UNION && call_ret_type.size == 8) zero_cc_reattach_struct_members(c, &call_ret_type);
-            bool ret_variadic = (callee_fn && callee_fn->is_variadic) || (vsig && vsig->details.function.is_variadic);
+            bool ret_variadic = (callee_fn && callee_fn->is_variadic) || zc_sig_abi_variadic(vsig);
             int gp_regs_avail = zc_call_conv(c, callee_is_ms_abi)->int_arg_reg_count;
             int fp_regs_avail = zc_call_conv(c, callee_is_ms_abi)->fp_arg_reg_count;
             ZcGroupResult group_result = zc_group_decl_result(c, &call_ret_type, callee_is_ms_abi, ret_variadic);
@@ -2730,7 +2730,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                       ((c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) &&
                                        is_indirect_call && !callee_fn))
                 ? zc_call_pointee_typeinfo(c, zero_cc_ast_get(arena, node->left)) : NULL;
-            bool abi_sig_variadic = abi_sig && abi_sig->details.function.is_variadic;
+            bool abi_sig_variadic = zc_sig_abi_variadic(abi_sig);
             if ((c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32 ||
                  c->tgt.isa == ISA_AARCH32) && abi_sig_variadic) {
                 is_callee_variadic = true;
@@ -2739,7 +2739,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             /* Only indirect calls need this fallback. Direct builtin types
              * can look variadic even when their libc entry takes a float. */
             if (c->tgt.isa == ISA_AARCH64 && is_indirect_call && !callee_fn &&
-                vsig && vsig->details.function.is_variadic) {
+                zc_sig_abi_variadic(vsig)) {
                 is_callee_variadic = true;
                 named_params = (int)vsig->details.function.param_cnt;
             }
@@ -3188,8 +3188,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                          &stack_arg_count, fp_spill_offsets, fp_spill_stack_pos);
                 } else if (c->expr.is_float && c->tgt.isa == ISA_RISCV64 &&
                            !is_var_arg && fp_stream >= fp_regs_avail &&
-                           !(callee_fn && callee_fn->is_nested) && param_idx <= eff_param_count &&
-                           zc_rv64_named_fp(&eff_params[param_idx - 1]) &&
+                           !(callee_fn && callee_fn->is_nested) &&
+                           (param_idx <= eff_param_count ? zc_rv64_named_fp(&eff_params[param_idx - 1])
+                            : eff_param_count == 0 && !arg_is_long_double && !arg_is_wide_fp && !arg_is_f32_va) &&
                            int_arg_idx + fp_arg_idx < IR_CALL_MAX_ARGS) {
                     zc_rv64_call_spill_fp(c, temp, abi_float_arg, gp_regs_avail, &gp_stream,
                                          &stack_arg_count, &int_arg_idx, int_spill_offsets, int_spill_stack_pos);

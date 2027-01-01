@@ -76,6 +76,9 @@ struct TypeInfo {
              * implicit declarations are NOT prototypes: C99 6.7.5.3 only
              * constrains argument counts against prototype types. */
             bool       is_prototype;
+            /* `()` rebuilt from a ZeroCCType is marked variadic so argument
+             * counts go unchecked; the ABI must not treat it that way. */
+            bool       empty_parens;
             bool       is_ms_abi;
         } function; // TYPE_FUNCTION
         // Struct / union / enum representation extensions

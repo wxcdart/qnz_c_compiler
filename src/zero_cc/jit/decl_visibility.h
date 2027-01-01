@@ -68,6 +68,18 @@ static inline bool zc_consume_visibility_marker(ZeroCCCompiler *c,
  * after the definition) applies to every entry for the name, including a
  * defined global of the same name for extern objects; conflicting explicit
  * values keep the first and warn, matching GCC. */
+/* Consume a pending __attribute__((interrupt)) mode; 0 is machine / IRQ. */
+static inline void zc_fn_take_interrupt_mode(ZeroCCFunction *fn, ZeroCCCompiler *c) {
+    if (!c->pend.interrupt) return;
+    const char *mode = c->pend.interrupt_mode;
+    if (strcasecmp(mode, "FIQ") == 0) fn->interrupt_mode = 1;
+    else if (strcasecmp(mode, "user") == 0 || strcasecmp(mode, "u") == 0) fn->interrupt_mode = 2;
+    else if (strcasecmp(mode, "supervisor") == 0 || strcasecmp(mode, "s") == 0) fn->interrupt_mode = 3;
+    else fn->interrupt_mode = 0;
+    c->pend.interrupt = 0;
+    c->pend.interrupt_mode[0] = '\0';
+}
+
 static inline void zc_fn_apply_link_attrs(ZeroCCFunction *fn,
                                           ZeroCCCompiler *c,
                                           const ZeroCCFunction *prev) {

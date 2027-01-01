@@ -35,6 +35,7 @@
 #include "zero_cc/opt/opt_pgo.h"
 #include "zero_cc/jit/compile.h"
 #include "zero_cc/jit/inline_candidate.h"
+#include "zero_cc/jit/kr_promote.h"
 
 static inline void zero_cc_ensure_param_cap(SemContext *ctx, ZeroCCType **types, const char ***names, size_t *cap, size_t needed) {
     if (needed <= *cap) return;
@@ -610,6 +611,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
     for (size_t di = 0; di < ZERO_CC_MAX_PARAMS; di++) dim_exprs[di] = AST_NULL;
     bool is_variadic_fn = false;
     bool has_prototype = false; /* set once the param list holds at least one entry */
+    bool kr_definition = false; /* old-style identifier-list definition */
     c->loc.count = 0;
     c->loc.lookup_bound = -1;
     if (c->loc.hash_buckets && c->loc.hash_bucket_count > 0) {
@@ -729,6 +731,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             bool params_parsed = zero_cc_try_parse_fn_param_block_kr(
                 c, ctx, fn_name, &param_types, &param_names, &param_cap,
                 &param_count, &has_prototype, &is_variadic_fn);
+            kr_definition = params_parsed;
             if (!params_parsed) {
                 c->lex.token_pos = name_pos;  /* rewind to the function name */
                 param_count = 0;  /* the K&R try left no params on failure */
@@ -1060,19 +1063,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             else if (c->pend.ms_abi == 2) fn->is_ms_abi = false;
             else fn->is_ms_abi = c->is_win64_abi;
             c->pend.ms_abi = 0;
-            if (c->pend.interrupt) {
-                if (strcasecmp(c->pend.interrupt_mode, "FIQ") == 0) {
-                    fn->interrupt_mode = 1;
-                } else if (strcasecmp(c->pend.interrupt_mode, "user") == 0 || strcasecmp(c->pend.interrupt_mode, "u") == 0) {
-                    fn->interrupt_mode = 2;
-                } else if (strcasecmp(c->pend.interrupt_mode, "supervisor") == 0 || strcasecmp(c->pend.interrupt_mode, "s") == 0) {
-                    fn->interrupt_mode = 3;
-                } else {
-                    fn->interrupt_mode = 0;
-                }
-                c->pend.interrupt = 0;
-                c->pend.interrupt_mode[0] = '\0';
-            }
+            zc_fn_take_interrupt_mode(fn, c);
             fn->align = fn_align;
             if (first_param_count > 0) {
                 Arena *farena = zero_cc_get_fn_arena(c);
@@ -1114,6 +1105,9 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             }
         }
         if (c->syms.function_count >= ZERO_CC_MAX_FUNCTIONS) return;
+        ZcKrFloats kr_floats = {0};
+        if (kr_definition)
+            zc_kr_promote_floats(c, fn_name, param_types, param_names, param_count, &kr_floats);
         ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];
         memset(fn, 0, sizeof(*fn));
         fn->owner_tu = c->tu_index;
@@ -1149,19 +1143,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         else fn->is_ms_abi = c->is_win64_abi;
         c->pend.ms_abi = 0;
         c->lowering.current_func_idx = c->syms.function_count - 1;
-        if (c->pend.interrupt) {
-            if (strcasecmp(c->pend.interrupt_mode, "FIQ") == 0) {
-                fn->interrupt_mode = 1;
-            } else if (strcasecmp(c->pend.interrupt_mode, "user") == 0 || strcasecmp(c->pend.interrupt_mode, "u") == 0) {
-                fn->interrupt_mode = 2;
-            } else if (strcasecmp(c->pend.interrupt_mode, "supervisor") == 0 || strcasecmp(c->pend.interrupt_mode, "s") == 0) {
-                fn->interrupt_mode = 3;
-            } else {
-                fn->interrupt_mode = 0; /* default (machine / IRQ) */
-            }
-            c->pend.interrupt = 0;
-            c->pend.interrupt_mode[0] = '\0';
-        }
+        zc_fn_take_interrupt_mode(fn, c);
         fn->param_count = param_count;
         fn->return_type = fn_ret_type;
         fn->returns_struct = (fn_ret_type.tag == TYPE_STRUCT || fn_ret_type.tag == TYPE_UNION ||
@@ -1254,6 +1236,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             }
         }
 
+        zc_kr_add_locals(c, &kr_floats);
+
         /* (The old parse-time variadic spill-area reservation lived here;
          * the save area is now placed above all locals at lowering time in
          * zero_cc_lower_ast, which also extends the frame.) */
@@ -1270,6 +1254,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         }
         c->syms.tramp_pool_parse_owner = (size_t)(fn - c->syms.functions) + 1;
         ASTRef body = zero_cc_parse_stmt_ast(c, &arena, ctx);
+        zc_kr_narrow_body(c, ctx, &arena, body, &kr_floats);
         zc_reopen_local_scopes(c);
         c->syms.tramp_pool_parse_owner = 0;
         if (fn->is_constexpr) {
@@ -1363,6 +1348,10 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         for (size_t p = 0; p < param_count; p++) {
             TypeInfo *pti = zero_cc_type_to_typeinfo(perm, param_types[p]);
             scope_put_symbol(fn_param_scope, param_names[p], SYMBOL_VAR, pti);
+        }
+        for (size_t i = 0; i < kr_floats.count; i++) {
+            scope_put_symbol(fn_param_scope, kr_floats.p[i].name, SYMBOL_VAR,
+                             zero_cc_type_to_typeinfo(perm, kr_floats.p[i].type));
         }
 
         TypeInfo *fn_ret_ti = zero_cc_type_to_typeinfo(perm, fn_ret_type);

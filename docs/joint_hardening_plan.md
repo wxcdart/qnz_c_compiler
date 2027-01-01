@@ -1344,6 +1344,17 @@ Order of the next claims, one bug each: compound assignment to an array member
 of a by-value struct parameter, K&R `float` parameters, then function-like
 `-D` macros.
 
+Sprint 1603 took the K&R `float` one. The definition now receives a hidden
+`double` and narrows it on entry, unless a prior prototype said `float`. The
+same matrix showed that calls through `double (*)()` were marshalled as
+variadic on ARM and RISC-V, and that riscv64 misplaced the ninth and later
+double of a `()` call. Both are fixed. Still open:
+
+- Hard-float ARM: a struct of floats passed to a `()` function goes in core
+  registers, not VFP registers.
+- A K&R `float` parameter of a GNU nested function, called through a `()`
+  pointer, still expects a float.
+
 Outcomes of earlier review checks:
 
 - Blast radius of the floating `&&`/`||` miscompile fixed in Sprint 1587

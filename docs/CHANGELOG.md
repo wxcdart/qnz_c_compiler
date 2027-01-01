@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1603: fixed a silent miscompile on every target. An old-style (K&R)
+  `float` parameter read the wrong value when the caller was built by GCC or
+  called without a prototype. Calls through `double (*)()` pointers on ARM and
+  RISC-V now pass arguments as named ones, not as a `...` tail, and riscv64
+  places the ninth and later `double` of a `()` call correctly.
 - Sprint 1602: `make test` now rejects hosted libc includes in the softfp
   sources of the ARM test (`tools/check_softfp_hosted_headers.sh`, with its
   self-test).
