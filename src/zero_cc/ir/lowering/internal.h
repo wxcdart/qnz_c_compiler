@@ -1128,6 +1128,7 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 /* Cross-module binop helpers (Sprint 114: shared with lowering/unop.c /
  * lowering/cast.c after the lowering/binop.c split). */
 int zc_cx_fabs(ZeroCCCompiler *c, int ftemp);
+int zc_f64_copysign_ilp32(ZeroCCCompiler *c, int x, int y);
 int zc_cx_fselect(ZeroCCCompiler *c, int cond, int va, int vb);
 int zero_cc_operand_int_width(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                               ASTRef operand, int *sign);

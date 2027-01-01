@@ -48,7 +48,7 @@ static int zc_f64_exponent(ZeroCCCompiler *c, int value) {
 }
 
 /* Keep every magnitude/payload bit, including the untouched low word. */
-static int zc_f64_copysign_ilp32(ZeroCCCompiler *c, int x, int y) {
+int zc_f64_copysign_ilp32(ZeroCCCompiler *c, int x, int y) {
     int32_t slot = zc_f64_spill(c, y);
     int addr = zc_f64_hi_addr(c, slot);
     int hy = zc_alloc_temp(c), hx = zc_alloc_temp(c);

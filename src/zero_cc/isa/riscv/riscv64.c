@@ -886,6 +886,13 @@ static void riscv64_emit_fp_pred(ZeroCCCompiler *c, int rd, int fs1, int fs2, in
         case 2:  riscv_emit_u32(c, rv64_FP(rd, fs2, fs1, 0x51, 1)); break;  /* flt.d swapped */
         case 3:  riscv_emit_u32(c, rv64_FP(rd, fs2, fs1, 0x51, 0)); break;  /* fle.d swapped */
         case 4:  riscv_emit_u32(c, rv64_FP(rd, fs1, fs2, 0x51, 2)); break;  /* feq.d (rm=2) */
+        case 12: { /* unordered: either operand is a NaN */
+            int t = rd != RV64_T0 ? RV64_T0 : RV64_T1;
+            riscv_emit_u32(c, rv64_FP(rd, fs1, fs1, 0x51, 2));
+            riscv_emit_u32(c, rv64_FP(t, fs2, fs2, 0x51, 2));
+            riscv_emit_u32(c, rv64_R(rd, rd, t, 7, 0)); riscv_emit_u32(c, rv64_I(rd, rd, 4, 1, 0x13));
+            break;
+        }
         default: riscv_emit_u32(c, rv64_FP(rd, fs1, fs2, 0x51, 2));         /* feq.d */
                  riscv_emit_u32(c, rv64_I(rd, rd, 4, 1, 0x13));             /* xori rd, rd, 1 */
     }

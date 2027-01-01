@@ -430,6 +430,15 @@ bool zc_lower_builtin_fpconst(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                 ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)arg_temp);
                 arg_temp = conv;
             }
+            if (zc_target_is_32bit(c)) {
+                /* The 64-bit mask below only reaches the low word on a
+                 * 32-bit target: take the sign from +0.0 instead. */
+                int zi = zc_alloc_temp(c); ir_emit_mov_imm(c, zi, 0);
+                int zf = zc_alloc_temp(c); ir_emit_cvtsi2sd(c, (uint32_t)zf, (uint32_t)zi);
+                *out_temp = zc_f64_copysign_ilp32(c, arg_temp, zf);
+                c->expr.is_float = 1;
+                return true;
+            }
             c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
             c->loc.stack_frame += 8;
             int32_t slot = c->loc.stack_frame;

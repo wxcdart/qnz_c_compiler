@@ -548,18 +548,19 @@ static void riscv_emit_alu_imm_asm(ZeroCCCompiler *c, uint16_t op, int dst,
     fprintf(out, "\t%s\t%s, %s, %lld\n", mnem, d, s, (long long)v);
 }
 
-/* Materialize the exact FP predicate at its consumer, like raw emission.
- * Two ordered less-than tests cannot distinguish equality from unordered. */
+/* Materialize the exact FP predicate at its consumer, like raw emission. */
 static void riscv_emit_fp_pred_asm(ZeroCCCompiler *c, const char *dst_name,
                                   int cond, FILE *out) {
-    const char *s1 = BE(c)->regs->fp_regs[c->lowering.cmp_src1];
-    const char *s2 = BE(c)->regs->fp_regs[c->lowering.cmp_src2];
+    const char *s1 = BE(c)->regs->fp_regs[c->lowering.cmp_src1], *s2 = BE(c)->regs->fp_regs[c->lowering.cmp_src2];
     switch (cond) {
         case CC_LT: fprintf(out, "\tflt.d\t%s, %s, %s\n", dst_name, s1, s2); break;
         case CC_LE: fprintf(out, "\tfle.d\t%s, %s, %s\n", dst_name, s1, s2); break;
         case CC_GT: fprintf(out, "\tflt.d\t%s, %s, %s\n", dst_name, s2, s1); break;
         case CC_GE: fprintf(out, "\tfle.d\t%s, %s, %s\n", dst_name, s2, s1); break;
         case CC_EQ: fprintf(out, "\tfeq.d\t%s, %s, %s\n", dst_name, s1, s2); break;
+        case 12: { const char *t = strcmp(dst_name, "t0") ? "t0" : "t1";  /* unordered */
+            fprintf(out, "\tfeq.d\t%s, %s, %s\n\tfeq.d\t%s, %s, %s\n", dst_name, s1, s1, t, s2, s2);
+            fprintf(out, "\tand\t%s, %s, %s\n\txori\t%s, %s, 1\n", dst_name, dst_name, t, dst_name, dst_name); } break;
         default:
             fprintf(out, "\tfeq.d\t%s, %s, %s\n", dst_name, s1, s2);
             fprintf(out, "\txori\t%s, %s, 1\n", dst_name, dst_name);

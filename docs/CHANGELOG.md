@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1562: `__builtin_fabs` and `__builtin_fabsf` returned the wrong value
+  on RV32, AArch32 and Thumb (the sign bit stayed set), and
+  `__builtin_isunordered` answered `a != b` on RV32 and RV64.
 - Sprint 1560: a file-scope redeclaration after an initialized definition
   (`int x = 1; int x;`) no longer resets the variable to zero, and two
   initializers for one object are now an error.
