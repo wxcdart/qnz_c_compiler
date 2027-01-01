@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1552: Updated Joint 6 inventory (`docs/joint-6-10-ir-pic-inventory.md`
+  Part 1b covering Sprints 1506, 1526–1527, 1532, 1536, and 1538–1541) and
+  `tools/README.md` (`ir_contract_check.py` row); added
+  `test/jit/bitfield_unsigned_divmod.c` to pin unsigned/signed wide
+  bit-field `/` and `%` after the Sprint 1539 `binop.c` mark reorder.
+
 - Sprint 1550: Joint 15 slice 15a, first part. Float ABI facts (hard float,
   VFP argument bank, object `e_flags`, system-link float option) now come from
   `TargetTraits`. No behavior change: `-c` and `-S` output over the test

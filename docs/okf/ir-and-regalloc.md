@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2027-01-01T01:12:47Z
+timestamp: 2027-01-01T05:16:26Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -175,7 +175,9 @@ renumbering by liveness compacts IDs to peak-live density (below).
   `payload_enforced_aot_full: True`,
   `payload_undeclared_ops: 545 -> 544 -> 528 -> 506 -> 343 -> 291`, closing
   all 5 payload bits across all 545 opcodes so `0` forbids every packed
-  payload field in AOT_FULL; 25 contracts at baseline).
+  payload field in AOT_FULL; 25 contracts at baseline; Sprint 1552 pinned
+  the Sprint 1539 `binop.c` unsigned-mark reorder with
+  `test/jit/bitfield_unsigned_divmod.c`).
   Cleanup
   items tracked separately (stale 51-opcode/32-byte/`TEMP_NONE (0xFFFF)`
   comments, duplicate `REG_FLAGS`). Any drift fails until the baseline

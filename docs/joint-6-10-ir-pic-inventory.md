@@ -33,6 +33,24 @@ re-deriving frontend linkage flags.
    - Add `ElfSymbolVisibility` (`ELF_STV_DEFAULT`, `ELF_STV_HIDDEN`, `ELF_STV_PROTECTED`) to `elf_writer.c` (e.g. `elf_writer_set_symbol_visibility` or extended `add_symbol`).
    - Parse `__attribute__((visibility("default"|"hidden"|"protected")))` onto `ZeroCCFunction` and `ZeroCCGlobalVar`, and propagate it to `elf_writer` on AOT `-c`.
 
+### Part 1b — Joint 6 Ratchet Closure (Landed Sprints 1506, 1526–1527, 1532, 1536, 1538–1541)
+
+Following Sprint 1505 (Joint 6.1), the remaining incremental Joint 6 ratchet slices landed with no `Instr` layout change (`39` packed bytes / `16` fields) and no C IR builder API:
+
+| Sprint | Change | Before → After (ratchet / count) |
+|---|---|---|
+| `1506` | Separate `REG_FLAGS` from `FLAGS_NONE`, add `ZC_V_FLAGS_RANGE` | `reg_flags_value: 255 → 1`, `stale_temp_none_comments: 1 → 0`, `reg_flags_distinct_from_none: True` |
+| `1526` | Visibility redeclaration merging (Joint 6.1 remainder) | Explicit/default visibility merges cleanly across repeated decls |
+| `1527` | `ZcTypeRef` API boundary & growable temp-tag table | `temp_tag_cap: 65535 → None`, `temp_type_ref: True` |
+| `1532` | 5-bit `ZcOpSig` payload mask + `ZC_SIG_PAYLOAD_CALL` in `AOT_FULL` (`ZC_V_PAYLOAD`) | `payload_call_ops: [] → [OP_CALL]`, `payload_undeclared_ops: 545 → 544` |
+| `1536` | `ZC_SIG_PAYLOAD_ALIAS` declaration & `AOT_FULL` containment | `payload_alias_ops: [] → 17 rows` (16 load/store + `OP_CALL`), `payload_undeclared_ops: 544 → 528` |
+| `1538` | `ZC_SIG_PAYLOAD_WIDTH` declaration, `AOT_FULL` containment, stale-`width` cleanup in opt passes | `payload_width_ops: [] → 23 rows`, `payload_undeclared_ops: 528 → 506` (22 contracts) |
+| `1539` | `ZC_SIG_PAYLOAD_COND` declaration, `AOT_FULL` containment, `binop.c` unsigned-mark reorder, stale-`cond` cleanup | `payload_cond_ops: [] → 172 rows`, `payload_undeclared_ops: 506 → 343` (23 contracts) |
+| `1540` | `ZC_SIG_PAYLOAD_IMM64` declaration, `AOT_FULL` containment, stale-`imm64` cleanup | `payload_imm64_ops: [] → 97 rows`, `payload_undeclared_ops: 343 → 291` (24 contracts; all 5 bits closed) |
+| `1541` | Retire legacy `0xFE` flags sentinel (`ir_verify.c`, `opt_gvn.c`, `ir.h`), clear stale `alias_group` in `vec_transform.c`/`opt_slp.c`, refresh `docs/joint_hardening_plan.md` | `flags_legacy_0xfe_allowed: False` (**25 contracts** at baseline in `ir_contract_check.py`) |
+
+All 5 payload bits are now populated and enforced in `AOT_FULL`: a `0` payload mask forbids every packed payload field across all 545 opcodes (`HOSTED_V1` keeps its stricter producer rules; `INTERNAL` stays unchecked). Sprint 1552 adds `test/jit/bitfield_unsigned_divmod.c` to pin the Sprint 1539 `binop.c` unsigned-mark reorder on wide bit-field `/` and `%`.
+
 ---
 
 ## Part 2 — Joint 10: PIC / Address-Materialization Sites
