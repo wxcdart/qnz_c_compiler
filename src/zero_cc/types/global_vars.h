@@ -275,6 +275,10 @@ static inline int add_global_var(ZeroCCCompiler *c, const char *name, ZeroCCType
  * own entry is returned as a fallback. */
 static inline ZeroCCGlobalVar *find_global_var(const ZeroCCCompiler *c, const char *name) {
     if (!c) return NULL;
+    /* An inlined callee's parameter hides a global of the same name. */
+    for (int p = 0; c->lowering.inlining.active_depth > 0 && p < c->lowering.inlining.param_count; p++)
+        if (c->lowering.inlining.param_names[p] && strcmp(name, c->lowering.inlining.param_names[p]) == 0)
+            return NULL;
     size_t hit = zero_cc_gname_hash_find(c, name);
     if (hit != (size_t)-1) {
         ZeroCCGlobalVar *gv = &c->syms.global_vars[hit];

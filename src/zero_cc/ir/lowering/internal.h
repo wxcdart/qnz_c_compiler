@@ -1048,7 +1048,7 @@ static inline bool zc_is_array_base(ZeroCCCompiler *c, ZeroCCASTArena *arena, Ze
     }
     if (base_node && base_node->tag == NODE_IDENT) {
         ZeroCCSym *sym = zero_cc_find_local(c, base_node->s.str);
-        if (sym && !sym->is_extern && sym->type.tag == TYPE_ARRAY) return true;
+        if (sym && !sym->is_extern) return sym->type.tag == TYPE_ARRAY;  /* a local hides the global */
         ZeroCCGlobalVar *gv = find_global_var(c, base_node->s.str);
         if (gv && gv->type.tag == TYPE_ARRAY) return true;
     }

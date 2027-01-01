@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1563: a pointer parameter or local that shared its name with a
+  file-scope struct array read the wrong object through `->`, and an inlined
+  (`-O2`) parameter read or wrote the global of the same name. The latter also
+  rejected valid code (cJSON tests at `-O3`).
 - Sprint 1561: Joint 15 slice 15d-2. RV32 soft float (`-c`/`-S`) now compiles
   floating parameters, return values and calls, following `ilp32`. `_Complex`
   returns, floating nested functions and `_Float16` or complex-divide helper
