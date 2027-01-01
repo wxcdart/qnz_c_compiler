@@ -66,6 +66,12 @@ def main():
         vc.write_text(chk.VERIFY_C.read_text().replace("ZC_V_PAYLOAD", "ZC_V_IMM_RANGE"))
         assert chk.facts(verify_c=vc)["payload_enforced_aot_full"] is False
         assert chk.facts(verify_c=vc) != chk.BASELINE
+        # Sprint 1541: re-allowing the legacy 0xFE flags sentinel trips the ratchet.
+        vc2 = Path(d) / "ir_verify_0xfe.c"
+        vc2.write_text(chk.VERIFY_C.read_text().replace(
+            "f == FLAGS_NONE;", "f == FLAGS_NONE || f == 0xFE;"))
+        assert chk.facts(verify_c=vc2)["flags_legacy_0xfe_allowed"] is True
+        assert chk.facts(verify_c=vc2) != chk.BASELINE
     print("test_ir_contract_check: ok")
     return 0
 

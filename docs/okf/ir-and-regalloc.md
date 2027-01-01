@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2027-01-01T01:11:59Z
+timestamp: 2027-01-01T01:12:47Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -109,8 +109,8 @@ renumbering by liveness compacts IDs to peak-live density (below).
   (opcode id in range, required operand present, NONE slot unset), the
   call-argument stream (below), width range (`ZC_V_WIDTH_RANGE`: arithmetic
   width in 0,1,2,4,9,10,12), flag-register sentinel range (`ZC_V_FLAGS_RANGE`,
-  Sprint 1506: `flags_out`/`flags_in` in `{0, REG_FLAGS, FLAGS_NONE}`, plus
-  legacy `0xFE` in AOT_FULL only), payload containment
+  Sprints 1506/1541: `flags_out`/`flags_in` in `{0, REG_FLAGS, FLAGS_NONE}`;
+  legacy `0xFE` retired in Sprint 1541), payload containment
   (`ZC_V_PAYLOAD`, Sprints 1532/1536/1538/1539/1540: `ZcOpSig` carries a
   5-bit payload mask naming which packed `Instr` payload fields an opcode
   may carry — all 5 bits are now populated and enforced in AOT_FULL so a `0`
@@ -163,7 +163,8 @@ renumbering by liveness compacts IDs to peak-live density (below).
   current); 39-byte packed `Instr`, 16 fields; 32-bit temp ids with an
   unbounded (growable) temp TypeRef table since Sprint 1527
   (`temp_tag_cap: 65535 -> None`, `temp_type_ref: True`); `REG_FLAGS`
-  separated from the flags-none value 255 in Sprint 1506; five
+  separated from the flags-none value 255 in Sprint 1506 and legacy `0xFE`
+  retired in Sprint 1541 (`flags_legacy_0xfe_allowed: False`); five
   pseudo-instructions `OP_CALL_ARG`/`OP_CALL_FPSLOT`/`OP_CALL_RANGE`/
   `OP_ASM_ARG`/`OP_ASM_LABEL` with verifier adjacency checks; payload
   schema since Sprint 1532 (`payload_schema_bits: 5`,
@@ -174,7 +175,7 @@ renumbering by liveness compacts IDs to peak-live density (below).
   `payload_enforced_aot_full: True`,
   `payload_undeclared_ops: 545 -> 544 -> 528 -> 506 -> 343 -> 291`, closing
   all 5 payload bits across all 545 opcodes so `0` forbids every packed
-  payload field in AOT_FULL; 24 contracts at baseline).
+  payload field in AOT_FULL; 25 contracts at baseline).
   Cleanup
   items tracked separately (stale 51-opcode/32-byte/`TEMP_NONE (0xFFFF)`
   comments, duplicate `REG_FLAGS`). Any drift fails until the baseline

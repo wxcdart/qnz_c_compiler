@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-01T01:11:59Z
+timestamp: 2027-01-01T01:12:47Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2027-01-01 — Updated `ir-and-regalloc.md`
+- Sprint 1541: Joint 6 closure — retire legacy 0xFE flags sentinel from ir_verify.c/opt_gvn.c (flags_legacy_0xfe_allowed: False, 25 contracts at baseline) and refresh docs/joint_hardening_plan.md
 
 ## 2027-01-01 — Updated `ir-and-regalloc.md`
 - Sprint 1540: Joint 6 imm64 payload declaration (97 ops) and AOT_FULL containment (ZC_V_PAYLOAD), closing all 5 payload-mask bits across 545 opcodes (payload_undeclared_ops 343 -> 291)

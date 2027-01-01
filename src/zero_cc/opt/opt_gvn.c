@@ -144,7 +144,7 @@ static int is_commutative(uint16_t op) {
 
 static int gvn_is_safe_pure_at(ZeroCCCompiler *c, size_t idx, const Instr *in) {
     if (!in || !is_cross_block_pure_op(in->op)) return 0;
-    if (in->flags_out == REG_FLAGS || in->flags_out == 0xFE) return 0;
+    if (in->flags_out == REG_FLAGS) return 0;
     if (idx + 1 < ir_get_count(c)) {
         const Instr *next = ir_get(c, idx + 1);
         if (next && next->op == OP_OVF_TRAP) return 0;

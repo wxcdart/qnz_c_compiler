@@ -20,7 +20,8 @@ typedef struct ZeroCCCompiler ZeroCCCompiler;
 #define IR_CALL_MAX_SITES 1024
 
 /* Special register constants (Joint 6.2, Sprint 1506: REG_FLAGS is distinct
- * from FLAGS_NONE (0xFF), zero-init (0), and legacy FP-cmp sentinel (0xFE)). */
+ * from FLAGS_NONE (0xFF) and zero-init (0); legacy 0xFE sentinel retired in
+ * Sprint 1541). */
 #define REG_FLAGS  1     /* Special flag register for explicit flag dependency tracking (uint8 flags fields) */
 #define FLAGS_NONE 0xFF  /* Sentinel: instruction neither sets nor reads CPU flags */
 

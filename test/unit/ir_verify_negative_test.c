@@ -201,6 +201,8 @@ int main(void) {
     { "ok: hosted ends with JMP", HOS, 3, { LAB(1), IMM(20), JMPL(1) }, 0, ZC_V_NONE },
     { "ok: call with 3 args and one CALL_ARG", AOT, 4, { IMM(20), mk(OP_CALL, 3, 20, 20, 0), mk(OP_CALL_ARG, T, 20, T, 0), RET() }, 0, ZC_V_NONE },
     { "invalid flags_out sentinel in AOT_FULL", AOT, 2, { { OP_MOV_IMM, 20, T, T, 0, 77, FLAGS_NONE, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RET() }, 1, ZC_V_FLAGS_RANGE },
+    { "legacy 0xFE flags_out rejected in AOT_FULL", AOT, 2, { { OP_MOV_IMM, 20, T, T, 0, 0xFE, FLAGS_NONE, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RET() }, 1, ZC_V_FLAGS_RANGE },
+    { "legacy 0xFE flags_in rejected in AOT_FULL", AOT, 2, { { OP_MOV_IMM, 20, T, T, 0, FLAGS_NONE, 0xFE, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RET() }, 1, ZC_V_FLAGS_RANGE },
     { "invalid flags_in sentinel in HOSTED_V1", HOS, 2, { { OP_MOV_IMM, 20, T, T, 0, FLAGS_NONE, 0xFE, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RET() }, 1, ZC_V_FLAGS_RANGE },
 };
 

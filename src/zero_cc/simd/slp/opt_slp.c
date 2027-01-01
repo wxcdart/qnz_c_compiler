@@ -646,6 +646,7 @@ static void slp_emit_tree(
         ld0->temp_src2 = TEMP_NONE;
         ld0->width = 0;
         ld0->cond = 0;
+        ld0->alias_group = 0;
         ld0->flags_out = 0xFF;
         ld0->flags_in = 0xFF;
         ld0->imm = 0;
@@ -881,6 +882,7 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
             st0->temp_src2 = root->v_temp;
             st0->width = 0;
             st0->cond = 0;
+            st0->alias_group = 0;
             st0->flags_out = 0xFF;
             st0->flags_in = 0xFF;
             st0->imm = 0;
@@ -957,6 +959,7 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
             load0->temp_src2 = TEMP_NONE;
             load0->width = 0;
             load0->cond = 0;
+            load0->alias_group = 0;
             load0->flags_out = 0xFF;
             load0->flags_in = 0xFF;
             load0->imm = 0;
@@ -968,6 +971,7 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
             store0->temp_src2 = (uint32_t)v_tmp;
             store0->width = 0;
             store0->cond = 0;
+            store0->alias_group = 0;
             store0->flags_out = 0xFF;
             store0->flags_in = 0xFF;
             store0->imm = 0;
@@ -1118,6 +1122,7 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
             ld1->temp_src2 = TEMP_NONE;
             ld1->width = 0;
             ld1->cond = 0;
+            ld1->alias_group = 0;
             ld1->flags_out = 0xFF;
             ld1->flags_in = 0xFF;
             ld1->imm = 0;
@@ -1131,6 +1136,7 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
                 ld2->temp_src2 = TEMP_NONE;
                 ld2->width = 0;
                 ld2->cond = 0;
+                ld2->alias_group = 0;
                 ld2->flags_out = 0xFF;
                 ld2->flags_in = 0xFF;
                 ld2->imm = 0;
@@ -1189,6 +1195,7 @@ static bool slp_vectorize_block(ZeroCCCompiler *c, int start, int end) {
             st0->temp_src2 = (uint32_t)v_res;
             st0->width = 0;
             st0->cond = 0;
+            st0->alias_group = 0;
             st0->flags_out = 0xFF;
             st0->flags_in = 0xFF;
             st0->imm = 0;

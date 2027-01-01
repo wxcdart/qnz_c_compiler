@@ -393,8 +393,8 @@ int main(void) {
         vcheck("flags: invalid sentinel rejected in AOT_FULL",
                zc_ir_verify(badf, 2, &aot, &l) == 1 && l.items[0].check_id == ZC_V_FLAGS_RANGE);
         badf[0].flags_out = 0xFE;
-        vcheck("flags: legacy 0xFE allowed in AOT_FULL",
-               zc_ir_verify(badf, 2, &aot, &l) == 0);
+        vcheck("flags: legacy 0xFE rejected in AOT_FULL (retired Sprint 1541)",
+               zc_ir_verify(badf, 2, &aot, &l) == 1 && l.items[0].check_id == ZC_V_FLAGS_RANGE);
         vcheck("flags: legacy 0xFE rejected in HOSTED_V1",
                zc_ir_verify(badf, 2, &hv1, &l) == 1 && l.items[0].check_id == ZC_V_FLAGS_RANGE);
         badf[0].flags_out = REG_FLAGS;

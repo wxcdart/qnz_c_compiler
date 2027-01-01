@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- Sprint 1541: Joint 6 closure — retired the legacy `0xFE` FP-cmp flags
+  sentinel from `flags_field_ok()` in `src/zero_cc/ir/ir_verify.c`
+  (AOT_FULL and HOSTED_V1 now both accept only `{0, REG_FLAGS, FLAGS_NONE}`),
+  cleaned the dead `0xFE` check in `src/zero_cc/opt/opt_gvn.c` and stale
+  comment in `src/zero_cc/ir/ir.h`, cleared stale `alias_group` on in-place
+  vector load/store rewrites in `vec_transform.c` and `opt_slp.c`, added
+  AOT_FULL `0xFE` rejection cases to `test/unit/ir_verify_negative_test.c`
+  and `test/unit/ir_verify_test.c`, ratcheted
+  `flags_legacy_0xfe_allowed: False` in `tools/verify/ir_contract_check.py`
+  (25 contracts at baseline), and refreshed `docs/joint_hardening_plan.md`
+  to record all landed Joint 6 slices (`1505`, `1506`, `1526`, `1527`,
+  `1532`, `1536`, `1538`–`1541`).
+
 - Sprint 1540: Joint 6 ratchet — imm64 payload declaration and AOT_FULL
   containment (closing all 5 payload-mask bits). `ZC_SIG_PAYLOAD_IMM64`
   is now declared on the 97 opcode rows that legitimately carry

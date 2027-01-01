@@ -36,6 +36,7 @@ BASELINE = {
     "reg_flags_value": 1,
     "flags_none_value": 255,
     "reg_flags_distinct_from_none": True,  # Sprint 1506 (Joint 6.2): REG_FLAGS != FLAGS_NONE
+    "flags_legacy_0xfe_allowed": False,    # Sprint 1541 (Joint 6): legacy 0xFE sentinel retired
     "zir_symbol_qualifiers": True,         # Sprint 1505 (Joint 6.1): ZcZirBinding + ZcZirVisibility
     "pseudo_ops": ["OP_ASM_ARG", "OP_ASM_LABEL", "OP_CALL_ARG",
                    "OP_CALL_FPSLOT", "OP_CALL_RANGE"],
@@ -221,6 +222,7 @@ def facts(ir_h=IR_H, ir_c=IR_C, verify_c=VERIFY_C, zir_h=ZIR_H,
         "reg_flags_value": reg_flags,
         "flags_none_value": flags_none,
         "reg_flags_distinct_from_none": (reg_flags is not None and reg_flags != 0 and reg_flags != flags_none),
+        "flags_legacy_0xfe_allowed": bool(re.search(r"==\s*0x[Ff][Ee]\b", v)),
         "zir_symbol_qualifiers": ("ZcZirBinding" in z and "ZcZirVisibility" in z),
         "pseudo_ops": pseudo,
         "payload_schema_bits": len(re.findall(r"#define\s+ZC_SIG_PAYLOAD_\w+", sig)),

@@ -1029,8 +1029,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                 instr->imm64 = 0;
             }
             instr->label_idx = 0;
-            instr->cond = 0;
-            instr->width = 0;
+            instr->cond = 0; instr->width = 0; instr->alias_group = 0;
             instr->flags_out = 0xFF;
             instr->flags_in = 0xFF;
             scalar_to_vec_map[old_dest] = vec_temp;
@@ -1320,8 +1319,7 @@ bool vectorization_transform(ZeroCCCompiler *c, VectorizationState *state, int l
                 instr->imm64 = 0;
             }
             instr->label_idx = 0;
-            instr->cond = 0;
-            instr->width = 0;
+            instr->cond = 0; instr->width = 0; instr->alias_group = 0;
             instr->flags_out = 0xFF;
             instr->flags_in = 0xFF;
             continue;
