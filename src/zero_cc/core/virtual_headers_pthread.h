@@ -162,6 +162,13 @@ static inline const char *zc_builtin_pthread_h(void) {
         "int pthread_barrierattr_getpshared(const pthread_barrierattr_t *restrict attr, int *restrict pshared);\n"
         "int pthread_barrierattr_init(pthread_barrierattr_t *attr);\n"
         "int pthread_barrierattr_setpshared(pthread_barrierattr_t *attr, int pshared);\n"
+        /* Four words: glibc's _pthread_cleanup_buffer; musl's __ptcb uses three.
+         * Both libcs run these on pthread_exit and cancellation. */
+        "struct __ptcb { void *__zc_cb[4]; };\n"
+        "void _pthread_cleanup_push(struct __ptcb *, void (*)(void *), void *);\n"
+        "void _pthread_cleanup_pop(struct __ptcb *, int);\n"
+        "#define pthread_cleanup_push(f, x) do { struct __ptcb __zc_ptcb; _pthread_cleanup_push(&__zc_ptcb, (f), (x));\n"
+        "#define pthread_cleanup_pop(r) _pthread_cleanup_pop(&__zc_ptcb, (r)); } while (0)\n"
         "int pthread_atfork(void (*prepare)(void), void (*parent)(void), void (*child)(void));\n"
         "int pthread_getconcurrency(void);\n"
         "int pthread_setconcurrency(int new_level);\n"

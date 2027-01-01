@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1576: the built-in `<pthread.h>` has `pthread_cleanup_push` and
+  `pthread_cleanup_pop`; programs using them failed to link.
 - Sprint 1575: two gaps that stopped zstd 1.5.7 from building. A block-scope
   `typedef size_t (*f)(size_t);` hid the name `size_t` for the rest of the
   scope, and inline assembly accepted only `.p2align 5` (now 0 to 6).
