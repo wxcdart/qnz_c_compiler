@@ -239,7 +239,7 @@ bool opt_sccp(ZeroCCCompiler *c) {
                             } else if (v1.status == LATTICE_CONST && v2.status == LATTICE_CONST) {
                                 int64_t res = 0;
                                 if (sccp_eval_binop(ins->op, v1.val, v2.val, &res)) {
-                                    if (sccp_meet(&lat[ins->temp_dest], LATTICE_CONST, res)) {
+                                    if (sccp_meet(&lat[ins->temp_dest], LATTICE_CONST, zc_mark_apply(ins, res))) {
                                         any_changed = true;
                                     }
                                 } else {
@@ -271,7 +271,7 @@ bool opt_sccp(ZeroCCCompiler *c) {
                             } else if (v1.status == LATTICE_CONST) {
                                 int64_t res = 0;
                                 if (sccp_eval_unop(ins->op, v1.val, &res)) {
-                                    if (sccp_meet(&lat[ins->temp_dest], LATTICE_CONST, res)) {
+                                    if (sccp_meet(&lat[ins->temp_dest], LATTICE_CONST, zc_mark_apply(ins, res))) {
                                         any_changed = true;
                                     }
                                 } else {

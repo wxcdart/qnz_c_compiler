@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1572: fixed a miscompile at `-O1` and up where optimizer rewrites
+  dropped the conversion to a narrow C type: `0U ^ (short)x` sign extended
+  (c-torture pr48197) and folded unsigned arithmetic did not wrap.
 - Sprint 1571: ZeroCC now advertises GCC 4.7.0 (`__GNUC__` 4, `__GNUC_MINOR__`
   7, `__GNUC_PATCHLEVEL__` 0), so `#if __GNUC__` checks take the 4.3-4.7 paths.
   glibc `<tgmath.h>` and `CMPLX` now work with host headers. `__real__` and

@@ -1237,6 +1237,17 @@ static inline int zc_mark_extend(const Instr *instr, int *w_out, int *sign_out) 
     return 1;
 }
 
+/* `v` as the emitters would leave it in the destination after the C width
+ * mark. Constant folders must apply this before they drop the mark. */
+static inline int64_t zc_mark_apply(const Instr *instr, int64_t v) {
+    int w = 0, sign = 0;
+    if (!zc_mark_extend(instr, &w, &sign) || w == 0) return v;
+    int bits = (w == 1 || w == 2 || w == 4) ? w * 8 : w;
+    uint64_t mask = (UINT64_C(1) << bits) - 1, r = (uint64_t)v & mask;
+    if (sign && (r >> (bits - 1))) r |= ~mask;
+    return (int64_t)r;
+}
+
 /* The tag-driven extend for an UNmarked narrow-class ALU op on a
  * tagged int/uint temp of width 1/2/4 (w==8 needs no extend). Used
  * only for the OVF-adjacent deferral (see zc_mark_extend's note). */

@@ -158,7 +158,7 @@ void opt_fold_constants(ZeroCCCompiler *c) {
                  * same source of truth the emitters use, so a folded
                  * constant and the emitted op can never disagree. */
                 int is_unsigned = zc_div_is_unsigned(c, instr);
-                int64_t result = fold_binop(instr->op, is_unsigned, left_val, right_val);
+                int64_t result = zc_mark_apply(instr, fold_binop(instr->op, is_unsigned, left_val, right_val));
 
                 // Replace with MOV_IMM - preserve dest, set src to 0xFF
                 int dest = instr->temp_dest;

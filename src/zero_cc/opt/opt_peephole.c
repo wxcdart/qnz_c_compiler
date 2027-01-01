@@ -193,6 +193,11 @@ bool opt_peephole_simplify(ZeroCCCompiler *c) {
             continue;
         }
 
+        /* A width-marked op extends its result, so rewriting it to a plain
+         * copy drops the conversion: `0U ^ (short)x` must stay zero-extended
+         * (c-torture pr48197). The constant folders apply the mark instead. */
+        if (ins->width != 0) continue;
+
         /* 2. Self identities: s1 == s2 */
         if (s1 != TEMP_NONE && s1 != 0 && s1 == s2) {
             if (ins->op == OP_SUB || ins->op == OP_XOR) {
