@@ -106,6 +106,7 @@ typedef struct {
     int is_pe;              /* --pe / -mpe / Windows PE32+ output */
     int is_macho;           /* --macho / -mmacho / macOS Mach-O 64-bit output */
     int is_fat;             /* --fat / --macho-fat / --universal: package Mach-O slices into universal binary (Sprint 270) */
+    int macos_version_min;  /* -mmacosx-version-min=X.Y[.Z], Availability encoding (13.0 -> 130000); 0 = unset */
     int is_shared;          /* -shared: emit dynamic library (.so / .dll / .dylib) */
     const char *soname;     /* -Wl,-soname,<name> (Joint 10.4c) */
     int link_pie;           /* -pie: link position-independent executable */
@@ -616,6 +617,33 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             opts->is_pe = 1;
         }
         else if (strcmp(arg, "--macho") == 0 || strcmp(arg, "-mmacho") == 0) {
+            opts->is_macho = 1;
+        }
+        else if (strcmp(arg, "-arch") == 0 && i + 1 < argc) {
+            /* Darwin spelling: -arch x86_64|arm64 selects the Mach-O
+             * slice architecture (Sprint 1594). One slice per compile;
+             * universal binaries are packaged with --fat. */
+            const char *arch = argv[++i];
+            if (strcmp(arch, "x86_64") == 0) {
+                opts->target_arch = "x86_64-apple-darwin";
+            } else if (strcmp(arch, "arm64") == 0 || strcmp(arch, "aarch64") == 0) {
+                opts->target_arch = "aarch64-apple-darwin";
+            } else {
+                fprintf(stderr, "zerocc: error: unsupported -arch '%s' "
+                                "(supported: x86_64, arm64)\n", arch);
+                return -1;
+            }
+            opts->is_macho = 1;
+        }
+        else if (strncmp(arg, "-mmacosx-version-min=", 21) == 0) {
+            int major = 0, minor = 0, patch = 0;
+            if (sscanf(arg + 21, "%d.%d.%d", &major, &minor, &patch) < 1 ||
+                major <= 0 || minor < 0 || patch < 0) {
+                fprintf(stderr, "zerocc: error: invalid -mmacosx-version-min "
+                                "'%s' (expected X.Y[.Z])\n", arg + 21);
+                return -1;
+            }
+            opts->macos_version_min = major * 10000 + minor * 100 + patch;
             opts->is_macho = 1;
         }
         else if (strcmp(arg, "--fat") == 0 || strcmp(arg, "--macho-fat") == 0 || strcmp(arg, "--universal") == 0) {

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Sprint 1594: the Darwin target now has an identity. Mach-O targets
+  define `__APPLE__` and `__MACH__` and no longer define `__linux__`
+  (before, `#ifdef __APPLE__` code silently took the Linux path);
+  `-arch x86_64|arm64` selects the slice architecture and
+  `-mmacosx-version-min=X.Y[.Z]` defines
+  `__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__` instead of being
+  warn-and-ignored. Unsupported `-arch` and malformed version-min
+  are errors.
+
 - Sprint 1593: Darwin neighborhood inventory (`docs/darwin.md`),
   probed by foreign-loader execution and structural inspection at
   Sprint 1591. Mach-O exe/dylib/object/fat shapes exist and

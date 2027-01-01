@@ -729,6 +729,66 @@ def test_macho_gc_sections():
                f"rc={p_run.returncode}, err={p_run.stderr}")
 
 
+def test_darwin_target_identity():
+    """Sprint 1594: Darwin predefined macros, -arch, -mmacosx-version-min."""
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / "macros.c"
+        src.write_text("""
+        #if !defined(__APPLE__) || !defined(__MACH__)
+        #error Darwin identity macros missing
+        #endif
+        #if defined(__linux__)
+        #error __linux__ defined for Darwin target
+        #endif
+        int main(void) { return 42; }
+        """)
+        for target in ["x86_64-apple-darwin", "aarch64-apple-darwin"]:
+            exe = Path(td) / "macros.macho"
+            proc = subprocess.run([str(ZEROCC), f"--target={target}", str(src), "-o", str(exe)],
+                                  capture_output=True, text=True)
+            report(f"Darwin macros for {target}", proc.returncode == 0, proc.stderr)
+        # Linux target keeps __linux__ and gains no Apple macros.
+        linux_src = Path(td) / "linux.c"
+        linux_src.write_text("""
+        #if !defined(__linux__) || defined(__APPLE__)
+        #error Linux identity changed
+        #endif
+        int main(void) { return 42; }
+        """)
+        proc = subprocess.run([str(ZEROCC), "-E", str(linux_src)], capture_output=True, text=True)
+        report("Linux target identity unchanged", proc.returncode == 0, proc.stderr)
+        # -arch selects the slice; -mmacosx-version-min reaches the macros.
+        ver = Path(td) / "ver.c"
+        ver.write_text("""
+        #if __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ != 130500
+        #error version-min macro wrong
+        #endif
+        int main(void) { return 42; }
+        """)
+        exe = Path(td) / "ver.macho"
+        proc = subprocess.run([str(ZEROCC), "-arch", "x86_64",
+                               "-mmacosx-version-min=13.5", str(ver), "-o", str(exe)],
+                              capture_output=True, text=True)
+        report("-arch x86_64 + -mmacosx-version-min=13.5", proc.returncode == 0, proc.stderr)
+        if proc.returncode == 0:
+            run = subprocess.run([str(ZEROCC), "--run", str(exe)], capture_output=True, text=True)
+            report("version-min executable runs", run.returncode == 42, f"rc={run.returncode}")
+        arm = Path(td) / "arm.macho"
+        ok = Path(td) / "ok.c"
+        ok.write_text("int main(void) { return 42; }\n")
+        proc = subprocess.run([str(ZEROCC), "-arch", "arm64", str(ok), "-o", str(arm)],
+                              capture_output=True, text=True)
+        hdr = parse_macho_header(arm.read_bytes()) if arm.exists() else None
+        report("-arch arm64 cputype", proc.returncode == 0 and hdr and hdr["cputype"] == CPU_TYPE_ARM64,
+               proc.stderr)
+        proc = subprocess.run([str(ZEROCC), "-arch", "ppc", str(ok), "-o", str(arm)],
+                              capture_output=True, text=True)
+        report("unsupported -arch diagnoses", proc.returncode != 0, proc.stderr)
+        proc = subprocess.run([str(ZEROCC), "-mmacosx-version-min=abc", str(ok), "-o", str(arm)],
+                              capture_output=True, text=True)
+        report("invalid -mmacosx-version-min diagnoses", proc.returncode != 0, proc.stderr)
+
+
 def main():
     print("=== macOS Mach-O 64-bit Verification Battery ===")
     test_macho_exe_headers()
@@ -748,6 +808,7 @@ def main():
     test_macho_fat_universal_binary()
     test_macho_static_archive_linking()
     test_macho_gc_sections()
+    test_darwin_target_identity()
 
     print(f"\nResult: {passed} passed, {failed} failed")
     if failed > 0:

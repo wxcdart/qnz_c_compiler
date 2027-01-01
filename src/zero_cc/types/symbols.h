@@ -308,6 +308,7 @@ typedef struct ZeroCCTargetState {
     bool is_thumb;                        /* ARM Thumb / Thumb-2 mode (Sprint 275) */
     bool hosted_linux;                    /* Driver-selected hosted ELF Unix target */
     bool is_windows;                      /* PE/MinGW target: LLP64, 2-byte wchar_t (Sprint 1583) */
+    bool is_darwin;                       /* Mach-O target: __APPLE__/__MACH__, LP64 (Sprint 1594) */
     const char *no_fpu;                   /* flag ruling out an FPU, or NULL (Joint 15) */
     bool soft_float_ok;                   /* -c/-S: soft float may be expanded, nothing links */
     /* Backend pointers */

@@ -147,7 +147,7 @@ symbols for lazy stubs. It does not emit:
 Each stage is gated by the evidence named in it. Sprints 1594–1597
 are the claimed first pass; later stages need their own claims.
 
-### Stage 1 — Target identity (Sprint 1594)
+### Stage 1 — Target identity (Sprint 1594, landed)
 
 Darwin predefined macros (`__APPLE__`, `__MACH__`, no `__linux__`),
 an `is_darwin` target flag beside `is_windows`, `-arch
