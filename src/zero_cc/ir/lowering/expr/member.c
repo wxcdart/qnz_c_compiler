@@ -601,8 +601,8 @@ int zc_lower_expr_member(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, Z
             }
             if (base_ptr == TEMP_NONE) {
                 base_ptr = lower_expr(c, arena, base_ref);
-                if (!base_is_ptr && !ast_expr_is_struct_addr(c, arena, base_ref)) {
-                    base_ptr = zc_spill_aggregate_ret_pair(c, base_ptr);
+                if (!base_is_ptr) {
+                    base_ptr = zc_record_materialize_addr(c, arena, base_ref, base_ptr);
                 }
             }
             int addr_temp = base_ptr;

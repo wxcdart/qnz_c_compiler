@@ -313,16 +313,9 @@ bool zc_assign_deref_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                  * 8-byte chunk(s) through the address. */
                 zero_cc_emit_struct_copy_to_addr(c, arena, ptr_temp, p_size, node->right, right_temp);
                 c->expr.is_float = 0;
-            } else if (p_size <= 8 && !is_compound &&
-                       target_ti && (target_ti->kind == TYPE_KIND_STRUCT || target_ti->kind == TYPE_KIND_UNION) &&
-                       ast_expr_is_struct_addr(c, arena, node->right)) {
-                /* Struct member RHS (`*tp = q->d`, d <= 8B) lowers to the
-                 * member's address - copy through it, don't store the
-                 * pointer value. */
-                zero_cc_emit_struct_copy_to_addr(c, arena, ptr_temp, p_size, node->right, right_temp);
-                c->expr.is_float = 0;
-            } else if (!is_compound && zc_struct32_multiword(c, target_ti, p_size)) {
-                /* Sprint 442: 5-8B struct store on 32-bit moves both words. */
+            } else if (!is_compound &&
+                       zc_record_assign_needs_copy(c, arena, target_ti, p_size, node->right)) {
+                /* Struct member/5-8B 32-bit/multi-word copy through address. */
                 zero_cc_emit_struct_copy_to_addr(c, arena, ptr_temp, p_size, node->right, right_temp);
                 c->expr.is_float = 0;
             } else if (p_size <= 8) {

@@ -92,3 +92,24 @@ folded into the corpus. The pairwise-agreement risk above is therefore
 currently latent, not live: Slice 12.2 (the `ZcRecordRepr` contract)
 can extract against a green corpus, and any future producer/consumer
 disagreement in these shapes fails the corpus first.
+
+## Slice 12.2 — `record_repr.h` Contract & Lowering Migration (Sprint 1553)
+
+- **Contract header**: `src/zero_cc/ir/lowering/record_repr.h` (included by
+  `internal.h` right after `abi_call_result.h`) defines `ZcRecordReprKind`
+  (`ZC_REPR_NONE`, `ZC_REPR_WORD`, `ZC_REPR_REG_PAIR`, `ZC_REPR_ADDR`),
+  `ZcRecordRepr`, `zc_record_word_max()`, `zc_record_boxed_size()`,
+  `zc_record_compound_lit_repr()`, `zc_record_expr_repr()`,
+  `zc_record_expr_is_addr()`, `zc_record_assign_needs_copy()`, and
+  `zc_record_materialize_addr()`.
+- **Migrated producers & consumers**:
+  - `assign/internal.h` (`zc_assign_needs_object_copy`, `zc_assign_record_result`)
+  - `assign/member.c` (all 6 duplicated member/vector copy checks unified)
+  - `assign/deref_store.c` and `assign/ident.c`
+  - `expr/compound_lit.c` (both producer and element/abs-init consumers)
+  - `expr/ternary.c`, `expr/member.c`, `expr/stmt_expr.c`, `expr.c` (`NODE_COMMA`)
+  - `lvalue.c` (`zc_record_materialize_addr` + `zero_cc_emit_struct_copy_to_addr`)
+- **Retired from `internal.h`**: `zc_struct32_multiword` and
+  `zc_boxed_record_size` (zero remaining callers). `ast_expr_is_struct_addr`
+  and `zc_struct_value_max` remain as thin compatibility aliases for Slice 12.3
+  (`stmt.c`, `call.c`, `varargs.c`, and target ABI helpers).

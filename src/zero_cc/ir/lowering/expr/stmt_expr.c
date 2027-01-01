@@ -26,7 +26,7 @@ int zc_lower_expr_stmt_expr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref
         int32_t saved_se_bound = c->loc.lookup_bound;
         if (block->aux.step != 0) c->loc.lookup_bound = (int32_t)(block->aux.step - 1);
 
-        size_t boxed = zc_boxed_record_size(c, node);
+        size_t boxed = zc_record_boxed_size(c, node);
         int res_temp = TEMP_NONE;
         ASTRef stmt = block->left;
         while (stmt != AST_NULL) {

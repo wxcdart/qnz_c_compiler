@@ -127,14 +127,14 @@ static int zc_ternary_widen_i64(ZeroCCCompiler *c, ZeroCCASTArena *arena,
 }
 
 /* Address of one record arm. Every record ?: yields an address (see
- * ast_expr_is_struct_addr), but an arm such as a small call result arrives
+ * zc_record_expr_repr), but an arm such as a small call result arrives
  * in registers and has to be stored first. */
 static int zc_ternary_record_arm(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                  ASTRef ref, const TypeInfo *res_ti) {
     int addr = zero_cc_lower_lvalue_addr(c, arena, ref);
     if (addr != TEMP_NONE) return addr;
     size_t size = res_ti ? type_size(res_ti) : 0;
-    if (!size || ast_expr_is_struct_addr(c, arena, ref)) return lower_expr(c, arena, ref);
+    if (!size || zc_record_expr_is_addr(c, arena, ref)) return lower_expr(c, arena, ref);
     return zc_lower_record_copy(c, arena, ref, size);
 }
 

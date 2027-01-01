@@ -4,7 +4,7 @@ title: Frontend, Type System & Semantic Analysis
 description: Dual type representation (ZeroCCType and TypeInfo), struct/union layout, function pointer declarations, and semantic checking rules.
 resource: frontend/types-and-semantics
 tags: [frontend, parser, types, semantic, function-pointers, c11]
-timestamp: 2026-12-31T23:59:00Z
+timestamp: 2027-01-01T05:39:44Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -77,9 +77,14 @@ the representation differential corpus
 (`test/jit/joint12_repr_corpus.c`, `tools/verify/joint12_repr_diff.py`):
 every producer form in `docs/joint-12-value-repr-inventory.md` across
 size classes and leaf mixes, diffed against GCC at -O0..-O3 AOT + JIT;
-probe clean at landing, so the `ZcRecordRepr` extraction (12.2) starts
-from a green corpus. Interning/hash-consing and deleting twin
-walkers outside the SysV classifier are not yet named slices.
+probe clean at landing. Joint 12 Slice 12.2 (Sprint 1553) extracted
+`src/zero_cc/ir/lowering/record_repr.h` (`ZcRecordReprKind`:
+`ZC_REPR_NONE`, `ZC_REPR_WORD`, `ZC_REPR_REG_PAIR`, `ZC_REPR_ADDR`) as the
+single lowering contract for aggregate expression representation and
+migrated `assign/*`, `expr/compound_lit.c`, `expr/ternary.c`,
+`expr/member.c`, `expr/stmt_expr.c`, `expr.c`, and `lvalue.c` to query it
+(see `docs/joint-12-value-repr-inventory.md`). Interning/hash-consing and
+deleting twin walkers outside the SysV classifier are not yet named slices.
 
 ## 2. Scalar types, signedness, promotion, conversion
 

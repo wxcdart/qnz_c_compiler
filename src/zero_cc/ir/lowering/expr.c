@@ -1304,7 +1304,7 @@ static int lower_expr_body(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref)
 
         case NODE_COMMA: {
             lower_expr(c, arena, node->left);
-            size_t boxed = zc_boxed_record_size(c, node);
+            size_t boxed = zc_record_boxed_size(c, node);
             return boxed ? zc_lower_record_copy(c, arena, node->right, boxed)
                          : lower_expr(c, arena, node->right);
         }

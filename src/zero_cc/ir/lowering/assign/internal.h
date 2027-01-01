@@ -38,6 +38,20 @@ int zc_emit_int_fp_compound(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                             const ZeroCCASTNode *node, int op, int lhs, int rhs,
                             const TypeInfo *ti);
 
+/* True when an aggregate or vector assignment must copy object bytes rather
+ * than storing a single register word. */
+static inline bool zc_assign_needs_object_copy(ZeroCCCompiler *c,
+                                               ZeroCCASTArena *arena,
+                                               const TypeInfo *dst_ti,
+                                               size_t dst_sz,
+                                               ASTRef rhs_ref) {
+    if (zc_record_assign_needs_copy(c, arena, dst_ti, dst_sz, rhs_ref))
+        return true;
+    if (dst_sz > 8) return true;
+    return dst_ti && type_is_vector(dst_ti) &&
+           ast_expr_is_vector_addr(c, arena, rhs_ref);
+}
+
 /* The value of a record (or vector) assignment whose destination is at `dst`:
  * the destination address when it does not fit a register, else the value. A
  * record source in address form (a global, `*p`) leaves an address in
@@ -48,8 +62,8 @@ static inline int zc_assign_record_result(ZeroCCCompiler *c, ZeroCCASTArena *are
     TypeInfo *ti = ast_node_get_typeinfo(c, (ZeroCCASTNode *)node);
     if (!ti || (ti->kind != TYPE_KIND_STRUCT && ti->kind != TYPE_KIND_UNION))
         return size > 8 ? dst : rhs;
-    if (size > zc_struct_value_max(c)) return dst;
-    if (!ast_expr_is_struct_addr(c, arena, node->right)) return rhs;
+    if (size > zc_record_word_max(c)) return dst;
+    if (!zc_record_expr_is_addr(c, arena, node->right)) return rhs;
     int value = zc_alloc_temp(c);
     if (size == 1) ir_emit_load_byte(c, value, dst);
     else if (size == 2) ir_emit_load_16(c, value, dst);

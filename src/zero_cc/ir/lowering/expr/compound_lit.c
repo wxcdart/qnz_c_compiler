@@ -311,13 +311,9 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             size_t elem_reg_sz = elem_reg_ti ? type_size(elem_reg_ti) : 0;
             /* A two-register record result: any 9-16B value on 64-bit, a
              * 5-8B call result on RISC-V ILP32. */
-            size_t pair_word = zc_target_is_32bit(c) ? 4 : 8;
-            bool is_reg_struct16 =
-                (!zc_target_is_32bit(c) || (c->tgt.isa == ISA_RISCV32 && elem_node->tag == NODE_CALL)) &&
-                elem_reg_ti &&
-                (elem_reg_ti->kind == TYPE_KIND_STRUCT || elem_reg_ti->kind == TYPE_KIND_UNION) &&
-                elem_reg_sz > pair_word && elem_reg_sz <= 2 * pair_word &&
-                !ast_expr_is_struct_addr(c, arena, cur_ref);
+            size_t pair_word = zc_record_word_max(c);
+            ZcRecordRepr elem_repr = zc_record_expr_repr(c, arena, cur_ref);
+            bool is_reg_struct16 = (elem_repr.kind == ZC_REPR_REG_PAIR);
             int struct16_hi = TEMP_NONE;
             if (is_reg_struct16) {
                 struct16_hi = zc_alloc_temp(c);
@@ -598,12 +594,12 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
                     ? zero_cc_find_local(c, elem_node->s.str) : NULL;
                 bool local_aggregate = local && !local->is_extern &&
                     zero_cc_type_is_struct_or_union(&local->type) &&
-                    local->type.size > zc_struct_value_max(c);
+                    local->type.size > zc_record_word_max(c);
                 bool vec_elem = ast_expr_is_vector_addr(c, arena, cur_ref);
                 /* A record value fills its whole subobject, however small
                  * the leaf stamp is (array element, odd first member). */
                 size_t agg_sz = zc_init_record_size(elem_reg_ti);
-                if (local_aggregate || ((abs_sz >= 8 || agg_sz) && ast_expr_is_struct_addr(c, arena, cur_ref)) ||
+                if (local_aggregate || ((abs_sz >= 8 || agg_sz) && elem_repr.kind == ZC_REPR_ADDR) ||
                     vec_elem) {
                     size_t real_sz = local_aggregate ? local->type.size : agg_sz ? agg_sz : abs_sz;
                     if (vec_elem) {
@@ -994,7 +990,7 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             /* Struct element from an address (`s->d`): copy it whole,
              * not the 8-byte pointer (c-torture 20071202-1). */
             size_t agg_sz = zc_init_record_size(elem_reg_ti);
-            if ((elem_size >= 8 || agg_sz) && ast_expr_is_struct_addr(c, arena, cur_ref)) {
+            if ((elem_size >= 8 || agg_sz) && elem_repr.kind == ZC_REPR_ADDR) {
                 size_t copy_sz = agg_sz ? agg_sz : elem_size;
                 if (sym->type.size > elem_offset && copy_sz > sym->type.size - elem_offset)
                     copy_sz = sym->type.size - elem_offset;
@@ -1197,49 +1193,24 @@ int zc_lower_expr_compound_lit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef 
             c->expr.is_float = 0;
             return ptr_temp;
         } else if (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) {
-            if (sym->type.size > (size_t)zc_target_ret_struct_max_regs_size(c)) {
-                /* Sprint 450: above the register-return limit the
-                 * compound literal is address-form (matching
-                 * ast_expr_is_struct_addr); returning the first word
-                 * as a value made consumers dereference it as an
-                 * address on aarch32/riscv32. */
+            ZcRecordRepr lit_repr = zc_record_compound_lit_repr(
+                c, ast_node_get_typeinfo(c, node), sym->type.size);
+            if (lit_repr.kind == ZC_REPR_ADDR) {
                 int ptr_temp = zc_alloc_temp(c);
                 ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
                 c->expr.is_float = 0;
                 return ptr_temp;
-            } else if (zc_abi_record_in_memory(c, ast_node_get_typeinfo(c, node))) {
-                int ptr_temp = zc_alloc_temp(c);
-                ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
-                c->expr.is_float = 0;
-                return ptr_temp;
-            } else if (sym->type.size <= 8) {
+            } else if (lit_repr.kind == ZC_REPR_REG_PAIR) {
                 int val_temp = zc_alloc_temp(c);
                 ir_emit_load(c, val_temp, BE(c)->fp_reg, -sym->stack_offset);
-                c->expr.is_float = 0;
-                return val_temp;
-            } else if (sym->type.size <= 16 &&
-                       zc_sysv_record_units_ti(c, ast_node_get_typeinfo(c, node)).sse) {
-                /* Sprint 706: FP-unit 9-16B compound literal is
-                 * address-form (matching ast_expr_is_struct_addr). */
-                int ptr_temp = zc_alloc_temp(c);
-                ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
-                c->expr.is_float = 0;
-                return ptr_temp;
-            } else if (sym->type.size <= 16) {
-                int val_temp = zc_alloc_temp(c);
-                ir_emit_load(c, val_temp, BE(c)->fp_reg, -sym->stack_offset);
-                /* Second chunk in the ABI secondary value register
-                 * (VREG_2: rdx on x86-64, x1 on AArch64, a1 on RISC-V)
-                 * — same convention as 9-16 byte struct returns and
-                 * by-value argument marshaling. */
                 ir_emit_load(c, VREG_2, BE(c)->fp_reg, -(sym->stack_offset - 8));
                 c->expr.is_float = 0;
                 return val_temp;
             } else {
-                int ptr_temp = zc_alloc_temp(c);
-                ir_emit_lea(c, ptr_temp, BE(c)->fp_reg, -sym->stack_offset);
+                int val_temp = zc_alloc_temp(c);
+                ir_emit_load(c, val_temp, BE(c)->fp_reg, -sym->stack_offset);
                 c->expr.is_float = 0;
-                return ptr_temp;
+                return val_temp;
             }
         } else {
             int val_temp = zc_alloc_temp(c);

@@ -302,7 +302,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                         { *res = dst_addr; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     } else {
                         bool rhs_is_struct_addr = (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) &&
-                                                  !is_compound && ast_expr_is_struct_addr(c, arena, node->right);
+                                                  !is_compound && zc_record_expr_is_addr(c, arena, node->right);
                         if (rhs_is_struct_addr) {
                             if (zc_target_is_32bit(c) && sym->type.size > 4 && !sym->is_promoted &&
                                 !zc_sym_uses_data_section(sym)) {
@@ -426,7 +426,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                      * VLA struct locals hold a pointer in the frame slot, so
                      * keep the old value-return for them. */
                     if ((sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) && !sym->is_vla_struct &&
-                        (sym->type.size > zc_struct_value_max(c) || ast_expr_is_struct_addr(c, arena, node->right))) {
+                        (sym->type.size > zc_record_word_max(c) || zc_record_expr_is_addr(c, arena, node->right))) {
                         { *res = zc_assign_record_result(c, arena, node, zc_sym_addr(c, sym, 0), sym->type.size, right_temp); *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                     }
                     { *res = right_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
@@ -554,7 +554,7 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                     { *res = gaddr_temp; *right_temp_p = right_temp; *right_is_float_p = right_is_float; return true; }
                 }
                 bool rhs_is_struct_addr = (gv->type.tag == TYPE_STRUCT || gv->type.tag == TYPE_UNION) &&
-                                          !is_compound && ast_expr_is_struct_addr(c, arena, node->right);
+                                          !is_compound && zc_record_expr_is_addr(c, arena, node->right);
                 /* A GNU vector global target: the RHS vector expression
                  * lowers to the object's ADDRESS (decayed ident, compound
                  * literal, per-lane temp) - copy the bytes, don't store
@@ -662,8 +662,8 @@ bool zc_assign_ident_store(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
                 bool xrec = xt->tag == TYPE_STRUCT || xt->tag == TYPE_UNION;
                 if (!is_compound &&
                     (((xrec || (xt->tag == TYPE_USER_0 && zero_cc_type_is_vector(xt))) && xsz > 8) ||
-                     (xrec && (ast_expr_is_struct_addr(c, arena, node->right) ||
-                               zc_struct32_multiword(c, ast_node_get_typeinfo(c, node), xsz))))) {
+                     (xrec && (xsz > zc_record_word_max(c) ||
+                               zc_record_expr_is_addr(c, arena, node->right))))) {
                     zero_cc_emit_struct_copy_to_addr(c, arena, xaddr, xsz,
                                                      node->right, right_temp);
                     c->expr.is_float = 0;

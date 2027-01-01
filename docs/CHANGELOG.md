@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1553: Joint 12 Slice 12.2. Added `src/zero_cc/ir/lowering/record_repr.h`
+  (`ZcRecordReprKind`: `ZC_REPR_NONE` / `ZC_REPR_WORD` / `ZC_REPR_REG_PAIR` /
+  `ZC_REPR_ADDR`) as the single aggregate value representation contract for
+  AST lowering, and migrated `assign/*`, `expr/compound_lit.c`, `expr/ternary.c`,
+  `expr/member.c`, `expr/stmt_expr.c`, `expr.c`, and `lvalue.c` to query it.
 - Sprint 1552: Updated Joint 6 inventory (`docs/joint-6-10-ir-pic-inventory.md`
   Part 1b covering Sprints 1506, 1526–1527, 1532, 1536, and 1538–1541) and
   `tools/README.md` (`ir_contract_check.py` row); added

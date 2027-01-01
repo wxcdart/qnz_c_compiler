@@ -176,8 +176,8 @@ int lower_member_chain_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTN
         }
         if (addr == TEMP_NONE) {
             addr = lower_expr(c, arena, base_ref);
-            if (!innermost_is_ptr && !ast_expr_is_struct_addr(c, arena, base_ref)) {
-                addr = zc_spill_aggregate_ret_pair(c, addr);
+            if (!innermost_is_ptr) {
+                addr = zc_record_materialize_addr(c, arena, base_ref, addr);
             }
         }
         if (addr == TEMP_NONE) return TEMP_NONE;
@@ -387,8 +387,8 @@ int zero_cc_lower_lvalue_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef r
         }
         if (base_ptr == TEMP_NONE) {
             base_ptr = lower_expr(c, arena, base_ref);
-            if (!base_is_ptr && !ast_expr_is_struct_addr(c, arena, base_ref)) {
-                base_ptr = zc_spill_aggregate_ret_pair(c, base_ptr);
+            if (!base_is_ptr) {
+                base_ptr = zc_record_materialize_addr(c, arena, base_ref, base_ptr);
             }
         }
         if (member_offset != 0) {
@@ -553,17 +553,14 @@ void zero_cc_emit_struct_copy_to_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
      * VREG_2 second chunk does not exist). */
     if (!src_sym && rnode && rnode->tag == NODE_COMPOUND_LIT)
         src_sym = lowering_local_sym(c, rnode, rnode->s.str);
-    bool rhs_is_struct_addr = ast_expr_is_struct_addr(c, arena, rhs_ref);
+    ZcRecordRepr rhs_repr = zc_record_expr_repr(c, arena, rhs_ref);
+    bool rhs_is_struct_addr = (rhs_repr.kind == ZC_REPR_ADDR);
     bool rhs_is_vec_addr = ast_expr_is_vector_addr(c, arena, rhs_ref);
     bool src_is_vec = src_sym && src_sym->type.tag == TYPE_USER_0 && zero_cc_type_is_vector(&src_sym->type);
 
     {
-        TypeInfo *c_ti = ast_node_get_typeinfo(c, rnode);
-        bool struct_ret_call = rnode && rnode->tag == NODE_CALL && c_ti &&
-            (c_ti->kind == TYPE_KIND_STRUCT || c_ti->kind == TYPE_KIND_UNION);
-        bool sse_class_ret = zc_sysv_record_units_ti(c, c_ti).sse;
-        if (struct_ret_call && struct_sz > 8 && struct_sz <= 16 && !src_sym && !zc_target_is_32bit(c) &&
-            !sse_class_ret) {
+        if (rnode && rnode->tag == NODE_CALL && rhs_repr.kind == ZC_REPR_REG_PAIR &&
+            struct_sz > 8 && struct_sz <= 16 && !src_sym && !zc_target_is_32bit(c)) {
             int pair0 = zc_alloc_temp(c);
             ir_emit_mov_reg(c, pair0, VREG_0);
             int pair1 = zc_alloc_temp(c);

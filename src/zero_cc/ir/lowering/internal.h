@@ -608,110 +608,14 @@ int zc_dec_lower_value(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, int
 /* Check if an AST reference evaluates to a struct/union in memory (an address temp) */
 void zc_copy_object_words32(ZeroCCCompiler *c, int src, int32_t stack_offset, size_t sz);
 
-/* Largest struct that fits one value temp: a pointer-sized word. Bigger
- * structs travel as an address (Sprint 441: 5-8B structs on 32-bit). */
-static inline size_t zc_struct_value_max(ZeroCCCompiler *c) { return zc_target_is_32bit(c) ? 4 : 8; }
-
-/* A 5-8B struct/union on a 32-bit target spans two words (Sprint 441). */
-static inline bool zc_struct32_multiword(ZeroCCCompiler *c, const TypeInfo *ti, size_t sz) {
-    return zc_target_is_32bit(c) && ti && sz > 4 && sz <= 8 &&
-           (ti->kind == TYPE_KIND_STRUCT || ti->kind == TYPE_KIND_UNION);
-}
-
-/* A comma or statement expression whose record value does not fit one
- * register yields the address of a copy of that value. */
-static inline size_t zc_boxed_record_size(ZeroCCCompiler *c, const ZeroCCASTNode *node) {
-    TypeInfo *ti = node ? ast_node_get_typeinfo(c, (ZeroCCASTNode *)node) : NULL;
-    if (!type_is_struct_or_union(ti)) return 0;
-    size_t size = type_size(ti);
-    return size > zc_struct_value_max(c) ? size : 0;
-}
-
 #include "zero_cc/ir/lowering/abi_call_result.h"
+#include "zero_cc/ir/lowering/record_repr.h"
 
+/* Compatibility aliases for Slice 12.3 callers (stmt.c, call.c, target ABI
+ * helpers); retired once Slice 12.3 migrates them to record_repr.h. */
+static inline size_t zc_struct_value_max(ZeroCCCompiler *c) { return zc_record_word_max(c); }
 static inline bool ast_expr_is_struct_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
-    if (ref == AST_NULL) return false;
-    ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
-    if (!node) return false;
-    if ((node->tag == NODE_STMT_EXPR || node->tag == NODE_COMMA) &&
-        zc_boxed_record_size(c, node)) return true;
-    if (node->tag == NODE_CALL) {
-        if (zc_abi_call_result_is_object(c, arena, node,
-                                          ast_node_get_typeinfo(c, node))) return true;
-    } else if (node->tag == NODE_COMPOUND_LIT) {
-        TypeInfo *ti = ast_node_get_typeinfo(c, node);
-        /* Sprint 706: 9-16B FP-unit literals are address-form too (158). */
-        if (type_is_struct_or_union(ti) && (type_size(ti) > (size_t)zc_target_ret_struct_max_regs_size(c) ||
-            zc_sysv_record_units_ti(c, ti).sse)) return true;
-        if (zc_abi_record_in_memory(c, ti)) return true;
-    } else if (node->tag == NODE_UNOP && (node->aux.op == '*' || node->aux.op == TK_STAR)) {
-        /* A multi-chunk struct deref (p_size > 8) yields the ADDRESS (see
-         * lower_expr_unop), so consumers read chunks from ptr + i*8. */
-        TypeInfo *ti = ast_node_get_typeinfo(c, node);
-        if (type_is_struct_or_union(ti) && type_size(ti) > zc_struct_value_max(c)) return true;
-        ZeroCCASTNode *in = zero_cc_ast_get(arena, node->left);
-        if (in && in->tag == NODE_IDENT) {
-            ZeroCCSym *sym = zero_cc_find_local(c, in->s.str);
-            if (sym && sym->type.base && zero_cc_type_is_struct_or_union(sym->type.base) && sym->type.base->size > zc_struct_value_max(c)) return true;
-            ZeroCCGlobalVar *gv = find_global_var(c, in->s.str);
-            if (gv && gv->type.base && zero_cc_type_is_struct_or_union(gv->type.base) && gv->type.base->size > zc_struct_value_max(c)) return true;
-        }
-    } else if (node->tag == NODE_INDEX) {
-        TypeInfo *ti = ast_node_get_typeinfo(c, node);
-        if (type_is_struct_or_union(ti)) return true;
-        ZeroCCASTNode *ln = zero_cc_ast_get(arena, node->left);
-        if (ln && ln->tag == NODE_IDENT) {
-            ZeroCCSym *sym = zero_cc_find_local(c, ln->s.str);
-            if (sym && sym->type.base && zero_cc_type_is_struct_or_union(sym->type.base)) return true;
-        }
-    } else if (node->tag == NODE_IDENT) {
-        if (!zero_cc_find_local(c, node->s.str)) {
-            ZeroCCGlobalVar *gv = find_global_var(c, node->s.str);
-            if (gv && zero_cc_type_is_struct_or_union(&gv->type)) return true;
-            ZeroCCFunction *xfn = zero_cc_find_function(c, node->s.str);
-            if (xfn && xfn->is_external && zero_cc_type_is_struct_or_union(&xfn->return_type)) return true;
-        }
-    } else if (node->tag == NODE_MEMBER) {
-        TypeInfo *ti = ast_node_get_typeinfo(c, node);
-        if (type_is_struct_or_union(ti)) return true;
-    } else if (node->tag == NODE_ASSIGN) {
-        /* A struct/union assignment expression (>8B) lowers to the
-         * DESTINATION's address: the value stored is the expression's
-         * value, so consumers (chained assigns `c = a = y;`, call args,
-         * returns) copy from the destination object (c-torture
-         * compile/pr71109 - the generic fallback in
-         * zero_cc_emit_struct_copy_to_addr used to leave the value temp
-         * undefined for these). */
-        TypeInfo *ti = ast_node_get_typeinfo(c, node);
-        if (type_is_struct_or_union(ti) && type_size(ti) > zc_struct_value_max(c)) return true;
-    } else if (node->tag == NODE_TERNARY) {
-        TypeInfo *ti = ast_node_get_typeinfo(c, node);
-        if (type_is_struct_or_union(ti)) return true;
-        if (ast_expr_is_struct_addr(c, arena, node->right) ||
-            ast_expr_is_struct_addr(c, arena, node->aux.alt)) return true;
-    } else if (node->tag == NODE_COMMA) {
-        return ast_expr_is_struct_addr(c, arena, node->right);
-    } else if (node->tag == NODE_VA_ARG) {
-        /* va_arg(ap, struct S) with sizeof(S) > 16 yields the hidden
-         * pointer to the caller's variadic copy (SysV ABI) - an address.
-         * Sprint 451: on the 32-bit targets every aggregate over one
-         * word is address-form - 9-16B arrives by hidden pointer and
-         * 5-8B is materialized into a stack object by the va_arg
-         * lowering. */
-        TypeInfo *ti = ast_node_get_typeinfo(c, node);
-        if (c->tgt.isa == ISA_AARCH64 && zc_a64_var_hfa_type(ti).lanes) return true;
-        if (c->tgt.isa == ISA_X86_64 && !c->is_win64_abi && zc_abi_vector_record_ti(c, ti)) return true;
-        if (type_is_struct_or_union(ti) &&
-            (type_size(ti) > 16 || (zc_target_is_32bit(c) && type_size(ti) > 4)))
-            return true;
-        /* An x87 aggregate read from overflow is address-form. */
-        if (type_is_struct_or_union(ti) && ti->details.record.tag &&
-            c->tgt.isa == ISA_X86_64 && !c->is_win64_abi) {
-            const ZeroCCType *st = zero_cc_find_struct(c, ti->details.record.tag);
-            if (zc_abi_x87_record_arg(c, st)) return true;
-        }
-    }
-    return false;
+    return zc_record_expr_is_addr(c, arena, ref);
 }
 
 /* Copy n bytes from src (address temp) to dst (address temp) with a real
