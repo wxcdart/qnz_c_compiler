@@ -245,16 +245,20 @@ static int g_slot_n;
 typedef struct {
     uint32_t gen;  /* generation this slot was written in (0 = never) */
     uint16_t val;  /* canonical temp */
+    uint32_t ver;  /* g_temp_ver[val] when recorded */
 } CanonSlot;
+static uint32_t g_temp_ver[65536];  /* bumped when a temp is redefined */
 static CanonSlot g_canon[65536];
 static uint32_t g_canon_gen = 1;
 
 static inline uint16_t canon_get(uint16_t t) {
-    return (g_canon[t].gen == g_canon_gen) ? g_canon[t].val : (uint16_t)t;
+    const CanonSlot *s = &g_canon[t];
+    return (s->gen == g_canon_gen && s->ver == g_temp_ver[s->val]) ? s->val : t;
 }
 static inline void canon_set(uint16_t t, uint16_t v) {
     g_canon[t].gen = g_canon_gen;
     g_canon[t].val = v;
+    g_canon[t].ver = g_temp_ver[v];
 }
 
 static void mf_reset(void) {
@@ -282,6 +286,11 @@ static void mf_forget_temp(uint16_t t) {
         if (g_mf[r].addr != t && g_mf[r].val != t) g_mf[w++] = g_mf[r];
     }
     g_mf_n = w;
+    w = 0;
+    for (int r = 0; r < g_slot_n; r++)
+        if (g_slot_can[r] != t) { g_slot_off[w] = g_slot_off[r]; g_slot_can[w++] = g_slot_can[r]; }
+    g_slot_n = w;
+    g_temp_ver[t]++;  /* copies of the old value stop naming this temp */
 }
 
 static void mf_invalidate_slots_near(int16_t off) {
@@ -378,7 +387,7 @@ static void opt_restrict_memory_forward(ZeroCCCompiler *c) {
                 in->alias_group = 0;
                 canon_set((uint16_t)in->temp_dest, canon_get(val));
                 opt_profile_count_gvn_eliminated();
-            } else if (g_mf_n < MF_MAX_ENTRIES) {
+            } else if (g_mf_n < MF_MAX_ENTRIES && in->temp_dest != in->temp_src1) {
                 g_mf[g_mf_n].op = in->op;
                 g_mf[g_mf_n].addr = addr;
                 g_mf[g_mf_n].val = (uint16_t)in->temp_dest;

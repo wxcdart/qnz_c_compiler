@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1564: at `-O2` on 32-bit targets, copying a struct from a pointer,
+  changing the copy and then reading the original could return the changed
+  value. Load forwarding now drops copies of a redefined temporary.
 - Sprint 1563: a pointer parameter or local that shared its name with a
   file-scope struct array read the wrong object through `->`, and an inlined
   (`-O2`) parameter read or wrote the global of the same name. The latter also
