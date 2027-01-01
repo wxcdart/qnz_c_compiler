@@ -114,7 +114,7 @@ typedef struct {
     const char *pic_flag;    /* the last -fPIC/-fPIE spelling in effect */
     bool inhibit_warnings;   /* -w */
     int is_thumb;           /* -mthumb: generate ARM Thumb / Thumb-2 code (Sprint 275) */
-    const char *march_arg, *mcpu_arg, *mabi_arg, *mfloat_arg, *mfpu_arg; /* Joint 15 */
+    const char *march_arg, *mcpu_arg, *mabi_arg, *mfloat_arg, *mfpu_arg, *mode_arg; /* Joint 15 */
     const char *no_fpu;     /* the flag that asks for a target without an FPU, or NULL */
     int is_windows_gui;     /* -mwindows: Windows GUI subsystem (subsystem = 2) */
     int is_win64_abi;       /* -mabi=ms / -mabi=win64: Microsoft x64 Calling Convention */

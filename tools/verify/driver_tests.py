@@ -1612,10 +1612,31 @@ def main():
             check(f"soft-{label}-fp-rejected", rc != 0 and "rules out an FPU" in err,
                   f"rc={rc} err={err!r}")
         for label, flags in (("mcpu", ["--target", "aarch32", "-mcpu=cortex-m0"]),
-                             ("triple", ["--target", "thumbv6m-none-eabi"])):
+                             ("triple", ["--target", "thumbv6m-none-eabi"]),
+                             ("m23", ["--target", "aarch32", "-mcpu=cortex-m23"])):
             rc, _, err = run_zerocc(flags + ["-c", "soft_int.c", "-o", "s.o"], cwd=tmp)
             check(f"armv6m-{label}-rejected", rc != 0 and "ARMv6-M" in err,
                   f"rc={rc} err={err!r}")
+        # Sprint 1555: M cores are Thumb-only; more no-FPU spellings.
+        for label, flags in (("m4", ["-mcpu=cortex-m4"]), ("nofp", ["-mcpu=cortex-m7+nofp"]),
+                             ("spfpu", ["-mfpu=fpv5-sp-d16"]), ("m33", ["-mcpu=cortex-m33"])):
+            rc, _, err = run_zerocc(["--target", "aarch32", *flags, "-c", "soft_fp.c",
+                                     "-o", "s.o"], cwd=tmp)
+            check(f"soft-{label}-fp-rejected", rc != 0 and "rules out an FPU" in err,
+                  f"rc={rc} err={err!r}")
+        for label, flags in (("m3", ["-mcpu=cortex-m3"]), ("v7em", ["-march=armv7e-m"]),
+                             ("m7", ["-mcpu=cortex-m7"])):
+            objs = []
+            for extra in ([], ["-mthumb"]):
+                rc, _, err = run_zerocc(["--target", "aarch32", *flags, *extra, "-c",
+                                         "soft_int.c", "-o", "s.o"], cwd=tmp)
+                with open(os.path.join(tmp, "s.o"), "rb") as fh:
+                    objs.append((rc, fh.read()))
+            check(f"cortex-{label}-implies-thumb", objs[0] == objs[1] and objs[0][0] == 0,
+                  f"rc={rc} err={err!r}")
+        rc, _, err = run_zerocc(["--target", "aarch32", "-mcpu=cortex-m4", "-marm",
+                                 "-c", "soft_int.c", "-o", "s.o"], cwd=tmp)
+        check("cortex-marm-rejected", rc != 0 and "Thumb-only" in err, f"rc={rc} err={err!r}")
         rc, _, err = run_zerocc(["--target", "aarch32", "-mfloat-abi=soft",
                                  "-mfloat-abi=hard", "-c", "soft_fp.c", "-o", "s.o"], cwd=tmp)
         check("float-abi-last-wins", rc == 0, f"rc={rc} err={err!r}")

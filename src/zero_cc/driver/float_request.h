@@ -25,7 +25,8 @@ static bool zc_names_any(const char *s, const char *const *names) {
 /* Records the float-related flags; the last spelling of each one wins.
  * Returns true when ZeroCC acts on the flag. */
 static bool zc_note_float_flag(CompileOptions *opts, const char *arg) {
-    if (strncmp(arg, "-march=", 7) == 0) opts->march_arg = arg;
+    if (strcmp(arg, "-marm") == 0 || strcmp(arg, "-mthumb") == 0) opts->mode_arg = arg;
+    else if (strncmp(arg, "-march=", 7) == 0) opts->march_arg = arg;
     else if (strncmp(arg, "-mcpu=", 6) == 0) opts->mcpu_arg = arg;
     else if (strncmp(arg, "-mabi=", 6) == 0) opts->mabi_arg = arg;
     else if (strncmp(arg, "-mfloat-abi=", 12) == 0) opts->mfloat_arg = arg;
@@ -52,22 +53,41 @@ static bool zc_rv_march_lacks_d(const char *arg) {
 static __attribute__((unused)) int zc_resolve_float_request(CompileOptions *opts, ZeroCCISA isa) {
     const char *t = opts->target_arch;
     if (isa == ISA_AARCH32) {
-        static const char *const v6m[] = {"cortex-m0", "cortex-m0plus", "cortex-m1",
-            "armv6-m", "armv6s-m", "armv6m", "thumbv6m", NULL};
-        static const char *const nofpu[] = {"cortex-m3", "armv7-m", "armv7m",
-            "thumbv7m", NULL};
-        const char *core = zc_names_any(opts->mcpu_arg, v6m) ? opts->mcpu_arg
-                         : zc_names_any(opts->march_arg, v6m) ? opts->march_arg
-                         : zc_names_any(t, v6m) ? t : NULL;
+        /* No Thumb-2: ARMv6-M and ARMv8-M Baseline. */
+        static const char *const baseline[] = {"cortex-m0", "cortex-m0plus", "cortex-m1",
+            "armv6-m", "armv6s-m", "armv6m", "thumbv6m", "cortex-m23", "armv8-m.base",
+            "thumbv8m.base", NULL};
+        static const char *const mprofile[] = {"cortex-m3", "cortex-m4", "cortex-m7",
+            "cortex-m33", "cortex-m35p", "cortex-m52", "cortex-m55", "cortex-m85",
+            "armv7-m", "armv7m", "armv7e-m", "armv7em", "armv8-m.main", "armv8.1-m.main",
+            "thumbv7m", "thumbv7em", "thumbv8m.main", NULL};
+        /* No double-precision FPU: none at all, or single precision only. */
+        static const char *const nofpu[] = {"cortex-m3", "cortex-m4", "cortex-m33",
+            "cortex-m35p", "armv7-m", "armv7m", "thumbv7m", NULL};
+        const char *core = zc_names_any(opts->mcpu_arg, baseline) ? opts->mcpu_arg
+                         : zc_names_any(opts->march_arg, baseline) ? opts->march_arg
+                         : zc_names_any(t, baseline) ? t : NULL;
         if (core) {
-            fprintf(stderr, "zerocc: error: '%s' is ARMv6-M, which is not supported yet\n", core);
+            fprintf(stderr, "zerocc: error: '%s' is ARMv6-M or ARMv8-M Baseline, which is not "
+                            "supported yet\n", core);
             return -1;
         }
-        const char *f = opts->mfloat_arg;
+        const char *m = zc_names_any(opts->mcpu_arg, mprofile) ? opts->mcpu_arg
+                      : zc_names_any(opts->march_arg, mprofile) ? opts->march_arg
+                      : zc_names_any(t, mprofile) ? t : NULL;
+        if (m) {
+            if (opts->mode_arg && strcmp(opts->mode_arg, "-marm") == 0) {
+                fprintf(stderr, "zerocc: error: '%s' is a Thumb-only core; remove -marm\n", m);
+                return -1;
+            }
+            opts->is_thumb = 1;
+        }
+        const char *f = opts->mfloat_arg, *u = opts->mfpu_arg;
         if (f && (strcmp(f, "-msoft-float") == 0 || strcmp(f, "-mfloat-abi=soft") == 0))
             opts->no_fpu = f;
-        else if (opts->mfpu_arg && strcmp(opts->mfpu_arg, "-mfpu=none") == 0)
-            opts->no_fpu = opts->mfpu_arg;
+        else if (u && (strcmp(u, "-mfpu=none") == 0 || strstr(u, "-sp-"))) opts->no_fpu = u;
+        else if (opts->mcpu_arg && strstr(opts->mcpu_arg, "+nofp")) opts->no_fpu = opts->mcpu_arg;
+        else if (opts->march_arg && strstr(opts->march_arg, "+nofp")) opts->no_fpu = opts->march_arg;
         else if (zc_names_any(opts->mcpu_arg, nofpu)) opts->no_fpu = opts->mcpu_arg;
         else if (zc_names_any(opts->march_arg, nofpu)) opts->no_fpu = opts->march_arg;
         else if (zc_names_any(t, nofpu)) opts->no_fpu = t;

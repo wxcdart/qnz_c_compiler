@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1555: Joint 15 slice 15c review and probe. Cortex-M requests without
+  `-mthumb` emitted ARM-mode code; they now build Thumb. `+nofp`,
+  single-precision FPUs and Cortex-M4/M33 no longer get double-precision VFP,
+  and ARMv8-M Baseline is refused.
+
 - Sprint 1553: Joint 12 Slice 12.2. Added `src/zero_cc/ir/lowering/record_repr.h`
   (`ZcRecordReprKind`: `ZC_REPR_NONE` / `ZC_REPR_WORD` / `ZC_REPR_REG_PAIR` /
   `ZC_REPR_ADDR`) as the single aggregate value representation contract for

@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2027-01-01 — Updated `target-model.md`
+- Sprint 1555: Cortex-M builds Thumb; more no-FPU spellings refused
+
 ## 2027-01-01 — Updated `frontend-and-types.md`
 - Sprint 1553: Joint 12 Slice 12.2 aggregate value representation contract (record_repr.h) and assign/expr/lvalue migration
 

@@ -1204,6 +1204,37 @@ soft-value design first), the emitter and runtime-selection sites, and the built
 soft-float bit 0x200). Unexamined: RV64 without F/D and AArch64
 `-mgeneral-regs-only`.
 
+## Joint 15 review and probe, Sprint 1555 (slice 15c)
+
+Cohesion:
+
+- The request is resolved in one place (`driver/float_request.h`) and the per-ISA
+  facts sit in `TargetTraits`.
+- "This function needs FP" is decided after lowering, by an IR and signature
+  scan, not where a value is placed. Soft float (15d) has to move the decision
+  into lowering, and the scan then goes away.
+- FP scratch and argument saves are emitted in several places (AArch32 frame in
+  both emitters, and the trampolines), each asking `zc_hard_float` itself. A new
+  save site can miss it; `make test-soft-float` is the guard.
+
+Coupling:
+
+- Object `e_flags`, runtime archive choice and predefines read the ISA, not the
+  request. 15d must pass the resolved float model to all three.
+
+Probe:
+
+| Case | Result |
+|---|---|
+| Cortex-M request without `-mthumb` | Emitted ARM-mode code an M core cannot run. Fixed in 1555 |
+| `+nofp`, single-precision `-mfpu`, Cortex-M4/M33 with floating point | Emitted double-precision VFP. Refused since 1555 |
+| `cortex-m23`, `armv8-m.base` | Emitted ARMv7 code. Refused since 1555 |
+| `-flto`, several input files, `-S`, varargs, 64-bit division | No FP leak, errors as expected |
+| Unused `static inline` float function | Refused at `-O0`, accepted at `-O2`. Open, goes away with 15d |
+| Int-only object for a soft request | `e_flags` still says hard float, so GNU ld rejects a mix with soft objects. Open, 15d |
+| Float predefines (`__SOFTFP__`, `__riscv_flen`, `__ARM_FP`) | Never defined. Open, 15d/15e |
+| Linked image | Runtime and libc are hard float. Open, 15e |
+
 ## Sequencing
 
 | Order | Work | Why there |

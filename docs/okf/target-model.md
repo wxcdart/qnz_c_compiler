@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-01T06:05:00Z
+timestamp: 2027-01-01T06:35:00Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -62,13 +62,18 @@ replaces it.
 
 - RISC-V: `-march` without D (`rv32imac`, `rv64imac`), or `-mabi` not ending
   in `d` (`ilp32`, `lp64`, `ilp32f`).
-- ARM: `-mfloat-abi=soft`, `-msoft-float`, `-mfpu=none`, `-mcpu=cortex-m3`,
-  `-march=armv7-m`, or a `thumbv7m`/`armv7m`/`cortex-m3` triple. On ARM, vector
-  types also use FP registers and are refused.
-- ARMv6-M (`cortex-m0`, `m0plus`, `m1`, `thumbv6m`) is refused for any code.
+- ARM: `-mfloat-abi=soft`, `-msoft-float`, `-mfpu=none` or a single-precision
+  `-mfpu=...-sp-...`, `+nofp`, Cortex-M3, M4, M33 and M35P, `-march=armv7-m`,
+  or a matching triple. M4 has a single-precision FPU and ZeroCC computes in
+  double. On ARM, vector types also use FP registers and are refused.
+- ARMv6-M and ARMv8-M Baseline (`cortex-m0`, `m0plus`, `m1`, `m23`,
+  `thumbv6m`) are refused for any code.
 
-Not covered: Cortex-M4 and M7 requests and plain `-mthumb` still get
-double-precision VFP. `-mfloat-abi=softfp` still warns and stays hard float.
+Any M-profile request builds Thumb without `-mthumb`, and `-marm` with one is
+an error (Sprint 1555).
+
+Not covered: Cortex-M7, M55, M85, `armv7e-m`/`thumbv7em` and plain `-mthumb`
+are assumed to have a double-precision FPU. `-mfloat-abi=softfp` still warns and stays hard float.
 Linking is not checked: the runtime and libc archives are built hard float, so
 the guarantee covers your own objects (`-c`, `-S`), not a linked image.
 `-march=rv32i` is not rejected for lacking M. `make test-soft-float` scans the
