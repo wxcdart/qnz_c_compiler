@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-01T05:39:44Z
+timestamp: 2027-01-01T07:38:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2027-01-01 — Updated `target-model.md`
+- Sprint 1559: RV32 soft float inside a function for -c and -S
 
 ## 2027-01-01 — Updated `target-model.md`
 - Sprint 1555: Cortex-M builds Thumb; more no-FPU spellings refused

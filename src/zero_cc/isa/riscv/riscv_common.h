@@ -111,6 +111,8 @@ static inline uint32_t rv64_FP(int rd, int rs1, int rs2, int funct5, int rm) {
  * i.e. s0 = entry_sp - 16, the ra/s0 pair sits 16 bytes above s0, and all
  * locals/callee-save slots live at negative offsets from s0. The epilogue
  * needs no frame size: sp = s0; ra = [s0+8]; s0 = [s0]; sp += 16. */
+#include "zero_cc/isa/riscv/riscv32_softfp.h"
+
 #define RV64_RA  1
 #define RV64_SP  2
 #define RV64_S0  8
@@ -121,8 +123,10 @@ static inline uint32_t rv64_FP(int rd, int rs1, int rs2, int funct5, int rm) {
                       * guaranteed free when a 12-bit displacement overflows. */
 #define RV64_T6  31
 
-/* Little-endian 32-bit instruction emit (defined once, used by all encoders) */
+/* Little-endian 32-bit instruction emit (defined once, used by all encoders).
+ * Soft-float requests replace FP instructions here. */
 static inline void riscv_emit_u32(ZeroCCCompiler *c, uint32_t insn) {
+    if (c->tgt.no_fpu && zc_rv32_softfp_insn(c, insn)) return;
     me_emit_u8(c, (uint8_t)(insn & 0xFF));
     me_emit_u8(c, (uint8_t)((insn >> 8) & 0xFF));
     me_emit_u8(c, (uint8_t)((insn >> 16) & 0xFF));
@@ -130,6 +134,7 @@ static inline void riscv_emit_u32(ZeroCCCompiler *c, uint32_t insn) {
 }
 
 /* Shared RV64/RV32 emitters defined in riscv64.c and used by riscv32.c */
+void riscv64_emit_call(ZeroCCCompiler *c, const char *func_name);
 void riscv64_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm);
 void riscv64_emit_mov_reg(ZeroCCCompiler *c, int dst, int src);
 void riscv64_emit_add(ZeroCCCompiler *c, int dst, int src1, int src2);

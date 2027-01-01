@@ -97,6 +97,7 @@ static __attribute__((unused)) int zc_resolve_float_request(CompileOptions *opts
         else if (a && (strncmp(a + 6, "ilp32", 5) == 0 || strncmp(a + 6, "lp64", 4) == 0) &&
                  a[strlen(a) - 1] != 'd')
             opts->no_fpu = a;
+        opts->soft_float_ok = opts->emit_object || opts->emit_asm;
     }
     return 0;
 }

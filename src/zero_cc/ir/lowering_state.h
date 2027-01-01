@@ -7,6 +7,7 @@
 #ifndef ZERO_CC_PARSER_LOWERING_STATE_H
 #define ZERO_CC_PARSER_LOWERING_STATE_H
 
+#include <stdio.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -59,6 +60,9 @@ typedef struct {
                                           captures; the mirror locals must stay in stack
                                           slots (mirror-in/out access the slots directly),
                                           so mem2reg is skipped for the whole function */
+    int32_t soft_fp_base;              /* RV32 soft float: FP slots start below s0 - base */
+    bool soft_fp_failed;
+    FILE *soft_fp_out;                 /* real -S stream while a function is captured */
     int32_t frame_delta;               /* Displacement delta added to FP-relative offsets when
                                           addressing frame slots from SP (0 when the frame
                                           pointer is present). Equals the ISA prologue's

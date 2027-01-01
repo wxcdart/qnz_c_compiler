@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Joint 15 slice 15d-1: RV32 soft-float programs run with F and D off.
+
+ZeroCC compiles with -S and -c, GCC (ilp32) builds the helpers and a variadic
+callee and links, and QEMU runs the result on a core without F or D."""
+import os, shutil, subprocess, sys, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ZEROCC = os.path.join(ROOT, "build/bin/zerocc")
+GCC = os.environ.get("RV32_GCC", "riscv32-linux-gnu-gcc")
+QEMU = os.environ.get("QEMU_RISCV32", "qemu-riscv32-static")
+SOFT = ["--target=riscv32-unknown-elf", "-march=rv32imac"]
+ILP32 = ["-march=rv32imac", "-mabi=ilp32", "-ffreestanding", "-fno-stack-protector"]
+
+PROGRAM = r"""
+volatile double cva=2.0, cvb=0.25, cvg=1.5; volatile float cvf=3.5f; volatile int cvi=-7;
+static int chk(void){ int bad=0;
+  double a=cva,b=cvb,g=cvg; double c=a*b+g; if(c!=2.0) bad|=1; double d=c-a/b; if(!(d<0)) bad|=2; if(d!=-6.0) bad|=4;
+  float f=(float)c; if(f!=2.0f) bad|=8; double w=cvf; if(!(w>=3.5 && w<=3.5)) bad|=16; int r=(int)(w*4); if(r!=14) bad|=32;
+  double n=cvi; if(-n!=7.0) bad|=64; float h=cvf*2; cvf=h; if(cvf!=7.0f) bad|=128; return bad; }
+
+#include <stdarg.h>
+int gcc_va(int n, ...); volatile double va=1.5; volatile float vf=2.5f; volatile unsigned vu=4000000000u;
+static int mine(int n, ...){ va_list ap; va_start(ap,n); double a=va_arg(ap,double); double b=va_arg(ap,double); va_end(ap); return a==3.0 && b==2.5; }
+int main(void){ int bad=chk(); if(!mine(2, va*2, vf)) bad|=1; if(!gcc_va(2, va*2, vf)) bad|=2;
+  double u=vu; if(u!=4000000000.0) bad|=4; unsigned r=(unsigned)u; if(r!=4000000000u) bad|=8;
+  long long q=(long long)va; if(q!=1) bad|=16; volatile long long w=-5; if((double)w!=-5.0) bad|=32;
+  double arr[40]; for(int i=0;i<40;i++) arr[i]=i*va; double s=0; for(int i=0;i<40;i++) s+=arr[i]; if(s!=1170.0) bad|=64;
+  float x=vf; x+=1; x*=x; if(x!=12.25f) bad|=128; return bad; }
+"""
+
+CALLEE = r"""
+#include <stdarg.h>
+int gcc_va(int n, ...){ va_list ap; va_start(ap,n); double a=va_arg(ap,double); double b=va_arg(ap,double); va_end(ap); return a==3.0 && b==2.5; }
+"""
+
+START = r"""
+.globl _start
+_start:
+    .option push
+    .option norelax
+    la gp, __global_pointer$
+    .option pop
+    call main
+    li a7, 93
+    ecall
+"""
+
+REFUSED = (
+    ("double g(double); volatile double v; int a(void){ return (int)g(v); }", b"in calls"),
+    ("double a(double x){ return x; }", b"pass or return"),
+    ("int a(int x){ volatile double d[300]; d[0] = x; return (int)d[0]; }", b"frame this large"),
+)
+
+
+def run(args, **kw):
+    return subprocess.run(args, capture_output=True, timeout=60, **kw)
+
+
+def main():
+    for tool in (GCC, QEMU):
+        if not shutil.which(tool):
+            print("soft_float_exec: SKIP (%s not found)" % tool)
+            return 0
+    failures, runs = [], 0
+    with tempfile.TemporaryDirectory() as tmp:
+        path = lambda n: os.path.join(tmp, n)
+        for name, text in (("p.c", PROGRAM), ("callee.c", CALLEE), ("start.s", START)):
+            with open(path(name), "w") as f:
+                f.write(text)
+        for src, obj in ((os.path.join(ROOT, "zero_rt/core/soft_float.c"), "rt.o"),
+                         (path("callee.c"), "callee.o")):
+            r = run([GCC, *ILP32, "-O2", "-c", src, "-o", path(obj)])
+            if r.returncode:
+                print(r.stderr.decode()[:2000])
+                return 1
+        for opt in ("-O0", "-O1", "-O2", "-O3"):
+            for mode in ("-S", "-c"):
+                out = path("p" + opt + (".s" if mode == "-S" else ".o"))
+                r = run([ZEROCC, mode, opt, *SOFT, path("p.c"), "-o", out])
+                if r.returncode == 0:
+                    r = run([GCC, *ILP32, "-static", "-nostdlib", "-Wl,--no-relax",
+                             path("start.s"), out, path("rt.o"), path("callee.o"),
+                             "-lgcc", "-o", path("p.elf")])
+                if r.returncode == 0:
+                    r = run([QEMU, "-cpu", "rv32,f=false,d=false,zfa=false", path("p.elf")])
+                runs += 1
+                if r.returncode:
+                    failures.append("%s %s: exit %d %s" % (opt, mode, r.returncode,
+                                                        r.stderr.decode()[:300]))
+        for n, (source, want) in enumerate(REFUSED):
+            with open(path("r.c"), "w") as f:
+                f.write(source)
+            r = run([ZEROCC, "-c", *SOFT, path("r.c"), "-o", path("r.o")])
+            runs += 1
+            if not r.returncode or want not in r.stderr:
+                failures.append("refusal %d: not refused as expected" % n)
+        r = run([ZEROCC, *SOFT, path("p.c"), "-o", path("linked")])
+        runs += 1
+        if not r.returncode or b"rules out an FPU" not in r.stderr:
+            failures.append("linking a soft-float program was not refused")
+    for line in failures:
+        print("FAIL " + line)
+    print("soft_float_exec: %d/%d passed" % (runs - len(failures), runs))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

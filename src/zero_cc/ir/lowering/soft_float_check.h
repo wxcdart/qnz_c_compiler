@@ -2,9 +2,10 @@
 #define ZERO_CC_IR_SOFT_FLOAT_CHECK_H
 
 #include "zero_cc/ir/ir_opcode_sig.h"
+#include "zero_cc/isa/riscv/riscv32_softfp.h"
 
 /* Joint 15 slice 15b: with no FPU requested, a function that needs one is an
- * error. Soft-float code generation does not exist yet. */
+ * error unless RV32 soft float (15d-1) can expand it. */
 
 static bool zc_type_needs_fpu(const ZeroCCType *t, int depth) {
     if (!t || depth > 16) return false;
@@ -26,13 +27,22 @@ static void zc_check_soft_float(ZeroCCCompiler *c, const ZeroCCFunction *fn) {
     bool fp = zc_type_needs_fpu(&fn->return_type, 0);
     for (size_t i = 0; !fp && i < fn->param_count; i++)
         fp = zc_type_needs_fpu(&fn->param_types[i], 0);
+    if (zc_rv32_softfp(c)) {
+        /* Bodies are expanded (riscv32_softfp.c); signatures are not. */
+        if (!fp) return;
+        c->lowering.soft_fp_failed = true;   /* one diagnostic per function */
+        diag_report_error_at_token(c, "function '%s' needs floating-point registers, and "
+            "'%s' rules out an FPU (soft float cannot pass or return floating values yet)",
+            fn->name, c->tgt.no_fpu);
+        return;
+    }
     size_t count = ir_get_count(c);
     const Instr *buf = ir_get_buffer(c);
     for (size_t i = 0; !fp && i < count; i++)
         fp = ir_opcode_sig((Opcode)buf[i].op).dest_class == ZC_SIGC_FP || buf[i].op == OP_FSTORE;
     if (fp)
         diag_report_error_at_token(c, "function '%s' needs floating-point registers, and "
-            "'%s' rules out an FPU (soft float is not implemented yet)", fn->name, c->tgt.no_fpu);
+            "'%s' rules out an FPU (soft float works only for RV32 -c and -S so far)", fn->name, c->tgt.no_fpu);
 }
 
 #endif

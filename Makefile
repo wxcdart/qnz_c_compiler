@@ -229,6 +229,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/isa/riscv/riscv64_vec.o \
 	src/zero_cc/isa/riscv/riscv64_tramp.o \
 	src/zero_cc/isa/riscv/riscv64_fp.o \
+	src/zero_cc/isa/riscv/riscv32_softfp.o \
 	src/zero_cc/isa/riscv/riscv64_syscall_trap.o \
 	src/zero_cc/isa/riscv/riscv32.o \
 	src/zero_cc/isa/riscv/riscv_asm_vec.o \
@@ -739,6 +740,7 @@ test-linker: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
 # Needs cross objdump (ARM_OBJDUMP / RV_OBJDUMP override the names).
 test-soft-float: $(ZC_BIN) test-soft-float-helpers
 	@python3 tools/verify/soft_float_check.py
+	@python3 tools/verify/soft_float_exec.py
 
 # zero_rt soft-float helpers against the host FPU, bit for bit.
 test-soft-float-helpers: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a

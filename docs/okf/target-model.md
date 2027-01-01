@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-01T06:35:00Z
+timestamp: 2027-01-01T07:38:00Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -33,7 +33,7 @@ hardware or a Cortex-M emulator.
 | x86-64, AArch64, RV64GC | `--target` | Hard float | 15a (first part landed) |
 | ARMv7-A (`aarch32`) | `--target aarch32` | A32, hard float (VFP) | 15a |
 | RV32GC (`ilp32d`) | `--target riscv32` | Hard float | 15a |
-| RV32 without F/D (`ilp32`) | `-march=rv32imac`, `-mabi=ilp32` | **Flags ignored.** F/D instructions; faults on such a core | 15b error, 15d soft float |
+| RV32 without F/D (`ilp32`) | `-march=rv32imac`, `-mabi=ilp32` | Integer code; partial soft float with `-c`/`-S` (1559), else an error on FP use | rest of 15d |
 | RV32I without M | `-march=rv32i` | **Ignored.** Uses M instructions | 15f |
 | Cortex-M7, M4, M3 | `-mthumb`, or a triple naming `thumb`, `cortex-m`, `armv7-m`, `armv7e-m` | Thumb-2 with **double-precision VFP**, whatever the core | 15b error, 15e soft float |
 | Cortex-M0, M0+, M1 (ARMv6-M) | triple naming `armv6-m` or `cortex-m`, or `-mthumb` | **Wrong code.** VFP, `movw`/`movt`, `sdiv`; none exist on ARMv6-M | 15b error, 15g backend |
@@ -55,7 +55,7 @@ hard float.
 
 ## Requests without an FPU (Sprint 1554)
 
-Soft float is not generated yet. These requests compile integer code with no FP
+Except for the RV32 case below, these requests compile integer code with no FP
 instruction and stop with an error on the first function that needs FP
 registers. Where a row below says a flag is ignored or warns, this section
 replaces it.
@@ -78,6 +78,28 @@ Linking is not checked: the runtime and libc archives are built hard float, so
 the guarantee covers your own objects (`-c`, `-S`), not a linked image.
 `-march=rv32i` is not rejected for lacking M. `make test-soft-float` scans the
 outputs.
+
+## RV32 soft float, first slice (Sprint 1559)
+
+With `-c` or `-S`, an RV32 request without F/D now accepts `float` and `double`
+inside a function: arithmetic, comparisons, conversions, locals, globals,
+memory, and variadic arguments. Each FP instruction becomes integer code plus
+a call to a libgcc-named helper. The object says soft float in `e_flags`.
+
+Still refused, with an error naming the reason:
+
+- a floating parameter or return value, and any call that passes one;
+- `_Float16` and other types the expansion does not know;
+- a function using floating point whose locals leave no room for the FP slots
+  below the 2 KB addressing limit (roughly 1.6 KB of locals);
+- `_Alignas` above 16 in such a function;
+- linking or running: ZeroCC's runtime is still hard float, so a program that
+  needs FP is refused unless the output is an object or assembly file.
+
+To use the output, link it with `ilp32` soft-float helpers and libraries, for
+example GCC's. Inline assembly that names FP instructions is not meant to work
+on a soft request. `make test-soft-float` runs such programs under QEMU with F
+and D off.
 
 ## Axis 2: environment
 

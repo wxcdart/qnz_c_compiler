@@ -104,6 +104,8 @@ void riscv64_emit_load_fp_rodata(ZeroCCCompiler *c, int dst_reg, size_t rodata_o
      * (t5 = reserved address scratch; t0/t1 may hold live reloads). */
     riscv_emit_u32(c, rv64_AUIPC(RV64_T5, 0));
     size_t patch_pos = me_get_offset(c);
+    if (zc_rv32_softfp(c))   /* the LO12 reloc needs an I-type at patch_pos */
+        riscv_emit_u32(c, rv64_I(RV64_T5, RV64_T5, 0, 0, 0x13));
     riscv_emit_u32(c, rv64_I(RV_REG(dst_reg), RV64_T5, 3, 0, 0x07));
     if (c->out.str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
         c->out.str_relocs[c->out.str_reloc_count].text_patch_offset = patch_pos;
@@ -171,6 +173,7 @@ void riscv64_emit_fp_cvtss2sd(ZeroCCCompiler *c, int dst, int src) {
     int d = RV_REG(dst), s = RV_REG(src);
     riscv_emit_u32(c, rv64_FP(RV64_T5, s, 0, 0x70, 0));     /* fmv.x.w t5, fs */
     riscv_emit_u32(c, rv64_FP(d, s, 0, 0x21, 0));           /* fcvt.d.s fd, fs */
+    if (zc_rv32_softfp(c)) return;   /* __extendsfdf2 keeps the sign; expansion breaks +12 */
     riscv_emit_u32(c, rv64_B(RV64_T5, 0, 5, 12));           /* bgez t5, done */
     riscv_emit_u32(c, rv64_FP(d, d, d, 0x11, 2));           /* fabs.d fd, fd */
     riscv_emit_u32(c, rv64_FP(d, d, d, 0x11, 1));           /* fneg.d fd, fd */

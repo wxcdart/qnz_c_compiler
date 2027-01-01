@@ -470,7 +470,7 @@ static bool elf_writer_write_to_buffer_32(ElfWriterCtx* ctx, uint8_t* buffer,
     ehdr->e_phoff = 0;
     /* ilp32d and lp64d: a soft-float mark makes GNU ld reject mixed links
        with hard-float GCC objects. */
-    ehdr->e_flags = elf_target_flags(ctx->machine, false);
+    ehdr->e_flags = ctx->soft_float ? 0 : elf_target_flags(ctx->machine, false);
     ehdr->e_ehsize = sizeof(Elf32Header);
     ehdr->e_phentsize = 0;
     ehdr->e_phnum = 0;

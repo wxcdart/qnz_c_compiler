@@ -44,7 +44,8 @@ def check(job, tmp):
     except subprocess.TimeoutExpired:
         return job, "timeout", []
     if r.returncode:
-        return job, "fpu" if b"rules out an FPU" in r.stderr else "error", []
+        refused = b"rules out an FPU" in r.stderr or b"soft float " in r.stderr
+        return job, "fpu" if refused else "error", []
     if mode[1] == "-S":
         text = open(out, errors="replace").read()
     else:

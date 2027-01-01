@@ -308,6 +308,7 @@ typedef struct ZeroCCTargetState {
     bool is_thumb;                        /* ARM Thumb / Thumb-2 mode (Sprint 275) */
     bool hosted_linux;                    /* Driver-selected hosted ELF Unix target */
     const char *no_fpu;                   /* flag ruling out an FPU, or NULL (Joint 15) */
+    bool soft_float_ok;                   /* -c/-S: soft float may be expanded, nothing links */
     /* Backend pointers */
     const ZeroCCTLSBackend *tls_backend;  /* TLS variable handling */
     bool has_avx;                          /* -mavx: enable 256-bit AVX vectors */
@@ -328,6 +329,7 @@ typedef struct ZeroCCTargetState {
 typedef struct ZeroCCOutputState {
     ZeroCCBuffer text_section;            /* Machine bytecode (.text) */
     size_t text_alignment;                /* Extra base alignment requested by emitted text */
+    bool soft_fp_used;                    /* RV32 FP was expanded: object is ilp32 */
     ZeroCCBuffer rodata_section;          /* Read-only string constants (.rodata) */
     ZeroCCBuffer data_section;            /* Initialized globals (.data) */
     size_t bss_size;                      /* .bss size */

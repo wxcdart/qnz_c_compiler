@@ -1290,6 +1290,12 @@ unsigned conversions, and any call that passes floating values. What it showed:
   the helpers take `float` and `double` parameters. 15d-1 therefore cannot
   link a program with ZeroCC's own runtime.
 
+**15d-1 (Sprint 1559).** Landed for `-c` and `-S` (`isa/riscv/riscv32_softfp.c`).
+Slots are reserved only in functions whose IR uses FP, so integer functions
+keep their frames. A call that passes floating values is caught at the
+instruction level (an `fa` register), which covers direct, indirect and
+library calls. Open: frames near 2 KB, `_Float16`, and everything in 15d-2/3.
+
 ## Sequencing
 
 | Order | Work | Why there |

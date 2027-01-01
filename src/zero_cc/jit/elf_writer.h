@@ -287,6 +287,7 @@ typedef struct {
     ElfMachineType machine;
     bool partial_link;             /* ELF64 partial link section conventions */
     bool executable_stack;         /* ELF64 .note.GNU-stack requirement */
+    bool soft_float;               /* RISC-V: declare EF_RISCV_FLOAT_ABI_SOFT */
     bool is_32;                    /* true for 32-bit ELF (ELFCLASS32), false for 64-bit (ELFCLASS64) */
     const char* output_path;
 

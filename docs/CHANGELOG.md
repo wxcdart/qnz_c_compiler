@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1559: Joint 15 slice 15d-1. `zerocc -c`/`-S` for RV32 without F/D now
+  compiles `float` and `double` used inside a function into integer code and
+  helper calls. Floating parameters, returns, calls and linking stay refused.
 - Sprint 1558: fixed two zero_rt soft-float helpers. `__extendsfdf2` returned
   subnormal floats 2^127 times too large, and single and double add/subtract
   returned -0 for (+0) + (-0). `make test-soft-float-helpers` now compares the

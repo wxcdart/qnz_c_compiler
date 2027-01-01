@@ -477,7 +477,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->tu_index = tu_index;
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu;
+    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0;
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
@@ -569,7 +569,7 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
 
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu;
+    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0;
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
@@ -897,7 +897,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     /* Initialize target ISA */
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu;
+    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0;
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
@@ -1856,7 +1856,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         case ISA_RISCV64: reloc_type_data_abs = 2;   /* R_RISCV_64 */ break;
         case ISA_RISCV32: reloc_type_data_abs = 1;   /* R_RISCV_32 */ break;
         default: break;
-    }
+    } elf_ctx.soft_float = comp->out.soft_fp_used;
     if (!opts->emit_asm && !zc_elf_add_constructors(comp, &elf_ctx, reloc_type_data_abs)) {
         fprintf(stderr, "zerocc: error writing ELF startup array\n");
         elf_writer_cleanup(&elf_ctx);
