@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1587: a zero operand of `&&` or `||` is now false. `float` and
+  `double` operands were compared with the first bytes of read-only data
+  instead of 0.0 (all targets except RV32), and zero `__float128`, binary128
+  `long double`, `_Decimal32` and `_Decimal128` operands read as true.
 - Sprint 1586: PE imports now route to `ucrtbase.dll` (UCRT) instead of
   legacy `msvcrt.dll`, from one classifier shared by both PE link paths.
   The built-in `<stdio.h>` wraps `printf`/`scanf` and `stdin`/`stdout`/

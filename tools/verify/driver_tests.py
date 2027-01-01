@@ -1742,6 +1742,26 @@ def main():
             if saved is not None:
                 os.environ["ZC_RV32_MUSL"] = saved
 
+        # Sprint 1587: a zero decimal operand of && / || is false (x86-64).
+        with open(os.path.join(tmp, "dec_logic.c"), "w") as fh:
+            fh.write("int main(void) { volatile _Decimal32 a = 0.00df; volatile _Decimal64 b = 0.00dd;"
+                     " volatile _Decimal128 c = 0.00dl;"
+                     " return (a && 1) + (a || 0) + (b && 1) + (b || 0) + (c && 1) + (c || 0); }\n")
+        expect_program("decimal-zero-logical", [os.path.join(tmp, "dec_logic.c")])
+        with open(os.path.join(tmp, "f16_logic.c"), "w") as fh:
+            fh.write("int main(void) { volatile _Float16 z = 0, n = -(_Float16)0.0, o = 1;\n"
+                     "  int bad = (z && 1) + (n || 0) + (1 && z) + !!z + (z ? 1 : 0); if (n) bad++;\n"
+                     "  return bad + ((o && 1) + (0 || o) != 2); }\n")
+        expect_program("float16-zero-logical", [os.path.join(tmp, "f16_logic.c")])
+        # The other unit's string comes first in .rodata: 0.0 must still be false.
+        with open(os.path.join(tmp, "fp_sentinel.c"), "w") as fh:
+            fh.write('const char *sentinel(void) { return "nonzero rodata first"; }\n')
+        with open(os.path.join(tmp, "fp_logic.c"), "w") as fh:
+            fh.write("const char *sentinel(void); volatile double z = 0.0, n = -0.0; volatile float f = 0;\n"
+                     "int main(void) { return sentinel()[0] == 0 || (z && 1) + (n || 0) + (f && 1) + (1 && z); }\n")
+        expect_program("float-zero-logical-two-units",
+                       [os.path.join(tmp, "fp_sentinel.c"), os.path.join(tmp, "fp_logic.c")])
+
         # -- multi-TU execution ------------------------------------------------
         expect_program("hello2", [src("hello_main.c"), src("hello_impl.c")],
                        expect_out="result=42")

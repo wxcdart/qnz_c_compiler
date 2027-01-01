@@ -135,6 +135,19 @@ int zc_complex_to_scalar(ZeroCCCompiler *c, int addr, const TypeInfo *src_ti,
     return rh;
 }
 
+/* A __float128 / binary128 long double or decimal operand is an object
+ * address or a BID pattern: test the value, not the bits. */
+static int zc_lower_wide_fp_truth(ZeroCCCompiler *c, const TypeInfo *ti, int temp) {
+    if (zc_ti_is_quad(c, ti)) temp = zc_emit_f128_to_bool(c, temp);
+    else if (ti && ti->is_decimal && zc_dec_active(c))
+        temp = zc_emit_dec_to_bool(c, temp, zc_dec_width_ti(ti));
+    else return TEMP_NONE;
+    c->expr.is_float = 0;
+    c->expr.is_64 = 0;
+    c->expr.is_128 = 0;
+    return temp;
+}
+
 /* Logical AND (&&) / OR (||): C99 6.5.13/6.5.14 short-circuit
  * evaluation. The right operand is evaluated ONLY if the left
  * operand does not determine the result (`p && *p` must not
@@ -148,7 +161,11 @@ int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
     {
         const ZeroCCASTNode *lcx = zero_cc_ast_get(arena, node->left);
         TypeInfo *lcx_ti = lcx ? ast_node_get_typeinfo(c, lcx) : NULL;
-        if (zc_ext80_exp_type(c, lcx_ti)) {
+        int wide = zc_lower_wide_fp_truth(c, lcx_ti, lc);
+        if (wide != TEMP_NONE) {
+            lc = wide;
+            lcv.is_float = false; lcv.is_64 = false; lcv.is_128 = false;
+        } else if (zc_ext80_exp_type(c, lcx_ti)) {
             lc = zc_ext80_truth(c, lc, false);
         } else if (lcx_ti && lcx_ti->kind == TYPE_KIND_COMPLEX) {
             /* Sprint 482: a complex operand is true when either part is. */
@@ -160,7 +177,7 @@ int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         lc = zc_i128_truth(c, lc);
     } else if (lcv.is_float) {
         int zero_f = zc_alloc_temp(c);
-        ir_emit_fmov_imm(c, (uint32_t)zero_f, 0.0);
+        ir_emit_fmov_imm(c, (uint32_t)zero_f, (int64_t)zc_rodata_double_offset(c, 0.0));
         int cmp_i = zc_alloc_temp(c);
         ir_emit_cmp(c, lc, zero_f);
         ir_emit_cond_set(c, cmp_i, CC_NE);
@@ -189,7 +206,11 @@ int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
     {
         const ZeroCCASTNode *rcx = zero_cc_ast_get(arena, node->right);
         TypeInfo *rcx_ti = rcx ? ast_node_get_typeinfo(c, rcx) : NULL;
-        if (zc_ext80_exp_type(c, rcx_ti)) {
+        int wide = zc_lower_wide_fp_truth(c, rcx_ti, rc);
+        if (wide != TEMP_NONE) {
+            rc = wide;
+            rcv.is_float = false; rcv.is_64 = false; rcv.is_128 = false;
+        } else if (zc_ext80_exp_type(c, rcx_ti)) {
             rc = zc_ext80_truth(c, rc, false);
         } else if (rcx_ti && rcx_ti->kind == TYPE_KIND_COMPLEX) {
             rc = zc_lower_complex_truth(c, rcx_ti, rc);
@@ -200,7 +221,7 @@ int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         ir_emit_mov_reg(c, rt, zc_i128_truth(c, rc));
     } else if (rcv.is_float) {
         int zero_f = zc_alloc_temp(c);
-        ir_emit_fmov_imm(c, (uint32_t)zero_f, 0.0);
+        ir_emit_fmov_imm(c, (uint32_t)zero_f, (int64_t)zc_rodata_double_offset(c, 0.0));
         ir_emit_cmp(c, rc, zero_f);
         ir_emit_cond_set(c, rt, CC_NE);
         c->expr.is_float = 0;
