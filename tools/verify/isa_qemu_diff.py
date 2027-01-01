@@ -112,7 +112,10 @@ def build_ref(isa, cfg, src, exe, timeout=60):
     if isa == "riscv32" and src.name == "166_atomic_ll_ilp32.c":
         libs.append("-latomic")  # RV32 GCC emits library calls for 64-bit atomics.
     # Old-style `()` calls are not C23; such fixtures name their standard.
-    head = src.read_text(errors="replace").splitlines()[:15]
+    try:
+        head = src.read_text(errors="replace").splitlines()[:15]
+    except OSError:
+        head = []  # the compiler reports the unreadable source
     std = ["-std=gnu17"] if any("isa-ref-std: gnu17" in line for line in head) else []
     return run([cfg["ref"], "-static", "-O2", *std, *cfg.get("ref_flags", []),
                 str(src), "-o", str(exe), *libs], timeout=timeout, text=True)

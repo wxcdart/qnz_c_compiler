@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1606: fixed `make check-claims`, red in CI since Sprint 1603: the ISA
+  harness self-test builds a reference from a file that does not exist.
 - Sprint 1605: `-D'NAME(params)=body'` now defines a function-like macro, as
   GCC does. It used to define a macro literally named `NAME(params)`, so the
   call never expanded. A later `-D` of the same name replaces an earlier one
