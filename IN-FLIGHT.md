@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1551 | [Joint 15 slice 15a, VFP-variant ABI sites ask the float model](in-flight/1551.md) | Instinct compiler lane | claimed | `af78f5877c9efeca4a8c1c23ebaf00fda204081a` | 2027-01-08T00:07:25-05:00 | after 1550 |
+| 1552 | [Joint 6 inventory Part 1b and unsigned bit-field div/mod regression test](in-flight/1552.md) | walter-chang | claimed | `aef7b0f7b015e3db3fe2007c97fc997a0f723afe` | 2027-01-08T00:10:58-05:00 | after 1551 |
 
 ## Parked claims
 
