@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1587 | [Floating operands of && and \|\| test against zero](in-flight/1587.md) | Instinct compiler lane | claimed | `205d37791b96801516a5715a3eb2b32fec87a131` | 2027-01-08T12:03:00-05:00 | 1 after 1582 |
-| 1584 | [__builtin_ms_va_start/end/copy for ms_abi variadics](in-flight/1584.md) | Develop | claimed | `3f975c7e` | 2027-01-08T11:37:00-05:00 | 3 after 1582,1583 |
 | 1585 | [PE entry stub argc/argv from GetCommandLineA](in-flight/1585.md) | Develop | claimed | `3f975c7e` | 2027-01-08T11:37:00-05:00 | 4 after 1582,1584 |
 | 1586 | [UCRT import routing and stdio surface for PE](in-flight/1586.md) | Develop | claimed | `3f975c7e` | 2027-01-08T11:37:00-05:00 | 5 after 1582,1585 |
 

@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2027-01-01 — Updated `abi-sysv-x86_64.md`
+- Sprint 1584: __builtin_ms_va_start/end/copy and __builtin_ms_va_list supported
+
 ## 2027-01-01 — Updated `frontend-and-types.md`, `host-runtime-and-portability.md`
 - Sprint 1583: Windows PE target is LLP64 (4-byte long, 2-byte wchar_t, _WIN32)
 

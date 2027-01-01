@@ -1027,6 +1027,10 @@ static inline ASTRef zero_cc_stmt_typedef_scalar(ZeroCCCompiler *c, ZeroCCASTAre
         if (tname && strcmp(tname, "__builtin_va_list") == 0) {
             ttype = zc_builtin_va_list_type(c);
             c->lex.token_pos++;
+        } else if (tname && strcmp(tname, "__builtin_ms_va_list") == 0) {
+            ZeroCCType ch = zero_cc_type_char();
+            ttype = zero_cc_type_ptr(&ch);
+            c->lex.token_pos++;
         } else if (tname &&
                    (strcmp(tname, "__int128") == 0 || strcmp(tname, "__int128_t") == 0 ||
                     strcmp(tname, "__uint128_t") == 0)) {

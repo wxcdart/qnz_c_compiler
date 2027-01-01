@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1584: `__builtin_ms_va_start`, `__builtin_ms_va_end`,
+  `__builtin_ms_va_copy` and `__builtin_ms_va_list` work in `ms_abi`
+  variadic functions. Before, they were undefined references in the JIT
+  and bogus `msvcrt.dll` imports in PE output.
 - Sprint 1582 (Joint 15, slice 15d-4): RV32 soft float now compiles programs
   that include `<math.h>` (float/double and `long double` conversions work) and
   functions with frames up to 16 KiB instead of about 1.6 KiB.

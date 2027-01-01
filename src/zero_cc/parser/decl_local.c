@@ -295,9 +295,8 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
         }
     }
     /* Use the existing va_list resolver without changing shared type-name lookahead. */
-    bool is_decl_type = is_type_specifier(c, t) ||
-        (t == TK_IDENT && c->lex.token_pos < c->lex.token_count &&
-         strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__builtin_va_list") == 0);
+    bool is_decl_type = is_type_specifier(c, t) || (t == TK_IDENT && c->lex.token_pos < c->lex.token_count &&
+        strncmp(c->lex.tokens[c->lex.token_pos].str_val, "__builtin_", 10) == 0 && strstr(c->lex.tokens[c->lex.token_pos].str_val, "va_list"));
     /* C23 `auto` with a non-identifier declarator (`auto *p = &x;`): after
      * consuming `auto`, the next token may be `*` (pointer), `(`
      * (function pointer), etc. Force a type-specifier token so the normal

@@ -692,6 +692,10 @@ static inline ZeroCCType zero_cc_resolve_base_type(ZeroCCCompiler *c, ZeroCCTokT
     }
     if (type_name) {
         if (strcmp(type_name, "__builtin_va_list") == 0) return zc_builtin_va_list_type(c);
+        if (strcmp(type_name, "__builtin_ms_va_list") == 0) {
+            ZeroCCType ch = zero_cc_type_char();
+            return zero_cc_type_ptr(&ch);
+        }
         /* GNU __int128 / __uint128_t (Sprint 109): 16-byte scalar base. */
         if (strcmp(type_name, "__int128") == 0 || strcmp(type_name, "__int128_t") == 0)
             return zero_cc_type_int128();

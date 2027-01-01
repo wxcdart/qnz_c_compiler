@@ -20,6 +20,44 @@
 #include "zero_cc/ir/lowering/sysv_vaarg.h"
 
 int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *node) {
+        /* Sprint 1584: Win64 __builtin_ms_va_start/end/copy. The ms va_list
+         * is a char* cursor over the homed shadow space and the caller's
+         * stack arguments: rcx/rdx/r8/r9 are homed at rbp+16..rbp+40 by
+         * the variadic spill, stack arguments follow at rbp+48, and every
+         * argument (FP included, duplicated into the GP register by the
+         * caller) occupies one 8-byte slot. ap starts just past the named
+         * positional slots, counting a hidden sret pointer first. */
+        if (node->flags >= 1 && node->flags <= 3) {
+            ZeroCCFunction *mfn = zero_cc_get_current_fn(c);
+            if (node->flags == 2) { /* ms_va_end: evaluate ap, no state */
+                (void)lower_expr(c, arena, node->left);
+                c->expr.is_float = 0;
+                return VREG_0;
+            }
+            if (node->flags == 3) { /* ms_va_copy(dst, src): pointer copy */
+                int dst = zero_cc_lower_lvalue_addr(c, arena, node->left);
+                int src = lower_expr(c, arena, node->right);
+                if (dst != TEMP_NONE) ir_emit_store_64(c, src, dst);
+                c->expr.is_float = 0;
+                return VREG_0;
+            }
+            if (!mfn || (!mfn->is_ms_abi && !c->is_win64_abi)) {
+                diag_report_error_at_token(c, "__builtin_ms_va_start is only valid in an ms_abi variadic function");
+                c->expr.is_float = 0;
+                return VREG_0;
+            }
+            int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
+            if (ap_addr != TEMP_NONE) {
+                int named = (int)zc_group_current_result(c, &mfn->return_type).reserved_gp
+                          + (int)mfn->param_count;
+                if (mfn->has_variadic_chain) named -= (int)mfn->nested_captured_count;
+                int cur = zc_alloc_temp(c);
+                ir_emit_lea(c, cur, BE(c)->fp_reg, 16 + 8 * named);
+                ir_emit_store_64(c, cur, ap_addr);
+            }
+            c->expr.is_float = 0;
+            return VREG_0;
+        }
         /* va_start(ap, last) - initialize the ABI-correct va_list.
          *
          * The callee prologue spilled ALL argument registers into a 16-slot save area above the locals

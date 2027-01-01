@@ -156,8 +156,9 @@ Limits/companions: glibc steps overflow by 16 vs zerocc 8B packing — overflow 
 emitted. Argument registers of a call come from `zc_call_conv` (`call_conv.h`),
 chosen by the callee. `rsi` and `rdi` are saved by the prologue but never hold a
 value across a call (`call_clobbered_gpr_mask`). Still open: `xmm6` to `xmm15`
-are not preserved around System V calls, and `__builtin_ms_va_start` is not
-supported on the Linux host.
+are not preserved around System V calls. `__builtin_ms_va_start`/`_end`/`_copy`
+and `__builtin_ms_va_list` (a `char *` cursor over the homed shadow space and
+stack arguments, one 8-byte slot per argument) are supported since Sprint 1584.
 
 - **Integer `_Complex` return capture (Sprint 1449)**: `lower_call_complex_ret` (`ir/lowering/complex_abi.c`) saves `VREG_0`/`VREG_2` before emitting `ir_emit_lea` for the stack materialization object so register allocation cannot clobber the return register on high-argument calls (`cint ret-L7` on AArch64, RV64, and AArch32).
 - **AArch64 `_Complex double` HFA stack alignment (Sprint 1450)**: `zc_a64_hfa_classify` (`ir/lowering/a64_var_hfa.h`) uses `hfa.lane_bytes` (8 for `_Complex double`) rather than `type_align(type)` (16) for `stack_alignment_slots`, clearing all 20 `aarch64 cdouble` overflow rows (`fixed-D6..D9`, `fixed-F6..F9`, `ind-D7`, `vn-D7`).

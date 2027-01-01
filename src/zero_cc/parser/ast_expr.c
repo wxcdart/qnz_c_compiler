@@ -845,13 +845,19 @@ ASTRef parse_primary_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena) {
                 return va_arg_ref;
             }
 
-            /* Check for __builtin_va_start(ap, last) - special variadic start initialization */
-            if (strcmp(tok->str_val, "__builtin_va_start") == 0) {
+            /* __builtin_va_start(ap, last) and the Win64 forms
+             * __builtin_ms_va_start/end/copy (Sprint 1584): same node,
+             * flags 1 = ms start, 2 = ms end, 3 = ms copy. */
+            int ms_va_kind = strcmp(tok->str_val, "__builtin_ms_va_start") == 0 ? 1
+                           : strcmp(tok->str_val, "__builtin_ms_va_end") == 0 ? 2
+                           : strcmp(tok->str_val, "__builtin_ms_va_copy") == 0 ? 3 : 0;
+            if (ms_va_kind || strcmp(tok->str_val, "__builtin_va_start") == 0) {
                 c->lex.token_pos++; /* skip __builtin_va_start */
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) c->lex.token_pos++; /* skip '(' */
 
                 ASTRef va_start_ref = zero_cc_ast_alloc_node(arena, NODE_VA_START);
                 ZeroCCASTNode *va_start_node = zero_cc_ast_get(arena, va_start_ref);
+                va_start_node->flags = (uint16_t)ms_va_kind;
 
                 /* Parse the va_list argument (ap) */
                 va_start_node->left = parse_assignment_ast(c, arena);
