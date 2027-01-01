@@ -30,6 +30,7 @@
 #include "zero_cc/ir/ir_arena.h"
 #include "zero_cc/jit/elf_writer.h"
 #include "zero_cc/isa/isa_backend.h"
+#include "zero_cc/isa/target_traits.h"
 #include "zero_cc/parser/decl_struct.h"  /* zero_cc_parse_struct_body (Sprint 114: was transitive via compile.h) */
 
 #include "zero_cc/types/global_vars.h"
@@ -1190,6 +1191,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
      * command below, which discovers its prefix - see zc_rv32_musl_prefix.) */
     const char *linker = "gcc";
     const char *abi_flags = "-no-pie";
+    char arm_flags[96];
     const char *static_flag = "";   /* cross targets need a static binary to run under QEMU */
     if (target_isa == ISA_X86_64) {
         if (opts->is_shared) abi_flags = "-shared -Wl,-z,text";
@@ -1216,7 +1218,9 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
         if (opts->is_thumb) {
             abi_flags = "-mthumb";
         } else {
-            abi_flags = "-mabi=aapcs-linux -march=armv7ve -mfloat-abi=hard";
+            snprintf(arm_flags, sizeof(arm_flags), "-mabi=aapcs-linux -march=armv7ve %s",
+                     zero_cc_get_target_traits(target_isa)->system_cc_float_flag);
+            abi_flags = arm_flags;
         }
         static_flag = "-static";
     }
@@ -1256,9 +1260,9 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
 
     if (target_isa == ISA_RISCV32 && opts->is_shared) {
         snprintf(cmd, sizeof(cmd),
-                 "riscv64-linux-gnu-gcc -march=rv32gc -mabi=ilp32d -shared -Wl,-z,text -nostdlib "
+                 "riscv64-linux-gnu-gcc -march=rv32gc %s -shared -Wl,-z,text -nostdlib "
                  "%s -o %s%s%s 2>&1",
-                 all_objs, output, lib_args, gc_args);
+                 zero_cc_get_target_traits(target_isa)->system_cc_float_flag, all_objs, output, lib_args, gc_args);
     } else if (target_isa == ISA_RISCV32) {
         char musl_prefix[512];
         if (zc_rv32_musl_prefix(musl_prefix, sizeof musl_prefix, true) != ZC_RV32_MUSL_OK) {
@@ -1281,11 +1285,12 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
             snprintf(rt_arg, sizeof(rt_arg), " %s", rt_path);
         }
         snprintf(cmd, sizeof(cmd),
-                 "riscv64-linux-gnu-gcc -march=rv32gc -mabi=ilp32d -static -no-pie -Wl,-m,elf32lriscv -nostdlib "
+                 "riscv64-linux-gnu-gcc -march=rv32gc %s -static -no-pie -Wl,-m,elf32lriscv -nostdlib "
                  "%s/lib/crt1.o %s/lib/crti.o "
                  "%s "
                  "%s/lib/libc.a %s/lib/libgcc.a%s %s/lib/crtn.o "
                  "-o %s%s%s 2>&1",
+                 zero_cc_get_target_traits(target_isa)->system_cc_float_flag,
                  musl_prefix, musl_prefix,
                  all_objs,
                  musl_prefix, musl_prefix, rt_arg, musl_prefix,

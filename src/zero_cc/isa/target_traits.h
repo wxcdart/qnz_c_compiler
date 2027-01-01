@@ -101,7 +101,12 @@ struct TargetTraits {
     uint8_t   max_promoted_int_params;             /* max integer parameters eligible for register promotion (3 on x86-64, else int_arg_regs) */
     uint16_t  elf_machine;         /* EM_X86_64(62), EM_AARCH64(183), EM_ARM(40), EM_RISCV(243) */
     uint8_t   elf_class;           /* 1 = ELFCLASS32, 2 = ELFCLASS64 */
-    uint32_t  elf_flags;           /* EF_ARM_EABI_VER5, EF_RISCV_FLOAT_ABI_DOUBLE, etc. */
+    uint32_t  elf_flags;           /* object e_flags: EF_ARM_EABI_VER5, EF_RISCV_FLOAT_ABI_DOUBLE */
+    /* Float model (Joint 15). Every target is hard float today; soft float is
+     * selected from driver options in later slices. */
+    bool      hard_float;          /* float/double are computed and held in FP registers */
+    bool      vfp_arg_bank;        /* AAPCS32 VFP variant: non-variadic FP args in s/d registers */
+    const char *system_cc_float_flag; /* float ABI option for a system-cc link, or NULL */
     uint32_t  dwarf_addr_reloc;    /* Target relocation type for pointer/address in DWARF */
     uint32_t  dwarf_sec_reloc;     /* Target relocation type for section offset in DWARF */
     uint8_t   dwarf_fp_reg;        /* DWARF register number for frame pointer (6 on x86-64, 29 on aarch64, 11 on aarch32, 8 on riscv) */
@@ -195,6 +200,7 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                 .elf_machine = 62,  /* ELF_MACHINE_X86_64 */
                 .elf_class = 2,    /* ELF_CLASS_64 */
                 .elf_flags = 0,
+                .hard_float = true,
                 .dwarf_addr_reloc = 1,   /* R_X86_64_64 */
                 .dwarf_sec_reloc = 10,  /* R_X86_64_32 */
                 .dwarf_fp_reg = 6,      /* %rbp */
@@ -267,6 +273,7 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                 .elf_machine = 183, /* ELF_MACHINE_AARCH64 */
                 .elf_class = 2,    /* ELF_CLASS_64 */
                 .elf_flags = 0,
+                .hard_float = true,
                 .dwarf_addr_reloc = 257, /* R_AARCH64_ABS64 */
                 .dwarf_sec_reloc = 258,  /* R_AARCH64_ABS32 */
                 .dwarf_fp_reg = 29,      /* x29 */
@@ -341,6 +348,9 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                 .elf_machine = 40,  /* ELF_MACHINE_ARM */
                 .elf_class = 1,    /* ELF_CLASS_32 */
                 .elf_flags = 0x05000000u, /* ZC_EF_ARM_EABI_VER5 */
+                .hard_float = true,
+                .vfp_arg_bank = true,
+                .system_cc_float_flag = "-mfloat-abi=hard",
                 .dwarf_addr_reloc = 2,   /* R_ARM_ABS32 */
                 .dwarf_sec_reloc = 2,    /* R_ARM_ABS32 */
                 .dwarf_fp_reg = 11,      /* r11 */
@@ -414,6 +424,7 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                 .elf_machine = 243, /* ELF_MACHINE_RISCV */
                 .elf_class = 2,    /* ELF_CLASS_64 */
                 .elf_flags = 4,     /* EF_RISCV_FLOAT_ABI_DOUBLE */
+                .hard_float = true,
                 .dwarf_addr_reloc = 2,   /* R_RISCV_64 */
                 .dwarf_sec_reloc = 1,    /* R_RISCV_32 */
                 .dwarf_fp_reg = 8,       /* s0 / fp */
@@ -487,7 +498,9 @@ static inline const TargetTraits *zero_cc_get_target_traits(ZeroCCISA isa) {
                 .max_promoted_int_params = 8,
                 .elf_machine = 243, /* ELF_MACHINE_RISCV */
                 .elf_class = 1,    /* ELF_CLASS_32 */
-                .elf_flags = 0,
+                .elf_flags = 4,     /* EF_RISCV_FLOAT_ABI_DOUBLE */
+                .hard_float = true,
+                .system_cc_float_flag = "-mabi=ilp32d",
                 .dwarf_addr_reloc = 1,   /* R_RISCV_32 */
                 .dwarf_sec_reloc = 1,    /* R_RISCV_32 */
                 .dwarf_fp_reg = 8,       /* s0 / fp */

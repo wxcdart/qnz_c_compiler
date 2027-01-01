@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1550: Joint 15 slice 15a, first part. Float ABI facts (hard float,
+  VFP argument bank, object `e_flags`, system-link float option) now come from
+  `TargetTraits`. No behavior change: `-c` and `-S` output over the test
+  corpus is identical on all six targets.
+
 - Sprint 1549: a `-none-`/`-elf`/`-baremetal` triple now builds a bare-metal
   image with the `zero_rt` startup. Without `--baremetal` it linked a Linux
   program; with it, no startup code, so a Thumb image never reached `main`.

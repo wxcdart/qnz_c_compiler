@@ -4,7 +4,7 @@ title: ZeroCC Own Linker (T2) - ELF Reader, ar Reader, Static ET_EXEC Output (al
 description: ZeroCC's static ELF linker and archive tools for five targets, including relocations, entry stubs, static PIE, and the make test-linker gate.
 resource: linker
 tags: [linker, elf, ar, aot, x86-64, aarch64, aarch32, riscv64, riscv32, relocations, zero-rt, static-pie, thunks]
-timestamp: 2026-12-31T18:19:46Z
+timestamp: 2027-01-01T04:55:00Z
 generated: pi-agent
 verified: engineering-lead
 status: active
@@ -35,6 +35,9 @@ addend from the target section of an `SHT_REL` record. `SHT_RELA` keeps
 its explicit addend. The linker gate covers positive, negative, and zero
 addends with both ordinary and garbage-collected links, including mixed
 REL/RELA objects (Sprint 1200).
+
+ZeroCC's own ARM objects carry no such attributes and their `e_flags` is the
+EABI5 value from the target table (see [target-model](./target-model.md)).
 
 For hosted ARM32 executables, the linker reads the public file-scope
 `aeabi` build attributes from direct objects and selected archive members.

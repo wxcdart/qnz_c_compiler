@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-01T04:20:00Z
+timestamp: 2027-01-01T04:55:00Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -30,7 +30,7 @@ hardware or a Cortex-M emulator.
 
 | Profile | How you ask today | What you get today | Planned |
 |---|---|---|---|
-| x86-64, AArch64, RV64GC | `--target` | Hard float | 15a moves the decision into the table |
+| x86-64, AArch64, RV64GC | `--target` | Hard float | 15a (first part landed) |
 | ARMv7-A (`aarch32`) | `--target aarch32` | A32, hard float (VFP) | 15a |
 | RV32GC (`ilp32d`) | `--target riscv32` | Hard float | 15a |
 | RV32 without F/D (`ilp32`) | `-march=rv32imac`, `-mabi=ilp32` | **Flags ignored.** F/D instructions; faults on such a core | 15b error, 15d soft float |
@@ -45,6 +45,11 @@ Single-precision hardware float on Cortex-M4 is not planned.
 
 All ARM outputs predefine `__ARM_ARCH_7A__`, including Cortex-M requests, and no
 target predefines `__SOFTFP__`, `__ARM_FP` or `__riscv_flen`.
+
+Since Sprint 1550 `isa/target_traits.h` holds the float facts per ISA
+(`hard_float`, `vfp_arg_bank`, `system_cc_float_flag`, object `elf_flags`).
+Every row is hard float and no flag changes them yet. Lowering, `va_arg` and
+the emitters still assume it from the ISA.
 
 ## Axis 2: environment
 

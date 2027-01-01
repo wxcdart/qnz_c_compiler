@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2027-01-01 — Updated `target-model.md`, `isa-backends.md`, `own-linker.md`
+- Sprint 1550: float ABI facts moved into the target table
+
 ## 2027-01-01 — Updated `target-model.md`, `own-linker.md`
 - Sprint 1549: board triples link the bare-metal runtime and startup
 

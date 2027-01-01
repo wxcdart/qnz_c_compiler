@@ -4,6 +4,7 @@
  */
 
 #include "zero_cc/jit/elf_writer.h"
+#include "zero_cc/isa/target_traits.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -425,6 +426,15 @@ static size_t elf_writer_get_output_size_32(ElfWriterCtx* ctx) {
     return offset;
 }
 
+/* e_flags for an object: the ISA's entry in the target table. */
+static uint32_t elf_target_flags(int machine, bool elf64) {
+    if (machine == ELF_MACHINE_RISCV)
+        return zero_cc_get_target_traits(elf64 ? ISA_RISCV64 : ISA_RISCV32)->elf_flags;
+    if (machine == ELF_MACHINE_ARM)
+        return zero_cc_get_target_traits(ISA_AARCH32)->elf_flags;
+    return 0;
+}
+
 static bool elf_writer_write_to_buffer_32(ElfWriterCtx* ctx, uint8_t* buffer,
                                          size_t buffer_size, size_t* written) {
     if (!ctx || !buffer) {
@@ -458,19 +468,9 @@ static bool elf_writer_write_to_buffer_32(ElfWriterCtx* ctx, uint8_t* buffer,
     ehdr->e_version = ELF_VERSION_CURRENT;
     ehdr->e_entry = 0;
     ehdr->e_phoff = 0;
-    if (ctx->machine == ELF_MACHINE_RISCV) {
-        /* Both RISC-V backends use the double-float ABI: the rv32 backend
-           passes float args in fa0-fa7 (ilp32d), and ZeroCC's own linker
-           already stamps rv32/rv64 executables with FLOAT_ABI_DOUBLE
-           (linker_reloc.h default_elf_flags=4). Declaring soft-float here
-           made GNU ld reject mixed links with ilp32d GCC objects
-           ("can't link soft-float modules with double-float modules"). */
-        ehdr->e_flags = ZC_EF_RISCV_FLOAT_ABI_DOUBLE;
-    } else if (ctx->machine == ELF_MACHINE_ARM) {
-        ehdr->e_flags = ZC_EF_ARM_EABI_VER5;
-    } else {
-        ehdr->e_flags = 0;
-    }
+    /* ilp32d and lp64d: a soft-float mark makes GNU ld reject mixed links
+       with hard-float GCC objects. */
+    ehdr->e_flags = elf_target_flags(ctx->machine, false);
     ehdr->e_ehsize = sizeof(Elf32Header);
     ehdr->e_phentsize = 0;
     ehdr->e_phnum = 0;
@@ -860,15 +860,7 @@ bool elf_writer_write_to_buffer(ElfWriterCtx* ctx, uint8_t* buffer,
     // RISC-V must declare the floating-point ABI. The system cross libc targets
     // double-float (lp64d/ilp32d); leaving e_flags=0 (soft-float) makes the
     // linker reject the link. See EF_RISCV_FLOAT_ABI_* in elf_writer.h. (Sprint 41)
-    if (ctx->machine == ELF_MACHINE_RISCV) {
-        /* See the Elf32 writer above: both RISC-V backends are double-float
-           ABI (rv32 = ilp32d, rv64 = lp64d). */
-        ehdr->e_flags = ZC_EF_RISCV_FLOAT_ABI_DOUBLE;
-    } else if (ctx->machine == ELF_MACHINE_ARM) {
-        ehdr->e_flags = ZC_EF_ARM_EABI_VER5;
-    } else {
-        ehdr->e_flags = 0;
-    }
+    ehdr->e_flags = elf_target_flags(ctx->machine, true);
 
     // e_ehsize
     ehdr->e_ehsize = sizeof(Elf64Header);

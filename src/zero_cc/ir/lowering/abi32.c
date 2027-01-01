@@ -1,6 +1,7 @@
 /* 32-bit call ABI layer. See abi32.h. */
 
 #include "zero_cc/ir/lowering/abi32.h"
+#include "zero_cc/isa/target_traits.h"
 
 #define A32_CORE_REGS 4
 #define RV32_CORE_REGS 8
@@ -96,7 +97,10 @@ int abi32_assign(Abi32Isa isa, const Abi32Arg *args, int n, int variadic,
      * registers with no even rule and splits a doubleword scalar between a7
      * and the stack. */
     int even = close, split = !close;
-    int vfp_open = (isa == ABI32_ISA_AARCH32) && !variadic;
+    const TargetTraits *traits = zero_cc_get_target_traits(
+        isa == ABI32_ISA_AARCH32 ? ISA_AARCH32 : ISA_RISCV32);
+    int vfp_args = traits->vfp_arg_bank && !variadic;
+    int vfp_open = vfp_args;
     for (int i = 0; i < n; i++) {
         Abi32Loc *l = &out->locs[i];
         l->kind = ABI32_LOC_CORE; l->first = 0; l->nregs = 0; l->offset = 0;
@@ -119,7 +123,7 @@ int abi32_assign(Abi32Isa isa, const Abi32Arg *args, int n, int variadic,
                 nsaa += sz;
                 continue;
             }
-            if (isa == ABI32_ISA_AARCH32 && !variadic) {
+            if (vfp_args) {
                 /* VFP closed earlier by an overflow: stack, never core. */
                 uint32_t sz = cls == ABI32_FP32 ? 4 : 8;
                 nsaa = a32_up(nsaa, sz);

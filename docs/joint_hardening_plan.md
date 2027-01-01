@@ -1187,7 +1187,13 @@ sprint. The inventory already turned up two, fixed ahead of 15a: x86-64 math
 builtins returning wrong values (Sprint 1544) and builtin result types lost in
 `sizeof`/`__typeof__`/`_Generic` (Sprint 1545).
 
-15a is not started. Unexamined: RV64 without F/D and AArch64
+15a is partly done. Sprint 1550 put the float facts in `TargetTraits` and
+routed object `e_flags`, the AAPCS32 VFP argument bank, the d14/d15 save and
+the system-link float option through them, with `-c` and `-S` output identical
+on all six targets. Still open in 15a: the `ISA_AARCH32`/`ISA_RISCV32` tests in
+`call.c`, `core.c` and `varargs.c`, the remaining emitter and runtime-selection
+sites, and the built-in linker's default flags (`linker_reloc.h` gives ARM the
+soft-float bit 0x200). Unexamined: RV64 without F/D and AArch64
 `-mgeneral-regs-only`.
 
 ## Sequencing

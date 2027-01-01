@@ -13,6 +13,7 @@ static void aarch32_emit_load_fp_asm(ZeroCCCompiler *c, int dst, int base, int32
 
 /* Text twin of aarch32_emit_fp_scratch_save. */
 static void aarch32_emit_fp_scratch_save_asm(ZeroCCCompiler *c, const char *op, FILE *out) {
+    if (!zc_target_traits(c)->hard_float) return;
     int base = zero_cc_frame_base_reg(c);
     for (int i = 0; i < 2; i++) {
         int32_t off = zero_cc_frame_disp(c, -(ZC_A32_FP_SAVE_SLOT - 8 * i));
