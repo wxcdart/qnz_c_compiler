@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1565: refreshed `docs/zero-rt-plan.md` to the landed state
+  (Linux/bare-metal phases done, wide-atomic parity 908/909 landed,
+  PE/Mach-O writers and Win64 `ms_abi` landed, no Windows/macOS
+  `zero_rt` OS layer; Windows sequencing owned by `docs/windows.md`).
+  Docs only.
 - Sprint 1564: at `-O2` on 32-bit targets, copying a struct from a pointer,
   changing the copy and then reading the original could return the changed
   value. Load forwarding now drops copies of a redefined temporary.

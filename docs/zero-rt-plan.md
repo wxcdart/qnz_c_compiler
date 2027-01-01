@@ -1,142 +1,310 @@
 # zero_rt — ZeroCC's Self-Contained Cross-Platform Runtime (T3 Plan)
 
-**Status**: PHASE 0 & PHASE 1 COMPLETE (x86-64, AArch64, RISC-V64 verified; Windows/macOS next)
-**Related**: `docs/fragility-analysis.md` (T2/T3 tiers), `docs/okf/isa-backends.md` (backend vtable pattern), `docs/okf/abi-sysv-x86_64.md`, `docs/okf/zero-rt.md`
+**Status** (refreshed Sprint 1565, verified against `origin/main` at
+claim time; recheck before relying): Linux and bare-metal phases are
+landed and in daily use. The Windows and macOS compiler/linker pieces
+this plan originally sequenced as Phase 2/3 have largely landed
+separately (PE/COFF and Mach-O writers, Win64 `ms_abi`, SEH unwind);
+what has **not** landed is a `zero_rt` OS layer for either platform —
+there is no `zero_rt/windows/` or `zero_rt/darwin/` today. Windows
+sequencing and its evidence bar are owned by
+[`docs/windows.md`](./windows.md), not by this page. Active and parked
+claims live in [`IN-FLIGHT.md`](../IN-FLIGHT.md); this page does not
+restate volatile claim status.
+
+**Related**: [`docs/okf/zero-rt.md`](./okf/zero-rt.md) (the detailed,
+kept-current runtime record — link paths, helper ABIs, entry routing),
+[`docs/windows.md`](./windows.md),
+[`docs/joint_hardening_plan.md`](./joint_hardening_plan.md),
+[`docs/okf/isa-backends.md`](./okf/isa-backends.md)
 
 ---
 
 ## 1. Purpose
 
-`zero_rt` is a minimal C runtime **owned by ZeroCC**, with **no dependency on musl or any platform C library**, that lets ZeroCC-linked programs run self-contained on:
+`zero_rt` is a minimal C runtime **owned by ZeroCC**, with **no
+dependency on musl or any platform C library**, that lets
+ZeroCC-linked programs run self-contained where it has an OS layer:
 
-- **Linux** (ELF, `syscall` instruction)
-- **Windows** (PE/COFF, kernel32.dll)
-- **macOS** (Mach-O, Mach `syscall` instruction)
+- **Linux** (ELF, `syscall` instruction) — landed, all five ISAs
+  (x86-64, AArch64, AArch32, RISC-V64, RISC-V32).
+- **Bare metal** (linker scripts, BSP/UART/semihosting boundary) —
+  landed; see the bare-metal section of `docs/okf/zero-rt.md`.
+- **Windows** (PE/COFF) and **macOS** (Mach-O) — compiler and linker
+  support exists (see §7), but no `zero_rt` OS layer yet; hosted
+  programs there use the platform CRT/imports, not `zero_rt`.
 
-It is the *default floor* runtime. musl (vendored at `third_party/vendor/musl/musl-1.2.6`, pristine) remains available as an **optional full-stdio library on Linux** (`-lmusl`-style) for programs needing `fopen`/`scanf`/locale.
+It is the *default floor* runtime, not the only one. Three distinct
+things must not be conflated (the OKF page tabulates them):
+
+1. **Full `zero_rt` archive** — own-linker without a sysroot: startup,
+   supported libc-like routines, and compiler helpers. No general
+   libm on this path.
+2. **Bundled musl sysroot** (`make sysroot`) — musl provides startup
+   and libc **including math** (`libc.a`; `libm.a` is an empty
+   compatibility archive in the verified packages), and the slim
+   `libzerort.a` supplies compiler helpers only, not a second
+   allocator or stdio. A green GNU-interop run is not evidence for
+   this bundled no-GCC path, and vice versa.
+3. **Compiler-support helper set** — for system-linker/JIT and ELF
+   `-shared` links, only the helper modules link
+   (`build/lib/zero_rt_pic.a`, `build/lib/libzero_rt.so`, Sprint
+   1513), so a ZeroCC-built `.so` never interposes host libc
+   `malloc`/`free`/`errno`/stdio or leaks `zc_*` helpers into
+   `.dynsym`.
+
+musl (vendored at `third_party/vendor/musl/musl-1.2.6`, pristine)
+remains the full-libc option on Linux via the sysroot path above.
 
 ## 2. Rationale
 
-musl cannot serve as a cross-platform runtime because two layers are hard-wired to Linux:
+musl cannot serve as a cross-platform runtime because two layers are
+hard-wired to Linux:
 
-1. **Syscall boundary** — `arch/x86_64/syscall_arch.h` emits a raw `syscall` instruction with the Linux ABI (number in `rax`, args in `rdi/rsi/rdx/r10/r8/r9`). That instruction enters ring 0; only a Linux kernel answers it. A user-mode API like kernel32.dll *cannot* interpose.
-2. **Binary format** — musl links ELF; Windows loads PE/COFF, macOS loads Mach-O.
+1. **Syscall boundary** — `arch/x86_64/syscall_arch.h` emits a raw
+   `syscall` instruction with the Linux ABI (number in `rax`, args in
+   `rdi/rsi/rdx/r10/r8/r9`). That instruction enters ring 0; only a
+   Linux kernel answers it. A user-mode API like kernel32.dll
+   *cannot* interpose.
+2. **Binary format** — musl links ELF; Windows loads PE/COFF, macOS
+   loads Mach-O.
 
-Therefore the Windows/macOS "libc" must be a thin, ZeroCC-owned OS-boundary layer — and generalizing that layer to all platforms (instead of musl-on-Linux / zero_rt-elsewhere) gives one runtime core, three thin backends, and no fork of a 100k-LOC codebase.
+Therefore a Windows/macOS "libc" would have to be a thin,
+ZeroCC-owned OS-boundary layer — and generalizing that layer to all
+platforms (instead of musl-on-Linux / zero_rt-elsewhere) gives one
+runtime core, thin backends, and no fork of a 100k-LOC codebase.
+That rationale still stands; the sequencing conclusion changed:
+Windows went MinGW-w64/UCRT-first (`docs/windows.md`), so a
+kernel32-only `zero_rt` floor there is no longer the next step, and
+no slice of it is queued by this page.
 
-**Design precedent**: the same shape as the existing `ZeroCCISABackend` vtable — portable core + per-target backends — applied to the OS boundary instead of the ISA.
+**Design precedent**: the same shape as the existing
+`ZeroCCISABackend` vtable — portable core + per-target backends —
+applied to the OS boundary instead of the ISA.
 
-## 3. Architecture
+## 3. Architecture (as built)
 
 ```
 zero_rt/                          # repo-root runtime (not src/zero_cc/rt/)
   core/        # portable C, no direct OS calls
   #   heap.c     first-fit free-list over a growable arena
-  #   stdio.c    puts / printf subset; integer formatting
-  #   dtoa       float formatting for %f/%e/%g (vendored Ryū, see §5)
+  #   stdio.c    puts / printf subset incl. float formatting (Ryū, §5)
   #   string.c   memcpy / memset / strlen / strcmp / strcpy
-  #   exit.c     exit(), atexit list
-  #   int128.c   __int128 arithmetic (incl. rv32 __divdi3/__moddi3 quartet)
-  #   soft_float.c / soft_quad.c   software FP helpers
+  #   exit.c     exit(), _exit/_Exit, atexit list
+  #   int128.c   __int128 arithmetic (incl. 32-bit div/mod quartets)
+  #   soft_float.c / soft_quad.c / soft_decimal.c   software FP helpers
+  #   atomic.c   wide whole-object atomics (Sprint 909, §6)
+  #   complex/   complex.c (__muldc3/__mulsc3/__mulxc3, __divdc3, ...)
   #   asan.c / san_report.c        target-side sanitizer instrumentation
   #   thread.c / errno.c / pgo.c
+  #   aeabi_ldivmod.S / aeabi_uldivmod.S   ARM EABI division helpers
   linux/       # Linux: os.c (__syscallN inline-asm + syscall-number tables)
   baremetal/   # Baremetal: os.c, startup.c, uart.c/uart.h
-  complex/     # complex.c (__muldc3/__mulsc3/__mulxc3, __divdc3)
-  dlfcn/       # in-process ELF dynamic loader (dynlink.c, dlfcn.c)
-  jit/         # asan_host.c, san_report_host.c (JIT ASan host side)
+  dlfcn/       # in-process ELF dynamic loader (dynlink.c, dlfcn.c);
+  #              dlfcn_win32.h / dlfcn_darwin.h are loader-side headers,
+  #              not a Windows/macOS OS layer
+  jit/         # asan_host.c, asan_heap_musl.c, san_report_host.c
   rt_os.h      # OS-boundary interface header
 ```
 
-### OS boundary (the entire per-OS surface)
+The runtime is compiled by `zerocc` itself and archived with
+`zerocc --ar`. `make all` builds the full archives
+(`zero_rt.a`, `zero_rt_aarch64.a`, `zero_rt_aarch32.a`,
+`zero_rt_riscv64.a`, `zero_rt_riscv32.a`), the bare-metal archives
+(`zero_rt_baremetal{,_rv32,_arm,_thumb}.a`), and the PIC helper set
+(`zero_rt_pic.a`, `libzero_rt.so`). A runtime archive, a bundled
+sysroot, and a verified packaged target are three distinct things;
+only the last is a support claim.
 
-| Op | Linux | macOS | Windows |
+### OS boundary (the entire per-OS surface, where one exists)
+
+| Op | Linux (landed) | Bare metal (landed) | macOS / Windows (no zero_rt layer) |
 |---|---|---|---|
-| write | `syscall 1` | `syscall 0x200000EB` | `WriteFile(GetStdHandle(-11))` |
-| exit | `syscall 60` | `syscall 0x2000005D` | `ExitProcess` |
-| grow heap | `brk` / `mmap` | `brk` / `mmap` | `HeapAlloc` / `VirtualAlloc` |
-| entry stack | `[argc][argv…][envp…]` | same layout | `PROCESS_PARAMETERS` block |
+| write | `syscall` write | UART / semihosting | platform CRT/imports today |
+| exit | `syscall` exit_group | halt / semihosting exit | platform CRT/imports today |
+| grow heap | `brk` / `mmap` | physical SRAM arena | platform CRT/imports today |
+| entry | own-linker `_start` stub → `zeroc_main_wrapper` | BSP startup | PE/Mach-O entry + CRT startup |
 
-## 4. Platform cost table (asymmetric — the planning insight)
+## 4. Platform cost table (original planning insight, outcome noted)
 
-| Target | Compiler ABI work | T2 linker work | zero_rt OS layer |
+| Target | Compiler ABI work | Linker work | zero_rt OS layer |
 |---|---|---|---|
-| **Linux** | none (done) | ELF writer (planned) | trivial number table |
-| **macOS** | **~none** — Apple x86-64 follows SysV AMD64 (arg regs, 16-byte alignment, sret rules); arm64 follows AAPCS like Linux. *Verify red-zone allowance against Apple's 64-bit Intel ABI guide before Phase 2.* | **Mach-O writer** (new format: `__TEXT,__text`, `LC_SEGMENT_64`, `LC_ENTRY_POINT`) | Mach number table (asm file shared with Linux) |
-| **Windows** | **the big one** — arg regs `rcx/rdx/r8/r9`, **no red zone**, `rbx`/`rbp` freely allocatable → new ABI vtable in the compiler | **PE/COFF writer** (new format + import tables) | kernel32 wrappers |
+| **Linux** | done | ELF own linker done (incl. ET_DYN `-shared`, Sprint 1520–1522) | done, five ISAs |
+| **macOS** | SysV-like x86-64 / AAPCS arm64; no separate ABI vtable landed | Mach-O writer landed (`MH_EXECUTE`/`MH_DYLIB`/`MH_OBJECT`, `make test-macho` structural) | **not landed**; native execution unverified |
+| **Windows** | Win64 `ms_abi` landed (Sprint 253; matrix/boundary rows through Sprint 1346, SEH unwind default Sprint 1360, `-c`/multi-file Sprint 1419) | PE/COFF writer landed (imports, DLL export table, multi-object links) | **not landed**; MinGW-w64/UCRT direction in `docs/windows.md` |
 
-Consequences:
+Consequences that held up:
 
-1. The Linux/macOS split inside zero_rt is nearly free (shared `__syscallN` asm; only number tables differ).
-2. **Windows compiler-ABI work must be tracked as its own item**, not smuggled inside "runtime" scope.
+1. The Linux/bare-metal split inside zero_rt is nearly free: one
+   core, thin OS files.
+2. **Windows compiler-ABI work was tracked as its own item**, not
+   smuggled inside "runtime" scope — it landed as the `ms_abi`
+   surface and the Windows neighborhood plan, and its remaining
+   evidence bar (native execution beyond the Sprint 917 unwind
+   test) is stated there, not here.
 
 ## 5. The one real algorithm: float formatting
 
-`%f`/`%e`/`%g` require a correct (ideally shortest-round-trip) double→decimal converter. Do not hand-roll it:
-
-- **Vendor Ryū** (MIT, single file, correct shortest round-trip) under `third_party/vendor/` — same practice as bearssl/quickjs/musl.
-- musl's own `vfprintf` is entangled with musl internals (locale, `mbstate_t`) — do **not** lift it.
+`%f`/`%e`/`%g` require a correct (ideally shortest-round-trip)
+double→decimal converter. Resolved as planned: **Ryū is vendored**
+at `third_party/vendor/ryu/` (Apache-2.0 / Boost-1.0) and is a real
+`zero_rt` runtime dependency. musl's own `vfprintf` was not lifted;
+it is entangled with musl internals (locale, `mbstate_t`).
 
 ## 6. Scope discipline
 
-**In**: heap (`malloc`/`free`), minimal stdio (`puts`, `printf` subset incl. `%d %x %s %p %f %g`), string builtins, `exit`/`atexit`, optionally `open/read/write/close` (cheap on the syscall layer).
+**In and landed**: heap (`malloc`/`free`, allocation-size checks
+Sprint 910), minimal stdio, string builtins, `exit`/`atexit`/
+`_exit`/`_Exit` (Sprint 1483), file and time syscalls on the Linux
+layer (incl. 32-bit `mmap`/`lseek` Sprint 1462, `ftruncate`/
+`truncate` Sprint 1524, time64 normalization Sprints 1240/1241),
+threads/atomics support code, sanitizer and PGO instrumentation,
+the in-process dynamic loader, and the compiler-helper set
+(`__int128`, soft float/quad/decimal, complex, AEABI helpers).
 
-**Out** (until explicitly requested): threads, signals, locale, full `<stdio.h>`/`<stdlib.h>`, math (`libm`), TLS.
+**Still out / not claimed**: a general libm in the full-archive
+path (math comes from bundled musl, §1), full locale, a
+Windows/macOS OS layer, and hosted interop guarantees beyond what
+the OKF page states. Unsupported shapes diagnose rather than
+silently narrow — that rule is the scope boundary, and the driver
+mode matrix (Joint 5, Sprints 1469–1498) gates silent cells across
+link modes.
 
-Acceptance criterion for "self-contained": a C99 program using `printf`/`malloc`/strings/`exit` links and runs with **no external library at all** (Windows: kernel32 only, which every PE imports anyway).
+Acceptance criterion for "self-contained" on a landed path: a C99
+program using `printf`/`malloc`/strings/`exit` links and runs with
+**no external library at all** (Linux own-linker and bare-metal
+paths; packaged targets additionally pass the installed-package
+gates with no host compiler on `PATH`).
 
-### Wide-atomic parity (Sprints 908 and 909)
+### Wide-atomic parity (Sprints 908 and 909) — landed
 
-This is a compiler-support addition to zero_rt, not a musl libc feature. The rebuilt x86-64 bundle after Sprint 889 has no generic wide-atomic provider in musl or the bundled compiler-support runtime. The installed package reproduced the same silent narrowing as JIT and raw/GNU-text AOT: 32- and 64-byte struct/vector operations touched only four bytes, and the lock-free query reported true. C11 struct spelling exposed an internal error rather than a useful diagnostic. GCC with libatomic provided the whole-object behavior and reported that neither width is lock-free. Register width alone does not make a SIMD move atomic.
+This was a compiler-support addition to zero_rt, not a musl libc
+feature: the rebuilt x86-64 bundle after Sprint 889 had no generic
+wide-atomic provider, and 32-/64-byte struct/vector operations
+silently touched only four bytes while the lock-free query reported
+true. Both slices landed:
 
-1. **Sprint 908, correctness guard.** Diagnose unsupported 32- and 64-byte operations instead of narrowing, and make a known non-lock-free size report false. Cover generic load/store/exchange/compare-exchange and the C11 wrapper path where applicable. Verify that naturally aligned x86-64 16-byte integer load/store from Sprint 889 and the existing complex atomic implementation still work. No runtime feature or libatomic dependency in this change.
-2. **Sprint 909, no-GCC whole-object support.** Add a locked 32- and 64-byte load, store, exchange and compare-exchange path to ZeroCC's compiler-support runtime and ship it in the installed `libzerort.a`. JIT and bundled AOT must use the same operation contract as that runtime. Transfer the full object, including on failed compare-exchange, and honor the requested memory ordering; report these widths as not lock-free. Start with the x86-64 shapes verified by the audit. Verify both widths and struct/vector shapes, generic and supported C11 spellings, JIT, raw and GNU text, high-byte-only CAS mismatch and full expected-value writeback, and contention for accesses using one runtime. Run the installed-package gate with no host compiler or assembler on `PATH`. Do not infer agreement from a single-threaded round trip.
+1. **Sprint 908, correctness guard** — unsupported wide operations
+   diagnosed instead of narrowed; known non-lock-free sizes report
+   false.
+2. **Sprint 909, no-GCC whole-object support** — locked 32- and
+   64-byte load/store/exchange/compare-exchange in the
+   compiler-support runtime, shipped in `libzerort.a`, full-object
+   transfer including failed-CAS expected-value writeback, widths
+   reported not lock-free.
 
-**Hosted interop, separate and unscheduled:** independently locked accesses through zero_rt and GCC's libatomic do not synchronize with one another. An explicit hosted mode in which both sides use the same system libatomic is a possible follow-up, not part of these sprints or a requirement for the bundled package. General wide fetch arithmetic and lock-free SIMD operations are outside this scope. The existing Step 0 landing order is unchanged; 909 depends on 908.
+**Hosted interop remains separate and unscheduled:** independently
+locked accesses through zero_rt and GCC's libatomic do not
+synchronize with one another. An explicit hosted mode in which both
+sides use the same system libatomic is a possible follow-up, not a
+requirement of the bundled package. General wide fetch arithmetic
+and lock-free SIMD operations are outside this scope.
 
-## 7. Phasing
+## 7. Phasing, as it actually went
 
-### Phase 0 — Linux x86-64 (rides on T2) ✅ DONE (Sprint 43 & 49)
+### Phase 0 — Linux x86-64 (rides on T2) ✅ DONE (Sprints 43 & 49)
 
-zero_rt-Linux on x86-64 was the **first real customer of the T2 ELF linker**: validated crt0 stub + heap + printf + archive/member resolution end-to-end on Linux x86-64.
-- Deliverables: `crt0` entry (ZeroCC has no assembler — the linker's generated `_start` stub routes to `zeroc_main_wrapper`, pure C over the `__zerocc_syscall` builtin, Sprint 43), `core/*`, `linux/os.c`; T2 links `app.o + zero_rt.a` into a standalone ELF.
-- Closeout (Sprint 49): dual-stream variadic `va_list`, unsigned division/modulo codegen, Ryū precision fixes. Standalone `--zerocc-link` printf matches host gcc.
+zero_rt-Linux on x86-64 was the **first real customer of the T2 ELF
+linker**: crt0 stub + heap + printf + archive/member resolution
+end-to-end. The linker's generated `_start` stub routes to
+`zeroc_main_wrapper`, pure C over the `__zerocc_syscall` builtin
+(Sprint 43). Closeout (Sprint 49): dual-stream variadic `va_list`,
+unsigned division/modulo codegen, Ryū precision fixes. Standalone
+`--zerocc-link` printf matches host gcc.
 
-### Phase 1 — Linux Cross: AArch64 & RISC-V64 ✅ DONE (Sprint 55)
+### Phase 1 — Linux cross ✅ DONE (Sprint 55, extended since)
 
-Extended `zero_rt` to 100% feature and behavioral parity across **AArch64** and **RISC-V 64-bit**.
-- Deliverables: cross-platform runtime archives `build/lib/zero_rt_aarch64.a` and `build/lib/zero_rt_riscv64.a` self-compiled with zerocc (`--target aarch64`, `--target riscv64`) and auto-linked under `--zerocc-link`.
-- Relocation fixes in linker (`R_AARCH64_ABS64`/`ABS32` data relocations, `R_AARCH64_ADR_PREL_PG_HI21` mask), 64-bit immediate materialization and branch trampolines on RISC-V64, Linux generic syscall numbers (`RT_SYS_BRK 214`, `RT_HAS_BRK 1`), heap 64-bit free bit fix.
-- Verified: identical RC=0 and output parity under QEMU across x86-64, AArch64, and RISC-V64.
+AArch64 and RISC-V64 parity landed Sprint 55; RISC-V32 (Sprint 145)
+and AArch32 (Sprint 185) archives followed, so all five ISAs have
+self-compiled runtime archives auto-linked under `--zerocc-link`,
+verified under QEMU against reference output. Bare-metal archives
+and startup (incl. board-triple routing, Sprint 1549) are part of
+this landed surface, as are the PIC helper archive/shared library
+(Sprint 1513) and own-linker ET_DYN output (Sprints 1520–1522).
 
-### Phase 2 — Windows (T3-Win) (NEXT)
+### Phase 2 — Windows: compiler/linker landed, zero_rt layer not started
 
-- Deliverables: PE/COFF writer in T2 (import tables, `PROCESS_PARAMETERS` entry), **Win64 ABI vtable in the compiler** (arg regs, no red zone, `rbx`/`rbp` allocatable), `windows/*` kernel32 wrappers.
-- **Acceptance**: a `.exe` runs on Windows (or WSL-imported); ABI conformance battery (arg passing, sret >16B, shadow space, leaf-function stack discipline without red zone).
-- Escape hatch (later, cheap): `-lucrtbase` — the import-table machinery is per-DLL-identical, so "full C99 stdlib" becomes a link flag, not an architecture change.
+The original deliverables split three ways, and only two landed:
 
-### Phase 3 — macOS
+- **PE/COFF writer** ✅ (Sprints 246/249; imports, multi-object
+  linking, structural DLL writer; SEH `.pdata`/`.xdata` for every
+  PE output shape by Sprint 1419; native unwind evidence Sprint
+  917 on a `windows-2025` runner, six single-unit frame shapes).
+- **Win64 ABI** ✅ (`ms_abi`, Sprint 253 onward; see §4).
+- **`windows/*` kernel32 wrappers in zero_rt** ❌ not landed, and
+  superseded as the direction: `docs/windows.md` decides
+  MinGW-w64 first with UCRT as the C runtime direction,
+  executable-first, native execution as the evidence bar. The
+  original kernel32-only floor and the `-lucrtbase` escape hatch
+  are not the plan anymore; do not queue them from this page.
 
-- Deliverables: Mach-O writer in T2, Mach syscall table, `crt0/macho_x86_64.s`; compiler side nearly free.
-- **Risk (validate first)**: a raw-syscall Mach-O that imports **no dylibs at all** (no libSystem) is legal but unorthodox. The minimal smoke test (empty `main` → `exit(0)` via Mach syscall) is the first Phase-3 task, before any further investment.
-- Secondary risk: arm64 minimum page/segment alignment is 16KB vs 4KB on x86-64 — linker alignment knobs.
+### Phase 3 — macOS: writer landed, zero_rt layer not started
 
-## 8. Verification (all phases)
+- **Mach-O writer** ✅ (`MH_EXECUTE`/`MH_DYLIB`/`MH_OBJECT`,
+  `make test-macho`; constructor/destructor startup Sprint 1482,
+  with named residuals there).
+- **Mach syscall table / dylib-free zero_rt** ❌ not landed. The
+  original risk note still applies to anyone proposing it: a
+  raw-syscall Mach-O importing no dylibs is legal but unorthodox,
+  and the first task would be the minimal smoke test (empty `main`
+  → `exit(0)`) on real macOS before further investment. Native
+  macOS execution is unverified today; structural checks are not
+  execution evidence.
 
-- Round-trip battery per phase: ZeroCC-compile → zero_rt-link → run → compare exit codes/outputs against host gcc.
-- Existing suite stays green: `make test-opt`, `make test-isa-qemu` (80/80: 16/16 per ISA across x86-64, aarch64, aarch32, riscv64, riscv32), `make test-linker` (57/57), `python3 tools/verify/sret_verifier.py --verify-all` (6/6), `python3 tools/okf/okf.py lint && python3 tools/okf/okf.py index`. (`make test` / `make test-opt` aggregate counts are not ratcheted in a baseline file — verify directly if they change.)
-- OKF page [`docs/okf/zero-rt.md`](./okf/zero-rt.md) documents the OS-boundary, self-compilation, linker integration, and cross-platform parity.
+## 8. Verification
 
-## 9. Related known gaps found during C5/C6 verification (Sprint 25+)
+Gate selection follows `AGENTS.md` §6/§9; counts below are gate
+names, not ratcheted totals — quote counts from gate output when
+reporting a landing.
 
-1. ~~**AOT `-S` never emits `.data`**~~ — **resolved in `b0975fc`**: `-S` output now emits `.data`/`.rodata` global sections; objects with globals link and run.
-2. ~~**`CVTSI2SD` (int→double) unimplemented in the asm emitters**~~ — **resolved in `b0975fc`** (`CVTSI2SD`/`CVTTSD2SI` across all **five** ISAs).
-3. **`-S` float constant/comparison/arithmetic width (Sprint 27, extended Sprint 28)**: float constants are stored as 8-byte doubles in `.rodata`, but the x86 asm emitter loads them with 4-byte `movss` (reads the low 4 bytes → 0.0), float `!=` emits integer `cmpq` (needs `ucomisd` + `setcc`), and FP arithmetic emits 2-operand `addsd %src2,%dst` / `subsd` (only correct when dst pre-loads src1 — the JIT MC path handles the general 3-operand case). Repro: `float a=2.0f+0.25f; if(a!=2.25f) return 1;` → rc=1 via `-S`, rc=0 via `-o`. The `-o` ELF path is unaffected. **RESOLVED in Sprint 30** (3-operand FP aliasing, `emit_fp_cmp_asm`, `movsd` constants, `VLOADSS`/`VSTORESS` width, `OP_CMP_ZERO`; plus C12 `ucomisd` flag mapping and C13 REX-before-prefix in the MC emitters).
-4. ~~**C8 (Sprint 27, not `-S`-specific)**~~: float function-call result clobbered by FP arithmetic in the same expression — **RESOLVED in Sprint 28** (materialized FP returns + XMM spans-call spill + no-steal guards + class-aware FP spill + XMM/VEC pool cross-marking; see `docs/fragility-analysis.md` §C8).
-5. ~~**C9 / C10 (Sprint 28, pre-existing)**~~: inline int→float cast dropped in call-argument position; float local as call argument inside a loop — **RESOLVED in Sprint 29** (C9 via the `NODE_CAST` float-target branch; C10 was C11 in disguise). See `docs/fragility-analysis.md` §C9/§C10/§C11.
+- Runtime/driver surface: `make test`, `make test-driver`
+  (verifies both runtime providers), driver mode matrix
+  (`tools/verify/driver_mode_matrix.py`, 0 silent cells since
+  Joint 5).
+- Cross-ISA execution: `make test-isa-qemu`,
+  `make test-dlfcn-isa`, `make test-linker`, `make test-baremetal`.
+- Format writers: `make test-pe`, `make test-macho` (structural;
+  native evidence bars are in `docs/windows.md` and §7 Phase 3).
+- Packaged/bundled paths: `make test-sysroot`,
+  `make test-no-toolchain` and the installed-package checks —
+  these, not a GNU-interop run, evidence the no-GCC path.
+- Docs-only changes: style check, OKF lint, check-claims
+  (prose-drift lint included), per the MD-only gate rule.
+
+The OKF page [`docs/okf/zero-rt.md`](./okf/zero-rt.md) is the
+detailed record; when this plan and that page disagree about
+current behavior, the OKF page and the code win and this page is
+the one to fix.
+
+## 9. Historical known gaps (C5/C6 verification, Sprint 25+) — all resolved
+
+Kept as history; none is open work. Detail in the OKF log and
+`docs/CHANGELOG.md` for the named sprints.
+
+1. AOT `-S` never emitted `.data` — resolved in `b0975fc`.
+2. `CVTSI2SD` (int→double) unimplemented in the asm emitters —
+   resolved in `b0975fc` across all five ISAs.
+3. `-S` float constant/comparison/arithmetic width — resolved
+   Sprint 30 (3-operand FP aliasing, `emit_fp_cmp_asm`, `movsd`
+   constants, `VLOADSS`/`VSTORESS` width, `OP_CMP_ZERO`).
+4. C8: float call result clobbered by FP arithmetic in the same
+   expression — resolved Sprint 28.
+5. C9/C10: inline int→float cast dropped in call-argument
+   position; float local as call argument inside a loop — resolved
+   Sprint 29.
 
 ## 10. Open questions
 
-- ~~Ryū vendoring (recommended) vs a minimal fixed-precision dtoa~~ — **RESOLVED**: Ryū vendored at `third_party/vendor/ryu/` under Apache-2.0 / Boost-1.0.
-- macOS: confirm Apple x86-64 red-zone status and whether a dylib-free Mach-O loads under both x86-64 and arm64 (SIP/Gatekeeper are irrelevant for locally built binaries; loader behavior is the question).
-- Windows: exact kernel32 import set for the Phase-2 minimum (write/exit/heap) — confirm no implicit ucrt dependency from crt0.
+- ~~Ryū vendoring vs a minimal fixed-precision dtoa~~ —
+  **RESOLVED**: Ryū vendored (§5).
+- ~~Windows: exact kernel32 import set for a Phase-2 minimum~~ —
+  **SUPERSEDED** by the MinGW-w64/UCRT direction in
+  `docs/windows.md`; import routing today is still
+  `KERNEL32.dll`/`msvcrt.dll`-shaped and moving it is explicit
+  work owned there.
+- macOS: whether a dylib-free Mach-O loads and runs under both
+  x86-64 and arm64 remains unanswered because no slice has needed
+  it; it is the gating smoke test for any future macOS zero_rt
+  layer (§7 Phase 3), not a standing queue item.
+- Hosted wide-atomic interop with system libatomic (§6):
+  unscheduled; needs a maintainer pick before it becomes a claim.

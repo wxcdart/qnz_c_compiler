@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2026-12-31T19:02:00Z
+timestamp: 2027-01-01T10:10:33Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -12,7 +12,7 @@ status: active
 
 # zero_rt: ZeroCC Freestanding Runtime
 
-`zero_rt` provides heap, string, stdio, startup and compiler helper code without requiring system libc for supported programs. Historical work started on Linux x86-64 (Sprint 49) and added AArch64 and RV64 (55), RV32 (145) and AArch32 (185) archives. The current build compiles the runtime with `zerocc` and archives it with `zerocc --ar`. A runtime archive, a bundled sysroot, and a verified packaged target are three distinct things.
+`zero_rt` provides heap, string, stdio, startup and compiler helper code without requiring system libc for supported programs. Historical work started on Linux x86-64 (Sprint 49) and added AArch64 and RV64 (55), RV32 (145) and AArch32 (185) archives. The current build compiles the runtime with `zerocc` and archives it with `zerocc --ar`. A runtime archive, a bundled sysroot, and a verified packaged target are three distinct things. The phasing plan and what has not landed (a Windows/macOS OS layer) are in [`docs/zero-rt-plan.md`](../zero-rt-plan.md), refreshed Sprint 1565; this page is the detailed current-behavior record.
 
 | Link path | Who provides startup, libc functions and math? |
 | --- | --- |
