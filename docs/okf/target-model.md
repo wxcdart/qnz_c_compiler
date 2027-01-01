@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-01T16:38:00Z
+timestamp: 2027-01-01T18:07:40Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -73,7 +73,10 @@ Any M-profile request builds Thumb without `-mthumb`, and `-marm` with one is
 an error (Sprint 1555).
 
 Not covered: Cortex-M7, M55, M85, `armv7e-m`/`thumbv7em` and plain `-mthumb`
-are assumed to have a double-precision FPU. `-mfloat-abi=softfp` still warns and stays hard float.
+are assumed to have a double-precision FPU. `-mfloat-abi=softfp` is refused on the first function that uses floating point
+(Sprint 1588): it passes FP values in integer registers, and ZeroCC generates
+only the hard-float convention. Before 1588 it silently produced hard-float
+code.
 Linking is not checked: the runtime and libc archives are built hard float, so
 the guarantee covers your own objects (`-c`, `-S`), not a linked image.
 `-march=rv32i` is not rejected for lacking M. `make test-soft-float` scans the

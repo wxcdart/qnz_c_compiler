@@ -126,6 +126,9 @@ static __attribute__((unused)) int zc_resolve_float_request(CompileOptions *opts
         const char *f = opts->mfloat_arg, *u = opts->mfpu_arg;
         if (f && (strcmp(f, "-msoft-float") == 0 || strcmp(f, "-mfloat-abi=soft") == 0))
             opts->no_fpu = f;
+        /* softfp passes FP values in integer registers. Only the hard-float
+         * convention is generated, so FP use must stop here too. */
+        else if (f && strcmp(f, "-mfloat-abi=softfp") == 0) opts->no_fpu = f;
         else if (u && (strcmp(u, "-mfpu=none") == 0 || strstr(u, "-sp-"))) opts->no_fpu = u;
         else if (opts->mcpu_arg && strstr(opts->mcpu_arg, "+nofp")) opts->no_fpu = opts->mcpu_arg;
         else if (opts->march_arg && strstr(opts->march_arg, "+nofp")) opts->no_fpu = opts->march_arg;

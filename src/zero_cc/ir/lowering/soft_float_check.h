@@ -49,7 +49,11 @@ static void zc_check_soft_float(ZeroCCCompiler *c, const ZeroCCFunction *fn) {
     }
     for (size_t i = 0; !fp && i < count; i++)
         fp = ir_opcode_sig((Opcode)buf[i].op).dest_class == ZC_SIGC_FP || buf[i].op == OP_FSTORE;
-    if (fp)
+    if (fp && strcmp(c->tgt.no_fpu, "-mfloat-abi=softfp") == 0)
+        diag_report_error_at_token(c, "function '%s' uses floating point, and "
+            "'-mfloat-abi=softfp' asks for a calling convention ZeroCC does not generate "
+            "(use -mfloat-abi=hard)", fn->name);
+    else if (fp)
         diag_report_error_at_token(c, "function '%s' needs floating-point registers, and "
             "'%s' rules out an FPU (soft float works for RV32 -c and -S, and for linking with ZC_RV32_MUSL "
             "naming an ilp32 musl)", fn->name, c->tgt.no_fpu);

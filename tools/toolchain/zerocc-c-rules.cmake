@@ -1,4 +1,4 @@
-# CMake detects GNU 4.2 from ZeroCC's compatibility macros. Keep that ID for
+# CMake detects GNU 4.7 from ZeroCC's compatibility macros. Keep that ID for
 # the platform rules, but replace its version-based C dialect capability map.
 execute_process(COMMAND "${CMAKE_C_COMPILER}" --version
                 RESULT_VARIABLE _zerocc_version_result

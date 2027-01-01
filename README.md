@@ -50,8 +50,9 @@ cmake --build build-zerocc
 ```
 
 Omit `ZEROCC_EXECUTABLE` if `zerocc` is on `PATH`. The opt-in toolchain maps
-`C_STANDARD` and `c_std_*` to ZeroCC's C99, C11 and C23 modes. It leaves
-CMake's reported GNU 4.2 identity and the GNU compatibility macros alone.
+`C_STANDARD` and `c_std_*` to ZeroCC's C99, C11 and C23 modes. CMake
+reports ZeroCC as GNU 4.7.0, from ZeroCC's compatibility macros, and the
+toolchain does not change that identity or those macros.
 `C_EXTENSIONS` picks the `c` or `gnu` spelling; it does not add stricter
 language checks. C17 is a C11 alias in the driver and is not advertised as a
 separate mode. This toolchain is for native hosted C, not C++ or cross builds.

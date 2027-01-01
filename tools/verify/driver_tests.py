@@ -1691,6 +1691,16 @@ def main():
                                      "-o", "s.o"], cwd=tmp)
             check(f"soft-{label}-fp-rejected", rc != 0 and "rules out an FPU" in err,
                   f"rc={rc} err={err!r}")
+        # Sprint 1588: softfp is a different calling convention from hard.
+        softfp = ["--target", "aarch32", "-mfloat-abi=softfp"]
+        rc, _, err = run_zerocc(softfp + ["-c", "soft_int.c", "-o", "s.o"], cwd=tmp)
+        check("softfp-int-compiles", rc == 0, f"rc={rc} err={err!r}")
+        rc, _, err = run_zerocc(softfp + ["-c", "soft_fp.c", "-o", "s.o"], cwd=tmp)
+        check("softfp-fp-rejected", rc != 0 and "calling convention" in err,
+              f"rc={rc} err={err!r}")
+        rc, _, err = run_zerocc(softfp + ["-mfloat-abi=hard", "-c", "soft_fp.c",
+                                          "-o", "s.o"], cwd=tmp)
+        check("softfp-then-hard-compiles", rc == 0, f"rc={rc} err={err!r}")
         for label, flags in (("m3", ["-mcpu=cortex-m3"]), ("v7em", ["-march=armv7e-m"]),
                              ("m7", ["-mcpu=cortex-m7"])):
             objs = []

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1588: on 32-bit ARM, `-mfloat-abi=softfp` now stops with an error on
+  floating point instead of silently emitting hard-float calls. The README
+  CMake section now says CMake reports GNU 4.7.0.
 - Sprint 1587: a zero operand of `&&` or `||` is now false. `float` and
   `double` operands were compared with the first bytes of read-only data
   instead of 0.0 (all targets except RV32), and zero `__float128`, binary128

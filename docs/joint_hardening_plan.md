@@ -1182,6 +1182,22 @@ and call zero_rt for arithmetic, compares and conversions.
 
 Until 15g lands, a Cortex-M0 request is a clear error.
 
+Sprint 1588: ARM `-mfloat-abi=softfp` is refused on floating use (it silently
+emitted the hard-float convention).
+
+Notes from the 15e-15h review, to apply in those slices:
+- 15f and 15g share one lowering for cores without hardware divide or multiply.
+  Pull it forward if 15e changes helper dispatch. `-march=rv32i` still emits
+  `div`/`rem` today.
+- Soft float must take `_Complex` through the Joint 11 classifier before Joint
+  12; `float _Complex` returns are refused today.
+- The RV32 soft-float frame limit rejects large test programs and has to be
+  lifted for freestanding probes to gate 15e-15g.
+- 15h lists the environment limits: RV32 soft float links against hosted musl,
+  and `zero_rt` soft float rounds to nearest only and ignores `fenv`.
+- AArch64 binary128 helpers come from a cross toolchain's `libgcc`; the
+  AArch64 `zero_rt` archive has no `soft_quad`, so links fail without one.
+
 15b landed in Sprint 1554: RISC-V without D and ARM soft-float or FPU-less core
 requests fail on FP use, and nested-function trampolines skip FP saves for
 them. Left for later: Cortex-M4/M7 defaults, `softfp`, RV32 without M, and a
