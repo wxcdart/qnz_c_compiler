@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Sprint 1571: ZeroCC now advertises GCC 4.7.0 (`__GNUC__` 4, `__GNUC_MINOR__`
+  7, `__GNUC_PATCHLEVEL__` 0), so `#if __GNUC__` checks take the 4.3-4.7 paths.
+  glibc `<tgmath.h>` and `CMPLX` now work with host headers. `__real__` and
+  `__imag__` accept real operands, as GCC does.
+  Third-party code now takes x86 paths that needed `<x86intrin.h>`,
+  `<cpuid.h>`, `_mm_extract_epi16`, `_rdrand32_step`/`_rdrand64_step`,
+  inline-asm `rdrand`/`setc`, and `atomic_thread_fence`/`atomic_signal_fence`
+  in `<stdatomic.h>`.
 - Sprint 1570: `-O2`/`-O3` no longer pack straight-line code into vector
   operations on targets that cannot run them. On ARM32 and Thumb a
   `double _Complex` add, subtract or struct-of-two-doubles result lost its

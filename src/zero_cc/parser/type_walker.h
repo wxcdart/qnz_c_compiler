@@ -286,9 +286,9 @@ static inline ZeroCCType zero_cc_type_of_unary(ZeroCCCompiler *c, size_t *pos)
             strcmp(name, "__imag__") == 0 || strcmp(name, "__imag") == 0) {
             (*pos)++;
             ZeroCCType operand = zero_cc_type_of_unary(c, pos);
-            if (operand.is_complex && operand.base) return *operand.base;
-            diag_report_error_at_token(c, "'%s' applied to a non-complex value", name);
-            return zero_cc_type_int();
+            /* GNU: on a real operand the part has the operand's own type
+             * (glibc <tgmath.h> below GCC 8 relies on it). */
+            return operand.is_complex && operand.base ? *operand.base : operand;
         }
     }
     if (t == TK_INC || t == TK_DEC || t == TK_PLUS || t == TK_MINUS || t == TK_TILDE) {

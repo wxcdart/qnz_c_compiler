@@ -816,10 +816,48 @@ static inline char* zc_virtual_header_body(const char *name, ZeroCCStdDialect di
             "#endif /* _ZERO_CC_THREADS_H */\n"
         );
     }
+    if (strcmp(name, "cpuid.h") == 0) {
+        /* GCC ships this in its private include directory, so there is no
+         * host copy to fall back on. x86 only, as in GCC. */
+        return strdup(
+            "#ifndef _ZERO_CC_CPUID_H\n#define _ZERO_CC_CPUID_H\n"
+            "#if !defined(__x86_64__)\n#error \"cpuid.h is only available on x86\"\n#endif\n"
+            /* One out-of-line asm site: four fixed outputs in a caller with
+             * live pointers can exhaust ZeroCC's inline-asm registers. */
+            "static __attribute__((noinline, unused)) void __zc_cpuid(unsigned int leaf,\n"
+            "    unsigned int sub, unsigned int *r) {\n"
+            "  unsigned int a, b, c, d;\n"
+            "  __asm__ __volatile__(\"cpuid\" : \"=a\"(a), \"=b\"(b), \"=c\"(c), \"=d\"(d) : \"a\"(leaf), \"c\"(sub));\n"
+            "  r[0] = a; r[1] = b; r[2] = c; r[3] = d;\n"
+            "}\n"
+            "#define __cpuid_count(leaf, sub, a, b, c, d) do { unsigned int __r[4]; \\\n"
+            "  __zc_cpuid((leaf), (sub), __r); \\\n"
+            "  (a) = __r[0]; (b) = __r[1]; (c) = __r[2]; (d) = __r[3]; } while (0)\n"
+            "#define __cpuid(leaf, a, b, c, d) __cpuid_count(leaf, 0, a, b, c, d)\n"
+            "static __inline__ unsigned int __get_cpuid_max(unsigned int ext, unsigned int *sig) {\n"
+            "  unsigned int a, b, c, d;\n"
+            "  __cpuid(ext, a, b, c, d);\n"
+            "  if (sig) *sig = b;\n"
+            "  return a;\n"
+            "}\n"
+            "static __inline__ int __get_cpuid_count(unsigned int leaf, unsigned int sub,\n"
+            "    unsigned int *a, unsigned int *b, unsigned int *c, unsigned int *d) {\n"
+            "  unsigned int max = __get_cpuid_max(leaf & 0x80000000u, 0);\n"
+            "  if (max == 0 || max < leaf) return 0;\n"
+            "  __cpuid_count(leaf, sub, *a, *b, *c, *d);\n"
+            "  return 1;\n"
+            "}\n"
+            "static __inline__ int __get_cpuid(unsigned int leaf, unsigned int *a,\n"
+            "    unsigned int *b, unsigned int *c, unsigned int *d) {\n"
+            "  return __get_cpuid_count(leaf, 0, a, b, c, d);\n"
+            "}\n"
+            "#endif\n");
+    }
     if (strcmp(name, "immintrin.h") == 0 || strcmp(name, "emmintrin.h") == 0 ||
         strcmp(name, "xmmintrin.h") == 0 || strcmp(name, "pmmintrin.h") == 0 ||
         strcmp(name, "tmmintrin.h") == 0 || strcmp(name, "smmintrin.h") == 0 ||
-        strcmp(name, "avxintrin.h") == 0 || strcmp(name, "avx2intrin.h") == 0) {
+        strcmp(name, "avxintrin.h") == 0 || strcmp(name, "avx2intrin.h") == 0 ||
+        strcmp(name, "x86intrin.h") == 0) {
         static const char k_immintrin_p1[] =
             "#ifndef _ZERO_CC_IMMINTRIN_H\n#define _ZERO_CC_IMMINTRIN_H\n"
             "#include <stdint.h>\n"
@@ -983,6 +1021,19 @@ static inline char* zc_virtual_header_body(const char *name, ZeroCCStdDialect di
             "static inline long long _mm_cvtsi128_si64(__m128i __a) { __v2di __v = (__v2di)__a; return (long long)__v[0]; }\n"
             "static inline __m128i _mm_cvtsi64_si128(long long __a) { __v2di __r = (__v2di)_mm_setzero_si128(); __r[0] = __a; return (__m128i)__r; }\n"
             "static inline int _mm_extract_epi32(__m128i __a, int __imm) { return __a[__imm & 3]; }\n"
+            "static inline int _mm_extract_epi16(__m128i __a, int __imm) { return ((__v8hu)__a)[__imm & 7]; }\n"
+            "#if defined(__x86_64__)\n"
+            "static inline int _rdrand32_step(unsigned int *__p) {\n"
+            "  unsigned int __v; unsigned char __ok;\n"
+            "  __asm__ __volatile__(\"rdrand %0; setc %%cl\" : \"=a\"(__v), \"=c\"(__ok));\n"
+            "  *__p = __v; return __ok;\n"
+            "}\n"
+            "static inline int _rdrand64_step(unsigned long long *__p) {\n"
+            "  unsigned long long __v; unsigned char __ok;\n"
+            "  __asm__ __volatile__(\"rdrand %0; setc %%cl\" : \"=a\"(__v), \"=c\"(__ok));\n"
+            "  *__p = __v; return __ok;\n"
+            "}\n"
+            "#endif\n"
             "static inline __m128i _mm_insert_epi32(__m128i __a, int __val, int __imm) { return __builtin_zerocc_vset_lane_epi32(__a, __val, __imm); }\n"
             "static inline __m128i _mm_castps_si128(__m128 __a) { return (__m128i)__a; }\n"
             "static inline __m128 _mm_castsi128_ps(__m128i __a) { return (__m128)__a; }\n"

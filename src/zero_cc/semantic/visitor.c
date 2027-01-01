@@ -843,6 +843,10 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                 if (pname &&
                     (strcmp(pname, "__real") == 0 || strcmp(pname, "__real__") == 0 ||
                      strcmp(pname, "__imag") == 0 || strcmp(pname, "__imag__") == 0)) {
+                    if (sem_rewrite_real_part(ctx, node, first_arg_t, pname[2] == 'i')) {
+                        res = first_arg_t;
+                        break;
+                    }
                     if (!first_arg_t || first_arg_t->kind != TYPE_KIND_COMPLEX) {
                         sem_node_error(ctx, node, "'%s' applied to a non-complex value", pname);
                     } else if (first_arg_t->details.array.base) {

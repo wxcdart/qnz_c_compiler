@@ -13,6 +13,8 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2027-01-01 — Updated `frontend-and-types.md`
+- Sprint 1571: advertised GCC version 4.7.0, and what it turns on
+
 - Sprint 1569: decimal floating types are rejected outside x86-64
 
 - Sprint 1568: AArch64 _Complex long double parts are real binary128 objects

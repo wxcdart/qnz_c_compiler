@@ -25,7 +25,8 @@ void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_
     zero_cc_cpp_define_obj(cpp, "__zerocc__", "1");
     zero_cc_cpp_define_obj(cpp, "__ZEROCC__", "1");
     zero_cc_cpp_define_obj(cpp, "__GNUC__", "4");
-    zero_cc_cpp_define_obj(cpp, "__GNUC_MINOR__", "2");
+    zero_cc_cpp_define_obj(cpp, "__GNUC_MINOR__", "7");
+    zero_cc_cpp_define_obj(cpp, "__GNUC_PATCHLEVEL__", "0");
     zero_cc_cpp_define_obj(cpp, "__linux__", "1");
     zero_cc_cpp_define_obj(cpp, "__unix__", "1");
     /* GNU predefined: the assembler label prefix for this target (empty on

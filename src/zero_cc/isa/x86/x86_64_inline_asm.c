@@ -517,6 +517,24 @@ static int x86_assemble_single_stmt(ZeroCCCompiler *c, const char *stmt) {
     }
     if (op1.kind == ASM_OP_XMM || op2.kind == ASM_OP_XMM) return -1;
 
+    /* RDRAND r16/32/64 and SETC r8: <immintrin.h> _rdrand*_step. */
+    if (!is_lock && op1.kind == ASM_OP_REG && op2.kind == ASM_OP_NONE) {
+        uint8_t rex = (uint8_t)(0x40 | (op1.width == 64 ? 8 : 0) | (op1.reg >= 8 ? 1 : 0));
+        if (strcmp(mnem, "rdrand") == 0 && op1.width != 8) {
+            if (op1.width == 16) me_emit_u8(c, 0x66);
+            if (rex != 0x40) me_emit_u8(c, rex);
+            me_emit_u8(c, 0x0F); me_emit_u8(c, 0xC7);
+            x86_modrm(c, 3, 6, op1.reg);
+            return 0;
+        }
+        if (strcmp(mnem, "setc") == 0 && op1.width == 8) {
+            if (op1.reg >= 4) me_emit_u8(c, rex);
+            me_emit_u8(c, 0x0F); me_emit_u8(c, 0x92);
+            x86_modrm(c, 3, 0, op1.reg);
+            return 0;
+        }
+    }
+
     if (width == 0) {
         if (op2.kind == ASM_OP_REG) width = op2.width;
         else if (op1.kind == ASM_OP_REG) width = op1.width;

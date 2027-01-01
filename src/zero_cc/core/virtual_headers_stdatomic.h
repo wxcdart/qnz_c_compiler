@@ -20,6 +20,8 @@ static inline const char *zc_builtin_stdatomic_h(void) {
         "    memory_order_acq_rel = __ATOMIC_ACQ_REL,\n"
         "    memory_order_seq_cst = __ATOMIC_SEQ_CST\n"
         "} memory_order;\n"
+        "#define atomic_thread_fence(order)         __atomic_thread_fence(order)\n"
+        "#define atomic_signal_fence(order)         __atomic_thread_fence(order)\n"
         "\n"
         "/* ---- C11 7.17.1: atomic integer types ---- */\n"
         "typedef _Atomic bool           atomic_bool;\n"

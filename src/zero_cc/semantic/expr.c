@@ -546,6 +546,41 @@ TypeInfo *expr_handle_assignment(SemContext *ctx, ZeroCCASTNode *node) {
     return lt;
 }
 
+/* GNU `__real__ E` / `__imag__ E` on a real arithmetic E (GCC accepts it;
+ * glibc <tgmath.h> relies on it). The call node is rewritten in place:
+ * __real__ becomes E itself (so it stays an lvalue), __imag__ becomes
+ * `(T)(E, 0)`, reusing the callee node as the comma. Returns false for any other operand. */
+bool sem_rewrite_real_part(SemContext *ctx, ZeroCCASTNode *node, TypeInfo *arg_t, bool is_imag) {
+    if (!arg_t || arg_t->kind == TYPE_KIND_COMPLEX || !type_is_arithmetic(arg_t)) return false;
+    ZeroCCASTNode *arg = expr_get_node(ctx, node->right);
+    ZeroCCASTNode *zero = expr_get_node(ctx, node->left);
+    if (!arg || !zero || arg->next != AST_NULL) return false;
+    if (!is_imag) {
+        ASTRef next = node->next;
+        *node = *arg;
+        node->next = next;
+        return true;
+    }
+    /* `(T)(E, 0)`: the cast converts correctly for every real type, long
+     * double included, and is not an lvalue. Arena chunks never move, so
+     * `node` stays valid. */
+    ASTRef int_ref = zero_cc_ast_alloc_node(ctx->ast_arena, NODE_INT);
+    ZeroCCASTNode *int_zero = expr_get_node(ctx, int_ref);
+    if (!int_zero) return false;
+    int_zero->line = zero->line;
+    int_zero->col = zero->col;
+    expr_node_set_type(ctx, int_zero, type_int(ctx->perm_arena));
+    zero->tag = NODE_COMMA;
+    zero->flags = 0;
+    zero->left = node->right;
+    zero->right = int_ref;
+    memset(&zero->aux, 0, sizeof(zero->aux));
+    expr_node_set_type(ctx, zero, type_int(ctx->perm_arena));
+    node->tag = NODE_CAST;
+    node->right = AST_NULL;
+    return true;
+}
+
 TypeInfo *expr_handle_call(SemContext *ctx, ZeroCCASTNode *node) {
     if (!ctx || !node) return NULL;
 
@@ -624,6 +659,11 @@ TypeInfo *expr_handle_call(SemContext *ctx, ZeroCCASTNode *node) {
     if (callee->tag == NODE_IDENT && callee->s.str &&
         (strcmp(callee->s.str, "__real") == 0 || strcmp(callee->s.str, "__real__") == 0 ||
          strcmp(callee->s.str, "__imag") == 0 || strcmp(callee->s.str, "__imag__") == 0)) {
+        bool is_imag = callee->s.str[2] == 'i';
+        if (sem_rewrite_real_part(ctx, node, first_arg_t, is_imag)) {
+            if (is_imag) expr_node_set_type(ctx, node, first_arg_t);
+            return first_arg_t;
+        }
         if (!first_arg_t || first_arg_t->kind != TYPE_KIND_COMPLEX) {
             expr_error(ctx, node, "'%s' applied to a non-complex value", callee->s.str);
             return NULL;

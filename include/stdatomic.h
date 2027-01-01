@@ -28,6 +28,11 @@ typedef enum {
     memory_order_seq_cst = __ATOMIC_SEQ_CST
 } memory_order;
 
+/* C11 7.17.4. A thread fence also orders against signal handlers, so it
+ * serves for atomic_signal_fence (stronger than required). */
+#define atomic_thread_fence(order)         __atomic_thread_fence(order)
+#define atomic_signal_fence(order)         __atomic_thread_fence(order)
+
 /* ---- C11 7.17.1: atomic integer types ---- */
 typedef _Atomic bool           atomic_bool;
 typedef _Atomic char           atomic_char;

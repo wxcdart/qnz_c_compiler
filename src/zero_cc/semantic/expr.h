@@ -100,6 +100,9 @@ TypeInfo *expr_node_type(SemContext *ctx, const ZeroCCASTNode *node);
  */
 void expr_node_set_type(SemContext *ctx, ZeroCCASTNode *node, TypeInfo *type);
 
+/* Rewrites a GNU part extractor applied to a real operand; see expr.c. */
+bool sem_rewrite_real_part(SemContext *ctx, ZeroCCASTNode *node, TypeInfo *arg_t, bool is_imag);
+
 /**
  * Expression handler dispatch: evaluates an expression node, determines its type,
  * verifies semantic correctness (types, operands, symbol resolution), records diagnostics
