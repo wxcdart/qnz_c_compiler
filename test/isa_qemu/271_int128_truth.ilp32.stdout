@@ -1,0 +1,46 @@
+if=0 not=1 notnot=0 tern=0 for=0 for1=0
+while=0 while1=0 dow=0 dow1=1 and1=0 and2=0
+or1=0 or2=0 andvv=0 orvv=0 binit=0 bassign=0
+bcast=0 bcaste=0 bfield=0 bfa=0 bret=0 bparam=0
+andx=0 subx=0 deref=0 memb=0 arr=0 asg=0
+scast=0 compnot=1 bandeq=0 elvis=7 sel=0 expect=0
+expect2=0 comma=0 signedif=0 call=0 stmtx=0 assignif=0
+compif=0 inc=0 predec=0 inc=2 prepostinc=1 dec=2
+armmix=9 armneg=-2
+if=1 not=0 notnot=1 tern=1 for=2 for1=65
+while=65 while1=65 dow=3 dow1=3 and1=1 and2=1
+or1=1 or2=1 andvv=0 orvv=1 binit=1 bassign=1
+bcast=1 bcaste=1 bfield=1 bfa=1 bret=1 bparam=1
+andx=0 subx=1 deref=1 memb=1 arr=1 asg=1
+scast=1 compnot=0 bandeq=1 elvis=0 sel=1 expect=1
+expect2=1 comma=1 signedif=1 call=1 stmtx=1 assignif=1
+compif=0 inc=1 predec=1 inc=2 prepostinc=1 dec=2
+armmix=9 armneg=0
+if=1 not=0 notnot=1 tern=1 for=2 for1=101
+while=101 while1=101 dow=4 dow1=4 and1=1 and2=1
+or1=1 or2=1 andvv=1 orvv=1 binit=1 bassign=1
+bcast=1 bcaste=1 bfield=1 bfa=1 bret=1 bparam=1
+andx=1 subx=0 deref=1 memb=1 arr=1 asg=1
+scast=1 compnot=0 bandeq=1 elvis=0 sel=0 expect=1
+expect2=1 comma=1 signedif=1 call=1 stmtx=1 assignif=1
+compif=1 inc=1 predec=1 inc=2 prepostinc=1 dec=2
+armmix=0 armneg=16
+if=1 not=0 notnot=1 tern=1 for=1 for1=3
+while=3 while1=3 dow=1 dow1=1 and1=1 and2=1
+or1=1 or2=1 andvv=1 orvv=1 binit=1 bassign=1
+bcast=1 bcaste=1 bfield=1 bfa=1 bret=1 bparam=1
+andx=0 subx=1 deref=1 memb=1 arr=1 asg=1
+scast=1 compnot=0 bandeq=1 elvis=5 sel=0 expect=1
+expect2=1 comma=1 signedif=1 call=1 stmtx=1 assignif=1
+compif=0 inc=1 predec=1 inc=2 prepostinc=1 dec=2
+armmix=5 armneg=5
+if=0 not=1 notnot=0 tern=0 for=0 for1=0
+while=0 while1=0 dow=0 dow1=1 and1=0 and2=0
+or1=0 or2=0 andvv=0 orvv=1 binit=0 bassign=0
+bcast=0 bcaste=0 bfield=0 bfa=0 bret=0 bparam=0
+andx=0 subx=1 deref=0 memb=0 arr=0 asg=0
+scast=0 compnot=1 bandeq=0 elvis=7 sel=0 expect=0
+expect2=0 comma=0 signedif=0 call=0 stmtx=0 assignif=0
+compif=0 inc=0 predec=0 inc=2 prepostinc=1 dec=2
+armmix=9 armneg=-2
+ld 7.875 12.375

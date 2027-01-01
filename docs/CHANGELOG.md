@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1580: an `__int128` used as a truth value now tests all 128 bits.
+  `if`, `!`, loops and `_Bool` conversion looked at the low half only on 64-bit
+  targets; on ILP32 they tested the object's address. Also fixes ILP32
+  `__int128` `++`/`--` and `?:` crashes, and wrong `long double` add/subtract
+  results on RV32, which came from the same miscompile in ZeroCC's runtime.
 - Sprint 1579 (Joint 15, slice 15d-3): RV32 soft float programs can link and
   run, against an `ilp32` musl named by `ZC_RV32_MUSL`. Soft integer-only
   objects now say soft float in `e_flags`.

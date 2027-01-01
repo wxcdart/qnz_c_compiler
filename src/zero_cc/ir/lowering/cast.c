@@ -778,6 +778,9 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
          * c-torture execute/pr59014-2). */
         if (cast_ti) {
             size_t ctsz = type_size(cast_ti);
+            /* (_Bool) of an __int128 tests all 128 bits, not the low word. */
+            if (c->expr.is_128 && cast_ti->kind == TYPE_KIND_BOOL)
+                return zc_i128_truth(c, result);
             if (c->expr.is_128 && (ctsz <= 8 && cast_ti->kind != TYPE_KIND_INT128)) {
                 if (zc_target_is_32bit(c)) {
                     result = zc_w32_i128_trunc64(c, result);
@@ -840,4 +843,25 @@ int lower_expr_cast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
         }
         return result;
+}
+
+/* Integer local initialization stores the converted value. Test both
+ * limbs for wide inputs before reducing to the byte-sized bool. */
+int lower_local_init_value(ZeroCCCompiler *c, int src,
+                           const ZeroCCType *type, int is128) {
+    if (type->tag != TYPE_BOOL) return src;
+    if (is128) return zc_i128_truth(c, src);
+    int val = zc_alloc_temp(c);
+    if (zc_target_is_32bit(c) && c->expr.is_64) {
+        int lo = zc_alloc_temp(c), hi = zc_alloc_temp(c);
+        ir_emit_trunc64_32(c, lo, src);
+        ir_emit_hi64(c, hi, src);
+        ir_emit_or(c, val, lo, hi);
+    } else {
+        ir_emit_mov_reg(c, val, src);
+    }
+    lower_bool_normalize(c, val);
+    c->expr.is_64 = 0;
+    c->expr.is_128 = 0;
+    return val;
 }

@@ -501,6 +501,30 @@ int zc_lower_w32_i128_vec_divmod(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return result;
 }
 
+/* __int128 used as a truth value: 1 when any of its 128 bits is set. A
+ * 64-bit temp holds both halves; ILP32 temps are object addresses. */
+int zc_i128_truth(ZeroCCCompiler *c, int temp) {
+    int both;
+    if (zc_target_is_32bit(c)) {
+        int w[4];
+        w32_i128_load_words(c, temp, w);
+        int lo = zc_alloc_temp(c); ir_emit_or(c, lo, w[0], w[1]);
+        int hi = zc_alloc_temp(c); ir_emit_or(c, hi, w[2], w[3]);
+        both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
+    } else {
+        int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, temp);
+        int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, temp);
+        both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
+    }
+    int truth = zc_alloc_temp(c);
+    ir_emit_cmp_zero(c, both);
+    ir_emit_cond_set(c, truth, CC_NE);
+    c->expr.is_128 = 0;
+    c->expr.is_64 = 0;
+    c->expr.is_float = 0;
+    return truth;
+}
+
 int zc_w32_i128_trunc64(ZeroCCCompiler *c, int addr) {
     int w[4];
     w32_i128_load_words(c, addr, w);

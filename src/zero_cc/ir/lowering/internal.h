@@ -411,7 +411,14 @@ static inline int zero_cc_narrow_int_width(const ZeroCCType *t, int *sign) {
 /* _Bool holds 0 or 1, never the source's low byte. Normalize an integer
  * temp in place with !!temp (two lnots: test+setcc+movzx each), safe on any
  * integer value. */
+int zc_i128_truth(ZeroCCCompiler *c, int temp);
+
 static inline void lower_bool_normalize(ZeroCCCompiler *c, int temp) {
+    if (c->expr.is_128) {
+        int truth = zc_i128_truth(c, temp);
+        ir_emit_mov_reg(c, (uint32_t)temp, truth);
+        return;
+    }
     /* cmp + cond_set, the same idiom as `!` on a _Bool operand: OP_LNOT's
      * 32-bit riscv lowering is broken (emits x86 testq + a bogus sub), so
      * a double-LNOT normalize miscompiles on riscv32. */

@@ -168,6 +168,15 @@ int zc_lower_expr_ternary(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref, 
     return t;
 }
 
+static int zc_ternary_addr128(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arm,
+                              const ZcExprVal *v, int temp) {
+    ZeroCCASTNode *n = zero_cc_ast_get(arena, arm);
+    const TypeInfo *ti = n ? ast_node_get_typeinfo(c, n) : NULL;
+    if (v->is_128 || (ti && ti->kind == TYPE_KIND_INT128)) return temp;
+    return zc_w32_i128_from_scalar(c, temp, v->is_64 != 0,
+                                   ti && (ti->modifiers & TYPE_MOD_UNSIGNED));
+}
+
 static int zc_lower_ternary_arms(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref,
                                  ZeroCCASTNode *node) {
     (void)ref;
@@ -369,16 +378,8 @@ static int zc_lower_ternary_arms(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRe
             ir_emit_cond_set(c, cmp_i, CC_NE);
             cond_temp = cmp_i;
             c->expr.is_64 = 0;
-        } else if (c->expr.is_128) {
-            /* Bare __int128 condition: nonzero iff either half is
-             * nonzero - reduce to lo|hi so the branch below tests
-             * both halves, not just the low one. */
-            int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, cond_temp);
-            int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, cond_temp);
-            int both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
-            cond_temp = both;
-            c->expr.is_128 = 0;
         }
+        if (c->expr.is_128) cond_temp = zc_i128_truth(c, cond_temp);
         {
             /* Complex result: both arms convert to the common complex
              * type and materialize into a fresh address-form object.
@@ -428,10 +429,17 @@ static int zc_lower_ternary_arms(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRe
          * expr.is_128. The result type decides: both arms
          * convert to it under the usual arithmetic conversions. */
         bool tern_fp = tern_ti && type_is_floating(tern_ti) && !zc_target_is_32bit(c);
-        bool tern_is_128 = !is_struct_tern && !tern_fp &&
+        /* ILP32 __int128 values are object addresses (wide32.c): each arm
+         * becomes an address and moves like a pointer. */
+        const bool addr128 = zc_target_is_32bit(c) && !is_struct_tern &&
+            tern_ti && tern_ti->kind == TYPE_KIND_INT128;
+        bool tern_is_128 = !addr128 && !is_struct_tern && !tern_fp &&
             (then_128 || (tern_ti && tern_ti->kind == TYPE_KIND_INT128));
 
-        if (tern_is_128) {
+        if (addr128) {
+            then_temp = zc_ternary_addr128(c, arena, node->right, &tv, then_temp);
+            ir_emit_mov_reg(c, res_temp, then_temp);
+        } else if (tern_is_128) {
             if (!then_128) {
                 ZeroCCASTNode *tn = zero_cc_ast_get(arena, node->right);
                 const TypeInfo *tti = tn ? ast_node_get_typeinfo(c, tn) : NULL;
@@ -466,9 +474,13 @@ static int zc_lower_ternary_arms(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRe
         int else_128 = is_struct_tern ? 0 : ev.is_128;
         int fp_result = is_struct_tern ? 0 : (then_fp || else_fp || else_may_be_fp);
         int is_64_result = (tern_i64 || then_64 || else_64);
-        int is_128_result = !tern_fp && (tern_is_128 || else_128);
+        int is_128_result = !tern_fp && (addr128 || tern_is_128 || else_128);
 
-        if (is_128_result) {
+        if (addr128) {
+            else_temp = zc_ternary_addr128(c, arena, node->aux.alt, &ev, else_temp);
+            ir_emit_mov_reg(c, res_temp, else_temp);
+            is_64_result = 0;
+        } else if (is_128_result) {
             if (!else_128) {
                 ZeroCCASTNode *en = zero_cc_ast_get(arena, node->aux.alt);
                 const TypeInfo *eti = en ? ast_node_get_typeinfo(c, en) : NULL;

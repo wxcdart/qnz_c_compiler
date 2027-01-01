@@ -42,7 +42,7 @@ REPO = find_repo_root()
 ZEROC = REPO / "build" / "bin" / "zerocc"
 TEST_DIR = REPO / "test" / "isa_qemu"
 ILP32 = {"aarch32", "thumb", "riscv32"}
-INT128_ORACLE_TESTS = {"167_overflow128.c", "168_bitfield128_ilp32.c"}
+INT128_ORACLE_TESTS = {"167_overflow128.c", "168_bitfield128_ilp32.c", "271_int128_truth.c"}
 
 # isa -> zerocc --target value, the static-musl reference wrapper, the QEMU
 # runner, and the setup_musl_cross.sh args to (re)build that reference.

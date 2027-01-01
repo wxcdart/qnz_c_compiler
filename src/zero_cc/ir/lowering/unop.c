@@ -120,6 +120,19 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     }
                     int target = atomic_op ? (int)TEMP_NONE
                                            : zero_cc_lower_lvalue_addr(c, arena, node->left);
+                    if (target != TEMP_NONE && zc_target_is_32bit(c)) {
+                        /* ILP32 __int128 is address-form (wide32.c). */
+                        int old_v = zc_w32_i128_slot(c);
+                        zc_w32_i128_copy(c, old_v, target);
+                        int one_t = zc_alloc_temp(c); ir_emit_mov_imm(c, one_t, 1);
+                        int one = zc_w32_i128_from_scalar(c, one_t, false, false);
+                        int nv = zc_w32_i128_binop(
+                            c, node->aux.op == TK_INC ? TK_PLUS : TK_MINUS, old_v, one, false);
+                        zc_w32_i128_copy(c, target, nv);
+                        c->expr.is_float = 0;
+                        c->expr.is_128 = 1;
+                        return (node->flags & 1) ? old_v : nv;
+                    }
                     if (target != TEMP_NONE) {
                         int old_v = zc_alloc_temp(c);
                         ir_emit_load128(c, (uint32_t)old_v, (uint32_t)target);
@@ -1311,6 +1324,9 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                                         .temp_src1 = er, .temp_src2 = ei});
                     }
                     c->expr.is_float = 0;
+                } else if (c->expr.is_128 || (op_ti && op_ti->kind == TYPE_KIND_INT128)) {
+                    ir_emit_cmp_zero(c, zc_i128_truth(c, operand_temp));
+                    ir_emit_cond_set(c, result_temp, CC_EQ);
                 } else if (c->expr.is_float) {
                     int zero_i = zc_alloc_temp(c);
                     ir_emit_mov_imm(c, zero_i, 0);
@@ -1468,29 +1484,4 @@ int lower_expr_unop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
         if (node->aux.op != TK_PLUS && node->aux.op != '+')
             c->expr.is_float = 0;
         return result_temp;
-}
-
-/* Integer local initialization stores the converted value. Test both
- * limbs for wide inputs before reducing to the byte-sized bool. */
-int lower_local_init_value(ZeroCCCompiler *c, int src,
-                           const ZeroCCType *type, int is128) {
-    if (type->tag != TYPE_BOOL) return src;
-    int val = zc_alloc_temp(c);
-    if (is128) {
-        int lo = zc_alloc_temp(c), hi = zc_alloc_temp(c);
-        ir_emit_trunc128_64(c, lo, src);
-        ir_emit_hi128(c, hi, src);
-        ir_emit_or(c, val, lo, hi);
-    } else if (zc_target_is_32bit(c) && c->expr.is_64) {
-        int lo = zc_alloc_temp(c), hi = zc_alloc_temp(c);
-        ir_emit_trunc64_32(c, lo, src);
-        ir_emit_hi64(c, hi, src);
-        ir_emit_or(c, val, lo, hi);
-    } else {
-        ir_emit_mov_reg(c, val, src);
-    }
-    lower_bool_normalize(c, val);
-    c->expr.is_64 = 0;
-    c->expr.is_128 = 0;
-    return val;
 }

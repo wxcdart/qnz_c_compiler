@@ -156,7 +156,9 @@ int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             lcv.is_float = false; lcv.is_64 = false; lcv.is_128 = false;
         }
     }
-    if (lcv.is_float) {
+    if (lcv.is_128) {
+        lc = zc_i128_truth(c, lc);
+    } else if (lcv.is_float) {
         int zero_f = zc_alloc_temp(c);
         ir_emit_fmov_imm(c, (uint32_t)zero_f, 0.0);
         int cmp_i = zc_alloc_temp(c);
@@ -172,16 +174,6 @@ int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         ir_emit_cond_set(c, cmp_i, CC_NE);
         lc = cmp_i;
         c->expr.is_64 = 0;
-    } else if (lcv.is_128) {
-        /* A bare __int128 condition: the value is nonzero iff
-         * either half is nonzero. Reduce to lo|hi (a plain
-         * 64-bit temp) so the branch below tests both halves,
-         * not just the low one. */
-        int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, lc);
-        int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, lc);
-        int both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
-        lc = both;
-        c->expr.is_128 = 0;
     }
     if (node->aux.op == TK_LOGAND) {
         ir_emit_mov_imm(c, result_temp, 0);
@@ -204,7 +196,9 @@ int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             rcv.is_float = false; rcv.is_64 = false; rcv.is_128 = false;
         }
     }
-    if (rcv.is_float) {
+    if (rcv.is_128) {
+        ir_emit_mov_reg(c, rt, zc_i128_truth(c, rc));
+    } else if (rcv.is_float) {
         int zero_f = zc_alloc_temp(c);
         ir_emit_fmov_imm(c, (uint32_t)zero_f, 0.0);
         ir_emit_cmp(c, rc, zero_f);
@@ -216,15 +210,6 @@ int zc_lower_short_circuit(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
         ir_emit_cmp64(c, rc, zero64);
         ir_emit_cond_set(c, rt, CC_NE);
         c->expr.is_64 = 0;
-    } else if (rcv.is_128) {
-        /* Bare __int128 condition: reduce to lo|hi first (see
-         * the left-operand case above). */
-        int lo = zc_alloc_temp(c); ir_emit_lo128(c, lo, rc);
-        int hi = zc_alloc_temp(c); ir_emit_hi128(c, hi, rc);
-        int both = zc_alloc_temp(c); ir_emit_or(c, both, lo, hi);
-        ir_emit_cmp_zero(c, both);
-        ir_emit_cond_set(c, rt, CC_NE);
-        c->expr.is_128 = 0;
     } else {
         ir_emit_cmp_zero(c, rc);
         ir_emit_cond_set(c, rt, CC_NE);
@@ -257,6 +242,8 @@ int zc_lower_condition_as_int(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef e
         return b;
     }
     if (cond_ti && cond_ti->kind == TYPE_KIND_COMPLEX) return zc_lower_complex_truth(c, cond_ti, cond_temp);
+    if (c->expr.is_128 || (cond_ti && cond_ti->kind == TYPE_KIND_INT128))
+        return zc_i128_truth(c, cond_temp);
     if (c->expr.is_float) {
         int zero_i = zc_alloc_temp(c);
         ir_emit_mov_imm(c, zero_i, 0);
