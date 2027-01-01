@@ -30,6 +30,7 @@
 #include "zero_cc/ir/ir_opcode_class.h"
 #include "zero_cc/ir/regalloc.h"
 #include "zero_cc/types/symbols.h"
+#include "zero_cc/isa/isa_backend.h"
 #include "zero_cc/opt/opt_alias.h"
 #include "zero_cc/opt/opt_profile.h"
 
@@ -1272,8 +1273,16 @@ static void slp_drop_orphan_fstores(ZeroCCCompiler *c, const unsigned char *befo
 
 static void opt_slp_vectorize_blocks(ZeroCCCompiler *c);
 
+/* MC lowering drops a packed op the target has no hook for (AArch32), and
+ * riscv32/riscv64 without V must not see vector instructions (Sprint 1570). */
+static bool slp_target_ok(ZeroCCCompiler *c) {
+    if (!c || !BE(c) || !BE(c)->core.emit_vaddps || !BE(c)->core.emit_vaddpd) return false;
+    ZeroCCISA isa = c->regalloc.target_isa ? c->regalloc.target_isa : c->tgt.isa;
+    return (isa != ISA_RISCV64 && isa != ISA_RISCV32) || c->tgt.has_rvv;
+}
+
 void opt_slp_vectorize(ZeroCCCompiler *c) {
-    if (!c) return;
+    if (!slp_target_ok(c)) return;
     size_t ntemps = c->ir.next_temp_id > 0 ? (size_t)c->ir.next_temp_id : 0;
     unsigned char *before = slp_live_defs(c, ntemps);
     opt_slp_vectorize_blocks(c);

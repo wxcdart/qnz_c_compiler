@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1570: `-O2`/`-O3` no longer pack straight-line code into vector
+  operations on targets that cannot run them. On ARM32 and Thumb a
+  `double _Complex` add, subtract or struct-of-two-doubles result lost its
+  arithmetic; on riscv32/riscv64 without the V extension vector instructions
+  were emitted.
 - Sprint 1569: `_Decimal32/64/128` are now rejected on AArch64, ARM32, Thumb
   and RISC-V with "decimal floating point is not supported for this target".
   Before, they were computed in binary floating point without saying so, and

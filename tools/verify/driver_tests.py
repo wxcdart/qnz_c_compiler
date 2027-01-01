@@ -2986,6 +2986,18 @@ def main():
             if want not in txt or bad in txt:
                 cv_ok = False
         check("riscv_asm_fp_to_int_width", cv_ok, "wrong fcvt form in -S output")
+        # -S -O2: SLP must not emit vector instructions for RISC-V without V.
+        # qemu's default CPU has V, so running the program cannot catch this.
+        nv_c = os.path.join(tmp, "rv_nov.c")
+        with open(nv_c, "w") as f:
+            f.write("struct S { double x, y; };\n"
+                    "struct S tw(struct S s) { s.x += s.x; s.y += s.y; return s; }\n")
+        nv_ok = True
+        for tgt in ("riscv64", "riscv32"):
+            rc, out, err = run_zerocc(["--target", tgt, "-O2", "-S", nv_c, "-o", cv_s])
+            if rc != 0 or "vsetivli" in open(cv_s).read():
+                nv_ok = False
+        check("riscv_slp_needs_v", nv_ok, "vector instructions emitted without V")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
