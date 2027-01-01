@@ -1162,10 +1162,12 @@ and call zero_rt for arithmetic, compares and conversions.
 | 15d | RV32 `ilp32` soft float, soft zero_rt and objects | QEMU with F/D off; GCC `ilp32` comparison; mixed links both ways |
 | 15e | Cortex-M3/M4/M7 soft float (soft is the default, as in `arm-none-eabi-gcc`) | No VFP in disassembly; execution under a system emulator |
 | 15f | `sqrt`/`fma` and other builtins, complex, RV32I without `M` | Extends the 15d/15e gates |
+| 15g | Cortex-M0/M0+/M1 (ARMv6-M) backend, added 2026-12-31 at Walter's request: its own integer instruction selection on top of the 15e soft float. No `movw`/`movt`, `sdiv`/`udiv`, `IT` blocks or other ARMv7-only instructions (constants from literal pools or shifts, division through runtime helpers, no `ldrex`/`strex` atomics), with a matching ARMv6-M `zero_rt` build | Every object, including `zero_rt`, assembles and disassembles as ARMv6-M only; execution on an emulated Cortex-M0; GCC `-mcpu=cortex-m0` comparison and mixed links |
 
-**Out of scope until Walter decides otherwise.** Cortex-M0 (ARMv6-M needs its
-own integer instruction selection; it stays a clear error) and single-precision
-hardware float on Cortex-M4.
+Until 15g lands, a Cortex-M0 request is a clear error.
+
+**Out of scope until Walter decides otherwise.** Single-precision hardware
+float on Cortex-M4.
 
 Bugs-first applies: a silent wrong result found in 15a or 15c gets its own
 sprint. The inventory already turned up two, fixed ahead of 15a: x86-64 math
@@ -1188,7 +1190,7 @@ builtins returning wrong values (Sprint 1544) and builtin result types lost in
 | 5 | Joint 10 PIC-lite stages 1–3 | **Depends on Joint 6:** stage 1 requires symbol binding/visibility carried in IR (a Joint 6 slice) before the classification function can be consumed by optimizer + both emitters. Stage 4 (own-linker ET_DYN) is separable and reopens Joint 8 only if claimed. |
 | Next | Joint 11 Slices E–H | Walter's order of 2026-12-25: ahead of the remaining bug queue. Slices A (1288), B (1298), C (1299), and D (x86-64 SysV + Win64, closed 2026-12-27 through Sprint 1346; x86-64 ratchet 0, Win64 ratchet 122 parked `compile-nest` rows) landed; Slices E–G (AArch64, RV64, AArch32, RV32) landed through 1436. Point fixes go through the interface as ratchet rows. |
 | Then | Joint 12 aggregate representation; Joint 6 binding/visibility and Joint 10 stage 1; then Joint 13 emitter decision parity | Added Sprint 1296, unassigned, inventory first. Joint 12's contract and Joint 9's comparisons read Joint 11's canonical type view; Joint 13 consumes Joint 10's classification. Walter put Joint 10 ahead of Joint 13 on 2026-12-27. |
-| Joint 15 | Float model slices 15a–15f (hard or soft per target) | Added Sprint 1546 at Walter's request (2026-12-31): 15a extraction first, cohesion/coupling review before the bug probe. |
+| Joint 15 | Float model slices 15a–15g (hard or soft per target, then ARMv6-M) | Added Sprint 1546 at Walter's request (2026-12-31): 15a extraction first, cohesion/coupling review before the bug probe. |
 
 Bugs-first still overrides this order outside Joint 11: a confirmed silent
 wrong result found during any inventory gets its own sprint ahead of the
