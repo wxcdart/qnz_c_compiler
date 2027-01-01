@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2027-01-01T00:22:00Z
+timestamp: 2027-01-01T01:16:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1310,6 +1310,15 @@ The built-in `<elf.h>` is the vendored musl header with comments removed,
 embedded from `core/virtual_headers_elf.def`. Regenerate it with
 `tools/toolchain/gen_virtual_elf_h.py` (`--check` reports a stale copy); do not
 edit the `.def` by hand. Guard: `test/jit/elf_h_constants.c`.
+
+## Built-in `<setjmp.h>` signal-mask pair (Sprint 1542)
+
+`setjmp`/`longjmp` stay `__builtin_setjmp`. `sigsetjmp` maps to libc's
+`__sigsetjmp` (glibc and musl) and `siglongjmp` is libc's, so the signal mask
+is saved and restored by libc. `ir/lowering/builtins/jump.c` marks any caller of
+a libc returns-twice name like a `__builtin_setjmp` function, which keeps
+automatics and call-spanning temps on the stack. Guard:
+`test/jit/sigsetjmp_mask.c`.
 
 ## Related concepts
 

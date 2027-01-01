@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1542 | [built-in setjmp.h provides sigsetjmp and siglongjmp with the signal mask restored](in-flight/1542.md) | Instinct compiler lane | claimed | `1220939e903052cce48c878c515dad7655a89d2d` | 2027-01-07T20:14:14-05:00 | after 1538,1539,1540,1541 |
 | 1543 | [RV32 executables link a hard-float (ilp32d) musl and never a soft-float one](in-flight/1543.md) | Instinct compiler lane | claimed | `c2fd70900cffa9d2b928b4531ab600a2b868a7fe` | 2027-01-07T20:32:47-05:00 | after 1538,1539,1540,1541,1542 |
 
 ## Parked claims

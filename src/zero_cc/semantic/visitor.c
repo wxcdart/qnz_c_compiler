@@ -279,7 +279,6 @@ bool sem_implicit_fn_decl(SemContext *ctx, uint32_t line, uint32_t col, const ch
         {"tolower_l", "ctype.h"}, {"toupper_l", "ctype.h"},
         {"toascii", "ctype.h"},
         {"dlinfo", "dlfcn.h"},
-        {"siglongjmp", "setjmp.h"}, {"sigsetjmp", "setjmp.h"},
         {"mtx_timedlock", "threads.h"}, {"tss_create", "threads.h"},
         {"tss_delete", "threads.h"}, {"tss_get", "threads.h"},
         {"tss_set", "threads.h"},

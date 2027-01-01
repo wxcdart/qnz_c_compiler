@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2027-01-01 — Updated `isa-backends.md`
+- Sprint 1542: sigsetjmp/siglongjmp in the built-in setjmp.h
+
 ## 2027-01-01 — Updated `ir-and-regalloc.md`
 - Sprint 1541: Joint 6 closure — retire legacy 0xFE flags sentinel from ir_verify.c/opt_gvn.c (flags_legacy_0xfe_allowed: False, 25 contracts at baseline) and refresh docs/joint_hardening_plan.md
 

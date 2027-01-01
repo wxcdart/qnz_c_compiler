@@ -294,6 +294,17 @@ bool zc_lower_builtin_jump(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNo
             return true;
         }
 
+        /* A libc setjmp also returns twice. Mark the caller the same way and
+         * let the ordinary call lowering emit the call. */
+        if (callee_is_ident && callee->s.str &&
+            (strcmp(callee->s.str, "__sigsetjmp") == 0 ||
+             strcmp(callee->s.str, "sigsetjmp") == 0 ||
+             strcmp(callee->s.str, "setjmp") == 0 ||
+             strcmp(callee->s.str, "_setjmp") == 0)) {
+            c->lowering.has_frame_address = true;
+            c->lowering.has_setjmp = true;
+        }
+
         /* __builtin_alloca(size) / alloca(size) - dynamic stack allocation */
         if (callee_is_ident && callee->s.str &&
             (strcmp(callee->s.str, "__builtin_alloca") == 0 ||

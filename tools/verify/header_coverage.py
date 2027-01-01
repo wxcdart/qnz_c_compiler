@@ -56,8 +56,6 @@ EXCLUSIONS = {
         "toascii": "legacy extension not in the virtual ctype surface",
     },
     "dlfcn.h": {"dlinfo": "requires a dynamic loader, not the static runtime"},
-    "setjmp.h": {name: "virtual builtins do not save or restore signal masks"
-                 for name in ("siglongjmp", "sigsetjmp")},
     "threads.h": {
         "mtx_timedlock": "not declared by the shipped virtual C11 threads subset",
         **{name: "thread-specific storage not declared by the virtual threads subset"
@@ -67,6 +65,7 @@ EXCLUSIONS = {
 # Function-like macros cannot always be addressed (e.g. virtual setjmp).
 # Check these using calls rather than permitting implicit function declarations.
 CALLS = {"setjmp.h": {"setjmp": "jmp_buf env; (void)setjmp(env);",
+                      "sigsetjmp": "sigjmp_buf env; (void)sigsetjmp(env, 1);",
                       "_setjmp": "jmp_buf env; (void)_setjmp(env);",
                       "_longjmp": "jmp_buf env; if (_setjmp(env) == 0) _longjmp(env, 1);"}}
 PUBLIC_UNDERSCORE = {"_Exit", "_exit", "_setjmp", "_longjmp"}

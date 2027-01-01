@@ -493,6 +493,15 @@ static inline char* zc_virtual_header_body(const char *name, ZeroCCStdDialect di
             "#define _setjmp(env) __builtin_setjmp(env)\n"
             "#define longjmp(env, val) __builtin_longjmp(env, val)\n"
             "#define _longjmp(env, val) __builtin_longjmp(env, val)\nvoid (longjmp)(jmp_buf, int);\n"
+            /* The signal-mask pair is libc's: __sigsetjmp is exported by
+             * glibc and musl alike, and jmp_buf has their size. */
+            "#ifdef __linux__\n"
+            "#if " ZC_TIME_POSIX "\n"
+            "int __sigsetjmp(sigjmp_buf, int);\n"
+            "__attribute__((__noreturn__)) void siglongjmp(sigjmp_buf, int);\n"
+            "#define sigsetjmp(env, savemask) __sigsetjmp(env, savemask)\n"
+            "#endif\n"
+            "#endif\n"
             "#endif\n"
         );
     }

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1542: built-in `<setjmp.h>` declares `sigjmp_buf`, `sigsetjmp` and
+  `siglongjmp` for hosted targets, and the `__builtin_*` lowering keeps the
+  signal-mask behaviour. Adds `test/jit/sigsetjmp_mask.c`.
+
 - Sprint 1541: Joint 6 closure — retired the legacy `0xFE` FP-cmp flags
   sentinel from `flags_field_ok()` in `src/zero_cc/ir/ir_verify.c`
   (AOT_FULL and HOSTED_V1 now both accept only `{0, REG_FLAGS, FLAGS_NONE}`),
