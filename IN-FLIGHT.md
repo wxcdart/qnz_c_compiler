@@ -9,6 +9,11 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1592 | [ARM and Thumb soft float within a function, first slice](in-flight/1592.md) | Instinct compiler lane | claimed | `01ed8911` | 2027-01-08T13:44:30-05:00 | 2 |
+| 1593 | [Darwin neighborhood inventory](in-flight/1593.md) | Develop | claimed | `dcf9e785` | 2027-01-08T15:10:00-05:00 | 3 after 1592 |
+| 1594 | [Darwin target identity and driver spellings](in-flight/1594.md) | Develop | claimed | `dcf9e785` | 2027-01-08T15:10:00-05:00 | 4 after 1592,1593 |
+| 1595 | [Mach-O executable and dylib relocations](in-flight/1595.md) | Develop | claimed | `dcf9e785` | 2027-01-08T15:10:00-05:00 | 5 after 1592,1594 |
+| 1596 | [Mach-O startup, entry arguments, and -S output](in-flight/1596.md) | Develop | claimed | `dcf9e785` | 2027-01-08T15:10:00-05:00 | 6 after 1592,1595 |
+| 1597 | [Mach-O object writer symbols and relocations](in-flight/1597.md) | Develop | claimed | `dcf9e785` | 2027-01-08T15:10:00-05:00 | 7 after 1592,1596 |
 
 ## Parked claims
 
