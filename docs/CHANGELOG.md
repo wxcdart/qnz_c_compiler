@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1537: the built-in `<elf.h>` is now the vendored musl header, so constants such
+  as `SHT_GNU_HASH`, `PT_GNU_STACK`, `R_X86_64_GOTPCRELX` and `AT_HWCAP` compile.
+
 - Sprint 1536: Joint 6 ratchet — alias payload declaration and containment.
   `ZC_SIG_PAYLOAD_ALIAS` is now declared on the 17 opcode rows that may
   carry `Instr.alias_group` (the 16 load/store forms `ir_emit`

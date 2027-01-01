@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2026-12-31T23:59:00Z
+timestamp: 2027-01-01T00:50:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2026-12-31 — Updated `isa-backends.md`
+- Sprint 1537: the built-in <elf.h> is now generated from the vendored musl header.
 
 ## 2026-12-31 — Updated `ir-and-regalloc.md`
 - Sprint 1536: Joint 6 ratchet — alias payload declared on 17 rows (16 load/store forms + OP_CALL call flags), AOT_FULL ZC_V_PAYLOAD alias containment; ir_contract_check payload_alias_ops (undeclared 544 -> 528).

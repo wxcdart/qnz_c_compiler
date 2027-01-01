@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2026-12-31T23:04:00Z
+timestamp: 2027-01-01T00:22:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1303,6 +1303,13 @@ its own. The range count must therefore raise `n_stack` whether or not the call
 has other arguments; before 1533 a lone large record was never pushed and the
 callee read garbage at every `-O` level (`-S` output was correct). Guard:
 `test/jit/abi_large_struct_only_stack_arg.c`.
+
+## Built-in `<elf.h>` (Sprint 1537)
+
+The built-in `<elf.h>` is the vendored musl header with comments removed,
+embedded from `core/virtual_headers_elf.def`. Regenerate it with
+`tools/toolchain/gen_virtual_elf_h.py` (`--check` reports a stale copy); do not
+edit the `.def` by hand. Guard: `test/jit/elf_h_constants.c`.
 
 ## Related concepts
 
