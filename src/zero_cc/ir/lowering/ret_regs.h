@@ -147,7 +147,7 @@ static inline void zc_emit_ret_regs_from(ZeroCCCompiler *c, const ZeroCCType *t,
     {
         bool cur_variadic = c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count &&
             c->syms.functions[c->lowering.current_func_idx].is_variadic;
-        ZcHfaLayout hfa = cur_variadic ? (ZcHfaLayout){0} : zc_hfa_a32_result(c, t);
+        ZcHfaLayout hfa = zc_a32_base_pcs(c, cur_variadic) ? (ZcHfaLayout){0} : zc_hfa_a32_result(c, t);
         if (hfa.lanes) {
             if (t->align < hfa.lane_bytes) { /* Sprint 1494: VLDR needs word alignment */
                 c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + (int32_t)((size + 7) & ~(size_t)7);

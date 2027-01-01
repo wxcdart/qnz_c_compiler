@@ -666,6 +666,13 @@ static inline bool zc_vfp_arg_abi(const ZeroCCCompiler *c) {
     return zc_target_traits(c)->vfp_arg_bank;
 }
 
+/* AArch32 base AAPCS for a signature: FP values travel in core registers and
+ * on the stack. Variadic functions use it always, soft float everywhere.
+ * Other ISAs get `variadic` back unchanged. */
+static inline bool zc_a32_base_pcs(const ZeroCCCompiler *c, bool variadic) {
+    return variadic || (c && c->tgt.isa == ISA_AARCH32 && c->tgt.no_fpu && c->tgt.soft_float_ok);
+}
+
 static inline bool zc_target_is_32bit(const ZeroCCCompiler *c) {
     return zc_target_traits(c)->is_32bit;
 }

@@ -375,7 +375,7 @@ static inline size_t zero_cc_abi_agg_ref_threshold(const ZeroCCCompiler *c, bool
 
 static inline bool zc_a32_hfa_return(const ZeroCCCompiler *c, const ZeroCCType *t,
                                      unsigned *elem_out, unsigned *leaves_out) {
-    if (!c || c->tgt.isa != ISA_AARCH32 || !t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION))
+    if (!c || c->tgt.isa != ISA_AARCH32 || zc_a32_base_pcs(c, false) || !t || (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION))
         return false;
     unsigned elem = 0, leaves = 0;
     if (!zc_a32_vfp_return_type(t, &elem, &leaves) &&
@@ -447,7 +447,7 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
 /* Sprint 967: a fixed 8-byte union with an ordinary integer member
  * cannot be a homogeneous VFP aggregate. Keep special shapes separate. */
 static inline bool zc_a32_fixed_union8_sret(const ZeroCCCompiler *c, const ZeroCCType *type, bool variadic) {
-    if (variadic || !c || c->tgt.isa != ISA_AARCH32 || !type ||
+    if (!c || c->tgt.isa != ISA_AARCH32 || zc_a32_base_pcs(c, variadic) || !type ||
         type->tag != TYPE_UNION || type->size != 8 || !type->members) return false;
     for (size_t i = 0; i < type->member_count; i++) {
         const ZeroCCStructMember *member = &type->members[i];
@@ -467,7 +467,7 @@ static inline bool zero_cc_abi_type_uses_sret_var(const ZeroCCCompiler *c,
     if (zc_a32_fixed_union8_sret(c, type, is_variadic)) return true;
     if (is_variadic && type && type->size > 4 &&
         zc_a32_hfa_return(c, type, NULL, NULL)) return true;
-    if (is_variadic && c && c->tgt.isa == ISA_AARCH32 && type &&
+    if (c && c->tgt.isa == ISA_AARCH32 && zc_a32_base_pcs(c, is_variadic) && type &&
         type->is_complex && type->base &&
         (type->base->tag == TYPE_FLOAT || type->base->tag == TYPE_DOUBLE))
         return true;

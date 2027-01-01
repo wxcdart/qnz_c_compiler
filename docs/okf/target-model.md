@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-01T19:28:46Z
+timestamp: 2027-01-01T20:30:00Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -35,7 +35,7 @@ hardware or a Cortex-M emulator.
 | RV32GC (`ilp32d`) | `--target riscv32` | Hard float | 15a |
 | RV32 without F/D (`ilp32`) | `-march=rv32imac`, `-mabi=ilp32` | Integer code; partial soft float with `-c`/`-S` (1559) and in links against a soft musl (1579), else an error on FP use | rest of 15d |
 | RV32I without M | `-march=rv32i` | **Ignored.** Uses M instructions | 15f |
-| Cortex-M7, M4, M3 | `-mthumb`, or a triple naming `thumb`, `cortex-m`, `armv7-m`, `armv7e-m` | Thumb-2. Double-precision VFP, or soft float within a function (1592) on cores without it | rest of 15e |
+| Cortex-M7, M4, M3 | `-mthumb`, or a triple naming `thumb`, `cortex-m`, `armv7-m`, `armv7e-m` | Thumb-2. Double-precision VFP, or soft float with `-c`/`-S` (1592, 1598) on cores without it | rest of 15e |
 | Cortex-M0, M0+, M1 (ARMv6-M) | triple naming `armv6-m` or `cortex-m`, or `-mthumb` | **Wrong code.** VFP, `movw`/`movt`, `sdiv`; none exist on ARMv6-M | 15b error, 15g backend |
 
 Cortex-M cores are not a separate ISA backend. They are constraint profiles on
@@ -82,23 +82,25 @@ the guarantee covers your own objects (`-c`, `-S`), not a linked image.
 `-march=rv32i` is not rejected for lacking M. `make test-soft-float` scans the
 outputs.
 
-## ARM and Thumb soft float within a function (Sprint 1592)
+## ARM and Thumb soft float (Sprints 1592 and 1598)
 
 With `-c` or `-S`, an ARM request without an FPU (other than
-`-mfloat-abi=softfp`) accepts `float` and `double` that stay inside a function:
-arithmetic, comparisons, conversions, locals, globals and memory, including
-through pointers and arrays. The `s` registers become words in the frame and
-each VFP instruction becomes integer code plus an `__aeabi` helper call.
-Objects carry the soft-float `e_flags` bit.
+`-mfloat-abi=softfp`) accepts `float` and `double`: arithmetic, comparisons,
+conversions, locals, globals, memory, and since 1598 parameters, return values
+and calls, including variadic and indirect calls. The `s` registers become
+words in the frame and each VFP instruction becomes integer code plus an
+`__aeabi` helper call. Calls follow the base AAPCS (no VFP argument registers,
+no homogeneous-aggregate rule). Objects carry the soft-float `e_flags` bit.
 
-Refused with an error: a floating value (also `_Float16`, `__bf16`, `_Complex`
-or a record holding one) as a parameter, return value or call argument;
-`_Alignas` above 16 in a function using floating point; and any VFP instruction
-the expansion does not know. Linking is still refused. The caller of `ld`
-supplies the `__aeabi` helpers.
+Refused with an error: `_Complex` or vector values (of any element type) as a
+parameter, return value or argument; `_Float16` and `__bf16` passed or returned
+by value; floating arguments of nested functions; `_Alignas` above 16 in a
+function using floating point; and any VFP instruction the expansion does not
+know. Linking is still refused. The caller of `ld` supplies the `__aeabi`
+helpers.
 
-`make test-soft-float` compares such programs with GCC hard float under
-`qemu-arm`, after `tools/check_thumb_softfp.sh` finds no VFP instruction or
+`make test-soft-float` and the CI ILP32 job compare such programs with GCC
+(hard float inside functions, `softfp` across calls) under `qemu-arm`, after `tools/check_thumb_softfp.sh` finds no VFP instruction or
 hard-float mark in each object. The QEMU core is A-profile, which would also
 run a stray VFP instruction, so the scan is the guard. **Nothing here has run
 on Cortex-M hardware or a Cortex-M emulator.**

@@ -1661,7 +1661,8 @@ def main():
 
         # Sprint 1554: FPU-less requests fail on FP instead of emitting it.
         for name, text in (("soft_int.c", "int f(int x) { return x * 3; }\n"),
-                           ("soft_fp.c", "float f(float x) { return x * 2; }\n")):
+                           ("soft_fp.c", "float f(float x) { return x * 2; }\n"),
+                           ("soft_cx.c", "_Complex float f(_Complex float x) { return x; }\n")):
             with open(os.path.join(tmp, name), "w") as fh:
                 fh.write(text)
         for label, flags in (
@@ -1673,10 +1674,11 @@ def main():
             rc, _, err = run_zerocc(flags + ["-c", "soft_int.c", "-o", "s.o"], cwd=tmp)
             check(f"soft-{label}-int-compiles", rc == 0, f"rc={rc} err={err!r}")
             rc, _, err = run_zerocc(flags + ["-c", "soft_fp.c", "-o", "s.o"], cwd=tmp)
-            if label in ("rv32imac", "ilp32"):   # Sprint 1561: soft calls compile
-                check(f"soft-{label}-fp-compiles", rc == 0, f"rc={rc} err={err!r}")
-            else:
-                check(f"soft-{label}-fp-rejected", rc != 0 and "rules out an FPU" in err,
+            # Sprints 1561 (RV32) and 1598 (ARM): soft calls compile.
+            check(f"soft-{label}-fp-compiles", rc == 0, f"rc={rc} err={err!r}")
+            if label not in ("rv32imac", "ilp32"):
+                rc, _, err = run_zerocc(flags + ["-c", "soft_cx.c", "-o", "s.o"], cwd=tmp)
+                check(f"soft-{label}-complex-rejected", rc != 0 and "soft float cannot" in err,
                       f"rc={rc} err={err!r}")
         for label, flags in (("mcpu", ["--target", "aarch32", "-mcpu=cortex-m0"]),
                              ("triple", ["--target", "thumbv6m-none-eabi"]),
@@ -1689,8 +1691,7 @@ def main():
                              ("spfpu", ["-mfpu=fpv5-sp-d16"]), ("m33", ["-mcpu=cortex-m33"])):
             rc, _, err = run_zerocc(["--target", "aarch32", *flags, "-c", "soft_fp.c",
                                      "-o", "s.o"], cwd=tmp)
-            check(f"soft-{label}-fp-rejected", rc != 0 and "rules out an FPU" in err,
-                  f"rc={rc} err={err!r}")
+            check(f"soft-{label}-fp-compiles", rc == 0, f"rc={rc} err={err!r}")
         # Sprint 1588: softfp is a different calling convention from hard.
         softfp = ["--target", "aarch32", "-mfloat-abi=softfp"]
         rc, _, err = run_zerocc(softfp + ["-c", "soft_int.c", "-o", "s.o"], cwd=tmp)

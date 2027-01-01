@@ -359,6 +359,9 @@ static inline ZcGroupLayout zc_group_layout(size_t bytes, size_t align, size_t u
 
 static inline bool zc_group_uses_a32_vfp(const ZeroCCCompiler *c, const ZeroCCType *params,
                                          size_t count, bool variadic) {
+    /* Soft float passes every named composite in core/stack words, so each
+     * signature takes the group path on both sides (no VFP lanes there). */
+    if (c->tgt.isa == ISA_AARCH32 && zc_a32_base_pcs(c, false)) return count > 0;
     return c->tgt.isa == ISA_AARCH32 && !variadic && zc_a32_group_signature(params, count);
 }
 

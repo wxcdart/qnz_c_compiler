@@ -588,7 +588,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
          * - System V AMD64 ABI (x86-64): RDI (param_idx=0), real params start at RSI (int_idx=1)
          * - RISC-V LP64D ABI: a0 (param_idx=0), real params start at a1 (int_idx=1)
          * - AArch64 AAPCS64 ABI: x8 (Indirect Result Location Register, param_idx=8), real params start at x0 (int_idx=0) */
-        ZcGroupResult group_result = zc_group_decl_result(c, &fn->return_type, is_ms_fn, fn->is_variadic);
+        ZcGroupResult group_result = zc_group_decl_result(c, &fn->return_type, is_ms_fn, zc_a32_base_pcs(c, fn->is_variadic));
         bool uses_sret = group_result.indirect;
         /* >16B struct/union params: pending hidden-pointer copies to run
          * after ALL param saves (see the branch below for why). */
@@ -683,11 +683,11 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             if (!cap_byref && a32_group_mode && zc_a32_group_save_param(c, sym, &a32_group_used, &stack_idx, &fpstack_copy_count, fpstack_src_off, fpstack_dst_off, fpstack_is_flt)) {
                 xmm_idx += (int)zc_a32_vfp_shape(&sym->type).units; continue; /* 744 */
             }
-            if (!cap_byref && (a32_group_mode || fn->is_variadic) && /* 825, 1436 */
+            if (!cap_byref && (a32_group_mode || zc_a32_base_pcs(c, fn->is_variadic)) && /* 825, 1436 */
                 zc_a32_group_save_composite(c, sym, &int_idx, &stack_idx, fn->is_variadic)) continue;
             ZcHfaLayout hfa = cap_byref ? (ZcHfaLayout){0} : zc_hfa_named_layout(c, fn, sym);
             if (zc_fp_record_save_named(c, hfa, sym, &hfa_stack, &xmm_idx, &stack_idx, &int_idx)) continue;
-            bool a32_base_fp = zc_vfp_arg_abi(c) && fn->is_variadic && public_args &&
+            bool a32_base_fp = zc_vfp_arg_abi(c) && zc_a32_base_pcs(c, fn->is_variadic) && public_args &&
                                !cap_byref && zc_a32_base_fp_scalar(&sym->type);
             bool is_fp = !cap_byref && !a32_base_fp &&
                          (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
@@ -729,7 +729,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 zc_a32_save_core_pair_param(c, sym->stack_offset, &int_idx, &stack_idx);
             } else if (is_64_scalar || (a32_base_fp && zc_scalar_layout_zt(c, &sym->type).words == 2)) {
                 const Abi32A32PairRule *rule = c->tgt.isa == ISA_AARCH32 &&
-                    fn->is_variadic && public_args
+                    zc_a32_base_pcs(c, fn->is_variadic) && public_args
                     ? abi32_a32_base_pair_rule(is_64_scalar ? ABI32_INT64 : ABI32_FP64) : NULL;
                 ZcScalarPair pair;
                 if (rule) {
@@ -1028,7 +1028,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
             } else if (is_half_fp) {
                 /* _Float16: the bits arrive in the next XMM register (cond 5 saves
                  * 2 bytes) or an 8-byte slot of the shared FP stack stream. */
-                if ((c->tgt.isa == ISA_AARCH32 && fn->is_variadic) ||
+                if ((c->tgt.isa == ISA_AARCH32 && zc_a32_base_pcs(c, fn->is_variadic)) ||
                     ((c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) &&
                      xmm_idx >= BE(c)->conv->fp_arg_reg_count)) {
                     /* AAPCS base PCS: in a variadic function every named
@@ -1594,7 +1594,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     if (lowering_fn && zc_sysv_sse8(c, &lowering_fn->return_type, lowering_fn->is_ms_abi))
         zc_sse8_ret_exit(c, &lowering_fn->return_type);
 
-    if (zc_vfp_arg_abi(c) && lowering_fn && lowering_fn->is_variadic &&
+    if (zc_vfp_arg_abi(c) && lowering_fn && zc_a32_base_pcs(c, lowering_fn->is_variadic) &&
         !is_ms_fn && (!lowering_fn->is_nested || lowering_fn->has_variadic_chain) &&
         zc_a32_base_fp_scalar(&lowering_fn->return_type)) {
         /* Every return has staged its ABI-width value in s0/d0. Move the

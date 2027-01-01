@@ -1302,6 +1302,26 @@ plus an emulated FPSCR at the bottom of the frame. The d14/d15 prologue save is
 already tied to hard float. Helper calls save APSR, align `sp` and rebuild NZCV
 from `__aeabi_*cmp*` results. Floating call boundaries are refused until 15e-2.
 
+Review before 15e-2 (calls, Sprint 1598):
+
+- Cohesion: "base AAPCS or VFP" was already decided per signature by
+  `is_variadic`. One predicate, `zc_a32_base_pcs`, now answers it for
+  variadic and soft signatures alike.
+- Coupling: HFA returns, VFP argument lanes, named composites and the sibling
+  tail call each assumed that a non-variadic function uses VFP registers.
+  Composites needed the most care: soft signatures take the AAPCS group path,
+  so records travel by value in core and stack words on both sides.
+- The five standing ABI interop failures are x86-64 scenarios
+  (`vzeroupper`, half/bf16, x87 long double) and do not touch this path.
+
+Found while probing, present in hard-float builds too and not fixed here:
+
+- `-D'N(x)=...'` on the command line does not define a function-like macro.
+- `a.d[i] += x` on a by-value struct parameter's array member is lost.
+- A K&R `float` parameter reads the wrong value.
+- Random mixed-record signatures miscompile in hard-float ARM calls, for
+  example `F1 f(char, F1)` at `-O2` for Cortex-M3.
+
 ## Joint 15 design, slice 15d: RV32 soft float (Sprint 1556)
 
 **What has to be covered.** Compiling the test corpus to RV32 assembly at

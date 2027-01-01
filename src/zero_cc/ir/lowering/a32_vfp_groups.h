@@ -117,7 +117,7 @@ static inline int zc_call_half_bits(ZeroCCCompiler *c, int temp, bool a32_group_
 static inline int zc_a32_group_local_arg_addr(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                                ASTRef ref, const ZeroCCType *param) {
     if ((param->tag != TYPE_STRUCT && param->tag != TYPE_UNION) || param->size <= 4 ||
-        (zc_a32_vfp_shape(param).kind != A32_VFP_OBJECT &&
+        (!zc_a32_base_pcs(c, false) && zc_a32_vfp_shape(param).kind != A32_VFP_OBJECT &&
          !zc_a32_composite_competitor(param)) || c->lowering.inlining.active_depth)
         return TEMP_NONE;
     ZeroCCASTNode *node = zero_cc_ast_get(arena, ref);
@@ -145,11 +145,15 @@ static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, ZeroCCASTArena *aren
         const ZeroCCType *param, int temp, uint32_t *used, int *stack, int *fp_stream,
         int *ni, int32_t *ioff, uint8_t *ipos, int *nf, int32_t *foff, uint8_t *fpos,
         int *gp_stream) {
+    bool soft = zc_a32_base_pcs(c, false);
+    bool record = param->tag == TYPE_STRUCT || param->tag == TYPE_UNION;
     A32VfpShape shape = zc_a32_vfp_shape(param);
-    if (shape.kind == A32_VFP_NONE) {
+    /* Base PCS scalars and one-word records keep the caller's core paths. */
+    if (soft && (!record || param->size <= 4)) return false;
+    if (soft || shape.kind == A32_VFP_NONE) {
         /* Sprint 825: non-HFA composite by value in core/stack words
          * (split allowed), not the hidden-pointer convention. */
-        if (!zc_a32_composite_competitor(param)) return false;
+        if (!soft && !zc_a32_composite_competitor(param)) return false;
         unsigned words = (unsigned)((param->size + 3) / 4);
         int slot = c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) +
                                         (int)((param->size + 7) & ~(size_t)7);
@@ -227,7 +231,7 @@ static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, ZeroCCASTArena *aren
 static inline bool zc_a32_group_save_param(ZeroCCCompiler *c, const ZeroCCSym *sym,
         uint32_t *used, int *stack, int *count, int32_t *src, int32_t *dst, uint8_t *mode) {
     A32VfpShape shape = zc_a32_vfp_shape(&sym->type);
-    if (shape.kind == A32_VFP_NONE) return false;
+    if (shape.kind == A32_VFP_NONE || zc_a32_base_pcs(c, false)) return false;
     int lane = abi32_a32_take_vfp(used, shape.units * shape.words, shape.align);
     if (lane < 0) {
         *stack = zc_a32_vfp_stack_word(*stack, shape);
@@ -275,8 +279,11 @@ static inline bool zc_a32_variadic_record(const ZeroCCCompiler *c, const ZeroCCT
  * words in argument order, split allowed, 8-byte alignment even. */
 static inline bool zc_a32_group_save_composite(ZeroCCCompiler *c, const ZeroCCSym *sym,
         int *int_idx, int *stack, bool variadic) {
-    if (!(variadic ? zc_a32_variadic_record(c, &sym->type) : zc_a32_composite_competitor(&sym->type)))
-        return false;
+    bool ok = zc_a32_base_pcs(c, false)
+                  ? (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) && sym->type.size > 4
+              : variadic ? zc_a32_variadic_record(c, &sym->type)
+                         : zc_a32_composite_competitor(&sym->type);
+    if (!ok) return false;
     unsigned words = (unsigned)((sym->type.size + 3) / 4);
     Abi32A32Words place = abi32_a32_place_words(
         *int_idx, *stack, words, zc_a32_dword_aligned(&sym->type));

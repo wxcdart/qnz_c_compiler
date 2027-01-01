@@ -12,6 +12,8 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2027-01-01 — Updated `target-model.md`
+- Sprint 1598: ARM and Thumb soft float across calls (base AAPCS).
 ## 2027-01-01 — Updated `host-runtime-and-portability.md`
 - Sprint 1597: Mach-O object symbols/relocations interop, own-link consumes.
 

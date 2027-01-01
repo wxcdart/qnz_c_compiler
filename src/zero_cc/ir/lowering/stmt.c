@@ -209,6 +209,9 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
             bool cur_is_fp = (cur_fn->return_type.tag == TYPE_FLOAT || cur_fn->return_type.tag == TYPE_DOUBLE);
             bool cal_is_fp = (callee_fn->return_type.tag == TYPE_FLOAT || callee_fn->return_type.tag == TYPE_DOUBLE);
             if (cur_is_fp != cal_is_fp) return false;
+            /* Soft float returns the value in r0/r1, not s0/d0: it needs the
+             * ordinary call and epilogue. */
+            if (cur_is_fp && zc_a32_base_pcs(c, false)) return false;
         }
 
         /* Argument checks: only register-passed scalar arguments (no stack args,
@@ -1735,7 +1738,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 }
                 if (zc_half_fp_abi(c, &cur_fn2->return_type) &&
                     !cur_fn2->is_ms_abi &&
-                    !(c->tgt.isa == ISA_AARCH32 && cur_fn2->is_variadic)) {
+                    !(c->tgt.isa == ISA_AARCH32 && zc_a32_base_pcs(c, cur_fn2->is_variadic))) {
                     /* No GPR->XMM move in the IR: round-trip the bits
                      * through a frame slot into xmm0 (the same trick
                      * as the _Complex float return). */
@@ -1779,7 +1782,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 }
                 if (zc_bf16_fp_abi(c, &cur_fn2->return_type) &&
                     !cur_fn2->is_ms_abi &&
-                    !(c->tgt.isa == ISA_AARCH32 && cur_fn2->is_variadic)) {
+                    !(c->tgt.isa == ISA_AARCH32 && zc_a32_base_pcs(c, cur_fn2->is_variadic))) {
                     c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
                     c->loc.stack_frame += 8;
                     int32_t hb_off = c->loc.stack_frame;
@@ -2481,7 +2484,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                     return;
                 }
                 if (fn_ret.size == 8 && c->tgt.isa == ISA_AARCH32 &&
-                    !(cur_fn && cur_fn->is_variadic)) {
+                    !zc_a32_base_pcs(c, cur_fn && cur_fn->is_variadic)) {
                     /* Sprint 1022: fixed AAPCS-VFP vec8 result in d0. */
                     ir_emit_vloadsd(c, (uint32_t)VREG_F0, (uint32_t)result_temp);
                     ir_emit_jmp(c, c->lowering.epilogue_label);

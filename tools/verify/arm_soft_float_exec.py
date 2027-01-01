@@ -5,7 +5,10 @@ ZeroCC compiles each program with -S and -c for A32, Thumb-2 and Cortex-M3
 flags. Every object is scanned for VFP and hard-float marks before it runs,
 then linked against the same source built by GCC with hardware float and run
 under qemu-arm. The core is A-profile: this is not Cortex-M execution, and the
-scan is the only guard against a stray VFP instruction."""
+scan is the only guard against a stray VFP instruction.
+
+Slice 15e-2 adds calls: random signatures (scalars, records, variadics) built
+half by ZeroCC and half by GCC with the base AAPCS, in both directions."""
 import os, random, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -136,14 +139,107 @@ unsigned run(void); unsigned ref_run(void);
 int main(void){ unsigned a=run(), b=ref_run(); if(a!=b) printf("%08x != %08x\\n",a,b); return a!=b; }
 """
 
+SCALARS = ["char", "short", "int", "long long", "float", "double", "unsigned"]
+RECORDS = {
+    "C3": ["char", "char", "char"], "S5": ["char", "char", "char", "char", "char"],
+    "F1": ["float"], "F2": ["float", "float"], "D1": ["double"], "D3": ["double", "double", "double"],
+    "F4": ["float", "float", "float", "float"], "M": ["int", "double", "float"],
+    "LF": ["long long", "float"], "H": ["short", "float"],
+}
+
+
+def calls(seed, count=40):
+    """Random signatures as (header, library, main) sources."""
+    rng = random.Random(seed)
+    fields = lambda t: ["%s.m%d" % ("%s", i) for i in range(len(RECORDS[t]))]
+    head = ["#include <stdarg.h>"]
+    head += ["typedef struct { %s } %s;" % (" ".join("%s m%d;" % (f, i) for i, f in enumerate(m)), n)
+             for n, m in RECORDS.items()]
+    lib, main = [], ["#include <stdio.h>", "int main(void){ setvbuf(stdout, 0, _IONBF, 0);",
+                     " volatile int one = 1;"]
+
+    def value(t, x):
+        if t in RECORDS:
+            return "(%s){%s}" % (t, ",".join("%d*one" % ((x + i) % 50 + 1) if f in ("char", "short", "int", "long long")
+                                          else "%d.25f*one" % ((x + i) % 50) for i, f in enumerate(RECORDS[t])))
+        return "%d.5*one" % x if t in ("float", "double") else ("%dLL*one" if t == "long long" else "%d*one") % (x % 100)
+
+    def leaves(t, name):
+        return [name + f[2:] for f in fields(t)] if t in RECORDS else [name]
+
+    for k in range(count):
+        types = SCALARS + list(RECORDS)
+        ret = rng.choice(types)
+        params = [rng.choice(types) for _ in range(rng.randrange(1, 9))]
+        extra = []
+        if k % 4 == 3:   # variadic: unnamed args after the named ones
+            if params[-1] in ("char", "short", "float"):
+                params.append("int")
+            extra = [rng.choice(["int", "double", "long long", "M", "F2", "D1"]) for _ in range(rng.randrange(1, 5))]
+        sig = ", ".join("%s a%d" % (t, i) for i, t in enumerate(params)) + (", ..." if extra else "")
+        head.append("%s N(f%d)(%s);" % (ret, k, ", ".join(params) + (", ..." if extra else "")))
+        body = ["double h = 0;"]
+        if extra:
+            body.append("va_list ap; va_start(ap, a%d);" % (len(params) - 1))
+            for i, t in enumerate(extra):
+                body.append("%s v%d = va_arg(ap, %s);" % (t, i, t))
+            body.append("va_end(ap);")
+        names = [(t, "a%d" % i) for i, t in enumerate(params)] + [(t, "v%d" % i) for i, t in enumerate(extra)]
+        for t, n in names:
+            body += ["h = h * 1.5 + %s;" % leaf for leaf in leaves(t, n)]
+        body.append("if (h > 1e9 || h < -1e9) h /= 1e6;")
+        if ret in RECORDS:
+            body.append("%s r;" % ret)
+            body += ["r.m%d = (int)h %% 100 + %d;" % (i, i) for i in range(len(RECORDS[ret]))]
+            body.append("printf_h(h); return r;")
+        else:
+            body.append("printf_h(h); return %s;" % ("h" if ret in ("float", "double") else "(int)h % 100"))
+        lib.append("%s N(f%d)(%s){ %s }" % (ret, k, sig, " ".join(body)))
+        args = ", ".join(value(t, rng.randrange(60)) for t in params + extra)
+        shown = leaves(ret, "r")
+        main.append(" { %s r = N(f%d)(%s); printf(\"f%d%s\\n\", %s); }"
+                    % (ret, k, args, k, " %.9g" * len(shown), ", ".join("(double)" + s for s in shown)))
+    main.append(" return 0; }")
+    lib.insert(0, '#include <stdio.h>\nstatic void printf_h(double h){ printf("h %.9g\\n", h); }')
+    return "\n".join(head) + "\n", "\n".join(lib) + "\n", "\n".join(main) + "\n"
+
+
+TAIL_LIB = r"""
+double g(double,float,int); float h(float); double gi(int,int,int,int,double);
+double t1(double a,float b){ return g(a,b,3); }
+float t2(float a){ return h(a); }
+double t3(double a){ return gi(1,2,3,4,a); }
+double t4(double (*p)(double,float,int), double a){ return p(a,a,1); }
+double t5(float a){ return h(a); }
+float t6(double a,float b){ return g(a,b,0); }
+float sr(float a,float acc,int n){ if(n==0) return acc; return sr(a,acc+a,n-1); }
+double sd(double a,double acc,int n){ if(!n) return acc; return sd(a,acc+a,n-1); }
+static float inl(float x){ return h(x); }
+float t7(float a){ return inl(a)+0; }
+float t8(float a){ return inl(a); }
+float t9(float (*p)(float), float a){ return p(a); }
+void vh(float); void t10(float a){ vh(a); }
+int t11(float a){ return (int)h(a); }
+"""
+
+TAIL_MAIN = r"""
+#include <stdio.h>
+double g(double a,float b,int c){ return a*100+b*10+c; } float h(float a){ return a*2; } double gi(int a,int b,int c,int d,double e){ return a+b*2+c*3+d*4+e*5; }
+double t1(double,float); float t2(float); double t3(double); double t4(double(*)(double,float,int),double); double t5(float); float t6(double,float);
+float sr(float,float,int); double sd(double,double,int); float t7(float),t8(float),t9(float(*)(float),float); void t10(float); int t11(float);
+void vh(float a){ printf("vh %g ",a); }
+int main(){ printf("%g %g %g %g %g %g\n",t1(1.5,2.5f),t2(1.25f),t3(0.5),t4(g,2.0),t5(3.0f),t6(1,2)); t10(7);
+ printf("%g %g %g %g %g %d\n",sr(1.5f,0,10),sd(2.5,0,100),t7(2),t8(3),t9(h,4),t11(5)); return 0; }
+"""
+
+
 REFUSED = (
-    "double g(void); int f(void){ return g() > 1; }",
-    "float h(void); int f(void){ return (int)h(); }",
-    "void k(double); int f(int x){ k(x); return 0; }",
-    "struct S{float a;}; void m(struct S); struct S gs; int f(void){ m(gs); return 0; }",
-    "int pf(const char*, ...); int f(int x){ return pf(\"%f\", x * 1.0); }",
-    "typedef double (*FP)(void); int f(FP p){ return p() > 0; }",
-    "double f(double x){ return x; }",
+    "_Complex double f(_Complex double z){ return z; }",
+    "void k(_Complex float); _Complex float z; int f(void){ k(z); return 0; }",
+    "typedef int v4 __attribute__((vector_size(16))); v4 f(v4 x){ return x; }",
+    "int f(void){ double g(double x){ return x; } return g(1) > 0; }",
+    "typedef float __attribute__((vector_size(8))) V2f; typedef struct { V2f v; } R; "
+    "int f(void){ R r = {{1, 2}}; int g(R x){ return (int)x.v[1]; } return g(r); }",
     "_Float16 g(void); volatile double v; int f(void){ double d = v; g(); return d > 0; }",
     "_Float16 f(_Float16 *p){ return *p; }",
 )
@@ -156,8 +252,10 @@ def run(args, **kw):
 def main():
     for tool in (GCC, QEMU):
         if not shutil.which(tool):
-            print("arm_soft_float_exec: SKIP (%s not found)" % tool)
-            return 0
+            # CI sets REQUIRE_ARM_TOOLS so a missing tool cannot pass silently.
+            required = os.environ.get("REQUIRE_ARM_TOOLS") == "1"
+            print("arm_soft_float_exec: %s (%s not found)" % ("FAIL" if required else "SKIP", tool))
+            return 1 if required else 0
     binutil = lambda n: run([GCC, "-print-prog-name=" + n]).stdout.decode().strip()
     env = dict(os.environ, OBJDUMP=binutil("objdump"), READELF=binutil("readelf"))
     assembler = binutil("as")
@@ -210,6 +308,44 @@ def main():
                         if r.returncode:
                             failures.append("%s: exit %d %s" % (label, r.returncode,
                                             (r.stdout + r.stderr).decode()[-300:]))
+        # Calls: ZeroCC on one side, GCC's base AAPCS (softfp) on the other,
+        # compared with the all-GCC output.
+        soft = [GCC, "-march=armv7-a+fp", "-mfloat-abi=softfp", "-ffp-contract=off",
+                "-fno-builtin", "-w"]
+        pairs = {"tail": ("", TAIL_LIB, TAIL_MAIN)}
+        pairs.update({"calls%d" % s: calls(s) for s in range(4)})
+        for name, (head, lib, main_source) in pairs.items():
+            write("lib.c", "#define N(x) x\n" + head + lib)
+            write("use.c", "#define N(x) x\n" + head + main_source)
+            for source, obj in (("lib.c", "glib.o"), ("use.c", "guse.o")):
+                r = run(soft + ["-O1", "-c", path(source), "-o", path(obj)])
+                if r.returncode:
+                    print(r.stderr.decode()[:2000])
+                    return 1
+            r = run(soft + ["-static", "-Wl,--no-warn-mismatch", path("guse.o"),
+                            path("glib.o"), "-o", path("ref")])
+            if r.returncode:
+                print(r.stderr.decode()[:2000])
+                return 1
+            expected = run([QEMU, path("ref")]).stdout
+            for flags in CONFIGS:
+                for opt in ("-O0", "-O2"):
+                    for source, other in (("lib.c", "guse.o"), ("use.c", "glib.o")):
+                        label = "%s %s %s zerocc=%s" % (name, " ".join(flags), opt, source)
+                        runs += 1
+                        r = run([ZEROCC, TARGET, *flags, "-mfloat-abi=soft", opt, "-c",
+                                 path(source), "-o", path("s.o")])
+                        if not r.returncode:
+                            env["REQUIRE_SOFT_EFLAG"] = "1"
+                            r = run(["sh", SCAN, path("s.o")], env=env)
+                        if not r.returncode:
+                            r = run(soft + ["-static", "-Wl,--no-warn-mismatch", path("s.o"),
+                                            path(other), "-o", path("p")])
+                        if not r.returncode:
+                            r = run([QEMU, path("p")])
+                        if r.returncode or r.stdout != expected or not expected:
+                            failures.append("%s: exit %d %s" % (label, r.returncode,
+                                            r.stderr.decode()[-300:]))
         for n, source in enumerate(REFUSED):
             write("r.c", source)
             runs += 1

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Sprint 1598: ARM and Thumb soft float now passes and returns `float`,
+  `double` and records holding them across calls under the base AAPCS,
+  including variadic functions and function pointers, with `-c` and `-S`.
+  Records larger than one word travel by value in core and stack words.
+  Still refused: complex and vector values (integer vectors too),
+  `_Float16`/`__bf16` arguments and results, floating arguments to nested
+  functions, and linking.
+
 - Sprint 1597: Mach-O object writer interop. Symbol values include
   the section address; statics are local, hidden symbols private
   extern, weak definitions/references carry `N_WEAK_DEF`/

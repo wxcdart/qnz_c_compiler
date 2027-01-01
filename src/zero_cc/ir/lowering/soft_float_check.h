@@ -27,6 +27,8 @@ static bool zc_type_needs_fpu(const ZeroCCType *t, int depth) {
 static bool zc_a32_value_needs_fpu(const ZeroCCType *t, int depth) {
     if (!t || depth > 16 || t->tag == TYPE_PTR) return false;
     if (t->is_half || t->is_bf16 || zc_type_needs_fpu(t, 0)) return true;
+    /* Float vectors, also as record members, need VFP lanes. */
+    if (zero_cc_type_is_vector(t)) return zc_a32_value_needs_fpu(t->base, depth + 1);
     if (t->tag == TYPE_ARRAY) return zc_a32_value_needs_fpu(t->base, depth + 1);
     if (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) return false;
     for (size_t i = 0; i < t->member_count; i++) {
@@ -35,6 +37,14 @@ static bool zc_a32_value_needs_fpu(const ZeroCCType *t, int depth) {
             return true;
     }
     return false;
+}
+
+/* Call-boundary shapes AArch32 soft float does not pass yet. */
+static bool zc_a32_value_refused(const ZeroCCType *t, bool nested) {
+    if (!t || t->tag == TYPE_PTR) return false;
+    if (zero_cc_type_is_vector(t)) return true; /* any element type */
+    if (!zc_a32_value_needs_fpu(t, 0)) return false;
+    return nested || t->is_complex || t->is_half || t->is_bf16;
 }
 
 static __attribute__((unused)) void zc_check_soft_float(ZeroCCCompiler *c, const ZeroCCFunction *fn) {
@@ -63,13 +73,14 @@ static __attribute__((unused)) void zc_check_soft_float(ZeroCCCompiler *c, const
         return;
     }
     if (zc_a32_softfp(c)) {   /* expanded in aarch32_soft_float.c */
-        /* 15e-1: values inside a function only; calls are checked in call.c. */
-        bool sig = zc_a32_value_needs_fpu(&fn->return_type, 0);
+        bool nested = fn->tramp_ctx_name[0] || fn->is_nested;
+        bool sig = zc_a32_value_refused(&fn->return_type, nested);
         for (size_t i = 0; !sig && i < fn->param_count; i++)
-            sig = zc_a32_value_needs_fpu(&fn->param_types[i], 0);
+            sig = zc_a32_value_refused(&fn->param_types[i], nested);
         if (sig) {
-            diag_report_error_at_token(c, "function '%s': soft float cannot pass or return "
-                "floating values yet ('%s' rules out an FPU)", fn->name, c->tgt.no_fpu);
+            diag_report_error_at_token(c, "function '%s': soft float cannot pass complex or "
+                "vector floating values, or floating values to a nested function, yet ('%s')",
+                fn->name, c->tgt.no_fpu);
             return;
         }
         for (size_t i = 0; i < count; i++)

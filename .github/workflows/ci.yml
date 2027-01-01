@@ -461,6 +461,13 @@ jobs:
       - name: zero_rt ftruncate and truncate (1524)
         run: python3 tools/verify/zero_rt_truncate.py
 
+      - name: AArch32 soft float, VFP scan and split-TU calls (Joint 15e)
+        run: |
+          tool() { arm-linux-gnueabihf-gcc -print-prog-name="$1"; }
+          AS="$(tool as)" OBJDUMP="$(tool objdump)" READELF="$(tool readelf)" \
+            sh tools/test_check_thumb_softfp.sh
+          REQUIRE_ARM_TOOLS=1 python3 tools/verify/arm_soft_float_exec.py
+
       - name: AArch32 fixed integer-pair split-TU interop
         run: sh test/abi_interop/aarch32/capturing_i64_tail/run.sh
 

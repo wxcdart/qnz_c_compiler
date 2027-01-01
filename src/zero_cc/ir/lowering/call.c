@@ -2626,7 +2626,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * Any FP-stream competitor in the signature (complex,
              * vector, half, bf16, float128, decimal) or a nested callee
              * keeps the legacy placement both sides already agree on. */
-            bool a32_fp_plain = zc_vfp_arg_abi(c) && eff_param_count > 0;
+            bool a32_fp_plain = zc_vfp_arg_abi(c) && !zc_a32_base_pcs(c, false) && eff_param_count > 0;
             uint32_t a32_fp_used = 0;
             int a32_fp_table_expect = 0;
             if (a32_fp_plain) {
@@ -3000,9 +3000,10 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 bool is_var_arg = is_callee_variadic && (param_idx > named_params); /* same value lower_call_arg_complex saw */
 
-                bool a32_named_fp = zc_vfp_arg_abi(c) && is_callee_variadic &&
+                bool a32_named_fp = zc_vfp_arg_abi(c) && zc_a32_base_pcs(c, is_callee_variadic) &&
                     !is_var_arg && (!(callee_fn && callee_fn->is_nested) || chain_call) &&
-                    param_idx <= eff_param_count && zc_a32_base_fp_scalar(&eff_params[param_idx - 1]);
+                    (param_idx <= eff_param_count ? zc_a32_base_fp_scalar(&eff_params[param_idx - 1])
+                                                  : !is_callee_variadic && eff_param_count == 0);
                 if (c->expr.is_float && a32_named_fp && abi_float_arg) {
                     zc_ilp32_call_spill_float(c, temp, gp_regs_avail, &gp_stream, &stack_arg_count,
                                               &int_arg_idx, int_spill_offsets, int_spill_stack_pos);
@@ -3147,7 +3148,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                         temp = hbits;
                         c->expr.is_float = 0;
                     }
-                    if (zc_half_in_core_words(c, is_callee_variadic || abi_sig_variadic, is_var_arg, fp_stream >= fp_regs_avail)) {
+                    if (zc_half_in_core_words(c, zc_a32_base_pcs(c, is_callee_variadic || abi_sig_variadic), is_var_arg, fp_stream >= fp_regs_avail)) {
                         /* AAPCS base PCS: in a variadic call every
                          * argument, _Float16/__bf16 included, travels in
                          * the core register/stack word stream - the VFP
@@ -3509,7 +3510,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * execute/builtins/{strstr,memops}-asm.c). Unknown callees
              * (function pointers by other names) keep the raw name. */
             const char *emit_name = callee_fn ? zero_cc_fn_emit_symbol(callee_fn) : name;
-            zc_a32_softfp_check_call(c, arena, node, &call_ret_type, fp_arg_idx);
+            zc_a32_softfp_check_call(c, arena, node, &call_ret_type, callee_fn);
             ir_emit_call(c, is_indirect_call ? NULL : emit_name);
             size_t call_ir_idx = ir_get_count(c) > 0 ? ir_get_count(c) - 1 : 0;
 
@@ -3603,7 +3604,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
             if ((call_ret_type.is_half || call_ret_type.is_bf16) &&
                 call_ret_type.size == 2 && zc_vfp_arg_abi(c) &&
-                (is_callee_variadic || abi_sig_variadic) && !callee_is_ms_abi &&
+                zc_a32_base_pcs(c, is_callee_variadic || abi_sig_variadic) && !callee_is_ms_abi &&
                 !(callee_fn && callee_fn->is_nested)) {
                 /* _Float16/__bf16 result of a variadic call (AAPCS base
                  * PCS): the bits arrive in the low 16 bits of r0, not
@@ -3713,7 +3714,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * expression) to xmm0 and clobber the result before it
                  * is consumed. */
                 int fp_res = zc_alloc_temp(c);
-                if (zc_vfp_arg_abi(c) && (is_callee_variadic || abi_sig_variadic) &&
+                if (zc_vfp_arg_abi(c) && zc_a32_base_pcs(c, is_callee_variadic || abi_sig_variadic) &&
                     !callee_is_ms_abi && (!(callee_fn && callee_fn->is_nested) || chain_call) &&
                     zc_a32_base_fp_scalar(&call_ret_type)) {
                     /* Base PCS returns a float in r0 or a double in r0:r1.
@@ -3778,7 +3779,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     zc_convert_ld_members(c, buf_addr, &call_ret_type, false);
                 }
                 int call_res_temp = zc_alloc_temp(c);
-                if (group_result.caller_buffer_result) {
+                if (group_result.caller_buffer_result || zc_a32_base_pcs(c, false)) {
                     /* AAPCS out-of-line result: do not assume the callee echoes the address. */
                     ir_emit_lea(c, call_res_temp, BE(c)->fp_reg, -buf_stack_off);
                 } else {
