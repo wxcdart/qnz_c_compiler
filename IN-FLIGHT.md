@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1568 | [_Complex long double storage on AArch64 and reading it as a value](in-flight/1568.md) | Instinct compiler lane | claimed | `17ddcdeebe8d9952d116d327a8b3c9a892d3fb63` | 2027-01-08T05:42:00-05:00 | after 1567 |
+| 1569 | [Reject decimal floating types outside x86-64](in-flight/1569.md) | Instinct compiler lane | claimed | `c59c951ac758f00365910ad752394781eaaaae6a` | 2027-01-08T05:58:00-05:00 | after 1567,1568 |
 
 ## Parked claims
 
