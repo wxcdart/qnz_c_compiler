@@ -126,6 +126,42 @@ again:
     goto again;
 }
 
+/* Parameter types of the libm function behind a __builtin_ alias; also says
+ * where a long double result comes back. Returns the parameter count, 0 when
+ * `name` is not in the table. */
+static int lower_call_libm_params(const ZeroCCCompiler *c, const char *name,
+                                  ZeroCCType *params, bool *x87_ret, bool *quad_ret) {
+    char width = 'd';
+    const ZcBuiltinLibm *m = zc_builtin_libm(name, &width);
+    if (!m) return 0;
+    int n = 0;
+    for (const char *p = m->sig + 1; *p && n < IR_CALL_MAX_ARGS; p++, n++) {
+        char code = *p;
+        ZeroCCType *t = &params[n];
+        if (code == 'i' || (code == 'l' && type_get_target_long_size() == 4)) {
+            *t = zero_cc_type_int();
+        } else if (code == 'l' || code == 'q') {
+            *t = zero_cc_type_int64();
+        } else if (code == 'P') {
+            ZeroCCType pointee = zero_cc_type_void();
+            *t = zero_cc_type_ptr(&pointee);
+        } else if (code == 'F' && width == 'f') {
+            *t = zero_cc_type_float();
+        } else {
+            *t = zero_cc_type_double();
+            if ((code == 'L' || width == 'l') && !zc_long_double_is_double(c)) {
+                t->size = 16;
+                t->is_long_double = true;
+            }
+        }
+    }
+    if (width == 'l' && m->sig[0] == 'F') {
+        *x87_ret = c->tgt.isa == ISA_X86_64;
+        *quad_ret = zc_long_double_is_binary128(c);
+    }
+    return n;
+}
+
 /* Sprint 396: resolve a __builtin_X call name to the library function it aliases
  * (memcpy family, snprintf, FORTIFY _chk forms, general __builtin_X aliases).
  * Returns the name to call; the input name when no alias applies. */
@@ -147,34 +183,7 @@ static const char *lower_call_builtin_alias(ZeroCCCompiler *c, ZeroCCASTArena *a
         strcmp(base_fn, "fprintf") == 0 || strcmp(base_fn, "sprintf") == 0 ||
         strcmp(base_fn, "snprintf") == 0 || strcmp(base_fn, "puts") == 0 ||
         strcmp(base_fn, "putchar") == 0 || strcmp(base_fn, "fputc") == 0 ||
-        strcmp(base_fn, "fputs") == 0 || strcmp(base_fn, "sqrt") == 0 ||
-        strcmp(base_fn, "sqrtf") == 0 || strcmp(base_fn, "sqrtl") == 0 ||
-        strcmp(base_fn, "fabsl") == 0 || strcmp(base_fn, "fabsf") == 0 ||
-        strcmp(base_fn, "fabs") == 0 || strcmp(base_fn, "fmax") == 0 ||
-        strcmp(base_fn, "fmaxf") == 0 || strcmp(base_fn, "fmaxl") == 0 ||
-        strcmp(base_fn, "fmin") == 0 || strcmp(base_fn, "fminf") == 0 ||
-        strcmp(base_fn, "fminl") == 0 || strcmp(base_fn, "floor") == 0 ||
-        strcmp(base_fn, "floorf") == 0 || strcmp(base_fn, "floorl") == 0 ||
-        strcmp(base_fn, "ceil") == 0 || strcmp(base_fn, "ceilf") == 0 ||
-        strcmp(base_fn, "ceill") == 0 || strcmp(base_fn, "round") == 0 ||
-        strcmp(base_fn, "roundf") == 0 || strcmp(base_fn, "roundl") == 0 ||
-        strcmp(base_fn, "trunc") == 0 || strcmp(base_fn, "truncf") == 0 ||
-        strcmp(base_fn, "truncl") == 0 || strcmp(base_fn, "fmod") == 0 ||
-        strcmp(base_fn, "fmodf") == 0 || strcmp(base_fn, "fmodl") == 0 ||
-        strcmp(base_fn, "pow") == 0 || strcmp(base_fn, "powf") == 0 ||
-        strcmp(base_fn, "powl") == 0 || strcmp(base_fn, "exp") == 0 ||
-        strcmp(base_fn, "expf") == 0 || strcmp(base_fn, "expl") == 0 ||
-        strcmp(base_fn, "log") == 0 || strcmp(base_fn, "logf") == 0 ||
-        strcmp(base_fn, "logl") == 0 || strcmp(base_fn, "log2") == 0 ||
-        strcmp(base_fn, "log2f") == 0 || strcmp(base_fn, "log2l") == 0 ||
-        strcmp(base_fn, "log10") == 0 || strcmp(base_fn, "log10f") == 0 ||
-        strcmp(base_fn, "log10l") == 0 || strcmp(base_fn, "sin") == 0 ||
-        strcmp(base_fn, "sinf") == 0 || strcmp(base_fn, "sinl") == 0 ||
-        strcmp(base_fn, "cos") == 0 || strcmp(base_fn, "cosf") == 0 ||
-        strcmp(base_fn, "cosl") == 0 || strcmp(base_fn, "tan") == 0 ||
-        strcmp(base_fn, "tanf") == 0 || strcmp(base_fn, "tanl") == 0 ||
-        strcmp(base_fn, "atan2") == 0 || strcmp(base_fn, "atan2f") == 0 ||
-        strcmp(base_fn, "atan2l") == 0) {
+        strcmp(base_fn, "fputs") == 0 || zc_builtin_libm(base_fn, NULL)) {
         name = base_fn;
     } else if (strcmp(base_fn, "__snprintf_chk") == 0) {
         /* __builtin___snprintf_chk(s, n, flag, bos, fmt, ...):
@@ -2594,57 +2603,18 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             int eff_param_count = zero_cc_effective_call_params(c, callee_fn,
                                     zero_cc_ast_get(arena, node->left),
                                     eff_params, IR_CALL_MAX_ARGS);
-            /* __builtin_<fn>f(...) aliases (sqrtf, floorf, powf, ...) are
-             * lowered as calls to the libm symbol with no prototype in
-             * scope, so a float argument would be default-promoted to
-             * double and libm would read a double bit pattern as float
-             * (e.g. __builtin_sqrtf(2.25f) == 0.0). Give the known
-             * single-precision libm names their real float parameters. */
-            if (eff_param_count == 0 && callee_is_ident && callee &&
-                strncmp(callee->s.str, "__builtin_", 10) == 0 && name &&
-                strcmp(name, callee->s.str + 10) == 0) {
-                static const char *const f1[] = {"sqrtf", "floorf", "ceilf", "roundf", "truncf",
-                    "expf", "logf", "log2f", "log10f", "sinf", "cosf", "tanf"};
-                static const char *const f2[] = {"fmaxf", "fminf", "fmodf", "powf", "atan2f"};
-                int nf = 0;
-                for (size_t fi = 0; fi < sizeof(f1) / sizeof(f1[0]); fi++)
-                    if (strcmp(name, f1[fi]) == 0) nf = 1;
-                for (size_t fi = 0; fi < sizeof(f2) / sizeof(f2[0]); fi++)
-                    if (strcmp(name, f2[fi]) == 0) nf = 2;
-                for (int fi = 0; fi < nf && fi < IR_CALL_MAX_ARGS; fi++) {
-                    memset(&eff_params[fi], 0, sizeof(eff_params[fi]));
-                    eff_params[fi].tag = TYPE_FLOAT;
-                    eff_params[fi].size = 4;
-                }
-                eff_param_count = nf;
-            }
             bool builtin_x87_ret = false;
             bool builtin_quad_ret = false; /* __builtin_<fn>l: long double in ST0 */
-            /* Same for the long double aliases (sqrtl, floorl, powl, ...):
-             * without a prototype the long double argument would be passed
-             * as a double in xmm0 instead of 80-bit on the stack. */
+            /* __builtin_<fn> libm aliases are lowered as calls with no
+             * prototype in scope. Without real parameter types an argument
+             * is default-promoted (a float reaches sinf as a double bit
+             * pattern, an int reaches sin in an integer register, a long
+             * double reaches sinl as a double). */
             if (eff_param_count == 0 && callee_is_ident && callee &&
                 strncmp(callee->s.str, "__builtin_", 10) == 0 && name &&
                 strcmp(name, callee->s.str + 10) == 0) {
-                static const char *const l1[] = {"sqrtl", "floorl", "ceill", "roundl", "truncl",
-                    "expl", "logl", "log2l", "log10l", "sinl", "cosl", "tanl"};
-                static const char *const l2[] = {"fmaxl", "fminl", "fmodl", "powl", "atan2l"};
-                int nl = 0;
-                for (size_t li = 0; li < sizeof(l1) / sizeof(l1[0]); li++)
-                    if (strcmp(name, l1[li]) == 0) nl = 1;
-                for (size_t li = 0; li < sizeof(l2) / sizeof(l2[0]); li++)
-                    if (strcmp(name, l2[li]) == 0) nl = 2;
-                for (int li = 0; li < nl && li < IR_CALL_MAX_ARGS; li++) {
-                    memset(&eff_params[li], 0, sizeof(eff_params[li]));
-                    eff_params[li].tag = TYPE_DOUBLE;
-                    if (!zc_long_double_is_double(c)) {
-                        eff_params[li].size = 16;
-                        eff_params[li].is_long_double = true;
-                    }
-                }
-                eff_param_count = nl;
-                builtin_x87_ret = (nl > 0 && c->tgt.isa == ISA_X86_64);
-                builtin_quad_ret = (nl > 0 && zc_long_double_is_binary128(c));
+                eff_param_count = lower_call_libm_params(c, name, eff_params,
+                                                         &builtin_x87_ret, &builtin_quad_ret);
             }
             int gp_stream = 0, fp_stream = 0, stack_arg_count = 0;
             /* Sprint 585: aarch32 plain named float/double arguments are

@@ -299,7 +299,7 @@ TypeInfo *expr_handle_identifier(SemContext *ctx, ZeroCCASTNode *node) {
             TypeInfo *ret = type_builtin_libc_return(
                         ctx->perm_arena, name, zc_long_double_is_double(ctx->compiler));
             if (!ret) ret = type_int(ctx->perm_arena);
-            TypeInfo *res = type_function(ctx->perm_arena, ret, NULL, 0, true);
+            TypeInfo *res = type_function(ctx->perm_arena, ret, NULL, 0, !type_builtin_is_libm(name));
             expr_node_set_type(ctx, node, res);
             return res;
         }

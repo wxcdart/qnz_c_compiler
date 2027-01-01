@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Sprint 1544: `__builtin_` libm calls now return correct values. `fma`,
+  `hypot`, `cbrt`, `rint`, `exp2`, `lround` and others were typed as returning
+  `int` unless listed by hand, `-S` output kept `__builtin_*` symbols that do
+  not exist, and on AArch32 these calls passed arguments in core registers while
+  libm expects VFP ones. One table (`semantic/builtin_libm.h`) now gives the
+  result type, symbol and parameter types. `__builtin_isinf_sign` now links.
+  Still open: `sizeof`, `__typeof__` and `_Generic` on an unprototyped builtin
+  call see `int`.
+
 - Sprint 1543: RV32 executables link a hard-float (`ilp32d`) musl. Without a
   system RV32 gcc or a sysroot, `zerocc -o` now uses the musl prefix with the
   built-in linker, so libc calls outside `zero_rt` no longer fail as undefined

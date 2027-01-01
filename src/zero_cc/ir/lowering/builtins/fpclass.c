@@ -277,6 +277,55 @@ bool zc_lower_builtin_fpclass(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
             return true;
         }
 
+        /* __builtin_isinf_sign(x): -1, 0 or 1. It has no libm symbol. */
+        if (callee_is_ident && callee->s.str &&
+            strcmp(callee->s.str, "__builtin_isinf_sign") == 0) {
+            int inf, sign;
+            if (zc_arg_is_f128(c, arena, node->right)) {
+                int addr = lower_expr(c, arena, node->right);
+                inf = zc_f128_classify(c, addr, ZC_F128_CLASS_ISINF);
+                sign = zc_f128_classify(c, addr, ZC_F128_CLASS_SIGNBIT);
+            } else {
+                int value = lower_expr(c, arena, node->right);
+                if (!c->expr.is_float) {
+                    int conv = zc_alloc_temp(c);
+                    ir_emit_cvtsi2sd(c, (uint32_t)conv, (uint32_t)value);
+                    value = conv;
+                }
+                int exp = zc_f64_exponent(c, value);
+                int32_t slot = zc_f64_spill(c, value);
+                int hi = zc_alloc_temp(c);
+                bool ilp32 = zc_target_is_32bit(c);
+                if (ilp32) ir_emit_load_32(c, hi, zc_f64_hi_addr(c, slot));
+                else ir_emit_load(c, hi, BE(c)->fp_reg, -slot);
+                int shift = zc_alloc_temp(c);
+                ir_emit_mov_imm(c, shift, ilp32 ? 31 : 63);
+                sign = zc_alloc_temp(c);
+                ir_emit_shr(c, sign, hi, shift);
+                /* x * 2 == x also holds for zero, so require the all-ones
+                 * exponent and an ordered value. */
+                int top = zc_ovf_cmp_set_imm(c, exp, 0x7FF, CC_EQ);
+                int twice = zc_alloc_temp(c);
+                ir_emit_fadd(c, (uint32_t)twice, (uint32_t)value, (uint32_t)value);
+                int same = zc_alloc_temp(c);
+                ir_emit_cmp(c, twice, value);
+                ir_emit_cond_set(c, same, CC_EQ);
+                int ordered = zc_alloc_temp(c);
+                ir_emit_cmp(c, value, value);
+                ir_emit_cond_set(c, ordered, CC_EQ);
+                inf = zc_ovf_and(c, zc_ovf_and(c, top, same), ordered);
+            }
+            int negative = zc_ovf_and(c, inf, sign);
+            int once = zc_alloc_temp(c);
+            ir_emit_sub(c, once, inf, negative);
+            int res_temp = zc_alloc_temp(c);
+            ir_emit_sub(c, res_temp, once, negative);
+            c->expr.is_float = 0;
+            c->expr.is_64 = 0;
+            *out_temp = res_temp;
+            return true;
+        }
+
         /* __builtin_signbit() / __builtin_signbitf() - sign bit test.
          * Returns 1 if sign bit is set (negative), 0 otherwise. */
         if (callee_is_ident && callee->s.str &&

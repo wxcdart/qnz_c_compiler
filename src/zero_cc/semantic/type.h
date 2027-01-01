@@ -6,6 +6,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "zero_cc/common/arena.h"
+#include "zero_cc/semantic/builtin_libm.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -184,6 +185,14 @@ TypeInfo *type_vector_cmp_result(Arena *perm, const TypeInfo *vec);
  * pointer returns (e.g. `__builtin_malloc` on a 48-bit JIT heap).
  * Returns NULL for builtins not in the libc-mapped set (they keep the
  * legacy `int` return, which the directly-lowered intrinsics never use). */
+int type_get_target_long_size(void);
+
+/* A libm alias has a fixed prototype. Typing it variadic would pass its
+ * arguments in core registers on AArch32, where libm expects VFP ones. */
+static inline bool type_builtin_is_libm(const char *name) {
+    return name && strncmp(name, "__builtin_", 10) == 0 && zc_builtin_libm(name + 10, NULL);
+}
+
 static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name,
                                                   bool long_double_is_double) {
     if (!name || strncmp(name, "__builtin_", 10) != 0) return NULL;
@@ -290,9 +299,25 @@ static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name,
         return ld;
     }
     if (strcmp(base, "creal") == 0 || strcmp(base, "cimag") == 0) return type_double(perm);
-    /* libm math builtins: double family returns double, `f` variants float.
-     * The lowering maps __builtin_<m> -> <m> (see the NODE_CALL builtin
-     * table), so the call result must be read from XMM0, not RAX. */
+    /* libm math builtins: the result type comes from the shared table that
+     * the lowering also uses to pick the symbol and parameter types. */
+    {
+        char width = 'd';
+        const ZcBuiltinLibm *m = zc_builtin_libm(base, &width);
+        if (m) {
+            /* Sema models long long (and LP64 long) as TYPE_KIND_LONG. */
+            if (m->sig[0] == 'i') return type_int(perm);
+            if (m->sig[0] == 'q') return type_long(perm);
+            if (m->sig[0] == 'l') {
+                return type_get_target_long_size() == 4 ? type_int(perm) : type_long(perm);
+            }
+            if (width == 'f') return type_float(perm);
+            TypeInfo *fp = type_double(perm);
+            if (fp && width == 'l' && !long_double_is_double) fp->is_long_double = true;
+            return fp;
+        }
+    }
+    /* _Float128 spellings and huge_val. */
     {
         static const char *const dbl_m[] = {
             "fabs", "fmax", "fmin", "floor", "ceil", "round", "trunc",
@@ -305,9 +330,6 @@ static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name,
             char fb[64];
             snprintf(fb, sizeof(fb), "%sf", dbl_m[mi]);
             if (strcmp(base, fb) == 0) return type_float(perm);
-            char lb[64];
-            snprintf(lb, sizeof(lb), "%sl", dbl_m[mi]);
-            if (strcmp(base, lb) == 0) return type_double(perm); /* long double: double model */
             char qb[72];
             snprintf(qb, sizeof(qb), "%sf128", dbl_m[mi]);
             if (strcmp(base, qb) == 0) {

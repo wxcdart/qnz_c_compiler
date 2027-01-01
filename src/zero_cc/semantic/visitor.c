@@ -478,7 +478,7 @@ TypeInfo *sem_analyze_node(SemContext *ctx, ZeroCCASTNode *node) {
                     TypeInfo *ret = type_builtin_libc_return(
                         ctx->perm_arena, ident_name, zc_long_double_is_double(ctx->compiler));
                     if (!ret) ret = type_int(ctx->perm_arena);
-                    res = type_function(ctx->perm_arena, ret, NULL, 0, true);
+                    res = type_function(ctx->perm_arena, ret, NULL, 0, !type_builtin_is_libm(ident_name));
                 } else if (strcmp(ident_name, "__alignof__") == 0 ||
                            strcmp(ident_name, "_Alignof") == 0 ||
                            strcmp(ident_name, "__builtin_alignof") == 0) {
