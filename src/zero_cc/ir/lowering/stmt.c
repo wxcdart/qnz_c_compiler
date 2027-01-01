@@ -1620,7 +1620,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                         }
                     } else if (ret64) {
                         if (!c->expr.is_64) { int d = zc_alloc_temp(c);
-                            if (zero_cc_type_is_unsigned(&c->lowering.inlining.return_type)) ir_emit_zext32_64(c, d, res); else ir_emit_sext32_64(c, d, res);
+                            int src_u = 0; /* C 6.3.1.3: extend by the source, not the return type */
+                            zero_cc_expr_int_info(c, arena, node->left, &src_u);
+                            if (src_u) ir_emit_zext32_64(c, d, res); else ir_emit_sext32_64(c, d, res);
                             res = d; }
                     } else {
                         zero_cc_emit_int_extend(c, res, &c->lowering.inlining.return_type);
@@ -1832,7 +1834,9 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             int res = lower_expr(c, arena, node->left);
             if (!c->expr.is_64) {
                 int d = zc_alloc_temp(c);
-                if (zero_cc_type_is_unsigned(&cur_fn2->return_type)) ir_emit_zext32_64(c, d, res);
+                int src_u = 0; /* C 6.3.1.3: extend by the source, not the return type */
+                zero_cc_expr_int_info(c, arena, node->left, &src_u);
+                if (src_u) ir_emit_zext32_64(c, d, res);
                 else ir_emit_sext32_64(c, d, res);
                 res = d;
             }

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1574: on aarch32, Thumb and riscv32, a 32-bit unsigned value returned
+  from a `long long` function was sign extended (`0xFFFFFFFEu` came back as
+  -2), at every optimization level. Returns now widen by the returned value's
+  signedness, not the return type's.
 - Sprint 1573: header coverage policy lists `<cpuid.h>` and `<x86intrin.h>`,
   which Sprint 1571 added (the hosted Heavy gate failed on the gap).
 - Sprint 1572: fixed a miscompile at `-O1` and up where optimizer rewrites
