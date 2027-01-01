@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2027-01-01T01:54:00Z
+timestamp: 2027-01-01T04:05:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -24,9 +24,9 @@ IR/regalloc contract the backends consume:
 | --- | --- | --- | --- |
 | x86-64 | `isa/x86/x86_64.c` | `x86_64_asm.c` | raw: `x86_64_avx512.c`, `x86_64_vec.c` (128/256-bit packed ALU), `x86_64_vec128.c` (128-bit helpers), `x86_64_fp.c`, `x86_64_alu.c`, `x86_64_ctl.c`, `x86_64_int128_atomic.c`; text: `x86_64_asm_avx512.c`, `x86_64_asm_vec.c`, `x86_64_asm_int128.c`, `x86_64_asm_call.c`; 42 text twins colocated with MC emitters (438) |
 | AArch64 | `isa/aarch64/aarch64.c` | `aarch64_asm.c` | `aarch64_vec.c`/`aarch64_asm_vec.c` (NEON/SVE/vec128), `aarch64_tramp.c`, `aarch64_i128.c`, `aarch64_syscall_trap.c`, `aarch64_fp.c`, `aarch64_asm_call.c` |
-| AArch32 (ARMv7-A, Thumb-2 Cortex-M) | `isa/aarch32/aarch32.c` | `aarch32_asm.c` (included into `aarch32.c`) | `aarch32_fp64.c` (VFP scalar + 64-bit pairs), `aarch32_syscall_trap.c` (syscall/trap/overflow/ASan/stack/trampoline); `-mthumb` Cortex-M0/M3/M4/M7, IT blocks, interworking `blx` (185, 275) |
+| AArch32 (ARMv7-A; Thumb-2) | `isa/aarch32/aarch32.c` | `aarch32_asm.c` (included into `aarch32.c`) | `aarch32_fp64.c` (VFP scalar + 64-bit pairs), `aarch32_syscall_trap.c` (syscall/trap/overflow/ASan/stack/trampoline); `-mthumb` Thumb-2 encoding, IT blocks, interworking `blx` (185, 275). Hard float only; no Cortex-M profile yet ([target-model](./target-model.md)) |
 | RISC-V RV64GC | `isa/riscv/riscv64.c` | `riscv_asm.c` | shared encoders `riscv_common.h`; `riscv64_vec.c`, `riscv_asm_vec.c`, `riscv64_tramp.c`, `riscv64_fp.c`, `riscv64_syscall_trap.c`, `riscv_asm_i64.c`, `riscv_asm_trap.c` |
-| RISC-V RV32GC / RV32I soft-float | `riscv32.c` | shared `riscv_asm*.c` | i64 GPR64 pairs (170); freestanding soft-float `zero_rt_riscv32.a` (276) |
+| RISC-V RV32GC | `riscv32.c` | shared `riscv_asm*.c` | i64 GPR64 pairs (170). `ilp32d` only; no soft-float code generation ([target-model](./target-model.md)) |
 
 File splits (348–380) were pure moves: 308-file output byte-identical at
 -O0/-O2/-O3 and under ASan/UBSan where checked; only linkage of shared
@@ -1211,7 +1211,10 @@ vdivu/vrem, vmv_s_x/vfmv_s_f.
   per the IR zero-extension contract; signed reads use explicit
   `OP_SEXT8/16` (484).
 
-## Thumb-2 / Cortex-M (`-mthumb`, 275)
+## Thumb-2 (`-mthumb`, 275)
+
+Thumb is an encoding choice, not a Cortex-M profile: the output still uses VFP
+and ARMv7 instructions. See [target-model](./target-model.md) for what runs where.
 
 `-mthumb`/`-marm`, auto-detected on cortex-m/armv7-m/armv6-m/armv7e-m/
 thumb (`c->is_thumb`). Text: `.syntax unified`, `.thumb`, `.thumb_func`
@@ -1238,6 +1241,9 @@ aligned, so direct branches to emitted code compute Thumb offsets;
 `tools/verify/isa_qemu_diff.py` is the run gate.
 
 ## RV32 soft-float runtime (276)
+
+These are runtime routines only. The compiler does not call them for plain
+`float`/`double` arithmetic and cannot generate `ilp32` code.
 
 `zero_rt/core/soft_float.c`: full binary32/binary64 libgcc surface
 (add/sub/mul/div/neg, extend/trunc, fix/float si/di signed+unsigned,

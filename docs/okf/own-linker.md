@@ -424,6 +424,9 @@ In Sprint 184 Stage 4, ZeroCC's own linker (`src/zero_cc/linker/linker.c`) was e
     - Extended native PE32+ (`-mpe`) and Mach-O 64-bit (`-mmacho`) linking to support static archives (`.a`).
     - Uses `zc_ar_open` from `ar_reader.h` to unpack member objects and feed them into `zero_cc_pe_link_objects` and `zero_cc_macho_link_objects`.
 11. **Cortex-M Microcontroller Toolchain & Hardware Vector Table Generation (Sprint 283)**:
+    - Limit: the reset entry reaches `main` only when the `zero_rt` startup is
+      linked. A `-none-` triple drops it; see [target-model](./target-model.md).
+      The code generator has no Cortex-M profile yet.
     - Automatic hardware exception vector table generation at offset 0 of `.text` (FLASH base) when linking in baremetal mode with `-mthumb`:
       - Word 0: Initial Stack Pointer value (`_estack`, `_stack_top`, or default `0x20008000`).
       - Word 1: `Reset_Handler` entry address with Thumb LSB bit set (`| 1`).

@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2027-01-01 — Added `target-model.md`; updated `isa-backends.md`, `own-linker.md`, `index.md`
+- Sprint 1548: target model page (ISA profile and environment); removed Cortex-M and RV32I soft-float overclaims
+
 ## 2027-01-01 — Updated `isa-backends.md`, `build-and-verification.md`
 - Sprint 1543: RV32 hosted linking uses a hard-float (ilp32d) musl only
 

@@ -1146,6 +1146,19 @@ lacks.
 | Runtime selection | `driver/link_pipeline.c` (zero_rt archive by ISA and thumb only; ARM system link hard-codes `-mfloat-abi=hard`; RV32 needs an ilp32d musl); `Makefile` zero_rt builds | No soft multilib |
 | Runtime | `zero_rt/core/soft_float.c` (incl. `__aeabi_*`), `soft_quad.c`, `soft_decimal.c` | Routines exist; plain `float`/`double` math never calls them. ARM `__aeabi_*` float names are mostly missing, and `zero_rt_baremetal_thumb.a` lacks `soft_float.o` |
 
+**Two axes.** A target is an ISA profile (what instructions and registers
+exist) and an environment (Linux or bare metal). Cortex-M cores are constraint
+profiles on the Thumb side of `isa/aarch32`, one row per core in the shared
+table. The environment picks musl or the bare-metal `zero_rt`, startup, linker
+script and syscalls. [okf/target-model.md](okf/target-model.md) records what
+each flag does today; every slice below updates it in the same commit.
+
+**Environment bugs found while documenting (2026-12-31, probed, not fixed).**
+A `-none-`/`-elf` triple without `--baremetal` links a Linux program. With
+`--baremetal` it links no startup code, and on Thumb the reset vector is the
+default handler loop, so `main` never runs. They get their own sprint before
+15a.
+
 **Target.** One float model, resolved once from triple, `-march`, `-mcpu`,
 `-mabi` and `-mfloat-abi`, stored with the target, and read by ABI placement,
 lowering, register allocation, emitters, the object writer and zero_rt
@@ -1163,6 +1176,7 @@ and call zero_rt for arithmetic, compares and conversions.
 | 15e | Cortex-M3/M4/M7 soft float (soft is the default, as in `arm-none-eabi-gcc`) | No VFP in disassembly; execution under a system emulator |
 | 15f | `sqrt`/`fma` and other builtins, complex, RV32I without `M` | Extends the 15d/15e gates |
 | 15g | Cortex-M0/M0+/M1 (ARMv6-M) backend, added 2026-12-31 at Walter's request: its own integer instruction selection on top of the 15e soft float. No `movw`/`movt`, `sdiv`/`udiv`, `IT` blocks or other ARMv7-only instructions (constants from literal pools or shifts, division through runtime helpers, no `ldrex`/`strex` atomics), with a matching ARMv6-M `zero_rt` build | Every object, including `zero_rt`, assembles and disassembles as ARMv6-M only; execution on an emulated Cortex-M0; GCC `-mcpu=cortex-m0` comparison and mixed links |
+| 15h | Environment axis: one resolved Linux/bare-metal value that triples, `--baremetal`, `--semihosting`, `-ffreestanding` and `-T` all set; runtime, startup, layout and syscalls read it | Driver tests for every row of the environment table in `okf/target-model.md`; images run under emulators |
 
 Until 15g lands, a Cortex-M0 request is a clear error.
 
@@ -1190,7 +1204,7 @@ builtins returning wrong values (Sprint 1544) and builtin result types lost in
 | 5 | Joint 10 PIC-lite stages 1–3 | **Depends on Joint 6:** stage 1 requires symbol binding/visibility carried in IR (a Joint 6 slice) before the classification function can be consumed by optimizer + both emitters. Stage 4 (own-linker ET_DYN) is separable and reopens Joint 8 only if claimed. |
 | Next | Joint 11 Slices E–H | Walter's order of 2026-12-25: ahead of the remaining bug queue. Slices A (1288), B (1298), C (1299), and D (x86-64 SysV + Win64, closed 2026-12-27 through Sprint 1346; x86-64 ratchet 0, Win64 ratchet 122 parked `compile-nest` rows) landed; Slices E–G (AArch64, RV64, AArch32, RV32) landed through 1436. Point fixes go through the interface as ratchet rows. |
 | Then | Joint 12 aggregate representation; Joint 6 binding/visibility and Joint 10 stage 1; then Joint 13 emitter decision parity | Added Sprint 1296, unassigned, inventory first. Joint 12's contract and Joint 9's comparisons read Joint 11's canonical type view; Joint 13 consumes Joint 10's classification. Walter put Joint 10 ahead of Joint 13 on 2026-12-27. |
-| Joint 15 | Float model slices 15a–15g (hard or soft per target, then ARMv6-M) | Added Sprint 1546 at Walter's request (2026-12-31): 15a extraction first, cohesion/coupling review before the bug probe. |
+| Joint 15 | Target model slices 15a–15h (float model, ARMv6-M, environment) | Added Sprint 1546 at Walter's request (2026-12-31): 15a extraction first, cohesion/coupling review before the bug probe. |
 
 Bugs-first still overrides this order outside Joint 11: a confirmed silent
 wrong result found during any inventory gets its own sprint ahead of the

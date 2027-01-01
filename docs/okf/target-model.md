@@ -1,0 +1,114 @@
+---
+type: Architecture
+title: Target Model (ISA profile and environment)
+description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
+resource: backend/target-model
+tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
+timestamp: 2027-01-01T04:05:00Z
+generated: claude-agent
+verified: unverified
+status: active
+---
+
+# Target model
+
+A ZeroCC target is two independent choices. Keep them separate.
+
+1. **ISA profile**: which instructions and registers exist.
+2. **Environment**: what is underneath the program (Linux, or nothing).
+
+Today neither is recorded in one place. The ISA is picked from `--target`, Thumb
+is a separate flag, and "bare metal" is a boolean set by several unrelated
+options. Joint 15 (`docs/joint_hardening_plan.md`) puts both behind one shared
+table. Rows marked **planned** below do not work yet.
+
+Facts here were checked on `8820632c` by building small programs and reading the
+output, or by reading the driver. Nothing on this page was run on Cortex-M
+hardware or a Cortex-M emulator.
+
+## Axis 1: ISA profile
+
+| Profile | How you ask today | What you get today | Planned |
+|---|---|---|---|
+| x86-64, AArch64, RV64GC | `--target` | Hard float | 15a moves the decision into the table |
+| ARMv7-A (`aarch32`) | `--target aarch32` | A32, hard float (VFP) | 15a |
+| RV32GC (`ilp32d`) | `--target riscv32` | Hard float | 15a |
+| RV32 without F/D (`ilp32`) | `-march=rv32imac`, `-mabi=ilp32` | **Flags ignored.** F/D instructions; faults on such a core | 15b error, 15d soft float |
+| RV32I without M | `-march=rv32i` | **Ignored.** Uses M instructions | 15f |
+| Cortex-M7, M4, M3 | `-mthumb`, or a triple naming `thumb`, `cortex-m`, `armv7-m`, `armv7e-m` | Thumb-2 with **double-precision VFP**, whatever the core | 15b error, 15e soft float |
+| Cortex-M0, M0+, M1 (ARMv6-M) | triple naming `armv6-m` or `cortex-m`, or `-mthumb` | **Wrong code.** VFP, `movw`/`movt`, `sdiv`; none exist on ARMv6-M | 15b error, 15g backend |
+
+Cortex-M cores are not a separate ISA backend. They are constraint profiles on
+the Thumb side of `isa/aarch32`: one table row per core saying which
+instructions, registers and float support exist (**planned**, 15a onwards).
+Single-precision hardware float on Cortex-M4 is not planned.
+
+All ARM outputs predefine `__ARM_ARCH_7A__`, including Cortex-M requests, and no
+target predefines `__SOFTFP__`, `__ARM_FP` or `__riscv_flen`.
+
+## Axis 2: environment
+
+| | Linux | Bare metal |
+|---|---|---|
+| Underneath | Kernel and syscalls | No OS |
+| C library | musl or the selected sysroot's libc | `zero_rt_baremetal*.a` (no musl) |
+| Startup | libc `crt1.o` | `zero_rt/baremetal/startup.c` (`Reset_Handler`, `.data` copy, `.bss` clear) |
+| I/O | syscalls | MMIO UART, or semihosting |
+| Layout | hosted ELF | `-T` script, or the built-in default map |
+
+Cortex-M is always bare metal. ARMv7-A, AArch64 and RISC-V can be either.
+
+### What selects bare metal today
+
+| Option | Macros (`__BAREMETAL__`, `__STDC_HOSTED__=0`) | Bare-metal runtime and startup | Bare-metal link and layout |
+|---|---|---|---|
+| `--baremetal` | yes | yes | yes |
+| `--semihosting` | yes, plus `__SEMIHOSTING__` | yes | yes |
+| `-T` script with `MEMORY` or an `ENTRY` other than `main`/`_start` | yes | yes | yes |
+| `-ffreestanding` | yes | archive only | **no**, links a Linux program |
+| triple with `-none-`, `-elf`, `-baremetal` | yes | **no** | **no**, links a Linux program |
+| that triple plus `--baremetal` | yes | **no** | yes, but no startup (see below) |
+
+## Flags
+
+| Flag | Does today | Planned |
+|---|---|---|
+| `--target` | Substring match picks the ISA; also sets PE, Mach-O, Thumb and bare-metal bits. An unknown name **warns and builds x86-64** | 15a: resolves a profile and an environment |
+| `-mthumb` / `-marm` | Thumb or A32 encoding only | |
+| `-march=` | Read only for `+sve`, `+sve2`, RISC-V `v` and `zvfhmin`. Everything else in it is silently ignored | 15b reads F, D, M and the ARM architecture |
+| `-mabi=` | `ms`, `win64`, `sysv` work. Others (`ilp32`, `aapcs`) warn "ignoring" | 15b |
+| `-mfloat-abi=`, `-mcpu=`, `-mfpu=`, `-msoft-float` | Warn "ignoring". The output stays hard float | 15b error, 15d/15e honor them |
+| `--baremetal`, `--semihosting`, `-ffreestanding`, `-T` | See the table above | 15h |
+| `-nostdlib`, `-nodefaultlibs` | No automatic `zero_rt` archive | |
+| `-m32` | Error | |
+
+## Errors and silent acceptance
+
+Errors today: `-m32`; a missing cross sysroot when a Linux link needs one.
+
+Accepted but **not what was asked** (check the output, not the exit status):
+
+- Any FPU-less request (RV32 without F/D, Cortex-M) still emits FPU instructions.
+- `-march=armv6-m` or an `armv6-m` triple still emits ARMv7 instructions.
+- `--target <arch>-none-<abi>` without `--baremetal` links a Linux program.
+- `--target <arch>-none-<abi> --baremetal` links no startup code: the entry
+  point is `main` itself. With `-mthumb` or a Thumb triple the vector table's
+  reset entry is the default handler loop, so **`main` never runs**.
+
+Slice 15b turns the first two into errors until code generation exists. The last
+two are environment bugs and get their own sprint under bugs-first.
+
+## Building a bare-metal image today
+
+Use `--baremetal` without a `-none-` triple, for example
+`zerocc --target aarch32 -mthumb --baremetal app.c -o app.elf`. This links the
+startup code, the Thumb runtime and a vector table at `0x08000000` with RAM at
+`0x20000000`. It is **not verified to run on any Cortex-M**: the code uses
+double-precision VFP, no FPU enable was found in the startup code, and the
+Thumb runtime has no soft-float routines. `make test-baremetal` checks the image
+statically.
+
+## See also
+
+[isa-backends](./isa-backends.md), [own-linker](./own-linker.md) (scripts,
+vector table), [zero-rt](./zero-rt.md) (runtime archives).
