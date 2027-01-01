@@ -8,6 +8,10 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1583 | [Win64 LLP64 data model and Windows predefined macros](in-flight/1583.md) | Develop | claimed | `3f975c7e` | 2027-01-08T11:37:00-05:00 | 2 after 1582 |
+| 1584 | [__builtin_ms_va_start/end/copy for ms_abi variadics](in-flight/1584.md) | Develop | claimed | `3f975c7e` | 2027-01-08T11:37:00-05:00 | 3 after 1582,1583 |
+| 1585 | [PE entry stub argc/argv from GetCommandLineA](in-flight/1585.md) | Develop | claimed | `3f975c7e` | 2027-01-08T11:37:00-05:00 | 4 after 1582,1584 |
+| 1586 | [UCRT import routing and stdio surface for PE](in-flight/1586.md) | Develop | claimed | `3f975c7e` | 2027-01-08T11:37:00-05:00 | 5 after 1582,1585 |
 | 1582 | [RV32 soft float math.h conversions and larger frames](in-flight/1582.md) | Instinct compiler lane | claimed | `c5451898e46f717f7be61d619cb48c008265d16e` | 2027-01-08T11:39:00-05:00 | after 1581 |
 
 ## Parked claims
