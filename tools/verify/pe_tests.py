@@ -300,8 +300,8 @@ def test_gui_subsystem():
                dump_d.stderr[:200])
 
 
-def test_multi_dll_msvcrt_imports():
-    """Verify multi-DLL import routing (KERNEL32.dll + msvcrt.dll) and IAT thunks (Sprint 249)."""
+def test_multi_dll_ucrt_imports():
+    """Verify multi-DLL import routing (KERNEL32.dll + ucrtbase.dll) and IAT thunks (Sprints 249, 1586)."""
     with tempfile.TemporaryDirectory() as td:
         src = Path(td) / "app.c"
         exe = Path(td) / "app.exe"
@@ -327,8 +327,9 @@ def test_multi_dll_msvcrt_imports():
         report("Imports KERNEL32.dll (ExitProcess)",
                "KERNEL32.dll" in dump_p.stdout and "ExitProcess" in dump_p.stdout,
                dump_p.stdout[:300])
-        report("Imports msvcrt.dll (puts, malloc, free)",
-               "msvcrt.dll" in dump_p.stdout and "puts" in dump_p.stdout and "malloc" in dump_p.stdout,
+        report("Imports ucrtbase.dll (puts, malloc, free), no msvcrt.dll",
+               "ucrtbase.dll" in dump_p.stdout and "msvcrt.dll" not in dump_p.stdout
+               and "puts" in dump_p.stdout and "malloc" in dump_p.stdout,
                dump_p.stdout[:300])
 
         dump_d = subprocess.run(["objdump", "-d", str(exe)], capture_output=True, text=True)
@@ -1045,6 +1046,62 @@ int main(int argc, char **argv) {
                    f"rc={run.returncode} out={run.stdout!r} err={run.stderr}")
 
 
+def test_pe_ucrt_stdio():
+    """UCRT import routing + stdio wrappers (Sprint 1586).
+
+    ucrtbase.dll exports neither printf/scanf nor stdin/stdout/stderr;
+    the virtual <stdio.h> wraps them over __stdio_common_* and
+    __acrt_iob_func, and <stdarg.h> va_list is the ms_abi cursor.
+    """
+    src_text = """
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+static double vsum(int n, ...) {
+    va_list ap; va_start(ap, n);
+    double s = 0;
+    for (int i = 0; i < n; i++) s += va_arg(ap, double);
+    va_end(ap);
+    return s;
+}
+int main(int argc, char **argv) {
+    char buf[64];
+    int n = snprintf(buf, sizeof buf, "argc=%d arg1=%s", argc, argc > 1 ? argv[1] : "-");
+    printf("%s n=%d\n", buf, n);
+    fprintf(stderr, "err %d %f\n", 42, 1.5);
+    int x = 0; double d = 0;
+    int r = sscanf("17 2.5", "%d %lf", &x, &d);
+    printf("scan r=%d x=%d d=%f len=%d vsum=%f\n", r, x, d, (int)strlen(buf), vsum(3, 1.0, 2.0, 3.5));
+    void *p = malloc(32); free(p);
+    puts("done");
+    return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / "ucrt.c"; exe = Path(td) / "ucrt.exe"
+        src.write_text(src_text)
+        proc = subprocess.run([str(ZEROCC), "--target=x86_64-w64-mingw32", str(src), "-o", str(exe)],
+                              capture_output=True, text=True)
+        report("UCRT stdio PE compilation", proc.returncode == 0, proc.stderr)
+        if proc.returncode != 0:
+            return
+        dump = subprocess.run(["objdump", "-p", str(exe)], capture_output=True, text=True)
+        report("Imports ucrtbase.dll, no msvcrt.dll",
+               "ucrtbase.dll" in dump.stdout and "msvcrt.dll" not in dump.stdout,
+               dump.stdout[:400])
+        report("Imports __stdio_common_vfprintf + __acrt_iob_func",
+               "__stdio_common_vfprintf" in dump.stdout and "__acrt_iob_func" in dump.stdout,
+               dump.stdout[:400])
+        run = subprocess.run([str(ZEROCC), "--run-pe", str(exe), "--", "hello"],
+                             capture_output=True, text=True)
+        report("UCRT stdio via foreign loader (printf/scanf/%f/va_arg)",
+               run.returncode == 0 and "argc=2 arg1=hello n=17" in run.stdout
+               and "scan r=2 x=17 d=2.500000 len=17 vsum=6.500000" in run.stdout
+               and "done" in run.stdout and "err 42 1.500000" in run.stderr,
+               f"rc={run.returncode} out={run.stdout!r} err={run.stderr!r}")
+
+
 def main():
     if not ZEROCC.exists():
         print(f"Error: {ZEROCC} not found. Run make first.", file=sys.stderr)
@@ -1057,7 +1114,7 @@ def main():
     test_optimization_sweep()
     test_dll_exports_and_headers()
     test_gui_subsystem()
-    test_multi_dll_msvcrt_imports()
+    test_multi_dll_ucrt_imports()
     test_multi_tu_source_linking()
     test_multi_tu_obj_linking()
     test_mixed_c_and_obj_linking()
@@ -1074,6 +1131,7 @@ def main():
     test_pe_gc_sections()
     test_pe_llp64_data_model()
     test_pe_entry_argc_argv()
+    test_pe_ucrt_stdio()
 
     total = passed + failed
     print(f"\nResults: {passed}/{total} passed, {failed} failed.")

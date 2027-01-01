@@ -274,7 +274,7 @@ bool zero_cc_pe_write_coff_obj_from_comp(const char *filename, ZeroCCCompiler *c
  * @brief Link multiple COFF relocatable object files (.obj) into a PE32+ executable or DLL.
  *
  * Combines .text, .rdata, .data, and .bss across all input objects, resolves global
- * and external symbols, resolves imports against KERNEL32.dll / msvcrt.dll, applies
+ * and external symbols, resolves imports against KERNEL32.dll / ucrtbase.dll, applies
  * x86-64 COFF relocations (REL32, ADDR64, ADDR32NB), and writes the final PE binary.
  * With opts->emit_seh, input .pdata/.xdata unwind tables are merged, relocated,
  * sorted by function address, and published as the exception directory; without

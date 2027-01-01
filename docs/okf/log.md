@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2027-01-01 — Updated `host-runtime-and-portability.md`
+- Sprint 1586: PE imports route to ucrtbase.dll; stdio/stdarg UCRT surface
+
+## 2027-01-01 — Updated `host-runtime-and-portability.md`
 - Sprint 1585: PE entry stub parses GetCommandLineA into argc/argv
 
 ## 2027-01-01 — Updated `abi-sysv-x86_64.md`

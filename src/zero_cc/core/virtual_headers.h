@@ -455,9 +455,19 @@ static inline char* zc_virtual_header_body(const char *name, ZeroCCStdDialect di
             "typedef __builtin_va_list __gnuc_va_list;\n#endif\n"
             "#ifdef __need___va_list\n#undef __need___va_list\n#else\n"
             "#ifndef _STDARG_H\n#define _STDARG_H 1\n"
+            "#ifdef _WIN32\n"
+            /* Sprint 1586: Win64 va_list is the ms_abi char* cursor;
+             * each argument occupies one 8-byte slot (aggregates over
+             * 8 bytes travel by reference, so va_arg of those needs
+             * the pointer form). */
+            "typedef __builtin_ms_va_list va_list;\n"
+            "#define va_start(ap, ...) __builtin_ms_va_start(ap, ##__VA_ARGS__)\n"
+            "#define va_arg(ap, type) (*(type *)(((ap) += 8) - 8))\n"
+            "#else\n"
             "typedef __gnuc_va_list va_list;\n"
             "#define va_start(ap, ...) __builtin_va_start(ap, ##__VA_ARGS__)\n"
             "#define va_arg(ap, type) __builtin_va_arg(ap, type)\n"
+            "#endif\n"
             /* Evaluate the argument (C99 7.15.1.1: va_end(ap) may evaluate
              * ap - tests like c-torture va-arg-21 rely on the side effect,
              * e.g. va_end(**ap_ptr++) advancing ap_ptr). */

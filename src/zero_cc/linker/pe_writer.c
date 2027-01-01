@@ -319,20 +319,36 @@ static const char *pe_get_dll_basename(const char *path) {
     return p;
 }
 
+/* Sprint 1586: one import classifier for both PE link paths; C symbols
+ * route to ucrtbase.dll (UCRT). It does not export printf/scanf or the
+ * stdin/stdout/stderr objects: virtual <stdio.h> wraps those over
+ * __stdio_common functions and __acrt_iob_func under _WIN32. */
 static const char *pe_classify_symbol_dll(const char *sym) {
     static const char *const kernel32[] = {
         "ExitProcess", "GetCommandLineA", "GetCommandLineW", "GetModuleHandleA",
-        "GetModuleHandleW", "GetProcAddress", "LoadLibraryA", "LoadLibraryW",
-        "VirtualAlloc", "VirtualFree", "Sleep", "GetLastError", "SetLastError",
-        "GetStdHandle", "CreateFileA", "CloseHandle", "ReadFile", "WriteFile",
+        "GetModuleHandleW", "GetModuleFileNameA", "GetModuleFileNameW",
+        "GetProcAddress", "LoadLibraryA", "LoadLibraryW", "FreeLibrary",
+        "VirtualAlloc", "VirtualFree", "VirtualProtect", "Sleep", "GetLastError", "SetLastError",
+        "GetStdHandle", "CreateFileA", "CreateFileW", "CloseHandle",
+        "ReadFile", "WriteFile", "GetTickCount", "QueryPerformanceCounter",
+        "QueryPerformanceFrequency", "GetCurrentProcess", "GetCurrentThread",
+        "GetCurrentProcessId", "GetCurrentThreadId", "CreateThread", "WaitForSingleObject",
+        "SetConsoleOutputCP", "GetConsoleOutputCP", "IsDebuggerPresent", "OutputDebugStringA",
+        "OutputDebugStringW", "GetEnvironmentVariableA", "SetEnvironmentVariableA",
+        "GetSystemInfo", "HeapAlloc", "HeapFree", "GetProcessHeap", "TlsAlloc", "TlsGetValue", "TlsSetValue", "TlsFree",
     };
-    if (!sym) return "msvcrt.dll";
+    static const char *const user32[] = {
+        "MessageBoxA", "MessageBoxW", "DefWindowProcA", "DefWindowProcW", "PostQuitMessage",
+        "RegisterClassA", "RegisterClassW", "CreateWindowExA",
+        "CreateWindowExW", "ShowWindow", "UpdateWindow", "GetMessageA", "GetMessageW",
+        "TranslateMessage", "DispatchMessageA", "DispatchMessageW", "PeekMessageA",
+        "PeekMessageW", "DestroyWindow", "LoadCursorA", "LoadIconA", "BeginPaint", "EndPaint", "GetDC", "ReleaseDC", "SetWindowTextA", "GetWindowTextA",
+    };
+    if (!sym) return "ucrtbase.dll";
     if (strncmp(sym, "__imp_", 6) == 0) sym += 6;
-    for (size_t i = 0; i < sizeof(kernel32) / sizeof(kernel32[0]); i++)
-        if (strcmp(sym, kernel32[i]) == 0) return "KERNEL32.dll";
-    if (strncmp(sym, "MessageBox", 10) == 0 || strncmp(sym, "DefWindowProc", 13) == 0 ||
-        strncmp(sym, "PostQuit", 8) == 0) return "USER32.dll";
-    return "msvcrt.dll";
+    for (size_t i = 0; i < sizeof(kernel32) / sizeof(kernel32[0]); i++) if (strcmp(sym, kernel32[i]) == 0) return "KERNEL32.dll";
+    for (size_t i = 0; i < sizeof(user32) / sizeof(user32[0]); i++) if (strcmp(sym, user32[i]) == 0) return "USER32.dll";
+    return "ucrtbase.dll";
 }
 
 typedef struct {
@@ -1644,23 +1660,8 @@ bool zero_cc_pe_link_objects(const char *filename,
                         }
                         if (!already && num_imports < MAX_PE_IMPORTS) {
                             strncpy(imports[num_imports].name, target, sizeof(imports[0].name) - 1);
-                            if (strcmp(target, "ExitProcess") == 0 ||
-                                strcmp(target, "GetStdHandle") == 0 ||
-                                strcmp(target, "WriteFile") == 0 ||
-                                strcmp(target, "GetCommandLineA") == 0 ||
-                                strcmp(target, "GetCommandLineW") == 0 ||
-                                strcmp(target, "GetModuleHandleA") == 0 ||
-                                strcmp(target, "GetModuleHandleW") == 0 ||
-                                strcmp(target, "Sleep") == 0 ||
-                                strcmp(target, "GetLastError") == 0 ||
-                                strcmp(target, "VirtualAlloc") == 0 ||
-                                strcmp(target, "VirtualFree") == 0) {
-                                strncpy(imports[num_imports].dll, "KERNEL32.dll", sizeof(imports[0].dll) - 1);
-                            } else if (strcmp(target, "MessageBoxA") == 0 || strcmp(target, "MessageBoxW") == 0) {
-                                strncpy(imports[num_imports].dll, "USER32.dll", sizeof(imports[0].dll) - 1);
-                            } else {
-                                strncpy(imports[num_imports].dll, "msvcrt.dll", sizeof(imports[0].dll) - 1);
-                            }
+                            strncpy(imports[num_imports].dll, pe_classify_symbol_dll(target),
+                                    sizeof(imports[0].dll) - 1);
                             num_imports++;
                         }
                     }

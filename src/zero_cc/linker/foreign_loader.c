@@ -5,6 +5,8 @@
 
 #include "zero_cc/linker/foreign_loader.h"
 #include <stdio.h>
+#include <stdarg.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <setjmp.h>
@@ -137,26 +139,98 @@ __attribute__((ms_abi)) static void win_srand(unsigned int seed) {
     srand(seed);
 }
 
+/* Sprint 1586: Win64 variadic slots -> host SysV va_list. Win64 passes
+ * every argument in one 8-byte slot (FP duplicated into the GP slot);
+ * SysV printf reads integers/pointers from GP registers and doubles
+ * from xmm registers with independent counters, so forwarding slots as
+ * GP varargs makes %f read an empty xmm register. Classify each
+ * conversion from the format string and build a fabricated
+ * __va_list_tag: GP-class slots in order into the GP save area,
+ * FP-class slots (double bit patterns) into the xmm save area, and
+ * anything past the register areas into overflow in conversion order.
+ * Positional arguments and %Lf are not handled. */
+typedef struct {
+    unsigned gp_offset;
+    unsigned fp_offset;
+    void *overflow_arg_area;
+    void *reg_save_area;
+} ZcSysVVaList;
+
+static void zc_slots_to_sysv_va(const char *fmt, const uint64_t *slots,
+                                ZcSysVVaList *va, char *reg, uint64_t *overflow) {
+    memset(reg, 0, 176);
+    int slot = 0, gp = 0, fp = 0, ov = 0;
+    for (const char *f = fmt; *f; f++) {
+        if (*f != '%') continue;
+        f++;
+        if (*f == '%') continue;
+        while (*f && strchr("-+ #0'", *f)) f++;
+        if (*f == '*') { /* width consumes an int slot */
+            uint64_t v = slots[slot++];
+            if (gp < 6) memcpy(reg + gp++ * 8, &v, 8); else overflow[ov++] = v;
+            f++;
+        } else while (*f >= '0' && *f <= '9') f++;
+        if (*f == '.') {
+            f++;
+            if (*f == '*') {
+                uint64_t v = slots[slot++];
+                if (gp < 6) memcpy(reg + gp++ * 8, &v, 8); else overflow[ov++] = v;
+                f++;
+            } else while (*f >= '0' && *f <= '9') f++;
+        }
+        while (*f && strchr("hlLqzjt", *f)) f++;
+        if (!*f) break;
+        uint64_t v = slots[slot++];
+        if (strchr("fFeEgGaA", *f)) {
+            if (fp < 8) { memcpy(reg + 48 + fp * 16, &v, 8); fp++; }
+            else overflow[ov++] = v;
+        } else {
+            if (gp < 6) memcpy(reg + gp++ * 8, &v, 8);
+            else overflow[ov++] = v;
+        }
+    }
+    va->gp_offset = 0;
+    va->fp_offset = 48;
+    va->overflow_arg_area = overflow;
+    va->reg_save_area = reg;
+}
+
+static int zc_vfprintf_slots(FILE *stream, const char *fmt, const uint64_t *slots) {
+    char reg[176];
+    uint64_t overflow[32];
+    ZcSysVVaList va;
+    zc_slots_to_sysv_va(fmt, slots, &va, reg, overflow);
+    return vfprintf(stream, fmt, *(va_list *)&va);
+}
+
+static int zc_vsnprintf_slots(char *buf, size_t count, const char *fmt, const uint64_t *slots) {
+    char reg[176];
+    uint64_t overflow[32];
+    ZcSysVVaList va;
+    zc_slots_to_sysv_va(fmt, slots, &va, reg, overflow);
+    return vsnprintf(buf, count, fmt, *(va_list *)&va);
+}
+
 __attribute__((ms_abi)) static int win_printf(const char *fmt, ...) {
     uint64_t *sp;
     __asm__ volatile("mov %%rbp, %0" : "=r"(sp));
     /* In ms_abi with push %rbp; mov %rsp, %rbp, caller shadow space starts at [rbp+16] */
     uint64_t *args = (uint64_t *)((char *)sp + 24);
-    return printf(fmt, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]);
+    return zc_vfprintf_slots(stdout, fmt, args);
 }
 
 __attribute__((ms_abi)) static int win_sprintf(char *str, const char *fmt, ...) {
     uint64_t *sp;
     __asm__ volatile("mov %%rbp, %0" : "=r"(sp));
     uint64_t *args = (uint64_t *)((char *)sp + 32);
-    return snprintf(str, 1048576, fmt, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]);
+    return zc_vsnprintf_slots(str, 1048576, fmt, args);
 }
 
 __attribute__((ms_abi)) static int win_snprintf(char *str, size_t size, const char *fmt, ...) {
     uint64_t *sp;
     __asm__ volatile("mov %%rbp, %0" : "=r"(sp));
     uint64_t *args = (uint64_t *)((char *)sp + 40);
-    return snprintf(str, size, fmt, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]);
+    return zc_vsnprintf_slots(str, size, fmt, args);
 }
 
 __attribute__((ms_abi)) static uint32_t win_GetLastError(void) {
@@ -222,6 +296,38 @@ static void pe_set_cmdline(int argc, char **argv) {
     g_pe_cmdline = buf;
 }
 
+/* Sprint 1586: UCRT stdio surface. __acrt_iob_func returns the host
+ * standard streams; __stdio_common_* receive the ms_abi va_list cursor
+ * (one 8-byte slot per argument) and forward the first eight slots. */
+__attribute__((ms_abi)) static void *win_acrt_iob_func(unsigned index) {
+    return index == 0 ? (void *)stdin : index == 1 ? (void *)stdout : (void *)stderr;
+}
+
+__attribute__((ms_abi)) static int win_stdio_common_vfprintf(
+        unsigned long long options, void *stream, const char *fmt, void *locale, uint64_t *ap) {
+    (void)options; (void)locale;
+    return zc_vfprintf_slots((FILE *)stream, fmt, ap);
+}
+
+__attribute__((ms_abi)) static int win_stdio_common_vsprintf(
+        unsigned long long options, char *buf, size_t count, const char *fmt, void *locale, uint64_t *ap) {
+    (void)options; (void)locale;
+    if (count == (size_t)-1) count = 1048576;
+    return zc_vsnprintf_slots(buf, count, fmt, ap);
+}
+
+__attribute__((ms_abi)) static int win_stdio_common_vfscanf(
+        unsigned long long options, void *stream, const char *fmt, void *locale, uint64_t *ap) {
+    (void)options; (void)locale;
+    return fscanf((FILE *)stream, fmt, ap[0], ap[1], ap[2], ap[3], ap[4], ap[5], ap[6], ap[7]);
+}
+
+__attribute__((ms_abi)) static int win_stdio_common_vsscanf(
+        unsigned long long options, const char *buf, size_t count, const char *fmt, void *locale, uint64_t *ap) {
+    (void)options; (void)locale; (void)count;
+    return sscanf(buf, fmt, ap[0], ap[1], ap[2], ap[3], ap[4], ap[5], ap[6], ap[7]);
+}
+
 static void *resolve_pe_symbol(const char *dll, const char *name) {
     (void)dll;
     if (!name) return NULL;
@@ -231,6 +337,11 @@ static void *resolve_pe_symbol(const char *dll, const char *name) {
     if (strcmp(name, "GetStdHandle") == 0) return (void *)win_GetStdHandle;
     if (strcmp(name, "Sleep") == 0) return (void *)win_Sleep;
     if (strcmp(name, "GetCommandLineA") == 0) return (void *)win_GetCommandLineA;
+    if (strcmp(name, "__acrt_iob_func") == 0) return (void *)win_acrt_iob_func;
+    if (strcmp(name, "__stdio_common_vfprintf") == 0) return (void *)win_stdio_common_vfprintf;
+    if (strcmp(name, "__stdio_common_vsprintf") == 0) return (void *)win_stdio_common_vsprintf;
+    if (strcmp(name, "__stdio_common_vfscanf") == 0) return (void *)win_stdio_common_vfscanf;
+    if (strcmp(name, "__stdio_common_vsscanf") == 0) return (void *)win_stdio_common_vsscanf;
     if (strcmp(name, "exit") == 0) return (void *)win_exit;
     if (strcmp(name, "abort") == 0) return (void *)win_abort;
     if (strcmp(name, "printf") == 0) return (void *)win_printf;

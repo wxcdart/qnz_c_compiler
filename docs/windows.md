@@ -22,11 +22,11 @@ and maintainer pick. Active and parked claims live in
   it, but no MSVC-specific surface is promised by this plan.
 - **UCRT is the C runtime direction.** New work targets the Universal CRT
   rather than treating legacy `msvcrt.dll` as the destination. That is a
-  direction, not the current state: the PE writer still routes ordinary C
-  library imports to `msvcrt.dll` (see Current state), and moving that
-  routing — startup objects, import libraries, `__stdio_common_*` and
-  friends, and the exact DLL set — is explicit work below, gated by
-  execution, not a rename.
+  direction: Sprint 1586 moved ordinary C library imports to
+  `ucrtbase.dll` with `__stdio_common_*` stdio wrappers (see Current
+  state); startup objects, import libraries, CRT initialization and
+  the exact DLL set remain explicit work below, gated by execution,
+  not a rename.
 - **Executable first.** A console `.exe` that starts, runs, and exits
   correctly on native Windows is the first product. GUI subsystem support
   already exists structurally and follows the same evidence bar. DLLs are
@@ -83,11 +83,18 @@ relying on any line.
   `.edata` export table. Driver spellings include `--pe`, `-mpe`,
   `--target=x86_64-w64-mingw32`, `-mwindows`/`-mconsole`, and output-name
   detection for `.exe`/`.dll`/`.obj`.
-- **Imports are legacy-shaped.** External calls route to `KERNEL32.dll`
-  and `msvcrt.dll` by a built-in name table. There is no UCRT import
-  routing, no MinGW startup-object (`crt2.o`/`dllcrt2.o`) story, and no
-  import-library (`.a`/`.lib`) consumption story for Windows system
-  libraries.
+- **Imports route to UCRT (Sprint 1586).** One classifier shared by both
+  PE link paths routes C library symbols to `ucrtbase.dll`, with
+  `KERNEL32.dll`/`USER32.dll` name tables. The virtual `<stdio.h>`
+  wraps `printf`/`scanf` and `stdin`/`stdout`/`stderr` over
+  `__stdio_common_*` and `__acrt_iob_func` under `_WIN32`, since
+  ucrtbase exports none of those names; a user-declared `printf`
+  without the header still imports the plain name. There is still no
+  MinGW startup-object (`crt2.o`/`dllcrt2.o`) story, no CRT
+  initialization in the entry stub, and no import-library
+  (`.a`/`.lib`) consumption story for Windows system libraries.
+  Native Windows execution remains the evidence bar; local evidence
+  is structural import checks plus the foreign loader.
 - **Microsoft x64 ABI exists** (`ABI_WIN64`/`ms_abi`, Sprint 253):
   positional `rcx`/`rdx`/`r8`/`r9` and `xmm0`–`xmm3` slots, 32-byte shadow
   space, no red zone, by-value record rules. Sprint 1322 fixed the
@@ -99,7 +106,7 @@ relying on any line.
   and parameter declarations, and `xmm6`–`xmm15` preservation (1345).
   The Win64 matrix ratchet fell from 1,738 to 122 row directions, all
   the parked capturing-`ms_abi`-nested-function (`compile-nest`) case.
-  `__builtin_ms_va_start` remains unsupported on the Linux host.
+  `__builtin_ms_va_start`/`end`/`copy` landed Sprint 1584.
 - **SEH unwind emission covers every PE output shape** (Sprint 900,
   default since 1360, `-c`/multi-file since 1419): SEH records real
   prologue instruction ends and GPR/XMM save slots into

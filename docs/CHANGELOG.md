@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Sprint 1586: PE imports now route to `ucrtbase.dll` (UCRT) instead of
+  legacy `msvcrt.dll`, from one classifier shared by both PE link paths.
+  The built-in `<stdio.h>` wraps `printf`/`scanf` and `stdin`/`stdout`/
+  `stderr` over `__stdio_common_*` and `__acrt_iob_func` under `_WIN32`
+  (ucrtbase exports none of those names), and `<stdarg.h>` `va_list` is
+  the ms_abi cursor there. The foreign loader forwards `%f` correctly
+  now (Win64 slots classified into a host SysV `va_list`).
 - Sprint 1585: PE executables now pass real `argc`/`argv` to `main`. The
   entry stub parses `GetCommandLineA` with Windows quoting rules (both
   the single-TU and multi-object link paths); before, the argument
