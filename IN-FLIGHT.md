@@ -6,7 +6,9 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 ## Active claims
 
-_None._
+| Sprint | Title | Owner | Status | Base | Expires | Order |
+| ---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1553 | [Joint 12 Slice 12.2 aggregate value representation contract](in-flight/1553.md) | walter-chang | claimed | `b43639d9` | 2027-01-08T05:25:58Z | after 1551 |
 
 ## Parked claims
 
