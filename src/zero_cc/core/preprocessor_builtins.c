@@ -289,6 +289,42 @@ void zero_cc_cpp_define_builtin_macros(ZeroCCPreprocessor *cpp, const char *std_
     zero_cc_cpp_define_obj(cpp, "__UINT64_TYPE__", "unsigned long");
 }
 
+/* GCC defines -D'NAME[(params)][=value]' as the directive
+ * `#define NAME[(params)] value`, with value 1 when there is no '=' and
+ * anything after a newline dropped. A parameter list therefore goes through
+ * the directive parser. A later -D replaces an earlier one of either kind. */
+void zero_cc_cpp_define_cmdline(ZeroCCPreprocessor *cpp, const char *name, const char *value) {
+    if (!value) value = "1";
+    size_t id_len = 0;
+    while (name[id_len] && name[id_len] != '(') id_len++;
+    char id[128];
+    snprintf(id, sizeof(id), "%.*s", (int)id_len, name);
+    const ZeroCCMacro *old = zero_cc_cpp_find_macro(cpp, id);
+    bool function_like = name[id_len] == '(';
+    if (old && (function_like || old->param_count >= 0)) zero_cc_cpp_undefine(cpp, id);
+    int value_len = (int)strcspn(value, "\n");
+    if (!function_like) {
+        char *text = strndup(value, (size_t)value_len);
+        zero_cc_cpp_define_obj(cpp, name, text);
+        free(text);
+        return;
+    }
+    ZeroCCBuffer line, unused;
+    zero_cc_buf_init(&line, strlen(name) + (size_t)value_len + 16);
+    zero_cc_buf_init(&unused, 16);
+    zero_cc_buf_puts(&line, "#define ");
+    zero_cc_buf_puts(&line, name);
+    zero_cc_buf_putc(&line, ' ');
+    for (int i = 0; i < value_len; i++) zero_cc_buf_putc(&line, value[i]);
+    zero_cc_buf_putc(&line, '\n');
+    zero_cc_buf_putc(&line, 0);
+    int saved_line = cpp->line_num;
+    zero_cc_cpp_process_text(cpp, line.data, &unused);
+    cpp->line_num = saved_line;
+    zero_cc_buf_free(&line);
+    zero_cc_buf_free(&unused);
+}
+
 /* GCC's x86-64 values. __STDC_IEC_60559_DFP__ stays undefined: it also
  * promises library support (conversions, formatting) we do not have. */
 void zero_cc_cpp_define_decimal_macros(ZeroCCPreprocessor *cpp, const ZeroCCDefines *defines) {

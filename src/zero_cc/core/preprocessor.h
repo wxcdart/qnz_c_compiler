@@ -68,6 +68,8 @@ void zero_cc_cpp_add_include_dir(ZeroCCPreprocessor *cpp, const char *path, bool
 ZeroCCMacro* zero_cc_cpp_find_macro(ZeroCCPreprocessor *cpp, const char *name);
 void zero_cc_cpp_define_obj(ZeroCCPreprocessor *cpp, const char *name, const char *value);
 void zero_cc_cpp_undefine(ZeroCCPreprocessor *cpp, const char *name);
+/* -Dname[(params)][=value], already split at the first '='. */
+void zero_cc_cpp_define_cmdline(ZeroCCPreprocessor *cpp, const char *name, const char *value);
 void zero_cc_cpp_define_func1(ZeroCCPreprocessor *cpp, const char *name, const char *p1, const char *value);
 void zero_cc_cpp_define_func1_var(ZeroCCPreprocessor *cpp, const char *name, const char *p1, const char *value);
 void zero_cc_cpp_define_func2(ZeroCCPreprocessor *cpp, const char *name, const char *p1, const char *p2, const char *value);

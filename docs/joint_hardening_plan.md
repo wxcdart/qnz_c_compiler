@@ -1360,6 +1360,9 @@ Sprint 1604 took the riscv64 argument bug that the K&R test matrix exposed:
 boundary. Values stay zero-extended inside a function, and a ZeroCC callee
 already handled sign-extended input.
 
+Sprint 1605 took the `-D` function-like macro bug. Command-line definitions
+with a parameter list now go through the `#define` parser.
+
 Outcomes of earlier review checks:
 
 - Blast radius of the floating `&&`/`||` miscompile fixed in Sprint 1587

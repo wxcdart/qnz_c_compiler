@@ -151,6 +151,15 @@ def check_preprocessed_assembly(tmp):
     check("asm-S-no-new-C-assembler-dependency", raw.returncode == 0 and ordinary.is_file(), raw.stderr)
 
 
+def check_cmdline_macros(scratch):
+    """-D'NAME(params)=body' defines a function-like macro, as GCC does."""
+    defines = ["ID(x)=x", "EMPTY=", "STR(x)=#x", "XSTR(x)=STR(x)", "VALUE=42", "CAT(a,b)=a##b",
+               "ADD(a, b)=((a)+(b))", "COUNT(...)=(int)(sizeof((int[]){__VA_ARGS__})/sizeof(int))",
+               "ZERO()=0", "AGAIN(x)=x", "AGAIN(x)=((x)*2)", "TO_OBJECT(x)=x", "TO_OBJECT=6",
+               "TO_FUNCTION=0", "TO_FUNCTION(x)=((x)+1)", "EQUALS=1==1", "NO_BODY_VALUE"]
+    expect_program("cmdline-macros", [src("cmdline_macros.c"), *("-D" + d for d in defines)])
+
+
 def check_jit_phase_reporting():
     """The verbose trace must be ordered and kept out of ordinary output."""
     single = os.path.join(DRIVER, "dlopen_embedded.c")
@@ -1222,7 +1231,7 @@ def check_wide_atomics(scratch):
 # to the serial run. ZC_TEST_JOBS=1 forces serial.
 PARALLEL_CHECKS = [
     "check_pe_object_link",
-    "check_ms_abi_csr",
+    "check_ms_abi_csr", "check_cmdline_macros",
     "check_jit_phase_reporting", "check_preprocessed_assembly",
     "check_grouped_brace_address", "check_grouped_array_decay",
     "check_null_base_offset_diagnostics", "check_wide_atomics",

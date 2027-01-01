@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1605: `-D'NAME(params)=body'` now defines a function-like macro, as
+  GCC does. It used to define a macro literally named `NAME(params)`, so the
+  call never expanded. A later `-D` of the same name replaces an earlier one
+  of either kind.
 - Sprint 1604: fixed a silent miscompile on riscv64. `uint32_t` and `unsigned`
   arguments and return values with bit 31 set are now sign-extended to 64 bits
   as the psABI requires, so GCC objects read them correctly.

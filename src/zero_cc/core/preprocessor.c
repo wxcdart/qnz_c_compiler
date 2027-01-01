@@ -2220,7 +2220,7 @@ char* zero_cc_preprocess_ext4(const char *source, ZeroCCIncludeDirs *inc_dirs,
                 if (defines->undef[i]) {
                     zero_cc_cpp_undefine(cpp, defines->defs[i].name);
                 } else {
-                    zero_cc_cpp_define_obj(cpp, defines->defs[i].name, defines->defs[i].value ? defines->defs[i].value : "1");
+                    zero_cc_cpp_define_cmdline(cpp, defines->defs[i].name, defines->defs[i].value);
                 }
             }
         }
