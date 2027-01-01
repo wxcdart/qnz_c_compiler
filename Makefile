@@ -735,6 +735,11 @@ test-linker: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
 	@python3 tools/verify/test_linker_reporting.py
 	@python3 tools/verify/linker_tests.py $(LINKER_TEST_FLAGS)
 
+# Joint 15: no FP instruction in output accepted for an FPU-less request.
+# Needs cross objdump (ARM_OBJDUMP / RV_OBJDUMP override the names).
+test-soft-float: $(ZC_BIN)
+	@python3 tools/verify/soft_float_check.py
+
 # Bundled sysroot (task 7.3): <BUILD_DIR>/sysroot/<arch>/{include,lib} next to
 # <BUILD_DIR>/bin/zerocc, so `zerocc --bundled-sysroot` resolves it from its own
 # location ($ORIGIN/../sysroot) with no host headers/libs.  x86_64 is compiled

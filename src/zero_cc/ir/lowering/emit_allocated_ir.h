@@ -37,9 +37,12 @@ static inline bool zc_win64_seh_stack_free(const Instr *ir, size_t count) {
 
 /* Keep entry, optional pre-frame prefixes and the prologue ordered the
  * same way in the two emitters. The caller owns the common epilogue. */
+#include "zero_cc/ir/lowering/soft_float_check.h"
+
 static void zc_emit_allocated_ir(ZeroCCCompiler *c, const ZeroCCFunction *lowering_fn,
                                  bool is_ms_fn, bool fib_loop, size_t alloc_frame_size,
                                  int32_t spill_base_offset) {
+    zc_check_soft_float(c, lowering_fn);
     c->lowering.aarch64_leaf_adjust = zc_a64_leaf_frame_adjust(c, lowering_fn, is_ms_fn,
                                                             alloc_frame_size);
     /* No early return paths may precede a nonempty Win64 prologue. */

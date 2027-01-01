@@ -1595,6 +1595,31 @@ def main():
         check("m32-diagnosed", rc != 0 and "-m32 is not supported" in err,
               f"rc={rc} err={err!r}")
 
+        # Sprint 1554: FPU-less requests fail on FP instead of emitting it.
+        for name, text in (("soft_int.c", "int f(int x) { return x * 3; }\n"),
+                           ("soft_fp.c", "float f(float x) { return x * 2; }\n")):
+            with open(os.path.join(tmp, name), "w") as fh:
+                fh.write(text)
+        for label, flags in (
+                ("rv32imac", ["--target", "riscv32", "-march=rv32imac"]),
+                ("ilp32", ["--target", "riscv32", "-mabi=ilp32"]),
+                ("arm-soft", ["--target", "aarch32", "-mfloat-abi=soft"]),
+                ("cortex-m3", ["--target", "aarch32", "-mthumb", "-mcpu=cortex-m3"]),
+                ("thumbv7m", ["--target", "thumbv7m-none-eabi"])):
+            rc, _, err = run_zerocc(flags + ["-c", "soft_int.c", "-o", "s.o"], cwd=tmp)
+            check(f"soft-{label}-int-compiles", rc == 0, f"rc={rc} err={err!r}")
+            rc, _, err = run_zerocc(flags + ["-c", "soft_fp.c", "-o", "s.o"], cwd=tmp)
+            check(f"soft-{label}-fp-rejected", rc != 0 and "rules out an FPU" in err,
+                  f"rc={rc} err={err!r}")
+        for label, flags in (("mcpu", ["--target", "aarch32", "-mcpu=cortex-m0"]),
+                             ("triple", ["--target", "thumbv6m-none-eabi"])):
+            rc, _, err = run_zerocc(flags + ["-c", "soft_int.c", "-o", "s.o"], cwd=tmp)
+            check(f"armv6m-{label}-rejected", rc != 0 and "ARMv6-M" in err,
+                  f"rc={rc} err={err!r}")
+        rc, _, err = run_zerocc(["--target", "aarch32", "-mfloat-abi=soft",
+                                 "-mfloat-abi=hard", "-c", "soft_fp.c", "-o", "s.o"], cwd=tmp)
+        check("float-abi-last-wins", rc == 0, f"rc={rc} err={err!r}")
+
         # -- multi-TU execution ------------------------------------------------
         expect_program("hello2", [src("hello_main.c"), src("hello_impl.c")],
                        expect_out="result=42")

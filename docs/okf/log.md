@@ -15,6 +15,9 @@ status: active
 ## 2027-01-01 — Updated `frontend-and-types.md`
 - Sprint 1553: Joint 12 Slice 12.2 aggregate value representation contract (record_repr.h) and assign/expr/lvalue migration
 
+## 2027-01-01 — Updated `target-model.md`, `isa-backends.md`
+- Sprint 1554: FPU-less requests fail on FP use
+
 ## 2027-01-01 — Updated `ir-and-regalloc.md`
 - Sprint 1552: Joint 6 inventory Part 1b (Sprints 1506, 1526-1527, 1532, 1536, 1538-1541), tools/README.md refresh, and test/jit/bitfield_unsigned_divmod.c regression test
 

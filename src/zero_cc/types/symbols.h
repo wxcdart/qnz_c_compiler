@@ -307,6 +307,7 @@ typedef struct ZeroCCTargetState {
     const ZeroCCISABackend *isa_backend;  /* ISA-specific codegen backend */
     bool is_thumb;                        /* ARM Thumb / Thumb-2 mode (Sprint 275) */
     bool hosted_linux;                    /* Driver-selected hosted ELF Unix target */
+    const char *no_fpu;                   /* flag ruling out an FPU, or NULL (Joint 15) */
     /* Backend pointers */
     const ZeroCCTLSBackend *tls_backend;  /* TLS variable handling */
     bool has_avx;                          /* -mavx: enable 256-bit AVX vectors */
@@ -645,6 +646,11 @@ static inline const TargetTraits *zc_target_traits(const ZeroCCCompiler *c) {
     if (!c) return zero_cc_get_target_traits(ISA_X86_64);
     if (c->tgt.isa_backend && c->tgt.isa_backend->traits) return c->tgt.isa_backend->traits;
     return zero_cc_get_target_traits(c->tgt.isa);
+}
+
+/* FP registers exist on this target and the request did not rule them out. */
+static inline bool zc_hard_float(const ZeroCCCompiler *c) {
+    return zc_target_traits(c)->hard_float && !c->tgt.no_fpu;
 }
 
 /* AAPCS32 VFP variant: fixed (non-variadic) FP arguments and results use s/d

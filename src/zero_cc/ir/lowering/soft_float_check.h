@@ -1,0 +1,38 @@
+#ifndef ZERO_CC_IR_SOFT_FLOAT_CHECK_H
+#define ZERO_CC_IR_SOFT_FLOAT_CHECK_H
+
+#include "zero_cc/ir/ir_opcode_sig.h"
+
+/* Joint 15 slice 15b: with no FPU requested, a function that needs one is an
+ * error. Soft-float code generation does not exist yet. */
+
+static bool zc_type_needs_fpu(const ZeroCCType *t, int depth) {
+    if (!t || depth > 16) return false;
+    if (zero_cc_type_is_floating(t) || t->is_long_double || t->is_float128) return true;
+    if (t->tag == TYPE_PTR) return false;
+    if (t->is_complex) return zc_type_needs_fpu(t->base, depth + 1);
+    if (t->tag == TYPE_ARRAY) return zc_type_needs_fpu(t->base, depth + 1);
+    if (t->tag != TYPE_STRUCT && t->tag != TYPE_UNION) return false;
+    for (size_t i = 0; i < t->member_count; i++) {
+        const ZeroCCStructMember *m = &t->members[i];
+        if (m->tag == TYPE_FLOAT || m->tag == TYPE_DOUBLE) return true;
+        if (m->tag != TYPE_PTR && zc_type_needs_fpu(m->base, depth + 1)) return true;
+    }
+    return false;
+}
+
+static void zc_check_soft_float(ZeroCCCompiler *c, const ZeroCCFunction *fn) {
+    if (!c->tgt.no_fpu || !fn) return;
+    bool fp = zc_type_needs_fpu(&fn->return_type, 0);
+    for (size_t i = 0; !fp && i < fn->param_count; i++)
+        fp = zc_type_needs_fpu(&fn->param_types[i], 0);
+    size_t count = ir_get_count(c);
+    const Instr *buf = ir_get_buffer(c);
+    for (size_t i = 0; !fp && i < count; i++)
+        fp = ir_opcode_sig((Opcode)buf[i].op).dest_class == ZC_SIGC_FP || buf[i].op == OP_FSTORE;
+    if (fp)
+        diag_report_error_at_token(c, "function '%s' needs floating-point registers, and "
+            "'%s' rules out an FPU (soft float is not implemented yet)", fn->name, c->tgt.no_fpu);
+}
+
+#endif

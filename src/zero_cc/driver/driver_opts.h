@@ -114,6 +114,8 @@ typedef struct {
     const char *pic_flag;    /* the last -fPIC/-fPIE spelling in effect */
     bool inhibit_warnings;   /* -w */
     int is_thumb;           /* -mthumb: generate ARM Thumb / Thumb-2 code (Sprint 275) */
+    const char *march_arg, *mcpu_arg, *mabi_arg, *mfloat_arg, *mfpu_arg; /* Joint 15 */
+    const char *no_fpu;     /* the flag that asks for a target without an FPU, or NULL */
     int is_windows_gui;     /* -mwindows: Windows GUI subsystem (subsystem = 2) */
     int is_win64_abi;       /* -mabi=ms / -mabi=win64: Microsoft x64 Calling Convention */
     int emit_seh;           /* -fseh / -funwind-tables / -fexceptions: Windows x64 SEH unwind tables (.pdata / .xdata) */
@@ -255,6 +257,8 @@ static void add_include_dir_opt(CompileOptions *opts, const char *dir, bool syst
     }
 }
 
+#include "zero_cc/driver/float_request.h"
+
 static int parse_args(int argc, char **argv, CompileOptions *opts) {
     memset(opts, 0, sizeof(*opts));
     opts->emit_seh = -1; /* resolved once the target and mode are known */
@@ -265,6 +269,7 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
 
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
+        bool float_flag = zc_note_float_flag(opts, arg);
 
         if (strcmp(arg, "-o") == 0 && i + 1 < argc) {
             opts->output_file = argv[++i];
@@ -974,6 +979,9 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
              * ignore (compat: still compile, like the -fPIC warning). */
             fprintf(stderr, "zerocc: warning: ignoring '%s' "
                             "(flag not implemented yet)\n", arg);
+        }
+        else if (float_flag) {
+            /* acted on by zc_resolve_float_request */
         }
         else if (arg[0] == '-' && arg[1] == 'm' && arg[2]) {
             fprintf(stderr, "zerocc: warning: ignoring '%s' "

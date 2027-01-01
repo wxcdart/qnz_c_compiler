@@ -330,7 +330,7 @@ tramp_frame:;
     for (int g = 0; g < 8; g++)
         riscv_emit_u32(c, rv64_S(RV64_S0, 10 + g, f3_gpr, -(int32_t)(entry_gpr_off + gpr_sz * g), 0x23));
     /* save entry FP arg regs fa0..fa7 */
-    for (int f = 0; f < 8; f++)
+    for (int f = 0; f < 8 && zc_hard_float(c); f++)
         riscv_emit_u32(c, rv64_S(RV64_S0, 10 + f, 3, -(int32_t)(entry_fp_off + 16 * f), 0x27));
     /* save entry stack units: [s0+16+gpr_sz*m] -> [s0-entry_st_off-gpr_sz*m] (via t1) */
     for (int s = 0; s < entry_stack_n; s++) {

@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-01T05:20:00Z
+timestamp: 2027-01-01T06:05:00Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -52,6 +52,27 @@ Every row is hard float and no flag changes them yet. The AArch32 ABI sites
 that exist only for the VFP argument variant ask `zc_vfp_arg_abi` (Sprint
 1551). Where an FP value itself lives, lowering and the emitters still assume
 hard float.
+
+## Requests without an FPU (Sprint 1554)
+
+Soft float is not generated yet. These requests compile integer code with no FP
+instruction and stop with an error on the first function that needs FP
+registers. Where a row below says a flag is ignored or warns, this section
+replaces it.
+
+- RISC-V: `-march` without D (`rv32imac`, `rv64imac`), or `-mabi` not ending
+  in `d` (`ilp32`, `lp64`, `ilp32f`).
+- ARM: `-mfloat-abi=soft`, `-msoft-float`, `-mfpu=none`, `-mcpu=cortex-m3`,
+  `-march=armv7-m`, or a `thumbv7m`/`armv7m`/`cortex-m3` triple. On ARM, vector
+  types also use FP registers and are refused.
+- ARMv6-M (`cortex-m0`, `m0plus`, `m1`, `thumbv6m`) is refused for any code.
+
+Not covered: Cortex-M4 and M7 requests and plain `-mthumb` still get
+double-precision VFP. `-mfloat-abi=softfp` still warns and stays hard float.
+Linking is not checked: the runtime and libc archives are built hard float, so
+the guarantee covers your own objects (`-c`, `-S`), not a linked image.
+`-march=rv32i` is not rejected for lacking M. `make test-soft-float` scans the
+outputs.
 
 ## Axis 2: environment
 

@@ -6,7 +6,7 @@
 /* d14/d15 are callee-saved but serve as conversion and spill scratches, so
  * every framed function preserves them in two doubleword slots. */
 static void aarch32_emit_fp_scratch_save(ZeroCCCompiler *c, bool load) {
-    if (!zc_target_traits(c)->hard_float) return;
+    if (!zc_hard_float(c)) return;
     int base = zero_cc_frame_base_reg(c);
     for (int i = 0; i < 2; i++) {
         int32_t off = zero_cc_frame_disp(c, -(ZC_A32_FP_SAVE_SLOT - 8 * i));

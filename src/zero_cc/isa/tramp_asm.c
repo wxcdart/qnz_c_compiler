@@ -712,7 +712,7 @@ static void tramp_asm_emit_riscv(ZeroCCCompiler *c,
     for (int g = 0; g < 8; g++)
         fprintf(out, "\t%s\ta%d, %d(s0)\n", sw, g,
                 -(p->entry_gpr_off + p->word * g));
-    for (int f = 0; f < 8; f++)
+    for (int f = 0; f < 8 && zc_hard_float(c); f++)
         fprintf(out, "\tfsd\tfa%d, %d(s0)\n", f,
                 -(p->entry_fp_off + 16 * f));
     for (int s = 0; s < p->entry_stack_n; s++) {
@@ -806,7 +806,7 @@ static void tramp_asm_emit_aarch32(ZeroCCCompiler *c,
     }
     for (int g = 0; g < 4; g++)
         fprintf(out, "\tstr\tr%d, [r11, #-%d]\n", g, p->entry_gpr_off + 4 * g);
-    for (int f = 0; f < 8; f++)
+    for (int f = 0; f < 8 && zc_hard_float(c); f++)
         fprintf(out, "\tfstd\td%d, [r11, #-%d]\n", f, p->entry_fp_off + 8 * f);
     for (int s = 0; s < p->entry_stack_n; s++) {
         fprintf(out, "\tldr\tr12, [r11, #%d]\n", 8 + 4 * s);

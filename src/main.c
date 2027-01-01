@@ -477,7 +477,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->tu_index = tu_index;
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->tgt.is_thumb = (opts->is_thumb != 0);
+    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu;
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
@@ -569,7 +569,7 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
 
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->tgt.is_thumb = (opts->is_thumb != 0);
+    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu;
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
@@ -897,7 +897,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     /* Initialize target ISA */
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->tgt.is_thumb = (opts->is_thumb != 0);
+    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu;
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
@@ -2120,6 +2120,7 @@ int main(int argc, char **argv) {
         rc = zc_partial_link_main(response.argc, response.argv);
         goto cleanup;
     }
+    if (zc_resolve_float_request(&opts, parse_target_arch(opts.target_arch)) != 0) { rc = 1; goto cleanup; }
 
     /* Task 7.4: toolchain probing & default selection.
      * - `-static` / `--static` forces the own linker (+ bundled sysroot if available).

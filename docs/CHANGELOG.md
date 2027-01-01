@@ -7,6 +7,11 @@
   `ZC_REPR_ADDR`) as the single aggregate value representation contract for
   AST lowering, and migrated `assign/*`, `expr/compound_lit.c`, `expr/ternary.c`,
   `expr/member.c`, `expr/stmt_expr.c`, `expr.c`, and `lvalue.c` to query it.
+- Sprint 1554: Joint 15 slice 15b. A request for a target without a usable FPU
+  (RISC-V without D or a soft `-mabi`, ARM `-mfloat-abi=soft`, Cortex-M3 and
+  ARMv7-M) now fails on floating-point use instead of emitting FP instructions,
+  and ARMv6-M requests are refused. `make test-soft-float` checks the outputs.
+
 - Sprint 1552: Updated Joint 6 inventory (`docs/joint-6-10-ir-pic-inventory.md`
   Part 1b covering Sprints 1506, 1526–1527, 1532, 1536, and 1538–1541) and
   `tools/README.md` (`ir_contract_check.py` row); added

@@ -809,7 +809,7 @@ tramp_frame:;
     for (int g = 0; g < 4; g++)
         aarch32_emit_store(c, g, 11, -(int32_t)(entry_gpr_off + 4 * g));
     /* Save entry FPs d0..d7 */
-    for (int f = 0; f < 8; f++)
+    for (int f = 0; f < 8 && zc_hard_float(c); f++)
         aarch32_emit_store_fp(c, f, 11, -(int32_t)(entry_fp_off + 8 * f));
     /* Save entry stack units: [r11+8+4s] -> [r11-entry_st_off-4s] */
     for (int s = 0; s < entry_stack_n; s++) {

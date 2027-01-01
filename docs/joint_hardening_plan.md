@@ -1179,6 +1179,11 @@ and call zero_rt for arithmetic, compares and conversions.
 
 Until 15g lands, a Cortex-M0 request is a clear error.
 
+15b landed in Sprint 1554: RISC-V without D and ARM soft-float or FPU-less core
+requests fail on FP use, and nested-function trampolines skip FP saves for
+them. Left for later: Cortex-M4/M7 defaults, `softfp`, RV32 without M, and a
+link-time check.
+
 **Out of scope until Walter decides otherwise.** Single-precision hardware
 float on Cortex-M4.
 
