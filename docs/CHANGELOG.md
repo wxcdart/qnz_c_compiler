@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1545: `sizeof`, `__typeof__` and `_Generic` on an undeclared
+  `__builtin_` call see its real result type instead of `int`, so
+  `__typeof__(__builtin_sqrt(x))` no longer truncates. On 32-bit targets
+  `__builtin_strlen` was typed 64-bit and returned a garbage high word. On
+  Win64 the libm builtins returning `long` are now read as 32 bits.
+
 - Sprint 1544: `__builtin_` libm calls now return correct values. `fma`,
   `hypot`, `cbrt`, `rint`, `exp2`, `lround` and others were typed as returning
   `int` unless listed by hand, `-S` output kept `__builtin_*` symbols that do

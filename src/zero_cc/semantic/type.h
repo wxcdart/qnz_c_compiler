@@ -186,6 +186,7 @@ TypeInfo *type_vector_cmp_result(Arena *perm, const TypeInfo *vec);
  * Returns NULL for builtins not in the libc-mapped set (they keep the
  * legacy `int` return, which the directly-lowered intrinsics never use). */
 int type_get_target_long_size(void);
+int type_get_target_ptr_size(void);
 
 /* A libm alias has a fixed prototype. Typing it variadic would pass its
  * arguments in core registers on AArch32, where libm expects VFP ones. */
@@ -194,7 +195,8 @@ static inline bool type_builtin_is_libm(const char *name) {
 }
 
 static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name,
-                                                  bool long_double_is_double) {
+                                                  bool long_double_is_double,
+                                                  bool llp64) {
     if (!name || strncmp(name, "__builtin_", 10) != 0) return NULL;
     const char *base = name + 10;
     if (strcmp(base, "malloc") == 0 || strcmp(base, "calloc") == 0 ||
@@ -205,7 +207,8 @@ static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name,
         return type_pointer_to(perm, type_void(perm));
     }
     if (strcmp(base, "strlen") == 0 || strcmp(base, "object_size") == 0) {
-        return type_ulong(perm); /* size_t on LP64 */
+        /* size_t: TYPE_KIND_LONG is always 64-bit here. */
+        return type_get_target_ptr_size() == 4 ? type_uint(perm) : type_ulong(perm);
     }
     if (strcmp(base, "strcpy") == 0 || strcmp(base, "strncpy") == 0 ||
         strcmp(base, "strcat") == 0 || strcmp(base, "strchr") == 0 ||
@@ -309,7 +312,7 @@ static inline TypeInfo *type_builtin_libc_return(Arena *perm, const char *name,
             if (m->sig[0] == 'i') return type_int(perm);
             if (m->sig[0] == 'q') return type_long(perm);
             if (m->sig[0] == 'l') {
-                return type_get_target_long_size() == 4 ? type_int(perm) : type_long(perm);
+                return llp64 || type_get_target_long_size() == 4 ? type_int(perm) : type_long(perm);
             }
             if (width == 'f') return type_float(perm);
             TypeInfo *fp = type_double(perm);

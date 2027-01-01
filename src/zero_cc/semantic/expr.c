@@ -297,7 +297,8 @@ TypeInfo *expr_handle_identifier(SemContext *ctx, ZeroCCASTNode *node) {
             strncmp(name, "__atomic_", 9) == 0 ||
             strncmp(name, "__zerocc_", 9) == 0) {
             TypeInfo *ret = type_builtin_libc_return(
-                        ctx->perm_arena, name, zc_long_double_is_double(ctx->compiler));
+                        ctx->perm_arena, name, zc_long_double_is_double(ctx->compiler),
+                        ctx->compiler->is_win64_abi);
             if (!ret) ret = type_int(ctx->perm_arena);
             TypeInfo *res = type_function(ctx->perm_arena, ret, NULL, 0, !type_builtin_is_libm(name));
             expr_node_set_type(ctx, node, res);

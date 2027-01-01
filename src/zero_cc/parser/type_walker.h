@@ -1,6 +1,7 @@
 #ifndef ZERO_CC_PARSER_TYPE_WALKER_H
 #define ZERO_CC_PARSER_TYPE_WALKER_H
 
+#include "zero_cc/types/type_info.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -394,6 +395,26 @@ static inline ZeroCCType zc_type_of_subscript(ZeroCCCompiler *c, size_t *pos, Ze
  * list and give the result type. A function type carries its return type in
  * the type itself; a pointer's base is the return type, which may again be a
  * function pointer (`f()()`). */
+static inline ZeroCCType zc_type_builtin_result(ZeroCCCompiler *c, const char *name) {
+    ZeroCCType ret = zero_cc_type_int();
+    if (strncmp(name, "__builtin_", 10) != 0) return ret;
+    Arena *scratch = arena_create(1024);
+    if (!scratch) return ret;
+    const TypeInfo *ti = type_builtin_libc_return(scratch, name, zc_long_double_is_double(c),
+                                                  c->is_win64_abi);
+    if (ti) ret = typeinfo_to_zero_cc_type(ti);
+    arena_destroy(scratch);
+    /* Two things TypeInfo does not carry: the target's plain-char
+     * signedness, and `long` rank where long is 32 bits wide. */
+    if (ret.tag == TYPE_PTR && ret.base && ret.base->is_plain_char) {
+        ZeroCCType ch = zero_cc_type_plain_char(c);
+        ret = zero_cc_type_ptr(&ch);
+    }
+    const ZcBuiltinLibm *m = zc_builtin_libm(name + 10, NULL);
+    if (m && m->sig[0] == 'l' && ret.tag == TYPE_INT32) ret.long_rank = true;
+    return ret;
+}
+
 static inline ZeroCCType zc_type_call_result(ZeroCCCompiler *c, size_t *pos, ZeroCCType ty) {
     int depth = 0;
     while (*pos < c->lex.token_count) {
@@ -680,7 +701,12 @@ static inline ZeroCCType zero_cc_type_of_primary(ZeroCCCompiler *c, size_t *pos)
                 ret.is_func = false; /* a function pointer result stays callable */
                 return zc_type_symbol_postfix(c, pos, zero_cc_type_strip_qualifiers(ret));
             }
-            if (!fn) return zero_cc_type_int();
+            if (!fn) {
+                /* An undeclared __builtin_ call still has its real result
+                 * type in sizeof, typeof and _Generic. */
+                ZeroCCType ret = zc_type_builtin_result(c, name);
+                return zc_type_symbol_postfix(c, pos, ret);
+            }
             /* `f()->m`, `f().a[1]`: members apply to the result too. */
             return zc_type_symbol_postfix(c, pos,
                                           zero_cc_type_strip_qualifiers(fn->return_type));

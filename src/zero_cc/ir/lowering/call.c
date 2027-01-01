@@ -138,7 +138,7 @@ static int lower_call_libm_params(const ZeroCCCompiler *c, const char *name,
     for (const char *p = m->sig + 1; *p && n < IR_CALL_MAX_ARGS; p++, n++) {
         char code = *p;
         ZeroCCType *t = &params[n];
-        if (code == 'i' || (code == 'l' && type_get_target_long_size() == 4)) {
+        if (code == 'i' || (code == 'l' && (c->is_win64_abi || type_get_target_long_size() == 4))) {
             *t = zero_cc_type_int();
         } else if (code == 'l' || code == 'q') {
             *t = zero_cc_type_int64();
