@@ -282,6 +282,20 @@ int zc_ir_verify(const Instr *buf, size_t n, const ZcIrVerifyOpts *opts, ZcIrDia
                        "opcode",
                        ir_opcode_name((Opcode)in->op),
                        (unsigned)in->width);
+            /* Sprint 1539 (Joint 6): cond-payload containment in AOT_FULL.
+             * cond producers are condition-code/branch ops, unsigned DIV/MOD,
+             * call/param/asm/FP metadata, masked V128/V256/V512 ops, and
+             * predicated SVE ops. HOSTED_V1 keeps its stricter COND_SET-only
+             * rule below (ZC_V_COND_RANGE), so this check is AOT_FULL-only
+             * and never double-reports. */
+            if (opts->mode == ZC_VMODE_AOT_FULL &&
+                in->cond != 0 &&
+                !(sg.payload & ZC_SIG_PAYLOAD_COND))
+                REPORT(i, ZC_V_PAYLOAD, ZC_VSLOT_NONE,
+                       "%s: cond payload (cond=%u) is not declared on this "
+                       "opcode",
+                       ir_opcode_name((Opcode)in->op),
+                       (unsigned)in->cond);
             if (opts->mode == ZC_VMODE_HOSTED_V1) {
                 const char *name = ir_opcode_name((Opcode)in->op);
                 if (in->op == OP_COND_SET && in->cond > CC_NE)

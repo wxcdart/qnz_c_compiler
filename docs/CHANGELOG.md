@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+- Sprint 1539: Joint 6 ratchet — cond payload declaration and AOT_FULL
+  containment. `ZC_SIG_PAYLOAD_COND` is now declared on the 172 opcode
+  rows that legitimately carry `Instr.cond` (condition-code/branch ops,
+  unsigned `OP_DIV`/`OP_MOD`, call/param/asm/FP metadata, masked
+  V128/V256/V512 ops, and predicated SVE ops), and AOT_FULL rejects a set
+  `cond` anywhere else with `ZC_V_PAYLOAD` (HOSTED_V1 keeps its stricter
+  `ZC_V_COND_RANGE` rule, INTERNAL unchecked). Fixed accidental
+  `ir_mark_last_unsigned` leaks in `src/zero_cc/ir/lowering/binop.c`
+  (dropped stray mark on `OP_MK128` after 128-bit helper call; moved
+  div/mod unsigned mark before `zc_binop_bitfield_reduce` so >32-bit
+  unsigned bit-field division marks `OP_DIV`/`OP_MOD` instead of the
+  reduction op) and cleared stale `cond` on in-place optimizer rewrites
+  in `opt_peephole`, `opt_constant_fold`, `opt_sccp`, `opt_gvn`, and
+  `opt_cse`. `ir_contract_check.py` gains `payload_cond_ops` (172 rows);
+  `payload_undeclared_ops` 506 -> 343 (23 contracts at baseline).
+
 - Sprint 1538: Joint 6 ratchet — width payload declaration and AOT_FULL
   containment. `ZC_SIG_PAYLOAD_WIDTH` is now declared on the 23 opcode
   rows that legitimately carry `Instr.width` (the 13 arithmetic ops,

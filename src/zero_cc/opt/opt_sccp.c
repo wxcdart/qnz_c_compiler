@@ -409,6 +409,8 @@ bool opt_sccp(ZeroCCCompiler *c) {
             term->temp_dest = TEMP_NONE;
             term->temp_src1 = TEMP_NONE;
             term->temp_src2 = TEMP_NONE;
+            term->cond = 0;
+            term->width = 0;
             term->imm = 0;
             term->imm64 = 0;
         } else {
@@ -459,6 +461,7 @@ bool opt_sccp(ZeroCCCompiler *c) {
                     ins->op = OP_MOV_IMM;
                     ins->temp_src1 = TEMP_NONE;
                     ins->temp_src2 = TEMP_NONE;
+                    ins->cond = 0;
                     ins->width = 0;
                     ins->imm = (int16_t)lv.val;
                     ins->imm64 = lv.val;

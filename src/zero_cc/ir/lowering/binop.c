@@ -1871,7 +1871,6 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                                 int rlo = zc_alloc_temp(c); ir_emit_mov_reg(c, rlo, VREG_0);
                                 int rhi = zc_alloc_temp(c); ir_emit_mov_reg(c, rhi, VREG_2);
                                 ir_emit_mk128(c, ov, rlo, rhi);
-                                if (elem_unsigned) ir_mark_last_unsigned(c, 1);
                                 break;
                             }
                             case TK_SHL:
@@ -2197,10 +2196,10 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                  * The divisor temp is live across both instructions. */
                 zc_maybe_emit_div_zero_trap(c, arena, node, right_temp);
                 ir_emit_div(c, result_temp, left_temp, right_temp);
-                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp, true);
                 if (zero_cc_binop_is_unsigned(c, arena, node->left, node->right)) {
                     ir_mark_last_unsigned(c, 1);
                 }
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp, true);
                 break;
             }
             case TK_PERCENT: {
@@ -2216,10 +2215,10 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                 /* Check BEFORE the mod: see TK_SLASH (x86 idiv SIGFPE). */
                 zc_maybe_emit_rem_zero_trap(c, arena, node, right_temp);
                 ir_emit_mod(c, result_temp, left_temp, right_temp);
-                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp, true);
                 if (zero_cc_binop_is_unsigned(c, arena, node->left, node->right)) {
                     ir_mark_last_unsigned(c, 1);
                 }
+                result_temp = zc_binop_bitfield_reduce(c, arena, node->left, node->right, result_temp, true);
                 break;
             }
             case TK_AMP:

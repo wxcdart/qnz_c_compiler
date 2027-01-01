@@ -114,6 +114,7 @@ static void peep_make_mov_imm(Instr *ins, int64_t val) {
     ins->op = OP_MOV_IMM;
     ins->temp_src1 = TEMP_NONE;
     ins->temp_src2 = TEMP_NONE;
+    ins->cond = 0;
     ins->width = 0;
     ins->imm = (int16_t)val;
     ins->imm64 = val;
@@ -127,6 +128,7 @@ static void peep_make_mov_reg(Instr *ins, uint32_t src) {
         ins->temp_dest = TEMP_NONE;
         ins->temp_src1 = TEMP_NONE;
         ins->temp_src2 = TEMP_NONE;
+        ins->cond = 0;
         ins->width = 0;
         ins->imm = 0;
         ins->imm64 = 0;
@@ -134,6 +136,7 @@ static void peep_make_mov_reg(Instr *ins, uint32_t src) {
         ins->op = OP_MOV_REG;
         ins->temp_src1 = src;
         ins->temp_src2 = TEMP_NONE;
+        ins->cond = 0;
         ins->width = 0;
         ins->imm = 0;
         ins->imm64 = 0;
@@ -146,6 +149,7 @@ static void peep_make_neg(Instr *ins, uint32_t src) {
     ins->op = OP_NEG;
     ins->temp_src1 = src;
     ins->temp_src2 = TEMP_NONE;
+    ins->cond = 0;
     ins->imm = 0;
     ins->imm64 = 0;
     ins->flags_out = 0xFF;

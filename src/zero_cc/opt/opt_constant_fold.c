@@ -164,6 +164,7 @@ void opt_fold_constants(ZeroCCCompiler *c) {
                 int dest = instr->temp_dest;
                 instr->op = OP_MOV_IMM;
                 instr->temp_dest = dest;
+                instr->cond = 0;
                 instr->width = 0;
                 instr->imm = (int16_t)result;      // 16-bit for compatibility
                 instr->imm64 = result;              // 64-bit for emitter

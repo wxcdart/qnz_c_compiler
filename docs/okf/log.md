@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-01T01:02:27Z
+timestamp: 2027-01-01T01:07:07Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2027-01-01 — Updated `ir-and-regalloc.md`
+- Sprint 1539: Joint 6 cond payload declaration (172 ops), AOT_FULL containment (ZC_V_PAYLOAD), binop unsigned-mark & opt stale-cond fixes (payload_undeclared_ops 506 -> 343)
 
 ## 2027-01-01 — Updated `ir-and-regalloc.md`
 - Sprint 1538: Joint 6 width payload declaration (23 ops), AOT_FULL containment (ZC_V_PAYLOAD), stale-width cleanup in opt passes (payload_undeclared_ops 528 -> 506)
