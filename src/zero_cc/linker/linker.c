@@ -2705,8 +2705,8 @@ int zero_cc_link_exec_ext(const char *out_path,
                  archive_count > 0 ? "did" : "were not given");
         goto done;
     }
-    if (L->machine == EM_ARM && !L->baremetal &&
-        zc_elf_arm_exec_flags(L->objs, L->obj_count, &L->arm_elf_flags, err, errsz) != 0) goto done;
+    if ((L->machine == EM_ARM || L->machine == EM_RISCV) && !L->baremetal &&
+        zc_elf_exec_flags(L->objs, L->obj_count, &L->arm_elf_flags, err, errsz) != 0) goto done;
     if (L->gc_sections) {
         if (gc_mark_and_sweep(L, err, errsz) != 0) goto done;
     }

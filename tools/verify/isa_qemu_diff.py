@@ -61,7 +61,7 @@ ISAS = {
     "riscv64": dict(target="riscv64", ref="musl-gcc-riscv64", qemu="qemu-riscv64-static",
                     setup="--arch riscv64 --ccbin riscv64-linux-gnu-gcc"),
     "riscv32": dict(target="riscv32", ref="musl-gcc-riscv32", qemu="qemu-riscv32-static",
-                    setup="--arch riscv32 --ccbin riscv64-linux-gnu-gcc --extra '\''-march=rv32gc -mabi=ilp32'\'' --host riscv32-linux-musl"),
+                    setup="--arch riscv32 --ccbin riscv64-linux-gnu-gcc --extra '\''-march=rv32gc -mabi=ilp32d'\'' --host riscv32-linux-musl"),
 }
 
 

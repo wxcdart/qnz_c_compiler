@@ -59,6 +59,7 @@ typedef struct {
     bool bundled_sysroot; /* Explicit --bundled-sysroot request */
     int force_static;     /* -static / --static: force own linker + bundled sysroot (task 7.4) */
     const char *sysroot_dir; /* explicit --sysroot=<dir> (NULL: bundled/$ZC_SYSROOT) */
+    bool rv32_musl_prefix; /* the RV32 musl prefix stands in for a sysroot */
     char sysroot_path[1024]; /* Internal: resolved per-ISA sysroot ('' = inactive) */
     int zerocc_rt_linked; /* Internal: compiling TU for a link that includes zero_rt */
     const char *libs[32]; /* -l<lib> */

@@ -55,48 +55,19 @@ void __zc_pgo_dump(void);
 #include "zero_cc/driver/link_pipeline.h"
 #include "zero_cc/driver/driver_arm_musl.h"
 
-/*
- * RV32 system-linker musl-cross prefix (Sprint 157, plan item #10):
- * the Debian riscv64 cross gcc ships no rv32 musl, so the RV32 -nostdlib
- * link must name an explicit musl crt/libc/libgcc.  Discovery follows the
- * zero_rt-archive pattern (env var first, then a path relative to this
- * binary):  (1) $ZC_RV32_MUSL = a prefix dir containing lib/; (2) the
- * in-tree vendored prefix <exe_dir>/../../third_party/vendor/musl-cross/
- * riscv32 (musl tree committed; lib/libgcc.a is a machine-generated setup
- * output, untracked since Sprint 324, so a fresh clone needs one
- * setup_musl_cross.sh --arch riscv32 run first).  Validated before use.
- */
-static bool find_rv32_musl_prefix(char *out, size_t out_len) {
-    const char *env = getenv("ZC_RV32_MUSL");
-    char cand[512];
-    char probe[560];
-    if (env && env[0]) {
-        if (strlen(env) >= sizeof cand) return false;
-        snprintf(cand, sizeof cand, "%s", env);
-    } else {
-        /* Task 7.3: the bundled sysroot (<exe_dir>/../sysroot/riscv32) wins
-         * over the in-tree vendored prefix; it must also carry libgcc.a. */
-        char bundled[PATH_MAX];
-        char exe[PATH_MAX];
-        if (zc_sysroot_resolve(ISA_RISCV32, NULL, true, bundled, sizeof bundled)) {
-            snprintf(probe, sizeof probe, "%.540s/lib/libgcc.a", bundled);
-            char probe2[560];
-            snprintf(probe2, sizeof probe2, "%.540s/lib/crt1.o", bundled);
-            if (access(probe, R_OK) == 0 && access(probe2, R_OK) == 0) {
-                snprintf(out, out_len, "%s", bundled);
-                return true;
-            }
-        }
-        if (!zc_exe_dir(exe, sizeof exe)) return false;
-        snprintf(cand, sizeof cand,
-                 "%.460s/../../third_party/vendor/musl-cross/riscv32", exe);
+/* A freestanding-style program that brings its own _start keeps it: the
+ * musl prefix's crt1.o would define a second one. */
+static bool pipeline_defines_start(char (*paths)[512], int count) {
+    for (int i = 0; i < count; i++) {
+        ZcElfObj obj;
+        char err[256];
+        if (zc_elf_obj_load(paths[i], &obj, err, sizeof err) != 0) continue;
+        const ZcSymbol *sym = zc_elf_find_symbol(&obj, "_start");
+        bool defined = sym && sym->shndx != 0;
+        zc_elf_obj_free(&obj);
+        if (defined) return true;
     }
-    snprintf(probe, sizeof probe, "%s/lib/crt1.o", cand);
-    if (access(probe, R_OK) != 0) return false;
-    snprintf(probe, sizeof probe, "%s/lib/libgcc.a", cand);
-    if (access(probe, R_OK) != 0) return false;
-    snprintf(out, out_len, "%s", cand);
-    return true;
+    return false;
 }
 
 static bool x86_zero_rt_archive_available(const CompileOptions *opts) {
@@ -871,8 +842,12 @@ static void pipeline_resolve_target(CompileOptions *opts, ZcLinkPipeline *pipe) 
         zc_driver_mode_select(opts)->runtime == ZC_RUNTIME_OWN_LINK &&
         !opts->baremetal) {
         rt_path[0] = '\0';
-        char rtp[1100];
+        char rtp[1100], exe[1024];
         snprintf(rtp, sizeof rtp, "%s/lib/libzerort.a", opts->sysroot_path);
+        /* A bare RV32 musl prefix ships no libzerort.a; make builds the
+         * same compiler-support subset next to zero_rt_riscv32.a. */
+        if (opts->rv32_musl_prefix && zc_exe_dir(exe, sizeof exe))
+            snprintf(rtp, sizeof rtp, "%s/../lib/zero_rt_riscv32_support.a", exe);
         /* Keep the expected path even when missing (Sprint 979): use
          * sites access()-check before linking it, and the missing-archive
          * diagnostic needs the path to name. */
@@ -1052,10 +1027,14 @@ static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
             for (int i = 0; i < obj_count; i++) if (obj_temp[i]) unlink(obj_paths[i]);
             return 1;
         }
-        objs_ref[ref_count++] = sys_crt1;
+        if (!opts->rv32_musl_prefix ||
+            !pipeline_defines_start(obj_paths, obj_count))
+            objs_ref[ref_count++] = sys_crt1;
         sys_archs[0] = sys_libc;
         if (access(sys_libm, R_OK) == 0) sys_archs[1] = sys_libm;
-        if (access(sys_libgcc, R_OK) == 0) sys_archs[2] = sys_libgcc;
+        /* A musl prefix's libgcc.a carries debug sections the built-in
+         * linker cannot place; zero_rt's support members replace it. */
+        if (!opts->rv32_musl_prefix && access(sys_libgcc, R_OK) == 0) sys_archs[2] = sys_libgcc;
         if (opts->verbose) printf("Linking bundled sysroot: %s\n", opts->sysroot_path);
     }
     for (int i = 0; i < obj_count; i++) objs_ref[ref_count++] = obj_paths[i];
@@ -1139,7 +1118,7 @@ static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
     if (!opts->baremetal && opts->no_zerocc_rt && target_isa == ISA_RISCV32 && arch_count < 64) {
         char musl_prefix[512];
         char gcc_path[600];
-        if (find_rv32_musl_prefix(musl_prefix, sizeof musl_prefix)) {
+        if (zc_rv32_musl_prefix(musl_prefix, sizeof musl_prefix, true) == ZC_RV32_MUSL_OK) {
             snprintf(gcc_path, sizeof gcc_path, "%s/lib/libgcc.a", musl_prefix);
             if (access(gcc_path, R_OK) == 0) {
                 arch_paths[arch_count++] = gcc_path;
@@ -1208,7 +1187,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
 
     /* Select appropriate linker based on target ISA.  (RV32 is NOT here:
      * it has no stock cross musl and links through the explicit-musl
-     * command below, which discovers its prefix - see find_rv32_musl_prefix.) */
+     * command below, which discovers its prefix - see zc_rv32_musl_prefix.) */
     const char *linker = "gcc";
     const char *abi_flags = "-no-pie";
     const char *static_flag = "";   /* cross targets need a static binary to run under QEMU */
@@ -1282,12 +1261,13 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
                  all_objs, output, lib_args, gc_args);
     } else if (target_isa == ISA_RISCV32) {
         char musl_prefix[512];
-        if (!find_rv32_musl_prefix(musl_prefix, sizeof musl_prefix)) {
+        if (zc_rv32_musl_prefix(musl_prefix, sizeof musl_prefix, true) != ZC_RV32_MUSL_OK) {
             fprintf(stderr,
-                    "Error: RV32 musl-cross prefix not found (or missing lib/libgcc.a).  "
+                    "Error: no usable hard-float (ilp32d) RV32 musl-cross prefix.  "
                     "Set ZC_RV32_MUSL to a prefix containing lib/ (crt1.o, crti.o, libc.a, "
                     "libgcc.a, crtn.o), or run tools/toolchain/setup_musl_cross.sh "
-                    "--arch riscv32 to generate the in-tree default prefix.\n");
+                    "--arch riscv32 --ccbin riscv64-linux-gnu-gcc --extra "
+                    "'-march=rv32gc -mabi=ilp32d' --host riscv32-linux-musl.\n");
             for (int i = 0; i < obj_count; i++) unlink(obj_paths[i]);
             return 1;
         }
@@ -1301,7 +1281,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
             snprintf(rt_arg, sizeof(rt_arg), " %s", rt_path);
         }
         snprintf(cmd, sizeof(cmd),
-                 "riscv64-linux-gnu-gcc -march=rv32gc -mabi=ilp32 -static -no-pie -Wl,-m,elf32lriscv -nostdlib "
+                 "riscv64-linux-gnu-gcc -march=rv32gc -mabi=ilp32d -static -no-pie -Wl,-m,elf32lriscv -nostdlib "
                  "%s/lib/crt1.o %s/lib/crti.o "
                  "%s "
                  "%s/lib/libc.a %s/lib/libgcc.a%s %s/lib/crtn.o "

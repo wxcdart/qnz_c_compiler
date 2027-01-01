@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Sprint 1543: RV32 executables link a hard-float (`ilp32d`) musl. Without a
+  system RV32 gcc or a sysroot, `zerocc -o` now uses the musl prefix with the
+  built-in linker, so libc calls outside `zero_rt` no longer fail as undefined
+  symbols. The vendored `libc.a`, setup script, CI and reference gates move from
+  `ilp32` to `ilp32d`; a soft-float prefix is refused, and the built-in linker
+  rejects mixed RISC-V float ABIs (a soft-float musl computed `sin(1.0)` as
+  2.499969). Existing checkouts need one `setup_musl_cross.sh --arch riscv32`
+  run. Adds `tools/verify/rv32_musl_link.py`.
+
 - Sprint 1542: built-in `<setjmp.h>` declares `sigjmp_buf`, `sigsetjmp` and
   `siglongjmp` for hosted targets, and the `__builtin_*` lowering keeps the
   signal-mask behaviour. Adds `test/jit/sigsetjmp_mask.c`.

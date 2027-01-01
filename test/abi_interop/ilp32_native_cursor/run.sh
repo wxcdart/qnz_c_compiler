@@ -15,8 +15,6 @@ case "$isa" in
     riscv32)
         cc=${CROSS_CC:-riscv64-linux-gnu-gcc}
         qemu=${QEMU:-qemu-riscv32-static}
-        # The mixed objects use ilp32d, even when CI's musl is ilp32.
-        # None of the libc calls in this fixture takes a named FP argument.
         set -- -march=rv32gc -mabi=ilp32d
         ;;
     *) echo "unsupported target: $isa" >&2; exit 2 ;;
@@ -42,11 +40,11 @@ for opt in 0 1 2 3; do
         obj_produce=$work/produce.$produce.o
         obj_consume=$work/consume.$consume.o
         if [ "$isa" = riscv32 ] && [ -f "$sysroot/lib/libgcc.a" ]; then
-            # The CI wrapper takes C source only. Use its explicit soft-musl
-            # startup/archive link, accepting the hard-float fixture objects.
+            # The CI wrapper takes C source only, so link the objects with
+            # its startup files and archives explicitly.
             lib=$sysroot/lib
-            "$cc" -march=rv32gc -mabi=ilp32 -static -no-pie -nostdlib \
-                -Wl,-m,elf32lriscv,--no-warn-mismatch "$lib/Scrt1.o" "$lib/crti.o" \
+            "$cc" -march=rv32gc -mabi=ilp32d -static -no-pie -nostdlib \
+                -Wl,-m,elf32lriscv "$lib/Scrt1.o" "$lib/crti.o" \
                 "$obj_main" "$obj_produce" "$obj_consume" "$lib/libc.a" \
                 "$lib/libgcc.a" "$lib/crtn.o" -o "$work/probe"
         else

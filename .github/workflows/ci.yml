@@ -444,7 +444,7 @@ jobs:
               aarch32) cc=arm-linux-gnueabihf-gcc; flags="-march=armv7ve -mfpu=vfpv3-d16 -mfloat-abi=hard"; host=arm-linux-musleabihf ;;
               aarch64) cc=aarch64-linux-gnu-gcc; flags=""; host=aarch64-linux-musl ;;
               riscv64) cc=riscv64-linux-gnu-gcc; flags=""; host=riscv64-linux-musl ;;
-              riscv32) cc=riscv64-linux-gnu-gcc; flags="-march=rv32gc -mabi=ilp32"; host=riscv32-linux-musl ;;
+              riscv32) cc=riscv64-linux-gnu-gcc; flags="-march=rv32gc -mabi=ilp32d"; host=riscv32-linux-musl ;;
             esac
             bash tools/toolchain/setup_musl_cross.sh --arch "$isa" --ccbin "$cc" --extra "$flags" \
               --host "$host" --bindir "$RUNNER_TEMP/musl-bin" --prefix-root "$RUNNER_TEMP/musl-prefix"
@@ -471,6 +471,9 @@ jobs:
         run: |
           ISA=aarch32 sh test/abi_interop/ilp32/shift_ll_count/run.sh
           ISA=riscv32 sh test/abi_interop/ilp32/shift_ll_count/run.sh
+
+      - name: RV32 executables link the hard-float musl (1543)
+        run: python3 tools/verify/rv32_musl_link.py
 
       - name: Native ILP32 va_list split-TU interop
         run: |

@@ -486,8 +486,28 @@ static int arm_float_pcs(const ZcElfObj *o, ArmFloatPcs *pcs,
     return 0;
 }
 
-int zc_elf_arm_exec_flags(ZcElfObj *const *objects, int count, uint32_t *flags,
-                          char *err, size_t errsz) {
+static uint32_t riscv_float_abi(const ZcElfObj *o) {
+    size_t at = o->is_32 ? 36 : 48; /* e_flags */
+    return o->size > at ? (uint32_t)(o->data[at] & 0x6) : 0;
+}
+
+static int riscv_check_float_abi(ZcElfObj *const *objects, int count,
+                                 char *err, size_t errsz) {
+    static const char *const names[] = {"soft", "single", "double", "quad"};
+    for (int i = 1; i < count; i++) {
+        uint32_t a = riscv_float_abi(objects[0]), b = riscv_float_abi(objects[i]);
+        if (a == b) continue;
+        snprintf(err, errsz, "%s: conflicting RISC-V float ABI (%s) with %s (%s)",
+                 objects[i]->path, names[b >> 1], objects[0]->path, names[a >> 1]);
+        return -1;
+    }
+    return 0;
+}
+
+int zc_elf_exec_flags(ZcElfObj *const *objects, int count, uint32_t *flags,
+                      char *err, size_t errsz) {
+    if (count > 0 && objects[0]->machine == 243 /* EM_RISCV */)
+        return riscv_check_float_abi(objects, count, err, errsz);
     const ZcElfObj *first = NULL;
     ArmFloatPcs selected = ARM_PCS_UNSPECIFIED;
     for (int i = 0; i < count; i++) {

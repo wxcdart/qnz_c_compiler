@@ -195,7 +195,7 @@ build_musl_wrappers() {
     bash tools/toolchain/setup_musl_cross.sh --arch aarch64 --ccbin aarch64-linux-gnu-gcc
     bash tools/toolchain/setup_musl_cross.sh --arch riscv64 --ccbin riscv64-linux-gnu-gcc
     bash tools/toolchain/setup_musl_cross.sh --arch riscv32 --ccbin riscv64-linux-gnu-gcc \
-        --extra "-march=rv32gc -mabi=ilp32" --host riscv32-linux-musl
+        --extra "-march=rv32gc -mabi=ilp32d" --host riscv32-linux-musl
 }
 
 # --- Main ---

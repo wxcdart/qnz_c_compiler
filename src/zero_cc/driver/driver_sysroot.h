@@ -107,6 +107,65 @@ static bool zc_sysroot_resolve(ZeroCCISA isa, const char *explicit_dir,
     return zc_sysroot_try_root(root, isa, out, out_len);
 }
 
+/* ZeroCC passes RV32 floating-point values in FP registers (ilp32d), so the
+ * libc it links must too: a soft-float one links and returns wrong results. */
+static bool zc_rv32_object_is_hard_double(const char *path) {
+    unsigned char h[40];
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    size_t n = fread(h, 1, sizeof h, f);
+    fclose(f);
+    return n == sizeof h && h[0] == 0x7f && h[1] == 'E' && h[2] == 'L' && h[3] == 'F' &&
+           h[4] == 1 && h[18] == 243 && h[19] == 0 && (h[36] & 0x6) == 0x4;
+}
+
+typedef enum {
+    ZC_RV32_MUSL_MISSING,
+    ZC_RV32_MUSL_WRONG_ABI, /* `out` names the rejected prefix */
+    ZC_RV32_MUSL_OK
+} ZcRv32Musl;
+
+/* RV32 musl-cross prefix (Sprint 157): the Debian riscv64 cross gcc ships no
+ * rv32 musl, so a hosted RV32 link names an explicit one.  Discovery:
+ * (1) $ZC_RV32_MUSL, a prefix dir containing lib/; (2) a bundled sysroot that
+ * also carries libgcc.a; (3) the in-tree vendored prefix
+ * <exe_dir>/../../third_party/vendor/musl-cross/riscv32.  lib/crt1.o and
+ * lib/libgcc.a are machine-generated setup outputs (untracked since Sprint
+ * 324), so a fresh clone runs setup_musl_cross.sh once.  The system linker
+ * needs libgcc.a; the built-in linker does not. */
+static ZcRv32Musl zc_rv32_musl_prefix(char *out, size_t out_len, bool need_libgcc) {
+    const char *env = getenv("ZC_RV32_MUSL");
+    char cand[PATH_MAX];
+    char probe[PATH_MAX + 32];
+    if (env && env[0]) {
+        if (snprintf(cand, sizeof cand, "%s", env) >= (int)sizeof cand) return ZC_RV32_MUSL_MISSING;
+    } else {
+        char exe[PATH_MAX];
+        if (zc_sysroot_resolve(ISA_RISCV32, NULL, true, cand, sizeof cand)) {
+            snprintf(probe, sizeof probe, "%s/lib/libgcc.a", cand);
+            bool has_gcc = access(probe, R_OK) == 0;
+            snprintf(probe, sizeof probe, "%s/lib/crt1.o", cand);
+            if (has_gcc && zc_rv32_object_is_hard_double(probe)) {
+                snprintf(out, out_len, "%s", cand);
+                return ZC_RV32_MUSL_OK;
+            }
+        }
+        if (!zc_exe_dir(exe, sizeof exe) ||
+            snprintf(cand, sizeof cand, "%s/../../third_party/vendor/musl-cross/riscv32",
+                     exe) >= (int)sizeof cand) return ZC_RV32_MUSL_MISSING;
+    }
+    snprintf(probe, sizeof probe, "%s/lib/libc.a", cand);
+    if (access(probe, R_OK) != 0) return ZC_RV32_MUSL_MISSING;
+    if (need_libgcc) {
+        snprintf(probe, sizeof probe, "%s/lib/libgcc.a", cand);
+        if (access(probe, R_OK) != 0) return ZC_RV32_MUSL_MISSING;
+    }
+    snprintf(probe, sizeof probe, "%s/lib/crt1.o", cand);
+    if (access(probe, R_OK) != 0) return ZC_RV32_MUSL_MISSING;
+    snprintf(out, out_len, "%s", cand);
+    return zc_rv32_object_is_hard_double(probe) ? ZC_RV32_MUSL_OK : ZC_RV32_MUSL_WRONG_ABI;
+}
+
 /* Identify our packaged Linux/musl root without guessing from libc.a.
  * The inode check also covers symlinks to an older, unmarked local bundle. */
 static bool zc_sysroot_is_linux_musl(const char *root) {

@@ -264,7 +264,7 @@ jobs:
               aarch32) cc=arm-linux-gnueabihf-gcc; flags="-march=armv7ve -mfpu=vfpv3-d16 -mfloat-abi=hard"; host=arm-linux-musleabihf ;;
               aarch64) cc=aarch64-linux-gnu-gcc; flags=""; host=aarch64-linux-musl ;;
               riscv64) cc=riscv64-linux-gnu-gcc; flags=""; host=riscv64-linux-musl ;;
-              riscv32) cc=riscv64-linux-gnu-gcc; flags="-march=rv32gc -mabi=ilp32"; host=riscv32-linux-musl ;;
+              riscv32) cc=riscv64-linux-gnu-gcc; flags="-march=rv32gc -mabi=ilp32d"; host=riscv32-linux-musl ;;
             esac
             bash tools/toolchain/setup_musl_cross.sh --arch "$isa" --ccbin "$cc" --extra "$flags" \
               --host "$host" --bindir "$RUNNER_TEMP/musl-bin" --prefix-root "$RUNNER_TEMP/musl-prefix"
@@ -487,7 +487,7 @@ jobs:
               aarch32) cc=arm-linux-gnueabihf-gcc; flags="-march=armv7ve -mfpu=vfpv3-d16 -mfloat-abi=hard"; host=arm-linux-musleabihf ;;
               aarch64) cc=aarch64-linux-gnu-gcc; flags=""; host=aarch64-linux-musl ;;
               riscv64) cc=riscv64-linux-gnu-gcc; flags=""; host=riscv64-linux-musl ;;
-              riscv32) cc=riscv64-linux-gnu-gcc; flags="-march=rv32gc -mabi=ilp32"; host=riscv32-linux-musl ;;
+              riscv32) cc=riscv64-linux-gnu-gcc; flags="-march=rv32gc -mabi=ilp32d"; host=riscv32-linux-musl ;;
             esac
             bash tools/toolchain/setup_musl_cross.sh --arch "$isa" --ccbin "$cc" --extra "$flags" \
               --host "$host" --bindir "$RUNNER_TEMP/musl-bin" --prefix-root "$RUNNER_TEMP/musl-prefix"
@@ -561,7 +561,7 @@ jobs:
         # setup as coverage-mutation-emitter (Sprint 1104), riscv32 only.
         run: |
           bash tools/toolchain/setup_musl_cross.sh --arch riscv32 \
-            --ccbin riscv64-linux-gnu-gcc --extra "-march=rv32gc -mabi=ilp32" \
+            --ccbin riscv64-linux-gnu-gcc --extra "-march=rv32gc -mabi=ilp32d" \
             --host riscv32-linux-musl --bindir "$RUNNER_TEMP/musl-bin" \
             --prefix-root "$RUNNER_TEMP/musl-prefix"
           echo "ZC_RV32_MUSL=$RUNNER_TEMP/musl-prefix/riscv32" >> "$GITHUB_ENV"

@@ -23,6 +23,14 @@ a local build artifact, gitignored and regenerated on demand:
   works; the driver validates `lib/crt1.o` and `lib/libgcc.a` and errors
   actionably when either is missing.
 
+## Float ABI
+
+The prefix is hard-float (`ilp32d`), the ABI ZeroCC's RV32 backend emits.
+A soft-float prefix links but passes `float`/`double` in the wrong
+registers, so the driver and the setup script both refuse one. An existing
+checkout that still has soft-float `lib/crt*.o` and `lib/libgcc.a` needs one
+fresh setup run.
+
 ## Provenance and version
 
 The committed riscv32 prefix is a static build of **musl 1.2.6**, from the
@@ -30,13 +38,13 @@ vendored source at
 [`third_party/vendor/musl/musl-1.2.6/`](../musl/musl-1.2.6/) (see its
 `VERSION` file), configured `--disable-shared --enable-optimize` for
 `riscv32-linux-musl` and compiled with the system cross gcc
-(`riscv64-linux-gnu-gcc -march=rv32gc -mabi=ilp32`) by
+(`riscv64-linux-gnu-gcc -march=rv32gc -mabi=ilp32d`) by
 `setup_musl_cross.sh`. The headers are musl's own, unmodified. To rebuild
 or refresh the prefix, re-run:
 
 ```sh
 tools/toolchain/setup_musl_cross.sh --arch riscv32 \
-  --ccbin riscv64-linux-gnu-gcc --extra "-march=rv32gc -mabi=ilp32" \
+  --ccbin riscv64-linux-gnu-gcc --extra "-march=rv32gc -mabi=ilp32d" \
   --host riscv32-linux-musl
 ```
 
@@ -66,7 +74,7 @@ overridable with `$ZC_RV32_MUSL`) instead of baking in one machine's
 absolute paths, and lets the sanitizer/QEMU gates link RV32 references
 without each machine first building a toolchain from scratch. The
 `libgcc.a` the prefix needs at link time is installed by the setup script
-from `gcc-riscv64-unknown-elf`'s `rv32imac/ilp32` multilib (with a minimal
+from `gcc-riscv64-unknown-elf`'s `rv32imafdc/ilp32d` multilib (with a minimal
 shim fallback); it is a setup output, not part of the committed tree.
 
 ## License

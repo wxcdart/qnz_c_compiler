@@ -64,7 +64,7 @@ def check_stock_rv32_wrapper():
         gcc = root / "riscv64-linux-gnu-gcc"
         gcc.write_text("#!/bin/sh\n"
                        "printf '%s\\n' \"$*\" >> \"$ARGS_LOG\"\n"
-                       "if [ \"$1\" = -march=rv32gc ] && [ \"$2\" = -mabi=ilp32 ]; then exit 0; fi\n"
+                       "if [ \"$1\" = -march=rv32gc ] && [ \"$2\" = -mabi=ilp32d ]; then exit 0; fi\n"
                        "exit 99\n")
         gcc.chmod(0o755)
         archive = root / "libatomic.a"
@@ -98,7 +98,7 @@ def check_stock_rv32_wrapper():
                                     check=False, capture_output=True, text=True)
             assert result.returncode == 2 and "expected an ELF32" in result.stderr, result
         assert log.read_text().splitlines() == calls
-        archive.write_text("Class: ELF32\nMachine: RISC-V\nFlags: 0x1, RVC, soft-float ABI\n")
+        archive.write_text("Class: ELF32\nMachine: RISC-V\nFlags: 0x5, RVC, double-float ABI\n")
         subprocess.run([*args, "-latomic"], env=env, check=True)
         compile_call, link_call = log.read_text().splitlines()[1:]
         assert " -c " in compile_call and "atomic" not in compile_call, compile_call

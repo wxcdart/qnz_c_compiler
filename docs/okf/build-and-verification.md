@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2026-12-31T18:19:46Z
+timestamp: 2027-01-01T01:54:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -233,7 +233,7 @@ guard), both referencing headers not yet created.
 | **Host sanitizers** | **GCC 14.4+** (`make asan HOST_GCC=/path/to/gcc`) | Instrumented host compiler only — GCC 14.3 failed some host-built AVX-512 FP16 fixtures under ASan; 14.4 passes. Normal build and differential references are unaffected |
 | **Cross-ISA emulation** | `qemu-user-static` 8.0+ (x86-64 gate needs F16C: QEMU 8.2.2 and 10.0.13 verified, 6.2 SIGILLs — Sprint 880), `aarch64-linux-gnu-gcc`, `riscv64-linux-gnu-gcc` | User-mode emulation for cross-ISA gates (`make test-isa128`, `test-isa-qemu`) |
 | **AVX-512 EVEX gate** | `make test-avx512` (`tools/verify/avx512_diff.py`) | Diffs raw EVEX object (`zerocc -c`) vs GNU-as `-S` objdump over `test/jit/avx512_*.c` × 4 `-O` levels, rejects `(bad)` decodes, enforces a mnemonic floor; hardware execution only on `avx512f` hosts, skipped per-test for `avx512fp16` sources the host cannot run |
-| **Static musl references** | `musl-gcc-<arch>` in `~/.local/bin`, via `tools/toolchain/setup_musl_cross.sh` | Static reference binaries for `make test-isa-qemu`; x86_64 wrapper wraps `gcc-15` (Sprint 142), cross wrappers wrap the installed cross gcc (riscv32 uses `rv32imac/ilp32/libgcc.a` from `gcc-riscv64-unknown-elf`; its libatomic is built from pinned GCC source fetched from a mirror list, 1357) |
+| **Static musl references** | `musl-gcc-<arch>` in `~/.local/bin`, via `tools/toolchain/setup_musl_cross.sh` | Static reference binaries for `make test-isa-qemu`; x86_64 wrapper wraps `gcc-15` (Sprint 142), cross wrappers wrap the installed cross gcc (riscv32 is `ilp32d` only (1543) and uses `rv32imafdc/ilp32d/libgcc.a` from `gcc-riscv64-unknown-elf`; its libatomic is built from pinned GCC source fetched from a mirror list, 1357) |
 | **Vendored musl update** | `tools/toolchain/update_musl.sh --version <x.y.z> --sha256 <hex>` (Sprint 1229) | Checksum-verified (fail-closed) replacement of `third_party/vendor/musl/musl-<version>`, header-diff report vs the Joint 4 ledger, functional reference rewrite, riscv32 prefix rebuild; `--dry-run` changes nothing |
 | **Vendored dep updates** | `tools/toolchain/update_{bearssl,quickjs,ryu,c_torture,gcc_dg}.sh` (Sprint 1271) | Same checksum-verified (fail-closed) deliberate-update pattern as musl for the remaining `third_party/vendor/` trees, each documented by its `README.md`: BearSSL 0.6 and QuickJS-NG 0.16.2 smoke corpora, c-torture at gcc-mirror `442eb35f`, gcc.dg (six live cases included by c-torture wrappers; Sprint 1293) and Ryu snapshots with version not recorded in-tree. Corpora upgrades change the test and require their own sprint with smoke/baseline re-verification; Ryu is a zero_rt runtime dependency. `--dry-run` changes nothing |
 | **Workflow** | `tmux` (or plain `nohup` background job) | Supervising long gates (`make test-torture`) without shell timeouts |
@@ -722,7 +722,7 @@ links do not use the system linker or libgcc. To run one width locally:
 Toolchain facts: setup builds musl with the system cross gcc
 (aarch64/arm/riscv64) and host **`gcc-15`** for x86_64 (Sprint 142,
 uniform with c-torture/C23; rebuild with `--ccbin gcc-15`); riscv32 uses
-upstream `rv32imac/ilp32/libgcc.a` from `gcc-riscv64-unknown-elf`
+upstream `rv32imafdc/ilp32d/libgcc.a` from `gcc-riscv64-unknown-elf`
 (Ubuntu's `gcc-riscv64-linux-gnu` has no RV32 multilib). No cross
 `gcc-15` builds exist in the Ubuntu PPA, so cross references stay on the
 installed cross toolchain (gcc 13.3): the corpus is C99/C11 +
@@ -736,8 +736,8 @@ per-arch prefix defaults in-tree (`third_party/vendor/musl-cross/<arch>/`)
 and wrappers to `$HOME/.local/bin`; the riscv32 musl tree is committed
 but generated `musl-gcc.specs`/`lib/libgcc.a` are untracked machine-local
 outputs (Sprint 324), so a fresh clone needs one `--arch riscv32` setup
-run — the driver validates `lib/crt1.o` and `lib/libgcc.a` and errors
-actionably. The driver discovers the RV32 prefix via `$ZC_RV32_MUSL`, else
+run — the driver validates `lib/crt1.o` (hard-float) and, for the system
+linker, `lib/libgcc.a`, and errors actionably. The driver discovers the RV32 prefix via `$ZC_RV32_MUSL`, else
 in-tree relative to the zerocc binary. Provenance, version, license, and
 the committed-vs-generated split are documented in
 [`third_party/vendor/musl-cross/README.md`](../../third_party/vendor/musl-cross/README.md)

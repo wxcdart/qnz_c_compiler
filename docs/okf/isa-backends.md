@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2027-01-01T01:16:00Z
+timestamp: 2027-01-01T01:54:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -114,8 +114,8 @@ Sprint 1518: the AArch32 system-linker link (not `-shared`) is static musl via `
 - Sprint 1028: the generated RV32 musl wrapper routes `-E` directly to
   GCC for macro probes. RV32 setup verifies the pinned GCC 13.3.0 source
   and builds only its static libatomic against RV32 musl headers and
-  the existing soft-float ABI. The wrapper checks the archive for ELF32
-  RISC-V soft-float members and links it after the objects only when
+  the same float ABI (ilp32d since Sprint 1543). The wrapper checks the archive
+  for ELF32 RISC-V double-float members and links it after the objects only when
   `-latomic` is requested. The compiler versions and strict QEMU policy
   are unchanged.
 - AArch64 FP/SIMD preservation (1011): AAPCS64 preserves the low 64 bits
@@ -1479,3 +1479,21 @@ member access, the second word is placed four bytes after the first on
 ILP32 and eight bytes after it on LP64. Results already returned by
 address or materialized from floating-point registers do not use this
 spill.
+
+## RV32 hosted linking and float ABI (Sprint 1543)
+
+The RV32 backend emits `ilp32d`, so every libc it links must be `ilp32d` too.
+A soft-float `ilp32` musl links and returns wrong `float`/`double` results.
+
+- `zc_rv32_musl_prefix` (`driver/driver_sysroot.h`) finds the prefix and
+  rejects one whose `lib/crt1.o` is not hard-float. The system-link path passes
+  `-mabi=ilp32d`.
+- With no `riscv32-linux-gnu-gcc` and no bundled sysroot, `zerocc -o` uses that
+  prefix like a sysroot (headers, `crt1.o`, `libc.a`, `libm.a`) with the
+  built-in linker, plus `zero_rt_riscv32_support.a` for the `zc_*` helpers.
+  Objects that define `_start` skip `crt1.o`. `-nostdlib`, `--sysroot`, linker
+  scripts and `-fsanitize=` builds keep the previous behaviour.
+- The built-in linker rejects RISC-V inputs whose float ABIs differ.
+- `setup_musl_cross.sh --arch riscv32` refuses anything but `-mabi=ilp32d`.
+
+Guard: `tools/verify/rv32_musl_link.py`.

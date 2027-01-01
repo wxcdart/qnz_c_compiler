@@ -17,8 +17,6 @@ case "$isa" in
     riscv32)
         cc=${CROSS_CC:-riscv64-linux-gnu-gcc}
         qemu=${QEMU:-qemu-riscv32-static}
-        # ilp32d GCC side linked to soft musl crt with --no-warn-mismatch;
-        # cases are integer-only, integer ABI identical (probe 971).
         ccflags="-march=rv32gc -mabi=ilp32d"
         ;;
     *) printf 'Unsupported ISA: %s\n' "$isa" >&2; exit 2 ;;
@@ -45,7 +43,7 @@ for opt in 0 1 2 3; do
         if [ "$isa" = riscv32 ]; then
             musl=${ZC_RV32_MUSL:-$root/third_party/vendor/musl-cross/riscv32}
             # shellcheck disable=SC2086
-            "$cc" $ccflags -static -no-pie -Wl,-m,elf32lriscv -Wl,--no-warn-mismatch -nostdlib \
+            "$cc" $ccflags -static -no-pie -Wl,-m,elf32lriscv -nostdlib \
                 "$musl/lib/Scrt1.o" "$musl/lib/crti.o" \
                 "$work/main.o" "$work/caller.$c.o" "$work/callee.$d.o" \
                 "$musl/lib/libc.a" "$musl/lib/crtn.o" \

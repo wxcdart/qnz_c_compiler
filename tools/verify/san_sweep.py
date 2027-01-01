@@ -75,7 +75,7 @@ REPORT_PREFIX = "zerocc: runtime error:"
 CROSS_ASM_CC = {
     "aarch64": ["aarch64-linux-gnu-gcc", "-mabi=lp64", "-march=armv8-a"],
     "riscv64": ["riscv64-linux-gnu-gcc", "-mabi=lp64d", "-march=rv64gc"],
-    "riscv32": ["riscv64-linux-gnu-gcc", "-mabi=ilp32", "-march=rv32gc"],
+    "riscv32": ["riscv64-linux-gnu-gcc", "-mabi=ilp32d", "-march=rv32gc"],
 }
 PATHS = ["raw", "asm"]
 

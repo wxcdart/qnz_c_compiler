@@ -12,7 +12,7 @@
 # x86_64/aarch64/riscv64 use a specs-based wrapper (the cross gcc ships a same-arch
 # libgcc). riscv32 is special-cased: the Debian riscv64 cross gcc only ships an rv64
 # libgcc (referenced by absolute path), so this script installs upstream
-# rv32imac/ilp32/libgcc.a from gcc-riscv64-unknown-elf (Ubuntu's multilib RISC-V
+# rv32imafdc/ilp32d/libgcc.a from gcc-riscv64-unknown-elf (Ubuntu's multilib RISC-V
 # GCC package, which ships OS-independent RV32 libgcc.a builds despite `riscv64`
 # in its package name; falls back to a minimal rv32 libgcc shim if unavailable)
 # and emits an explicit-link wrapper that links musl crt + libc + libgcc.a in
@@ -28,7 +28,7 @@
 # Examples:
 #   --arch aarch64 --ccbin aarch64-linux-gnu-gcc
 #   --arch riscv64 --ccbin riscv64-linux-gnu-gcc
-#   --arch riscv32 --ccbin riscv64-linux-gnu-gcc --extra "-march=rv32gc -mabi=ilp32" --host riscv32-linux-musl
+#   --arch riscv32 --ccbin riscv64-linux-gnu-gcc --extra "-march=rv32gc -mabi=ilp32d" --host riscv32-linux-musl
 
 set -euo pipefail
 
@@ -48,6 +48,12 @@ while [ $# -gt 0 ]; do case "$1" in
 esac; done
 [ -n "$ARCH" ] && [ -n "$CCBIN" ] || { echo "need --arch and --ccbin" >&2; exit 2; }
 [ -n "$HOST" ] || HOST="${ARCH}-linux-musl"
+# ZeroCC emits the ilp32d (hard-float) RV32 ABI. A soft-float prefix links but
+# passes floating-point values in the wrong registers, so refuse to build one.
+if [ "$ARCH" = "riscv32" ] && [[ " $EXTRA " != *" -mabi=ilp32d "* ]]; then
+  echo "riscv32 needs --extra \"-march=rv32gc -mabi=ilp32d\" (ZeroCC uses the hard-float ABI)" >&2
+  exit 2
+fi
 
 MUSL_SRC="${MUSL_SRC:-$REPO_ROOT/third_party/vendor/musl/musl-1.2.6}"
 PREFIX="$PREFIX_ROOT/$ARCH"
@@ -115,7 +121,7 @@ EOF
 # --- with elf32), so build a small rv32 libgcc shim and use an explicit-link wrapper.
 if [ "$ARCH" = "riscv32" ]; then
   RV32_LIBGCC=""
-  for cand in /usr/lib/gcc/riscv64-unknown-elf/*/rv32imac/ilp32/libgcc.a; do
+  for cand in /usr/lib/gcc/riscv64-unknown-elf/*/rv32imafdc/ilp32d/libgcc.a; do
     if [ -f "$cand" ]; then
       RV32_LIBGCC="$cand"
       break
@@ -125,7 +131,7 @@ if [ "$ARCH" = "riscv32" ]; then
     mkdir -p "$BUILD/rv32libgcc"
     if ( cd "$BUILD/rv32libgcc" && apt-get download gcc-riscv64-unknown-elf >/dev/null 2>&1 && \
          dpkg-deb -x gcc-riscv64-unknown-elf_*.deb ext ); then
-      for cand in "$BUILD/rv32libgcc"/ext/usr/lib/gcc/riscv64-unknown-elf/*/rv32imac/ilp32/libgcc.a; do
+      for cand in "$BUILD/rv32libgcc"/ext/usr/lib/gcc/riscv64-unknown-elf/*/rv32imafdc/ilp32d/libgcc.a; do
         if [ -f "$cand" ]; then
           RV32_LIBGCC="$cand"
           break
@@ -202,7 +208,7 @@ SHIM_EOF
   fi
   # Ubuntu's Linux cross GCC has only the RV64 libatomic, and the bare-metal
   # multilib package supplies RV32 libgcc but no libatomic. Build just the
-  # pinned upstream library, against the same headers and soft-float ABI.
+  # pinned upstream library, against the same headers and hard-float ABI.
   ATOMIC_VERSION=13.3.0
   ATOMIC_SHA=0845e9621c9543a13f484e94584a49ffc0129970e9914624235fc1d061a0c083
   ATOMIC_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/zerocc/rv32-libatomic"
@@ -253,7 +259,7 @@ SHIM_EOF
 set -eu
 p=$RV32_ATOMIC_PREFIX
 cc=$RV32_ATOMIC_CC
-flags=(-march=rv32gc -mabi=ilp32 -nostdinc -isystem "$RV32_ATOMIC_GCCINC" -isystem "$p/include")
+flags=(-march=rv32gc -mabi=ilp32d -nostdinc -isystem "$RV32_ATOMIC_GCCINC" -isystem "$p/include")
 for arg in "$@"; do
   case "$arg" in
     -c|-S|-E|-M|-MM|--version|-dumpmachine|-dumpversion|-print-*|-v)
@@ -286,7 +292,7 @@ ATOMIC_CC_EOF
 # compile the source(s) and do an EXPLICIT static link: musl crt + user objects +
 # musl libc + the rv32 libgcc shim + musl crtn, in the correct order.
 P=__PREFIX__
-CC="riscv64-linux-gnu-gcc"; AF="-march=rv32gc -mabi=ilp32"; INC="-nostdinc -isystem __GCCINC__ -isystem $P/include"
+CC="riscv64-linux-gnu-gcc"; AF="-march=rv32gc -mabi=ilp32d"; INC="-nostdinc -isystem __GCCINC__ -isystem $P/include"
 # An explicit preprocessor request (including the QEMU macro probe)
 # stops in GCC, without feeding its output to the static-link path.
 for arg in "$@"; do
@@ -316,10 +322,10 @@ for lib in "${LIBS[@]}"; do
   if ! (set -o pipefail; LC_ALL=C readelf -h "$lib" 2>/dev/null | awk '
     /Class:/ { if ($NF != "ELF32") bad = 1; class_count++ }
     /Machine:/ { if ($NF != "RISC-V") bad = 1; machine_count++ }
-    /Flags:/ { if ($0 !~ /soft-float ABI/) bad = 1; flags_count++ }
+    /Flags:/ { if ($0 !~ /double-float ABI/) bad = 1; flags_count++ }
     END { exit (bad || !class_count || class_count != machine_count || class_count != flags_count) }
   '); then
-    printf 'musl-gcc-riscv32: expected an ELF32 RISC-V soft-float libatomic at %s\n' "$lib" >&2
+    printf 'musl-gcc-riscv32: expected an ELF32 RISC-V double-float libatomic at %s\n' "$lib" >&2
     exit 2
   fi
 done

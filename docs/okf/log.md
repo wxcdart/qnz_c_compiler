@@ -12,6 +12,9 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2027-01-01 — Updated `isa-backends.md`, `build-and-verification.md`
+- Sprint 1543: RV32 hosted linking uses a hard-float (ilp32d) musl only
+
 ## 2027-01-01 — Updated `isa-backends.md`
 - Sprint 1542: sigsetjmp/siglongjmp in the built-in setjmp.h
 

@@ -179,10 +179,10 @@ rm -rf "$WORK/musl-$OLD_VERSION.bak"
 if [ "$SKIP_PREFIX" -eq 1 ]; then
   echo "WARNING: riscv32 prefix not rebuilt (--skip-prefix); rebuild before landing:"
   echo "  MUSL_SRC=$NEW_DIR tools/toolchain/setup_musl_cross.sh --arch riscv32 \\"
-  echo "    --ccbin riscv64-linux-gnu-gcc --extra \"-march=rv32gc -mabi=ilp32\" --host riscv32-linux-musl"
+  echo "    --ccbin riscv64-linux-gnu-gcc --extra \"-march=rv32gc -mabi=ilp32d\" --host riscv32-linux-musl"
 else
   MUSL_SRC="$NEW_DIR" "$SCRIPT_DIR/setup_musl_cross.sh" --arch riscv32 \
-    --ccbin riscv64-linux-gnu-gcc --extra "-march=rv32gc -mabi=ilp32" \
+    --ccbin riscv64-linux-gnu-gcc --extra "-march=rv32gc -mabi=ilp32d" \
     --host riscv32-linux-musl
 fi
 
