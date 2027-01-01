@@ -687,7 +687,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                 zc_a32_group_save_composite(c, sym, &int_idx, &stack_idx, fn->is_variadic)) continue;
             ZcHfaLayout hfa = cap_byref ? (ZcHfaLayout){0} : zc_hfa_named_layout(c, fn, sym);
             if (zc_fp_record_save_named(c, hfa, sym, &hfa_stack, &xmm_idx, &stack_idx, &int_idx)) continue;
-            bool a32_base_fp = c->tgt.isa == ISA_AARCH32 && fn->is_variadic && public_args &&
+            bool a32_base_fp = zc_vfp_arg_abi(c) && fn->is_variadic && public_args &&
                                !cap_byref && zc_a32_base_fp_scalar(&sym->type);
             bool is_fp = !cap_byref && !a32_base_fp &&
                          (sym->type.tag == TYPE_FLOAT || sym->type.tag == TYPE_DOUBLE);
@@ -926,7 +926,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         stack_idx++;
                     }
                 }
-            } else if (is_fp && c->tgt.isa == ISA_AARCH32 && fn->is_variadic && public_args &&
+            } else if (is_fp && zc_vfp_arg_abi(c) && fn->is_variadic && public_args &&
                        zc_a32_save_var_cx_param(c, sym, &int_idx, &stack_idx)) {
             } else if (!cap_byref && zero_cc_type_is_complex(&sym->type) && sym->type.base &&
                        zc_cx_half_is_fp(c, sym->type.base->is_half) &&
@@ -1594,7 +1594,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
     if (lowering_fn && zc_sysv_sse8(c, &lowering_fn->return_type, lowering_fn->is_ms_abi))
         zc_sse8_ret_exit(c, &lowering_fn->return_type);
 
-    if (c->tgt.isa == ISA_AARCH32 && lowering_fn && lowering_fn->is_variadic &&
+    if (zc_vfp_arg_abi(c) && lowering_fn && lowering_fn->is_variadic &&
         !is_ms_fn && (!lowering_fn->is_nested || lowering_fn->has_variadic_chain) &&
         zc_a32_base_fp_scalar(&lowering_fn->return_type)) {
         /* Every return has staged its ABI-width value in s0/d0. Move the

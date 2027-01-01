@@ -647,6 +647,13 @@ static inline const TargetTraits *zc_target_traits(const ZeroCCCompiler *c) {
     return zero_cc_get_target_traits(c->tgt.isa);
 }
 
+/* AAPCS32 VFP variant: fixed (non-variadic) FP arguments and results use s/d
+ * registers, variadic functions fall back to the core-register base PCS. The
+ * sites that ask this have nothing to do under the soft-float base ABI. */
+static inline bool zc_vfp_arg_abi(const ZeroCCCompiler *c) {
+    return zc_target_traits(c)->vfp_arg_bank;
+}
+
 static inline bool zc_target_is_32bit(const ZeroCCCompiler *c) {
     return zc_target_traits(c)->is_32bit;
 }

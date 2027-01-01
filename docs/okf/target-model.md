@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-01T04:55:00Z
+timestamp: 2027-01-01T05:20:00Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -48,8 +48,10 @@ target predefines `__SOFTFP__`, `__ARM_FP` or `__riscv_flen`.
 
 Since Sprint 1550 `isa/target_traits.h` holds the float facts per ISA
 (`hard_float`, `vfp_arg_bank`, `system_cc_float_flag`, object `elf_flags`).
-Every row is hard float and no flag changes them yet. Lowering, `va_arg` and
-the emitters still assume it from the ISA.
+Every row is hard float and no flag changes them yet. The AArch32 ABI sites
+that exist only for the VFP argument variant ask `zc_vfp_arg_abi` (Sprint
+1551). Where an FP value itself lives, lowering and the emitters still assume
+hard float.
 
 ## Axis 2: environment
 

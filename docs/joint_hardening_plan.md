@@ -1190,9 +1190,12 @@ builtins returning wrong values (Sprint 1544) and builtin result types lost in
 15a is partly done. Sprint 1550 put the float facts in `TargetTraits` and
 routed object `e_flags`, the AAPCS32 VFP argument bank, the d14/d15 save and
 the system-link float option through them, with `-c` and `-S` output identical
-on all six targets. Still open in 15a: the `ISA_AARCH32`/`ISA_RISCV32` tests in
-`call.c`, `core.c` and `varargs.c`, the remaining emitter and runtime-selection
-sites, and the built-in linker's default flags (`linker_reloc.h` gives ARM the
+on all six targets. Sprint 1551 moved the VFP-variant-only tests in `call.c`,
+`core.c` and `varargs.c` to `zc_vfp_arg_abi`, with identical output again. The
+other ISA tests there are pointer-width, 64-bit pair, aggregate and variadic
+rules. Still open in 15a: the `float`/`double` scalar tests that send a value to
+an FP register (they are spelled as type checks, not ISA checks, and need the
+soft-value design first), the emitter and runtime-selection sites, and the built-in linker's default flags (`linker_reloc.h` gives ARM the
 soft-float bit 0x200). Unexamined: RV64 without F/D and AArch64
 `-mgeneral-regs-only`.
 

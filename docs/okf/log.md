@@ -15,6 +15,9 @@ status: active
 ## 2027-01-01 — Updated `ir-and-regalloc.md`
 - Sprint 1552: Joint 6 inventory Part 1b (Sprints 1506, 1526-1527, 1532, 1536, 1538-1541), tools/README.md refresh, and test/jit/bitfield_unsigned_divmod.c regression test
 
+## 2027-01-01 — Updated `target-model.md`
+- Sprint 1551: VFP-variant ABI sites ask the target table
+
 ## 2027-01-01 — Updated `target-model.md`, `isa-backends.md`, `own-linker.md`
 - Sprint 1550: float ABI facts moved into the target table
 

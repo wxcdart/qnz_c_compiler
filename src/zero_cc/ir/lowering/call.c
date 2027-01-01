@@ -1210,7 +1210,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 }
                 c->expr.is_float = 0; return true;
             }
-            if ((is_var_arg || a32_named_cx_double || (c->tgt.isa == ISA_AARCH32 && cesz == 4 &&
+            if ((is_var_arg || a32_named_cx_double || (zc_vfp_arg_abi(c) && cesz == 4 &&
                                 *callee_fn && (*callee_fn)->is_variadic)) &&
                 zc_target_is_32bit(c) &&
                 zc_target_traits(c)->vararg_floats_in_gpr) {
@@ -2625,7 +2625,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * Any FP-stream competitor in the signature (complex,
              * vector, half, bf16, float128, decimal) or a nested callee
              * keeps the legacy placement both sides already agree on. */
-            bool a32_fp_plain = c->tgt.isa == ISA_AARCH32 && eff_param_count > 0;
+            bool a32_fp_plain = zc_vfp_arg_abi(c) && eff_param_count > 0;
             uint32_t a32_fp_used = 0;
             int a32_fp_table_expect = 0;
             if (a32_fp_plain) {
@@ -2973,7 +2973,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * the argument lowered to the object ADDRESS; spill halves. */
                 {
                     bool arg_is_var_arg = is_callee_variadic && (param_idx > named_params);
-                    const ZeroCCType *a32_named_cx_double = c->tgt.isa == ISA_AARCH32 && is_callee_variadic &&
+                    const ZeroCCType *a32_named_cx_double = zc_vfp_arg_abi(c) && is_callee_variadic &&
                         !arg_is_var_arg && (!(callee_fn && callee_fn->is_nested) || chain_call) &&
                         zc_a32_base_complex_double(formal) ? formal : NULL;
                     bool cx_x87 = zc_abi_sysv_x87(c, callee_is_ms_abi) && !(callee_fn && callee_fn->is_nested);
@@ -2999,7 +2999,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 bool is_var_arg = is_callee_variadic && (param_idx > named_params); /* same value lower_call_arg_complex saw */
 
-                bool a32_named_fp = c->tgt.isa == ISA_AARCH32 && is_callee_variadic &&
+                bool a32_named_fp = zc_vfp_arg_abi(c) && is_callee_variadic &&
                     !is_var_arg && (!(callee_fn && callee_fn->is_nested) || chain_call) &&
                     param_idx <= eff_param_count && zc_a32_base_fp_scalar(&eff_params[param_idx - 1]);
                 if (c->expr.is_float && a32_named_fp && abi_float_arg) {
@@ -3230,7 +3230,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     if (!a32_plain_arg) {
                     /* AArch32's eight double arguments fill all 16 s lanes.
                      * Leave other VFP window shapes on their existing path. */
-                    bool a32_double_window = c->tgt.isa == ISA_AARCH32 && fp_arg_idx == 8;
+                    bool a32_double_window = zc_vfp_arg_abi(c) && fp_arg_idx == 8;
                     if (a32_double_window) {
                         for (int f = 0; f < 8; f++)
                             if ((fp_spill_offsets[f] >> 24) != ZC_FPSLOT_F64) a32_double_window = false;
@@ -3552,7 +3552,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
 
             /* Record float spill offsets and range memory-arg metadata in-stream
              * via OP_CALL_FPSLOT / OP_CALL_RANGE after OP_CALL + OP_CALL_ARG. */
-            if (c->tgt.isa == ISA_AARCH32 && !a32_group_mode) {
+            if (zc_vfp_arg_abi(c) && !a32_group_mode) {
                 /* Use scalar VFP placement only for plain float/double.
                  * Unsupported shapes still use their previous whole-call path,
                  * as the callee decides the same way (lowering/core.c). */
@@ -3600,7 +3600,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 return zc_ext80_from_st0(c);
 
             if ((call_ret_type.is_half || call_ret_type.is_bf16) &&
-                call_ret_type.size == 2 && c->tgt.isa == ISA_AARCH32 &&
+                call_ret_type.size == 2 && zc_vfp_arg_abi(c) &&
                 (is_callee_variadic || abi_sig_variadic) && !callee_is_ms_abi &&
                 !(callee_fn && callee_fn->is_nested)) {
                 /* _Float16/__bf16 result of a variadic call (AAPCS base
@@ -3711,7 +3711,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * expression) to xmm0 and clobber the result before it
                  * is consumed. */
                 int fp_res = zc_alloc_temp(c);
-                if (c->tgt.isa == ISA_AARCH32 && (is_callee_variadic || abi_sig_variadic) &&
+                if (zc_vfp_arg_abi(c) && (is_callee_variadic || abi_sig_variadic) &&
                     !callee_is_ms_abi && (!(callee_fn && callee_fn->is_nested) || chain_call) &&
                     zc_a32_base_fp_scalar(&call_ret_type)) {
                     /* Base PCS returns a float in r0 or a double in r0:r1.

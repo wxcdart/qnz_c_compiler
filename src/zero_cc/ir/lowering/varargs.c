@@ -65,7 +65,7 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
              * not push the overflow base, and stacked plain arguments count their real word slots (float
              * 1, double an aligned pair). */
             uint32_t a32_used = 0;
-            bool a32_plain = c->tgt.isa == ISA_AARCH32 && !fn->is_nested;
+            bool a32_plain = zc_vfp_arg_abi(c) && !fn->is_nested;
             for (size_t p = fn->has_variadic_chain ? fn->nested_captured_count : 0;
                  p < fn->param_count && p < c->loc.count; p++) {
                 ZeroCCSym *ps = &c->loc.syms[p];

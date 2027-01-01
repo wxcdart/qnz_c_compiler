@@ -7,6 +7,9 @@
   `tools/README.md` (`ir_contract_check.py` row); added
   `test/jit/bitfield_unsigned_divmod.c` to pin unsigned/signed wide
   bit-field `/` and `%` after the Sprint 1539 `binop.c` mark reorder.
+- Sprint 1551: Joint 15 slice 15a. The AArch32 ABI sites that exist only for
+  the VFP argument variant now ask the target table. No behavior change: `-c`
+  and `-S` output over the test corpus is identical on all six targets.
 
 - Sprint 1550: Joint 15 slice 15a, first part. Float ABI facts (hard float,
   VFP argument bank, object `e_flags`, system-link float option) now come from
