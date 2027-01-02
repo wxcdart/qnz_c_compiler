@@ -4,11 +4,14 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-02T12:42:19Z
+timestamp: 2027-01-02T12:50:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
+
+## 2027-01-02 — Updated `build-and-verification.md`
+- Sprint 1653: README support-matrix notes corrected to landed PIC/RVV/native-evidence state; darwin-native run labeled unobserved.
 
 ## 2027-01-02 — Updated `build-and-verification.md`
 - Sprint 1651: README distilled to a short front door; stale PIC/shared status corrected to landed Joint 10/10.5.

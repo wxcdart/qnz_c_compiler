@@ -48,7 +48,7 @@ class BackendMatrixTest(unittest.TestCase):
         self.assertEqual(set(pilot), {("linux-riscv64", "rvv-vsetvli", "raw"),
                                       ("linux-riscv64", "rvv-vsetvli", "text")})
         self.assertEqual([r["id"] for r in profiles.values() if r["tier"] == "alpha"], ["linux-x86-64"])
-        self.assertIn("Output-format checks do not establish native Windows execution",
+        self.assertIn("wider native execution not established",
                       bm.render_support(profiles, checks))
         self.assertIn("Vtable groups wired (not feature support)", bm.render_capabilities(wiring, checks, pilot))
 

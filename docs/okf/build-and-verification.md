@@ -798,8 +798,10 @@ source inventory, and stage objects keep repository-relative paths so
   `-mmacho`, `--target=*-apple-darwin`, `.dylib` auto-detection), -O sweep.
   Sprint 1608 adds `LC_UUID` (deterministic, content-derived) and
   `LC_BUILD_VERSION` (minos from `-mmacosx-version-min`, default 11.0)
-  checks, plus the `darwin-native` CI job executing
-  `test/abi_interop/darwin_native/` fixtures natively on `macos-15-intel`.
+  checks, plus the `darwin-native` CI job for executing
+  `test/abi_interop/darwin_native/` fixtures natively on `macos-15-intel`
+  (landed Sprint 1608; a green run is not yet observed, so Darwin native
+  execution remains unproven).
 - **`make test-lto`** (`lto_tests.py`, Sprint 243): multi-TU AOT and JIT
   at -O0..-O3, separate `-flto -c` Fat-LTO `.zc.lto` sections, archive
   member resolution, cross-TU DCE (dropped symbols checked via `nm`),

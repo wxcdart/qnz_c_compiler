@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Sprint 1653: Correct stale README support-matrix notes (source:
+  `tools/verify/backend_support.json`, matrix regenerated): scalable RVV
+  instead of VSETVLI-only, own-linker `ET_DYN` for x86-64 `-shared`,
+  PIC/`-shared` via system linker on AArch64/RISC-V/AArch32 (own-linker
+  `-shared` still refuses on AArch32), Sprint 917 native Win64 unwind
+  exception, Sprint 1608 Darwin native smoke landed but run unobserved,
+  arm64 native unproven, bare-metal Cortex-M profiles in the intro.
+  Markdown/JSON only.
+
 - Sprint 1651: Distill `README.md` to a short front door (capabilities,
   quick start, generated support matrix, evidence labels, documentation
   map) linking out to the architecture map, OKF bundle, and target plans

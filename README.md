@@ -7,9 +7,9 @@ assembly, or an object file. Its own linker and `zero_rt` runtime can also
 produce static and bare-metal executables without a host libc.
 
 The five Linux target configurations are `x86-64`, `aarch64`, `aarch32`,
-`riscv64`, and `riscv32`. Windows PE/COFF and macOS Mach-O writers are
-experimental; see the [support matrix](#support-matrix) for what evidence
-backs each target.
+`riscv64`, and `riscv32`, plus bare-metal Cortex-M profiles. Windows
+PE/COFF and macOS Mach-O writers are experimental; see the
+[support matrix](#support-matrix) for what evidence backs each target.
 
 > **Pre-1.0:** ZeroCC is not yet a drop-in GCC replacement. The first Alpha
 > target is native x86-64 Linux with the bundled musl sysroot and static
@@ -69,14 +69,14 @@ The checks below describe coverage, not pass results for this revision. A skippe
 
 | Target | ABI | Tier | Checks | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **x86-64 (Linux)** | SysV AMD64 | **Verified (Alpha)** | Execution: `make test-torture`; Execution: `make test-opt`; Execution: `make test-abi-interop`; Execution: `make test-self-host`; Execution: `make test-sysroot`; Execution: `make test-no-toolchain` | Bundled musl and static ELF (`ET_EXEC` / static PIE) via own linker. System linker fallback for `-shared` / dynamic glibc. |
-| **AArch64 (Linux)** | AAPCS64 | **Experimental** | Execution: `make test-isa-qemu`; Execution: `make test-isa128`; Execution: `make test-no-toolchain` | Static ELF64 via own linker. |
-| **RISC-V 64 (Linux)** | LP64D | **Experimental** | Execution: `make test-isa-qemu`; Execution: `make test-isa128`; Execution: `make test-no-toolchain`; Execution: `make test-backend-capability` | Static ELF64 via own linker. The RVV pilot covers VSETVLI only. |
-| **AArch32 (Linux)** | AAPCS-VFP | **Experimental** | Execution: `make test-isa-qemu` | Static ELF32; the AArch32 [GCC ABI interop fixtures](test/abi_interop/aarch32/README.md) describe core-register and VFP coverage. |
-| **RISC-V 32 (Linux)** | ILP32 | **Experimental** | Execution: `make test-isa-qemu` | Static ELF32; see [cross-target verification](docs/okf/build-and-verification.md). |
-| **Windows PE/COFF (x86-64)** | Microsoft x64 | **Experimental** | Structural: `make test-pe` | Dedicated writer. Output-format checks do not establish native Windows execution. |
-| **macOS Mach-O (x86-64)** | Darwin x86-64 | **Experimental** | Structural: `make test-macho` | Dedicated writer. Output-format checks do not establish native macOS execution. |
-| **macOS Mach-O (arm64)** | Darwin arm64 | **Experimental** | Structural: `make test-macho` | Dedicated writer. Output-format checks do not establish native macOS execution. |
+| **x86-64 (Linux)** | SysV AMD64 | **Verified (Alpha)** | Execution: `make test-torture`; Execution: `make test-opt`; Execution: `make test-abi-interop`; Execution: `make test-self-host`; Execution: `make test-sysroot`; Execution: `make test-no-toolchain` | Bundled musl and static ELF (`ET_EXEC` / static PIE) via own linker; own-linker `ET_DYN` for `-shared`. System linker for dynamic glibc. |
+| **AArch64 (Linux)** | AAPCS64 | **Experimental** | Execution: `make test-isa-qemu`; Execution: `make test-isa128`; Execution: `make test-no-toolchain` | Static ELF64 via own linker; PIC/`-shared` via system linker. |
+| **RISC-V 64 (Linux)** | LP64D | **Experimental** | Execution: `make test-isa-qemu`; Execution: `make test-isa128`; Execution: `make test-no-toolchain`; Execution: `make test-backend-capability` | Static ELF64 via own linker; PIC/`-shared` via system linker. Scalable RVV paths (mixed-width, splats, reductions) run under QEMU. |
+| **AArch32 (Linux)** | AAPCS-VFP | **Experimental** | Execution: `make test-isa-qemu` | Static ELF32; PIC/`-shared` via system linker (own-linker `-shared` refuses). The AArch32 [GCC ABI interop fixtures](test/abi_interop/aarch32/README.md) describe core-register and VFP coverage. |
+| **RISC-V 32 (Linux)** | ILP32 | **Experimental** | Execution: `make test-isa-qemu` | Static ELF32; PIC/`-shared` via system linker; see [cross-target verification](docs/okf/build-and-verification.md). |
+| **Windows PE/COFF (x86-64)** | Microsoft x64 | **Experimental** | Structural: `make test-pe` | Dedicated writer. Structural checks plus the Sprint 917 native Win64 unwind test on `windows-2025`; wider native execution not established. |
+| **macOS Mach-O (x86-64)** | Darwin x86-64 | **Experimental** | Structural: `make test-macho` | Dedicated writer. Structural checks; native macOS CI smoke landed (Sprint 1608) but its run is not yet observed. |
+| **macOS Mach-O (arm64)** | Darwin arm64 | **Experimental** | Structural: `make test-macho` | Dedicated writer. Structural checks; native arm64 execution unproven (needs ad-hoc signing and 16K segments). |
 <!-- zc-backend-support:end -->
 
 Evidence labels matter. QEMU and foreign-loader runs are not native
