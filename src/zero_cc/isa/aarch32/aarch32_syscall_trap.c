@@ -360,7 +360,7 @@ void aarch32_emit_semihosting(ZeroCCCompiler *c, int dst, int op_reg, int arg_re
         if (op_reg != 0 && op_reg != -1) aarch32_emit_mov_reg(c, 0, op_reg);
         if (arg_reg != 1 && arg_reg != -1) aarch32_emit_mov_reg(c, 1, arg_reg);
     }
-    if (c->tgt.is_thumb) {
+    if (c->tgt.is_thumb || c->tgt.is_v6m) {
         thumb_emit_u16(c, 0xBEABu); /* bkpt 0xab */
     } else {
         arm32_emit_u32(c, ARM_COND(ARM_CC_AL) | 0x0F123456u); /* svc 0x123456 */

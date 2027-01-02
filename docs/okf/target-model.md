@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-02T09:13:52Z
+timestamp: 2027-01-02T09:31:25Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -73,8 +73,11 @@ replaces it.
   long multiply and 64-bit divide and shifts call the libgcc/AEABI helpers
   (Sprint 1641), so the link needs the `thumb/v6-m` `libgcc.a`; as with GCC
   freestanding, it must also supply `memcpy`/`memset`
-  (`zero_rt/core/string.c` compiles for M0 and passes the exec test, but no M0
-  archive is built yet). Atomic loads and barriers work; atomic stores and
+  `zero_rt_baremetal_v6m.a` (Sprint 1643) has startup, UART, OS layer, exit,
+  errno, string and heap; there is no M0 float, stdio, int128 or atomics build.
+  Its heap lock is a plain flag, safe against interrupts on one core, not
+  against preemptive threads. Its semihosting output and board startup are
+  untested. Atomic loads and barriers work; atomic stores and
   read-modify-write need exclusives that ARMv6-M lacks and are errors. A typedef lowered to `aligned(1)` still produces a
   word access, which faults. Checked by `make test-armv6m-exec` under QEMU
   user mode, not on a board.

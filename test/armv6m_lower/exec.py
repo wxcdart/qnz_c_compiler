@@ -91,6 +91,25 @@ def main():
                 if got != want:
                     raise SystemExit(f'{name} -O{level}: exit {got}, GCC reference {want}')
                 runs += 1
+        # The heap from the M0 archive, against the host toolchain's libc.
+        archive = ROOT / 'build/lib/zero_rt_baremetal_v6m.a'
+        host = wd / 'rt_ref'
+        sh(gcc, '-static', '-O1', SRC / 'rt.c', '-o', host)
+        want = sh(qemu, host, check=False).returncode
+        area = wd / 'area.o'
+        (wd / 'area.c').write_text('char zc_heap_area[65536];\n', encoding='ascii')
+        sh(zerocc, *ZC, '-c', wd / 'area.c', '-o', area)
+        libgcc = sh(gcc, *m0, '-print-libgcc-file-name').stdout.strip()
+        libgcc = os.environ.get('ARM_V6M_LIBGCC') or libgcc
+        for level in range(4):
+            obj = wd / f'rt{level}.o'
+            sh(zerocc, *ZC, f'-O{level}', '-c', SRC / 'rt.c', '-o', obj)
+            got = build_and_run([obj, area, archive, '--defsym=_ebss=zc_heap_area',
+                                 '--defsym=_stack_top=zc_heap_area+65536'])
+            if got != want:
+                raise SystemExit(f'rt -O{level}: exit {got}, host reference {want}')
+            runs += 1
+        check_v6m(dump, archive, 'zero_rt_baremetal_v6m.a')
         for what, code in REFUSALS.items():
             src, obj = wd / 'r.c', wd / 'r.o'
             obj.unlink(missing_ok=True)

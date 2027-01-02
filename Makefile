@@ -271,7 +271,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
 	valgrind test-valgrind
 
-all: $(TESTS) $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a $(BUILD_DIR)/lib/zero_rt_pic.a $(BUILD_DIR)/lib/libzero_rt.so $(BUILD_DIR)/lib/zero_rt_aarch64.a $(BUILD_DIR)/lib/zero_rt_aarch32.a $(BUILD_DIR)/lib/zero_rt_riscv64.a $(BUILD_DIR)/lib/zero_rt_riscv32.a $(BUILD_DIR)/lib/zero_rt_riscv32_soft_support.a $(BUILD_DIR)/lib/zero_rt_baremetal.a $(BUILD_DIR)/lib/zero_rt_baremetal_rv32.a $(BUILD_DIR)/lib/zero_rt_baremetal_arm.a $(BUILD_DIR)/lib/zero_rt_baremetal_thumb.a
+all: $(TESTS) $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a $(BUILD_DIR)/lib/zero_rt_pic.a $(BUILD_DIR)/lib/libzero_rt.so $(BUILD_DIR)/lib/zero_rt_aarch64.a $(BUILD_DIR)/lib/zero_rt_aarch32.a $(BUILD_DIR)/lib/zero_rt_riscv64.a $(BUILD_DIR)/lib/zero_rt_riscv32.a $(BUILD_DIR)/lib/zero_rt_riscv32_soft_support.a $(BUILD_DIR)/lib/zero_rt_baremetal.a $(BUILD_DIR)/lib/zero_rt_baremetal_rv32.a $(BUILD_DIR)/lib/zero_rt_baremetal_arm.a $(BUILD_DIR)/lib/zero_rt_baremetal_thumb.a $(BUILD_DIR)/lib/zero_rt_baremetal_v6m.a
 
 # --- Vendored static-musl host toolchain ----------------------------------
 # zerocc and every test binary that links the compiler library are built and
@@ -487,7 +487,7 @@ test-armv6m-lower:
 	@python3 test/armv6m_lower/run.py
 
 .PHONY: test-armv6m-exec
-test-armv6m-exec: $(ZC_BIN)
+test-armv6m-exec: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt_baremetal_v6m.a
 	@python3 test/armv6m_lower/exec.py
 
 # Target AddressSanitizer host runtime for JIT --run (Sprint 256)
@@ -1700,6 +1700,21 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_arm/soft_math.o: zero_rt/core/soft_math.c $(B
 	$(BUILD_DIR)/bin/zerocc --target aarch32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 
 # zero_rt for ARM Thumb / Thumb-2 (Cortex-M) Baremetal
+# Cortex-M0: the integer members only. There is no soft float, int128 or
+# atomics build; divide and 64-bit helpers come from the toolchain's libgcc.
+ZERO_RT_BAREMETAL_V6M_OBJS = $(patsubst %,$(BUILD_DIR)/obj/zero_rt_baremetal_v6m/%.o,startup uart os heap string exit errno)
+$(BUILD_DIR)/lib/zero_rt_baremetal_v6m.a: $(ZERO_RT_BAREMETAL_V6M_OBJS) $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	@rm -f $@
+	$(BUILD_DIR)/bin/zerocc --ar rcs $@ $(ZERO_RT_BAREMETAL_V6M_OBJS)
+V6M_RT_DIR = $(BUILD_DIR)/obj/zero_rt_baremetal_v6m
+$(patsubst %,$(V6M_RT_DIR)/%.o,startup uart os): $(V6M_RT_DIR)/%.o: zero_rt/baremetal/%.c zero_rt/rt_os.h zero_rt/baremetal/uart.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target thumbv6m-none-eabi -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
+$(patsubst %,$(V6M_RT_DIR)/%.o,heap string exit errno): $(V6M_RT_DIR)/%.o: zero_rt/core/%.c zero_rt/rt_os.h zero_rt/core/san_fmt.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target thumbv6m-none-eabi -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
+
 ZERO_RT_BAREMETAL_THUMB_OBJS = $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/soft_math.o \
                                $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/startup.o \
                                $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/uart.o \

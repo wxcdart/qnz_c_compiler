@@ -46,6 +46,21 @@ static uintptr_t  g_hi = 0;   /* arena end (one past) */
 static int        g_ready = 0;
 static int        g_heap_lock = 0;
 
+#ifdef __ARM_ARCH_6M__
+/* ARMv6-M has no exclusives. On one core, an interrupt that takes the lock
+ * between the test and the store releases it before returning, so a plain
+ * flag is enough. This does not cover preemptive threads. */
+static void heap_lock(void) {
+    while (*(volatile int *)&g_heap_lock) zeroc_rt_futex_wait(&g_heap_lock, 1, 0);
+    *(volatile int *)&g_heap_lock = 1;
+    __sync_synchronize();
+}
+
+static void heap_unlock(void) {
+    __sync_synchronize();
+    *(volatile int *)&g_heap_lock = 0;
+}
+#else
 static void heap_lock(void) {
     while (1) {
         int expected = 0;
@@ -61,6 +76,7 @@ static void heap_unlock(void) {
     __atomic_store_n(&g_heap_lock, 0, __ATOMIC_RELEASE);
     zeroc_rt_futex_wake(&g_heap_lock, 1);
 }
+#endif
 
 static int rt_free_flag(const RtHdr *h) { return (h->size & RT_FREE_BIT) != 0; }
 static uintptr_t rt_size(const RtHdr *h) { return h->size & ~RT_FREE_BIT; }

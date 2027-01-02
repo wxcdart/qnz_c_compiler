@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1643: Joint 15g. A Cortex-M0 bare-metal runtime archive,
+  `zero_rt_baremetal_v6m.a` (startup, UART, OS layer, exit, errno, string,
+  heap). The semihosting builtin now uses `bkpt 0xab` on ARMv6-M.
+
 - Sprint 1642: Joint 15g. Cortex-M0 can negate 64-bit values and emit memory
   barriers (both were refused). `zero_rt/core/string.c` built for M0 matches
   GCC when run.

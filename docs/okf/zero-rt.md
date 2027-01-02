@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2027-01-01T10:10:33Z
+timestamp: 2027-01-02T09:31:25Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -403,3 +403,11 @@ flowchart TD
 - [Multi-Translation-Unit Driver (T1)](./multi-tu.md)
 - [Frontend, Type System & Semantic Analysis](./frontend-and-types.md) — string-literal array initializers (needed by runtime code).
 - [Build, Test & Verification Guide](./build-and-verification.md)
+
+## ARMv6-M bare-metal archive (Sprint 1643)
+
+`zero_rt_baremetal_v6m.a` holds `startup`, `uart`, `os`, `heap`, `string`,
+`exit` and `errno` built by zerocc for Cortex-M0. Link it with GNU ld and the
+`thumb/v6-m` `libgcc.a`. `heap.c` replaces its compare-and-swap lock with a
+volatile flag under `__ARM_ARCH_6M__`, because ARMv6-M has no exclusives.
+`make test-armv6m-exec` runs its heap and string routines under QEMU user mode.
