@@ -23,6 +23,9 @@ status: active
 ## 2027-01-02 — Updated `build-and-verification.md`
 - Sprint 1608: Darwin Stage 5 native macOS CI smoke (macos-15-intel), LC_UUID + LC_BUILD_VERSION.
 ## 2027-01-02 — Updated `frontend-and-types.md`
+- Sprint 1610: virtual sys/stat.h statx record/declaration, coverage layout checks
+
+## 2027-01-02 — Updated `frontend-and-types.md`
 - Sprint 1609: virtual float.h values from predefines, DEC public names, coverage value checks
 
 ## 2027-01-01 — Updated `target-model.md`

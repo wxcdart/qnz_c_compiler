@@ -976,3 +976,18 @@ decimal public names follow GCC's gating exactly (C23 or
 `__STDC_WANT_DEC_FP__`/`__STDC_WANT_IEC_60559_DFP_EXT__`, x86-64
 predefines only). The header-coverage gate now checks these values,
 not just names.
+
+## Sprint 1610: statx record
+
+`STATX_*` constants already existed under `_GNU_SOURCE` (Sprint 1511), but
+`struct statx`, `struct statx_timestamp`, and the `statx` declaration did
+not, so the family was unusable from the virtual header. The virtual
+`sys/stat.h` now carries musl's `_GNU_SOURCE` layout: 256-byte record,
+16-byte timestamp, same offsets on LP64 and ILP32, declaration
+`int statx(int, const char *__restrict, int, unsigned, struct statx *__restrict)`.
+Fixed-width fields are spelled with builtin types because the payload has
+no stdint. The header-coverage gate checks size/alignment/offsets/type/
+constants on all five targets plus the bundled route, and
+`test/jit/virtual_statx.c` calls it at runtime. zero_rt's private Linux
+statx UAPI record in `zero_rt/linux/os.c` remains the internal translation
+shape; this is the public header surface.

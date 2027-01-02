@@ -1102,6 +1102,44 @@ def check_stdlib_multibyte_header_order(zc, sysroot, scratch, musl_first):
     return failures
 
 
+def check_statx_family(zc, sysroot, scratch, musl_first):
+    # Sprint 1610: statx record offsets and declaration under _GNU_SOURCE.
+    header = "sys/stat.h"
+    statements = (
+        '_Static_assert(sizeof(struct statx) == 256 && '
+        '_Alignof(struct statx) == 8, "statx layout");',
+        '_Static_assert(sizeof(struct statx_timestamp) == 16, '
+        '"statx_timestamp layout");',
+        '_Static_assert(offsetof(struct statx, stx_mode) == 28 && '
+        'offsetof(struct statx, stx_ino) == 32 && '
+        'offsetof(struct statx, stx_atime) == 64 && '
+        'offsetof(struct statx, stx_mtime) == 112 && '
+        'offsetof(struct statx, stx_dev_major) == 136 && '
+        'offsetof(struct statx, stx_mnt_id) == 144, "statx offsets");',
+        '_Static_assert(_Generic(&statx, int (*)(int, const char *restrict, '
+        'int, unsigned int, struct statx *restrict): 1, default: 0), '
+        '"statx type");',
+        '_Static_assert(STATX_TYPE == 0x0001 && STATX_BASIC_STATS == 0x07ff, '
+        '"statx constants");',
+    )
+    routes = [(arch, None) for arch in CORE_HEADER_TARGETS] + [("x86-64", sysroot)]
+    failures = []
+    passed = 0
+    for arch, root in routes:
+        expected = root / "include" / header if root and header in musl_first else None
+        error = compile_header(header, statements, zc, scratch, arch, "gnu11",
+                               features=("-D_GNU_SOURCE=1",), sysroot=root,
+                               expected_header=expected,
+                               after_include="#include <stddef.h>")
+        if error:
+            route = "bundled" if root else "virtual"
+            failures.append(f"statx family {route} {arch}: {error}")
+        else:
+            passed += 1
+    print(f"statx family layout/type checks: {passed}/{len(routes)} passed")
+    return failures
+
+
 def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     headers = set(HEADER_TEST.findall(REGISTRY.read_text(encoding="utf-8")))
     if not headers or (VIRTUAL_ONLY | EXCLUSIONS.keys()) - headers:
@@ -1122,6 +1160,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_stdlib_posix_bsd_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_stdlib_env_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_string_feature_modes(zc, sysroot, scratch, musl_first))
+    failures.extend(check_statx_family(zc, sysroot, scratch, musl_first))
     # The LP64 type checker can treat long and long long as compatible. On
     # ILP32 the wrong strtoll prototype also truncates the real musl result.
     strtoll = ('_Static_assert(_Generic(&strtoll, long long (*)(const char *, char **, int): '

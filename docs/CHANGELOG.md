@@ -38,6 +38,10 @@
   the program crashed or returned wrong results. External calls could only use
   `jal`. Both now use `auipc`+`jalr` when needed; relocated calls are 4 bytes
   longer.
+- Sprint 1610: virtual `<sys/stat.h>` now defines `struct statx`,
+  `struct statx_timestamp`, and the `statx` declaration under
+  `_GNU_SOURCE` with musl's 256-byte layout on every Linux target. The
+  `STATX_*` constants were already there; the record was not.
 - Sprint 1609: virtual `<float.h>` now defines `FLT_TRUE_MIN`,
   `DBL_TRUE_MIN`, `LDBL_TRUE_MIN` and `FLT_ROUNDS`, and the public
   `DEC32/64/128` names on x86-64 in C23 (or on request), matching GCC's
