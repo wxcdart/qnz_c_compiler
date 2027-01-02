@@ -12,6 +12,10 @@ status: active
 
 # ZeroCC OKF Bundle Log
 
+## 2027-01-02 — Updated `target-model.md`
+
+- Sprint 1625: RV32 without `M` calls libgcc-named multiply and divide helpers.
+
 ## 2027-01-02 — Updated `global-data-relocs.md`
 - Sprint 1626: Joint 10.5a PIC/PIE predefined macro levels.
 

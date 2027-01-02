@@ -66,6 +66,44 @@ _start:
     ecall
 """
 
+# RV32 without M: every multiply and divide must become a helper call.
+NO_M = ["--target=riscv32-unknown-elf", "-march=rv32i"]
+NO_M_GCC = ["-march=rv32i", "-mabi=ilp32", "-ffreestanding", "-fno-stack-protector"]
+
+MULDIV = r"""
+volatile int si=-123456, sj=789; volatile unsigned ui=4000000000u, uj=7u;
+volatile long long la=-1234567890123LL, lb=98765LL; volatile double dv=2.5;
+struct odd { char a[12]; int v; };
+static int many(int a,int b,int c,int d,int e,int f,int g,int h){ return a*b+c*d-e*f+g*h+a/(h|1)+b%(g|1); }
+int main(void){
+  int bad=0, i=si, j=sj; unsigned u=ui, v=uj;
+  if(i*j!=-97406784 || i/j!=-156 || i%j!=-372) bad|=1;
+  if(u*v!=2230196224u || u/v!=571428571u || u%v!=3u) bad|=2;
+  if(la*lb!=-121932097667998095LL) bad|=4;
+  if(la/lb!=-12500054 || (unsigned long long)ui*ui!=16000000000000000000ULL) bad|=8;
+  if((int)(((long long)si*si)>>32)!=3) bad|=16;
+  struct odd o[9]; for(int k=0;k<9;k++){ o[k].v=k*j; } if(o[si&7].v!=0 || &o[j%9]-o!=6) bad|=32;
+  if(many(i,j,3,4,5,6,7,8)!=-97420458) bad|=64;
+  if(dv*dv!=6.25) bad|=128;
+  return bad; }
+"""
+
+HELPERS = r"""
+unsigned __mulsi3(unsigned a, unsigned b){ unsigned r=0; for(;b;b>>=1,a<<=1) if(b&1) r+=a; return r; }
+unsigned long long __muldi3(unsigned long long a, unsigned long long b){ unsigned long long r=0; for(;b;b>>=1,a<<=1) if(b&1) r+=a; return r; }
+static unsigned long long udm(unsigned long long n, unsigned long long d, unsigned long long *rem){
+  unsigned long long q=0, r=0; for(int i=63;i>=0;i--){ r=(r<<1)|((n>>i)&1); if(r>=d){ r-=d; q|=1ULL<<i; } } if(rem) *rem=r; return q; }
+unsigned __udivsi3(unsigned a, unsigned b){ return (unsigned)udm(a,b,0); }
+unsigned __umodsi3(unsigned a, unsigned b){ unsigned long long r; udm(a,b,&r); return (unsigned)r; }
+int __divsi3(int a, int b){ unsigned q=__udivsi3(a<0?0u-a:a, b<0?0u-b:b); return (a<0)^(b<0) ? 0u-q : q; }
+int __modsi3(int a, int b){ unsigned r=__umodsi3(a<0?0u-a:a, b<0?0u-b:b); return a<0 ? 0u-r : r; }
+unsigned long long __udivdi3(unsigned long long a, unsigned long long b){ return udm(a,b,0); }
+unsigned long long __umoddi3(unsigned long long a, unsigned long long b){ unsigned long long r; udm(a,b,&r); return r; }
+long long __divdi3(long long a, long long b){ unsigned long long q=udm(a<0?0ULL-a:a, b<0?0ULL-b:b, 0); return (a<0)^(b<0) ? 0ULL-q : q; }
+long long __moddi3(long long a, long long b){ unsigned long long r; udm(a<0?0ULL-a:a, b<0?0ULL-b:b, &r); return a<0 ? 0ULL-r : r; }
+"""
+
+
 REFUSED = (
     ("double _Complex a(double _Complex z){ return z; }", b"in floating registers"),
     ("void a(_Float16 *p, double d){ *p = (_Float16)d; }", b"floating-point helper"),
@@ -107,6 +145,29 @@ def main():
                 if r.returncode:
                     failures.append("%s %s: exit %d %s" % (opt, mode, r.returncode,
                                                         r.stderr.decode()[:300]))
+        for name, text in (("m.c", MULDIV), ("helpers.c", HELPERS)):
+            with open(path(name), "w") as f:
+                f.write(text)
+        for src, obj in ((os.path.join(ROOT, "zero_rt/core/soft_float.c"), "rt_i.o"),
+                         (path("helpers.c"), "helpers.o")):
+            r = run([GCC, *NO_M_GCC, "-O2", "-c", src, "-o", path(obj)])
+            if r.returncode:
+                print(r.stderr.decode()[:2000])
+                return 1
+        for opt in ("-O0", "-O1", "-O2", "-O3"):
+            for mode in ("-S", "-c"):
+                out = path("m" + opt + (".s" if mode == "-S" else ".o"))
+                r = run([ZEROCC, mode, opt, *NO_M, path("m.c"), "-o", out])
+                if r.returncode == 0:
+                    r = run([GCC, *NO_M_GCC, "-static", "-nostdlib", "-Wl,--no-relax",
+                             path("start.s"), out, path("rt_i.o"), path("helpers.o"),
+                             "-o", path("m.elf")])
+                if r.returncode == 0:
+                    r = run([QEMU, "-cpu", "rv32,m=false,f=false,d=false,zfa=false", path("m.elf")])
+                runs += 1
+                if r.returncode:
+                    failures.append("rv32i %s %s: exit %d %s" % (opt, mode, r.returncode,
+                                                              r.stderr.decode()[:300]))
         for n, (source, want) in enumerate(REFUSED):
             with open(path("r.c"), "w") as f:
                 f.write(source)

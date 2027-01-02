@@ -34,7 +34,7 @@ hardware or a Cortex-M emulator.
 | ARMv7-A (`aarch32`) | `--target aarch32` | A32, hard float (VFP) | 15a |
 | RV32GC (`ilp32d`) | `--target riscv32` | Hard float | 15a |
 | RV32 without F/D (`ilp32`) | `-march=rv32imac`, `-mabi=ilp32` | Integer code; partial soft float with `-c`/`-S` (1559) and in links against a soft musl (1579), else an error on FP use | rest of 15d |
-| RV32I without M | `-march=rv32i` | **Ignored.** Uses M instructions | 15f |
+| RV32I without M | `-march=rv32i` | Multiply and divide call libgcc-named helpers (1625); the link must provide an RV32I build of them | 15f |
 | Cortex-M7, M4, M3 | `-mthumb`, or a triple naming `thumb`, `cortex-m`, `armv7-m`, `armv7e-m` | Thumb-2. Double-precision VFP, or soft float with `-c`/`-S` (1592, 1598) on cores without it | rest of 15e |
 | Cortex-M0, M0+, M1 (ARMv6-M) | triple naming `armv6-m` or `cortex-m`, or `-mthumb` | **Wrong code.** VFP, `movw`/`movt`, `sdiv`; none exist on ARMv6-M | 15b error, 15g backend |
 
@@ -79,7 +79,10 @@ only the hard-float convention. Before 1588 it silently produced hard-float
 code.
 Linking is not checked: the runtime and libc archives are built hard float, so
 the guarantee covers your own objects (`-c`, `-S`), not a linked image.
-`-march=rv32i` is not rejected for lacking M. `make test-soft-float` scans the
+`-march=rv32i` (no `M` or `G`) makes every multiply, divide and remainder a call
+to `__mulsi3`, `__muldi3` (high halves), `__divsi3`, `__udivsi3`, `__modsi3` or
+`__umodsi3`, in both `-c` and `-S`. ZeroCC ships no build of these. A 64-bit
+overflow-checked multiply is refused. `make test-soft-float` scans the
 outputs.
 
 ## ARM and Thumb soft float (Sprints 1592 and 1598)

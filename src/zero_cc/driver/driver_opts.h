@@ -121,6 +121,7 @@ typedef struct {
     const char *march_arg, *mcpu_arg, *mabi_arg, *mfloat_arg, *mfpu_arg, *mode_arg; /* Joint 15 */
     const char *no_fpu;     /* the flag that asks for a target without an FPU, or NULL */
     int soft_float_ok;      /* asked for -c or -S: soft float may be expanded */
+    int no_muldiv; /* RV32 without M */
     int is_windows_gui;     /* -mwindows: Windows GUI subsystem (subsystem = 2) */
     int is_win64_abi;       /* -mabi=ms / -mabi=win64: Microsoft x64 Calling Convention */
     int emit_seh;           /* -fseh / -funwind-tables / -fexceptions: Windows x64 SEH unwind tables (.pdata / .xdata) */

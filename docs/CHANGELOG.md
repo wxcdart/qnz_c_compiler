@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1625: Joint 15f-1, RV32 without `M`. `-march=rv32i` was ignored and
+  the output used multiply and divide instructions. Each one is now a call to a
+  libgcc-named helper.
 - Sprint 1626: Joint 10.5a. `-fpic`/`-fPIC`/`-fpie`/`-fPIE` now define
   `__pic__`/`__PIC__` (and `__pie__`/`__PIE__` for the PIE spellings) at
   level 1/2 on ELF targets; bare `-pie`/`-shared` imply level 2. AArch32

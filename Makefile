@@ -231,6 +231,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/isa/riscv/riscv_call.o \
 	src/zero_cc/isa/riscv/riscv64_fp.o \
 	src/zero_cc/isa/riscv/riscv32_softfp.o \
+	src/zero_cc/isa/riscv/riscv32_muldiv.o \
 	src/zero_cc/isa/aarch32/aarch32_soft_float.o \
 	src/zero_cc/isa/riscv/riscv64_syscall_trap.o \
 	src/zero_cc/isa/riscv/riscv32.o \

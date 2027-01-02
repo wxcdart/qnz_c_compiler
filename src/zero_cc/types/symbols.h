@@ -311,6 +311,7 @@ typedef struct ZeroCCTargetState {
     bool is_darwin;                       /* Mach-O target: __APPLE__/__MACH__, LP64 (Sprint 1594) */
     const char *no_fpu;                   /* flag ruling out an FPU, or NULL (Joint 15) */
     bool soft_float_ok;                   /* -c/-S: soft float may be expanded, nothing links */
+    bool no_muldiv;                       /* RV32 -march without M: call libgcc helpers */
     /* Backend pointers */
     const ZeroCCTLSBackend *tls_backend;  /* TLS variable handling */
     bool has_avx;                          /* -mavx: enable 256-bit AVX vectors */

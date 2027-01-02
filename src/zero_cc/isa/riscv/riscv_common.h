@@ -112,6 +112,7 @@ static inline uint32_t rv64_FP(int rd, int rs1, int rs2, int funct5, int rm) {
  * locals/callee-save slots live at negative offsets from s0. The epilogue
  * needs no frame size: sp = s0; ra = [s0+8]; s0 = [s0]; sp += 16. */
 #include "zero_cc/isa/riscv/riscv32_softfp.h"
+#include "zero_cc/isa/riscv/riscv32_muldiv.h"
 
 #define RV64_RA  1
 #define RV64_SP  2
@@ -126,6 +127,7 @@ static inline uint32_t rv64_FP(int rd, int rs1, int rs2, int funct5, int rm) {
 /* Little-endian 32-bit instruction emit (defined once, used by all encoders).
  * Soft-float requests replace FP instructions here. */
 static inline void riscv_emit_u32(ZeroCCCompiler *c, uint32_t insn) {
+    if (c->tgt.no_muldiv && zc_rv32_muldiv_insn(c, insn)) return;
     if (c->tgt.no_fpu && zc_rv32_softfp_insn(c, insn)) return;
     me_emit_u8(c, (uint8_t)(insn & 0xFF));
     me_emit_u8(c, (uint8_t)((insn >> 8) & 0xFF));

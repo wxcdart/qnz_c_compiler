@@ -260,6 +260,11 @@ void riscv64_emit_asan_check_asm(ZeroCCCompiler *c, int phys, int size, int is_w
 void riscv32_emit_ovf_trap64_asm(ZeroCCCompiler *c, int rlo, int rhi,
                                         int alo, int ahi, int blo, int bhi,
                                         int width, int op, FILE *out) {
+    if (op == ZC_OVF_OP_MUL && c->tgt.no_muldiv) {
+        /* The check branches over its multiplies by fixed offsets. */
+        diag_report_error_at_token(c, "64-bit overflow-checked multiply is not supported without M yet");
+        return;
+    }
     uint16_t lbl = c->ir.ovf_label++;
     char Lskip[32];
     snprintf(Lskip, sizeof Lskip, ".Lovf_%u", (unsigned)lbl);

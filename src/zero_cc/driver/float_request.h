@@ -66,6 +66,14 @@ static bool zc_rv_march_lacks_d(const char *arg) {
     return true;
 }
 
+/* RV32 -march naming neither M nor G. */
+static bool zc_rv32_march_lacks_m(const char *arg) {
+    if (!arg || strncmp(arg + 7, "rv32", 4) != 0) return false;
+    for (const char *m = arg + 11; *m && *m != '_' && *m != '+' && !isdigit((unsigned char)*m); m++)
+        if (*m == 'm' || *m == 'g') return false;
+    return true;
+}
+
 /* RISC-V C API float macros: flen describes the -march hardware, the
  * float_abi macro the convention ZeroCC emits (soft whenever no_fpu). */
 static __attribute__((unused)) void zc_add_riscv_float_defines(
@@ -146,6 +154,7 @@ static __attribute__((unused)) int zc_resolve_float_request(CompileOptions *opts
                  a[strlen(a) - 1] != 'd')
             opts->no_fpu = a;
         opts->soft_float_ok = opts->emit_object || opts->emit_asm; /* links: rv32_prefix.h */
+        opts->no_muldiv = isa == ISA_RISCV32 && zc_rv32_march_lacks_m(opts->march_arg);
     }
     return 0;
 }

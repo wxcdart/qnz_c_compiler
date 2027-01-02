@@ -1185,6 +1185,13 @@ Until 15g lands, a Cortex-M0 request is a clear error.
 Sprint 1588: ARM `-mfloat-abi=softfp` is refused on floating use (it silently
 emitted the hard-float convention).
 
+15f-1 (Sprint 1625), RV32 without `M`. Review: every machine word already goes
+through `riscv_emit_u32` and assembly can be rewritten per function, as for
+soft float, so one file (`isa/riscv/riscv32_muldiv.c`) covers both outputs with
+no change to the emitters. The coupling is fixed branch offsets across a
+multiply: only the RV32 64-bit overflow check has one, and it is refused.
+Still open in 15f: `_Complex` in soft float, `sqrt`/`fma` without libm.
+
 Notes from the 15e-15h review, to apply in those slices:
 - 15f and 15g share one lowering for cores without hardware divide or multiply.
   Pull it forward if 15e changes helper dispatch. `-march=rv32i` still emits

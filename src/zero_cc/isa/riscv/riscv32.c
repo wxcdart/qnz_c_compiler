@@ -198,6 +198,11 @@ void riscv64_emit_mov64_imm(ZeroCCCompiler *c, int dlo, int dhi, int64_t imm) {
 void riscv32_emit_ovf_trap64(ZeroCCCompiler *c, int rlo, int rhi,
                              int alo, int ahi, int blo, int bhi,
                              int width, int op) {
+    if (op == ZC_OVF_OP_MUL && c->tgt.no_muldiv) {
+        /* The check branches over its multiplies by fixed offsets. */
+        diag_report_error_at_token(c, "64-bit overflow-checked multiply is not supported without M yet");
+        return;
+    }
     int skip = c->opts.sanitize_report ? 24 : 8;
 
     if (op == ZC_OVF_OP_DIV_ZERO || op == ZC_OVF_OP_REM_ZERO ||
