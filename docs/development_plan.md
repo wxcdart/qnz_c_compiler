@@ -7,7 +7,9 @@ the Python frontend produces textual IR.
 [Changelog](./CHANGELOG.md) · [Architecture](./ARCHITECTURE.md) ·
 [OKF](./okf/index.md) · [Support matrix](../README.md#support-matrix) ·
 [Joint hardening plan](./joint_hardening_plan.md) ·
-[Windows neighborhood](./windows.md)
+[Windows neighborhood](./windows.md) ·
+[Darwin neighborhood](./darwin.md) ·
+[zero_rt plan](./zero-rt-plan.md)
 
 This plan describes priorities, sequencing, and the evidence needed to advance
 them. It is a reviewed snapshot, not the live queue: for active and parked
@@ -18,46 +20,46 @@ index of `in-flight/NNN.md` claim files. Closed work is in git history
 
 ## Current board
 
-Reviewed 2026-12-30 after Sprint 1440. Since the previous review:
-Win64 COFF unwind tables for `-c` and multi-file emission landed (1419),
-`landing_lease.py` gained fail-closed claim checks (1420), RVV and x86
-FP reduction splats landed (1418/1429), `_Complex _Float128` landed on
-x86-64 (1430), `unistd.h` and `time.h`/`sys/time.h` reached musl parity
-(1433–1434), Joint 11 advanced across AArch64/RV64/AArch32/RV32 (1416,
-1421–1427, 1431, 1435–1436), and variably-modified typedef struct members
-landed (1440). Earlier:
-Sprint 917 (MinGW native Win64 unwind test) landed in CI; the gate
-selector/cache audit fixes landed (1403–1405, fail-closed tested base,
-cache bound to build flags and compiler bytes, one claim parser); the
-plan-prose drift lint landed (1390); CONTRIBUTING.md and the first
-outside contribution landed (1391, PR #2 as Sprint 1394); perf kernels
-1399–1411 brought sum_count to gcc -O2 parity, vectorized copy_loop's
-runtime-scalar splat, and cut sieve to 1.07x; Thumb-2 hosted `-mthumb`
-works (1407); 64-bit atomics on ILP32 and AArch32 clone landed
-(1402/1406/1398). Live claim status and expiry live
-only in the `in-flight/NNN.md` claim files and the generated
-`IN-FLIGHT.md` index — prose here does not restate them, so it cannot
-drift from the board. The
-Joint 9 queue was unparked by the other lane and landed 2026-12-27/28
-(1066–1073, plus adjacent 1075). Streams
-land hourly, so recheck `IN-FLIGHT.md` before claiming or reporting status.
+Reviewed 2027-01-02 after Sprint 1657 (`09031c7c`). Since the Sprint 1440
+review, the joint-hardening program has closed **Joints 5, 6, 10, 12, 13,
+and 14** alongside **Joints 1, 2, 3, and 8**:
+- **Joint 5 (Driver / link-mode table, 1474–1618)**: prioritized ctors/dtors,
+  declarative mode table, `zc_driver_mode_validate()`, 14 mode-conflict checks,
+  `--levels 0 1 2 3` `make test-driver-matrix` (`0` silent cells), and per-push
+  CI wiring.
+- **Joint 6 (IR contracts, 1505–1541)**: IR symbol binding/visibility, `ZcTypeRef`
+  + unbounded temp-tag table, and full 5-bit `ZcOpSig` payload-mask containment
+  across all 545 opcodes (`ir_contract_check.py` 25 contracts).
+- **Joint 10 (PIC & own-linker `ET_DYN`, 1509–1522, 1621, 1626–1630, 1657)**:
+  `ZcAddrMatClass` classifier, x86-64 full PIC + IE/GD TLS + `zero_rt_pic.a`,
+  AArch64 & RV64 PIC-lite, hermetic own-linker `ET_DYN` (`-shared --zerocc-link`
+  and empty-`PATH` fallback) on x86-64, AArch64, and RV64, plus AArch32 PIC
+  (ARM + Thumb-2 literal-pool `R_ARM_REL32`/`R_ARM_GOT_PREL`).
+- **Joint 12 (`record_repr.h`, 1523–1567)**, **Joint 13 (emitter decision
+  parity Slices 13.1–13.3 + CI, 1617–1622, 1657)**, and **Joint 14 (optimizer
+  memory/trap/alias/strict-FP contracts + CI, 1488–1501)**.
+- **Platforms & target milestones**: Windows LLP64 + UCRT routing (1583–1586);
+  Darwin Mach-O rebase/bind, `__DATA_CONST`, arm64 stack varargs, x86-64 native
+  CI smoke + `___stdoutp`/`__mod_term_func` fixes (1593–1612, 1620, green on
+  GitHub CI); Joint 15 target float model & Cortex-M0 ARMv6-M (1546–1655); ELF
+  32-bit symbol indices >65535 (1633); AArch32 `pcs` attribute mixed signatures
+  (1635); reloc-table fail-closed cap (1619); README/ARCHITECTURE.md refresh
+  (1651, 1653–1654); and formal V&V assurance layer recorded (1501).
 
-The joint-hardening program is the main structural work. Joints 1 (ILP32
-placement), 2 (complex/HFA/vector classification), 3 (initializer/address
-evaluation), and 8 (own-linker layout) are closed for their claimed queues and
-reopen only on a new instance of the same class. The open joints are:
+Live claim status and expiry live only in the `in-flight/NNN.md` claim files
+and the generated `IN-FLIGHT.md` index — prose here does not restate them, so
+it cannot drift from the board. Streams land hourly, so recheck `IN-FLIGHT.md`
+before claiming or reporting status.
+
+The remaining open joints are:
 
 | Joint | State | Next bounded step |
 | --- | --- | --- |
-| 11 — One ABI classification per target | Ordered ahead of the remaining bug queue. Slice A inventory (1288), Slice B matrix + known-wrong ratchet (1298), and Slice C placement interface on the canonical type view (1299) have landed; Slice D x86-64 adoption closed 2026-12-27 through Sprint 1346 (shared SysV placement at stubs/`va_start`/callee entry/call site/`va_arg`, Win64 boundary rule 1322, x87 predicate 1323, Win64 matrix rows 1327, `ms_abi` record/vector/complex/`__int128` arguments and results 1329–1339, XMM6–15 preservation 1345), with the x86-64 matrix ratchet at 0 and the Win64 ratchet down to 122 parked `compile-nest` rows (capturing `ms_abi` nested functions). Slices E–G (AArch64, RV64, AArch32, RV32) have advanced through Sprints 1413–1416, 1421–1427, 1431, and 1435–1436 (AArch64 short-vector records/variadic vectors/nested stubs, RV64 16-byte-aligned stack slots, RV32 FP-field records, and AArch32 VFP/vector/union/over-aligned/variadic record passing). | Continue per-target adoption (Slices E–H) and deletion of the old copies. Bugs found while reading become ratchet rows, fixed through the interface; bugs-first ahead of extraction is for regressions/urgent cases only. Done means adding an argument class is one row per target and no boundary re-derives placement. |
-| 4 — Virtual headers / sysroot precedence | Active front. The coverage checker and unresolved-name ledger are live; cohorts land declaration-by-declaration against musl signatures and feature groups (including musl `unistd.h` in 1433 and `time.h`/`sys/time.h` parity in 1434). | Continue cohorts to parity or explicit exclusion with a reason. Split `virtual_headers.h` per header family on touch and generate declaration tables where the cohort shape allows. |
-| 9 — Declaration and type identity | Queue landed: the other lane unparked it 2026-12-27 and landed 1066–1073 (grouped declarators, VLA typedefs, record tag identity, C23 `auto`, `_Atomic` locals, character-literal types, compound-literal `sizeof`) plus adjacent 1075 (`_BitInt` diagnostic, ELF `-shared` rejection). | Extraction/corpus follow-through only: one declarator loop and the declaration-shape differential corpus if new instances appear; identity comparisons read the canonical type view. Reopen on a new instance of the class. |
-| 5 — Driver / link-mode table | Unassigned. The silent-ignore class is the target: an unsupported feature in a mode must diagnose, never silently do nothing. | Inventory mode-specific archives, init/fini handling, and diagnostics as a declarative table. PIC classification is Joint 10. |
-| 6 — IR contracts | Unassigned beyond the landed ratchet (Sprints 746–748). Typed IR / temp `TypeRef` unification is the deepest remaining coupling. | Continue the ratchet one measured change at a time. The binding/visibility-in-IR slice gates Joint 10 stage 1. |
-| 7 — Nested-function contexts | W^X precompiled-entry pool landed opt-in on x86-64 (Sprint 865); other ISAs, JIT/LTO/PIE edges, and default-on are undecided. | x86-64 activation-bound smoke (capacity, lifetime/reuse, threading, PIE edges) before widening to other ISAs. |
-| 10 — PIC / address-materialization classification | PIC-lite design recorded (Sprint 1152, split out in Sprint 1187); no implementation claimed; queued before Joint 13 (2026-12-27). Today `-fPIC` is effectively inert, ELF shared output is not produced, and ELF `-shared` is rejected (Sprint 1075); `-fPIC`/`-fPIE` warn (Sprint 1358), completing stage 0. | Stage 1 (one classification function: RIP-relative vs GOT, no semantic interposition) once Joint 6 carries binding/visibility in IR. Stage 2 adds TLS initial-exec and a hidden-by-default `zero_rt` `.so`; stage 3 full PIC and stage 4 own-linker ET_DYN only if needed. |
-| 12 — Aggregate value representation | Added Sprint 1296; unassigned. Address-form vs packed-word record rvalues are still re-derived per consumer (`ast_expr_is_struct_addr`); recent representation fixes (1318/1319) keep arriving. | Inventory producers/consumers first, representation differential corpus, then one lowering contract reading the canonical type view. |
-| 13 — Raw/text emitter decision parity | Added Sprint 1296; unassigned. Shared decision layer above the emitters, explicitly not an MCInst rewrite. | Inventory decisions both emitters make (stubs, calls, relocations); decision-coverage diff gate. |
+| 15 — One float model per target & environment | 15a–15g landed through Sprint 1652 (RV32 soft float + no-M + soft complex, bare-metal `sqrt`/`fma`, Cortex-M0 ARMv6-M bare-metal/soft-float/packed/DWARF/QEMU boot); 15h environment review/probe landed Sprint 1655. | Execute 15h-1..15h-5 (single environment value, `-eabi` bare-metal, AArch64/RV64 bare-metal startup/runtime, Cortex-M0 `-S`/link/`.debug_frame`, sNaN call-path bits). |
+| 11 — One ABI classification per target | Slices A–G landed; all 5 Linux ISAs at **0** known-wrong rows in `abi_matrix_known_wrong.txt` (only `win64`: `182` `compile-nest` rows remain, parked on Joint 7.2). | Slice H (delete remaining old copies, file-header contracts) + Win64 `compile-nest` after Joint 7.2. |
+| 7 — Nested-function contexts | Slice 7.1 landed (Sprint 1614, CI-wired Sprint 1618: `STB_LOCAL` linkage, `-shared` W^X pool, static/PIE/shared/multi-TU/`--zerocc-link`/edge/8-rejection checks via `make test-nested-pool`). | Slice 7.2 (`ms_abi` `r10` static chain per `docs/ms_abi_nested_functions.md`, unlocking the 182 Win64 rows) and Slice 7.3 (cross-ISA W^X pools + default-on evaluation). |
+| 4 — Virtual headers / sysroot precedence | Active front. Cohorts through `unistd.h`/`time.h` (1433–1434), `float.h`/`statx`/`ucontext.h` (1609–1611), and Darwin `__stdinp`/`__stdoutp`/`__stderrp` (1620) landed. | Continue remaining cohorts to parity or explicit exclusion with a reason; split `virtual_headers.h` per family on touch. |
+| 9 — Declaration and type identity | Bug queue landed (1066–1073, 1075). | Extraction/corpus follow-through only (one declarator loop, flat typedef/enum tables); reopen on a new instance. |
 
 Confirmed wrong-code or ABI defects still come first, in their own sprints,
 ahead of the extraction or inventory that found them. A rule counts as
@@ -72,8 +74,8 @@ gone, and the interop checks still pass — a green run alone is not done.
 | Vectorizer | Pick the next measured SVE, RVV, NEON or AVX-512 gap from the [refusal notes](./okf/optimization-passes.md). | Positive and refusal cases, raw/text parity, target execution and preserved scalar semantics. |
 | Frontend / IR | Further typed-Python or `!drop` ownership work on top of `zir 1.0`, M2 and the landed M3 `!noalias` slice. `!drop` is still reserved and unconsumed. | C/IR or CPython parity and independent tests before a pass consumes a new fact. |
 | Linux packaging / release | Finish the [Stream 7](./okf/hermetic-toolchain-roadmap.md) Alpha evidence. The scorecard is an evidence index, not a release decision. | Run against installed artifacts and project tests. |
-| Portability / ABI | [Windows neighborhood](./windows.md): MinGW-w64 + UCRT, executable-first. Native Windows execution proof; macOS stays a separate structural-only target. Linux foreign-loader success is not native-host proof. | Native Windows CI execution beyond the Sprint 917 unwind harness, then DLL support after the Joint 10 classification work. |
-| Optimizer / code health | Choose the next measured residual (emitter parity, type-tag/representation audit, or generic optimization). The 1399–1411 kernel slices closed the measured sum_count/copy_loop/sieve gaps; don't reopen them without a fresh measured gap. | Narrow repro or before/after measurement, fixed reference, no collateral codegen change. |
+| Portability / ABI | [Windows neighborhood](./windows.md) (LLP64/UCRT landed 1583–1586; wider native execution beyond Sprint 917 unwind harness) and [Darwin neighborhood](./darwin.md) (x86-64 native CI green post-Sprint 1620; arm64 ad-hoc `LC_CODE_SIGNATURE` needed for Apple Silicon native execution). | Native Windows CI execution beyond Sprint 917 + DLLs; native Apple Silicon execution with `LC_CODE_SIGNATURE`. |
+| Optimizer / code health | Joint 14 contracts closed (1501); formal V&V (SMT translation validation on ZIR, executable ZIR semantics) attaches as the cross-cutting assurance layer. | Narrow repro or before/after measurement, fixed reference, no collateral codegen change. |
 
 The standalone GPU compiler stays a separate effort. See the
 [previous detailed plan](https://github.com/wxcdart/qnz_c_compiler/blob/4892d01d289d28009441fa06b8bb4006cc8f4d90/docs/ZEROCC_Development_Plan.md)
@@ -89,20 +91,19 @@ order, and it will mostly rediscover joint bugs at higher cost until the
 funnels are done. Neither ladder is queued by this plan — each tier needs a
 maintainer pick and its own claims.
 
-1. **Hardening first.** Joint 11 Slices E–H adoption ahead of the remaining
-   bug queue, Joint 4 cohorts to parity-or-exclusion, Joint 10 queued
-   before Joint 13, and the Joint 5/6/7/12 slices above. Windows is a
-   target neighborhood, not a joint: its internal joints are rows in
-   Joints 4/8/10/11, and the [Windows plan](./windows.md) sequences it
-   executable-first without gating the hardening program. Header parity (Joint 4) is a prerequisite for
-   arbitrary userland packages; PIC-lite (Joint 10 stages 1–2) is the
-   prerequisite for dynamic ones.
+1. **Hardening first.** Joints 5, 6, 10 (full PIC + own-linker `ET_DYN` +
+   AArch32 PIC), 12, 13, and 14 are done; remaining hardening is Joint 15h,
+   Joint 7.2/7.3, Joint 11 Slice H, and Joint 4 cohorts/exclusions. Windows
+   ([windows.md](./windows.md)) and Darwin ([darwin.md](./darwin.md)) are
+   target neighborhoods sequenced executable-first without gating the
+   hardening program. Header parity (Joint 4) is a prerequisite for arbitrary
+   userland packages; Joint 10's PIC/shared support now satisfies the dynamic
+   userland prerequisite.
 2. **Aports ladder.** ZeroCC as the C compiler for Alpine `aports` recipes,
    count-based over the C subset (C++ packages are out of scope): a static
    base first (toybox, apk-tools, OpenSSL, zlib, xz), then a zerocc-built
-   musl `libc.a` probe, then a dynamic base after PIC-lite stages 1–2, then
-   widening C-subset coverage. Static userland needs no PIC; dynamic userland
-   does.
+   musl `libc.a` probe, then a dynamic base (Joint 10 PIC/shared prerequisite
+   satisfied), then widening C-subset coverage.
 3. **Kernel probe last.** A kernel translation-unit probe, then a Kbuild
    smoke only if the probe is close. The kernel is GNU C with heavy inline
    asm, section attributes, and its own flag surface — a different blocker
@@ -127,6 +128,14 @@ maintainer pick and its own claims.
   executable-first, native Windows CI execution as the evidence bar, DLLs
   after Joint 10 classification. MSVC tooling compatibility is
   a later layer, not the entry point. See [windows.md](./windows.md).
+- **Darwin is a neighborhood, `libSystem` dynamic-only** (Sprint 1593):
+  x86-64 native CI (`darwin-native`) is green post-Sprint 1620; arm64 native
+  execution on Apple Silicon is gated on ad-hoc `LC_CODE_SIGNATURE`. See
+  [darwin.md](./darwin.md).
+- **Formal V&V is a cross-cutting assurance layer** (Sprint 1501):
+  SMT translation validation on ZIR, executable ZIR semantics, and
+  solver-checked placement/encoding tables attach to existing joints rather
+  than forming a separate joint or CompCert-style rewrite.
 - **One canonical type view for classification** (Sprint 1299):
   `abi_view.h` adapts both `ZeroCCType` and `TypeInfo` to leaf windows;
   placement rules read the view, never a second member walker. Joint 9
@@ -188,14 +197,15 @@ still requires observing a full green run.
 Known constraints live in the
 [README](../README.md#known-limitations-summary) and the
 [toolchain roadmap](./okf/hermetic-toolchain-roadmap.md): the own ELF linker
-supports static executables and x86-64 static PIE, not ELF shared output
-(Joint 10); nested-function activation contexts are opt-in on Linux x86-64
-SysV AOT (Joint 7); 32-bit coverage is narrower; Windows output has
-native CI execution evidence for the Sprint 917 unwind harness shapes;
-wider Windows and macOS output remains structurally checked beyond
-that evidence
-(Windows direction and evidence bar: [windows.md](./windows.md)).
-The [change-to-gate map](../AGENTS.md#6-change-class-to-gate) determines what
+supports static executables, x86-64 static PIE, and ELF64 `ET_DYN` shared
+libraries (`-shared --zerocc-link` and empty-`PATH` fallback) on x86-64,
+AArch64, and RISC-V 64 (AArch32/RV32 `-shared` use the system linker);
+nested-function activation contexts are opt-in on Linux x86-64 SysV AOT
+(Joint 7); 32-bit coverage is narrower; Windows output has native CI execution
+evidence for the Sprint 917 unwind harness shapes; x86-64 macOS native CI
+smoke (`darwin-native`) is green post-Sprint 1620 while arm64 macOS native
+execution awaits `LC_CODE_SIGNATURE` ad-hoc signing. The
+[change-to-gate map](../AGENTS.md#6-change-class-to-gate) determines what
 to rerun.
 
 [License](../LICENSE).

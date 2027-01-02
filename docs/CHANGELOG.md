@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1658: Refreshed `docs/development_plan.md` from Sprint 1440 to the
+  landed state through Sprint 1657 (closed Joints 5/6/10/12/13/14, Joint 15
+  target float model & Cortex-M0, Windows/Darwin neighborhoods, and formal V&V).
 - Sprint 1657: Code review hardening and `joint_hardening_plan.md` refresh.
   Guarded non-PIC `movabsq $sym` in `zc_x86_emit_mov_global_asm` (`addr_mat.h`)
   with `!c->tgt.is_windows` so Win64 `-S` keeps `leaq sym(%rip)`, propagated
