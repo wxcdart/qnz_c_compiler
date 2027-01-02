@@ -8,6 +8,7 @@
 
 #include "zero_cc/types/types.h"
 #include "zero_cc/core/compiler_state.h"
+#include "zero_cc/core/preprocessor.h"
 
 #define VERSION "0.1.0-dev"
 #define ZERO_CC_MAX_INPUTS 512
@@ -128,6 +129,28 @@ typedef struct {
     int jit_argc;           /* JIT main argc */
     char **jit_argv;        /* JIT main argv */
 } CompileOptions;
+
+/* Joint 10.5a: __pic__/__PIC__ (and __pie__/__PIE__) levels follow the
+ * -f flag spelling: -fpic/-fpie = 1, -fPIC/-fPIE = 2. A bare -pie or
+ * -shared link implies level 2 (gcc parity). Call before command-line
+ * -D/-U so those still win. */
+static inline void zc_add_pic_defines(const CompileOptions *opts,
+                                      ZeroCCDefines *defines) {
+    if (opts->is_pe || opts->is_macho ||
+        (!opts->pic_flag && !opts->link_pie && !opts->is_shared)) return;
+    int pic_level = 2;
+    bool pie_macros = opts->link_pie || opts->is_shared;
+    if (opts->pic_flag) {
+        pic_level = (opts->pic_flag[2] == 'P') ? 2 : 1;
+        pie_macros = opts->pic_flag[4] == 'e' || opts->pic_flag[4] == 'E';
+    }
+    const char *pic_names[4] = {"__pic__", "__PIC__", "__pie__", "__PIE__"};
+    for (int k = 0; k < (pie_macros ? 4 : 2); k++) {
+        defines->defs[defines->count].name = strdup(pic_names[k]);
+        defines->defs[defines->count].value = strdup(pic_level == 2 ? "2" : "1");
+        defines->undef[defines->count++] = 0;
+    }
+}
 
 static inline bool zc_bundled_asan(const CompileOptions *opts, ZeroCCISA isa) {
     return opts->sanitize_address && isa == ISA_X86_64 && opts->sysroot_path[0] &&

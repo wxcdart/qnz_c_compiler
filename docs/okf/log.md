@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2027-01-02 — Updated `global-data-relocs.md`
+- Sprint 1626: Joint 10.5a PIC/PIE predefined macro levels.
+
+## 2027-01-02 — Updated `global-data-relocs.md`
 - Sprint 1621: Joint 10.4d cross-ISA own-linker ET_DYN shared libraries (AArch64 and RISC-V 64)
 
 ## 2027-01-02 — Updated `ir-and-regalloc.md`

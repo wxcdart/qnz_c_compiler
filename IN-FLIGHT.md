@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1625 | [Joint 15f-1 soft-float builtins and complex review and probe](in-flight/1625.md) | Instinct compiler lane | claimed | `094b6173` | 2027-01-08T23:03:00-05:00 | 8 |
-| 1626 | [Joint 10.5a AArch32 PIC flags macros and SHT_REL audit](in-flight/1626.md) | Develop | claimed | `d8e89cd3` | 2027-01-08T23:10:00-05:00 | 9 after 1625 |
 | 1627 | [Joint 10.5b AArch32 PIC local and rodata addressing](in-flight/1627.md) | Develop | claimed | `d8e89cd3` | 2027-01-08T23:10:00-05:00 | 10 after 1626 |
 | 1628 | [Joint 10.5c AArch32 PIC GOT and PLT calls](in-flight/1628.md) | Develop | claimed | `d8e89cd3` | 2027-01-08T23:10:00-05:00 | 11 after 1627 |
 | 1629 | [Joint 10.5d AArch32 PIC switch and -c/-S parity](in-flight/1629.md) | Develop | claimed | `d8e89cd3` | 2027-01-08T23:10:00-05:00 | 12 after 1628 |

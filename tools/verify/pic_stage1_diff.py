@@ -765,6 +765,27 @@ def main():
                r_a32_s.returncode != 0 and "-shared is not supported" in r_a32_s.stderr,
                f"rc={r_a32_s.returncode} err={r_a32_s.stderr!r}")
 
+        # Joint 10.5a: __pic__/__PIC__/__pie__/__PIE__ levels (gcc parity)
+        for flag, want in (("-fpic", {"__pic__": "1", "__PIC__": "1"}),
+                           ("-fPIC", {"__pic__": "2", "__PIC__": "2"}),
+                           ("-fpie", {"__pic__": "1", "__PIC__": "1",
+                                      "__pie__": "1", "__PIE__": "1"}),
+                           ("-fPIE", {"__pic__": "2", "__PIC__": "2",
+                                      "__pie__": "2", "__PIE__": "2"})):
+            r_m = run([zerocc, "--target", "aarch32", flag, "-E", "-dM",
+                       str(probe_c)])
+            got = dict(re.findall(r"#define (__\w+__) (\d+)", r_m.stdout))
+            got = {k: v for k, v in got.items()
+                   if k in ("__pic__", "__PIC__", "__pie__", "__PIE__")}
+            record(f"aarch32-pic-macros {flag}",
+                   r_m.returncode == 0 and got == want,
+                   f"rc={r_m.returncode} got={got} want={want}")
+        r_m0 = run([zerocc, "--target", "aarch32", "-E", "-dM", str(probe_c)])
+        record("aarch32-no-pic-macros-by-default",
+               r_m0.returncode == 0 and "__PIC__" not in r_m0.stdout
+               and "__PIE__" not in r_m0.stdout,
+               f"rc={r_m0.returncode}")
+
         r_ss = run([zerocc, "-shared", "-static", str(probe_c), "-o", str(td_path / "bad1.so")])
         record("shared-static-refused",
                r_ss.returncode != 0 and "-shared and -static cannot be used together" in r_ss.stderr,

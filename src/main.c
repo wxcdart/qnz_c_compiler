@@ -350,7 +350,7 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         defines.defs[defines.count].value = strdup("1");
         defines.undef[defines.count++] = 0;
     }
-
+    zc_add_pic_defines(opts, &defines);
     for (int d = 0; d < opts->macro_opt_count; d++) {
         if (defines.count >= 128) break;
         /* Copy the option string: the caller's CompileOptions must stay

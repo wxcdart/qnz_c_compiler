@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1626: Joint 10.5a. `-fpic`/`-fPIC`/`-fpie`/`-fPIE` now define
+  `__pic__`/`__PIC__` (and `__pie__`/`__PIE__` for the PIE spellings) at
+  level 1/2 on ELF targets; bare `-pie`/`-shared` imply level 2. AArch32
+  PIC codegen follows in 1627-1630.
 - Sprint 1624: recorded the investigation of the five x86-64 ABI interop
   failures (`docs/abi5-investigation.md`). They come from a GCC 11 reference
   compiler; no compiler behavior changed.
