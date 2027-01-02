@@ -5,8 +5,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* An isolated A32-to-ARMv6-M integer lowering primitive: ALU, single
- * loads/stores and push/pop. The caller owns relocations and control flow.
+/* An isolated A32-to-ARMv6-M integer lowering primitive: ALU (including
+ * register shifts and extends), single loads/stores, push/pop and BX/BLX.
+ * The caller owns relocations and, with the slot encoders below, branches.
  * On refusal, no instruction is returned. ARMv6-M faults on unaligned
  * accesses, so the caller must only pass naturally aligned ones. Scratch
  * registers are saved just below SP, so no access may target memory below
@@ -17,5 +18,15 @@ typedef struct {
 } Armv6mSequence;
 
 bool zc_armv6m_lower(uint32_t word, Armv6mSequence *result);
+
+/* Fixed-size direct branch or call, so a target can be patched in later.
+ * The size depends only on `cond` and `link`: 2 halfwords for an
+ * unconditional slot, 3 for a conditional one. `offset` is the byte
+ * distance from the first halfword of the slot to the target.
+ *
+ * Both forms use BL for range (+-16 MB), so LR is CLOBBERED even for a
+ * plain branch: the caller must have saved LR in its prologue. False (and
+ * no output) for an odd or out-of-range offset, or cond above 14. */
+bool zc_armv6m_branch_slot(unsigned cond, int32_t offset, Armv6mSequence *result);
 
 #endif

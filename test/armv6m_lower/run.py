@@ -129,6 +129,72 @@ def memory_cases():
             yield base & 0x0FFFFFFF | cond << 28 | regs_list, (i % 16) << 28, regs()
 
 
+def shift_extend_cases():
+    rng = random.Random(1639)
+    amounts = [0, 1, 2, 7, 31, 32, 33, 63, 255, 256, 0x120, 0xFFFFFF00, 0x80000001]
+    edges = [0, 1, 0x80, 0x7F, 0x8000, 0x7FFF, 0x80000000, 0xFFFFFFFF, 0x12348081]
+    for i in range(640):
+        rd, rm, rs = (rng.choice(REGS) for _ in range(3))
+        values = [rng.choice(edges) if rng.randrange(2) else rng.getrandbits(32) for _ in REGS]
+        values[REGS.index(rs)] = rng.choice(amounts)
+        cond = 14 if i % 3 else rng.randrange(14)
+        w = cond << 28 | 0x01A00010 | (i % 2) << 20 | rd << 12 | rs << 8 | (i // 2 % 4) << 5 | rm
+        yield w, (i // 8 % 16) << 28, values
+    for op in (0x06AF0070, 0x06BF0070, 0x06EF0070, 0x06FF0070):
+        for i in range(80):
+            rd, rm = rng.choice(REGS), rng.choice(REGS)
+            values = [rng.choice(edges) if rng.randrange(2) else rng.getrandbits(32) for _ in REGS]
+            cond = 14 if i % 3 else rng.randrange(14)
+            yield cond << 28 | op | rd << 12 | rm, (i % 16) << 28, values
+
+
+def check_control(harness, assembler, dump, wd):
+    """BX/BLX and branch slots against the assembler's encoding of the same text."""
+    conds = ('eq', 'ne', 'cs', 'cc', 'mi', 'pl', 'vs', 'vc', 'hi', 'ls', 'ge', 'lt', 'gt', 'le')
+    words, lines = [], []
+    for reg in list(range(13)) + [14]:
+        for link, base in (('', 0xE12FFF10), ('l', 0xE12FFF30)):
+            words.append(base | reg)
+            lines.append(f'b{link}x r{reg}')
+    got = run(harness, data=''.join(f'{w:08x}\n' for w in words).encode()).decode().splitlines()
+    # Slot offsets around every split of the BL immediate.
+    offsets = [0, 2, 4, 6, 100, -2, -4, -100]
+    for bit in (11, 12, 22, 23):
+        offsets += [(1 << bit) + d for d in (-2, 0, 2, 4, 6)]
+        offsets += [-(1 << bit) + d for d in (-2, 0, 2, 4, 6)]
+    slots = [(c, o) for c in (14, *range(14)) for o in offsets]
+    # First and last reachable offsets, then just past them.
+    limit = 1 << 24
+    slots += [(14, -limit + 4), (14, limit + 2), (0, -limit + 6), (0, limit + 4)]
+    bad = [(14, -limit + 2), (14, limit + 4), (0, -limit + 4), (0, limit + 6), (14, 3), (15, 0)]
+    enc = run(harness, '--slots',
+              data=''.join(f'{c} {o}\n' for c, o in slots + bad).encode()).decode().splitlines()
+    if len(got) != len(words) or enc[len(slots):] != ['refused'] * len(bad):
+        raise SystemExit('control encoders lost a response or accepted a bad slot')
+    for c, o in slots:
+        if c < 14:
+            # b<inverse> over the 4-byte BL.
+            lines.append(f'b{conds[c ^ 1]}.n . + 6')
+            lines.append(f'bl . + ({o - 2})')
+        else:
+            lines.append(f'bl . + ({o})')
+    src, obj = wd / 'ctl.s', wd / 'ctl.o'
+    src.write_text('.syntax unified\n.thumb\n' + '\n'.join(lines) + '\n', encoding='ascii')
+    # ARMv6-M BL reaches +-16 MB like ARMv7-M, but GNU as limits it to +-4 MB
+    # under armv6s-m. The encodings are the same, so armv7-m is the oracle.
+    run(assembler, '-march=armv7-m', '-o', obj, src)
+    binary = wd / 'ctl.bin'
+    run(dump.replace('objdump', 'objcopy'), '-O', 'binary', '-j', '.text', obj, binary)
+    data = binary.read_bytes()
+    want = [h for row in got + enc[:len(slots)] for h in (int(x, 16) for x in row.split())]
+    have = list(struct.unpack(f'<{len(data) // 2}H', data))
+    # The section may be padded to its alignment.
+    if have[:len(want)] != want or len(have) - len(want) > 1:
+        at = next((i for i, (a, b) in enumerate(zip(want, have)) if a != b), len(want))
+        raise SystemExit(f'control encoding differs from the assembler at halfword {at}')
+    return len(words) + len(slots), len(bad)
+
+
 def literal(value):
     return value if isinstance(value, str) else f'{value:#x}'
 
@@ -196,7 +262,7 @@ def bin_tools():
 def check_disassembly(dis, enc):
     allowed = {'adds', 'adcs', 'ands', 'asrs', 'bics', 'cmn', 'cmp', 'eors', 'lsls', 'lsrs',
                'mov', 'movs', 'mrs', 'msr', 'muls', 'mvns', 'orrs', 'pop', 'push', 'sbcs', 'subs',
-               'tst', 'nop', 'uxth', 'ldr', 'str', 'ldrb', 'strb', 'ldrh', 'strh', 'ldrsb', 'ldrsh', 'add', 'sub', 'beq', 'bne', 'bcs', 'bcc', 'bmi', 'bpl', 'bvs',
+               'tst', 'nop', 'uxth', 'uxtb', 'sxth', 'sxtb', 'rors', 'ldr', 'str', 'ldrb', 'strb', 'ldrh', 'strh', 'ldrsb', 'ldrsh', 'add', 'sub', 'beq', 'bne', 'bcs', 'bcc', 'bmi', 'bpl', 'bvs',
                'bvc', 'bhi', 'bls', 'bge', 'blt', 'bgt', 'ble'}
     seen = {}
     case = None
@@ -224,13 +290,17 @@ def main():
     qemu = os.environ.get('QEMU_ARM') or shutil.which('qemu-arm') or shutil.which('qemu-arm-static')
     if not qemu:
         raise SystemExit('armv6m-lower: missing qemu-arm (set QEMU_ARM)')
-    spec = list(cases()) + list(memory_cases())
+    spec = list(cases()) + list(memory_cases()) + list(shift_extend_cases())
     # LDRD, STRD, LDM/STM other than push/pop, PC and SP transfers,
     # writeback into the transferred register or SP, shifted (non-LSL) index.
     refused = [0xE1C000D0, 0xE1C000F0, 0xE8900003, 0xE8A00003, 0xE8BD8000, 0xE92D2000,
                0xE590F000, 0xE580D000, 0xE5B00004, 0xE52D0004, 0xE7900021, 0xE6B00004,
-               0xE4B00004, 0xE59F0000, 0xEA000000, 0xEF000000, 0xEE300A00, 0xE710F110, 0xE1901F9F, 0xE1801F92,
-               0xE1A00060, 0xE12FFF1E, 0xE0800211, 0xE1A0000F, 0xF3000000]
+               0xE4B00004, 0xE59F0000, 0xEA000000,
+               # Register-shifted ADD, MUL-space MOV, rotated and 16-bit-pair extends,
+               # extend with an addend, BX PC, BX SP, MOV PC by a register shift.
+               0xE0810312, 0xE6AF0470, 0xE68F0070, 0xE6CF0070, 0xE6A10070,
+               0xE12FFF1F, 0xE12FFF1D, 0xE1A0F211, 0xEF000000, 0xEE300A00, 0xE710F110, 0xE1901F9F, 0xE1801F92,
+               0xE1A00060,  0xE0800211, 0xE1A0000F, 0xF3000000]
     with tempfile.TemporaryDirectory(prefix='zc-armv6m-') as td:
         wd = Path(td)
         harness = wd / 'probe'
@@ -241,6 +311,7 @@ def main():
         listing = run(harness, data=''.join(f'{w:08x}\n' for w in words).encode()).decode().splitlines()
         if len(listing) != len(words) or listing[len(spec):] != ['refused'] * len(refused):
             raise SystemExit('lowerer accepted an unsupported instruction or lost a response')
+        controls, bad_slots = check_control(harness, assembler, dump, wd)
         enc = []
         for w, row in zip(words[:len(spec)], listing[:len(spec)], strict=True):
             if row == 'refused':
@@ -269,7 +340,9 @@ def main():
                 diff = [(k, hex(x), hex(y)) for k, (x, y) in enumerate(zip(a, b)) if x != y]
                 raise SystemExit(f'case {i}, A32 0x{w:08x}, SP {a[15]:#x}: (index, A32, Thumb) {diff[:8]}')
     print(f'armv6m-lower: {len(spec)}/{len(spec)} register, NZCVQ, SP and memory cases passed; '
-          f'{len(refused)}/{len(refused)} unsupported words refused')
+          f'{len(refused)}/{len(refused)} unsupported words refused; '
+          f'{controls}/{controls} BX/BLX and branch-slot encodings match the assembler, '
+          f'{bad_slots}/{bad_slots} bad slots refused')
 
 
 if __name__ == '__main__':

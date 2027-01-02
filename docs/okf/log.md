@@ -4,11 +4,14 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-02T07:43:17Z
+timestamp: 2027-01-02T08:16:35Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
+
+## 2027-01-02 — Updated `isa-backends.md`
+- Sprint 1639: ARMv6-M register shifts, extends, BX/BLX and branch slots.
 
 ## 2027-01-02 — Updated `isa-backends.md`
 - Sprint 1638: ARMv6-M load, store and push/pop lowering.

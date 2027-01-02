@@ -67,6 +67,50 @@ static void data_op(Armv6mSequence *s, unsigned op, unsigned x, unsigned y) {
     }
 }
 
+/* MOV{S} Rd, Rm, <shift> Rs. Thumb shifts by a register the same way A32
+ * does (bottom byte of Rs, carry kept for a zero amount). */
+static bool lower_shift_reg(Armv6mSequence *s, uint32_t w) {
+    static const uint16_t shift[4] = {0x4080, 0x40C0, 0x4100, 0x41C0};
+    unsigned rd = (w >> 12) & 15u, rs = (w >> 8) & 15u, rm = w & 15u;
+    bool set = (w >> 20) & 1u;
+    if (rd == SP || rd == PC || rs == SP || rs == PC || rm == SP || rm == PC) return false;
+    unsigned used = (1u << rd) | (1u << rs) | (1u << rm), mask = used;
+    unsigned x = take_low(&mask), y = take_low(&mask), flags = take_low(&mask);
+    mask &= ~used;
+    emit(s, 0xB400u | mask);
+    read_flags(s, flags);
+    move(s, x, rm);
+    move(s, y, rs);
+    if (set) write_flags(s, flags); /* V and a zero-shift C pass through */
+    emit(s, shift[(w >> 5) & 3u] | (y << 3) | x);
+    if (!set) write_flags(s, flags);
+    move(s, rd, x);
+    emit(s, 0xBC00u | mask);
+    return true;
+}
+
+/* SXTH, SXTB, UXTH, UXTB without rotation. None of them touches flags. */
+static bool lower_extend(Armv6mSequence *s, uint32_t w) {
+    unsigned rd = (w >> 12) & 15u, rm = w & 15u;
+    unsigned kind = (w >> 20) & 15u; /* A SXTB, B SXTH, E UXTB, F UXTH */
+    unsigned op = kind == 0xAu ? 0xB240u : kind == 0xBu ? 0xB200u
+                : kind == 0xEu ? 0xB2C0u : 0xB280u;
+    if (rd == SP || rd == PC || rm == SP || rm == PC) return false;
+    if (rd < 8 && rm < 8) {
+        emit(s, op | (rm << 3) | rd);
+        return true;
+    }
+    unsigned used = (1u << rd) | (1u << rm), mask = used;
+    unsigned x = take_low(&mask);
+    mask &= ~used;
+    emit(s, 0xB400u | mask);
+    move(s, x, rm);
+    emit(s, op | (x << 3) | x);
+    move(s, rd, x);
+    emit(s, 0xBC00u | mask);
+    return true;
+}
+
 /* Registers used as scratch are stacked without changing flags. In the
  * generic path SP/PC operands are deliberately declined: their value is
  * address-dependent or would observe our scratch frame. */
@@ -81,7 +125,8 @@ static bool lower_dp(Armv6mSequence *s, uint32_t w) {
     if (imm && rot) v = (v >> rot) | (v << (32u - rot));
     if (unary && rn) return false;
     if (cmp && (!set || rd)) return false;
-    if (!imm && (w & 0x10u)) return false; /* register-specified shift */
+    if (!imm && (w & 0x10u)) /* register-specified shift: MOV only */
+        return op == MOV && !(w & 0x80u) && lower_shift_reg(s, w);
 
     if (!set && op == MOV && !imm && !sh && !kind && rd != PC && rm != PC) {
         move(s, rd, rm);
@@ -318,6 +363,9 @@ bool zc_armv6m_lower(uint32_t w, Armv6mSequence *result) {
     bool ok = false;
     if ((w & 0x0FB00000u) == 0x03000000u) ok = lower_move16(&s, w);
     else if ((w & 0x0FE0F0F0u) == 0x00000090u) ok = lower_mul(&s, w);
+    else if ((w & 0x0F8F03F0u) == 0x068F0070u && ((w >> 20) & 15u) >= 0xAu &&
+             (((w >> 20) & 15u) & 2u) && !(w & 0x00000C00u))
+        ok = lower_extend(&s, w);
     else if ((w & 0x0FFF0000u) == 0x092D0000u || (w & 0x0FFF0000u) == 0x08BD0000u)
         ok = lower_stack(&s, w);
     else if ((w & 0x0C000000u) == 0x04000000u ||
@@ -325,8 +373,30 @@ bool zc_armv6m_lower(uint32_t w, Armv6mSequence *result) {
         ok = lower_mem(&s, w);
     else if ((w & 0x0C000000u) == 0 && (w & 0x01900000u) != 0x01000000u)
         ok = lower_dp(&s, w);
+    else if ((w & 0x0FFFFFD0u) == 0x012FFF10u && (w & 15u) != PC) {
+        /* BX, BLX register. BLX LR is fine: LR is read before it is set. */
+        emit(&s, ((w & 0x20u) ? 0x4780u : 0x4700u) | ((w & 15u) << 3));
+        ok = (w & 15u) != SP;
+    }
     if (!ok) return false;
     if (cond < 14u) s.hw[0] = (uint16_t)(0xD000u | ((cond ^ 1u) << 8) | (s.count - 2u));
+    *result = s;
+    return true;
+}
+
+bool zc_armv6m_branch_slot(unsigned cond, int32_t offset, Armv6mSequence *result) {
+    result->count = 0;
+    if (cond > 14u || (offset & 1)) return false;
+    /* BL sits after the inverse B<cc>; its PC is its own address + 4. */
+    int64_t rel = (int64_t)offset - (cond < 14u ? 2 : 0) - 4;
+    if (rel < -(INT64_C(1) << 24) || rel > (INT64_C(1) << 24) - 2) return false;
+    uint32_t u = (uint32_t)rel;
+    uint32_t sg = (u >> 24) & 1u, i1 = (u >> 23) & 1u, i2 = (u >> 22) & 1u;
+    Armv6mSequence s = {0};
+    if (cond < 14u) emit(&s, 0xD000u | ((cond ^ 1u) << 8) | 1u);
+    emit(&s, 0xF000u | (sg << 10) | ((u >> 12) & 0x3FFu));
+    emit(&s, 0xD000u | (((i1 ^ sg) ^ 1u) << 13) | (((i2 ^ sg) ^ 1u) << 11) |
+             ((u >> 1) & 0x7FFu));
     *result = s;
     return true;
 }

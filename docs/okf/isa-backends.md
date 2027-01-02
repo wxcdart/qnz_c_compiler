@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2027-01-02T07:43:17Z
+timestamp: 2027-01-02T08:16:35Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1493,14 +1493,15 @@ saves (924).
 ## ARMv6-M groundwork (Joint 15g)
 
 `armv6m_lower.c` expands supported A32 ALU, single load/store and push/pop
-words into ARMv6-M halfwords.
+words, plus register shifts, extends and BX/BLX, into ARMv6-M halfwords.
 It is not yet routed from the AArch32 sink. Conditional words branch over
 an expansion instead of using IT. Scratch registers are saved on the
 stack; when a Thumb instruction implicitly sets flags, APSR is restored
 unless the A32 operation itself changes them. Two limits bind the caller:
 ARMv6-M faults on unaligned accesses (ARMv7 allows them), and no access may
-target memory below SP, where the scratch saves live. PC-relative and branch
-relocations, frame glue, divide and the runtime are
+target memory below SP, where the scratch saves live. Direct branches use
+fixed-size slots built on BL, so they clobber LR and need a saved LR.
+PC-relative relocations, frame glue, divide and the runtime are
 separate integration work. The ARMv6-M target remains unavailable.
 
 `make test-armv6m-lower` uses ARM binutils and QEMU user mode to compare
