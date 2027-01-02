@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1655: Joint 15h cohesion and coupling review and probe of the
+  Linux or bare-metal choice. Markdown only.
 - Sprint 1652: on AArch32, a struct passed to a function declared with ()
   is now placed as the prototyped definition expects. Float records go in
   VFP registers under the hard-float ABI, and larger records with 8-byte

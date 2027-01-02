@@ -1460,6 +1460,46 @@ Outcomes of earlier review checks:
   add and subtract (164 of 6000 targeted cases were off by one ulp before it,
   none after).
 
+## Joint 15 review and probe before 15h (Sprint 1655)
+
+**Cohesion.** The environment is decided in the option loop of
+`driver/driver_opts.h` by five separate writes of `opts->baremetal` (board
+triple, `--baremetal`, `--semihosting`, `-ffreestanding`, and a `-T` script's
+contents), plus `board_target` as a second flag meaning a real board. Two
+questions share one boolean: "do not assume a hosted C library"
+(`-ffreestanding`) and "there is no OS" (a board).
+
+**Coupling.** Consumers test the boolean directly: predefines and the hosted
+quad check in `main.c`, `tgt.hosted_linux` set at three compile entry points,
+the runtime archive name chosen twice in `driver/link_pipeline.c`,
+`driver/driver_mode_table.h` and the linker options. No ISA backend reads it.
+
+**Probe** (`ed5dde05` code, programs run under QEMU user mode).
+
+| Request | Result |
+|---|---|
+| `-ffreestanding` on a Linux target | Links and runs as a Linux program, but defines `__BAREMETAL__` and removes `__linux__` and `__unix__`. GCC keeps both |
+| `arm-eabi` | Linux program and Linux macros. GCC treats this triple as bare metal |
+| AArch64 or RV64 bare metal (`--baremetal` or `-none-`/`-elf` triple) | Link succeeds with no startup code; `return 3` from `main` segfaults |
+| x86-64, ARM, Thumb, RV32 `--baremetal` | Link with startup code |
+| Cortex-M0 (`thumbv6m`) link | Refused with an error |
+
+**Slices for 15h.**
+
+| Slice | Work |
+|---|---|
+| 15h-1 | One environment value, resolved once in the driver, read by every consumer above |
+| 15h-2 | `-eabi` triples without an OS name are bare metal |
+| 15h-3 | AArch64 and RV64 bare metal: startup and runtime archive, or a clear link error |
+| 15h-4 | Cortex-M0 `-S`, linking through zerocc and `.debug_frame` backtraces |
+| 15h-5 | Signaling NaN bits through `float` parameters and returns (call path, independent of the environment) |
+
+**Open question for 15h-1.** The 15h row says `-ffreestanding` sets the bare
+metal value. Matching GCC would instead keep a Linux target Linux
+(`__STDC_HOSTED__=0` only, Linux macros, link and runtime). Recommended:
+match GCC. Freestanding board builds still name a board triple,
+`--baremetal` or a `-T` script.
+
 ## Joint 15 design, slice 15d: RV32 soft float (Sprint 1556)
 
 **What has to be covered.** Compiling the test corpus to RV32 assembly at

@@ -216,6 +216,9 @@ Cortex-M is always bare metal. ARMv7-A, AArch64 and RISC-V can be either.
 A triple such as `arm-eabi`, with none of those three strings, is still treated
 as Linux.
 
+Under `-ffreestanding` GCC keeps `__linux__` and `__unix__` on a Linux
+target; ZeroCC removes them (probed in Sprint 1655, open in 15h).
+
 The runtime and startup archives exist for x86-64, ARMv7-A, Thumb and RV32.
 `make` builds none for AArch64 or RV64, so a bare-metal image for those has no
 startup code and its entry point is `main`: supply your own startup.
