@@ -6,8 +6,8 @@
 
 /* Owns the virtual signal.h and poll.h payloads (Sprint 1444). Feature
  * guards follow musl features.h; ARM time64 symbol names follow its __REDIR.
- * On a glibc host, headers that are not virtual (sys/wait.h, sys/select.h,
- * ucontext.h) pull glibc's bits/types after these, so the shared types use
+ * On a glibc host, headers that are not virtual (sys/wait.h) pull glibc's
+ * bits/types after these, so the shared types use
  * glibc's include guards, in both orders (Sprint 1448). */
 #define ZC_SIGNAL_SIGSET_T \
     "#ifndef __DEFINED_sigset_t\n" \

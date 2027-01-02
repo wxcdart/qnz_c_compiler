@@ -1392,7 +1392,7 @@ def check_header_precedence(scratch):
         "math.h", "errno.h", "pthread.h", "dirent.h", "signal.h", "time.h",
         "unistd.h", "sys/ioctl.h", "poll.h", "sys/stat.h", "fcntl.h",
         "sys/time.h", "limits.h", "inttypes.h", "string.h", "stdio.h", "stdlib.h",
-        "sys/select.h",
+        "sys/select.h", "ucontext.h", "sys/ucontext.h",
     )
     # Use the same data as the resolver to predict the source; the exact
     # fixed list above separately guards against accidental policy changes.

@@ -35,7 +35,7 @@ assembly; `src/zero_cc/core/preprocessor_directives.c` owns lookup.
 The configured-first names are `math.h`, `errno.h`, `pthread.h`,
 `dirent.h`, `signal.h`, `time.h`, `unistd.h`, `sys/ioctl.h`, `poll.h`,
 `sys/stat.h`, `fcntl.h`, `sys/time.h`, `limits.h`, `inttypes.h`,
-`string.h`, `stdio.h`, `stdlib.h`, and `sys/select.h` (1461). The baseline checker in
+`string.h`, `stdio.h`, `stdlib.h`, `sys/select.h`, and `ucontext.h` (1611). The baseline checker in
 `tools/verify/header_coverage.py` repeats that list independently.
 
 ### Measured coverage and gaps
@@ -991,3 +991,25 @@ constants on all five targets plus the bundled route, and
 `test/jit/virtual_statx.c` calls it at runtime. zero_rt's private Linux
 statx UAPI record in `zero_rt/linux/os.c` remains the internal translation
 shape; this is the public header surface.
+
+## Sprint 1611: ucontext record
+
+There was no virtual `ucontext.h`; the default route fell back to host
+glibc headers, which fail outright for cross targets
+(`gnu/stubs-32.h: No such file or directory`). The virtual payload
+(`virtual_headers_ucontext.h`) carries musl's per-target layouts:
+x86-64/ARM put `uc_mcontext` before `uc_sigmask`, AArch64/RISC-V after it;
+GNU/BSD mcontext forms expose `gregset_t`/`fpregset_t`/`struct sigcontext`
+and `NGREG`, other feature modes keep musl's opaque form. Sizes:
+x86-64 936, AArch64 4560, ARM 744, riscv64 960, riscv32 816.
+`getcontext`/`makecontext`/`setcontext`/`swapcontext` are declared with
+musl signatures. `ucontext.h` joins the configured-first list so a
+selected sysroot keeps its physical ucontext+signal pair; the default
+route is virtual on every target. Header coverage checks layout/type on
+five targets plus bundled, in both signal include orders;
+`test/jit/virtual_ucontext.c` checks layout/types address-only;
+makecontext/swapcontext were run AOT against glibc manually.
+Residual: musl ships the header without an implementation and
+JIT/zero_rt have no context-call provider (`zerocc --run` reports
+undefined `swapcontext`); the header surface is complete, the runtime
+provider is a separate family. `sys/ucontext.h` aliases the payload.

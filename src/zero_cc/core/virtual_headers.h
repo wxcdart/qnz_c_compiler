@@ -17,6 +17,7 @@
 #include "zero_cc/core/virtual_headers_stdlib.h"
 #include "zero_cc/core/virtual_headers_time.h"
 #include "zero_cc/core/virtual_headers_signal.h"
+#include "zero_cc/core/virtual_headers_ucontext.h"
 #include "zero_cc/core/virtual_headers_select.h"
 #include "zero_cc/core/virtual_headers_pthread.h"
 #include "zero_cc/core/virtual_headers_math.h"
@@ -738,6 +739,8 @@ static inline char* zc_virtual_header_body(const char *name, ZeroCCStdDialect di
     if (strcmp(name, "sys/select.h") == 0) return strdup(zc_builtin_sys_select_h());
     if (strcmp(name, "sys/time.h") == 0) return strdup(zc_builtin_sys_time_h());
     if (strcmp(name, "signal.h") == 0) return strdup(zc_builtin_signal_h());
+    if (strcmp(name, "ucontext.h") == 0) return strdup(zc_builtin_ucontext_h());
+    if (strcmp(name, "sys/ucontext.h") == 0) return strdup(zc_builtin_ucontext_h());
     if (strcmp(name, "float.h") == 0) return strdup(zc_builtin_float_h());
     if (strcmp(name, "stdnoreturn.h") == 0) {
         /* C11 7.2: the `noreturn` keyword. zerocc lexes `_Noreturn` natively

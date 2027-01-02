@@ -1140,6 +1140,59 @@ def check_statx_family(zc, sysroot, scratch, musl_first):
     return failures
 
 
+def check_ucontext_family(zc, sysroot, scratch, musl_first):
+    # Sprint 1611: ucontext/mcontext layout per target and declarations.
+    statements = (
+        '(void)0;\n#if defined(__x86_64__)\n'
+        '_Static_assert(sizeof(ucontext_t) == 936 && '
+        'sizeof(mcontext_t) == 256 && NGREG == 23, "x86_64 ucontext");\n'
+        '#elif defined(__aarch64__)\n'
+        '_Static_assert(sizeof(ucontext_t) == 4560 && '
+        'sizeof(mcontext_t) == 4384 && NGREG == 34, "aarch64 ucontext");\n'
+        '#elif defined(__arm__)\n'
+        '_Static_assert(sizeof(ucontext_t) == 744 && '
+        'sizeof(mcontext_t) == 84 && NGREG == 18, "arm ucontext");\n'
+        '#elif defined(__riscv) && __SIZEOF_POINTER__ == 8\n'
+        '_Static_assert(sizeof(ucontext_t) == 960 && '
+        'sizeof(mcontext_t) == 784 && NGREG == 32, "riscv64 ucontext");\n'
+        '#elif defined(__riscv)\n'
+        '_Static_assert(sizeof(ucontext_t) == 816 && '
+        'sizeof(mcontext_t) == 656 && NGREG == 32, "riscv32 ucontext");\n'
+        '#endif\n',
+        '_Static_assert(_Generic(&getcontext, int (*)(struct __ucontext *): '
+        '1, default: 0), "getcontext type");',
+        '_Static_assert(_Generic(&setcontext, '
+        'int (*)(const struct __ucontext *): 1, default: 0), '
+        '"setcontext type");',
+        '_Static_assert(_Generic(&swapcontext, int (*)(struct __ucontext *, '
+        'const struct __ucontext *): 1, default: 0), "swapcontext type");',
+        '(void)sizeof(((ucontext_t *)0)->uc_stack); '
+        '(void)sizeof(((ucontext_t *)0)->uc_sigmask);',
+    )
+    routes = [(arch, None) for arch in CORE_HEADER_TARGETS] + [("x86-64", sysroot)]
+    failures = []
+    passed = 0
+    total = 0
+    for arch, root in routes:
+        for header, after in (("ucontext.h", "#include <signal.h>"),
+                              ("signal.h", "#include <ucontext.h>")):
+            if header == "signal.h" and arch != "x86-64":
+                continue
+            total += 1
+            expected = root / "include" / header if root and header in musl_first else None
+            error = compile_header(header, statements, zc, scratch, arch,
+                                   "gnu11", features=("-D_GNU_SOURCE=1",),
+                                   sysroot=root, expected_header=expected,
+                                   after_include=after)
+            if error:
+                route = "bundled" if root else "virtual"
+                failures.append(f"ucontext family {route} {arch} {header}: {error}")
+            else:
+                passed += 1
+    print(f"ucontext family layout/type checks: {passed}/{total} passed")
+    return failures
+
+
 def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     headers = set(HEADER_TEST.findall(REGISTRY.read_text(encoding="utf-8")))
     if not headers or (VIRTUAL_ONLY | EXCLUSIONS.keys()) - headers:
@@ -1161,6 +1214,7 @@ def check_headers(zc, gcc, reference, sysroot, scratch, strict=False):
     failures.extend(check_stdlib_env_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_string_feature_modes(zc, sysroot, scratch, musl_first))
     failures.extend(check_statx_family(zc, sysroot, scratch, musl_first))
+    failures.extend(check_ucontext_family(zc, sysroot, scratch, musl_first))
     # The LP64 type checker can treat long and long long as compatible. On
     # ILP32 the wrong strtoll prototype also truncates the real musl result.
     strtoll = ('_Static_assert(_Generic(&strtoll, long long (*)(const char *, char **, int): '

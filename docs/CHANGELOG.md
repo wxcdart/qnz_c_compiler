@@ -38,6 +38,11 @@
   the program crashed or returned wrong results. External calls could only use
   `jal`. Both now use `auipc`+`jalr` when needed; relocated calls are 4 bytes
   longer.
+- Sprint 1611: virtual `<ucontext.h>` added with musl's per-target
+  `ucontext_t`/`mcontext_t` layouts and the
+  `getcontext`/`makecontext`/`setcontext`/`swapcontext` declarations.
+  Cross targets previously fell back to host glibc headers and failed;
+  a selected sysroot keeps its physical header pair.
 - Sprint 1610: virtual `<sys/stat.h>` now defines `struct statx`,
   `struct statx_timestamp`, and the `statx` declaration under
   `_GNU_SOURCE` with musl's 256-byte layout on every Linux target. The
