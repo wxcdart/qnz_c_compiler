@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1635 | [AArch32 pcs attribute mixed VFP/base signatures](in-flight/1635.md) | Develop | claimed | `e27eeae4` | 2027-01-09T01:07:50-05:00 | 1635 after 1634 |
+| 1637 | [ARMv6-M Thumb-1 lowering core with execution differential (15g first slice)](in-flight/1637.md) | Instinct compiler lane | claimed | `1ddbd151` | 2027-01-09T01:57:00-05:00 | 1637 |
 
 ## Parked claims
 
