@@ -132,6 +132,33 @@ static bool lower_extend(Armv6mSequence *s, uint32_t w) {
     return true;
 }
 
+/* ADD Rd, SP, #v without S, for any Rd but SP and PC. */
+static bool lower_sp_address(Armv6mSequence *s, unsigned rd, uint32_t v) {
+    if (rd < 8 && v <= 1020 && !(v & 3u)) {
+        emit(s, 0xA800u | (rd << 8) | (v >> 2));
+        return true;
+    }
+    unsigned mask = 1u << rd;
+    unsigned x = take_low(&mask);
+    if (v <= 1016 && !(v & 3u)) { /* +4 undoes the scratch push */
+        emit(s, 0xB400u | (1u << x));
+        emit(s, 0xA800u | (x << 8) | ((v + 4u) >> 2));
+        move(s, rd, x);
+        emit(s, 0xBC00u | (1u << x));
+        return true;
+    }
+    unsigned flags = take_low(&mask);
+    mask = (1u << x) | (1u << flags);
+    emit(s, 0xB400u | mask);
+    read_flags(s, flags);
+    constant(s, x, v + 8u);
+    emit(s, 0x4400u | (SP << 3) | x); /* add x,sp */
+    write_flags(s, flags);
+    move(s, rd, x);
+    emit(s, 0xBC00u | mask);
+    return true;
+}
+
 /* Registers used as scratch are stacked without changing flags. In the
  * generic path SP/PC operands are deliberately declined: their value is
  * address-dependent or would observe our scratch frame. */
@@ -167,10 +194,8 @@ static bool lower_dp(Armv6mSequence *s, uint32_t w) {
         } while (v);
         return true;
     }
-    if (!set && imm && op == ADD && rn == SP && rd < 8 && v <= 1020 && !(v & 3u)) {
-        emit(s, 0xA800u | (rd << 8) | (v >> 2));
-        return true;
-    }
+    if (!set && imm && op == ADD && rn == SP && rd != SP && rd != PC)
+        return lower_sp_address(s, rd, v);
     if ((!cmp && (rd == SP || rd == PC)) ||
         (!unary && (rn == SP || rn == PC)) || (!imm && (rm == SP || rm == PC))) return false;
     if (set && logical && imm && rot) return false; /* shifter carry */
@@ -403,7 +428,14 @@ bool zc_armv6m_lower(uint32_t w, Armv6mSequence *result) {
     if (cond == 15u) return false;
     if (cond < 14u) emit(&s, 0); /* inverse condition, patched after lowering */
     bool ok = false;
-    if ((w & 0x0FB00000u) == 0x03000000u) ok = lower_move16(&s, w);
+    unsigned flag_reg = (w >> 12) & 15u;
+    if ((w & 0x0FFF0FFFu) == 0x010F0000u && flag_reg != SP && flag_reg != PC) {
+        read_flags(&s, flag_reg); /* MRS Rd, CPSR: only APSR exists here */
+        ok = true;
+    } else if ((w & 0x0FFFFFF0u) == 0x0128F000u && (w & 15u) != SP && (w & 15u) != PC) {
+        write_flags(&s, w & 15u); /* MSR CPSR_f, Rm */
+        ok = true;
+    } else if ((w & 0x0FB00000u) == 0x03000000u) ok = lower_move16(&s, w);
     else if ((w & 0x0FE0F0F0u) == 0x00000090u) ok = lower_mul(&s, w);
     else if ((w & 0x0FF000F0u) == 0x00200090u) ok = lower_mla(&s, w);
     else if ((w & 0x0F8F03F0u) == 0x068F0070u && ((w >> 20) & 15u) >= 0xAu &&

@@ -1237,6 +1237,9 @@ validation. ARMv6-M remains rejected until those paths are ready.
 `-S`, the ARMv6-M `zero_rt` (divide and 64-bit helpers come from libgcc since
 1641), linking,
 unaligned and packed access, and `-g`.
+1643 added the M0 runtime archive and 1644 soft float. Left now: `-S`,
+linking, unaligned and packed access, `-g`, and running the armv6m tests in
+hosted CI.
 
 Notes from the 15e-15h review, to apply in those slices:
 - 15f and 15g share one lowering for cores without hardware divide or multiply.

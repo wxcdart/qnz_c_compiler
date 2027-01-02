@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2027-01-02T09:31:25Z
+timestamp: 2027-01-02T10:09:22Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -411,3 +411,6 @@ flowchart TD
 `thumb/v6-m` `libgcc.a`. `heap.c` replaces its compare-and-swap lock with a
 volatile flag under `__ARM_ARCH_6M__`, because ARMv6-M has no exclusives.
 `make test-armv6m-exec` runs its heap and string routines under QEMU user mode.
+
+M0 programs that use `float` or `double` (Sprint 1644) take the `__aeabi`
+helpers from `libgcc.a`. The archive has no floating-point math.

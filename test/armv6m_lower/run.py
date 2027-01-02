@@ -154,6 +154,18 @@ def shift_extend_cases():
             values = [rng.choice(edges) if rng.randrange(2) else rng.getrandbits(32) for _ in REGS]
             cond = 14 if i % 3 else rng.randrange(14)
             yield cond << 28 | op | rd << 12 | rm, (i % 16) << 28, values
+    # ADD Rd, SP, #v for every Rd, across each way it is lowered.
+    for i, (v, imm12) in enumerate(((0, 0), (3, 3), (28, 28), (255, 255), (1016, 0xFFE),
+                                    (1020, 0xFFF), (1024, 0xB01), (4096, 0xA01))):
+        for rd in REGS:
+            values = [rng.getrandbits(32) for _ in REGS]
+            cond = 14 if (i + rd) % 3 else (i + rd) % 14
+            yield cond << 28 | 0x028D0000 | rd << 12 | imm12, (rd + i) % 16 << 28, values
+    # MSR APSR_nzcvq, Rm, as the soft-float expansion restores flags.
+    for rm in REGS * 4:
+        values = [rng.getrandbits(32) for _ in REGS]
+        values[REGS.index(rm)] = rng.randrange(16) << 28
+        yield 0xE128F000 | rm, rng.randrange(16) << 28, values
 
 
 def check_control(harness, assembler, dump, wd):

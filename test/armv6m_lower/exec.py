@@ -21,7 +21,6 @@ SRC = ROOT / 'test/armv6m_lower/exec'
 STRING_C = ROOT / 'zero_rt/core/string.c'
 ZC = ['--target=thumbv6m-none-eabi', '-mcpu=cortex-m0', '-ffreestanding']
 REFUSALS = {
-    'float': 'float f(float a) { return a + 1; }',
     'packed struct': 'struct __attribute__((packed)) p { char c; int v; };',
     'pragma pack': '#pragma pack(1)\nstruct p { char c; int v; };',
 }
@@ -62,13 +61,13 @@ def main():
             sh(gcc, *m0, '-print-libgcc-file-name').stdout.strip()
 
         def build_and_run(objects):
-            # libgcc supplies the divide, long multiply and shift helpers.
+            # libgcc supplies the integer and floating-point helpers.
             sh(ld, '-o', wd / 'a.elf', start, *objects, libgcc)
             return sh(qemu, '-cpu', 'cortex-m0', wd / 'a.elf', check=False).returncode
 
         runs = 0
         for name, gcc_side in (('basic', None), ('wide', None), ('mixed_zc', 'mixed_gcc'),
-                               ('strings', 'zero_rt')):
+                               ('float_zc', 'float_gcc'), ('strings', 'zero_rt')):
             # Reference: everything built by GCC.
             objects = []
             for part in filter(None, (name, gcc_side)):

@@ -215,6 +215,11 @@ void aarch32_emit_load_fp_rodata(ZeroCCCompiler *c, int dst_reg, size_t rodata_o
         aarch32_emit_load_fp(c, dst_reg, scratch, 0);
         return;
     }
+    if (c->tgt.is_v6m) {
+        aarch32_v6m_lea_rodata(c, scratch, rodata_offset);
+        aarch32_emit_load_fp(c, dst_reg, scratch, 0);
+        return;
+    }
     uint32_t r = (uint32_t)(scratch & 0xF);
     uint16_t lo16 = (uint16_t)(rodata_offset & 0xFFFF);
     uint16_t hi16 = (uint16_t)((rodata_offset >> 16) & 0xFFFF);

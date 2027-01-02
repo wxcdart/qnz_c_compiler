@@ -4,11 +4,17 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-02T09:31:25Z
+timestamp: 2027-01-02T10:09:22Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
+
+## 2027-01-02 — Updated `zero-rt.md`
+- Sprint 1644: where M0 float helpers come from.
+
+## 2027-01-02 — Updated `target-model.md`
+- Sprint 1644: soft float on Cortex-M0.
 
 ## 2027-01-02 — Updated `zero-rt.md`
 - Sprint 1643: Cortex-M0 bare-metal zero_rt archive.

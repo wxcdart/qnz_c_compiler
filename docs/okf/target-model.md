@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-02T09:31:25Z
+timestamp: 2027-01-02T09:54:27Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -67,14 +67,16 @@ replaces it.
   or a matching triple. M4 has a single-precision FPU and ZeroCC computes in
   double. On ARM, vector types also use FP registers and are refused.
 - ARMv6-M and ARMv8-M Baseline (`cortex-m0`, `m0plus`, `m1`, `m23`,
-  `thumbv6m`) get ARMv6-M code for freestanding integer objects (Sprint 1640).
-  `-S`, `-g`, PIC, linking, hosted targets, floating point and packed or
-  `#pragma pack` structs are errors. There is no M0 `zero_rt`. Divide, modulo,
+  `thumbv6m`) get ARMv6-M code for freestanding objects (Sprint 1640).
+  `-S`, `-g`, PIC, linking, hosted targets, hard float and packed or
+  `#pragma pack` structs are errors. `float` and `double` are soft float
+  (Sprint 1644), with the limits in the ARM soft float section below; the
+  `__aeabi` helpers come from the same `libgcc.a`. Divide, modulo,
   long multiply and 64-bit divide and shifts call the libgcc/AEABI helpers
   (Sprint 1641), so the link needs the `thumb/v6-m` `libgcc.a`; as with GCC
   freestanding, it must also supply `memcpy`/`memset`
   `zero_rt_baremetal_v6m.a` (Sprint 1643) has startup, UART, OS layer, exit,
-  errno, string and heap; there is no M0 float, stdio, int128 or atomics build.
+  errno, string and heap; there is no M0 float math, stdio, int128 or atomics build.
   Its heap lock is a plain flag, safe against interrupts on one core, not
   against preemptive threads. Its semihosting output and board startup are
   untested. Atomic loads and barriers work; atomic stores and
@@ -118,8 +120,10 @@ helpers.
 `make test-soft-float` and the CI ILP32 job compare such programs with GCC
 (hard float inside functions, `softfp` across calls) under `qemu-arm`, after `tools/check_thumb_softfp.sh` finds no VFP instruction or
 hard-float mark in each object. The QEMU core is A-profile, which would also
-run a stray VFP instruction, so the scan is the guard. **Nothing here has run
-on Cortex-M hardware or a Cortex-M emulator.**
+run a stray VFP instruction, so the scan is the guard. For Cortex-M0,
+`make test-armv6m-exec` also runs float and double arithmetic, comparisons,
+conversions and mixed GCC calls under `qemu-arm -cpu cortex-m0`. **Nothing here
+has run on Cortex-M hardware or a system emulator.**
 
 ## RV32 soft float (Sprints 1559 and 1561)
 

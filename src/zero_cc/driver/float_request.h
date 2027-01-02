@@ -131,14 +131,15 @@ static __attribute__((unused)) int zc_resolve_float_request(CompileOptions *opts
             if ((!opts->emit_object && !opts->emit_preproc) || opts->emit_asm || !opts->baremetal || opts->debug_info ||
                 opts->pic_flag || opts->is_shared || (fa && strstr(fa, "=hard"))) {
                 fprintf(stderr, "zerocc: error: '%s' (ARMv6-M or ARMv8-M Baseline) supports only "
-                                "freestanding integer objects: -c -ffreestanding, without -S, "
+                                "freestanding soft-float objects: -c -ffreestanding, without -S, "
                                 "-g, PIC or hard float\n", core);
                 return -1;
             }
             opts->v6m = 1;
             opts->is_thumb = 0;
             opts->no_fpu = core;
-            opts->soft_float_ok = 0;
+            /* Base AAPCS only, as for the FPU-less cores below. */
+            opts->soft_float_ok = !(fa && strstr(fa, "=softfp"));
             return 0;
         }
         const char *m = zc_names_any(opts->mcpu_arg, mprofile) ? opts->mcpu_arg

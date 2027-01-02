@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1644: Joint 15g. Cortex-M0 objects accept `float` and `double`
+  as soft float, through the `__aeabi` helpers in the M0 `libgcc.a`.
+
 - Sprint 1643: Joint 15g. A Cortex-M0 bare-metal runtime archive,
   `zero_rt_baremetal_v6m.a` (startup, UART, OS layer, exit, errno, string,
   heap). The semihosting builtin now uses `bkpt 0xab` on ARMv6-M.
