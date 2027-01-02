@@ -18,6 +18,7 @@ from run import bin_tools  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / 'test/armv6m_lower/exec'
+STRING_C = ROOT / 'zero_rt/core/string.c'
 ZC = ['--target=thumbv6m-none-eabi', '-mcpu=cortex-m0', '-ffreestanding']
 REFUSALS = {
     'float': 'float f(float a) { return a + 1; }',
@@ -31,6 +32,14 @@ def sh(*args, check=True):
     if check and r.returncode:
         raise SystemExit(f'{args[0]} exited {r.returncode}: {args}\n{r.stdout}{r.stderr}')
     return r
+
+
+def check_v6m(dump, obj, what):
+    """BL, MRS, MSR and DMB are the only 32-bit ARMv6-M instructions emitted."""
+    for line in sh(dump, '-d', obj).stdout.splitlines():
+        m = re.match(r'^\s*[0-9a-f]+:\s+[0-9a-f]{4} [0-9a-f]{4}\s+(\S+)', line)
+        if m and m[1] not in ('bl', 'mrs', 'msr', 'dmb'):
+            raise SystemExit(f'{what}: not ARMv6-M: {line}')
 
 
 def main():
@@ -58,22 +67,27 @@ def main():
             return sh(qemu, '-cpu', 'cortex-m0', wd / 'a.elf', check=False).returncode
 
         runs = 0
-        for name, gcc_side in (('basic', None), ('wide', None), ('mixed_zc', 'mixed_gcc')):
+        for name, gcc_side in (('basic', None), ('wide', None), ('mixed_zc', 'mixed_gcc'),
+                               ('strings', 'zero_rt')):
             # Reference: everything built by GCC.
             objects = []
             for part in filter(None, (name, gcc_side)):
-                sh(gcc, *m0, '-O1', '-c', SRC / f'{part}.c', '-o', wd / f'ref_{part}.o')
+                source = STRING_C if part == 'zero_rt' else SRC / f'{part}.c'
+                sh(gcc, *m0, '-O1', '-c', source, '-o', wd / f'ref_{part}.o')
                 objects.append(wd / f'ref_{part}.o')
             want = build_and_run(objects)
             for level in range(4):
                 obj = wd / f'{name}{level}.o'
                 sh(zerocc, *ZC, f'-O{level}', '-c', SRC / f'{name}.c', '-o', obj)
-                # Only BL may be a 32-bit instruction in compiler output.
-                for line in sh(dump, '-d', obj).stdout.splitlines():
-                    m = re.match(r'^\s*[0-9a-f]+:\s+[0-9a-f]{4} [0-9a-f]{4}\s+(\S+)', line)
-                    if m and m[1] not in ('bl', 'mrs', 'msr'):
-                        raise SystemExit(f'{name} -O{level}: not ARMv6-M: {line}')
-                got = build_and_run([obj] + objects[1:])
+                check_v6m(dump, obj, f'{name} -O{level}')
+                support = objects[1:]
+                if gcc_side == 'zero_rt':  # the runtime is zerocc-built too
+                    rt = wd / f'string{level}.o'
+                    sh(zerocc, *ZC, f'-O{level}', '-I', ROOT / 'zero_rt', '-c', STRING_C,
+                       '-o', rt)
+                    check_v6m(dump, rt, f'string.c -O{level}')
+                    support = [rt]
+                got = build_and_run([obj] + support)
                 if got != want:
                     raise SystemExit(f'{name} -O{level}: exit {got}, GCC reference {want}')
                 runs += 1

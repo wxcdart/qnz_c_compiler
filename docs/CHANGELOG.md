@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1642: Joint 15g. Cortex-M0 can negate 64-bit values and emit memory
+  barriers (both were refused). `zero_rt/core/string.c` built for M0 matches
+  GCC when run.
+
 - Sprint 1641: Joint 15g. Cortex-M0 objects now compile division, modulo,
   64-bit multiply, divide and shifts as calls to the libgcc/AEABI helpers.
   Link with the `thumb/v6-m` `libgcc.a`. Before, division and 64-bit multiply

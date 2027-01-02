@@ -35,8 +35,6 @@ def cases():
              0xFFFFFFFF, 0x01234567, 0x99ABCDEF]
     rng = random.Random(1637)
     for op in range(16):
-        if op == 7:  # RSC not yet supported
-            continue
         for i in range(160):
             s = int(i % 2 == 0 or 8 <= op <= 11)
             n = 0 if op in (13, 15) else rng.choice(REGS)

@@ -32,6 +32,14 @@ int main(void) {
         int product;
         h = mix(h, (unsigned)__builtin_mul_overflow(sv[i], 46341, &product));
     }
+    static int flag; /* load and store barriers (DMB) */
+    for (int i = 0; i < 7; i++) {
+        long long n = (long long)wv[i];
+        h = mix(h, (unsigned long long)-n); /* 64-bit negation (RSC) */
+        flag = (int)h;
+        __sync_synchronize();
+        h += (unsigned)__atomic_load_n(&flag, __ATOMIC_ACQUIRE);
+    }
     for (int s = 0; s < 64; s++) {
         h = mix(h, wv[5] << s);
         h = mix(h, wv[5] >> s);

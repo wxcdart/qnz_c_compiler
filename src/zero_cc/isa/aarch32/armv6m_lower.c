@@ -171,7 +171,7 @@ static bool lower_dp(Armv6mSequence *s, uint32_t w) {
         emit(s, 0xA800u | (rd << 8) | (v >> 2));
         return true;
     }
-    if (op == RSC || (!cmp && (rd == SP || rd == PC)) ||
+    if ((!cmp && (rd == SP || rd == PC)) ||
         (!unary && (rn == SP || rn == PC)) || (!imm && (rm == SP || rm == PC))) return false;
     if (set && logical && imm && rot) return false; /* shifter carry */
     if (!imm && kind == 3) return false;           /* ROR and RRX */
@@ -204,8 +204,14 @@ static bool lower_dp(Armv6mSequence *s, uint32_t w) {
     /* Arithmetic ignores shifter carry. For logical flag-setting ops, a
      * shifted register contributes C and only the ALU op contributes N/Z. */
     if (set && (!logical || imm || (!sh && !kind))) write_flags(s, flags);
-    if (op == ADC || op == SBC) {
+    if (op == ADC || op == SBC || op == RSC) {
         if (!set) write_flags(s, flags); /* incoming carry is an input */
+    }
+    if (op == RSC) { /* SBC with the operands exchanged */
+        unsigned left = y;
+        y = x;
+        x = left;
+        op = SBC;
     }
     data_op(s, op, x, y);
     if (!set) write_flags(s, flags);
@@ -388,6 +394,12 @@ bool zc_armv6m_lower(uint32_t w, Armv6mSequence *result) {
     Armv6mSequence s = {0};
     unsigned cond = w >> 28;
     result->count = 0;
+    if (w == 0xF57FF05Fu) { /* DMB SY */
+        emit(&s, 0xF3BFu);
+        emit(&s, 0x8F5Fu);
+        *result = s;
+        return true;
+    }
     if (cond == 15u) return false;
     if (cond < 14u) emit(&s, 0); /* inverse condition, patched after lowering */
     bool ok = false;
