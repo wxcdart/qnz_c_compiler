@@ -1234,7 +1234,8 @@ divide helpers and the ARMv6-M runtime, followed by mixed GCC links and boot
 validation. ARMv6-M remains rejected until those paths are ready.
 
 1640 wired freestanding integer `-c` objects for Cortex-M0. Left for 15g:
-`-S`, divide and 64-bit multiply helpers, the ARMv6-M `zero_rt`, linking,
+`-S`, the ARMv6-M `zero_rt` (divide and 64-bit helpers come from libgcc since
+1641), linking,
 unaligned and packed access, and `-g`.
 
 Notes from the 15e-15h review, to apply in those slices:

@@ -806,7 +806,7 @@ void aarch32_emit_call(ZeroCCCompiler *c, const char *func_name) {
     if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
         ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
         r->text_patch_offset = patch_pos;
-        snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", func_name);
+        snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", c->tgt.is_v6m ? aarch32_v6m_helper(func_name) : func_name);
         r->is_call = 1;
     }
 }

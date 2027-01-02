@@ -20,10 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / 'test/armv6m_lower/exec'
 ZC = ['--target=thumbv6m-none-eabi', '-mcpu=cortex-m0', '-ffreestanding']
 REFUSALS = {
-    'division': 'int f(int a, int b) { return a / b; }',
-    'modulo': 'int f(int a, int b) { return a % b; }',
     'float': 'float f(float a) { return a + 1; }',
-    'wide multiply': 'long long f(long long a) { return a * a; }',
     'packed struct': 'struct __attribute__((packed)) p { char c; int v; };',
     'pragma pack': '#pragma pack(1)\nstruct p { char c; int v; };',
 }
@@ -52,12 +49,16 @@ def main():
         start = wd / 'start.o'
         sh(assembler, '-march=armv6s-m', '-o', start, SRC / 'start.s')
 
+        libgcc = os.environ.get('ARM_V6M_LIBGCC') or \
+            sh(gcc, *m0, '-print-libgcc-file-name').stdout.strip()
+
         def build_and_run(objects):
-            sh(ld, '-o', wd / 'a.elf', start, *objects)
+            # libgcc supplies the divide, long multiply and shift helpers.
+            sh(ld, '-o', wd / 'a.elf', start, *objects, libgcc)
             return sh(qemu, '-cpu', 'cortex-m0', wd / 'a.elf', check=False).returncode
 
         runs = 0
-        for name, gcc_side in (('basic', None), ('mixed_zc', 'mixed_gcc')):
+        for name, gcc_side in (('basic', None), ('wide', None), ('mixed_zc', 'mixed_gcc')):
             # Reference: everything built by GCC.
             objects = []
             for part in filter(None, (name, gcc_side)):

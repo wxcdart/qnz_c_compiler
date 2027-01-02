@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2027-01-02T08:37:47Z
+timestamp: 2027-01-02T08:56:54Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -1511,7 +1511,10 @@ individual instruction sequences, not compiler output or bare-metal boot.
 
 Wiring: every ARMv6-M function keeps a frame because branch slots use BL.
 Symbol addresses load from an inline literal word with `R_ARM_ABS32`; calls
-use `R_ARM_THM_CALL`. A word with no lowering is a compile error. `make
+use `R_ARM_THM_CALL`. SDIV, UDIV, UMULL and SMULL become calls to
+`__aeabi_idiv`, `__aeabi_uidiv` and `__aeabi_lmul` with other registers and
+flags preserved, and the `zc_*` 64-bit helper calls are renamed to their
+libgcc equivalents. A word with no lowering is a compile error. `make
 test-armv6m-exec` runs compiled programs and a mixed GCC link on an emulated
 Cortex-M0.
 

@@ -22,6 +22,8 @@
  * ========================================================================= */
 void aarch32_emit_as_thumb(ZeroCCCompiler *c, uint32_t insn);
 void aarch32_emit_as_v6m(ZeroCCCompiler *c, uint32_t insn);
+const char *aarch32_v6m_helper(const char *name);
+void aarch32_emit_call(ZeroCCCompiler *c, const char *func_name);
 size_t aarch32_v6m_patch(ZeroCCCompiler *c, size_t at, size_t target);
 void aarch32_v6m_lea_rodata(ZeroCCCompiler *c, int rd, size_t rodata_offset);
 size_t aarch32_v6m_pool(ZeroCCCompiler *c, int rd);

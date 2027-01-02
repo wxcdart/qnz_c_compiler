@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1641: Joint 15g. Cortex-M0 objects now compile division, modulo,
+  64-bit multiply, divide and shifts as calls to the libgcc/AEABI helpers.
+  Link with the `thumb/v6-m` `libgcc.a`. Before, division and 64-bit multiply
+  were refused and 64-bit divide and shifts referred to helpers that have no
+  ARMv6-M build.
+
 - Sprint 1640: Joint 15g. `-mcpu=cortex-m0` (and the other ARMv6-M names) now
   produce object files for freestanding integer C with `-c -ffreestanding`.
   Floating point, division, 64-bit multiply, packed structs, `-S`, `-g`, PIC

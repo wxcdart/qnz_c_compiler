@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-02T08:37:47Z
+timestamp: 2027-01-02T08:56:54Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -68,10 +68,11 @@ replaces it.
   double. On ARM, vector types also use FP registers and are refused.
 - ARMv6-M and ARMv8-M Baseline (`cortex-m0`, `m0plus`, `m1`, `m23`,
   `thumbv6m`) get ARMv6-M code for freestanding integer objects (Sprint 1640).
-  `-S`, `-g`, PIC, linking, hosted targets, floating point, division, 64-bit
-  multiply and packed or `#pragma pack` structs are errors. There is no M0
-  `zero_rt`: 64-bit shifts and similar helper calls, and `memcpy`/`memset`,
-  must come from the link. A typedef lowered to `aligned(1)` still produces a
+  `-S`, `-g`, PIC, linking, hosted targets, floating point and packed or
+  `#pragma pack` structs are errors. There is no M0 `zero_rt`. Divide, modulo,
+  long multiply and 64-bit divide and shifts call the libgcc/AEABI helpers
+  (Sprint 1641), so the link needs the `thumb/v6-m` `libgcc.a`; as with GCC
+  freestanding, it must also supply `memcpy`/`memset`. A typedef lowered to `aligned(1)` still produces a
   word access, which faults. Checked by `make test-armv6m-exec` under QEMU
   user mode, not on a board.
 

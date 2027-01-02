@@ -1,6 +1,7 @@
 /* ARMv6-M object emission: the code generator emits A32 words and they are
  * lowered here. A word with no lowering is a compile error, never a wrong
  * object. */
+#include <string.h>
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
 #include "zero_cc/isa/aarch32/armv6m_lower.h"
 #include "zero_cc/semantic/diagnostics.h"
@@ -17,7 +18,79 @@ static void v6m_fail(ZeroCCCompiler *c, const char *what, uint32_t detail) {
                                fn, what, (unsigned)detail);
 }
 
+static void v6m_word(ZeroCCCompiler *c, uint32_t insn) {
+    Armv6mSequence s;
+    if (zc_armv6m_lower(insn, &s)) v6m_put(c, &s);
+    else v6m_fail(c, "this operation", insn);
+}
+
+/* ZeroCC's own 64-bit helpers have no ARMv6-M build; the libgcc ones take the
+ * same arguments and return in the same registers. */
+const char *aarch32_v6m_helper(const char *name) {
+    static const char *const map[][2] = {
+        {"zc_udiv64", "__udivdi3"}, {"zc_sdiv64", "__divdi3"},
+        {"zc_umod64", "__umoddi3"}, {"zc_smod64", "__moddi3"},
+        {"zc_shl64", "__ashldi3"}, {"zc_shr64", "__lshrdi3"},
+        {"zc_sar64", "__ashrdi3"}};
+    for (size_t i = 0; i < sizeof map / sizeof map[0]; i++)
+        if (strcmp(name, map[i][0]) == 0) return map[i][1];
+    return name;
+}
+
+/* A divide or long multiply in the middle of A32 code: call the helper and
+ * leave every other register and the flags as the A32 instruction would.
+ * `hi` is -1 for a single result; `widen` extends both operands to 64 bits
+ * (0 none, 1 zero, 2 sign). */
+static void v6m_helper_op(ZeroCCCompiler *c, const char *name, int lo, int hi,
+                          unsigned a, unsigned b, int widen) {
+    if (a >= 13 && a != 14) { v6m_fail(c, "this operand", a); return; }
+    if (b >= 13 && b != 14) { v6m_fail(c, "this operand", b); return; }
+    v6m_word(c, 0xE92D503Fu);            /* push {r0-r5, r12, lr} */
+    v6m_word(c, 0xE52D0004u | (b << 12)); /* push {b}; push {a} */
+    v6m_word(c, 0xE52D0004u | (a << 12));
+    v6m_word(c, 0xE49D0004u);            /* pop {r0} */
+    if (widen) {
+        v6m_word(c, 0xE49D2004u);        /* pop {r2} */
+        if (widen == 2) {
+            thumb_emit_u16(c, 0x17C1);   /* asrs r1, r0, #31 */
+            thumb_emit_u16(c, 0x17D3);   /* asrs r3, r2, #31 */
+        } else {
+            thumb_emit_u16(c, 0x2100);   /* movs r1, #0 */
+            thumb_emit_u16(c, 0x2300);   /* movs r3, #0 */
+        }
+    } else {
+        v6m_word(c, 0xE49D1004u);        /* pop {r1} */
+    }
+    thumb_emit_u32(c, 0xF3EF, 0x8400);   /* mrs r4, apsr */
+    aarch32_emit_call(c, name);
+    thumb_emit_u32(c, 0xF384, 0x8800);   /* msr apsr, r4 */
+    /* A saved register gets its result in the stack slot it pops from. */
+    int dst[2] = {lo, hi};
+    for (int k = 0; k < 2; k++) {
+        int d = dst[k];
+        if (d < 0) continue;
+        int slot = d <= 5 ? d : d == 12 ? 6 : d == 14 ? 7 : -1;
+        if (slot >= 0)
+            thumb_emit_u16(c, (uint16_t)(0x9000 | (k << 8) | slot)); /* str rk,[sp] */
+        else
+            thumb_emit_u16(c, (uint16_t)(0x4600 | ((d & 8) << 4) | (k << 3) | (d & 7)));
+    }
+    v6m_word(c, 0xE8BD503Fu);            /* pop {r0-r5, r12, lr} */
+}
+
 void aarch32_emit_as_v6m(ZeroCCCompiler *c, uint32_t insn) {
+    unsigned hi = (insn >> 16) & 15u, lo = (insn >> 12) & 15u;
+    unsigned rs = (insn >> 8) & 15u, rm = insn & 15u;
+    if ((insn & 0xFFD0F0F0u) == 0xE710F010u) { /* SDIV, UDIV: Rd is `hi` */
+        v6m_helper_op(c, insn & 0x00200000u ? "__aeabi_uidiv" : "__aeabi_idiv",
+                      (int)hi, -1, rm, rs, 0);
+        return;
+    }
+    if ((insn & 0xFFB000F0u) == 0xE0800090u) { /* UMULL, SMULL */
+        v6m_helper_op(c, "__aeabi_lmul", (int)lo, (int)hi, rm, rs,
+                      insn & 0x00400000u ? 2 : 1);
+        return;
+    }
     Armv6mSequence s;
     if (zc_armv6m_lower(insn, &s)) v6m_put(c, &s);
     else v6m_fail(c, "this operation", insn);
