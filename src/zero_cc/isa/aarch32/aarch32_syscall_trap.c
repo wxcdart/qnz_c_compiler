@@ -639,13 +639,20 @@ static void aarch32_emit_branch_to(ZeroCCCompiler *c, size_t target, bool link) 
 
 void zero_cc_aarch32_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     if (nf->has_variadic_chain) {
-        arm32_emit_u32(c, 0xE300C000u); /* movw ip, #0 */
-        arm32_emit_u32(c, 0xE340C000u); /* movt ip, #0 */
+        size_t patch;
+        if (c->opts.pic_mode) {
+            patch = zc_arm_emit_pic_pool_reg(c, 12, false, c->tgt.is_thumb ? -8 : -12);
+        } else {
+            arm32_emit_u32(c, 0xE300C000u); /* movw ip, #0 */
+            arm32_emit_u32(c, 0xE340C000u); /* movt ip, #0 */
+            patch = me_get_offset(c) - 4;
+        }
         if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
             ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
-            r->text_patch_offset = me_get_offset(c) - 4;
+            r->text_patch_offset = patch;
             snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", nf->tramp_ctx_name);
             r->is_call = false;
+            r->addr_mat_kind = c->opts.pic_mode ? 1 : 0; /* RIP_REL */
         } else zero_cc_reloc_overflow_note(c);
         aarch32_emit_branch_to(c, nf->text_offset, false); /* b */
         return;
@@ -817,14 +824,21 @@ tramp_frame:;
         aarch32_emit_store(c, 12, 11, -(int32_t)(entry_st_off + 4 * s));
     }
 
-    /* Load ctx base into r14 (lr) via movw/movt with reloc */
-    arm32_emit_u32(c, 0xE300E000u); /* movw lr, #0 */
-    arm32_emit_u32(c, 0xE340E000u); /* movt lr, #0 */
+    /* Load ctx base into r14 (lr): REL32 pool under PIC, else movw/movt */
+    size_t ctx_patch;
+    if (c->opts.pic_mode) {
+        ctx_patch = zc_arm_emit_pic_pool_reg(c, 14, false, c->tgt.is_thumb ? -8 : -12);
+    } else {
+        arm32_emit_u32(c, 0xE300E000u); /* movw lr, #0 */
+        arm32_emit_u32(c, 0xE340E000u); /* movt lr, #0 */
+        ctx_patch = me_get_offset(c) - 4;
+    }
     if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
         ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
-        r->text_patch_offset = me_get_offset(c) - 4;
+        r->text_patch_offset = ctx_patch;
         snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", nf->tramp_ctx_name);
         r->is_call = false;
+        r->addr_mat_kind = c->opts.pic_mode ? 1 : 0; /* RIP_REL */
     } else {
         zero_cc_reloc_overflow_note(c);
     }

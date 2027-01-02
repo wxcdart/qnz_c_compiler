@@ -220,6 +220,14 @@ static inline int linker_reloc_arm(ZcLink *L, uint8_t *site, uint32_t type,
             site[b] = (uint8_t)(off >> (8 * b));
         return 0;
     }
+    case 96: /* R_ARM_GOT_PREL: GOT slot VA + A - P (Joint 10.5c) */
+    {
+        uint32_t off = linker_arm_got_slot(L, (uint32_t)S);
+        uint32_t val = (uint32_t)((int64_t)(L->outsec[2].vma + off) + A - (int64_t)P);
+        for (int b = 0; b < 4; b++)
+            site[b] = (uint8_t)(val >> (8 * b));
+        return 0;
+    }
     case 1:  /* R_ARM_PC24 */
     case 28: /* R_ARM_CALL */
     case 29: /* R_ARM_JUMP24 */

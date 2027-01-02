@@ -272,7 +272,7 @@ static void aarch32_emit_64div_call_asm(ZeroCCCompiler *c, const char *fn,
     fprintf(out, "\tldr\tr1, [sp], #4\n");
     fprintf(out, "\tldr\tr2, [sp], #4\n");
     fprintf(out, "\tldr\tr3, [sp], #4\n");
-    fprintf(out, "\tbl\t%s\n", fn);
+    fprintf(out, c->opts.pic_mode ? "\tbl\t%s(PLT)\n" : "\tbl\t%s\n", fn);
     if (dlo == 1) {
         if (dhi != 1) fprintf(out, "\tmov\t%s, r1\n", aarch32_get_hw_reg_name(dhi));
         if (dlo != 0) fprintf(out, "\tmov\t%s, r0\n", aarch32_get_hw_reg_name(dlo));
@@ -304,7 +304,7 @@ static void aarch32_emit_64shift_call_asm(ZeroCCCompiler *c, const char *fn,
     fprintf(out, "\tldr\tr0, [sp], #4\n");
     fprintf(out, "\tldr\tr1, [sp], #4\n");
     fprintf(out, "\tldr\tr2, [sp], #4\n");
-    fprintf(out, "\tbl\t%s\n", fn);
+    fprintf(out, c->opts.pic_mode ? "\tbl\t%s(PLT)\n" : "\tbl\t%s\n", fn);
     if (dlo == 1) {
         if (dhi != 1) fprintf(out, "\tmov\t%s, r1\n", aarch32_get_hw_reg_name(dhi));
         if (dlo != 0) fprintf(out, "\tmov\t%s, r0\n", aarch32_get_hw_reg_name(dlo));
@@ -786,7 +786,7 @@ static void aarch32_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int 
     if (!func_name && indirect_temp >= 0) {
         fprintf(out, "\tblx\tr12\n");
     } else if (func_name) {
-        fprintf(out, "\tbl\t%s\n", func_name);
+        fprintf(out, c->opts.pic_mode ? "\tbl\t%s(PLT)\n" : "\tbl\t%s\n", func_name);
     }
 
     /* Clean up stack arguments after call */

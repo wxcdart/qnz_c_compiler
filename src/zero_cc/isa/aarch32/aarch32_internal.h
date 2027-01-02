@@ -58,7 +58,7 @@ static inline size_t zc_arm_emit_pic_pool(ZeroCCCompiler *c, int dst,
     size_t pool;
     if (!c->tgt.is_thumb) {
         arm32_emit_u32(c, 0xE59F0000u | (rd << 12));       /* ldr rd,[pc,#0] */
-        arm32_emit_u32(c, 0xEA000000u | (got ? 2u : 1u));  /* b done */
+        arm32_emit_u32(c, 0xEA000000u);                    /* b add (over pool) */
         pool = me_get_offset(c);
         for (int b = 0; b < 4; b++) me_emit_u8(c, (uint8_t)((uint32_t)addend >> (8 * b)));
         arm32_emit_u32(c, 0xE08F0000u | (rd << 12) | rd);  /* add rd,rd,pc */
@@ -69,7 +69,7 @@ static inline size_t zc_arm_emit_pic_pool(ZeroCCCompiler *c, int dst,
     bool pad = (start & 3) == 0;
     thumb_emit_u16(c, (uint16_t)(0x4800u | (rd << 8) | 1u)); /* ldr rd,[pc,#4] */
     size_t seq = 2 + 4 + (pad ? 2 : 0) + 4 + 2 + (got ? 2 : 0);
-    int32_t diff = (int32_t)seq - 6;                         /* b.w to done */
+    int32_t diff = (int32_t)seq - 8 - (got ? 2 : 0);         /* b.w to add */
     thumb_emit_u32(c, 0xF000, (uint16_t)(0xB800u | ((diff >> 1) & 0x7FF)));
     if (pad) thumb_emit_u16(c, 0xBF00);                      /* nop */
     pool = me_get_offset(c);
@@ -79,13 +79,24 @@ static inline size_t zc_arm_emit_pic_pool(ZeroCCCompiler *c, int dst,
     return pool;
 }
 
+/* Joint 10.5c: pool into any dst; Thumb high regs via pushed r3. */
+static inline size_t zc_arm_emit_pic_pool_reg(ZeroCCCompiler *c, int dst,
+                                              bool got, int32_t addend) {
+    bool via_r3 = c->tgt.is_thumb && dst > 7;
+    if (via_r3) thumb_emit_u16(c, 0xB408); /* push {r3} */
+    size_t pool = zc_arm_emit_pic_pool(c, via_r3 ? 3 : dst, got, addend);
+    if (via_r3) {
+        thumb_emit_u16(c, (uint16_t)(0x4600u | ((dst & 8) << 4) | (3 << 3) | (dst & 7)));
+        thumb_emit_u16(c, 0xBC08); /* pop {r3} */
+    }
+    return pool;
+}
+
 /* Joint 10.5b: PIC .rodata+off address into dst (Thumb: via pushed r3
  * when dst is r12, the FP scratch). Records the REL32 string reloc. */
 static inline void zc_arm_pic_lea_rodata(ZeroCCCompiler *c, int dst,
                                          size_t rodata_offset) {
-    bool via_r3 = c->tgt.is_thumb && dst > 7;
-    if (via_r3) thumb_emit_u16(c, 0xB408); /* push {r3} */
-    size_t pool = zc_arm_emit_pic_pool(c, via_r3 ? 3 : dst, false,
+    size_t pool = zc_arm_emit_pic_pool_reg(c, dst, false,
         (int32_t)rodata_offset + (c->tgt.is_thumb ? -8 : -12));
     if (zc_str_reloc_room(c)) {
         c->out.str_relocs[c->out.str_reloc_count].text_patch_offset = pool;
@@ -93,10 +104,6 @@ static inline void zc_arm_pic_lea_rodata(ZeroCCCompiler *c, int dst,
         c->out.str_relocs[c->out.str_reloc_count].dst_reg = dst;
         c->out.str_relocs[c->out.str_reloc_count].addr_mat_kind = 1; /* RIP_REL */
         c->out.str_reloc_count++;
-    }
-    if (via_r3) {
-        thumb_emit_u16(c, (uint16_t)(0x4600u | ((dst & 8) << 4) | (3 << 3) | (dst & 7)));
-        thumb_emit_u16(c, 0xBC08); /* pop {r3} */
     }
 }
 

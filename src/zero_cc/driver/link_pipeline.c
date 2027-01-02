@@ -1195,7 +1195,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
      * command below, which discovers its prefix - see zc_rv32_musl_prefix.) */
     const char *linker = "gcc";
     const char *abi_flags = "-no-pie";
-    char arm_flags[96];
+    char arm_flags[160];
     const char *static_flag = "";   /* cross targets need a static binary to run under QEMU */
     if (target_isa == ISA_X86_64) {
         if (opts->is_shared) abi_flags = "-shared -Wl,-z,text";
@@ -1219,14 +1219,17 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
         static_flag = opts->is_shared ? "" : "-static";
     } else if (target_isa == ISA_AARCH32) {
         linker = "arm-linux-gnueabihf-gcc";
+        /* Joint 10.5c: -shared/-pie forward to the system linker. */
+        const char *pic_link = opts->is_shared ? " -shared -Wl,-z,text"
+                             : opts->link_pie ? " -pie" : "";
         if (opts->is_thumb) {
-            abi_flags = "-mthumb";
+            snprintf(arm_flags, sizeof(arm_flags), "-mthumb%s", pic_link);
         } else {
-            snprintf(arm_flags, sizeof(arm_flags), "-mabi=aapcs-linux -march=armv7ve %s",
-                     zero_cc_get_target_traits(target_isa)->system_cc_float_flag);
-            abi_flags = arm_flags;
+            snprintf(arm_flags, sizeof(arm_flags), "-mabi=aapcs-linux -march=armv7ve %s%s",
+                     zero_cc_get_target_traits(target_isa)->system_cc_float_flag, pic_link);
         }
-        static_flag = "-static";
+        abi_flags = arm_flags;
+        static_flag = opts->is_shared ? "" : "-static";
     }
 
     char lib_args[1024] = "";
@@ -1349,7 +1352,7 @@ static int pipeline_link_system(CompileOptions *opts, ZcLinkPipeline *pipe) {
             }
         }
         const char *defsym_arg = opts->is_shared ? "" : " -Wl,--defsym=link_error=0";
-        if (target_isa != ISA_AARCH32 || opts->is_shared) {
+        if (target_isa != ISA_AARCH32 || opts->is_shared || opts->link_pie) {
             snprintf(cmd, sizeof(cmd),
                      "%s %s %s%s -o %s %s%s -lc -lm%s%s%s 2>&1",
                      linker, abi_flags, static_flag, defsym_arg, output, all_objs, pgo_arg, rt_arg,

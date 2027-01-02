@@ -1704,8 +1704,10 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                 elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx,
                                           a64_got ? 312 /* R_AARCH64_LD64_GOT_LO12_NC */ : 277 /* R_AARCH64_ADD_ABS_LO12_NC */, 0);
             } else if (comp->tgt.isa == ISA_AARCH32 && r->addr_mat_kind >= ZC_ADDR_RIP_REL) {
+                /* Pool word carries the implicit addend; r_addend stays 0
+                 * or GNU ld double-counts it (Joint 10.5c). */
                 elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx,
-                    r->addr_mat_kind == ZC_ADDR_GOT_PCREL ? 96 : 3, comp->tgt.is_thumb ? -8 : -12);
+                    r->addr_mat_kind == ZC_ADDR_GOT_PCREL ? 96 : 3, 0);
             } else if (comp->tgt.isa == ISA_AARCH32 && r->text_patch_offset >= 4) {
                 uint16_t hi_sec = text_idx; uint64_t hi_off = r->text_patch_offset - 4;
                 resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, r->text_patch_offset - 4, &hi_sec, &hi_off);
@@ -1776,8 +1778,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                       277 /* R_AARCH64_ADD_ABS_LO12_NC */,
                                       (int64_t)sr->rodata_offset);
         } else if (comp->tgt.isa == ISA_AARCH32 && sr->addr_mat_kind == ZC_ADDR_RIP_REL) {
-            elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, rodata_symbol_idx, 3,
-                                      (int64_t)sr->rodata_offset + (comp->tgt.is_thumb ? -8 : -12));
+            elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, rodata_symbol_idx, 3, 0);
         } else if (comp->tgt.isa == ISA_AARCH32 && sr->text_patch_offset >= 4) {
             uint16_t hi_sec = text_idx; uint64_t hi_off = sr->text_patch_offset - 4;
             resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, sr->text_patch_offset - 4, &hi_sec, &hi_off);

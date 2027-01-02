@@ -28,6 +28,7 @@
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/isa/x86/x86_tramp_pool.h"
 #include "zero_cc/isa/aarch32/aarch32_internal.h"
+#include "zero_cc/ir/addr_mat.h"
 #include "zero_cc/isa/aarch64/a64_tramp_hfa.h"
 #include "zero_cc/isa/riscv/rv64_tramp_record.h"
 
@@ -299,8 +300,15 @@ static void tramp_asm_emit_aarch32(ZeroCCCompiler *c,
         fprintf(out, "\tldr\tr12, [r11, #%d]\n", 8 + 4 * s);
         fprintf(out, "\tstr\tr12, [r11, #-%d]\n", p->entry_st_off + 4 * s);
     }
-    fprintf(out, "\tmovw\tlr, #:lower16:%s\n", nf->tramp_ctx_name);
-    fprintf(out, "\tmovt\tlr, #:upper16:%s\n", nf->tramp_ctx_name);
+    if (c->opts.pic_mode) {
+        if (c->tgt.is_thumb) fprintf(out, "\tpush\t{r3}\n");
+        zc_arm_emit_pic_pool_asm(c, out, c->tgt.is_thumb ? "r3" : "lr",
+                                 nf->tramp_ctx_name, false);
+        if (c->tgt.is_thumb) fprintf(out, "\tmov\tlr, r3\n\tpop\t{r3}\n");
+    } else {
+        fprintf(out, "\tmovw\tlr, #:lower16:%s\n", nf->tramp_ctx_name);
+        fprintf(out, "\tmovt\tlr, #:upper16:%s\n", nf->tramp_ctx_name);
+    }
     for (size_t ci = 0; ci < nf->nested_captured_count; ci++) {
         if (nf->nested_capture_byref[ci]) continue;
         const ZeroCCType *t = &nf->nested_capture_types[ci];
@@ -407,7 +415,13 @@ void zero_cc_emit_tramp_stub_asm(ZeroCCCompiler *c,
         fprintf(out, "\t.thumb_func\n");
     fprintf(out, "%s:\n", nf->tramp_stub_name);
     if (nf->has_variadic_chain) {
-        if (c->tgt.isa == ISA_AARCH32)
+        if (c->tgt.isa == ISA_AARCH32 && c->opts.pic_mode) {
+            if (c->tgt.is_thumb) fprintf(out, "\tpush\t{r3}\n");
+            zc_arm_emit_pic_pool_asm(c, out, c->tgt.is_thumb ? "r3" : "ip",
+                                     nf->tramp_ctx_name, false);
+            if (c->tgt.is_thumb) fprintf(out, "\tmov\tip, r3\n\tpop\t{r3}\n");
+            fprintf(out, "\tb\t%s\n", zero_cc_fn_emit_symbol(nf));
+        } else if (c->tgt.isa == ISA_AARCH32)
             fprintf(out, "\tmovw\tip, #:lower16:%s\n\tmovt\tip, #:upper16:%s\n\tb\t%s\n",
                     nf->tramp_ctx_name, nf->tramp_ctx_name, zero_cc_fn_emit_symbol(nf));
         else

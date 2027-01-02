@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Sprint 1628: Joint 10.5c AArch32 PIC GOT/PLT + `-shared`. External,
+  exported, weak, and canonical `&ext_fn` addresses load through
+  `R_ARM_GOT_PREL` literal pools (member offsets apply after the GOT
+  dereference); text calls emit `bl fn(PLT)`; `-shared`/`-pie` forward
+  to `arm-linux-gnueabihf-gcc` with `-Wl,-z,text`; the own linker
+  resolves `R_ARM_GOT_PREL`. Also fixes two 1627 pool bugs found by
+  qemu-arm execution: the pool branch skipped the `add pc`, and the
+  pool addend was double-counted by GNU ld (now implicit-only).
 - Sprint 1627: Joint 10.5b AArch32 PIC local/rodata addressing. Static,
   hidden, and non-preemptible globals, string literals, and FP constant
   pools use an inline literal pool (`R_ARM_REL32` + `add pc`, ARM and

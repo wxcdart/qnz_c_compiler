@@ -337,7 +337,8 @@ static int obj_load_core(const uint8_t *buf, size_t size, const char *path,
                 s->relocs[j].sym = info >> 8;
                 s->relocs[j].type = info & 0xff;
                 s->relocs[j].addend = is_rel ? 0 : (int32_t)le32(p + 8);
-                if (is_rel && e_machine == EM_ARM && s->relocs[j].type == R_ARM_ABS32) {
+                if (e_machine == EM_ARM && (s->relocs[j].type == 3 || s->relocs[j].type == 96 ||
+                    (is_rel && s->relocs[j].type == R_ARM_ABS32))) {
                     /* AAELF32 REL encodes the signed word addend at the site. */
                     const ZcSection *target = &o->secs[s->info];
                     uint64_t offset = s->relocs[j].offset;
@@ -347,7 +348,7 @@ static int obj_load_core(const uint8_t *buf, size_t size, const char *path,
                         return -1;
                     }
                     if (target->type != SHT_NOBITS) {
-                        s->relocs[j].addend = (int32_t)le32(buf + target->offset + offset);
+                        s->relocs[j].addend += (int32_t)le32(buf + target->offset + offset);
                     }
                 }
             } else {

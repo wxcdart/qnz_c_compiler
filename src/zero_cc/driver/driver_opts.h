@@ -1224,8 +1224,8 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
         return -1;
     }
 
-    /* Joint 10 Stage 1/3c/3d: x86-64, AArch64, and RISC-V 64/32 ELF support
-     * PIC-lite (-fPIC/-fPIE/-shared). AArch32 still refuses -shared and warns. */
+    /* Joint 10 Stage 1/3c/3d + 10.5: x86-64, AArch64, RISC-V 64/32, and
+     * AArch32 ELF support PIC-lite (-fPIC/-fPIE/-shared). */
     bool x86_64_elf = !opts->is_pe && !opts->is_macho &&
                       (!opts->target_arch || strcmp(opts->target_arch, "x86_64") == 0 ||
                        strcmp(opts->target_arch, "x86-64") == 0 ||
@@ -1234,7 +1234,11 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                       (strcmp(opts->target_arch, "aarch64") == 0 ||
                        strcmp(opts->target_arch, "arm64") == 0 ||
                        strcmp(opts->target_arch, "riscv64") == 0 ||
-                       strcmp(opts->target_arch, "riscv32") == 0));
+                       strcmp(opts->target_arch, "riscv32") == 0 ||
+                       strcmp(opts->target_arch, "aarch32") == 0 ||
+                       strcmp(opts->target_arch, "arm32") == 0 ||
+                       strcmp(opts->target_arch, "armv7") == 0 ||
+                       strcmp(opts->target_arch, "thumb") == 0));
     if (opts->is_shared && !opts->is_pe && !opts->is_macho &&
         !opts->emit_object && !opts->emit_asm && !opts->emit_preproc) {
         if (!pic_elf_supported) {

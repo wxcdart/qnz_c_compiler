@@ -21,7 +21,7 @@ static int arm_got_reserve(ZcLink *L, char *err, size_t errsz) {
                 !L->sec_live[oi][rs->info]) continue;
             if (outsec_for_section(L, &o->secs[rs->info]) < 0) continue;
             for (size_t r = 0; r < rs->reloc_count; r++)
-                if (rs->relocs[r].type == 26 /* R_ARM_GOT_BREL */) demand++;
+                if (rs->relocs[r].type == 26 || rs->relocs[r].type == 96) demand++;
         }
     }
     L->arm_got_count = 0;

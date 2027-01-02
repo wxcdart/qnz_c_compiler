@@ -136,12 +136,12 @@ static inline ZcAddrMatClass zc_classify_addr_mat(const ZeroCCCompiler *c,
             ? ZC_ADDR_RIP_REL
             : ZC_ADDR_GOT_PCREL;
     }
-    /* Joint 10.5b: AArch32 local/hidden/non-preemptible symbols use a
-     * literal-pool R_ARM_REL32; preemptible/extern stay absolute until
-     * 10.5c adds R_ARM_GOT_PREL. */
-    if (c->tgt.isa == ISA_AARCH32 && c->opts.pic_mode &&
-        zc_symbol_uses_pcrel_pic(c, symbol_name))
-        return ZC_ADDR_RIP_REL;
+    /* Joint 10.5b/c: AArch32 literal-pool PIC: local/hidden/
+     * non-preemptible -> R_ARM_REL32, preemptible/extern/weak ->
+     * R_ARM_GOT_PREL (canonical &fn, STV_DEFAULT interposition). */
+    if (c->tgt.isa == ISA_AARCH32 && c->opts.pic_mode)
+        return zc_symbol_uses_pcrel_pic(c, symbol_name)
+            ? ZC_ADDR_RIP_REL : ZC_ADDR_GOT_PCREL;
     return ZC_ADDR_ABS64;
 }
 
@@ -157,7 +157,7 @@ static inline void zc_arm_emit_pic_pool_asm(ZeroCCCompiler *c, FILE *out,
     uint32_t n = c->asm_st.pic_pool_seq++;
     int bias = c->tgt.is_thumb ? 4 : 8;
     fprintf(out, "\tldr\t%s, .Lpic_pool_%u\n", dst_name, n);
-    fprintf(out, "\t%s\t.Lpic_done_%u\n", c->tgt.is_thumb ? "b.w" : "b", n);
+    fprintf(out, "\t%s\t.Lpic_add_%u\n", c->tgt.is_thumb ? "b.w" : "b", n);
     fprintf(out, "\t.p2align\t2\n.Lpic_pool_%u:\n", n);
     if (got)
         fprintf(out, "\t.word\t%s(GOT_PREL) + (. - (.Lpic_add_%u + %d))\n",

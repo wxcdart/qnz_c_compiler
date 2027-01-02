@@ -752,18 +752,23 @@ def main():
                r_w.returncode == 0 and "warning:" not in r_w.stderr,
                f"rc={r_w.returncode} err={r_w.stderr!r}")
 
-        # Non-PIC ELF target (aarch32) still warns on -fPIC and refuses -shared
+        # Joint 10.5c: AArch32 -fPIC is live (no warning); -shared links
+        # through arm-linux-gnueabihf-gcc when present.
         r_a32_w = run([zerocc, "--target", "aarch32", "-fPIC", "-c", str(probe_c),
                        "-o", str(td_path / "a32_w.o")])
-        record("aarch32-fpic-still-warns",
-               r_a32_w.returncode == 0 and "has no effect: ELF output is not position-independent yet" in r_a32_w.stderr,
-               f"rc={r_a32_w.returncode} err={r_a32_w.stderr!r}")
+        a32_rel = run(["readelf", "-r", str(td_path / "a32_w.o")]).stdout \
+            if r_a32_w.returncode == 0 else ""
+        record("aarch32-fpic-live-got-prel",
+               r_a32_w.returncode == 0 and "warning:" not in r_a32_w.stderr
+               and "R_ARM_GOT_PREL" in a32_rel and "R_ARM_REL32" in a32_rel
+               and "R_ARM_MOVW" not in a32_rel and "R_ARM_MOVT" not in a32_rel,
+               f"rc={r_a32_w.returncode} err={r_a32_w.stderr!r} rel={a32_rel!r}")
 
-        r_a32_s = run([zerocc, "--target", "aarch32", "-shared", str(probe_c),
-                       "-o", str(td_path / "a32.so")])
-        record("aarch32-shared-still-refused",
-               r_a32_s.returncode != 0 and "-shared is not supported" in r_a32_s.stderr,
-               f"rc={r_a32_s.returncode} err={r_a32_s.stderr!r}")
+        r_a32_zl = run([zerocc, "--target", "aarch32", "-shared", "--zerocc-link",
+                        str(probe_c), "-o", str(td_path / "a32_zl.so")])
+        record("aarch32-shared-zerocc-link-refused",
+               r_a32_zl.returncode != 0 and "--zerocc-link" in r_a32_zl.stderr,
+               f"rc={r_a32_zl.returncode} err={r_a32_zl.stderr!r}")
 
         # Joint 10.5a: __pic__/__PIC__/__pie__/__PIE__ levels (gcc parity)
         for flag, want in (("-fpic", {"__pic__": "1", "__PIC__": "1"}),
