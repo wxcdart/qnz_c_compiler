@@ -161,6 +161,21 @@ jobs:
           export PATH="$HOME/bin-sys:$PATH"
           make test-opt-contracts
 
+      - name: Joint 7 W^X nested-function callback pool gate
+        run: |
+          export PATH="$HOME/bin-sys:$PATH"
+          make test-nested-pool
+
+      - name: Joint 5 driver mode matrix and conflict gate
+        run: |
+          export PATH="$HOME/bin-sys:$PATH"
+          make test-driver-matrix
+
+      - name: Joint 13 emitter decision-parity gate
+        run: |
+          export PATH="$HOME/bin-sys:$PATH"
+          python3 tools/verify/emitter_diff.py --decisions-only
+
       - name: Optimizer c-torture sample and runperf size gate
         # Preserve the system gcc shim for AOT linking; gcc-15 remains the
         # differential reference for c-torture on PATH.

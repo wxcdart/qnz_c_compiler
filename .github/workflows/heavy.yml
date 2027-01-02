@@ -131,7 +131,7 @@ jobs:
       - name: Driver mode matrix
         # System gcc for the probe links: Bootlin-linked executables
         # need the sysroot glibc and do not run on the runner.
-        run: PATH="/usr/local/bin:/usr/bin:/bin" python3 tools/verify/driver_mode_matrix.py
+        run: PATH="/usr/local/bin:/usr/bin:/bin" python3 tools/verify/driver_mode_matrix.py --levels 0 1 2 3
 
   simd-full:
     runs-on: ubuntu-24.04

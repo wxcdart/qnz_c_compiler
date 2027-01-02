@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1618: CI wiring for Joints 5, 7, and 13. Wired `make test-nested-pool`,
+  `make test-driver-matrix`, and `python3 tools/verify/emitter_diff.py --decisions-only`
+  into `.github/workflows/ci.yml`, and upgraded `.github/workflows/heavy.yml`
+  `driver_mode_matrix.py` to `--levels 0 1 2 3`.
 - Sprint 1615: fixed a silent miscompile on ARM, Thumb and RV32. A nested
   function that read a captured `long long` got the address of the capture
   slot's contents instead of the value, so plain reads and `op=` were wrong.
