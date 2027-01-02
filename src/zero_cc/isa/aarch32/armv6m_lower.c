@@ -47,7 +47,7 @@ static unsigned take_low(unsigned *reserved) {
         *reserved |= 1u << r;
         return r;
     }
-    assert(0 && "three scratch registers cannot exhaust the low bank");
+    assert(0 && "the scratch registers cannot exhaust the low bank");
     return 0;
 }
 
@@ -190,7 +190,126 @@ static bool lower_move16(Armv6mSequence *s, uint32_t w) {
     return true;
 }
 
-bool zc_armv6m_lower_alu(uint32_t w, Armv6mSequence *result) {
+static unsigned count_bits(unsigned m) {
+    unsigned n = 0;
+    for (; m; m &= m - 1) ++n;
+    return n;
+}
+
+/* Single transfers. The address is built in a low scratch register and the
+ * access uses [addr]; flags are saved because building it sets them. */
+static bool lower_mem(Armv6mSequence *s, uint32_t w) {
+    bool misc = (w & 0x0C000000u) == 0;
+    bool pre = (w >> 24) & 1u, up = (w >> 23) & 1u, wb = (w >> 21) & 1u;
+    bool load = (w >> 20) & 1u;
+    unsigned rn = (w >> 16) & 15u, rt = (w >> 12) & 15u, rm = w & 15u;
+    unsigned op, shift = 0;
+    uint32_t offset = 0;
+    bool reg, sign = false;
+    if (misc) {
+        unsigned sh = (w >> 5) & 3u;
+        if (!sh || (!load && sh != 1)) return false; /* LDRD/STRD */
+        reg = !((w >> 22) & 1u);
+        if (reg && (w & 0xF00u)) return false;
+        if (!reg) offset = ((w >> 4) & 0xF0u) | (w & 15u);
+        sign = sh != 1;
+        op = sh == 2 ? 0x5600u : sh == 3 ? 0x5E00u : load ? 0x8800u : 0x8000u;
+    } else {
+        reg = (w >> 25) & 1u;
+        if (reg) {
+            if (w & 0x70u) return false; /* only LSL #imm */
+            shift = (w >> 7) & 31u;
+        } else offset = w & 0xFFFu;
+        op = (w >> 22) & 1u ? 0x7000u : 0x6000u;
+        if (load) op |= 0x0800u;
+    }
+    bool writeback = !pre || wb;
+    if (!pre && wb) return false; /* unprivileged forms */
+    if (rt == SP || rt == PC || rn == PC || (reg && (rm == SP || rm == PC))) return false;
+    if (writeback && (rn == SP || rn == rt || (reg && rn == rm))) return false;
+
+    unsigned used = (1u << rt) | (1u << rn) | (reg ? 1u << rm : 0), mask = used;
+    unsigned a = take_low(&mask), v = take_low(&mask);
+    unsigned o = take_low(&mask), flags = take_low(&mask);
+    mask &= ~used;
+    emit(s, 0xB400u | mask);
+    read_flags(s, flags);
+    move(s, a, rn);
+    if (rn == SP) { /* undo the scratch push above */
+        emit(s, 0x2000u | (o << 8) | (4u * count_bits(mask)));
+        emit(s, 0x4400u | (o << 3) | a);
+    }
+    if (reg) {
+        move(s, o, rm);
+        if (shift) emit(s, (shift << 6) | (o << 3) | o);
+    } else constant(s, o, offset);
+    unsigned indexed = up ? 0x4400u | (o << 3) | a        /* add a,o */
+                          : 0x1A00u | (o << 6) | (a << 3) | a; /* subs */
+    if (pre) emit(s, indexed);
+    if (!load) move(s, v, rt);
+    if (sign) { /* LDRSB/LDRSH exist only with a register offset */
+        unsigned z = pre ? o : flags;
+        if (z == flags) emit(s, 0xB400u | (1u << flags));
+        emit(s, 0x2000u | (z << 8));
+        emit(s, op | (z << 6) | (a << 3) | v);
+        if (z == flags) emit(s, 0xBC00u | (1u << flags));
+    } else emit(s, op | (a << 3) | v);
+    if (!pre) emit(s, indexed);
+    write_flags(s, flags);
+    if (writeback) move(s, rn, a);
+    if (load) move(s, rt, v);
+    emit(s, 0xBC00u | mask);
+    return true;
+}
+
+/* PUSH (STMDB sp!) and POP (LDMIA sp!) for any list without SP or PC.
+ * Nothing here sets flags, and nothing is kept below SP. */
+static bool lower_stack(Armv6mSequence *s, uint32_t w) {
+    bool load = (w >> 20) & 1u;
+    unsigned list = w & 0xFFFFu, n = count_bits(list), low = list & 0xFFu;
+    if (!list || (list & ((1u << SP) | (1u << PC)))) return false;
+    if (!load && !(list & ~(0xFFu | (1u << 14)))) {
+        emit(s, 0xB400u | low | (list & (1u << 14) ? 0x100u : 0));
+        return true;
+    }
+    if (load && list == low) {
+        emit(s, 0xBC00u | low);
+        return true;
+    }
+    unsigned x = 0;
+    while (x < 7 && !(low & (1u << x))) ++x; /* a listed register, else r7 */
+    if (!low) x = 0;
+    bool listed = (list >> x) & 1u;
+    unsigned own = count_bits(list & ((1u << x) - 1u));
+    if (!load) emit(s, 0xB080u | n); /* sub sp,#4n */
+    emit(s, 0xB400u | (1u << x));
+    /* x is listed: store it before it is used as the carrier. */
+    if (!load && listed) emit(s, 0x9000u | (x << 8) | (1u + own));
+    unsigned slot = 1;
+    for (unsigned r = 0; r < 15; ++r) {
+        if (!(list & (1u << r))) continue;
+        if (r != x) {
+            if (load) {
+                emit(s, 0x9800u | (x << 8) | slot);
+                move(s, r, x);
+            } else {
+                move(s, x, r);
+                emit(s, 0x9000u | (x << 8) | slot);
+            }
+        }
+        ++slot;
+    }
+    if (load && listed) {
+        emit(s, 0x9800u | (x << 8) | (1u + own));
+        emit(s, 0xB000u | (n + 1u)); /* drop the saved x and the list */
+    } else {
+        emit(s, 0xBC00u | (1u << x));
+        if (load) emit(s, 0xB000u | n);
+    }
+    return true;
+}
+
+bool zc_armv6m_lower(uint32_t w, Armv6mSequence *result) {
     Armv6mSequence s = {0};
     unsigned cond = w >> 28;
     result->count = 0;
@@ -199,6 +318,11 @@ bool zc_armv6m_lower_alu(uint32_t w, Armv6mSequence *result) {
     bool ok = false;
     if ((w & 0x0FB00000u) == 0x03000000u) ok = lower_move16(&s, w);
     else if ((w & 0x0FE0F0F0u) == 0x00000090u) ok = lower_mul(&s, w);
+    else if ((w & 0x0FFF0000u) == 0x092D0000u || (w & 0x0FFF0000u) == 0x08BD0000u)
+        ok = lower_stack(&s, w);
+    else if ((w & 0x0C000000u) == 0x04000000u ||
+             (w & 0x0E000090u) == 0x00000090u)
+        ok = lower_mem(&s, w);
     else if ((w & 0x0C000000u) == 0 && (w & 0x01900000u) != 0x01000000u)
         ok = lower_dp(&s, w);
     if (!ok) return false;

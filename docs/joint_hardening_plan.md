@@ -1227,7 +1227,9 @@ owns the word layout; the hard-float paths are untouched. This closes 15f except
 
 15g first slice (Sprint 1637): isolated ARMv6-M ALU expansion and executable
 A32 differential. No driver or emitter routing change. Next slices need
-frame/memory/control flow, shared raw/text emission and relocation checks,
+frame/memory/control flow (single load/store and push/pop expansion landed in
+1638; unaligned accesses such as packed members still need byte splitting),
+shared raw/text emission and relocation checks,
 divide helpers and the ARMv6-M runtime, followed by mixed GCC links and boot
 validation. ARMv6-M remains rejected until those paths are ready.
 

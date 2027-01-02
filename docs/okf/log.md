@@ -4,11 +4,14 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-02T07:04:19Z
+timestamp: 2027-01-02T07:43:17Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
+
+## 2027-01-02 — Updated `isa-backends.md`
+- Sprint 1638: ARMv6-M load, store and push/pop lowering.
 
 ## 2027-01-02 — Updated `isa-backends.md`
 - Sprint 1635: AArch32 pcs("aapcs")/pcs("aapcs-vfp") per-signature

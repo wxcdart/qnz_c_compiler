@@ -7,7 +7,7 @@ int main(void) {
     uint32_t word;
     while (scanf("%" SCNx32, &word) == 1) {
         Armv6mSequence s = {.count = 1};
-        if (!zc_armv6m_lower_alu(word, &s)) {
+        if (!zc_armv6m_lower(word, &s)) {
             if (s.count) return 1;
             puts("refused");
         } else {

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1638: Joint 15g. The isolated ARMv6-M lowerer now also handles A32
+  word, byte and halfword loads and stores and push/pop, checked by execution
+  including memory and SP. Compiler target support is unchanged: the driver
+  still rejects ARMv6-M.
+
 - Sprint 1637: Joint 15g foundation. An isolated A32-to-Thumb-1 integer ALU
   lowerer preserves registers and flags and refuses unhandled forms. A QEMU
   differential runs the raw sequences on a Cortex-M0 CPU model. Compiler

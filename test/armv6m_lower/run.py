@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare registers and APSR after an A32 word and its Thumb-1 expansion."""
+"""Compare registers, APSR, SP and memory after an A32 word and its Thumb-1 expansion."""
 
 import os
 from pathlib import Path
@@ -13,7 +13,11 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 REGS = tuple(range(13)) + (14,)
-WORDS_PER_CASE = 15  # 14 registers + APSR
+WINDOW = 64          # words of memory compared around the stack pointer
+SP_AT = 128          # byte offset of the initial SP inside the window
+BASE_AT = 192        # byte offset of base registers; +-48 stays above SP
+BSS = 0x01000000     # same data address in both images
+WORDS_PER_CASE = 16 + WINDOW  # 14 registers, APSR, SP, memory
 
 
 def run(*args, data=None):
@@ -67,16 +71,82 @@ def cases():
                 yield w, (i + d) % 16 << 28, [0xFEDCBA98] * len(REGS)
 
 
+def memory_cases():
+    """(word, flags, regs). A string register value is an assembler expression."""
+    rng = random.Random(1638)
+
+    def regs():
+        return [rng.getrandbits(32) for _ in REGS]
+
+    def put(values, r, v):
+        values[REGS.index(r)] = v
+
+    # (name, misc, bit22 byte, load, sh, size)
+    forms = [('str', 0, 0, 0, 0, 4), ('ldr', 0, 0, 1, 0, 4), ('strb', 0, 1, 0, 0, 1),
+             ('ldrb', 0, 1, 1, 0, 1), ('strh', 1, 0, 0, 1, 2), ('ldrh', 1, 0, 1, 1, 2),
+             ('ldrsb', 1, 0, 1, 2, 1), ('ldrsh', 1, 0, 1, 3, 2)]
+    for _, misc, byte, load, sh, size in forms:
+        for i in range(120):
+            mode = i % 3            # 0 offset, 1 pre-index writeback, 2 post-index
+            reg = (i // 3) % 2
+            up = (i // 6) % 2
+            use_sp = mode == 0 and i % 5 == 0
+            rn = 13 if use_sp else rng.choice(REGS)
+            rm = rng.choice([r for r in REGS if r != rn])
+            rt = rng.choice([r for r in REGS if not (mode and r == rn)])
+            if mode == 0 and i % 7 == 0 and not use_sp:
+                rt = rn
+            values = regs()
+            if use_sp:
+                up = 1  # nothing below SP is a valid access
+            else:
+                put(values, rn, f'window + {BASE_AT}')
+            offset = rng.randrange(0, 48 // size) * size
+            shift = 0
+            if reg:
+                shift = rng.choice((0, 1, 2)) if not misc else 0
+                step = rng.randrange(0, 12)
+                while (step << shift) % size:
+                    step += 1
+                put(values, rm, step)
+            cond = 14 if i % 4 else rng.randrange(14)
+            w = cond << 28 | (mode != 2) << 24 | up << 23 | (mode == 1) << 21 | load << 20
+            w |= rn << 16 | rt << 12
+            if misc:
+                w |= 0x90 | sh << 5
+                w |= rm if reg else 1 << 22 | (offset & 0xF0) << 4 | (offset & 15)
+            else:
+                w |= 1 << 26 | byte << 22
+                w |= 1 << 25 | shift << 7 | rm if reg else offset
+            yield w, (i % 16) << 28, values
+    lists = [1 << r for r in REGS] + [0x501F, 0x4800, 0x100F, 0x0F00, 0x5F00, 0x40F0,
+                                      0x00FF, 0x5FFF, 0x1F80, 0x4001]
+    lists += [sum(1 << r for r in rng.sample(REGS, rng.randrange(1, 14))) for _ in range(60)]
+    for load in (0, 1):
+        for i, regs_list in enumerate(lists):
+            cond = 14 if i % 4 else rng.randrange(14)
+            base = 0xE8BD0000 if load else 0xE92D0000
+            yield base & 0x0FFFFFFF | cond << 28 | regs_list, (i % 16) << 28, regs()
+
+
+def literal(value):
+    return value if isinstance(value, str) else f'{value:#x}'
+
+
 def assembly(spec, sequences, thumb):
     mode = '.thumb\n.thumb_func' if thumb else '.arm'
     out = ['.syntax unified', '.text', '.global _start', mode, '_start:']
     for i, ((w, flags, regs), encoded) in enumerate(zip(spec, sequences, strict=True)):
         offset = WORDS_PER_CASE * 4 * i
+        # Refill the window, then point SP into its middle.
+        out += ['ldr r0, =window', 'ldr r1, =pattern', f'movs r2, #{WINDOW}',
+                f'.Lfill{i}:', 'ldr r3, [r1]', 'str r3, [r0]', 'adds r1, #4', 'adds r0, #4',
+                'subs r2, #1', f'bne .Lfill{i}', f'ldr r0, =window + {SP_AT}', 'mov sp, r0']
         high = list(zip(REGS[8:], regs[8:]))
         for r, value in high:
-            out += [f'ldr r0, ={value:#x}', f'mov r{r}, r0']
+            out += [f'ldr r0, ={literal(value)}', f'mov r{r}, r0']
         out += [f'ldr r0, ={flags:#x}', 'msr APSR_nzcvq, r0']
-        out += [f'ldr r{r}, ={value:#x}' for r, value in enumerate(regs[:8])]
+        out += [f'ldr r{r}, ={literal(value)}' for r, value in enumerate(regs[:8])]
         out.append(f'.type case_{i}, %function')
         if thumb:
             out.append('.thumb_func')
@@ -93,15 +163,22 @@ def assembly(spec, sequences, thumb):
                     at += 1
         else:
             out.append(f'.inst 0x{w:08x}')
-        out += [f'.size case_{i}, . - case_{i}', 'push {r0-r7}']
+        out += [f'done_{i}:', f'.size case_{i}, . - case_{i}', 'push {r0-r7}']
         out += [f'mov r{r}, r{live}' for r, (live, _) in enumerate(high)]
         out += ['mrs r6, APSR', f'ldr r7, =results + {offset}', 'stmia r7!, {r0-r6}']
         for off in range(0, 32, 4):
             out += [f'ldr r6, [sp, #{off}]', f'str r6, [r7, #{off}]']
-        out += ['add sp, sp, #32', f'b .Lnext{i}', '.ltorg', f'.Lnext{i}:']
+        out += ['add sp, sp, #32', 'mov r0, sp', 'str r0, [r7, #32]', 'adds r7, #36',
+                'ldr r0, =window', f'movs r2, #{WINDOW}', f'.Lcopy{i}:', 'ldr r3, [r0]',
+                'str r3, [r7]', 'adds r0, #4', 'adds r7, #4', 'subs r2, #1', f'bne .Lcopy{i}',
+                f'b .Lnext{i}', '.ltorg', f'.Lnext{i}:']
     out += ['movs r0, #1', 'ldr r1, =results', f'ldr r2, ={len(spec) * WORDS_PER_CASE * 4}',
             'movs r7, #4', 'svc #0', 'movs r0, #0', 'movs r7, #1', 'svc #0', '.ltorg',
-            '.bss', '.balign 4', 'results:', f'.space {len(spec) * WORDS_PER_CASE * 4}']
+            '.balign 4', 'pattern:']
+    # High bits set in many bytes, so signed loads see both signs.
+    out += [f'.word {(0x8192A3B4 + 0x13579BDF * k) & 0xFFFFFFFF:#x}' for k in range(WINDOW)]
+    out += ['.bss', '.balign 8', 'window:', f'.space {WINDOW * 4}',
+            'results:', f'.space {len(spec) * WORDS_PER_CASE * 4}']
     return '\n'.join(out) + '\n'
 
 
@@ -119,7 +196,7 @@ def bin_tools():
 def check_disassembly(dis, enc):
     allowed = {'adds', 'adcs', 'ands', 'asrs', 'bics', 'cmn', 'cmp', 'eors', 'lsls', 'lsrs',
                'mov', 'movs', 'mrs', 'msr', 'muls', 'mvns', 'orrs', 'pop', 'push', 'sbcs', 'subs',
-               'tst', 'nop', 'uxth', 'add', 'sub', 'beq', 'bne', 'bcs', 'bcc', 'bmi', 'bpl', 'bvs',
+               'tst', 'nop', 'uxth', 'ldr', 'str', 'ldrb', 'strb', 'ldrh', 'strh', 'ldrsb', 'ldrsh', 'add', 'sub', 'beq', 'bne', 'bcs', 'bcc', 'bmi', 'bpl', 'bvs',
                'bvc', 'bhi', 'bls', 'bge', 'blt', 'bgt', 'ble'}
     seen = {}
     case = None
@@ -133,10 +210,7 @@ def check_disassembly(dis, enc):
             m = re.match(r'^\s*[0-9a-f]+:\s+([0-9a-f]{4})(?: ([0-9a-f]{4}))?\s+([a-z][.a-z0-9]*)', line)
             if m:
                 op = m[3].removesuffix('.n')
-                # The following harness starts with a separate PUSH of r0-r7.
-                if m[1] == 'b4ff':
-                    case = None
-                elif op not in allowed or bool(m[2]) != (op in {'mrs', 'msr'}):
+                if op not in allowed or bool(m[2]) != (op in {'mrs', 'msr'}):
                     raise SystemExit(f'non-ARMv6-M opcode in lowered sequence: {line}')
                 else:
                     seen[case] += 2 if m[2] else 1
@@ -150,9 +224,13 @@ def main():
     qemu = os.environ.get('QEMU_ARM') or shutil.which('qemu-arm') or shutil.which('qemu-arm-static')
     if not qemu:
         raise SystemExit('armv6m-lower: missing qemu-arm (set QEMU_ARM)')
-    spec = list(cases())
-    refused = [0xEA000000, 0xEF000000, 0xEE300A00, 0xE710F110, 0xE1901F9F, 0xE1801F92,
-               0xE1A00060, 0xE12FFF1E, 0xE0800211, 0xE59D0000, 0xE1A0000F, 0xF3000000]
+    spec = list(cases()) + list(memory_cases())
+    # LDRD, STRD, LDM/STM other than push/pop, PC and SP transfers,
+    # writeback into the transferred register or SP, shifted (non-LSL) index.
+    refused = [0xE1C000D0, 0xE1C000F0, 0xE8900003, 0xE8A00003, 0xE8BD8000, 0xE92D2000,
+               0xE590F000, 0xE580D000, 0xE5B00004, 0xE52D0004, 0xE7900021, 0xE6B00004,
+               0xE4B00004, 0xE59F0000, 0xEA000000, 0xEF000000, 0xEE300A00, 0xE710F110, 0xE1901F9F, 0xE1801F92,
+               0xE1A00060, 0xE12FFF1E, 0xE0800211, 0xE1A0000F, 0xF3000000]
     with tempfile.TemporaryDirectory(prefix='zc-armv6m-') as td:
         wd = Path(td)
         harness = wd / 'probe'
@@ -173,20 +251,24 @@ def main():
             asm, obj, elf = wd / 'code.s', wd / 'code.o', wd / 'code'
             asm.write_text(assembly(spec, enc, thumb), encoding='ascii')
             run(assembler, '-march=' + arch, '-o', obj, asm)
-            run(ld, '-e', '_start', '-o', elf, obj)
+            run(ld, '-e', '_start', f'-Tbss={BSS:#x}', '-o', elf, obj)
             if thumb:
                 dis = run(dump, '-d', elf).decode()
                 check_disassembly(dis, enc)
             answers.append(run(qemu, '-cpu', cpu, elf))
-        size = struct.calcsize('<15I')
+        size = struct.calcsize(f'<{WORDS_PER_CASE}I')
         if any(len(a) != len(spec) * size for a in answers):
             raise SystemExit(f'short QEMU output: {[len(a) for a in answers]} bytes')
         for i, (w, _, _) in enumerate(spec):
-            a, b = (struct.unpack_from('<15I', reply, i * size) for reply in answers)
+            a, b = (struct.unpack_from(f'<{WORDS_PER_CASE}I', reply, i * size) for reply in answers)
             # A32 and Thumb require parity for NZCVQ, not reserved/status bits.
-            if a[:6] != b[:6] or (a[6] ^ b[6]) & 0xF8000000 or a[7:] != b[7:]:
-                raise SystemExit(f'case {i}, A32 0x{w:08x}: {a} != {b}')
-    print(f'armv6m-lower: {len(spec)}/{len(spec)} register+NZCVQ cases passed; '
+            # Below the lower of the two SPs is scratch space.
+            live = 16 + max(0, (min(a[15], BSS + SP_AT) - BSS) // 4)
+            if (a[:6] != b[:6] or (a[6] ^ b[6]) & 0xF8000000 or a[7:16] != b[7:16]
+                    or a[live:] != b[live:]):
+                diff = [(k, hex(x), hex(y)) for k, (x, y) in enumerate(zip(a, b)) if x != y]
+                raise SystemExit(f'case {i}, A32 0x{w:08x}, SP {a[15]:#x}: (index, A32, Thumb) {diff[:8]}')
+    print(f'armv6m-lower: {len(spec)}/{len(spec)} register, NZCVQ, SP and memory cases passed; '
           f'{len(refused)}/{len(refused)} unsupported words refused')
 
 
