@@ -682,10 +682,11 @@ bool zc_assign_i64_vm_complex(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCAS
                             int p3 = zc_alloc_temp(c); ir_emit_fmul(c, p3, lr, ri);
                             int p4 = zc_alloc_temp(c); ir_emit_fmul(c, p4, li2, rr);
                             ir_emit_fadd(c, out_i, p3, p4);
+                        } else if (esz_c == 8 && zc_rv32_softfp(c)) {
+                            zc_soft_divdc3_parts(c, (const int[4]){ lr, li2, rr, ri }, out_r, out_i);
                         } else if (esz_c == 8) {
-                            /* Double parts: __divdc3, the same call the
-                             * complex binop makes (inf/nan/scaling
-                             * quality), fed the already-loaded parts. */
+                            /* Double parts: __divdc3, the same call the complex
+                             * binop makes (inf/nan/scaling), with the loaded parts. */
                             int div_args[4];
                             int div_vals[4] = { lr, li2, rr, ri };
                             if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS &&

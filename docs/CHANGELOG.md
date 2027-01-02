@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1636: Joint 15f-4. RV32 soft float now divides `double _Complex` (calls
+  `__divdc3` with the `ilp32` convention; the soft support archive now carries
+  it). Fixed a wrong value on RV32: returning `long double _Complex` from a
+  function with a narrower complex return type did not convert the parts.
 - Sprint 1634: Joint 15f-3. Bare-metal links that called `sqrt`, `sqrtf`, `fma`
   or `fmaf` failed with undefined symbols. The four bare-metal `zero_rt`
   archives now carry them (`zero_rt/core/soft_math.c`, integer only, round to

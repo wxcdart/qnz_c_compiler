@@ -1219,6 +1219,12 @@ runtime file with no compiler coupling, added only to the bare-metal archives so
 it can never shadow musl or glibc. Rounding modes and `errno`/`fenv` are not
 covered. There is no bare-metal archive for AArch64 or RV64 (15h).
 
+15f-4 (Sprint 1636). Review: both divide sites (`binop.c`,
+`assign/i64_vm_complex.c`) call one helper, `zc_soft_divdc3` in `quad.c`, that
+owns the word layout; the hard-float paths are untouched. This closes 15f except
+`long double _Complex` returns on `-elf` triples, which follow the older
+`long double` = `double` mismatch with GCC.
+
 Notes from the 15e-15h review, to apply in those slices:
 - 15f and 15g share one lowering for cores without hardware divide or multiply.
   Pull it forward if 15e changes helper dispatch. `-march=rv32i` still emits

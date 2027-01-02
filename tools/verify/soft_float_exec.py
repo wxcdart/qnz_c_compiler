@@ -37,6 +37,8 @@ static int calls(void){ int bad=0; double (*mp)(float,double,int,double,float,do
 #define IS(z, x, y) (__real__ (z) == (x) && __imag__ (z) == (y))
 typedef float _Complex cf; typedef double _Complex cd;
 cf gcc_cf(float, cf); cd gcc_cd(int, cd, cf); int gcc_takes_complex(void);
+cd zc_div(cd a, cd b){ return a / b; }
+cd zc_div_assign(cd a, cd b){ a /= b; return a; }
 cf zc_cf(float a, cf z){ return z * a; }
 cd zc_cd(int n, cd z, cf w){ __real__ z += n; __imag__ z += __imag__ w; return z; }
 cf zc_cf_real(float x){ return x; }
@@ -53,7 +55,10 @@ static int cx(void){ int bad=0; cf f, w; cd d; __real__ f=xf; __imag__ f=cvg; __
   if(!IS(zc_cf_real(xf),3.5f,0) || !IS(zc_cd_int(xi),-7,0)) bad|=4;
   if(!IS(zc_wide(f),3.5,1.5) || !IS(zc_narrow(d),2,0.25f)) bad|=8;
   if(!IS(zc_cf_expr(f,w),7,3) || !IS(zc_cd_mul(d,d),3.9375,1)) bad|=16;
-  if(!gcc_takes_complex()) bad|=32; return bad; }
+  if(!gcc_takes_complex()) bad|=32;
+  { cd n; __real__ n=cva*5; __imag__ n=cva*5; cd m; __real__ m=cva; __imag__ m=cva/2;   /* (10+10i)/(2+i) */
+    if(!IS(zc_div(n,m),6,2) || !IS(zc_div_assign(n,m),6,2)) bad|=64; }
+  return bad; }
 int main(void){ int bad=chk(); if(calls()) bad|=1; if(cx()) bad|=32 + 64; if(!mine(2, va*2, vf)) bad|=1; if(!gcc_va(2, va*2, vf)) bad|=2;
   double u=vu; if(u!=4000000000.0) bad|=4; unsigned r=(unsigned)u; if(r!=4000000000u) bad|=8;
   long long q=(long long)va; if(q!=1) bad|=16; volatile long long w=-5; if((double)w!=-5.0) bad|=32;
@@ -132,8 +137,6 @@ long long __moddi3(long long a, long long b){ unsigned long long r; udm(a<0?0ULL
 
 
 REFUSED = (
-    ("double _Complex a(double _Complex *x, double _Complex *y){ return *x / *y; }",
-     b"floating-point helper"),
     ("void a(_Float16 *p, double d){ *p = (_Float16)d; }", b"floating-point helper"),
 )
 
@@ -154,8 +157,17 @@ def main():
             with open(path(name), "w") as f:
                 f.write(text)
         for src, obj in ((os.path.join(ROOT, "zero_rt/core/soft_float.c"), "rt.o"),
-                         (path("callee.c"), "callee.o")):
+                         (path("callee.c"), "callee.o"),
+                         (os.path.join(ROOT, "zero_rt/complex/complex.c"), "cx.o")):
             r = run([GCC, *ILP32, "-O2", "-c", src, "-o", path(obj)])
+            if r.returncode:
+                print(r.stderr.decode()[:2000])
+                return 1
+        # complex.c's long double helpers need quad support, which only
+        # ZeroCC can build here.
+        for src in ("soft_quad", "int128"):
+            r = run([ZEROCC, "-c", "-O2", *SOFT, "-I" + os.path.join(ROOT, "zero_rt"),
+                     os.path.join(ROOT, "zero_rt/core/%s.c" % src), "-o", path(src + ".o")])
             if r.returncode:
                 print(r.stderr.decode()[:2000])
                 return 1
@@ -165,7 +177,8 @@ def main():
                 r = run([ZEROCC, mode, opt, *SOFT, path("p.c"), "-o", out])
                 if r.returncode == 0:
                     r = run([GCC, *ILP32, "-static", "-nostdlib", "-Wl,--no-relax",
-                             path("start.s"), out, path("rt.o"), path("callee.o"),
+                             path("start.s"), out, path("cx.o"), path("soft_quad.o"), path("int128.o"),
+                             path("rt.o"), path("callee.o"),
                              "-lgcc", "-o", path("p.elf")])
                 if r.returncode == 0:
                     r = run([QEMU, "-cpu", "rv32,f=false,d=false,zfa=false", path("p.elf")])

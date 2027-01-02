@@ -1459,10 +1459,13 @@ $(BUILD_DIR)/lib/zero_rt_riscv32.a: $(ZERO_RT_RISCV32_OBJS) $(BUILD_DIR)/bin/zer
 	$(BUILD_DIR)/bin/zerocc --ar rcs $@ $(ZERO_RT_RISCV32_OBJS)
 	$(BUILD_DIR)/bin/zerocc --ar rcs $(@:.a=_support.a) $(filter %/atomic.o %/complex.o %/int128.o %/soft_float.o %/soft_quad.o,$(ZERO_RT_RISCV32_OBJS))
 # Joint 15 (15d-3): the compiler-support subset for soft float RV32 links.
-ZERO_RT_RISCV32_SOFT_OBJS = $(addprefix $(BUILD_DIR)/obj/zero_rt_riscv32_soft/,atomic.o int128.o soft_float.o soft_quad.o)
+ZERO_RT_RISCV32_SOFT_OBJS = $(addprefix $(BUILD_DIR)/obj/zero_rt_riscv32_soft/,atomic.o complex.o int128.o soft_float.o soft_quad.o)
 $(BUILD_DIR)/lib/zero_rt_riscv32_soft_support.a: $(ZERO_RT_RISCV32_SOFT_OBJS) $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --ar rcs $@ $(ZERO_RT_RISCV32_SOFT_OBJS)
+$(BUILD_DIR)/obj/zero_rt_riscv32_soft/complex.o: zero_rt/complex/complex.c zero_rt/complex/ext80_complex.h zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target riscv32 -march=rv32imac -mabi=ilp32 -c $< $(ZERO_RT_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_riscv32_soft/%.o: zero_rt/core/%.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -march=rv32imac -mabi=ilp32 -c $< $(ZERO_RT_CFLAGS) -o $@

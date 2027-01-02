@@ -38,6 +38,8 @@ int zc_emit_f128_cmp_call(ZeroCCCompiler *c, const char *fn, int a_addr, int b_a
 /* Conversions between an address-form quad object and scalar temps. */
 int zc_emit_f128_to_double(ZeroCCCompiler *c, int addr);
 int zc_emit_f128_to_float(ZeroCCCompiler *c, int addr);
+int zc_soft_divdc3(ZeroCCCompiler *c, const int vals[4]);
+void zc_soft_divdc3_parts(ZeroCCCompiler *c, const int vals[4], int out_r, int out_i);
 int zc_emit_f128_to_int(ZeroCCCompiler *c, int addr, const TypeInfo *dst_ti);
 int zc_emit_f128_to_int_sz(ZeroCCCompiler *c, int addr, size_t dsz, bool uns);
 int zc_f128_convert_from(ZeroCCCompiler *c, int addr, int dst_kind,

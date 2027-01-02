@@ -1962,7 +1962,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
             } else if (src_elem && src_esz != ret_esz &&
                 /* 32-bit: float/double parts, or integer parts up to a word. */
                 (!zc_target_is_32bit(c) ||
-                 (type_is_floating(src_elem) ? ret_cx_is_fp && (src_esz == 4 || src_esz == 8) &&
+                 (type_is_floating(src_elem) ? ret_cx_is_fp && (src_esz == 4 || src_esz == 8 || src_esz == 16) &&
                       (ret_esz == 4 || ret_esz == 8)
                     : !ret_cx_is_fp && src_esz <= 4 && ret_esz <= 4)) &&
                 (src_esz == 1 || src_esz == 2 || src_esz == 4 || src_esz == 8 || src_esz == 16)) {

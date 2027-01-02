@@ -312,6 +312,38 @@ static int zc_soft_extend_call(ZeroCCCompiler *c, const char *fn, int sa, int wo
     return obj;
 }
 
+/* RV32 soft float: __divdc3(double ar, ai, br, bi) as ilp32 passes it, nine
+ * words: the result pointer, a1-a7, and the last word on the stack. Returns
+ * the address of the {real, imag} result. */
+int zc_soft_divdc3(ZeroCCCompiler *c, const int vals[4]) {
+    int words[8];
+    for (int i = 0; i < 4; i++) {
+        int32_t slot;
+        int sa = zc_soft_bits_slot(c, &slot);
+        ir_emit_fstore(c, (uint32_t)vals[i], TEMP_NONE, -slot);
+        int bits = zc_alloc_temp(c);
+        ir_emit_load64(c, bits, sa, 0);
+        words[2 * i] = zc_alloc_temp(c);
+        words[2 * i + 1] = zc_alloc_temp(c);
+        ir_emit_trunc64_32(c, words[2 * i], bits);
+        ir_emit_hi64(c, words[2 * i + 1], bits);
+    }
+    int obj = zc_f128_new_obj(c);
+    ir_emit_call(c, "__divdc3");
+    zc_patch_fp_helper_call(c, 9, obj, words[0], 0, 0);
+    for (int i = 1; i < 8; i++)
+        ir_emit_call_arg(c, (uint32_t)words[i], 0, i < 7 ? 255 : 0);
+    return obj;
+}
+
+void zc_soft_divdc3_parts(ZeroCCCompiler *c, const int vals[4], int out_r, int out_i) {
+    int q = zc_soft_divdc3(c, vals), o8 = zc_alloc_temp(c), qi = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, o8, 8);
+    ir_emit_add(c, qi, q, o8);
+    ir_emit_vloadsd(c, (uint32_t)out_r, (uint32_t)q);
+    ir_emit_vloadsd(c, (uint32_t)out_i, (uint32_t)qi);
+}
+
 int zc_emit_f128_to_double(ZeroCCCompiler *c, int addr) {
     zc_f128_call_1q(c, "__trunctfdf2", addr);
     if (zc_rv32_softfp(c)) {

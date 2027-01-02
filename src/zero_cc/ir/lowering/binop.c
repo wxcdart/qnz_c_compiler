@@ -1352,6 +1352,7 @@ int lower_expr_binop(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *no
                             if (cesz == 8) {
                                 int div_args[4];
                                 int div_vals[4] = { ar, ai, br, bi };
+                                if (zc_rv32_softfp(c)) { c->expr.is_float = 0; return zc_soft_divdc3(c, div_vals); }
                                 if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS &&
                                     !zero_cc_find_function(c, "__divdc3")) {
                                     ZeroCCFunction *fn = &c->syms.functions[c->syms.function_count++];

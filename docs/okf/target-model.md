@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-02T06:00:00Z
+timestamp: 2027-01-02T06:36:00Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -119,10 +119,11 @@ The object says soft float in `e_flags`.
 
 Still refused, with an error naming the reason:
 
-- returning `long double _Complex`;
+- returning `long double _Complex` on a `-elf` triple, where `long double` is
+  `double`;
 - a nested function with a floating signature (its trampoline);
-- `_Float16` conversions and complex divide, whose helpers take FP values the
-  expansion cannot pass yet, and other types the expansion does not know;
+- `_Float16` conversions, whose helpers take FP values the expansion cannot
+  pass yet, and other types the expansion does not know;
 - a function using floating point whose locals leave no room for the FP slots
   below the 2 KB addressing limit (roughly 1.6 KB of locals);
 - `_Alignas` above 16 in such a function;

@@ -66,8 +66,7 @@ static __attribute__((unused)) void zc_check_soft_float(ZeroCCCompiler *c, const
         for (size_t i = 0; i < count; i++)
             if (buf[i].op == OP_CALL_FPSLOT) {
                 diag_report_error_at_token(c, "function '%s' needs a floating-point helper that "
-                    "soft float cannot pass arguments to yet (_Float16 conversion or complex "
-                    "divide)", fn->name);
+                    "soft float cannot pass arguments to yet (_Float16 conversion)", fn->name);
                 return;
             }
         return;
