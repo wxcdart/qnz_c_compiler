@@ -41,7 +41,8 @@ caught even if all four builds agree).
 Reference compiler: ABI_INTEROP_GCC env override, else gcc-15, else
 gcc-14, else gcc.  Scenarios whose `flags:` need a CPU feature the host
 lacks (avx/avx512f/avx512fp16), or that need decimal float when the
-reference gcc has none (Bootlin gcc 15 is --disable-decimal-float), are
+reference gcc has none (Bootlin gcc 15 is --disable-decimal-float), or that
+the reference gcc is too old to build (see REF_FEATURE_PROBES), are
 skipped with a printed [skip] line and counted in the summary -- infra
 limits, never silent passes (Sprint 532).
 
@@ -127,6 +128,29 @@ def host_cpu_flags():
     return None  # unknown host: run everything, failures stay loud
 
 
+# A feature the shared scenario source needs from the reference GCC, with
+# a one-line program that only compiles when the compiler has it.  The
+# probe gets the scenario's flags, so an unknown -m option counts too.
+REF_FEATURE_PROBES = {
+    "_Float16": "_Float16 zc_probe(_Float16 x) { return x; }\n",
+    "__bf16": "__bf16 zc_probe(__bf16 *p) { return *p; }\n",
+    "__builtin_issignaling":
+        "int zc_probe(double x) { return __builtin_issignaling(x); }\n",
+}
+# Scenarios whose expected output depends on what the reference GCC does
+# with its own code: (name prefix, first major version seen to match).
+# s20: gcc 11.4 prints 28.00 where 0.00 is expected in the gcc-only
+# control; hosted CI's gcc 13 and gcc 15.3 match.  12 is unverified.
+REF_MIN_MAJOR = (("s20_vzeroupper", 13),)
+
+
+def ref_major(gcc):
+    p = subprocess.run([gcc, "-dumpversion"], capture_output=True, text=True,
+                       timeout=30)
+    head = p.stdout.strip().split(".")[0]
+    return int(head) if p.returncode == 0 and head.isdigit() else None
+
+
 def scenario_skip_reason(paths, gcc):
     """Return a skip reason string, or None to run the scenario.
 
@@ -160,6 +184,21 @@ def scenario_skip_reason(paths, gcc):
                            capture_output=True, text=True, timeout=30)
         if p.returncode != 0:
             return f"reference {gcc} has no decimal-float support"
+    for feature, program in REF_FEATURE_PROBES.items():
+        if feature not in src:
+            continue
+        p = subprocess.run([gcc] + flags + ["-Werror=implicit-function-declaration",
+                                            "-c", "-o", os.devnull, "-x", "c", "-"],
+                           input=program, capture_output=True, text=True,
+                           timeout=30)
+        if p.returncode != 0:
+            return f"reference {gcc} cannot build {feature}"
+    for prefix, minimum in REF_MIN_MAJOR:
+        if any(os.path.basename(path).startswith(prefix) for path in paths):
+            major = ref_major(gcc)
+            if major is not None and major < minimum:
+                return (f"reference {gcc} is major {major}; expected output "
+                        f"needs {minimum} or newer")
     return None
 
 

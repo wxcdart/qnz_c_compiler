@@ -12,7 +12,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1628 | [Joint 10.5c AArch32 PIC GOT and PLT calls](in-flight/1628.md) | Develop | claimed | `d8e89cd3` | 2027-01-08T23:10:00-05:00 | 11 after 1627 |
 | 1629 | [Joint 10.5d AArch32 PIC switch and -c/-S parity](in-flight/1629.md) | Develop | claimed | `d8e89cd3` | 2027-01-08T23:10:00-05:00 | 12 after 1628 |
 | 1630 | [Joint 10.5e AArch32 PIC cross-compiler TEXTREL matrix](in-flight/1630.md) | Develop | claimed | `d8e89cd3` | 2027-01-08T23:10:00-05:00 | 13 after 1629 |
-| 1631 | [abi_interop skips scenarios the reference GCC cannot build](in-flight/1631.md) | Instinct compiler lane | claimed | `a1286f8d` | 2027-01-08T23:37:00-05:00 | 1631 |
 
 ## Parked claims
 

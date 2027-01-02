@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1631: `tools/verify/abi_interop.py` now prints `[skip]` for scenarios
+  the reference GCC cannot build (`_Float16`, `__bf16`,
+  `__builtin_issignaling`) and for `s20_vzeroupper` below GCC 13. With GCC 11.4
+  that is 43 ok and 5 skipped instead of 5 failures. No compiler change.
 - Sprint 1625: Joint 15f-1, RV32 without `M`. `-march=rv32i` was ignored and
   the output used multiply and divide instructions. Each one is now a call to a
   libgcc-named helper.

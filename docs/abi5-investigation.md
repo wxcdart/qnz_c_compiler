@@ -41,3 +41,12 @@ cause has not been traced.
 3. Do not wire a hook that requires exactly these five to fail. It would fail
    wherever they pass, including hosted CI.
 4. Trace the `_Float16` signaling NaN change under its own claim.
+
+## Follow-up (Sprint 1631)
+
+The hook in the plan above was dropped. `abi_interop.py` instead probes the
+reference GCC and prints `[skip]` for these five when it cannot run them:
+feature probes for `_Float16`, `__bf16` and `__builtin_issignaling`, and a
+minimum major of 13 for `s20_vzeroupper` (11.4 mismatches, 13 on hosted CI and
+15.3 match, 12 unverified). With GCC 11.4: 43 ok, 5 skipped. With GCC 15.3:
+47 ok, 1 skipped (`s27_decimal`).
