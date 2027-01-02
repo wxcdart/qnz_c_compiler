@@ -770,8 +770,8 @@ def main():
                r_ss.returncode != 0 and "-shared and -static cannot be used together" in r_ss.stderr,
                f"rc={r_ss.returncode} err={r_ss.stderr!r}")
 
-        r_zl = run([zerocc, "--target", "aarch64", "-shared", "--zerocc-link", str(probe_c), "-o", str(td_path / "bad2.so")])
-        record("aarch64-shared-zerocc-link-refused",
+        r_zl = run([zerocc, "--target", "riscv32", "-shared", "--zerocc-link", str(probe_c), "-o", str(td_path / "bad2.so")])
+        record("riscv32-shared-zerocc-link-refused",
                r_zl.returncode != 0 and "--zerocc-link" in r_zl.stderr,
                f"rc={r_zl.returncode} err={r_zl.stderr!r}")
 
@@ -1530,6 +1530,154 @@ def main():
             record("hermetic-empty-path-shared",
                    bool(ok_elf and r_h2 and r_h2.returncode == 0),
                    f"elf={msg_elf} run={(r_h2.returncode, r_h2.stderr) if r_h2 else None}")
+
+        # ---- 13. Stage 4d: Cross-ISA own-linker ET_DYN (AArch64 & RISC-V 64) ----
+        s4d_dep_c = td_path / "s4d_dep.c"
+        s4d_dep_c.write_text(
+            'int dep_bias = 30;\n'
+            '__attribute__((visibility("hidden"))) int dep_hid = 7;\n'
+            'int dep_ctor_ok = 0;\n'
+            '__attribute__((constructor)) static void dep_init(void) { dep_ctor_ok = 1; }\n'
+            'int dep_mul(int x) { return x * 4 + dep_bias + dep_hid; }\n'
+        )
+        s4d_top_c = td_path / "s4d_top.c"
+        s4d_top_c.write_text(
+            'extern int dep_bias;\n'
+            'extern int dep_mul(int x);\n'
+            'int *dep_bias_ptr = &dep_bias;\n'
+            'static int local_add(int x) { return x + 3; }\n'
+            'int (*local_fn_tab[2])(int) = { local_add, 0 };\n'
+            'int top_ctor_val = 0;\n'
+            '__attribute__((constructor)) static void top_init(void) { top_ctor_val = 11; }\n'
+            'int top_run(int x) {\n'
+            '    return dep_mul(x) + *dep_bias_ptr + local_fn_tab[0](x) + top_ctor_val;\n'
+            '}\n'
+        )
+        s4d_dl_c = td_path / "s4d_zc_dl_runner.c"
+        s4d_dl_c.write_text(
+            '#include <stdio.h>\n#include "zero_rt/dlfcn/dynlink.h"\n'
+            'int main(int argc, char **argv) {\n'
+            '    void *h = zc_dlopen(argv[1], 2);\n'
+            '    if (!h) { fprintf(stderr, "zc_dlopen: %s\\n", zc_dlerror_msg()); return 1; }\n'
+            '    int (*fn)(int) = (int(*)(int))zc_dlsym(h, "top_run");\n'
+            '    if (!fn) { fprintf(stderr, "dlsym top_run fail\\n"); return 2; }\n'
+            '    int r = fn(5);\n'
+            '    zc_dlclose(h);\n'
+            '    printf("S4D-PASS %d\\n", r);\n'
+            '    return (r == 106) ? 0 : 3;\n'
+            '}\n'
+        )
+        s4d_herm_dl_c = td_path / "s4d_herm_dl.c"
+        s4d_herm_dl_c.write_text(
+            '#include <stdio.h>\n#include "zero_rt/dlfcn/dynlink.h"\n'
+            'int main(int argc, char **argv) {\n'
+            '    void *h = zc_dlopen(argv[1], 2);\n'
+            '    if (!h) { fprintf(stderr, "zc_dlopen: %s\\n", zc_dlerror_msg()); return 1; }\n'
+            '    int (*fn)(int) = (int(*)(int))zc_dlsym(h, "dep_mul");\n'
+            '    void *hid = zc_dlsym(h, "dep_hid");\n'
+            '    int *ctor = (int *)zc_dlsym(h, "dep_ctor_ok");\n'
+            '    if (!fn || hid != NULL || !ctor || *ctor != 1) return 2;\n'
+            '    int r = fn(5);\n'
+            '    zc_dlclose(h);\n'
+            '    printf("S4D-HERM-PASS %d\\n", r);\n'
+            '    return (r == 57) ? 0 : 3;\n'
+            '}\n'
+        )
+        s4d_targets = [
+            ("aarch64", a64_musl, a64_qemu, "AArch64",
+             "R_AARCH64_GLOB_DAT", "R_AARCH64_RELATIVE", "R_AARCH64_JUMP_SLOT", "R_AARCH64_ABS64"),
+            ("riscv64", rv_musl, rv_qemu, "RISC-V",
+             "R_RISCV_64", "R_RISCV_RELATIVE", "R_RISCV_JUMP_SLOT", "R_RISCV_64"),
+        ]
+        for tgt, musl_cc, qemu_bin, mach_tok, r_glob, r_rel, r_jmp, r_abs in s4d_targets:
+            tgt_dir = td_path / f"s4d_{tgt}"
+            tgt_dir.mkdir(exist_ok=True)
+            dl_runner = tgt_dir / "s4d_runner"
+            herm_runner = tgt_dir / "s4d_herm_runner"
+            have_qemu = bool(musl_cc and qemu_bin)
+            if have_qemu:
+                r_r1 = run([musl_cc, "-static", "-O2", f"-I{REPO}",
+                            str(s4d_dl_c), str(DYNLINK_C), "-o", str(dl_runner)])
+                r_r2 = run([musl_cc, "-static", "-O2", f"-I{REPO}",
+                            str(s4d_herm_dl_c), str(DYNLINK_C), "-o", str(herm_runner)])
+                have_qemu = (r_r1.returncode == 0 and r_r2.returncode == 0)
+
+            for opt in (0, 2):
+                oflag = f"-O{opt}"
+                dep_so = tgt_dir / f"libdep_{tgt}_O{opt}.so"
+                dep_so1 = tgt_dir / f"libdep_{tgt}_O{opt}.so.1"
+                top_so = tgt_dir / f"libtop_{tgt}_O{opt}.so"
+                r_d1 = run([zerocc, "--target", tgt, "-shared", "--zerocc-link",
+                            f"-Wl,-soname,libdep_{tgt}_O{opt}.so.1", oflag,
+                            str(s4d_dep_c), "-o", str(dep_so)])
+                if r_d1.returncode == 0 and not dep_so1.exists():
+                    dep_so1.symlink_to(dep_so.name)
+                r_d2 = run([zerocc, "--target", tgt, "-shared", "--zerocc-link",
+                            f"-Wl,-soname,libtop_{tgt}_O{opt}.so.1", oflag,
+                            str(s4d_top_c), f"-L{tgt_dir}", f"-ldep_{tgt}_O{opt}",
+                            "-o", str(top_so)]) if r_d1.returncode == 0 else None
+                if r_d1.returncode != 0 or not r_d2 or r_d2.returncode != 0:
+                    record(f"own-linker-{tgt}-et-dyn {oflag}", False,
+                           f"dep={r_d1.stderr!r} top={r_d2.stderr if r_d2 else None!r}")
+                    continue
+                ok_elf, msg_elf = check_elf_dyn_no_textrel(top_so)
+                rd_h = run(["readelf", "-W", "-h", str(top_so)]).stdout
+                rd_l = run(["readelf", "-W", "-l", str(top_so)]).stdout
+                rd_d = run(["readelf", "-W", "-d", str(top_so)]).stdout
+                rd_r = run(["readelf", "-W", "-r", str(top_so)]).stdout
+                errs = []
+                if not ok_elf:
+                    errs.append(msg_elf)
+                if mach_tok not in rd_h:
+                    errs.append(f"missing {mach_tok} in e_machine")
+                if tgt == "riscv64" and "double-float ABI" not in rd_h:
+                    errs.append("missing EF_RISCV_FLOAT_ABI_DOUBLE in e_flags")
+                if "RWE" in rd_l:
+                    errs.append("PT_LOAD must be W^X (found RWE)")
+                for tok in ("GNU_HASH", "BIND_NOW", "PLTGOT", "JMPREL", "INIT_ARRAY",
+                            f"libtop_{tgt}_O{opt}.so.1", f"libdep_{tgt}_O{opt}.so.1", "NEEDED"):
+                    if tok not in rd_d:
+                        errs.append(f"missing {tok} in .dynamic")
+                for tok in (r_glob, r_rel, r_jmp, r_abs):
+                    if tok not in rd_r:
+                        errs.append(f"missing {tok} in relocs")
+                if have_qemu and not errs:
+                    env_q = dict(os.environ)
+                    env_q["LD_LIBRARY_PATH"] = str(tgt_dir)
+                    r_q = subprocess.run([qemu_bin, str(dl_runner), str(top_so)],
+                                         env=env_q, capture_output=True, text=True, timeout=30)
+                    if r_q.returncode != 0 or "S4D-PASS 106" not in r_q.stdout:
+                        errs.append(f"qemu={(r_q.returncode, r_q.stdout, r_q.stderr)}")
+                record(f"own-linker-{tgt}-et-dyn {oflag}", not errs, "; ".join(errs))
+
+            # Hermetic empty-PATH -shared build for cross-ISA target
+            herm_so = tgt_dir / f"libherm_{tgt}.so"
+            env_empty = {"PATH": "", "HOME": os.environ.get("HOME", "/tmp")}
+            r_hm = subprocess.run([zerocc, "--target", tgt, "-shared", "-O2",
+                                   str(s4d_dep_c), "-o", str(herm_so)],
+                                  env=env_empty, capture_output=True, text=True, timeout=30)
+            if r_hm.returncode != 0:
+                record(f"hermetic-empty-path-{tgt}-shared", False, r_hm.stdout + r_hm.stderr)
+            else:
+                ok_elf, msg_elf = check_elf_dyn_no_textrel(herm_so)
+                errs = [] if ok_elf else [msg_elf]
+                if have_qemu and not errs:
+                    r_q = run([qemu_bin, str(herm_runner), str(herm_so)])
+                    if r_q.returncode != 0 or "S4D-HERM-PASS 57" not in r_q.stdout:
+                        errs.append(f"qemu={(r_q.returncode, r_q.stdout, r_q.stderr)}")
+                record(f"hermetic-empty-path-{tgt}-shared", not errs, "; ".join(errs))
+
+        # Machine-mismatch rejection in own-linker ET_DYN
+        if (td_path / "own_link_shared_cli").exists():
+            mm_x86 = td_path / "mm_x86.o"
+            mm_a64 = td_path / "mm_a64.o"
+            r_m1 = run([zerocc, "-c", "-fPIC", "-O2", str(s4d_dep_c), "-o", str(mm_x86)])
+            r_m2 = run([zerocc, "--target", "aarch64", "-c", "-fPIC", "-O2", str(s4d_dep_c), "-o", str(mm_a64)])
+            r_mm = run([str(td_path / "own_link_shared_cli"), str(mm_x86), str(mm_a64),
+                        "-o", str(td_path / "mm_bad.so")]) if (r_m1.returncode == 0 and r_m2.returncode == 0) else None
+            record("own-linker-et-dyn-rejects-machine-mismatch",
+                   bool(r_mm and r_mm.returncode != 0 and "does not match" in r_mm.stderr),
+                   f"rc={r_mm.returncode if r_mm else None} err={r_mm.stderr if r_mm else None!r}")
 
     total = passed + failed
     print(f"\npic_stage1_diff: {passed}/{total} passed, {failed} failed")

@@ -1223,9 +1223,11 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             fprintf(stderr, "zerocc: error: -shared and -static cannot be used together\n");
             return -1;
         }
-        if (opts->zerocc_link && !x86_64_elf) {
+        if (opts->zerocc_link && !x86_64_elf && (!opts->target_arch || (
+            strcmp(opts->target_arch, "aarch64") != 0 && strcmp(opts->target_arch, "arm64") != 0 &&
+            strcmp(opts->target_arch, "riscv64") != 0 && strcmp(opts->target_arch, "rv64") != 0))) {
             fprintf(stderr, "zerocc: error: -shared with --zerocc-link currently supports "
-                            "x86-64 ELF only (use the system linker)\n");
+                            "x86-64, aarch64, and riscv64 ELF64 only (use the system linker)\n");
             return -1;
         }
         if (!opts->pic_flag) opts->pic_flag = "-fPIC";

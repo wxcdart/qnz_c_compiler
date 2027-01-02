@@ -3,12 +3,12 @@
 /*
  * linker_shared.h - ZeroCC own-linker ELF64 shared-library (ET_DYN) builder.
  *
- * Joint 10 Stage 4 (Sprints 1520-1522):
- * Links x86-64 PIC ET_REL objects (and static PIC archives such as
- * zero_rt_pic.a) into a standalone ELF64 ET_DYN shared library (.so) with
- * strict W^X RX+RW PT_LOAD separation, .dynsym/.dynstr, .gnu.hash + .hash,
- * PT_DYNAMIC (DF_BIND_NOW), .got (R_X86_64_GLOB_DAT), .rela.dyn
- * (R_X86_64_RELATIVE / R_X86_64_64), and .init_array/.fini_array.
+ * Joint 10 Stage 4 (Sprints 1520-1522, 1621):
+ * Links x86-64, AArch64, and RISC-V 64 PIC ET_REL objects (and static PIC
+ * archives such as zero_rt_pic.a) into a standalone ELF64 ET_DYN shared
+ * library (.so) with strict W^X RX+RW PT_LOAD separation, .dynsym/.dynstr,
+ * .gnu.hash + .hash, PT_DYNAMIC (DF_BIND_NOW), .got, .plt/.got.plt,
+ * .rela.dyn/.rela.plt, and .init_array/.fini_array.
  */
 #include <stdbool.h>
 #include <stddef.h>

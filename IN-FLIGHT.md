@@ -9,7 +9,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1619 | [Silent relocation drop past 16384 string and data relocations](in-flight/1619.md) | Instinct compiler lane | claimed | `c18dab4c` | 2027-01-08T21:43:00-05:00 | 2 |
-| 1621 | [Joint 10.4d cross-ISA own-linker ET_DYN shared libraries (AArch64 and RV64)](in-flight/1621.md) | Walter Chang | claimed | `8730551e` | 2027-01-08T21:48:00-05:00 | 4 after 1619 |
 
 ## Parked claims
 

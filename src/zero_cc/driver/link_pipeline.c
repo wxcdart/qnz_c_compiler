@@ -954,8 +954,8 @@ static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
     }
     char link_err[1024];
     if (opts->is_shared) {
-        if (target_isa != ISA_X86_64) {
-            fprintf(stderr, "Error: -shared with --zerocc-link supports x86-64 ELF only\n");
+        if (target_isa != ISA_X86_64 && target_isa != ISA_AARCH64 && target_isa != ISA_RISCV64) {
+            fprintf(stderr, "Error: -shared with --zerocc-link supports x86-64, aarch64, and riscv64 ELF64 only\n");
             for (int i = 0; i < obj_count; i++) if (obj_temp[i]) unlink(obj_paths[i]);
             return 1;
         }
@@ -989,7 +989,8 @@ static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
                 }
             }
         }
-        if (!opts->no_zerocc_rt && rt_path[0] && access(rt_path, R_OK) == 0 && arch_count < 64) {
+        if (!opts->no_zerocc_rt && target_isa == ISA_X86_64 &&
+            rt_path[0] && access(rt_path, R_OK) == 0 && arch_count < 64) {
             arch_paths[arch_count++] = rt_path;
         }
         ZcSharedLinkOpts sopts = {0};

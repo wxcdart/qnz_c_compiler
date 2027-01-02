@@ -22,6 +22,7 @@
 #include "zero_cc/linker/linker_exec_layout.h"
 
 #include "zero_cc/linker/linker_shared_internal.h"
+#include "zero_cc/linker/linker_shared_isa.h"
 
 static int zcs_find_sym(const ZcsLink *L, const char *name) {
     for (size_t i = 0; i < L->sym_count; i++) {
@@ -119,11 +120,31 @@ static int zcs_load_object(ZcsLink *L, const char *path, char *err, size_t errsz
         free(o);
         return -1;
     }
-    if (o->machine != ZCS_EM_X86_64 || o->is_32) {
-        snprintf(err, errsz, "%s: own-linker shared library supports x86-64 ELF64 only", path);
+    if (!zcs_supported_machine(o->machine) || o->is_32) {
+        snprintf(err, errsz, "%s: own-linker shared library supports x86-64, aarch64, and riscv64 ELF64 only", path);
         zc_elf_obj_free(o);
         free(o);
         return -1;
+    }
+    if (L->obj_count == 0) {
+        L->machine = o->machine;
+    } else if (o->machine != L->machine) {
+        snprintf(err, errsz, "%s: ELF machine %u does not match expected %u",
+                 path, (unsigned)o->machine, (unsigned)L->machine);
+        zc_elf_obj_free(o);
+        free(o);
+        return -1;
+    }
+    if (o->machine == ZCS_EM_RISCV && o->size >= 52) {
+        uint32_t fl = (uint32_t)o->data[48] | ((uint32_t)o->data[49] << 8) |
+                      ((uint32_t)o->data[50] << 16) | ((uint32_t)o->data[51] << 24);
+        if (L->obj_count == 0) L->e_flags = fl;
+        else if ((fl & 0x6u) != (L->e_flags & 0x6u)) {
+            snprintf(err, errsz, "%s: conflicting RISC-V float ABI", path);
+            zc_elf_obj_free(o);
+            free(o);
+            return -1;
+        }
     }
     int oi = L->obj_count++;
     L->objs[oi] = o;
@@ -172,7 +193,7 @@ static int zcs_extract_archives(ZcsLink *L, const char *const *archives, int arc
                 }
                 bool needed = false;
                 const ZcSection *st = zc_elf_symtab(&probe);
-                if (st && probe.machine == ZCS_EM_X86_64 && !probe.is_32) {
+                if (st && probe.machine == L->machine && !probe.is_32) {
                     for (size_t si = 1; si < st->sym_count; si++) {
                         const ZcSymbol *sym = &st->syms[si];
                         if (sym->bind == ZCS_STB_LOCAL || sym->shndx == ZCS_SHN_UNDEF) continue;
@@ -482,8 +503,8 @@ static int zcs_build_dynsym_and_hashes(ZcsLink *L, const ZcSharedLinkOpts *opts,
                     free(seen); free(owned_names);
                     return -1;
                 }
-                if (di.machine != ZCS_EM_X86_64) {
-                    snprintf(err, errsz, "%s: incompatible ELF machine %u for x86-64 shared library",
+                if (di.machine != L->machine) {
+                    snprintf(err, errsz, "%s: incompatible ELF machine %u for shared library",
                              opts->shared_libs[i], (unsigned)di.machine);
                     zc_elf_dyn_free(&di);
                     for (int k = 0; k < owned_n; k++) free(owned_names[k]);
@@ -620,7 +641,6 @@ static int zcs_prescan_relocs(ZcsLink *L, size_t *rela_slots_out,
             bool target_writable = (tmap->out_kind >= ZCS_OUT_INIT_ARRAY);
             for (size_t ri = 0; ri < rsec->reloc_count; ri++) {
                 const ZcReloc *rel = &rsec->relocs[ri];
-                if (rel->type == ZCS_R_X86_64_NONE) continue;
                 if (rel->sym >= st->sym_count) {
                     snprintf(err, errsz, "%s: out-of-range reloc symbol index", obj->path);
                     return -1;
@@ -635,54 +655,9 @@ static int zcs_prescan_relocs(ZcsLink *L, size_t *rela_slots_out,
                         return -1;
                     }
                 }
-                switch (rel->type) {
-                case ZCS_R_X86_64_GOTPCREL:
-                case ZCS_R_X86_64_GOTPCRELX:
-                case ZCS_R_X86_64_REX_GOTPCRELX:
-                    if (zcs_got_intern(L, is_local, gidx, oi, rel->sym) < 0) {
-                        snprintf(err, errsz, "out of memory allocating GOT slot");
-                        return -1;
-                    }
-                    break;
-                case ZCS_R_X86_64_64:
-                    if (!target_writable) {
-                        snprintf(err, errsz,
-                                 "%s: relocation R_X86_64_64 against `%s' in read-only "
-                                 "section cannot be used when making a shared object; "
-                                 "recompile with -fPIC",
-                                 obj->path, sym->name ? sym->name : "(local)");
-                        return -1;
-                    }
-                    data_relas++;
-                    break;
-                case ZCS_R_X86_64_PC32:
-                case ZCS_R_X86_64_PLT32:
-                    if (!is_local && L->syms[gidx].obj < 0 && !L->syms[gidx].is_common) {
-                        if (tmap->out_kind != ZCS_OUT_TEXT) {
-                            snprintf(err, errsz,
-                                     "%s: PC32 relocation against undefined `%s' outside .text",
-                                     obj->path, L->syms[gidx].name);
-                            return -1;
-                        }
-                        if (zcs_plt_intern(L, gidx) < 0) {
-                            snprintf(err, errsz, "out of memory allocating PLT stub");
-                            return -1;
-                        }
-                    }
-                    break;
-                case ZCS_R_X86_64_PC64:
-                    break;
-                case ZCS_R_X86_64_32:
-                case ZCS_R_X86_64_32S:
-                    snprintf(err, errsz,
-                             "%s: relocation R_X86_64_32(S) against `%s' cannot be used "
-                             "when making a shared object; recompile with -fPIC",
-                             obj->path, sym->name ? sym->name : "(local)");
-                    return -1;
-                default:
-                    snprintf(err, errsz,
-                             "%s: unsupported x86-64 relocation type %u in own-linker -shared",
-                             obj->path, rel->type);
+                if (zcs_isa_prescan_reloc(L, obj, sym, rel, oi, gidx, is_local,
+                                          target_writable, tmap->out_kind,
+                                          &data_relas, err, errsz) != 0) {
                     return -1;
                 }
             }
@@ -729,11 +704,11 @@ static int zcs_rela_add(ZcsLink *L, uint64_t off, uint32_t sym_idx, uint32_t typ
     return 0;
 }
 
-/* Sort R_X86_64_RELATIVE entries first so DT_RELACOUNT is exact. */
+/* Sort RELATIVE entries first so DT_RELACOUNT is exact. */
 static int zcs_rela_cmp(const void *a, const void *b) {
     const ZcsRelaEntry *x = a, *y = b;
-    int xr = ((uint32_t)x->r_info == ZCS_R_X86_64_RELATIVE) ? 0 : 1;
-    int yr = ((uint32_t)y->r_info == ZCS_R_X86_64_RELATIVE) ? 0 : 1;
+    int xr = zcs_is_relative_type((uint32_t)x->r_info) ? 0 : 1;
+    int yr = zcs_is_relative_type((uint32_t)y->r_info) ? 0 : 1;
     if (xr != yr) return xr - yr;
     return x->r_offset < y->r_offset ? -1 : (x->r_offset > y->r_offset ? 1 : 0);
 }
@@ -771,7 +746,7 @@ static void zcs_assign_layout(ZcsLink *L, size_t rela_slots) {
     L->rx_end = cur;
 
     /* PT_LOAD #1 (PF_R | PF_W): strict page boundary after RX */
-    uint64_t rw_al = ZCS_PAGE;
+    uint64_t rw_al = zcs_page_size(L->machine);
     for (int k = ZCS_OUT_INIT_ARRAY; k < ZCS_OUT_COUNT; k++) {
         if (L->outsec[k].max_align > rw_al) rw_al = L->outsec[k].max_align;
     }
@@ -869,7 +844,7 @@ static int zcs_finalize_syms_and_relocs(ZcsLink *L, char *err, size_t errsz) {
             uint64_t slot_vma = L->vma_got + ge->got_off;
             if (!ge->is_local && L->syms[ge->gsym_idx].dynsym_idx > 0) {
                 if (zcs_rela_add(L, slot_vma, L->syms[ge->gsym_idx].dynsym_idx,
-                                 ZCS_R_X86_64_GLOB_DAT, 0) != 0) return -1;
+                                 zcs_rel_glob_dat(L->machine), 0) != 0) return -1;
             } else {
                 uint64_t tvma = 0;
                 if (!ge->is_local) {
@@ -882,7 +857,7 @@ static int zcs_finalize_syms_and_relocs(ZcsLink *L, char *err, size_t errsz) {
                         return -1;
                     }
                 }
-                if (zcs_rela_add(L, slot_vma, 0, ZCS_R_X86_64_RELATIVE, (int64_t)tvma) != 0)
+                if (zcs_rela_add(L, slot_vma, 0, zcs_rel_relative(L->machine), (int64_t)tvma) != 0)
                     return -1;
             }
         }
@@ -901,27 +876,19 @@ static int zcs_finalize_syms_and_relocs(ZcsLink *L, char *err, size_t errsz) {
             const ZcsPltEntry *pe = &L->plt[i];
             uint64_t stub_vma = L->vma_plt + pe->plt_off;
             uint64_t slot_vma = L->vma_gotplt + pe->gotplt_off;
-            int64_t disp = (int64_t)slot_vma - (int64_t)(stub_vma + 10ULL);
-            if (disp < INT32_MIN || disp > INT32_MAX) {
-                snprintf(err, errsz, "PLT stub displacement overflow");
-                return -1;
-            }
-            int32_t d32 = (int32_t)disp;
-            uint8_t stub[16] = {
-                0xf3, 0x0f, 0x1e, 0xfa,             /* endbr64 */
-                0xff, 0x25, 0, 0, 0, 0,             /* jmpq *disp32(%rip) */
-                0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00  /* 6-byte nop */
-            };
-            memcpy(stub + 6, &d32, 4);
+            uint8_t stub[16];
+            if (zcs_isa_emit_plt_stub(L, stub_vma, slot_vma, stub, err, errsz) != 0) return -1;
             if (zcs_buf_append(&L->plt_buf, stub, sizeof(stub)) != 0) return -1;
 
             uint64_t info = ((uint64_t)L->syms[pe->gsym_idx].dynsym_idx << 32) |
-                            (uint64_t)ZCS_R_X86_64_JUMP_SLOT;
+                            (uint64_t)zcs_rel_jump_slot(L->machine);
             if (zcs_buf_put64(&L->rela_plt_buf, slot_vma) != 0 ||
                 zcs_buf_put64(&L->rela_plt_buf, info) != 0 ||
                 zcs_buf_put64(&L->rela_plt_buf, 0ULL) != 0) return -1;
         }
     }
+
+    if (zcs_isa_precollect_rv_hi20(L, err, errsz) != 0) return -1;
 
     /* 3. Apply section relocations */
     for (int oi = 0; oi < L->obj_count; oi++) {
@@ -957,45 +924,9 @@ static int zcs_finalize_syms_and_relocs(ZcsLink *L, char *err, size_t errsz) {
                 uint64_t P = out->vma + off;
                 int64_t A = rel->addend;
 
-                if (rel->type == ZCS_R_X86_64_GOTPCREL ||
-                    rel->type == ZCS_R_X86_64_GOTPCRELX ||
-                    rel->type == ZCS_R_X86_64_REX_GOTPCRELX) {
-                    int gi = zcs_got_intern(L, is_local, gidx, oi, rel->sym);
-                    uint64_t G = L->vma_got + L->got[gi].got_off;
-                    int64_t disp = (int64_t)G + A - (int64_t)P;
-                    if (disp < INT32_MIN || disp > INT32_MAX || off + 4 > out->size) {
-                        snprintf(err, errsz, "%s: GOTPCREL displacement overflow", obj->path);
-                        return -1;
-                    }
-                    int32_t d32 = (int32_t)disp;
-                    memcpy(out->content + off, &d32, 4);
-                } else if (rel->type == ZCS_R_X86_64_PC32 || rel->type == ZCS_R_X86_64_PLT32) {
-                    uint64_t target_vma = S;
-                    if (!is_local && L->syms[gidx].obj < 0 && !L->syms[gidx].is_common) {
-                        int pi = zcs_plt_intern(L, gidx);
-                        target_vma = L->vma_plt + L->plt[pi].plt_off;
-                    }
-                    int64_t disp = (int64_t)target_vma + A - (int64_t)P;
-                    if (disp < INT32_MIN || disp > INT32_MAX || off + 4 > out->size) {
-                        snprintf(err, errsz, "%s: PC32/PLT32 displacement overflow", obj->path);
-                        return -1;
-                    }
-                    int32_t d32 = (int32_t)disp;
-                    memcpy(out->content + off, &d32, 4);
-                } else if (rel->type == ZCS_R_X86_64_PC64) {
-                    int64_t disp = (int64_t)S + A - (int64_t)P;
-                    if (off + 8 > out->size) return -1;
-                    memcpy(out->content + off, &disp, 8);
-                } else if (rel->type == ZCS_R_X86_64_64) {
-                    if (off + 8 > out->size) return -1;
-                    uint64_t zero = 0;
-                    memcpy(out->content + off, &zero, 8);
-                    if (dsym > 0) {
-                        if (zcs_rela_add(L, P, dsym, ZCS_R_X86_64_64, A) != 0) return -1;
-                    } else {
-                        if (zcs_rela_add(L, P, 0, ZCS_R_X86_64_RELATIVE, (int64_t)S + A) != 0)
-                            return -1;
-                    }
+                if (zcs_isa_apply_reloc(L, obj, out, rel, oi, gidx, is_local,
+                                        S, dsym, off, P, A, err, errsz) != 0) {
+                    return -1;
                 }
             }
         }
@@ -1026,7 +957,7 @@ static int zcs_serialize_dyn_tables(ZcsLink *L, size_t rela_slots) {
     /* 2. .rela.dyn */
     uint64_t relacount = 0;
     for (size_t i = 0; i < L->rela_count; i++) {
-        if ((uint32_t)L->rela[i].r_info == ZCS_R_X86_64_RELATIVE) relacount++;
+        if (zcs_is_relative_type((uint32_t)L->rela[i].r_info)) relacount++;
         zcs_buf_put64(&L->rela_buf, L->rela[i].r_offset);
         zcs_buf_put64(&L->rela_buf, L->rela[i].r_info);
         zcs_buf_put64(&L->rela_buf, (uint64_t)L->rela[i].r_addend);
@@ -1184,12 +1115,12 @@ static int zcs_write_elf(ZcsLink *L, const char *out_path, size_t rela_slots,
     p[0] = 0x7f; p[1] = 'E'; p[2] = 'L'; p[3] = 'F';
     p[4] = 2; p[5] = 1; p[6] = 1; p[7] = 0; p += 16;
     zcs_put16(&p, ZCS_ET_DYN);
-    zcs_put16(&p, ZCS_EM_X86_64);
+    zcs_put16(&p, L->machine);
     zcs_put32(&p, 1);
     zcs_put64(&p, 0);           /* e_entry = 0 for shared library */
     zcs_put64(&p, 64);          /* e_phoff */
     zcs_put64(&p, shoff);       /* e_shoff */
-    zcs_put32(&p, 0);           /* e_flags */
+    zcs_put32(&p, L->e_flags);  /* e_flags */
     zcs_put16(&p, 64);          /* e_ehsize */
     zcs_put16(&p, 56);          /* e_phentsize */
     zcs_put16(&p, 4);           /* e_phnum */
@@ -1203,7 +1134,7 @@ static int zcs_write_elf(ZcsLink *L, const char *out_path, size_t rela_slots,
         zcs_put64(&p, va); zcs_put64(&p, va); zcs_put64(&p, fs); \
         zcs_put64(&p, ms); zcs_put64(&p, al); \
     } while (0)
-    PUT_PHDR(ZCS_PT_LOAD, ZCS_PF_R | ZCS_PF_X, 0, 0, L->rx_end, L->rx_end, ZCS_PAGE);
+    PUT_PHDR(ZCS_PT_LOAD, ZCS_PF_R | ZCS_PF_X, 0, 0, L->rx_end, L->rx_end, zcs_page_size(L->machine));
     PUT_PHDR(ZCS_PT_LOAD, ZCS_PF_R | ZCS_PF_W, L->rw_start, L->rw_start,
              L->rw_filesz, L->rw_memsz, L->rw_align);
     PUT_PHDR(ZCS_PT_DYNAMIC, ZCS_PF_R | ZCS_PF_W, L->vma_dynamic, L->vma_dynamic,
@@ -1320,6 +1251,7 @@ done:
     free(L->got_buf.buf);
     free(L->gotplt_buf.buf);
     free(L->needed_offs);
+    free(L->rv_hi20);
     free(L);
     return rc;
 }

@@ -17,7 +17,9 @@
 
 /* ELF64 constants */
 #define ZCS_ET_DYN        3
-#define ZCS_EM_X86_64     62
+#define ZCS_EM_X86_64     62u
+#define ZCS_EM_AARCH64    183u
+#define ZCS_EM_RISCV      243u
 #define ZCS_PT_LOAD       1
 #define ZCS_PT_DYNAMIC    2
 #define ZCS_PT_GNU_STACK  0x6474e551u
@@ -106,6 +108,53 @@
 #define ZCS_R_X86_64_GOTPCRELX     41u
 #define ZCS_R_X86_64_REX_GOTPCRELX 42u
 
+/* AArch64 relocation types */
+#define ZCS_R_AARCH64_NONE              0u
+#define ZCS_R_AARCH64_ABS32             256u
+#define ZCS_R_AARCH64_ABS64             257u
+#define ZCS_R_AARCH64_PREL64            260u
+#define ZCS_R_AARCH64_PREL32            261u
+#define ZCS_R_AARCH64_ADR_PREL_LO21     274u
+#define ZCS_R_AARCH64_ADR_PREL_PG_HI21  275u
+#define ZCS_R_AARCH64_ADD_ABS_LO12_NC   277u
+#define ZCS_R_AARCH64_LDST8_ABS_LO12_NC 278u
+#define ZCS_R_AARCH64_TSTBR14           279u
+#define ZCS_R_AARCH64_CONDBR19          280u
+#define ZCS_R_AARCH64_JUMP26            282u
+#define ZCS_R_AARCH64_CALL26            283u
+#define ZCS_R_AARCH64_LDST16_ABS_LO12_NC 284u
+#define ZCS_R_AARCH64_LDST32_ABS_LO12_NC 285u
+#define ZCS_R_AARCH64_LDST64_ABS_LO12_NC 286u
+#define ZCS_R_AARCH64_LDST128_ABS_LO12_NC 299u
+#define ZCS_R_AARCH64_ADR_GOT_PAGE      311u
+#define ZCS_R_AARCH64_LD64_GOT_LO12_NC  312u
+#define ZCS_R_AARCH64_GLOB_DAT          1025u
+#define ZCS_R_AARCH64_JUMP_SLOT         1026u
+#define ZCS_R_AARCH64_RELATIVE          1027u
+
+/* RISC-V 64 relocation types */
+#define ZCS_R_RISCV_NONE          0u
+#define ZCS_R_RISCV_32            1u
+#define ZCS_R_RISCV_64            2u
+#define ZCS_R_RISCV_RELATIVE      3u
+#define ZCS_R_RISCV_JUMP_SLOT     5u
+#define ZCS_R_RISCV_BRANCH        16u
+#define ZCS_R_RISCV_JAL           17u
+#define ZCS_R_RISCV_CALL          18u
+#define ZCS_R_RISCV_CALL_PLT      19u
+#define ZCS_R_RISCV_GOT_HI20      20u
+#define ZCS_R_RISCV_PCREL_HI20    23u
+#define ZCS_R_RISCV_PCREL_LO12_I  24u
+#define ZCS_R_RISCV_PCREL_LO12_S  25u
+#define ZCS_R_RISCV_ADD32         35u
+#define ZCS_R_RISCV_ADD64         36u
+#define ZCS_R_RISCV_SUB32         39u
+#define ZCS_R_RISCV_SUB64         40u
+#define ZCS_R_RISCV_ALIGN         43u
+#define ZCS_R_RISCV_RVC_BRANCH    44u
+#define ZCS_R_RISCV_RVC_JUMP      45u
+#define ZCS_R_RISCV_RELAX         51u
+
 enum {
     ZCS_OUT_TEXT = 0,
     ZCS_OUT_RODATA = 1,
@@ -173,8 +222,18 @@ typedef struct {
 } ZcsBuf;
 
 typedef struct {
+    uint64_t p_hi;
+    int64_t  delta;
+} ZcsRvHi20;
+
+typedef struct {
     ZcElfObj    *objs[ZCS_MAX_INPUTS];
     int          obj_count;
+    uint16_t     machine;
+    uint32_t     e_flags;
+
+    ZcsRvHi20   *rv_hi20;
+    size_t       rv_hi20_count, rv_hi20_cap;
 
     ZcsSym      *syms;
     size_t       sym_count, sym_cap;
@@ -308,6 +367,38 @@ static inline uint8_t zcs_merge_vis(uint8_t a, uint8_t b) {
     static const uint8_t rank[4] = { 0, 3, 2, 1 };
     a &= 3u; b &= 3u;
     return rank[b] > rank[a] ? b : a;
+}
+
+static inline bool zcs_supported_machine(uint16_t m) {
+    return m == ZCS_EM_X86_64 || m == ZCS_EM_AARCH64 || m == ZCS_EM_RISCV;
+}
+
+static inline uint64_t zcs_page_size(uint16_t m) {
+    return (m == ZCS_EM_AARCH64) ? 0x10000ULL : ZCS_PAGE;
+}
+
+static inline uint32_t zcs_rel_relative(uint16_t m) {
+    if (m == ZCS_EM_AARCH64) return ZCS_R_AARCH64_RELATIVE;
+    if (m == ZCS_EM_RISCV)   return ZCS_R_RISCV_RELATIVE;
+    return ZCS_R_X86_64_RELATIVE;
+}
+
+static inline uint32_t zcs_rel_glob_dat(uint16_t m) {
+    if (m == ZCS_EM_AARCH64) return ZCS_R_AARCH64_GLOB_DAT;
+    if (m == ZCS_EM_RISCV)   return ZCS_R_RISCV_64;
+    return ZCS_R_X86_64_GLOB_DAT;
+}
+
+static inline uint32_t zcs_rel_jump_slot(uint16_t m) {
+    if (m == ZCS_EM_AARCH64) return ZCS_R_AARCH64_JUMP_SLOT;
+    if (m == ZCS_EM_RISCV)   return ZCS_R_RISCV_JUMP_SLOT;
+    return ZCS_R_X86_64_JUMP_SLOT;
+}
+
+static inline bool zcs_is_relative_type(uint32_t t) {
+    return t == ZCS_R_X86_64_RELATIVE ||
+           t == ZCS_R_AARCH64_RELATIVE ||
+           t == ZCS_R_RISCV_RELATIVE;
 }
 
 #endif /* ZERO_CC_LINKER_LINKER_SHARED_INTERNAL_H */

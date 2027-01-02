@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-02T01:22:50Z
+timestamp: 2027-01-02T02:49:54Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2027-01-02 — Updated `global-data-relocs.md`
+- Sprint 1621: Joint 10.4d cross-ISA own-linker ET_DYN shared libraries (AArch64 and RISC-V 64)
 
 ## 2027-01-02 — Updated `ir-and-regalloc.md`
 - Sprint 1617: Joint 13 Slices 13.1-13.2 — burn emitter_diff_baseline to 0 (x86_64_asm_call FP slots), shared zc_call_unpack_args and multi-ISA zc_tramp_build_plan (tramp_plan.h), make test-emitter-diff gate

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Sprint 1621: Joint 10.4d cross-ISA own-linker `ET_DYN` shared libraries
+  (AArch64 and RISC-V 64). Extended `linker_shared.{h,c}`,
+  `linker_shared_internal.h`, `linker_shared_isa.h`, `link_pipeline.c`,
+  `driver_opts.h`, and `src/main.c` to synthesize ELF64 `ET_DYN` shared
+  libraries for AArch64 (`EM_AARCH64`, 64 KB page alignment, 16B
+  `adrp+ldr+add+br` PLT stubs, `R_AARCH64_{GLOB_DAT,JUMP_SLOT,RELATIVE,ABS64}`)
+  and RISC-V 64 (`EM_RISCV`, `EF_RISCV_FLOAT_ABI_DOUBLE` propagation, 16B
+  `auipc+ld+jr+nop` PLT stubs, `R_RISCV_{64,JUMP_SLOT,RELATIVE}`,
+  `GOT_HI20`/`PCREL_HI20`/`PCREL_LO12_{I,S}`), with hermetic empty-`PATH`
+  `-shared` fallback. Verified by `make test-pic` (`65/65`, including live
+  `qemu-aarch64-static` and `qemu-riscv64-static` execution via `dynlink.c`).
 - Sprint 1620: Darwin native CI fixes. Mapped `stdin`/`stdout`/`stderr` to
   `__stdinp`/`__stdoutp`/`__stderrp` on `__APPLE__` in
   `virtual_headers_stdio.h` (fixing `dyld: Symbol not found: _stdout`),

@@ -2142,7 +2142,7 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "zerocc: -static: using built-in linker (no bundled sysroot)\n");
             }
         } else if (!opts.zerocc_link && !zc_find_in_path(sys_ld)) {
-            if (opts.is_shared && probe_isa != ISA_X86_64) {
+            if (opts.is_shared && probe_isa != ISA_X86_64 && probe_isa != ISA_AARCH64 && probe_isa != ISA_RISCV64) {
                 fprintf(stderr, "zerocc: error: -shared requires a system linker (%s not found on PATH); install gcc/binutils or link statically\n", sys_ld);
                 goto cleanup;
             }
