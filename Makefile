@@ -228,6 +228,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/isa/riscv/riscv64.o \
 	src/zero_cc/isa/riscv/riscv64_vec.o \
 	src/zero_cc/isa/riscv/riscv64_tramp.o \
+	src/zero_cc/isa/riscv/riscv_call.o \
 	src/zero_cc/isa/riscv/riscv64_fp.o \
 	src/zero_cc/isa/riscv/riscv32_softfp.o \
 	src/zero_cc/isa/aarch32/aarch32_soft_float.o \
@@ -696,6 +697,7 @@ test-target-asan: $(ZC_BIN)
 # The -L/-l archive check uses --bundled-sysroot on a clean build.
 test-driver: $(ZC_BIN) sysroot-x86_64
 	@python3 tools/verify/gate_cache.py run --gate test-driver -- python3 tools/verify/driver_tests.py
+	@python3 tools/verify/riscv_call_reach.py
 
 # In-flight claim system (Sprint 970): per-sprint in-flight/NNN.md
 # claims, generated IN-FLIGHT.md index. See in-flight/README.md.

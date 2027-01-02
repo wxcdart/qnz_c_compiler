@@ -1605,7 +1605,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             break;
         case ISA_RISCV64:
         case ISA_RISCV32:
-            reloc_type_call = 17;   /* R_RISCV_JAL (single 4-byte jal ra) */
+            reloc_type_call = 19;   /* R_RISCV_CALL_PLT (auipc+jalr) */
             reloc_type_rodata = 24; /* R_RISCV_PCREL_LO12_I */
             addend_call = 0;
             addend_rodata = 0;
@@ -1668,9 +1668,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, r->text_patch_offset, &cur_sec, &cur_off);
 
         if (r->is_call) {
-            int call_rt = ((comp->tgt.isa == ISA_RISCV64 || comp->tgt.isa == ISA_RISCV32) &&
-                           r->addr_mat_kind == ZC_ADDR_PLT32) ? 19 /* R_RISCV_CALL_PLT */ : reloc_type_call;
-            elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx, call_rt, addend_call);
+            elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx, reloc_type_call, addend_call);
         } else if (r->is_tls) {
             int tls_rt = 0; int64_t tls_add = 0;
             zc_x86_tls_elf_reloc(r->addr_mat_kind, &tls_rt, &tls_add);

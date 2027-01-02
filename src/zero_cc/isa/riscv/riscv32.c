@@ -425,7 +425,7 @@ static void riscv32_emit_pop_reg(ZeroCCCompiler *c, int reg) {
  * zero_rt must NOT define these on rv32 (single-provider rule, Sprint 167).
  * ========================================================================= */
 
-/* External call emitter shared with the RV64 table (jal ra + R_RISCV_CALL_PLT
+/* Call emitter shared with the RV64 table (auipc+jalr + R_RISCV_CALL_PLT
  * reloc for undefined symbols). */
 extern void riscv64_emit_call(ZeroCCCompiler *c, const char *func_name);
 
@@ -462,7 +462,7 @@ static void riscv32_emit_64div_call(ZeroCCCompiler *c, const char *fn,
         int src = (stash[i] >= 0) ? stash[i] : S[i];
         riscv_emit_u32(c, rv64_I(RV_REG(T[i]), RV_REG(src), 0, 0, 0x13));            /* mv */
     }
-    riscv64_emit_call(c, fn);  /* jal ra, 0 + R_RISCV_CALL_PLT reloc */
+    riscv64_emit_call(c, fn);  /* auipc+jalr + R_RISCV_CALL_PLT reloc */
     /* Result (a0, a1) -> (dlo, dhi). GPR64 pairs allocate only from the
      * callee-saved pool (s1, s2-s11) or the (t1,t3)/(t4,t6) spill-scratch
      * pairs, so dlo/dhi can never be a0/a1 - plain moves are alias-safe. */

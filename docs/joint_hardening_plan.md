@@ -1340,6 +1340,11 @@ found by the same matrix and present before the fix:
   through.
 - riscv64 has the same `jal`-only reach limit as RV32.
 
+Sprint 1607 took the call reach limit on both. It was worse than a link error:
+a call back to a function more than 1 MB earlier in the same file was truncated
+silently. A single function with more than 1 MB of code still has `jal`-only
+jumps inside it and is not covered.
+
 Order of the next claims, one bug each: compound assignment to an array member
 of a by-value struct parameter, K&R `float` parameters, then function-like
 `-D` macros.

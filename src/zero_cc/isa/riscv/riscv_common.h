@@ -135,6 +135,10 @@ static inline void riscv_emit_u32(ZeroCCCompiler *c, uint32_t insn) {
 
 /* Shared RV64/RV32 emitters defined in riscv64.c and used by riscv32.c */
 void riscv64_emit_call(ZeroCCCompiler *c, const char *func_name);
+/* Direct call to text offset `target`: jal, or auipc+jalr past +/-1 MiB. */
+void riscv_emit_call_offset(ZeroCCCompiler *c, size_t target);
+/* Re-encodes the jal/branch at patch_offset to reach target_offset. */
+size_t riscv64_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_offset);
 void riscv64_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm);
 void riscv64_emit_mov_reg(ZeroCCCompiler *c, int dst, int src);
 void riscv64_emit_add(ZeroCCCompiler *c, int dst, int src1, int src2);

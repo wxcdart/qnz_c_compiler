@@ -782,10 +782,14 @@ MC. (`OP_SUB_INC/ADD_INC` in older docs never existed.)
 - Immediate fields: B-type imm[11]→bit 7 (`(u&0x800)>>4`), imm[4:1]→
   bits 11:8 (`(u&0x1E)<<7`); J-type imm[10:1] mask `0x7FE`, imm[19:12]
   mask `0xFF000`; S-type imm[11:5] mask `0xFE0`.
-- Calls: `R_RISCV_JAL` (17), not `R_RISCV_CALL` (18, expects auipc+jalr
-  pair; zerocc emits 4-byte `jal ra`); defined-function calls patched at
-  codegen. Generic 4-byte call-reloc patching is skipped on RISC-V (it
-  corrupts `jal`).
+- Calls (Sprint 1607): a relocated call is `auipc ra`+`jalr ra` with
+  `R_RISCV_CALL_PLT` (19), external or not yet emitted. A call back to code
+  already emitted is patched at codegen: `jal` within +/-1 MiB, otherwise
+  `auipc`+`jalr` (`riscv_emit_call_offset`). A call is therefore 4 or 8
+  bytes, so a branch over one is patched after emission, never a constant.
+  Generic 4-byte call-reloc patching is skipped on RISC-V. Jumps inside one
+  function are still `jal` (+/-1 MiB). Gate: `tools/verify/riscv_call_reach.py`
+  (run by `make test-driver`).
 - PC-relative addressing: `auipc`+`addi` pair with local label at the
   auipc; `R_RISCV_PCREL_HI20` (23) at `patch-4` with addend,
   `R_RISCV_PCREL_LO12_I` (24) at patch targeting the local label with

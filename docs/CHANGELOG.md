@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1607: fixed RV32 and riscv64 programs with more than 1 MB of code.
+  A call back to an earlier function past that reach was truncated silently and
+  the program crashed or returned wrong results. External calls could only use
+  `jal`. Both now use `auipc`+`jalr` when needed; relocated calls are 4 bytes
+  longer.
 - Sprint 1606: fixed `make check-claims`, red in CI since Sprint 1603: the ISA
   harness self-test builds a reference from a file that does not exist.
 - Sprint 1605: `-D'NAME(params)=body'` now defines a function-like macro, as

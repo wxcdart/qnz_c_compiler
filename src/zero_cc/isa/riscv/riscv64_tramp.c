@@ -455,8 +455,7 @@ tramp_frame:;
 
     /* 16-byte stack alignment at the jal: handled by the pre-push pad
      * in the prologue frame. jal leaves SP untouched (return address goes in ra). */
-    size_t call_pos = me_get_offset(c);
-    riscv_emit_u32(c, rv64_J(1 /* ra */, (int32_t)(nf->text_offset - call_pos)));
+    riscv_emit_call_offset(c, nf->text_offset);
 
     /* the target's `ret` lands here: return to the original caller */
     riscv_emit_u32(c, rv64_I(RV64_SP, RV64_S0, 0, 0, 0x13));  /* addi sp, s0, 0 */
