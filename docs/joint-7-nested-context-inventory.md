@@ -22,13 +22,13 @@ No behavior change.*
 
 | Target / Mode | Single Static Context | W^X 8-Slot Pool | `ms_abi` Captures |
 |---|---|---|---|
-| x86-64 SysV AOT (`-c`/`-S`/`-o`) | Supported (default) | Opt-in (`ZC_X86_TRAMP_POOL=1`) | Refused on address-taken |
-| x86-64 SysV JIT / LTO / PIE / shared | Supported (JIT/LTO) | Unsupported | Refused |
+| x86-64 SysV AOT (`-c`/`-S`/`-o`, PIE, `-shared`, `--zerocc-link`) | Supported (default, `STB_LOCAL`) | Opt-in (`ZC_X86_TRAMP_POOL=1`, `make test-nested-pool`) | Refused on address-taken |
+| x86-64 SysV JIT / LTO | Supported (JIT/LTO) | Unsupported (rejected) | Refused |
 | x86-64 Win64 / `ms_abi` | Captures direct-only | Unsupported | Parked (`152` Win64 matrix rows) |
 | AArch64 / RV64 / AArch32 / RV32 | Supported (`has_variadic_chain` on ILP32 variadic) | Unsupported | N/A |
 
 ## Sequenced Next Slices
 
-1. **Slice 7.1 (x86-64 smoke before surface)**: Add activation-bound fixtures covering recursion, two simultaneous live activations, foreign GCC callback caller, 9th-slot `SIGILL` capacity exhaustion trap, slot reuse after return, multi-thread handoff, and PIE edges under `ZC_X86_TRAMP_POOL=1`.
+1. **Slice 7.1 (x86-64 smoke before surface — landed Sprint 1614)**: Gave nested function bodies and trampoline stubs `STB_LOCAL` internal linkage (`decl_local.c`, `tramp_asm.c`), enabled `ZC_X86_TRAMP_POOL=1` for `-shared` (`src/main.c`), expanded `test/abi_interop/x86_wx_callback_pool/check.sh` across static ELF, `-fPIE -pie`, `-fPIC -shared`, multi-TU identical-name nested functions, `--zerocc-link`, edge cases (`edge.c`), and unsupported-mode rejections (`setjmp`, nonlocal `goto`, JIT/LTO/PE/Mach-O/msabi/baremetal), and wired `make test-nested-pool` into `Makefile` and `tools/verify/gate_select.py`.
 2. **Slice 7.2 (`ms_abi` static chain)**: Implement the `r10` static chain per `docs/ms_abi_nested_functions.md` (mirroring `has_variadic_chain`) across `decl_local.c`, `core.c`, `call.c`, `x86_64_int128_atomic.c`, and `tramp_asm.c`, unlocking the parked Win64 `compile-nest` matrix rows.
 3. **Slice 7.3 (Cross-ISA W^X pools & default-on)**: Extend the 8-slot W^X pool to AArch64, RISC-V, and AArch32, then evaluate making it default-on for AOT/JIT.

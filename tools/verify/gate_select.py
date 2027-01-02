@@ -47,6 +47,11 @@ CATCHING = (
     ("tools/verify/opt_contracts_diff.py", ["make test-opt-contracts"]),
     ("src/zero_cc/ir/addr_mat.h", ["make test-pic"]),
     ("tools/verify/pic_stage1_diff.py", ["make test-pic"]),
+    ("src/zero_cc/isa/x86/x86_tramp_pool.h", ["make test-nested-pool"]),
+    ("src/zero_cc/ir/lowering/x86_tramp_pool_lower.h", ["make test-nested-pool"]),
+    ("src/zero_cc/isa/tramp_asm.c", ["make test-nested-pool"]),
+    ("src/zero_cc/isa/x86/x86_64_int128_atomic.c", ["make test-nested-pool"]),
+    ("test/abi_interop/x86_wx_callback_pool/*", ["make test-nested-pool"]),
 )
 
 

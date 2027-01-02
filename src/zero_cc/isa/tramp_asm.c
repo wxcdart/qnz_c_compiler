@@ -915,7 +915,7 @@ void zero_cc_emit_tramp_stub_asm(ZeroCCCompiler *c,
     FILE *out = c->asm_st.out ? c->asm_st.out : stdout;
     if (nf->tramp_pool_owner)
         fprintf(out, "\t.pushsection .note.GNU-stack,\"\",@progbits\n\t.popsection\n");
-    fprintf(out, "\t.globl %s\n", nf->tramp_stub_name);
+    /* Trampoline stubs are TU-local symbols matching raw ELF STB_LOCAL. */
     if (c->tgt.isa == ISA_AARCH32 && c->tgt.is_thumb)
         fprintf(out, "\t.thumb_func\n");
     fprintf(out, "%s:\n", nf->tramp_stub_name);

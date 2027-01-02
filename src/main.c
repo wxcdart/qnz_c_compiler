@@ -922,7 +922,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
     comp->x86_tramp_pool_aot = target_isa == ISA_X86_64 && !comp->is_win64_abi &&
-        !opts->is_macho && !opts->is_shared && !opts->baremetal && zc_x86_tramp_pool_requested();
+        !opts->is_macho && !opts->baremetal && zc_x86_tramp_pool_requested();
     /* Store optimization level in compiler for use by AST lowering */
     comp->opts.opt_level = (OptLevel)opts->opt_level;
     comp->tgt.hosted_linux = !opts->baremetal && !opts->is_pe && !opts->is_macho;

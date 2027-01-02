@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-01T20:48:27Z
+timestamp: 2027-01-02T00:53:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2027-01-02 — Updated `abi-sysv-x86_64.md`
+- Sprint 1614: Joint 7 Slice 7.1 x86-64 W^X callback pool smoke (static/PIE/shared/multi-TU/own-linker), STB_LOCAL nested/stub linkage, and make test-nested-pool gate
 
 ## 2027-01-01 — Updated `target-model.md`
 - Sprint 1598: ARM and Thumb soft float across calls (base AAPCS).

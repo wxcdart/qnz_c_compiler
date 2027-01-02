@@ -39,7 +39,11 @@ slots and suppresses tail calls for owners of eligible definitions even
 if the callback address is not taken at runtime. It does not enable an
 executable-stack fallback in unsupported cases.
 
-`test/abi_interop/x86_wx_callback_pool/check.sh` checks identity, overlapping
-recursion, capacity, reuse, write-through scalar captures, and a GCC-built
+`test/abi_interop/x86_wx_callback_pool/check.sh` (`make test-nested-pool`)
+checks identity, overlapping recursion, capacity, reuse, write-through scalar
+captures, multi-body/nested-in-nested/owner-return-types/8-thread saturation
+(`edge.c`), static ELF, `-fPIE -pie`, `-fPIC -shared` (two-DSO identical-name
+nested functions with `STB_LOCAL` linkage), `--zerocc-link`, and a GCC-built
 caller including a synchronized cross-thread handoff. Both output paths
-run at `-O0` through `-O3`, with ELF permissions checked before execution.
+run at `-O0` through `-O3`, with ELF W^X permissions and zero `DT_TEXTREL`
+checked before execution.

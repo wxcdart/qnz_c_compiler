@@ -4,7 +4,7 @@ title: System V AMD64 ABI & Struct Calling Conventions (sret)
 description: Complete x86-64 System V ABI rules implemented in ZeroCC, including register assignment, by-value struct arguments, and hidden pointer (sret) returns for >16 byte structs.
 resource: abi/sysv-x86_64
 tags: [abi, x86_64, sret, structs, calling-convention, funcptr]
-timestamp: 2026-12-30T22:06:16Z
+timestamp: 2027-01-02T00:53:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -163,3 +163,4 @@ stack arguments, one 8-byte slot per argument) are supported since Sprint 1584.
 - **Integer `_Complex` return capture (Sprint 1449)**: `lower_call_complex_ret` (`ir/lowering/complex_abi.c`) saves `VREG_0`/`VREG_2` before emitting `ir_emit_lea` for the stack materialization object so register allocation cannot clobber the return register on high-argument calls (`cint ret-L7` on AArch64, RV64, and AArch32).
 - **AArch64 `_Complex double` HFA stack alignment (Sprint 1450)**: `zc_a64_hfa_classify` (`ir/lowering/a64_var_hfa.h`) uses `hfa.lane_bytes` (8 for `_Complex double`) rather than `type_align(type)` (16) for `stack_alignment_slots`, clearing all 20 `aarch64 cdouble` overflow rows (`fixed-D6..D9`, `fixed-F6..F9`, `ind-D7`, `vn-D7`).
 - **AArch64 and RV64 `_Complex double` nested-stub overflow (Sprint 1451)**: `aarch64_tramp.c`, `riscv64_tramp.c`, and `tramp_asm.c` mirror AAPCS64 (`e_fp == 7`) and LP64D (`e_fp + 2 > 8` GPR/stack fallback) in pass 1, clearing all 4 `cdouble nest-D7` rows.
+- **Joint 7 Slice 7.1 x86-64 W^X callback pool & internal stub linkage (Sprint 1614)**: Nested function bodies and trampoline stubs emit with `STB_LOCAL` internal linkage (`decl_local.c`, `tramp_asm.c`) to prevent multi-TU/DSO collisions and interposition; `ZC_X86_TRAMP_POOL=1` is enabled for `-shared` (`src/main.c`) and verified across static ELF, `-fPIE -pie`, `-fPIC -shared`, multi-TU, `--zerocc-link`, and 8-thread/edge cases via `make test-nested-pool` (`test/abi_interop/x86_wx_callback_pool/check.sh`).

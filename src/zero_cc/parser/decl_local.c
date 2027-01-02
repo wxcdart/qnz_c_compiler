@@ -840,6 +840,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             snprintf(nf_nm_tmp, sizeof(nf_nm_tmp), "%s", nf->name);
                             snprintf(nf->nested_sym_name, sizeof(nf->nested_sym_name),
                                      "__zf%u_%.112s", (unsigned)(c->syms.function_count - 1), nf_nm_tmp);
+                            nf->is_static = true; /* TU-internal linkage (STB_LOCAL) */
                             nf->nested_body_start = body_start; zc_save_local_labels(c, nf);
                             /* Phase 2: capture all enclosing locals as hidden
                              * leading parameters. The nested function's
@@ -1209,7 +1210,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                                     snprintf(sf->nested_sym_name, sizeof(sf->nested_sym_name),
                                              "%s", tramp_tmp);
                                     sf->is_nested = true;
-                                    sf->is_tramp_stub = true;
+                                    sf->is_tramp_stub = true; sf->is_static = true;
                                     sf->is_variadic = variadic_chain;
                                     sf->return_type = nf->return_type;
                                     sf->returns_struct = nf->returns_struct;

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1614: Joint 7 Slice 7.1. Gave nested function bodies and trampoline
+  stubs `STB_LOCAL` internal linkage (`decl_local.c`, `tramp_asm.c`), enabled
+  `ZC_X86_TRAMP_POOL=1` for `-shared` (`src/main.c`), expanded
+  `test/abi_interop/x86_wx_callback_pool/` across static, PIE, shared,
+  multi-TU, `--zerocc-link`, edge cases, and unsupported-mode rejections, and
+  wired `make test-nested-pool` into `Makefile` and `gate_select.py`.
 - Sprint 1613: fixed a silent miscompile. `+=`, `-=`, `*=` and `/=` on an
   `_Atomic` object with a `long double` or `__float128` right side stored
   garbage on x86-64, RISC-V 64 and RV32. The operation now runs in the wide
