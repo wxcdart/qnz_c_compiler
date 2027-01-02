@@ -365,53 +365,13 @@ static int get_vector_arith_op(int scalar_op, int elem_size, bool is_float) {
 
 /* Clean up sNaN fixup diamonds on scalar floats so basic blocks contain straight-line code */
 static void mark_and_nop_snan_diamonds(ZeroCCCompiler *c, int start, int end) {
-    int span = end - start + 1;
-    if (!c || span <= 0) return;
+    if (!c) return;
     for (int idx = start; idx <= end; idx++) {
-        const Instr *ins = ir_get(c, idx);
-        if (!ins) continue;
-        if (ins->op == OP_VLOADSS) {
-            if (idx >= start + 20 && idx + 8 <= end) {
-                const Instr *ld = ir_get(c, idx - 20);
-                const Instr *je = ir_get(c, idx + 1);
-                const Instr *fs = ir_get(c, idx + 2);
-                const Instr *fl = ir_get(c, idx + 7);
-                const Instr *lb = ir_get(c, idx + 8);
-                if (ld && je && fs && fl && lb &&
-                    ld->op == OP_LOAD_32 && ld->temp_src1 == ins->temp_src1 &&
-                    je->op == OP_JE &&
-                    fs->op == OP_FSTORE && fs->temp_src1 == ins->temp_dest &&
-                    fl->op == OP_FLOAD && fl->temp_dest == ins->temp_dest &&
-                    lb->op == OP_LABEL && lb->label_idx == je->label_idx) {
-                    for (int k = idx - 20; k < idx; k++) {
-                        Instr *sk = ir_get(c, k);
-                        if (sk) sk->op = OP_NOP;
-                    }
-                    for (int k = idx + 1; k <= idx + 8; k++) {
-                        Instr *sk = ir_get(c, k);
-                        if (sk) sk->op = OP_NOP;
-                    }
-                }
-            }
-        } else if (ins->op == OP_VSTORESS) {
-            if (idx + 31 <= end) {
-                const Instr *fs = ir_get(c, idx + 1);
-                const Instr *ld = ir_get(c, idx + 2);
-                const Instr *je = ir_get(c, idx + 25);
-                const Instr *st = ir_get(c, idx + 30);
-                const Instr *lb = ir_get(c, idx + 31);
-                if (fs && ld && je && st && lb &&
-                    fs->op == OP_FSTORE && fs->temp_src1 == ins->temp_src2 &&
-                    ld->op == OP_LOAD_32 && ld->temp_src1 == ins->temp_src1 &&
-                    je->op == OP_JE &&
-                    st->op == OP_STORE_32 && st->temp_src2 == ins->temp_src1 &&
-                    lb->op == OP_LABEL && lb->label_idx == je->label_idx) {
-                    for (int k = idx + 1; k <= idx + 31; k++) {
-                        Instr *sk = ir_get(c, k);
-                        if (sk) sk->op = OP_NOP;
-                    }
-                }
-            }
+        int first, last;
+        if (!zc_snan_fixup_span(c, idx, start, end, &first, &last)) continue;
+        for (int k = first; k <= last; k++) {
+            Instr *sk = ir_get(c, k);
+            if (k != idx && sk) sk->op = OP_NOP;
         }
     }
 }

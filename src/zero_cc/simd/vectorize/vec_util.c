@@ -100,58 +100,6 @@ bool resolve_const(ZeroCCCompiler *c, int from_idx, uint32_t temp, int64_t *out)
     return resolve_const_at(c, from_idx, temp, out, NULL);
 }
 
-/*
- * Recognize compiler-generated float sNaN fixup diamonds emitted by
- * ir_emit_vloadss / ir_emit_vstoress (lowering/builtins/helpers.c):
- * packed OP_VLOAD / OP_VSTORE + OP_VADDPS operate directly on 32-bit IEEE-754
- * floats without double widening, so the scalar sNaN bit-fixup sequences are
- * unnecessary when vectorized and must be ignored during analysis / NOP'd
- * during transform.
- */
-void mark_snan_fixup_ranges(ZeroCCCompiler *c, int start, int end, uint8_t *skip_mask) {
-    int span = end - start + 1;
-    if (!c || !skip_mask || span <= 0) return;
-    memset(skip_mask, 0, (size_t)span);
-    for (int idx = start; idx <= end; idx++) {
-        const Instr *ins = ir_get(c, idx);
-        if (!ins) continue;
-        if (ins->op == OP_VLOADSS) {
-            if (idx >= start + 20 && idx + 8 <= end) {
-                const Instr *ld = ir_get(c, idx - 20);
-                const Instr *je = ir_get(c, idx + 1);
-                const Instr *fs = ir_get(c, idx + 2);
-                const Instr *fl = ir_get(c, idx + 7);
-                const Instr *lb = ir_get(c, idx + 8);
-                if (ld && je && fs && fl && lb &&
-                    ld->op == OP_LOAD_32 && ld->temp_src1 == ins->temp_src1 &&
-                    (je->op == OP_JE || je->op == OP_JCOND) &&
-                    fs->op == OP_FSTORE && fs->temp_src1 == ins->temp_dest &&
-                    fl->op == OP_FLOAD && fl->temp_dest == ins->temp_dest &&
-                    lb->op == OP_LABEL && lb->label_idx == je->label_idx) {
-                    for (int k = idx - 20; k < idx; k++) skip_mask[k - start] = 1;
-                    for (int k = idx + 1; k <= idx + 8; k++) skip_mask[k - start] = 1;
-                }
-            }
-        } else if (ins->op == OP_VSTORESS) {
-            if (idx + 31 <= end) {
-                const Instr *fs = ir_get(c, idx + 1);
-                const Instr *ld = ir_get(c, idx + 3);
-                const Instr *je = ir_get(c, idx + 25);
-                const Instr *st = ir_get(c, idx + 30);
-                const Instr *lb = ir_get(c, idx + 31);
-                if (fs && ld && je && st && lb &&
-                    fs->op == OP_FSTORE && fs->temp_src1 == ins->temp_src2 &&
-                    ld->op == OP_LOAD_32 && ld->temp_src1 == ins->temp_src1 &&
-                    (je->op == OP_JE || je->op == OP_JCOND) &&
-                    st->op == OP_STORE_32 && st->temp_src2 == ins->temp_src1 &&
-                    lb->op == OP_LABEL && lb->label_idx == je->label_idx) {
-                    for (int k = idx + 1; k <= idx + 31; k++) skip_mask[k - start] = 1;
-                }
-            }
-        }
-    }
-}
-
 bool temp_redefined_in_span(ZeroCCCompiler *c, int start, int end,
                                    const uint8_t *skip_mask, uint32_t t) {
     for (int k = start; k <= end; k++) {

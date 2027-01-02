@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2027-01-02T09:13:52Z
+timestamp: 2027-01-02T12:13:59Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -238,6 +238,12 @@ stays refused (1588); pcs selection inside a softfp TU is not claimed.
 Scalar float casts and signaling-NaN fixups allocate scratch beyond the
 callee-save area (1021). A GCC caller with live r4–r6 checks both emitters,
 including O0 functions whose arguments stay in registers.
+
+A signaling NaN keeps its bits through `float`, `_Float16` and `__bf16`
+objects on every ISA (1650): the fixups rebuild it from the source bits,
+because RISC-V conversions return the canonical NaN (the old fixup made that
+infinity) and a 32-bit temp holds only half a double. Passing or returning a
+`float` still quiets the NaN; GCC keeps it.
 
 - 64-bit integer placement goes through `abi32_a32_take_i64_pair`:
   even core pair or aligned stack pair, never split — fixed parameter

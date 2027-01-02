@@ -405,19 +405,6 @@ void zc_atomic_extend_value(ZeroCCCompiler *c, int temp,
  * access; double (8-byte) paths are untouched.
  * ------------------------------------------------------------------------ */
 
-static int zc_fp_bitflag_eq(ZeroCCCompiler *c, int bits, uint64_t mask, int shift, uint32_t cmp, int cc) {
-    /* (bits >> shift) & mask == cmp  ->  0/1 flag temp */
-    int sh = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, sh, shift);
-    int t = zc_alloc_temp(c);
-    ir_emit_shr(c, t, bits, sh);
-    int m = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, m, (int64_t)mask);
-    int m2 = zc_alloc_temp(c);
-    ir_emit_and(c, m2, t, m);
-    return zc_ovf_cmp_set_imm(c, m2, cmp, cc);
-}
-
 /* Allocate only beyond the fixed AArch32 save area, including in
  * functions whose promoted parameters never created local frame slots. */
 static int32_t zc_fp_single_fixup_slot(ZeroCCCompiler *c) {
@@ -427,104 +414,128 @@ static int32_t zc_fp_single_fixup_slot(ZeroCCCompiler *c) {
     return c->loc.stack_frame;
 }
 
-void ir_emit_vstoress(ZeroCCCompiler *c, uint32_t temp_addr, uint32_t temp_src) {
-    ir_emit(c, (Instr){.op = OP_VSTORESS, .temp_dest= TEMP_NONE, .temp_src1 = temp_addr, .temp_src2 = temp_src, .imm = 0, .label_idx = 0});
+static int zc_int_imm(ZeroCCCompiler *c, uint64_t value) {
+    int t = zc_alloc_temp(c);
+    ir_emit_mov_imm(c, t, (int64_t)value);
+    return t;
+}
 
-    /* sNaN fixup: materialize the double's 64-bit pattern as an int, then
-     * if it was a signaling NaN (exp all-ones, mantissa != 0, quiet bit
-     * clear), read the stored float bits and clear the float quiet bit. */
-    int32_t slot = zc_fp_single_fixup_slot(c);
-    ir_emit_fstore(c, temp_src, TEMP_NONE, -slot);
-    int t_bits = zc_alloc_temp(c);
-    ir_emit_load(c, t_bits, BE(c)->fp_reg, -slot);
-    int t_f = zc_alloc_temp(c);
-    ir_emit_load_32(c, (uint32_t)t_f, temp_addr);
-    int sn;
-    if (zc_target_is_32bit(c)) {
-        /* Sprint 445: a 32-bit temp holds one word, so test the double's
-         * high word (little endian, +4) and OR in the low word for the
-         * mantissa; the 64-bit shifts below read only the low word and
-         * flagged ordinary doubles as sNaN. */
-        int t_hi = zc_alloc_temp(c);
-        ir_emit_load(c, t_hi, BE(c)->fp_reg, -slot + 4);
-        int h1 = zc_fp_bitflag_eq(c, t_hi, 0x7FF, 20, 0x7FF, CC_EQ);
-        int mh = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, mh, 0x000FFFFF);
-        int t_mh = zc_alloc_temp(c);
-        ir_emit_and(c, t_mh, t_hi, mh);
-        int t_mn = zc_alloc_temp(c);
-        ir_emit_or(c, t_mn, t_mh, t_bits);
-        sn = zc_ovf_and(c, h1, zc_ovf_cmp_set_imm(c, t_mn, 0, CC_NE));
-        sn = zc_ovf_and(c, sn, zc_fp_bitflag_eq(c, t_hi, 1, 19, 0, CC_EQ));
-    } else {
-        int nan1 = zc_fp_bitflag_eq(c, t_bits, 0x7FF, 52, 0x7FF, CC_EQ);
-        int m = zc_alloc_temp(c);
-        ir_emit_mov_imm(c, m, (int64_t)0x000FFFFFFFFFFFFFULL);
-        int t_man = zc_alloc_temp(c);
-        ir_emit_and(c, t_man, t_bits, m);
-        int nan2 = zc_ovf_cmp_set_imm(c, t_man, 0, CC_NE);
-        sn = zc_ovf_and(c, nan1, nan2);
-        sn = zc_ovf_and(c, sn, zc_fp_bitflag_eq(c, t_bits, 1, 51, 0, CC_EQ));
+/* (value >> right) & mask, or (value & mask) << -right. */
+static int zc_int_field(ZeroCCCompiler *c, int value, int right, uint64_t mask) {
+    int t = value;
+    if (right > 0) {
+        int n = zc_int_imm(c, (uint64_t)right), d = zc_alloc_temp(c);
+        ir_emit_shr(c, d, t, n);
+        t = d;
     }
+    int m = zc_int_imm(c, mask), d = zc_alloc_temp(c);
+    ir_emit_and(c, d, t, m);
+    if (right < 0) {
+        int n = zc_int_imm(c, (uint64_t)-right), e = zc_alloc_temp(c);
+        ir_emit_shl(c, e, d, n);
+        d = e;
+    }
+    return d;
+}
+
+static int zc_int_or(ZeroCCCompiler *c, int a, int b) {
+    int d = zc_alloc_temp(c);
+    ir_emit_or(c, d, a, b);
+    return d;
+}
+
+/* Signaling NaNs are rebuilt from the source bits. A converted value will
+ * not do: RISC-V conversions return the canonical NaN, which has no payload,
+ * so clearing its quiet bit would give infinity. A 32-bit temp holds one
+ * word, so ILP32 handles the double as two (little endian). */
+int zc_snan_narrow_begin(ZeroCCCompiler *c, uint32_t src, int frac_bits,
+                         int sign_bit, int *narrow) {
+    int32_t slot = zc_fp_single_fixup_slot(c);
+    bool ilp32 = zc_target_is_32bit(c);
+    ir_emit_fstore(c, src, TEMP_NONE, -slot);
+    int lo = zc_alloc_temp(c), hi = lo;
+    ir_emit_load(c, lo, BE(c)->fp_reg, -slot);
+    if (ilp32) {
+        hi = zc_alloc_temp(c);
+        ir_emit_load(c, hi, BE(c)->fp_reg, -slot + 4);
+    }
+    int exp_at = ilp32 ? 20 : 52, quiet_at = exp_at - 1;
+    int sn = zc_ovf_cmp_set_imm(c, zc_int_field(c, hi, exp_at, 0x7FF), 0x7FF, CC_EQ);
+    int man = zc_int_field(c, hi, 0, ilp32 ? 0xFFFFFULL : 0x000FFFFFFFFFFFFFULL);
+    if (ilp32) man = zc_int_or(c, man, lo);
+    sn = zc_ovf_and(c, sn, zc_ovf_cmp_set_imm(c, man, 0, CC_NE));
+    sn = zc_ovf_and(c, sn,
+                    zc_ovf_cmp_set_imm(c, zc_int_field(c, hi, quiet_at, 1), 0, CC_EQ));
     int lab_skip = c->ir.next_label++;
     ir_emit_je(c, (uint32_t)sn, (uint16_t)lab_skip);
-    int t_f2 = zc_alloc_temp(c);
-    int m2 = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, m2, (int64_t)(int32_t)0xFFBFFFFF);
-    ir_emit_and(c, t_f2, t_f, m2);
-    /* guarantee a non-zero payload (a zero-payload sNaN is invalid) */
-    int t_f3 = zc_alloc_temp(c);
-    int one = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, one, 1);
-    ir_emit_or(c, t_f3, t_f2, one);
-    ir_emit_store_32(c, (uint32_t)t_f3, temp_addr);
+
+    uint64_t frac_mask = (1ULL << frac_bits) - 1;
+    int sign = zc_int_field(c, hi, (ilp32 ? 31 : 63) - sign_bit, 1ULL << sign_bit);
+    int frac;
+    if (!ilp32) {
+        frac = zc_int_field(c, hi, 52 - frac_bits, frac_mask);
+    } else if (frac_bits <= 20) {
+        frac = zc_int_field(c, hi, 20 - frac_bits, frac_mask);
+    } else {
+        int top = zc_int_field(c, hi, -(frac_bits - 20), 0xFFFFF);
+        int low = zc_int_field(c, lo, 52 - frac_bits, (1ULL << (frac_bits - 20)) - 1);
+        frac = zc_int_or(c, top, low);
+    }
+    /* A payload that does not fit must not turn the NaN into infinity. */
+    frac = zc_int_or(c, frac, zc_ovf_cmp_set_imm(c, frac, 0, CC_EQ));
+    uint64_t exp_ones = ((1ULL << sign_bit) - 1) & ~frac_mask;
+    *narrow = zc_int_or(c, zc_int_or(c, sign, zc_int_imm(c, exp_ones)), frac);
+    return lab_skip;
+}
+
+/* dst = the signaling double with the sign and payload of the narrow bits. */
+void zc_emit_snan_widen(ZeroCCCompiler *c, uint32_t dst, int bits, int frac_bits,
+                        int sign_bit) {
+    int32_t slot = zc_fp_single_fixup_slot(c);
+    uint64_t frac_mask = (1ULL << frac_bits) - 1;
+    int sign = zc_int_field(c, bits, 0, 1ULL << sign_bit);
+    int frac = zc_int_field(c, bits, 0, frac_mask);
+    if (zc_target_is_32bit(c)) {
+        int top = zc_int_field(c, sign, -(31 - sign_bit), 1ULL << sign_bit);
+        int high = frac_bits <= 20 ? zc_int_field(c, frac, -(20 - frac_bits), frac_mask)
+                                   : zc_int_field(c, frac, frac_bits - 20, 0xFFFFF);
+        int hi = zc_int_or(c, zc_int_or(c, top, zc_int_imm(c, 0x7FF00000u)), high);
+        int lo = frac_bits > 20
+                     ? zc_int_field(c, frac, -(52 - frac_bits), (1ULL << (frac_bits - 20)) - 1)
+                     : zc_int_imm(c, 0);
+        ir_emit_store(c, lo, BE(c)->fp_reg, -slot);
+        ir_emit_store(c, hi, BE(c)->fp_reg, -slot + 4);
+    } else {
+        int top = zc_int_field(c, sign, -(63 - sign_bit), 1ULL << sign_bit);
+        int man = zc_int_field(c, frac, -(52 - frac_bits), frac_mask);
+        int all = zc_int_or(c, zc_int_or(c, top, zc_int_imm(c, 0x7FF0000000000000ULL)), man);
+        ir_emit_store(c, all, BE(c)->fp_reg, -slot);
+    }
+    ir_emit_fload(c, dst, TEMP_NONE, -slot);
+}
+
+void ir_emit_vstoress(ZeroCCCompiler *c, uint32_t temp_addr, uint32_t temp_src) {
+    ir_emit(c, (Instr){.op = OP_VSTORESS, .temp_dest= TEMP_NONE, .temp_src1 = temp_addr, .temp_src2 = temp_src, .imm = 0, .label_idx = 0});
+    int narrow;
+    int lab_skip = zc_snan_narrow_begin(c, temp_src, 23, 31, &narrow);
+    ir_emit_store_32(c, (uint32_t)narrow, temp_addr);
     ir_emit_label(c, (uint32_t)lab_skip);
 }
 
 void ir_emit_vloadss(ZeroCCCompiler *c, uint32_t temp_dest, uint32_t temp_addr) {
     /* sNaN fixup (pre-check): read the raw 32-bit float pattern; if it is
-     * a signaling NaN, the converting load must produce an sNaN double
-     * (clear bit 51) instead of the hardware-quieted qNaN. */
+     * a signaling NaN, the converting load must produce an sNaN double. */
     int t_f = zc_alloc_temp(c);
     ir_emit_load_32(c, (uint32_t)t_f, temp_addr);
-    int nan1 = zc_fp_bitflag_eq(c, t_f, 0x7F800000, 0, 0x7F800000, CC_EQ);
-    int m = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, m, (int64_t)0x007FFFFF);
-    int t_man = zc_alloc_temp(c);
-    ir_emit_and(c, t_man, t_f, m);
-    int nan2 = zc_ovf_cmp_set_imm(c, t_man, 0, CC_NE);
-    int sn = zc_ovf_and(c, nan1, nan2);
-    int m2 = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, m2, (int64_t)0x00400000);
-    int t_q = zc_alloc_temp(c);
-    ir_emit_and(c, t_q, t_f, m2);
-    sn = zc_ovf_and(c, sn, zc_ovf_cmp_set_imm(c, t_q, 0, CC_EQ));
+    int sn = zc_ovf_cmp_set_imm(c, zc_int_field(c, t_f, 0, 0x7F800000), 0x7F800000, CC_EQ);
+    sn = zc_ovf_and(c, sn, zc_ovf_cmp_set_imm(c, zc_int_field(c, t_f, 0, 0x007FFFFF), 0, CC_NE));
+    sn = zc_ovf_and(c, sn, zc_ovf_cmp_set_imm(c, zc_int_field(c, t_f, 0, 0x00400000), 0, CC_EQ));
     int lab_skip = c->ir.next_label++;
     ir_emit(c, (Instr){.op = OP_VLOADSS, .temp_dest = temp_dest, .temp_src1 = temp_addr, .temp_src2= TEMP_NONE, .imm = 0, .label_idx = 0});
-    /* The normal load already ran; if the stored pattern is a signaling
-     * NaN the hardware quietly quieted it - fall through to the fixup. */
+    /* The normal load already ran; for a signaling NaN fall through and
+     * replace the quieted result. */
     ir_emit_je(c, (uint32_t)sn, (uint16_t)lab_skip);
-
-    /* The loaded double is a quieted qNaN; restore the signaling bit by
-     * clearing bit 51 of its 64-bit pattern via a stack slot. */
-    int32_t slot = zc_fp_single_fixup_slot(c);
-    ir_emit_fstore(c, temp_dest, TEMP_NONE, -slot);
-    int t_bits = zc_alloc_temp(c);
-    ir_emit_load(c, t_bits, BE(c)->fp_reg, -slot);
-    int t_fixed = zc_alloc_temp(c);
-    int m3 = zc_alloc_temp(c);
-    if (zc_target_is_32bit(c)) {
-        /* Sprint 445: clear bit 51 = bit 19 of the high word (+4). */
-        ir_emit_load(c, t_bits, BE(c)->fp_reg, -slot + 4);
-        ir_emit_mov_imm(c, m3, (int64_t)(int32_t)0xFFF7FFFF);
-        ir_emit_and(c, t_fixed, t_bits, m3);
-        ir_emit_store(c, t_fixed, BE(c)->fp_reg, -slot + 4);
-    } else {
-        ir_emit_mov_imm(c, m3, (int64_t)0xFFF7FFFFFFFFFFFFLL);
-        ir_emit_and(c, t_fixed, t_bits, m3);
-        ir_emit_store(c, t_fixed, BE(c)->fp_reg, -slot);
-    }
-    ir_emit_fload(c, temp_dest, TEMP_NONE, -slot);
+    zc_emit_snan_widen(c, temp_dest, t_f, 23, 31);
     ir_emit_label(c, (uint16_t)lab_skip);
 }
 

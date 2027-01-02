@@ -338,28 +338,9 @@ static int zc_half_bitflag_eq(ZeroCCCompiler *c, int bits, uint64_t mask, int sh
 }
 
 static void zc_cvtd2h_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
-    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-    c->loc.stack_frame += 8;
-    int32_t slot = c->loc.stack_frame;
-    ir_emit_fstore(c, src, TEMP_NONE, -slot);
-    int dbits = zc_alloc_temp(c);
-    ir_emit_load(c, dbits, BE(c)->fp_reg, -slot);
-    int sn = zc_half_bitflag_eq(c, dbits, 0x7FF, 52, 0x7FF, CC_EQ);
-    int m = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, m, (int64_t)0x000FFFFFFFFFFFFFULL);
-    int t_man = zc_alloc_temp(c);
-    ir_emit_and(c, t_man, dbits, m);
-    sn = zc_ovf_and(c, sn, zc_ovf_cmp_set_imm(c, t_man, 0, CC_NE));
-    sn = zc_ovf_and(c, sn, zc_half_bitflag_eq(c, dbits, 1, 51, 0, CC_EQ));
-    int lab_skip = c->ir.next_label++;
-    ir_emit_je(c, (uint32_t)sn, (uint16_t)lab_skip);
-    int cl = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, cl, (int64_t)(int32_t)0xFFFFFDFF);   /* ~0x0200 */
-    int t2 = zc_alloc_temp(c);
-    ir_emit_and(c, t2, dst, cl);
-    int one = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, one, 1);
-    ir_emit_or(c, dst, t2, one);
+    int narrow;
+    int lab_skip = zc_snan_narrow_begin(c, src, 10, 15, &narrow);
+    ir_emit_mov_reg(c, dst, narrow);
     ir_emit_label(c, (uint32_t)lab_skip);
 }
 
@@ -373,18 +354,7 @@ static void zc_cvth2d_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src) 
     sn = zc_ovf_and(c, sn, zc_half_bitflag_eq(c, (int)src, 0x0200, 0, 0, CC_EQ));
     int lab_skip = c->ir.next_label++;
     ir_emit_je(c, (uint32_t)sn, (uint16_t)lab_skip);
-    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-    c->loc.stack_frame += 8;
-    int32_t slot = c->loc.stack_frame;
-    ir_emit_fstore(c, dst, TEMP_NONE, -slot);
-    int dbits = zc_alloc_temp(c);
-    ir_emit_load(c, dbits, BE(c)->fp_reg, -slot);
-    int cl = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, cl, (int64_t)0xFFF7FFFFFFFFFFFFLL);   /* ~(1ULL << 51) */
-    int t2 = zc_alloc_temp(c);
-    ir_emit_and(c, t2, dbits, cl);
-    ir_emit_store(c, t2, BE(c)->fp_reg, -slot);
-    ir_emit_fload(c, dst, TEMP_NONE, -slot);
+    zc_emit_snan_widen(c, dst, (int)src, 10, 15);
     ir_emit_label(c, (uint32_t)lab_skip);
 }
 
@@ -475,28 +445,9 @@ void zc_emit_cvth2d(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
  * direction needs no fixup: it passes through the backend's float
  * load, whose own fixup preserves sNaNs. */
 static void zc_cvtd2bf_snan_fixup(ZeroCCCompiler *c, uint32_t dst, uint32_t src) {
-    c->loc.stack_frame = (c->loc.stack_frame + 7) & ~7;
-    c->loc.stack_frame += 8;
-    int32_t slot = c->loc.stack_frame;
-    ir_emit_fstore(c, src, TEMP_NONE, -slot);
-    int dbits = zc_alloc_temp(c);
-    ir_emit_load(c, dbits, BE(c)->fp_reg, -slot);
-    int sn = zc_half_bitflag_eq(c, dbits, 0x7FF, 52, 0x7FF, CC_EQ);
-    int m = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, m, (int64_t)0x000FFFFFFFFFFFFFULL);
-    int t_man = zc_alloc_temp(c);
-    ir_emit_and(c, t_man, dbits, m);
-    sn = zc_ovf_and(c, sn, zc_ovf_cmp_set_imm(c, t_man, 0, CC_NE));
-    sn = zc_ovf_and(c, sn, zc_half_bitflag_eq(c, dbits, 1, 51, 0, CC_EQ));
-    int lab_skip = c->ir.next_label++;
-    ir_emit_je(c, (uint32_t)sn, (uint16_t)lab_skip);
-    int cl = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, cl, (int64_t)(int32_t)0xFFFFFFBF);   /* ~0x0040 */
-    int t2 = zc_alloc_temp(c);
-    ir_emit_and(c, t2, dst, cl);
-    int one = zc_alloc_temp(c);
-    ir_emit_mov_imm(c, one, 1);
-    ir_emit_or(c, dst, t2, one);
+    int narrow;
+    int lab_skip = zc_snan_narrow_begin(c, src, 7, 15, &narrow);
+    ir_emit_mov_reg(c, dst, narrow);
     ir_emit_label(c, (uint32_t)lab_skip);
 }
 

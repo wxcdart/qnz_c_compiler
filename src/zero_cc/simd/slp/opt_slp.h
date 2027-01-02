@@ -19,4 +19,8 @@ typedef struct ZeroCCCompiler ZeroCCCompiler;
  */
 void opt_slp_vectorize(ZeroCCCompiler *c);
 
+/* One float sNaN fixup around a VLOADSS/VSTORESS (vectorize/vec_util.c). */
+bool zc_snan_fixup_span(ZeroCCCompiler *c, int idx, int start, int end,
+                        int *first, int *last);
+
 #endif /* ZERO_CC_OPT_SLP_H */

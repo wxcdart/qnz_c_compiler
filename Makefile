@@ -195,6 +195,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/simd/vectorize/opt_vectorize.o \
 	src/zero_cc/simd/vectorize/vec_alias.o \
 	src/zero_cc/simd/vectorize/vec_util.o \
+	src/zero_cc/simd/vectorize/vec_snan.o \
 	src/zero_cc/simd/vectorize/vec_analyze.o \
 	src/zero_cc/simd/vectorize/vec_ops.o \
 	src/zero_cc/simd/vectorize/vec_transform.o \

@@ -1214,6 +1214,13 @@ int zc_ovf_cmp_set(ZeroCCCompiler *c, int a, int b, int cc);
 int zc_ovf_cmp_set_imm(ZeroCCCompiler *c, int a, int64_t imm, int cc);
 int zc_ovf_or(ZeroCCCompiler *c, int a, int b);
 int zc_ovf_and(ZeroCCCompiler *c, int a, int b);
+/* Signaling NaN rebuilding for float, _Float16 and __bf16 (builtins/helpers.c).
+ * narrow_begin branches on the double in `src`; on the taken path *narrow is
+ * the narrow pattern, and the caller emits the returned label after using it. */
+int zc_snan_narrow_begin(ZeroCCCompiler *c, uint32_t src, int frac_bits,
+                         int sign_bit, int *narrow);
+void zc_emit_snan_widen(ZeroCCCompiler *c, uint32_t dst, int bits, int frac_bits,
+                        int sign_bit);
 int zc_ovf_not1(ZeroCCCompiler *c, int a);
 int zc_atomic_access_width(ZeroCCCompiler *c, const ZeroCCASTNode *arg0_node);
 void zc_atomic_extend_value(ZeroCCCompiler *c, int temp,
