@@ -924,6 +924,58 @@ def test_darwin_startup_entry_asm():
                         "int main(void){return x;}")
         report("ctor priority order executes", run is not None and run.returncode == 42,
                f"{run.returncode if run else None}")
+        # Darwin stdio & __mod_term_func regression checks (Sprint 1620)
+        smoke_src = ROOT / "test/abi_interop/darwin_native/smoke.c"
+        smoke_exe = Path(td) / "darwin_smoke_chk"
+        p_sm = subprocess.run([str(ZEROCC), "--target=x86_64-apple-darwin",
+                               str(smoke_src), "-o", str(smoke_exe)],
+                              capture_output=True, text=True)
+        sm_ok = False
+        if p_sm.returncode == 0 and smoke_exe.exists():
+            sm_raw = smoke_exe.read_bytes()
+            sm_ok = (b"___stdoutp\0" in sm_raw and b"_stdout\0" not in sm_raw)
+        report("Darwin stdio maps stdout to ___stdoutp", sm_ok,
+               p_sm.stderr if p_sm.returncode != 0 else "")
+
+        st_src = Path(td) / "darwin_dtor_order.c"
+        st_src.write_text(
+            '__attribute__((destructor(102))) void dtor_prio_102(void) {}\n'
+            '__attribute__((destructor(101))) void dtor_prio_101(void) {}\n'
+            'int main(void) { return 0; }\n'
+        )
+        st_exe = Path(td) / "darwin_startup_chk"
+        p_st = subprocess.run([str(ZEROCC), "--target=x86_64-apple-darwin",
+                               str(st_src), "-o", str(st_exe)],
+                              capture_output=True, text=True)
+        st_ok = False
+        if p_st.returncode == 0 and st_exe.exists():
+            st_raw = st_exe.read_bytes()
+            hdr = parse_macho_header(st_raw)
+            term_sec = None
+            sym_addrs = {}
+            for c in parse_load_commands(st_raw, hdr["ncmds"]):
+                if c["cmd"] == LC_SEGMENT_64:
+                    nsects = struct.unpack_from("<I", c["raw"], 64)[0]
+                    for i in range(nsects):
+                        off = 72 + i * 80
+                        sname = c["raw"][off:off + 16].split(b"\0")[0].decode()
+                        if sname == "__mod_term_func":
+                            s_addr, s_sz, s_off = struct.unpack_from("<QQI", c["raw"], off + 32)
+                            term_sec = (s_sz, s_off)
+                elif c["cmd"] == 0x2:  # LC_SYMTAB
+                    symoff, nsyms, stroff, strsize = struct.unpack_from("<IIII", c["raw"], 8)
+                    strs = st_raw[stroff:stroff + strsize]
+                    for i in range(nsyms):
+                        n_strx, _, _, _, n_val = struct.unpack_from("<IBBHQ", st_raw, symoff + i * 16)
+                        end = strs.find(b"\0", n_strx)
+                        nm = strs[n_strx:end].decode(errors="replace")
+                        sym_addrs[nm] = n_val
+            if term_sec and term_sec[0] == 16:
+                p0, p1 = struct.unpack_from("<QQ", st_raw, term_sec[1])
+                st_ok = (p0 == sym_addrs.get("_dtor_prio_101") and
+                         p1 == sym_addrs.get("_dtor_prio_102"))
+        report("Darwin __mod_term_func ascending order (dyld reverse)", st_ok,
+               p_st.stderr if p_st.returncode != 0 else "")
         run = build_run("envp compile",
                         "int main(int argc,char**argv,char**envp){"
                         "return argc==1 && argv[0] && !argv[1] && envp && envp[0] ? 42 : 1;}")

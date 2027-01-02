@@ -53,7 +53,7 @@ static bool macho_write_obj_core(const char *filename,
     uint32_t ninit = 0, nterm = 0;
     if (comp) {
         ninit = (uint32_t)zc_startup_offsets(comp, ZC_STARTUP_CTOR, init_offs, 256);
-        nterm = (uint32_t)zc_startup_offsets(comp, ZC_STARTUP_DTOR, term_offs, 256);
+        nterm = (uint32_t)zc_startup_dtor_table_offsets(comp, term_offs, 256);
         if (ninit > 256 || nterm > 256) {
             fprintf(stderr, "zerocc: error: too many constructors/destructors for Mach-O\n");
             return false;
@@ -508,7 +508,7 @@ typedef struct {
     const uint64_t *rebase_offs; uint32_t rebase_count; /* __DATA-relative */
     const MachoBindEntry *binds; uint32_t bind_count;   /* data pointers */
     const uint32_t *init_offsets; uint32_t init_count;  /* ctor text offsets, run order */
-    const uint32_t *term_offsets; uint32_t term_count;  /* dtor text offsets, run order */
+    const uint32_t *term_offsets; uint32_t term_count;  /* dtor text offsets, ascending (dyld runs reverse) */
     const char **extra_dylibs; uint32_t extra_count;
     int version_min; /* Availability encoding; 0 = default (Sprint 1608) */
 } MachoImage;
@@ -657,7 +657,7 @@ static bool macho_write_image(const char *filename, const MachoImage *img) {
     for (uint32_t i = 0; i < img->def_count; i++) {
         const MachoDefSym *d = &img->defs[i];
         syms[i].n_strx = str_len;
-        if (d->name[0] != '_') strtab[str_len++] = '_';
+        strtab[str_len++] = '_';
         size_t l = strlen(d->name) + 1;
         memcpy(strtab + str_len, d->name, l); str_len += (uint32_t)l;
         syms[i].n_type = (uint8_t)(ZERO_CC_N_SECT | (d->ext ? ZERO_CC_N_EXT : 0));
@@ -677,7 +677,7 @@ static bool macho_write_image(const char *filename, const MachoImage *img) {
     for (uint32_t i = 0; i < img->import_count; i++) {
         uint32_t idx = img->def_count + i;
         syms[idx].n_strx = str_len;
-        if (img->imports[i].name[0] != '_') strtab[str_len++] = '_';
+        strtab[str_len++] = '_';
         size_t l = strlen(img->imports[i].name) + 1;
         memcpy(strtab + str_len, img->imports[i].name, l); str_len += (uint32_t)l;
         syms[idx].n_type = ZERO_CC_N_UNDF | ZERO_CC_N_EXT;
@@ -1253,7 +1253,7 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
     img.stub_count = nstubs; img.got_count = ngot;
     uint32_t init_offs[256], term_offs[256];
     img.init_count = (uint32_t)zc_startup_offsets(comp, ZC_STARTUP_CTOR, init_offs, 256);
-    img.term_count = (uint32_t)zc_startup_offsets(comp, ZC_STARTUP_DTOR, term_offs, 256);
+    img.term_count = (uint32_t)zc_startup_dtor_table_offsets(comp, term_offs, 256);
     if (img.init_count > 256 || img.term_count > 256) {
         fprintf(stderr, "zerocc: error: too many constructors/destructors for Mach-O\n");
         free(stubs); free(got); free(imports); free(binds); free(rebases);

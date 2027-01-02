@@ -674,6 +674,9 @@ static void *macho_resolve_import(const char *sym_name) {
     /* Guest handlers must run before the image is unmapped, not at host exit. */
     if (strcmp(clean, "atexit") == 0) return (void *)macho_atexit;
     if (strcmp(clean, "__cxa_atexit") == 0) return (void *)macho_cxa_atexit;
+    if (strcmp(clean, "__stdinp") == 0) return (void *)&stdin;
+    if (strcmp(clean, "__stdoutp") == 0) return (void *)&stdout;
+    if (strcmp(clean, "__stderrp") == 0) return (void *)&stderr;
     void *resolved = dlsym(RTLD_DEFAULT, clean);
     if (!resolved && sym_name[0] == '_') resolved = dlsym(RTLD_DEFAULT, sym_name);
     return resolved;

@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Sprint 1620: Darwin native CI fixes. Mapped `stdin`/`stdout`/`stderr` to
+  `__stdinp`/`__stdoutp`/`__stderrp` on `__APPLE__` in
+  `virtual_headers_stdio.h` (fixing `dyld: Symbol not found: _stdout`),
+  unconditionally prepended the Mach-O leading `_` in `macho_writer.c` and
+  `macho_dyld_info.h` so `__stdoutp` binds as `___stdoutp` (with
+  `foreign_loader.c` mapping `__std*p` to host `stdin`/`stdout`/`stderr`),
+  and emitted Mach-O `__mod_term_func` in ascending priority order via
+  `zc_startup_dtor_table_offsets()` (`elf_constructors.h`, `macho_writer.c`)
+  so `dyld` reverse iteration runs destructors in `dtor2` -> `dtor1` order;
+  added Linux-side regression checks in `tools/verify/macho_tests.py`.
 - Sprint 1618: CI wiring for Joints 5, 7, and 13. Wired `make test-nested-pool`,
   `make test-driver-matrix`, and `python3 tools/verify/emitter_diff.py --decisions-only`
   into `.github/workflows/ci.yml`, and upgraded `.github/workflows/heavy.yml`

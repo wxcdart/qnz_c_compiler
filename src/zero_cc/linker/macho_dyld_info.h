@@ -51,7 +51,7 @@ static void macho_encode_bind_one(MachoStream *s, uint32_t seg_index,
                                   int64_t addend, bool weak) {
     ms_put(s, 0x10 | 1); /* SET_DYLIB_ORDINAL_IMM 1 (libSystem) */
     ms_put(s, (uint8_t)(0x40 | (weak ? 1 : 0))); /* SET_SYMBOL_TRAILING_FLAGS_IMM */
-    if (name[0] != '_') ms_put(s, '_');
+    ms_put(s, '_');
     for (const char *p = name; *p; p++) ms_put(s, (uint8_t)*p);
     ms_put(s, 0);
     ms_put(s, 0x50 | 1); /* SET_TYPE_IMM BIND_TYPE_POINTER */

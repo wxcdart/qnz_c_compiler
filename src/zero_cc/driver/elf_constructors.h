@@ -170,6 +170,18 @@ static inline size_t zc_startup_offsets(const ZeroCCCompiler *c, int kind,
     return n;
 }
 
+/* Destructor offsets in ascending priority (section-order for tables iterated
+ * in reverse by the dynamic linker, such as Mach-O __mod_term_func). */
+static inline size_t zc_startup_dtor_table_offsets(const ZeroCCCompiler *c,
+                                                   uint32_t *out, size_t cap) {
+    size_t n = zc_startup_offsets(c, ZC_STARTUP_DTOR, out, cap);
+    size_t m = n < cap ? n : cap;
+    for (size_t i = 0; i < m / 2; i++) {
+        uint32_t t = out[i]; out[i] = out[m - 1 - i]; out[m - 1 - i] = t;
+    }
+    return n;
+}
+
 /* Modes that cannot run startup entries diagnose by name. */
 static inline bool zc_reject_startup(const ZeroCCCompiler *c,
                                      const char *mode, const char *spelling) {
