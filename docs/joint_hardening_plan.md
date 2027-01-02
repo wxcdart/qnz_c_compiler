@@ -1333,7 +1333,8 @@ parameters: `d[i] += f` and `*p += f` converted a float right side a second time
 (the scalar FP model already holds it as a double), on every ISA. Still open,
 found by the same matrix and present before the fix:
 
-- `_Atomic double += long double` gives garbage on x86-64.
+- `_Atomic double += long double` gives garbage on x86-64. (Taken by Sprint
+  1613, which also covered RISC-V, `__float128` and integer objects.)
 - ARM: `op=` on a variable captured by a nested function is wrong when the right
   side is a captured 64-bit or computed value.
 - ARM `-O2`: a very large translation unit of float `op=` tests crashes part way

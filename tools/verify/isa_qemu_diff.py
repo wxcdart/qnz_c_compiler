@@ -109,7 +109,7 @@ def reference_has_int128(cfg, probe):
 def build_ref(isa, cfg, src, exe, timeout=60):
     """Build the reference static-musl executable with the musl-gcc-<arch> wrapper."""
     libs = ["-lc"]
-    if isa == "riscv32" and src.name == "166_atomic_ll_ilp32.c":
+    if isa == "riscv32" and src.name in ("166_atomic_ll_ilp32.c", "277_atomic_wide_rhs.c"):
         libs.append("-latomic")  # RV32 GCC emits library calls for 64-bit atomics.
     # Old-style `()` calls are not C23; such fixtures name their standard.
     try:

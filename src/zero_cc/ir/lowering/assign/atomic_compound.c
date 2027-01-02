@@ -139,13 +139,62 @@ bool zc_atomic_riscv_subword(ZeroCCCompiler *c, int op, uint32_t dest, uint32_t 
     return true;
 }
 
+/* Sprint 1613: a long double or _Float128 right side. Its value lives in a
+ * 16-byte object, so the operation runs in that type on a copy taken before
+ * the loop, and the result is converted to the atomic object's type. */
+static bool zc_atomic_wide_type(ZeroCCCompiler *c, const TypeInfo *ti) {
+    return ti && (zc_ext80_exp_type(c, ti) || zc_ti_is_quad(c, ti));
+}
+
+static int zc_atomic_wide_operand(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef ref) {
+    int copy = zc_emit_f128_copy(c, lower_expr(c, arena, ref));
+    c->expr.is_float = 0;
+    return copy;
+}
+
+static int zc_atomic_wide_step(ZeroCCCompiler *c, int old_val, bool old_float,
+                               const TypeInfo *lhs_ti, int rhs,
+                               const TypeInfo *rhs_ti, int op) {
+    int which = op == TK_ADD_ASSIGN ? 0 : op == TK_SUB_ASSIGN ? 1 :
+                op == TK_MUL_ASSIGN ? 2 : 3;
+    c->expr.is_float = old_float;
+    if (zc_ext80_exp_type(c, rhs_ti)) {
+        static const ZcX87BinOp x87[] = {ZC_X87_ADD, ZC_X87_SUB, ZC_X87_MUL, ZC_X87_DIV};
+        int a = zc_ext80_exp_convert(c, old_val, lhs_ti);
+        return zc_ext80_exp_to_ti(c, zc_ext80_binop(c, a, rhs, x87[which]), lhs_ti);
+    }
+    static const char *const quad[] = {"__addtf3", "__subtf3", "__multf3", "__divtf3"};
+    int a = zc_f128_convert_temp(c, old_val, lhs_ti);
+    return zc_f128_convert_from_ti(c, zc_emit_f128_binop(c, quad[which], a, rhs), lhs_ti);
+}
+
+/* The 32-bit targets' 64-bit objects: load, compute wide, CAS until it holds. */
+static int zc_atomic_wide_a64(ZeroCCCompiler *c, int addr, const TypeInfo *lhs_ti,
+                              int rhs, const TypeInfo *rhs_ti, int op) {
+    bool fp = type_is_floating(lhs_ti);
+    int zero = zc_w32_a64_const(c, 0, false);
+    /* A failed CAS leaves the value it saw in this slot. */
+    int seen = zc_w32_a64_rmw(c, addr, zero, ZC_A64_LOAD);
+    uint16_t loop = c->ir.next_label++;
+    ir_emit_label(c, loop);
+    int old = zc_w32_a64_result(c, seen, fp);
+    int next = zc_atomic_wide_step(c, old, fp, lhs_ti, rhs, rhs_ti, op);
+    int desired = zc_w32_a64_const(c, 0, false);
+    if (fp) ir_emit_vstoresd(c, (uint32_t)desired, (uint32_t)next);
+    else ir_emit_store64(c, next, desired, 0);
+    int ok = zc_w32_a64_cas(c, addr, seen, desired);
+    ir_emit_je(c, (uint32_t)ok, loop);
+    return zc_w32_a64_result(c, desired, fp);
+}
+
 /* Compute desired bits from old bits for one CAS iteration. rhs is the
  * already-converted RHS temp (integer bits for int/pointer LHS, double
  * for float LHS, double for int LHS with floating RHS arithmetic). */
 static int zc_atomic_compound_desired(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                       ZeroCCASTNode *node, const TypeInfo *lhs_ti,
                                       int old_bits, int rhs, int scratch,
-                                      bool lhs_float, bool rhs_float_arith) {
+                                      bool lhs_float, bool rhs_float_arith,
+                                      const TypeInfo *wide_ti) {
     size_t width = type_size(lhs_ti);
     int op = node->aux.op;
     if (lhs_float) {
@@ -157,7 +206,9 @@ static int zc_atomic_compound_desired(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         if (width == 4) ir_emit_vloadss(c, (uint32_t)old_fp, (uint32_t)scratch);
         else ir_emit_vloadsd(c, (uint32_t)old_fp, (uint32_t)scratch);
         int res_fp = zc_alloc_temp(c);
-        switch (op) {
+        if (wide_ti) {
+            res_fp = zc_atomic_wide_step(c, old_fp, true, lhs_ti, rhs, wide_ti, op);
+        } else switch (op) {
             case TK_ADD_ASSIGN: ir_emit_fadd(c, (uint32_t)res_fp, (uint32_t)old_fp, (uint32_t)rhs); break;
             case TK_SUB_ASSIGN: ir_emit_fsub(c, (uint32_t)res_fp, (uint32_t)old_fp, (uint32_t)rhs); break;
             case TK_MUL_ASSIGN: ir_emit_fmul(c, (uint32_t)res_fp, (uint32_t)old_fp, (uint32_t)rhs); break;
@@ -169,6 +220,10 @@ static int zc_atomic_compound_desired(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     }
     int old_val = old_bits;
     lower_extend_narrow(c, old_val, lhs_ti);
+    if (wide_ti) {
+        int r = zc_atomic_wide_step(c, old_val, false, lhs_ti, rhs, wide_ti, op);
+        return lhs_ti->kind == TYPE_KIND_BOOL ? r : zc_atomic_mask_width(c, r, width);
+    }
     if (rhs_float_arith) {
         int old_fp;
         if (zc_target_is_32bit(c) && width == 4 && type_is_unsigned(lhs_ti)) {
@@ -541,17 +596,27 @@ static bool zc_atomic_compound_core(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         op != TK_MUL_ASSIGN && op != TK_DIV_ASSIGN) return false;
     size_t width = type_size(lhs_ti);
     if (width != 1 && width != 2 && width != 4 && width != 8) return false;
-    if (width == 8 && zc_target_is_32bit(c))
-        return zc_w32_a64_compound(c, arena, node, lhs_ti, res, old_out);
-    if (width > (size_t)zc_target_slot_size(c)) return false;
     ZeroCCASTNode *rhs_node = (node->right != AST_NULL) ? zero_cc_ast_get(arena, node->right) : NULL;
     TypeInfo *rhs_ti = rhs_node ? ast_node_get_typeinfo(c, rhs_node) : NULL;
+    const TypeInfo *wide_ti = zc_atomic_wide_type(c, rhs_ti) &&
+        (op == TK_ADD_ASSIGN || op == TK_SUB_ASSIGN ||
+         op == TK_MUL_ASSIGN || op == TK_DIV_ASSIGN) ? rhs_ti : NULL;
+    if (width == 8 && zc_target_is_32bit(c)) {
+        if (!wide_ti) return zc_w32_a64_compound(c, arena, node, lhs_ti, res, old_out);
+        int obj = zero_cc_lower_lvalue_addr(c, arena, node->left);
+        if (obj == TEMP_NONE) return false;
+        int value = zc_atomic_wide_operand(c, arena, node->right);
+        *res = zc_atomic_wide_a64(c, obj, lhs_ti, value, wide_ti, op);
+        return true;
+    }
+    if (width > (size_t)zc_target_slot_size(c)) return false;
     if (rhs_ti && rhs_ti->kind == TYPE_KIND_COMPLEX) return false;
 
     int addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
     if (addr == TEMP_NONE) return false;
     ZcExprVal rval = {0};
-    if (rhs_node) rval = lower_expr_val(c, arena, node->right);
+    if (wide_ti) rval.temp = zc_atomic_wide_operand(c, arena, node->right);
+    else if (rhs_node) rval = lower_expr_val(c, arena, node->right);
     else {
         rval.temp = zc_alloc_temp(c);
         ir_emit_mov_imm(c, rval.temp, 1);
@@ -563,11 +628,11 @@ static bool zc_atomic_compound_core(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         }
     }
     int rhs = rval.temp;
-    bool rhs_float_arith = !lhs_float && rval.is_float &&
+    bool rhs_float_arith = !lhs_float && (rval.is_float || wide_ti) &&
         (op == TK_ADD_ASSIGN || op == TK_SUB_ASSIGN ||
          op == TK_MUL_ASSIGN || op == TK_DIV_ASSIGN);
     if (lhs_float) {
-        if (!rval.is_float)
+        if (!rval.is_float && !wide_ti)
             rhs = zc_emit_int_to_double_node(c, arena, node->right, rhs, width == 4);
     } else if (rval.is_float && !rhs_float_arith) {
         /* Bitwise/shift compound with floating RHS converts first. */
@@ -657,7 +722,7 @@ static bool zc_atomic_compound_core(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     }
     int desired_bits = zc_atomic_compound_desired(c, arena, node, lhs_ti,
                                                   old_bits, rhs, scratch,
-                                                  lhs_float, rhs_float_arith);
+                                                  lhs_float, rhs_float_arith, wide_ti);
     int desired_word = desired_bits;
     if (masked_word) {
         int field_mask = (int)((1ull << (width * 8)) - 1ull);

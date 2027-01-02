@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1613 | [Atomic op= with a long double or _Float128 right side](in-flight/1613.md) | Instinct compiler lane | claimed | `b0a4c118` | 2027-01-08T19:33:00-05:00 | 3 |
 | 1608 | [Darwin Stage 5 native macOS CI smoke (x86-64)](in-flight/1608.md) | Develop | claimed | `2016c9b2` | 2027-01-08T19:13:00-05:00 | 4 after 1607 |
 | 1609 | [Joint 4 header tail float.h values](in-flight/1609.md) | Develop | claimed | `86d5bc3f` | 2027-01-08T19:15:00-05:00 | 5 |
 | 1610 | [Joint 4 header tail statx record](in-flight/1610.md) | Develop | claimed | `86d5bc3f` | 2027-01-08T19:15:00-05:00 | 6 after 1609 |

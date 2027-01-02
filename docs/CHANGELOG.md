@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1613: fixed a silent miscompile. `+=`, `-=`, `*=` and `/=` on an
+  `_Atomic` object with a `long double` or `__float128` right side stored
+  garbage on x86-64, RISC-V 64 and RV32. The operation now runs in the wide
+  type inside the compare-and-swap loop.
 - Sprint 1607: fixed RV32 and riscv64 programs with more than 1 MB of code.
   A call back to an earlier function past that reach was truncated silently and
   the program crashed or returned wrong results. External calls could only use
