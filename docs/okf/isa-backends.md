@@ -4,7 +4,7 @@ title: Multi-ISA Backends (x86-64, AArch64, RISC-V) & Linker/JIT
 description: Backend vtable interface (ZeroCCISABackend), JIT machine code emission, AOT assembly generation, parallel argument moves, and symbol relocation resolution.
 resource: backend/isa-backends
 tags: [backend, x86_64, aarch64, riscv, jit, aot, elf, relocations]
-timestamp: 2027-01-01T06:05:00Z
+timestamp: 2027-01-02T00:31:38Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -100,6 +100,21 @@ Sprint 1518: the AArch32 system-linker link (not `-shared`) is static musl via `
   `test/abi_interop/aarch64_va_list/check.sh` covers both directions of
   GCC forwarding and independent cursor copies at O0-O3. Other targets'
   list layouts and the AArch64 variadic short-vector extension are unchanged.
+- Darwin arm64 variadic ABI (1612): Apple passes every variadic
+  argument in 8-byte stack slots after the named stack arguments;
+  `va_list` is a plain pointer cursor and there is no register save
+  area. Caller lowering exhausts both register streams at the
+  variadic boundary so the existing spill machinery assigns stack
+  slots in argument order; the prologue records the named
+  stack-slot count for `va_start`; `va_arg` reads stack-object
+  spans with 16-byte alignment for over-aligned types and an
+  indirect pointer for >16-byte aggregates. Named arguments keep
+  AAPCS64 placement, nested variadic functions keep the internal
+  chain ABI, and Linux AArch64 keeps the 32-byte cursor above.
+  Evidence: asm layout vs clang arm64-darwin reference shapes in
+  `make test-macho`; native arm64 execution is still Stage 5
+  (`docs/darwin.md`). Darwin arm64 `long double` remains the
+  binary128 model, not Apple's `double`.
 - AArch32 fixed 16-byte vector results keep their distinct AAPCS-VFP
   d0/d1 row in the shared typed classifier (1010). Fixed indirect calls
   still use those lanes; true variadic results keep the base PCS r0-r3

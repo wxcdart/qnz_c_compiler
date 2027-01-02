@@ -2746,8 +2746,22 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             }
             bool a32_group_mode = zc_group_uses_a32_vfp(c, eff_params, (size_t)eff_param_count, is_callee_variadic || abi_sig_variadic) &&
                 (!(callee_fn && callee_fn->is_nested) || zc_group_uses_a32_vfp(c, callee_fn->param_types, callee_fn->param_count, false));
+            /* Sprint 1612: Apple arm64 passes every variadic argument
+             * on the stack. Exhausting both register streams at the
+             * variadic boundary makes the existing spill machinery
+             * assign stack slots to the tail in argument order, after
+             * any named stack arguments; named arguments keep the
+             * ordinary AAPCS64 register placement. Nested variadic
+             * callees keep the internal chain ABI. */
+            bool darwin_a64_variadic = c->tgt.isa == ISA_AARCH64 &&
+                c->tgt.is_darwin && is_callee_variadic && !chain_call &&
+                !(callee_fn && callee_fn->is_nested);
             while (arg != AST_NULL) {
                 ZeroCCASTNode *arg_node = zero_cc_ast_get(arena, arg);
+                if (darwin_a64_variadic && param_idx == named_params) {
+                    if (gp_stream < gp_regs_avail) gp_stream = gp_regs_avail;
+                    if (fp_stream < fp_regs_avail) fp_stream = fp_regs_avail;
+                }
                 if (int_arg_idx + fp_arg_idx >= IR_CALL_MAX_ARGS &&
                     arg_node &&
                     (arg_node->tag == NODE_INT || arg_node->tag == NODE_FLOAT ||
@@ -2756,7 +2770,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     arg = arg_node->next;
                     continue;
                 }
-                ZcHfaUse hfa_use = zc_hfa_call_use(c, callee_fn, is_callee_variadic, param_idx < named_params);
+                ZcHfaUse hfa_use = (darwin_a64_variadic && param_idx >= named_params)
+                    ? ZC_HFA_NO_USE
+                    : zc_hfa_call_use(c, callee_fn, is_callee_variadic, param_idx < named_params);
                 const TypeInfo *hfa_type = arg_node && hfa_use != ZC_HFA_NO_USE ? ast_node_get_typeinfo(c, arg_node) : NULL;
                 ZcHfaLayout layout = zc_hfa_layout_ti(c, hfa_type, hfa_use);
                 int hfa = zc_try_call_fp_record(c, arena, arg, arg_node, layout,

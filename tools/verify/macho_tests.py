@@ -850,7 +850,7 @@ def test_darwin_relocations():
             fields = struct.unpack_from("<IIIIIIIIII", dyld[0]["raw"], 8)
             report("dyld rebase+bind streams nonempty",
                    fields[1] > 0 and fields[3] > 0, f"{fields}")
-        report("__got section present", ("__DATA", "__got") in macho_sections(data),
+        report("__got section present", ("__DATA_CONST", "__got") in macho_sections(data),
                f"{macho_sections(data)}")
         # Dylib with imports: dyld-info + got, undefined symbols in symtab.
         lib = Path(td) / "lib.c"; dylib = Path(td) / "lib.dylib"
@@ -860,7 +860,7 @@ def test_darwin_relocations():
         data = dylib.read_bytes() if dylib.exists() else b""
         report("dylib with extern data compiles", proc.returncode == 0, proc.stderr)
         report("dylib __got + import symbol",
-               ("__DATA", "__got") in macho_sections(data) and b"_zc_ext_1595" in data)
+               ("__DATA_CONST", "__got") in macho_sections(data) and b"_zc_ext_1595" in data)
         # arm64 structural: GOT pair patching emits dyld-info.
         exe64 = Path(td) / "a.macho"
         proc = subprocess.run([str(ZEROCC), "--target=aarch64-apple-darwin",
@@ -871,7 +871,7 @@ def test_darwin_relocations():
         report("arm64 dyld-info + __got",
                proc.returncode == 0 and
                any(c["cmd"] == LC_DYLD_INFO_ONLY for c in cmds) and
-               ("__DATA", "__got") in macho_sections(data), proc.stderr)
+               ("__DATA_CONST", "__got") in macho_sections(data), proc.stderr)
         # TLS diagnoses instead of segfaulting.
         tls = Path(td) / "tls.c"
         tls.write_text("static _Thread_local int t=40; int main(void){t+=2; return t;}\n")
@@ -1083,6 +1083,156 @@ def test_darwin_object_writer():
                5 in types and 6 in types, f"{types} {proc.stderr}")
 
 
+def macho_segments(data):
+    hdr = parse_macho_header(data)
+    segs = []
+    for c in parse_load_commands(data, hdr["ncmds"]):
+        if c["cmd"] != LC_SEGMENT_64:
+            continue
+        raw = c["raw"]
+        name = raw[8:24].split(b"\0")[0].decode()
+        vmaddr, vmsize, fileoff, filesize, maxprot, initprot, nsects, flags = \
+            struct.unpack_from("<QQQQIIII", raw, 24)
+        sects = []
+        for i in range(nsects):
+            off = 72 + i * 80
+            sects.append(raw[off:off + 16].split(b"\0")[0].decode())
+        segs.append({"name": name, "vmaddr": vmaddr, "vmsize": vmsize,
+                     "maxprot": maxprot, "initprot": initprot,
+                     "flags": flags, "sections": sects})
+    return segs
+
+
+def test_darwin_arm64_variadic_data_const():
+    """Sprint 1612: Apple arm64 variadic stack model + __DATA_CONST.
+
+    Structural/asm evidence only for arm64 (no native execution here;
+    that is the Stage 5 smoke). The x86-64 twin executes through the
+    foreign loader so the DATA_CONST split is proven on a runnable
+    image with GOT binds, mod-init/term rebases, and a variadic call.
+    """
+    import re
+    src_text = """
+#include <stdarg.h>
+#include <stdio.h>
+#if defined(__aarch64__)
+_Static_assert(sizeof(va_list) == 8, "Apple arm64 va_list is a pointer");
+#endif
+extern int zc_ext_1612;
+static int state;
+__attribute__((constructor(101))) static void init(void) { state = 40; }
+__attribute__((destructor)) static void fini(void) { state = 0; }
+int sum(int n, ...) {
+    va_list ap; va_start(ap, n); int s = 0;
+    for (int i = 0; i < n; i++) s += va_arg(ap, int);
+    va_end(ap); return s;
+}
+double dsum(int n, ...) {
+    va_list ap; va_start(ap, n); double s = 0;
+    for (int i = 0; i < n; i++) s += va_arg(ap, double);
+    va_end(ap); return s;
+}
+int gover(int a,int b,int c,int d,int e,int f,int g,int h,int i,int j, ...) {
+    va_list ap; va_start(ap, j);
+    int s = a+b+c+d+e+f+g+h+i+j + va_arg(ap, int);
+    double x = va_arg(ap, double); va_end(ap);
+    return s + (int)x;
+}
+int main(void) {
+    printf("%d %f %d %d\\n", sum(3, 10, 20, 12), dsum(2, 1.5, 2.5),
+           gover(1,2,3,4,5,6,7,8,9,10,20,2.5), state + zc_ext_1612);
+    return 42;
+}
+"""
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / "v.c"; src.write_text(src_text)
+        # arm64 asm: va_start is a plain incoming-stack pointer, no
+        # register save area; caller stores the tail to stack slots.
+        asm = Path(td) / "v.s"
+        proc = subprocess.run([str(ZEROCC), "--target=aarch64-apple-darwin",
+                               "-S", str(src), "-o", str(asm)],
+                              capture_output=True, text=True)
+        report("arm64 variadic asm compiles", proc.returncode == 0, proc.stderr)
+        text = asm.read_text() if asm.exists() else ""
+        def fn_body(name):
+            m = re.search(rf"(?m)^{name}:\n(.*?)(?=^\t\.globl\t|\Z)", text, re.S)
+            return m.group(1) if m else ""
+        sum_body = fn_body("_sum")
+        report("arm64 va_start points at incoming stack",
+               re.search(r"add\s+x\d+, x29, #16\b", sum_body) is not None,
+               sum_body[:400])
+        report("arm64 variadic callee has no register save area",
+               "stp\tx0" not in sum_body and "q0" not in sum_body and
+               "stp\tq" not in sum_body, sum_body[:400])
+        gover_body = fn_body("_gover")
+        report("arm64 named-overflow va_start skips named stack slots",
+               re.search(r"add\s+x\d+, x29, #32\b", gover_body) is not None,
+               gover_body[:400])
+        main_body = fn_body("_main")
+        bl = main_body.find("\tbl\tsum")
+        window = main_body[max(0, bl - 600):bl] if bl >= 0 else ""
+        report("arm64 variadic tail stored to stack slots 0/8/16",
+               all(f"[sp, #{off}]" in window for off in (0, 8, 16)),
+               window[-400:])
+        # Linux AArch64 keeps the AAPCS64 32-byte va_list cursor.
+        linux_src = Path(td) / "linux.c"
+        linux_src.write_text(
+            "#include <stdarg.h>\n"
+            "_Static_assert(sizeof(va_list) == 32, \"AAPCS64 va_list\");\n"
+            "int main(void){return 42;}\n")
+        proc = subprocess.run([str(ZEROCC), "--target=aarch64-linux-gnu",
+                               "-S", str(linux_src), "-o", str(Path(td) / "l.s")],
+                              capture_output=True, text=True)
+        report("Linux AArch64 va_list unchanged (32 bytes)",
+               proc.returncode == 0, proc.stderr)
+        # DATA_CONST placement on arm64 and x86-64 images.
+        for target in ("aarch64-apple-darwin", "x86_64-apple-darwin"):
+            exe = Path(td) / "v.macho"
+            proc = subprocess.run([str(ZEROCC), f"--target={target}",
+                                   str(src), "-o", str(exe)],
+                                  capture_output=True, text=True)
+            data = exe.read_bytes() if exe.exists() else b""
+            segs = macho_segments(data) if data else []
+            names = [s["name"] for s in segs]
+            const = next((s for s in segs if s["name"] == "__DATA_CONST"), None)
+            dseg = next((s for s in segs if s["name"] == "__DATA"), None)
+            report(f"{target} __DATA_CONST segment (SG_READ_ONLY)",
+                   proc.returncode == 0 and const is not None and
+                   const["flags"] & 0x10 != 0 and
+                   names.index("__TEXT") < names.index("__DATA_CONST") <
+                   names.index("__DATA") < names.index("__LINKEDIT"),
+                   f"{names} {proc.stderr}")
+            report(f"{target} got/mod_init/mod_term in __DATA_CONST",
+                   const is not None and
+                   const["sections"] == ["__got", "__mod_init_func",
+                                         "__mod_term_func"] and
+                   dseg is not None and "__la_symbol_ptr" in dseg["sections"] and
+                   "__got" not in dseg["sections"],
+                   f"{[(s['name'], s['sections']) for s in segs]}")
+            hdr = parse_macho_header(data) if data else None
+            cmds = parse_load_commands(data, hdr["ncmds"]) if hdr else []
+            dyld = [c for c in cmds if c["cmd"] == LC_DYLD_INFO_ONLY]
+            fields = struct.unpack_from("<IIIIIIIIII", dyld[0]["raw"], 8) if dyld else ()
+            report(f"{target} dyld rebase+bind streams nonempty",
+                   bool(fields) and fields[1] > 0 and fields[3] > 0, f"{fields}")
+        # Runnable twin: defined extern + stdout GOT + ctor/dtor +
+        # variadic call through the foreign loader.
+        run_src = Path(td) / "run.c"
+        run_src.write_text(src_text.replace("extern int zc_ext_1612;",
+                                            "int zc_ext_1612 = 2;"))
+        exe = Path(td) / "run.macho"
+        proc = subprocess.run([str(ZEROCC), "--target=x86_64-apple-darwin",
+                               str(run_src), "-o", str(exe)],
+                              capture_output=True, text=True)
+        run = subprocess.run([str(ZEROCC), "--run", str(exe)],
+                             capture_output=True, text=True) if exe.exists() else None
+        report("DATA_CONST image executes (ctor+GOT+variadic)",
+               proc.returncode == 0 and run is not None and
+               run.returncode == 42 and "42 4.000000 77 42" in run.stdout,
+               proc.stderr + (f"rc={run.returncode} out={run.stdout!r} "
+                              f"err={run.stderr!r}" if run else ""))
+
+
 def main():
     print("=== macOS Mach-O 64-bit Verification Battery ===")
     test_macho_exe_headers()
@@ -1107,6 +1257,7 @@ def main():
     test_darwin_startup_entry_asm()
     test_darwin_native_metadata()
     test_darwin_object_writer()
+    test_darwin_arm64_variadic_data_const()
 
     print(f"\nResult: {passed} passed, {failed} failed")
     if failed > 0:

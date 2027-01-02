@@ -91,6 +91,10 @@ typedef struct ZeroCCCompiler ZeroCCCompiler;
 #define ZERO_CC_VM_PROT_EXECUTE      0x4
 #define ZERO_CC_VM_PROT_ALL          (ZERO_CC_VM_PROT_READ | ZERO_CC_VM_PROT_WRITE | ZERO_CC_VM_PROT_EXECUTE)
 
+/* Segment flags: dyld drops write permission on __DATA_CONST after
+ * applying fixups (Sprint 1612). */
+#define ZERO_CC_MACHO_SG_READ_ONLY   0x00000010U
+
 /* Symbol Types */
 #define ZERO_CC_N_UNDF               0x00U
 #define ZERO_CC_N_ABS                0x02U

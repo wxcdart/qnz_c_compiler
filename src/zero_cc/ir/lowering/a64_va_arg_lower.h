@@ -59,6 +59,19 @@ static inline int zc_va_a64_slot(ZeroCCCompiler *c, int ap, bool fp, int regs,
     return slot;
 }
 
+/* Sprint 1612: Apple arm64 va_arg reads the next stack slot(s); ap is
+ * a plain pointer cursor, advanced by the object's 8-byte-rounded
+ * span (16-byte alignment for over-aligned types). */
+static inline int zc_va_darwin_slot(ZeroCCCompiler *c, int ap, int span,
+                                    bool align16) {
+    int slot = zc_alloc_temp(c);
+    ir_emit_deref(c, slot, ap);
+    if (align16) slot = zc_va_a64_align16(c, slot);
+    int next = zc_va_a64_add(c, slot, span ? span : 8);
+    ir_emit_store_64(c, next, ap);
+    return slot;
+}
+
 static inline int zc_lower_a64_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                                       ZeroCCASTNode *node, TypeInfo *t) {
     int ap = zero_cc_lower_lvalue_addr(c, arena, node->left);
@@ -85,8 +98,12 @@ static inline int zc_lower_a64_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         c->loc.stack_frame = ((c->loc.stack_frame + 15) & ~15) + 16;
         int object = zc_alloc_temp(c);
         ir_emit_lea(c, object, BE(c)->fp_reg, -c->loc.stack_frame);
+        int darwin_vec = c->tgt.is_darwin ? zc_va_darwin_slot(c, ap, 16, true)
+                                          : TEMP_NONE;
         for (int word = 0; word < 2; ++word) {
-            int src = zc_va_a64_slot(c, ap, false, 1, 8, false, TEMP_NONE);
+            int src = c->tgt.is_darwin
+                ? zc_va_a64_add(c, darwin_vec, word * 8)
+                : zc_va_a64_slot(c, ap, false, 1, 8, false, TEMP_NONE);
             int bits = zc_alloc_temp(c);
             ir_emit_deref(c, bits, src);
             ir_emit_store_64(c, bits, zc_va_a64_add(c, object, word * 8));
@@ -98,13 +115,17 @@ static inline int zc_lower_a64_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena,
      * aligned attribute on the record type. */
     bool aligned = !indirect && t && (record ? span > 8 && zc_a64_even_arg(c, NULL, t)
                                              : type_align(complex ? t->details.array.base : t) > 8);
-    int slot = zc_va_a64_slot(c, ap, fp, fp ? 1 : (span > 8 ? 2 : 1),
-                             span ? span : 8, aligned, TEMP_NONE);
+    int slot = c->tgt.is_darwin
+        ? zc_va_darwin_slot(c, ap, span, aligned)
+        : zc_va_a64_slot(c, ap, fp, fp ? 1 : (span > 8 ? 2 : 1),
+                         span ? span : 8, aligned, TEMP_NONE);
     int result = zc_alloc_temp(c);
     if (indirect) {
         ir_emit_deref(c, result, slot);
-        if (record && t->details.record.is_vla_struct)
-            (void)zc_va_a64_slot(c, ap, false, 1, 8, false, TEMP_NONE);
+        if (record && t->details.record.is_vla_struct) {
+            if (c->tgt.is_darwin) (void)zc_va_darwin_slot(c, ap, 8, false);
+            else (void)zc_va_a64_slot(c, ap, false, 1, 8, false, TEMP_NONE);
+        }
     } else if (quad || complex) {
         return slot;
     } else if (pair || (record && bytes > 8)) {

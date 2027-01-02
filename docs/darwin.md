@@ -114,10 +114,11 @@ It does not emit:
 - `LC_SOURCE_VERSION`, `LC_FUNCTION_STARTS`,
   `LC_DATA_IN_CODE`, `LC_CODE_SIGNATURE`, `LC_ENCRYPTION_INFO_64`,
   `LC_RPATH`, `LC_LOAD_WEAK_DYLIB`, `LC_REEXPORT_DYLIB`.
-- `__DATA_CONST`/`__got`/`__const`/`__cfstring`/`__eh_frame`/
-  `__unwind_info` sections; compact unwind and DWARF for Darwin
-  frames; Objective-C sections (`__objc_*`) — ObjC is out of scope
-  until named.
+- `__const`/`__cfstring`/`__eh_frame`/`__unwind_info` sections;
+  compact unwind and DWARF for Darwin frames; Objective-C sections
+  (`__objc_*`) — ObjC is out of scope until named. (`__DATA_CONST`
+  with `__got`/`__mod_init_func`/`__mod_term_func` landed Sprint
+  1612; see Stage 4b.)
 - Code signing: no ad-hoc signature, so arm64 executables cannot
   run natively even if every other row is fixed; x86-64 is more
   forgiving but Gatekeeper/quarantine still applies to downloads.
@@ -190,6 +191,36 @@ text/data relocation kinds (`X86_64_RELOC_GOT_LOAD`,
 relocs) so `ld64` and the own multi-object link agree. Gate:
 structural relocation/symbol checks plus own-link execution;
 `ld64` cross-link when a Darwin toolchain is available.
+
+### Stage 4b — Apple arm64 variadic ABI and `__DATA_CONST` (Sprint 1612, landed)
+
+Apple arm64 does not use the AAPCS64 variadic register model: every
+variadic argument travels in 8-byte stack slots after the named
+stack arguments, `va_list` is a plain pointer cursor, and there is
+no register save area. Sprint 1612 implements that model in caller
+lowering (register streams exhaust at the variadic boundary),
+callee prologue (named stack-slot count recorded for `va_start`),
+and `va_arg` (stack-object spans, 16-byte alignment for
+over-aligned types, indirect pointer for >16-byte aggregates);
+named arguments keep ordinary AAPCS64 placement, and nested
+variadic functions keep the internal chain ABI. Linux AArch64
+keeps the 32-byte AAPCS64 `va_list` cursor. Evidence is asm layout
+against the clang arm64-darwin reference shapes plus structural
+checks in `make test-macho`; native arm64 execution remains
+Stage 5. Known model gap, unchanged: Darwin arm64 `long double`
+is `double` in Apple's ABI, while ZeroCC's AArch64 model is
+binary128, so `long double` variadic shapes are internally
+consistent but not Apple-layout.
+
+The same sprint splits the linked image's pointer sections into
+`__DATA_CONST` (`__got`, `__mod_init_func`, `__mod_term_func`,
+`SG_READ_ONLY`, so dyld drops write permission after fixups) ahead
+of `__DATA` (`__la_symbol_ptr`, `__data`, `__bss`), with
+bind/rebase streams addressing each segment by its own index.
+Object files keep `__mod_init_func` in `__DATA`, matching clang
+objects; `__DATA_CONST` placement is the linker's. The x86-64
+twin image executes in the foreign loader (ctor/dtor, GOT bind,
+variadic call), proving the split on a runnable image.
 
 ### Stage 5 — Native evidence (workflow landed Sprint 1608)
 

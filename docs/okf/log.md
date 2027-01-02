@@ -30,6 +30,11 @@ status: active
 
 ## 2027-01-02 — Updated `frontend-and-types.md`
 - Sprint 1609: virtual float.h values from predefines, DEC public names, coverage value checks
+## 2027-01-02 — Updated `own-linker.md`
+- Sprint 1612: Mach-O __DATA_CONST segment for __got/mod_init/mod_term with SG_READ_ONLY and per-segment bind/rebase indices.
+
+## 2027-01-02 — Updated `isa-backends.md`
+- Sprint 1612: Darwin arm64 variadic stack model (pointer va_list, no register save area); Linux AAPCS64 unchanged.
 
 ## 2027-01-01 — Updated `target-model.md`
 - Sprint 1598: ARM and Thumb soft float across calls (base AAPCS).

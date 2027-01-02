@@ -70,6 +70,21 @@ int lower_expr_va_start(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode 
         int ap_addr = zero_cc_lower_lvalue_addr(c, arena, node->left);
         ZeroCCFunction *fn = zero_cc_get_current_fn(c);
 
+        if (c->tgt.isa == ISA_AARCH64 && c->tgt.is_darwin && fn &&
+            !fn->has_variadic_chain) {
+            /* Sprint 1612: Apple arm64 va_list is a pointer to the
+             * first variadic stack slot, just past the named stack
+             * arguments (count recorded by the prologue). */
+            if (ap_addr != TEMP_NONE) {
+                int cur = zc_alloc_temp(c);
+                ir_emit_lea(c, cur, BE(c)->fp_reg,
+                            zc_target_caller_arg_offset(c) +
+                            8 * fn->variadic_gp_save_off);
+                ir_emit_store_64(c, cur, ap_addr);
+            }
+            c->expr.is_float = 0;
+            return VREG_0;
+        }
         if (c->tgt.isa == ISA_RISCV64 || zc_target_is_32bit(c)) {
             if (ap_addr != TEMP_NONE && fn && fn->variadic_gp_save_off) {
                 int start = zc_alloc_temp(c);
@@ -435,7 +450,10 @@ int lower_expr_va_arg(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *n
         TypeInfo *t_t = ast_node_get_typeinfo(c, node);
         int hfa_addr;
         ZcHfaLayout hfa = zc_hfa_layout_ti(c, t_t, ZC_HFA_VA_ARG);
-        if (zc_a64_try_va_hfa(c, arena, node, t_t, hfa, &hfa_addr)) return hfa_addr;
+        /* Sprint 1612: Darwin arm64 HFA variadic arguments are plain
+         * stack objects; the generic record path below reads them. */
+        if (!c->tgt.is_darwin &&
+            zc_a64_try_va_hfa(c, arena, node, t_t, hfa, &hfa_addr)) return hfa_addr;
         if (c->tgt.isa == ISA_AARCH64) return zc_lower_a64_va_arg(c, arena, node, t_t);
         if (c->tgt.isa == ISA_RISCV64) return zc_lower_rv64_va_arg(c, arena, node, t_t);
 

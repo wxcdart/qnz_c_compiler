@@ -52,6 +52,20 @@
   `DEC32/64/128` names on x86-64 in C23 (or on request), matching GCC's
   gating. Values derive from the compiler predefines; the
   header-coverage gate checks them.
+- Sprint 1612: Darwin arm64 variadic ABI and `__DATA_CONST`.
+  Apple arm64 passes every variadic argument in 8-byte stack slots
+  with a pointer `va_list` and no register save area; zerocc
+  previously emitted the Linux AAPCS64 register model for
+  `--target=aarch64-apple-darwin`, silently miscompiling variadic
+  calls and definitions (including `printf` tails). Named
+  arguments keep AAPCS64 placement; Linux AArch64 is unchanged.
+  Linked Mach-O images now place `__got`, `__mod_init_func`, and
+  `__mod_term_func` in a `__DATA_CONST` segment (`SG_READ_ONLY`)
+  ahead of `__DATA`, with per-segment bind/rebase indices.
+  `make test-macho` grows to 134 checks. Native arm64 execution
+  remains unproven (Stage 5); Darwin arm64 `long double` still
+  uses the binary128 model, not Apple's `double`.
+
 - Sprint 1606: fixed `make check-claims`, red in CI since Sprint 1603: the ISA
   harness self-test builds a reference from a file that does not exist.
 - Sprint 1605: `-D'NAME(params)=body'` now defines a function-like macro, as

@@ -1254,9 +1254,9 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
         }
         }
 
-        if (fn->is_variadic && c->tgt.isa == ISA_RISCV64) {
-            /* Save the native starting cursor in a local, using the actual
-             * incoming placement above rather than a second parameter count. */
+        /* 1612: Apple arm64 variadic stack model; named slots for va_start. */
+        if (fn->is_variadic && c->tgt.isa == ISA_AARCH64 && c->tgt.is_darwin && !fn->has_variadic_chain) fn->variadic_gp_save_off = stack_idx;
+        else if (fn->is_variadic && c->tgt.isa == ISA_RISCV64) { /* native cursor, actual placement */
             c->loc.stack_frame = ((c->loc.stack_frame + 7) & ~7) + ZC_RV64_VA_WORD;
             fn->variadic_gp_save_off = c->loc.stack_frame;
             ir_emit_variadic_spill(c, zc_rv64_va_first(int_idx, stack_idx), fn->variadic_gp_save_off);

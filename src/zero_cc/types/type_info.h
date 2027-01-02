@@ -652,7 +652,11 @@ static inline int zero_cc_effective_call_params(ZeroCCCompiler *c,
 }
 
 static inline ZeroCCType zc_builtin_va_list_type(ZeroCCCompiler *c) {
-    if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
+    /* Sprint 1612: Apple arm64 variadic arguments all travel on the
+     * stack, so va_list is a plain pointer into the stack argument
+     * area, not the AAPCS64 32-byte register-bank cursor. */
+    if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32 ||
+        (c->tgt.isa == ISA_AARCH64 && c->tgt.is_darwin)) {
         ZeroCCType v = zero_cc_type_void();
         return zero_cc_type_ptr(&v);
     }
