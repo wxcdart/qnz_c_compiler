@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1632 | [Joint 15f-2 RV32 soft-float _Complex returns](in-flight/1632.md) | Instinct compiler lane | claimed | `428f4097` | 2027-01-08T23:45:00-05:00 | 1632 |
 | 1633 | [ELF writer symbol indices past 65535 wrap in relocations](in-flight/1633.md) | Develop | claimed | `6389692d` | 2027-01-09T00:45:00-05:00 | 1633 after 1632 |
 
 ## Parked claims

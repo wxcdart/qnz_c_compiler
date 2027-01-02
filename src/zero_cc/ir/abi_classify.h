@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include "zero_cc/isa/riscv/riscv32_softfp.h"
 #include "zero_cc/types/type_system.h"
 #include "zero_cc/types/type_funcs.h"
 #include "zero_cc/isa/target_traits.h"
@@ -412,6 +413,11 @@ static inline bool zero_cc_abi_type_uses_sret_fn(const ZeroCCCompiler *c, const 
         return type->size > 16;
     }
     if (zc_rv32_scalar_quad(c) && zc_zt_is_quad(c, type)) return true;
+    /* RV32 soft float: _Complex double is over 2*XLEN with no FP return
+     * registers, so it uses the hidden pointer (ilp32). */
+    if (zc_rv32_softfp(c) && type->is_complex && type->base &&
+        zero_cc_type_is_floating(type->base) && type->size > 8)
+        return true;
     /* Sprint 765: __int128 on the 32-bit targets is address-form
      * (Sprint 716) and gcc has no such type there, so the internal
      * ABI follows the 16-byte aggregate convention: hidden sret

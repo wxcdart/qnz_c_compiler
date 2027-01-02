@@ -66,7 +66,7 @@ bool lower_call_complex_ret(ZeroCCCompiler *c, ZeroCCType call_ret_type, size_t 
         int32_t cres_off = c->loc.stack_frame;
         int caddr = TEMP_NONE;
 
-        if (layout.floating) {
+        if (layout.floating && layout.result != ZC_CX_RET_SOFT_PAIR) {
             caddr = zc_alloc_temp(c);
             ir_emit_lea(c, caddr, BE(c)->fp_reg, -cres_off);
             /* _Complex long double: x87 ST0:ST1 (526). */

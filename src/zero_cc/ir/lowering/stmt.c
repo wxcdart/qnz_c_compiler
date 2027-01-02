@@ -1959,7 +1959,12 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 ir_emit_lea(c, dst, BE(c)->fp_reg, -c->loc.stack_frame);
                 zc_store_rv_cx_arg(c, dst, caddr, r_ti, true, src_esz);
                 caddr = dst;
-            } else if (!zc_target_is_32bit(c) && src_elem && src_esz != ret_esz &&
+            } else if (src_elem && src_esz != ret_esz &&
+                /* 32-bit: float/double parts, or integer parts up to a word. */
+                (!zc_target_is_32bit(c) ||
+                 (type_is_floating(src_elem) ? ret_cx_is_fp && (src_esz == 4 || src_esz == 8) &&
+                      (ret_esz == 4 || ret_esz == 8)
+                    : !ret_cx_is_fp && src_esz <= 4 && ret_esz <= 4)) &&
                 (src_esz == 1 || src_esz == 2 || src_esz == 4 || src_esz == 8 || src_esz == 16)) {
                 c->loc.stack_frame = (c->loc.stack_frame + 15) & ~15;
                 c->loc.stack_frame += 32;
@@ -1999,7 +2004,8 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 ir_emit_jmp(c, c->lowering.epilogue_label);
                 return;
             }
-            if (a32_cx_sret || ms_cx) {
+            bool soft_sret = zc_rv32_softfp(c) && ret_cx_is_fp && ret_esz == 8;
+            if (a32_cx_sret || ms_cx || soft_sret) {
                 int dst = zc_alloc_temp(c);
                 ir_emit_load(c, dst, BE(c)->fp_reg, -cur_fn2->sret_stack_offset);
                 zc_emit_mem_copy(c, caddr, dst, (int)ret_csz);
@@ -2012,7 +2018,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
                 zc_cx_rv_sret_return(c, caddr, cur_fn2->sret_stack_offset)) {
                 return;
             }
-            if (ret_cx_is_fp) {
+            if (ret_cx_is_fp && layout.result != ZC_CX_RET_SOFT_PAIR) {
                 int o2 = zc_alloc_temp(c); ir_emit_mov_imm(c, o2, (int)ret_esz);
                 int a2 = zc_alloc_temp(c); ir_emit_add(c, a2, caddr, o2);
                 if (layout.result == ZC_CX_RET_HALF) {

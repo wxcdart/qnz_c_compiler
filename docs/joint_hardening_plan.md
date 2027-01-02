@@ -1205,7 +1205,14 @@ through `riscv_emit_u32` and assembly can be rewritten per function, as for
 soft float, so one file (`isa/riscv/riscv32_muldiv.c`) covers both outputs with
 no change to the emitters. The coupling is fixed branch offsets across a
 multiply: only the RV32 64-bit overflow check has one, and it is refused.
-Still open in 15f: `_Complex` in soft float, `sqrt`/`fma` without libm.
+Still open in 15f: `_Complex` divide and `long double _Complex` returns in soft
+float, `sqrt`/`fma` without libm.
+
+15f-2 (Sprint 1632), soft `_Complex` returns. Review: where the result goes is
+decided in `abi_value_layout.h` (the `a0`/`a1` pair) and `abi_classify.h` (the
+hidden pointer); `stmt.c`, `complex_abi.c` and `call.c` only follow. Both tables
+key on `zc_rv32_softfp`, so a new float width has to update both. Divide needs a
+`__divdc3` call built for the soft convention and is a separate slice.
 
 Notes from the 15e-15h review, to apply in those slices:
 - 15f and 15g share one lowering for cores without hardware divide or multiply.

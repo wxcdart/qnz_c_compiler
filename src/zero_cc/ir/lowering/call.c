@@ -3614,8 +3614,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 return addr;
             }
 
-            if (callee_uses_sret && call_ret_type.is_complex && call_ret_type.base &&
-                zc_rv_cx_quad_storage(c, call_ret_type.base->size) && zc_zt_is_quad(c, call_ret_type.base)) {
+            if (callee_uses_sret && call_ret_type.is_complex && call_ret_type.base && /* ilp32: a0 not kept */
+                ((zc_rv32_softfp(c) && call_ret_type.base->size == 8) ||
+                 (zc_rv_cx_quad_storage(c, call_ret_type.base->size) && zc_zt_is_quad(c, call_ret_type.base)))) {
                 int addr = zc_alloc_temp(c);
                 ir_emit_lea(c, addr, BE(c)->fp_reg, -buf_stack_off);
                 c->expr.is_float = 0;

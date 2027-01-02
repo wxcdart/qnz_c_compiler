@@ -34,7 +34,27 @@ static int calls(void){ int bad=0; double (*mp)(float,double,int,double,float,do
   struct fd p={1.5f,cva}, r=gcc_pair(p,2.0f), q=zc_pair(p,2.0f);
   if(r.f!=3.5f||r.d!=4.0) bad|=4; if(q.f!=3.5f||q.d!=4.0) bad|=8;
   if(!gcc_calls_back()) bad|=16; return bad; }
-int main(void){ int bad=chk(); if(calls()) bad|=1; if(!mine(2, va*2, vf)) bad|=1; if(!gcc_va(2, va*2, vf)) bad|=2;
+#define IS(z, x, y) (__real__ (z) == (x) && __imag__ (z) == (y))
+typedef float _Complex cf; typedef double _Complex cd;
+cf gcc_cf(float, cf); cd gcc_cd(int, cd, cf); int gcc_takes_complex(void);
+cf zc_cf(float a, cf z){ return z * a; }
+cd zc_cd(int n, cd z, cf w){ __real__ z += n; __imag__ z += __imag__ w; return z; }
+cf zc_cf_real(float x){ return x; }
+cd zc_cd_int(int x){ return x; }
+cd zc_wide(cf z){ return z; }
+cf zc_narrow(cd z){ return z; }
+cf zc_cf_expr(cf a, cf b){ return a + b; }
+cd zc_cd_mul(cd a, cd b){ return a * b; }
+static volatile float xf=3.5f; static volatile int xi=-7;
+static int cx(void){ int bad=0; cf f, w; cd d; __real__ f=xf; __imag__ f=cvg; __real__ d=cva; __imag__ d=cvb; w=f;
+  cf (*pf)(float,cf)=gcc_cf; cd (*pd)(int,cd,cf)=zc_cd;
+  if(!IS(gcc_cf(2.0f,f),7,3) || !IS(pf(2.0f,f),7,3) || !IS(zc_cf(2.0f,f),7,3)) bad|=1;
+  if(!IS(gcc_cd(3,d,w),5,1.75) || !IS(pd(3,d,w),5,1.75)) bad|=2;
+  if(!IS(zc_cf_real(xf),3.5f,0) || !IS(zc_cd_int(xi),-7,0)) bad|=4;
+  if(!IS(zc_wide(f),3.5,1.5) || !IS(zc_narrow(d),2,0.25f)) bad|=8;
+  if(!IS(zc_cf_expr(f,w),7,3) || !IS(zc_cd_mul(d,d),3.9375,1)) bad|=16;
+  if(!gcc_takes_complex()) bad|=32; return bad; }
+int main(void){ int bad=chk(); if(calls()) bad|=1; if(cx()) bad|=32 + 64; if(!mine(2, va*2, vf)) bad|=1; if(!gcc_va(2, va*2, vf)) bad|=2;
   double u=vu; if(u!=4000000000.0) bad|=4; unsigned r=(unsigned)u; if(r!=4000000000u) bad|=8;
   long long q=(long long)va; if(q!=1) bad|=16; volatile long long w=-5; if((double)w!=-5.0) bad|=32;
   double arr[40]; for(int i=0;i<40;i++) arr[i]=i*va; double s=0; for(int i=0;i<40;i++) s+=arr[i]; if(s!=1170.0) bad|=64;
@@ -50,6 +70,13 @@ struct fd gcc_pair(struct fd p, float k){ struct fd r = { p.f+k, p.d*k }; return
 double zc_mix(float, double, int, double, float, double);
 struct fd zc_pair(struct fd, float);
 static volatile float one=1.0f;
+typedef float _Complex cf; typedef double _Complex cd;
+#define IS(z, x, y) (__real__ (z) == (x) && __imag__ (z) == (y))
+cf zc_cf(float, cf); cd zc_cd(int, cd, cf); cd zc_wide(cf); cf zc_narrow(cd);
+cf gcc_cf(float a, cf z){ return z * a; }
+cd gcc_cd(int n, cd z, cf w){ __real__ z += n; __imag__ z += __imag__ w; return z; }
+int gcc_takes_complex(void){ cf f; cd d; __real__ f=3.5f*one; __imag__ f=1.5f*one; __real__ d=2*one; __imag__ d=0.25f*one;
+  return IS(zc_cf(2*one,f),7,3) && IS(zc_cd(3,d,f),5,1.75) && IS(zc_wide(f),3.5,1.5) && IS(zc_narrow(d),2,0.25f); }
 int gcc_calls_back(void){ struct fd p={one,one+one}, r=zc_pair(p,3.0f);
   return zc_mix(one,2*one,3,4*one,5*one,6*one)==1+4+9+16+25+36 && r.f==4.0f && r.d==6.0; }
 """
@@ -105,7 +132,8 @@ long long __moddi3(long long a, long long b){ unsigned long long r; udm(a<0?0ULL
 
 
 REFUSED = (
-    ("double _Complex a(double _Complex z){ return z; }", b"in floating registers"),
+    ("double _Complex a(double _Complex *x, double _Complex *y){ return *x / *y; }",
+     b"floating-point helper"),
     ("void a(_Float16 *p, double d){ *p = (_Float16)d; }", b"floating-point helper"),
 )
 

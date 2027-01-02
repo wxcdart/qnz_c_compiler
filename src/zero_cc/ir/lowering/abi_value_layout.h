@@ -51,6 +51,7 @@ typedef enum {
     ZC_CX_RET_A64_QUAD,
     ZC_CX_RET_RV_QUAD_SRET,
     ZC_CX_RET_HALF,
+    ZC_CX_RET_SOFT_PAIR,   /* RV32 soft float: the two floats in a0/a1. */
 } ZcComplexReturnKind;
 
 typedef struct {
@@ -84,6 +85,10 @@ static inline ZcComplexLayout zc_complex_layout(const ZeroCCCompiler *c, size_t 
     if (part == 16 && c->tgt.isa == ISA_AARCH64) l.result = ZC_CX_RET_A64_QUAD;
     if (part == 16 && (c->tgt.isa == ISA_RISCV64 || zc_rv32_scalar_quad(c)))
         l.result = ZC_CX_RET_RV_QUAD_SRET;
+    if (part == 4 && zc_rv32_softfp(c)) {
+        l.result = ZC_CX_RET_SOFT_PAIR;
+        l.int_pair_offset = 4;
+    }
     return l;
 }
 

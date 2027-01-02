@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1632: Joint 15f-2. RV32 soft float now returns `float _Complex` (in
+  `a0`/`a1`) and `double _Complex` (hidden pointer), matching GCC `ilp32`. Also
+  fixed a wrong value on RV32 and AArch32, hard float too: returning a float
+  complex from a `double _Complex` function, or the reverse, did not convert
+  the parts. The same for integer complex parts up to 32 bits.
 - Sprint 1630: Joint 10.5e AArch32 PIC cross-compiler matrix gate:
   structural REL32/GOT_PREL/.data.rel.ro checks always; hard-float
   qemu-arm execution (zerocc `.so` + GCC exe, dlopen/dlsym, GCC `.so`

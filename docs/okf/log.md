@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-02T02:49:54Z
+timestamp: 2027-01-02T04:46:00Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -20,6 +20,10 @@ status: active
 
 ## 2027-01-02 — Updated `global-data-relocs.md`
 - Sprint 1628: Joint 10.5c AArch32 GOT_PREL/PLT/-shared; pool branch/addend fixes.
+
+## 2027-01-02 — Updated `target-model.md`
+
+- Sprint 1632: RV32 soft float returns `float _Complex` and `double _Complex`.
 
 ## 2027-01-02 — Updated `target-model.md`
 
