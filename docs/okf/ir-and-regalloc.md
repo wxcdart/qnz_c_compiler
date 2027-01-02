@@ -4,7 +4,7 @@ title: Two-Pass IR & Linear Scan Register Allocation
 description: IR instruction format, in-stream call and inline-asm payload conventions, virtual register conventions, and linear scan register allocation constraints.
 resource: middleend/ir-and-regalloc
 tags: [ir, regalloc, ssa, registers, calling-convention]
-timestamp: 2027-01-01T18:48:25Z
+timestamp: 2027-01-02T01:22:50Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -946,3 +946,10 @@ recorded for an owner decision, not quietly replaced:
 - See [zero_san roadmap](./sanitizer-roadmap.md)
 - See [Performance Measurements](./perf-measurements.md)
 - Full plan & phases: [Development Plan §10](../development_plan.md)
+
+## Joint 13 Raw/Text Emitter Decision Parity (Slices 13.1–13.2, Sprint 1617)
+
+- **Call-arg unpacking**: `ZcCallArgs` and `zc_call_unpack_args()` in `src/zero_cc/ir/lowering/call_conv.h` unpack `OP_CALL` + `OP_CALL_ARG` once for both `mc/call.c` and `asm_emitter.c`.
+- **SysV FP-slot loading**: `x86_64_asm_call.c` loads SysV FP register arguments from `IRCallMeta` (`OP_CALL_FPSLOT` frame slots) when `fp_count > 0`, matching `mc/call.c` and burning `tools/verify/emitter_diff_baseline.json` from 12 entries to `0`.
+- **Multi-ISA trampoline planner**: `ZeroCCTrampPlan` and `zc_tramp_build_plan()` in `src/zero_cc/isa/tramp_plan.h` are shared by `tramp_asm.c`, `x86_64_int128_atomic.c`, `aarch64_tramp.c`, and `riscv64_tramp.c`.
+- **Decision-coverage gate**: `make test-emitter-diff` (`tools/verify/emitter_diff.py --decisions-only`) checks call/FP staging, nested trampoline stubs, and `-fPIC`/`-fPIE` relocation-kind parity.

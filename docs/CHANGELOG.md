@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Sprint 1617: Joint 13 Slices 13.1–13.2. Fixed `x86_64_asm_call.c` SysV
+  FP-slot loading to burn `emitter_diff_baseline.json` from 12 entries to 0,
+  extracted shared `zc_call_unpack_args()` (`call_conv.h`) and multi-ISA
+  `zc_tramp_build_plan()` (`isa/tramp_plan.h`) across all 4 trampoline
+  emitters, added explicit decision-coverage checks (`--decisions-only`) to
+  `tools/verify/emitter_diff.py`, and wired `make test-emitter-diff` into
+  `Makefile` and `gate_select.py`.
 - Sprint 1616: Joint 5 closure. Added `zc_driver_mode_validate()` and
   `zc_driver_mode_allows_wx_tramp_pool()` to `driver_mode_table.h` (consumed
   by `src/main.c`), extended `tools/verify/driver_mode_matrix.py` with

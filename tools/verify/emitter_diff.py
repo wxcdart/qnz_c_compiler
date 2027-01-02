@@ -166,6 +166,99 @@ def one_cross(isa, src, lvl, tmp, timeout):
     return "same", ""
 
 
+def _reloc_table(obj_path, timeout):
+    p = subprocess.run(["readelf", "-Wr", obj_path], capture_output=True,
+                       text=True, timeout=timeout)
+    if p.returncode != 0:
+        return {}
+    out = {}
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[2].startswith("R_X86_64_"):
+            sym = parts[4].split("@")[0].split("+")[0].split("-")[0]
+            out.setdefault(sym, set()).add(parts[2])
+    return out
+
+
+def check_decisions(timeout):
+    """Explicit Joint 13 decision-parity checks (calls, trampolines, relocations)."""
+    failures = []
+    with tempfile.TemporaryDirectory(prefix="emitter_decisions_") as td:
+        # 1. Call-arg & FP-slot staging parity (the 3 former baseline tests).
+        for src in ("test/jit/builtin_apply.c",
+                    "test/jit/decimal32_test.c",
+                    "test/jit/decimal64_test.c"):
+            for lvl in (0, 2):
+                sub = os.path.join(td, f"call_{os.path.basename(src)}_{lvl}")
+                os.makedirs(sub, exist_ok=True)
+                st, detail = one_x86(src, lvl, sub, timeout)
+                if st != "same":
+                    failures.append(f"call-decision {src}@-O{lvl}: {st} {detail}")
+
+        # 2. Nested trampoline stub parity (captures + FP + stack args).
+        tramp_src = os.path.join(td, "tramp_dec.c")
+        open(tramp_src, "w").write(
+            "typedef double (*Cb)(int, int, int, int, int, int, int, double, double);\n"
+            "static double invoke(Cb f) { return f(1, 2, 3, 4, 5, 6, 7, 1.5, 2.5); }\n"
+            "int main(void) {\n"
+            "    int c1 = 10; double c2 = 0.5;\n"
+            "    double inner(int a1, int a2, int a3, int a4, int a5, int a6, int a7,\n"
+            "                 double f1, double f2) {\n"
+            "        return c1 + c2 + a1 + a2 + a3 + a4 + a5 + a6 + a7 + f1 + f2;\n"
+            "    }\n"
+            "    double r = invoke(inner);\n"
+            "    return (r == 42.5) ? 0 : 1;\n"
+            "}\n"
+        )
+        for lvl in (0, 2):
+            sub = os.path.join(td, f"tramp_{lvl}")
+            os.makedirs(sub, exist_ok=True)
+            st, detail = one_x86(tramp_src, lvl, sub, timeout)
+            if st != "same":
+                failures.append(f"tramp-decision@-O{lvl}: {st} {detail}")
+
+        # 3. Relocation-kind parity by symbol binding class (-fPIC, -fPIE, non-PIC).
+        rel_src = os.path.join(td, "reloc_dec.c")
+        open(rel_src, "w").write(
+            "static int s_var = 1;\n"
+            "__attribute__((visibility(\"hidden\"))) int h_var = 2;\n"
+            "int e_var = 3;\n"
+            "extern int x_var;\n"
+            "static __thread int s_tls = 4;\n"
+            "extern __thread int x_tls;\n"
+            "static int s_fn(void) { return s_var; }\n"
+            "__attribute__((visibility(\"hidden\"))) int h_fn(void) { return h_var; }\n"
+            "int e_fn(void) { return e_var; }\n"
+            "__attribute__((weak)) int w_fn(void) { return 5; }\n"
+            "extern int x_fn(void);\n"
+            "int probe(void) {\n"
+            "    int (*p)(void) = w_fn;\n"
+            "    return s_fn() + h_fn() + e_fn() + p() + x_fn() + x_var + s_tls + x_tls;\n"
+            "}\n"
+        )
+        # 3. Relocation-kind parity by symbol binding class (-fPIC, -fPIE;
+        # non-PIC movabs vs leaq (%rip) is Slice 13.3).
+        for tag, flags in [("pic", ["-fPIC"]), ("pie", ["-fPIE"])]:
+            raw_o = os.path.join(td, f"rel_{tag}_raw.o")
+            txt_s = os.path.join(td, f"rel_{tag}_txt.s")
+            txt_o = os.path.join(td, f"rel_{tag}_txt.o")
+            r1 = run([ZC, "-O2", *flags, "-c", rel_src, "-o", raw_o], timeout)
+            r2 = run([ZC, "-O2", *flags, "-S", rel_src, "-o", txt_s], timeout)
+            r3 = run(["gcc", "-c", txt_s, "-o", txt_o], timeout) if r2[0] == 0 else (1, "")
+            if r1[0] != 0 or r2[0] != 0 or r3[0] != 0:
+                failures.append(f"reloc-decision {tag}: build failed")
+                continue
+            rt_raw = _reloc_table(raw_o, timeout)
+            rt_txt = _reloc_table(txt_o, timeout)
+            for sym in ("h_var", "e_var", "x_var", "s_tls", "x_tls", "h_fn", "e_fn", "w_fn", "x_fn"):
+                if rt_raw.get(sym) != rt_txt.get(sym):
+                    failures.append(
+                        f"reloc-decision {tag} sym={sym}: raw={sorted(rt_raw.get(sym, set()))} "
+                        f"vs txt={sorted(rt_txt.get(sym, set()))}"
+                    )
+    return failures
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-O", type=int, nargs="*", default=[0, 1, 2, 3])
@@ -177,9 +270,20 @@ def main():
                     help="parallel workers (results stay deterministic)")
     ap.add_argument("--only", default="")
     ap.add_argument("--timeout", type=float, default=15.0)
+    ap.add_argument("--decisions", action="store_true",
+                    help="also run explicit Joint 13 decision-parity checks")
+    ap.add_argument("--decisions-only", action="store_true",
+                    help="run only explicit Joint 13 decision-parity checks")
     ap.add_argument("--update-baseline", action="store_true")
     ap.add_argument("files", nargs="*")
     a = ap.parse_args()
+
+    if a.decisions_only:
+        dfail = check_decisions(a.timeout)
+        for msg in dfail:
+            print("DECISION-DIFF:", msg)
+        print(f"emitter_diff decisions: {len(dfail)} failure(s)")
+        return 1 if dfail else 0
 
     for isa in a.isa:
         if isa in CROSS:
@@ -263,6 +367,12 @@ def main():
         json.dump(dict(sorted(merged.items())), open(BASELINE, "w"), indent=1)
         print("baseline written: %d entries" % len(merged))
         return 0
+    if a.decisions:
+        dfail = check_decisions(a.timeout)
+        for msg in dfail:
+            print("DECISION-DIFF:", msg)
+        if dfail:
+            return 1
     return 1 if bad else 0
 
 

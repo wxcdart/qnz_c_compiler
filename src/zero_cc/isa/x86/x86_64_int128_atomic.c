@@ -7,6 +7,7 @@
 #include "zero_cc/ir/addr_mat.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/isa/x86/x86_tramp_pool.h"
+#include "zero_cc/isa/tramp_plan.h"
 #include "zero_cc/isa/tramp_stub.h"
 
 /* F7 /4: mul [base+disp] -- rdx:rax = rax * [base+disp]. Used by the
@@ -564,137 +565,11 @@ static void x86_tramp_emit_pool_entries(ZeroCCCompiler *c, const ZeroCCFunction 
 }
 
 void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
-    size_t C = nf->nested_captured_count;
-    size_t U = nf->param_count - C;
-    bool ext80 = c->opts.ext80_long_double && !nf->is_ms_abi;
-    bool has_sret = ext80 ? zero_cc_abi_type_uses_sret_var(c, &nf->return_type, false, nf->is_variadic)
-                         : nf->ret_struct_sz > 16 ||
-                           (!nf->is_ms_abi && zc_abi_sysv_unaligned_record(c, &nf->return_type));
-
-    ZeroCCTrampUnit u[ZERO_CC_TRAMP_MAX_UNITS];
-    int n = 0, gpr_run = 0, xmm_run = 0, decl_stack_run = 0;
-
-    int entry_stack_n = 0;
-
-    /* sret pointer: entry RDI -> final GPR slot 0 (passes through) */
-    if (has_sret) {
-        u[n].is_fp = false;
-        u[n].fin_slot = gpr_run < 6 ? gpr_run++ : -1;
-        u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
-        u[n].src = 1; u[n].src_off = -8;      /* the saved RDI */
-        n++;
-    }
-    /* captures: values come from ctx (32 bytes per capture, word j at
-     * 32*ci + 8j). */
-    for (size_t ci = 0; ci < C; ci++) {
-        int slots;
-        bool isfp, cap_mem = false;
-        if (nf->nested_capture_byref[ci]) {
-            slots = 1; isfp = false;
-        } else {
-            const ZeroCCType *t = &nf->nested_capture_types[ci];
-            slots = zc_x86_tramp_units(t);
-            isfp = zero_cc_tramp_unit_is_fp(t) || zc_tramp_x86_cx_half(c, nf, t);
-            cap_mem = zc_tramp_record_spills(c, nf, t, gpr_run, xmm_run);
-            if (cap_mem && t->align > 8) decl_stack_run = (decl_stack_run + 1) & ~1;
-        }
-        for (int w = 0; w < slots; w++) {
-            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
-            u[n].is_fp = isfp;
-            if (cap_mem)   u[n].fin_slot = -1;
-            else if (isfp) u[n].fin_slot = xmm_run < 8 ? xmm_run++ : -1;
-            else           u[n].fin_slot = gpr_run < 6 ? gpr_run++ : -1;
-            u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
-            u[n].src = 0;
-            u[n].src_off = (int)(32 * ci) + 8 * w;
-            n++;
-        }
-    }
-    /* Sprint 99: nonlocal goto pairs, between captures and user params:
-     * pair i holds (rbp, rsp) of the i-th ancestor scope; ctx words at
-     * 32*C + 16*i (rbp) and +8 (rsp). */
-    for (int pi = 0; pi < nf->goto_pair_count; pi++) {
-        for (int w = 0; w < 2; w++) {
-            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
-            u[n].is_fp = false;
-            u[n].fin_slot = gpr_run < 6 ? gpr_run++ : -1;
-            u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
-            u[n].src = 0;
-            u[n].src_off = (int)(32 * C + 16 * pi) + 8 * w;
-            n++;
-        }
-    }
-    /* user params */
-    int ugpr = 0, uxmm = 0;
-    for (size_t ui = 0; ui < U; ui++) {
-        const ZeroCCType *t = &nf->param_types[C + ui];
-        int memory_words = zc_tramp_memory_words(c, nf, t, ext80);
-        if (!memory_words && zc_sysv_value_words(c, nf->is_ms_abi, t)) {
-            ZcSysvSlot in[ZERO_CC_TRAMP_MAX_UNITS], out[ZERO_CC_TRAMP_MAX_UNITS];
-            int egp = ugpr + (has_sret ? 1 : 0);
-            int cnt = zc_sysv_place_value(c, nf->is_ms_abi, t, &egp, &uxmm, &entry_stack_n,
-                                         in, ZERO_CC_TRAMP_MAX_UNITS - n);
-            ugpr = egp - (has_sret ? 1 : 0);
-            /* the same value takes its final place after the captures */
-            int fcnt = zc_sysv_place_value(c, nf->is_ms_abi, t, &gpr_run, &xmm_run, &decl_stack_run,
-                                          out, ZERO_CC_TRAMP_MAX_UNITS - n);
-            if (cnt < 0 || fcnt < 0) return;
-            /* captures only take registers away, so a value never has fewer
-             * final units than entry units; a vector in an XMM register can
-             * become two stack words. */
-            for (int w = 0; w < fcnt; w++, n++) {
-                int iw = w < cnt ? w : cnt - 1;
-                u[n].is_fp = out[w].fp;
-                u[n].fin_slot = out[w].reg;
-                u[n].fin_stack = out[w].stk;
-                if (in[iw].reg < 0) { u[n].src = 3; u[n].src_off = -192 - 8 * in[iw].stk; }
-                else if (in[iw].fp) { u[n].src = 2; u[n].src_off = -64 - 16 * in[iw].reg + 8 * (w - iw); }
-                else                { u[n].src = 1; u[n].src_off = -8 * (in[iw].reg + 1); }
-            }
-            continue;
-        }
-        int slots = memory_words ? memory_words : zc_x86_tramp_units(t);
-        bool isfp = !memory_words && zc_tramp_param_is_fp(c, nf, t);
-        if (zc_x87_tramp_stack_words(t, ext80)) {
-            entry_stack_n = (entry_stack_n + 1) & ~1;
-            decl_stack_run = (decl_stack_run + 1) & ~1;
-        }
-        bool entry_mem = memory_words ||
-            zc_tramp_record_spills(c, nf, t, ugpr + (has_sret ? 1 : 0), uxmm);
-        bool final_mem = memory_words || zc_tramp_record_spills(c, nf, t, gpr_run, xmm_run);
-        int pad = memory_words && t->size > 16 && zero_cc_type_is_vector(t) ? 3 : 1;
-        if (entry_mem && t->align > 8) entry_stack_n = (entry_stack_n + pad) & ~pad;
-        if (final_mem && t->align > 8) decl_stack_run = (decl_stack_run + pad) & ~pad;
-        for (int w = 0; w < slots; w++) {
-            if (n >= ZERO_CC_TRAMP_MAX_UNITS) return;
-            u[n].is_fp = isfp;
-            int entry_slot, entry_stack = -1;
-            if (entry_mem) { entry_slot = -1; entry_stack = entry_stack_n++; }
-            else if (isfp) {
-                entry_slot = uxmm++;
-                if (entry_slot >= 8) { entry_slot = -1; entry_stack = entry_stack_n++; }
-            } else {
-                entry_slot = ugpr++ + (has_sret ? 1 : 0);
-                if (entry_slot >= 6) { entry_slot = -1; entry_stack = entry_stack_n++; }
-            }
-            if (final_mem)   u[n].fin_slot = -1;
-            else if (isfp)   u[n].fin_slot = xmm_run < 8 ? xmm_run++ : -1;
-            else             u[n].fin_slot = gpr_run < 6 ? gpr_run++ : -1;
-            u[n].fin_stack = u[n].fin_slot < 0 ? decl_stack_run++ : -1;
-            if (isfp) {
-                if (entry_slot >= 0) { u[n].src = 2; u[n].src_off = -64 - 16 * entry_slot; }
-                else                 { u[n].src = 3; u[n].src_off = -192 - 8 * entry_stack; }
-            } else {
-                if (entry_slot >= 0) { u[n].src = 1; u[n].src_off = -8 * (entry_slot + 1); }
-                else                 { u[n].src = 3; u[n].src_off = -192 - 8 * entry_stack; }
-            }
-            n++;
-        }
-    }
-    int fin_stack_n = decl_stack_run;
-
-    int frame = (192 + 8 * entry_stack_n + 15) & ~15;
-    if (fin_stack_n & 1) frame += 8;
+    ZeroCCTrampPlan p;
+    if (!zc_tramp_build_plan(c, nf, &p)) return;
+    const ZeroCCTrampUnit *u = p.u;
+    int n = p.n, entry_stack_n = p.entry_stack_n, fin_stack_n = p.fin_stack_n;
+    int frame = (int)p.frame;
 
     if (nf->tramp_pool_owner) x86_tramp_emit_pool_entries(c, nf);
     /* ---- prologue ---- */
@@ -736,7 +611,7 @@ void zero_cc_x86_emit_tramp_stub(ZeroCCCompiler *c, const ZeroCCFunction *nf) {
     /* ---- place final REGISTER units ---- */
     static const int gpr_slot_to_reg[6] = {7, 6, 2, 1, 8, 9};
     for (int i = 0; i < n; i++) {
-        ZeroCCTrampUnit *a = &u[i];
+        const ZeroCCTrampUnit *a = &u[i];
         if (a->fin_slot < 0) continue;
         if (a->is_fp) {
             bool wide16 = (a->src == 2) || (a->src == 0 && a->src_off % 16 == 0);

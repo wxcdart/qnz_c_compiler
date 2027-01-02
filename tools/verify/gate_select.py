@@ -55,6 +55,12 @@ CATCHING = (
     ("src/zero_cc/driver/driver_mode_table.h", ["make test-driver-matrix"]),
     ("src/zero_cc/driver/elf_constructors.h", ["make test-driver-matrix"]),
     ("tools/verify/driver_mode_matrix.py", ["make test-driver-matrix"]),
+    ("src/zero_cc/isa/tramp_plan.h", ["make test-emitter-diff"]),
+    ("src/zero_cc/isa/tramp_stub.h", ["make test-emitter-diff"]),
+    ("src/zero_cc/isa/tramp_asm.c", ["make test-emitter-diff"]),
+    ("src/zero_cc/ir/lowering/mc/call.c", ["make test-emitter-diff"]),
+    ("src/zero_cc/isa/x86/x86_64_asm_call.c", ["make test-emitter-diff"]),
+    ("tools/verify/emitter_diff.py", ["make test-emitter-diff"]),
 )
 
 

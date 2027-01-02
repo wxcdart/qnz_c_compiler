@@ -26,16 +26,16 @@ Status tags: **Shared** (one decision function consumed by both),
 | Decision Domain | Raw Site | Text Site | Status | Notes |
 |---|---|---|---|---|
 | Call metadata (`IRCallMeta`) | `mc/call.c:52-53` (`ir_call_meta_collect`) | `asm_emitter.c:1046-1048` (`ir_call_meta_collect`) | **Shared** | FP slot kinds & counts come from one helper. |
-| Call arg stream unpacking (`OP_CALL` + `OP_CALL_ARG`) | `mc/call.c:63-90` | `asm_emitter.c:1005-1037` | **Duplicated-agreeing** | Identical loop unpacking `temp_src1`/`src2`/`OP_CALL_ARG`, `cond`/`width`, and `imm` stack positions. |
+| Call arg stream unpacking (`OP_CALL` + `OP_CALL_ARG`) | `mc/call.c` (`zc_call_unpack_args`) | `asm_emitter.c` (`zc_call_unpack_args`) | **Shared** | Unified in `call_conv.h` (Sprint 1617). |
 | Outgoing call stack alignment & `vzeroupper` | `mc/call.c:18-48` (`zc_call_wants_vzeroupper`, `aarch64_adjust_call_stack`) | Per-ISA `emit_call_asm` (`x86_64_asm_call.c`, `aarch64_asm_call.c`, `aarch32_asm.c`) | **Duplicated-agreeing** | Stack staging and upper-YMM/ZMM clean decisions are re-derived in text call helpers. |
 | Global address materialization (`OP_MOV_GLOBAL`) | `mc/scalar.c:616-650` (x86-64: `movabs` + `R_X86_64_64`) | `asm_emitter.c:944-965` (x86-64: `leaq sym(%rip)` PC32) | **Diverged** | Owned by **Joint 10**: raw emits `DT_TEXTREL` in `.so`; text fails `ld` on undefined symbols in `.so`. |
 | Rodata & TLS materialization (`OP_LEA_RIP`, `OP_TLS_LEA`) | `mc/scalar.c:560, 652` | `asm_emitter.c:784, 967` | **Duplicated-agreeing** | Both emit `TPOFF32` on x86-64; TLS model choice moves to Joint 10 in Stage 2. |
 | Trampoline word plans (AArch32 & RV32 records) | `tramp_stub.h` (`zero_cc_tramp_a32_group_build`, `zc_tramp_rv32_build`) | `tramp_asm.c:88-103` | **Shared** | Both emitters consume `ZeroCCTrampPlan32`. |
-| Trampoline unit placement (x86-64, AArch64, RV64, RV32 generic) | `aarch64_tramp.c`, `riscv64_tramp.c`, `x86_64_int128_atomic.c` | `tramp_asm.c:105-445` | **Duplicated-agreeing** | Pass 1 (entry geometry) and Pass 2 (final units) are duplicated across raw per-ISA files and `tramp_asm.c` — every ABI fix (e.g. Sprints 1452, 1457, 1460) had to be edited twice. |
+| Trampoline unit placement (x86-64, AArch64, RV64, RV32 generic) | `x86_64_int128_atomic.c`, `aarch64_tramp.c`, `riscv64_tramp.c` | `tramp_asm.c` | **Shared** | Unified in `isa/tramp_plan.h` (`zc_tramp_build_plan`, Sprint 1617). |
 | Sanitizer & overflow traps (`OP_OVF_TRAP`, `OP_ASAN_CHECK`) | `mc/scalar.c` / `mc/control.c` | `asm_emitter.c:244-435` | **Duplicated-agreeing** | Large inline trap/report emission blocks maintained separately. |
 | Constructors / destructors (`.init_array`/`.fini_array`) | `driver/elf_constructors.h` | `driver/elf_constructors.h` | **Shared** | Unified in Sprint 1474. |
 | Symbol binding / visibility directives | `jit/elf_writer.c` (`ELF_STB_*`, hardcoded `STV_DEFAULT`) | `asm_emitter.c:84` (`.globl` if `!is_static`) | **Duplicated-agreeing** | Visibility gap owned by **Joint 6**. |
-| Known behavioral diffs (`emitter_diff_baseline.json`) | JIT (`--run`) passes | `-S` fails / differs | **Diverged** | 12 baseline entries across 3 tests at `-O0..-O3`: `builtin_apply.c` (rc 0 vs 2), `decimal32_test.c`, `decimal64_test.c` (rc 0 vs 1 mismatch). |
+| Known behavioral diffs (`emitter_diff_baseline.json`) | JIT (`--run`) passes | `-S` passes | **Shared** | **0 baseline entries** (Sprint 1617 fixed `x86_64_asm_call.c` `IRCallMeta` FP-slot loading; `builtin_apply.c`, `decimal32_test.c`, `decimal64_test.c` all pass at `-O0..-O3`). |
 
 ## Sequenced Extraction Plan (After Joint 10)
 
@@ -57,3 +57,20 @@ above the two emitters.
 3. **Slice 13.3 (Relocation parity)**: Wire Joint 10's `ZcAddrMatClass` into
    both `mc/scalar.c` and `asm_emitter.c`, deleting the raw `movabs` vs text
    `leaq (%rip)` divergence.
+
+## Slices 13.1 & 13.2 (Sprint 1617)
+
+- **Zero-baseline burn-down (`x86_64_asm_call.c`)**: SysV FP register arguments
+  now load from `IRCallMeta` (`OP_CALL_FPSLOT` frame slots) when `fp_count > 0`,
+  matching `mc/call.c` and fixing all 12 baseline entries (`builtin_apply.c`,
+  `decimal32_test.c`, `decimal64_test.c` at `-O0..-O3`; `emitter_diff_baseline.json`
+  is now `{}`).
+- **Shared call-arg unpacker (`call_conv.h`)**: Extracted `ZcCallArgs` and
+  `zc_call_unpack_args()`, consumed by both `mc/call.c` and `asm_emitter.c`.
+- **Shared multi-ISA trampoline planner (`isa/tramp_plan.h`)**: Extracted
+  `ZeroCCTrampPlan` and `zc_tramp_build_plan()`, consumed by `tramp_asm.c`,
+  `x86_64_int128_atomic.c`, `aarch64_tramp.c`, and `riscv64_tramp.c`.
+- **Decision-coverage gate (`make test-emitter-diff`)**: Extended
+  `tools/verify/emitter_diff.py` with `--decisions-only` (call/FP staging,
+  nested trampoline stubs, and `-fPIC`/`-fPIE` relocation-kind parity) and
+  wired `make test-emitter-diff` into `Makefile` and `tools/verify/gate_select.py`.

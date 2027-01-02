@@ -20,6 +20,7 @@
 #include "zero_cc/isa/isa_backend_avx512.h"
 #include "zero_cc/isa/aarch64/aarch64_internal.h"
 #include "zero_cc/ir/lowering/x86_fib_stage.h"
+#include "zero_cc/ir/lowering/call_conv.h"
 #include "zero_cc/ir/lowering/x86_scan_byte.h"
 #include "zero_cc/isa/x86/x86_64_common.h"
 #include "zero_cc/ir/lowering/emit_jcond_asm.h"
@@ -1000,42 +1001,9 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 r->is_tls = false;
             }
 
-            /* Collect call arguments: args 0/1 from OP_CALL itself,
-             * args 2+ from OP_CALL_ARG pseudo-instructions that follow
-             * in the stream (Sprint 151c). */
-            int call_arg_count = (instr->temp_dest == TEMP_NONE) ? 0 : (int)instr->temp_dest;
-            int unpacked_temps[IR_CALL_MAX_ARGS];
-            int unpacked_is_fp[IR_CALL_MAX_ARGS];
-            int unpacked_stack_pos[IR_CALL_MAX_ARGS];
-            for (int a = 0; a < IR_CALL_MAX_ARGS; a++) {
-                unpacked_temps[a] = 0;
-                unpacked_is_fp[a] = 0;
-                unpacked_stack_pos[a] = 255;
-            }
-            int n = 0;
-            if (call_arg_count > 0 && instr->temp_src1 != TEMP_NONE) {
-                unpacked_temps[n] = (int)instr->temp_src1;
-                unpacked_is_fp[n] = instr->cond;   /* Sprint 151c: is_fp of arg 0 */
-                /* Sprint 158: arg 0/1 stack positions in imm (255 = register). */
-                unpacked_stack_pos[n] = (uint8_t)(instr->imm & 0xFF);
-                n++;
-            }
-            if (call_arg_count > 1 && instr->temp_src2 != TEMP_NONE) {
-                unpacked_temps[n] = (int)instr->temp_src2;
-                unpacked_is_fp[n] = instr->width;  /* Sprint 151c: is_fp of arg 1 */
-                unpacked_stack_pos[n] = (uint8_t)((instr->imm >> 8) & 0xFF);
-                n++;
-            }
-            for (int a = 2; a < call_arg_count && n < IR_CALL_MAX_ARGS; a++) {
-                size_t ca_idx = idx + 1 + (a - 2);
-                if (ca_idx >= ir_get_count(c)) break;
-                const Instr *ca_instr = ir_get(c, ca_idx);
-                if (ca_instr->op != OP_CALL_ARG) break;
-                unpacked_temps[n] = (int)ca_instr->temp_src1;
-                unpacked_is_fp[n] = ca_instr->cond;
-                unpacked_stack_pos[n] = ca_instr->width;
-                n++;
-            }
+            ZcCallArgs unpacked;
+            zc_call_unpack_args(c, idx, instr, &unpacked);
+            int n = unpacked.count;
 
             if (BE(c)->core.emit_call_asm) {
                 if (c->tgt.isa == ISA_X86_64 && (instr->alias_group & X86_FIB_LEA_ARG)) {
@@ -1047,7 +1015,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 IRCallMeta meta;
                 ir_call_meta_collect(c, idx, &meta);
                 c->asm_st.cur_call_meta = &meta;
-                BE(c)->core.emit_call_asm(c, func_name, n, unpacked_temps, unpacked_is_fp, unpacked_stack_pos, out);
+                BE(c)->core.emit_call_asm(c, func_name, n, unpacked.temps, unpacked.is_fp, unpacked.stack_pos, out);
                 c->asm_st.cur_call_meta = NULL;
                 c->lowering.current_call_is_sibling = false;
                 c->lowering.current_call_is_ms_abi = false;

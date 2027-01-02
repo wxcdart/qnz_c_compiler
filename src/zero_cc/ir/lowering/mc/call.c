@@ -56,38 +56,13 @@ void emit_mc_call(ZeroCCCompiler *c, size_t i, const Instr *instr,
     /* Extract function name from imm64 (stored as pointer during lowering) */
     const char *fn_name = (const char *)(intptr_t)instr->imm64;
 
-    /* Collect all call arguments: args 0/1 from OP_CALL itself,
-     * args 2+ from OP_CALL_ARG pseudo-instructions that follow
-     * in the stream (Sprint 151c: no instr_index-keyed side
-     * table). */
-    int total_arg_count = (instr->temp_dest == TEMP_NONE) ? 0 : (int)instr->temp_dest;
-    int call_arg_temps[IR_CALL_MAX_ARGS] = {0};
-    int call_arg_is_fp[IR_CALL_MAX_ARGS] = {0};
-    int call_arg_is_64[IR_CALL_MAX_ARGS] = {0};
-    (void)call_arg_is_64;
-    uint8_t call_arg_stack_pos[IR_CALL_MAX_ARGS] = {0};
+    ZcCallArgs unpacked;
+    zc_call_unpack_args(c, i, instr, &unpacked);
+    int total_arg_count = unpacked.count;
+    int *call_arg_temps = unpacked.temps;
+    int *call_arg_is_fp = unpacked.is_fp;
+    int *call_arg_stack_pos = unpacked.stack_pos;
     bool is_ms_call = (instr->alias_group & ZC_CALL_FLAG_MS_ABI) != 0;
-
-    if (total_arg_count > 0 && instr->temp_src1 != TEMP_NONE) {
-        call_arg_temps[0] = (int)instr->temp_src1;
-        call_arg_is_fp[0] = instr->cond;   /* Sprint 151c: is_fp of arg 0 */
-        /* Sprint 158: arg 0/1 stack positions in imm (255 = register). */
-        call_arg_stack_pos[0] = (uint8_t)(instr->imm & 0xFF);
-    }
-    if (total_arg_count > 1 && instr->temp_src2 != TEMP_NONE) {
-        call_arg_temps[1] = (int)instr->temp_src2;
-        call_arg_is_fp[1] = instr->width;  /* Sprint 151c: is_fp of arg 1 */
-        call_arg_stack_pos[1] = (uint8_t)((instr->imm >> 8) & 0xFF);
-    }
-    for (int a = 2; a < total_arg_count; a++) {
-        size_t ca_idx = i + 1 + (a - 2);
-        if (ca_idx >= ir_get_count(c)) break;
-        const Instr *ca_instr = ir_get(c, ca_idx);
-        if (ca_instr->op != OP_CALL_ARG) break;
-        call_arg_temps[a] = (int)ca_instr->temp_src1;
-        call_arg_is_fp[a] = ca_instr->cond;
-        call_arg_stack_pos[a] = ca_instr->width;
-    }
 
     int indirect_callee_temp = -1;
     int aarch64_sret_temp = -1;

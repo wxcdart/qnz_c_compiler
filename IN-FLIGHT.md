@@ -13,7 +13,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | 1610 | [Joint 4 header tail statx record](in-flight/1610.md) | Develop | claimed | `86d5bc3f` | 2027-01-08T19:15:00-05:00 | 6 after 1609 |
 | 1611 | [Joint 4 header tail ucontext record](in-flight/1611.md) | Develop | claimed | `86d5bc3f` | 2027-01-08T19:15:00-05:00 | 7 after 1610 |
 | 1612 | [Darwin arm64 variadic ABI and __DATA_CONST smoke](in-flight/1612.md) | Develop | claimed | `7352deff` | 2027-01-08T19:20:00-05:00 | 8 after 1608,1611 |
-| 1617 | [Joint 13 Slices 13.1-13.2 emitter decision parity, zero baseline, and shared call/trampoline planners](in-flight/1617.md) | walter-chang | claimed | `8798dbbd` | 2027-01-09T01:16:46Z | 11 after 1609,1610,1611,1612,1615 |
 
 ## Parked claims
 

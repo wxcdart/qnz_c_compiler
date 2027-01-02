@@ -295,7 +295,36 @@ void x86_emit_call_asm(ZeroCCCompiler *c, const char *func_name, int arg_count, 
         }
     }
 
-    if (!is_ms_call && fp_move_cnt > 0) {
+    const IRCallMeta *fp_meta = (const IRCallMeta *)c->asm_st.cur_call_meta;
+    if (!is_ms_call && fp_meta && fp_meta->fp_count > 0) {
+        bool skip_stack = (arg_count > 0);
+        int next_reg = 0, ai = 0;
+        for (int f = 0; f < fp_meta->fp_count; f++) {
+            int32_t off = fp_meta->fp_offsets[f];
+            int vkind = fp_meta->fp_kinds[f];
+            int reg_index = f;
+            if (skip_stack) {
+                while (ai < arg_count && (!is_fp || is_fp[ai] != 1)) ai++;
+                if (ai < arg_count && stack_pos && stack_pos[ai++] < 255) continue;
+                reg_index = next_reg++;
+                if (reg_index >= 8) break;
+            }
+            int fp_arg_reg = zc_call_fp_reg(c, false, reg_index);
+            if (fp_arg_reg < 0) fp_arg_reg = reg_index;
+            int32_t disp = zero_cc_frame_disp_at(c, -off, extra_sp);
+            int fbase = zero_cc_frame_base_reg(c);
+            if (vkind == ZC_FPSLOT_V512 && BE(c)->avx512 && BE(c)->avx512->emit_v512_load_asm) {
+                BE(c)->avx512->emit_v512_load_asm(c, fp_arg_reg, fbase, disp, out);
+            } else if (vkind == ZC_FPSLOT_V256 && BE(c)->simd256 && BE(c)->simd256->emit_v256_load_asm) {
+                BE(c)->simd256->emit_v256_load_asm(c, fp_arg_reg, fbase, disp, out);
+            } else if (vkind == ZC_FPSLOT_V128 && BE(c)->simd128 && BE(c)->simd128->emit_vload_asm) {
+                BE(c)->simd128->emit_vload_asm(c, fp_arg_reg, fbase, disp, out);
+            } else if (BE(c)->core.emit_load_fp_asm) {
+                BE(c)->core.emit_load_fp_asm(c, fp_arg_reg, fbase, disp, out);
+            }
+        }
+    } else if (!is_ms_call && fp_move_cnt > 0) {
+        /* Fallback when OP_CALL_FPSLOT metadata is absent: parallel XMM moves + spill loads. */
         /* 1. Parallel register-to-register FP moves (cycle-safe via xmm15). */
         int pending[8];
         int p_src[8];
