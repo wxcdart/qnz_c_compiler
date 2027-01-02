@@ -444,7 +444,8 @@ jobs:
           ubuntu_apt update
           ubuntu_apt install -y --no-install-recommends make binutils python3 qemu-user-static \
             gcc-arm-linux-gnueabihf libc6-dev-armhf-cross gcc-riscv64-linux-gnu gcc-riscv64-unknown-elf \
-            gcc-aarch64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross \
+            gcc-arm-none-eabi libnewlib-arm-none-eabi
 
       - name: Build ZeroCC and Linux runtime archives
         run: |
@@ -482,6 +483,11 @@ jobs:
           AS="$(tool as)" OBJDUMP="$(tool objdump)" READELF="$(tool readelf)" \
             sh tools/test_check_thumb_softfp.sh
           REQUIRE_ARM_TOOLS=1 python3 tools/verify/arm_soft_float_exec.py
+
+      - name: Cortex-M0 instruction lowering and execution (Joint 15g)
+        run: |
+          make test-armv6m-lower
+          make test-armv6m-exec
 
       - name: AArch32 fixed integer-pair split-TU interop
         run: sh test/abi_interop/aarch32/capturing_i64_tail/run.sh

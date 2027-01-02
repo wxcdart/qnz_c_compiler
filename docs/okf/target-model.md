@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-02T09:54:27Z
+timestamp: 2027-01-02T10:14:29Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -123,7 +123,8 @@ hard-float mark in each object. The QEMU core is A-profile, which would also
 run a stray VFP instruction, so the scan is the guard. For Cortex-M0,
 `make test-armv6m-exec` also runs float and double arithmetic, comparisons,
 conversions and mixed GCC calls under `qemu-arm -cpu cortex-m0`. **Nothing here
-has run on Cortex-M hardware or a system emulator.**
+has run on Cortex-M hardware or a system emulator.** Since Sprint 1645 the
+hosted CI ILP32 job runs `make test-armv6m-lower` and `make test-armv6m-exec`.
 
 ## RV32 soft float (Sprints 1559 and 1561)
 

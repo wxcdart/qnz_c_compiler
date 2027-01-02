@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1645: Joint 15g. Hosted CI runs the Cortex-M0 lowering and execution
+  tests.
+
 - Sprint 1644: Joint 15g. Cortex-M0 objects accept `float` and `double`
   as soft float, through the `__aeabi` helpers in the M0 `libgcc.a`.
 

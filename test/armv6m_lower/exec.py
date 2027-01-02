@@ -93,7 +93,9 @@ def main():
         # The heap from the M0 archive, against the host toolchain's libc.
         archive = ROOT / 'build/lib/zero_rt_baremetal_v6m.a'
         host = wd / 'rt_ref'
-        sh(gcc, '-static', '-O1', SRC / 'rt.c', '-o', host)
+        # arm-none-eabi-gcc cannot build a Linux program, so this one may differ.
+        hosted = os.environ.get('ARM_HOSTED_GCC') or shutil.which('arm-linux-gnueabihf-gcc') or gcc
+        sh(hosted, '-static', '-O1', SRC / 'rt.c', '-o', host)
         want = sh(qemu, host, check=False).returncode
         area = wd / 'area.o'
         (wd / 'area.c').write_text('char zc_heap_area[65536];\n', encoding='ascii')

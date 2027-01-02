@@ -1238,7 +1238,7 @@ validation. ARMv6-M remains rejected until those paths are ready.
 1641), linking,
 unaligned and packed access, and `-g`.
 1643 added the M0 runtime archive and 1644 soft float. Left now: `-S`,
-linking, unaligned and packed access, `-g`, and running the armv6m tests in
+linking, unaligned and packed access, and `-g`. 1645 runs the armv6m tests in
 hosted CI.
 
 Notes from the 15e-15h review, to apply in those slices:
