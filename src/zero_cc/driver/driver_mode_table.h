@@ -99,6 +99,58 @@ static inline const ZcDriverModeRow *zc_driver_mode_select(const CompileOptions 
     return &zc_driver_modes[mode];
 }
 
+/* Validate mutually exclusive driver mode flags before dispatch.
+ * Contradictory mode combinations diagnose loudly instead of silently
+ * letting one flag win. */
+static inline bool zc_driver_mode_validate(const CompileOptions *opts) {
+    const char *msg = NULL;
+    if (opts->is_pe && opts->is_macho)
+        msg = "cannot combine --pe and --macho";
+    else if (opts->baremetal && opts->is_shared)
+        msg = "-shared is not supported in baremetal mode (--baremetal/-T)";
+    else if (opts->baremetal && opts->run_mode)
+        msg = "--run is not supported in baremetal mode (--baremetal/-T)";
+    else if (opts->run_mode && opts->emit_zir)
+        msg = "cannot combine --run with --emit-zir";
+    else if (opts->run_mode && opts->emit_preproc)
+        msg = "cannot combine --run with -E";
+    else if (opts->run_mode && opts->emit_asm)
+        msg = "cannot combine --run with -S";
+    else if (opts->run_mode && opts->emit_object)
+        msg = "cannot combine --run with -c";
+    else if (opts->run_mode && opts->is_shared)
+        msg = "cannot combine --run with -shared";
+    else if (opts->emit_zir && opts->emit_preproc)
+        msg = "cannot combine --emit-zir with -E";
+    else if (opts->emit_zir && opts->emit_asm)
+        msg = "cannot combine --emit-zir with -S";
+    else if (opts->emit_zir && opts->emit_object)
+        msg = "cannot combine --emit-zir with -c";
+    else if (opts->emit_zir && opts->is_shared)
+        msg = "cannot combine --emit-zir with -shared";
+    else if (opts->emit_zir && opts->lto)
+        msg = "cannot combine --emit-zir with -flto";
+    else if (!opts->emit_preproc && opts->emit_object && opts->emit_asm)
+        msg = "cannot combine -c and -S";
+    else if (opts->force_static && opts->link_pie)
+        msg = "cannot combine -static and -pie (use --zerocc-link-pie for static PIE)";
+    if (msg) {
+        fprintf(stderr, "zerocc: error: %s\n", msg);
+        return false;
+    }
+    return true;
+}
+
+/* Whether the selected driver mode supports the opt-in x86-64 W^X callback pool. */
+static inline bool zc_driver_mode_allows_wx_tramp_pool(const CompileOptions *opts,
+                                                       ZeroCCISA isa,
+                                                       bool is_win64_abi,
+                                                       bool pool_requested) {
+    return pool_requested && isa == ISA_X86_64 && !is_win64_abi &&
+           !opts->is_pe && !opts->is_macho && !opts->baremetal &&
+           !opts->lto && !opts->run_mode;
+}
+
 /* Unsupported feature in this mode: loud, naming the mode. */
 static inline void zc_driver_mode_unsupported(const ZcDriverModeRow *row,
                                               const char *feature) {

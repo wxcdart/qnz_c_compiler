@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1616: Joint 5 closure. Added `zc_driver_mode_validate()` and
+  `zc_driver_mode_allows_wx_tramp_pool()` to `driver_mode_table.h` (consumed
+  by `src/main.c`), extended `tools/verify/driver_mode_matrix.py` with
+  `--levels 0 1 2 3` and contradictory mode-flag conflict checks, wired
+  `make test-driver-matrix` into `Makefile` and `gate_select.py`, and
+  refreshed `docs/joint-5-driver-inventory.md` + `docs/okf/architecture-pipeline.md`.
 - Sprint 1614: Joint 7 Slice 7.1. Gave nested function bodies and trampoline
   stubs `STB_LOCAL` internal linkage (`decl_local.c`, `tramp_asm.c`), enabled
   `ZC_X86_TRAMP_POOL=1` for `-shared` (`src/main.c`), expanded

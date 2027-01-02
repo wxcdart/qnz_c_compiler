@@ -263,7 +263,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	test-project-diff test-project-runs test-quickjs-smoke test-bearssl-smoke test-bzip2-smoke test-xz-smoke test-zstd-smoke test-libffi-smoke test-ncurses-smoke test-readline-smoke test-libuuid-smoke test-expat-smoke test-libmpdec-smoke test-libxml2-smoke test-lua-smoke \
 	test-project-diff test-project-runs test-quickjs-smoke test-bearssl-smoke test-bzip2-smoke test-xz-smoke test-zstd-smoke test-libffi-smoke test-ncurses-smoke test-readline-smoke test-libuuid-smoke test-expat-smoke test-libmpdec-smoke test-lua-smoke test-suckless-smoke test-nginx-smoke \
 	test-isa-qemu test-neon-qemu test-neon-qemu-gnu test-sve-qemu test-rvv-qemu test-isa128 test-avx512 test-avx512-sde test-opcode-table test-dlfcn-isa test-pic test-driver test-zir-parity test-zir-python test-linker sysroot sysroot-cross sysroot-aarch64 test-sysroot test-no-toolchain release-tarball test-release-neon test-release-math doctor bootstrap scorecard sysroot-repro test-lto test-pgo test-pe test-macho test-foreign \
-	test-c23 test-asm test-opt test-opt-contracts test-san test-preproc test-fuzz test-fuzz-avx512 test-perf test-nested-pool \
+	test-c23 test-asm test-opt test-opt-contracts test-san test-preproc test-fuzz test-fuzz-avx512 test-perf test-nested-pool test-driver-matrix \
 	audit-self-host stage1 test-stage1 stage2 test-stage2 test-self-host \
 	stage1-ownlink test-stage1-ownlink stage2-ownlink test-stage2-ownlink test-self-host-ownlink \
 	valgrind test-valgrind
@@ -971,6 +971,11 @@ test-abi-interop: $(ZC_BIN)
 # shared, multi-TU, own-linker, edge cases, and unsupported-mode rejections).
 test-nested-pool: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
 	@sh test/abi_interop/x86_wx_callback_pool/check.sh
+
+# Joint 5 driver/link-mode matrix gate: mode x feature across -O0..-O3 +
+# contradictory mode-flag conflict checks (zero silent cells).
+test-driver-matrix: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a $(BUILD_DIR)/lib/zero_rt_pic.a
+	@python3 tools/verify/driver_mode_matrix.py --levels 0 1 2 3
 
 # Joint 1 ILP32 placement matrix (Sprint 995): split-TU GCC differential
 # zg/gz/zz/gg AArch32+RISC-V32 O0-O3 raw+text, known-wrong field ratchet

@@ -921,8 +921,8 @@ int compile_object_single(CompileOptions *opts, const char *input,
     comp->tgt.is_windows = opts->is_pe && (target_isa == ISA_X86_64); comp->tgt.is_darwin = opts->is_macho;
     comp->emit_seh = (opts->emit_seh != 0);
     comp->zerocc_rt_linked = opts->zerocc_rt_linked != 0;
-    comp->x86_tramp_pool_aot = target_isa == ISA_X86_64 && !comp->is_win64_abi &&
-        !opts->is_macho && !opts->baremetal && zc_x86_tramp_pool_requested();
+    comp->x86_tramp_pool_aot = zc_driver_mode_allows_wx_tramp_pool(
+        opts, target_isa, comp->is_win64_abi, zc_x86_tramp_pool_requested());
     /* Store optimization level in compiler for use by AST lowering */
     comp->opts.opt_level = (OptLevel)opts->opt_level;
     comp->tgt.hosted_linux = !opts->baremetal && !opts->is_pe && !opts->is_macho;
@@ -2205,6 +2205,8 @@ int main(int argc, char **argv) {
         !opts.emit_asm && !opts.emit_preproc && !opts.emit_zir &&
         !opts.run_pe && !opts.run_macho)
         opts.output_file = "a.out";
+
+    if (!zc_driver_mode_validate(&opts)) { rc = 1; goto cleanup; }
 
     /* Joint 5 slice 2 (Sprint 1475): mode selection is the declarative
      * table in driver/driver_mode_table.h, read here for dispatch and

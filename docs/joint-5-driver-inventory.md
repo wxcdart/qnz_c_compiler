@@ -33,24 +33,25 @@ and `driver/link_pipeline.c` (runtime-archive choice and
 unsupported-feature diagnostics naming the mode). Toolchain probing
 may still upgrade AOT to own-link/static before dispatch.
 
-## Matrix results (2026-12-30, -O2; ctor row updated Sprint 1474)
+## Matrix results (2027-01-02, -O0..-O3; refreshed Sprint 1616)
 
 `ok` = right answer, `diag` = loud refusal, `SILENT` = rc 0, wrong answer.
 
 | feature | jit | aot | raw | text | object | zlink | zpie | static | pie | lto | shared |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ctor/dtor priority | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | diag |
-| __int128 helpers | ok | ok | ok | diag | diag | ok | ok | ok | ok | ok | diag |
-| __builtin overflow128 | ok | ok | ok | diag | diag | ok | ok | ok | ok | ok | diag |
-| _Atomic __int128 | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | diag |
-| TLS scalar | ok | ok | ok | ok | ok | diag | diag | diag | ok | ok | diag |
-| TLS struct | ok | ok | ok | ok | ok | diag | diag | diag | ok | ok | diag |
-| nested function | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | diag |
-| _Complex _Float128 | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | diag |
-| setjmp | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | diag |
-| weak alias | diag | diag | diag | diag | diag | diag | diag | diag | diag | diag | diag |
-| visibility hidden | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | diag |
-| section+used | ok | ok | ok | ok | ok | diag | diag | diag | ok | ok | diag |
+| ctor/dtor priority | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok |
+| __int128 helpers | ok | ok | ok | diag | diag | ok | ok | ok | ok | ok | ok |
+| __builtin overflow128 | ok | ok | ok | diag | diag | ok | ok | ok | ok | ok | ok |
+| _Atomic __int128 | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok |
+| TLS scalar | ok | ok | ok | ok | ok | ok | diag | diag | ok | ok | ok |
+| TLS struct | ok | ok | ok | ok | ok | ok | diag | diag | ok | ok | ok |
+| nested function | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok |
+| _Complex _Float128 | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok |
+| setjmp | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok |
+| weak alias | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok |
+| visibility | ok | ok | ok | ok | diag | ok | ok | ok | ok | ok | ok |
+| user_zc_proto | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok |
+| section+used | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok |
 
 ## Findings
 
@@ -104,3 +105,14 @@ unimplemented `-f`/`-m` flags were ignored with only a verbose note,
 and `-m32` silently produced a 64-bit binary. Now `-f`/`-m` warn and
 `-m32` errors. Sprint 1485's helper note also fired on any user `zc_*`
 prototype, breaking header coverage; it now matches exact helper names.
+
+## Closure slice (Sprint 1616)
+
+- Added `zc_driver_mode_validate()` and `zc_driver_mode_allows_wx_tramp_pool()`
+  to `src/zero_cc/driver/driver_mode_table.h` (consumed by `src/main.c`) so
+  mutually exclusive mode flags (`--pe`/`--macho`, `--baremetal`+`-shared`/`--run`,
+  `--run`+`-c`/`-S`/`-E`/`-shared`/`--emit-zir`, `--emit-zir`+`-c`/`-S`/`-E`/`-shared`/`-flto`,
+  `-c`+`-S`, `-static`+`-pie`) diagnose loudly instead of silently letting one win.
+- Extended `tools/verify/driver_mode_matrix.py` with `--levels 0 1 2 3` and
+  `check_mode_conflicts()`, and wired `make test-driver-matrix` into `Makefile`
+  and `tools/verify/gate_select.py` (**0 silent cells** across `-O0..-O3`).

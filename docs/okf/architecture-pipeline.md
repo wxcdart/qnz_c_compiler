@@ -4,7 +4,7 @@ title: ZeroCC Compilation Pipeline & Two-Pass Architecture
 description: End-to-end compilation pipeline from C source through AST arena, semantic analysis, two-pass IR, optimization passes, and JIT/AOT code generation.
 resource: architecture/pipeline
 tags: [architecture, pipeline, ast, ir, jit, aot]
-timestamp: 2027-01-01T16:30:07Z
+timestamp: 2027-01-02T01:01:48Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -67,7 +67,7 @@ Invariants (each from a miscompile):
 - IR: 545-opcode `Instr` (count checked `make test-opcode-table`; recheck before citing — registry grows). Call args/inline-asm operands in-stream `OP_CALL_ARG/OP_ASM_ARG/OP_ASM_LABEL` (side tables removed 151c/154).
 - Lowering TUs: `core.c` frame/param saves, `stmt.c` blocks/decls/returns/asm, `ctrl.c` control flow, `expr.c`, `lvalue.c`, `call.c` ABI, `builtins/builtins.c` (+ SIMD vendor intrinsics per-family in `simd/builtins/ast_lowering_simd_{avx512vl,avx512,generic,common}.c` behind `g_simd_builtin_handlers`), `builtins/helpers.c`, `varargs.c`, `assign/assign.c`, `bitfield.c`, `binop.c`, `unop.c`, `cast.c`, `mc/mc.c`, `mc/call.c`, `asm_emitter.c`; coordinated `lowering/internal.h`, `asm_emitter.h`. See [IR & regalloc](./ir-and-regalloc.md).
 - Opt passes/CFG (`cfg.{c,h}`) operate on explicit `ZeroCCCompiler *c`, no `g_compiler` TLS. See [Optimization](./optimization-passes.md).
-- JIT: machine code → `CodeBuffer`, patch relocs/calls, map `PROT_READ|PROT_EXEC` (W^X), run `main`. AOT: `.s` via `*_asm.c` hooks or `.o` ELF + link. Driver `compile_and_link` stages over `ZcLinkPipeline` (`pipeline_init→compile_inputs→resolve_target→link_zerocc|link_system`); PE/Mach-O fat/Mach-O dispatched first to `link_pe_executable/link_fat_binary/link_macho_binary`. See [Backends](./isa-backends.md).
+- JIT: machine code → `CodeBuffer`, patch relocs/calls, map `PROT_READ|PROT_EXEC` (W^X), run `main`. AOT: `.s` via `*_asm.c` hooks or `.o` ELF + link. Driver `compile_and_link` stages over `ZcLinkPipeline` (`pipeline_init→compile_inputs→resolve_target→link_zerocc|link_system`); PE/Mach-O fat/Mach-O dispatched first to `link_pe_executable/link_fat_binary/link_macho_binary`. Driver mode selection, conflict validation, and W^X pool eligibility live in `driver/driver_mode_table.h` (`zc_driver_mode_validate`, `zc_driver_mode_select`, `zc_driver_mode_allows_wx_tramp_pool`), gated by `make test-driver-matrix` (`tools/verify/driver_mode_matrix.py --levels 0 1 2 3`). See [Backends](./isa-backends.md).
 
 ## Key source files
 

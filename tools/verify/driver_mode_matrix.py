@@ -207,22 +207,66 @@ MODES = ["jit", "aot", "raw_aot", "text", "object", "zerocc_link",
          "zerocc_pie", "static", "pie", "lto", "shared"]
 
 
+CONFLICT_CASES = [
+    ["--pe", "--macho", "-c"],
+    ["--baremetal", "-shared"],
+    ["--baremetal", "--run"],
+    ["--run", "-c"],
+    ["--run", "-S"],
+    ["--run", "-E"],
+    ["--run", "-shared"],
+    ["--run", "--emit-zir"],
+    ["--emit-zir", "-c"],
+    ["--emit-zir", "-S"],
+    ["-c", "-S"],
+    ["-static", "-pie"],
+    ["-static", "-shared"],
+]
+
+
+def check_mode_conflicts(zerocc):
+    failures = []
+    with tempfile.TemporaryDirectory() as td:
+        src = os.path.join(td, "t.c")
+        out = os.path.join(td, "out")
+        open(src, "w").write("int main(void) { return 0; }\n")
+        for flags in CONFLICT_CASES:
+            rc, out_txt = run([zerocc, *flags, src, "-o", out])
+            if rc == 0 or "zerocc: error:" not in out_txt:
+                failures.append((" ".join(flags), f"rc={rc} msg={out_txt[:120]}"))
+        # Regression check: -flto --run is a supported multi-TU LTO+JIT mode.
+        rc, out_txt = run([zerocc, "-flto", "--run", src])
+        if rc != 0:
+            failures.append(("-flto --run (valid)", f"rc={rc} msg={out_txt[:120]}"))
+    return failures
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--zerocc", default="build/bin/zerocc")
     ap.add_argument("-O", dest="opt", default="-O2")
+    ap.add_argument("--levels", nargs="+", default=None,
+                    help="Optimization levels to sweep (e.g. --levels 0 1 2 3)")
     args = ap.parse_args()
+    levels = [f"-O{lvl.lstrip('-O')}" for lvl in args.levels] if args.levels else [args.opt]
     silent = []
-    print(f"{'feature':16s} " + " ".join(f"{m:>12s}" for m in MODES))
-    for name, src in FEATURES.items():
-        row = []
-        for mode in MODES:
-            with tempfile.TemporaryDirectory() as td:
-                verdict, detail = cell(args.zerocc, mode, name, src, args.opt, td)
-            row.append(verdict)
-            if verdict == "SILENT":
-                silent.append((name, mode, detail))
-        print(f"{name:16s} " + " ".join(f"{v:>12s}" for v in row))
+    for opt in levels:
+        if len(levels) > 1:
+            print(f"=== {opt} ===")
+        print(f"{'feature':16s} " + " ".join(f"{m:>12s}" for m in MODES))
+        for name, src in FEATURES.items():
+            row = []
+            for mode in MODES:
+                with tempfile.TemporaryDirectory() as td:
+                    verdict, detail = cell(args.zerocc, mode, name, src, opt, td)
+                row.append(verdict)
+                if verdict == "SILENT":
+                    silent.append((f"{name} ({opt})", mode, detail))
+            print(f"{name:16s} " + " ".join(f"{v:>12s}" for v in row))
+    conflicts = check_mode_conflicts(args.zerocc)
+    for flags, detail in conflicts:
+        silent.append(("mode_conflict", flags, [detail]))
+    print(f"mode conflict checks: {len(CONFLICT_CASES) + 1 - len(conflicts)}/{len(CONFLICT_CASES) + 1} passed")
     # Sprint 1474 closed the last known-silent row (ctor/dtor priority);
     # any silent cell is now a failure.
     for name, mode, detail in silent:

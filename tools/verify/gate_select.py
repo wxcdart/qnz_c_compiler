@@ -52,6 +52,9 @@ CATCHING = (
     ("src/zero_cc/isa/tramp_asm.c", ["make test-nested-pool"]),
     ("src/zero_cc/isa/x86/x86_64_int128_atomic.c", ["make test-nested-pool"]),
     ("test/abi_interop/x86_wx_callback_pool/*", ["make test-nested-pool"]),
+    ("src/zero_cc/driver/driver_mode_table.h", ["make test-driver-matrix"]),
+    ("src/zero_cc/driver/elf_constructors.h", ["make test-driver-matrix"]),
+    ("tools/verify/driver_mode_matrix.py", ["make test-driver-matrix"]),
 )
 
 
