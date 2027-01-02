@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1648: Joint 15g. Cortex-M0 objects accept `-g`. Backtraces there stop
+  at the current function.
+
 - Sprint 1647: Fix the hosted Cortex-M0 CI step. The packed execution test now
   supplies its own `memcpy`, which Ubuntu 24.04 GCC calls.
 

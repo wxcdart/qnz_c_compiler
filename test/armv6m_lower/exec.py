@@ -40,6 +40,17 @@ def check_v6m(dump, obj, what):
             raise SystemExit(f'{what}: not ARMv6-M: {line}')
 
 
+def check_line_table(dump, obj, what):
+    """Every -g line row must start an instruction."""
+    starts = {int(m[1], 16) for m in re.finditer(
+        r'^\s*([0-9a-f]+):\s', sh(dump, '-d', obj).stdout, re.M)}
+    rows = [int(m[1], 16) for m in re.finditer(
+        r'^\S+\s+\d+\s+(0x[0-9a-f]+|0)\b',
+        sh(dump, '--dwarf=decodedline', obj).stdout, re.M)]
+    if not rows or any(a not in starts for a in rows):
+        raise SystemExit(f'{what}: bad line table ({len(rows)} rows)')
+
+
 def main():
     assembler, ld, dump = bin_tools()
     qemu = os.environ.get('QEMU_ARM') or shutil.which('qemu-arm') or shutil.which('qemu-arm-static')
@@ -90,6 +101,14 @@ def main():
                 if got != want:
                     raise SystemExit(f'{name} -O{level}: exit {got}, GCC reference {want}')
                 runs += 1
+                if level in (0, 2):  # -g drops some passes, so run it too
+                    sh(zerocc, *ZC, f'-O{level}', '-g', '-c', SRC / f'{name}.c', '-o', obj)
+                    check_v6m(dump, obj, f'{name} -O{level} -g')
+                    check_line_table(dump, obj, f'{name} -O{level} -g')
+                    got = build_and_run([obj] + support)
+                    if got != want:
+                        raise SystemExit(f'{name} -O{level} -g: exit {got}, GCC reference {want}')
+                    runs += 1
         # The heap from the M0 archive, against the host toolchain's libc.
         archive = ROOT / 'build/lib/zero_rt_baremetal_v6m.a'
         host = wd / 'rt_ref'
@@ -119,11 +138,11 @@ def main():
             if r.returncode == 0 or obj.exists():
                 raise SystemExit(f'{what}: expected a refusal and no object')
         src.write_text('int x;\n', encoding='ascii')
-        for extra in ('-S', '-g', '-fPIC'):
+        for extra in ('-S', '-fPIC'):
             if sh(zerocc, *ZC, extra, '-c', src, '-o', obj, check=False).returncode == 0:
                 raise SystemExit(f'{extra}: expected a refusal')
     print(f'armv6m-exec: {runs}/{runs} compiled programs match GCC on an emulated Cortex-M0; '
-          f'{len(REFUSALS) + 3}/{len(REFUSALS) + 3} unsupported inputs refused')
+          f'{len(REFUSALS) + 2}/{len(REFUSALS) + 2} unsupported inputs refused')
 
 
 if __name__ == '__main__':

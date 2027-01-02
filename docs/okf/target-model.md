@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-02T10:33:09Z
+timestamp: 2027-01-02T11:22:06Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -68,7 +68,10 @@ replaces it.
   double. On ARM, vector types also use FP registers and are refused.
 - ARMv6-M and ARMv8-M Baseline (`cortex-m0`, `m0plus`, `m1`, `m23`,
   `thumbv6m`) get ARMv6-M code for freestanding objects (Sprint 1640).
-  `-S`, `-g`, PIC, linking, hosted targets and hard float are errors. Packed
+  `-S`, PIC, linking, hosted targets and hard float are errors. `-g` works
+  since Sprint 1648: under `gdb-multiarch` and `qemu-arm`, breakpoints and
+  locals read correctly. A backtrace does not reach the caller, because the
+  object has no `.debug_frame` and GDB cannot read the expanded prologue. Packed
   and `#pragma pack` structs work since Sprint 1646: once a translation unit
   declares one, each halfword or word load and store checks the address and
   goes byte by byte when it is misaligned. An aligned one stays a single

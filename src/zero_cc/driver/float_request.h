@@ -128,11 +128,11 @@ static __attribute__((unused)) int zc_resolve_float_request(CompileOptions *opts
         if (core) {
             /* Only freestanding integer objects have a lowering so far. */
             const char *fa = opts->mfloat_arg;
-            if ((!opts->emit_object && !opts->emit_preproc) || opts->emit_asm || !opts->baremetal || opts->debug_info ||
+            if ((!opts->emit_object && !opts->emit_preproc) || opts->emit_asm || !opts->baremetal ||
                 opts->pic_flag || opts->is_shared || (fa && strstr(fa, "=hard"))) {
                 fprintf(stderr, "zerocc: error: '%s' (ARMv6-M or ARMv8-M Baseline) supports only "
                                 "freestanding soft-float objects: -c -ffreestanding, without -S, "
-                                "-g, PIC or hard float\n", core);
+                                "PIC or hard float\n", core);
                 return -1;
             }
             opts->v6m = 1;
