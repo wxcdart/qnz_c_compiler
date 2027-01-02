@@ -566,3 +566,44 @@ jobs:
         run: |
           export PATH="$PWD/mingw64/bin:$PATH"
           python test/abi_interop/win64_unwind/run.py check --cc "$PWD/mingw64/bin/gcc.exe" --out win64
+
+  # Sprint 1608: Darwin Stage 5 native evidence (docs/darwin.md).
+  # ZeroCC runs on Linux, so the Mach-O fixtures are built there and
+  # executed natively on an Intel macOS runner, mirroring the Win64
+  # unwind split above.  x86-64 first; arm64 needs ad-hoc code
+  # signing and 16K segment alignment before it can join.
+  darwin-binaries:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ZeroCC
+        run: make -j"$(nproc)" build/bin/zerocc
+
+      - name: Build the Darwin smoke fixtures
+        run: python3 test/abi_interop/darwin_native/run.py build --zerocc build/bin/zerocc --out "$RUNNER_TEMP/darwin"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: darwin-native-binaries
+          path: ${{ runner.temp }}/darwin/*
+          if-no-files-found: error
+
+  darwin-native:
+    needs: darwin-binaries
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: darwin-native-binaries
+          path: darwin
+
+      - name: Native macOS smoke test
+        run: |
+          uname -a
+          sw_vers
+          python3 test/abi_interop/darwin_native/run.py check --cc cc --out darwin

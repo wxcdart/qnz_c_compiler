@@ -11,6 +11,7 @@
 #include "zero_cc.h"
 #include "zero_cc/linker/macho_reader.h"
 #include "zero_cc/linker/macho_dyld_info.h"
+#include "zero_cc/linker/macho_metadata.h"
 #include "zero_cc/types/global_vars.h"
 #include "zero_cc/driver/elf_constructors.h"
 #define MACHO_PAGE_SIZE 0x1000U /* 4 KB standard page alignment */
@@ -511,6 +512,7 @@ typedef struct {
     const uint32_t *init_offsets; uint32_t init_count;  /* ctor text offsets, run order */
     const uint32_t *term_offsets; uint32_t term_count;  /* dtor text offsets, run order */
     const char **extra_dylibs; uint32_t extra_count;
+    int version_min; /* Availability encoding; 0 = default (Sprint 1608) */
 } MachoImage;
 
 typedef struct {
@@ -543,16 +545,21 @@ static void macho_layout_compute(const MachoImage *img, MachoLayout *lay) {
                         lay->text_nsects * (uint32_t)sizeof(ZeroCCSection64);
     uint32_t cmd_data = lay->has_data ? (uint32_t)sizeof(ZeroCCSegmentCommand64) +
                         lay->data_nsects * (uint32_t)sizeof(ZeroCCSection64) : 0;
+    /* Sprint 1608: LC_UUID + LC_BUILD_VERSION on every image, the
+     * Stage 5 prerequisites docs/darwin.md requires with or before
+     * native macOS evidence. */
+    uint32_t cmd_uuid_build = (uint32_t)sizeof(ZeroCCUuidCommand) +
+                              (uint32_t)sizeof(ZeroCCBuildVersionCommand);
     if (img->is_dylib) {
-        lay->ncmds = 7 + (lay->has_data ? 1 : 0) + img->extra_count;
+        lay->ncmds = 9 + (lay->has_data ? 1 : 0) + img->extra_count;
         lay->sizeofcmds = cmd_text + cmd_data + (uint32_t)sizeof(ZeroCCSegmentCommand64) +
-            56 + 56 + extra_bytes + (uint32_t)sizeof(ZeroCCSymtabCommand) +
+            cmd_uuid_build + 56 + 56 + extra_bytes + (uint32_t)sizeof(ZeroCCSymtabCommand) +
             (uint32_t)sizeof(ZeroCCDysymtabCommand) + (uint32_t)sizeof(ZeroCCDyldInfoCommand);
         lay->data_seg_index = 1;
     } else {
-        lay->ncmds = 9 + (lay->has_data ? 1 : 0) + img->extra_count;
+        lay->ncmds = 11 + (lay->has_data ? 1 : 0) + img->extra_count;
         lay->sizeofcmds = (uint32_t)sizeof(ZeroCCSegmentCommand64) + cmd_text + cmd_data +
-            (uint32_t)sizeof(ZeroCCSegmentCommand64) + 32 + 56 + extra_bytes +
+            (uint32_t)sizeof(ZeroCCSegmentCommand64) + cmd_uuid_build + 32 + 56 + extra_bytes +
             (uint32_t)sizeof(ZeroCCEntryPointCommand) + (uint32_t)sizeof(ZeroCCSymtabCommand) +
             (uint32_t)sizeof(ZeroCCDysymtabCommand) + (uint32_t)sizeof(ZeroCCDyldInfoCommand);
         lay->data_seg_index = 2;
@@ -860,6 +867,28 @@ static bool macho_write_image(const char *filename, const MachoImage *img) {
         seg.fileoff = linkedit_fileoff; seg.filesize = linkedit_filesize;
         seg.maxprot = ZERO_CC_VM_PROT_ALL; seg.initprot = ZERO_CC_VM_PROT_READ;
         fwrite(&seg, sizeof(seg), 1, f);
+    }
+    /* LC_UUID + LC_BUILD_VERSION (Sprint 1608, macho_metadata.h). */
+    {
+        ZeroCCUuidCommand c; memset(&c, 0, sizeof(c));
+        c.cmd = ZERO_CC_LC_UUID; c.cmdsize = sizeof(c);
+        uint64_t h = macho_uuid_begin(cpu, img->is_dylib, img->entry_offset,
+                                      img->version_min, img->bss_size);
+        if (img->text) h = macho_uuid_mix(h, img->text, img->text_size);
+        if (img->rodata) h = macho_uuid_mix(h, img->rodata, img->rodata_size);
+        if (img->data) h = macho_uuid_mix(h, img->data, img->data_size);
+        for (uint32_t i = 0; i < img->def_count; i++)
+            h = macho_uuid_add_name(h, img->defs[i].name);
+        for (uint32_t i = 0; i < img->import_count; i++)
+            h = macho_uuid_add_name(h, img->imports[i].name);
+        macho_uuid_finish(h, c.uuid);
+        fwrite(&c, sizeof(c), 1, f);
+        ZeroCCBuildVersionCommand b; memset(&b, 0, sizeof(b));
+        b.cmd = ZERO_CC_LC_BUILD_VERSION; b.cmdsize = sizeof(b);
+        b.platform = ZERO_CC_PLATFORM_MACOS;
+        b.minos = macho_build_version_word(img->version_min);
+        b.sdk = b.minos > (15U << 16) ? b.minos : (15U << 16);
+        fwrite(&b, sizeof(b), 1, f);
     }
     if (!img->is_dylib) {
         uint8_t buf[32]; memset(buf, 0, sizeof(buf));
@@ -1212,6 +1241,7 @@ bool zero_cc_macho_write_binary_from_comp(const char *filename,
 
     MachoImage img; memset(&img, 0, sizeof(img));
     img.is_dylib = is_dylib; img.cpu = cpu;
+    img.version_min = opts ? opts->macos_version_min : 0;
     img.id_name = (opts && opts->dylib_name) ? opts->dylib_name : filename;
     img.text_size = text_size; img.rodata_size = rodata_size;
     img.data_size = data_size; img.bss_size = bss_size;
@@ -1835,6 +1865,7 @@ bool zero_cc_macho_link_objects(const char *filename,
     }
     MachoImage img; memset(&img, 0, sizeof(img));
     img.is_dylib = is_dylib; img.cpu = target_cpu;
+    img.version_min = opts ? opts->macos_version_min : 0;
     img.init_offsets = init_offs; img.init_count = ninit;
     img.term_offsets = term_offs; img.term_count = nterm;
     img.id_name = (opts && opts->dylib_name) ? opts->dylib_name : filename;

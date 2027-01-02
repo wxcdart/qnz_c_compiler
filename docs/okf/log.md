@@ -14,6 +14,8 @@ status: active
 
 ## 2027-01-02 — Updated `abi-sysv-x86_64.md`
 - Sprint 1614: Joint 7 Slice 7.1 x86-64 W^X callback pool smoke (static/PIE/shared/multi-TU/own-linker), STB_LOCAL nested/stub linkage, and make test-nested-pool gate
+## 2027-01-02 — Updated `build-and-verification.md`
+- Sprint 1608: Darwin Stage 5 native macOS CI smoke (macos-15-intel), LC_UUID + LC_BUILD_VERSION.
 
 ## 2027-01-01 — Updated `target-model.md`
 - Sprint 1598: ARM and Thumb soft float across calls (base AAPCS).

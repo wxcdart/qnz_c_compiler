@@ -416,6 +416,7 @@ static int link_macho_binary(CompileOptions *opts) {
         macho_opts.dylib_name = output;
         macho_opts.gc_sections = (opts->gc_sections != 0);
         macho_opts.print_gc_sections = (opts->print_gc_sections != 0);
+        macho_opts.macos_version_min = opts->macos_version_min;
         ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
         macho_opts.cputype = (target_isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
 
@@ -444,6 +445,7 @@ static int link_macho_binary(CompileOptions *opts) {
     memset(&macho_opts, 0, sizeof(macho_opts));
     macho_opts.is_dylib = (opts->is_shared != 0);
     macho_opts.dylib_name = output;
+    macho_opts.macos_version_min = opts->macos_version_min;
     macho_opts.cputype = (comp->tgt.isa == ISA_AARCH64) ? ZERO_CC_CPU_TYPE_ARM64 : ZERO_CC_CPU_TYPE_X86_64;
     bool ok = zero_cc_macho_write_binary_from_comp(output, comp, &macho_opts);
     zero_cc_compiler_free(comp);

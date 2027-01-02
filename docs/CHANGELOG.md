@@ -12,6 +12,14 @@
   `_Atomic` object with a `long double` or `__float128` right side stored
   garbage on x86-64, RISC-V 64 and RV32. The operation now runs in the wide
   type inside the compare-and-swap loop.
+- Sprint 1608: Darwin Stage 5 native macOS CI smoke. Linux CI builds
+  `test/abi_interop/darwin_native/` Mach-O fixtures (globals/rebase, extern data,
+  printf %f, malloc, ctor/dtor priority, argc/argv/envp, multi-object
+  link, dlopen'd dylib) and the `darwin-native` job runs them on
+  `macos-15-intel`, mirroring the Sprint 917 Win64 split. The writer
+  now emits `LC_UUID` (deterministic, content-derived) and
+  `LC_BUILD_VERSION` (minos from `-mmacosx-version-min`, default
+  11.0). arm64 native still needs ad-hoc signing and 16K segments.
 - Sprint 1607: fixed RV32 and riscv64 programs with more than 1 MB of code.
   A call back to an earlier function past that reach was truncated silently and
   the program crashed or returned wrong results. External calls could only use

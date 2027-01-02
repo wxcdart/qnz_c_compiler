@@ -107,7 +107,7 @@ The installed-package `package-neon` gate tests both shipped musl artifacts in a
 
 `make test-abi-matrix` runs the Joint 11 type-by-boundary matrix against its known-wrong ratchet (Sprint 1298). `make test-header-coverage` checks native bundled declarations and default virtual declarations in GNU11/GNU23. The default unresolved ledger is a ratchet, not an exclusion list. See [the Joint 4 inventory](./joint-4-header-inventory.md) for the strict check.
 
-`make test-pic` is the Joint 10 PIC differential gate; `tools/verify/driver_mode_matrix.py` runs the Joint 5 mode-by-feature matrix and fails on a new silent cell; `tools/verify/joint12_repr_diff.py` diffs the Joint 12 record-representation corpus against GCC; `make test-opt-contracts` is the Joint 14 optimizer memory/trap, alias and strict-FP differential gate; `make test-soft-float` and `make test-soft-float-helpers` cover the Joint 15 soft-float paths.
+`make test-pic` is the Joint 10 PIC differential gate; `tools/verify/driver_mode_matrix.py` runs the Joint 5 mode-by-feature matrix and fails on a new silent cell; `tools/verify/joint12_repr_diff.py` diffs the Joint 12 record-representation corpus against GCC; `make test-opt-contracts` is the Joint 14 optimizer memory/trap, alias and strict-FP differential gate; `make test-soft-float` and `make test-soft-float-helpers` cover the Joint 15 soft-float paths. Darwin native evidence is the `darwin-native` CI job (Sprint 1608): Linux-built `test/abi_interop/darwin_native/` Mach-O fixtures executed on `macos-15-intel`; `make test-macho` stays the structural/foreign-loader battery.
 
 ## 9. Debugging
 

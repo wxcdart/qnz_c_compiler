@@ -971,6 +971,65 @@ def parse_macho_object(data):
     return sections, syms
 
 
+LC_UUID = 0x1B
+LC_BUILD_VERSION = 0x32
+
+
+def test_darwin_native_metadata():
+    """Sprint 1608: LC_UUID + LC_BUILD_VERSION (Stage 5 prerequisites).
+
+    Every image carries both; the UUID is deterministic and
+    content-derived (identical input, byte-identical image; distinct
+    source, distinct UUID), and -mmacosx-version-min reaches minos
+    instead of only the predefined macros.
+    """
+    with tempfile.TemporaryDirectory() as td:
+        def build(name, src_text, extra=()):
+            src = Path(td) / "t.c"; out = Path(td) / name
+            src.write_text(src_text + "\n")
+            proc = subprocess.run(
+                [str(ZEROCC), "--target=x86_64-apple-darwin", *extra,
+                 str(src), "-o", str(out)],
+                capture_output=True, text=True)
+            return proc, out.read_bytes() if out.exists() else b""
+
+        def uuid_and_build(data):
+            hdr = parse_macho_header(data)
+            uuid = build_version = None
+            for c in parse_load_commands(data, hdr["ncmds"]):
+                if c["cmd"] == LC_UUID:
+                    uuid = c["raw"][8:24]
+                elif c["cmd"] == LC_BUILD_VERSION:
+                    build_version = struct.unpack_from("<IIII", c["raw"], 8)
+            return uuid, build_version
+
+        proc, data = build("a.macho", "int main(void){return 42;}")
+        uuid, bv = uuid_and_build(data)
+        report("LC_UUID present and nonzero",
+               proc.returncode == 0 and uuid is not None and any(uuid),
+               proc.stderr)
+        report("LC_BUILD_VERSION platform/minos/sdk default",
+               bv == (1, 11 << 16, 15 << 16, 0), f"{bv}")
+        proc2, data2 = build("b.macho", "int main(void){return 42;}")
+        report("identical input is byte-identical (deterministic UUID)",
+               proc2.returncode == 0 and data == data2)
+        _, data3 = build("c.macho", "int main(void){return 41;}")
+        uuid3, _ = uuid_and_build(data3)
+        report("distinct source gets distinct UUID", uuid3 != uuid)
+        _, data4 = build("d.macho", "int main(void){return 42;}",
+                         extra=("-mmacosx-version-min=13.5",))
+        _, bv4 = uuid_and_build(data4)
+        report("-mmacosx-version-min=13.5 reaches minos",
+               bv4 == (1, (13 << 16) | (5 << 8), 15 << 16, 0), f"{bv4}")
+        _, lib = build("lib.dylib", "int f(void){return 42;}",
+                       extra=("-shared",))
+        lib_uuid, lib_bv = uuid_and_build(lib)
+        report("dylib carries LC_UUID + LC_BUILD_VERSION",
+               lib_uuid is not None and any(lib_uuid)
+               and lib_bv == (1, 11 << 16, 15 << 16, 0),
+               f"{lib_bv}")
+
+
 def test_darwin_object_writer():
     """Sprint 1597: MH_OBJECT symbols/relocations, own-link execution."""
     with tempfile.TemporaryDirectory() as td:
@@ -1046,6 +1105,7 @@ def main():
     test_darwin_target_identity()
     test_darwin_relocations()
     test_darwin_startup_entry_asm()
+    test_darwin_native_metadata()
     test_darwin_object_writer()
 
     print(f"\nResult: {passed} passed, {failed} failed")

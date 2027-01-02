@@ -62,6 +62,11 @@ typedef struct ZeroCCCompiler ZeroCCCompiler;
 #define ZERO_CC_LC_LOAD_DYLINKER     0x0000000EU
 #define ZERO_CC_LC_MAIN              0x80000028U
 #define ZERO_CC_LC_DYLD_INFO_ONLY    0x80000022U
+#define ZERO_CC_LC_UUID              0x0000001BU
+#define ZERO_CC_LC_BUILD_VERSION     0x00000032U
+
+/* LC_BUILD_VERSION platform (Sprint 1608) */
+#define ZERO_CC_PLATFORM_MACOS       1U
 
 /* Section Types and Attributes */
 #define ZERO_CC_MACHO_S_REGULAR                 0x00000000U
@@ -245,6 +250,21 @@ typedef struct {
     uint32_t r_info;
 } ZeroCCMachORelocation;
 
+typedef struct {
+    uint32_t cmd;
+    uint32_t cmdsize;
+    uint8_t  uuid[16];
+} ZeroCCUuidCommand;
+
+typedef struct {
+    uint32_t cmd;
+    uint32_t cmdsize;
+    uint32_t platform;
+    uint32_t minos;
+    uint32_t sdk;
+    uint32_t ntools;
+} ZeroCCBuildVersionCommand;
+
 #pragma pack(pop)
 
 typedef struct {
@@ -253,6 +273,9 @@ typedef struct {
     uint32_t cputype;         /* CPU_TYPE_X86_64 or CPU_TYPE_ARM64 */
     bool gc_sections;         /* --gc-sections: dead section elimination */
     bool print_gc_sections;   /* --print-gc-sections: log discarded sections */
+    int macos_version_min;    /* -mmacosx-version-min, Availability encoding
+                                 (11.0 -> 110000); 0 = default 11.0.  Carried
+                                 to LC_BUILD_VERSION minos (Sprint 1608). */
 } ZeroCCMachoOptions;
 
 /**

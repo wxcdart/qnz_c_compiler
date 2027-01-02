@@ -101,15 +101,17 @@ table stays as the inventory record.
 
 The writer emits `LC_SEGMENT_64` (`__PAGEZERO`/`__TEXT`/`__DATA`/
 `__LINKEDIT`), `LC_LOAD_DYLINKER`, `LC_LOAD_DYLIB` (libSystem),
-`LC_MAIN`, `LC_SYMTAB`, and `LC_DYSYMTAB` with old-style indirect
-symbols for lazy stubs. It does not emit:
+`LC_MAIN`, `LC_SYMTAB`, `LC_DYSYMTAB` with old-style indirect
+symbols for lazy stubs, and since Sprint 1608 `LC_UUID`
+(deterministic, content-derived) and `LC_BUILD_VERSION`
+(platform macOS, minos from `-mmacosx-version-min`, default 11.0).
+It does not emit:
 
 - `LC_DYLD_INFO_ONLY` (rebase/bind/weak-bind/lazy-bind/export
   tries) — required for PIE data pointers and extern data binding
   on modern dyld; chained fixups (`LC_DYLD_CHAINED_FIXUPS`) are the
   arm64-era replacement and a separate decision.
-- `LC_UUID`, `LC_BUILD_VERSION` (platform/minos/sdk),
-  `LC_SOURCE_VERSION`, `LC_FUNCTION_STARTS`,
+- `LC_SOURCE_VERSION`, `LC_FUNCTION_STARTS`,
   `LC_DATA_IN_CODE`, `LC_CODE_SIGNATURE`, `LC_ENCRYPTION_INFO_64`,
   `LC_RPATH`, `LC_LOAD_WEAK_DYLIB`, `LC_REEXPORT_DYLIB`.
 - `__DATA_CONST`/`__got`/`__const`/`__cfstring`/`__eh_frame`/
@@ -189,14 +191,20 @@ relocs) so `ld64` and the own multi-object link agree. Gate:
 structural relocation/symbol checks plus own-link execution;
 `ld64` cross-link when a Darwin toolchain is available.
 
-### Stage 5 — Native evidence
+### Stage 5 — Native evidence (workflow landed Sprint 1608)
 
 A ZeroCC-built console executable runs on native macOS in CI
 (hosted macOS runner), x86-64 first, arm64 once ad-hoc code signing
-exists. Until then every Darwin claim stays structural or
-foreign-loader, and is reported as such. `LC_BUILD_VERSION`,
-`LC_UUID`, and function-starts/unwind metadata land with or before
-this stage, as dyld and the unwinder require them.
+exists. Sprint 1608 landed the workflow: Linux CI builds the
+`test/abi_interop/darwin_native/` fixtures (globals/rebase, extern data,
+printf %f, malloc, ctor/dtor priority, argc/argv/envp,
+multi-object link, dlopen'd dylib) and the `darwin-native` job
+executes them on `macos-15-intel`, mirroring the Sprint 917 Win64
+split. `LC_UUID` and `LC_BUILD_VERSION` landed with it;
+function-starts/unwind metadata remains later work. The native
+result is evidence only once a CI run is observed green; until
+then every Darwin claim stays structural or foreign-loader, and
+is reported as such.
 
 ### Later, each on its own pick
 

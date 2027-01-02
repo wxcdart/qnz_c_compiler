@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2027-01-01T01:54:00Z
+timestamp: 2027-01-02T00:20:05Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -412,7 +412,7 @@ ratchets for the load-bearing gates follow the tables.
 | `make test-simd` | Vector corpora + AVX-512 + NEON/SVE/RVV QEMU gates (several minutes); required for vectorizer/SLP/loop work |
 | `make test-linker` / `test-baremetal` | Own-linker differential (`--zerocc-link` static ET_EXEC vs `gcc -no-pie`, far-rel32 thunk pool, static-PIE `--zerocc-link-pie`; see [own linker](./own-linker.md)); linker-script LMA/VMA, boundary symbols, freestanding env, capacity overflow on all ISAs |
 | `make test-lto` / `test-pgo` | Cross-TU LTO (`-flto`, Fat-LTO `.zc.lto`, archives, DCE, inlining, struct ABI; Sprints 243) and PGO (`-fprofile-generate/use`, hot/cold inlining budgets, multi-TU profiles; Sprint 244). Native non-LTO `--run -v` shows per-input compile/merge boundaries; `type-tag check:` warnings keep counters and name TU/function |
-| `make test-pe` / `test-macho` | Windows PE32+ `.exe`/`.dll`/`.obj` and Mach-O 64-bit executable/dylib/object output batteries, -O0..-O3, `objdump`/`file` cross-checked (Sprints 246/249, 251). Output-format checks, **not** native Windows/macOS execution |
+| `make test-pe` / `test-macho` | Windows PE32+ `.exe`/`.dll`/`.obj` and Mach-O 64-bit executable/dylib/object output batteries, -O0..-O3, `objdump`/`file` cross-checked (Sprints 246/249, 251). Output-format checks, **not** native execution; native evidence is separate CI: Win64 unwind on `windows-2025` (Sprint 917) and Darwin smoke fixtures on `macos-15-intel` (Sprint 1608, `test/abi_interop/darwin_native/run.py`) |
 | `make test-sysroot`, `test-release-neon`, `test-release-math`, `test-no-toolchain` | Relocated bundled-musl sysroot with empty PATH (POSIX headers, pthread, math coverage matrix 183/183, 66/66, 11/11 — Sprint 652); installed-artifact NEON/math gates; GNU cross-link interop stays a separate check |
 
 **OpenSSH local build probe (1052).** Unmodified [OpenSSH Portable 10.6p2](https://www.openssh.com/releasenotes.html#10.6p2), source SHA-256 `9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b`, completed configure and the full `make` with the Sprint 1061 ZeroCC compiler (`2ba2d43b`) and a GCC/musl reference. Both x86-64 lanes used `-O2`, static linkage, the same Linux UAPI include paths and the same prebuilt static OpenSSL 3.5.10 and zlib 1.4 archives. The prior compiler blockers were fixed separately (1054–1058 and 1061).
@@ -795,6 +795,10 @@ source inventory, and stage objects keep repository-relative paths so
   `LC_SYMTAB`/`LC_DYSYMTAB` with Darwin underscore symbols, x86-64 and
   ARM64, multi-TU merge, `file` classification, CLI spellings (`--macho`,
   `-mmacho`, `--target=*-apple-darwin`, `.dylib` auto-detection), -O sweep.
+  Sprint 1608 adds `LC_UUID` (deterministic, content-derived) and
+  `LC_BUILD_VERSION` (minos from `-mmacosx-version-min`, default 11.0)
+  checks, plus the `darwin-native` CI job executing
+  `test/abi_interop/darwin_native/` fixtures natively on `macos-15-intel`.
 - **`make test-lto`** (`lto_tests.py`, Sprint 243): multi-TU AOT and JIT
   at -O0..-O3, separate `-flto -c` Fat-LTO `.zc.lto` sections, archive
   member resolution, cross-TU DCE (dropped symbols checked via `nm`),
