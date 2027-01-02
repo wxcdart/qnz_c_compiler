@@ -52,7 +52,7 @@ void aarch64_emit_load_fp_rodata(ZeroCCCompiler *c, int dst_reg, size_t rodata_o
     arm64_emit_u32(c, 0x90000000u | (uint32_t)tmp);  /* adrp x16, 0 */
     size_t patch_pos = me_get_offset(c);
     arm64_emit_u32(c, 0x91000000u | ((uint32_t)tmp << 5) | (uint32_t)tmp);  /* add x16, x16, 0 */
-    if (c->out.str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
+    if (zc_str_reloc_room(c)) {
         c->out.str_relocs[c->out.str_reloc_count].text_patch_offset = patch_pos;
         c->out.str_relocs[c->out.str_reloc_count].rodata_offset = rodata_offset;
         c->out.str_relocs[c->out.str_reloc_count].dst_reg = tmp;

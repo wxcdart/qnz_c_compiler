@@ -274,7 +274,7 @@ void x86_emit_load_fp_rodata(ZeroCCCompiler *c, int dst_reg, size_t rodata_offse
     size_t patch_pos = me_get_offset(c);
     me_emit_u32(c, 0);
 
-    if (c->out.str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
+    if (zc_str_reloc_room(c)) {
         c->out.str_relocs[c->out.str_reloc_count].text_patch_offset = patch_pos;
         c->out.str_relocs[c->out.str_reloc_count].rodata_offset = rodata_offset;
         c->out.str_relocs[c->out.str_reloc_count].dst_reg = dst_reg;
@@ -451,7 +451,7 @@ void x86_emit_fp_neg(ZeroCCCompiler *c, int dst, int src) {
     me_emit_u8(c, 0x05);  /* ModRM: mod=00, reg=dst[0:2], rm=101 (RIP-relative) */
     size_t p = me_get_offset(c);
     me_emit_u32(c, 0);
-    if (c->out.str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
+    if (zc_str_reloc_room(c)) {
         c->out.str_relocs[c->out.str_reloc_count].text_patch_offset = p;
         c->out.str_relocs[c->out.str_reloc_count].rodata_offset = off;
         c->out.str_reloc_count++;

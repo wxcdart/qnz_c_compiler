@@ -436,7 +436,7 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c, ZeroCCASTArena
                                        (ref_array = zc_global_array_element(c, &ref_end, &ref_addend))) {
                                 c->lex.token_pos = ref_end;
                                 zero_cc_emit_u64(&c->out.data_section, 0);
-                                if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                if (zc_data_reloc_room(c)) {
                                     ZeroCCDataReloc dr = {0};
                                     dr.data_patch_offset = var_offset;
                                     dr.target_kind = 1;
@@ -482,7 +482,7 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c, ZeroCCASTArena
                                         ZeroCCGlobalVar *ref_gv = find_global_var(c, ref_name);
                                         int ref_idx = ref_gv ? (int)(ref_gv - c->syms.global_vars) : -1;
                                         zero_cc_emit_u64(&c->out.data_section, 0);
-                                        if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                        if (zc_data_reloc_room(c)) {
                                             ZeroCCDataReloc dr = {0};
                                             dr.data_patch_offset = var_offset;
                                             if (ref_idx >= 0) {
@@ -506,7 +506,7 @@ static inline void zero_cc_stmt_typedef_struct(ZeroCCCompiler *c, ZeroCCASTArena
                                     size_t ro_off = zc_emit_token_string(&c->out.rodata_section, &c->lex.tokens[c->lex.token_pos]);
                                     c->lex.token_pos++;
                                     zero_cc_emit_u64(&c->out.data_section, 0);
-                                    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                    if (zc_data_reloc_room(c)) {
                                         ZeroCCDataReloc dr = {0};
                                         dr.data_patch_offset = var_offset;
                                         dr.target_kind = 0; /* .rodata target */

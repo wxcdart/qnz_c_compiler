@@ -933,7 +933,7 @@ zc_next_declarator:;
                 if (shared_symbol_init) {
                     /* The common symbol address path already emitted the slot. */
                 } else if (decl_type.tag == TYPE_PTR &&
-                           c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS &&
+                           zc_data_reloc_room(c) &&
                            (ref_array = zc_global_array_element(c, &ref_end, &ref_addend))) {
                     /* `int (*pa)[3] = grid;`: the array decays to the
                      * address of its first element. */
@@ -962,7 +962,7 @@ zc_next_declarator:;
                         if (c->lex.token_pos < c->lex.token_count &&
                             c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
                             zero_cc_find_function(c, c->lex.tokens[c->lex.token_pos].str_val) &&
-                            c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                            zc_data_reloc_room(c)) {
                             char fn_name[128];
                             snprintf(fn_name, sizeof(fn_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
                             c->lex.token_pos++;
@@ -991,7 +991,7 @@ zc_next_declarator:;
                     }
                     if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACE) c->lex.token_pos++;
                 } else if (paren_fn_init &&
-                           c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                           zc_data_reloc_room(c)) {
                     /* `int (*fp)(void) = (&foo);` / `= (foo);` */
                     char fn_name[128];
                     snprintf(fn_name, sizeof(fn_name), "%s", c->lex.tokens[c->lex.token_pos].str_val);
@@ -1009,7 +1009,7 @@ zc_next_declarator:;
                            c->lex.token_pos + 1 < c->lex.token_count &&
                            c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT &&
                            zero_cc_find_function(c, c->lex.tokens[c->lex.token_pos + 1].str_val) &&
-                           c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                           zc_data_reloc_room(c)) {
                     /* `int (*fp)(void) = &foo;`: address of a function. */
                     c->lex.token_pos++; /* '&' */
                     char fn_name[128];
@@ -1026,7 +1026,7 @@ zc_next_declarator:;
                            c->lex.token_pos + 1 < c->lex.token_count &&
                            c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT &&
                            find_global_var(c, c->lex.tokens[c->lex.token_pos + 1].str_val) &&
-                           c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                           zc_data_reloc_room(c)) {
                     /* `char (*p)[3] = &ca[0];` - address of a global
                      * (array) object, optionally subscripted:
                      * `&g` / `&g[N]` -> kind-1 data reloc with an
@@ -1071,7 +1071,7 @@ zc_next_declarator:;
                     zc_record_static_init_reloc(c, &dr);
                 } else if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
                            zero_cc_find_function(c, c->lex.tokens[c->lex.token_pos].str_val) &&
-                           c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                           zc_data_reloc_room(c)) {
                     /* `int (*fp)(void) = foo;`: function designator
                      * decays to its address (data reloc, kind 3). */
                     char fn_name[128];
@@ -1812,7 +1812,7 @@ zc_next_declarator:;
                                 ZeroCCGlobalVar *ref_gv2 = find_global_var(c, ref_name);
                                 int ref_idx2 = ref_gv2 ? (int)(ref_gv2 - c->syms.global_vars) : -1;
                                 zero_cc_emit_u64(&c->out.data_section, 0);
-                                if (ref_idx2 >= 0 && c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                if (ref_idx2 >= 0 && zc_data_reloc_room(c)) {
                                     ZeroCCDataReloc dr = {0};
                                     dr.data_patch_offset = var_offset;
                                     dr.target_kind = 1; /* .data global target */
@@ -1889,7 +1889,7 @@ zc_next_declarator:;
                             }
                             zero_cc_emit_u64(&c->out.data_section, 0);
                             if ((ref_idx >= 0 || ref_fn) &&
-                                c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                                zc_data_reloc_room(c)) {
                                 ZeroCCDataReloc dr = {0};
                                 dr.data_patch_offset = var_offset;
                                 if (ref_idx >= 0) {
@@ -1956,7 +1956,7 @@ zc_next_declarator:;
                         }
                         zero_cc_emit_u64(&c->out.data_section, 0);
                         if (ref_idx >= 0 || ref_fn) {
-                            if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                            if (zc_data_reloc_room(c)) {
                                 ZeroCCDataReloc dr = {0};
                                 dr.data_patch_offset = var_offset;
                                 dr.target_global_idx = -1;

@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1619 | [Silent relocation drop past 16384 string and data relocations](in-flight/1619.md) | Instinct compiler lane | claimed | `c18dab4c` | 2027-01-08T21:43:00-05:00 | 2 |
 | 1622 | [Joint 13 Slice 13.3 x86-64 relocation parity (non-PIC movabs)](in-flight/1622.md) | Walter Chang | claimed | `63956b48` | 2027-01-08T22:10:00-05:00 | 5 after 1619 |
 
 ## Parked claims

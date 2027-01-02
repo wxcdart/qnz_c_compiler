@@ -151,6 +151,42 @@ def check_preprocessed_assembly(tmp):
     check("asm-S-no-new-C-assembler-dependency", raw.returncode == 0 and ordinary.is_file(), raw.stderr)
 
 
+def check_reloc_table_capacity():
+    """Past 16384 references were left unpatched; a full table must now fail."""
+    with tempfile.TemporaryDirectory(prefix="zerocc-relocs-") as tmp:
+        for kind, limit_text in (("str", "string and constant references"),
+                                 ("data", "pointer initializers")):
+            for count, fits in ((20000, True), (40000, False)):
+                name = f"reloc-capacity-{kind}-{count}"
+                source = Path(tmp) / f"{kind}{count}.c"
+                source.write_text(reloc_capacity_source(kind, count))
+                exe = os.path.join(tmp, f"{kind}{count}")
+                rc, _, err = run_zerocc([str(source), "-o", exe])
+                if fits:
+                    result = run_exe(exe).returncode if rc == 0 else None
+                    check(name, result == 0, f"compile={rc} return={result} err={err!r}")
+                else:
+                    check(name, rc != 0 and limit_text in err, f"rc={rc} err={err!r}")
+
+
+def reloc_capacity_source(kind, count):
+    """A program returning 0 only if all `count` strings read back correctly."""
+    want = count * (count - 1) // 2
+    head = "#include <stdlib.h>\n"
+    if kind == "data":
+        items = ",".join(f'"{i}"' for i in range(count))
+        return (head + f"static const char *t[]={{{items}}};\n"
+                f"int main(void){{long s=0;for(int i=0;i<{count};i++)s+=atol(t[i]);"
+                f"return s!={want}L;}}\n")
+    starts = range(0, count, 500)
+    funcs = "".join(
+        f"static long f{n}(void){{long s=0;"
+        + "".join(f's+=atol("{i}");' for i in range(start, min(count, start + 500)))
+        + "return s;}\n" for n, start in enumerate(starts))
+    calls = "".join(f"s+=f{n}();" for n in range(len(starts)))
+    return head + funcs + f"int main(void){{long s=0;{calls}return s!={want}L;}}\n"
+
+
 def check_cmdline_macros(scratch):
     """-D'NAME(params)=body' defines a function-like macro, as GCC does."""
     defines = ["ID(x)=x", "EMPTY=", "STR(x)=#x", "XSTR(x)=STR(x)", "VALUE=42", "CAT(a,b)=a##b",
@@ -1245,6 +1281,7 @@ PARALLEL_CHECKS = [
     "check_matmul_packed_env", "check_matmul_quad_env",
     "check_struct_conditional_addr", "check_x86_scalar_copy",
     "check_x86_inline_text_alignment", "check_lp64_cross_struct_addr",
+    "check_reloc_table_capacity",
 ]
 
 

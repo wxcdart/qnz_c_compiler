@@ -96,7 +96,7 @@ void zc_init_descend_elided(ZeroCCCompiler *c, ZcInitTarget *out) {
 /* Relocate the pointer slot at patch to the object or string the constant
  * evaluator returned as a compiler-side address. */
 void zc_init_record_const_ptr(ZeroCCCompiler *c, const uint8_t *ptr, size_t patch) {
-    if (!ptr || c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return;
+    if (!ptr || !zc_data_reloc_room(c)) return;
     const uint8_t *dbase = (const uint8_t *)c->out.data_section.data;
     const uint8_t *dend = dbase + c->out.data_section.length;
     ZeroCCDataReloc dr = {.data_patch_offset = patch, .target_global_idx = -1};

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1619: fixed a silent miscompile on every target. A translation unit
+  with more than 16384 string or float-constant references, or static pointer
+  initializers, compiled cleanly and left the later ones unpatched. Both limits
+  are now 32768, and exceeding them is a compile error.
 - Sprint 1621: Joint 10.4d cross-ISA own-linker `ET_DYN` shared libraries
   (AArch64 and RISC-V 64). Extended `linker_shared.{h,c}`,
   `linker_shared_internal.h`, `linker_shared_isa.h`, `link_pipeline.c`,

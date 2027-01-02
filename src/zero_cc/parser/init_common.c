@@ -31,7 +31,7 @@
 /* Initializer recognizers stage a complete edge before committing it.
  * Layout, IPO and mirror users observe only committed records. */
 void zc_record_static_init_reloc(ZeroCCCompiler *c, const ZeroCCDataReloc *edge) {
-    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS)
+    if (zc_data_reloc_room(c))
         c->out.data_relocs[c->out.data_reloc_count++] = *edge;
 }
 
@@ -2117,7 +2117,7 @@ static void zc_commit_static_init_address(ZeroCCCompiler *c, const ZcInitAddress
                                            size_t patch) {
     c->lex.token_pos = addr->end;
     if (addr->kind != ZC_INIT_ADDR_INVALID_OFFSET &&
-        c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return;
+        !zc_data_reloc_room(c)) return;
     ZeroCCDataReloc dr = {.data_patch_offset = patch};
     switch (addr->kind) {
         case ZC_INIT_ADDR_INVALID_OFFSET:
@@ -2488,7 +2488,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             ZcInitLabelAddr label;
             if (zc_init_label_addr(c, c->lex.token_pos, gdepth, true, &label)) {
                 c->lex.token_pos = label.end;
-                if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                if (zc_data_reloc_room(c)) {
                     ZeroCCDataReloc dr = zc_init_label_reloc(&label, data_patch_off + tgt.abs_off,
                                                                tgt.scalar_sz);
                     zc_record_static_init_reloc(c, &dr);
@@ -2538,7 +2538,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 size_t addoff = path.addend;
                 zc_finish_brace_addr(c, path.end, pdepth, gdepth, pdepth0, &pfx, scale, &addoff);
                 if (rsl || rgv) {
-                    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                    if (zc_data_reloc_room(c)) {
                         ZeroCCDataReloc dr = {.data_patch_offset = data_patch_off + tgt.abs_off};
                         addr = (ZcInitNamedAddr){rgv, rsl, path.end, addoff, scale};
                         zc_set_named_addr_reloc(c, &dr, &addr, true);
@@ -2546,7 +2546,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                     }
                 } else {
                     /* Extern object or function symbol */
-                    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                    if (zc_data_reloc_room(c)) {
                         ZeroCCDataReloc dr = {0};
                         dr.data_patch_offset = data_patch_off + tgt.abs_off;
                         dr.target_kind = (rfn && !rfn->is_object) ? 3 : 2;
@@ -2590,7 +2590,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_RBRACKET) c->lex.token_pos++;
                 if (n > 0) addoff = (size_t)(n * resz);
             }
-            if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+            if (zc_data_reloc_room(c)) {
                 ZeroCCDataReloc dr = {0};
                 dr.data_patch_offset = data_patch_off + tgt.abs_off;
                 if (rsl) {
@@ -2615,7 +2615,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             snprintf(fnm, sizeof(fnm), "%s", c->lex.tokens[c->lex.token_pos].str_val);
             ZeroCCFunction *rfn = zero_cc_find_function(c, fnm);
             c->lex.token_pos++;
-            if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+            if (zc_data_reloc_room(c)) {
                 ZeroCCDataReloc dr = {0};
                 dr.data_patch_offset = data_patch_off + tgt.abs_off;
                 dr.target_kind = (rfn && rfn->is_object) ? 2 : 3;
@@ -2680,7 +2680,7 @@ static void zc_emit_brace_init_global_impl(ZeroCCCompiler *c, ZeroCCType obj_typ
             snprintf(fnm, sizeof(fnm), "%s", c->lex.tokens[c->lex.token_pos].str_val);
             ZeroCCFunction *rfn = zero_cc_find_function(c, fnm);
             c->lex.token_pos++;
-            if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+            if (zc_data_reloc_room(c)) {
                 ZeroCCDataReloc dr = {0};
                 dr.data_patch_offset = data_patch_off + tgt.abs_off;
                 dr.target_kind = (rfn && rfn->is_object) ? 2 : 3;
@@ -3417,7 +3417,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                         (c->lex.token_pos >= c->lex.token_count ||
                          c->lex.tokens[c->lex.token_pos].type == TK_COMMA ||
                          c->lex.tokens[c->lex.token_pos].type == TK_RBRACE)) {
-                        if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                        if (zc_data_reloc_room(c)) {
                             ZeroCCDataReloc adr = {0};
                             adr.data_patch_offset = sym->static_data_offset + off;
                             adr.target_kind = 1;
@@ -3436,7 +3436,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
                         (c->lex.token_pos >= c->lex.token_count ||
                          c->lex.tokens[c->lex.token_pos].type == TK_COMMA ||
                          c->lex.tokens[c->lex.token_pos].type == TK_RBRACE)) {
-                        if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) {
+                        if (zc_data_reloc_room(c)) {
                             ZeroCCDataReloc adr = {0};
                             adr.data_patch_offset = sym->static_data_offset + off;
                             adr.target_kind = afn->is_object ? 2 : 3;
@@ -3502,7 +3502,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
         if (zc_init_scalar_conditional_ptr(c, sym->static_data_offset)) return true;
         if (zc_eval_static_init_address(c, ZC_INIT_ADDR_LOCAL_SCALAR, &shared_addr)) {
             if (shared_addr.kind != ZC_INIT_ADDR_INVALID_OFFSET &&
-                c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return false;
+                !zc_data_reloc_room(c)) return false;
             size_t cap_end = sym->static_data_offset + 8;
             if (cap_end > c->out.data_section.length) {
                 zero_cc_buf_ensure(&c->out.data_section, cap_end - c->out.data_section.length);
@@ -3544,7 +3544,7 @@ static bool zc_static_local_write_init(ZeroCCCompiler *c, ZeroCCSym *sym) {
             ZeroCCDataReloc pending = { .data_patch_offset = sym->static_data_offset,
                 .target_global_idx = -1 };
             ZcInitStringAddr string = {0};
-            ZeroCCDataReloc *dr = c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS
+            ZeroCCDataReloc *dr = zc_data_reloc_room(c)
                 ? &pending : NULL;
             size_t cap_end = sym->static_data_offset + 8;
             if (c->out.data_section.length < cap_end) {

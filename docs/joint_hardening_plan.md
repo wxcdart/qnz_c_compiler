@@ -1339,7 +1339,12 @@ found by the same matrix and present before the fix:
   side is a captured 64-bit or computed value. (Sprint 1615: any read of a
   captured 64-bit integer was wrong on ARM, Thumb and RV32.)
 - ARM `-O2`: a very large translation unit of float `op=` tests crashes part way
-  through.
+  through. (Sprint 1619: not ARM and not float. Past 16384 string or constant
+  references the later ones were left unpatched on every ISA, and static pointer
+  initializers past 16384 the same. The caps are now 32768 and a full table is a
+  compile error.)
+- Open: ELF writer relocation symbol indices are 16-bit, so an object with more
+  than 65535 symbols would wrap. Not reproduced.
 - riscv64 has the same `jal`-only reach limit as RV32.
 
 Sprint 1607 took the call reach limit on both. It was worse than a link error:

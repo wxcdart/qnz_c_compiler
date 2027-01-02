@@ -608,13 +608,33 @@ typedef struct ZeroCCCompiler {
  * the drop must surface as a clean compile error instead of vanishing.
  * Callers keep their silent-drop guard so the rest of the TU still emits
  * and the user gets exactly one clear diagnostic. */
-static inline void zero_cc_reloc_overflow_note(ZeroCCCompiler *c) {
+static inline void zc_reloc_capacity_note(ZeroCCCompiler *c, const char *kind,
+                                          int limit) {
     if (c->out.reloc_overflow_reported) return;
     c->out.reloc_overflow_reported = 1;
     c->diag.had_error = 1;
     snprintf(c->diag.error_msg, sizeof(c->diag.error_msg),
-             "too many relocations in this translation unit (limit %d); "
-             "split the file into smaller units", (int)ZERO_CC_MAX_RELOCS);
+             "too many %s in this translation unit (limit %d); "
+             "split the file into smaller units", kind, limit);
+}
+
+static inline void zero_cc_reloc_overflow_note(ZeroCCCompiler *c) {
+    zc_reloc_capacity_note(c, "relocations", ZERO_CC_MAX_RELOCS);
+}
+
+/* Every append to str_relocs / data_relocs asks here first. A full table is a
+ * compile error: skipping the entry leaves the reference unpatched. */
+static inline bool zc_str_reloc_room(ZeroCCCompiler *c) {
+    if (c->out.str_reloc_count < ZERO_CC_MAX_STR_RELOCS) return true;
+    zc_reloc_capacity_note(c, "string and constant references",
+                           ZERO_CC_MAX_STR_RELOCS);
+    return false;
+}
+
+static inline bool zc_data_reloc_room(ZeroCCCompiler *c) {
+    if (c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS) return true;
+    zc_reloc_capacity_note(c, "pointer initializers", ZERO_CC_MAX_DATA_RELOCS);
+    return false;
 }
 
 /* Forward declaration for self-referential struct */

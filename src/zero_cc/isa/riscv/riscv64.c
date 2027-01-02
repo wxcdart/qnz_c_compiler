@@ -818,7 +818,7 @@ static void riscv64_emit_lea_rip(ZeroCCCompiler *c, int dst, size_t rodata_offse
     riscv_emit_u32(c, rv64_AUIPC(RV_REG(dst), 0));
     size_t patch_pos = me_get_offset(c);
     riscv_emit_u32(c, rv64_I(RV_REG(dst), RV_REG(dst), 0, 0, 0x13));
-    if (c->out.str_reloc_count < ZERO_CC_MAX_STR_RELOCS) {
+    if (zc_str_reloc_room(c)) {
         c->out.str_relocs[c->out.str_reloc_count].text_patch_offset = patch_pos;
         c->out.str_relocs[c->out.str_reloc_count].rodata_offset = rodata_offset;
         c->out.str_relocs[c->out.str_reloc_count].dst_reg = dst;

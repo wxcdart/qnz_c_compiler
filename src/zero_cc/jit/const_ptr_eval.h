@@ -353,7 +353,7 @@ static inline int zc_eval_const_ptr_expr(ZeroCCCompiler *c, ZCPAddr *out, int64_
 /* Translate one accepted result into the existing relocation encoding. */
 static inline void zc_cpe_record_addr(ZeroCCCompiler *c, const ZCPAddr *addr,
                                       size_t patch) {
-    if (c->out.data_reloc_count >= ZERO_CC_MAX_DATA_RELOCS) return;
+    if (!zc_data_reloc_room(c)) return;
     ZeroCCDataReloc dr = {.data_patch_offset = patch, .target_global_idx = -1};
     if (addr->kind == 0) {
         ZcInitStringAddr string = addr->string;

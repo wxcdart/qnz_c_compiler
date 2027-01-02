@@ -48,7 +48,7 @@ typedef enum {
  * even when an older adapter would have run out of relocation slots. */
 static inline void zc_record_init_string_addr(ZeroCCCompiler *c, const ZcInitStringAddr *addr,
                                               size_t patch, ZcInitStringLayout layout) {
-    bool has_slot = c->out.data_reloc_count < ZERO_CC_MAX_DATA_RELOCS;
+    bool has_slot = zc_data_reloc_room(c);
     if (!has_slot && layout != ZC_INIT_STRING_KEEP_LITERAL) return;
     size_t rodata = zc_emit_token_string(&c->out.rodata_section, addr->literal);
     if (!has_slot) return;

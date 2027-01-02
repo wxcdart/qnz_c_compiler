@@ -28,8 +28,8 @@
  * overflow used to be a SILENT drop (unpatched imm64 -> segfault).
  * Dropped relocs now also report via zero_cc_reloc_overflow_note(). */
 #define ZERO_CC_MAX_RELOCS         65536
-#define ZERO_CC_MAX_STR_RELOCS     16384
-#define ZERO_CC_MAX_DATA_RELOCS    16384
+#define ZERO_CC_MAX_STR_RELOCS     32768
+#define ZERO_CC_MAX_DATA_RELOCS    32768
 #define ONCE_FILES_MAX 64
 
 
