@@ -4,7 +4,7 @@ title: zero_rt, ZeroCC Freestanding Runtime
 description: Freestanding Linux and bare-metal archives, compiler helper ABIs, entry routing, and how the bundled musl runtime differs.
 resource: zero-rt
 tags: [zero-rt, runtime, freestanding, heap, stdio, ryu, zero-cc-link, phase-0]
-timestamp: 2027-01-02T10:09:22Z
+timestamp: 2027-01-02T11:41:37Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -414,3 +414,9 @@ volatile flag under `__ARM_ARCH_6M__`, because ARMv6-M has no exclusives.
 
 M0 programs that use `float` or `double` (Sprint 1644) take the `__aeabi`
 helpers from `libgcc.a`. The archive has no floating-point math.
+
+Since Sprint 1649 the semihosting writer opens `:tt` for stdout and stderr
+before writing, and a 32-bit exit uses `SYS_EXIT_EXTENDED` so the status
+reaches the host. Before that, QEMU system emulation showed no output and
+exited 1 whatever the status. This applies to every bare-metal archive.
+`make test-armv6m-boot` checks it on Cortex-M0.

@@ -25,10 +25,28 @@ long __builtin_zerocc_semihosting(long op, void *arg);
 
 static uintptr_t s_bm_brk_cur = 0;
 
+/* A semihosting host only accepts handles it opened: ":tt" in write mode is
+ * stdout and in append mode is stderr. A failed open keeps the raw fd. */
+static long semihosting_console(int fd) {
+    static long handle[2];
+    static int opened[2];
+    int err = fd == 2;
+    if (!opened[err]) {
+        long args[3];
+        args[0] = (long)(uintptr_t)":tt";
+        args[1] = err ? 8 : 4;
+        args[2] = 3;
+        long h = __builtin_zerocc_semihosting(0x01 /* SYS_OPEN */, args);
+        handle[err] = h < 0 ? (err ? 2 : 1) : h;
+        opened[err] = 1;
+    }
+    return handle[err];
+}
+
 int zeroc_rt_write(int fd, const void *buf, uint64_t count) {
     if (g_baremetal_semihosting) {
         long args[3];
-        args[0] = (long)(fd == 2 ? 2 : 1);
+        args[0] = semihosting_console(fd);
         args[1] = (long)(uintptr_t)buf;
         args[2] = (long)count;
         long not_written = __builtin_zerocc_semihosting(0x05 /* SYS_WRITE */, args);
@@ -84,7 +102,9 @@ void zeroc_rt_exit_group(int code) {
         long args[2];
         args[0] = 0x20026; /* ADP_Stopped_ApplicationExit */
         args[1] = (long)code;
-        __builtin_zerocc_semihosting(0x18 /* SYS_EXIT */, args);
+        /* On 32-bit, SYS_EXIT takes only a reason, so the status would be
+         * lost; SYS_EXIT_EXTENDED takes the same block as 64-bit SYS_EXIT. */
+        __builtin_zerocc_semihosting(sizeof(long) == 4 ? 0x20 : 0x18, args);
     }
 
     for (;;) { }

@@ -445,7 +445,7 @@ jobs:
           ubuntu_apt install -y --no-install-recommends make binutils python3 qemu-user-static \
             gcc-arm-linux-gnueabihf libc6-dev-armhf-cross gcc-riscv64-linux-gnu gcc-riscv64-unknown-elf \
             gcc-aarch64-linux-gnu libc6-dev-arm64-cross libc6-dev-riscv64-cross \
-            gcc-arm-none-eabi libnewlib-arm-none-eabi
+            gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm
 
       - name: Build ZeroCC and Linux runtime archives
         run: |
@@ -488,6 +488,7 @@ jobs:
         run: |
           make test-armv6m-lower
           make test-armv6m-exec
+          make test-armv6m-boot
 
       - name: AArch32 fixed integer-pair split-TU interop
         run: sh test/abi_interop/aarch32/capturing_i64_tail/run.sh

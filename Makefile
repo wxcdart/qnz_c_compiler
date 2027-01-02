@@ -490,6 +490,10 @@ test-armv6m-lower:
 test-armv6m-exec: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt_baremetal_v6m.a
 	@python3 test/armv6m_lower/exec.py
 
+.PHONY: test-armv6m-boot
+test-armv6m-boot: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt_baremetal_v6m.a
+	@python3 test/armv6m_lower/boot.py
+
 # Target AddressSanitizer host runtime for JIT --run (Sprint 256)
 JIT_ASAN_OBJ := $(BUILD_DIR)/obj/zero_rt/jit_asan.o
 $(JIT_ASAN_OBJ): zero_rt/jit/asan_host.c zero_rt/core/asan.h $(ZC_CC)

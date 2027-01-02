@@ -1240,8 +1240,8 @@ unaligned and packed access, and `-g`.
 1643 added the M0 runtime archive and 1644 soft float. Left now: `-S`,
 linking, unaligned and packed access, and `-g`. 1645 runs the armv6m tests in
 hosted CI. 1646 added packed and `#pragma pack` structs and 1648 added `-g` (no
-`.debug_frame` yet, so M0 backtraces stop at one frame). `-S` and linking
-remain.
+`.debug_frame` yet, so M0 backtraces stop at one frame). 1649 boots an image
+on QEMU `micro:bit`. `-S` and linking remain.
 
 Notes from the 15e-15h review, to apply in those slices:
 - 15f and 15g share one lowering for cores without hardware divide or multiply.

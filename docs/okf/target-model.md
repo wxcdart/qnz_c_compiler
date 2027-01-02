@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-02T11:22:06Z
+timestamp: 2027-01-02T11:41:37Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -84,8 +84,10 @@ replaces it.
   `zero_rt_baremetal_v6m.a` (Sprint 1643) has startup, UART, OS layer, exit,
   errno, string and heap; there is no M0 float math, stdio, int128 or atomics build.
   Its heap lock is a plain flag, safe against interrupts on one core, not
-  against preemptive threads. Its semihosting output and board startup are
-  untested. Atomic loads, stores and barriers work;
+  against preemptive threads. Since Sprint 1649, `make test-armv6m-boot` boots it on QEMU's
+  `micro:bit` machine with a test vector table and linker script, prints through
+  semihosting and exits with a status. `zero_rt` ships neither a vector table
+  nor a linker script, and nothing has run on a board. Atomic loads, stores and barriers work;
   read-modify-write needs exclusives that ARMv6-M lacks and is an error.
   ZeroCC ignores an `aligned(1)` typedef on every target (GCC lowers the
   alignment), so a misaligned pointer of such a type faults on M0 unless the

@@ -749,7 +749,7 @@ def run_rv32_sim(elf_path, max_cycles=1000000):
                     for k in range(cnt):
                         uart_tx.append(chr(read8(buf + k)))
                     regs[10] = 0
-                elif op == 0x18: # SYS_EXIT
+                elif op in (0x18, 0x20): # SYS_EXIT, SYS_EXIT_EXTENDED
                     break
                 next_pc = pc + 8
             elif insn == 0x10500073 or insn == 0x00000073 or insn == 0x00100073:

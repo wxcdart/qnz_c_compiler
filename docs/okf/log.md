@@ -4,11 +4,17 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-02T11:22:06Z
+timestamp: 2027-01-02T11:41:37Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
+
+## 2027-01-02 — Updated `zero-rt.md`
+- Sprint 1649: semihosting output and exit status.
+
+## 2027-01-02 — Updated `target-model.md`
+- Sprint 1649: Cortex-M0 boot check.
 
 ## 2027-01-02 — Updated `target-model.md`
 - Sprint 1648: -g on Cortex-M0.

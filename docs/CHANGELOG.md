@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1649: Fix bare-metal semihosting. Output now appears and a 32-bit
+  program's exit status reaches the host. A Cortex-M0 image boots on QEMU's
+  micro:bit (`make test-armv6m-boot`).
+
 - Sprint 1648: Joint 15g. Cortex-M0 objects accept `-g`. Backtraces there stop
   at the current function.
 
