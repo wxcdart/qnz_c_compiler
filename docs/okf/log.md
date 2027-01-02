@@ -17,6 +17,9 @@ status: active
 - Sprint 1625: RV32 without `M` calls libgcc-named multiply and divide helpers.
 
 ## 2027-01-02 — Updated `global-data-relocs.md`
+- Sprint 1627: Joint 10.5b AArch32 PIC REL32 pool + .data.rel.ro.
+
+## 2027-01-02 — Updated `global-data-relocs.md`
 - Sprint 1626: Joint 10.5a PIC/PIE predefined macro levels.
 
 ## 2027-01-02 — Updated `global-data-relocs.md`

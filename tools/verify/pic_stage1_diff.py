@@ -786,6 +786,29 @@ def main():
                and "__PIE__" not in r_m0.stdout,
                f"rc={r_m0.returncode}")
 
+        # Joint 10.5b: AArch32 local/rodata REL32 pool + .data.rel.ro
+        a32_loc_c = td_path / "a32_loc.c"
+        a32_loc_c.write_text(
+            "static int loc = 11;\n"
+            "static int one(int x) { return x + 1; }\n"
+            "static int (*const tbl[])(int) = {one};\n"
+            "const char *const names[] = {\"a\", \"bb\"};\n"
+            "const char *banner(void) { return \"hi\"; }\n"
+            "int get(void) { return loc + names[1][0] + (tbl[0] != 0); }\n"
+            "double pi(void) { return 3.25; }\n")
+        for mode in ([], ["-mthumb"]):
+            tag = "thumb" if mode else "arm"
+            a32_o = td_path / f"a32_loc_{tag}.o"
+            r_o = run([zerocc, "--target", "aarch32", *mode, "-fPIC", "-c",
+                       str(a32_loc_c), "-o", str(a32_o)])
+            rel = run(["readelf", "-r", str(a32_o)]).stdout if r_o.returncode == 0 else ""
+            secs = run(["readelf", "-W", "-S", str(a32_o)]).stdout if r_o.returncode == 0 else ""
+            record(f"aarch32-pic-local-rel32-{tag}",
+                   r_o.returncode == 0 and "R_ARM_REL32" in rel
+                   and "loc" in rel and ".rodata" in rel
+                   and ".data.rel.ro.local" in secs and ".data.rel.ro" in secs,
+                   f"rc={r_o.returncode} rel={rel!r} secs={secs!r}")
+
         r_ss = run([zerocc, "-shared", "-static", str(probe_c), "-o", str(td_path / "bad1.so")])
         record("shared-static-refused",
                r_ss.returncode != 0 and "-shared and -static cannot be used together" in r_ss.stderr,

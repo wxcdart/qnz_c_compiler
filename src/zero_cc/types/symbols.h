@@ -118,6 +118,7 @@ typedef struct ZeroCCAsmState {
     /* Current OP_CALL metadata (IRCallMeta *) during -S emission. */
     const void *cur_call_meta;
     uint32_t san_check_seq;
+    uint32_t pic_pool_seq; /* Joint 10.5: unique .Lpic_* text pool labels */
     /* GNU __asm__ statement payloads (Sprint 135): the parser appends one
      * ZeroCCAsmStmt per non-empty template; NODE_ASM.int_val indexes this
      * array. Freed with the compiler. */

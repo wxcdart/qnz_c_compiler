@@ -1221,6 +1221,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
         }
     }
 
+    zc_assign_data_rel_ro(comp); /* Joint 10.5b */
     /* ---- Named sections: GNU __attribute__((section("name"))) & -fdata-sections ----
      * Objects placed in a named ELF section.  Their bytes are copied out of
      * data_section into a dedicated PROGBITS section (NOBITS for BSS-like),
@@ -1702,21 +1703,16 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                           a64_got ? 311 /* R_AARCH64_ADR_GOT_PAGE */ : 275 /* R_AARCH64_ADR_PREL_PG_HI21 */, 0);
                 elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx,
                                           a64_got ? 312 /* R_AARCH64_LD64_GOT_LO12_NC */ : 277 /* R_AARCH64_ADD_ABS_LO12_NC */, 0);
+            } else if (comp->tgt.isa == ISA_AARCH32 && r->addr_mat_kind >= ZC_ADDR_RIP_REL) {
+                elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx,
+                    r->addr_mat_kind == ZC_ADDR_GOT_PCREL ? 96 : 3, comp->tgt.is_thumb ? -8 : -12);
             } else if (comp->tgt.isa == ISA_AARCH32 && r->text_patch_offset >= 4) {
                 uint16_t hi_sec = text_idx; uint64_t hi_off = r->text_patch_offset - 4;
                 resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, r->text_patch_offset - 4, &hi_sec, &hi_off);
-                /* AArch32: movw at (patch_offset - 4) gets R_ARM_MOVW_ABS_NC (43) or R_ARM_THM_MOVW_ABS_NC (47),
-                 * movt at patch_offset gets R_ARM_MOVT_ABS (44) or R_ARM_THM_MOVT_ABS (48). */
-                elf_writer_add_relocation(&elf_ctx, hi_sec,
-                                          hi_off,
-                                          symbol_idx,
-                                          comp->tgt.is_thumb ? 47 /* R_ARM_THM_MOVW_ABS_NC */ : 43 /* R_ARM_MOVW_ABS_NC */,
-                                          0);
-                elf_writer_add_relocation(&elf_ctx, cur_sec,
-                                          cur_off,
-                                          symbol_idx,
-                                          comp->tgt.is_thumb ? 48 /* R_ARM_THM_MOVT_ABS */ : 44 /* R_ARM_MOVT_ABS */,
-                                          0);
+                elf_writer_add_relocation(&elf_ctx, hi_sec, hi_off, symbol_idx,
+                                          comp->tgt.is_thumb ? 47 : 43, 0);
+                elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx,
+                                          comp->tgt.is_thumb ? 48 : 44, 0);
             } else if (comp->tgt.isa == ISA_X86_64 && r->addr_mat_kind == ZC_ADDR_RIP_REL) {
                 elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx, 2 /* R_X86_64_PC32 */, -4);
             } else if (comp->tgt.isa == ISA_X86_64 && r->addr_mat_kind == ZC_ADDR_GOT_PCREL) {
@@ -1779,6 +1775,9 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                       rodata_symbol_idx,
                                       277 /* R_AARCH64_ADD_ABS_LO12_NC */,
                                       (int64_t)sr->rodata_offset);
+        } else if (comp->tgt.isa == ISA_AARCH32 && sr->addr_mat_kind == ZC_ADDR_RIP_REL) {
+            elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, rodata_symbol_idx, 3,
+                                      (int64_t)sr->rodata_offset + (comp->tgt.is_thumb ? -8 : -12));
         } else if (comp->tgt.isa == ISA_AARCH32 && sr->text_patch_offset >= 4) {
             uint16_t hi_sec = text_idx; uint64_t hi_off = sr->text_patch_offset - 4;
             resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, sr->text_patch_offset - 4, &hi_sec, &hi_off);

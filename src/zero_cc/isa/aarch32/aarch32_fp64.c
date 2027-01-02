@@ -210,6 +210,11 @@ void aarch32_emit_fp_cvtsi2ss(ZeroCCCompiler *c, int dst, int src) {
 /* VFP Load Double from rodata: LDR dD, =address (via literal pool) */
 void aarch32_emit_load_fp_rodata(ZeroCCCompiler *c, int dst_reg, size_t rodata_offset) {
     int scratch = 12; /* r12 (IP) */
+    if (c->opts.pic_mode) {
+        zc_arm_pic_lea_rodata(c, scratch, rodata_offset);
+        aarch32_emit_load_fp(c, dst_reg, scratch, 0);
+        return;
+    }
     uint32_t r = (uint32_t)(scratch & 0xF);
     uint16_t lo16 = (uint16_t)(rodata_offset & 0xFFFF);
     uint16_t hi16 = (uint16_t)((rodata_offset >> 16) & 0xFFFF);

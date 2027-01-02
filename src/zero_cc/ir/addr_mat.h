@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "zero_cc/types/types.h"
 #include "zero_cc/types/global_vars.h"
@@ -135,7 +136,68 @@ static inline ZcAddrMatClass zc_classify_addr_mat(const ZeroCCCompiler *c,
             ? ZC_ADDR_RIP_REL
             : ZC_ADDR_GOT_PCREL;
     }
+    /* Joint 10.5b: AArch32 local/hidden/non-preemptible symbols use a
+     * literal-pool R_ARM_REL32; preemptible/extern stay absolute until
+     * 10.5c adds R_ARM_GOT_PREL. */
+    if (c->tgt.isa == ISA_AARCH32 && c->opts.pic_mode &&
+        zc_symbol_uses_pcrel_pic(c, symbol_name))
+        return ZC_ADDR_RIP_REL;
     return ZC_ADDR_ABS64;
+}
+
+/* Joint 10.5: AArch32 text literal-pool address materialization.
+ * ARM: ldr rd,.Lpool; b done; .word target-(add+8); add rd,rd,pc.
+ * Thumb: ldr rd,.Lpool; b.w done; .word target-(add+4); add rd,pc
+ * (add reads pc as add+4; pool is 4-aligned by .p2align). With got,
+ * the word is target(GOT_PREL)+(. -(add+bias)) and a final ldr rd,[rd]
+ * dereferences the GOT slot, so member offsets apply after the load. */
+static inline void zc_arm_emit_pic_pool_asm(ZeroCCCompiler *c, FILE *out,
+                                            const char *dst_name,
+                                            const char *target, bool got) {
+    uint32_t n = c->asm_st.pic_pool_seq++;
+    int bias = c->tgt.is_thumb ? 4 : 8;
+    fprintf(out, "\tldr\t%s, .Lpic_pool_%u\n", dst_name, n);
+    fprintf(out, "\t%s\t.Lpic_done_%u\n", c->tgt.is_thumb ? "b.w" : "b", n);
+    fprintf(out, "\t.p2align\t2\n.Lpic_pool_%u:\n", n);
+    if (got)
+        fprintf(out, "\t.word\t%s(GOT_PREL) + (. - (.Lpic_add_%u + %d))\n",
+                target, n, bias);
+    else
+        fprintf(out, "\t.word\t%s - (.Lpic_add_%u + %d)\n", target, n, bias);
+    fprintf(out, ".Lpic_add_%u:\n", n);
+    if (c->tgt.is_thumb) fprintf(out, "\tadd\t%s, pc\n", dst_name);
+    else fprintf(out, "\tadd\t%s, %s, pc\n", dst_name, dst_name);
+    if (got) fprintf(out, "\tldr\t%s, [%s]\n", dst_name, dst_name);
+    fprintf(out, ".Lpic_done_%u:\n", n);
+}
+
+/* Joint 10.5b: const globals carrying relocated pointers go to
+ * .data.rel.ro(.local) under AArch32 PIC so load-time patching never
+ * writes .rodata (TEXTREL). Explicit section attributes are kept;
+ * -fdata-sections .rodata.<name> is overridden. */
+static inline void zc_assign_data_rel_ro(ZeroCCCompiler *c) {
+    if (c->tgt.isa != ISA_AARCH32 || !c->opts.pic_mode) return;
+    for (size_t i = 0; i < c->syms.global_var_count; i++) {
+        ZeroCCGlobalVar *gv = &c->syms.global_vars[i];
+        bool obj_const = gv->type.is_const ||
+            (gv->type.tag == TYPE_ARRAY && gv->type.base && gv->type.base->is_const);
+        if (!gv->name[0] || !obj_const || gv->is_bss || gv->is_tls ||
+            gv->is_rodata || gv->alias_target[0] || gv->lto_eliminated ||
+            gv->is_extern)
+            continue;
+        if (gv->section[0] &&
+            !(c->opts.data_sections && strncmp(gv->section, ".rodata.", 8) == 0))
+            continue;
+        bool relocated = false;
+        for (size_t r = 0; r < c->out.data_reloc_count; r++) {
+            size_t at = c->out.data_relocs[r].data_patch_offset;
+            if (at >= gv->data_offset && at < gv->data_offset + gv->size)
+                relocated = true;
+        }
+        if (relocated)
+            snprintf(gv->section, sizeof(gv->section), "%s",
+                     gv->is_static ? ".data.rel.ro.local" : ".data.rel.ro");
+    }
 }
 
 /* Raw x86-64 OP_MOV_GLOBAL emission using zc_classify_addr_mat().

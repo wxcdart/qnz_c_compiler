@@ -706,6 +706,7 @@ static void aarch32_emit_vla_alloc(ZeroCCCompiler *c, int dst_reg, int size_reg)
  * RIP-relative addressing for string literals
  * ========================================================================= */
 static void aarch32_emit_lea_rip(ZeroCCCompiler *c, int dst_reg, size_t rodata_offset) {
+    if (c->opts.pic_mode) { zc_arm_pic_lea_rodata(c, dst_reg, rodata_offset); return; }
     uint32_t r = (uint32_t)(dst_reg & 0xF);
     uint16_t lo16 = (uint16_t)(rodata_offset & 0xFFFF);
     uint16_t hi16 = (uint16_t)((rodata_offset >> 16) & 0xFFFF);

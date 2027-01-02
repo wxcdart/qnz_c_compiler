@@ -584,6 +584,7 @@ typedef struct {
     size_t text_patch_offset;
     size_t rodata_offset;
     int dst_reg;  /* Destination register for FP immediate loads */
+    uint8_t addr_mat_kind; /* ZcAddrMatClass (Joint 10.5 AArch32 PIC pool) */
 } ZeroCCStringReloc;
 
 /* Relocation for a pointer in .data that must be patched to address either

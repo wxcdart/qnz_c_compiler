@@ -619,15 +619,23 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 const char *symbol_name = (const char *)(intptr_t)instr->imm64;
                 ZcAddrMatClass addr_cls = ZC_ADDR_ABS64;
                 size_t reloc_field = zc_target_text_sym_reloc_field(c);
+                size_t patch_off = 0; bool have_patch = false;
                 if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                     zc_rv_emit_mov_global_raw(c, phys_dst, symbol_name, &addr_cls);
                 } else if (c->tgt.isa == ISA_AARCH64) {
                     zc_a64_emit_mov_global_raw(c, phys_dst, symbol_name, &addr_cls);
                 } else if (c->tgt.isa == ISA_AARCH32) {
-                    /* AArch32: movw dst, #0; movt dst, #0 */
-                    uint32_t r = (uint32_t)(phys_dst & 0xF);
-                    arm32_emit_u32(c, 0xE3000000u | (r << 12));
-                    arm32_emit_u32(c, 0xE3400000u | (r << 12));
+                    addr_cls = zc_classify_addr_mat(c, symbol_name, false);
+                    if (addr_cls == ZC_ADDR_RIP_REL || addr_cls == ZC_ADDR_GOT_PCREL) {
+                        patch_off = zc_arm_emit_pic_pool(c, phys_dst,
+                            addr_cls == ZC_ADDR_GOT_PCREL,
+                            c->tgt.is_thumb ? -8 : -12);
+                        have_patch = true;
+                    } else { /* movw dst, #0; movt dst, #0 */
+                        uint32_t r = (uint32_t)(phys_dst & 0xF);
+                        arm32_emit_u32(c, 0xE3000000u | (r << 12));
+                        arm32_emit_u32(c, 0xE3400000u | (r << 12));
+                    }
                 } else if (c->tgt.isa == ISA_X86_64) {
                     reloc_field = zc_x86_emit_mov_global_raw(c, phys_dst, symbol_name, &addr_cls);
                 } else if (BE(c)->core.emit_mov_imm) {
@@ -636,7 +644,7 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 if (c->out.reloc_count < ZERO_CC_MAX_RELOCS) {
                     ZeroCCReloc *r = &c->out.relocs[c->out.reloc_count++];
                     memset(r, 0, sizeof(*r));
-                    r->text_patch_offset = BE(c)->core.get_code_offset(c) - reloc_field;
+                    r->text_patch_offset = have_patch ? patch_off : BE(c)->core.get_code_offset(c) - reloc_field;
                     snprintf(r->target_symbol, sizeof(r->target_symbol), "%s", symbol_name);
                     r->addr_mat_kind = (uint8_t)addr_cls;
                 } else {

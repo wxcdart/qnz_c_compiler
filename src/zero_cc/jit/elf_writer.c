@@ -285,7 +285,7 @@ bool elf_writer_add_relocation(ElfWriterCtx* ctx, uint16_t section_idx,
      * linker overwrites the word with S + r_addend, so this is inert
      * there.  Without it `&arr[1]` in a static pointer array linked
      * through the system linker silently became `&arr[0]`. */
-    if (ctx->machine == ELF_MACHINE_ARM && rel_type == 2 /* R_ARM_ABS32 */ &&
+    if (ctx->machine == ELF_MACHINE_ARM && (rel_type == 2 || rel_type == 3 || rel_type == 96) &&
         section_idx >= 1 && section_idx <= (uint16_t)ctx->section_count) {
         ElfWriterSection *sec = &ctx->sections[section_idx - 1];
         if (sec->data && offset + 4 <= sec->size) {

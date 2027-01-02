@@ -44,6 +44,62 @@ static inline void thumb_emit_u32(ZeroCCCompiler *c, uint16_t hw1, uint16_t hw2)
     thumb_emit_u16(c, hw2);
 }
 
+/* Joint 10.5: inline literal-pool address materialization (no rGOT
+ * register, no function-end pool range limit, Thumb-1 reusable).
+ * ARM (dst r0-r12): ldr rd,[pc,#0]; b done; .word addend;
+ * add rd,rd,pc; [ldr rd,[rd] if got]. Pool addend -12 makes the
+ * R_ARM_REL32/R_ARM_GOT_PREL result plus pc-at-add equal the target
+ * (or its GOT slot). Thumb (dst r0-r7): ldr rd,[pc,#4]; b.w done;
+ * [nop pad]; .word addend; add rd,pc; [ldr rd,[rd]]. Addend -8.
+ * Returns the pool word offset for the relocation. */
+static inline size_t zc_arm_emit_pic_pool(ZeroCCCompiler *c, int dst,
+                                          bool got, int32_t addend) {
+    uint32_t rd = (uint32_t)(dst & 0xF);
+    size_t pool;
+    if (!c->tgt.is_thumb) {
+        arm32_emit_u32(c, 0xE59F0000u | (rd << 12));       /* ldr rd,[pc,#0] */
+        arm32_emit_u32(c, 0xEA000000u | (got ? 2u : 1u));  /* b done */
+        pool = me_get_offset(c);
+        for (int b = 0; b < 4; b++) me_emit_u8(c, (uint8_t)((uint32_t)addend >> (8 * b)));
+        arm32_emit_u32(c, 0xE08F0000u | (rd << 12) | rd);  /* add rd,rd,pc */
+        if (got) arm32_emit_u32(c, 0xE5900000u | (rd << 16) | (rd << 12));
+        return pool;
+    }
+    size_t start = me_get_offset(c);
+    bool pad = (start & 3) == 0;
+    thumb_emit_u16(c, (uint16_t)(0x4800u | (rd << 8) | 1u)); /* ldr rd,[pc,#4] */
+    size_t seq = 2 + 4 + (pad ? 2 : 0) + 4 + 2 + (got ? 2 : 0);
+    int32_t diff = (int32_t)seq - 6;                         /* b.w to done */
+    thumb_emit_u32(c, 0xF000, (uint16_t)(0xB800u | ((diff >> 1) & 0x7FF)));
+    if (pad) thumb_emit_u16(c, 0xBF00);                      /* nop */
+    pool = me_get_offset(c);
+    for (int b = 0; b < 4; b++) me_emit_u8(c, (uint8_t)((uint32_t)addend >> (8 * b)));
+    thumb_emit_u16(c, (uint16_t)(0x4478u | rd));             /* add rd,pc */
+    if (got) thumb_emit_u16(c, (uint16_t)(0x6800u | (rd << 3) | rd));
+    return pool;
+}
+
+/* Joint 10.5b: PIC .rodata+off address into dst (Thumb: via pushed r3
+ * when dst is r12, the FP scratch). Records the REL32 string reloc. */
+static inline void zc_arm_pic_lea_rodata(ZeroCCCompiler *c, int dst,
+                                         size_t rodata_offset) {
+    bool via_r3 = c->tgt.is_thumb && dst > 7;
+    if (via_r3) thumb_emit_u16(c, 0xB408); /* push {r3} */
+    size_t pool = zc_arm_emit_pic_pool(c, via_r3 ? 3 : dst, false,
+        (int32_t)rodata_offset + (c->tgt.is_thumb ? -8 : -12));
+    if (zc_str_reloc_room(c)) {
+        c->out.str_relocs[c->out.str_reloc_count].text_patch_offset = pool;
+        c->out.str_relocs[c->out.str_reloc_count].rodata_offset = rodata_offset;
+        c->out.str_relocs[c->out.str_reloc_count].dst_reg = dst;
+        c->out.str_relocs[c->out.str_reloc_count].addr_mat_kind = 1; /* RIP_REL */
+        c->out.str_reloc_count++;
+    }
+    if (via_r3) {
+        thumb_emit_u16(c, (uint16_t)(0x4600u | ((dst & 8) << 4) | (3 << 3) | (dst & 7)));
+        thumb_emit_u16(c, 0xBC08); /* pop {r3} */
+    }
+}
+
 /* Condition codes (ARMv7-A): 0=EQ, 1=NE, 2=CS/HS, 3=CC/LO, 4=MI, 5=PL, 6=VS, 7=VC,
  * 8=HI, 9=LS, 10=GE, 11=LT, 12=GT, 13=LE, 14=AL, 15=NV */
 #define ARM_CC_EQ  0

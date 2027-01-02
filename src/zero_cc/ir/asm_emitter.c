@@ -791,6 +791,10 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tadrp\t%s, .Lrodata+%zu\n", dst_name, rodata_offset);
                 fprintf(out, "\tadd\t%s, %s, :lo12:.Lrodata+%zu\n", dst_name, dst_name, rodata_offset);
+            } else if (c->tgt.isa == ISA_AARCH32 && c->opts.pic_mode) {
+                char tgt[64];
+                snprintf(tgt, sizeof(tgt), ".Lrodata+%zu", rodata_offset);
+                zc_arm_emit_pic_pool_asm(c, out, dst_name, tgt, false);
             } else if (c->tgt.isa == ISA_AARCH32) {
                 if (rodata_offset == 0) {
                     fprintf(out, "\tmovw\t%s, #:lower16:.Lrodata\n", dst_name);
@@ -958,8 +962,14 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if (c->tgt.isa == ISA_AARCH64) {
                 zc_a64_emit_mov_global_asm(c, out, dst_name, symbol_name);
             } else if (c->tgt.isa == ISA_AARCH32) {
-                fprintf(out, "\tmovw\t%s, #:lower16:%s\n", dst_name, symbol_name);
-                fprintf(out, "\tmovt\t%s, #:upper16:%s\n", dst_name, symbol_name);
+                ZcAddrMatClass cls = zc_classify_addr_mat(c, symbol_name, false);
+                if (cls == ZC_ADDR_RIP_REL || cls == ZC_ADDR_GOT_PCREL)
+                    zc_arm_emit_pic_pool_asm(c, out, dst_name, symbol_name,
+                                             cls == ZC_ADDR_GOT_PCREL);
+                else {
+                    fprintf(out, "\tmovw\t%s, #:lower16:%s\n", dst_name, symbol_name);
+                    fprintf(out, "\tmovt\t%s, #:upper16:%s\n", dst_name, symbol_name);
+                }
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 zc_rv_emit_mov_global_asm(c, out, dst_name, symbol_name);
             } else {
@@ -2415,6 +2425,13 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
                 /* 8-byte double in rodata - load the d-lane, not s */
                 fprintf(out, "\tadrp\tx9, .Lrodata+%zu\n", rodata_offset);
                 fprintf(out, "\tldr\td%s, [x9, :lo12:.Lrodata+%zu]\n", dst_name + 1, rodata_offset);
+            } else if (c->tgt.isa == ISA_AARCH32 && c->opts.pic_mode) {
+                char tgt[64];
+                snprintf(tgt, sizeof(tgt), ".Lrodata+%zu", rodata_offset);
+                if (c->tgt.is_thumb) fprintf(out, "\tpush\t{r3}\n");
+                zc_arm_emit_pic_pool_asm(c, out, c->tgt.is_thumb ? "r3" : "r12", tgt, false);
+                if (c->tgt.is_thumb) fprintf(out, "\tmov\tr12, r3\n\tpop\t{r3}\n");
+                fprintf(out, "\tvldr\td%d, [r12]\n", phys_dst);
             } else if (c->tgt.isa == ISA_AARCH32) {
                 fprintf(out, "\tmovw\tr12, #:lower16:.Lrodata+%zu\n", rodata_offset);
                 fprintf(out, "\tmovt\tr12, #:upper16:.Lrodata+%zu\n", rodata_offset);

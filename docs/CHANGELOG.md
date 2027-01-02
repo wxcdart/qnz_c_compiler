@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1627: Joint 10.5b AArch32 PIC local/rodata addressing. Static,
+  hidden, and non-preemptible globals, string literals, and FP constant
+  pools use an inline literal pool (`R_ARM_REL32` + `add pc`, ARM and
+  Thumb-2, raw `-c` and text `-S`); relocated const tables move to
+  `.data.rel.ro` / `.data.rel.ro.local`. External/preemptible symbols
+  follow in 1628.
 - Sprint 1631: `tools/verify/abi_interop.py` now prints `[skip]` for scenarios
   the reference GCC cannot build (`_Float16`, `__bf16`,
   `__builtin_issignaling`) and for `s20_vzeroupper` below GCC 13. With GCC 11.4
