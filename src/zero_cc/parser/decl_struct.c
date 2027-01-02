@@ -2513,10 +2513,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
         st.align = head_align;
         st.size = (st.size + head_align - 1) / head_align * head_align;
     }
-    /* Members would be read with unaligned words, which fault on ARMv6-M. */
-    if (c->tgt.is_v6m && (is_packed || packed_layout))
-        diag_report_error_at_token(c, "ARMv6-M does not support packed or "
-                                      "#pragma pack structs yet");
+    /* ARMv6-M faults on unaligned words, so its accesses now check. */
+    if (is_packed || packed_layout) c->tgt.v6m_unaligned = true;
     c->default_pack = orig_pack;
     return st;
 }

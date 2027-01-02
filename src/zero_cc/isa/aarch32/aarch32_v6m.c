@@ -20,7 +20,7 @@ static void v6m_fail(ZeroCCCompiler *c, const char *what, uint32_t detail) {
 
 static void v6m_word(ZeroCCCompiler *c, uint32_t insn) {
     Armv6mSequence s;
-    if (zc_armv6m_lower(insn, &s)) v6m_put(c, &s);
+    if (zc_armv6m_lower(insn, c->tgt.v6m_unaligned, &s)) v6m_put(c, &s);
     else v6m_fail(c, "this operation", insn);
 }
 
@@ -92,7 +92,7 @@ void aarch32_emit_as_v6m(ZeroCCCompiler *c, uint32_t insn) {
         return;
     }
     Armv6mSequence s;
-    if (zc_armv6m_lower(insn, &s)) v6m_put(c, &s);
+    if (zc_armv6m_lower(insn, c->tgt.v6m_unaligned, &s)) v6m_put(c, &s);
     else v6m_fail(c, "this operation", insn);
 }
 

@@ -131,6 +131,34 @@ def memory_cases():
             yield base & 0x0FFFFFFF | cond << 28 | regs_list, (i % 16) << 28, regs()
 
 
+def unaligned_cases():
+    """LDR, LDRH, LDRSH, STR and STRH through misaligned addresses."""
+    rng = random.Random(1646)
+    # (bit22, load, sh, misc)
+    forms = [(0, 1, 0, 0), (0, 0, 0, 0), (0, 1, 1, 1), (0, 1, 3, 1), (0, 0, 1, 1)]
+    for byte, load, sh, misc in forms:
+        for i in range(96):
+            mode = i % 3            # 0 offset, 1 pre-index writeback, 2 post-index
+            up = (i // 6) % 2
+            use_sp = mode == 0 and i % 5 == 0
+            rn = 13 if use_sp else rng.choice(REGS)
+            rt = rng.choice([r for r in REGS if not (mode and r == rn)])
+            values = [rng.getrandbits(32) for _ in REGS]
+            if use_sp:
+                up = 1
+            else:
+                values[REGS.index(rn)] = f'window + {BASE_AT + i % 4}'
+            offset = rng.randrange(40)
+            cond = 14 if i % 4 else rng.randrange(14)
+            w = cond << 28 | (mode != 2) << 24 | up << 23 | (mode == 1) << 21 | load << 20
+            w |= rn << 16 | rt << 12
+            if misc:
+                w |= 0x90 | sh << 5 | 1 << 22 | (offset & 0xF0) << 4 | (offset & 15)
+            else:
+                w |= 1 << 26 | byte << 22 | offset
+            yield w, (i % 16) << 28, values
+
+
 def shift_extend_cases():
     rng = random.Random(1639)
     amounts = [0, 1, 2, 7, 31, 32, 33, 63, 255, 256, 0x120, 0xFFFFFF00, 0x80000001]
@@ -283,7 +311,7 @@ def check_disassembly(dis, enc):
     allowed = {'adds', 'adcs', 'ands', 'asrs', 'bics', 'cmn', 'cmp', 'eors', 'lsls', 'lsrs',
                'mov', 'movs', 'mrs', 'msr', 'muls', 'mvns', 'orrs', 'pop', 'push', 'sbcs', 'subs',
                'tst', 'nop', 'uxth', 'uxtb', 'sxth', 'sxtb', 'rors', 'ldr', 'str', 'ldrb', 'strb', 'ldrh', 'strh', 'ldrsb', 'ldrsh', 'add', 'sub', 'beq', 'bne', 'bcs', 'bcc', 'bmi', 'bpl', 'bvs',
-               'bvc', 'bhi', 'bls', 'bge', 'blt', 'bgt', 'ble'}
+               'bvc', 'bhi', 'bls', 'bge', 'blt', 'bgt', 'ble', 'b'}
     seen = {}
     case = None
     for line in dis.splitlines():
@@ -328,6 +356,11 @@ def main():
             '-I' + str(ROOT / 'src'), ROOT / 'test/armv6m_lower/probe.c',
             ROOT / 'src/zero_cc/isa/aarch32/armv6m_lower.c', '-o', harness)
         words = [w for w, _, _ in spec] + refused
+        # The same transfers, and misaligned ones, with the address check on.
+        any_spec = list(memory_cases()) + list(unaligned_cases())
+        any_rows = run(harness, '--any',
+                       data=''.join(f'{w:08x}\n' for w, _, _ in any_spec).encode()
+                       ).decode().splitlines()
         listing = run(harness, data=''.join(f'{w:08x}\n' for w in words).encode()).decode().splitlines()
         if len(listing) != len(words) or listing[len(spec):] != ['refused'] * len(refused):
             raise SystemExit('lowerer accepted an unsupported instruction or lost a response')
@@ -337,6 +370,11 @@ def main():
             if row == 'refused':
                 raise SystemExit(f'unexpected refusal on A32 0x{w:08x}')
             enc.append([int(h, 16) for h in row.split()])
+        for (w, _, _), row in zip(any_spec, any_rows, strict=True):
+            if row == 'refused':
+                raise SystemExit(f'unexpected refusal with address checks on A32 0x{w:08x}')
+            enc.append([int(h, 16) for h in row.split()])
+        spec += any_spec
         answers = []
         for thumb, arch, cpu in ((False, 'armv7-a', 'cortex-a15'), (True, 'armv6s-m', 'cortex-m0')):
             asm, obj, elf = wd / 'code.s', wd / 'code.o', wd / 'code'

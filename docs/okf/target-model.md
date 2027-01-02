@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-02T10:14:29Z
+timestamp: 2027-01-02T10:33:09Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -68,8 +68,11 @@ replaces it.
   double. On ARM, vector types also use FP registers and are refused.
 - ARMv6-M and ARMv8-M Baseline (`cortex-m0`, `m0plus`, `m1`, `m23`,
   `thumbv6m`) get ARMv6-M code for freestanding objects (Sprint 1640).
-  `-S`, `-g`, PIC, linking, hosted targets, hard float and packed or
-  `#pragma pack` structs are errors. `float` and `double` are soft float
+  `-S`, `-g`, PIC, linking, hosted targets and hard float are errors. Packed
+  and `#pragma pack` structs work since Sprint 1646: once a translation unit
+  declares one, each halfword or word load and store checks the address and
+  goes byte by byte when it is misaligned. An aligned one stays a single
+  access, so volatile registers keep their width. `float` and `double` are soft float
   (Sprint 1644), with the limits in the ARM soft float section below; the
   `__aeabi` helpers come from the same `libgcc.a`. Divide, modulo,
   long multiply and 64-bit divide and shifts call the libgcc/AEABI helpers
@@ -79,9 +82,11 @@ replaces it.
   errno, string and heap; there is no M0 float math, stdio, int128 or atomics build.
   Its heap lock is a plain flag, safe against interrupts on one core, not
   against preemptive threads. Its semihosting output and board startup are
-  untested. Atomic loads and barriers work; atomic stores and
-  read-modify-write need exclusives that ARMv6-M lacks and are errors. A typedef lowered to `aligned(1)` still produces a
-  word access, which faults. Checked by `make test-armv6m-exec` under QEMU
+  untested. Atomic loads, stores and barriers work;
+  read-modify-write needs exclusives that ARMv6-M lacks and is an error.
+  ZeroCC ignores an `aligned(1)` typedef on every target (GCC lowers the
+  alignment), so a misaligned pointer of such a type faults on M0 unless the
+  unit also declares a packed struct. Checked by `make test-armv6m-exec` under QEMU
   user mode, not on a board.
 
 Any M-profile request builds Thumb without `-mthumb`, and `-marm` with one is

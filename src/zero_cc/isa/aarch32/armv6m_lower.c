@@ -302,9 +302,44 @@ static unsigned count_bits(unsigned m) {
     return n;
 }
 
+/* LDR(H/SH) and STR(H) that also work on a misaligned address, as a packed
+ * member needs. An aligned one still makes the single access, so volatile
+ * registers keep their width. `t` is a spare low register. */
+static void access_any(Armv6mSequence *s, unsigned op, unsigned a, unsigned v,
+                       unsigned t) {
+    bool load = op == 0x6800u || op == 0x8800u || op == 0x5E00u;
+    unsigned bytes = (op == 0x6800u || op == 0x6000u) ? 4 : 2;
+    uint32_t direct = op == 0x5E00u ? 0x5E00u | (t << 6) : op;
+    /* lsls t,a,#30 or #31: Z is set when the address is aligned. */
+    emit(s, ((bytes == 4 ? 30u : 31u) << 6) | (a << 3) | t);
+    size_t to_bytes = s->count;
+    emit(s, 0); /* bne bytes */
+    if (op == 0x5E00u) emit(s, 0x2000u | (t << 8)); /* LDRSH: register form */
+    emit(s, direct | (a << 3) | v);
+    size_t to_end = s->count;
+    emit(s, 0); /* b done */
+    s->hw[to_bytes] = (uint16_t)(0xD100u | (s->count - to_bytes - 2));
+    if (load) {
+        emit(s, 0x7800u | ((bytes - 1) << 6) | (a << 3) | v);
+        if (op == 0x5E00u) emit(s, 0xB240u | (v << 3) | v); /* sxtb */
+        for (unsigned i = bytes - 1; i-- > 0;) {
+            emit(s, (8u << 6) | (v << 3) | v);          /* lsls v,#8 */
+            emit(s, 0x7800u | (i << 6) | (a << 3) | t); /* ldrb */
+            emit(s, 0x4300u | (t << 3) | v);            /* orrs */
+        }
+    } else {
+        emit(s, 0x7000u | (a << 3) | v);
+        for (unsigned i = 1; i < bytes; ++i) {
+            emit(s, 0x0800u | ((8u * i) << 6) | (v << 3) | t); /* lsrs */
+            emit(s, 0x7000u | (i << 6) | (a << 3) | t);        /* strb */
+        }
+    }
+    s->hw[to_end] = (uint16_t)(0xE000u | (s->count - to_end - 2));
+}
+
 /* Single transfers. The address is built in a low scratch register and the
  * access uses [addr]; flags are saved because building it sets them. */
-static bool lower_mem(Armv6mSequence *s, uint32_t w) {
+static bool lower_mem(Armv6mSequence *s, uint32_t w, bool any_address) {
     bool misc = (w & 0x0C000000u) == 0;
     bool pre = (w >> 24) & 1u, up = (w >> 23) & 1u, wb = (w >> 21) & 1u;
     bool load = (w >> 20) & 1u;
@@ -337,6 +372,8 @@ static bool lower_mem(Armv6mSequence *s, uint32_t w) {
     unsigned used = (1u << rt) | (1u << rn) | (reg ? 1u << rm : 0), mask = used;
     unsigned a = take_low(&mask), v = take_low(&mask);
     unsigned o = take_low(&mask), flags = take_low(&mask);
+    bool split = any_address && op != 0x7000u && op != 0x7800u && op != 0x5600u;
+    unsigned t = split ? take_low(&mask) : 0;
     mask &= ~used;
     emit(s, 0xB400u | mask);
     read_flags(s, flags);
@@ -353,7 +390,9 @@ static bool lower_mem(Armv6mSequence *s, uint32_t w) {
                           : 0x1A00u | (o << 6) | (a << 3) | a; /* subs */
     if (pre) emit(s, indexed);
     if (!load) move(s, v, rt);
-    if (sign) { /* LDRSB/LDRSH exist only with a register offset */
+    if (split) {
+        access_any(s, op, a, v, t);
+    } else if (sign) { /* LDRSB/LDRSH exist only with a register offset */
         unsigned z = pre ? o : flags;
         if (z == flags) emit(s, 0xB400u | (1u << flags));
         emit(s, 0x2000u | (z << 8));
@@ -415,7 +454,7 @@ static bool lower_stack(Armv6mSequence *s, uint32_t w) {
     return true;
 }
 
-bool zc_armv6m_lower(uint32_t w, Armv6mSequence *result) {
+bool zc_armv6m_lower(uint32_t w, bool any_address, Armv6mSequence *result) {
     Armv6mSequence s = {0};
     unsigned cond = w >> 28;
     result->count = 0;
@@ -449,7 +488,7 @@ bool zc_armv6m_lower(uint32_t w, Armv6mSequence *result) {
         ok = lower_stack(&s, w);
     else if ((w & 0x0C000000u) == 0x04000000u ||
              (w & 0x0E000090u) == 0x00000090u)
-        ok = lower_mem(&s, w);
+        ok = lower_mem(&s, w, any_address);
     else if ((w & 0x0C000000u) == 0 && (w & 0x01900000u) != 0x01000000u)
         ok = lower_dp(&s, w);
     else if ((w & 0x0FFFFFD0u) == 0x012FFF10u && (w & 15u) != PC) {

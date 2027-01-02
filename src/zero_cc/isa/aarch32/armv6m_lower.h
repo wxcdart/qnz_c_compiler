@@ -17,7 +17,8 @@ typedef struct {
     size_t count;
 } Armv6mSequence;
 
-bool zc_armv6m_lower(uint32_t word, Armv6mSequence *result);
+/* `any_address` makes halfword and word transfers work when misaligned. */
+bool zc_armv6m_lower(uint32_t word, bool any_address, Armv6mSequence *result);
 
 /* Fixed-size direct branch or call, so a target can be patched in later.
  * The size depends only on `cond` and `link`: 2 halfwords for an

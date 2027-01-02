@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1646: Joint 15g. Cortex-M0 objects accept packed and `#pragma pack`
+  structs.
+
 - Sprint 1645: Joint 15g. Hosted CI runs the Cortex-M0 lowering and execution
   tests.
 

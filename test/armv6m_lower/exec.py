@@ -21,8 +21,7 @@ SRC = ROOT / 'test/armv6m_lower/exec'
 STRING_C = ROOT / 'zero_rt/core/string.c'
 ZC = ['--target=thumbv6m-none-eabi', '-mcpu=cortex-m0', '-ffreestanding']
 REFUSALS = {
-    'packed struct': 'struct __attribute__((packed)) p { char c; int v; };',
-    'pragma pack': '#pragma pack(1)\nstruct p { char c; int v; };',
+    'atomic add': '_Atomic int a; void f(void) { a += 1; }',
 }
 
 
@@ -67,7 +66,8 @@ def main():
 
         runs = 0
         for name, gcc_side in (('basic', None), ('wide', None), ('mixed_zc', 'mixed_gcc'),
-                               ('float_zc', 'float_gcc'), ('strings', 'zero_rt')):
+                               ('float_zc', 'float_gcc'), ('strings', 'zero_rt'),
+                               ('packed', None)):
             # Reference: everything built by GCC.
             objects = []
             for part in filter(None, (name, gcc_side)):

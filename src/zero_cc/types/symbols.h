@@ -310,6 +310,7 @@ typedef struct ZeroCCTargetState {
     const ZeroCCISABackend *isa_backend;  /* ISA-specific codegen backend */
     bool is_thumb;                        /* ARM Thumb / Thumb-2 mode (Sprint 275) */
     bool is_v6m;   /* ARMv6-M: A32 words lowered to Thumb-1; is_thumb stays false */
+    bool v6m_unaligned; /* a packed layout was declared: check addresses */
     bool hosted_linux;                    /* Driver-selected hosted ELF Unix target */
     bool is_windows;                      /* PE/MinGW target: LLP64, 2-byte wchar_t (Sprint 1583) */
     bool is_darwin;                       /* Mach-O target: __APPLE__/__MACH__, LP64 (Sprint 1594) */
