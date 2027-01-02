@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Sprint 1657: Code review hardening and `joint_hardening_plan.md` refresh.
+  Guarded non-PIC `movabsq $sym` in `zc_x86_emit_mov_global_asm` (`addr_mat.h`)
+  with `!c->tgt.is_windows` so Win64 `-S` keeps `leaq sym(%rip)`, propagated
+  `EF_RISCV_RVC` and checked RISC-V float ABI on archive members in
+  `linker_shared.c`, added fail-loudly range/alignment checks on RISC-V 64
+  relocations in `linker_shared_isa.h`, and refreshed `docs/joint_hardening_plan.md`
+  to the landed state through Sprint 1655.
+
 - Sprint 1655: Joint 15h cohesion and coupling review and probe of the
   Linux or bare-metal choice. Markdown only.
 - Sprint 1652: on AArch32, a struct passed to a function declared with ()

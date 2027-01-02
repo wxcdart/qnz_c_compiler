@@ -145,6 +145,7 @@ static int zcs_load_object(ZcsLink *L, const char *path, char *err, size_t errsz
             free(o);
             return -1;
         }
+        L->e_flags |= (fl & 0x1u);
     }
     int oi = L->obj_count++;
     L->objs[oi] = o;
@@ -208,6 +209,16 @@ static int zcs_extract_archives(ZcsLink *L, const char *const *archives, int arc
                 if (!needed) {
                     zc_elf_obj_free(&probe);
                     continue;
+                }
+                if (probe.machine == ZCS_EM_RISCV && probe.size >= 52) {
+                    uint32_t fl = (uint32_t)probe.data[48] | ((uint32_t)probe.data[49] << 8) |
+                                  ((uint32_t)probe.data[50] << 16) | ((uint32_t)probe.data[51] << 24);
+                    if ((fl & 0x6u) != (L->e_flags & 0x6u)) {
+                        snprintf(err, errsz, "%s: conflicting RISC-V float ABI", mem->name);
+                        zc_elf_obj_free(&probe);
+                        goto cleanup;
+                    }
+                    L->e_flags |= (fl & 0x1u);
                 }
                 if (L->obj_count >= ZCS_MAX_INPUTS) {
                     zc_elf_obj_free(&probe);

@@ -307,6 +307,7 @@ static int zcs_isa_precollect_rv_hi20(ZcsLink *L, char *err, size_t errsz) {
                 int64_t delta = 0;
                 if (rel->type == ZCS_R_RISCV_GOT_HI20) {
                     int gi = zcs_got_intern(L, is_local, gidx, oi, rel->sym);
+                    if (gi < 0) return -1;
                     uint64_t G = L->vma_got + L->got[gi].got_off;
                     delta = (int64_t)G - (int64_t)P;
                 } else {
@@ -538,6 +539,10 @@ static int zcs_isa_apply_reloc(ZcsLink *L, const ZcElfObj *obj, ZcOutSec *out,
         if (rel->type == ZCS_R_RISCV_RVC_BRANCH) {
             if (off + 2 > out->size) return -1;
             int64_t d = (int64_t)S + A - (int64_t)P;
+            if ((d & 1) != 0 || d < -(1LL << 8) || d >= (1LL << 8)) {
+                snprintf(err, errsz, "%s: R_RISCV_RVC_BRANCH out of range", obj->path);
+                return -1;
+            }
             uint32_t u = (uint32_t)d & 0x1FFu;
             uint16_t w16 = (uint16_t)out->content[off] | ((uint16_t)out->content[off + 1] << 8);
             uint16_t patch = (uint16_t)((((u >> 8) & 1) << 12) | (((u >> 3) & 3) << 10) |
@@ -551,6 +556,10 @@ static int zcs_isa_apply_reloc(ZcsLink *L, const ZcElfObj *obj, ZcOutSec *out,
         if (rel->type == ZCS_R_RISCV_RVC_JUMP) {
             if (off + 2 > out->size) return -1;
             int64_t d = (int64_t)S + A - (int64_t)P;
+            if ((d & 1) != 0 || d < -(1LL << 11) || d >= (1LL << 11)) {
+                snprintf(err, errsz, "%s: R_RISCV_RVC_JUMP out of range", obj->path);
+                return -1;
+            }
             uint32_t u = (uint32_t)d & 0xFFFu;
             uint16_t w16 = (uint16_t)out->content[off] | ((uint16_t)out->content[off + 1] << 8);
             uint16_t patch = (uint16_t)((((u >> 11) & 1) << 12) | (((u >> 4) & 1) << 11) |
@@ -575,6 +584,10 @@ static int zcs_isa_apply_reloc(ZcsLink *L, const ZcElfObj *obj, ZcOutSec *out,
             break;
         case ZCS_R_RISCV_BRANCH: {
             int64_t d = (int64_t)S + A - (int64_t)P;
+            if ((d & 1) != 0 || d < -(1LL << 12) || d >= (1LL << 12)) {
+                snprintf(err, errsz, "%s: R_RISCV_BRANCH out of range", obj->path);
+                return -1;
+            }
             uint32_t u = (uint32_t)d & 0x1FFFu;
             nw = (w & 0x01FFF07Fu) | ((u & 0x1000u) << 19) | ((u & 0x7E0u) << 20) |
                  ((u & 0x800u) >> 4) | ((u & 0x1Eu) << 7);
@@ -582,6 +595,10 @@ static int zcs_isa_apply_reloc(ZcsLink *L, const ZcElfObj *obj, ZcOutSec *out,
         }
         case ZCS_R_RISCV_JAL: {
             int64_t d = (int64_t)S + A - (int64_t)P;
+            if ((d & 1) != 0 || d < -(1LL << 20) || d >= (1LL << 20)) {
+                snprintf(err, errsz, "%s: R_RISCV_JAL out of range", obj->path);
+                return -1;
+            }
             uint32_t u = (uint32_t)d & 0x1FFFFFu;
             nw = (w & 0xFFFu) | ((u & 0x100000u) << 11) | ((u & 0x7FEu) << 20) |
                  ((u & 0x800u) << 9) | (u & 0xFF000u);
@@ -596,6 +613,10 @@ static int zcs_isa_apply_reloc(ZcsLink *L, const ZcElfObj *obj, ZcOutSec *out,
                 target = L->vma_plt + L->plt[pi].plt_off;
             }
             int64_t d = (int64_t)target - (int64_t)P;
+            if (d < INT32_MIN || d > INT32_MAX) {
+                snprintf(err, errsz, "%s: R_RISCV_CALL out of range", obj->path);
+                return -1;
+            }
             int32_t hi = (int32_t)((d + 0x800) >> 12);
             int32_t lo = (int32_t)(d & 0xFFF);
             nw = (w & 0xFFFu) | ((uint32_t)hi << 12);
@@ -608,12 +629,20 @@ static int zcs_isa_apply_reloc(ZcsLink *L, const ZcElfObj *obj, ZcOutSec *out,
             int gi = zcs_got_intern(L, is_local, gidx, oi, rel->sym);
             uint64_t G = L->vma_got + L->got[gi].got_off;
             int64_t delta = (int64_t)G - (int64_t)P;
+            if (delta < INT32_MIN || delta > INT32_MAX) {
+                snprintf(err, errsz, "%s: R_RISCV_HI20 out of range", obj->path);
+                return -1;
+            }
             int32_t hi = (int32_t)((delta + 0x800) >> 12);
             nw = (w & 0xFFFu) | ((uint32_t)hi << 12);
             break;
         }
         case ZCS_R_RISCV_PCREL_HI20: {
             int64_t delta = (int64_t)S + A - (int64_t)P;
+            if (delta < INT32_MIN || delta > INT32_MAX) {
+                snprintf(err, errsz, "%s: R_RISCV_HI20 out of range", obj->path);
+                return -1;
+            }
             int32_t hi = (int32_t)((delta + 0x800) >> 12);
             nw = (w & 0xFFFu) | ((uint32_t)hi << 12);
             break;

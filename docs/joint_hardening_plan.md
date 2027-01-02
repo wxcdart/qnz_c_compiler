@@ -4,7 +4,7 @@
 board refresh), 1287 (Joint 11 added), and 1296 (external-critique review:
 Joints 12–13 added, closure rule and Joint 11 sequencing recorded).*
 
-*Progress reviewed on 2026-12-30 after Sprint 1440 (docs refresh Sprint 1441). Fetch `origin/main` and
+*Progress reviewed on 2027-01-02 after Sprint 1655 (docs refresh Sprint 1657). Fetch `origin/main` and
 read the generated [IN-FLIGHT.md](../IN-FLIGHT.md) index (claims in `in-flight/NNN.md`) for live claims and landing order before
 claiming a slice. Only overlapping claims block that slice; unrelated work
 need not wait.*
@@ -307,8 +307,12 @@ unresolved-name ledger are live; cohorts land declaration-by-declaration
 against musl signatures and feature groups (string.h 17 names in 1175,
 stdlib env in 1174, rand48 in 1209, identity types in 1219, errno.h
 constants in 1074, Linux descriptor/configuration cohorts through
-Sprint 1242, `unistd.h` in 1433, and `time.h`/`sys/time.h` parity in
-1434). Full parity is the chosen target because
+Sprint 1242, `unistd.h` in 1433, `time.h`/`sys/time.h` parity in
+1434, `float.h` values and `DEC32/64/128` names in `virtual_headers_float.h`
+(1609), `struct statx` in `virtual_headers_stat.h` (1610), per-target
+`ucontext.h` layouts in `virtual_headers_ucontext.h` across all 5 ISAs
+(1611), and Darwin `__stdinp`/`__stdoutp`/`__stderrp` in
+`virtual_headers_stdio.h` (1620)). Full parity is the chosen target because
 every missing or mis-typed declaration is a silent failure mode found
 only when a real program hits it; explicit exclusions with reasons remain
 the escape for names intentionally not provided. Readability fold-in for
@@ -358,11 +362,13 @@ PIC/shared codegen is **Joint 10** (split out in Sprint 1187): this
 joint keeps the shared/PIE mode rows and the silent-ignore diagnostic;
 binding classification and the PIC-lite stages live there.
 
-**Inventory landed Sprint 1469** (`docs/joint-5-driver-inventory.md`,
+**Closed (Sprints 1469–1618)** (`docs/joint-5-driver-inventory.md`,
 probe `tools/verify/driver_mode_matrix.py`): prioritized constructors
-and destructors are silently ignored in every mode (next slice);
-text/object `zc_*` helpers, own-linker TLS/custom sections, and
-`-shared` all diagnose loudly.
+and destructors (1474), declarative mode table extraction (1475),
+heavy-tier CI (1476), `-f`/`-m`/`-m32` flag/feature probe (1498), closure
+with `zc_driver_mode_validate()` / `zc_driver_mode_allows_wx_tramp_pool()`
++ 14 mode-conflict checks + `--levels 0 1 2 3` `make test-driver-matrix`
+(1616, **0 silent cells**), and per-push CI wiring (1618).
 
 ## Joint 6 — IR contracts, incrementally
 
@@ -427,12 +433,17 @@ process-wide security boundary and can fail under NX/W^X.
 **Gate.** Activation-bound context fixtures (recursion, two live activations,
 foreign GCC caller, capacity exhaustion trap) per ISA as each lands.
 
-**Next slice also consumes** `docs/ms_abi_nested_functions.md` (decided
-2026-12-27): the x86-64 static chain for capturing `ms_abi` nested functions
-is designed once, with this joint's next slice, not before it. See
-[joint-7-nested-context-inventory.md](joint-7-nested-context-inventory.md)
-(Sprint 1481) for the current site and mode coverage map. Until then the
-122 win64 matrix rows stay marked known-wrong.
+**Slice 7.1 (landed Sprint 1614, CI-wired Sprint 1618).** Gave nested
+function bodies and trampoline stubs `STB_LOCAL` internal linkage
+(`decl_local.c`, `tramp_asm.c`), enabled `ZC_X86_TRAMP_POOL=1` for
+`-shared`, expanded `test/abi_interop/x86_wx_callback_pool/` across
+static, PIE, shared, multi-TU, `--zerocc-link`, edge cases, and 8
+unsupported-mode rejections, and wired `make test-nested-pool` into
+`gate_select.py` and per-push CI. Remaining: **Slice 7.2** (`ms_abi`
+`r10` static chain per `docs/ms_abi_nested_functions.md`, unlocking the
+182 Win64 `compile-nest` matrix rows) and **Slice 7.3** (cross-ISA W^X
+pools + default-on evaluation). See
+[joint-7-nested-context-inventory.md](joint-7-nested-context-inventory.md).
 
 ## Joint 8 — Own-linker layout ordering (closed with contract)
 
@@ -653,8 +664,14 @@ Staged, each stage gated before the next is claimed:
   `DT_NEEDED`), `-Wl,-soname,<name>` + x86-64 `-shared --zerocc-link` driver wiring
   (`driver_opts.h`, `link_pipeline.c`, `src/main.c` empty-`PATH` automatic own-linker
   fallback), gated by `make test-pic` (**58/58 PASS**) and `make test-sysroot` (**28/28 PASS**).
-  10.4d (optional): cross-ISA own-linker `ET_DYN` (`aarch64`/`riscv64`). See
-  [joint-6-10-ir-pic-inventory.md](joint-6-10-ir-pic-inventory.md) Part 4.
+  10.4d (landed Sprint 1621, hardened Sprint 1657): cross-ISA own-linker ELF64
+  `ET_DYN` for AArch64 (`EM_AARCH64`, 64 KB page alignment, 16B
+  `adrp+ldr+add+br` PLT stubs) and RISC-V 64 (`EM_RISCV`,
+  `EF_RISCV_FLOAT_ABI_DOUBLE` + `EF_RISCV_RVC` propagation, 16B
+  `auipc+ld+jr+nop` PLT stubs) with hermetic empty-`PATH` `-shared`
+  fallback (`linker_shared_isa.h`), gated by `make test-pic` (**65/65**
+  incl. live `qemu-aarch64-static` and `qemu-riscv64-static` execution
+  via `dynlink.c`). See [joint-6-10-ir-pic-inventory.md](joint-6-10-ir-pic-inventory.md) Part 4.
 - **Stage 5 / Joint 10.5 (landed 1626–1630, AArch32):** standard ELF
   shared-displacement PIC (FDPIC parked), ARM + Thumb-2 (Thumb-1 rides
   15g; the lowering reuses there). Inline literal-pool islands, no
@@ -1067,7 +1084,19 @@ the contract instead of restating its thresholds.
 ## Joint 13 — Raw/text emitter decision parity
 
 *Added Sprint 1296 from external-critique review. Explicitly not a full MCInst rewrite.
-Inventory landed Sprint 1480 ([joint-13-emitter-parity-inventory.md](joint-13-emitter-parity-inventory.md)).*
+Inventory landed Sprint 1480 ([joint-13-emitter-parity-inventory.md](joint-13-emitter-parity-inventory.md)).
+**All three slices landed (Sprints 1617, 1618, 1622, hardened Sprint 1657):**
+- **Slices 13.1 & 13.2 (Sprint 1617, CI-wired Sprint 1618):** Fixed
+  `x86_64_asm_call.c` SysV FP-slot loading (burning `emitter_diff_baseline.json`
+  from 12 entries to `{}`), extracted shared `zc_call_unpack_args()`
+  (`call_conv.h`) and multi-ISA `zc_tramp_build_plan()` (`isa/tramp_plan.h`)
+  across all 4 trampoline emitters, added `--decisions-only` to
+  `tools/verify/emitter_diff.py`, and wired it into `gate_select.py` and
+  per-push CI.
+- **Slice 13.3 (Sprint 1622, hardened Sprint 1657):** Wired `ZcAddrMatClass`
+  non-PIC `movabsq $sym` (`R_X86_64_64`) into `zc_x86_emit_mov_global_asm`
+  (`addr_mat.h`, non-PIC ELF only, excluding Darwin & Windows) and added
+  the non-PIC relocation-parity row to `emitter_diff.py --decisions-only`.*
 
 **Evidence.** The text emitter (`ir/asm_emitter.c`, 3,353 lines) is a
 second implementation beside the raw machine-code emitters, and
@@ -1414,8 +1443,8 @@ found by the same matrix and present before the fix:
 - Open: an integer operand of floating compound assignment is not rounded to
   `float` first (`ll -= f`, `u -= f` with large values), non-atomic too.
 - Open: riscv64 `__atomic_fetch_nand` is left as a libatomic call.
-- Open: ELF writer relocation symbol indices are 16-bit, so an object with more
-  than 65535 symbols would wrap. Not reproduced.
+- Fixed in Sprint 1633 (`e27eeae4`): widened ELF writer symbol indices from
+  16-bit to `uint32_t` end-to-end with `elf-symbol-index-wrap` regression tests.
 - riscv64 has the same `jal`-only reach limit as RV32.
 
 Sprint 1607 took the call reach limit on both. It was worse than a link error:
@@ -1591,11 +1620,11 @@ veneer once `.text` passes about 1 MiB; soft code reaches that sooner.
 | 0′ | Read-only inventory for Joints 1–5 as capacity allows | The initial ILP32 inventory landed in 994. Inventory on other tracks can proceed independently, including the header checker. |
 | 1 | Joint 1 ILP32 placement, Joint 2 classification | Joint 1 closed through 1045 plus follow-ups 1047–1049; Joint 2 landed through 1051. |
 | 2 | Joint 3 initializer evaluator | Complete at `eae74ea3` (456/456 standalone probe). |
-| 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table, Joint 10 stage 0 | Joint 9 queue landed 2026-12-27/28 (1066–1073, 1075); Joint 5 kills the silent-ignore class; Joint 10 stage 0 landed (ELF `-shared` rejected, 1075; `-fPIC`/`-fPIE` warning, 1358). |
-| 4 | Joint 4 header coverage, Joint 7 smoke → ISAs → default-on | Joint 4 cohorts continue to parity or explicit exclusion; Joint 6's ratchet completed through Sprint 1541 (binding/visibility in IR was the slice that unblocked Joint 10 stage 1); Joint 7 moves at smoke pace. |
-| 5 | Joint 10 PIC-lite stages 1–4 | Landed: the Joint 6 binding/visibility prerequisite, stages 1–3, and stage 4 own-linker `ET_DYN` (Sprints 1505–1522). Optional follow-ups are recorded in the track table below. |
-| Next | Joint 11 Slices E–H | Walter's order of 2026-12-25: ahead of the remaining bug queue. Slices A (1288), B (1298), C (1299), and D (x86-64 SysV + Win64, closed 2026-12-27 through Sprint 1346; x86-64 ratchet 0, Win64 ratchet 122 parked `compile-nest` rows) landed; Slices E–G (AArch64, RV64, AArch32, RV32) landed through 1436. Point fixes go through the interface as ratchet rows. |
-| Then | Joint 13 emitter decision parity | Joints 12 and 13 added Sprint 1296; Joint 12's slices 12.1–12.3 landed (corpus, `record_repr.h` extraction, consumer migration) and Joint 10's classification, which Joint 13 consumes, is complete. Joint 13's inventory landed Sprint 1480; its extraction slices are unassigned. Walter put Joint 10 ahead of Joint 13 on 2026-12-27. |
+| 3 | Joint 9 declaration/type identity, Joint 5 driver/link-mode table, Joint 10 stage 0 | Joint 9 queue landed 2026-12-27/28 (1066–1073, 1075); Joint 5 closed (1474–1618, 0 silent cells); Joint 10 stage 0 landed (ELF `-shared` rejected, 1075; `-fPIC`/`-fPIE` warning, 1358). |
+| 4 | Joint 4 header coverage, Joint 7 smoke → ISAs → default-on | Joint 4 cohorts continue (`float.h`/`statx`/`ucontext.h` 1609–1611, Darwin stdio 1620); Joint 6 closed through Sprint 1541; Joint 7 Slice 7.1 landed (1614, CI 1618). |
+| 5 | Joint 10 PIC-lite stages 1–5 | Landed: Stages 1–4 x86-64/AArch64/RV64 + cross-ISA own-linker `ET_DYN` (1509–1522, 1621) and Stage 5 AArch32 PIC (1626–1630). |
+| Next | Joint 11 Slices E–H | Walter's order of 2026-12-25: ahead of the remaining bug queue. Slices A–G landed (all 5 Linux ISAs at 0 known-wrong rows; only `win64`: 182 `compile-nest` rows parked on Joint 7.2). |
+| Then | Joint 13 emitter decision parity | Landed Slices 13.1–13.3 (Sprints 1617, 1618, 1622, hardened 1657). |
 | Joint 15 | Target model slices 15a–15h (float model, ARMv6-M, environment) | Added Sprint 1546 at Walter's request (2026-12-31): 15a extraction first, cohesion/coupling review before the bug probe. |
 
 Bugs-first still overrides this order outside Joint 11: a confirmed silent
@@ -1618,17 +1647,19 @@ not a claim that the next action has already been verified.
 | 2. ABI classification | Instinct compiler lane, claimed queue landed through 1051 (`9916ab66`) | Reuse the landed classifiers for Joint 1. Keep argument and return checks separate; the excluded and residual cases are not assigned by this plan. |
 | 3. Initializer evaluation | Complete at `eae74ea3` (Sprint 1136); 456/456 standalone probe incl. original 48 failures, 8/8 invalid-subtraction rejects | Closed. Reopen only on a new instance of the class. |
 | Bitfield precision/conversion | Instinct compiler lane, 906 at `ab8bc9d0`; Develop, 933 at `3c32a4a2` | Keep the direct mixed-width comparison and its controls in the precision/conversion regression set; do not infer coverage from 933 alone. |
-| 4. Virtual headers | Active front: cohorts through 1434 landed (`unistd.h`, `time.h`/`sys/time.h`); coverage ledger live; plan reviewed at `e4ff3c59` | Continue cohorts to parity or explicit exclusion; split `virtual_headers.h` per family on touch; generated declaration tables. |
-| 5. Driver and link modes | 1075 landed (ELF `-shared` rejection); plan reviewed at `2fc20490` | Inventory mode-specific archives, init/fini and diagnostics. Keep ELF placement in Joint 8; PIC classification is Joint 10. |
+| 4. Virtual headers | Active front: cohorts through 1434 + 1609–1611 (`float.h`, `statx`, `ucontext.h`) + 1620 (Darwin stdio) landed; coverage ledger live | Continue cohorts to parity or explicit exclusion; split `virtual_headers.h` per family on touch; generated declaration tables. |
+| 5. Driver and link modes | Closed through Sprint 1618 (1474–1476, 1498, 1616 `zc_driver_mode_validate()` + 14 conflict checks + `--levels 0 1 2 3`, 1618 per-push CI; **0 silent cells**) | Closed. Keep `driver_mode_matrix.py` in CI; reopen only on a new silent-ignore mode bug. |
 | 6. IR contracts | Complete through Sprint 1541 (1505/1526 binding+visibility, 1506/1541 `REG_FLAGS`/`FLAGS_NONE` separation & `0xFE` retirement, 1527 `ZcTypeRef` + unbounded temp-tag table, 1532/1536/1538–1540 full 5-bit `ZcOpSig` payload containment across 545 opcodes, `ir_contract_check.py` 25 contracts at baseline) | Closed for the incremental ratchet (`Instr` layout redesign and C builder API stay out of scope; `!drop` stays counted-only/reserved). Reopen only on a new IR contract leak or new opcode/payload family. |
-| 7. Nested-function contexts | Next slice unassigned; plan reviewed at `4f45dfa6` | Finish x86-64 activation-bound context smoke before widening to other ISAs. |
+| 7. Nested-function contexts | Slice 7.1 landed Sprint 1614 (`STB_LOCAL` linkage, `-shared` W^X pool, `make test-nested-pool`, CI-wired Sprint 1618) | Slice 7.2 (`ms_abi` `r10` static chain unlocking 182 Win64 `compile-nest` rows) and Slice 7.3 (cross-ISA W^X pools + default-on). |
 | 8. Own-linker layout | Develop, 938 at `df21ca81`; Instinct compiler lane, 940 at `80430de9` | Closed for the tracked work. Keep the guards and existing gates; no new task. |
 | 9. Declaration and type identity | Queue landed 2026-12-27/28 (1066–1073 + 1075, other lane after unparking) | Extraction/corpus follow-through only; reopen on a new instance of the class. |
-| 10. PIC / address-materialization classification | Stages 0–4 landed (Stage 0: 1075, 1358; Stage 1: 1509–1510; Stage 2: 1512–1513; Stage 3: 1514–1517; Stage 4: 1520–1522); `make test-pic` 58/58 PASS, `make test-sysroot` 28/28 PASS, `driver_mode_matrix.py` `shared` 13/13 `ok` | Complete for x86-64 (full PIC, IE/GD TLS, `-fsemantic-interposition`, `-fvisibility`, `zero_rt_pic.a`, and hermetic own-linker `ET_DYN` `-shared --zerocc-link` with empty-`PATH` fallback) + AArch64 & RV64/RV32 PIC-lite & `-shared`. Optional follow-ups: 10.4d cross-ISA own-linker `ET_DYN` and AArch32 PIC. |
-| 11. One ABI classification | Instinct compiler lane; ordered 2026-12-25, plan Sprint 1287, Slice A 1288, B 1298, C 1299 canonical view, Slice D closed 2026-12-27 (x86-64 ratchet 0; 122 parked Win64 rows), Slices E–G through 1436 (AArch64 1413–1416, RV64 1421, RV32 1425, AArch32 1422–1424/1427/1431/1435–1436) | Continue E–H per-target adoption and old-copy deletion; bugs as ratchet rows through the interface. |
+| 10. PIC / address-materialization classification | Stages 0–5 landed: x86-64 full PIC + own-linker `ET_DYN` (1509–1522), AArch64/RV64 PIC-lite + own-linker `ET_DYN` (1621, hardened 1657), AArch32 PIC (1626–1630); `make test-pic` 100% PASS | Complete for ELF PIC across x86-64, AArch64, RV64, RV32, and AArch32 (`--zerocc-link -shared` for AArch32 remains an optional trailing slice). |
+| 11. One ABI classification | Instinct compiler lane; Slices A–G landed through 1436; all 5 Linux ISAs at **0** known-wrong rows (`abi_matrix_known_wrong.txt`: only `win64`: 182 `compile-nest` rows) | Slice H (delete remaining old copies, file-header contracts) + Win64 `compile-nest` rows (blocked on Joint 7.2). |
 | 12. Aggregate value representation | Inventory Sprint 1480; Slice 12.1 corpus Sprint 1523, 12.2 `record_repr.h` extraction Sprint 1553, 12.3 consumer migration Sprint 1567 (aliases deleted) | Slices 12.1–12.3 landed; `record_repr.h` is the one representation decision site. Dual-type unification beyond the canonical view (interning, twin walkers) remains unowned, not a named slice. |
-| 13. Raw/text emitter decision parity | Added Sprint 1296; inventory Sprint 1480; extraction unassigned | Shared decision layer over the inventory's decision table, not an MCInst rewrite; consumes Joint 10's classification. |
+| 13. Raw/text emitter decision parity | Slices 13.1–13.3 landed (Sprints 1617, 1618, 1622, hardened 1657): `emitter_diff_baseline.json` at `{}`, shared `zc_call_unpack_args()` + `zc_tramp_build_plan()`, non-PIC `movabsq` parity, `--decisions-only` in CI | Closed for the mapped decision slices. Reopen on a new raw/text decision divergence. |
 | 14. Optimizer memory/trap, alias & strict-FP contracts | Complete through Sprint 1501 (`docs/joint-14-optimizer-contracts-inventory.md`, `make test-opt-contracts` wired into `gate_select.py` and per-push CI) | Closed: `opt_licm_store_hoist` must-execute/0-trip safety (1489), strict IEEE-754 FP reduction refusal (1490), `opt_vectorize` universal runtime alias guards/refusal and `opt_loop_fusion` dependence hardening (1491), `opt_slp`/`opt_gvn`/`opt_loop_delete`/`opt_loop_unswitch`/`opt_branchless` contract hardening (1500), and CI closure (1501). Reopen only on a new optimizer/FP contract violation or explicit `-ffast-math` opt-in. |
+| 15. Target float model & environment | 15a–15g landed through Sprint 1652 (RV32 soft float + no-M + soft complex, Cortex-M0 ARMv6-M bare-metal/soft-float/packed/DWARF/QEMU boot); 15h environment review/probe landed Sprint 1655 | Execute 15h-1..15h-5 (single environment value, `-eabi` bare-metal, AArch64/RV64 bare-metal startup/runtime, Cortex-M0 `-S`/link/`.debug_frame`, sNaN call-path bits). |
+| Darwin neighborhood | `docs/darwin.md`: x86-64/arm64 Mach-O, `__DATA_CONST`, arm64 stack varargs (1612), native macOS x86-64 CI smoke + `___stdoutp`/`__mod_term_func` fixes (1608, 1620) | Add arm64 `LC_CODE_SIGNATURE` ad-hoc signing for native Apple Silicon execution. |
 | Win64 native unwind harness | Landed Sprint 917 (2026-12-28) | Native CI evidence for six single-TU DLL frame shapes; wider SEH claims stay structural (see `docs/windows.md`). Live claim status is in `in-flight/` + `IN-FLIGHT.md`, not restated in prose. |
 | Windows neighborhood | Plan recorded Sprint 1324 (`docs/windows.md`), refined Sprint 1326 (Stage 1a/1b split, LLP64/`chkstk`/`.reloc`/`__imp_*`): MinGW-w64 + UCRT, executable-first; Win64 COFF unwind tables for `-c`/multi-file landed in Sprint 1419 | A neighborhood, not a joint: PE layout (Joint 8 analogue), `ms_abi` rows (Joint 11), DLL classification after Joint 10, headers (Joint 4), SEH/unwind. Native Windows CI execution is the evidence bar. |
 
