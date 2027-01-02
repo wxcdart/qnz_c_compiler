@@ -397,6 +397,29 @@ SECTIONS {
         print("ok   linker script expressions (977)")
 
 
+def test_missing_startup_is_an_error():
+    # Sprint 1659: no AArch64/RV64 bare-metal runtime is built, so an image
+    # that would enter at main is refused; -nostdlib keeps the old behavior.
+    with tempfile.TemporaryDirectory() as tmpdir:
+        src = Path(tmpdir) / "r.c"
+        src.write_text("int main(void) { return 3; }\n")
+        out = Path(tmpdir) / "r.elf"
+        for target in ("aarch64-none-elf", "riscv64-unknown-elf"):
+            cmd = [str(ZEROCC), "--target", target, str(src), "-o", str(out)]
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            assert res.returncode != 0, f"{target}: linked with no startup"
+            assert "no bare-metal startup code" in res.stderr, res.stderr
+            res = subprocess.run(cmd + ["-nostdlib"], capture_output=True, text=True)
+            assert res.returncode == 0, f"{target} -nostdlib: {res.stderr}"
+        res = subprocess.run([str(ZEROCC), "-E", "--target=arm-eabi", str(src)],
+                             capture_output=True, text=True)
+        assert res.returncode == 0, res.stderr
+        res = subprocess.run([str(ZEROCC), "--target=arm-eabi", str(src), "-o", str(out)],
+                             capture_output=True, text=True)
+        assert res.returncode == 0, res.stderr
+        assert "Reset_Handler" in parse_elf(out)["syms"], "arm-eabi is bare metal"
+        print("ok   missing bare-metal startup and arm-eabi")
+
 def test_baremetal_preproc():
     # Test __STDC_HOSTED__=0 and __BAREMETAL__=1 in --baremetal mode
     with tempfile.NamedTemporaryFile("w", suffix=".c") as f:
@@ -1388,6 +1411,7 @@ def main():
         test_baremetal_pipeline(isa)
 
     test_baremetal_execution()
+    test_missing_startup_is_an_error()
 
     print("\nAll baremetal CPU scope verification tests PASSED.")
 

@@ -1135,6 +1135,10 @@ static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
     ZcLinkOpts lopts = {0};
     lopts.linker_script = opts->linker_script;
     lopts.baremetal = opts->baremetal ? true : false;
+    /* `make` builds no bare-metal runtime for AArch64 or RV64. */
+    lopts.need_startup = opts->baremetal && !opts->no_zerocc_rt &&
+        (target_isa == ISA_AARCH64 || target_isa == ISA_RISCV64) &&
+        !(pipe->rt_path[0] && access(pipe->rt_path, R_OK) == 0);
     lopts.is_thumb = opts->is_thumb ? true : false;
     lopts.entry_wrapper = entry_wrapper;
     lopts.pie = opts->zerocc_link_pie ? true : false;

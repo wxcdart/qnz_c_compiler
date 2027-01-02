@@ -159,7 +159,7 @@ typedef struct ZcLink {
      * linker-generated _start stub applies them at startup (musl 1.2.6 has
      * no static-PIE self-relocation of its own). */
     bool pie;
-    bool baremetal;
+    bool baremetal, need_startup;
     uint32_t arm_elf_flags;
     bool is_thumb;
     bool cortex_m_vector_table;
@@ -2644,7 +2644,7 @@ int zero_cc_link_exec_ext(const char *out_path,
     }
     L->pie = pie;
     L->entry_wrapper = entry_wrapper;
-    L->baremetal = baremetal;
+    L->baremetal = baremetal; L->need_startup = opts && opts->need_startup;
     L->is_thumb = opts ? opts->is_thumb : false;
     L->gc_sections = opts ? opts->gc_sections : false;
     L->print_gc_sections = opts ? opts->print_gc_sections : false;
@@ -2775,13 +2775,12 @@ int zero_cc_link_exec_ext(const char *out_path,
         }
         main_vma = wrapper ? wrapper->vma : main->vma;
         entry = L->outsec[0].vma; /* the stub */
-    } else if (main) {
+    } else if (main && !L->need_startup) {
         entry = main->vma;
         main_vma = main->vma;
     } else {
-        snprintf(err, errsz,
-                 "undefined reference to `main' "
-                 "(provide a main(), Reset_Handler(), or a _start CRT object)");
+        snprintf(err, errsz, "%s", L->need_startup ? "no bare-metal startup code for this target (provide Reset_Handler or _start, or link with -nostdlib)"
+                 : "undefined reference to `main' (provide a main(), Reset_Handler(), or a _start CRT object)");
         goto done;
     }
     if (L->baremetal && L->is_thumb && entry != 0 && (entry & 1) == 0) { /* hosted stub is ARM */

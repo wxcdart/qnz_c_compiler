@@ -726,6 +726,7 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             if (!strstr(opts->target_arch, "linux") &&
                 (strstr(opts->target_arch, "-none-") ||
                  strstr(opts->target_arch, "-elf") ||
+                 strstr(opts->target_arch, "-eabi") ||
                  strstr(opts->target_arch, "-baremetal"))) {
                 opts->baremetal = 1;
                 opts->zerocc_link = 1;

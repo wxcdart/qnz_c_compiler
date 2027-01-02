@@ -11,6 +11,9 @@ status: active
 ---
 
 ## 2027-01-02 — Updated `target-model.md`
+- Sprint 1659: `-eabi` is bare metal; missing AArch64/RV64 startup is an error.
+
+## 2027-01-02 — Updated `target-model.md`
 - Sprint 1656: `-ffreestanding` stays Linux on Linux targets.
 
 ## 2027-01-02 — Updated `target-model.md`

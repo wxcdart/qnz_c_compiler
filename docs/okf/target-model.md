@@ -212,17 +212,17 @@ Cortex-M is always bare metal. ARMv7-A, AArch64 and RISC-V can be either.
 | `-T` script with `MEMORY` or an `ENTRY` other than `main`/`_start` | yes | yes | yes |
 | `-ffreestanding` | no (`__STDC_HOSTED__=0` only) | no | no, stays Linux |
 | `-ffreestanding` with a Cortex-M core | yes | yes | as the core supports |
-| triple with `-none-`, `-elf`, `-baremetal` (and not `linux`) | yes | yes | yes (since 1549) |
+| triple with `-none-`, `-elf`, `-eabi`, `-baremetal` (and not `linux`) | yes | yes | yes (since 1549) |
 
-A triple such as `arm-eabi`, with none of those three strings, is still treated
-as Linux.
+Since Sprint 1659 `-eabi` is one of those strings, so `arm-eabi` is bare metal.
 
 Since Sprint 1656 `-ffreestanding` on a Linux target keeps `__linux__`,
 `__unix__`, the Linux runtime and the Linux link, as GCC does.
 
 The runtime and startup archives exist for x86-64, ARMv7-A, Thumb and RV32.
-`make` builds none for AArch64 or RV64, so a bare-metal image for those has no
-startup code and its entry point is `main`: supply your own startup.
+`make` builds none for AArch64 or RV64. Since Sprint 1659 such a link is an
+error unless the inputs provide `Reset_Handler` or `_start`, or `-nostdlib` is
+given.
 
 ## Flags
 
@@ -244,7 +244,6 @@ Errors today: `-m32`; a missing cross sysroot when a Linux link needs one.
 Accepted but **not what was asked** (check the output, not the exit status):
 
 - Any FPU-less request (RV32 without F/D, Cortex-M) still emits FPU instructions.
-- A bare-metal AArch64 or RV64 link succeeds with no startup code.
 
 Slice 15b turns the first two into errors until code generation exists.
 

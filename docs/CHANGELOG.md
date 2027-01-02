@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1659: `-eabi` triples that name no OS (`arm-eabi`) are bare metal.
+  An AArch64 or RV64 bare-metal link with no startup code is now an error
+  instead of an image that enters at `main` and crashes.
 - Sprint 1656: `-ffreestanding` no longer selects bare metal. A Linux target
   keeps `__linux__`, `__unix__`, its runtime and its link, as GCC does. Use a
   board triple, `--baremetal`, `--semihosting` or a board linker script for

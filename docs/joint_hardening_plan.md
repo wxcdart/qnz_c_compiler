@@ -1527,6 +1527,10 @@ the runtime archive name chosen twice in `driver/link_pipeline.c`,
 a Linux target stays Linux. Done in Sprint 1656; a Cortex-M core with
 `-ffreestanding` is still bare metal.
 
+Sprint 1659 did 15h-2 and 15h-3: `-eabi` triples that name no OS are bare
+metal, and an AArch64 or RV64 bare-metal link with no startup code is an
+error. Building those startup and runtime archives is not done.
+
 ## Joint 15 design, slice 15d: RV32 soft float (Sprint 1556)
 
 **What has to be covered.** Compiling the test corpus to RV32 assembly at
