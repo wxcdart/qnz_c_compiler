@@ -223,6 +223,7 @@ EXTRA_OBJS = $(addprefix $(OBJ_DIR)/, \
 	src/zero_cc/isa/aarch64/aarch64_asm_vec.o \
 	src/zero_cc/isa/aarch64/aarch64_asm_call.o \
 	src/zero_cc/isa/aarch32/aarch32.o \
+	src/zero_cc/isa/aarch32/armv6m_lower.o \
 	src/zero_cc/isa/aarch32/aarch32_fp64.o \
 	src/zero_cc/isa/aarch32/aarch32_syscall_trap.o \
 	src/zero_cc/isa/riscv/riscv64.o \
@@ -478,6 +479,11 @@ JIT_SAN_OBJ := $(BUILD_DIR)/obj/zero_rt/jit_san_report.o
 $(JIT_SAN_OBJ): zero_rt/jit/san_report_host.c zero_rt/core/san_fmt.h $(ZC_CC)
 	@mkdir -p $(dir $@)
 	$(ZC_CC) $(CFLAGS) -c $< -o $@
+
+# Joint 15g: instruction-level A32/Thumb-1 execution parity.
+.PHONY: test-armv6m-lower
+test-armv6m-lower:
+	@python3 test/armv6m_lower/run.py
 
 # Target AddressSanitizer host runtime for JIT --run (Sprint 256)
 JIT_ASAN_OBJ := $(BUILD_DIR)/obj/zero_rt/jit_asan.o

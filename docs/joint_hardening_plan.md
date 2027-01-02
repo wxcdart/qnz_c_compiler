@@ -1225,6 +1225,12 @@ owns the word layout; the hard-float paths are untouched. This closes 15f except
 `long double _Complex` returns on `-elf` triples, which follow the older
 `long double` = `double` mismatch with GCC.
 
+15g first slice (Sprint 1637): isolated ARMv6-M ALU expansion and executable
+A32 differential. No driver or emitter routing change. Next slices need
+frame/memory/control flow, shared raw/text emission and relocation checks,
+divide helpers and the ARMv6-M runtime, followed by mixed GCC links and boot
+validation. ARMv6-M remains rejected until those paths are ready.
+
 Notes from the 15e-15h review, to apply in those slices:
 - 15f and 15g share one lowering for cores without hardware divide or multiply.
   Pull it forward if 15e changes helper dispatch. `-march=rv32i` still emits

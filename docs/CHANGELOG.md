@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1637: Joint 15g foundation. An isolated A32-to-Thumb-1 integer ALU
+  lowerer preserves registers and flags and refuses unhandled forms. A QEMU
+  differential runs the raw sequences on a Cortex-M0 CPU model. Compiler
+  target support is unchanged: the driver still rejects ARMv6-M.
+
 - Sprint 1636: Joint 15f-4. RV32 soft float now divides `double _Complex` (calls
   `__divdc3` with the `ilp32` convention; the soft support archive now carries
   it). Fixed a wrong value on RV32: returning `long double _Complex` from a

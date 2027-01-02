@@ -4,7 +4,7 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-02T06:36:00Z
+timestamp: 2027-01-02T07:04:19Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -15,6 +15,9 @@ status: active
   calling-convention selection; split-TU pcs_mixed regression.
 
 # ZeroCC OKF Bundle Log
+
+## 2027-01-02 — Updated `isa-backends.md`
+- Sprint 1637: isolated ARMv6-M ALU lowering and Thumb-1 execution differential.
 
 ## 2027-01-02 — Updated `target-model.md`
 

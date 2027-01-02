@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Compare registers and APSR after an A32 word and its Thumb-1 expansion."""
+
+import os
+from pathlib import Path
+import random
+import re
+import shlex
+import shutil
+import struct
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+REGS = tuple(range(13)) + (14,)
+WORDS_PER_CASE = 15  # 14 registers + APSR
+
+
+def run(*args, data=None):
+    return subprocess.run(args, input=data, check=True, capture_output=True,
+                          timeout=60).stdout
+
+
+def dp(op, *, c=14, s=0, n=0, d=0, operand=1, imm=False):
+    return (c << 28) | (imm << 25) | (op << 21) | (s << 20) | (n << 16) | (d << 12) | operand
+
+
+def cases():
+    # Boundary-heavy values make carry/borrow and signed overflow visible.
+    edges = [0, 1, 2, 0x7FFFFFFF, 0x80000000, 0x80000001, 0xFFFFFFFE,
+             0xFFFFFFFF, 0x01234567, 0x99ABCDEF]
+    rng = random.Random(1637)
+    for op in range(16):
+        if op == 7:  # RSC not yet supported
+            continue
+        for i in range(160):
+            s = int(i % 2 == 0 or 8 <= op <= 11)
+            n = 0 if op in (13, 15) else rng.choice(REGS)
+            m = rng.choice(REGS)
+            d = 0 if 8 <= op <= 11 else rng.choice((n, m, rng.choice(REGS)))
+            shape = i // 2 % 5
+            imm = shape == 4
+            operand = m
+            if imm:
+                operand = rng.randrange(256)
+                if not s or op in (2, 3, 4, 5, 6, 10, 11):
+                    operand |= rng.randrange(16) << 8
+            elif shape:
+                sh = rng.choice((1, 7, 16, 31) if shape == 1 else (0, 1, 7, 16, 31))
+                operand |= (shape - 1) << 5 | sh << 7
+            flags = (i // 10 % 16) << 28 | (i % 2) << 27
+            cond = 14 if i % 3 else i // 3 % 14
+            regs = [rng.choice(edges) if rng.randrange(2) else rng.getrandbits(32)
+                    for _ in REGS]
+            yield dp(op, c=cond, s=s, n=n, d=d, operand=operand, imm=imm), flags, regs
+    for i in range(192):
+        rm, rs = rng.choice(REGS), rng.choice(REGS)
+        rd = rng.choice((rm, rs, rng.choice(REGS)))
+        flags = (i % 16) << 28
+        cond = 14 if i % 3 else i // 3 % 14
+        w = cond << 28 | (i % 2) << 20 | rd << 16 | rs << 8 | 0x90 | rm
+        yield w, flags, [rng.choice(edges) for _ in REGS]
+    for top in (False, True):
+        for d in REGS:
+            for i, value in enumerate((0, 1, 0x80, 0x100, 0x7F80, 0xABCD, 0xFFFF)):
+                w = 0xE3000000 | (top << 22) | (value & 0xF000) << 4 | d << 12 | (value & 0xFFF)
+                yield w, (i + d) % 16 << 28, [0xFEDCBA98] * len(REGS)
+
+
+def assembly(spec, sequences, thumb):
+    mode = '.thumb\n.thumb_func' if thumb else '.arm'
+    out = ['.syntax unified', '.text', '.global _start', mode, '_start:']
+    for i, ((w, flags, regs), encoded) in enumerate(zip(spec, sequences, strict=True)):
+        offset = WORDS_PER_CASE * 4 * i
+        high = list(zip(REGS[8:], regs[8:]))
+        for r, value in high:
+            out += [f'ldr r0, ={value:#x}', f'mov r{r}, r0']
+        out += [f'ldr r0, ={flags:#x}', 'msr APSR_nzcvq, r0']
+        out += [f'ldr r{r}, ={value:#x}' for r, value in enumerate(regs[:8])]
+        out.append(f'.type case_{i}, %function')
+        if thumb:
+            out.append('.thumb_func')
+        out.append(f'case_{i}:')
+        if thumb:
+            at = 0
+            while at < len(encoded):
+                h = encoded[at]
+                if h >= 0xE800:
+                    out.append(f'.inst.w 0x{h:04x}{encoded[at + 1]:04x}')
+                    at += 2
+                else:
+                    out.append(f'.inst.n 0x{h:04x}')
+                    at += 1
+        else:
+            out.append(f'.inst 0x{w:08x}')
+        out += [f'.size case_{i}, . - case_{i}', 'push {r0-r7}']
+        out += [f'mov r{r}, r{live}' for r, (live, _) in enumerate(high)]
+        out += ['mrs r6, APSR', f'ldr r7, =results + {offset}', 'stmia r7!, {r0-r6}']
+        for off in range(0, 32, 4):
+            out += [f'ldr r6, [sp, #{off}]', f'str r6, [r7, #{off}]']
+        out += ['add sp, sp, #32', f'b .Lnext{i}', '.ltorg', f'.Lnext{i}:']
+    out += ['movs r0, #1', 'ldr r1, =results', f'ldr r2, ={len(spec) * WORDS_PER_CASE * 4}',
+            'movs r7, #4', 'svc #0', 'movs r0, #0', 'movs r7, #1', 'svc #0', '.ltorg',
+            '.bss', '.balign 4', 'results:', f'.space {len(spec) * WORDS_PER_CASE * 4}']
+    return '\n'.join(out) + '\n'
+
+
+def bin_tools():
+    prefix = os.environ.get('ARM_BINUTILS_PREFIX')
+    if prefix:
+        return (prefix + 'as', prefix + 'ld', prefix + 'objdump')
+    for candidate in ('arm-linux-gnueabihf-', 'arm-none-eabi-', 'arm-linux-'):
+        paths = tuple(shutil.which(candidate + x) for x in ('as', 'ld', 'objdump'))
+        if all(paths):
+            return paths
+    raise SystemExit('armv6m-lower: missing ARM binutils (set ARM_BINUTILS_PREFIX)')
+
+
+def check_disassembly(dis, enc):
+    allowed = {'adds', 'adcs', 'ands', 'asrs', 'bics', 'cmn', 'cmp', 'eors', 'lsls', 'lsrs',
+               'mov', 'movs', 'mrs', 'msr', 'muls', 'mvns', 'orrs', 'pop', 'push', 'sbcs', 'subs',
+               'tst', 'nop', 'uxth', 'add', 'sub', 'beq', 'bne', 'bcs', 'bcc', 'bmi', 'bpl', 'bvs',
+               'bvc', 'bhi', 'bls', 'bge', 'blt', 'bgt', 'ble'}
+    seen = {}
+    case = None
+    for line in dis.splitlines():
+        if re.match(r'^\S+ <[^>]+>:$', line):
+            label = re.search(r'<case_(\d+)>:', line)
+            case = int(label[1]) if label else None
+            if case is not None:
+                seen[case] = 0
+        if case is not None:
+            m = re.match(r'^\s*[0-9a-f]+:\s+([0-9a-f]{4})(?: ([0-9a-f]{4}))?\s+([a-z][.a-z0-9]*)', line)
+            if m:
+                op = m[3].removesuffix('.n')
+                # The following harness starts with a separate PUSH of r0-r7.
+                if m[1] == 'b4ff':
+                    case = None
+                elif op not in allowed or bool(m[2]) != (op in {'mrs', 'msr'}):
+                    raise SystemExit(f'non-ARMv6-M opcode in lowered sequence: {line}')
+                else:
+                    seen[case] += 2 if m[2] else 1
+    for i, encoded in enumerate(enc):
+        if seen.get(i) != len(encoded):
+            raise SystemExit(f'case {i}: decoded {seen.get(i)} of {len(encoded)} halfwords')
+
+
+def main():
+    assembler, ld, dump = bin_tools()
+    qemu = os.environ.get('QEMU_ARM') or shutil.which('qemu-arm') or shutil.which('qemu-arm-static')
+    if not qemu:
+        raise SystemExit('armv6m-lower: missing qemu-arm (set QEMU_ARM)')
+    spec = list(cases())
+    refused = [0xEA000000, 0xEF000000, 0xEE300A00, 0xE710F110, 0xE1901F9F, 0xE1801F92,
+               0xE1A00060, 0xE12FFF1E, 0xE0800211, 0xE59D0000, 0xE1A0000F, 0xF3000000]
+    with tempfile.TemporaryDirectory(prefix='zc-armv6m-') as td:
+        wd = Path(td)
+        harness = wd / 'probe'
+        run(*shlex.split(os.environ.get('HOST_CC', 'cc')), '-std=c11', '-Wall', '-Wextra', '-Werror',
+            '-I' + str(ROOT / 'src'), ROOT / 'test/armv6m_lower/probe.c',
+            ROOT / 'src/zero_cc/isa/aarch32/armv6m_lower.c', '-o', harness)
+        words = [w for w, _, _ in spec] + refused
+        listing = run(harness, data=''.join(f'{w:08x}\n' for w in words).encode()).decode().splitlines()
+        if len(listing) != len(words) or listing[len(spec):] != ['refused'] * len(refused):
+            raise SystemExit('lowerer accepted an unsupported instruction or lost a response')
+        enc = []
+        for w, row in zip(words[:len(spec)], listing[:len(spec)], strict=True):
+            if row == 'refused':
+                raise SystemExit(f'unexpected refusal on A32 0x{w:08x}')
+            enc.append([int(h, 16) for h in row.split()])
+        answers = []
+        for thumb, arch, cpu in ((False, 'armv7-a', 'cortex-a15'), (True, 'armv6s-m', 'cortex-m0')):
+            asm, obj, elf = wd / 'code.s', wd / 'code.o', wd / 'code'
+            asm.write_text(assembly(spec, enc, thumb), encoding='ascii')
+            run(assembler, '-march=' + arch, '-o', obj, asm)
+            run(ld, '-e', '_start', '-o', elf, obj)
+            if thumb:
+                dis = run(dump, '-d', elf).decode()
+                check_disassembly(dis, enc)
+            answers.append(run(qemu, '-cpu', cpu, elf))
+        size = struct.calcsize('<15I')
+        if any(len(a) != len(spec) * size for a in answers):
+            raise SystemExit(f'short QEMU output: {[len(a) for a in answers]} bytes')
+        for i, (w, _, _) in enumerate(spec):
+            a, b = (struct.unpack_from('<15I', reply, i * size) for reply in answers)
+            # A32 and Thumb require parity for NZCVQ, not reserved/status bits.
+            if a[:6] != b[:6] or (a[6] ^ b[6]) & 0xF8000000 or a[7:] != b[7:]:
+                raise SystemExit(f'case {i}, A32 0x{w:08x}: {a} != {b}')
+    print(f'armv6m-lower: {len(spec)}/{len(spec)} register+NZCVQ cases passed; '
+          f'{len(refused)}/{len(refused)} unsupported words refused')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except subprocess.CalledProcessError as ex:
+        raise SystemExit(f'{ex.cmd[0]} exited {ex.returncode}:\n' +
+                         ex.stderr.decode(errors='replace')) from ex
