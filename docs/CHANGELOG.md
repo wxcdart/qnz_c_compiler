@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1652: on AArch32, a struct passed to a function declared with ()
+  is now placed as the prototyped definition expects. Float records go in
+  VFP registers under the hard-float ABI, and larger records with 8-byte
+  alignment keep their even-word placement.
 - Sprint 1654: Refresh `docs/ARCHITECTURE.md` (last refreshed Sprint
   1581) to landed state: Darwin neighborhood, Win64 LLP64/UCRT,
   Joint 10.5 AArch32 PIC and cross-ISA own-linker `ET_DYN`, Joint 13

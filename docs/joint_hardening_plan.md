@@ -1197,6 +1197,11 @@ and call zero_rt for arithmetic, compares and conversions.
 
 Until 15g lands, a Cortex-M0 request is a clear error.
 
+Added to 15h on 2027-01-02 at Walter's request: Cortex-M0 `-S`, linking
+through zerocc and backtraces (`.debug_frame`); signaling NaN bits through
+`float` parameters and returns; and struct-of-floats arguments to `()`
+functions on hard-float ARM (done, Sprint 1652).
+
 Sprint 1588: ARM `-mfloat-abi=softfp` is refused on floating use (it silently
 emitted the hard-float convention).
 
@@ -1378,7 +1383,10 @@ Found while probing, present in hard-float builds too and not fixed here:
 - `a.d[i] += x` on a by-value struct parameter's array member is lost.
 - A K&R `float` parameter reads the wrong value.
 - Random mixed-record signatures miscompile in hard-float ARM calls, for
-  example `F1 f(char, F1)` at `-O2` for Cortex-M3.
+  example `F1 f(char, F1)` at `-O2` for Cortex-M3. Rechecked in Sprint 1652:
+  it passes with hard float. A wrong value reproduces only when a Cortex-M3
+  object (soft float by default) is linked to hard-float GCC code, so this
+  was most likely a mistake in the test setup.
 
 Found after the landing, not fixed here:
 
@@ -1426,7 +1434,8 @@ variadic on ARM and RISC-V, and that riscv64 misplaced the ninth and later
 double of a `()` call. Both are fixed. Still open:
 
 - Hard-float ARM: a struct of floats passed to a `()` function goes in core
-  registers, not VFP registers.
+  registers, not VFP registers. Fixed in Sprint 1652, with the same fault for
+  larger 8-byte aligned records.
 - A K&R `float` parameter of a GNU nested function, called through a `()`
   pointer, still expects a float.
 

@@ -52,6 +52,8 @@ Sprint 1492: on AArch32 a two-half record argument arrives as its packed word un
 
 Sprint 1493: the trampoline planners classify a scalar half as an FP argument (`zero_cc_tramp_unit_is_fp`, `zc_tramp_rv32_scalar_place`); past fa7 a RISC-V half stays in the integer convention, which the nested callee reads. This clears `nest-D7` for `f16`.
 
+Sprint 1652: a call through a `()` declaration names no parameter types, so a call that passes a record is described by its promoted argument types (`zc_a32_unproto_params`) and then placed like a prototyped call.
+
 Sprint 1494: `zc_a32_homogeneous_leaves` is the one AAPCS32 homogeneous-aggregate count (struct members add, union members take the widest, record arrays multiply, packing ignored). Half results stay out of VFP return (GCC returns only one lane). A packed homogeneous result is copied to an aligned slot before VLDR. Power-of-two vectors below 16 bytes align to their size.\n\nSprint 1495: a 16-byte integer complex has 8-byte alignment (no even register pair in va_arg) and is never split between the last argument register and the stack on SysV x86-64 or AAPCS64 (`zc_cx_int_pair_spills`). ILP32 record alignment for variadic pairs follows the members, not an `aligned` attribute on the record type.
 
 Sprint 1496: `_Complex _Float16` is one XMM eightbyte on SysV x86-64, an h0/h1 HFA on AArch64, two NaN-boxed FP registers (or one packed word) on RISC-V, and a core word on AArch32 (`cx_half_abi.h`). AArch64 nested functions take it as one word, which the trampoline rebuilds from h registers.

@@ -10,6 +10,9 @@ verified: engineering-lead
 status: active
 ---
 
+## 2027-01-02 — Updated `isa-backends.md`
+- Sprint 1652: AArch32 records passed to functions declared with ().
+
 ## 2027-01-02 — Updated `architecture-pipeline.md`
 - Sprint 1654: ARCHITECTURE.md refreshed to landed state (Darwin, Joint 10.5/13, Cortex-M0); Darwin native smoke labeled unobserved.
 

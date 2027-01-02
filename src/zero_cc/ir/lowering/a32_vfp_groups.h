@@ -465,4 +465,42 @@ static inline void zc_ilp32_va_pair_place(ZeroCCCompiler *c, int32_t slot, int g
 }
 
 
+/* A callee declared with () names no parameter types. A record argument must
+ * still be placed as the prototyped definition expects (float records in VFP
+ * registers, 8-byte records on even words), so describe the call by its
+ * promoted argument types. Returns 0, leaving the core-word path, when there
+ * is no record or an argument cannot be described. */
+static inline int zc_a32_unproto_params(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef arg,
+                                        ZeroCCType *out, int max) {
+    if (c->tgt.isa != ISA_AARCH32) return 0;
+    int n = 0;
+    bool has_record = false;
+    for (; arg != AST_NULL; arg = zero_cc_ast_get(arena, arg)->next) {
+        const TypeInfo *ti = ast_node_get_typeinfo(c, zero_cc_ast_get(arena, arg));
+        if (!ti || n >= max) return 0;
+        if (ti->kind == TYPE_KIND_STRUCT || ti->kind == TYPE_KIND_UNION) {
+            const ZeroCCType *record = zero_cc_find_struct(c, ti->details.record.tag);
+            if (!record) return 0;
+            out[n] = *record;
+            has_record = true;
+        } else if (ti->kind == TYPE_KIND_ARRAY || ti->kind == TYPE_KIND_POINTER ||
+                   ti->kind == TYPE_KIND_FUNCTION) {
+            out[n] = zero_cc_type_uint32(); /* one core word */
+        } else if (ti->kind == TYPE_KIND_FLOAT || ti->kind == TYPE_KIND_DOUBLE) {
+            if (ti->dec_width || ti->is_float128) return 0;
+            out[n] = zero_cc_type_double();
+        } else if (ti->kind == TYPE_KIND_BOOL || ti->kind == TYPE_KIND_CHAR ||
+                   ti->kind == TYPE_KIND_ENUM || (ti->kind == TYPE_KIND_SHORT &&
+                   !ti->is_half && !ti->is_bf16)) {
+            out[n] = zero_cc_type_int();
+        } else if (ti->kind == TYPE_KIND_INT || ti->kind == TYPE_KIND_LONG) {
+            out[n] = typeinfo_to_zero_cc_type(ti);
+        } else {
+            return 0;
+        }
+        n++;
+    }
+    return has_record ? n : 0;
+}
+
 #endif

@@ -2599,8 +2599,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * callee declares a prototype, else the callee expression's pointee
              * TypeInfo. */
             int eff_param_count = zero_cc_effective_call_params(c, callee_fn,
-                                    zero_cc_ast_get(arena, node->left),
-                                    eff_params, IR_CALL_MAX_ARGS);
+                                    zero_cc_ast_get(arena, node->left), eff_params, IR_CALL_MAX_ARGS);
             bool builtin_x87_ret = false;
             bool builtin_quad_ret = false; /* __builtin_<fn>l: long double in ST0 */
             /* __builtin_<fn> libm aliases are lowered as calls with no
@@ -2743,6 +2742,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 is_callee_variadic = true;
                 named_params = (int)vsig->details.function.param_cnt;
             }
+            if (eff_param_count == 0 && !is_callee_variadic && !abi_sig_variadic && !(callee_fn && callee_fn->is_nested)) eff_param_count = zc_a32_unproto_params(c, arena, arg, eff_params, IR_CALL_MAX_ARGS);
             bool a32_group_mode = zc_group_uses_a32_vfp(c, eff_params, (size_t)eff_param_count, is_callee_variadic || abi_sig_variadic) &&
                 (!(callee_fn && callee_fn->is_nested) || zc_group_uses_a32_vfp(c, callee_fn->param_types, callee_fn->param_count, false));
             /* Sprint 1612: Apple arm64 passes every variadic argument
