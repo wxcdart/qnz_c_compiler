@@ -260,27 +260,7 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
     }
     zc_add_riscv_float_defines(&defines, opts, target_isa); zc_add_v6m_defines(&defines, opts);
     if (opts->is_pe && target_isa == ISA_X86_64) add_llp64_defines(&defines); if (opts->is_macho) add_darwin_defines(&defines, opts->macos_version_min);
-    if (opts->baremetal) {
-        defines.defs[defines.count].name = strdup("__linux__");
-        defines.defs[defines.count].value = NULL;
-        defines.undef[defines.count++] = 1;
-
-        defines.defs[defines.count].name = strdup("__unix__");
-        defines.defs[defines.count].value = NULL;
-        defines.undef[defines.count++] = 1;
-
-        defines.defs[defines.count].name = strdup("__STDC_HOSTED__");
-        defines.defs[defines.count].value = strdup("0");
-        defines.undef[defines.count++] = 0;
-
-        defines.defs[defines.count].name = strdup("__BAREMETAL__");
-        defines.defs[defines.count].value = strdup("1");
-        defines.undef[defines.count++] = 0;
-    } else {
-        defines.defs[defines.count].name = strdup("__STDC_HOSTED__");
-        defines.defs[defines.count].value = strdup("1");
-        defines.undef[defines.count++] = 0;
-    }
+    zc_add_environment_defines(&defines, opts);
 
     if (opts->has_aes && target_isa == ISA_X86_64) {
         defines.defs[defines.count].name = strdup("__AES__");

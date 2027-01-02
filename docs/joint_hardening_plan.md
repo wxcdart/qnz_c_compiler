@@ -1222,7 +1222,7 @@ and call zero_rt for arithmetic, compares and conversions.
 | 15e | Cortex-M3/M4/M7 soft float (soft is the default, as in `arm-none-eabi-gcc`) | No VFP in disassembly; execution under a system emulator |
 | 15f | `sqrt`/`fma` and other builtins, complex, RV32I without `M` | Extends the 15d/15e gates |
 | 15g | Cortex-M0/M0+/M1 (ARMv6-M) backend, added 2026-12-31 at Walter's request: its own integer instruction selection on top of the 15e soft float. No `movw`/`movt`, `sdiv`/`udiv`, `IT` blocks or other ARMv7-only instructions (constants from literal pools or shifts, division through runtime helpers, no `ldrex`/`strex` atomics), with a matching ARMv6-M `zero_rt` build | Every object, including `zero_rt`, assembles and disassembles as ARMv6-M only; execution on an emulated Cortex-M0; GCC `-mcpu=cortex-m0` comparison and mixed links |
-| 15h | Environment axis: one resolved Linux/bare-metal value that triples, `--baremetal`, `--semihosting`, `-ffreestanding` and `-T` all set; runtime, startup, layout and syscalls read it | Driver tests for every row of the environment table in `okf/target-model.md`; images run under emulators |
+| 15h | Environment axis: one resolved Linux/bare-metal value that triples, `--baremetal`, `--semihosting` and `-T` set (`-ffreestanding` leaves a Linux target Linux, as GCC does; Walter, 2027-01-02); runtime, startup, layout and syscalls read it | Driver tests for every row of the environment table in `okf/target-model.md`; images run under emulators |
 
 Until 15g lands, a Cortex-M0 request is a clear error.
 
@@ -1523,11 +1523,9 @@ the runtime archive name chosen twice in `driver/link_pipeline.c`,
 | 15h-4 | Cortex-M0 `-S`, linking through zerocc and `.debug_frame` backtraces |
 | 15h-5 | Signaling NaN bits through `float` parameters and returns (call path, independent of the environment) |
 
-**Open question for 15h-1.** The 15h row says `-ffreestanding` sets the bare
-metal value. Matching GCC would instead keep a Linux target Linux
-(`__STDC_HOSTED__=0` only, Linux macros, link and runtime). Recommended:
-match GCC. Freestanding board builds still name a board triple,
-`--baremetal` or a `-T` script.
+**Decision for 15h-1** (Walter, 2027-01-02: match GCC). `-ffreestanding` on
+a Linux target stays Linux. Done in Sprint 1656; a Cortex-M core with
+`-ffreestanding` is still bare metal.
 
 ## Joint 15 design, slice 15d: RV32 soft float (Sprint 1556)
 

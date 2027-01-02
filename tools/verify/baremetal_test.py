@@ -398,7 +398,7 @@ SECTIONS {
 
 
 def test_baremetal_preproc():
-    # Test __STDC_HOSTED__=0 and __BAREMETAL__=1 in -ffreestanding mode
+    # Test __STDC_HOSTED__=0 and __BAREMETAL__=1 in --baremetal mode
     with tempfile.NamedTemporaryFile("w", suffix=".c") as f:
         f.write("""
 #if __STDC_HOSTED__ != 0
@@ -423,6 +423,28 @@ int baremetal_ok = 1;
         assert res.returncode == 0, f"Preprocessor failed for baremetal macros: {res.stderr}"
         assert "baremetal_ok" in res.stdout
         print("ok   freestanding macro environment (__STDC_HOSTED__=0, __BAREMETAL__=1)")
+    # -ffreestanding alone keeps the Linux target Linux, as GCC does.
+    with tempfile.NamedTemporaryFile("w", suffix=".c") as f:
+        f.write("""
+#if __STDC_HOSTED__ != 0
+#error "__STDC_HOSTED__ should be 0"
+#endif
+#ifdef __BAREMETAL__
+#error "__BAREMETAL__ needs a board"
+#endif
+#if !defined(__linux__) || !defined(__unix__)
+#error "a Linux target stays Linux"
+#endif
+int freestanding_linux_ok = 1;
+""")
+        f.flush()
+        for extra in ([], ["--target=aarch64"], ["--target=riscv32"],
+                      ["--target=arm-linux-gnueabihf"]):
+            res = subprocess.run([str(ZEROCC), "-E", "-ffreestanding", *extra, f.name],
+                                 capture_output=True, text=True)
+            assert res.returncode == 0, f"{extra}: {res.stderr}"
+            assert "freestanding_linux_ok" in res.stdout
+        print("ok   -ffreestanding keeps Linux")
 
 def test_interrupt_handlers():
     with tempfile.TemporaryDirectory() as tmpdir:

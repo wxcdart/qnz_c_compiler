@@ -210,14 +210,15 @@ Cortex-M is always bare metal. ARMv7-A, AArch64 and RISC-V can be either.
 | `--baremetal` | yes | yes | yes |
 | `--semihosting` | yes, plus `__SEMIHOSTING__` | yes | yes |
 | `-T` script with `MEMORY` or an `ENTRY` other than `main`/`_start` | yes | yes | yes |
-| `-ffreestanding` | yes | archive only | **no**, links a Linux program |
+| `-ffreestanding` | no (`__STDC_HOSTED__=0` only) | no | no, stays Linux |
+| `-ffreestanding` with a Cortex-M core | yes | yes | as the core supports |
 | triple with `-none-`, `-elf`, `-baremetal` (and not `linux`) | yes | yes | yes (since 1549) |
 
 A triple such as `arm-eabi`, with none of those three strings, is still treated
 as Linux.
 
-Under `-ffreestanding` GCC keeps `__linux__` and `__unix__` on a Linux
-target; ZeroCC removes them (probed in Sprint 1655, open in 15h).
+Since Sprint 1656 `-ffreestanding` on a Linux target keeps `__linux__`,
+`__unix__`, the Linux runtime and the Linux link, as GCC does.
 
 The runtime and startup archives exist for x86-64, ARMv7-A, Thumb and RV32.
 `make` builds none for AArch64 or RV64, so a bare-metal image for those has no

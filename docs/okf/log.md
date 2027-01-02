@@ -11,6 +11,9 @@ status: active
 ---
 
 ## 2027-01-02 — Updated `target-model.md`
+- Sprint 1656: `-ffreestanding` stays Linux on Linux targets.
+
+## 2027-01-02 — Updated `target-model.md`
 - Sprint 1655: 15h probe; `-ffreestanding` removes `__linux__`.
 
 ## 2027-01-02 — Updated `isa-backends.md`

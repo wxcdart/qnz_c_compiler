@@ -74,8 +74,8 @@ typedef struct {
     const char *dep_file;   /* -MF: dependency output file */
     const char *dep_target; /* -MT: target name in dependency file */
     int stack_protector;    /* -fstack-protector[-all|-strong]: 0=off, 1=basic, 2=all, 3=strong */
-    int baremetal;          /* Existing freestanding codegen and runtime flags */
-    bool board_target;      /* Explicit board target, not -ffreestanding alone */
+    int baremetal;          /* No OS underneath: bare-metal runtime, startup, layout */
+    bool freestanding;      /* -ffreestanding: no hosted C library assumed */
     int semihosting;        /* --semihosting */
     const char *linker_script; /* -T <file> */
     int gc_sections;        /* --gc-sections / -Wl,--gc-sections */
@@ -287,6 +287,7 @@ static void add_include_dir_opt(CompileOptions *opts, const char *dir, bool syst
 }
 
 #include "zero_cc/driver/float_request.h"
+#include "zero_cc/driver/environment.h"
 
 static int parse_args(int argc, char **argv, CompileOptions *opts) {
     memset(opts, 0, sizeof(*opts));
@@ -726,7 +727,6 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                 (strstr(opts->target_arch, "-none-") ||
                  strstr(opts->target_arch, "-elf") ||
                  strstr(opts->target_arch, "-baremetal"))) {
-                opts->board_target = true;
                 opts->baremetal = 1;
                 opts->zerocc_link = 1;
             }
@@ -739,19 +739,17 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
             }
         }
         else if (strcmp(arg, "--baremetal") == 0) {
-            opts->board_target = true;
             opts->baremetal = 1;
             opts->zerocc_link = 1;
         }
         else if (strcmp(arg, "--semihosting") == 0) {
             opts->semihosting = 1;
-            opts->board_target = true;
             opts->baremetal = 1;
             opts->zerocc_link = 1;
             add_macro_opt(opts, 'D', "__SEMIHOSTING__=1");
         }
         else if (strcmp(arg, "-ffreestanding") == 0) {
-            opts->baremetal = 1;
+            opts->freestanding = true;
         }
         else if (strcmp(arg, "-nostdlib") == 0 || strcmp(arg, "-nodefaultlibs") == 0) {
             opts->no_zerocc_rt = 1;
@@ -1183,8 +1181,8 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
     /* Sprint 1003: baremetal script detection. A script with MEMORY
      * regions or ENTRY(<non-hosted>) selects the baremetal runtime
      * and defines; a plain hosted SECTIONS script does not. Explicit
-     * --baremetal/-ffreestanding/target already set the flag. */
-    if (opts->linker_script && !opts->board_target) {
+     * --baremetal/target already set the flag. */
+    if (opts->linker_script && !opts->baremetal) {
         FILE *sf = fopen(opts->linker_script, "rb");
         if (sf) {
             static char sbuf[65536];
@@ -1196,7 +1194,6 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                 if (strncmp(p, "MEMORY", 6) == 0 &&
                     !(p[6] >= 'A' && p[6] <= 'Z') && !(p[6] >= 'a' && p[6] <= 'z') &&
                     !(p[6] >= '0' && p[6] <= '9') && p[6] != '_') {
-                    opts->board_target = true;
                     opts->baremetal = 1;
                     break;
                 }
@@ -1208,7 +1205,6 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
                         while (*q == ' ' || *q == '\t') q++;
                         if (strncmp(q, "main", 4) != 0 &&
                             strncmp(q, "_start", 6) != 0) {
-                            opts->board_target = true;
                             opts->baremetal = 1;
                             break;
                         }
@@ -1281,7 +1277,7 @@ static int parse_args(int argc, char **argv, CompileOptions *opts) {
 static const char *zc_non_linux_target_name(const CompileOptions *opts) {
     if (opts->is_pe) return "Windows PE/COFF";
     if (opts->is_macho) return "Darwin Mach-O";
-    if (opts->board_target) return "bare-metal board";
+    if (opts->baremetal) return "bare-metal board";
     return NULL;
 }
 

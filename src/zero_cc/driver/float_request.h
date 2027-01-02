@@ -126,6 +126,8 @@ static __attribute__((unused)) int zc_resolve_float_request(CompileOptions *opts
                          : zc_names_any(opts->march_arg, baseline) ? opts->march_arg
                          : zc_names_any(t, baseline) ? t : NULL;
         if (core) {
+            /* Cortex-M has no Linux, so -ffreestanding means bare metal. */
+            if (opts->freestanding) opts->baremetal = 1;
             /* Only freestanding integer objects have a lowering so far. */
             const char *fa = opts->mfloat_arg;
             if ((!opts->emit_object && !opts->emit_preproc) || opts->emit_asm || !opts->baremetal ||
@@ -151,6 +153,7 @@ static __attribute__((unused)) int zc_resolve_float_request(CompileOptions *opts
                 return -1;
             }
             opts->is_thumb = 1;
+            if (opts->freestanding && !(t && strstr(t, "linux"))) opts->baremetal = 1;
         }
         const char *f = opts->mfloat_arg, *u = opts->mfpu_arg;
         if (f && (strcmp(f, "-msoft-float") == 0 || strcmp(f, "-mfloat-abi=soft") == 0))

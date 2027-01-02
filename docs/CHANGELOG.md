@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1656: `-ffreestanding` no longer selects bare metal. A Linux target
+  keeps `__linux__`, `__unix__`, its runtime and its link, as GCC does. Use a
+  board triple, `--baremetal`, `--semihosting` or a board linker script for
+  bare metal.
 - Sprint 1658: Refreshed `docs/development_plan.md` from Sprint 1440 to the
   landed state through Sprint 1657 (closed Joints 5/6/10/12/13/14, Joint 15
   target float model & Cortex-M0, Windows/Darwin neighborhoods, and formal V&V).
