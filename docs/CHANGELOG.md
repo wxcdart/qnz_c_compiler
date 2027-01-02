@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1615: fixed a silent miscompile on ARM, Thumb and RV32. A nested
+  function that read a captured `long long` got the address of the capture
+  slot's contents instead of the value, so plain reads and `op=` were wrong.
 - Sprint 1617: Joint 13 Slices 13.1–13.2. Fixed `x86_64_asm_call.c` SysV
   FP-slot loading to burn `emitter_diff_baseline.json` from 12 entries to 0,
   extracted shared `zc_call_unpack_args()` (`call_conv.h`) and multi-ISA

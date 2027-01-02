@@ -368,24 +368,14 @@ static inline bool zc_store_i64_leaf32(ZeroCCCompiler *c, ZeroCCASTNode *node,
  * pointer-form 64-bit load/store (the frame-load OP_MOV convention only
  * expresses a single 32-bit word on rv32). rv32 only. */
 static inline void zc_sym_load64(ZeroCCCompiler *c, const ZeroCCSym *sym, int32_t extra, int dest) {
-    if (zc_sym_uses_data_section(sym)) {
-        int a = zc_sym_addr(c, sym, extra);
-        ir_emit_load64(c, dest, a, 0);
-    } else {
-        int a = c->ir.next_temp_id++;
-        ir_emit_lea(c, a, BE(c)->fp_reg, -sym->stack_offset + extra);
-        ir_emit_load64(c, dest, a, 0);
-    }
+    /* zc_sym_addr follows a by-reference capture to the enclosing object. */
+    int a = zc_sym_addr(c, sym, extra);
+    ir_emit_load64(c, dest, a, 0);
 }
 static inline void zc_sym_store64(ZeroCCCompiler *c, const ZeroCCSym *sym, int32_t extra, int val) {
-    if (zc_sym_uses_data_section(sym)) {
-        int a = zc_sym_addr(c, sym, extra);
-        ir_emit_store64(c, val, a, 0);
-    } else {
-        int a = c->ir.next_temp_id++;
-        ir_emit_lea(c, a, BE(c)->fp_reg, -sym->stack_offset + extra);
-        ir_emit_store64(c, val, a, 0);
-    }
+    /* zc_sym_addr follows a by-reference capture to the enclosing object. */
+    int a = zc_sym_addr(c, sym, extra);
+    ir_emit_store64(c, val, a, 0);
 }
 
 /* C99 narrow-integer width semantics. The machine word is 64 bits, so

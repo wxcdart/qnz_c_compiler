@@ -1336,7 +1336,8 @@ found by the same matrix and present before the fix:
 - `_Atomic double += long double` gives garbage on x86-64. (Taken by Sprint
   1613, which also covered RISC-V, `__float128` and integer objects.)
 - ARM: `op=` on a variable captured by a nested function is wrong when the right
-  side is a captured 64-bit or computed value.
+  side is a captured 64-bit or computed value. (Sprint 1615: any read of a
+  captured 64-bit integer was wrong on ARM, Thumb and RV32.)
 - ARM `-O2`: a very large translation unit of float `op=` tests crashes part way
   through.
 - riscv64 has the same `jal`-only reach limit as RV32.
