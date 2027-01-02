@@ -38,6 +38,11 @@
   the program crashed or returned wrong results. External calls could only use
   `jal`. Both now use `auipc`+`jalr` when needed; relocated calls are 4 bytes
   longer.
+- Sprint 1609: virtual `<float.h>` now defines `FLT_TRUE_MIN`,
+  `DBL_TRUE_MIN`, `LDBL_TRUE_MIN` and `FLT_ROUNDS`, and the public
+  `DEC32/64/128` names on x86-64 in C23 (or on request), matching GCC's
+  gating. Values derive from the compiler predefines; the
+  header-coverage gate checks them.
 - Sprint 1606: fixed `make check-claims`, red in CI since Sprint 1603: the ISA
   harness self-test builds a reference from a file that does not exist.
 - Sprint 1605: `-D'NAME(params)=body'` now defines a function-like macro, as

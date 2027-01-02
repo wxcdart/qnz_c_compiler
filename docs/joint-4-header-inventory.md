@@ -960,3 +960,19 @@ Declared the 59 remaining musl `long double` `math.h` functions and split
 `math.h` into `src/zero_cc/core/virtual_headers_math.h`. The default virtual
 unresolved ledger dropped from 118 to 0 name/mode checks (1,560 present,
 46 exact exclusions, 0 unresolved).
+
+## Sprint 1609: float.h values
+
+Remeasured header tail, family batch 1: virtual `float.h` lacked
+`FLT_TRUE_MIN`/`DBL_TRUE_MIN`/`LDBL_TRUE_MIN`, `FLT_ROUNDS`, and the
+public `DEC32/64/128` names (only the `__DEC*__` predefines from
+Sprint 1569 existed). The payload split into
+`src/zero_cc/core/virtual_headers_float.h`; every value derives from
+the preprocessor's `__FLT_/__DBL_/__LDBL_/__DEC*__` predefines, so the
+header never re-derives a target limit. `FLT_ROUNDS` is the compiler
+header's constant 1, as in GCC's `float.h`; musl's dynamic
+`__flt_rounds()` form needs an fenv provider `zero_rt` lacks. The
+decimal public names follow GCC's gating exactly (C23 or
+`__STDC_WANT_DEC_FP__`/`__STDC_WANT_IEC_60559_DFP_EXT__`, x86-64
+predefines only). The header-coverage gate now checks these values,
+not just names.

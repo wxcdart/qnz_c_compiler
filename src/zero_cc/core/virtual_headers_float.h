@@ -1,0 +1,100 @@
+#ifndef ZERO_CC_CORE_VIRTUAL_HEADERS_FLOAT_H
+#define ZERO_CC_CORE_VIRTUAL_HEADERS_FLOAT_H
+
+/* Owns the virtual float.h payload (Sprint 1609). Every value derives
+ * from the preprocessor's __FLT_/__DBL_/__LDBL_/__DEC*__ predefines, so
+ * the header never re-derives a target limit; the long-double model and
+ * decimal availability are decided there. FLT_ROUNDS is the compiler
+ * header's constant 1 (round to nearest), as in GCC's float.h; musl's
+ * dynamic __flt_rounds() form needs an fenv provider zero_rt lacks. */
+static inline const char *zc_builtin_float_h(void) {
+    return
+        "#ifndef _FLOAT_H\n#define _FLOAT_H 1\n"
+        "#define FLT_ROUNDS 1\n"
+        "#define FLT_RADIX __FLT_RADIX__\n"
+        "#define FLT_MANT_DIG __FLT_MANT_DIG__\n"
+        "#define FLT_DIG __FLT_DIG__\n"
+        "#define FLT_DECIMAL_DIG __FLT_DECIMAL_DIG__\n"
+        "#define FLT_EPSILON __FLT_EPSILON__\n"
+        "#define FLT_MIN_EXP __FLT_MIN_EXP__\n"
+        "#define FLT_MAX_EXP __FLT_MAX_EXP__\n"
+        "#define FLT_MIN_10_EXP __FLT_MIN_10_EXP__\n"
+        "#define FLT_MAX_10_EXP __FLT_MAX_10_EXP__\n"
+        "#define FLT_MAX __FLT_MAX__\n"
+        "#define FLT_MIN __FLT_MIN__\n"
+        "#define FLT_TRUE_MIN __FLT_DENORM_MIN__\n"
+        "#define FLT_HAS_SUBNORM __FLT_HAS_DENORM__\n"
+        "#define DBL_MANT_DIG __DBL_MANT_DIG__\n"
+        "#define DBL_DIG __DBL_DIG__\n"
+        "#define DBL_DECIMAL_DIG __DBL_DECIMAL_DIG__\n"
+        "#define DBL_EPSILON __DBL_EPSILON__\n"
+        "#define DBL_MIN_EXP __DBL_MIN_EXP__\n"
+        "#define DBL_MAX_EXP __DBL_MAX_EXP__\n"
+        "#define DBL_MIN_10_EXP __DBL_MIN_10_EXP__\n"
+        "#define DBL_MAX_10_EXP __DBL_MAX_10_EXP__\n"
+        "#define DBL_MAX __DBL_MAX__\n"
+        "#define DBL_MIN __DBL_MIN__\n"
+        "#define DBL_TRUE_MIN __DBL_DENORM_MIN__\n"
+        "#define DBL_HAS_SUBNORM __DBL_HAS_DENORM__\n"
+        "#define LDBL_MANT_DIG __LDBL_MANT_DIG__\n"
+        "#define LDBL_DIG __LDBL_DIG__\n"
+        "#define LDBL_DECIMAL_DIG __LDBL_DECIMAL_DIG__\n"
+        "#define LDBL_EPSILON __LDBL_EPSILON__\n"
+        "#define LDBL_MIN_EXP __LDBL_MIN_EXP__\n"
+        "#define LDBL_MAX_EXP __LDBL_MAX_EXP__\n"
+        "#define LDBL_MIN_10_EXP __LDBL_MIN_10_EXP__\n"
+        "#define LDBL_MAX_10_EXP __LDBL_MAX_10_EXP__\n"
+        "#define LDBL_MAX __LDBL_MAX__\n"
+        "#define LDBL_MIN __LDBL_MIN__\n"
+        "#define LDBL_TRUE_MIN __LDBL_DENORM_MIN__\n"
+        "#define LDBL_HAS_SUBNORM __LDBL_HAS_DENORM__\n"
+        "#define DECIMAL_DIG __DECIMAL_DIG__\n"
+        "#ifdef __FLT_EVAL_METHOD__\n"
+        "#define FLT_EVAL_METHOD __FLT_EVAL_METHOD__\n"
+        "#else\n"
+        "#define FLT_EVAL_METHOD 0\n"
+        "#endif\n"
+        /* Decimal names follow GCC's float.h gating exactly: the
+         * __DEC*__ predefines exist only where decimal types do
+         * (x86-64, Sprint 1569), and the public names appear in C23
+         * or on request. */
+        "#ifdef __DEC32_MANT_DIG__\n"
+        "#if defined(__STDC_WANT_DEC_FP__) || "
+        "defined(__STDC_WANT_IEC_60559_DFP_EXT__) || "
+        "(defined(__STDC_VERSION__) && __STDC_VERSION__ > 201710L)\n"
+        "#define DEC32_MANT_DIG __DEC32_MANT_DIG__\n"
+        "#define DEC64_MANT_DIG __DEC64_MANT_DIG__\n"
+        "#define DEC128_MANT_DIG __DEC128_MANT_DIG__\n"
+        "#define DEC32_MIN_EXP __DEC32_MIN_EXP__\n"
+        "#define DEC64_MIN_EXP __DEC64_MIN_EXP__\n"
+        "#define DEC128_MIN_EXP __DEC128_MIN_EXP__\n"
+        "#define DEC32_MAX_EXP __DEC32_MAX_EXP__\n"
+        "#define DEC64_MAX_EXP __DEC64_MAX_EXP__\n"
+        "#define DEC128_MAX_EXP __DEC128_MAX_EXP__\n"
+        "#define DEC32_MAX __DEC32_MAX__\n"
+        "#define DEC64_MAX __DEC64_MAX__\n"
+        "#define DEC128_MAX __DEC128_MAX__\n"
+        "#define DEC32_EPSILON __DEC32_EPSILON__\n"
+        "#define DEC64_EPSILON __DEC64_EPSILON__\n"
+        "#define DEC128_EPSILON __DEC128_EPSILON__\n"
+        "#define DEC32_MIN __DEC32_MIN__\n"
+        "#define DEC64_MIN __DEC64_MIN__\n"
+        "#define DEC128_MIN __DEC128_MIN__\n"
+        "#define DEC_EVAL_METHOD __DEC_EVAL_METHOD__\n"
+        "#endif\n"
+        "#ifdef __STDC_WANT_DEC_FP__\n"
+        "#define DEC32_SUBNORMAL_MIN __DEC32_SUBNORMAL_MIN__\n"
+        "#define DEC64_SUBNORMAL_MIN __DEC64_SUBNORMAL_MIN__\n"
+        "#define DEC128_SUBNORMAL_MIN __DEC128_SUBNORMAL_MIN__\n"
+        "#endif\n"
+        "#if defined(__STDC_WANT_IEC_60559_DFP_EXT__) || "
+        "(defined(__STDC_VERSION__) && __STDC_VERSION__ > 201710L)\n"
+        "#define DEC32_TRUE_MIN __DEC32_SUBNORMAL_MIN__\n"
+        "#define DEC64_TRUE_MIN __DEC64_SUBNORMAL_MIN__\n"
+        "#define DEC128_TRUE_MIN __DEC128_SUBNORMAL_MIN__\n"
+        "#endif\n"
+        "#endif\n"
+        "#endif\n";
+}
+
+#endif

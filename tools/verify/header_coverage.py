@@ -127,6 +127,37 @@ SMOKE = {
                 '_Static_assert(_Generic(&setbuf, void (*)(FILE *, char *): 1, default: 0), "setbuf"); '
                 '_Static_assert(_Generic(&setlinebuf, void (*)(FILE *): 1, default: 0), "setlinebuf"); '
                 '_Static_assert(_IOFBF == 0 && _IOLBF == 1 && _IONBF == 2, "stdio buffering modes");'),
+    # Sprint 1609: float.h values, not just names. The DEC public names
+    # follow GCC's gating (C23 or on request, x86-64 predefines only).
+    "float.h": ('_Static_assert(FLT_ROUNDS == 1 && FLT_RADIX == 2, "flt rounds/radix"); '
+                '_Static_assert(FLT_MANT_DIG == 24 && FLT_DIG == 6 && '
+                'FLT_DECIMAL_DIG == 9, "flt dig"); '
+                '_Static_assert(DBL_MANT_DIG == 53 && DBL_DIG == 15 && '
+                'DBL_DECIMAL_DIG == 17, "dbl dig"); '
+                '_Static_assert(FLT_MIN_EXP == -125 && FLT_MAX_EXP == 128 && '
+                'FLT_MIN_10_EXP == -37 && FLT_MAX_10_EXP == 38, "flt exp"); '
+                '_Static_assert(DBL_MIN_EXP == -1021 && DBL_MAX_EXP == 1024 && '
+                'DBL_MIN_10_EXP == -307 && DBL_MAX_10_EXP == 308, "dbl exp"); '
+                '_Static_assert(FLT_HAS_SUBNORM == 1 && DBL_HAS_SUBNORM == 1 && '
+                'LDBL_HAS_SUBNORM == 1, "has subnorm"); '
+                # No float compares here: a float _Static_assert compare
+                # inside a function trips a pre-existing type-tag
+                # diagnostic. Runtime order checks live in
+                # test/jit/virtual_float_h.c.
+                '_Static_assert(sizeof(FLT_TRUE_MIN) == 4 && '
+                'sizeof(DBL_TRUE_MIN) == 8, "true min types"); '
+                '_Static_assert(LDBL_MANT_DIG == __LDBL_MANT_DIG__ && '
+                'DECIMAL_DIG == LDBL_DECIMAL_DIG, "ldbl dig"); '
+                '_Static_assert(FLT_EVAL_METHOD == 0, "eval method");\n'
+                '#if defined(__STDC_VERSION__) && __STDC_VERSION__ > 201710L && '
+                'defined(__DEC32_MANT_DIG__)\n'
+                '_Static_assert(DEC32_MANT_DIG == 7 && DEC64_MANT_DIG == 16 && '
+                'DEC128_MANT_DIG == 34, "dec mant dig"); '
+                '_Static_assert(DEC32_MIN_EXP == -94 && DEC32_MAX_EXP == 97 && '
+                'DEC64_MIN_EXP == -382 && DEC64_MAX_EXP == 385 && '
+                'DEC128_MIN_EXP == -6142 && DEC128_MAX_EXP == 6145, "dec exp"); '
+                '_Static_assert(DEC_EVAL_METHOD == 2, "dec eval method");\n'
+                '#endif\n'),
     "stdarg.h": "(void)sizeof(va_list);",
     "stdatomic.h": "atomic_int value = 1; (void)atomic_load(&value);",
     "stdbool.h": "bool value = true; (void)value;",
