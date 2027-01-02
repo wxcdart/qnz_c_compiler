@@ -720,6 +720,17 @@ static bool zc_atomic_compound_core(ZeroCCCompiler *c, ZeroCCASTArena *arena,
         ir_emit_shr(c, sh, old_word, shift);
         old_bits = zc_atomic_mask_width(c, sh, width);
     }
+    /* The arithmetic extends its input in place, so it gets a copy:
+     * old_word must stay what the CAS compares. */
+    if (!masked_word) {
+        old_bits = zc_alloc_temp(c);
+        ir_emit_mov_reg(c, old_bits, old_word);
+    }
+    /* On a 64-bit target the first load and the CAS need not extend a
+     * 32-bit word the same way. */
+    bool wide_slot_word = cas_width == 4 && zc_target_slot_size(c) == 8;
+    if (wide_slot_word && !masked_word && !lhs_float)
+        lower_extend_narrow(c, old_bits, lhs_ti);
     int desired_bits = zc_atomic_compound_desired(c, arena, node, lhs_ti,
                                                   old_bits, rhs, scratch,
                                                   lhs_float, rhs_float_arith, wide_ti);
@@ -746,7 +757,17 @@ static bool zc_atomic_compound_core(ZeroCCCompiler *c, ZeroCCASTArena *arena,
                            (int16_t)cas_width);
     if (cas_width < 4) actual = zc_atomic_mask_width(c, actual, cas_width);
     int diff = zc_alloc_temp(c);
-    ir_emit_cmp(c, actual, old_word);
+    int cas_seen = actual, cas_expected = old_word;
+    if (wide_slot_word) {
+        /* Compare only the 32 bits the CAS compared. */
+        cas_seen = zc_alloc_temp(c);
+        ir_emit_mov_reg(c, cas_seen, actual);
+        ir_emit_sext(c, cas_seen, 4);
+        cas_expected = zc_alloc_temp(c);
+        ir_emit_mov_reg(c, cas_expected, old_word);
+        ir_emit_sext(c, cas_expected, 4);
+    }
+    ir_emit_cmp(c, cas_seen, cas_expected);
     ir_emit_cond_set(c, diff, CC_NE);
     ir_emit_je(c, (uint32_t)diff, done);
     ir_emit_mov_reg(c, old_word, actual);

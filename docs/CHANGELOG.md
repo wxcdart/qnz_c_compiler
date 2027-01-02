@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Sprint 1623: fixed wrong results and a hang in atomic `op=` that goes through
+  a compare-and-swap loop (`*=`, `/=`, shifts, a floating right side). On every
+  target a negative `_Atomic signed char` or `short` had the operation applied
+  many times (`s = -5; s *= 3` gave 32657). AArch64 did the same to a negative
+  `_Atomic int`, and riscv64 never left the loop for some 32-bit values.
 - Sprint 1622: Joint 13 Slice 13.3. The text emitter now emits `movabsq $sym` (`R_X86_64_64`) for non-PIC x86-64 ELF `OP_MOV_GLOBAL`, matching the raw emitter, and the decision gate covers non-PIC.
 - Sprint 1619: fixed a silent miscompile on every target. A translation unit
   with more than 16384 string or float-constant references, or static pointer

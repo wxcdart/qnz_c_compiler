@@ -1343,6 +1343,11 @@ found by the same matrix and present before the fix:
   references the later ones were left unpatched on every ISA, and static pointer
   initializers past 16384 the same. The caps are now 32768 and a full table is a
   compile error.)
+- riscv64 atomic `op=` hang with bit 31 set: Sprint 1623. The cause reached
+  further: negative narrow atomics were wrong on every target.
+- Open: an integer operand of floating compound assignment is not rounded to
+  `float` first (`ll -= f`, `u -= f` with large values), non-atomic too.
+- Open: riscv64 `__atomic_fetch_nand` is left as a libatomic call.
 - Open: ELF writer relocation symbol indices are 16-bit, so an object with more
   than 65535 symbols would wrap. Not reproduced.
 - riscv64 has the same `jal`-only reach limit as RV32.
