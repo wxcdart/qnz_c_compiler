@@ -849,6 +849,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tadrp\t%s, %s\n", dst_name, lbl_buf);
                 fprintf(out, "\tadd\t%s, %s, :lo12:%s\n", dst_name, dst_name, lbl_buf);
+            } else if (c->tgt.isa == ISA_AARCH32 && c->opts.pic_mode) {
+                zc_arm_emit_pic_pool_asm(c, out, dst_name, lbl_buf, false);
             } else if (c->tgt.isa == ISA_AARCH32) {
                 fprintf(out, "\tmovw\t%s, #:lower16:%s\n", dst_name, lbl_buf);
                 fprintf(out, "\tmovt\t%s, #:upper16:%s\n", dst_name, lbl_buf);
@@ -865,7 +867,9 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tbr\t%s\n", src_name);
             } else if (c->tgt.isa == ISA_AARCH32) {
-                fprintf(out, "\tbx\t%s\n", src_name);
+                /* Thumb: mov pc stays in Thumb state for &&label targets
+                 * without the Thumb bit (raw twin does the same). */
+                fprintf(out, c->tgt.is_thumb ? "\tmov\tpc, %s\n" : "\tbx\t%s\n", src_name);
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 fprintf(out, "\tjr\t%s\n", src_name);
             } else {
@@ -907,6 +911,8 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             BE(c)->core.emit_store_asm(c, s2, phys_src1, 2 * w, out);
             if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tadr\t%s, %s\n", s2_name, lbl_buf);
+            } else if (c->tgt.isa == ISA_AARCH32 && c->opts.pic_mode) {
+                zc_arm_emit_pic_pool_asm(c, out, s2_name, lbl_buf, false);
             } else if (c->tgt.isa == ISA_AARCH32) {
                 fprintf(out, "\tmovw\t%s, #:lower16:%s\n", s2_name, lbl_buf);
                 fprintf(out, "\tmovt\t%s, #:upper16:%s\n", s2_name, lbl_buf);
@@ -940,7 +946,7 @@ static void asm_emit_instruction_core(ZeroCCCompiler *c, const Instr *instr, siz
             if (c->tgt.isa == ISA_AARCH64) {
                 fprintf(out, "\tbr\t%s\n", s2_name);
             } else if (c->tgt.isa == ISA_AARCH32) {
-                fprintf(out, "\tbx\t%s\n", s2_name);
+                fprintf(out, c->tgt.is_thumb ? "\tmov\tpc, %s\n" : "\tbx\t%s\n", s2_name);
             } else if (c->tgt.isa == ISA_RISCV64 || c->tgt.isa == ISA_RISCV32) {
                 fprintf(out, "\tjr\t%s\n", s2_name);
             } else {

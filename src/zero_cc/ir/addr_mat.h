@@ -162,8 +162,15 @@ static inline void zc_arm_emit_pic_pool_asm(ZeroCCCompiler *c, FILE *out,
     if (got)
         fprintf(out, "\t.word\t%s(GOT_PREL) + (. - (.Lpic_add_%u + %d))\n",
                 target, n, bias);
-    else
-        fprintf(out, "\t.word\t%s - (.Lpic_add_%u + %d)\n", target, n, bias);
+    else {
+        /* Thumb function/tramp addresses need bit 0: the assembler
+         * resolves a same-section REL32 locally without the Thumb-bit
+         * OR the linker applies to R_ARM_REL32 against STT_FUNC. */
+        bool thumb_fn = c->tgt.is_thumb &&
+            zero_cc_find_function_by_symbol(c, target) != NULL;
+        fprintf(out, "\t.word\t%s%s - (.Lpic_add_%u + %d)\n", target,
+                thumb_fn ? "+1" : "", n, bias);
+    }
     fprintf(out, ".Lpic_add_%u:\n", n);
     if (c->tgt.is_thumb) fprintf(out, "\tadd\t%s, pc\n", dst_name);
     else fprintf(out, "\tadd\t%s, %s, pc\n", dst_name, dst_name);

@@ -393,7 +393,7 @@ static void tramp_asm_emit_aarch32(ZeroCCCompiler *c,
             }
         }
     fprintf(out, "\tbl\t%s\n", zero_cc_fn_emit_symbol(nf));
-    fprintf(out, "\tadd\tsp, r11, #0\n");
+    fprintf(out, "\tmov\tsp, r11\n");
     fprintf(out, "\tpop\t{r11, lr}\n");
     fprintf(out, "\tbx\tlr\n");
     (void)c;

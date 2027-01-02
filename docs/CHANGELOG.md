@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Sprint 1629: Joint 10.5d AArch32 PIC switch/parity. Dense switches
+  stay compare-chains (no absolute jump tables); text `&&label` and
+  setjmp resume addresses use REL32 pools under PIC; Thumb text
+  indirect/longjmp use `mov pc` (bx switched to ARM state); Thumb
+  text trampoline epilogue `mov sp, r11`; Thumb text pool function
+  addresses carry bit 0; raw pool destination above r7 (e.g. r12)
+  goes through pushed r3 instead of truncating to r4.
 - Sprint 1628: Joint 10.5c AArch32 PIC GOT/PLT + `-shared`. External,
   exported, weak, and canonical `&ext_fn` addresses load through
   `R_ARM_GOT_PREL` literal pools (member offsets apply after the GOT

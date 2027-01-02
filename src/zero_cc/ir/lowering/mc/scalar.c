@@ -627,7 +627,7 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                 } else if (c->tgt.isa == ISA_AARCH32) {
                     addr_cls = zc_classify_addr_mat(c, symbol_name, false);
                     if (addr_cls == ZC_ADDR_RIP_REL || addr_cls == ZC_ADDR_GOT_PCREL) {
-                        patch_off = zc_arm_emit_pic_pool(c, phys_dst,
+                        patch_off = zc_arm_emit_pic_pool_reg(c, phys_dst,
                             addr_cls == ZC_ADDR_GOT_PCREL,
                             c->tgt.is_thumb ? -8 : -12);
                         have_patch = true;

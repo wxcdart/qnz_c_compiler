@@ -13,6 +13,9 @@ status: active
 # ZeroCC OKF Bundle Log
 
 ## 2027-01-02 — Updated `global-data-relocs.md`
+- Sprint 1629: Joint 10.5d switch/label/setjmp/nested PIC parity raw+text.
+
+## 2027-01-02 — Updated `global-data-relocs.md`
 - Sprint 1628: Joint 10.5c AArch32 GOT_PREL/PLT/-shared; pool branch/addend fixes.
 
 ## 2027-01-02 — Updated `target-model.md`

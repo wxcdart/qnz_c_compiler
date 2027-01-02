@@ -764,6 +764,36 @@ def main():
                and "R_ARM_MOVW" not in a32_rel and "R_ARM_MOVT" not in a32_rel,
                f"rc={r_a32_w.returncode} err={r_a32_w.stderr!r} rel={a32_rel!r}")
 
+        # Joint 10.5d: switch/label/setjmp/nested PIC parity, raw and text.
+        parity_c = td_path / "a32_parity.c"
+        parity_c.write_text(
+            "#include <setjmp.h>\n"
+            "extern int ext_var;\n"
+            "int sw(int x){switch(x){case 0:return 10;case 1:return 11;"
+            "case 2:return 12;case 3:return 13;case 4:return 14;"
+            "case 5:return 15;default:return 99;}}\n"
+            "int lab(int x){void *p=&&done;if(x)goto *p;return 1;done:return 2;}\n"
+            "static jmp_buf jb;\n"
+            "int sj(int x){if(setjmp(jb))return 7;if(x)longjmp(jb,1);return 3;}\n"
+            "int nest(int b,int x){int add(int v){return b+v;}"
+            "int (*volatile fp)(int)=add;return fp(x);}\n"
+            "int get(void){return ext_var+sw(3)+lab(1)+sj(1)+nest(40,2);}\n")
+        for mode in ([], ["-mthumb"]):
+            tag = "thumb" if mode else "arm"
+            r_o = run([zerocc, "--target", "aarch32", *mode, "-fPIC", "-c",
+                       str(parity_c), "-o", str(td_path / f"par_{tag}.o")])
+            rel_o = run(["readelf", "-r", str(td_path / f"par_{tag}.o")]).stdout \
+                if r_o.returncode == 0 else ""
+            r_s = run([zerocc, "--target", "aarch32", *mode, "-fPIC", "-S",
+                       str(parity_c), "-o", str(td_path / f"par_{tag}.s")])
+            asm_s = (td_path / f"par_{tag}.s").read_text() if r_s.returncode == 0 else ""
+            record(f"aarch32-pic-parity-{tag}",
+                   r_o.returncode == 0 and r_s.returncode == 0
+                   and "R_ARM_MOVW" not in rel_o and "R_ARM_MOVT" not in rel_o
+                   and "R_ARM_ABS32" not in rel_o
+                   and "#:lower16:" not in asm_s and "#:upper16:" not in asm_s,
+                   f"rc_o={r_o.returncode} rc_s={r_s.returncode} rel={rel_o!r}")
+
         r_a32_zl = run([zerocc, "--target", "aarch32", "-shared", "--zerocc-link",
                         str(probe_c), "-o", str(td_path / "a32_zl.so")])
         record("aarch32-shared-zerocc-link-refused",
