@@ -220,6 +220,21 @@ and vector placement, RV32, and emitter register moves are unchanged.
 
 ## AArch32 ABI rules
 
+Sprint 1635: per-signature PCS selection. `pcs("aapcs")` /
+`pcs("aapcs-vfp")` (also `__pcs__`) is carried on the function type
+(`fn_a32_pcs` / `ZeroCCFunction.a32_pcs`, 0=default, 1=base, 2=VFP)
+through declarations, definitions, typedefs and function-pointer
+types; call lowering installs the callee PCS as
+`c->lowering.a32_pcs` while marshalling, so `zc_a32_base_pcs` answers
+per signature for caller, callee saves and returns in both emitters
+(no emitter change: IR placement carries the decision). Variadic is
+always base; a variadic pcs-vfp definition or call errors like GCC.
+Base-PCS complex/vector placement uses core/stack words (vec128
+results in r0-r3, not sret). Explicit-PCS functions are excluded from
+the small inline candidate shape and sibling/tail calls. Split-TU
+regression `test/abi_interop/aarch32/pcs_mixed/`. Softfp floating use
+stays refused (1588); pcs selection inside a softfp TU is not claimed.
+
 Scalar float casts and signaling-NaN fixups allocate scratch beyond the
 callee-save area (1021). A GCC caller with live r4–r6 checks both emitters,
 including O0 functions whose arguments stay in registers.

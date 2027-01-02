@@ -46,7 +46,7 @@ typedef struct {
     bool defs_live; /* every def in the list has been marked live */
 } TempDefs;
 
-static bool instr_is_adce_root(Instr *instr) {
+static bool instr_is_adce_root(ZeroCCCompiler *c, Instr *instr) {
     if (!instr) return false;
     if (ir_op_has_flags(instr->op,
         IR_OPF_MEM_WRITE | IR_OPF_STORE64 | IR_OPF_MOV_MEM | IR_OPF_KWRITE |
@@ -61,7 +61,10 @@ static bool instr_is_adce_root(Instr *instr) {
     /* Return value registers at function boundary */
     if (instr->temp_dest == VREG_0 || instr->temp_dest == VREG_2 ||
         instr->temp_dest == VREG_F0 || instr->temp_dest == VREG_F1 ||
-        instr->temp_dest == VREG_F2 || instr->temp_dest == VREG_F3) { /* 830 HFA */
+        instr->temp_dest == VREG_F2 || instr->temp_dest == VREG_F3 || /* 830 HFA */
+        (c->tgt.isa == ISA_AARCH32 &&
+         (instr->temp_dest == VREG_A32_R2 || instr->temp_dest == VREG_3))) {
+        /* Base-PCS 128-bit vector return: r0-r3 (1635). */
         return true;
     }
 
@@ -271,7 +274,7 @@ bool opt_adce(ZeroCCCompiler *c) {
     /* Step 1: Identify all Essential Roots */
     for (size_t i = 0; i < n_instrs; i++) {
         Instr *ins = ir_get(c, i);
-        if (ins && instr_is_adce_root(ins)) {
+        if (ins && instr_is_adce_root(c, ins)) {
             is_live[i] = true;
             worklist[worklist_count++] = (int)i;
             int b = instr_to_block[i];

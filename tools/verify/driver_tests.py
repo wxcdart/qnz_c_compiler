@@ -1786,6 +1786,33 @@ def main():
         rc, _, err = run_zerocc(softfp + ["-mfloat-abi=hard", "-c", "soft_fp.c",
                                           "-o", "s.o"], cwd=tmp)
         check("softfp-then-hard-compiles", rc == 0, f"rc={rc} err={err!r}")
+        # Sprint 1635: pcs attribute diagnostics match GCC.
+        for name, text in (
+                ("pcs_bad.c", '__attribute__((pcs("bogus"))) int f(float a) { return a; }\n'),
+                ("pcs_var.c", '__attribute__((pcs("aapcs-vfp"))) int f(float a, ...) { return a; }\n'),
+                ("pcs_call.c", '__attribute__((pcs("aapcs-vfp"))) int f(float a, ...);\n'
+                               'int g(void) { return f(1.5f, 2); }\n'),
+                ("pcs_param.c", 'int f(__attribute__((pcs("aapcs"))) float a, double b) { return a + b; }\n'),
+                ("pcs_base_var.c", '__attribute__((pcs("aapcs"))) int f(float a, ...) { return a; }\n')):
+            with open(os.path.join(tmp, name), "w") as fh:
+                fh.write(text)
+        rc, _, err = run_zerocc(["--target", "aarch32", "-c", "pcs_bad.c", "-o", "s.o"], cwd=tmp)
+        check("pcs-bogus-warns", rc == 0 and "'pcs' attribute ignored" in err,
+              f"rc={rc} err={err!r}")
+        rc, _, err = run_zerocc(["--target", "aarch32", "-c", "pcs_var.c", "-o", "s.o"], cwd=tmp)
+        check("pcs-vfp-variadic-rejected",
+              rc != 0 and "variadic functions must use the base AAPCS variant" in err,
+              f"rc={rc} err={err!r}")
+        rc, _, err = run_zerocc(["--target", "aarch32", "-c", "pcs_call.c", "-o", "s.o"], cwd=tmp)
+        check("pcs-vfp-variadic-call-rejected",
+              rc != 0 and "variadic functions must use the base AAPCS variant" in err,
+              f"rc={rc} err={err!r}")
+        rc, _, err = run_zerocc(["--target", "aarch32", "-c", "pcs_param.c", "-o", "s.o"], cwd=tmp)
+        check("pcs-scalar-param-warns",
+              rc == 0 and "'pcs' attribute only applies to function types" in err,
+              f"rc={rc} err={err!r}")
+        rc, _, err = run_zerocc(["--target", "aarch32", "-c", "pcs_base_var.c", "-o", "s.o"], cwd=tmp)
+        check("pcs-base-variadic-compiles", rc == 0, f"rc={rc} err={err!r}")
         for label, flags in (("m3", ["-mcpu=cortex-m3"]), ("v7em", ["-march=armv7e-m"]),
                              ("m7", ["-mcpu=cortex-m7"])):
             objs = []

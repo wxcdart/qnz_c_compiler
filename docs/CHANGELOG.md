@@ -10,6 +10,22 @@
   or `fmaf` failed with undefined symbols. The four bare-metal `zero_rt`
   archives now carry them (`zero_rt/core/soft_math.c`, integer only, round to
   nearest). Hosted links still use the C library.
+- Sprint 1635: AArch32 `__attribute__((pcs("aapcs")))` /
+  `pcs("aapcs-vfp")` select the calling convention per signature in a
+  hard-float TU (declarations, definitions, typedefs, function-pointer
+  types, parameter and struct-member function pointers; caller, callee,
+  return and indirect calls, raw and text). Previously the attribute was
+  ignored, so base-PCS functions got VFP placement and disagreed with GCC
+  in both split-TU directions while zerocc-to-zerocc agreed with itself.
+  Base-PCS `_Complex` and 128-bit vector placement follow the base rules
+  (core/stack words, no sret for vec128 results); ADCE/DCE keep r2/r3
+  return words. Variadic `pcs("aapcs-vfp")` definitions and calls are
+  errors like GCC; invalid pcs strings warn and are ignored; pcs on a
+  scalar parameter warns and does not leak onto the enclosing function.
+  Regression: `test/abi_interop/aarch32/pcs_mixed/run.sh` (GCC/zerocc
+  caller x callee, raw+text, -O0..-O3). `-mfloat-abi=softfp` floating
+  use remains refused (Sprint 1588); softfp pcs selection is not claimed.
+
 - Sprint 1633: ELF writer symbol indices are `uint32_t` end to end.
   Objects with more than 65535 symbols previously wrapped relocation
   symbol indices modulo 65536 (a 65600-global TU relocated `&target`

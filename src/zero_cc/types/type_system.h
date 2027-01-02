@@ -195,6 +195,7 @@ typedef struct ZeroCCType {
     bool fn_has_prototype;
     bool fn_is_variadic;
     bool fn_is_ms_abi;
+    int fn_a32_pcs; /* 0 default, 1 aapcs, 2 aapcs-vfp */
 
     size_t member_count;
 } ZeroCCType;
@@ -428,6 +429,7 @@ typedef struct ZeroCCFunction {
     int destructor_priority;              /* -1 = unprioritized, else 0..65535 */
     int interrupt_mode;                   /* 0 = default (machine/IRQ), 1 = FIQ, 2 = user, 3 = supervisor */
     bool is_ms_abi;                       /* Microsoft x64 calling convention (__attribute__((ms_abi))) */
+    int a32_pcs;                          /* AArch32 pcs: 0 default, 1 aapcs, 2 aapcs-vfp */
     bool is_dllimport;                    /* Windows PE/COFF __declspec(dllimport) */
     bool is_dllexport;                    /* Windows PE/COFF __declspec(dllexport) */
     uint32_t inline_body;                 /* ASTRef root of function body in compiler's tu_ast_arena */

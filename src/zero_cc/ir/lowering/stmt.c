@@ -186,6 +186,7 @@ static bool zc_try_lower_tail_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, AST
         if (strcmp(cur_fn->name, "main") == 0) return false;
         if (callee_fn->is_variadic) return false;
         if (callee_fn->is_ms_abi || cur_fn->is_ms_abi) return false;
+        if (callee_fn->a32_pcs || cur_fn->a32_pcs) return false;
         if (zero_cc_abi_type_uses_sret(c, &callee_fn->return_type)) return false;
         if (c->lowering.has_stack_protector) return false;
 
@@ -1863,7 +1864,7 @@ void lower_stmt_return(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *
              * a variadic AArch32 floating _Complex return is sret. */
             bool a32_cf = layout.result == ZC_CX_RET_A32_SPAIR;
             bool a32_cx_sret = c->tgt.isa == ISA_AARCH32 &&
-                ((ret_cx_is_fp && ret_esz <= 8 && cur_fn2->is_variadic) ||
+                ((ret_cx_is_fp && ret_esz <= 8 && zc_a32_base_pcs(c, cur_fn2->is_variadic)) ||
                  (!ret_cx_is_fp && ret_csz > 4));
             /* A real operand becomes a {value, 0} object on every target: moving
              * it straight into the result registers let the zero's temp take

@@ -43,6 +43,7 @@ typedef struct {
     uint16_t tail_call_entry_label;     /* Entry label for tail call recursion (Sprint 229) */
     bool current_call_is_sibling;      /* True when current OP_CALL is a sibling tail call (Sprint 234) */
     bool current_call_is_ms_abi;      /* True when current OP_CALL uses Microsoft x64 calling convention */
+    int a32_pcs;                      /* Signature being marshaled: 0 current/default, 1 aapcs, 2 aapcs-vfp */
     bool is_frameless;                 /* True when leaf function needs no stack frame */
     bool fn_dirty_upper;               /* x86: current function writes YMM/ZMM (upper lanes dirty): vzeroupper before calls/ret */
     bool has_stack_protector;          /* True when function has stack guard canary enabled */

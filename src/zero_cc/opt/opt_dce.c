@@ -305,7 +305,7 @@ static int compute_liveness_fixpoint(ZeroCCCompiler *c, int count) {
     if (c->tgt.isa == ISA_AARCH32) {
         for (int i = 0; i < count; i++) {
             const Instr *instr = ir_get(c, i);
-            if (instr && instr->op == OP_MOV && instr->temp_dest == VREG_A32_R2) {
+            if (instr && instr->temp_dest == VREG_A32_R2) {
                 /* A base-PCS 128-bit vector return writes all four words. */
                 mark_live(VREG_A32_R2);
                 mark_live(VREG_3);

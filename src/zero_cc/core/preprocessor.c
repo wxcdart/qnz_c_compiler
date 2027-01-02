@@ -38,7 +38,6 @@ void zero_cc_cpp_init(ZeroCCPreprocessor *cpp) {
     cpp->diagnostic_state.disabled_warning_count = 0;
     cpp->diagnostic_state.stack_depth = 0;
 }
-
 void zero_cc_cpp_destroy(ZeroCCPreprocessor *cpp) {
     if (!cpp) return;
     for (size_t i = 0; i < cpp->macro_count; i++) {
@@ -81,7 +80,6 @@ void zero_cc_cpp_destroy(ZeroCCPreprocessor *cpp) {
     if (cpp->dep_files) free(cpp->dep_files);
     if (cpp->dep_target) free(cpp->dep_target);
 }
-
 void zero_cc_cpp_add_include_dir(ZeroCCPreprocessor *cpp, const char *path, bool system) {
     if (cpp->include_dirs.count < ZERO_CC_MAX_INCLUDE_PATHS && path) {
         cpp->include_dirs.system[cpp->include_dirs.count] = system;
@@ -102,7 +100,6 @@ static void cpp_record_arg_expanded(ZeroCCPreprocessor *cpp, int idx) {
     if (cpp->arg_expanded_count < 128)
         cpp->arg_expanded[cpp->arg_expanded_count++] = idx;
 }
-
 /* Insert a \x01 sentinel before every identifier in `text` naming a
  * macro recorded in arg_expanded[from..count). Returns malloc'd text. */
 static char *cpp_paint_arg_residues(ZeroCCPreprocessor *cpp, const char *text,
@@ -144,7 +141,6 @@ static char *cpp_paint_arg_residues(ZeroCCPreprocessor *cpp, const char *text,
     zero_cc_buf_free(&out);
     return r;
 }
-
 ZeroCCMacro* zero_cc_cpp_find_macro(ZeroCCPreprocessor *cpp, const char *name) {
     if (!cpp || !name || cpp->macro_count == 0) return NULL;
     uint32_t b = (uint32_t)(zero_cc_hash64(name) & 4095);
@@ -1661,12 +1657,12 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                                         bool is_ms = (namelen == 6 && strncmp(nam, "ms_abi", 6) == 0) ||
                                                      (namelen == 10 && strncmp(nam, "__ms_abi__", 10) == 0);
                                         bool is_sysv = (namelen == 8 && strncmp(nam, "sysv_abi", 8) == 0) ||
-                                                       (namelen == 12 && strncmp(nam, "__sysv_abi__", 12) == 0);
+                                                       (namelen == 12 && strncmp(nam, "__sysv_abi__", 12) == 0); bool is_pcs = (namelen == 3 && strncmp(nam, "pcs", 3) == 0) || (namelen == 7 && strncmp(nam, "__pcs__", 7) == 0);
                                         bool is_cleanup = (strcmp(m->name, "__attribute__") == 0 || strcmp(m->name, "__attribute") == 0) &&
                                             ((namelen == 7 && strncmp(nam, "cleanup", 7) == 0) ||
                                              (namelen == 11 && strncmp(nam, "__cleanup__", 11) == 0));
                                         if (is_cleanup || (!ex && (is_vs || is_al || is_as || is_md ||
-                                                is_sso || is_sec || is_wk || is_pk || is_intr || is_ms || is_sysv))) {
+                                                is_sso || is_sec || is_wk || is_pk || is_intr || is_ms || is_sysv || is_pcs))) {
                                             /* find the matching ')' */
                                             int nest = 0;
                                             const char *close = NULL;
@@ -1680,7 +1676,7 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                                             } else if (close) {
                                                 ex = q + 1;
                                                 el = (size_t)(close - ex);
-                                                ex_marker = is_vs ? 1 : (is_al ? 2 : (is_as ? 3 : (is_md ? 4 : (is_sso ? 5 : (is_sec ? 6 : (is_wk ? 7 : (is_pk ? 8 : (is_intr ? 9 : (is_ms ? 10 : 11)))))))));
+                                                ex_marker = is_vs ? 1 : (is_al ? 2 : (is_as ? 3 : (is_md ? 4 : (is_sso ? 5 : (is_sec ? 6 : (is_wk ? 7 : (is_pk ? 8 : (is_intr ? 9 : (is_ms ? 10 : (is_sysv ? 11 : 14))))))))));
                                             }
                                             if (close) {
                                                 q = close;
@@ -1743,8 +1739,8 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                                                (len == 12 && strncmp(start, "__sysv_abi__", 12) == 0)) {
                                         ex = "";
                                         el = 0;
-                                        ex_marker = 11;
-                                        break;
+                                        ex_marker = 11; break;
+                                    } else if ((len == 3 && strncmp(start, "pcs", 3) == 0) || (len == 7 && strncmp(start, "__pcs__", 7) == 0)) { ex = ""; el = 0; ex_marker = 14; break;
                                     } else if ((len == 9 && strncmp(start, "dllimport", 9) == 0) ||
                                                (len == 13 && strncmp(start, "__dllimport__", 13) == 0)) {
                                         ex = "";
@@ -1803,9 +1799,9 @@ static void cpp_process_text(ZeroCCPreprocessor *cpp, const char *src,
                             else if (ex_marker == 10) mk = "__zc_ms_abi__";
                             else if (ex_marker == 11) mk = "__zc_sysv_abi__";
                             else if (ex_marker == 12) mk = "__zc_dllimport__";
-                            else if (ex_marker == 13) mk = "__zc_dllexport__";
+                            else if (ex_marker == 13) mk = "__zc_dllexport__"; else if (ex_marker == 14) mk = strstr(expr_text, "\"aapcs-vfp\"") ? "__zc_pcs_vfp__" : strstr(expr_text, "\"aapcs\"") ? "__zc_pcs_aapcs__" : "__zc_pcs_bad__";
                             if (el2 > sizeof(marker) - 22) { el2 = sizeof(marker) - 22; }
-                            if (ex_marker == 5 || ex_marker == 7 || ex_marker == 8 || ex_marker == 10 || ex_marker == 11 || ex_marker == 12 || ex_marker == 13 || (ex_marker == 9 && el2 == 0)) {
+                            if (ex_marker == 5 || ex_marker == 7 || ex_marker == 8 || ex_marker == 10 || ex_marker == 11 || ex_marker == 12 || ex_marker == 13 || ex_marker == 14 || (ex_marker == 9 && el2 == 0)) {
                                 /* No argument: bare marker identifier. */
                                 snprintf(marker, sizeof(marker), "%s", mk);
                             } else {

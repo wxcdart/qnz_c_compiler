@@ -81,6 +81,8 @@ typedef struct ZeroCCPendingAttrs {
 
     /* Microsoft x64 Calling Convention: 0 = default, 1 = ms_abi, 2 = sysv_abi */
     int ms_abi;
+    /* AArch32 pcs attribute: 0 = default, 1 = aapcs, 2 = aapcs-vfp */
+    int a32_pcs;
     /* Windows PE/COFF declspec attributes */
     int dllimport;
     int dllexport;
@@ -692,7 +694,16 @@ static inline bool zc_vfp_arg_abi(const ZeroCCCompiler *c) {
  * on the stack. Variadic functions use it always, soft float everywhere.
  * Other ISAs get `variadic` back unchanged. */
 static inline bool zc_a32_base_pcs(const ZeroCCCompiler *c, bool variadic) {
-    return variadic || (c && c->tgt.isa == ISA_AARCH32 && c->tgt.no_fpu && c->tgt.soft_float_ok);
+    if (variadic) return true;
+    if (!c || c->tgt.isa != ISA_AARCH32) return false;
+    if (c->lowering.a32_pcs == 1) return true;
+    if (c->lowering.a32_pcs == 2) return false;
+    if (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count) {
+        int pcs = c->syms.functions[c->lowering.current_func_idx].a32_pcs;
+        if (pcs == 1) return true;
+        if (pcs == 2) return false;
+    }
+    return c->tgt.no_fpu && c->tgt.soft_float_ok;
 }
 
 static inline bool zc_target_is_32bit(const ZeroCCCompiler *c) {

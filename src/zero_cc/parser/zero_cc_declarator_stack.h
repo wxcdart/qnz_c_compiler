@@ -51,6 +51,7 @@ typedef struct ZeroCCDeclaratorChunk {
     bool has_prototype;         /* true if prototype list or (void), false if K&R () */
     bool is_variadic;
     bool is_ms_abi;
+    int a32_pcs;
     /* The param list terminated on its closing ')' (a broken/early stop
      * - e.g. an anonymous struct param `struct {int b[a];} c` the param
      * parser cannot parse - leaves this false so callers fall back to
@@ -220,14 +221,33 @@ static inline ZeroCCType zero_cc_declarator_apply(
 /* Parse parameter list of a function suffix: (type param, ...) */
 /* Step over calling convention markers in a parameter's specifiers, recording
  * the one that applies to that parameter's function type. */
-static inline void zero_cc_take_param_abi(ZeroCCCompiler *c, int *abi) {
+static inline void zero_cc_take_param_abi(ZeroCCCompiler *c, int *abi, int *pcs) {
     while (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
         const char *s = c->lex.tokens[c->lex.token_pos].str_val;
         if (strcmp(s, "__zc_ms_abi__") == 0) *abi = 1;
         else if (strcmp(s, "__zc_sysv_abi__") == 0) *abi = 2;
+        else if (strcmp(s, "__zc_pcs_aapcs__") == 0) *pcs = 1;
+        else if (strcmp(s, "__zc_pcs_vfp__") == 0) *pcs = 2;
+        else if (strcmp(s, "__zc_pcs_bad__") == 0)
+            diag_report_warning_at_token(c, "'pcs' attribute ignored");
         else return;
         c->lex.token_pos++;
     }
+}
+
+static inline bool zero_cc_is_abi_marker(const char *s) {
+    return s && (strcmp(s, "__zc_ms_abi__") == 0 || strcmp(s, "__zc_sysv_abi__") == 0 ||
+                 strcmp(s, "__zc_pcs_aapcs__") == 0 || strcmp(s, "__zc_pcs_vfp__") == 0 ||
+                 strcmp(s, "__zc_pcs_bad__") == 0);
+}
+
+static inline void zero_cc_take_abi_marker(ZeroCCCompiler *c, const char *s) {
+    if (strcmp(s, "__zc_ms_abi__") == 0) c->pend.ms_abi = 1;
+    else if (strcmp(s, "__zc_sysv_abi__") == 0) c->pend.ms_abi = 2;
+    else if (strcmp(s, "__zc_pcs_aapcs__") == 0) c->pend.a32_pcs = 1;
+    else if (strcmp(s, "__zc_pcs_vfp__") == 0) c->pend.a32_pcs = 2;
+    else if (strcmp(s, "__zc_pcs_bad__") == 0)
+        diag_report_warning_at_token(c, "'pcs' attribute ignored");
 }
 
 static inline void zero_cc_parse_param_list(
@@ -272,7 +292,8 @@ static inline void zero_cc_parse_param_list(
             }
         }
         int param_abi = 0;
-        zero_cc_take_param_abi(c, &param_abi);
+        int param_pcs = 0;
+        zero_cc_take_param_abi(c, &param_abi, &param_pcs);
         bool param_is_const = false;
         bool param_is_volatile = false;
         bool param_is_atomic = false, param_has_atomic_type = false;
@@ -318,7 +339,7 @@ static inline void zero_cc_parse_param_list(
             if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) param_is_volatile = true;
             c->lex.token_pos++;
         }
-        zero_cc_take_param_abi(c, &param_abi);
+        zero_cc_take_param_abi(c, &param_abi, &param_pcs);
         /* Sprint 522: _Atomic/_Complex in either order, incl. _Atomic(type). */
         bool p_prefix_complex = false;
         for (int spec_iter = 0; spec_iter < 4; spec_iter++) {
@@ -606,7 +627,7 @@ static inline void zero_cc_parse_param_list(
             }
         }
 
-        zero_cc_take_param_abi(c, &param_abi);
+        zero_cc_take_param_abi(c, &param_abi, &param_pcs);
         const char *pname = NULL;
         /* `(ABI *g)(...)`: step over the convention marker here; the full
          * declarator re-parse below reads it. */
@@ -615,8 +636,7 @@ static inline void zero_cc_parse_param_list(
             c->lex.tokens[c->lex.token_pos].type == TK_LPAREN &&
             c->lex.tokens[c->lex.token_pos + 1].type == TK_IDENT &&
             c->lex.tokens[c->lex.token_pos + 2].type == TK_STAR &&
-            (strcmp(c->lex.tokens[c->lex.token_pos + 1].str_val, "__zc_ms_abi__") == 0 ||
-             strcmp(c->lex.tokens[c->lex.token_pos + 1].str_val, "__zc_sysv_abi__") == 0))
+            zero_cc_is_abi_marker(c->lex.tokens[c->lex.token_pos + 1].str_val))
             conv = 1;
         /* C99 6.7.6.3p8: `int f(int)` and `int (*f(int))(int)` declare a
          * parameter of function type, adjusted to a pointer to it. Parse the
@@ -635,7 +655,11 @@ static inline void zero_cc_parse_param_list(
             size_t quick_pos = c->lex.token_pos;
             c->lex.token_pos = declarator_start;
             ZeroCCDeclarator dp;
-            if (zero_cc_parse_declarator(c, arena, ctx, &dp, false)) {
+            int saved_param_pcs = c->pend.a32_pcs;
+            if (param_pcs) c->pend.a32_pcs = param_pcs;
+            bool dp_ok = zero_cc_parse_declarator(c, arena, ctx, &dp, false);
+            c->pend.a32_pcs = saved_param_pcs;
+            if (dp_ok) {
                 ptype = zero_cc_declarator_apply(&dp, param_base);
                 ptype_full = true;
                 pname = c->lex.tokens[name_at].str_val;
@@ -736,10 +760,13 @@ static inline void zero_cc_parse_param_list(
                 c->lex.token_pos = decl_start;
                 ZeroCCDeclarator dp;
                 int saved_abi = c->pend.ms_abi;
+                int saved_pcs = c->pend.a32_pcs;
                 if (param_abi) c->pend.ms_abi = param_abi;
+                if (param_pcs) c->pend.a32_pcs = param_pcs;
                 bool reparse_ok = zero_cc_parse_declarator(c, arena, ctx, &dp, false) &&
                                   (c->lex.token_pos == saved_pos);
                 c->pend.ms_abi = saved_abi;
+                c->pend.a32_pcs = saved_pcs;
                 c->lex.token_pos = saved_pos;
                 if (reparse_ok) {
                     ZeroCCType rebase = param_base;
@@ -965,6 +992,17 @@ static inline void zero_cc_parse_param_list(
             }
         }
 
+        if (param_pcs) {
+            if (ptype.is_func || ptype.is_func_ptr ||
+                (ptype.tag == TYPE_PTR && ptype.base && ptype.base->is_func)) {
+                if (!ptype.fn_a32_pcs) ptype.fn_a32_pcs = param_pcs;
+                if (ptype.base && !ptype.base->fn_a32_pcs)
+                    ptype.base->fn_a32_pcs = param_pcs;
+            } else {
+                diag_report_warning_at_token(c,
+                    "'pcs' attribute only applies to function types");
+            }
+        }
         ptype = zero_cc_type_adjust_function_param(ptype);
         /* `T (*p)[n]` carries its runtime bounds only in the declarator's
          * type; `T p[][n]` chained them above.  Both evaluate at entry. */
@@ -1115,11 +1153,9 @@ static inline bool zero_cc_parse_declarator_internal(
     while (c->lex.token_pos < c->lex.token_count &&
            (c->lex.tokens[c->lex.token_pos].type == TK_STAR ||
             (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
-             (strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__zc_ms_abi__") == 0 ||
-              strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__zc_sysv_abi__") == 0)))) {
+             zero_cc_is_abi_marker(c->lex.tokens[c->lex.token_pos].str_val)))) {
         if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
-            if (strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__zc_ms_abi__") == 0) c->pend.ms_abi = 1;
-            else if (strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__zc_sysv_abi__") == 0) c->pend.ms_abi = 2;
+            zero_cc_take_abi_marker(c, c->lex.tokens[c->lex.token_pos].str_val);
             c->lex.token_pos++;
             continue;
         }
@@ -1133,15 +1169,13 @@ static inline bool zero_cc_parse_declarator_internal(
                 c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT ||
                 c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC ||
                 (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
-                 (strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__zc_ms_abi__") == 0 ||
-                  strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__zc_sysv_abi__") == 0)))) {
+                 zero_cc_is_abi_marker(c->lex.tokens[c->lex.token_pos].str_val)))) {
             if (c->lex.tokens[c->lex.token_pos].type == TK_CONST) ptr_chunk.is_const = true;
             else if (c->lex.tokens[c->lex.token_pos].type == TK_VOLATILE) ptr_chunk.is_volatile = true;
             else if (c->lex.tokens[c->lex.token_pos].type == TK_RESTRICT) ptr_chunk.is_restrict = true;
             else if (c->lex.tokens[c->lex.token_pos].type == TK_ATOMIC) ptr_chunk.is_atomic = true;
             else if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
-                if (strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__zc_ms_abi__") == 0) c->pend.ms_abi = 1;
-                else if (strcmp(c->lex.tokens[c->lex.token_pos].str_val, "__zc_sysv_abi__") == 0) c->pend.ms_abi = 2;
+                zero_cc_take_abi_marker(c, c->lex.tokens[c->lex.token_pos].str_val);
             }
             c->lex.token_pos++;
         }
@@ -1202,6 +1236,33 @@ static inline bool zero_cc_parse_declarator_internal(
     /* 3. Suffixes (arrays and functions) at this level */
     while (c->lex.token_pos < c->lex.token_count) {
         skip_c23_attributes(c);
+        if (c->lex.tokens[c->lex.token_pos].type == TK_IDENT &&
+            zero_cc_is_abi_marker(c->lex.tokens[c->lex.token_pos].str_val)) {
+            /* Trailing convention: `int f(float) __attribute__((pcs(...)))`
+             * or `int (*fp)(float) __attribute__((pcs(...)))`. Apply to the
+             * innermost function suffix already parsed at this level; if
+             * none yet, pend carries it to the suffix that follows. */
+            int saved_ms = c->pend.ms_abi;
+            int saved_pcs = c->pend.a32_pcs;
+            zero_cc_take_abi_marker(c, c->lex.tokens[c->lex.token_pos].str_val);
+            c->lex.token_pos++;
+            bool applied = false;
+            for (size_t si = lvl->suffix_count; si > 0; si--) {
+                if (lvl->suffixes[si - 1].kind == ZERO_CC_DECL_CHUNK_FUNCTION) {
+                    if (c->pend.ms_abi != saved_ms)
+                        lvl->suffixes[si - 1].is_ms_abi = c->pend.ms_abi == 1;
+                    if (c->pend.a32_pcs != saved_pcs)
+                        lvl->suffixes[si - 1].a32_pcs = c->pend.a32_pcs;
+                    applied = true;
+                    break;
+                }
+            }
+            if (applied) {
+                c->pend.ms_abi = saved_ms;
+                c->pend.a32_pcs = saved_pcs;
+            }
+            continue;
+        }
         if (c->lex.tokens[c->lex.token_pos].type == TK_LBRACKET) {
             if (c->lex.token_pos + 1 < c->lex.token_count &&
                 c->lex.tokens[c->lex.token_pos + 1].type == TK_LBRACKET) {
@@ -1256,6 +1317,8 @@ static inline bool zero_cc_parse_declarator_internal(
             else if (c->pend.ms_abi == 2) fn_chunk.is_ms_abi = false;
             else fn_chunk.is_ms_abi = c->is_win64_abi;
             c->pend.ms_abi = 0;
+            fn_chunk.a32_pcs = c->pend.a32_pcs;
+            c->pend.a32_pcs = 0;
             bool record_zt = want_param_zt && d->name != NULL &&
                              level == d->name_level && lvl->suffix_count == 0;
             zero_cc_parse_param_list(c, arena, ctx, &fn_chunk, d, record_zt);
@@ -1509,6 +1572,7 @@ static inline ZeroCCType zero_cc_chunk_apply(const ZeroCCDeclaratorChunk *chunk,
         target.fn_has_prototype = chunk->has_prototype;
         target.fn_is_variadic = chunk->is_variadic;
         target.fn_is_ms_abi = chunk->is_ms_abi;
+        target.fn_a32_pcs = chunk->a32_pcs;
         if (chunk->has_prototype && chunk->param_count > 0 &&
             target.fn_params == NULL) {
             /* Pool-resident (freed with the type pool at end of compile;

@@ -46,7 +46,6 @@ static ZeroCCType zc_nested_param_type(ZeroCCCompiler *c, TypeInfo *ti) {
     zero_cc_reattach_struct_members(c, &t);
     return t;
 }
-
 /* K&R parameter-declaration parser - defined in zero_cc_declarator_stack.h
  * (included above); reused by the nested K&R path below. */
 static int zero_cc_parse_kr_decl(ZeroCCCompiler *c, const char **out_names, ZeroCCType *out_types, int max);
@@ -67,7 +66,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
     /* Variable Declaration or Typedef Declaration */
     skip_c23_attributes(c);
     zc_atomic_after_aggregate(c, false);
-    const char *cleanup_default = NULL; c->pend.ms_abi = 0; /* per declaration */
+    const char *cleanup_default = NULL; c->pend.ms_abi = 0; c->pend.a32_pcs = 0; /* per declaration */
     zero_cc_parse_cleanup_attr(c, &cleanup_default);
     /* Parse alignment, storage specifiers & type qualifiers */
     bool is_const = false, is_constexpr = false;
@@ -798,7 +797,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                 }
                 ASTRef param_list = fc->param_list;
                 TypeInfo *fn_ti = type_function(ctx->perm_arena, ret_ti, fc->param_count > 0 ? (TypeInfo **)fc->param_tis : NULL, fc->param_count, fc->is_variadic);
-                fn_ti->details.function.is_prototype = fc->has_prototype;
+                fn_ti->details.function.is_prototype = fc->has_prototype; fn_ti->details.function.is_ms_abi = fc->is_ms_abi; fn_ti->details.function.a32_pcs = fc->a32_pcs;
 
                 /* Function definition or prototype */
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_LBRACE) {
@@ -828,6 +827,7 @@ bool zero_cc_parse_local_decl(ZeroCCCompiler *c,  /* Sprint 114: defined in decl
                             nf->is_prototype = false;
                             nf->has_prototype = fc->has_prototype;
                             nf->is_variadic = fc->is_variadic; nf->is_ms_abi = fc->is_ms_abi && !c->is_win64_abi && !c->loc.count; nf->ms_abi_captures = fc->is_ms_abi && !c->is_win64_abi && c->loc.count;
+                            nf->a32_pcs = fc->a32_pcs; if (fc->is_variadic && fc->a32_pcs == 2) { diag_report_error_at_token(c, "variadic functions must use the base AAPCS variant"); c->diag.had_error = 1; }
                             nf->is_nested = true;
                             /* Nested functions are block-scoped and may share
                              * source names in different enclosing functions

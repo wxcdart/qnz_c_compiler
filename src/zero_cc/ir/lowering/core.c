@@ -927,7 +927,7 @@ void zero_cc_lower_ast(ZeroCCCompiler *c, ZeroCCASTArena *arena, ASTRef root) {
                         stack_idx++;
                     }
                 }
-            } else if (is_fp && zc_vfp_arg_abi(c) && fn->is_variadic && public_args &&
+            } else if (is_fp && zc_vfp_arg_abi(c) && zc_a32_base_pcs(c, fn->is_variadic) && public_args &&
                        zc_a32_save_var_cx_param(c, sym, &int_idx, &stack_idx)) {
             } else if (!cap_byref && zero_cc_type_is_complex(&sym->type) && sym->type.base &&
                        zc_cx_half_is_fp(c, sym->type.base->is_half) &&

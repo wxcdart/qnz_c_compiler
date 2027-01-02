@@ -65,12 +65,30 @@ static inline void zero_cc_member_wrap_ptr_levels(ZeroCCStructMember *m, int ext
  * base so zero_cc_type_to_typeinfo can rebuild the fnptr field's function
  * signature (see zc_parse_member_fn_params). No-op for non-fnptr members. */
 static inline void zero_cc_member_attach_fn_params(ZeroCCStructMember *m, const ZeroCCType *params,
-                                            size_t count, bool variadic)
+                                            size_t count, bool variadic, int a32_pcs)
 {
-    if (!m->is_func_ptr || !m->base || !params) return;
-    m->base->fn_params = params;
-    m->base->fn_param_count = count;
-    m->base->fn_is_variadic = variadic;
+    if (!m->is_func_ptr || !m->base) return;
+    if (params) {
+        m->base->fn_params = params;
+        m->base->fn_param_count = count;
+        m->base->fn_is_variadic = variadic;
+    }
+    if (a32_pcs) m->base->fn_a32_pcs = a32_pcs;
+}
+
+/* Sprint 1635: consume a pcs marker at the member cursor.
+ * Returns 1 aapcs, 2 aapcs-vfp, -1 invalid (warned), 0 none. */
+static inline int zc_member_take_pcs(ZeroCCCompiler *c) {
+    if (c->lex.token_pos >= c->lex.token_count ||
+        c->lex.tokens[c->lex.token_pos].type != TK_IDENT) return 0;
+    const char *s = c->lex.tokens[c->lex.token_pos].str_val;
+    int pcs = strcmp(s, "__zc_pcs_aapcs__") == 0 ? 1
+            : strcmp(s, "__zc_pcs_vfp__") == 0 ? 2
+            : strcmp(s, "__zc_pcs_bad__") == 0 ? -1 : 0;
+    if (!pcs) return 0;
+    if (pcs < 0) diag_report_warning_at_token(c, "'pcs' attribute ignored");
+    c->lex.token_pos++;
+    return pcs;
 }
 
 /* In a flat (* ... *name) group the rightmost star applies to the

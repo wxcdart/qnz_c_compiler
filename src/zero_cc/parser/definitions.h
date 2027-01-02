@@ -773,6 +773,8 @@ static inline ZeroCCType zc_apply_function_typedef_suffix(
     ZeroCCDeclaratorChunk function = {.kind = ZERO_CC_DECL_CHUNK_FUNCTION};
     function.is_ms_abi = c->pend.ms_abi == 1 || (c->pend.ms_abi == 0 && c->is_win64_abi);
     c->pend.ms_abi = 0;
+    function.a32_pcs = c->pend.a32_pcs;
+    c->pend.a32_pcs = 0;
     c->lex.token_pos++; /* '(' */
     zero_cc_parse_param_list(c, arena, c->sem_ctx, &function, &parsed, true);
     if (!function.param_list_complete) {
@@ -784,10 +786,24 @@ static inline ZeroCCType zc_apply_function_typedef_suffix(
             result.fn_param_count = function.param_count;
         }
     }
+    /* Trailing pcs attribute: `typedef int fn_t(float) __attribute__((pcs(...)));` */
+    if (c->lex.token_pos < c->lex.token_count &&
+        c->lex.tokens[c->lex.token_pos].type == TK_IDENT) {
+        const char *s = c->lex.tokens[c->lex.token_pos].str_val;
+        int pcs = strcmp(s, "__zc_pcs_aapcs__") == 0 ? 1
+                : strcmp(s, "__zc_pcs_vfp__") == 0 ? 2
+                : strcmp(s, "__zc_pcs_bad__") == 0 ? -1 : 0;
+        if (pcs) {
+            if (pcs < 0) diag_report_warning_at_token(c, "'pcs' attribute ignored");
+            else function.a32_pcs = pcs;
+            c->lex.token_pos++;
+        }
+    }
     result.is_func = true;
     result.fn_has_prototype = function.has_prototype;
     result.fn_is_variadic = function.is_variadic;
     result.fn_is_ms_abi = function.is_ms_abi;
+    result.fn_a32_pcs = function.a32_pcs;
     zero_cc_declarator_free(&parsed);
     return result;
 }

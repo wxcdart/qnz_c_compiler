@@ -21,6 +21,15 @@ void zero_cc_parse_cleanup_attr(ZeroCCCompiler *c, const char **out) {
             c->lex.token_pos++;
             continue;
         }
+        int pcs = tok->type != TK_IDENT ? 0 : strcmp(tok->str_val, "__zc_pcs_aapcs__") == 0 ? 1
+                  : strcmp(tok->str_val, "__zc_pcs_vfp__") == 0 ? 2
+                  : strcmp(tok->str_val, "__zc_pcs_bad__") == 0 ? 3 : 0;
+        if (pcs) {
+            if (pcs == 3) diag_report_warning_at_token(c, "'pcs' attribute ignored");
+            else c->pend.a32_pcs = pcs;
+            c->lex.token_pos++;
+            continue;
+        }
         if (tok->type != TK_IDENT || strcmp(tok->str_val, "__zc_cleanup__") != 0) return;
         if (pos + 3 >= c->lex.token_count || c->lex.tokens[pos + 1].type != TK_LPAREN ||
             c->lex.tokens[pos + 2].type != TK_IDENT || c->lex.tokens[pos + 3].type != TK_RPAREN) {

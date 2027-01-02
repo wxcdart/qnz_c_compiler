@@ -195,3 +195,18 @@ an alignment hole and place the pair after its capture. A direct call to
 a separately compiled GCC callee checks outgoing placement independently.
 The CI ILP32 job runs this fixture. Set `CROSS_CC`, `QEMU`, or `ZEROCC` to
 select tools.
+
+## Mixed base/VFP PCS signatures
+
+`pcs_mixed/run.sh` checks `__attribute__((pcs("aapcs")))` and
+`pcs("aapcs-vfp")` functions in one hard-float TU against GCC in both
+split-TU directions, raw and text, at `-O0` through `-O3`: scalar
+argument masks, float/double returns, homogeneous structs, `_Complex`
+float/double, 128-bit vectors, `_Float16`, register-exhaustion mixes,
+indirect calls through pcs-typed function pointers, parameter and
+struct-member function pointers, and nested base-inside-VFP /
+VFP-inside-base calls. It needs `arm-linux-gnueabihf-gcc`,
+`qemu-arm-static`, and `build/lib/zero_rt_aarch32.a` for the half
+helpers (`make build/lib/zero_rt_aarch32.a`). A zerocc-only link
+cannot catch this bug class: before Sprint 1635 both sides agreed on
+VFP placement for base-PCS functions.

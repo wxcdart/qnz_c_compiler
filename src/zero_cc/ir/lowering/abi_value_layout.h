@@ -419,7 +419,7 @@ static inline ZcShortVectorLayout zc_short_vector_layout(const ZeroCCCompiler *c
 static inline ZcShortVectorLayout zc_short_vector_result(const ZeroCCCompiler *c,
                                                         const ZeroCCType *type, bool variadic) {
     ZcShortVectorLayout layout = zc_short_vector_layout(c, type, true);
-    if (layout.lane == ZC_SHORT_VEC_A32_D0_D1_RETURN && variadic) {
+    if (layout.lane == ZC_SHORT_VEC_A32_D0_D1_RETURN && zc_a32_base_pcs(c, variadic)) {
         layout.core_result = true;
         layout.lane_bytes = 4;
         layout.lanes = 4;

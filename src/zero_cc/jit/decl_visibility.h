@@ -181,6 +181,20 @@ static inline void zc_vis_pragma_restore(ZeroCCCompiler *c,
 }
 
 /* Reset per-declaration pending linkage attributes (file-scope loop). */
+/* Sprint 1635: pcs marker recognition/stamping shared by file-scope scans. */
+static inline bool zc_is_pcs_marker(const char *id) {
+    return id && (strcmp(id, "__zc_pcs_aapcs__") == 0 || strcmp(id, "__zc_pcs_vfp__") == 0 ||
+                  strcmp(id, "__zc_pcs_bad__") == 0);
+}
+static inline void zc_fn_stamp_typedef(ZeroCCFunction *fn, const ZeroCCType *t) {
+    fn->a32_pcs = t->fn_a32_pcs; fn->is_ms_abi = t->fn_is_ms_abi;
+    fn->is_variadic = t->fn_is_variadic; fn->param_types = (ZeroCCType *)t->fn_params;
+    fn->param_count = t->fn_param_count;
+}
+static inline void zc_fn_ti_stamp_pcs(TypeInfo *fn_ti, const ZeroCCType *t) {
+    if (fn_ti) { fn_ti->details.function.a32_pcs = t->fn_a32_pcs;
+                 fn_ti->details.function.is_ms_abi = t->fn_is_ms_abi; }
+}
 static inline void zc_reset_pend_attrs(ZeroCCCompiler *c) {
     c->pend.section[0] = '\0';
     c->pend.weak = 0;
@@ -196,6 +210,7 @@ static inline void zc_reset_pend_attrs(ZeroCCCompiler *c) {
     c->pend.interrupt = 0;
     c->pend.interrupt_mode[0] = '\0';
     c->pend.ms_abi = 0;
+    c->pend.a32_pcs = 0;
     c->pend.dllimport = 0;
     c->pend.dllexport = 0;
 }

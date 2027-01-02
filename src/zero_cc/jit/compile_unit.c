@@ -51,15 +51,13 @@ static bool zero_cc_paren_groups_declarator(ZeroCCCompiler *c, size_t p, size_t 
     size_t n = p + 1;
     while (n < end && c->lex.tokens[n].type == TK_IDENT &&
            (strcmp(c->lex.tokens[n].str_val, "__zc_ms_abi__") == 0 ||
-            strcmp(c->lex.tokens[n].str_val, "__zc_sysv_abi__") == 0))
-        n++;
+            strcmp(c->lex.tokens[n].str_val, "__zc_sysv_abi__") == 0 || zc_is_pcs_marker(c->lex.tokens[n].str_val))) n++;
     if (n >= end) return false;
     if (c->lex.tokens[n].type == TK_STAR || c->lex.tokens[n].type == TK_LPAREN) return true;
     return c->lex.tokens[n].type == TK_IDENT && n + 1 < end &&
            c->lex.tokens[n + 1].type == TK_RPAREN &&
            !zero_cc_find_typedef(c, c->lex.tokens[n].str_val);
 }
-
 static void zero_cc_ipo_push_fn(ZeroCCIPOCtx *ctx, size_t fi);
 static void zero_cc_ipo_mark_sym(ZeroCCIPOCtx *ctx, const char *name);
 static void zero_cc_ipo_mark_gv_data(ZeroCCIPOCtx *ctx, ZeroCCGlobalVar *gv);
@@ -456,13 +454,12 @@ static bool zc_file_scope_extern(ZeroCCCompiler *c, SemContext *shared_ctx_p) {
                                                zero_cc_type_is_vector(&ext_decl_type)));
                         fn->is_external = true;
                         fn->is_prototype = true;
-                        fn->is_object = false;
-                        zc_fn_apply_link_attrs(fn, c, NULL);
+                        fn->is_object = false; zc_fn_stamp_typedef(fn, &cur_ext_type); zc_fn_apply_link_attrs(fn, c, NULL);
                     }
                     TypeInfo *ret_ti = zero_cc_type_to_typeinfo(
                         shared_ctx_p->perm_arena, ext_decl_type);
                     TypeInfo *fn_ti = type_function(shared_ctx_p->perm_arena,
-                                                    ret_ti, NULL, 0, false);
+                                                    ret_ti, NULL, 0, cur_ext_type.fn_is_variadic); zc_fn_ti_stamp_pcs(fn_ti, &cur_ext_type);
                     scope_put_symbol(shared_ctx_p->current_scope, ext_name,
                                      SYMBOL_FUNC, fn_ti);
                 } else if (c->syms.function_count < ZERO_CC_MAX_FUNCTIONS) {
@@ -1154,7 +1151,7 @@ zc_next_declarator:;
                     fn->return_type = ret_t;
                     fn->returns_struct = (ret_t.tag == TYPE_STRUCT || ret_t.tag == TYPE_UNION ||
                                           (ret_t.tag == TYPE_USER_0 && zero_cc_type_is_vector(&ret_t)));
-                    fn->is_object = false; fn->is_prototype = true;
+                    fn->is_object = false; fn->is_prototype = true; zc_fn_stamp_typedef(fn, &gtype);
                 }
                 /* GNU asm label on the redeclaration: bind it through the
                  * symbol registry so every record for the name (the
@@ -1169,7 +1166,7 @@ zc_next_declarator:;
                     }
                 }
                 TypeInfo *ret_ti = zero_cc_type_to_typeinfo(perm, ret_t);
-                TypeInfo *fn_ti = type_function(perm, ret_ti, NULL, 0, false);
+                TypeInfo *fn_ti = type_function(perm, ret_ti, NULL, 0, gtype.fn_is_variadic); zc_fn_ti_stamp_pcs(fn_ti, &gtype);
                 scope_put_symbol(shared_ctx_p->current_scope, fn_name, SYMBOL_FUNC, fn_ti);
                 if (c->lex.token_pos < c->lex.token_count && c->lex.tokens[c->lex.token_pos].type == TK_COMMA) {
                     c->lex.token_pos++;
@@ -2468,8 +2465,7 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                      * `f(int (ABI *g)(int))`, belongs to that parameter:
                      * leave it for the declarator parser. */
                     if (id && scan_params && (strcmp(id, "__zc_ms_abi__") == 0 ||
-                                              strcmp(id, "__zc_sysv_abi__") == 0))
-                        continue;
+                                              strcmp(id, "__zc_sysv_abi__") == 0 || zc_is_pcs_marker(id))) continue;
                     if (id && strcmp(id, "__zc_interrupt__") == 0) {
                         c->pend.interrupt = 1;
                         if (p + 3 < dend &&
@@ -2511,6 +2507,8 @@ void zero_cc_compile_c99(ZeroCCCompiler *c) {
                         p--;
                         continue;
                     }
+                    if (zc_is_pcs_marker(id)) { if (strcmp(id, "__zc_pcs_bad__") == 0) diag_report_warning_at_token(c, "'pcs' attribute ignored"); else c->pend.a32_pcs = strcmp(id, "__zc_pcs_aapcs__") == 0 ? 1 : 2;
+                        memmove(&c->lex.tokens[p], &c->lex.tokens[p + 1], (c->lex.token_count - p - 1) * sizeof(c->lex.tokens[0])); c->lex.token_count--; dend--; p--; continue; }
                     if (id && strcmp(id, "__zc_dllimport__") == 0) {
                         c->pend.dllimport = 1;
                         size_t after = p + 1;

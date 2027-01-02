@@ -251,6 +251,7 @@ bool zero_cc_parse_fn_declarator(
         *has_prototype = fc->has_prototype;
         *is_variadic_fn = fc->is_variadic;
         if (fc->is_ms_abi) c->pend.ms_abi = 1;
+        if (fc->a32_pcs) c->pend.a32_pcs = fc->a32_pcs;
         /* Walk the AST param list once (O(n)) - re-walking from the head
          * for each param is O(n^2) and blew the 10s c-torture build budget
          * on limits-fndefn's 100,001-param prototype (31s vs 8s legacy). */
@@ -1063,6 +1064,7 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
             else if (c->pend.ms_abi == 2) fn->is_ms_abi = false;
             else fn->is_ms_abi = c->is_win64_abi;
             c->pend.ms_abi = 0;
+            fn->a32_pcs = c->pend.a32_pcs ? c->pend.a32_pcs : (ctor_prev ? ctor_prev->a32_pcs : 0); c->pend.a32_pcs = 0;
             zc_fn_take_interrupt_mode(fn, c);
             fn->align = fn_align;
             if (first_param_count > 0) {
@@ -1142,6 +1144,8 @@ void zero_cc_compile_function(ZeroCCCompiler *c, SemContext *ctx, Arena *perm) {
         else if (c->pend.ms_abi == 2) fn->is_ms_abi = false;
         else fn->is_ms_abi = c->is_win64_abi;
         c->pend.ms_abi = 0;
+        fn->a32_pcs = c->pend.a32_pcs ? c->pend.a32_pcs : (ctor_prev ? ctor_prev->a32_pcs : 0); c->pend.a32_pcs = 0;
+        if (is_variadic_fn && fn->a32_pcs == 2) { diag_report_error_at_token(c, "variadic functions must use the base AAPCS variant"); c->diag.had_error = 1; }
         c->lowering.current_func_idx = c->syms.function_count - 1;
         zc_fn_take_interrupt_mode(fn, c);
         fn->param_count = param_count;

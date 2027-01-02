@@ -10,6 +10,10 @@ verified: engineering-lead
 status: active
 ---
 
+## 2027-01-02 — Updated `isa-backends.md`
+- Sprint 1635: AArch32 pcs("aapcs")/pcs("aapcs-vfp") per-signature
+  calling-convention selection; split-TU pcs_mixed regression.
+
 # ZeroCC OKF Bundle Log
 
 ## 2027-01-02 — Updated `target-model.md`

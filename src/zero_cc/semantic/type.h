@@ -80,6 +80,7 @@ struct TypeInfo {
              * counts go unchecked; the ABI must not treat it that way. */
             bool       empty_parens;
             bool       is_ms_abi;
+            int        a32_pcs;
         } function; // TYPE_FUNCTION
         // Struct / union / enum representation extensions
         struct {

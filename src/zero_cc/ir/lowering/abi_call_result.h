@@ -34,6 +34,26 @@ static inline bool zc_abi_call_is_ms(ZeroCCCompiler *c, ZeroCCASTArena *arena,
     return is_ms;
 }
 
+/* Sprint 1635: callee signature PCS (0 default, 1 base, 2 VFP). */
+static inline int zc_callee_a32_pcs(ZeroCCCompiler *c, const ZeroCCFunction *fn,
+                                    const ZeroCCSym *sym, const ZeroCCGlobalVar *gv,
+                                    ZeroCCASTNode *callee) {
+    if (c->tgt.isa != ISA_AARCH32) return 0;
+    int pcs = fn ? fn->a32_pcs : 0;
+    if (!pcs && sym) pcs = sym->type.fn_a32_pcs ? sym->type.fn_a32_pcs
+                         : (sym->type.base ? sym->type.base->fn_a32_pcs : 0);
+    if (!pcs && gv) pcs = gv->type.fn_a32_pcs ? gv->type.fn_a32_pcs
+                        : (gv->type.base ? gv->type.base->fn_a32_pcs : 0);
+    if (!pcs && callee) {
+        TypeInfo *cti = ast_node_get_typeinfo(c, callee);
+        if (cti && cti->kind == TYPE_KIND_POINTER && cti->details.pointer.base &&
+            cti->details.pointer.base->kind == TYPE_KIND_FUNCTION)
+            pcs = cti->details.pointer.base->details.function.a32_pcs;
+        else if (cti && cti->kind == TYPE_KIND_FUNCTION) pcs = cti->details.function.a32_pcs;
+    }
+    return pcs;
+}
+
 /* Return placement, caller side (Joint 11): does this call's struct or union
  * result reach its consumers as the address of an object, not as a word in a
  * register? zc_record_expr_is_addr asks here so it holds no threshold of its
@@ -65,19 +85,31 @@ static inline bool zc_abi_call_result_is_object(ZeroCCCompiler *c, ZeroCCASTAren
         (c->tgt.isa == ISA_AARCH32 || c->tgt.isa == ISA_RISCV32)) {
         const ZeroCCType *st = zero_cc_find_struct(c, ti->details.record.tag);
         bool cal_variadic = false;
+        int cal_pcs = 0;
         ZeroCCASTNode *cal = zero_cc_ast_get(arena, node->left);
         if (cal && cal->tag == NODE_IDENT && cal->s.str) {
             const ZeroCCFunction *cf = zero_cc_find_function(c, cal->s.str);
+            if (!cf) cf = zero_cc_find_function_by_symbol(c, cal->s.str);
             if (cf && cf->is_variadic) cal_variadic = true;
+            if (cf) cal_pcs = cf->a32_pcs;
         }
-        if (!cal_variadic && cal) {
+        if (cal) {
             TypeInfo *cti = ast_node_get_typeinfo(c, cal);
             if (cti && cti->kind == TYPE_KIND_POINTER && cti->details.pointer.base &&
-                cti->details.pointer.base->kind == TYPE_KIND_FUNCTION &&
-                cti->details.pointer.base->details.function.is_variadic)
-                cal_variadic = true;
+                cti->details.pointer.base->kind == TYPE_KIND_FUNCTION) {
+                if (cti->details.pointer.base->details.function.is_variadic)
+                    cal_variadic = true;
+                if (!cal_pcs) cal_pcs = cti->details.pointer.base->details.function.a32_pcs;
+            } else if (cti && cti->kind == TYPE_KIND_FUNCTION) {
+                if (cti->details.function.is_variadic) cal_variadic = true;
+                if (!cal_pcs) cal_pcs = cti->details.function.a32_pcs;
+            }
         }
-        if (st && ((c->tgt.isa == ISA_RISCV32 && st->size > 4 && zc_rv32_fp_return_type(c, st)) || (!cal_variadic && zc_a32_hfa_return(c, st, NULL, NULL)))) return true; /* 830/1022 */
+        int saved_pcs = c->lowering.a32_pcs;
+        if (cal_pcs) c->lowering.a32_pcs = cal_pcs;
+        bool hfa_obj = st && ((c->tgt.isa == ISA_RISCV32 && st->size > 4 && zc_rv32_fp_return_type(c, st)) || (!cal_variadic && zc_a32_hfa_return(c, st, NULL, NULL)));
+        c->lowering.a32_pcs = saved_pcs;
+        if (hfa_obj) return true; /* 830/1022 */
     }
     return false;
 }

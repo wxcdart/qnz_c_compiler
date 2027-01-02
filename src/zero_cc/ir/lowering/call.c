@@ -127,7 +127,6 @@ again:
     ref = nx;
     goto again;
 }
-
 /* Parameter types of the libm function behind a __builtin_ alias; also says
  * where a long double result comes back. Returns the parameter count, 0 when
  * `name` is not in the table. */
@@ -163,7 +162,6 @@ static int lower_call_libm_params(const ZeroCCCompiler *c, const char *name,
     }
     return n;
 }
-
 /* Sprint 396: resolve a __builtin_X call name to the library function it aliases
  * (memcpy family, snprintf, FORTIFY _chk forms, general __builtin_X aliases).
  * Returns the name to call; the input name when no alias applies. */
@@ -277,7 +275,6 @@ static const char *lower_call_builtin_alias(ZeroCCCompiler *c, ZeroCCASTArena *a
     }
     return name;
 }
-
 /* Sprint 397: small-function inlining at a call site.  When callee_fn is an
  * inline candidate and the inlining policy allows it, expands the body in place
  * and stores the result temp in *out_temp.  Returns false when the call is not
@@ -630,7 +627,6 @@ static bool lower_call_try_inline(ZeroCCCompiler *c, ZeroCCASTArena *arena, Zero
     }
     return false;
 }
-
 /* Sprint 398: Inter-procedural constant propagation and function cloning at a
  * call site (details in the comment below).  Retargets *callee_fn_io and *name_io
  * to a matching clone when one is created or found; otherwise leaves them. */
@@ -1213,7 +1209,7 @@ static bool lower_call_arg_complex(ZeroCCCompiler *c, ZeroCCASTNode *arg_node, Z
                 c->expr.is_float = 0; return true;
             }
             if ((is_var_arg || a32_named_cx_double || (zc_vfp_arg_abi(c) && cesz == 4 &&
-                                *callee_fn && (*callee_fn)->is_variadic)) &&
+                                zc_a32_base_pcs(c, variadic))) &&
                 zc_target_is_32bit(c) &&
                 zc_target_traits(c)->vararg_floats_in_gpr) {
                 /* Sprint 732: named AArch32 variadic _Complex float
@@ -2627,6 +2623,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
              * Any FP-stream competitor in the signature (complex,
              * vector, half, bf16, float128, decimal) or a nested callee
              * keeps the legacy placement both sides already agree on. */
+            /* Sprint 1635: marshal under the callee PCS; nested calls save/restore. */
+            int saved_a32_pcs = c->lowering.a32_pcs; int callee_a32_pcs = zc_callee_a32_pcs(c, callee_fn, callee_sym, callee_gv, callee); c->lowering.a32_pcs = callee_a32_pcs;
+            if (callee_a32_pcs == 2 && ((callee_fn && callee_fn->is_variadic) || zc_sig_abi_variadic(zc_call_pointee_typeinfo(c, zero_cc_ast_get(arena, node->left))))) { diag_report_error_at_token(c, "variadic functions must use the base AAPCS variant"); c->diag.had_error = 1; }
             bool a32_fp_plain = zc_vfp_arg_abi(c) && !zc_a32_base_pcs(c, false) && eff_param_count > 0;
             uint32_t a32_fp_used = 0;
             int a32_fp_table_expect = 0;
@@ -2778,7 +2777,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 int hfa = zc_try_call_fp_record(c, arena, arg, arg_node, layout,
                     &fp_arg_idx, &fp_stream, fp_regs_avail, fp_spill_offsets, fp_spill_stack_pos,
                     &int_arg_idx, int_spill_offsets, int_spill_stack_pos, &stack_arg_count, gp_regs_avail, &gp_stream);
-                if (hfa < 0) return TEMP_NONE;
+                c->lowering.a32_pcs = callee_a32_pcs; if (hfa < 0) { c->lowering.a32_pcs = saved_a32_pcs; return TEMP_NONE; }
                 if (hfa) { param_idx++; arg = arg_node->next; continue; }
                 const ZeroCCType *formal = param_idx < eff_param_count ? &eff_params[param_idx] : NULL;
                 const TypeInfo *arg_ti = zc_ext80_exp_typeof(c, arena, arg);
@@ -2793,7 +2792,8 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 }
                 int temp = (a32_group_mode && param_idx < eff_param_count)
                     ? zc_a32_group_local_arg_addr(c, arena, arg, &eff_params[param_idx]) : TEMP_NONE;
-                if (temp == (int)TEMP_NONE) temp = lower_expr(c, arena, arg);
+                if (temp == (int)TEMP_NONE) { c->lowering.a32_pcs = saved_a32_pcs; temp = lower_expr(c, arena, arg); }
+                c->lowering.a32_pcs = callee_a32_pcs;
                 if (formal && !formal->is_complex && !formal->is_decimal &&
                     !zc_zt_is_quad(c, formal) && zc_ext80_exp_type(c, arg_ti))
                     temp = zc_ext80_exp_to_zt(c, temp, formal);
@@ -2991,7 +2991,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                  * the argument lowered to the object ADDRESS; spill halves. */
                 {
                     bool arg_is_var_arg = is_callee_variadic && (param_idx > named_params);
-                    const ZeroCCType *a32_named_cx_double = zc_vfp_arg_abi(c) && is_callee_variadic &&
+                    const ZeroCCType *a32_named_cx_double = zc_vfp_arg_abi(c) && zc_a32_base_pcs(c, is_callee_variadic) &&
                         !arg_is_var_arg && (!(callee_fn && callee_fn->is_nested) || chain_call) &&
                         zc_a32_base_complex_double(formal) ? formal : NULL;
                     bool cx_x87 = zc_abi_sysv_x87(c, callee_is_ms_abi) && !(callee_fn && callee_fn->is_nested);
@@ -3524,7 +3524,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
             if (chain_call) {
                 if (all_arg_count == IR_CALL_MAX_ARGS) {
                     diag_report_error_at_token(c, "too many arguments for variadic capturing call");
-                    return VREG_0;
+                    { int _zc_ret = (VREG_0); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
                 }
                 all_arg_temps[all_arg_count] = chain;
                 all_arg_is_fp[all_arg_count] = ZC_CALL_ARG_CHAIN;
@@ -3611,7 +3611,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 int addr = zc_alloc_temp(c);
                 ir_emit_lea(c, addr, BE(c)->fp_reg, -buf_stack_off);
                 c->expr.is_float = 0;
-                return addr;
+                { int _zc_ret = (addr); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
             }
 
             if (callee_uses_sret && call_ret_type.is_complex && call_ret_type.base && /* ilp32: a0 not kept */
@@ -3620,16 +3620,16 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 int addr = zc_alloc_temp(c);
                 ir_emit_lea(c, addr, BE(c)->fp_reg, -buf_stack_off);
                 c->expr.is_float = 0;
-                return addr;
+                { int _zc_ret = (addr); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
             }
 
             {
                 int ret_temp_rt = 0;
-                if (lower_call_complex_ret(c, call_ret_type, call_ir_idx, c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi, callee_uses_sret, &ret_temp_rt)) return ret_temp_rt; /* 526: ST0:ST1 any callee */
+                if (lower_call_complex_ret(c, call_ret_type, call_ir_idx, c->tgt.isa == ISA_X86_64 && !callee_is_ms_abi, callee_uses_sret, &ret_temp_rt)) { int _zc_ret = (ret_temp_rt); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; } /* 526: ST0:ST1 any callee */
             }
 
             if (zc_zt_is_ext80(c, &call_ret_type) && !callee_is_ms_abi)
-                return zc_ext80_from_st0(c);
+                { int _zc_ret = (zc_ext80_from_st0(c)); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
 
             if ((call_ret_type.is_half || call_ret_type.is_bf16) &&
                 call_ret_type.size == 2 && zc_vfp_arg_abi(c) &&
@@ -3646,7 +3646,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 int hres16 = zc_alloc_temp(c);
                 ir_emit_and(c, hres16, hres, hmask);
                 c->expr.is_float = 0;
-                return hres16;
+                { int _zc_ret = (hres16); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
             }
 
             if (call_ret_type.is_half && call_ret_type.size == 2 &&
@@ -3666,7 +3666,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 int hres = zc_alloc_temp(c);
                 ir_emit_load_16(c, hres, haddr);
                 c->expr.is_float = 0;
-                return hres;
+                { int _zc_ret = (hres); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
             }
 
             if (call_ret_type.is_bf16 && call_ret_type.size == 2 &&
@@ -3683,7 +3683,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 int hres = zc_alloc_temp(c);
                 ir_emit_load_16(c, hres, haddr);
                 c->expr.is_float = 0;
-                return hres;
+                { int _zc_ret = (hres); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
             }
 
             if ((zc_zt_is_quad(c, &call_ret_type) || builtin_quad_ret) &&
@@ -3692,9 +3692,9 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 if (zc_rv32_scalar_quad(c) && callee_uses_sret) {
                     int obj = zc_alloc_temp(c);
                     ir_emit_lea(c, obj, BE(c)->fp_reg, -buf_stack_off);
-                    return obj;
+                    { int _zc_ret = (obj); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
                 }
-                return zc_f128_collect_result(c);
+                { int _zc_ret = (zc_f128_collect_result(c)); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
             }
 
             if (call_ret_type.is_decimal && zc_dec_active(c) &&
@@ -3712,7 +3712,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     ir_emit_lea(c, d128_addr, BE(c)->fp_reg, -d128_off);
                     ir_emit_vstore(c, (uint32_t)d128_addr, (uint32_t)VREG_F0);
                     c->expr.is_float = 0;
-                    return d128_addr;
+                    { int _zc_ret = (d128_addr); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
                 }
                 if (rw == 32) {
                     /* _Decimal32 return: the BID pattern arrives in the
@@ -3728,7 +3728,7 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                     int d32_res = zc_alloc_temp(c);
                     ir_emit_load_32(c, (uint32_t)d32_res, (uint32_t)d32_addr);
                     c->expr.is_float = 0;
-                    return d32_res;
+                    { int _zc_ret = (d32_res); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
                 }
                 /* _Decimal64 falls through: the double branch's fmov
                  * preserves the BID bits in the FP temp. */
@@ -3776,14 +3776,14 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 } else {
                     ir_emit_fmov(c, (uint32_t)fp_res, (uint32_t)VREG_F0);
                 }
-                return fp_res;
+                { int _zc_ret = (fp_res); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
             }
 
             c->expr.is_float = 0;
             {
                 int ret_temp_rt = 0;
                 ZcShortVectorLayout vec = zc_short_vector_result(c, &call_ret_type, ret_variadic);
-                if (!callee_uses_sret && !is_callee_variadic && vec.lane == ZC_SHORT_VEC_A64_D) return zc_a64_read_vec8(c);
+                if (!callee_uses_sret && !is_callee_variadic && vec.lane == ZC_SHORT_VEC_A64_D) { int _zc_ret = (zc_a64_read_vec8(c)); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
                 if (lower_call_vector_ret(c, call_ret_type, call_ir_idx, callee_uses_sret,
                                           callee_is_ms_abi, vec, ret_variadic, &ret_temp_rt)) return ret_temp_rt;
             }
@@ -3792,12 +3792,12 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 if (!callee_uses_sret) {
                     ZcHfaLayout pair = zc_hfa_fixed_pair_result(c, &call_ret_type, is_callee_variadic,
                                                                 callee_fn && callee_fn->is_nested);
-                    if (pair.lanes) return zc_read_fp_pair(c, pair);
+                    if (pair.lanes) { int _zc_ret = (zc_read_fp_pair(c, pair)); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
                     if (!ret_variadic && !is_callee_variadic && !(callee_fn && callee_fn->is_nested) &&
                         zc_rv32_f32_record_result(c, &call_ret_type))
-                        return zc_rv32_read_f32_record(c);
+                        { int _zc_ret = (zc_rv32_read_f32_record(c)); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
                 }
-                if (lower_call_small_struct_ret(c, node, call_ret_type, call_ir_idx, callee_uses_sret, is_callee_variadic, &ret_temp_rt)) return ret_temp_rt;
+                if (lower_call_small_struct_ret(c, node, call_ret_type, call_ir_idx, callee_uses_sret, is_callee_variadic, &ret_temp_rt)) { int _zc_ret = (ret_temp_rt); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
             }
             if (callee_uses_sret) {
                 /* Sprint 527: the sret buffer holds SysV 80-bit LD slots;
@@ -3817,11 +3817,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 /* Sprint 765: 32-bit __int128 sret result is the buffer address. */
                 if (call_ret_type.tag == TYPE_INT128 || call_ret_type.tag == TYPE_UINT128) c->expr.is_128 = 1;
                 c->expr.is_float = 0; /* 834: sret result is an address */
-                return call_res_temp;
+                { int _zc_ret = (call_res_temp); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
             }
 
             if (call_ret_type.tag == TYPE_INT128 || call_ret_type.tag == TYPE_UINT128)
-                return zc_call_i128_result(c, callee_is_ms_abi);
+                { int _zc_ret = (zc_call_i128_result(c, callee_is_ms_abi)); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
 
             if (zc_scalar_i64_pair(c, &call_ret_type)) {
                 int lo = zc_alloc_temp(c);
@@ -3832,11 +3832,11 @@ int lower_expr_call(ZeroCCCompiler *c, ZeroCCASTArena *arena, ZeroCCASTNode *nod
                 ir_emit_mk64(c, res, lo, hi);
                 c->expr.is_float = 0;
                 c->expr.is_64 = 1;
-                return res;
+                { int _zc_ret = (res); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
             }
 
             int call_res_temp = zc_alloc_temp(c);
             ir_emit_mov_reg(c, call_res_temp, VREG_0);
             zero_cc_emit_int_extend(c, call_res_temp, &call_ret_type);
-            return call_res_temp;
+            { int _zc_ret = (call_res_temp); c->lowering.a32_pcs = saved_a32_pcs; return _zc_ret; }
 }

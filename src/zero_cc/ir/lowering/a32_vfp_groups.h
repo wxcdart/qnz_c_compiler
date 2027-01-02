@@ -146,7 +146,8 @@ static inline bool zc_a32_group_call_arg(ZeroCCCompiler *c, ZeroCCASTArena *aren
         int *ni, int32_t *ioff, uint8_t *ipos, int *nf, int32_t *foff, uint8_t *fpos,
         int *gp_stream) {
     bool soft = zc_a32_base_pcs(c, false);
-    bool record = param->tag == TYPE_STRUCT || param->tag == TYPE_UNION;
+    bool record = param->tag == TYPE_STRUCT || param->tag == TYPE_UNION ||
+                  zero_cc_type_is_vector(param);
     A32VfpShape shape = zc_a32_vfp_shape(param);
     /* Base PCS scalars and one-word records keep the caller's core paths. */
     if (soft && (!record || param->size <= 4)) return false;
@@ -280,7 +281,8 @@ static inline bool zc_a32_variadic_record(const ZeroCCCompiler *c, const ZeroCCT
 static inline bool zc_a32_group_save_composite(ZeroCCCompiler *c, const ZeroCCSym *sym,
         int *int_idx, int *stack, bool variadic) {
     bool ok = zc_a32_base_pcs(c, false)
-                  ? (sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) && sym->type.size > 4
+                  ? ((sym->type.tag == TYPE_STRUCT || sym->type.tag == TYPE_UNION) ||
+                     zero_cc_type_is_vector(&sym->type)) && sym->type.size > 4
               : variadic ? zc_a32_variadic_record(c, &sym->type)
                          : zc_a32_composite_competitor(&sym->type);
     if (!ok) return false;

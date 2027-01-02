@@ -52,7 +52,7 @@ static bool zc_inline_local_return_shape(ZeroCCCompiler *c, SemContext *ctx,
         c->opts.stack_protector || c->opts.sanitize_address || c->opts.sanitize_overflow ||
         c->opts.sanitize_report || c->opts.sanitize_null || c->opts.sanitize_vla_bound ||
         c->opts.sanitize_ptr_overflow || c->opts.sanitize_bool || !fn_static || !fn_inline ||
-        fn->is_variadic || fn->is_weak || fn->is_nested || fn->is_ms_abi || fn->is_interrupt ||
+        fn->is_variadic || fn->is_weak || fn->is_nested || fn->is_ms_abi || fn->a32_pcs || fn->is_interrupt ||
         fn->noreturn || !fn->has_prototype || fn->param_count > 3 ||
         (fn->param_count && (!fn->param_names || !fn->param_types)) ||
         !zc_inline_plain_int(&fn->return_type)) return false;

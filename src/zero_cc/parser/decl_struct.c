@@ -318,11 +318,11 @@ static void zc_member_finish_fnptr(ZeroCCCompiler *c, ZeroCCStructMember *m, siz
                                   const int star_group_depth[8], ZeroCCType *member_fnp,
                                   size_t member_fnp_count, bool member_fnp_variadic,
                                   ZeroCCType *const level_fnp[9], const size_t level_fnp_n[9],
-                                  const bool level_fnp_var[9]) {
+                                  const bool level_fnp_var[9], int member_pcs) {
     if (flat_star_start != SIZE_MAX) {
         zc_member_wrap_decl_ptrs(c, m, ptr_start, ptr_depth);
         m->is_func_ptr = true;
-        zero_cc_member_attach_fn_params(m, member_fnp, member_fnp_count, member_fnp_variadic);
+        zero_cc_member_attach_fn_params(m, member_fnp, member_fnp_count, member_fnp_variadic, member_pcs);
         for (int k = 0; m->base && k < star_count - 1; k++) {
             ZeroCCType ptr = zc_member_qualified_ptr(c, &flat_star_start, m->base);
             ptr.is_func_ptr = k == 0;
@@ -368,7 +368,7 @@ static void zc_member_finish_fnptr(ZeroCCCompiler *c, ZeroCCStructMember *m, siz
     }
     if (entry_fp_star == 0) {
         zero_cc_member_attach_fn_params(m, member_fnp, member_fnp_count,
-                                        member_fnp_variadic);
+                                        member_fnp_variadic, member_pcs);
     }
 }
 
@@ -532,6 +532,8 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
         zc_atomic_after_aggregate(c, true);
         size_t iter_start = c->lex.token_pos;
         size_t member_align = 0;
+        int member_pcs = 0;
+        { int pcs; while ((pcs = zc_member_take_pcs(c)) != 0) if (pcs > 0) member_pcs = pcs; }
         if (c->lex.tokens[c->lex.token_pos].type == TK_ALIGNAS) {
             c->lex.token_pos++;
             if (c->lex.tokens[c->lex.token_pos].type == TK_LPAREN) {
@@ -928,6 +930,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     if (probe > member_align) member_align = probe;
                 }
                 zero_cc_skip_mode_attr(c);
+                { int pcs; while ((pcs = zc_member_take_pcs(c)) != 0) if (pcs > 0) member_pcs = pcs; }
             }
 
             if (in_bitfield && !is_bitfield) {
@@ -996,7 +999,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->base = zero_cc_type_alloc_base(&pt);
                             zero_cc_member_wrap_ptr_levels(m, ptr_depth);
                             zero_cc_member_attach_fn_params(m, dcl_fnp, dcl_fnp_count,
-                                                            dcl_fnp_variadic);
+                                                            dcl_fnp_variadic, member_pcs);
                         } else {
                             m->base = zero_cc_type_alloc_base(&pt);
                         }
@@ -1102,7 +1105,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             m->base = zero_cc_type_alloc_base(&pt);
                             zero_cc_member_wrap_ptr_levels(m, ptr_depth);
                             zero_cc_member_attach_fn_params(m, dcl_fnp, dcl_fnp_count,
-                                                            dcl_fnp_variadic);
+                                                            dcl_fnp_variadic, member_pcs);
                         } else {
                             m->base = zero_cc_type_alloc_base(&pt);
                         }
@@ -1710,6 +1713,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                     if (probe > member_align) member_align = probe;
                 }
                 zero_cc_skip_mode_attr(c);
+                { int pcs; while ((pcs = zc_member_take_pcs(c)) != 0) if (pcs > 0) member_pcs = pcs; }
             }
             /* Sprint 450: trailing aligned(N) is parsed after
              * effective_align was computed from the base type, so
@@ -1833,7 +1837,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                         } else if (m->is_func_ptr) {
                             zc_member_finish_fnptr(c, m, member_ptr_start, ptr_depth, star_count, flat_star_start, star_group_depth,
                                                     member_fnp, member_fnp_count, member_fnp_variadic,
-                                                    level_fnp, level_fnp_n, level_fnp_var);
+                                                    level_fnp, level_fnp_n, level_fnp_var, member_pcs);
                         } else {
                             zc_member_wrap_decl_ptrs(c, m, member_ptr_start, ptr_depth - 1);
                         }
@@ -2010,7 +2014,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                             } else if (m->is_func_ptr) {
                                 zc_member_finish_fnptr(c, m, member_ptr_start, ptr_depth, star_count, flat_star_start, star_group_depth,
                                                         member_fnp, member_fnp_count, member_fnp_variadic,
-                                                        level_fnp, level_fnp_n, level_fnp_var);
+                                                        level_fnp, level_fnp_n, level_fnp_var, member_pcs);
                             } else {
                                 zc_member_wrap_decl_ptrs(c, m, member_ptr_start, ptr_depth - 1);
                             }
@@ -2240,7 +2244,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                                  * PTR tag is the funcptr layer itself. */
                                 zc_member_wrap_decl_ptrs(c, m, c_ptr_start, c_ptr_depth);
                                 zero_cc_member_attach_fn_params(m, member_fnp, member_fnp_count,
-                                                                member_fnp_variadic);
+                                                                member_fnp_variadic, member_pcs);
                             } else {
                                 zc_member_wrap_decl_ptrs(c, m, c_ptr_start, c_ptr_depth - 1);
                             }
@@ -2408,7 +2412,7 @@ ZeroCCType zero_cc_parse_struct_body(ZeroCCCompiler *c, bool is_union) {
                                  * branch above). */
                                 zc_member_wrap_decl_ptrs(c, m, c_ptr_start, c_ptr_depth);
                                 zero_cc_member_attach_fn_params(m, member_fnp, member_fnp_count,
-                                                                member_fnp_variadic);
+                                                                member_fnp_variadic, member_pcs);
                             } else {
                                 zc_member_wrap_decl_ptrs(c, m, c_ptr_start, c_ptr_depth - 1);
                             }
