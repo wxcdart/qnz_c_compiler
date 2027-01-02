@@ -407,8 +407,10 @@ flowchart TD
 ## ARMv6-M bare-metal archive (Sprint 1643)
 
 `zero_rt_baremetal_v6m.a` holds `startup`, `uart`, `os`, `heap`, `string`,
-`exit` and `errno` built by zerocc for Cortex-M0. Link it with GNU ld and the
-`thumb/v6-m` `libgcc.a`. `heap.c` replaces its compare-and-swap lock with a
+`exit`, `errno` and `v6m_aeabi` built by zerocc for Cortex-M0. `v6m_aeabi.c`
+(Sprint 1660) has 32-bit divide, 64-bit multiply, divide and shifts, so an
+integer program links with zerocc alone. With GNU ld, link the `thumb/v6-m`
+`libgcc.a` too. `heap.c` replaces its compare-and-swap lock with a
 volatile flag under `__ARM_ARCH_6M__`, because ARMv6-M has no exclusives.
 `make test-armv6m-exec` runs its heap and string routines under QEMU user mode.
 

@@ -495,6 +495,10 @@ test-armv6m-exec: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt_baremetal_v6m.a
 test-armv6m-boot: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt_baremetal_v6m.a
 	@python3 test/armv6m_lower/boot.py
 
+.PHONY: test-armv6m-link
+test-armv6m-link: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt_baremetal_v6m.a
+	@python3 test/armv6m_lower/link.py
+
 # Target AddressSanitizer host runtime for JIT --run (Sprint 256)
 JIT_ASAN_OBJ := $(BUILD_DIR)/obj/zero_rt/jit_asan.o
 $(JIT_ASAN_OBJ): zero_rt/jit/asan_host.c zero_rt/core/asan.h $(ZC_CC)
@@ -1707,13 +1711,13 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_arm/soft_math.o: zero_rt/core/soft_math.c $(B
 # zero_rt for ARM Thumb / Thumb-2 (Cortex-M) Baremetal
 # Cortex-M0: the integer members only. There is no soft float, int128 or
 # atomics build; divide and 64-bit helpers come from the toolchain's libgcc.
-ZERO_RT_BAREMETAL_V6M_OBJS = $(patsubst %,$(BUILD_DIR)/obj/zero_rt_baremetal_v6m/%.o,startup uart os heap string exit errno)
+ZERO_RT_BAREMETAL_V6M_OBJS = $(patsubst %,$(BUILD_DIR)/obj/zero_rt_baremetal_v6m/%.o,startup uart os heap string exit errno v6m_aeabi)
 $(BUILD_DIR)/lib/zero_rt_baremetal_v6m.a: $(ZERO_RT_BAREMETAL_V6M_OBJS) $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	@rm -f $@
 	$(BUILD_DIR)/bin/zerocc --ar rcs $@ $(ZERO_RT_BAREMETAL_V6M_OBJS)
 V6M_RT_DIR = $(BUILD_DIR)/obj/zero_rt_baremetal_v6m
-$(patsubst %,$(V6M_RT_DIR)/%.o,startup uart os): $(V6M_RT_DIR)/%.o: zero_rt/baremetal/%.c zero_rt/rt_os.h zero_rt/baremetal/uart.h $(BUILD_DIR)/bin/zerocc
+$(patsubst %,$(V6M_RT_DIR)/%.o,startup uart os v6m_aeabi): $(V6M_RT_DIR)/%.o: zero_rt/baremetal/%.c zero_rt/rt_os.h zero_rt/baremetal/uart.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target thumbv6m-none-eabi -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 $(patsubst %,$(V6M_RT_DIR)/%.o,heap string exit errno): $(V6M_RT_DIR)/%.o: zero_rt/core/%.c zero_rt/rt_os.h zero_rt/core/san_fmt.h $(BUILD_DIR)/bin/zerocc

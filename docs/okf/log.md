@@ -10,6 +10,9 @@ verified: engineering-lead
 status: active
 ---
 
+## 2027-01-02 — Updated `target-model.md`, `zero-rt.md`
+- Sprint 1660: zerocc links integer Cortex-M0 images; new integer helpers.
+
 ## 2027-01-02 — Updated `target-model.md`
 - Sprint 1659: `-eabi` is bare metal; missing AArch64/RV64 startup is an error.
 

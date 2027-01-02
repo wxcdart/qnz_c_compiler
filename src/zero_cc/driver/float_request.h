@@ -130,14 +130,15 @@ static __attribute__((unused)) int zc_resolve_float_request(CompileOptions *opts
             if (opts->freestanding) opts->baremetal = 1;
             /* Only freestanding integer objects have a lowering so far. */
             const char *fa = opts->mfloat_arg;
-            if ((!opts->emit_object && !opts->emit_preproc) || opts->emit_asm || !opts->baremetal ||
+            if (opts->run_mode || opts->emit_asm || !opts->baremetal ||
                 opts->pic_flag || opts->is_shared || (fa && strstr(fa, "=hard"))) {
                 fprintf(stderr, "zerocc: error: '%s' (ARMv6-M or ARMv8-M Baseline) supports only "
-                                "freestanding soft-float objects: -c -ffreestanding, without -S, "
+                                "bare-metal soft float: -ffreestanding or a board target, without -S, "
                                 "PIC or hard float\n", core);
                 return -1;
             }
             opts->v6m = 1;
+            opts->zerocc_link = 1; /* the bare-metal image is linked here */
             opts->is_thumb = 0;
             opts->no_fpu = core;
             /* Base AAPCS only, as for the FPU-less cores below. */

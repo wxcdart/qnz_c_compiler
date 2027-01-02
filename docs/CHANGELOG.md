@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sprint 1660: zerocc links integer Cortex-M0 programs itself, with its own
+  division and 64-bit helpers. Float programs do not link yet.
 - Sprint 1659: `-eabi` triples that name no OS (`arm-eabi`) are bare metal.
   An AArch64 or RV64 bare-metal link with no startup code is now an error
   instead of an image that enters at `main` and crashes.

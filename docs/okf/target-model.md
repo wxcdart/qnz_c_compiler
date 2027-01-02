@@ -36,7 +36,7 @@ hardware or a Cortex-M emulator.
 | RV32 without F/D (`ilp32`) | `-march=rv32imac`, `-mabi=ilp32` | Integer code; partial soft float with `-c`/`-S` (1559) and in links against a soft musl (1579), else an error on FP use | rest of 15d |
 | RV32I without M | `-march=rv32i` | Multiply and divide call libgcc-named helpers (1625); the link must provide an RV32I build of them | 15f |
 | Cortex-M7, M4, M3 | `-mthumb`, or a triple naming `thumb`, `cortex-m`, `armv7-m`, `armv7e-m` | Thumb-2. Double-precision VFP, or soft float with `-c`/`-S` (1592, 1598) on cores without it | rest of 15e |
-| Cortex-M0, M0+, M1 (ARMv6-M) | `-mcpu=cortex-m0`, `m0plus`, `m1`, or an `armv6-m`/`thumbv6m` name | Freestanding integer objects only (`-c -ffreestanding`, 1640); everything else is an error. `-mthumb` or a `cortex-m` triple without a core name still gets Thumb-2 | rest of 15g |
+| Cortex-M0, M0+, M1 (ARMv6-M) | `-mcpu=cortex-m0`, `m0plus`, `m1`, or an `armv6-m`/`thumbv6m` name | Bare-metal soft float: objects (1640) and integer programs linked by zerocc (1660); `-S`, PIC and hard float are errors. `-mthumb` or a `cortex-m` triple without a core name still gets Thumb-2 | rest of 15g |
 
 Cortex-M cores are not a separate ISA backend. They are constraint profiles on
 the Thumb side of `isa/aarch32`: one table row per core saying which
@@ -87,7 +87,13 @@ replaces it.
   against preemptive threads. Since Sprint 1649, `make test-armv6m-boot` boots it on QEMU's
   `micro:bit` machine with a test vector table and linker script, prints through
   semihosting and exits with a status. `zero_rt` ships neither a vector table
-  nor a linker script, and nothing has run on a board. Atomic loads, stores and barriers work;
+  nor a linker script, and nothing has run on a board.
+  Since Sprint 1660 zerocc also links an M0 image itself: its linker writes the
+  vector table, flash at `0x08000000` and RAM at `0x20000000`, and the runtime
+  archive supplies the integer helpers. A program that needs a floating-point
+  helper does not link yet. Such an image is over 100 KB because the whole
+  archive goes in. `make test-armv6m-link` compares five optimization levels
+  with the host under QEMU user mode, reloading the image from flash addresses. Atomic loads, stores and barriers work;
   read-modify-write needs exclusives that ARMv6-M lacks and is an error.
   ZeroCC ignores an `aligned(1)` typedef on every target (GCC lowers the
   alignment), so a misaligned pointer of such a type faults on M0 unless the

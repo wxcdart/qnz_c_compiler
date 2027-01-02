@@ -789,7 +789,10 @@ static void pipeline_resolve_target(CompileOptions *opts, ZcLinkPipeline *pipe) 
             rt_filename = "zero_rt_baremetal_rv32.a";
             env_var = "ZERO_RT_BAREMETAL_RV32_A";
         } else if (target_isa == ISA_AARCH32) {
-            if (opts->is_thumb) {
+            if (opts->v6m) {
+                rt_filename = "zero_rt_baremetal_v6m.a";
+                env_var = "ZERO_RT_BAREMETAL_V6M_A";
+            } else if (opts->is_thumb) {
                 rt_filename = "zero_rt_baremetal_thumb.a";
                 env_var = "ZERO_RT_BAREMETAL_THUMB_A";
             } else {
@@ -1139,7 +1142,7 @@ static int pipeline_link_zerocc(CompileOptions *opts, ZcLinkPipeline *pipe) {
     lopts.need_startup = opts->baremetal && !opts->no_zerocc_rt &&
         (target_isa == ISA_AARCH64 || target_isa == ISA_RISCV64) &&
         !(pipe->rt_path[0] && access(pipe->rt_path, R_OK) == 0);
-    lopts.is_thumb = opts->is_thumb ? true : false;
+    lopts.is_thumb = opts->is_thumb || opts->v6m; /* ARMv6-M is Thumb only */
     lopts.entry_wrapper = entry_wrapper;
     lopts.pie = opts->zerocc_link_pie ? true : false;
     lopts.gc_sections = (opts->gc_sections || (opts->lto && !opts->gc_sections_explicit)) ? true : false;

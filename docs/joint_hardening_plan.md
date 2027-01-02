@@ -1276,6 +1276,8 @@ linking, unaligned and packed access, and `-g`. 1645 runs the armv6m tests in
 hosted CI. 1646 added packed and `#pragma pack` structs and 1648 added `-g` (no
 `.debug_frame` yet, so M0 backtraces stop at one frame). 1649 boots an image
 on QEMU `micro:bit`. `-S` and linking remain.
+1660 links integer M0 programs with zerocc; float helpers (`__aeabi_f*`,
+`__aeabi_d*`) and `-S` remain.
 
 Notes from the 15e-15h review, to apply in those slices:
 - 15f and 15g share one lowering for cores without hardware divide or multiply.
@@ -1511,7 +1513,7 @@ the runtime archive name chosen twice in `driver/link_pipeline.c`,
 | `arm-eabi` | Linux program and Linux macros. GCC treats this triple as bare metal |
 | AArch64 or RV64 bare metal (`--baremetal` or `-none-`/`-elf` triple) | Link succeeds with no startup code; `return 3` from `main` segfaults |
 | x86-64, ARM, Thumb, RV32 `--baremetal` | Link with startup code |
-| Cortex-M0 (`thumbv6m`) link | Refused with an error |
+| Cortex-M0 (`thumbv6m`) link | Refused with an error (integer programs link since 1660) |
 
 **Slices for 15h.**
 

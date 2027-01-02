@@ -489,6 +489,7 @@ jobs:
           make test-armv6m-lower
           make test-armv6m-exec
           make test-armv6m-boot
+          make test-armv6m-link
 
       - name: AArch32 fixed integer-pair split-TU interop
         run: sh test/abi_interop/aarch32/capturing_i64_tail/run.sh
