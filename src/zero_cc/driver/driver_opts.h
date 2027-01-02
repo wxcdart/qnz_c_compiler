@@ -117,6 +117,7 @@ typedef struct {
     bool disable_fib_loop;   /* -fPIC/-fPIE or -fno-optimize-sibling-calls */
     const char *pic_flag;    /* the last -fPIC/-fPIE spelling in effect */
     bool inhibit_warnings;   /* -w */
+    int v6m;                /* ARMv6-M object output (zc_resolve_float_request) */
     int is_thumb;           /* -mthumb: generate ARM Thumb / Thumb-2 code (Sprint 275) */
     const char *march_arg, *mcpu_arg, *mabi_arg, *mfloat_arg, *mfpu_arg, *mode_arg; /* Joint 15 */
     const char *no_fpu;     /* the flag that asks for a target without an FPU, or NULL */

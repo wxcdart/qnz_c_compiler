@@ -631,6 +631,9 @@ int zc_mc_emit_scalar(ZeroCCCompiler *c, MCEmitCtx *m) {
                             addr_cls == ZC_ADDR_GOT_PCREL,
                             c->tgt.is_thumb ? -8 : -12);
                         have_patch = true;
+                    } else if (c->tgt.is_v6m) { /* literal word, R_ARM_ABS32 */
+                        patch_off = aarch32_v6m_pool(c, phys_dst);
+                        have_patch = true;
                     } else { /* movw dst, #0; movt dst, #0 */
                         uint32_t r = (uint32_t)(phys_dst & 0xF);
                         arm32_emit_u32(c, 0xE3000000u | (r << 12));

@@ -122,6 +122,10 @@ def memory_cases():
     lists = [1 << r for r in REGS] + [0x501F, 0x4800, 0x100F, 0x0F00, 0x5F00, 0x40F0,
                                       0x00FF, 0x5FFF, 0x1F80, 0x4001]
     lists += [sum(1 << r for r in rng.sample(REGS, rng.randrange(1, 14))) for _ in range(60)]
+    # The single-register push and pop spellings.
+    for i, r in enumerate(REGS * 2):
+        base = 0x052D0004 if i < len(REGS) else 0x049D0004
+        yield (14 if i % 3 else i % 14) << 28 | base | r << 12, (i % 16) << 28, regs()
     for load in (0, 1):
         for i, regs_list in enumerate(lists):
             cond = 14 if i % 4 else rng.randrange(14)
@@ -140,6 +144,12 @@ def shift_extend_cases():
         cond = 14 if i % 3 else rng.randrange(14)
         w = cond << 28 | 0x01A00010 | (i % 2) << 20 | rd << 12 | rs << 8 | (i // 2 % 4) << 5 | rm
         yield w, (i // 8 % 16) << 28, values
+    for i in range(240): # MLA
+        rd, rm, rs, ra = (rng.choice(REGS) for _ in range(4))
+        cond = 14 if i % 3 else rng.randrange(14)
+        values = [rng.getrandbits(32) for _ in REGS]
+        yield (cond << 28 | 0x00200090 | rd << 16 | ra << 12 | rs << 8 | rm,
+               (i % 16) << 28, values)
     for op in (0x06AF0070, 0x06BF0070, 0x06EF0070, 0x06FF0070):
         for i in range(80):
             rd, rm = rng.choice(REGS), rng.choice(REGS)
@@ -294,7 +304,7 @@ def main():
     # LDRD, STRD, LDM/STM other than push/pop, PC and SP transfers,
     # writeback into the transferred register or SP, shifted (non-LSL) index.
     refused = [0xE1C000D0, 0xE1C000F0, 0xE8900003, 0xE8A00003, 0xE8BD8000, 0xE92D2000,
-               0xE590F000, 0xE580D000, 0xE5B00004, 0xE52D0004, 0xE7900021, 0xE6B00004,
+               0xE590F000, 0xE580D000, 0xE5B00004, 0xE7900021, 0xE6B00004,
                0xE4B00004, 0xE59F0000, 0xEA000000,
                # Register-shifted ADD, MUL-space MOV, rotated and 16-bit-pair extends,
                # extend with an addend, BX PC, BX SP, MOV PC by a register shift.

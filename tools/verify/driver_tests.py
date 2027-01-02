@@ -1765,11 +1765,15 @@ def main():
                 check(f"soft-{label}-complex-rejected", rc != 0 and "soft float cannot" in err,
                       f"rc={rc} err={err!r}")
         for label, flags in (("mcpu", ["--target", "aarch32", "-mcpu=cortex-m0"]),
-                             ("triple", ["--target", "thumbv6m-none-eabi"]),
+                             ("triple", ["--target", "thumbv6m-none-eabi", "-S"]),
                              ("m23", ["--target", "aarch32", "-mcpu=cortex-m23"])):
             rc, _, err = run_zerocc(flags + ["-c", "soft_int.c", "-o", "s.o"], cwd=tmp)
             check(f"armv6m-{label}-rejected", rc != 0 and "ARMv6-M" in err,
                   f"rc={rc} err={err!r}")
+        # Sprint 1640: freestanding integer objects are generated.
+        rc, _, err = run_zerocc(["--target", "thumbv6m-none-eabi", "-c", "soft_int.c",
+                                 "-o", "m0.o"], cwd=tmp)
+        check("armv6m-freestanding-int-object", rc == 0, f"rc={rc} err={err!r}")
         # Sprint 1555: M cores are Thumb-only; more no-FPU spellings.
         for label, flags in (("m4", ["-mcpu=cortex-m4"]), ("nofp", ["-mcpu=cortex-m7+nofp"]),
                              ("spfpu", ["-mfpu=fpv5-sp-d16"]), ("m33", ["-mcpu=cortex-m33"])):

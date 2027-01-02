@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Compile C with zerocc for Cortex-M0, link it and run it under QEMU user mode.
+
+The GCC reference is the same source built for the same core. This checks
+compiler output and AAPCS interop, not a bare-metal boot.
+"""
+
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from run import bin_tools  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+SRC = ROOT / 'test/armv6m_lower/exec'
+ZC = ['--target=thumbv6m-none-eabi', '-mcpu=cortex-m0', '-ffreestanding']
+REFUSALS = {
+    'division': 'int f(int a, int b) { return a / b; }',
+    'modulo': 'int f(int a, int b) { return a % b; }',
+    'float': 'float f(float a) { return a + 1; }',
+    'wide multiply': 'long long f(long long a) { return a * a; }',
+    'packed struct': 'struct __attribute__((packed)) p { char c; int v; };',
+    'pragma pack': '#pragma pack(1)\nstruct p { char c; int v; };',
+}
+
+
+def sh(*args, check=True):
+    r = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=60)
+    if check and r.returncode:
+        raise SystemExit(f'{args[0]} exited {r.returncode}: {args}\n{r.stdout}{r.stderr}')
+    return r
+
+
+def main():
+    assembler, ld, dump = bin_tools()
+    qemu = os.environ.get('QEMU_ARM') or shutil.which('qemu-arm') or shutil.which('qemu-arm-static')
+    gcc = os.environ.get('ARM_GCC') or shutil.which('arm-none-eabi-gcc') \
+        or shutil.which('arm-linux-gnueabihf-gcc')
+    zerocc = ROOT / 'build/bin/zerocc'
+    if not (qemu and gcc and zerocc.exists()):
+        raise SystemExit('armv6m-exec: needs qemu-arm, an ARM gcc (ARM_GCC) and build/bin/zerocc')
+    m0 = ['-march=armv6s-m', '-mthumb', '-mfloat-abi=soft', '-ffreestanding',
+          '-fno-tree-loop-distribute-patterns', '-fno-jump-tables', '-fno-stack-protector',
+          '-fno-pic', '-fno-pie']
+    with tempfile.TemporaryDirectory(prefix='zc-m0-') as td:
+        wd = Path(td)
+        start = wd / 'start.o'
+        sh(assembler, '-march=armv6s-m', '-o', start, SRC / 'start.s')
+
+        def build_and_run(objects):
+            sh(ld, '-o', wd / 'a.elf', start, *objects)
+            return sh(qemu, '-cpu', 'cortex-m0', wd / 'a.elf', check=False).returncode
+
+        runs = 0
+        for name, gcc_side in (('basic', None), ('mixed_zc', 'mixed_gcc')):
+            # Reference: everything built by GCC.
+            objects = []
+            for part in filter(None, (name, gcc_side)):
+                sh(gcc, *m0, '-O1', '-c', SRC / f'{part}.c', '-o', wd / f'ref_{part}.o')
+                objects.append(wd / f'ref_{part}.o')
+            want = build_and_run(objects)
+            for level in range(4):
+                obj = wd / f'{name}{level}.o'
+                sh(zerocc, *ZC, f'-O{level}', '-c', SRC / f'{name}.c', '-o', obj)
+                # Only BL may be a 32-bit instruction in compiler output.
+                for line in sh(dump, '-d', obj).stdout.splitlines():
+                    m = re.match(r'^\s*[0-9a-f]+:\s+[0-9a-f]{4} [0-9a-f]{4}\s+(\S+)', line)
+                    if m and m[1] not in ('bl', 'mrs', 'msr'):
+                        raise SystemExit(f'{name} -O{level}: not ARMv6-M: {line}')
+                got = build_and_run([obj] + objects[1:])
+                if got != want:
+                    raise SystemExit(f'{name} -O{level}: exit {got}, GCC reference {want}')
+                runs += 1
+        for what, code in REFUSALS.items():
+            src, obj = wd / 'r.c', wd / 'r.o'
+            obj.unlink(missing_ok=True)
+            src.write_text(code + '\n', encoding='ascii')
+            r = sh(zerocc, *ZC, '-c', src, '-o', obj, check=False)
+            if r.returncode == 0 or obj.exists():
+                raise SystemExit(f'{what}: expected a refusal and no object')
+        src.write_text('int x;\n', encoding='ascii')
+        for extra in ('-S', '-g', '-fPIC'):
+            if sh(zerocc, *ZC, extra, '-c', src, '-o', obj, check=False).returncode == 0:
+                raise SystemExit(f'{extra}: expected a refusal')
+    print(f'armv6m-exec: {runs}/{runs} compiled programs match GCC on an emulated Cortex-M0; '
+          f'{len(REFUSALS) + 3}/{len(REFUSALS) + 3} unsupported inputs refused')
+
+
+if __name__ == '__main__':
+    main()

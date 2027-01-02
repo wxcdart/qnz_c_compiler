@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Sprint 1640: Joint 15g. `-mcpu=cortex-m0` (and the other ARMv6-M names) now
+  produce object files for freestanding integer C with `-c -ffreestanding`.
+  Floating point, division, 64-bit multiply, packed structs, `-S`, `-g`, PIC
+  and linking are still refused, and there is no M0 runtime. Previously every
+  such request was refused.
+
 - Sprint 1639: Joint 15g. The isolated ARMv6-M lowerer adds register-specified
   shifts, byte and halfword extends and BX/BLX, plus fixed-size branch and call
   slots. Compiler target support is unchanged: the driver still rejects ARMv6-M.

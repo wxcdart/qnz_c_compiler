@@ -1233,6 +1233,10 @@ shared raw/text emission and relocation checks,
 divide helpers and the ARMv6-M runtime, followed by mixed GCC links and boot
 validation. ARMv6-M remains rejected until those paths are ready.
 
+1640 wired freestanding integer `-c` objects for Cortex-M0. Left for 15g:
+`-S`, divide and 64-bit multiply helpers, the ARMv6-M `zero_rt`, linking,
+unaligned and packed access, and `-g`.
+
 Notes from the 15e-15h review, to apply in those slices:
 - 15f and 15g share one lowering for cores without hardware divide or multiply.
   Pull it forward if 15e changes helper dispatch. `-march=rv32i` still emits

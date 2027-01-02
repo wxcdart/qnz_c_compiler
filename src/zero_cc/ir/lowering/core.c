@@ -2050,7 +2050,7 @@ static void emit_lowered_ir(ZeroCCCompiler *c, size_t current_fn_idx, bool is_ms
     if (c->opts.sanitize_address) is_leaf = false;
 
     /* True leaves without stack, nonvolatile, or frame-address needs are frameless. */
-    c->lowering.is_frameless = (!c->lowering.has_stack_protector &&
+    c->lowering.is_frameless = (!c->lowering.has_stack_protector && !c->tgt.is_v6m && /* v6m: BL */
                                 !c->dwarf.enabled &&
                                 is_leaf && total_frame_size == 0 &&
                                 c->regalloc.used_callee_saved_gpr_mask == 0 &&

@@ -179,7 +179,7 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
         defines.defs[defines.count].value = strdup("1");
         defines.undef[defines.count++] = 0;
 
-        defines.defs[defines.count].name = strdup("__ARM_ARCH_7A__");
+        defines.defs[defines.count].name = strdup(opts->v6m ? "__ARM_ARCH_6M__" : "__ARM_ARCH_7A__");
         defines.defs[defines.count].value = strdup("1");
         defines.undef[defines.count++] = 0;
 
@@ -258,7 +258,7 @@ char *preprocess_with_options(const char *source, const CompileOptions *opts,
             defines.undef[defines.count++] = 0;
         }
     }
-    zc_add_riscv_float_defines(&defines, opts, target_isa);
+    zc_add_riscv_float_defines(&defines, opts, target_isa); zc_add_v6m_defines(&defines, opts);
     if (opts->is_pe && target_isa == ISA_X86_64) add_llp64_defines(&defines); if (opts->is_macho) add_darwin_defines(&defines, opts->macos_version_min);
     if (opts->baremetal) {
         defines.defs[defines.count].name = strdup("__linux__");
@@ -490,7 +490,7 @@ ZeroCCCompiler *jit_compile_tu(CompileOptions *opts, const char *input, int tu_i
     comp->tu_index = tu_index;
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0; comp->tgt.no_muldiv = opts->no_muldiv != 0; zc_rv32_softfp_select(comp);
+    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.is_v6m = (opts->v6m != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0; comp->tgt.no_muldiv = opts->no_muldiv != 0; zc_rv32_softfp_select(comp);
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->tgt.is_windows = opts->is_pe && (target_isa == ISA_X86_64); comp->tgt.is_darwin = opts->is_macho;
     comp->emit_seh = (opts->emit_seh != 0);
@@ -585,7 +585,7 @@ ZeroCCCompiler *lto_compile_tu_phase1(CompileOptions *opts, const char *source_n
 
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0; comp->tgt.no_muldiv = opts->no_muldiv != 0; zc_rv32_softfp_select(comp);
+    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.is_v6m = (opts->v6m != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0; comp->tgt.no_muldiv = opts->no_muldiv != 0; zc_rv32_softfp_select(comp);
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->tgt.is_windows = opts->is_pe && (target_isa == ISA_X86_64); comp->tgt.is_darwin = opts->is_macho;
     comp->emit_seh = (opts->emit_seh != 0);
@@ -916,7 +916,7 @@ int compile_object_single(CompileOptions *opts, const char *input,
     /* Initialize target ISA */
     ZeroCCISA target_isa = parse_target_arch(opts->target_arch);
     zero_cc_init_compiler_with_target(comp, target_isa);
-    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0; comp->tgt.no_muldiv = opts->no_muldiv != 0; zc_rv32_softfp_select(comp);
+    comp->tgt.is_thumb = (opts->is_thumb != 0); comp->tgt.is_v6m = (opts->v6m != 0); comp->tgt.no_fpu = opts->no_fpu; comp->tgt.soft_float_ok = opts->soft_float_ok != 0; comp->tgt.no_muldiv = opts->no_muldiv != 0; zc_rv32_softfp_select(comp);
     comp->is_win64_abi = opts->is_win64_abi || (opts->is_pe && (target_isa == ISA_X86_64));
     comp->tgt.is_windows = opts->is_pe && (target_isa == ISA_X86_64); comp->tgt.is_darwin = opts->is_macho;
     comp->emit_seh = (opts->emit_seh != 0);
@@ -1489,7 +1489,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                 uint16_t nti = elf_writer_section_index(&elf_ctx, fn->section);
                 if (nti != 0) {
                     uint64_t fn_val = fn->named_text_sec_off;
-                    if (comp->tgt.isa == ISA_AARCH32 && comp->tgt.is_thumb && !fn->is_prototype && !fn->is_external) {
+                    if (comp->tgt.isa == ISA_AARCH32 && (comp->tgt.is_thumb || comp->tgt.is_v6m) && !fn->is_prototype && !fn->is_external) {
                         fn_val |= 1;
                     }
                     elf_writer_add_symbol_vis(&elf_ctx, fn_sym, binding, sym_type,
@@ -1513,7 +1513,7 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                     }
                 }
             }
-            if (comp->tgt.isa == ISA_AARCH32 && comp->tgt.is_thumb && !fn->is_prototype && !fn->is_external) {
+            if (comp->tgt.isa == ISA_AARCH32 && (comp->tgt.is_thumb || comp->tgt.is_v6m) && !fn->is_prototype && !fn->is_external) {
                 fn_val |= 1;
             }
             elf_writer_add_symbol_vis(&elf_ctx, fn_sym, binding, sym_type,
@@ -1594,9 +1594,9 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
             addend_rodata = 0;
             break;
         case ISA_AARCH32:
-            if (comp->tgt.is_thumb) {
+            if (comp->tgt.is_thumb || comp->tgt.is_v6m) {
                 reloc_type_call = 10;   /* R_ARM_THM_CALL */
-                reloc_type_rodata = 47; /* R_ARM_THM_MOVW_ABS_NC */
+                reloc_type_rodata = comp->tgt.is_v6m ? 2 : 47; /* ABS32 : THM_MOVW */
             } else {
                 reloc_type_call = 28;   /* R_ARM_CALL */
                 reloc_type_rodata = 43; /* R_ARM_MOVW_ABS_NC */
@@ -1703,11 +1703,11 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                           a64_got ? 311 /* R_AARCH64_ADR_GOT_PAGE */ : 275 /* R_AARCH64_ADR_PREL_PG_HI21 */, 0);
                 elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx,
                                           a64_got ? 312 /* R_AARCH64_LD64_GOT_LO12_NC */ : 277 /* R_AARCH64_ADD_ABS_LO12_NC */, 0);
-            } else if (comp->tgt.isa == ISA_AARCH32 && r->addr_mat_kind >= ZC_ADDR_RIP_REL) {
+            } else if (comp->tgt.isa == ISA_AARCH32 && (comp->tgt.is_v6m || r->addr_mat_kind >= ZC_ADDR_RIP_REL)) {
                 /* Pool word carries the implicit addend; r_addend stays 0
                  * or GNU ld double-counts it (Joint 10.5c). */
                 elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, symbol_idx,
-                    r->addr_mat_kind == ZC_ADDR_GOT_PCREL ? 96 : 3, 0);
+                    comp->tgt.is_v6m ? 2 : r->addr_mat_kind == ZC_ADDR_GOT_PCREL ? 96 : 3, 0);
             } else if (comp->tgt.isa == ISA_AARCH32 && r->text_patch_offset >= 4) {
                 uint16_t hi_sec = text_idx; uint64_t hi_off = r->text_patch_offset - 4;
                 resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, r->text_patch_offset - 4, &hi_sec, &hi_off);
@@ -1777,8 +1777,8 @@ int write_compiled_object(ZeroCCCompiler *comp, CompileOptions *opts,
                                       rodata_symbol_idx,
                                       277 /* R_AARCH64_ADD_ABS_LO12_NC */,
                                       (int64_t)sr->rodata_offset);
-        } else if (comp->tgt.isa == ISA_AARCH32 && sr->addr_mat_kind == ZC_ADDR_RIP_REL) {
-            elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, rodata_symbol_idx, 3, 0);
+        } else if (comp->tgt.isa == ISA_AARCH32 && (comp->tgt.is_v6m || sr->addr_mat_kind == ZC_ADDR_RIP_REL)) {
+            elf_writer_add_relocation(&elf_ctx, cur_sec, cur_off, rodata_symbol_idx, comp->tgt.is_v6m ? 2 : 3, comp->tgt.is_v6m ? (int64_t)sr->rodata_offset : 0);
         } else if (comp->tgt.isa == ISA_AARCH32 && sr->text_patch_offset >= 4) {
             uint16_t hi_sec = text_idx; uint64_t hi_off = sr->text_patch_offset - 4;
             resolve_text_reloc_loc(comp, &elf_ctx, order, extent_end, nreal, text_idx, sr->text_patch_offset - 4, &hi_sec, &hi_off);

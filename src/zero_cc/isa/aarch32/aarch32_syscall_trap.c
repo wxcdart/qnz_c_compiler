@@ -603,6 +603,11 @@ void aarch32_emit_dec(ZeroCCCompiler *c, int dst) {
  * halfword aligned, so the distance cannot go through an A32 word offset. */
 static void aarch32_emit_branch_to(ZeroCCCompiler *c, size_t target, bool link) {
     int64_t pos = (int64_t)me_get_offset(c);
+    if (c->tgt.is_v6m) {
+        (void)link; /* both are BL: LR is saved in every ARMv6-M function */
+        aarch32_v6m_slot(c, 14, (int64_t)target - pos);
+        return;
+    }
     if (!c->tgt.is_thumb) {
         uint32_t imm24 = (uint32_t)(((int64_t)target - (pos + 8)) >> 2) & 0x00FFFFFFu;
         arm32_emit_u32(c, (link ? 0xEB000000u : 0xEA000000u) | imm24);

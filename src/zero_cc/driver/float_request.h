@@ -97,6 +97,15 @@ static __attribute__((unused)) void zc_add_riscv_float_defines(
     }
 }
 
+/* ARMv6-M objects are Thumb code; __ARM_ARCH_6M__ is set with the ARM set. */
+static __attribute__((unused)) void zc_add_v6m_defines(ZeroCCDefines *d,
+                                                      const CompileOptions *opts) {
+    if (!opts->v6m) return;
+    d->defs[d->count].name = strdup("__thumb__");
+    d->defs[d->count].value = strdup("1");
+    d->undef[d->count++] = 0;
+}
+
 /* Sets opts->no_fpu to the flag that rules out an FPU, or leaves it NULL.
  * Returns -1, with a diagnostic, for a core ZeroCC cannot generate. */
 static __attribute__((unused)) int zc_resolve_float_request(CompileOptions *opts, ZeroCCISA isa) {
@@ -117,9 +126,20 @@ static __attribute__((unused)) int zc_resolve_float_request(CompileOptions *opts
                          : zc_names_any(opts->march_arg, baseline) ? opts->march_arg
                          : zc_names_any(t, baseline) ? t : NULL;
         if (core) {
-            fprintf(stderr, "zerocc: error: '%s' is ARMv6-M or ARMv8-M Baseline, which is not "
-                            "supported yet\n", core);
-            return -1;
+            /* Only freestanding integer objects have a lowering so far. */
+            const char *fa = opts->mfloat_arg;
+            if ((!opts->emit_object && !opts->emit_preproc) || opts->emit_asm || !opts->baremetal || opts->debug_info ||
+                opts->pic_flag || opts->is_shared || (fa && strstr(fa, "=hard"))) {
+                fprintf(stderr, "zerocc: error: '%s' (ARMv6-M or ARMv8-M Baseline) supports only "
+                                "freestanding integer objects: -c -ffreestanding, without -S, "
+                                "-g, PIC or hard float\n", core);
+                return -1;
+            }
+            opts->v6m = 1;
+            opts->is_thumb = 0;
+            opts->no_fpu = core;
+            opts->soft_float_ok = 0;
+            return 0;
         }
         const char *m = zc_names_any(opts->mcpu_arg, mprofile) ? opts->mcpu_arg
                       : zc_names_any(opts->march_arg, mprofile) ? opts->march_arg

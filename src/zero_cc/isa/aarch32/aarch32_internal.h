@@ -21,9 +21,18 @@
  * ARMv7-A instruction encoding helpers (32-bit ARM, not Thumb-2)
  * ========================================================================= */
 void aarch32_emit_as_thumb(ZeroCCCompiler *c, uint32_t insn);
+void aarch32_emit_as_v6m(ZeroCCCompiler *c, uint32_t insn);
+size_t aarch32_v6m_patch(ZeroCCCompiler *c, size_t at, size_t target);
+void aarch32_v6m_lea_rodata(ZeroCCCompiler *c, int rd, size_t rodata_offset);
+size_t aarch32_v6m_pool(ZeroCCCompiler *c, int rd);
+void aarch32_v6m_slot(ZeroCCCompiler *c, unsigned cond, int64_t target_minus_here);
 
 static inline void arm32_emit_u32(ZeroCCCompiler *c, uint32_t insn) {
     if (c->tgt.no_fpu && zc_a32_softfp_insn(c, insn)) return;
+    if (c->tgt.is_v6m) {
+        aarch32_emit_as_v6m(c, insn);
+        return;
+    }
     if (c->tgt.is_thumb) {
         aarch32_emit_as_thumb(c, insn);
         return;

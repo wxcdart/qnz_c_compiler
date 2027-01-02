@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-02T06:36:00Z
+timestamp: 2027-01-02T08:37:47Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -36,7 +36,7 @@ hardware or a Cortex-M emulator.
 | RV32 without F/D (`ilp32`) | `-march=rv32imac`, `-mabi=ilp32` | Integer code; partial soft float with `-c`/`-S` (1559) and in links against a soft musl (1579), else an error on FP use | rest of 15d |
 | RV32I without M | `-march=rv32i` | Multiply and divide call libgcc-named helpers (1625); the link must provide an RV32I build of them | 15f |
 | Cortex-M7, M4, M3 | `-mthumb`, or a triple naming `thumb`, `cortex-m`, `armv7-m`, `armv7e-m` | Thumb-2. Double-precision VFP, or soft float with `-c`/`-S` (1592, 1598) on cores without it | rest of 15e |
-| Cortex-M0, M0+, M1 (ARMv6-M) | triple naming `armv6-m` or `cortex-m`, or `-mthumb` | **Wrong code.** VFP, `movw`/`movt`, `sdiv`; none exist on ARMv6-M | 15b error, 15g backend |
+| Cortex-M0, M0+, M1 (ARMv6-M) | `-mcpu=cortex-m0`, `m0plus`, `m1`, or an `armv6-m`/`thumbv6m` name | Freestanding integer objects only (`-c -ffreestanding`, 1640); everything else is an error. `-mthumb` or a `cortex-m` triple without a core name still gets Thumb-2 | rest of 15g |
 
 Cortex-M cores are not a separate ISA backend. They are constraint profiles on
 the Thumb side of `isa/aarch32`: one table row per core saying which
@@ -67,7 +67,13 @@ replaces it.
   or a matching triple. M4 has a single-precision FPU and ZeroCC computes in
   double. On ARM, vector types also use FP registers and are refused.
 - ARMv6-M and ARMv8-M Baseline (`cortex-m0`, `m0plus`, `m1`, `m23`,
-  `thumbv6m`) are refused for any code.
+  `thumbv6m`) get ARMv6-M code for freestanding integer objects (Sprint 1640).
+  `-S`, `-g`, PIC, linking, hosted targets, floating point, division, 64-bit
+  multiply and packed or `#pragma pack` structs are errors. There is no M0
+  `zero_rt`: 64-bit shifts and similar helper calls, and `memcpy`/`memset`,
+  must come from the link. A typedef lowered to `aligned(1)` still produces a
+  word access, which faults. Checked by `make test-armv6m-exec` under QEMU
+  user mode, not on a board.
 
 Any M-profile request builds Thumb without `-mthumb`, and `-marm` with one is
 an error (Sprint 1555).
@@ -212,7 +218,6 @@ Errors today: `-m32`; a missing cross sysroot when a Linux link needs one.
 Accepted but **not what was asked** (check the output, not the exit status):
 
 - Any FPU-less request (RV32 without F/D, Cortex-M) still emits FPU instructions.
-- `-march=armv6-m` or an `armv6-m` triple still emits ARMv7 instructions.
 - A bare-metal AArch64 or RV64 link succeeds with no startup code.
 
 Slice 15b turns the first two into errors until code generation exists.

@@ -67,6 +67,27 @@ static void data_op(Armv6mSequence *s, unsigned op, unsigned x, unsigned y) {
     }
 }
 
+/* MLA Rd, Rm, Rs, Ra without S: no flag changes. */
+static bool lower_mla(Armv6mSequence *s, uint32_t w) {
+    unsigned rd = (w >> 16) & 15u, ra = (w >> 12) & 15u, rs = (w >> 8) & 15u, rm = w & 15u;
+    if (rd == SP || rd == PC || ra == SP || ra == PC || rs == SP || rs == PC ||
+        rm == SP || rm == PC) return false;
+    unsigned used = (1u << rd) | (1u << ra) | (1u << rs) | (1u << rm), mask = used;
+    unsigned x = take_low(&mask), y = take_low(&mask), flags = take_low(&mask);
+    mask &= ~used;
+    emit(s, 0xB400u | mask);
+    read_flags(s, flags);
+    move(s, x, rm);
+    move(s, y, rs);
+    emit(s, 0x4340u | (y << 3) | x); /* muls */
+    move(s, y, ra);
+    emit(s, 0x4400u | (y << 3) | x); /* add, flags untouched */
+    write_flags(s, flags);
+    move(s, rd, x);
+    emit(s, 0xBC00u | mask);
+    return true;
+}
+
 /* MOV{S} Rd, Rm, <shift> Rs. Thumb shifts by a register the same way A32
  * does (bottom byte of Rs, carry kept for a zero amount). */
 static bool lower_shift_reg(Armv6mSequence *s, uint32_t w) {
@@ -132,9 +153,18 @@ static bool lower_dp(Armv6mSequence *s, uint32_t w) {
         move(s, rd, rm);
         return true;
     }
+    /* mov sp, rn and mov rd, sp arrive as ADD #0. */
+    if (!set && imm && !v && op == ADD && (rn == SP || rd == SP) && rd != PC && rn != PC) {
+        move(s, rd, rn);
+        return true;
+    }
     if (!set && imm && (op == ADD || op == SUB) && rn == SP && rd == SP) {
-        if (v > 508 || (v & 3u)) return false;
-        emit(s, 0xB000u | (op == SUB ? 0x80u : 0) | (v >> 2));
+        if (v > 4096 || (v & 3u)) return false;
+        do { /* ADD/SUB SP reaches 508 per instruction */
+            uint32_t step = v > 508 ? 508 : v;
+            emit(s, 0xB000u | (op == SUB ? 0x80u : 0) | (step >> 2));
+            v -= step;
+        } while (v);
         return true;
     }
     if (!set && imm && op == ADD && rn == SP && rd < 8 && v <= 1020 && !(v & 3u)) {
@@ -363,9 +393,14 @@ bool zc_armv6m_lower(uint32_t w, Armv6mSequence *result) {
     bool ok = false;
     if ((w & 0x0FB00000u) == 0x03000000u) ok = lower_move16(&s, w);
     else if ((w & 0x0FE0F0F0u) == 0x00000090u) ok = lower_mul(&s, w);
+    else if ((w & 0x0FF000F0u) == 0x00200090u) ok = lower_mla(&s, w);
     else if ((w & 0x0F8F03F0u) == 0x068F0070u && ((w >> 20) & 15u) >= 0xAu &&
              (((w >> 20) & 15u) & 2u) && !(w & 0x00000C00u))
         ok = lower_extend(&s, w);
+    else if ((w & 0x0FFF0FFFu) == 0x052D0004u || (w & 0x0FFF0FFFu) == 0x049D0004u)
+        /* STR rt,[sp,#-4]! and LDR rt,[sp],#4 are one-register push/pop. */
+        ok = lower_stack(&s, ((w & 0x00100000u) ? 0x08BD0000u : 0x092D0000u) |
+                             (1u << ((w >> 12) & 15u)));
     else if ((w & 0x0FFF0000u) == 0x092D0000u || (w & 0x0FFF0000u) == 0x08BD0000u)
         ok = lower_stack(&s, w);
     else if ((w & 0x0C000000u) == 0x04000000u ||

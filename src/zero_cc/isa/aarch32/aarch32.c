@@ -30,7 +30,6 @@
 #include "zero_cc/ir/lowering/abi32.h"
 #include "zero_cc/ir/lowering_state.h"
 
-
 /* =========================================================================
  * Register info for AArch32
  * ========================================================================= */
@@ -77,7 +76,6 @@ static const ISACallingConvention aarch32_conv = {
     .callee_saved_gpr_count = 8,
     .callee_save_slot_offsets = aarch32_callee_save_slot_offset,
 };
-
 
 /* =========================================================================
  * ARM32 emit_mov_imm - load 32-bit immediate into register
@@ -128,6 +126,7 @@ void aarch32_emit_mov_imm(ZeroCCCompiler *c, int dst_reg, int64_t imm) {
  * Prologue / Epilogue / Leave
  * ========================================================================= */
 static void aarch32_emit_prologue(ZeroCCCompiler *c, size_t stack_size, uint32_t callee_save_mask) {
+    if (c->tgt.is_v6m && (me_get_offset(c) & 3u)) thumb_emit_u16(c, 0x46C0); /* align literals */
     ZeroCCFunction *cur_fn = (c->syms.function_count > 0 && c->lowering.current_func_idx < c->syms.function_count)
                              ? &c->syms.functions[c->lowering.current_func_idx] : NULL;
     bool is_isr = cur_fn && cur_fn->is_interrupt;
@@ -341,7 +340,6 @@ static void aarch32_emit_sar(ZeroCCCompiler *c, int dst, int src1, int src2) {
     }
     arm32_emit_u32(c, 0xE1A00050u | ARM_RD(dst & 0xF) | ARM_RS(src2 & 0xF) | ARM_RM(src1 & 0xF));
 }
-
 
 /* ---- Sprint 538 (S-D part 2): immediate-form ALU/CMP (ARM mode;
  * Thumb-2 modified immediates excluded by the predicate). ---- */
@@ -707,6 +705,7 @@ static void aarch32_emit_vla_alloc(ZeroCCCompiler *c, int dst_reg, int size_reg)
  * ========================================================================= */
 static void aarch32_emit_lea_rip(ZeroCCCompiler *c, int dst_reg, size_t rodata_offset) {
     if (c->opts.pic_mode) { zc_arm_pic_lea_rodata(c, dst_reg, rodata_offset); return; }
+    if (c->tgt.is_v6m) { aarch32_v6m_lea_rodata(c, dst_reg, rodata_offset); return; }
     uint32_t r = (uint32_t)(dst_reg & 0xF);
     uint16_t lo16 = (uint16_t)(rodata_offset & 0xFFFF);
     uint16_t hi16 = (uint16_t)((rodata_offset >> 16) & 0xFFFF);
@@ -731,7 +730,7 @@ static void aarch32_emit_lea_rip(ZeroCCCompiler *c, int dst_reg, size_t rodata_o
 
 static size_t aarch32_emit_branch(ZeroCCCompiler *c, uint32_t cond, const char *label) {
     size_t patch_pos = me_get_offset(c);
-    if (c->tgt.is_thumb) {
+    if (c->tgt.is_v6m) aarch32_v6m_slot(c, cond, 0); else if (c->tgt.is_thumb) {
         if (cond == ARM_CC_AL) {
             thumb_emit_u32(c, 0xF000, 0x9000); /* b.w placeholder */
         } else {
@@ -798,7 +797,7 @@ static size_t aarch32_emit_jcond(ZeroCCCompiler *c, int cond, const char *label)
 
 void aarch32_emit_call(ZeroCCCompiler *c, const char *func_name) {
     size_t patch_pos = me_get_offset(c);
-    if (c->tgt.is_thumb) {
+    if (c->tgt.is_thumb || c->tgt.is_v6m) {
         thumb_emit_u32(c, 0xF7FF, 0xFFFE); /* BL placeholder, addend -4 */
     } else {
         arm32_emit_u32(c, 0xEBFFFFFEu);  /* BL with placeholder */
@@ -821,7 +820,7 @@ static void aarch32_emit_call_reg(ZeroCCCompiler *c, int reg) {
 }
 
 static void aarch32_emit_jmp_reg(ZeroCCCompiler *c, int reg) {
-    if (c->tgt.is_thumb) {
+    if (c->tgt.is_thumb || c->tgt.is_v6m) {
         /* MOV pc, reg: stays in Thumb state whatever bit 0 is. The targets
          * (&&label, longjmp resume) are local labels without the Thumb bit,
          * so BX would switch to ARM state. */
@@ -870,6 +869,7 @@ static void aarch32_emit_label(ZeroCCCompiler *c, const char *name) {
 }
 
 size_t aarch32_patch_jmp(ZeroCCCompiler *c, size_t patch_offset, size_t target_offset) {
+    if (c->tgt.is_v6m) return aarch32_v6m_patch(c, patch_offset, target_offset);
     if (patch_offset + 4 <= c->out.text_section.length) {
         if (c->tgt.is_thumb) {
             const unsigned char *insn = (const unsigned char *)c->out.text_section.data + patch_offset;
