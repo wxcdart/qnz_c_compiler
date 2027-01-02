@@ -170,6 +170,9 @@ static inline void zc_x86_emit_mov_global_asm(const ZeroCCCompiler *c, FILE *out
     const char *pfx = c->tgt.is_darwin ? "_" : "";
     if (cls == ZC_ADDR_GOT_PCREL) {
         fprintf(out, "\tmovq\t%s%s@GOTPCREL(%%rip),%%%s\n", pfx, symbol_name, dst_name);
+    } else if (cls == ZC_ADDR_ABS64 && !c->tgt.is_darwin) {
+        /* Non-PIC ELF: same R_X86_64_64 as the raw emitter (Joint 13.3). */
+        fprintf(out, "\tmovabsq\t$%s,%%%s\n", symbol_name, dst_name);
     } else {
         fprintf(out, "\tleaq\t%s%s(%%rip),%%%s\n", pfx, symbol_name, dst_name);
     }

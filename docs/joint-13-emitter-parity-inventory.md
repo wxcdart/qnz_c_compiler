@@ -54,7 +54,7 @@ above the two emitters.
      same `ZeroCCTrampUnit[]` list.
    - Extract `zc_call_unpack_args(c, idx, ...)` shared by `mc/call.c` and
      `asm_emitter.c`.
-3. **Slice 13.3 (Relocation parity)**: Wire Joint 10's `ZcAddrMatClass` into
+3. ~~**Slice 13.3 (Relocation parity)**~~ (**Landed Sprint 1622**): Wire Joint 10's `ZcAddrMatClass` into
    both `mc/scalar.c` and `asm_emitter.c`, deleting the raw `movabs` vs text
    `leaq (%rip)` divergence.
 
@@ -74,3 +74,7 @@ above the two emitters.
   `tools/verify/emitter_diff.py` with `--decisions-only` (call/FP staging,
   nested trampoline stubs, and `-fPIC`/`-fPIE` relocation-kind parity) and
   wired `make test-emitter-diff` into `Makefile` and `tools/verify/gate_select.py`.
+
+## Slice 13.3 (Sprint 1622)
+
+- Text emitter (`zc_x86_emit_mov_global_asm`, `addr_mat.h`) now emits `movabsq $sym` (`R_X86_64_64`) for non-PIC x86-64 ELF, matching the raw emitter; `leaq (%rip)` remains for PIC/PIE and Darwin. `emitter_diff.py --decisions-only` gained a non-PIC row (0 failures); full `emitter_diff.py` 2242 same / 0 differ, `make test-asm` 132/132, `make test-project-diff` 36/36.

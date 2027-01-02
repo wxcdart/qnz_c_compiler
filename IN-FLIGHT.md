@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1622 | [Joint 13 Slice 13.3 x86-64 relocation parity (non-PIC movabs)](in-flight/1622.md) | Walter Chang | claimed | `63956b48` | 2027-01-08T22:10:00-05:00 | 5 after 1619 |
 | 1623 | [riscv64 atomic unsigned compound assignment hang](in-flight/1623.md) | Instinct compiler lane | claimed | `bdd8498d` | 2027-01-08T22:13:00-05:00 | 6 |
 
 ## Parked claims

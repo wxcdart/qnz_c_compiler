@@ -236,9 +236,8 @@ def check_decisions(timeout):
             "    return s_fn() + h_fn() + e_fn() + p() + x_fn() + x_var + s_tls + x_tls;\n"
             "}\n"
         )
-        # 3. Relocation-kind parity by symbol binding class (-fPIC, -fPIE;
-        # non-PIC movabs vs leaq (%rip) is Slice 13.3).
-        for tag, flags in [("pic", ["-fPIC"]), ("pie", ["-fPIE"])]:
+        # 3. Relocation-kind parity by symbol binding class (-fPIC, -fPIE, non-PIC).
+        for tag, flags in [("pic", ["-fPIC"]), ("pie", ["-fPIE"]), ("nopic", [])]:
             raw_o = os.path.join(td, f"rel_{tag}_raw.o")
             txt_s = os.path.join(td, f"rel_{tag}_txt.s")
             txt_o = os.path.join(td, f"rel_{tag}_txt.o")
