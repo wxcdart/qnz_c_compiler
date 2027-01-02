@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1624: recorded the investigation of the five x86-64 ABI interop
+  failures (`docs/abi5-investigation.md`). They come from a GCC 11 reference
+  compiler; no compiler behavior changed.
 - Sprint 1623: fixed wrong results and a hang in atomic `op=` that goes through
   a compare-and-swap loop (`*=`, `/=`, shifts, a floating right side). On every
   target a negative `_Atomic signed char` or `short` had the operation applied
