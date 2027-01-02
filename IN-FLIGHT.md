@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1607 | [RISC-V calls beyond JAL range](in-flight/1607.md) | Instinct compiler lane | claimed | `528b43b7` | 2027-01-08T19:05:00-05:00 | 3 |
+| 1608 | [Darwin Stage 5 native macOS CI smoke (x86-64)](in-flight/1608.md) | Develop | claimed | `2016c9b2` | 2027-01-08T19:13:00-05:00 | 4 after 1607 |
 
 ## Parked claims
 
