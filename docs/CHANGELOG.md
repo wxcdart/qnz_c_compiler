@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Sprint 1630: Joint 10.5e AArch32 PIC cross-compiler matrix gate:
+  structural REL32/GOT_PREL/.data.rel.ro checks always; hard-float
+  qemu-arm execution (zerocc `.so` + GCC exe, dlopen/dlsym, GCC `.so`
+  + zerocc `-fPIE` exe, zero TEXTREL) when arm-linux-gnueabihf-gcc
+  and qemu-arm are present; softfp freestanding PIC smoke. Joint 10.5
+  complete (1626–1630); FDPIC and `--zerocc-link -shared` for AArch32
+  remain parked/trailing.
 - Sprint 1629: Joint 10.5d AArch32 PIC switch/parity. Dense switches
   stay compare-chains (no absolute jump tables); text `&&label` and
   setjmp resume addresses use REL32 pools under PIC; Thumb text

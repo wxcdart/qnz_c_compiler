@@ -800,6 +800,108 @@ def main():
                r_a32_zl.returncode != 0 and "--zerocc-link" in r_a32_zl.stderr,
                f"rc={r_a32_zl.returncode} err={r_a32_zl.stderr!r}")
 
+        # Joint 10.5e: cross-compiler .so matrix (hard-float, qemu-arm).
+        # Structural checks always run; execution only when the cross
+        # toolchain is present (CI nightly provisioning / dev VM).
+        a32_lib = td_path / "a32_lib.c"
+        a32_lib.write_text(
+            "struct S{int a[5];int field;};\n"
+            "struct S g_s={{0,0,0,0,0},42}; int ext_var=7; int def=44;\n"
+            "static int loc=11;\n"
+            "int ext_fn(int x){return x+11;}\n"
+            "int getf(void){return g_s.field+ext_var+def+loc;}\n"
+            "int (*getfn(void))(int){return &ext_fn;}\n"
+            "const char *banner(void){return \"hi\";}\n"
+            "double pi(void){return 3.25;}\n"
+            "static int local_fn(void){return 5;}\n"
+            "static int (*const tbl[])(void)={ext_fn,local_fn};\n"
+            "int tbl0(int x){return tbl[0](x)+tbl[1]();}\n")
+        a32_main = td_path / "a32_main.c"
+        a32_main.write_text(
+            "#include <stdio.h>\n#include <string.h>\n"
+            "int getf(void);int ext_fn(int);int (*getfn(void))(int);\n"
+            "const char *banner(void);double pi(void);int tbl0(int);\n"
+            "int main(void){int ok=getf()==104&&getfn()==&ext_fn&&ext_fn(1)==12"
+            "&&strcmp(banner(),\"hi\")==0&&pi()>3.2&&tbl0(1)==17;"
+            "printf(\"%s %d\\n\",ok?\"PASS\":\"FAIL\",getf());return !ok;}\n")
+        a32_dl = td_path / "a32_dl.c"
+        a32_dl.write_text(
+            "#include <dlfcn.h>\n#include <stdio.h>\n"
+            "int main(int argc,char**argv){void*h=dlopen(argv[1],RTLD_NOW);"
+            "if(!h){printf(\"FAIL %s\\n\",dlerror());return 1;}"
+            "int(*g)(void)=(int(*)(void))dlsym(h,\"getf\");"
+            "int ok=g&&g()==104;printf(\"%s\\n\",ok?\"PASS\":\"FAIL\");"
+            "return !ok;}\n")
+        a32_gcc = shutil.which("arm-linux-gnueabihf-gcc")
+        a32_qemu = shutil.which("qemu-arm-static") or shutil.which("qemu-arm")
+        for mode in ([], ["-mthumb"]):
+            tag = "thumb" if mode else "arm"
+            r_o = run([zerocc, "--target", "aarch32", *mode, "-fPIC", "-c",
+                       str(a32_lib), "-o", str(td_path / f"lib_{tag}.o")])
+            rel_o = run(["readelf", "-r", str(td_path / f"lib_{tag}.o")]).stdout \
+                if r_o.returncode == 0 else ""
+            sec_o = run(["readelf", "-W", "-S", str(td_path / f"lib_{tag}.o")]).stdout \
+                if r_o.returncode == 0 else ""
+            record(f"aarch32-pic-matrix-struct-{tag}",
+                   r_o.returncode == 0 and "R_ARM_GOT_PREL" in rel_o
+                   and "R_ARM_REL32" in rel_o and "R_ARM_MOVW" not in rel_o
+                   and ".data.rel.ro" in sec_o,
+                   f"rc={r_o.returncode} rel={rel_o!r}")
+            if not (a32_gcc and a32_qemu):
+                continue
+            so = td_path / f"libzc_{tag}.so"
+            r_so = run([zerocc, "--target", "aarch32", *mode, "-shared",
+                        "-fPIC", str(a32_lib), "-o", str(so)])
+            dyn = run(["readelf", "-d", str(so)]).stdout if r_so.returncode == 0 else ""
+            exe = td_path / f"main_{tag}"
+            r_exe = run([a32_gcc, *mode, str(a32_main), f"-L{td_path}",
+                         f"-lzc_{tag}", f"-Wl,-rpath,{td_path}",
+                         "-o", str(exe)]) if r_so.returncode == 0 else None
+            r_run = run([a32_qemu, "-L", "/usr/arm-linux-gnueabihf",
+                         str(exe)]) if r_exe and r_exe.returncode == 0 else None
+            record(f"aarch32-pic-shared-exec-{tag}",
+                   bool(r_run) and r_run.returncode == 0
+                   and "PASS" in r_run.stdout and "TEXTREL" not in dyn,
+                   f"so={r_so.returncode} dyn={dyn!r} run={r_run}")
+            dl_exe = td_path / f"dl_{tag}"
+            r_dl = run([a32_gcc, *mode, str(a32_dl), "-ldl", "-o", str(dl_exe)])
+            r_dlr = run([a32_qemu, "-L", "/usr/arm-linux-gnueabihf",
+                         str(dl_exe), str(so)]) if r_dl.returncode == 0 else None
+            record(f"aarch32-pic-dlopen-exec-{tag}",
+                   bool(r_dlr) and r_dlr.returncode == 0 and "PASS" in r_dlr.stdout,
+                   f"dl={r_dl.returncode} run={r_dlr}")
+            # GCC .so + zerocc -fPIE exe
+            gcc_so = td_path / f"libgcc_{tag}.so"
+            r_g = run([a32_gcc, *mode, "-shared", "-fPIC", str(a32_lib),
+                       "-o", str(gcc_so)])
+            pie = td_path / f"pie_{tag}"
+            r_pie = run([zerocc, "--target", "aarch32", *mode, "-fPIE",
+                         str(a32_main), f"-L{td_path}", f"-lgcc_{tag}",
+                         f"-Wl,-rpath,{td_path}", "-o", str(pie)]) \
+                if r_g.returncode == 0 else None
+            r_pr = run([a32_qemu, "-L", "/usr/arm-linux-gnueabihf",
+                        str(pie)]) if r_pie and r_pie.returncode == 0 else None
+            record(f"aarch32-pic-pie-exec-{tag}",
+                   bool(r_pr) and r_pr.returncode == 0 and "PASS" in r_pr.stdout,
+                   f"gcc={r_g.returncode} pie={r_pie} run={r_pr}")
+        # Soft-float PIC smoke: freestanding <stdint.h> only (1601/1602).
+        soft_c = td_path / "a32_soft.c"
+        soft_c.write_text(
+            "#include <stdint.h>\n"
+            "extern int32_t ext_v; static int32_t loc=3;\n"
+            "int32_t get(void){return ext_v+loc;}\n")
+        for mode in ([], ["-mthumb"]):
+            tag = "thumb" if mode else "arm"
+            r_o = run([zerocc, "--target", "aarch32", *mode,
+                       "-mfloat-abi=softfp", "-fPIC", "-c", str(soft_c),
+                       "-o", str(td_path / f"soft_{tag}.o")])
+            rel_o = run(["readelf", "-r", str(td_path / f"soft_{tag}.o")]).stdout \
+                if r_o.returncode == 0 else ""
+            record(f"aarch32-pic-softfp-{tag}",
+                   r_o.returncode == 0 and "R_ARM_GOT_PREL" in rel_o
+                   and "R_ARM_REL32" in rel_o and "R_ARM_MOVW" not in rel_o,
+                   f"rc={r_o.returncode} err={r_o.stderr!r} rel={rel_o!r}")
+
         # Joint 10.5a: __pic__/__PIC__/__pie__/__PIE__ levels (gcc parity)
         for flag, want in (("-fpic", {"__pic__": "1", "__PIC__": "1"}),
                            ("-fPIC", {"__pic__": "2", "__PIC__": "2"}),

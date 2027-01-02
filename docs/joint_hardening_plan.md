@@ -655,6 +655,21 @@ Staged, each stage gated before the next is claimed:
   fallback), gated by `make test-pic` (**58/58 PASS**) and `make test-sysroot` (**28/28 PASS**).
   10.4d (optional): cross-ISA own-linker `ET_DYN` (`aarch64`/`riscv64`). See
   [joint-6-10-ir-pic-inventory.md](joint-6-10-ir-pic-inventory.md) Part 4.
+- **Stage 5 / Joint 10.5 (landed 1626–1630, AArch32):** standard ELF
+  shared-displacement PIC (FDPIC parked), ARM + Thumb-2 (Thumb-1 rides
+  15g; the lowering reuses there). Inline literal-pool islands, no
+  reserved GOT register: locals/strings/FP pools `R_ARM_REL32`,
+  external/exported/weak/canonical `&fn` `R_ARM_GOT_PREL` (member
+  offsets after the GOT dereference), text `bl fn(PLT)`, const pointer
+  tables in `.data.rel.ro(.local)`, pool addends implicit in the pool
+  word (`r_addend` 0 — GNU ld double-counts otherwise). `-shared`/`-pie`
+  forward to `arm-linux-gnueabihf-gcc -Wl,-z,text`; `--zerocc-link
+  -shared` still refuses for AArch32 (own-linker ET_DYN is a trailing
+  slice). `__pic__`/`__PIC__`/`__pie__`/`__PIE__` levels 1/2. Gate:
+  `make test-pic` AArch32 sections (macro levels, REL32/GOT_PREL
+  structure, switch/label/setjmp/nested raw+text parity, softfp
+  freestanding smoke, and — when the cross toolchain is present —
+  hard-float qemu-arm shared/dlopen/PIE execution with zero TEXTREL).
 
 Invariants from stage 1: binding/visibility is carried in IR (a Joint 6
 row), and the optimizer queries the classification function even when the
