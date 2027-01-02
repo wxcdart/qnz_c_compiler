@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1618 | [CI wiring for Joints 5, 7 and 13 gates](in-flight/1618.md) | Walter Chang | claimed | `35b5d931` | 2027-01-08T20:28:00-05:00 | 1 after 1609,1610,1611,1612,1615 |
+| 1619 | [Silent relocation drop past 16384 string and data relocations](in-flight/1619.md) | Instinct compiler lane | claimed | `c18dab4c` | 2027-01-08T21:43:00-05:00 | 2 |
 
 ## Parked claims
 
