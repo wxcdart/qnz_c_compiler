@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Sprint 1654: Refresh `docs/ARCHITECTURE.md` (last refreshed Sprint
+  1581) to landed state: Darwin neighborhood, Win64 LLP64/UCRT,
+  Joint 10.5 AArch32 PIC and cross-ISA own-linker `ET_DYN`, Joint 13
+  emitter-parity slices, Joint 7 W^X pool smoke, Joint 15 soft-float
+  progress and the Cortex-M0 Thumb-1 backend, AES-NI/PCLMUL
+  intrinsics, per-signature AArch32 PCS, and the new gate names.
+  Darwin evidence labeled structural/foreign-loader with the Sprint
+  1608 native CI smoke run unobserved. Markdown only.
+
 - Sprint 1653: Correct stale README support-matrix notes (source:
   `tools/verify/backend_support.json`, matrix regenerated): scalable RVV
   instead of VSETVLI-only, own-linker `ET_DYN` for x86-64 `-shared`,

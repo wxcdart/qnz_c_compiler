@@ -4,7 +4,7 @@ title: ZeroCC Compilation Pipeline & Two-Pass Architecture
 description: End-to-end compilation pipeline from C source through AST arena, semantic analysis, two-pass IR, optimization passes, and JIT/AOT code generation.
 resource: architecture/pipeline
 tags: [architecture, pipeline, ast, ir, jit, aot]
-timestamp: 2027-01-02T01:01:48Z
+timestamp: 2027-01-02T12:58:07Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -93,14 +93,21 @@ joints are the decisions re-derived across their boundaries, tracked in
 the [joint-hardening plan](../joint_hardening_plan.md). Target platforms
 are neighborhoods, not joints: Windows is the MinGW-w64 + UCRT target
 neighborhood ([windows.md](../windows.md), Sprint 1324, executable-first,
-native unwind execution proven in CI for the Sprint 917 harness shapes,
-wider execution unproven), with its seams as rows
-in Joints 4/8/10/11. ABI placement reads the canonical type view
+LLP64/UCRT routing Sprints 1583–1586, native unwind execution proven in
+CI for the Sprint 917 harness shapes, wider execution unproven), with
+its seams as rows in Joints 4/8/10/11; Darwin is the same shape
+([darwin.md](../darwin.md), Sprints 1593–1597/1612/1620, evidence
+structural/foreign-loader, Sprint 1608 native CI smoke run unobserved,
+arm64 native unproven). ABI placement reads the canonical type view
 (`ir/lowering/abi_view.h`, Sprint 1299) over both type representations;
 Joint 11 per-target adoption state is in the joint-hardening plan, not
 restated here; the Joint 9 queue landed 2026-12-27/28, Joint 10 PIC
-classification is complete through own-linker `ET_DYN`, and Joint 12's
-record representation is decided in `ir/lowering/record_repr.h`.
+classification is complete through own-linker `ET_DYN` plus AArch32
+Joint 10.5, Joint 12's record representation is decided in
+`ir/lowering/record_repr.h`, Joint 13 emitter-parity Slices 13.1–13.3
+and the Joint 7 W^X pool smoke have landed, and Joint 15 soft float
+covers RV32 (including no-M and `_Complex`), ARM/Thumb and the
+Cortex-M0 Thumb-1 backend (Sprints 1637–1649).
 
 ## Related Concepts
 - Return to [Root Index](./index.md)
