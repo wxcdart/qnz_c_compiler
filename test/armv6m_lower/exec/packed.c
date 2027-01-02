@@ -53,3 +53,11 @@ int main(void) {
     for (unsigned i = 0; i < sizeof w; i++) sum = sum * 33 + bytes[i];
     return (int)((sum ^ sum >> 8 ^ sum >> 16 ^ sum >> 24) & 255u);
 }
+
+/* A GCC build may call it for a struct copy; there is no libc here. */
+void *memcpy(void *to, const void *from, __SIZE_TYPE__ n) {
+    char *d = to;
+    const char *s = from;
+    while (n--) *d++ = *s++;
+    return to;
+}

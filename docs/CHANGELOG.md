@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sprint 1647: Fix the hosted Cortex-M0 CI step. The packed execution test now
+  supplies its own `memcpy`, which Ubuntu 24.04 GCC calls.
+
 - Sprint 1646: Joint 15g. Cortex-M0 objects accept packed and `#pragma pack`
   structs.
 
