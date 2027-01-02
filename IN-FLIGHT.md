@@ -9,6 +9,7 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1656 | [Joint 15h-1 freestanding stays Linux on Linux targets](in-flight/1656.md) | Instinct compiler lane | claimed | `e172a2d9` | 2027-01-09T08:36:38-05:00 | 1656 |
+| 1657 | [Code review hardening fixes (Win64 -S, RV64 ET_DYN checks) and joint_hardening_plan refresh](in-flight/1657.md) | Walter Chang | claimed | `916adee4` | 2027-01-09T08:42:00-05:00 | 1657 after 1656 |
 
 ## Parked claims
 
