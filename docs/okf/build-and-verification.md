@@ -4,7 +4,7 @@ title: Build, Test & Verification Guide for Agents
 description: Practical commands and rules for building ZeroCC, running the 585-test suite, the optimizer sweep, C23 and differential verifiers, testing JIT vs AOT compilation, and running ABI/OKF verifiers.
 resource: workflows/build-and-verification
 tags: [build, testing, verification, makefile, sret, c23, vla, okf, opt-sweep]
-timestamp: 2027-01-02T00:20:05Z
+timestamp: 2027-01-02T12:42:19Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
@@ -129,14 +129,15 @@ cmake --build build/cmake-smoke
 ctest --test-dir build/cmake-smoke --output-on-failure
 ```
 
-PIC/shared status (Sprint 1152): there is no PIC code model yet —
-`-fPIC`/`-fPIE` only set `disable_fib_loop`, raw-emitter objects carry
-absolute `R_X86_64_64` global addresses (`DT_TEXTREL` under `gcc -shared`),
-ELF `-shared` is rejected with a diagnostic (1075), and `-fPIC`/`-fPIE` print a warning and keep compiling (1358, the maintainer's choice over an error). The staged PIC-lite design
-(no-interposition contract, one address-materialization classification
-function, full PIC only if needed) is recorded under Joint 10 in
-`docs/joint_hardening_plan.md` (recorded under Joint 5 in Sprint 1152,
-split out in Sprint 1187); plan text only, not implemented.
+PIC/shared status: Joint 10 is implemented. One address-materialization
+classification (`ZcAddrMatClass`) is consumed by the optimizer and both
+emitters; ELF `-fPIC`/`-fPIE`/`-shared`/`-pie`, Initial-Exec and
+Global-Dynamic TLS, a hidden-by-default PIC `zero_rt`, own-linker `ET_DYN`
+output, and AArch32 PIC (Joint 10.5) are covered by `make test-pic` (see the
+gate catalogue below). The top-level `README.md` is the short front door:
+it states capabilities and evidence labels and links here, to
+`docs/ARCHITECTURE.md`, and to the target plans for detail, rather than
+restating gate lists or per-sprint status.
 
 Readability (Sprint 1221, Walter): folded into the existing joints, no
 readability joint. Standing rules: split-on-touch under the file-size

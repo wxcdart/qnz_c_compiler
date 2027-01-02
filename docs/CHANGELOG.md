@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Sprint 1651: Distill `README.md` to a short front door (capabilities,
+  quick start, generated support matrix, evidence labels, documentation
+  map) linking out to the architecture map, OKF bundle, and target plans
+  instead of restating gate lists and per-sprint status. Correct the stale
+  PIC/shared paragraph in `docs/okf/build-and-verification.md` to the
+  landed Joint 10/10.5 state. Markdown only.
+
 - Sprint 1650: Fix signaling NaNs in `float`, `_Float16` and `__bf16`
   objects. On RISC-V a signaling float became infinity.
 
