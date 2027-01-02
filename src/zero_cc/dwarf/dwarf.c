@@ -1721,7 +1721,7 @@ bool zero_cc_dwarf_emit(ZeroCCCompiler *c, ElfWriterCtx *elf_ctx) {
             sym_idx = elf_ctx->symbol_count;
         }
         elf_writer_add_relocation(elf_ctx, dr->section_idx, dr->offset,
-                                  (uint16_t)sym_idx, dr->rel_type, dr->addend);
+                                  (uint32_t)sym_idx, dr->rel_type, dr->addend);
     }
 
     /* Cleanup */

@@ -302,7 +302,7 @@ typedef struct {
 
     // Relocation entries (dynamically growing)
     uint64_t *reloc_offsets;
-    uint16_t *reloc_symbol_indices;
+    uint32_t *reloc_symbol_indices;
     uint32_t *reloc_types;
     int64_t *reloc_addends;
     uint16_t *reloc_section_indices;
@@ -400,7 +400,7 @@ static inline bool elf_writer_add_symbol_vis(ElfWriterCtx* ctx, const char* name
  * @return true on success, false on error
  */
 bool elf_writer_add_relocation(ElfWriterCtx* ctx, uint16_t section_idx,
-                               uint64_t offset, uint16_t symbol_idx,
+                               uint64_t offset, uint32_t symbol_idx,
                                uint32_t rel_type, int64_t addend);
 
 /**

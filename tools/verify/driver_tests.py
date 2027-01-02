@@ -1135,6 +1135,44 @@ def check_grouped_array_decay(scratch):
           first[2] or second[2] or "identical compilations produced different objects")
 
 
+
+def check_elf_symbol_index_wrap(scratch):
+    """Sprint 1633: relocations past symbol 65535 must not wrap (uint16)."""
+    readelf = shutil.which("readelf")
+    if not readelf:
+        check("elf-symbol-index-wrap-tools", False, "requires GNU readelf")
+        return
+    source = scratch / "elf-symbol-index-wrap.c"
+    source.write_text(
+        "".join(f"int v{i};\n" for i in range(65600))
+        + "int target = 42;\nint *p = &target;\n"
+        + "int main(void) { return *p == 42 ? 0 : 1; }\n")
+    for label, args in (("elf64", []), ("elf32", ["--target", "aarch32"])):
+        obj = str(scratch / f"elf-symbol-index-wrap-{label}.o")
+        rc, _, err = run_zerocc([*args, "-c", str(source), "-o", obj])
+        names = []
+        nsyms = 0
+        if rc == 0:
+            elf = subprocess.run([readelf, "-srW", obj], capture_output=True,
+                                 text=True, timeout=60)
+            names = re.findall(r"R_\S+\s+[0-9a-f]+\s+(target|p)\s+\+",
+                               elf.stdout)
+            nsyms = len(re.findall(r"^\s*\d+:", elf.stdout, re.M))
+            rc = elf.returncode
+            err = elf.stderr
+        check(f"elf-symbol-index-wrap-{label}",
+              rc == 0 and nsyms > 65535 and sorted(set(names)) == ["p", "target"],
+              f"rc={rc} nsyms={nsyms} reloc-symbols={names} err={err!r}")
+    gcc = shutil.which("gcc")
+    if gcc:
+        obj = str(scratch / "elf-symbol-index-wrap-elf64.o")
+        exe = str(scratch / "elf-symbol-index-wrap")
+        link = subprocess.run([gcc, obj, "-o", exe], capture_output=True,
+                              text=True, timeout=60)
+        result = run_exe(exe).returncode if link.returncode == 0 else None
+        check("elf-symbol-index-wrap-run", result == 0,
+              f"link={link.returncode} return={result} err={link.stderr!r}")
+
 def check_null_base_offset_diagnostics(scratch):
     bad = scratch / "null-base-offset-bad.c"
     for name, expression in (
@@ -1281,7 +1319,7 @@ PARALLEL_CHECKS = [
     "check_matmul_packed_env", "check_matmul_quad_env",
     "check_struct_conditional_addr", "check_x86_scalar_copy",
     "check_x86_inline_text_alignment", "check_lp64_cross_struct_addr",
-    "check_reloc_table_capacity",
+    "check_reloc_table_capacity", "check_elf_symbol_index_wrap",
 ]
 
 

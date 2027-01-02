@@ -4,13 +4,16 @@ title: ZeroCC OKF Knowledge Bundle Log
 description: Newest-first changelog tracking how and when the ZeroCC OKF knowledge bundle evolves alongside compiler sprints. Capped at ~30 KB; older entries rotate to docs/okf-archive/.
 resource: okf/log
 tags: [zerocc, changelog, log, okf]
-timestamp: 2027-01-02T04:46:00Z
+timestamp: 2027-01-02T05:44:52Z
 generated: antigravity-agent
 verified: engineering-lead
 status: active
 ---
 
 # ZeroCC OKF Bundle Log
+
+## 2027-01-02 — Updated `global-data-relocs.md`
+- Sprint 1633: ELF writer symbol indices uint32_t; >65535-symbol objects no longer wrap relocation targets.
 
 ## 2027-01-02 — Updated `global-data-relocs.md`
 - Sprint 1630: Joint 10.5e matrix gate; Joint 10.5 complete.

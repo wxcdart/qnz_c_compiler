@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Sprint 1633: ELF writer symbol indices are `uint32_t` end to end.
+  Objects with more than 65535 symbols previously wrapped relocation
+  symbol indices modulo 65536 (a 65600-global TU relocated `&target`
+  against `v65`), silently referencing the wrong symbols in both
+  ELF64 and ELF32 output. Constructor and DWARF relocation call sites
+  widened with the writer; driver regression generates a
+  >65535-symbol TU and checks relocation names plus link-and-run.
+
 - Sprint 1632: Joint 15f-2. RV32 soft float now returns `float _Complex` (in
   `a0`/`a1`) and `double _Complex` (hidden pointer), matching GCC `ilp32`. Also
   fixed a wrong value on RV32 and AArch32, hard float too: returning a float

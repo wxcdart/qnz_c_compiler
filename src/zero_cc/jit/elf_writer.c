@@ -133,7 +133,7 @@ bool elf_writer_init(ElfWriterCtx* ctx, ElfMachineType machine, bool is_32) {
     ctx->strtab = (char *)calloc(ELF_MAX_STRING_LEN, 1);
     ctx->strtab_capacity = ctx->strtab ? ELF_MAX_STRING_LEN : 0;
     ctx->reloc_offsets = (uint64_t *)calloc(ELF_INITIAL_RELOCATIONS, sizeof(uint64_t));
-    ctx->reloc_symbol_indices = (uint16_t *)calloc(ELF_INITIAL_RELOCATIONS, sizeof(uint16_t));
+    ctx->reloc_symbol_indices = (uint32_t *)calloc(ELF_INITIAL_RELOCATIONS, sizeof(uint32_t));
     ctx->reloc_types = (uint32_t *)calloc(ELF_INITIAL_RELOCATIONS, sizeof(uint32_t));
     ctx->reloc_addends = (int64_t *)calloc(ELF_INITIAL_RELOCATIONS, sizeof(int64_t));
     ctx->reloc_section_indices = (uint16_t *)calloc(ELF_INITIAL_RELOCATIONS, sizeof(uint16_t));
@@ -249,7 +249,7 @@ void elf_writer_set_last_symbol_visibility(ElfWriterCtx* ctx,
 }
 
 bool elf_writer_add_relocation(ElfWriterCtx* ctx, uint16_t section_idx,
-                               uint64_t offset, uint16_t symbol_idx,
+                               uint64_t offset, uint32_t symbol_idx,
                                uint32_t rel_type, int64_t addend) {
     if (!ctx) {
         return false;
@@ -258,7 +258,7 @@ bool elf_writer_add_relocation(ElfWriterCtx* ctx, uint16_t section_idx,
     if (ctx->relocation_count >= ctx->reloc_capacity) {
         int new_cap = ctx->reloc_capacity ? ctx->reloc_capacity * 2 : ELF_INITIAL_RELOCATIONS;
         uint64_t *o = (uint64_t *)realloc(ctx->reloc_offsets, (size_t)new_cap * sizeof(uint64_t));
-        uint16_t *si = (uint16_t *)realloc(ctx->reloc_symbol_indices, (size_t)new_cap * sizeof(uint16_t));
+        uint32_t *si = (uint32_t *)realloc(ctx->reloc_symbol_indices, (size_t)new_cap * sizeof(uint32_t));
         uint32_t *t = (uint32_t *)realloc(ctx->reloc_types, (size_t)new_cap * sizeof(uint32_t));
         int64_t *a = (int64_t *)realloc(ctx->reloc_addends, (size_t)new_cap * sizeof(int64_t));
         uint16_t *s = (uint16_t *)realloc(ctx->reloc_section_indices, (size_t)new_cap * sizeof(uint16_t));
@@ -304,7 +304,7 @@ bool elf_writer_add_relocation(ElfWriterCtx* ctx, uint16_t section_idx,
      * the exact target and leave no addend anywhere. */
     if (ctx->machine == ELF_MACHINE_ARM && addend != 0 &&
         (rel_type == 43 || rel_type == 44 || rel_type == 47 || rel_type == 48) &&
-        symbol_idx >= 1 && symbol_idx <= ctx->symbol_count &&
+        symbol_idx >= 1 && symbol_idx <= (uint32_t)ctx->symbol_count &&
         section_idx >= 1 && section_idx <= (uint16_t)ctx->section_count) {
         uint16_t target_sec = ctx->symbols[symbol_idx - 1].section_idx;
         uint64_t target = ctx->symbols[symbol_idx - 1].value + (uint64_t)addend;
@@ -315,7 +315,7 @@ bool elf_writer_add_relocation(ElfWriterCtx* ctx, uint16_t section_idx,
                                    target_sec, target, 0)) {
             return false;
         }
-        symbol_idx = (uint16_t)ctx->symbol_count;
+        symbol_idx = (uint32_t)ctx->symbol_count;
         addend = 0;
         if (sec->data && offset + 4 <= sec->size) {
             uint8_t *site = sec->data + offset;
@@ -514,12 +514,12 @@ static bool elf_writer_write_to_buffer_32(ElfWriterCtx* ctx, uint8_t* buffer,
     memset(symtab, 0, sizeof(Elf32Sym));
     symtab++;
 
-    uint16_t *sym_remap = (uint16_t *)calloc((size_t)ctx->symbol_count + 2, sizeof(uint16_t));
+    uint32_t *sym_remap = (uint32_t *)calloc((size_t)ctx->symbol_count + 2, sizeof(uint32_t));
     if (!sym_remap) {
         set_error(ctx, "Out of memory building symbol remap");
         return false;
     }
-    uint16_t cur_symtab_idx = 1;
+    uint32_t cur_symtab_idx = 1;
 
     for (int i = 0; i < ctx->symbol_count; i++) {
         ElfWriterSymbol* sym = &ctx->symbols[i];
@@ -572,10 +572,12 @@ static bool elf_writer_write_to_buffer_32(ElfWriterCtx* ctx, uint8_t* buffer,
             for (int i = 0; i < ctx->relocation_count; i++) {
                 if (ctx->reloc_section_indices[i] != rela_groups[g]) continue;
                 rela->r_offset = (uint32_t)ctx->reloc_offsets[i];
-                uint16_t raw_sym_idx = ctx->reloc_symbol_indices[i];
-                uint16_t mapped_sym_idx = (sym_remap[raw_sym_idx] != 0)
-                                              ? sym_remap[raw_sym_idx]
-                                              : raw_sym_idx;
+                uint32_t raw_sym_idx = ctx->reloc_symbol_indices[i];
+                uint32_t mapped_sym_idx =
+                    (raw_sym_idx <= (uint32_t)ctx->symbol_count &&
+                     sym_remap[raw_sym_idx] != 0)
+                        ? sym_remap[raw_sym_idx]
+                        : raw_sym_idx;
                 rela->r_info = ((uint32_t)mapped_sym_idx << 8) | ((uint32_t)ctx->reloc_types[i] & 0xFF);
                 rela->r_addend = (int32_t)ctx->reloc_addends[i];
                 rela++;
@@ -932,12 +934,12 @@ bool elf_writer_write_to_buffer(ElfWriterCtx* ctx, uint8_t* buffer,
     symtab++;
 
     // Add symbols - local symbols first, then global symbols
-    uint16_t *sym_remap = (uint16_t *)calloc((size_t)ctx->symbol_count + 2, sizeof(uint16_t));
+    uint32_t *sym_remap = (uint32_t *)calloc((size_t)ctx->symbol_count + 2, sizeof(uint32_t));
     if (!sym_remap) {
         set_error(ctx, "Out of memory building symbol remap");
         return false;
     }
-    uint16_t cur_symtab_idx = 1;
+    uint32_t cur_symtab_idx = 1;
 
     // First pass: add local symbols
     for (int i = 0; i < ctx->symbol_count; i++) {
@@ -993,10 +995,12 @@ bool elf_writer_write_to_buffer(ElfWriterCtx* ctx, uint8_t* buffer,
             for (int i = 0; i < ctx->relocation_count; i++) {
                 if (ctx->reloc_section_indices[i] != rela_groups[g]) continue;
                 rela->r_offset = ctx->reloc_offsets[i];
-                uint16_t raw_sym_idx = ctx->reloc_symbol_indices[i];
-                uint16_t mapped_sym_idx = (sym_remap[raw_sym_idx] != 0)
-                                              ? sym_remap[raw_sym_idx]
-                                              : raw_sym_idx;
+                uint32_t raw_sym_idx = ctx->reloc_symbol_indices[i];
+                uint32_t mapped_sym_idx =
+                    (raw_sym_idx <= (uint32_t)ctx->symbol_count &&
+                     sym_remap[raw_sym_idx] != 0)
+                        ? sym_remap[raw_sym_idx]
+                        : raw_sym_idx;
                 // r_info = (symbol_index << 32) | relocation_type
                 rela->r_info = ((uint64_t)mapped_sym_idx << 32) | ctx->reloc_types[i];
                 rela->r_addend = ctx->reloc_addends[i];

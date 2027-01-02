@@ -85,12 +85,12 @@ static inline bool zc_elf_add_constructors(const ZeroCCCompiler *c, ElfWriterCtx
                     zc_startup_priority(fn, kind) != priorities[p])
                     continue;
                 const char *sym_name = zero_cc_fn_emit_symbol(fn);
-                uint16_t sym = 0;
+                uint32_t sym = 0;
                 for (size_t j = 0; j < (size_t)ctx->symbol_count; ++j) {
                     const ElfWriterSymbol *s = &ctx->symbols[j];
                     if (s->section_idx &&
                         strcmp(sym_name, ctx->strtab + s->name_offset) == 0) {
-                        sym = (uint16_t)(j + 1);
+                        sym = (uint32_t)(j + 1);
                         break;
                     }
                 }
