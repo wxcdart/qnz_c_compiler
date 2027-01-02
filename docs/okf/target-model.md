@@ -4,7 +4,7 @@ title: Target Model (ISA profile and environment)
 description: The two choices behind every ZeroCC target, what each target flag does today, what errors and what compiles, and which Joint 15 slice changes each.
 resource: backend/target-model
 tags: [targets, cortex-m, baremetal, soft-float, flags, cross-compile]
-timestamp: 2027-01-02T04:46:00Z
+timestamp: 2027-01-02T06:00:00Z
 generated: claude-agent
 verified: unverified
 status: active
@@ -166,6 +166,11 @@ and D off.
 | Startup | libc `crt1.o` | `zero_rt/baremetal/startup.c` (`Reset_Handler`, `.data` copy, `.bss` clear) |
 | I/O | syscalls | MMIO UART, or semihosting |
 | Layout | hosted ELF | `-T` script, or the built-in default map |
+
+The four bare-metal archives (x86-64, RV32, ARM, Thumb) provide `sqrt`,
+`sqrtf`, `fma` and `fmaf`, rounding to nearest, with no `errno` or `fenv`.
+Other `libm` functions are not provided. `make test-soft-math` checks them
+against the host bit for bit.
 
 Cortex-M is always bare metal. ARMv7-A, AArch64 and RISC-V can be either.
 

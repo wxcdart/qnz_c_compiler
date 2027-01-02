@@ -750,10 +750,20 @@ test-linker: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
 
 # Joint 15: no FP instruction in output accepted for an FPU-less request.
 # Needs cross objdump (ARM_OBJDUMP / RV_OBJDUMP override the names).
-test-soft-float: $(ZC_BIN) test-soft-float-helpers
+test-soft-float: $(ZC_BIN) test-soft-float-helpers test-soft-math
 	@python3 tools/verify/soft_float_check.py
 	@python3 tools/verify/soft_float_exec.py
 	@python3 tools/verify/arm_soft_float_exec.py
+
+# zero_rt sqrt/fma, built by ZeroCC and by the host compiler, bit for bit
+# against the host.
+SOFT_MATH_NAMES = -Dsqrt=zc_sqrt -Dsqrtf=zc_sqrtf -Dfma=zc_fma -Dfmaf=zc_fmaf
+test-soft-math: $(ZC_BIN)
+	@for cc in "$(CC)" "$(ZC_BIN)"; do \
+		$$cc -O2 -fno-builtin $(SOFT_MATH_NAMES) -c zero_rt/core/soft_math.c -o $(BUILD_DIR)/soft_math.o && \
+		$(CC) -O2 tools/verify/soft_math_check.c $(BUILD_DIR)/soft_math.o -lm -o $(BUILD_DIR)/soft_math_check && \
+		$(BUILD_DIR)/soft_math_check || exit 1; \
+	done
 
 # zero_rt soft-float helpers against the host FPU, bit for bit.
 test-soft-float-helpers: $(ZC_BIN) $(BUILD_DIR)/lib/zero_rt.a
@@ -1513,7 +1523,8 @@ $(BUILD_DIR)/obj/zero_rt_riscv32/soft_quad.o: zero_rt/core/soft_quad.c $(BUILD_D
 
 # zero_rt for Baremetal Microcontrollers
 ZERO_RT_BAREMETAL_CFLAGS = -O0 --baremetal -Izero_rt
-ZERO_RT_BAREMETAL_OBJS = $(BUILD_DIR)/obj/zero_rt_baremetal/startup.o \
+ZERO_RT_BAREMETAL_OBJS = $(BUILD_DIR)/obj/zero_rt_baremetal/soft_math.o \
+                         $(BUILD_DIR)/obj/zero_rt_baremetal/startup.o \
                          $(BUILD_DIR)/obj/zero_rt_baremetal/uart.o \
                          $(BUILD_DIR)/obj/zero_rt_baremetal/os.o \
                          $(BUILD_DIR)/obj/zero_rt_baremetal/heap.o \
@@ -1560,9 +1571,13 @@ $(BUILD_DIR)/obj/zero_rt_baremetal/complex.o: zero_rt/complex/complex.c zero_rt/
 $(BUILD_DIR)/obj/zero_rt_baremetal/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_baremetal/soft_math.o: zero_rt/core/soft_math.c $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 
 # zero_rt for RISC-V 32-bit Baremetal
-ZERO_RT_BAREMETAL_RV32_OBJS = $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/startup.o \
+ZERO_RT_BAREMETAL_RV32_OBJS = $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/soft_math.o \
+                              $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/startup.o \
                               $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/uart.o \
                               $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/os.o \
                               $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/heap.o \
@@ -1610,12 +1625,16 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/complex.o: zero_rt/complex/complex.c zer
 $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_baremetal_rv32/soft_math.o: zero_rt/core/soft_math.c $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_baremetal_rv32/soft_float.o: zero_rt/core/soft_float.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target riscv32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 
 # zero_rt for AArch32 / ARM Baremetal
-ZERO_RT_BAREMETAL_ARM_OBJS = $(BUILD_DIR)/obj/zero_rt_baremetal_arm/startup.o \
+ZERO_RT_BAREMETAL_ARM_OBJS = $(BUILD_DIR)/obj/zero_rt_baremetal_arm/soft_math.o \
+                             $(BUILD_DIR)/obj/zero_rt_baremetal_arm/startup.o \
                              $(BUILD_DIR)/obj/zero_rt_baremetal_arm/uart.o \
                              $(BUILD_DIR)/obj/zero_rt_baremetal_arm/os.o \
                              $(BUILD_DIR)/obj/zero_rt_baremetal_arm/heap.o \
@@ -1662,9 +1681,13 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_arm/complex.o: zero_rt/complex/complex.c zero
 $(BUILD_DIR)/obj/zero_rt_baremetal_arm/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target aarch32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_baremetal_arm/soft_math.o: zero_rt/core/soft_math.c $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target aarch32 -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 
 # zero_rt for ARM Thumb / Thumb-2 (Cortex-M) Baremetal
-ZERO_RT_BAREMETAL_THUMB_OBJS = $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/startup.o \
+ZERO_RT_BAREMETAL_THUMB_OBJS = $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/soft_math.o \
+                               $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/startup.o \
                                $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/uart.o \
                                $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/os.o \
                                $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/heap.o \
@@ -1709,6 +1732,9 @@ $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/complex.o: zero_rt/complex/complex.c ze
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target thumb -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 $(BUILD_DIR)/obj/zero_rt_baremetal_thumb/atomic.o: zero_rt/core/atomic.c zero_rt/core/atomic.h $(BUILD_DIR)/bin/zerocc
+	@mkdir -p $(dir $@)
+	$(BUILD_DIR)/bin/zerocc --target thumb -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
+$(BUILD_DIR)/obj/zero_rt_baremetal_thumb/soft_math.o: zero_rt/core/soft_math.c $(BUILD_DIR)/bin/zerocc
 	@mkdir -p $(dir $@)
 	$(BUILD_DIR)/bin/zerocc --target thumb -c $< $(ZERO_RT_BAREMETAL_CFLAGS) -o $@
 

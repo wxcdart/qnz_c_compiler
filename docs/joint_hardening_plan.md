@@ -1214,6 +1214,11 @@ hidden pointer); `stmt.c`, `complex_abi.c` and `call.c` only follow. Both tables
 key on `zc_rv32_softfp`, so a new float width has to update both. Divide needs a
 `__divdc3` call built for the soft convention and is a separate slice.
 
+15f-3 (Sprint 1634), `sqrt`/`fma` without libm. Review: one self-contained
+runtime file with no compiler coupling, added only to the bare-metal archives so
+it can never shadow musl or glibc. Rounding modes and `errno`/`fenv` are not
+covered. There is no bare-metal archive for AArch64 or RV64 (15h).
+
 Notes from the 15e-15h review, to apply in those slices:
 - 15f and 15g share one lowering for cores without hardware divide or multiply.
   Pull it forward if 15e changes helper dispatch. `-march=rv32i` still emits

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Sprint 1634: Joint 15f-3. Bare-metal links that called `sqrt`, `sqrtf`, `fma`
+  or `fmaf` failed with undefined symbols. The four bare-metal `zero_rt`
+  archives now carry them (`zero_rt/core/soft_math.c`, integer only, round to
+  nearest). Hosted links still use the C library.
 - Sprint 1633: ELF writer symbol indices are `uint32_t` end to end.
   Objects with more than 65535 symbols previously wrapped relocation
   symbol indices modulo 65536 (a 65600-global TU relocated `&target`

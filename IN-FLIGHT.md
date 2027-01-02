@@ -8,7 +8,6 @@ Claims are per-sprint files in [`in-flight/`](in-flight/README.md); this index i
 
 | Sprint | Title | Owner | Status | Base | Expires | Order |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1634 | [Joint 15f-3 sqrt and fma for bare-metal images](in-flight/1634.md) | Instinct compiler lane | claimed | `8aed12fd` | 2027-01-09T00:56:00-05:00 | 1634 |
 | 1635 | [AArch32 pcs attribute mixed VFP/base signatures](in-flight/1635.md) | Develop | claimed | `e27eeae4` | 2027-01-09T01:07:50-05:00 | 1635 after 1634 |
 
 ## Parked claims
